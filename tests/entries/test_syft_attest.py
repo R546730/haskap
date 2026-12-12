@@ -29,6 +29,7 @@ import re
 import shutil
 import socket
 import ssl
+import sys
 import tarfile
 import tempfile
 import threading
@@ -172,6 +173,15 @@ def test_a_converted_sbom_is_read_for_its_packages(tmp_path):
 
 # ------------------------------------------------------------------ attest: its plan
 
+# syft attest is refused on Windows before anything is planned (WINDOWS_ATTEST, checked by
+# test_attest_on_windows_says_so_before_asking_for_a_key): its plan, cosign and the shim that
+# asks first are Linux's and macOS's.
+NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32",
+                                 reason="syft attest is refused on Windows (cosign is built and "
+                                        "tested for Linux and macOS only)")
+
+
+@NOT_WINDOWS
 def test_attest_signs_with_the_library_key_on_the_persons_login_for_that_registry_only(
         tmp_path, monkeypatch):
     lib = _keys(tmp_path / "lib")
@@ -207,6 +217,7 @@ def test_attest_signs_with_the_library_key_on_the_persons_login_for_that_registr
     assert "DOCKER_CONFIG" not in plan.env and "SYFT_REGISTRY_AUTH_PASSWORD" not in plan.env
 
 
+@NOT_WINDOWS
 def test_attest_without_a_password_gives_cosign_an_empty_one(tmp_path, monkeypatch):
     monkeypatch.setattr(syft, "cosign_program", lambda ctx, folder: folder / "cosign")
     monkeypatch.setattr(accounts, "env_for", lambda _m: {})
@@ -223,6 +234,7 @@ def test_attest_without_a_password_gives_cosign_an_empty_one(tmp_path, monkeypat
     ("image: alpine:3.20\nsyft: --key /etc/other.key\n", "gives --key"),
     ("image: alpine:3.20\nsyft: -k/etc/other.key\n", "gives --key"),
 ])
+@NOT_WINDOWS
 def test_attest_refuses_what_it_cannot_sign(tmp_path, monkeypatch, task, why):
     monkeypatch.setattr(syft, "cosign_program", lambda ctx, folder: folder / "cosign")
     with pytest.raises(ValueError, match=why):
@@ -242,6 +254,7 @@ def test_attest_refuses_what_it_cannot_sign(tmp_path, monkeypatch, task, why):
     ("hashivault://berry", {"VAULT_ADDR": "https://vault.lan:8200", "VAULT_TOKEN": "hvs.x"},
      {"VAULT_ADDR", "VAULT_TOKEN"}),
 ])
+@NOT_WINDOWS
 def test_attest_signs_with_a_key_in_the_persons_key_management_service(
         tmp_path, monkeypatch, key, saved, given):
     monkeypatch.setattr(syft, "cosign_program", lambda ctx, folder: folder / "cosign")
@@ -279,6 +292,7 @@ def test_attest_signs_with_a_key_in_the_persons_key_management_service(
                                  task="image: alpine\nsyft: --key pkcs11:token=x\n"))
 
 
+@NOT_WINDOWS
 def test_attest_needs_a_private_key_and_never_runs_as_a_check(tmp_path, monkeypatch):
     monkeypatch.setattr(syft, "cosign_program", lambda ctx, folder: folder / "cosign")
     lib = _keys(tmp_path / "lib")
@@ -327,6 +341,7 @@ def _shim():
     ({"answered": True, "choice": 0}, "attached"),
     ({"answered": True, "choice": 1}, "declined"),
     ({"answered": False, "why": "no answer"}, "unanswered")])
+@NOT_WINDOWS
 def test_the_shim_asks_first_and_runs_cosign_with_syfts_arguments_only_on_a_yes(
         tmp_path, monkeypatch, answer, decision):
     shim = _shim()

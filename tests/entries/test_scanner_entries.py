@@ -132,6 +132,13 @@ def _where(r: dict) -> tuple[str, int]:
             int((loc.get("region") or {}).get("startLine") or 0))
 
 
+# Skips the test for an entry with no build for this computer (lychee on Windows): what it
+# checks is the entry as it runs here.
+def _built_here(e) -> None:
+    if install.platform_key() not in e.manifest.platforms:
+        pytest.skip(f"{e.manifest.name} has no build for {install.platform_key()}")
+
+
 def _ready(entry_id: str) -> bool:
     e = _entry(entry_id)
     return e is not None and install.installed(e) is not None and _bwrap_works()
@@ -144,6 +151,7 @@ def test_its_manifest_calls_no_model_and_runs_no_commands(entry_id):
     e = _entry(entry_id)
     if e is None:
         pytest.skip(f"{entry_id} is not listed in this checkout")
+    _built_here(e)
     m = e.manifest
     assert m.models.protocol == "none"
     assert m.controls["risky_commands"] == "no-commands"
@@ -172,6 +180,7 @@ def test_an_entry_that_calls_no_model_works_on_every_connection(entry_id):
     e = _entry(entry_id)
     if e is None:
         pytest.skip(f"{entry_id} is not listed in this checkout")
+    _built_here(e)
     assert {c: support.refusal(e.manifest, c) for c in CONNECTIONS} == dict.fromkeys(
         CONNECTIONS, "")
 

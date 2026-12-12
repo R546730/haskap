@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import zipfile
 from pathlib import Path
 
@@ -28,7 +29,7 @@ from adapters._shared import scanner
 from adapters.pandoc_adapter import runner as pandoc
 from adapters.syft_adapter import runner as syft
 from adapters.trivy_adapter import runner as trivy
-from harness.entries import broker, install, registry, support, upstream
+from harness.entries import broker, install, needs, registry, support, upstream
 from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from tests.entries.test_run_entry import _bwrap_works
@@ -44,6 +45,14 @@ def _entry(entry_id: str):
         return registry.entries().get(entry_id)
     except ValueError:
         return None
+
+
+# Returns: What every connection of ``m`` is refused with here: nothing on Linux; on macOS and
+#   Windows, which cannot send every connection its tools make through Haskap's checks, its
+#   reading the public web itself (needs.network_problem).
+def _web_refusal(m) -> str:
+    why = needs.network_problem(m)
+    return f"{m.name} {why}" if why else ""
 
 
 def _ready(entry_id: str) -> bool:
@@ -93,7 +102,8 @@ def test_its_manifest_calls_no_model_runs_no_commands_and_reaches_only_its_hosts
     # (Syft's attest pushes a signed SBOM to the person's registry once they say yes.)
     assert m.risk.tier == ("R1" if entry_id == "syft" else "R0")
     assert all(p.check is None for p in m.entry_points) or entry_id == "trivy"
-    assert {c: support.refusal(m, c) for c in CONNECTIONS} == dict.fromkeys(CONNECTIONS, "")
+    assert {c: support.refusal(m, c) for c in CONNECTIONS} == dict.fromkeys(CONNECTIONS,
+                                                                            _web_refusal(m))
 
 
 @pytest.mark.parametrize("entry_id", ENTRIES)
@@ -193,7 +203,8 @@ def test_pandocs_manifest_reads_the_web_and_checks_every_program_it_starts():
                if d.to == "texmf-extra"}
         assert got == added if platform.startswith("linux") else got < added
         assert all(SHA256.match(d.sha256) and d.size > 0 for d in ds)
-    assert {c: support.refusal(m, c) for c in CONNECTIONS} == dict.fromkeys(CONNECTIONS, "")
+    assert {c: support.refusal(m, c) for c in CONNECTIONS} == dict.fromkeys(CONNECTIONS,
+                                                                            _web_refusal(m))
 
 
 def test_pandocs_outputs_are_documents():
@@ -255,7 +266,7 @@ def test_the_task_names_the_file_and_the_title(tmp_path):
                task="Convert it.\nfile: docs/guide.md\ntitle: \"The Guide\"\n")
     argv = list(pandoc.RUNNER.prepare(ctx).argv)
     assert argv[-1] == str(ws.resolve() / "docs" / "guide.md")
-    assert argv[argv.index("--output") + 1].endswith("/out/guide.docx")
+    assert Path(argv[argv.index("--output") + 1]).as_posix().endswith("/out/guide.docx")
     assert argv[argv.index("--metadata") + 1] == "title=The Guide"
 
 
@@ -280,7 +291,8 @@ def test_any_format_it_reads_and_writes_and_its_own_options_come_from_the_task(t
     assert "--from" not in argv and argv[argv.index("--to") + 1] == "pptx"
     assert ["--toc", "--number-sections", "--reference-doc", "ref.pptx"] == \
         argv[argv.index("--number-sections") - 1:argv.index("ref.pptx") + 1]
-    assert argv[argv.index("--output") + 1].endswith("/out/converted/notes.pptx")
+    assert Path(argv[argv.index("--output") + 1]).as_posix().endswith(
+        "/out/converted/notes.pptx")
     assert argv[-1] == str((ws / "notes.docx").resolve())
     # PDF as pandoc makes it: its default (LaTeX, pdflatex) unless a pandoc: line names another
     # engine, each found on its PATH; Typst given the jail's / as its root.
@@ -288,7 +300,7 @@ def test_any_format_it_reads_and_writes_and_its_own_options_come_from_the_task(t
     argv = list(pandoc.RUNNER.prepare(ctx).argv)
     assert argv[argv.index("--to") + 1] == "pdf"
     assert not [a for a in argv if a.startswith("--pdf-engine")]
-    assert argv[argv.index("--output") + 1].endswith("/notes.pdf")
+    assert Path(argv[argv.index("--output") + 1]).as_posix().endswith("/notes.pdf")
     for engine in ("xelatex", "lualatex", "latexmk"):
         (tmp_path / "task.md").write_text(f"file: notes.docx\nto: pdf\npandoc: --pdf-engine={engine}\n", encoding="utf-8")
         argv = list(pandoc.RUNNER.prepare(ctx).argv)
@@ -309,6 +321,9 @@ def test_any_format_it_reads_and_writes_and_its_own_options_come_from_the_task(t
         pandoc.RUNNER.prepare(ctx)
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="Pandoc's PDF engines (TinyTeX, rsvg-convert, Typst) are pinned for "
+                           "Linux and macOS only (its install.extra names no Windows build)")
 def test_its_pdf_engines_are_first_on_its_path_and_tex_writes_only_in_its_home(tmp_path):
     ctx = _ctx("pandoc", tmp_path, point="convert", task="to: pdf\n")
     (ctx.workspace / "README.md").write_text("# Hi\n", encoding="utf-8")
