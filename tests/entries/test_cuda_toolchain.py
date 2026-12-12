@@ -17,6 +17,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import sys
 import tarfile
 import zipfile
 from pathlib import Path
@@ -24,6 +25,10 @@ from pathlib import Path
 import pytest
 
 from harness.entries import cuda_toolchain, install, manifest, py_source_build, registry
+
+linux_only = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "a CUDA build toolchain is pinned for Linux x86-64 only, and its builds run in a "
+    "Linux sandbox"))
 
 PLACEHOLDER = "/home/conda/feedstock_root/build_artifacts/gcc_" + "placehold_" * 20
 
@@ -131,6 +136,7 @@ def test_nvidias_target_folder_is_linked_beside_bin(tmp_path):
     assert (root / "include/cublas_v2.h").read_text(encoding="utf-8") == "own\n"
 
 
+@linux_only
 def test_prepare_marks_it_last_and_ready_finds_it_whole(tmp_path, monkeypatch):
     monkeypatch.setenv("HASKAP_TOOLCHAINS", str(tmp_path / "toolchains"))
     pkg = _conda(tmp_path / "src.conda", {"bin/x86_64-conda-linux-gnu-gcc": b"#!/bin/sh\n"})
@@ -155,6 +161,7 @@ def test_prepare_marks_it_last_and_ready_finds_it_whole(tmp_path, monkeypatch):
     assert cuda_toolchain.ready("11.7") is None
 
 
+@linux_only
 def test_a_cuda_build_is_given_gcc_and_nvcc_never_zig(tmp_path):
     prefix = tmp_path / "cuda"
     folders, env = cuda_toolchain.build_env(prefix, tmp_path / "build")
@@ -166,6 +173,7 @@ def test_a_cuda_build_is_given_gcc_and_nvcc_never_zig(tmp_path):
     assert env["LDCXXSHARED"].endswith("g++ -pthread -shared")
 
 
+@linux_only
 def test_build_into_gives_a_cuda_build_its_toolchain(tmp_path, monkeypatch):
     seen = {}
 

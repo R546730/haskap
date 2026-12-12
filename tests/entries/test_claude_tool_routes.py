@@ -19,6 +19,7 @@ import hashlib
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -84,6 +85,8 @@ def test_a_route_its_client_reads_reaches_only_its_commands():
         entry_run.with_routes("X", plan, route, {"anthropic": TOOL})
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Haskap's tool shell starts each command "
+                    "with /bin/bash, as Claude Code's shell prefix in a Linux or macOS jail")
 def test_the_tool_shell_gives_routes_and_keeps_the_hosts_grant_out(tmp_path):
     env = {"ANTHROPIC_AUTH_TOKEN": HOST, "HASKAP_CLIENT_ONLY": "ANTHROPIC_AUTH_TOKEN",
            "HASKAP_TOOL__ANTHROPIC_API_KEY": TOOL, "KEEP": "1"}

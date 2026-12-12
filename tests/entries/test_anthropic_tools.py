@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -24,6 +25,10 @@ from harness.entries import run as entry_run
 from harness.paths import harness_root
 
 WRAPPER = harness_root() / "adapters" / "_shared" / "injail" / "nested_claude.py"
+# skill-creator's `claude` runs in Anthropic Skills' jail, which is Linux's or macOS's alone.
+in_its_jail = pytest.mark.skipif(
+    sys.platform == "win32", reason="Anthropic Skills runs only on Linux and macOS, and its "
+    "nested claude only inside their jails")
 
 
 def test_its_route_and_client_are_declared():
@@ -88,6 +93,7 @@ def _wrap(tmp_path: Path, args: list[str], cwd: Path, **env) -> subprocess.Compl
                           env={**base, **env})
 
 
+@in_its_jail
 def test_nested_claude_runs_the_pinned_claude_code_under_haskaps_controls(tmp_path):
     project = tmp_path / "proj"
     (project / ".claude" / "commands").mkdir(parents=True)
@@ -124,6 +130,7 @@ def test_nested_claude_runs_the_pinned_claude_code_under_haskaps_controls(tmp_pa
     assert env["HASKAP_NESTED_DEPTH"] == "1"
 
 
+@in_its_jail
 @pytest.mark.parametrize("args, why", [
     (["-p", "x", "--dangerously-skip-permissions"], "not one Haskap's nested"),
     (["-p", "x", "--settings", "{}"], "not one Haskap's nested"),
@@ -135,6 +142,7 @@ def test_nested_claude_refuses_arguments_skill_creator_does_not_pass(tmp_path, a
     assert r.returncode == 2 and why in r.stderr and not r.stdout
 
 
+@in_its_jail
 def test_nested_claude_needs_a_grant_and_never_nests(tmp_path):
     r = _wrap(tmp_path, ["-p", "x"], tmp_path, SKILLS_ANTHROPIC_API_KEY="")
     assert r.returncode == 2 and "no grant for Anthropic's models" in r.stderr

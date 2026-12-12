@@ -18,6 +18,7 @@ import io
 import json
 import os
 import struct
+import sys
 import tarfile
 from pathlib import Path
 
@@ -27,6 +28,9 @@ from adapters._shared.injail import unix_client
 from harness.runtime import container, container_engine, memory_limit
 from tests.entries.test_needs_jailed import _bash_layer
 from tests.entries.test_sandbox_needs import _digest, _FakeRegistry
+
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "Haskap's container engine runs each container in a bubblewrap jail, on Linux only"))
 
 # ------------------------------------------------------------------ a raw docker-py-ish client
 

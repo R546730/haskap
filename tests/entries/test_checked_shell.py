@@ -30,6 +30,10 @@ from harness.entries import run as entry_run
 from harness.entries.contract import Outcome
 from harness.runtime import proxy, risk_checker
 
+in_a_posix_jail = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "the checked shell is a POSIX login shell, of a Linux or macOS jail where Codex's "
+    "terminal runs"))
+
 ROOT = Path(__file__).resolve().parents[2]
 INJAIL = ROOT / "adapters" / "_shared" / "injail"
 sys.path.insert(0, str(INJAIL))
@@ -67,6 +71,7 @@ def test_it_finds_the_command_line_of_a_shell_invocation():
         assert checked_shell.command_line(args) is None, args
 
 
+@in_a_posix_jail
 def test_a_line_runs_only_when_the_real_check_allows_it(tmp_path):
     shell = _shell(tmp_path)
     work = tmp_path / "work"
@@ -88,6 +93,7 @@ def test_a_line_runs_only_when_the_real_check_allows_it(tmp_path):
     assert checker.records[-1]["decision"] == "block" and model.asked == 0
 
 
+@in_a_posix_jail
 def test_with_no_risk_socket_nothing_runs(tmp_path):
     shell = _shell(tmp_path)
     got = _run(shell, ["-lc", f"touch {tmp_path}/ran"], {"PATH": "/usr/bin:/bin"}, tmp_path)
@@ -100,6 +106,7 @@ def test_with_no_risk_socket_nothing_runs(tmp_path):
     assert p.returncode == checked_shell.REFUSED and not (tmp_path / "ran2").exists()
 
 
+@in_a_posix_jail
 def test_no_profile_rc_file_or_bash_env_runs_unchecked(tmp_path):
     shell = _shell(tmp_path)
     home = tmp_path / "home"
@@ -115,6 +122,7 @@ def test_no_profile_rc_file_or_bash_env_runs_unchecked(tmp_path):
     assert not list(tmp_path.glob("ran-*"))
 
 
+@in_a_posix_jail
 def test_no_variable_that_loads_code_reaches_the_line_and_its_arguments_are_checked(tmp_path):
     shell = _shell(tmp_path)
     checker = risk_checker.RiskChecker(tmp_path / "rec", model_caller=_Model())
@@ -163,6 +171,7 @@ def _broker_launch(tmp_path, monkeypatch, *, login: Path, sealed: list[Path], re
     return b._launch(req, remote=remote)
 
 
+@in_a_posix_jail
 def test_the_broker_names_only_haskaps_sealed_checked_shell_in_the_jails_passwd(tmp_path,
                                                                              monkeypatch):
     run = tmp_path / "run"
@@ -221,6 +230,7 @@ def _hosted(tmp_path: Path, login: Path | None) -> host_agents.Hosted:
                               login_shell=login)
 
 
+@in_a_posix_jail
 def test_the_codex_terminal_is_refused_where_the_login_shell_is_not_haskaps(tmp_path):
     shell = host_agents.write_checked_shell(tmp_path / "checked-shell")
     w = host_agents.write_wrapper(_hosted(tmp_path, shell))
