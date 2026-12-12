@@ -81,6 +81,10 @@ HOME_VARS = ("HOME", "USERPROFILE")
 TEMP_VARS = ("TMPDIR", "TEMP", "TMP")
 # The folders under the empty home Windows programs keep their settings in.
 APPDATA_VARS = {"APPDATA": ("AppData", "Roaming"), "LOCALAPPDATA": ("AppData", "Local")}
+# What every Node program in a jail loads first (NODE_OPTIONS --require): without it Node cannot
+# start a program with pipes in an AppContainer, and stops for good at its first try (the
+# file's header says why).
+NODE_STDIO = Path(__file__).resolve().with_name("windows_node_stdio.cjs")
 
 
 class Unsupported(ValueError):
@@ -142,6 +146,9 @@ class WinJail:
         out = {k: self.rewrite(v) for k, v in env.items()}
         for k, v in self.setenv.items():
             out.setdefault(k, v)
+        # A home given as $HOME (as on Linux) is where a Windows program looks for one too.
+        if out.get("HOME") and "USERPROFILE" not in out:
+            out["USERPROFILE"] = out["HOME"]
         home = str(self.scratch / "home")
         for k in HOME_VARS:
             out.setdefault(k, home)
@@ -156,6 +163,14 @@ class WinJail:
         out.setdefault("windir", root)
         out.setdefault("ComSpec", ntpath.join(root, "System32", "cmd.exe"))
         out.setdefault("PATHEXT", ".COM;.EXE;.BAT;.CMD")
+        # What every Node program needs here: its links kept as named (Node otherwise resolves
+        # each path from the drive's root up, and an AppContainer may not look at the root:
+        # EPERM before its first line runs), and its stdio help (NODE_STDIO). Node's own option
+        # parser reads a backslash in quotes as an escape: "/" it is.
+        need = ("--preserve-symlinks --preserve-symlinks-main "
+                f'--require "{NODE_STDIO.as_posix()}"')
+        if need not in out.get("NODE_OPTIONS", ""):
+            out["NODE_OPTIONS"] = (out.get("NODE_OPTIONS", "") + " " + need).strip()
         return out
 
     # Writes the plan for the launcher, with the handle its program's environment is read
@@ -459,6 +474,8 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
             aliases[f"{host}:{layout.forward.port}"] = f"{host}:{port}"
         if layout.forward.ca is not None:
             grant(str(layout.forward.ca), "read")
+    # Node's stdio help (NODE_STDIO), named in every jailed program's NODE_OPTIONS.
+    grant(str(NODE_STDIO), "read")
     # The trusted interpreter (for the forwarder and env reading) must be readable in it.
     grant(os.path.dirname(os.path.realpath(python)), "read")
     if os.path.realpath(python) == os.path.realpath(sys.executable):
