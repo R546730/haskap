@@ -66,7 +66,7 @@ def _real(p) -> str:
 
 # Whether `path` is `root` or lies under it.
 def _within(path: str, root: str) -> bool:
-    return path == root or path.startswith(root.rstrip("/") + "/")
+    return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
 
 
 # The account's home directory (pwd), not $HOME, which a test or a shell may point elsewhere.

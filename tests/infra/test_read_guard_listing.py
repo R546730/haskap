@@ -21,6 +21,11 @@ import pytest
 from tests.support import readguard
 
 ROOT = Path(__file__).resolve().parents[2]
+# The guard is a Linux user and mount namespace, read against Linux's mount table; Windows has
+# neither (there the runner says the person's data is not hidden: tests/infra/test_test_isolation.py).
+pytestmark = pytest.mark.skipif(sys.platform == "win32",
+                                reason="the read guard is a Linux user and mount namespace over "
+                                       "Linux's mount table; Windows has none")
 
 # Run inside the guard: every operation on every name, as a result per name.
 _PROBE = r"""

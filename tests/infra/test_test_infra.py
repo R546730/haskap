@@ -34,6 +34,14 @@ CONFTEST = ("from tests.support.rootplugin import *  # noqa: F401,F403\n"
             "from tests.support.rootplugin import _browsers_end_with_their_module, "
             "_browsers_end_with_their_test  # noqa: F401\n")
 Usage = collections.namedtuple("Usage", "total used free")
+# Windows: testroot.stop_recorded and signal_verified signal nothing there, by design: with no
+#   /proc and no pidfd no recorded pid can be shown to be the run's still. Each worker's
+#   kill-on-close job ends what its tests leave instead (scripts/run_tests.py), which
+#   test_a_passing_run_leaves_nothing_of_its_own checks there.
+BY_PID_ONLY = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="stop_recorded verifies a pid through /proc and a pidfd, which Windows lacks; a worker's "
+           "kill-on-close job ends its leftovers there (test_a_passing_run_leaves_nothing_of_its_own)")
 
 
 # Creates a run root under base from a child process that then ends, as a killed run leaves
@@ -343,7 +351,8 @@ def test_prune_stale_removes_only_marked_dead_roots(tmp_path, base):
         assert not dead.exists() and not killed.exists()
         assert live.exists() and unmarked.exists() and (unmarked / "x").exists()
         assert "no ownership marker" in out
-        assert _wait_gone([sleeper.pid], 5) == [], "and the process its registry named is stopped"
+        if sys.platform != "win32":         # (BY_PID_ONLY: no recorded pid is signalled there)
+            assert _wait_gone([sleeper.pid], 5) == [], "and the process its registry named is stopped"
     finally:
         sleeper.kill()
         sleeper.wait()
@@ -355,6 +364,7 @@ def test_prune_stale_removes_only_marked_dead_roots(tmp_path, base):
 
 # Checks that stop_recorded stops only a recorded process whose start time and command still
 #   match, never a look-alike, a reused pid or an unrecorded process.
+@BY_PID_ONLY
 def test_cleanup_stops_only_the_processes_that_still_match_their_record(base):
     root = testroot.create_root(base)
     mine = _sleeper(new_session=True)
@@ -387,6 +397,7 @@ def test_cleanup_stops_only_the_processes_that_still_match_their_record(base):
 #   (by=pid) leaves others alone. Then a recorded group leader that has gone: a worker
 #   stopping its own children stops the member of the leader's group that carries the mark
 #   and leaves the member that does not.
+@BY_PID_ONLY
 def test_cleanup_stops_what_carries_the_roots_mark_and_a_gone_leaders_group(base):
     root = testroot.create_root(base)
     marked = _sleeper(env={testroot.ENV_ROOT: str(root)})             # started by a child the registry missed
@@ -431,6 +442,7 @@ def test_cleanup_stops_what_carries_the_roots_mark_and_a_gone_leaders_group(base
 # Checks that the process tracker records 30 started children with their command line
 #   ("sleep 300"); the kernel shows an empty command line while an exec finishes, and a
 #   record made then would match nothing.
+@BY_PID_ONLY
 def test_a_started_child_is_recorded_after_its_exec_has_finished(base, monkeypatch):
     root = testroot.create_root(base)
     monkeypatch.setenv(testroot.ENV_ROOT, str(root))
@@ -451,6 +463,7 @@ def test_a_started_child_is_recorded_after_its_exec_has_finished(base, monkeypat
 
 
 # Checks that pruning a dead run's root also stops the process it recorded.
+@BY_PID_ONLY
 def test_a_dead_runs_root_is_removed_with_the_processes_it_recorded(base):
     root = _dead_root(base)
     sleeper = _sleeper(new_session=True)
@@ -609,7 +622,7 @@ def test_a_failing_run_keeps_only_the_failing_tests_dirs_and_the_logs(tmp_path, 
     [root] = list(base.iterdir())
     owner = json.loads((root / testroot.OWNER_FILE).read_text(encoding="utf-8"))
     assert owner["status"] == "failed" and any("test_broken" in n for n in owner["failed"])
-    found = sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file())
+    found = sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
     kept = [f for f in found if f.endswith("evidence")]
     assert len(kept) == 1 and (root / kept[0]).read_text(encoding="utf-8") == "look here"
     assert not [f for f in found if f.endswith("fine")], "a passing test's directory is not kept"
@@ -625,6 +638,10 @@ def test_a_failing_run_keeps_only_the_failing_tests_dirs_and_the_logs(tmp_path, 
 
 # Checks that SIGINT or SIGTERM to the runner makes it exit with code 2, remove its root and
 #   stop its worker and the children the test started.
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="Windows delivers no SIGINT or SIGTERM to another process: os.kill ends it "
+                           "outright, as test_a_killed_run_s_worker_ends_itself_and_the_next_start_"
+                           "removes_the_root checks")
 @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM])
 def test_an_interrupted_run_removes_its_root_and_stops_its_children(tmp_path, base, sig):
     marker = tmp_path / "pids"

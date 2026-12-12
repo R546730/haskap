@@ -15,16 +15,24 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from tests.support import readguard
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().relative_to(ROOT).as_posix()
+# The guard is a Linux user and mount namespace (readguard.usable); Windows has none, and there
+# the runner says the person's data is not hidden instead (tests/infra/test_test_isolation.py).
+NAMESPACES = pytest.mark.skipif(sys.platform == "win32",
+                                reason="the read guard is a Linux user and mount namespace; "
+                                       "Windows has none")
 
 
 # Checks that this session (started by scripts/run_tests.py or by pytest starting itself
 #   again) runs under a verified plan whose home is the account's, that the checkout's
 #   haskap-data, ~/haskap-livetest and the Codex and Claude sign-ins are hidden, nothing in
 #   the home is exposed, and the kept toolchains are readable but not writable.
+@NAMESPACES
 def test_this_session_runs_with_the_persons_data_hidden():
     spec = json.loads(os.environ[readguard.ENV])
     assert readguard.verify(spec) == []
@@ -77,6 +85,7 @@ print(json.dumps(out))
 #   copy's git history) cannot be read by a process inside the guard or its cat and git
 #   children, that the toolchains and repository can be read, and that writes to hidden or
 #   kept places fail.
+@NAMESPACES
 def test_planted_places_are_empty_to_every_process_inside(tmp_path):
     home, checkout = tmp_path / "home", tmp_path / "checkout"
     live = home / "haskap-livetest" / "checkout" / "haskap-data"
@@ -159,6 +168,7 @@ def _replace(path: Path, text: str) -> None:
 #   session stay hidden, that the checkout under the home stays readable and writable from
 #   its working directory and sees host files, and that writes elsewhere in the home stay in
 #   the namespace.
+@NAMESPACES
 def test_a_file_the_host_replaces_during_the_session_stays_hidden(tmp_path):
     home = tmp_path / "home"
     checkout = home / "Documents" / "checkout"
@@ -215,6 +225,7 @@ def test_a_file_the_host_replaces_during_the_session_stays_hidden(tmp_path):
 # Checks that a directory descriptor handed down from before the masks is closed by the
 #   launcher (fchdir fails with "Bad file descriptor"), and that readguard.verify reports a
 #   place the plan says was bound back but is not there.
+@NAMESPACES
 def test_a_way_in_from_before_the_masks_is_refused(tmp_path):
     home = tmp_path / "home"
     checkout = home / "checkout"
@@ -242,6 +253,7 @@ def test_a_way_in_from_before_the_masks_is_refused(tmp_path):
 
 # Checks that a child pytest whose environment names the guard variable without the masks
 #   stops, naming the unmasked place.
+@NAMESPACES
 def test_a_session_that_only_says_it_is_guarded_is_refused(tmp_path):
     unmasked = tmp_path / "haskap-data"
     unmasked.mkdir()
@@ -267,6 +279,7 @@ def _without_guard() -> dict:
 
 # Checks that a plain pytest started without the guard runs the session check inside it and
 #   passes.
+@NAMESPACES
 def test_plain_pytest_starts_itself_in_the_guard():
     out = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
                           f"{HERE}::test_this_session_runs_with_the_persons_data_hidden"],
@@ -278,6 +291,7 @@ def test_plain_pytest_starts_itself_in_the_guard():
 
 # Checks that scripts/run_tests.py with two workers, started without the guard, runs the
 #   session check inside it and passes.
+@NAMESPACES
 def test_the_runners_workers_start_in_the_guard():
     out = subprocess.run([sys.executable, "scripts/run_tests.py", "-n", "2", "--min-free-gb", "0",
                           f"{HERE}::test_this_session_runs_with_the_persons_data_hidden"],
@@ -290,6 +304,7 @@ def test_the_runners_workers_start_in_the_guard():
 # Checks that started_problems names the home as not masked when an exported plan names no
 #   places, that exposed finds a sign-in file by name, and that this session's own plan
 #   passes the same check.
+@NAMESPACES
 def test_an_exported_spec_that_leaves_places_out_is_refused(tmp_path, monkeypatch):
     started = os.environ[readguard.ENV]
     home = tmp_path / "home"

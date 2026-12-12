@@ -29,6 +29,13 @@ ROOT = Path(__file__).resolve().parents[2]
 RUNNER = ROOT / "scripts" / "run_tests.py"
 CONFTEST = "from tests.support.rootplugin import *  # noqa: F401,F403\n"
 SLEEP = [sys.executable, "-c", "import time; time.sleep(300)"]
+# Windows: no zombie, process group, pidfd or /proc to check a pid by. A Popen holds its
+#   process's handle until it is reaped, so testroot acts only on one not yet reaped, and each
+#   run_tests worker's kill-on-close job ends whatever its tests leave: the runner checks below.
+LINUX_IDENTITY = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="checks pidfd, process group and /proc identity, which Windows lacks; a worker's job "
+           "ends its leftovers there (test_a_passing_run_ends_children_and_grandchildren_of_every_kind)")
 
 
 # Per test: an empty temp base in tmp_path, separate from the surrounding run's root.
@@ -56,7 +63,9 @@ def strays():
 def _spy(monkeypatch) -> list:
     sent: list = []
     for mod, name in ((os, "kill"), (os, "killpg"), (signal, "pidfd_send_signal")):
-        real = getattr(mod, name)
+        real = getattr(mod, name, None)
+        if real is None:                    # Windows has no killpg or pidfd_send_signal
+            continue
 
         # The real call, recorded when it sends a signal.
         def call(target, sig, *rest, _real=real, _name=name):
@@ -132,6 +141,8 @@ def _wait_for(path: Path, runner: subprocess.Popen) -> object:
 #   one started outside subprocess.Popen with an empty environment, unrecorded and unmarked, in the
 #   worker's group) and writes their [pid, start] pairs to the JSON file `out`.
 def _leaver(out: Path) -> str:
+    if sys.platform == "win32":
+        return _windows_leaver(out)
     return (
         "import json, os, subprocess, time\n"
         "from tests.support import testroot\n"
@@ -153,12 +164,46 @@ def _leaver(out: Path) -> str:
         f"    os.rename(tmp, {str(out)!r})\n")
 
 
+# Windows: what _leaver starts, in Windows' kinds: a plain child, one in a process group of its
+#   own with a child of its own, a grandchild detached from its parent's console, and one started
+#   outside subprocess.Popen (os.spawnve, which gives a process handle) with nearly no
+#   environment, unrecorded and unmarked. Python sleepers: Windows has no sleep program.
+def _windows_leaver(out: Path) -> str:
+    return (
+        "import ctypes, json, os, subprocess, sys, time\n"
+        "from tests.support import testroot\n"
+        "SLEEP = [sys.executable, '-c', 'import time; time.sleep(300)']\n"
+        "SPAWN = 'import subprocess; p = subprocess.Popen({!r}, creationflags={}); print(p.pid, flush=True)'\n"
+        "def started():\n"
+        "    plain = subprocess.Popen(SLEEP)\n"
+        "    group = subprocess.Popen([sys.executable, '-c', SPAWN.format(SLEEP, 0) + '; p.wait()'],\n"
+        "                             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,\n"
+        "                             stdout=subprocess.PIPE, text=True)\n"
+        "    grandchild = int(group.stdout.readline())\n"
+        "    flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP\n"
+        "    daemon = subprocess.Popen([sys.executable, '-c', SPAWN.format(SLEEP, flags)],\n"
+        "                              stdout=subprocess.PIPE, text=True)\n"
+        "    left = int(daemon.stdout.readline()); daemon.wait()\n"
+        "    handle = os.spawnve(os.P_NOWAIT, sys.executable,\n"
+        "                        [subprocess.list2cmdline([a]) for a in SLEEP],\n"
+        "                        {'SYSTEMROOT': os.environ['SYSTEMROOT']})\n"
+        "    bare = ctypes.windll.kernel32.GetProcessId(ctypes.c_void_p(handle))\n"
+        "    pids = [plain.pid, group.pid, grandchild, left, bare]\n"
+        "    time.sleep(0.3)\n"
+        "    return [[p, testroot.identity(p)['start']] for p in pids]\n"
+        "def write(pairs):\n"
+        f"    tmp = {str(out)!r} + '.tmp'\n"
+        "    open(tmp, 'w').write(json.dumps(pairs))\n"
+        f"    os.rename(tmp, {str(out)!r})\n")
+
+
 # ------------------------------------------------------------------ testroot
 
 
 # Checks that processes that ended before cleanup get no signal at all: a recorded one that was
 #   reaped, a recorded zombie, a tracked group leader that was reaped and an untracked child
 #   that was reaped.
+@LINUX_IDENTITY
 def test_a_process_that_ended_before_cleanup_gets_no_signal(base, monkeypatch):
     root = testroot.create_root(base)
     gone = subprocess.Popen(SLEEP, start_new_session=True)
@@ -213,6 +258,7 @@ def test_a_pid_and_group_number_taken_over_after_reaping_are_left_alone(monkeypa
 # Checks that stop_process still ends what a tracked group leader left in its group after the
 #   leader itself ended and was reaped: a child and a grandchild (the group is reached through the
 #   leader's pidfd).
+@LINUX_IDENTITY
 def test_a_tracked_leaders_children_and_grandchildren_are_ended_after_it_is_reaped():
     leader = testroot.track(subprocess.Popen(
         ["sh", "-c", "sh -c 'sleep 300 & echo $!; wait' & echo $!; sleep 0.2; exit 0"],
@@ -232,6 +278,7 @@ def test_a_tracked_leaders_children_and_grandchildren_are_ended_after_it_is_reap
 #   later than the record's); then a member of a gone leader's group that names the root on its
 #   command line but carries no mark in its environment. Both survive every cleanup of the root,
 #   the worker's and the run's, and removing the root.
+@LINUX_IDENTITY
 def test_a_similar_command_line_is_never_a_reason_to_stop_a_process(base, strays):
     root = testroot.create_root(base)
     plain_env = {k: v for k, v in os.environ.items() if k != testroot.ENV_ROOT}
@@ -269,6 +316,9 @@ def test_a_similar_command_line_is_never_a_reason_to_stop_a_process(base, strays
 
 # Checks that ui_leaks stops a process that carries the closed UI's mark and leaves one that
 #   carries another UI's mark or none, though both run the same command.
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="ui_leaks finds a marked process by its /proc environment, which Windows "
+                           "lacks; a worker's job ends what a UI leaves there")
 def test_ui_leaks_stops_only_what_carries_the_uis_mark():
     mark = "a" * 32
     marked = subprocess.Popen(SLEEP, env={**os.environ, ui_leaks.MARK: mark})
@@ -341,6 +391,9 @@ def test_two_runs_at_once_stop_only_their_own_processes(tmp_path, base):
 # Checks that a run interrupted a second time while its workers are being stopped (a worker that
 #   ignores Ctrl-C) still exits with 2 after removing its root and stopping every process its test
 #   started.
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="Windows delivers no SIGTERM to another process: Popen.send_signal ends it "
+                           "outright, and its worker's job with it")
 def test_a_run_interrupted_again_while_it_stops_leaves_nothing(tmp_path, base):
     out = tmp_path / "pids.json"
     suite = _suite(tmp_path, "s", _leaver(out) + (

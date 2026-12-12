@@ -44,6 +44,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import uuid
 from pathlib import Path
 
@@ -585,6 +586,29 @@ def _end_tree(proc: subprocess.Popen, tree: bool) -> bool:
     with contextlib.suppress(OSError):
         proc.kill()
     return True
+
+
+_own_job: list[int] = []
+
+
+# Windows: puts this process in a job that ends every process still in it when this process
+# exits (run_control.kill_on_close_job): what scripts/run_tests.py does for its workers, for a
+# plain pytest, whose leftovers stop_recorded cannot end there (no pid can be verified). The
+# job's handle stays open for the life of the process; Windows closes it at the exit. Once per
+# process; nothing elsewhere, or when Windows refuses.
+def end_children_with_this_process() -> None:
+    if _PLATFORM != "win32" or _own_job:
+        return
+    try:
+        job = run_control.kill_on_close_job()
+    except OSError:
+        return
+    try:
+        run_control.join_job(job, types.SimpleNamespace(pid=os.getpid()))
+    except OSError:
+        run_control.close_job(job)
+        return
+    _own_job.append(job)
 
 
 # A pidfd for `proc` (a subprocess.Popen of this process) taken while it was surely this

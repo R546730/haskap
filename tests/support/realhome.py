@@ -265,6 +265,8 @@ def _within(path: str, root: str) -> bool:
 # ancestors are left out.
 # Returns: one line each (pid, start, cwd, command line), at most 20.
 def users(roots: list[str], checkout: str, *, exclude: int | None = None) -> list[str]:
+    if not os.path.isdir("/proc"):
+        return []                          # (macOS, Windows: no /proc to read them from)
     me, mine = str(os.getpid()), set()
     p = me
     while p and p not in mine and p != "0":

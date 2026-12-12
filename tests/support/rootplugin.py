@@ -51,7 +51,8 @@ def _watch(root: Path, owner: dict) -> None:
             os._exit(143)
 
 
-# Hook: attaches to the run's root or makes one (pruning dead runs' roots first), sets
+# Hook: attaches to the run's root or makes one (pruning dead runs' roots first; on Windows,
+# where no leftover can be verified by pid, joining a job that ends them when this exits), sets
 # HASKAP_TEST_MODE, points TMPDIR and tempfile at its tmp, installs the process tracker and port
 # quarantine, the exit and signal handlers, and the creator watcher for a worker. Once per process.
 @pytest.hookimpl(tryfirst=True)
@@ -65,6 +66,7 @@ def pytest_configure(config):
             testroot.prune_stale()          # dead runs' roots (the marked ones only)
         root = testroot.create_root(kind="session")
         os.environ[testroot.ENV_ROOT] = str(root)
+        testroot.end_children_with_this_process()     # Windows: a run_tests worker's job is its own
         if getattr(config.option, "basetemp", None) is None:
             config.option.basetemp = str(root / "pt")
     tmp = root / "tmp"
