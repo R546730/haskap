@@ -40,8 +40,11 @@ def test_the_page_never_opens_wider_addresses():
     # Only the fixed action addresses are opened, and the host policy allows exactly
     # the same set: open-browser (Access & devices) plus the two removal modes (System).
     import re
-    # index.html's Access & devices opens only the open-browser address.
-    assert re.findall(r"requestDesktopAction\('([^']+)'", index) == ["haskap://app/open-browser"]
+    # index.html opens only the open-browser address (Access & devices) and the Claude card's
+    # Sign in with Claude (claude-signin, f9b816a2), each a fixed address the policy allows alone.
+    assert set(re.findall(r"requestDesktopAction\('([^']+)'", index)) == {
+        "haskap://app/open-browser", "haskap://app/claude-signin"}
+    assert "url.pathname==='/claude-signin'&&!url.search" in policy
     # system_settings.js opens only the removal address, one fixed template over its two modes.
     opened = re.findall(r"requestDesktopAction\('([^']+)'", page)
     assert opened == ["haskap://app/remove?mode="]

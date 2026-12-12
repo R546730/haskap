@@ -67,11 +67,18 @@ def test_the_scan_enforces_the_declared_policy_and_pure_python_readers(readers, 
 # Writes a stand-in uv into folder: it records its arguments in uv-args.json and, for
 # `pip install --target DIR`, copies source's files into DIR.
 def _fake_uv(folder: Path, source: Path) -> Path:
+    code = ("import json, shutil, sys\n"
+            f"json.dump(sys.argv[1:], open({str(folder / 'uv-args.json')!r}, 'w'))\n"
+            "target = sys.argv[sys.argv.index('--target') + 1]\n"
+            f"shutil.copytree({str(source)!r}, target, dirs_exist_ok=True)\n")
+    if sys.platform == "win32":
+        # Windows runs no #! script: a .cmd file runs the script on this Python.
+        (folder / "uv.py").write_text(code, encoding="utf-8")
+        uv = folder / "uv.cmd"
+        uv.write_text(f'@"{sys.executable}" "{folder / "uv.py"}" %*\n', encoding="utf-8")
+        return uv
     uv = folder / "uv"
-    uv.write_text(f"#!{sys.executable}\nimport json, shutil, sys\n"
-                  f"json.dump(sys.argv[1:], open({str(folder / 'uv-args.json')!r}, 'w'))\n"
-                  "target = sys.argv[sys.argv.index('--target') + 1]\n"
-                  f"shutil.copytree({str(source)!r}, target, dirs_exist_ok=True)\n", encoding="utf-8")
+    uv.write_text(f"#!{sys.executable}\n{code}", encoding="utf-8")
     uv.chmod(uv.stat().st_mode | stat.S_IEXEC)
     return uv
 
@@ -101,7 +108,7 @@ def test_the_installer_refuses_a_tree_outside_the_policy_and_installs_a_clean_on
         install.install_documents()
     args = json.loads((tmp_path / "uv-args.json").read_text(encoding="utf-8"))
     assert {"--require-hashes", "--no-deps", "--only-binary", ":all:", "--target"} <= set(args)
-    assert args[args.index("-r") + 1].endswith("config/documents/readers.txt")
+    assert Path(args[args.index("-r") + 1]).as_posix().endswith("config/documents/readers.txt")
     assert runtime.find() is None and not runtime.home_dir().exists()
 
     monkeypatch.setattr(toolchains, "uv", lambda: _fake_uv(tmp_path, clean))

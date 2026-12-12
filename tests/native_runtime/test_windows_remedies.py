@@ -54,7 +54,9 @@ def test_other_failures_are_left_to_the_shared_diagnosis():
     assert wr.diagnose("", None) is None
 
 
-def test_only_haskaps_own_fixes_are_applied(monkeypatch):
+def test_only_haskaps_own_fixes_are_applied(monkeypatch, tmp_path):
+    from harness.runtime import windows_jail
+
     with pytest.raises(ValueError):
         wr.apply(wr.diagnose("", 0xC0000017))
     monkeypatch.setattr(support, "_windows_available",
@@ -65,6 +67,9 @@ def test_only_haskaps_own_fixes_are_applied(monkeypatch):
     r = wr.diagnose("x runs only behind the verified Windows sandbox, and its checks did not "
                     "pass: kill_tree")
     assert wr.apply(r) == "The sandbox checks pass now."
+    # The sweep looks in an empty launch folder of the test's own: the computer's own one
+    # (Haskap\j in %LOCALAPPDATA%) may hold what other runs' launches left.
+    monkeypatch.setattr(windows_jail, "scratch_root", lambda: tmp_path)
     assert wr.apply(wr.diagnose("", wr.SETUP_FAILED)).startswith("Cleaned up 0 earlier")
 
 

@@ -24,7 +24,8 @@ class DeveloperPackageTests(unittest.TestCase):
                         'commit', '-q', '--allow-empty', '-m', 'Fixture'], check=True)
         (root / 'pyproject.toml').write_text('[project]\nversion="1.2.3"\n', encoding="utf-8")
         (root / 'dev/tools').mkdir(parents=True)
-        (root / 'dev/tools/preview.py').write_text('print("fixture")\n', encoding="utf-8")
+        # Bytes, so Windows writes no CRLF: the archive holds the file as it is.
+        (root / 'dev/tools/preview.py').write_bytes(b'print("fixture")\n')
         (root / 'tests').mkdir()
         (root / 'tests/test_core.py').write_text('fixture', encoding="utf-8")
 

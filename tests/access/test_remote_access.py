@@ -17,6 +17,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -24,6 +25,7 @@ import urllib.request
 import pytest
 
 from harness.runtime import remote_access
+from tests.support.browser import CHROME
 
 ORIGIN = "https://pc1.lan:8443"
 
@@ -295,6 +297,49 @@ case "$1" in
   rm) echo absent > "$FAKE_DOCKER_STATE" ;;
 esac
 """
+# The same stand-in in Python, for Windows, which runs no shell script: docker.cmd runs it.
+FAKE_DOCKER_PY = r"""import os, sys
+args = sys.argv[1:]
+with open(os.environ["FAKE_DOCKER_LOG"], "a", encoding="utf-8") as f:
+    f.write(" ".join(args) + "\n")
+path = os.environ["FAKE_DOCKER_STATE"]
+
+
+def put(where, text):
+    with open(where, "w", encoding="utf-8") as f:
+        f.write(text + "\n")
+
+
+try:
+    with open(path, encoding="utf-8") as f:
+        state = f.read().strip()
+except OSError:
+    state = "absent"
+cmd = args[0] if args else ""
+if cmd == "inspect":
+    if state == "absent":
+        sys.stderr.write("Error: No such object\n")
+        sys.exit(1)
+    if "Mounts" in " ".join(args):
+        with open(path + ".vol", encoding="utf-8") as f:
+            sys.stdout.write(f.read())
+        sys.exit(0)
+    print("true" if state == "running" else "false")
+elif cmd == "run":
+    if os.environ.get("FAKE_DOCKER_FAIL"):
+        sys.stderr.write(os.environ["FAKE_DOCKER_FAIL"] + "\n")
+        sys.exit(125)
+    for a in args:
+        if a.startswith("haskap_caddy_data"):
+            put(path + ".vol", a.split(":")[0])
+    put(path, "running")
+elif cmd in ("start", "restart"):
+    put(path, "running")
+elif cmd == "stop":
+    put(path, "stopped")
+elif cmd == "rm":
+    put(path, "absent")
+"""
 
 
 # Puts FAKE_DOCKER first on PATH, with its log, state and root certificate in tmp_path, and the
@@ -305,8 +350,13 @@ def _fake_docker(tmp_path, monkeypatch):
 
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    (bin_dir / "docker").write_text(FAKE_DOCKER, encoding="utf-8")
-    (bin_dir / "docker").chmod(0o755)
+    if sys.platform == "win32":
+        (bin_dir / "docker.py").write_text(FAKE_DOCKER_PY, encoding="utf-8")
+        (bin_dir / "docker.cmd").write_text(
+            f'@"{sys.executable}" "{bin_dir / "docker.py"}" %*\n', encoding="utf-8")
+    else:
+        (bin_dir / "docker").write_text(FAKE_DOCKER, encoding="utf-8")
+        (bin_dir / "docker").chmod(0o755)
     root = tmp_path / "root.crt"
     root.write_bytes(device_certs.ca_pem())
     log, state = tmp_path / "docker.log", tmp_path / "docker.state"
@@ -465,9 +515,15 @@ def test_vpns_are_found_by_their_interfaces(monkeypatch, tmp_path):
         {"ifname": "wt0", "flags": ["UP"], "addr_info": [{"local": "100.92.4.17"}]},
         {"ifname": "wg0", "flags": [], "addr_info": [{"local": "10.8.0.1"}]},
         {"ifname": "wg1", "flags": ["UP"], "addr_info": [{"local": "203.0.113.9"}]}]
-    fake = tmp_path / "ip"
-    fake.write_text("#!/bin/sh\ncat <<'EOF'\n" + json.dumps(links) + "\nEOF\n", encoding="utf-8")
-    fake.chmod(0o755)
+    if sys.platform == "win32":
+        # Windows runs no shell script: a .cmd file prints the same answer.
+        (tmp_path / "ip.json").write_text(json.dumps(links), encoding="utf-8")
+        fake = tmp_path / "ip.cmd"
+        fake.write_text(f'@type "{tmp_path / "ip.json"}"\n', encoding="utf-8")
+    else:
+        fake = tmp_path / "ip"
+        fake.write_text("#!/bin/sh\ncat <<'EOF'\n" + json.dumps(links) + "\nEOF\n", encoding="utf-8")
+        fake.chmod(0o755)
     monkeypatch.setattr(remote_access.shutil, "which", lambda name: str(fake) if name == "ip" else None)
     assert remote_access.vpns() == [
         {"name": "Tailscale", "interface": "tailscale0", "address": "100.101.102.103"},
@@ -889,6 +945,7 @@ def test_a_session_records_only_what_the_browser_reported(ua, says):
 # Checks the Access page lists "This browser" and another browser by what it
 # reported and its address, with real sign-in times (no 1969 or 1970 dates).
 @pytest.mark.browser
+@pytest.mark.skipif(CHROME is None, reason="no headless Chrome here")
 def test_access_and_devices_shows_this_browser_and_the_others(journey, tmp_path):
     from tests.support import signin
     from tests.support.browser import Page

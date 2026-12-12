@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import copy
+import sys
 from pathlib import Path
 
 import pytest
@@ -34,6 +35,11 @@ def _no_sleep(_s: float) -> None:
     return None
 
 
+# mini-swe-agent is built for Linux alone (its manifest's platforms): its jail's PYTHONPATH is
+# a Linux one.
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="mini-swe-agent runs on Linux only (its manifest's platforms); "
+                           "the PYTHONPATH checked is its Linux jail's")
 def test_settings_reach_the_original_as_documented_options(tmp_path):
     suite = fidelity.load_suite(CFG.fidelity)
     doc = agentspec.load(CFG.spec)

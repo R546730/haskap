@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 
 import pytest
 
@@ -222,7 +223,9 @@ def test_link_when_not_running(mode, monkeypatch, capsys):
     assert setup_cli.cmd_link(argparse.Namespace(port=8799, recover=False)) == 1
     out = capsys.readouterr().out.strip()
     if mode == "linux":
-        assert out == "Haskap is not running for this checkout on port 8799. Run ./setup.sh."
+        # A checkout on Windows is run again with setup.ps1 (setup_cli._say).
+        setup = ".\\setup.ps1" if sys.platform == "win32" else "./setup.sh"
+        assert out == f"Haskap is not running for this checkout on port 8799. Run {setup}."
     else:
         assert out.startswith("Haskap is not running on port 8799; choose Start / Reconnect")
         _no_command(out)
