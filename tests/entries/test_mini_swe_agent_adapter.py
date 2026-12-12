@@ -26,6 +26,7 @@ import pytest
 from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker
+from tests.support import no_windows_build
 
 SCRIPT = [
     ("bash", {"command": "printf 'hello from mini\\n' > hello.txt && cat hello.txt"}),
@@ -93,12 +94,13 @@ def test_its_manifest_and_upstream_copy():
     e = registry.entries()["mini-swe-agent"]
     assert e.source_refusal() == ""
     assert e.manifest.controls["risky_commands"] == "environment-shim"
-    assert support.refusal(e.manifest, "api_key") == ""
+    here = no_windows_build.refusal(e.manifest)
+    assert support.refusal(e.manifest, "api_key") == here
     # A local model server the person runs works too (harness.providers.local_models).
-    assert support.refusal(e.manifest, "local") == ""
+    assert support.refusal(e.manifest, "local") == here
     # Re-hosted on the Claude and ChatGPT plans (tests/entries/test_rehost.py).
-    assert support.refusal(e.manifest, "claude_sub") == ""
-    assert support.refusal(e.manifest, "chatgpt_sub") == ""
+    assert support.refusal(e.manifest, "claude_sub") == here
+    assert support.refusal(e.manifest, "chatgpt_sub") == here
 
 
 def _ready() -> bool:

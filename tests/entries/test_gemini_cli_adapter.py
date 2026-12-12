@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -28,7 +29,7 @@ from harness.entries.contract import RunContext
 from harness.runtime import proxy
 from tests.entries import test_opencode_adapter as oc
 from tests.providers.test_openrouter import service  # noqa: F401 - fixture
-from tests.support import grant_probe
+from tests.support import grant_probe, no_windows_build
 
 ENTRY = "gemini-cli"
 STEPS = [{"command": "printf 'hello from gemini\\n' > hello.txt"},
@@ -73,7 +74,7 @@ def test_its_manifest_pins_its_release_and_opens_every_connection():
     assert lock["packages"]["node_modules/@google/gemini-cli"]["version"] == "0.68.0"
     assert all(p.get("integrity") for k, p in lock["packages"].items() if k)
     assert {c: support.refusal(m, c) for c in support.CONNECTIONS} == {
-        c: "" for c in support.CONNECTIONS}
+        c: no_windows_build.refusal(m) for c in support.CONNECTIONS}
 
 
 @pytest.mark.skipif(_installed() is None, reason="Gemini CLI is not installed here")
@@ -122,6 +123,9 @@ def test_its_settings_are_haskaps_and_nothing_of_the_persons(tmp_path):
     ({"hooksConfig": {"enabled": False}}, "turns Gemini CLI's hooks off"),
     ({"hooksConfig": {"disabled": ["haskap-check"]}}, "turns Gemini CLI's hooks off"),
 ])
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="its preparation reads its pinned installation, and Gemini CLI runs "
+                           "only on Linux and macOS")
 def test_a_project_that_would_turn_haskaps_check_off_is_refused(tmp_path, settings, why):
     from adapters.gemini_cli_adapter import runner
 

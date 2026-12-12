@@ -31,6 +31,7 @@ from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from harness.runtime import winsock_unix
 from tests.entries.test_run_entry import _bwrap_works
+from tests.support import no_windows_build
 
 ENTRY = "mermaid-cli"
 GOOD = "flowchart LR\n  user[User] -->|request| api[API]\n  api --> db[(Database)]\n"
@@ -186,7 +187,8 @@ def test_every_package_of_its_lockfile_is_pinned_where_npm_places_it():
 def test_it_works_on_every_connection_because_it_calls_no_model():
     m = _entry().manifest
     wanted = [c for c in CONNECTIONS if c != "local"]
-    assert {c: support.refusal(m, c) for c in wanted} == dict.fromkeys(wanted, "")
+    assert {c: support.refusal(m, c) for c in wanted} == dict.fromkeys(
+        wanted, no_windows_build.refusal(m))
 
 
 # ------------------------------------------------------------------ what it draws

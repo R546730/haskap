@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -52,8 +53,12 @@ def test_its_manifest_pin_and_controls():
     assert b.sha256 == "04c08900ab2ae78b8e2f556f1ed535a91b61c080a3ff62e9fd8b280cceb544ef"
     assert m.controls["risky_commands"] == "execve-audit"
     assert m.network.models == "proxy-only" and m.network.hosts == ()
+    # On Windows its build is pinned, but its commands are checked at exec, which Windows has
+    # no form of yet (support.WINDOWS_EXEC_CHECK): refused for that alone on every connection.
+    here = "" if sys.platform != "win32" else (
+        f"{m.name} {support.WINDOWS_EXEC_CHECK}")
     for connection in ("api_key", "openrouter", "claude_sub", "chatgpt_sub"):
-        assert support.refusal(m, connection) == "", connection
+        assert support.refusal(m, connection) == here, connection
     assert m.compute.machine is True
 
 

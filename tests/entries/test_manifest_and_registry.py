@@ -18,6 +18,7 @@ import pytest
 import yaml
 
 from harness.entries import manifest, registry, support, upstream
+from tests.support import no_windows_build
 
 COMMIT = "a" * 40
 
@@ -237,9 +238,12 @@ def test_any_edit_to_the_upstream_copy_is_found(tmp_path):
 def test_a_new_file_or_a_mode_change_is_found_too(tmp_path):
     src = _checkout(tmp_path)
     e = registry.entries(tmp_path)["echo-agent"]
-    os.chmod(src / "pkg" / "main.py", 0o755)
-    assert "changed" in e.source_refusal()
-    os.chmod(src / "pkg" / "main.py", 0o644)
+    if sys.platform != "win32":
+        # (Windows has no executable bit: there a file's mode is git's, kept in
+        # upstream.MODES when the source is fetched, not the file's own.)
+        os.chmod(src / "pkg" / "main.py", 0o755)
+        assert "changed" in e.source_refusal()
+        os.chmod(src / "pkg" / "main.py", 0o644)
     assert e.source_refusal() == ""
     (src / "extra.py").write_text("x = 1\n", encoding="utf-8")
     assert "changed" in e.source_refusal()
@@ -247,9 +251,11 @@ def test_a_new_file_or_a_mode_change_is_found_too(tmp_path):
 
 def test_support_matrix_names_every_missing_piece():
     m = manifest.EntryManifest.model_validate(_m())
-    assert support.refusal(m, "api_key") == ""
+    # (On Windows, which it names no build for, each is refused for that alone.)
+    here = no_windows_build.refusal(m)
+    assert support.refusal(m, "api_key") == here
     # A local model is a connection Haskap has now (harness.providers.local_models).
-    assert support.refusal(m, "local") == ""
+    assert support.refusal(m, "local") == here
     assert "machine" in support.refusal(m, "api_key", "machine")
     # A connection its manifest does not route is refused, named.
     closed = manifest.EntryManifest.model_validate(_m(models__connections__local="unsupported"))
@@ -276,6 +282,16 @@ def test_support_reports_a_sandbox_need_this_computer_cannot_give(monkeypatch):
         assert "this Mac's Linux VM" in support.refusal(m, "api_key")
         monkeypatch.setattr(local_vm, "state", lambda: {"ready": True})
         assert support.refusal(m, "api_key") == ""
+        return
+    if sys.platform == "win32":
+        # Windows gives no display at all (needs.WINDOWS_REFUSALS), asked of a stand-in for a
+        # PC this entry has a build for and whose sandbox works.
+        from harness.entries import install, needs
+        from harness.runtime import windows_jail
+
+        monkeypatch.setattr(install, "platform_key", lambda: "linux-x64")
+        monkeypatch.setattr(windows_jail, "problem", lambda: "")
+        assert needs.windows_problem("display") in support.refusal(m, "api_key")
         return
     monkeypatch.setattr(display, "problem", lambda: "needs Xvfb, which is not installed")
     assert "Xvfb" in support.refusal(m, "api_key")

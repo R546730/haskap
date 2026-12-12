@@ -26,6 +26,7 @@ import pytest
 from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker
+from tests.support import no_windows_build
 
 DOCUMENT = ("# Haskap berries\n\nThe haskap (Lonicera caerulea) is a blue honeysuckle berry. "
             "It is hardy to about -46 C and ripens in early summer, before strawberries.\n")
@@ -175,7 +176,7 @@ def test_its_manifest_and_upstream_copy():
     assert m.install.source_build_requirements == "build-requirements.lock"
     # Every connection, a local model's server too (its client speaks Chat Completions).
     for connection in ("api_key", "openrouter", "local", "claude_sub", "chatgpt_sub"):
-        assert support.refusal(m, connection) == "", connection
+        assert support.refusal(m, connection) == no_windows_build.refusal(m), connection
     # Its MCP servers: an optional input, the hosts they name reachable, its risk raised.
     assert ("mcp", "data", False) in [(i.name, i.kind, i.required)
                                      for i in m.entry_points[0].inputs]

@@ -27,7 +27,7 @@ import pytest
 
 from harness.entries import broker, install, registry, support
 from tests.entries.test_pr_agent_adapter import OPEN
-from tests.support import grant_probe
+from tests.support import grant_probe, no_windows_build
 
 
 def _entry() -> registry.Entry:
@@ -47,7 +47,7 @@ def test_its_manifest_pin_and_controls():
     assert m.controls["risky_commands"] == "hooks"
     assert m.network.models == "proxy-only" and m.network.hosts == ()
     for connection in ("api_key", "openrouter", "claude_sub", "chatgpt_sub"):
-        assert support.refusal(m, connection) == "", connection
+        assert support.refusal(m, connection) == no_windows_build.refusal(m), connection
     assert m.compute.machine is True
 
 

@@ -51,6 +51,7 @@ from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from harness.runtime import winsock_unix
 from tests.entries.test_run_entry import _bwrap_works
+from tests.support import no_windows_build
 
 ENTRY = "kokoro-onnx"
 SHIM = Path(__file__).resolve().parents[2] / "adapters" / "kokoro_onnx_adapter" / "shim"
@@ -141,7 +142,8 @@ def test_its_manifest_calls_no_model_runs_no_commands_and_works_on_every_connect
     assert m.controls["risky_commands"] == "no-commands"
     assert m.network.hosts == () and m.compute.gpu == "optional"
     assert m.install.method == "pip-venv" and m.install.source_use == "package"
-    assert {c: support.refusal(m, c) for c in CONNECTIONS} == dict.fromkeys(CONNECTIONS, "")
+    assert {c: support.refusal(m, c) for c in CONNECTIONS} == dict.fromkeys(
+        CONNECTIONS, no_windows_build.refusal(m))
 
 
 def test_its_upstream_copy_is_the_pinned_commit_unchanged():
@@ -502,6 +504,9 @@ def _gpu_ctx(tmp_path, monkeypatch, nodes, layer=True, compute="local"):
     return dataclasses.replace(_ctx(tmp_path, "Hello.", install_dir), compute=compute)
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="its CUDA layer is a Linux build, looked for only on Linux "
+                           "(install.nvidia_here); Kokoro TTS has no Windows build")
 def test_an_nvidia_gpu_puts_its_cuda_layer_first_and_lets_kokoro_pick_cuda(tmp_path,
                                                                            monkeypatch):
     ctx = _gpu_ctx(tmp_path, monkeypatch, ("nvidia0", "nvidiactl", "nvidia-uvm"))

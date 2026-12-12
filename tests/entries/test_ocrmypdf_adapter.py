@@ -30,6 +30,7 @@ import pytest
 from harness.entries import broker, install, registry, support
 from harness.entries.contract import RunContext
 from tests.entries.test_pr_agent_adapter import OPEN
+from tests.support import no_windows_build
 
 
 def _entry() -> registry.Entry:
@@ -57,7 +58,8 @@ def test_its_manifest_and_pins():
         f"{lang}.traineddata" for lang in (
             "eng", "osd", "deu", "fra", "spa", "ita", "por", "nld", "pol", "rus", "ukr", "tur",
             "jpn", "chi_sim", "chi_tra", "kor", "ara", "hin")}
-    assert support.refusal(m, "api_key") == "" and m.compute.machine is True
+    assert support.refusal(m, "api_key") == no_windows_build.refusal(m)
+    assert m.compute.machine is True
     # Its helper programs: Ubuntu 26.04's own packages, into tools/, at permanent addresses
     # (Launchpad's librarian or the snapshot service: the archive drops superseded versions).
     tools = {Path(d.url).name.split("_")[0]: d for d in m.install.extra["linux-x64"]

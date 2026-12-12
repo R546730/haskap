@@ -21,6 +21,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import shutil
+import sys
 import tempfile
 import tomllib
 from pathlib import Path
@@ -32,7 +33,7 @@ from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.runtime import proxy
 from tests.entries import test_opencode_adapter as oc
-from tests.support import grant_probe
+from tests.support import grant_probe, no_windows_build
 
 ENTRY = "kimi-cli"
 ROOT = Path(__file__).resolve().parents[2]
@@ -89,7 +90,7 @@ def test_its_manifest_pins_its_release_and_opens_every_connection():
     for pin in ("kimi-cli==1.51.0 \\", "kosong==0.56.0 \\", "pykaos==0.9.0 \\"):
         assert pin in lock, pin
     assert {c: support.refusal(m, c) for c in support.CONNECTIONS} == {
-        c: "" for c in support.CONNECTIONS}
+        c: no_windows_build.refusal(m) for c in support.CONNECTIONS}
 
 
 # Its installed wheels (every file their RECORD lists under their packages) are the pinned
@@ -299,6 +300,9 @@ def test_it_runs_jailed_and_haskaps_check_blocks_what_haskap_refuses(tmp_path):
 # Its grant guard with a checked shell (an interactive Kimi CLI's): every line the program runs
 # through asyncio.create_subprocess_shell goes to that shell (`SHELL -c LINE`), but those its
 # hook runner's module runs, which stay /bin/sh's.
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="grant_run.py is a script of Kimi CLI's Linux jail (Kimi CLI runs "
+                           "only on Linux)")
 def test_its_shell_mode_lines_go_through_the_checked_shell(tmp_path):
     import subprocess
 
@@ -480,6 +484,9 @@ def test_its_web_workers_sessions_get_the_library_folder(tmp_path):
 
 # The grant guard's hand-on: a worker started as `python -m MODULE` (a module named) is started
 # under grant_run.py with the held grant, confined; any other launch gets none of it.
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="grant_run.py is a script of Kimi CLI's Linux jail (Kimi CLI runs "
+                           "only on Linux)")
 def test_its_grant_guard_hands_its_web_workers_on(tmp_path):
     import subprocess
     import sys

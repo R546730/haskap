@@ -26,6 +26,7 @@ from harness.entries.manifest import CONNECTIONS
 from harness.runtime import winsock_unix
 from tests.entries.test_mac_catalog import on_a_mac  # noqa: F401 (a fixture)
 from tests.entries.test_run_entry import _bwrap_works
+from tests.support import no_windows_build
 
 ROOT = Path(__file__).resolve().parents[2]
 COMMIT = "a4d96cdb312ee2c5647ad3ecc2bd7b6cdb49aeb5"
@@ -71,7 +72,8 @@ def test_its_upstream_record_is_pinned_and_its_licence_is_apache_2_0():
 
 def test_an_entry_that_calls_no_model_works_on_every_connection():
     m = _entry().manifest
-    assert {c: support.refusal(m, c) for c in CONNECTIONS}["claude_sub"] == ""
+    assert {c: support.refusal(m, c) for c in CONNECTIONS}["claude_sub"] == \
+        no_windows_build.refusal(m)
 
 
 def test_its_downloads_are_pinned_by_hash_and_its_lockfile_by_integrity():
