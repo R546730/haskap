@@ -197,7 +197,7 @@ def scenario(run_dir: Path, head: str = "", pdf: bool = False, runner=None
     return outcome, ScriptedModel.seen
 
 
-def test_its_manifest_and_upstream_copy():
+def test_its_manifest_and_upstream_copy(monkeypatch):
     e = registry.entries()["paper-qa"]
     assert e.source_refusal() == ""
     m = e.manifest
@@ -205,6 +205,8 @@ def test_its_manifest_and_upstream_copy():
     assert m.network.search == "haskap" and m.controls["search"] == "recorded"
     assert m.controls["risky_commands"] == "no-commands"
     assert [o.kind for o in m.entry_points[0].outputs] == ["report", "data"]
+    # (It runs on Linux and macOS: on one of them, the connection is what decides.)
+    monkeypatch.setattr(install, "platform_key", lambda: "linux-x64")
     for connection in ("api_key", "openrouter", "claude_sub", "chatgpt_sub"):
         assert support.refusal(m, connection) == "", connection
     # Its release wheels, pinned by hash: the versions the pinned tag released, its four PDF

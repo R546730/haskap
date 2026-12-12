@@ -83,7 +83,7 @@ def _ctx(tmp: Path, model: str = "openai/gpt-4.1-mini", connection: str = "api_k
                       proxy_token="hx-grant-token")
 
 
-def test_its_manifest_pins_its_release_and_opens_every_connection():
+def test_its_manifest_pins_its_release_and_opens_every_connection(monkeypatch):
     m = _entry().manifest
     assert (m.upstream.tag, m.upstream.licence) == ("cli-v0.1.17", "Apache-2.0")
     assert m.upstream.commit == "3e237e60616a1ea9c0b8477de3a74ba942de7af2"
@@ -109,6 +109,8 @@ def test_its_manifest_pins_its_release_and_opens_every_connection():
         assert f"roo-cli-{plat}/node_modules/@vscode/ripgrep/bin/rg" in roo.only
     assert m.models.protocol == "openai-chat"
     assert m.controls["risky_commands"] == "environment-shim"
+    # (It runs on Linux and macOS: on one of them, every connection is open.)
+    monkeypatch.setattr(install, "platform_key", lambda: "linux-x64")
     assert {c: support.refusal(m, c) for c in support.CONNECTIONS} == {
         c: "" for c in support.CONNECTIONS}
 

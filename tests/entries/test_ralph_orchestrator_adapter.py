@@ -70,7 +70,7 @@ class Checker:
 # ------------------------------------------------------------------ the manifest and pin
 
 
-def test_its_manifest_routes_and_controls():
+def test_its_manifest_routes_and_controls(monkeypatch):
     e = _entry()
     if e is None:
         pytest.skip("Ralph Orchestrator is not listed in this checkout")
@@ -88,6 +88,8 @@ def test_its_manifest_routes_and_controls():
     assert {o.name: o.kind for o in point.outputs} == {"report": "report", "verdict": "data"}
     assert [(i.name, i.required) for i in point.inputs] == [("task", True), ("diff", False),
                                                             ("library", False)]
+    # (It runs on Linux and macOS: on one of them, the connection is what decides.)
+    monkeypatch.setattr(install, "platform_key", lambda: "linux-x64")
     # Every connection, a local model's server too (its agents' requests translated).
     for c in ("api_key", "openrouter", "local", "claude_sub", "chatgpt_sub", "kimi_sub",
               "glm_sub"):
@@ -807,10 +809,10 @@ def test_an_opencode_agent_jail_runs_only_opencode_run(tmp_path):
     assert agent_jails.command_for(spec, ["run", "--model", "x/y", "--agent", "build",
                                           "--dangerously-skip-permissions", "Review it."],
                                    str(tmp_path)) == [
-        "/opt/opencode", "run", "--format", "json", "Review it."]
+        str(spec.binary), "run", "--format", "json", "Review it."]
     assert "only opencode run" in agent_jails.command_for(spec, ["serve"], str(tmp_path))
     assert agent_jails.command_for(spec, ["--version"], str(tmp_path)) == [
-        "/opt/opencode", "--version"]
+        str(spec.binary), "--version"]
 
 
 if __name__ == "__main__":

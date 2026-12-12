@@ -139,7 +139,7 @@ def test_its_server_is_the_shim_on_its_source_and_installation(tmp_path, monkeyp
 def test_its_brief_says_how_to_translate_and_where_the_copies_go(tmp_path):
     text = packs.brief(_entry(), tmp_path / "out")
     assert "<!--" not in text and "{outputs}" not in text
-    for said in (*TOOLS, "absolute", f"{tmp_path}/out/", "-mono.pdf", "-dual.pdf",
+    for said in (*TOOLS, "absolute", f"{tmp_path / 'out'}/", "-mono.pdf", "-dual.pdf",
                  "Google"):
         assert said in text, said
     assert text.rstrip().endswith("## The task")

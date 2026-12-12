@@ -130,6 +130,9 @@ def _installed(tmp_path: Path, monkeypatch) -> Path:
 @pytest.mark.skipif(sys.platform == "darwin",
                     reason="reads web pages itself through a Linux network namespace: on a Mac "
                            "it runs in this Mac's Linux VM, and natively is refused")
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="ppt-master runs only on Linux and macOS (its manifest names no "
+                           "Windows build), and reads web pages itself, which Windows refuses")
 def test_the_broker_puts_its_python_first_with_its_interpreter_and_skill(tmp_path, monkeypatch):
     inst = _installed(tmp_path, monkeypatch)
     ws, ptmp = tmp_path / "run" / "ws", tmp_path / "ptmp"
@@ -170,7 +173,7 @@ def test_the_brief_says_ask_at_its_stops_its_pictures_and_where_the_deck_goes(tm
     assert "No network" not in text and "Nobody is there" not in text
     for said in ("mcp__haskap-ask__ask_person", "BLOCKING", "chat branch", "OPENAI_BASE_URL", "Open live preview",
                  f"{_entry().source_dir}/skills/ppt-master",
-                 f"-o {tmp_path}/out/deck.pptx", "do not install anything"):
+                 f"-o {tmp_path / 'out'}/deck.pptx", "do not install anything"):
         assert said in text, said
 
 

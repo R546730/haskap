@@ -121,7 +121,7 @@ def scenario(run_dir: Path, task_text: str = "Translate this paper into French.\
 
 # ------------------------------------------------------------------ manifest and source
 
-def test_its_manifest_and_upstream_copy():
+def test_its_manifest_and_upstream_copy(monkeypatch):
     e = registry.entries()["pdf-math-translate"]
     assert e.source_refusal() == ""
     m = e.manifest
@@ -137,6 +137,8 @@ def test_its_manifest_and_upstream_copy():
     assert [(o.name, o.kind, o.glob) for o in m.entry_points[0].outputs] == [
         ("translated", "pdf", "translated/*-mono.pdf"),
         ("bilingual", "pdf", "translated/*-dual.pdf")]
+    # (It runs on Linux and macOS: on one of them, the connection is what decides.)
+    monkeypatch.setattr(install, "platform_key", lambda: "linux-x64")
     for connection in ("api_key", "openrouter", "claude_sub", "chatgpt_sub"):
         assert support.refusal(m, connection) == "", connection
     # Its web interface (gradio, gradio_pdf: its --interactive mode, the app entry point) is

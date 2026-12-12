@@ -49,7 +49,7 @@ def _entry() -> registry.Entry:
     return e
 
 
-def test_its_manifest_pin_and_licence():
+def test_its_manifest_pin_and_licence(monkeypatch):
     e = _entry()
     m = e.manifest
     assert m.upstream.repo == "https://github.com/The-PR-Agent/pr-agent"
@@ -68,6 +68,8 @@ def test_its_manifest_pin_and_licence():
     # The person's own servers its accounts name: their GitHub Enterprise Server, their
     # Qdrant server.
     assert m.network.account_ports == {"GH_HOST": (443,), "QDRANT_SERVER_URL": (6333,)}
+    # (It runs on Linux and macOS: on one of them, the connection is what decides.)
+    monkeypatch.setattr(install, "platform_key", lambda: "linux-x64")
     for connection in ("api_key", "openrouter", "claude_sub", "chatgpt_sub"):
         assert support.refusal(m, connection) == "", connection
     assert m.compute.machine is True

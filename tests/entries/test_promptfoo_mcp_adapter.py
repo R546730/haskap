@@ -199,7 +199,7 @@ def test_its_server_is_promptfoo_on_its_node_with_both_preloads(tmp_path, monkey
 def test_its_brief_says_how_to_test_and_where_the_report_goes(tmp_path):
     text = packs.brief(_entry(), tmp_path / "out")
     assert "<!--" not in text and "{outputs}" not in text
-    for said in (*TOOLS, f"{tmp_path}/out/report.md", "Haskap's proxy", "pwd"):
+    for said in (*TOOLS, f"{tmp_path / 'out'}/report.md", "Haskap's proxy", "pwd"):
         assert said in text, said
     assert text.rstrip().endswith("## The task")
     # share_evaluation is said to be there only with the person's promptfoo Cloud account.

@@ -15,6 +15,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -41,6 +42,13 @@ def _entry():
     return registry.get(ENTRY)
 
 
+# Qwen Code runs only on Linux and macOS: its pinned build is never installed on Windows, so its
+# launch is not planned there.
+NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32",
+                                 reason="Qwen Code runs only on Linux and macOS (its manifest "
+                                        "names no Windows build)")
+
+
 def _installed():
     e = _entry()
     return install.installed(e) if e is not None else None
@@ -59,7 +67,7 @@ def _ctx(tmp: Path, model: str = "openai/gpt-4.1-mini", connection: str = "api_k
                       proxy_token="hx-grant-token")
 
 
-def test_its_manifest_pins_its_release_and_opens_every_connection():
+def test_its_manifest_pins_its_release_and_opens_every_connection(monkeypatch):
     m = _entry().manifest
     assert (m.upstream.tag, m.upstream.licence) == ("v0.27.2", "Apache-2.0")
     assert _entry().source_refusal() == ""
@@ -69,6 +77,8 @@ def test_its_manifest_pins_its_release_and_opens_every_connection():
     lock = json.loads((_entry().adapter_dir / "package-lock.json").read_text(encoding="utf-8"))
     assert lock["packages"]["node_modules/@qwen-code/qwen-code"]["version"] == "0.27.2"
     assert all(p.get("integrity") for k, p in lock["packages"].items() if k)
+    # (It runs on Linux and macOS: on one of them, every connection is open.)
+    monkeypatch.setattr(install, "platform_key", lambda: "linux-x64")
     assert {c: support.refusal(m, c) for c in support.CONNECTIONS} == {
         c: "" for c in support.CONNECTIONS}
 
@@ -111,6 +121,7 @@ def test_its_settings_are_haskaps_and_nothing_of_the_persons(tmp_path):
 @pytest.mark.parametrize("settings,why", [
     ({"disableAllHooks": True}, "turns Qwen Code's hooks off"),
 ])
+@NOT_WINDOWS
 def test_a_project_that_would_turn_haskaps_check_off_is_refused(tmp_path, settings, why):
     from adapters.qwen_code_adapter import runner
 
@@ -124,6 +135,7 @@ def test_a_project_that_would_turn_haskaps_check_off_is_refused(tmp_path, settin
 # A project's own tool commands are given through Haskap's checked shell (its discovery) and
 # Haskap's tool caller (its calls), as Gemini CLI's are: in Haskap's copy of its settings, read
 # in place of the file, the tool caller told the call command in Qwen Code's environment.
+@NOT_WINDOWS
 def test_a_projects_tool_commands_are_given_through_the_checked_shell(tmp_path):
     from adapters._shared.injail import project_config
     from adapters.qwen_code_adapter import runner

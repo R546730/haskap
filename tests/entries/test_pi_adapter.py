@@ -95,7 +95,7 @@ def test_its_configuration_is_one_provider_at_the_proxy_and_nothing_of_its_own()
         assert a["providers"]["haskap"]["api"] == "anthropic-messages"
         s = runner.settings(Path("/x/bash"))
         assert s == {"defaultProjectTrust": "never", "enableInstallTelemetry": False,
-                     "shellPath": "/x/bash", "packages": []}
+                     "shellPath": str(Path("/x/bash")), "packages": []}
         assert {"--no-extensions", "--no-skills", "--no-approve"} <= set(runner.QUIET_FLAGS)
 
 

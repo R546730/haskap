@@ -152,7 +152,7 @@ def test_its_library_files_get_reports_of_their_own(tmp_path):
     # each_target runs the shim once a target, its {tag} naming the Library's reports.
     inner = argv[argv.index("--") + 1:]
     assert inner[:3] == [trivy.PYTHON, "-I", str(trivy.SHIM)]
-    assert _each(inner)[0][3].endswith("reports/trivy{tag}.html")
+    assert Path(_each(inner)[0][3]).as_posix().endswith("reports/trivy{tag}.html")
     assert _after(inner, "--sarif") == "{out}"
 
 
