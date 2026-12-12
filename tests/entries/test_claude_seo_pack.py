@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -27,12 +28,15 @@ from types import SimpleNamespace
 import pytest
 
 from harness.entries import install, packs, registry, search_service
-from harness.runtime import proxy
+from harness.runtime import proxy, run_env
 from tests.entries.test_entry_fetch import Pages, site  # noqa: F401 - the fixture
 from tests.entries.test_entry_search import _post
 
 HERE = Path(__file__).resolve().parents[2]
 SERVER = HERE / "adapters" / "_shared" / "injail" / "haskap_web_mcp.py"
+# Where Windows is, which a Windows jail gives every program (Winsock needs it): none elsewhere.
+WINDOWS_ENV = ({k: os.environ[k] for k in run_env.WINDOWS_SYSTEM_ENV if k in os.environ}
+               if sys.platform == "win32" else {})
 
 
 def _entry() -> registry.Entry:
@@ -82,7 +86,7 @@ def _mcp(env: dict, cwd: Path, calls: list[tuple[str, dict]]) -> tuple[list, lis
                "params": {"name": n, "arguments": a}} for i, (n, a) in enumerate(calls))]
     proc = subprocess.run([sys.executable, "-I", str(SERVER)], cwd=cwd,
                           input="\n".join(json.dumps(m) for m in msgs) + "\n",
-                          env={"PATH": "/usr/bin:/bin", **env}, capture_output=True,
+                          env={"PATH": "/usr/bin:/bin", **WINDOWS_ENV, **env}, capture_output=True,
                           text=True, timeout=60, check=True)
     out = [json.loads(line) for line in proc.stdout.splitlines()]
     assert out[0]["result"]["serverInfo"]["name"] == "haskap-web"
@@ -236,6 +240,7 @@ def test_its_own_checks_run_on_a_page_saved_through_the_tool(fetching, tmp_path)
     assert _entry().source_refusal() == ""
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="claude-seo runs only on Linux and macOS")
 def test_a_run_of_a_pack_that_needs_the_web_holds_its_hosts_search_grant(tmp_path,
                                                                          monkeypatch):
     from harness.entries import run as entry_run

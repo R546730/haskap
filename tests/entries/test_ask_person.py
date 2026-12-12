@@ -15,8 +15,10 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -29,11 +31,16 @@ from adapters._shared.injail import unix_client
 from harness.entries import ask_person, broker, install, upstream
 from harness.entries import run as entry_run
 from harness.paths import harness_root
-from harness.runtime import proxy, risk_checker
+from harness.runtime import proxy, risk_checker, run_env
 from tests.entries.test_manifest_and_registry import COMMIT, _m
 
 SHARED = harness_root() / "adapters" / "_shared" / "injail"
 MCP = SHARED / "haskap_ask_mcp.py"
+# The Python the in-jail server runs on: the system's, or on Windows (no /usr/bin) this one.
+PYTHON = sys.executable if sys.platform == "win32" else "/usr/bin/python3"
+# Where Windows is, which a Windows jail gives every program (Winsock needs it): none elsewhere.
+WINDOWS_ENV = ({k: os.environ[k] for k in run_env.WINDOWS_SYSTEM_ENV if k in os.environ}
+               if sys.platform == "win32" else {})
 
 
 def _ask(path: Path, doc: dict, out: dict) -> threading.Thread:
@@ -161,9 +168,9 @@ def _rpc(proc, msg: dict) -> None:
 
 def test_the_mcp_server_asks_and_answers_pings_while_it_waits(tmp_path):
     with ask_person.serve(tmp_path, entry_id="claude-code") as svc:
-        proc = subprocess.Popen(["/usr/bin/python3", "-I", str(MCP)], stdin=subprocess.PIPE,
+        proc = subprocess.Popen([PYTHON, "-I", str(MCP)], stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, text=True,
-                                env={ask_person.SOCKET_ENV: str(svc.path)})
+                                env={**WINDOWS_ENV, ask_person.SOCKET_ENV: str(svc.path)})
         try:
             _rpc(proc, {"jsonrpc": "2.0", "id": 1, "method": "initialize",
                         "params": {"protocolVersion": "2025-06-18"}})
@@ -192,9 +199,9 @@ def test_the_mcp_server_asks_and_answers_pings_while_it_waits(tmp_path):
 def test_the_command_form_says_when_no_answer_came(tmp_path, monkeypatch):
     monkeypatch.setenv("HASKAP_ENTRY_QUESTION_MAX_S", "1")
     with ask_person.serve(tmp_path) as svc:
-        r = subprocess.run(["/usr/bin/python3", "-I", str(MCP), "--ask", "Hello?"],
+        r = subprocess.run([PYTHON, "-I", str(MCP), "--ask", "Hello?"],
                            capture_output=True, text=True, timeout=30, check=False,
-                           env={ask_person.SOCKET_ENV: str(svc.path)})
+                           env={**WINDOWS_ENV, ask_person.SOCKET_ENV: str(svc.path)})
     assert r.returncode == 3 and "no answer came" in r.stderr
 
 

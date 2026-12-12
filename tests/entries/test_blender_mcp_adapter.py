@@ -30,7 +30,7 @@ from types import SimpleNamespace
 import pytest
 
 from harness.entries import broker, install, manifest, packs, registry
-from harness.runtime import winsock_unix
+from harness.runtime import run_env, winsock_unix
 
 HERE = Path(__file__).resolve().parents[2]
 TOOLS = ("get_addon_status", "get_scene_info", "execute_blender_code", "look",
@@ -246,6 +246,9 @@ def _hook(event: dict, risk: Path, code_tools: dict) -> subprocess.CompletedProc
     shared = HERE / "adapters" / "_shared" / "injail"
     env = {"PATH": "/usr/bin:/bin", "HASKAP_RISK_SOCKET": str(risk),
            "HASKAP_CODE_TOOLS": json.dumps(code_tools)}
+    if sys.platform == "win32":
+        # Where Windows is, which its jail gives every program (Winsock needs it).
+        env.update({k: os.environ[k] for k in run_env.WINDOWS_SYSTEM_ENV if k in os.environ})
     return subprocess.run([sys.executable, "-I", str(shared / "pretooluse_hook.py"),
                            str(shared)], input=json.dumps(event), env=env,
                           capture_output=True, text=True, timeout=30, check=False)
@@ -313,6 +316,7 @@ def test_the_broker_binds_what_its_server_runs_from(tmp_path, monkeypatch):
 
 # A run of the pack gives its host's one way out Poly Haven's hosts beside the host's own
 # (none for Claude Code), on every connection, and records what they reached.
+@pytest.mark.skipif(sys.platform == "win32", reason="Blender MCP runs only on Linux x86-64")
 @pytest.mark.parametrize("connection,model,provider", [
     ("api_key", "anthropic/claude-haiku-5-5", "anthropic"),
     ("claude_sub", "claude-code/claude-haiku-5-5", "claude-code"),
