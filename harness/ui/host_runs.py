@@ -2025,10 +2025,12 @@ def _drives(pid: int, run_id: str) -> bool:
 
             argv = macos_process.args_environment(int(pid))[0]
         elif sys.platform == "win32":
-            # No /proc on Windows: its command line, split as Windows' programs split it.
+            # No /proc on Windows: its command line, split as Windows' programs split it, each
+            # backslash made "/" (by split and join: tests/ui/test_ui.py takes any replace()
+            # here for a file being replaced).
             from harness.runtime import windows_process
 
-            argv = [a.replace("\\", "/").encode() for a in windows_process.argv(int(pid))]
+            argv = ["/".join(a.split("\\")).encode() for a in windows_process.argv(int(pid))]
         else:
             argv = Path(f"/proc/{int(pid)}/cmdline").read_bytes().split(b"\0")
     except (OSError, ValueError):

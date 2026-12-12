@@ -444,6 +444,25 @@ def _ancestor_under_test() -> bool:
             pid = int(row["ppid"])
         _ANCESTRY[:] = [os.getpid(), found]
         return found
+    if sys.platform == "win32":
+        # Another process's environment cannot be read on Windows: each ancestor is judged by
+        # its command line. Windows does not re-parent a process whose parent ended, so a
+        # "parent" created after its child is a later process that took the number: the walk
+        # ends there.
+        from harness.runtime import windows_process
+
+        table = windows_process.parents()
+        born = (windows_process.stat(os.getpid(), table) or {}).get("start")
+        pid = os.getppid()
+        while pid > 4 and seen < 64 and not found:
+            seen += 1
+            row = windows_process.stat(pid, table)
+            if not row or (born and int(row["start"]) > int(born)):
+                break
+            found = _runs_pytest([a.encode() for a in windows_process.argv(pid)])
+            born, pid = row["start"], int(row["ppid"])
+        _ANCESTRY[:] = [os.getpid(), found]
+        return found
     found, pid = False, os.getppid()
     while pid > 1 and seen < 64 and not found:
         seen += 1

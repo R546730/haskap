@@ -25,7 +25,6 @@ import os
 import random
 import re
 import shutil
-import signal
 import subprocess
 import threading
 import time
@@ -42,6 +41,7 @@ from harness.extract.executor import (
     SpecError,
     _confine,
     _Failed,
+    _kill_group,
     confined_abi,
     confined_child,
 )
@@ -388,8 +388,8 @@ class UnifiedExec:
     def close(self) -> None:
         for p in self.sessions.values():
             try:
-                os.killpg(p.proc.pid, signal.SIGKILL)
-            except OSError:
+                _kill_group(p.proc)
+            except (OSError, subprocess.SubprocessError):
                 pass
         self.sessions.clear()
 

@@ -75,6 +75,17 @@ def _process_started() -> str:
             return _utc(int(start) / 1_000_000)
         except (OSError, ValueError, ImportError):
             return ""
+    if sys.platform == "win32":
+        try:
+            from harness.runtime import windows_process
+
+            # Its creation time: 100 ns ticks since 1601-01-01 (UTC).
+            start = (windows_process.stat(os.getpid()) or {}).get("start") or ""
+            if not start:
+                return ""
+            return _utc(int(start) / 10_000_000 - 11_644_473_600)
+        except (OSError, ValueError, ImportError):
+            return ""
     try:
         fields = Path("/proc/self/stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()
         boot = next(float(line.split()[1]) for line in Path("/proc/stat").read_text(encoding="utf-8").splitlines()

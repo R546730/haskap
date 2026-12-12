@@ -17,6 +17,7 @@ import os
 import platform
 import signal
 import subprocess
+import sys
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -73,7 +74,22 @@ def confined_abi() -> int:
 #   dumpable again for the program it becomes; where the kernel cannot confine, the command
 #   runs unconfined.
 def confined_child():
+    if sys.platform == "win32":
+        # Windows runs no preexec_fn and has no Landlock: the command runs unconfined.
+        return None
     return _confine().prepared()
+
+
+# Ends ``proc`` (started in a session of its own) and every process it started: its process
+#   group (os.killpg), or on Windows, which has none, its tree (taskkill /T). This module runs
+#   in a jail from copies of its files, so it imports nothing of harness.runtime.
+def _kill_group(proc: subprocess.Popen) -> None:
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True,
+                       check=False, timeout=30)
+        proc.kill()
+        return
+    os.killpg(proc.pid, signal.SIGKILL)
 
 
 class LocalShell:
@@ -97,7 +113,7 @@ class LocalShell:
             try:
                 stdout, _ = proc.communicate(timeout=timeout)
             except subprocess.TimeoutExpired:
-                os.killpg(proc.pid, signal.SIGKILL)
+                _kill_group(proc)
                 stdout, _ = proc.communicate()
                 raise subprocess.TimeoutExpired(command, timeout, output=stdout) from None
             return {"output": stdout, "returncode": proc.returncode, "exception_info": ""}

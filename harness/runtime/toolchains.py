@@ -94,7 +94,8 @@ def resolve(decl, tag: str):
 # names, on macOS its "darwin-arm64:" or "darwin-x64:" mapping; every machine's mapping is
 # then removed.
 # Returns: The resolved mapping, or {} when the file cannot be read, is not valid YAML, is empty
-# or is not a mapping. The file is read again when it changes (its size and times); only parsing
+# or is not a mapping. The file is read again when it changes (its size and times; on Windows,
+# whose stat gives the file's creation and not its last change, its contents too); only parsing
 # identical contents is cached. Each caller owns its result, including nested declarations.
 def declared() -> dict:
     import yaml
@@ -104,11 +105,12 @@ def declared() -> dict:
         st = path.stat()
         # Resolved again only when the file changed (it is asked for on every poll of the
         # pickers), then handed out as a copy.
-        stamp = (str(path), st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, platform_tag())
+        text = path.read_text(encoding="utf-8") if sys.platform == "win32" else None
+        stamp = (str(path), st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, platform_tag(), text)
         hit = _DECLARED.get("hit")
         if hit is not None and hit[0] == stamp:
             return deepcopy(hit[1])
-        doc = deepcopy(_parsed(path.read_text(encoding="utf-8")))
+        doc = deepcopy(_parsed(path.read_text(encoding="utf-8") if text is None else text))
     except (OSError, ValueError, yaml.YAMLError):
         return {}
     if not isinstance(doc, dict):
@@ -444,7 +446,7 @@ def earlier_claude_code() -> list[dict]:
 def running_claude_code() -> list[dict]:
     import re
 
-    roots = [str(r) for r in search_roots()]
+    roots = [r.as_posix() for r in search_roots()]       # (_processes' arguments use "/")
     pattern = re.compile(r"/claude-code-([0-9][0-9A-Za-z.\-]*)-" + re.escape(platform_tag()) + r"(?:/|$)")
     out = []
     for pid, args in _processes():
@@ -501,7 +503,7 @@ def superseded() -> list[dict]:
 # Returns: The pids of the processes (other than this one) with a command-line argument inside
 # folder ``home`` (the toolchain's own binary or a script of it).
 def running_from(home: Path) -> list[int]:
-    prefix = str(home).rstrip("/") + "/"
+    prefix = home.as_posix().rstrip("/") + "/"          # (_processes' arguments use "/")
 
     # Whether the process runs a program inside home though its command line names it otherwise
     # (started by its bare name through PATH): where /proc says which file it runs.
@@ -534,7 +536,9 @@ def remove_idle(homes) -> list[str]:
 
 # Lists the processes this user can see as (pid, arguments): from /proc on Linux; where there
 # is no /proc (macOS) from `/bin/ps -axww -o pid=,command=`, whose command line is one string
-# (the arguments joined by spaces), given as a one-item list. [] when neither can be read.
+# (the arguments joined by spaces), given as a one-item list; on Windows from each process's
+# command line (harness.runtime.windows_process), its backslashes made "/" as the callers'
+# paths are. [] when none can be read.
 def _processes() -> list[tuple[int, list[str]]]:
     proc_root = Path("/proc")
     out: list[tuple[int, list[str]]] = []
@@ -547,6 +551,14 @@ def _processes() -> list[tuple[int, list[str]]]:
             except OSError:
                 continue
             out.append((int(proc.name), [a.decode("utf-8", "replace") for a in args]))
+        return out
+    if sys.platform == "win32":
+        from harness.runtime import windows_process
+
+        for pid in windows_process.pids():
+            args = windows_process.argv(pid)
+            if args:
+                out.append((pid, [a.replace("\\", "/") for a in args]))
         return out
     import subprocess
 
