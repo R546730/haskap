@@ -409,6 +409,17 @@ def _close_fds(*fds: int) -> None:
             os.close(fd)
 
 
+# Returns: Whether ``program`` (a run's command) is one it may start: a full path inside
+#   ``given`` (what it is given to read or write), or a system program (SYSTEM_BIN). A system
+#   program is named as on Linux ("/usr/bin/python3"): on Windows such a name has no drive, and
+#   the Windows jail gives it its own form there (windows_jail._build).
+def _command_allowed(program: str, given: list[Path]) -> bool:
+    first = Path(program)
+    if not (first.is_absolute() or program.startswith("/")):
+        return False
+    return _within(first.parent.resolve(), given) or first.parent in SYSTEM_BIN
+
+
 def _system_python() -> str:
     if sys.platform == "darwin":
         # macOS's /usr/bin/python3 may be the Command Line Tools' installer stub: Haskap's own
@@ -1002,9 +1013,7 @@ class Broker:
         chdir = _real(str(plan.get("chdir") or ""))
         if not _within(chdir, [*ro, *rw]):
             raise Refused(f"its working directory {chdir} is not one it may use")
-        first = Path(argv[0])
-        if not first.is_absolute() or not (_within(first.parent.resolve(), [*ro, *rw])
-                                           or first.parent in SYSTEM_BIN):
+        if not _command_allowed(argv[0], [*ro, *rw]):
             raise Refused(f"its command {argv[0]} is not in what it may run")
         # Its one way out: the socket the run made (the proxy relay, or a gate), behind the
         # in-jail forwarder; none at all for an entry that calls no model and reaches no host

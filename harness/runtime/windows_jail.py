@@ -81,6 +81,9 @@ HOME_VARS = ("HOME", "USERPROFILE")
 TEMP_VARS = ("TMPDIR", "TEMP", "TMP")
 # The folders under the empty home Windows programs keep their settings in.
 APPDATA_VARS = {"APPDATA": ("AppData", "Roaming"), "LOCALAPPDATA": ("AppData", "Local")}
+# The system Python a Linux jail's helpers name (bound there from the host): here the trusted
+# interpreter the jail is built with.
+SYSTEM_PYTHON = "/usr/bin/python3"
 # What every Node program in a jail loads first (NODE_OPTIONS --require): without it Node cannot
 # start a program with pipes in an AppContainer, and stops for good at its first try (the
 # file's header says why).
@@ -451,6 +454,9 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
         i += 1
     for root, private in roots.items():
         aliases.setdefault(root, str(private))
+    # The system Python a Linux jail runs its standard-library helpers with is the trusted
+    # interpreter here (granted read below).
+    aliases.setdefault(SYSTEM_PYTHON, python)
     for d in dirs:
         d.mkdir(parents=True, exist_ok=True)
     forward = None
@@ -521,6 +527,9 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
     run = [_rewrite(_named(a) if isinstance(a, os.PathLike) else str(a), ordered) for a in inner]
     if not run:
         raise Unsupported("it names no program to run")
+    if run[0].startswith(("/usr/", "/bin/", "/sbin/")):
+        raise Unsupported(f"its program {run[0]} is a Linux system program, which Windows does "
+                          "not have")
     plan = {
         "name": name,
         "argv": run,

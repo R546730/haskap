@@ -3,14 +3,15 @@
 #   of a bubblewrap JailSpec becomes an AppContainer launch plan (grants, denies, the way out,
 #   the rewritten command and environment), what is refused, the check every plan passes,
 #   and the support rules and needs on Windows.
-# Used by: pytest (scripts/run_tests.py collects it). Runs on any platform: the plan is data and
-#   nothing is started in an AppContainer here (harness.runtime.windows_sandbox.available is the
-#   Windows PC's own check).
+# Used by: pytest (scripts/run_tests.py collects it). Runs on any platform: the plan is data, and
+#   only the system Python's test starts a program in an AppContainer (on Windows alone;
+#   harness.runtime.windows_sandbox.available is the Windows PC's own check).
 
 from __future__ import annotations
 
 import json
 import os
+import sys
 import types
 from pathlib import Path
 
@@ -392,3 +393,40 @@ def test_sweep_leaves_a_launch_under_way(tmp_path, monkeypatch):
     os.utime(old, (1, 1))
     windows_jail.sweep(str(tmp_path))
     assert fresh.exists() and not old.exists()
+
+
+# Checks that the system Python a Linux jail's helpers are run with (/usr/bin/python3, in the
+# command and in its arguments) is the jail's trusted interpreter here, and that any other Linux
+# system program as the command is refused, saying so.
+def test_the_system_python_is_the_trusted_interpreter_and_other_system_programs_are_refused(
+        place):
+    layout = jail.JailSpec(chdir=place.work, mounts=(jail.rw(place.work),))
+    made = build(place, layout, inner=("/usr/bin/python3", "-I", "helper.py",
+                                       "--hook=/usr/bin/python3 -I hook.py"))
+    try:
+        assert made.plan["argv"] == ["/opt/py/python.exe", "-I", "helper.py",
+                                     "--hook=/opt/py/python.exe -I hook.py"]
+    finally:
+        made.close()
+    for program in ("/usr/bin/env", "/bin/sh"):
+        with pytest.raises(windows_jail.Unsupported, match="Linux system program"):
+            build(place, layout, inner=(program, "-c", "true"))
+
+
+# Checks, in a real AppContainer of this PC, that a helper named as a Linux jail names it
+# (/usr/bin/python3 -I) runs with the trusted interpreter and its standard library.
+@pytest.mark.skipif(sys.platform != "win32" or bool(windows_jail.problem()),
+                    reason="Windows' sandbox")
+def test_a_helper_on_the_system_python_runs_in_the_jail(tmp_path):
+    import subprocess
+
+    work = tmp_path / "w"
+    work.mkdir()
+    layout = jail.JailSpec(chdir=work, mounts=(jail.rw(work), ("--unshare-net",)))
+    argv = jail.argv(layout, ["/usr/bin/python3", "-I", "-c",
+                              "import json, sys; print(json.dumps(sys.flags.isolated))"],
+                     missing=RuntimeError("no sandbox"))
+    env = {k: os.environ[k] for k in ("SystemRoot", "LOCALAPPDATA") if k in os.environ}
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=120, env=env, cwd=work,
+                       check=False)
+    assert p.returncode == 0 and p.stdout.strip() == "1", p.stderr[-1500:]
