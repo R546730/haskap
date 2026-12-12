@@ -28,7 +28,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import os
@@ -36,6 +35,12 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # Windows: msvcrt's lock on the file's first byte in its place
+    fcntl = None
+    import msvcrt
 
 # How long one package's install may take.
 TIMEOUT = 600
@@ -97,11 +102,24 @@ class _Lock:
 
     def __enter__(self):
         self.f = open(self.path, "a")
-        fcntl.flock(self.f, fcntl.LOCK_EX)
-        return self
+        if fcntl is not None:
+            fcntl.flock(self.f, fcntl.LOCK_EX)
+            return self
+        self.f.seek(0)
+        while True:
+            # (LK_LOCK gives up after 10 seconds; another install may take minutes.)
+            try:
+                msvcrt.locking(self.f.fileno(), msvcrt.LK_LOCK, 1)
+                return self
+            except OSError:
+                continue
 
     def __exit__(self, *a):
-        fcntl.flock(self.f, fcntl.LOCK_UN)
+        if fcntl is not None:
+            fcntl.flock(self.f, fcntl.LOCK_UN)
+        else:
+            self.f.seek(0)
+            msvcrt.locking(self.f.fileno(), msvcrt.LK_UNLCK, 1)
         self.f.close()
 
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -37,6 +38,13 @@ if given.get("tool_input", {}).get("command") == "echo first":
 """
 
 
+# Skips a test of an agent whose entry does not run on Windows (its manifest names no Windows
+# platform), there; ``where`` says where it runs.
+def _not_on_windows(agent: str, where: str = "Linux and macOS"):
+    return pytest.mark.skipif(sys.platform == "win32",
+                              reason=f"{agent}'s entry runs only on {where}")
+
+
 def _installed(entry: str):
     e = registry.get(entry)
     return install.installed(e) if e is not None else None
@@ -53,14 +61,15 @@ def test_a_variable_reference_is_found_in_every_form():
 
 
 def test_a_project_server_is_started_by_haskaps_checked_server():
+    s = str(Path("/s"))
     out, why = agent_project.wrap({"command": "node", "args": ["s.js", "a b"], "env": {"X": "1"},
                                    "cwd": "sub", "trust": True}, Path("/s"), "/r", "KEY")
     assert not why
-    assert out == {"command": "/s", "args": ["-c", "node s.js 'a b'"], "cwd": "sub",
+    assert out == {"command": s, "args": ["-c", "node s.js 'a b'"], "cwd": "sub",
                    "trust": True, "env": {"X": "1", "KEY": "", "HASKAP_RISK_SOCKET": "/r"}}
     out, why = agent_project.wrap({"command": ["node", "s.js"]}, Path("/s"), "", "KEY",
                                   args_key="command", env_key="environment")
-    assert out == {"command": ["/s", "-c", "node s.js"], "environment": {"KEY": ""}}
+    assert out == {"command": [s, "-c", "node s.js"], "environment": {"KEY": ""}}
     assert agent_project.wrap({"url": "http://h/mcp"}, Path("/s"), "", "KEY")[0] == \
         {"url": "http://h/mcp"}
     assert agent_project.wrap({"command": "x", "env": {"T": "$KEY"}}, Path("/s"), "",
@@ -148,6 +157,7 @@ def _gemini_project(ws: Path) -> Path:
     return ws
 
 
+@_not_on_windows("Gemini CLI")
 def test_gemini_is_given_the_projects_servers_and_hooks_through_haskap(tmp_path):
     from adapters.gemini_cli_adapter import runner
 
@@ -304,6 +314,7 @@ def _qwen_project(ws: Path) -> Path:
     return ws
 
 
+@_not_on_windows("Qwen Code")
 def test_qwen_is_given_the_projects_servers_through_haskap(tmp_path):
     from adapters.qwen_code_adapter import runner
 
@@ -495,6 +506,7 @@ if args.get("command") == "echo first":
 """
 
 
+@_not_on_windows("Copilot CLI", "Linux")
 def test_copilot_gives_the_projects_servers_only_in_a_folder_the_task_trusts(tmp_path):
     from adapters.copilot_cli_adapter import runner
 
@@ -537,6 +549,7 @@ def test_copilot_never_gives_a_repositorys_env(tmp_path):
 # A project hook from a hooks file has COPILOT_HOOK_DIR its file's folder, as Copilot CLI gives
 # it, though Haskap runs it from its copy in Copilot CLI's own hooks folder; the hook's own env
 # wins, as in Copilot CLI; an inline settings hook has none of Haskap's.
+@_not_on_windows("Copilot CLI", "Linux")
 def test_copilot_project_hooks_keep_their_hook_folder(tmp_path):
     from adapters._shared.injail import project_config
 
@@ -620,6 +633,7 @@ def test_a_swapped_file_is_bound_over_by_haskaps_copy(tmp_path):
         ("--ro-bind", str(copy), str(pkg / "preloads" / "boot.mjs")))
 
 
+@_not_on_windows("Copilot CLI", "Linux")
 def test_copilots_project_language_servers_are_given_through_the_checked_server(tmp_path):
     from adapters._shared.injail import project_config
 
@@ -793,6 +807,7 @@ def _store(monkeypatch, tmp_path: Path):
 # A marketplace is pinned on first use (its commit, its tree's sha256), and that commit is what
 # every later run gets, a newer commit not followed; a tree changed since is fetched again at
 # the commit; a source over another scheme, or naming credentials, is not fetched.
+@_not_on_windows("Copilot CLI", "Linux")
 def test_a_copilot_marketplace_is_pinned_on_first_use(tmp_path, monkeypatch):
     import subprocess
 
@@ -828,6 +843,7 @@ def test_a_copilot_marketplace_is_pinned_on_first_use(tmp_path, monkeypatch):
 
 # The copy Copilot CLI is given: its hooks' lines by Haskap's checked shell, its MCP and
 # language servers by the checked server; what its marketplace does not list named.
+@_not_on_windows("Copilot CLI", "Linux")
 def test_a_copilot_plugin_is_given_as_a_copy_through_haskap(tmp_path, monkeypatch):
     from adapters.copilot_cli_adapter import plugins
 
@@ -1094,6 +1110,7 @@ def _pairs(extra: list[str], root: Path) -> set[tuple[str, str]]:
 
 # A hosted pi's package entry with an include filter is given exactly the files pi's settings
 # would load from it: each by its own option, the kinds the filter says nothing of whole.
+@_not_on_windows("pi")
 def test_a_hosted_pi_is_given_a_package_with_an_include_filter_file_by_file(tmp_path,
                                                                             monkeypatch):
     import os
@@ -1114,6 +1131,7 @@ def test_a_hosted_pi_is_given_a_package_with_an_include_filter_file_by_file(tmp_
 
 # An exclude filter (!), a force-exclude (-) and an empty list (nothing of that kind), and a
 # package that is a folder with a manifest.
+@_not_on_windows("pi")
 def test_a_hosted_pi_is_given_a_package_with_an_exclude_filter_file_by_file(tmp_path,
                                                                             monkeypatch):
     pkg = _pi_package(tmp_path / "ws" / ".pi" / "pkg")
@@ -1155,6 +1173,7 @@ def test_a_hosted_pi_names_a_filtered_package_it_cannot_compute(tmp_path, monkey
 
 
 # autoload: false gives only what the patterns name, a later pattern over an earlier one.
+@_not_on_windows("pi")
 def test_a_hosted_pi_gives_only_what_an_autoload_false_filter_names(tmp_path, monkeypatch):
     pkg = _pi_package(tmp_path / "ws" / ".pi" / "pkg")
     extra, _given, _said = _pi_given(tmp_path, monkeypatch, [
@@ -1429,6 +1448,7 @@ def test_opencode_is_given_the_projects_agents_commands_and_servers(tmp_path):
     from adapters._shared.injail import project_config
 
     parts, said = runner.project_parts(ws, Path("/srv"), "", {"haskap-web"})
+    srv = str(Path("/srv"))
     agent = parts["agents"]["team/reviewer"]
     assert agent["system"] == "Review it." and agent["mode"] == "subagent"
     assert agent["permissions"] == [{"action": "edit", "resource": "*", "effect": "deny"}]
@@ -1437,7 +1457,7 @@ def test_opencode_is_given_the_projects_agents_commands_and_servers(tmp_path):
     assert set(parts["commands"]) == {"hi", "diff", "inline"}
     assert parts["commands"]["hi"]["template"] == "Say hi"
     assert "model" not in parts["commands"]["inline"]
-    assert parts["servers"]["probe"]["command"] == ["/srv", "-c",
+    assert parts["servers"]["probe"]["command"] == [srv, "-c",
                                                     "/usr/bin/python3 mcp_server.py"]
     assert parts["settings"] == {"compaction": {"auto": False}, "mcp_timeout": {"tool": 60000}}
     assert parts["permissions"] == [{"action": "webfetch", "resource": "*", "effect": "deny"}]
@@ -1675,6 +1695,7 @@ def _codex_project(ws: Path, tmp_path: Path, trust: bool) -> Path:
     return ws
 
 
+@_not_on_windows("Codex CLI")
 def test_codex_is_given_a_trusted_projects_config_through_haskap(tmp_path):
     from adapters.codex_adapter import runner
 
