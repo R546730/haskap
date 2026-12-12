@@ -159,6 +159,10 @@ def test_command_line_quoting():
         ws.command_line([])
     with pytest.raises(ValueError):
         ws.command_line(["a\0b"])
+    # A person's command for cmd.exe reaches it as written, quoted whole (untrusted.shell_argv).
+    cmd = r"C:\Windows\System32\cmd.exe"
+    assert ws.command_line([cmd, "/d", "/s", "/c", 'pytest -k "a or b"']) == (
+        cmd + ' /d /s /c "pytest -k "a or b""')
 
 
 def test_env_block():

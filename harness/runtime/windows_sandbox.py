@@ -1100,7 +1100,19 @@ def command_line(argv: list[str]) -> str:
         # CreateProcess hands a .bat or .cmd to cmd.exe, which reads its own metacharacters
         # (& | < > ^ %) in the arguments however they are quoted (CVE-2024-24576).
         raise ValueError(f"a batch file cannot be started in the jail: {argv[0]}")
+    if is_shell(argv):
+        # A person's command line for cmd.exe (harness.runtime.untrusted.shell_argv): cmd reads
+        # the rest of its own line as written, so it is quoted whole (/s takes that pair off),
+        # as subprocess's shell=True writes it; list2cmdline's \" would reach the command.
+        return subprocess.list2cmdline([str(a) for a in argv[:4]]) + f' "{argv[4]}"'
     return subprocess.list2cmdline([str(a) for a in argv])
+
+
+# Returns: Whether ``argv`` is cmd.exe running one command line, as
+#   harness.runtime.untrusted.shell_argv writes it: [cmd.exe, "/d", "/s", "/c", command].
+def is_shell(argv: list[str]) -> bool:
+    return (len(argv) == 5 and os.path.basename(str(argv[0])).lower() == "cmd.exe"
+            and [str(a).lower() for a in argv[1:4]] == ["/d", "/s", "/c"])
 
 
 # Returns: ``env`` as a CREATE_UNICODE_ENVIRONMENT block: "K=V\0" per variable, sorted without
