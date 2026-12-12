@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import posixpath
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Literal
 
 import yaml
@@ -138,8 +138,7 @@ class Source(_Strict):
     def _path(cls, v: str) -> str:
         # catalog_upstream/ for a free licence, nonfree_upstream/ for one that is not
         # (harness.entries.areas; EntryManifest._coherent checks which).
-        p = Path(v)
-        if p.is_absolute() or ".." in p.parts or not v.startswith(("catalog_upstream/",
+        if _escapes(v) or not v.startswith(("catalog_upstream/",
                                                                    "nonfree_upstream/")):
             raise ValueError("source.path must be catalog_upstream/<name> (or "
                              "nonfree_upstream/<name> for a non-free licence) inside the "
@@ -166,11 +165,18 @@ _BUILD_ENV_REFUSED = frozenset({"PATH", "HOME", "TMPDIR", "SHELL", "ENV", "BASH_
                                 "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"})
 
 
+# Returns: Whether manifest path ``v`` (written with /) is absolute or climbs out with "..":
+#   read as the / path it is, and as this computer reads a path too (on Windows a drive, or a
+#   "\\" separator; on Linux and macOS the same reading twice).
+def _escapes(v: str) -> bool:
+    return any(p.is_absolute() or p.drive or ".." in p.parts
+               for p in (PurePosixPath(v), Path(v)))
+
+
 # Returns: ``v`` when it is a relative path that stays inside the folder it is relative
 #   to (no "..", not absolute, nothing of Haskap's own marker files).
 def _inside(v: str, what: str) -> str:
-    p = Path(v)
-    if not v or p.is_absolute() or ".." in p.parts or p.parts[0].startswith(".haskap"):
+    if not v or _escapes(v) or PurePosixPath(v).parts[0].startswith(".haskap"):
         raise ValueError(f"{what} must be a relative path inside the installation: {v!r}")
     return v
 
@@ -485,7 +491,7 @@ class NodeBuild(_Strict):
     def _sound(self) -> NodeBuild:
         _inside(self.to, "install.node_builds to")
         _inside(self.lockfile, "install.node_builds lockfile")
-        if Path(self.source).is_absolute() or ".." in Path(self.source).parts:
+        if _escapes(self.source):
             raise ValueError(f"install.node_builds source must be inside the source: "
                              f"{self.source!r}")
         if Path(self.lockfile).name != "package-lock.json":
@@ -1751,8 +1757,7 @@ class PackSkill(_Strict):
     @field_validator("path")
     @classmethod
     def _path(cls, v: str) -> str:
-        p = Path(v)
-        if not v or p.is_absolute() or ".." in p.parts:
+        if not v or _escapes(v):
             raise ValueError(f"a skill's path must be a folder inside the pack's source: {v!r}")
         return v
 
@@ -2159,9 +2164,8 @@ class PackAccount(_Strict):
         if self.env and not self.home and not any("{account}" in v for v in self.env.values()):
             raise ValueError("pack.account env points its tools at the account folder")
         for h in self.home:
-            p = Path(h)
-            if not h or p.is_absolute() or ".." in p.parts or h in (".", "./") \
-                    or p.parts[0] in (".ssh", ".gnupg", ".haskap", ".claude", ".codex"):
+            if not h or _escapes(h) or h in (".", "./") \
+                    or PurePosixPath(h).parts[0] in (".ssh", ".gnupg", ".haskap", ".claude", ".codex"):
                 raise ValueError(f"pack.account home names a vendor's own folder under a home: "
                                  f"{h!r}")
         if not self.signin.strip():
@@ -2169,8 +2173,7 @@ class PackAccount(_Strict):
         if self.required and self.adds:
             raise ValueError("pack.account adds says what an optional account adds")
         for f in (self.state_file, *self.state_also):
-            p = Path(f)
-            if not f or p.is_absolute() or ".." in p.parts:
+            if not f or _escapes(f):
                 raise ValueError("pack.account state_file is a file in the account folder")
         return self
 
@@ -2307,8 +2310,7 @@ class Pack(_Strict):
     @field_validator("accounts_env")
     @classmethod
     def _accounts_env(cls, v: str) -> str:
-        p = Path(v)
-        if v and (p.is_absolute() or ".." in p.parts or v.endswith("/")):
+        if v and (_escapes(v) or v.endswith("/")):
             raise ValueError("pack.accounts_env is a file under its host's home")
         return v
 
