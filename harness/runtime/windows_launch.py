@@ -25,11 +25,12 @@ import sys
 import time
 from pathlib import Path
 
-from harness.runtime import file_lock
-
 if __name__ == "__main__":
-    # Run as a script with -I: the checkout this file is in is the one imported.
+    # Run as a script with -I: the checkout this file is in is the one imported (set before
+    # the first import of it, so another checkout installed in the interpreter is not).
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from harness.runtime import file_lock
 
 # What a launch whose jail could not be made exits with (as bubblewrap's own failures do,
 # never the program's code).
@@ -131,12 +132,15 @@ def run(plan_path: Path) -> int:
     if plan.get("env_handle") is not None:
         env = {**env, **read_env_handle(int(plan["env_handle"]))}
     elif plan.get("inherit_env"):
-        # A confined command (windows_jail.confine_argv): the environment this launcher was
-        # started with, the jail's own places over it.
+        # The environment this launcher was started with, the jail's own places over it, as
+        # bubblewrap passes its caller's on (windows_jail.argv); for a confined command
+        # (windows_jail.confine_argv, "allowed_env") only its allow-listed part, as confine.py
+        # passes at its exec on Linux.
         from harness.runtime.windows_jail import _rewrite
 
         names = [tuple(a) for a in plan.get("aliases") or []]
-        env = merged_env({k: _rewrite(v, names) for k, v in os.environ.items()}, env)
+        given = allowed_env(os.environ) if plan.get("allowed_env") else os.environ
+        env = merged_env({k: _rewrite(v, names) for k, v in given.items()}, env)
     ledger = Ledger(Path(plan["ledger"]))
     container = None
     grants: list = []
@@ -218,6 +222,16 @@ def _container_temp(env: dict[str, str], name: str) -> None:
     local = next((v for k, v in env.items() if k.upper() == "LOCALAPPDATA"), "")
     if local and os.path.isdir(local):
         os.makedirs(os.path.join(local, "Packages", name, "AC", "Temp"), exist_ok=True)
+
+
+# Returns: What of ``env`` a confined command is given (harness.runtime.confine's
+#   untrusted_environment, and its WINDOWS_PASSED_ENV): never a token the harness was started
+#   with under a name it does not know.
+def allowed_env(env) -> dict[str, str]:
+    from harness.runtime.confine import WINDOWS_PASSED_ENV, untrusted_environment
+
+    return merged_env({k: v for k, v in env.items() if k.upper() in WINDOWS_PASSED_ENV},
+                      untrusted_environment(env))
 
 
 # Returns: ``base`` with ``over``'s variables in place of its own, names compared as Windows

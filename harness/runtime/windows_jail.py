@@ -576,9 +576,10 @@ def argv(layout: JailSpec, inner: Sequence[str], *, missing: Exception) -> list[
 #   macOS's Seatbelt has too), never read a ``hidden`` path inside one of those, and reach no
 #   network (``net`` "none"), or only loopback ports its own processes listen on ("loopback":
 #   the AppContainer reaches none of this PC's other programs there). It is given the
-#   environment it is started with (the caller's, as confine.py's command inherits it), with
-#   the jail's own home, application data and temporary folders. The private folder is removed
-#   when this process ends.
+#   allow-listed part of the environment it is started with (the caller's: what confine.py
+#   passes at its exec, confine.untrusted_environment, with what Windows needs,
+#   confine.WINDOWS_PASSED_ENV), with the jail's own home, application data and temporary
+#   folders. The private folder is removed when this process ends.
 # Errors: ValueError for a network Windows has no confined form of yet (the proxied registries,
 #   or an open network: an AppContainer reaches the internet only with a capability no jail
 #   is given); Unsupported for what the jail cannot give; ``missing``-style RuntimeError when
@@ -686,14 +687,16 @@ def _registry_way(proxy: str) -> str:
     return path
 
 
-# Returns: argv(layout, inner) whose program is given the environment its launcher is started
-#   with (the jail's own places, from rewrite_env, over it), as confine.py's command is.
+# Returns: argv(layout, inner) whose program is given the allow-listed part of the environment
+#   its launcher is started with (the jail's own places, from rewrite_env, over it), as
+#   confine.py's command is (windows_launch.allowed_env).
 # Errors: as argv, with RuntimeError when this PC cannot sandbox.
 def argv_inheriting(layout: JailSpec, inner: Sequence[str]) -> list[str]:
     if problem():
         raise RuntimeError(f"the Windows sandbox cannot be used here: {problem()}")
     made = build(layout, inner)
     made.plan["inherit_env"] = True
+    made.plan["allowed_env"] = True
     made.plan["aliases"] = [list(a) for a in made.aliases]
     made.write_plan(None)
     _kept.append(made)

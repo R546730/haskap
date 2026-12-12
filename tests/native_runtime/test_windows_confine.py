@@ -1,7 +1,7 @@
 # tests/native_runtime/test_windows_confine.py
 # Purpose: confine.py's command on Windows (harness.runtime.windows_jail.confine_argv): a jail of
-#   its own whose program gets the environment it is started with under the jail's own places
-#   (windows_launch.merged_env), only the networks Windows can confine, Program Files read as
+#   its own whose program gets the allow-listed part of the environment it is started with
+#   under the jail's own places (windows_launch.allowed_env and merged_env), only the networks Windows can confine, Program Files read as
 #   every AppContainer already may, and git run confined in an agent-writable copy
 #   (harness.runtime.host_git.run_confined).
 # Used by: pytest (scripts/run_tests.py collects it). The merge and the refusals run anywhere;
@@ -126,19 +126,23 @@ def test_a_jails_program_gets_its_callers_environment_with_named_places_rewritte
     assert not place.startswith("/tmp") and place.endswith("\\tmp\\x")
 
 
+# The caller's allow-listed environment reaches a confined program (confine.PASSED_ENV, as
+# confine.py passes at its exec on Linux); a name it does not know (a token exported in the
+# person's shell) does not (tests/security/test_untrusted_environment.py).
 @ready
 def test_the_callers_environment_reaches_the_program(tmp_path):
     from harness.runtime import confine
 
     work = tmp_path / "w"
     work.mkdir()
-    argv = confine.command([sys.executable, "-I", "-c",
-                            "import os; print(os.environ.get('HASKAP_PROBE'), os.environ['TEMP'])"],
+    show = ("import os; print(os.environ.get('GIT_AUTHOR_NAME'), "
+            "os.environ.get('HASKAP_PROBE'), os.environ['TEMP'])")
+    argv = confine.command([sys.executable, "-I", "-c", show],
                            [str(work)], readable=[os.path.dirname(sys.executable), sys.base_prefix])
     got = subprocess.run(argv, capture_output=True, text=True, timeout=120, check=False,
-                         env={**os.environ, "HASKAP_PROBE": "given"})
-    probe, temp = got.stdout.split()
-    assert probe == "given"
+                         env={**os.environ, "GIT_AUTHOR_NAME": "given", "HASKAP_PROBE": "secret"})
+    kept, unknown, temp = got.stdout.split()
+    assert kept == "given" and unknown == "None"
     assert Path(temp).resolve() != Path(os.environ["TEMP"]).resolve()     # the jail's own
 
 

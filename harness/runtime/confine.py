@@ -339,6 +339,18 @@ PASSED_ENV = frozenset({
     "HASKAP_TEST_MODE",
 })
 PASSED_PREFIXES = ("LC_",)
+# On Windows, also what Windows needs for a program to start and run as it does anywhere there
+# (its system folders, the program search suffixes, the processor): never a credential. The
+# home, application data and temporary folders are the jail's own, set over the person's
+# (harness.runtime.windows_jail's rewrite_env), as HOME is on Linux. Names in upper case, as
+# Windows gives them (it compares them without case).
+WINDOWS_PASSED_ENV = frozenset({
+    "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "OS",
+    "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER", "PROCESSOR_LEVEL",
+    "PROCESSOR_REVISION", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432",
+    "COMMONPROGRAMFILES", "COMMONPROGRAMFILES(X86)", "COMMONPROGRAMW6432", "PROGRAMDATA",
+    "ALLUSERSPROFILE", "PUBLIC", "USERNAME", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+})
 
 
 # Returns a new dict with only the PASSED_ENV names and LC_* variables of env, minus
