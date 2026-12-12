@@ -27,8 +27,9 @@
 # <host runs folder>/.ui/<run id>/, which the host's listing does not read.
 #
 # (No path starts a run: start() is called in-process by Haskap's own agents, which also give
-#  "purpose": "service" (an entry's long-lived service, harness.entries.services) or "setup"
-#  (a setup step its page shows as an install, ending without a decision).)
+#  "purpose": "service" (an entry's long-lived service, harness.entries.services), "setup"
+#  (a setup step its page shows as an install, ending without a decision) or "agent" (an
+#  agent's own tool, which it reports on in the chat: the Researcher's engines).)
 # GET  /api/entry-runs                    the host runs, newest first (each with its "purpose":
 #                                           "" for a run the person started, else what Haskap
 #                                           started it for in the background, and what it waits
@@ -94,6 +95,9 @@ DEFAULT_USD = 5.0
 # What a run Haskap starts in the background is for (started.json "purpose"): an entry's
 # long-lived service, its due scheduled jobs, or a setup step its page shows as an install.
 BACKGROUND = ("service", "scheduled", "setup")
+# A run an agent starts as its own tool ("agent": the Researcher's GPT Researcher), which the
+# agent reports on in the chat itself: started as a person's run is, its end not notified.
+AGENT_PURPOSE = "agent"
 # The model given to the host for an entry that calls no model: the host admits every step
 # on the run's allowance by a priced model, and such an entry has no way out to use it.
 NO_MODEL = "anthropic/claude-haiku-4-5"
@@ -665,8 +669,8 @@ def start(state, entry_id: str, body: dict) -> tuple[int, dict]:
     if repeated(request_id):
         return 202, {"run_id": repeated(request_id), "repeated": True}
     purpose = str(body.get("purpose") or "")
-    purpose = purpose if purpose in BACKGROUND else ""
-    status, form = start_form(state, entry_id, background=bool(purpose))
+    purpose = purpose if purpose in (*BACKGROUND, AGENT_PURPOSE) else ""
+    status, form = start_form(state, entry_id, background=purpose in BACKGROUND)
     if status != 200:
         return status, form
     e, _err = _entry(entry_id)
@@ -772,7 +776,7 @@ def start(state, entry_id: str, body: dict) -> tuple[int, dict]:
         from harness.host import workflow as hw
 
         wf = workflow_of(m, p, task, shared=bool(repo), model="", notes=notes,
-                         background=bool(record["purpose"]))
+                         background=record["purpose"] in BACKGROUND)
         hw.parse(wf)
         _write(ui / "workflow.json", wf)
     except ValueError as exc:

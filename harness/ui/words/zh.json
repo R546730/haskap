@@ -5239,5 +5239,6 @@
  "They add something unasked when it’s in their area, without asking you.": "话题属于它们的领域时，会不问你就主动补充。",
  "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "它们会主动补充，还会彼此交谈：用 @ 互相提问，需要你做决定时用 @ 提到你。",
  "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "智能体在群聊中是自己发言、先问你，还是也彼此交谈。你用 @ 提到的智能体总会回答。",
- "Answer it on the call.": "请在通话中回答。"
+ "Answer it on the call.": "请在通话中回答。",
+ "Tried again": "已重试"
 }

@@ -259,7 +259,9 @@ def _say_runs(out: _Out, before: dict | None, now: dict, planner: dict) -> None:
             continue
         # Its end, said once, when it was live at the last read (a service's or a setup step's
         # end is said by the service's own notices or its page).
-        if b.get("state") in LIVE and r["state"] not in LIVE and r["purpose"] not in ("service", "setup"):
+        # (An agent's own run, the Researcher's GPT Researcher, is said by the agent in the chat.)
+        if b.get("state") in LIVE and r["state"] not in LIVE \
+                and r["purpose"] not in ("service", "setup", "agent"):
             job = r["purpose"] == "scheduled"
             if r["state"] == "ended" and r["outcome"] == "completed":
                 if r["purpose"] != "scheduled":

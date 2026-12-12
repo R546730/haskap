@@ -269,7 +269,9 @@ class HostEngines:
             raise ResearchError("the catalog's runs cannot be started here")
         status, out = host_runs.start(self.state, entry, {
             "entry_point": point, "task": question, "model": connection, "works_on": "nothing",
-            "max_usd": RUN_USD, "request_id": f"researcher-{secrets.token_hex(6)}"})
+            "max_usd": RUN_USD, "request_id": f"researcher-{secrets.token_hex(6)}",
+            # (Its end is the Researcher's to say, in the chat: no run notice of its own.)
+            "purpose": host_runs.AGENT_PURPOSE})
         if status != 202:
             raise ResearchError(str(out.get("error_en") or out.get("error")
                                     or f"it could not start ({status})"))
@@ -316,10 +318,18 @@ class HostEngines:
     # A quick answer from GPT Researcher. Returns: {"run_id", "answer", "sources": [{"title",
     #   "url", "snippet"}], "searches": [rows], "nothing_found", "unverified" (what it named that
     #   its searches did not return), "cut_off"}. Errors: ResearchError when it could not answer.
-    def quick(self, question: str, connection: str) -> dict:
+    # ``cancelled()`` says the Researcher's turn is to stop (the person's Stop, or a new message):
+    #   its run is stopped and the wait ends at once.
+    def quick(self, question: str, connection: str, cancelled=None) -> dict:
         run_id = self._start(QUICK, QUICK_POINT, question, connection)
         end = time.monotonic() + QUICK_SECONDS
         while time.monotonic() < end:
+            if cancelled is not None and cancelled():
+                from harness.ui import host_runs
+
+                with contextlib.suppress(Exception):
+                    host_runs.stop(self.state, run_id)
+                raise ResearchError(f"it was stopped (its run {run_id})")
             st, ended, made = self._outputs(run_id)
             if ended:
                 # Only an answer of a step that ended completed (its adapter checked its
@@ -562,7 +572,8 @@ def tools_for(conv, turn: dict, connection: str, *, backend=None, fetcher=None) 
         if not q:
             return "Give the question, standing on its own.", True
         try:
-            got = engine_on_backups(conv, lambda c: ENGINES.quick(q, c), connection)
+            got = engine_on_backups(conv, lambda c: ENGINES.quick(
+                q, c, cancelled=turn.get("cancelled")), connection)
         except ResearchError as exc:
             record(conv, {"kind": "engine", "entry": QUICK, "question": q, "status": "failed",
                           "why": str(exc)})
@@ -729,14 +740,18 @@ def _engines_card(conv, turn: dict) -> dict | None:
 #   its turn ended with one that passes the checks (a failed card when it could not answer).
 # Returns: The guest-turn result its callers read: {"guest", "name", "summary" (what is said
 #   aloud on a call), "failed", "answer" (the card)}.
-def speak(conv, row: dict, text: str, opener, *, asked: str = "person") -> dict:
+# ``cancelled()`` says its turn is to stop (the person's Stop or new message, × on its chip): its
+#   model call and its engine's wait end at once, and nothing of the turn is kept.
+def speak(conv, row: dict, text: str, opener, *, asked: str = "person", cancelled=None) -> dict:
     from harness.haskap_agents import groupchat, hosting, tools
     from harness.haskap_agents.conversation import TURN_SECONDS
 
     g = groupchat.GUESTS[ID]
     question = str(text or "").strip()
+    stop = cancelled or (lambda: False)
     turn: dict = {"question": re.sub(r"(?<![\w@])@researcher\b[,:]?\s*", "", question,
-                                     flags=re.IGNORECASE).strip() or question, "asked": asked}
+                                     flags=re.IGNORECASE).strip() or question, "asked": asked,
+                  "cancelled": stop}
     # One try on model ``connection`` (groupchat.on_backups moves it to the next on a failure).
     def attempt(connection: str) -> dict:
         from harness.haskap_agents import activity
@@ -752,7 +767,8 @@ def speak(conv, row: dict, text: str, opener, *, asked: str = "person") -> dict:
             # (Read under the conversation's lock: other agents may write it at the same time.)
             with conv.mu:
                 told = call_tools.note(conv.id, NAME) + brief(conv.doc, question, asked)
-            r = session.turn(text=told, images=[], output_schema=None, timeout=TURN_SECONDS)
+            r = {"status": "interrupted"} if stop() else session.turn(
+                text=told, images=[], output_schema=None, timeout=TURN_SECONDS, cancelled=stop)
         except Exception as exc:  # noqa: BLE001 - a guest's failure is said, never hidden
             r = {"status": "failed", "failure": {"detail": f"{type(exc).__name__}: {exc}"}}
         finally:
@@ -762,7 +778,10 @@ def speak(conv, row: dict, text: str, opener, *, asked: str = "person") -> dict:
                     session.close()
         return r
 
-    r = groupchat.on_backups(conv, row, ID, NAME, attempt)
+    r = groupchat.on_backups(conv, row, ID, NAME, attempt, stop)
+    if stop() or (isinstance(r, dict) and r.get("status") == "interrupted"):
+        # Stopped mid-answer: nothing of it is kept, as for any agent (groupchat._speak_turn).
+        return {"guest": ID, "name": NAME, "stopped": True, "failed": True}
     ok = isinstance(r, dict) and r.get("status") == "completed"
     card = turn.get("card") or (_engines_card(conv, turn) if ok else None)
     if card is None:

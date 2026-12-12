@@ -229,7 +229,7 @@ function wsShow(){
       if (!(t.actions || []).length) continue;
       const h = el('p', 'ws-turn', (t.name || 'Haskap') + ' · ' + wsClock(t.t0) + (t.state === 'working' ? ' · ' + T('working now') : '')); h.dataset.part = 'ws-turn';
       const ol = el('ol', 'np-rail'); ol.setAttribute('aria-label', T('{name} at {time}', {name: t.name || 'Haskap', time: wsClock(t.t0)}));
-      for (const a of t.actions) ol.append(npTlStep(a, {cid: p.cid, key: p.cid + ':ws:'}));
+      for (const a of npTlCorrected(t.actions)) ol.append(npTlStep(a, {cid: p.cid, key: p.cid + ':ws:'}));
       sec.append(h, ol);
     }
   } else if (p.tab === 'changes') {

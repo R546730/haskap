@@ -5239,5 +5239,6 @@
  "They add something unasked when it’s in their area, without asking you.": "자기 분야의 이야기면 사용자에게 묻지 않고 스스로 덧붙입니다.",
  "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "스스로 덧붙이고, 서로 대화도 합니다. 질문하려고 서로를 @로 멘션하고, 사용자의 결정이 필요하면 사용자를 @로 멘션합니다.",
  "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "그룹 채팅에서 에이전트가 스스로 말할지, 먼저 물어볼지, 서로 대화도 할지 정합니다. @로 멘션한 에이전트는 항상 답합니다.",
- "Answer it on the call.": "통화에서 답하세요."
+ "Answer it on the call.": "통화에서 답하세요.",
+ "Tried again": "다시 시도함"
 }

@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from harness.entries import rehost_tools
 from harness.entries.rehost import Tool
 from harness.haskap_agents import catalog_view
+from harness.record import saved_workflows
 
 
 # One tool: its MCP description and schema, and the handler that answers a call with
@@ -361,8 +362,13 @@ PLAN_STEP = _obj({"entry": {**_STR, "description": "The catalog entry (a skill p
 
 TASK_SCHEMA = _obj({
     "title": _STR, "goal": _STR,
-    "done_when": {**_STRS, "description": ("What a finished result must show: at most 12 "
-                                            "short lines, each at most 400 characters")},
+    # (Held to what a saved workflow delivers, saved_workflows.check_lines: said in the schema
+    #  itself, so the model keeps to it rather than being sent back.)
+    "done_when": {"type": "array", "maxItems": saved_workflows.MAX_LINES,
+                  "items": {"type": "string", "maxLength": saved_workflows.LINE_MAX},
+                  "description": (f"What a finished result must show: at most "
+                                  f"{saved_workflows.MAX_LINES} short lines, each at most "
+                                  f"{saved_workflows.LINE_MAX} characters")},
     "kill_criteria": {**_STRS, "minItems": 1,
                       "description": "Results that mean stop, not ship: each a short "
                       "phrase of its own (a dozen words or so), shown as a list where the "

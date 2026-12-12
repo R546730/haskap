@@ -5239,5 +5239,6 @@
  "They add something unasked when it’s in their area, without asking you.": "担当分野の話なら、あなたに確認せずに自分から付け加えます。",
  "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "自分から付け加え、さらにエージェント同士で話します。互いに @ でメンションして質問し、あなたの判断が必要なときはあなたを @ でメンションします。",
  "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "グループチャットでエージェントが自分から話すか、先にあなたに確認するか、エージェント同士でも話すか。@ でメンションしたエージェントは必ず答えます。",
- "Answer it on the call.": "通話で答えてください。"
+ "Answer it on the call.": "通話で答えてください。",
+ "Tried again": "やり直しました"
 }

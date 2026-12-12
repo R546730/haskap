@@ -56,6 +56,8 @@ const NEWPLAN_CSS = `
 .np-opt{display:grid;text-align:start;gap:2px;padding:8px 10px}.np-opt small{color:var(--dim)}
 .np-box{display:grid;gap:6px}.np-box textarea{width:100%;min-height:60px}
 .np-problem{color:var(--st-failed)}
+/* A step the turn did again and got done (npTlCorrected): said quietly, never as a failure. */
+.np-step[data-state=corrected] .np-line{color:var(--dim)}
 /* A problem in the chat: what happened, in the failed colour, and the one thing to do about it. */
 .np-problem-line{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 10px;margin:4px 0;text-align:center;color:var(--st-failed);font-size:13px}
 .np-problem-line > .dim{color:var(--dim)}
@@ -65,6 +67,7 @@ const NEWPLAN_CSS = `
   border:1.5px solid var(--agent-color,var(--st-warning));color:var(--agent-color,var(--st-warning));background:var(--panel);font-size:10px;font-weight:700}
 .np-agent-working > .np-aw-mark[data-avatar]{color:transparent;background:var(--agent-avatar) center/cover no-repeat,var(--panel)}
 .np-agent-working > b{color:var(--ink);font-weight:600}
+.np-agent-working > .ui-twin-mini{width:12px;height:12px;flex:none}.np-agent-working > .ui-twin-mini .ui-arc-a{width:12px;height:12px}.np-agent-working > .ui-twin-mini .ui-arc-b{width:8px;height:8px}
 .np-agent-working .np-line{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .np-agent{border:1px solid var(--line);border-radius:var(--r-card);padding:12px;display:grid;gap:8px;background:var(--raised)}
 .np-agent h3{margin:0;font-size:15px}.np-agent dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0}
@@ -637,11 +640,19 @@ function npTlWake(){ if (!npTlTimer && !document.hidden) npTlTimer = setTimeout(
 document.addEventListener('visibilitychange', npTlWake);
 
 // A step's mark: the small arcs while it runs, else its state's mark from page/status.js.
+// Actions of one turn as shown: a step that failed or was refused and that the same turn then did
+// again and got done (a topic another agent had, a plan sent back to be fixed) is "corrected":
+// said in its own words, with a quiet mark, and not counted as a failure of the turn.
+function npTlCorrected(actions){
+  const acts = actions || [];
+  return acts.map((a, i) => (a.state === 'failed' || a.state === 'refused')
+    && acts.slice(i + 1).some(b => b.tool === a.tool && b.state === 'done') ? {...a, state: 'corrected'} : a);
+}
 function npTlMark(state){
   if (state === 'running') { const a = uiWorkingArcs(); a.setAttribute('role', 'img'); a.setAttribute('aria-label', T('Running')); a.removeAttribute('aria-hidden'); return a; }
   const H = window.HaskapStatus;
-  const word = {done: T('Done'), failed: T('Failed'), refused: T('Refused'), waiting: T('Waiting for you'), stopped: T('Stopped')}[state] || T('Done');
-  return H ? H.icon({done: 'completed', failed: 'failed', refused: 'blocked', waiting: 'waiting', stopped: 'stopped'}[state] || 'completed', word) : el('span', 'st-ic');
+  const word = {done: T('Done'), failed: T('Failed'), refused: T('Refused'), waiting: T('Waiting for you'), stopped: T('Stopped'), corrected: T('Tried again')}[state] || T('Done');
+  return H ? H.icon({done: 'completed', failed: 'failed', refused: 'blocked', waiting: 'waiting', stopped: 'stopped', corrected: 'skipped'}[state] || 'completed', word) : el('span', 'st-ic');
 }
 // A finished turn's mark, for its folded line: a turn that failed, one that was stopped, one that
 // went on to its end though `failed` of its steps failed (a warning, never the check), or done.
@@ -661,7 +672,7 @@ function npTlLine(a){
   // (One sentence, its target where the language puts it: NP_TL_WORDS.)
   const said = a.state === 'waiting' ? (has ? T('Waiting for your yes: {what}') : T('Waiting for your yes:'))
     : a.state === 'refused' ? (has ? T('Refused: {what}') : T('Refused:'))
-    : a.state === 'failed' ? (a.kind === 'run' ? (has ? T('Failed: {what}') : T('Failed:')) : has ? w[2] : w[5])
+    : a.state === 'failed' || a.state === 'corrected' ? (a.kind === 'run' ? (has ? T('Failed: {what}') : T('Failed:')) : has ? w[2] : w[5])
     : a.state === 'running' ? (has ? w[0] : w[3]) : (has ? w[1] : w[4]);
   const target = has ? (a.code ? el('code', null, a.target) : el('span', 'np-tl-t', a.target)) : null;
   for (const x of npTlParts(said, target)) p.append(typeof x === 'string' ? document.createTextNode(x) : x);
@@ -820,7 +831,7 @@ const NP_TL_SELF = new Set(['give_verdict']);
 // with anything waiting or failed kept in view; its chevron opens the whole rail.
 function npTimeline(cid, t, o){
   const compact = !!(o && o.compact);
-  const acts = t.actions || [];
+  const acts = npTlCorrected(t.actions);
   const live = t.state === 'working';
   if (!live && acts.every(a => NP_TL_SELF.has(a.kind) && a.state === 'done')) return null;
   const box = el('div', 'np-tl'); box.dataset.part = 'np-timeline'; box.dataset.turn = t.id; box.dataset.state = live ? 'working' : 'done';
@@ -905,9 +916,15 @@ function npAgentWorking(t, v){
   const mark = el('span', 'np-aw-mark', (t.name || '?')[0].toUpperCase()); mark.setAttribute('aria-hidden', 'true');
   npTint(mark, t.who, v);
   const now = [...(t.actions || [])].reverse().find(a => a.state === 'running' || a.state === 'waiting');
+  // (The app's working motion: the small arcs, and "Thinking" stepping its dots as Working does.)
   let doing = now ? npTlLine(now) : null;
-  if (!doing) { doing = el('span', 'np-line', T('Thinking…')); doing.append(' ', npTimer(t.t0)); }
-  d.append(mark, el('b', null, t.name || ''), doing);
+  if (!doing) {
+    const w = uiWorkingLine('span', T('Thinking…')); w.querySelector('[data-part=working-arcs]')?.remove();
+    doing = el('span', 'np-line'); doing.append(...w.childNodes, ' ', npTimer(t.t0));
+  }
+  // (A long step, a question asked of an engine, is cut to the line; the whole of it on hover.)
+  doing.title = doing.textContent.trim();
+  d.append(mark, el('b', null, t.name || ''), uiWorkingArcs(), doing);
   return d;
 }
 
@@ -1388,8 +1405,9 @@ async function renderAgentConversation(cid){
     const withTimeline = (d, m) => {
       const t = m.turn && turns.get(m.turn);
       if (!t || placed.has(t.id) || !['planner', 'guest', 'sources', 'haskap', 'card'].includes(m.who)) return;
-      // (Only Haskap's turns say their steps in the chat; every agent's are in the Workspace's activity.)
-      if (t.who !== 'haskap') { placed.add(t.id); return; }
+      // (Only Haskap's turns say their steps in the chat; every agent's are in the Workspace's
+      //  activity. An agent's turn still working keeps its one line below: npAgentWorking.)
+      if (t.who !== 'haskap') { if (t.state !== 'working') placed.add(t.id); return; }
       const tl = npTimeline(cid, t); if (!tl) return;
       placed.add(t.id);
       const who = d.querySelector(':scope > .np-who'); if (who) who.after(tl); else d.prepend(tl);

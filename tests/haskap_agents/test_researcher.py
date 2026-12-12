@@ -40,7 +40,7 @@ class Engines:
         self.report = report
         self.done = False
 
-    def quick(self, question, connection):
+    def quick(self, question, connection, cancelled=None):
         self.asked.append(("quick", question, connection))
         return {"run_id": "host-quick-1", "answer": GOOD["answer"],
                 "sources": [{"title": "Haskap - Wikipedia", "url": WIKI, "snippet": "x"},
@@ -113,7 +113,7 @@ def test_an_engines_answer_is_given_with_what_it_could_not_verify(tmp_path, engi
     made_up = "https://elsewhere.example/made-up"
     plain = engines.quick
 
-    def quick(question, connection):
+    def quick(question, connection, cancelled=None):
         got = plain(question, connection)
         if "price" in question:
             return {**got, "answer": "Nothing reliable was found: no price.", "sources": [],
@@ -149,7 +149,7 @@ def test_a_turn_that_gives_no_answer_keeps_the_engines_if_it_is_sound(tmp_path, 
                                                                       monkeypatch, answer,
                                                                       status):
     plain = engines.quick
-    monkeypatch.setattr(engines, "quick", lambda q, c: {**plain(q, c), "answer": answer})
+    monkeypatch.setattr(engines, "quick", lambda q, c, cancelled=None: {**plain(q, c), "answer": answer})
     cid, op, _made = _started(tmp_path, [
         [("call", "quick_answer", {"question": "How hardy is haskap?"}),
          ("text", "It is hardy to about -46 C.")]])

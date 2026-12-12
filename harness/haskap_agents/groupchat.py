@@ -672,7 +672,7 @@ def _speak_turn(conv, row: dict, text: str, opener, *, asked: str = "person", ca
     if g.kind == "researcher":
         from harness.haskap_agents import researcher
 
-        return researcher.speak(conv, row, text, opener, asked=asked)
+        return researcher.speak(conv, row, text, opener, asked=asked, cancelled=cancelled)
     # A saved agent of the person's: its record as saved now (None once it was deleted).
     agent = g.kind == AGENT_KIND
     rec = _saved(g.id) if agent else None
@@ -1358,9 +1358,11 @@ def _reply(conv, names: list[str], opener, joined: bool) -> dict:
                     "revise it with propose_task: the person applies it.", opener)
 
 
-# The guests Haskap invited in its last turn (its invite_guest): each joins, speaks once on the
-#   task and plan, and stays; then Haskap replies to their critique. Called after each of
-#   Haskap's turns that a person's message started (post, answer_survey, reject_survey).
+# The agents Haskap asked in its last turn: those it invited (invite_guest: each joins, and
+#   stays) and those here it @mentioned in its reply ("@critic, is two retries enough?"). They
+#   answer together, as agents asked by name do (_turns), then Haskap replies to them once: its
+#   reply to them asks no one again. Called after each of Haskap's turns that a person's message
+#   started (post, answer_survey, reject_survey).
 # Returns: The view.
 def follow_invites(cid: str, view: dict | None = None, *, root: Path | None = None,
                    opener=None) -> dict:
@@ -1368,40 +1370,46 @@ def follow_invites(cid: str, view: dict | None = None, *, root: Path | None = No
     with conv.mu:
         invites = list(conv.doc.get("invites") or [])
         conv.doc["invites"] = []
-    if not invites:
-        return view if view is not None else conv.view()
+        # Its reply of this round (after the person's last message), once.
+        reply = None
+        for m in reversed(conv.doc.get("messages") or []):
+            if m.get("who") == "person":
+                break
+            if m.get("who") == "planner" and not m.get("asked_agents"):
+                reply = m
+                break
+        asked = [(i["guest"], str(i.get("why") or "")) for i in invites]
+        if reply is not None:
+            reply["asked_agents"] = True
+            said = str(reply.get("text") or "")
+            asked += [(x["id"], said[:1500]) for x in mentioned(conv.doc, said)
+                      if not any(x["id"] == a for a, _ in asked)]
     conv.save()
+    if not asked:
+        return view if view is not None else conv.view()
     fl = floor.of(cid)
     epoch = fl.epoch
-    names = []
-    for i in invites:
-        g = GUESTS.get(i["guest"])
-        if g is None or fl.epoch != epoch:
-            continue
-        with contextlib.suppress(AgentError):
-            invite(cid, g.id, root=root)
-        conv = _load_conv(Planner, cid, root)
-        row = _row(conv.doc, g.id)
-        if row is None:
-            continue
-        lock = _lock(conv.id)
-        if not lock.acquire(blocking=False):
+    plan, events = [], {}
+    for gid, why in asked:
+        if fl.epoch != epoch:
             break
-        try:
-            cancel = fl.begin(g.id)
-            card = _speak(conv, row, i.get("why") or "Check the plan.", opener,
-                          asked="haskap" if g.kind == "researcher" else "person",
-                          cancelled=lambda c=cancel: c.is_set() or _stop_asked(cid))
-            conv.save()
-        finally:
-            fl.end(g.id)
-            lock.release()
-        if card.get("stopped"):
-            if fl.epoch != epoch:
-                fl.note_stopped(g.id)
-            break
-        if not card.get("failed") or g.kind == "researcher":
-            names.append(g.name)
+        if _row(_load_conv(Planner, cid, root).doc, gid) is None:
+            g = GUESTS.get(gid)
+            if g is None:
+                continue
+            with contextlib.suppress(AgentError):
+                invite(cid, g.id, root=root)
+        # (Asked by name, by Haskap: it answers past the cap of replies, never as joining in.)
+        key = f"agent:haskap-{secrets.token_hex(4)}:{gid}"
+        events[key] = ("Haskap asks you:", why or "Check the plan.")
+        plan.append((gid, key))
+    try:
+        spoke = _turns(cid, plan, "", opener, root=root, epoch=epoch, more=True, events=events,
+                       asked="haskap")
+    except Busy:
+        return _load_conv(Planner, cid, root).view()
+    names = [c["name"] for c in spoke
+             if not c.get("failed") or getattr(guest_of({"id": c.get("guest")}), "kind", "") == "researcher"]
     if _held_back(cid, epoch):
         return _load_conv(Planner, cid, root).view()
     return reply_to_guests(cid, names, root=root, opener=opener)

@@ -391,6 +391,27 @@ def test_haskap_invites_a_guest_which_speaks_stays_and_is_replied_to(tmp_path, a
     assert [g["id"] for g in view["guests"]] == ["critic"]
 
 
+# Haskap asks an agent already here by @mentioning it in its reply: the agent answers it (told
+# that Haskap asks), Haskap replies to it once, and that round asks no one again.
+def test_haskap_asks_an_agent_here_by_mention_and_replies_once(tmp_path, acting_on):
+    op, made = opener([[("call", "propose_task", TASK), ("text", "Proposed.")]],
+                      [[("text", "Two retries is enough.")]])
+    view = planner.start("x", CLAUDE, root=tmp_path, opener=op)
+    cid = view["id"]
+    groupchat.invite(cid, "critic", available=[CLAUDE, CHATGPT], root=tmp_path)
+    made[0].turns.append([("text", "@critic, is two retries enough?")])
+    made[0].turns.append([("text", "Noted: two retries.")])
+    view = planner.say(cid, "Is the retry plan ok?", root=tmp_path, opener=op)
+    view = groupchat.follow_invites(cid, view, root=tmp_path, opener=op)
+    said = [(m["who"], m["text"]) for m in view["messages"] if m["who"] in ("planner", "guest")]
+    assert said[-3:] == [("planner", "@critic, is two retries enough?"),
+                         ("guest", "Two retries is enough."), ("planner", "Noted: two retries.")]
+    assert "Haskap asks you:" in made[1].texts[0]
+    sessions = len(made)
+    view = groupchat.follow_invites(cid, view, root=tmp_path, opener=op)
+    assert len(made) == sessions and view["messages"][-1]["text"] == "Noted: two retries."
+
+
 def test_a_new_session_gets_the_conversation_as_a_transcript(tmp_path):
     op, made = opener([[("call", "propose_task", TASK), ("text", "Proposed.")]],
                       [[("text", "Still here.")]])
