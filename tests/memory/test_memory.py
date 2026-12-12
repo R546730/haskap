@@ -39,7 +39,7 @@ def _project(tmp_path: Path, files: dict[str, str] | None = None) -> str:
     p.mkdir(exist_ok=True)
     for rel, text in (files or {"app.py": "print('hi')\n"}).items():
         (p / rel).parent.mkdir(parents=True, exist_ok=True)
-        (p / rel).write_text(text, encoding="utf-8")
+        (p / rel).write_bytes(text.encode("utf-8"))      # as written, so _sha matches on Windows too
     return str(p.resolve())
 
 

@@ -30,6 +30,12 @@ from harness.ui import previews
 
 BRIDGE = Path(__file__).resolve().parents[2] / "adapters" / "_shared" / "injail" / \
     "preview_bridge.py"
+# The bridge and the broker's command that starts it are a Linux jail's (bubblewrap, a machine's,
+# the Mac's Linux VM): the bridge reads /proc/net/tcp, and Windows' broker refuses a live preview
+# (harness.runtime.windows_jail). Serving a preview here is checked on Windows too.
+LINUX_JAIL = pytest.mark.skipif(sys.platform == "win32",
+                                reason="the preview bridge runs in a Linux jail (it reads "
+                                       "/proc/net/tcp); Windows' broker refuses live previews")
 
 
 def _free_port() -> int:
@@ -50,6 +56,7 @@ def _until(cond, timeout=10.0):
     raise AssertionError("timed out")
 
 
+@LINUX_JAIL
 def test_the_bridge_lists_ports_and_joins_a_connection_to_the_one_named(tmp_path):
     port, other = _free_port(), _free_port()
     site = tmp_path / "site"
@@ -81,6 +88,7 @@ def test_the_bridge_lists_ports_and_joins_a_connection_to_the_one_named(tmp_path
 
 # A server listening on [::1] alone (a "localhost" that resolved to IPv6 only, as DuckDB's UI
 # does) is listed and reached too.
+@LINUX_JAIL
 def test_the_bridge_reaches_a_server_on_ipv6_loopback(tmp_path):
     try:
         probe = socket.socket(socket.AF_INET6)
@@ -120,6 +128,7 @@ def _bridge_at(cmd: list[str]) -> int:
     return at[-1]
 
 
+@LINUX_JAIL
 def test_the_broker_starts_the_bridge_before_an_entrys_command(tmp_path, monkeypatch):
     from tests.entries.test_impeccable_pack import _standin_install
 
@@ -163,6 +172,7 @@ def test_the_broker_starts_the_bridge_before_an_entrys_command(tmp_path, monkeyp
         b.command(req)
 
 
+@LINUX_JAIL
 def test_a_preview_dials_home_only_from_a_machine_or_the_macs_linux_vm(tmp_path, monkeypatch):
     from tests.entries.test_impeccable_pack import _standin_install
 
@@ -205,13 +215,19 @@ class _StandinBridge:
         where.mkdir(parents=True, exist_ok=True)
         self.where = where
         (where / "ports.json").write_text(json.dumps({"ports": ports, "at": time.time()}), encoding="utf-8")
-        self.srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        fd = os.open(where, os.O_PATH | os.O_DIRECTORY)
-        try:
-            self.srv.bind(f"/proc/self/fd/{fd}/bridge.sock")
-        finally:
-            os.close(fd)
-        self.srv.listen(8)
+        if sys.platform == "win32":
+            # (Python names no AF_UNIX on Windows; Winsock has it, as previews reaches it.)
+            from harness.runtime import winsock_unix
+
+            self.srv = winsock_unix.unix_listen(str(where / "bridge.sock"), 8)
+        else:
+            self.srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            fd = os.open(where, os.O_PATH | os.O_DIRECTORY)
+            try:
+                self.srv.bind(f"/proc/self/fd/{fd}/bridge.sock")
+            finally:
+                os.close(fd)
+            self.srv.listen(8)
         threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self):
@@ -338,6 +354,7 @@ def test_an_exposed_port_is_named_in_its_preview_folder_while_served(tmp_path, m
 # (inbound.serve_machine_bridge), joined to one of the connections the jail's bridge keeps open
 # home (preview_bridge.py --dial, here outside a jail, against a local server), its first line
 # the port; the ports listening there are said in the preview folder here.
+@LINUX_JAIL
 def test_an_exposed_port_reaches_a_jail_on_a_machine_through_the_bridges_dials(tmp_path):
     import shutil
     import tempfile
@@ -473,6 +490,7 @@ def test_a_preview_of_a_run_on_a_machine_is_served_here(tmp_path, monkeypatch):
 
 # The bridge says its list of ports again every few seconds while they stay the same, so a
 # preview open a while is not taken for a run that is gone.
+@LINUX_JAIL
 def test_the_bridge_says_its_ports_again_while_they_stay_the_same(tmp_path):
     port = _free_port()
     where = tmp_path / "p"

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
 import time
 from types import SimpleNamespace
@@ -24,6 +25,13 @@ from harness.haskap_agents import activity, conversation, planner, tools
 from harness.haskap_agents import workspace as ws_mod
 from harness.record import library_inputs
 from tests.haskap_agents.test_haskap_agents import CLAUDE, opener
+
+# Commands in the workspace run through a POSIX shell, which does not start in Windows' sandbox:
+# Haskap refuses them there (workspace.NO_SHELL_HERE, checked in
+# test_refusals_say_why_and_failures_are_kept_apart).
+POSIX_SHELL = pytest.mark.skipif(sys.platform == "win32",
+                                 reason="workspace commands are refused on Windows: no POSIX shell "
+                                        "starts in its sandbox (workspace.NO_SHELL_HERE)")
 
 SECRET = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
 
@@ -119,6 +127,7 @@ def test_the_whole_diff_is_kept_and_the_view_carries_only_its_start(home):
     assert activity.diff_of(view["id"], "../../etc/passwd", root) is None
 
 
+@POSIX_SHELL
 def test_a_command_records_its_exit_its_output_tail_and_what_it_made(home):
     root = home / "convs"
     op, _made = opener([[
@@ -155,7 +164,10 @@ def test_refusals_say_why_and_failures_are_kept_apart(home, monkeypatch):
     view = planner.first_turn(planner.create("Plot it", CLAUDE, root=root), op)
     run, out, missing, unknown = _acts(view)
     assert run["state"] == "refused"
-    assert run["why"] == "The command was not run: it installs packages from the internet"
+    if sys.platform == "win32":
+        assert run["why"] == ws_mod.NO_SHELL_HERE           # no command runs there at all
+    else:
+        assert run["why"] == "The command was not run: it installs packages from the internet"
     assert out["state"] == "refused" and "outside your workspace" in out["why"]
     assert missing["state"] == "failed" and "There is no file" in missing["why"]
     assert unknown["state"] == "failed" and unknown["kind"] == "tool"
@@ -165,6 +177,7 @@ def test_refusals_say_why_and_failures_are_kept_apart(home, monkeypatch):
 
 # ----------------------------------------------------------------- while it runs
 
+@POSIX_SHELL
 def test_the_view_shows_the_running_turn_and_a_commands_live_output(home):
     root = home / "convs"
     op, _made = opener([[("call", "workspace_list", {}),

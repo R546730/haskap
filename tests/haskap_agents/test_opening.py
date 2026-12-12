@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 from harness.haskap_agents import hosting, opening, planner
@@ -106,6 +108,9 @@ def test_new_agent_from_a_pack_names_it(packs):
 
 # New workflow: what a workflow is, the installed entries, and three suggestions each chaining two
 # entries; opened from a pack's "Add to a workflow", every suggestion uses the pack.
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="mutmut's manifest names no Windows platform, so its example is not offered "
+                           "there")
 def test_new_workflow_chains_entries_and_names_the_chosen_pack(packs):
     o = opening.assemble("workflow")
     assert o["text"].startswith("I'm Haskap. " + LEAD) and len(o["suggestions"]) == 3

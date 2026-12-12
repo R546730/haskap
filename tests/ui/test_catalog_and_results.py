@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -173,7 +174,11 @@ def test_the_catalog_lists_entries_on_their_shelves_with_credit_and_support(ui):
     assert [s["id"] for s in mini["support"]][:2] == ["api_key", "openrouter"]
     # A local model is a connection it works on (through Haskap's proxy).
     local = next(s for s in mini["support"] if s["id"] == "local")
-    assert local["works"] and not local["why"] and local["name"] == "Local model"
+    if sys.platform == "win32":
+        # mini-swe-agent's manifest names no Windows platform: no connection works here, and why.
+        assert not local["works"] and local["why"] and local["name"] == "Local model", local
+    else:
+        assert local["works"] and not local["why"] and local["name"] == "Local model"
     # Every listed entry works on every connection: the card no longer counts them.
     assert "works_on" not in mini
     assert by_id["godogen"]["has_graph"] is True
@@ -223,7 +228,11 @@ def test_an_entry_page_has_its_graph_controls_and_an_honest_compute_picker(ui):
     assert [n["id"] for n in e["graph"]] == ["task", "sandbox", "commands", "models", "checks",
                                               "approval", "credit"]
     kinds = {c["kind"]: c for c in e["compute"]}
-    assert kinds["this_pc"]["available"]
+    if sys.platform == "win32":
+        # mini-swe-agent's manifest names no Windows platform: this PC is not offered, and why.
+        assert not kinds["this_pc"]["available"] and kinds["this_pc"]["why"], kinds["this_pc"]
+    else:
+        assert kinds["this_pc"]["available"]
     # A machine: whatever the support rules say (here none is saved), never "works".
     assert not kinds["machine"]["available"] and kinds["machine"]["why"]
     assert "gpu_host" not in kinds        # a GPU is a machine's own, not a place of its own

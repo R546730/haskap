@@ -171,14 +171,20 @@ def _hook_path():
 def test_the_hook_blocks_on_an_error_of_its_own(tmp_path):
     here = tmp_path / "sid"
     here.mkdir()
-    os.chmod(here, 0o500)
+    if sys.platform == "win32":
+        # A folder's mode keeps nobody from writing in it on Windows: there the question's
+        # file is taken by a folder, so writing it fails.
+        (here / "ask-c1.json.tmp").mkdir()
+    else:
+        os.chmod(here, 0o500)
     try:
         p = subprocess.run([sys.executable, "-I", _hook_path(), str(tmp_path)],
                            input=json.dumps({"session_id": "sid", "tool_name": "webrun",
                                              "tool_use_id": "c1"}),
                            capture_output=True, text=True, timeout=30, check=False)
     finally:
-        os.chmod(here, 0o700)
+        if sys.platform != "win32":
+            os.chmod(here, 0o700)
     assert p.returncode == 2, (p.returncode, p.stderr)
     assert "search gate failed" in p.stderr and "not run" in p.stderr
 

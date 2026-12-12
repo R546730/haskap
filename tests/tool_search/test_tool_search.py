@@ -12,6 +12,7 @@ import hashlib
 import json
 import math
 import re
+import sys
 
 from harness.entries import areas
 from harness.haskap_agents import tool_search as ts
@@ -138,9 +139,14 @@ def test_without_the_model_search_matches_keywords_and_says_so(tmp_path, monkeyp
 
     monkeypatch.setattr(runtime, "find", lambda: None)
     embed, why = ts.model_embedder()
-    assert embed is None and "./setup.sh install tool-search" in why
+    if sys.platform == "win32":
+        # No Windows build of the model is pinned (config/toolchains.yaml), which is said instead.
+        assert embed is None and "pins no win32-x64 build" in why
+    else:
+        assert embed is None and "./setup.sh install tool-search" in why
     got = ts.search("referee report", skills=LIB)
-    assert got.mode == ts.KEYWORD and "not installed" in got.note
+    assert got.mode == ts.KEYWORD and ("pins no win32-x64 build" if sys.platform == "win32"
+                                       else "not installed") in got.note
 
 
 # A non-free skill shows its licence, what it allows and the question asked before a plan uses
