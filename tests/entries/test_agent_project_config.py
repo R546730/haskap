@@ -1474,7 +1474,7 @@ def test_opencode_is_given_the_projects_agents_commands_and_servers(tmp_path):
          "compaction": {"keep": 1}, "mcp": {"servers": {"web": {}}}},
         parts, Path("/sh"), "/haskap/plugin")
     assert doc["plugins"] == ["-x", str(ws / "named-plugin"), "/haskap/plugin"]
-    assert doc["permissions"][-1]["action"] == "webfetch" and doc["shell"] == "/sh"
+    assert doc["permissions"][-1]["action"] == "webfetch" and doc["shell"] == str(Path("/sh"))
     assert doc["compaction"] == {"auto": False, "keep": 1}
     assert doc["mcp"]["timeout"] == {"tool": 60000} and set(doc["mcp"]["servers"]) == {
         "web", "probe"}
