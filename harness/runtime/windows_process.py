@@ -496,8 +496,13 @@ def tcp_rows(*, listening: bool = False) -> list[dict]:
 # Returns: Process ``pid``'s arguments, its command line split as Windows' programs split it
 #   (CommandLineToArgvW); [] when it cannot be read.
 def argv(pid: int) -> list[str]:
-    line = cmdline(pid)
-    if not line:
+    return split(cmdline(pid))
+
+
+# Returns: Command line ``line`` split as Windows' programs split theirs (CommandLineToArgvW,
+#   which reads back what subprocess.list2cmdline writes); [] for an empty line or off Windows.
+def split(line: str) -> list[str]:
+    if not line or sys.platform != "win32":
         return []
     shell = ctypes.WinDLL("shell32", use_last_error=True)
     shell.CommandLineToArgvW.restype = ctypes.POINTER(ctypes.c_wchar_p)

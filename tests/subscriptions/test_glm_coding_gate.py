@@ -247,6 +247,33 @@ def test_a_header_that_never_ends_or_a_connection_that_says_nothing_is_dropped(g
     assert gate.asked == [] and gate.reached() == []
 
 
+# Checks that a loopback relay carries a connection's bytes untouched to its one loopback
+# target (no CONNECT asked), refuses to be made for any other host, and closes a
+# connection while its switch is off.
+def test_a_loopback_relay_carries_bytes_to_its_one_target_and_nowhere_else():
+    up = Upstream()
+    on = [True]
+    r = zai_gate.LoopbackRelay("127.0.0.1", up.port, admit=lambda: on[0])
+    try:
+        s = unix_client.connect(str(r.path), 10)
+        s.sendall(b"GET /v1/responses HTTP/1.1\r\n\r\n")
+        assert s.recv(4096) == b"echo:GET /v1/responses HTTP/1.1\r\n\r\n"
+        s.close()
+        assert r.reached() == [f"127.0.0.1:{up.port}"]
+        on[0] = False
+        s = unix_client.connect(str(r.path), 10)
+        s.settimeout(10)
+        assert s.recv(4096) == b"", "turned off: closed with nothing carried"
+        s.close()
+        assert up.connections == 1
+    finally:
+        r.close()
+        up.close()
+    for host, port in (("api.openai.com", 443), ("10.0.0.1", 80), ("127.0.0.1", 0)):
+        with pytest.raises(ValueError):
+            zai_gate.LoopbackRelay(host, port)
+
+
 # Checks that the gate's socket is mode 0600 in a 0700 folder and is removed on close.
 def test_the_gate_is_private_and_is_gone_when_closed():
     g = zai_gate.Gate(("api.z.ai",))

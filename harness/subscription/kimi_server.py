@@ -136,11 +136,11 @@ def gate_root() -> Path:
 # ``WebSearch``, run with the system Python.
 # Errors: ServerError through ``_system_python``.
 def _gate_hook() -> list[str]:
-    import shlex
+    from harness.subscription import search_gate_check
 
     hook = kimi_code_home() / GATE_HOOK.name
-    command = " ".join(shlex.quote(x) for x in (_system_python(), "-I", str(hook),
-                                                str(gate_root())))
+    command = search_gate_check.hook_command((_system_python(), "-I", str(hook),
+                                              str(gate_root())))
     return ["[[hooks]]", 'event = "PreToolUse"', f"matcher = {json.dumps('^' + SEARCH_TOOL + '$')}",
             f"command = {json.dumps(command)}", f"timeout = {GATE_HOOK_TIMEOUT}", ""]
 
@@ -233,7 +233,7 @@ def prepare_home(search: bool = False, compaction: dict | None = None) -> Path:
     hook = kimi_code_home() / GATE_HOOK.name
     if not hook.is_file() or hook.read_text(encoding="utf-8") != GATE_HOOK.read_text(encoding="utf-8"):
         hook.write_text(GATE_HOOK.read_text(encoding="utf-8"), encoding="utf-8")
-    gate_root().mkdir(mode=0o700, exist_ok=True)
+    file_lock.mkdir_private(gate_root(), exist_ok=True)
     if new != text:
         tmp = cfg.with_suffix(".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | file_lock.BINARY, 0o600)

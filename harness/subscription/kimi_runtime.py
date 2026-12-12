@@ -262,11 +262,9 @@ class AcpRuntime:
         if self.search and self.search_strict:
             # The hook answers a check, run as the CLI runs it, or this
             # session searches not at all (``search_gate_check``).
-            import shlex
-
             from harness.subscription import search_gate_check
 
-            command = " ".join(shlex.quote(x) for x in (
+            command = search_gate_check.hook_command((
                 ks._system_python(), "-I", str(ks.kimi_code_home() / ks.GATE_HOOK.name),
                 str(ks.gate_root())))
             why = search_gate_check.check(
@@ -659,7 +657,7 @@ class AcpRuntime:
                 "message": "the session was recorded outside Haskap's Kimi sessions, so its "
                            "tools cannot be given back to it", "code": "workdir_elsewhere"})
         if not here.is_dir():
-            here.mkdir(parents=True, mode=0o700)
+            file_lock.mkdir_private(here, parents=True)
             self._remade.append(here.parent)
 
     # Loads a session the CLI recorded (``session/load``, its working directory made again
@@ -682,7 +680,7 @@ class AcpRuntime:
         if not self.search or not thread_id or "/" in thread_id or thread_id in (".", ".."):
             return None
         here = ks.gate_root() / thread_id
-        here.mkdir(parents=True, exist_ok=True, mode=0o700)
+        file_lock.mkdir_private(here, parents=True, exist_ok=True)
         return here
 
     # Answers the CLI's search hook during a turn until ``stop``: a search is allowed while

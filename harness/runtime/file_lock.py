@@ -120,6 +120,24 @@ def rmtree(path, ignore_errors: bool = False) -> None:
     shutil.rmtree(path, onexc=again)
 
 
+# Makes folder ``path`` private to this user (os.mkdir's mode 0o700), as Path.mkdir's
+# ``parents`` and ``exist_ok`` say. On Windows, Python 3.12.4 and later turn mode 0o700 into an
+# access list of the owner, SYSTEM and the Administrators alone that inherits nothing: a
+# folder a Windows sandbox is given (its home, harness.runtime.windows_jail) would then lose
+# the grant it inherits, and a program there could not write in what Haskap makes for it (a
+# search hook's questions). So there the folder is made without a mode and inherits its
+# folder's list, Haskap's own home's (harness.runtime.windows_sandbox.make_owner_only) or the
+# person's profile's, both private to them already.
+# Errors: OSError, as Path.mkdir.
+def mkdir_private(path, *, parents: bool = False, exist_ok: bool = False) -> None:
+    from pathlib import Path
+
+    if sys.platform == "win32":
+        Path(path).mkdir(parents=parents, exist_ok=exist_ok)
+    else:
+        Path(path).mkdir(parents=parents, exist_ok=exist_ok, mode=0o700)
+
+
 # Sets open file ``fd``'s permission bits to ``mode`` (os.fchmod). On Windows there are no
 # permission bits to set (Python 3.12 has no os.fchmod there, and 3.13's only toggles the
 # read-only flag): a file is as private as the access list it inherits from its folder, the

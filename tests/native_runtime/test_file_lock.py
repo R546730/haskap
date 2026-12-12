@@ -164,3 +164,28 @@ def test_a_file_replaced_over_and_over_is_always_read_whole(tmp_path):
         writer.join()
     assert not errors and seen == sorted(seen)
     assert json.loads(file_lock.read_text(path))["n"] == 300
+
+
+# Checks that a private folder is made as asked: owner-only by mode off Windows; on Windows
+# without a mode, so it inherits its folder's access list (a sandbox's grant on its home too).
+def test_a_private_folder_is_owner_only_or_inherits_on_windows(tmp_path):
+    here = tmp_path / "a" / "b"
+    with pytest.raises(FileNotFoundError):
+        file_lock.mkdir_private(here)
+    file_lock.mkdir_private(here, parents=True)
+    file_lock.mkdir_private(here, parents=True, exist_ok=True)
+    with pytest.raises(FileExistsError):
+        file_lock.mkdir_private(here)
+    if sys.platform == "win32":
+        plain = tmp_path / "a" / "plain"
+        plain.mkdir()
+
+        # The folder's access list as icacls prints it, its own name left out.
+        def entries(path):
+            out = subprocess.run(["icacls", str(path)], check=False, capture_output=True,
+                                 text=True).stdout
+            return [line.strip() for line in out.replace(str(path), "", 1).splitlines()]
+
+        assert entries(here) == entries(plain), "the same list as a folder made without a mode"
+    else:
+        assert here.stat().st_mode & 0o777 == 0o700

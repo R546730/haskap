@@ -222,3 +222,50 @@ class Gate:
         served.close(self.sock)
         shutil.rmtree(self._dir, ignore_errors=True)
         self._conns.end()
+
+
+# The hosts a ``LoopbackRelay`` may carry to: this computer's own loopback.
+LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
+# A way out carried to one server on this computer's loopback, for a program in a Windows
+# sandbox, which reaches nothing of this computer's loopback itself (an AppContainer's network
+# is its own): each connection to its socket is joined, as it is, to ``host``:``port``. It
+# serves the plain-HTTP endpoint a session names on loopback (a local stand-in, or a server of
+# Haskap's), which on Linux and macOS a program reaches directly. It reaches nothing else, and
+# nothing beyond loopback: no request head is read, so a program cannot name another target.
+# Every connection is recorded in ``seen`` as Gate records a CONNECT.
+class LoopbackRelay(Gate):
+    # Inputs: ``host`` one of LOOPBACK, ``port`` the server's port; ``admit`` and ``parent``
+    #   as Gate's.
+    # Errors: ValueError for a host that is not loopback or a port out of range; OSError
+    #   through ``bind``.
+    def __init__(self, host: str, port: int, *, admit=None, parent: Path | None = None):
+        host = (host or "").strip("[]").lower()
+        if host not in LOOPBACK or not 0 < int(port) < 65536:
+            raise ValueError(f"a loopback relay carries only to this computer's loopback, not "
+                             f"{host}:{port}")
+        self.target = (host, int(port))
+        super().__init__((), admit=admit, parent=parent)
+
+    # Serves one client: joins it to the target, or closes it (recorded as not allowed) while
+    # ``admit`` refuses or when the target cannot be reached.
+    def _one(self, conn: socket.socket) -> None:
+        target = f"{self.target[0]}:{self.target[1]}"
+        try:
+            self._wait_while_held()
+            if self.admit is not None and not self.admit():
+                self._note(target, False, "the connection is turned off")
+                return conn.close()
+            try:
+                up = socket.create_connection(self.target, timeout=CONNECT_TIMEOUT)
+            except OSError as exc:
+                self._note(target, False, f"unreachable: {type(exc).__name__}")
+                return conn.close()
+            self._note(target, True)
+            up.settimeout(None)
+            threading.Thread(target=_pipe, args=(conn, up), daemon=True).start()
+            _pipe(up, conn)
+        except OSError:
+            with contextlib.suppress(OSError):
+                conn.close()

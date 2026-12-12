@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 import time
 import urllib.request
 from pathlib import Path
@@ -30,13 +29,6 @@ FIX = ("printf 'def total_pages(items, per_page):\\n    return -(-len(items) // 
        " > src/paginate.py && printf '\\nfrom src.paginate import total_pages\\n\\n\\n"
        "def test_a_partial_last_page_counts():\\n    assert total_pages([1, 2, 3], 2) == 2\\n'"
        " >> test_paginate.py && echo fixed")
-
-
-# Codex on the ChatGPT plan reaches its provider from its sandbox on Linux and macOS (the
-# host's network); a Windows sandbox has no network unless given a way out, and none is built
-# for this plan yet, so a turn there fails before the stand-in is asked anything.
-reaches_its_provider = pytest.mark.skipif(
-    sys.platform == "win32", reason="Codex in Windows' sandbox has no way out to its provider yet")
 
 
 # A skip mark for tests that need the pinned Codex runtime.

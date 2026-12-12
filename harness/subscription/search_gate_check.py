@@ -17,8 +17,10 @@
 from __future__ import annotations
 
 import json
+import os
 import shlex
 import subprocess
+import sys
 import time
 import uuid
 from collections.abc import Callable
@@ -50,6 +52,52 @@ def late(ask: Path, now: float | None = None) -> bool:
     except OSError:
         return True
     return age > search_gate_hook.WAIT_SECONDS - LATE_MARGIN_SECONDS
+
+
+# Returns: ``argv`` as one command for the shell a runtime runs its hook commands with: a POSIX
+#   shell's quoting; on Windows, the shell the runtime uses there (``windows_shell``):
+#   "powershell" (the pinned Codex runs ``powershell -NoProfile -Command <command>``
+#   with the hook's input on stdin: every argument a literal string, the program
+#   started with the call operator), or "cmd" (the command line Windows' programs
+#   read back as ``argv``, subprocess.list2cmdline).
+def hook_command(argv, *, windows_shell: str = "cmd") -> str:
+    parts = [str(a) for a in argv]
+    if sys.platform != "win32":
+        return " ".join(shlex.quote(a) for a in parts)
+    if windows_shell == "powershell":
+        return _POWERSHELL.format(" ".join("'" + a.replace("'", "''") + "'" for a in parts))
+    return subprocess.list2cmdline(parts)
+
+
+# A hook PowerShell runs in Windows' sandbox: PowerShell cannot open the folders
+# above its working folder there, so it starts at C:\, where no program may start.
+# A drive rooted at the working folder lets the program start there; stopping on
+# any error makes a hook that cannot start fail rather than pass, and at once:
+# without module autoloading PowerShell does not search its modules for a missing
+# program first. The program inherits PowerShell's stdin, so the hook's input
+# reaches it byte for byte.
+_POWERSHELL = ("& {{ $ErrorActionPreference = 'Stop'; $PSModuleAutoLoadingPreference = 'None'; "
+               "$null = New-PSDrive -Name HaskapHook -PSProvider FileSystem "
+               "-Root ([Environment]::CurrentDirectory); Set-Location -LiteralPath HaskapHook:; "
+               "& {0}; if ($LASTEXITCODE) {{ exit $LASTEXITCODE }} }}")
+
+
+# Returns: the program and arguments that run ``command`` (a ``hook_command``) as
+#   the runtime runs it: PowerShell's ``-Command`` for the PowerShell form, else
+#   the command split back into its arguments; [] when it cannot be split.
+def run_argv(command: str) -> list[str]:
+    if sys.platform == "win32":
+        if command.startswith("& {"):
+            shell = Path(os.environ.get("SystemRoot") or r"C:\Windows")
+            return [str(shell / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"),
+                    "-NoProfile", "-Command", command]
+        from harness.runtime import windows_process
+
+        return windows_process.split(command)
+    try:
+        return shlex.split(command)
+    except ValueError:
+        return []
 
 
 # Runs the hook once with a made-up search on stdin and answers its question.
@@ -104,16 +152,13 @@ def _ask(argv: list[str], here: Path, sid: str, call: str, *, tool_name: str, id
 def check(command: str, gate_root: Path, *, tool_name: str, id_key: str,
           jail: Callable[[list[str]], list[str]] | None = None,
           timeout: float = CHECK_SECONDS) -> str:
-    try:
-        argv = shlex.split(command)
-    except ValueError:
-        argv = []
+    argv = run_argv(command)
     if not argv:
         return "Haskap's search hook has no command"
     sid = PREFIX + uuid.uuid4().hex[:16]
     here = Path(gate_root) / sid
     try:
-        here.mkdir(parents=True, exist_ok=True, mode=0o700)
+        file_lock.mkdir_private(here, parents=True, exist_ok=True)
         argv = jail(argv) if jail is not None else argv
         for call, answer, want in (("check-yes", "allow", 0), ("check-no", REFUSAL, 2)):
             asked, rc, err = _ask(argv, here, sid, call, tool_name=tool_name, id_key=id_key,

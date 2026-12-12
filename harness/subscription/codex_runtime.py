@@ -171,7 +171,7 @@ def version() -> str:
 # and time zone, plus ``extra``; passed through ``subprocess_env``, which strips every
 # known credential name (``ACCESS_TOKEN``, the ChatGPT token ``start`` adds, is not one).
 def _base_env(home: Path, **extra: str) -> dict[str, str]:
-    env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(home), "CODEX_HOME": str(home),
+    env = {"PATH": _system_path(), "HOME": str(home), "CODEX_HOME": str(home),
            "LANG": os.environ.get("LANG", "C.UTF-8")}
     for name in ("SSL_CERT_FILE", "SSL_CERT_DIR", "TZ"):
         if os.environ.get(name):
@@ -182,6 +182,19 @@ def _base_env(home: Path, **extra: str) -> dict[str, str]:
         # keychain daemons its Seatbelt policy withholds (native_codex.TLS_ENVIRONMENT).
         env = native_codex.tls_environment(env)
     return subprocess_env({**env, **extra}, harness_tools=False)
+
+
+# Returns: The system's own program folders, the only PATH Codex is given: on Windows its
+#   System32 and Windows PowerShell's folder (Codex runs its hooks in PowerShell there), never
+#   a person's.
+def _system_path() -> str:
+    import sys
+
+    if sys.platform != "win32":
+        return "/usr/local/bin:/usr/bin:/bin"
+    root = os.environ.get("SystemRoot", "C:\\Windows")
+    system = os.path.join(root, "System32")
+    return os.pathsep.join([system, os.path.join(system, "WindowsPowerShell", "v1.0")])
 
 
 # The catalog Codex is given: its own bundled one (``codex debug models --bundled``,
@@ -446,11 +459,13 @@ def system_python() -> str:
 
 # ``argv`` inside a bubblewrap sandbox of its own: an empty home, host system places
 # read-only, the binary's directory read-only, read-write only its home (and
-# ``workdir`` when outside it) and ``sockets``.
+# ``workdir`` when outside it) and ``sockets``. ``forward``: its way out (a jail.Forward),
+# given only on Windows, whose sandbox has no network otherwise (AppServer._windows_way);
+# elsewhere it shares the host's network.
 # Returns: The command, checked by ``confine_check.jailed``.
 # Errors: RuntimeUnavailable without bwrap; through ``jailed``.
 def jail_argv(argv: list[str], *, home: Path, workdir: Path, binary_dir: Path,
-              sockets: list[Path] = ()) -> list[str]:
+              sockets: list[Path] = (), forward=None) -> list[str]:
     from harness.subscription import native_codex
     if native_codex.enabled():
         return native_codex.command(argv, home=home, workdir=workdir,
@@ -462,7 +477,7 @@ def jail_argv(argv: list[str], *, home: Path, workdir: Path, binary_dir: Path,
         mounts.append(jail.rw(workdir))
     mounts += [jail.rw(sock) for sock in sockets]
     return jail.argv(
-        jail.JailSpec(chdir=Path(workdir), mounts=tuple(mounts)), argv,
+        jail.JailSpec(chdir=Path(workdir), mounts=tuple(mounts), forward=forward), argv,
         missing=RuntimeUnavailable("bubblewrap (bwrap) is not installed, so the runtime "
                                    "cannot be kept in a sandbox of its own; not starting it"))
 
@@ -526,6 +541,9 @@ class AppServer:
         self._totals: dict[str, int] = {}
         self.proc: subprocess.Popen | None = None
         self._token, self._base_url, self.tools_socket = token, base_url, tools_socket
+        # Windows: the session's way out of its sandbox while it runs (``_windows_way``).
+        self._way = None
+        self._way_port = 0
         self._next = 0
         self._wlock = threading.Lock()
         # Guards request-id allocation against concurrent turns.
@@ -634,16 +652,16 @@ class AppServer:
         if self.search:
             # Haskap's search hook, in the runtime's home (all it sees of
             # Haskap), asking in its gate directory (``_gate``).
-            import shlex
+            from harness.subscription import search_gate_check
 
             hook = self.home / GATE_HOOK.name
             hook.write_text(GATE_HOOK.read_text(encoding="utf-8"), encoding="utf-8")
-            gate = " ".join(shlex.quote(x) for x in (system_python(), "-I", str(hook),
-                                                     str(self.home / GATE_DIR)))
+            gate = search_gate_check.hook_command((system_python(), "-I", str(hook),
+                                                   str(self.home / GATE_DIR)),
+                                                  windows_shell="powershell")
             if self.search_strict:
                 # The hook answers a check, run as Codex runs it, or this
                 # session searches not at all (``search_gate_check``).
-                from harness.subscription import search_gate_check
 
                 exe_dir = binary().parent
                 why = search_gate_check.check(
@@ -654,7 +672,6 @@ class AppServer:
                     self.withdrawn, self.search, gate = why, False, ""
         self.gate = ""
         # The token, in this child's environment and nowhere else.
-        env = _base_env(self.home, ACCESS_TOKEN=self._token)
         exe = binary()
         argv = self._jail([str(exe), "app-server", "--listen", "stdio://",
                            *config_args(base_url=self._base_url, catalog=catalog, mcp=mcp,
@@ -665,6 +682,8 @@ class AppServer:
                                         provider=self.PROVIDER,
                                         provider_name=self.PROVIDER_NAME)],
                           binary_dir=exe.parent)
+        # The proxy of its Windows way out, made by ``_jail`` (none elsewhere).
+        env = _base_env(self.home, ACCESS_TOKEN=self._token, **self._way_env())
         self.boundary = {"sandbox": Path(argv[0]).name, "writable": str(self.home),
                          "sockets": [str(self.tools_socket)] if self.tools_socket else [],
                          "mcp_command": [Path(mcp["command"]).name, *mcp["args"][:2]] if mcp else [],
@@ -722,7 +741,58 @@ class AppServer:
     # Errors: RuntimeUnavailable through ``jail_argv``.
     def _jail(self, argv: list[str], *, binary_dir: Path) -> list[str]:
         return jail_argv(argv, home=self.home, workdir=self.workdir, binary_dir=binary_dir,
-                         sockets=[self.tools_socket] if self.tools_socket is not None else [])
+                         sockets=[self.tools_socket] if self.tools_socket is not None else [],
+                         forward=self._windows_way())
+
+    # Windows only (None elsewhere, where the sandbox shares the host's network): the
+    # session's one way out of its sandbox, made at its first start and kept until ``close``.
+    # To an endpoint on this computer's loopback (a local stand-in) a relay to that port alone
+    # (zai_gate.LoopbackRelay), reached at the same address in the sandbox, which the Windows
+    # jail rewrites to its forwarder's; to any other an allow-list gate for the endpoint's
+    # host alone, on 443 (zai_gate.Gate), reached as the proxy (``_way_env``). Codex is given
+    # its token by Haskap and sends every request to that endpoint, so it needs no other host.
+    # Returns: The jail.Forward, or None off Windows.
+    # Errors: RuntimeUnavailable for an endpoint with no host.
+    def _windows_way(self):
+        import sys
+
+        if sys.platform != "win32":
+            return None
+        from urllib.parse import urlsplit
+
+        from harness.runtime import jail
+        from harness.subscription import claude_code as cc
+        from harness.subscription import zai_gate
+
+        if self._way is None:
+            u = urlsplit(self._base_url)
+            host = (u.hostname or "").lower()
+            if not host:
+                raise RuntimeUnavailable(f"Codex's endpoint {self._base_url!r} names no host")
+            if host in zai_gate.LOOPBACK:
+                port = u.port or (443 if u.scheme == "https" else 80)
+                self._way, self._way_port = zai_gate.LoopbackRelay(host, port), port
+            else:
+                self._way, self._way_port = zai_gate.Gate((host,)), cc.STANDIN_PORT
+        return jail.Forward(socket=Path(self._way.path), forwarder=cc.FORWARD,
+                            port=self._way_port, python=system_python())
+
+    # Returns: The proxy variables that send Codex's requests to the gate ``_jail`` made on
+    #   Windows (``_windows_way``); none for a loopback relay, which Codex reaches at its endpoint's
+    #   own address, or off Windows.
+    def _way_env(self) -> dict[str, str]:
+        from harness.subscription import zai_gate
+
+        if self._way is None or isinstance(self._way, zai_gate.LoopbackRelay):
+            return {}
+        proxy = f"http://127.0.0.1:{self._way_port}"
+        return {"HTTPS_PROXY": proxy, "HTTP_PROXY": proxy}
+
+    # Closes the Windows way out (``_windows_way``), if one was made.
+    def _close_way(self) -> None:
+        way, self._way = self._way, None
+        if way is not None:
+            way.close()
 
     # Turns search off for the rest of this session (strict limits): Codex's search
     # setting is fixed for a running process, so it is closed, started again without
@@ -779,6 +849,7 @@ class AppServer:
     def close(self) -> None:
         p, self.proc = self.proc, None
         if p is None:
+            self._close_way()
             return
         try:
             p.stdin.close()
@@ -793,6 +864,7 @@ class AppServer:
             from harness.runtime import switchgate
 
             switchgate.kill_tree(p)
+        self._close_way()
 
     # Whether the app-server process is running.
     def alive(self) -> bool:
@@ -969,7 +1041,7 @@ class AppServer:
         if not self.gate or not thread_id or "/" in thread_id or thread_id in (".", ".."):
             return None
         here = self.home / GATE_DIR / thread_id
-        here.mkdir(parents=True, exist_ok=True, mode=0o700)
+        file_lock.mkdir_private(here, parents=True, exist_ok=True)
         for old in here.iterdir():
             old.unlink(missing_ok=True)
         return here
