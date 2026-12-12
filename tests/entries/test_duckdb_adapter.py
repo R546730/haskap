@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -34,6 +35,7 @@ def _entry() -> registry.Entry:
     return e
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="DuckDB runs only on Linux and macOS")
 def test_its_manifest_and_pin():
     e = _entry()
     m = e.manifest
@@ -78,7 +80,8 @@ def test_its_settings_load_extensions_only_from_its_installation(tmp_path):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     got = mod.settings(tmp_path / "it's")
-    assert got[0] == f"SET extension_directories = ['{tmp_path}/it''s/extensions'];"
+    folder = str(tmp_path / "it's" / "extensions").replace("'", "''")
+    assert got[0] == f"SET extension_directories = ['{folder}'];"
     assert "SET autoinstall_known_extensions = false;" in got
     assert "SET allow_unsigned_extensions = false;" in got
     assert got[-1] == "SET lock_configuration = true;"
@@ -96,7 +99,9 @@ def test_a_gz_download_is_kept_decompressed_and_bounded(tmp_path, monkeypatch):
     got.write_bytes(gzip.compress(b"berries" * 100))
     inst._place(d, got, tmp_path / "work")
     out = tmp_path / "work" / "ext" / "x.duckdb_extension"
-    assert out.read_bytes() == b"berries" * 100 and oct(out.stat().st_mode)[-3:] == "644"
+    assert out.read_bytes() == b"berries" * 100
+    if sys.platform != "win32":  # Windows has no permission bits: its access lists decide
+        assert oct(out.stat().st_mode)[-3:] == "644"
     monkeypatch.setattr(inst, "MAX_GZ", 10)
     with pytest.raises(inst.InstallError, match="more than 10 bytes"):
         inst._place(d, got, tmp_path / "work2")

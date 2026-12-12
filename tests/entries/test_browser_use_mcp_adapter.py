@@ -174,7 +174,7 @@ def test_its_server_runs_the_shim_on_its_source_with_its_switches(tmp_path, monk
 def test_its_brief_says_how_to_use_the_browser_and_where_the_answer_goes(tmp_path):
     text = packs.brief(_entry(), tmp_path / "out")
     assert "<!--" not in text and "{outputs}" not in text
-    for said in (*TOOLS, "new_tab(url)", f"{tmp_path}/out/result.md", "approval",
+    for said in (*TOOLS, "new_tab(url)", f"{tmp_path / 'out'}/result.md", "approval",
                  "start_remote_daemon", "page limit"):
         assert said in text, said
     assert text.rstrip().endswith("## The task")

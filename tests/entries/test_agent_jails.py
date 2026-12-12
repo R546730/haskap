@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import tempfile
 import threading
 from http.server import ThreadingHTTPServer
@@ -47,15 +48,19 @@ def _spec(host: str, workdirs=(Path("/w"),)) -> AgentJail:
                      flags=("--controls",), env={}, ro=(Path("/w"),), workdirs=workdirs)
 
 
+# The agent's program as the launcher names it (on Windows, a path in Windows' form).
+AGENT_BIN = str(Path("/opt/agent"))
+
+
 def test_claude_code_is_started_only_headless_with_its_controls():
     cc = _spec("claude-code")
     assert agent_jails.command_for(cc, ["-p", "hi", "--model", "m"], "/w") == [
-        "/opt/agent", "--controls", "-p", "hi", "--model", "m"]
+        AGENT_BIN, "--controls", "-p", "hi", "--model", "m"]
     # An orchestrator's options that would replace a control are dropped, with their values.
     assert agent_jails.command_for(cc, ["--settings", "{}", "-p", "--permission-mode=bypass",
                                         "--dangerously-skip-permissions", "x"], "/w") == [
-        "/opt/agent", "--controls", "-p", "x"]
-    assert agent_jails.command_for(cc, ["--version"], "/w") == ["/opt/agent", "--version"]
+        AGENT_BIN, "--controls", "-p", "x"]
+    assert agent_jails.command_for(cc, ["--version"], "/w") == [AGENT_BIN, "--version"]
     for refused in ([], ["mcp", "add"], ["hi"], ["update"]):
         assert "only claude -p" in agent_jails.command_for(cc, refused, "/w")
 
@@ -63,21 +68,24 @@ def test_claude_code_is_started_only_headless_with_its_controls():
 def test_codex_is_started_only_as_codex_exec_in_its_folders():
     cx = _spec("codex")
     assert agent_jails.command_for(cx, ["exec", "-m", "g", "hi"], "/w") == [
-        "/opt/agent", "exec", "--controls", "-m", "g", "hi"]
+        AGENT_BIN, "exec", "--controls", "-m", "g", "hi"]
     assert agent_jails.command_for(cx, ["e", "-c", "x=1", "--dangerously-bypass-hook-trust",
                                         "hi"], "/w") == [
-        "/opt/agent", "exec", "--controls", "hi"]
+        AGENT_BIN, "exec", "--controls", "hi"]
     for refused in ([], ["login"], ["resume"], ["mcp", "serve"]):
         assert "only codex exec" in agent_jails.command_for(cx, refused, "/w")
-    assert "only in /w" in agent_jails.command_for(cx, ["exec", "-C", "/tmp", "hi"], "/w")
-    assert "only in /w" in agent_jails.command_for(cx, ["exec", "hi"], "/elsewhere")
-    assert agent_jails.command_for(cx, ["exec", "--cd=/w", "hi"], "/elsewhere")[0] == "/opt/agent"
+    only = f"only in {Path('/w')}"
+    assert only in agent_jails.command_for(cx, ["exec", "-C", "/tmp", "hi"], "/w")
+    assert only in agent_jails.command_for(cx, ["exec", "hi"], "/elsewhere")
+    assert agent_jails.command_for(cx, ["exec", "--cd=/w", "hi"], "/elsewhere")[0] == AGENT_BIN
     # A valued short option with its value attached is dropped too.
     assert agent_jails.command_for(cx, ["exec", "-cfeatures.hooks=false", "-sdanger-full-access",
                                         "-pprofile", "-mg", "hi"], "/w") == [
-        "/opt/agent", "exec", "--controls", "-mg", "hi"]
+        AGENT_BIN, "exec", "--controls", "-mg", "hi"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Haskap's agent wrapper is a POSIX shell "
+                    "script that runs inside a Linux or macOS jail")
 def test_the_codex_tui_is_refused_even_inside_an_orchestrator_session(tmp_path):
     # An orchestrator may start Codex as an interactive TUI; Haskap's wrapper refuses it, because the
     # pinned Codex 0.160.0 TUI's `!command` shell escape runs a command with no PreToolUse

@@ -50,6 +50,9 @@ from harness.entries.manifest import CONNECTIONS
 from harness.runtime import winsock_unix
 from tests.entries.test_run_entry import _bwrap_works
 
+linux_only = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "Docling runs only on Linux"))
+
 SHIM_DIR = Path(__file__).resolve().parents[2] / "adapters" / "docling_adapter" / "shim"
 
 ENTRY = "docling"
@@ -300,7 +303,7 @@ def test_every_installed_package_is_open_source():
 # Its models: the layout model and TableFormer at the revisions Docling names, each file by
 # its sha256, where Docling reads them; its Tesseract and language data are the very pins
 # OCRmyPDF uses.
-def test_its_models_and_tesseract_are_pinned():
+def test_its_models_and_tesseract_are_pinned(monkeypatch):
     data = _entry().manifest.install.data
     models = {d.to: d for d in data if d.to.startswith("models/")}
     hf = {k: d for k, d in models.items() if d.url.startswith("https://huggingface.co/")}
@@ -341,6 +344,8 @@ def test_its_models_and_tesseract_are_pinned():
     v = {(d.url, d.sha256) for d in (*vl.release.values(), *vl.data)}
     from harness.runtime import toolchains
 
+    # (Haskap's own FFmpeg as Linux x86-64 resolves it, whatever computer this is.)
+    monkeypatch.setattr(toolchains, "platform_tag", lambda: "linux-x64")
     own = toolchains.declared()["ffmpeg"]
     assert (ff.url, ff.sha256) in v and (ff.url, ff.sha256) == (own["url"], own["sha256"])
     assert set(ff.only) == {"ffmpeg", "ffprobe", "FFmpeg-GPL-3.0.txt", "SOURCE.txt"}
@@ -464,6 +469,7 @@ def test_its_larger_models_are_optional_data_pinned_by_sha256():
 
 # An entry that calls no model needs no connection, so it works on every one
 # (harness.entries.support treats ``models.protocol: none`` so).
+@linux_only
 def test_an_entry_that_calls_no_model_works_on_every_connection():
     m = _entry().manifest
     assert {c: support.refusal(m, c) for c in CONNECTIONS} == dict.fromkeys(CONNECTIONS, "")
@@ -557,6 +563,7 @@ def _gpu_ctx(tmp_path, monkeypatch, nodes, layer=True, compute="local"):
     return dataclasses.replace(_ctx(tmp_path, ws), compute=compute)
 
 
+@linux_only
 def test_an_nvidia_gpu_puts_its_cuda_pytorch_first_and_lets_docling_pick_the_device(
         tmp_path, monkeypatch):
     ctx = _gpu_ctx(tmp_path, monkeypatch, ("nvidia0", "nvidiactl", "nvidia-uvm"))

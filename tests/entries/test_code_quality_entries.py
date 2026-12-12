@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -468,7 +469,7 @@ def test_vale_checks_the_files_vale_reads_whose_reader_is_installed(tmp_path):
     assert env["VALE_GRAMMARS_PATH"] == str(inst / "styles/config/grammars")
     assert (tmp_path / "bin" / "rst2html").read_text(encoding="utf-8").startswith(
         f"#!{inst / 'venv/bin/python'}\n")
-    assert "LD_LIBRARY_PATH=" + str(inst / "xslt/lib") in (
+    assert "LD_LIBRARY_PATH=" + shlex.quote(str(inst / "xslt/lib")) in (
         tmp_path / "bin" / "xsltproc").read_text(encoding="utf-8")
 
 
