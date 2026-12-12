@@ -2637,17 +2637,38 @@ def removable(entry: Entry) -> bool:
 
 
 # Removes ``path`` and everything in it; a folder unpacked without write permission (a tar's
-# 0555 folder) is made writable first. Links are removed, never followed.
+# 0555 folder) is made writable first. Links are removed, never followed. Windows deletes no
+# read-only file, a data file's link to the store's read-only copy among them: such a file is
+# made writable first, and since that flag is the file's, every link's, the data store's copies
+# are then made read-only again.
 def _remove_tree(path: Path) -> None:
     import stat
 
-    def again(func, p, _exc):
+    cleared = []
+
+    def again(func, p, exc):
+        if sys.platform == "win32" and isinstance(exc, PermissionError) \
+                and func in (os.unlink, os.remove) and not os.path.isdir(p):
+            os.chmod(p, stat.S_IWRITE)
+            cleared.append(p)
+            func(p)
+            return
         for d in {os.path.dirname(p), p}:
             if os.path.isdir(d) and not os.path.islink(d):
                 os.chmod(d, stat.S_IMODE(os.lstat(d).st_mode) | stat.S_IRWXU)
         func(p)
 
     shutil.rmtree(path, onexc=again)
+    if cleared:
+        try:
+            kept = [f for f in data_store().iterdir() if f.is_file() and not f.is_symlink()]
+        except OSError:
+            kept = []
+        for f in kept:
+            try:
+                f.chmod(0o444)
+            except OSError:
+                pass
 
 
 # Uninstalls ``entry`` (Uninstall on its card): removes its installations, every pin of it, and
@@ -2753,6 +2774,8 @@ def _prune_data(entry: Entry, entries_root: Path) -> None:
             pass
         else:
             if kept.is_file() and not kept.is_symlink() and st.st_nlink == 1:
+                if sys.platform == "win32":
+                    kept.chmod(0o644)  # (Windows deletes no read-only file.)
                 kept.unlink()
         # A download of it that stopped early, kept so a later install can continue.
         for leftover in (store / "incoming" / sha, store / "incoming" / f"{sha}.part"):
