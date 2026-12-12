@@ -15,7 +15,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import stat
 import subprocess
+import sys
 
 import pytest
 import yaml
@@ -76,7 +78,7 @@ def test_installs_the_pinned_dependencies_into_a_folder_named_by_the_pin(entry_w
     assert dest is not None and dest == install.install_dir(entry)
     assert dest.name.startswith(COMMIT[:12])
     assert "checked against the lockfile" in line
-    py = dest / "venv" / "bin" / "python"
+    py = install.venv_python(dest / "venv")
     out = subprocess.run([str(py), "-c", "import echodep; print(echodep.VALUE)"],
                          capture_output=True, text=True, check=True).stdout.strip()
     assert out == "echodep-ok"
@@ -154,7 +156,7 @@ def test_its_pinned_data_files_are_fetched_into_the_installation(entry_with_inde
     assert dest is not None and "every data file against its sha256" in line
     assert (dest / "assets" / "model.onnx").read_bytes() == MODEL
     assert (dest / "assets" / "font.ttf").read_bytes() == FONT
-    assert (dest / "venv" / "bin" / "python").exists()
+    assert install.venv_python(dest / "venv").exists()
     marker = json.loads((dest / install.MARKER).read_text(encoding="utf-8"))
     assert marker["data"] == [d["sha256"] for d in _data()]
     assert "installed as pinned" in install.install(entry, index_url=url,
@@ -222,7 +224,10 @@ def test_a_removed_data_file_is_not_installed_until_it_is_fetched_again(entry_wi
     entry = _with_data(entry, _data())
     install.install(entry, index_url=url, data_url=served.url)
     dest = install.installed(entry)
-    (dest / "assets" / "font.ttf").unlink()
+    font = dest / "assets" / "font.ttf"
+    if sys.platform == "win32":  # its read-only attribute keeps Windows from removing it
+        font.chmod(stat.S_IWRITE)
+    font.unlink()
     assert install.installed(entry) is None
     install.install(entry, index_url=url, data_url=served.url)
     assert (install.installed(entry) / "assets" / "font.ttf").read_bytes() == FONT

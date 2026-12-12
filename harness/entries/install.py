@@ -450,19 +450,21 @@ def _staging(entry: Entry, parent: Path):
             try:
                 file_lock.flock(fd, file_lock.LOCK_EX | file_lock.LOCK_NB)
             except OSError:
-                continue    # its install is still working
-            else:
-                file_lock.rmtree(d, ignore_errors=True)
-            finally:
                 os.close(fd)
+                continue    # its install is still working
+            # Closed before it is removed: Windows deletes no file that is open (nothing else
+            # takes the folder meanwhile, under the entry's lock).
+            os.close(fd)
+            file_lock.rmtree(d, ignore_errors=True)
         tmp = tempfile.mkdtemp(dir=parent)
         live = os.open(Path(tmp) / ".live", os.O_RDWR | os.O_CREAT | file_lock.NOFOLLOW, 0o600)
         file_lock.flock(live, file_lock.LOCK_EX)
     try:
         yield tmp
     finally:
-        file_lock.rmtree(tmp, ignore_errors=True)
+        # Its lock closed first: Windows deletes no file that is open.
         os.close(live)
+        file_lock.rmtree(tmp, ignore_errors=True)
 
 
 # Returns: The installation of ``entry`` as pinned (its folder), or None when it is not
@@ -748,6 +750,14 @@ def venv_bin(where: Path) -> Path:
     return Path(where) / ("Scripts" if sys.platform == "win32" else "bin")
 
 
+# Returns: The site-packages folders of the virtual environment ``where`` (lib/python3.*/
+#   site-packages, on Windows Lib\site-packages), sorted.
+def venv_site_packages(where: Path) -> list[Path]:
+    if sys.platform == "win32":
+        return sorted(Path(where).glob("Lib/site-packages"))
+    return sorted(Path(where).glob("lib/python3*/site-packages"))
+
+
 # Returns: The virtual environment ``where``'s interpreter (bin/python, Scripts\python.exe).
 def venv_python(where: Path) -> Path:
     return venv_bin(where) / ("python.exe" if sys.platform == "win32" else "python")
@@ -993,14 +1003,29 @@ def _environments_into(entry: Entry, uv, work: Path, tmp: Path, index_url: str =
         _future_safe_scripts(dest)
 
 
+# Returns: The Python version ("3.12") environment ``env`` was made with: its lib/python3.*
+#   folder's name on Linux and macOS; on Windows, whose Lib folder has no version in its name,
+#   the version_info its pyvenv.cfg records ("" when it records none).
+def _venv_python_version(env: Path) -> str:
+    if sys.platform != "win32":
+        sites = venv_site_packages(env)
+        return sites[0].parent.name.removeprefix("python") if sites else ""
+    try:
+        cfg = (Path(env) / "pyvenv.cfg").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    found = re.search(r"^version(?:_info)?\s*=\s*(\d+\.\d+)", cfg, re.MULTILINE)
+    return found.group(1) if found else ""
+
+
 # Makes environment ``env`` a layer over ``main``: a .pth file (``pth``) in its site-packages
 # naming the main one's site-packages by a path relative to it (Python joins a relative .pth
 # line to the folder the file is in), so the main one's packages are found after its own
 # wherever the installation is moved. Called both ways for a layered environment.
 def _layer_over(env: Path, main: Path, pth: str = "_haskap_main_environment.pth") -> None:
-    sites = sorted(env.glob("lib/python3*/site-packages"))
-    mains = sorted(main.glob("lib/python3*/site-packages"))
-    if len(sites) != 1 or len(mains) != 1 or sites[0].parent.name != mains[0].parent.name:
+    sites, mains = venv_site_packages(env), venv_site_packages(main)
+    if len(sites) != 1 or len(mains) != 1 \
+            or _venv_python_version(env) != _venv_python_version(main):
         _refuse(f"refused: a layered environment needs the main one's Python ({main})")
     (sites[0] / pth).write_text(
         os.path.relpath(mains[0], sites[0]) + "\n", encoding="utf-8")
@@ -1150,7 +1175,7 @@ SCRIPT_MARK = "\n# haskap: the script itself\n"
 # that runs the environment's python on the script's own text (after SCRIPT_MARK, unchanged)
 # as __main__, with the script's path as its argv[0] and __file__. Every other script is left.
 def _future_safe_scripts(env: Path) -> None:
-    for f in sorted((env / "bin").iterdir()):
+    for f in sorted(venv_bin(env).iterdir()):
         if not f.is_file() or f.is_symlink():
             continue
         try:
@@ -1186,7 +1211,7 @@ PRELOAD_PTH = "_haskap_preload.pth"
 # installation ``installed``, the one it is installed into in place) loaded by its full path with
 # ctypes as its Python starts, so a package that later loads it by name finds it loaded.
 def _preload_in(env: Path, libs: tuple[str, ...], installed: Path | None = None) -> None:
-    sites = sorted(env.glob("lib/python3*/site-packages"))
+    sites = venv_site_packages(env)
     if len(sites) != 1:
         _refuse(f"refused: {env} has no single site-packages to preload its libraries from")
     parts = []
@@ -1222,7 +1247,7 @@ def _record_source(entry: Entry, venv: Path) -> None:
     name, version = str(project.get("name") or ""), str(project.get("version") or "")
     if not name or not version:
         _refuse(f"refused: {entry.source_dir}/pyproject.toml names no project to record")
-    sites = sorted((venv / "lib").glob("python3*/site-packages"))
+    sites = venv_site_packages(venv)
     if not sites:
         _refuse("refused: its environment has no site-packages to record its source in")
     dist = sites[0] / f"{re.sub(r'[-_.]+', '_', name)}-{version}.dist-info"

@@ -352,7 +352,8 @@ def build_into(venv: Path, archives: list[Archive], sources: Path, *, uv: Path,
         tool_env = {k: v for k, v in tool_env.items() if not k.startswith("ZIG_")}
         tool_env.update(gcc_env)
     folders = [*map(str, build_path), *folders]
-    py = venv / "bin" / "python"
+    # The environment's interpreter: bin/python, on Windows Scripts\python.exe.
+    py = venv / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
     built: list[Path] = []
     for n, a in enumerate(archives):
         if a.is_wheel:

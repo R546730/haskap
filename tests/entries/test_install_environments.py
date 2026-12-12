@@ -19,6 +19,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tarfile
 
 import pytest
@@ -30,6 +31,8 @@ from harness.runtime.toolchain_install import InstallError
 from tests.entries.test_install import _can_install, entry_with_index  # noqa: F401
 from tests.support.release_standin import Releases
 
+# Where a venv keeps its packages (install.venv_site_packages): Lib\site-packages on Windows.
+SITE = "Lib/site-packages" if sys.platform == "win32" else "lib/python3*/site-packages"
 SDIST_URL = "https://files.pythonhosted.org/packages/source/z/zigdemo/zigdemo-1.0.tar.gz"
 
 BACKEND = r'''
@@ -99,7 +102,7 @@ def _with_envs(entry, environments: dict):
 
 
 def _python(dest, name: str, code: str) -> str:
-    return subprocess.run([str(dest / install.ENVS / name / "bin" / "python"), "-c", code],
+    return subprocess.run([str(install.venv_python(dest / install.ENVS / name)), "-c", code],
                           capture_output=True, text=True, check=True, timeout=60).stdout
 
 
@@ -132,6 +135,8 @@ def _real_tool_homes() -> dict | None:
     if not root:
         return None
     decl = toolchains.declared()
+    if any("binary" not in decl[t] for t in py_source_build.TOOLS):
+        return None  # no build of them is pinned for this platform (none for Windows)
     homes = {t: toolchains.Path(root) / f"{t}-{decl[t]['version']}-{toolchains.platform_tag()}"
              for t in py_source_build.TOOLS}
     return homes if all((h / decl[t]["binary"]).exists() for t, h in homes.items()) else None
@@ -471,18 +476,17 @@ def test_a_layered_environment_sees_the_main_one_and_takes_a_vendors_wheel(
         install.install(entry, index_url=url, data_url=rel.url)
     dest = install.installed(entry)
     assert dest is not None
-    pth = next((dest / install.ENVS / "svc").glob("lib/python3*/site-packages/"
-                                                     "_haskap_main_environment.pth"))
+    pth = next((dest / install.ENVS / "svc").glob(f"{SITE}/_haskap_main_environment.pth"))
     assert not pth.read_text(encoding="utf-8").startswith("/")
     paths = json.loads(_python(dest, "svc", "import json, sys, vendorsdk; "
                                             "print(json.dumps(sys.path))"))
-    main = str(next((dest / "venv").glob("lib/python3*/site-packages")).resolve())
+    main = str(next((dest / "venv").glob(SITE)).resolve())
     own = str(pth.parent.resolve())
     resolved = [str(toolchains.Path(p).resolve()) for p in paths]
     assert own in resolved and main in resolved
     assert resolved.index(own) < resolved.index(main)
     # And the main environment's python imports what the layer holds, after its own.
-    out = subprocess.run([str(dest / "venv" / "bin" / "python"), "-c",
+    out = subprocess.run([str(install.venv_python(dest / "venv")), "-c",
                           "import vendorsdk, echodep; print(vendorsdk.NAME)"],
                          capture_output=True, text=True, check=True).stdout
     assert out.strip() == "vendorsdk"
@@ -492,6 +496,9 @@ def test_a_layered_environment_sees_the_main_one_and_takes_a_vendors_wheel(
 
 # An environment's preloaded library is loaded by its full path as its Python starts (so a
 # package that asks for it by name finds it), and the preload is part of the pin.
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="a preload is a Linux shared library (libpython3.12.so), seen "
+                           "loaded in /proc/self/maps")
 def test_an_environments_preload_is_loaded_as_its_python_starts(entry_with_index):  # noqa: F811
     entry, url, _, lock = entry_with_index
     (entry.adapter_dir / "pre.lock").write_text(lock.read_text(encoding="utf-8"), encoding="utf-8")
