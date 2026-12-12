@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 
 import pytest
 import yaml
@@ -27,6 +28,10 @@ from harness.runtime import toolchains
 from harness.runtime.toolchain_install import InstallError
 from tests.entries.test_manifest_and_registry import COMMIT, _m
 from tests.support.release_standin import Releases, tar_gz, zip_bytes
+
+# How a tar's link leading out is refused: by tarfile's filter, as an archive that could not be
+# unpacked; on Windows, which makes no link, by install._untar_plain itself, naming the link.
+LINK_OUT = "a link that leads out" if sys.platform == "win32" else "could not be unpacked"
 
 BASE = "https://example.org/tool/releases/download/v1"
 # A program that would leave a mark if it were ever run (it never is while installing).
@@ -237,14 +242,15 @@ def test_a_program_is_never_made_executable_through_a_link_leading_out(world, tm
 
 
 def test_an_installation_waits_for_another_process_installing_the_same_entry(world):
-    import fcntl
     import threading
+
+    from harness.runtime import file_lock
 
     entry = world["write"](_release(_sha(world["archive"]), _sha(DATA)))
     lock = install.install_dir(entry).parent.parent / f".lock-{entry.id}"
     lock.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(lock, os.O_RDWR | os.O_CREAT)        # another process's hold on it
-    fcntl.flock(fd, fcntl.LOCK_EX)
+    file_lock.flock(fd, file_lock.LOCK_EX)
     failed: list[BaseException] = []
 
     def run():
@@ -408,7 +414,7 @@ def test_a_link_that_leads_out_once_its_top_folder_is_left_out_is_refused(world)
     # Inside the archive "top/out" -> "../escape" stays inside; stripped, it would not.
     archive = tar_gz({"top/tool": (PROGRAM, 0o755)}, {"top/out": "../escape"})
     entry = _stripped(world, archive)
-    with pytest.raises(InstallError, match="could not be unpacked"):
+    with pytest.raises(InstallError, match=LINK_OUT):
         install.install(entry, index_url=world["rel"].url)
     assert install.installed(entry) is None
 
@@ -531,7 +537,7 @@ def test_a_wheels_build_archive_is_unpacked_from_its_member(world):
 def test_a_wheels_build_archive_leading_out_or_missing_is_refused(world):
     entry = _with_member(world, _wheel(tar_gz({"ffmpeg": (PROGRAM, 0o755)},
                                               {"evil": "/etc/passwd"})))
-    with pytest.raises(InstallError, match="could not be unpacked"):
+    with pytest.raises(InstallError, match=LINK_OUT):
         install.install(entry, index_url=world["rel"].url)
     assert install.installed(entry) is None
     entry = _with_member(world, zip_bytes({"pkg/other.tar.gz": (b"x", 0o100644)}))

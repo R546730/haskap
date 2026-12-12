@@ -1579,20 +1579,25 @@ def _read_body(resp, part: Path, hasher, size: int, size_pin: int, url: str,
     extra = expected or 0
     total = size_pin or (size + extra if code == 206 else extra)
     got = 0
+    too_large = ""
     with part.open("ab" if size else "wb") as out:
         for chunk in iter(lambda: resp.read(1 << 20), b""):
             size += len(chunk)
             got += len(chunk)
             _say("", size, total)
             if size_pin and size > size_pin:
-                part.unlink(missing_ok=True)
-                _refuse(f"refused: {url} is larger than its pinned {size_pin} bytes")
+                too_large = f"refused: {url} is larger than its pinned {size_pin} bytes"
+                break
             if size > (size_pin or MAX_DOWNLOAD) or size > MAX_PINNED_DOWNLOAD:
-                part.unlink(missing_ok=True)
-                _refuse(f"refused: {url} is larger than "
-                        f"{(size_pin or MAX_DOWNLOAD) >> 20} MB")
+                too_large = (f"refused: {url} is larger than "
+                             f"{(size_pin or MAX_DOWNLOAD) >> 20} MB")
+                break
             hasher.update(chunk)
             out.write(chunk)
+    if too_large:
+        # (Removed once closed: Windows removes no file that is still open.)
+        part.unlink(missing_ok=True)
+        _refuse(too_large)
     return hasher, size, expected is None or got >= expected
 
 
@@ -2027,8 +2032,13 @@ def _unzip(archive: Path, dest: Path, strip: int = 0, only: tuple[str, ...] = ()
             _refuse(f"refused: {archive.name} holds none of {', '.join(only)}")
         links: list[tuple[tuple[str, ...], str]] = []
         for info in members:
-            p = Path(info.filename)
+            # (Its names are / paths whatever this computer's: on Windows "/abs" is no
+            # absolute Path, and a drive, a stream or a device name would lead elsewhere.)
+            p = PurePosixPath(info.filename)
             kind = (info.external_attr >> 16) & 0o170000
+            if sys.platform == "win32" and _not_windows_plain(info.filename):
+                _refuse(f"refused: {archive.name} holds {info.filename!r}, which is not a plain "
+                        "file inside it")
             if kind == 0o120000 and not (p.is_absolute() or ".." in p.parts):
                 parts = PurePosixPath(info.filename).parts[strip:]
                 target = z.read(info).decode("utf-8", "replace")
@@ -2147,6 +2157,16 @@ _WINDOWS_DEVICES = frozenset({"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
                               *(f"COM{i}" for i in range(10)), *(f"LPT{i}" for i in range(10))})
 
 
+# Returns: Whether archive member ``name`` could not be written on Windows as the plain file or
+#   folder it names inside what is unpacked: an absolute path, a drive, "..", a backslash, a
+#   colon (a stream), a trailing dot or space, or a device name.
+def _not_windows_plain(name: str) -> bool:
+    parts = PurePosixPath(name).parts
+    return (name.startswith("/") or "\\" in name or ".." in parts
+            or any(":" in s or s != s.rstrip(" .") or s.split(".")[0].upper() in _WINDOWS_DEVICES
+                   for s in parts))
+
+
 # Windows: unpacks ``tar`` as _extract_tar says, writing only folders and plain files, so it
 #   needs no extraction filter (the Python 3.12 Windows installers end at 3.12.10, whose filter
 #   has the bypasses _tar_filter names, all through links). Each name is checked first: no
@@ -2161,13 +2181,9 @@ def _untar_plain(tar, dest: Path, strip: int, only: tuple[str, ...], skip: tuple
     real = dest.resolve()
 
     def checked(name: str) -> tuple[str, ...]:
-        parts = PurePosixPath(name).parts
-        bad = (name.startswith("/") or "\\" in name or ".." in parts
-               or any(":" in s or s != s.rstrip(" .") or s.split(".")[0].upper() in _WINDOWS_DEVICES
-                      for s in parts))
-        if bad:
+        if _not_windows_plain(name):
             _refuse(f"refused: {archive.name} holds {name!r}, which is not a plain file inside it")
-        return parts[strip:]
+        return PurePosixPath(name).parts[strip:]
 
     written: dict[tuple[str, ...], Path] = {}
     links: list[tuple[tuple[str, ...], tuple[str, ...]]] = []
@@ -2297,7 +2313,7 @@ def _release(entry: Entry, *, index_url: str = "") -> str:
         prog = program(entry, work)
         if not prog.is_file() or prog.is_symlink():
             _refuse(f"refused: {entry.manifest.name}'s download holds no "
-                    f"{prog.relative_to(work)}")
+                    f"{prog.relative_to(work).as_posix()}")
         _chmod_inside(work, prog, 0o755)
         # Each program it gives its host as a pack tool too: a helper published as a bare
         # program (VHS's ttyd) is kept as a plain file, which could not be run.
