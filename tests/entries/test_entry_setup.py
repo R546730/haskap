@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 
 import pytest
 
@@ -68,6 +69,8 @@ def test_an_installed_entry_has_its_setup_and_an_uninstalled_one_its_size_alone(
     assert setup.memories() == [] and (home / "memories" / "MEMORY.md").is_file()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="AIDE runs only on Linux, its CUDA PyTorch "
+                    "layer with it")
 def test_an_entry_with_a_gpu_layer_has_a_setup_for_its_size_but_no_settings_row(home,
                                                                                 monkeypatch):
     # AIDE: its cu128 PyTorch layer (gpu: nvidia) and nothing else to set up. Its Setup is

@@ -696,7 +696,7 @@ def home_listing(home: Path) -> dict:
     def mds(folder: Path, pattern: str) -> list[str]:
         if not folder.is_dir():
             return []
-        return sorted(str(p.relative_to(home)) for p in folder.rglob(pattern)
+        return sorted(p.relative_to(home).as_posix() for p in folder.rglob(pattern)
                       if p.is_file() and not p.is_symlink())[:200]
 
     from adapters.hermes_agent_adapter import extras
