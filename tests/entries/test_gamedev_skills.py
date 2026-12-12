@@ -129,6 +129,9 @@ class _Screen:
 @pytest.mark.skipif(sys.platform == "darwin",
                     reason="needs a virtual X display: on a Mac it runs in this Mac's Linux "
                            "VM, and natively is refused (test_sandbox_needs)")
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="a launch of its host Claude Code in its jail; Game Dev Skills "
+                           "runs only on Linux and macOS")
 def test_the_broker_names_only_this_computers_library_folders(tmp_path, monkeypatch):
     inst = tmp_path / "inst"
     (inst / "sysroot" / "usr" / "lib" / "x86_64-linux-gnu" / "pkgconfig").mkdir(parents=True)
@@ -146,6 +149,9 @@ def test_the_broker_names_only_this_computers_library_folders(tmp_path, monkeypa
 
 # The person's connected itch.io key reaches its host's jail beside the environment, as a grant
 # token does (never in its argv or its environment, which strip any credential).
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="a launch of its host Claude Code in its jail; Game Dev Skills "
+                           "runs only on Linux and macOS")
 def test_its_connected_itch_key_passes_beside_the_environment(tmp_path, monkeypatch):
     inst = tmp_path / "inst"
     inst.mkdir()

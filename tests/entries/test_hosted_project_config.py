@@ -20,6 +20,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -437,6 +438,10 @@ def test_a_copilot_session_home_is_given_only_as_haskaps_sealed_copy(tmp_path):
 # The sealing service writes only inside the folder it is given: a request naming a path out of
 # it, or a home entry that is not a plain name, is refused; a plugin's copy is rewritten there
 # (its hooks by the checked shell) before the jail can read it.
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="a hosted Copilot session's sealed home names places in the "
+                           "orchestrator's Linux jail (/sh, /state); GitHub Copilot CLI runs "
+                           "only on Linux")
 def test_the_sealing_service_writes_only_its_own_folder(tmp_path):
     import base64
 
@@ -864,6 +869,13 @@ def test_bernsteins_attempts_install_their_worktrees_packages_jailed(tmp_path, h
     assert not (ws / "node_modules").exists()
 
 
+# The hosts' wrappers are shell scripts that run in the orchestrator's Linux jail (host_agents
+# .wrapper_text), here started with a shell-script stand-in for each binary.
+IN_JAIL_WRAPPER = pytest.mark.skipif(
+    sys.platform == "win32", reason="a hosted agent's wrapper is a shell script of the "
+                                    "orchestrator's Linux jail, with a /bin/sh stand-in")
+
+
 # A wrapper of each host (its binary a stand-in that prints "REAL") run with ``args``.
 def _wrapper_run(tmp_path: Path, host: str, args: list[str], *, interactive: bool = False):
     stand = tmp_path / "stand"
@@ -898,6 +910,7 @@ def _wrapper_run(tmp_path: Path, host: str, args: list[str], *, interactive: boo
     ("claude-code", ["--verbose", "mcp", "add", "x"], True),
     ("claude-code", ["--model", "x", "install"], True),
 ])
+@IN_JAIL_WRAPPER
 def test_a_refused_subcommand_after_options_is_refused(tmp_path, host, args, interactive):
     done = _wrapper_run(tmp_path, host, args, interactive=interactive)
     assert done.returncode == 64, (done.stdout, done.stderr)
@@ -912,6 +925,7 @@ def test_a_refused_subcommand_after_options_is_refused(tmp_path, host, args, int
     ("copilot-cli", ["-p", "login page", "--allow-all-tools"], False),
     ("opencode", ["--prompt", "mcp", "proj"], True),
 ])
+@IN_JAIL_WRAPPER
 def test_an_ordinary_call_with_such_words_in_a_prompt_still_runs(tmp_path, host, args,
                                                                  interactive):
     done = _wrapper_run(tmp_path, host, args, interactive=interactive)
@@ -923,6 +937,7 @@ def test_an_ordinary_call_with_such_words_in_a_prompt_still_runs(tmp_path, host,
 # options) is cleared by every wrapper.
 @pytest.mark.parametrize("host", ["gemini-cli", "qwen-code", "copilot-cli", "roo-cli", "opencode",
                                   "claude-code"])
+@IN_JAIL_WRAPPER
 def test_a_wrapper_clears_what_the_environment_would_load(tmp_path, host):
     stand = tmp_path / "stand"
     stand.write_text("#!/bin/sh\nenv | grep -E '^(NODE_OPTIONS|LD_PRELOAD|LD_LIBRARY_PATH|"

@@ -13,6 +13,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -28,6 +29,13 @@ if [ "$1" = venv ]; then
   : > "$last/bin/python"
 fi
 """
+
+
+# GPU environments are CUDA layers for Linux: on Windows an NVIDIA GPU is not looked for
+# (install.nvidia_here), and Kokoro TTS, the entry these use, has no Windows build.
+LINUX_GPU = pytest.mark.skipif(sys.platform == "win32",
+                               reason="GPU environments are Linux CUDA layers, and Kokoro TTS "
+                                      "has no Windows build")
 
 
 # Kokoro TTS (a layered GPU environment, "cuda") with only its wheel-only he layer beside it,
@@ -65,6 +73,7 @@ def test_a_gpu_environment_is_declared_and_pinned(kokoro):
         manifest.PyEnvironment(lockfile="x.lock", gpu="amd")
 
 
+@LINUX_GPU
 @pytest.mark.parametrize("nodes,here", [
     (("nvidia0", "nvidiactl"), True), (("nvidiactl",), False), (("nvidia0",), False),
     (("dri", "kfd"), False), ((), False)])
@@ -74,6 +83,7 @@ def test_an_nvidia_gpu_is_its_control_node_and_a_gpu_node(monkeypatch, nodes, he
     assert install.nvidia_here() is here
 
 
+@LINUX_GPU
 def test_the_installation_itself_never_builds_its_gpu_environments(kokoro, fake_uv, tmp_path):
     work = tmp_path / "work"
     (work / "venv" / "lib" / "python3.12" / "site-packages").mkdir(parents=True)
@@ -85,6 +95,7 @@ def test_the_installation_itself_never_builds_its_gpu_environments(kokoro, fake_
     assert not list((work / "venv").rglob("_haskap_layer_cuda.pth"))
 
 
+@LINUX_GPU
 def test_it_is_installed_whole_and_marked_into_the_installation(kokoro, fake_uv, tmp_path,
                                                                 monkeypatch):
     inst = tmp_path / "inst"
@@ -131,6 +142,7 @@ def test_its_gpu_environments_are_those_for_this_platform(kokoro, monkeypatch):
 
 # Its size: the GPU environments apart from the rest ("gpu"), counted into the room an install
 # needs only where this computer has an NVIDIA GPU.
+@LINUX_GPU
 def test_its_size_shows_the_gpu_layer_apart_and_counts_it_only_with_an_nvidia_gpu(monkeypatch):
     from harness.entries import sizes
 
@@ -144,6 +156,7 @@ def test_its_size_shows_the_gpu_layer_apart_and_counts_it_only_with_an_nvidia_gp
     assert sizes.needed(["kokoro-onnx"]) - base == int(est["gpu_bytes"] * (1 + sizes.WORKING_SHARE))
 
 
+@LINUX_GPU
 def test_an_installed_gpu_layer_is_measured_apart(kokoro, tmp_path, monkeypatch):
     from harness.entries import sizes
 

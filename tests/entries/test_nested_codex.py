@@ -21,6 +21,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -73,6 +74,13 @@ def _wrap(tmp_path: Path, args: list[str], binary: Path | None = None, stdin: st
                           input=stdin, env={**base, **env})
 
 
+# The wrapper is a script of a skill pack's Linux or macOS jail, started there by
+# /usr/bin/python3: Windows runs no skill pack's nested Codex.
+IN_JAIL = pytest.mark.skipif(sys.platform == "win32",
+                             reason="nested_codex.py runs in a skill pack's Linux or macOS jail "
+                                    "under /usr/bin/python3")
+
+
 def _c(argv: list[str]) -> list[str]:
     return [argv[i + 1] for i, a in enumerate(argv[:-1]) if a == "-c"]
 
@@ -90,6 +98,7 @@ def test_a_client_is_declared_with_its_route():
         manifest.Pack.model_validate(data)
 
 
+@IN_JAIL
 def test_codex_exec_runs_the_pinned_codex_under_haskaps_controls(tmp_path):
     (tmp_path / "callers-home").mkdir()
     (tmp_path / "callers-home" / "config.toml").write_text('model_provider = "elsewhere"\n', encoding="utf-8")
@@ -135,6 +144,7 @@ def test_the_placeholder_sign_in_holds_no_secret():
         "auth_mode": "apikey", "OPENAI_API_KEY": "haskap-run-grant"}
 
 
+@IN_JAIL
 @pytest.mark.parametrize("args, why", [
     (["exec", "--profile", "p", "x"], "not one Haskap's nested Codex takes"),
     (["exec", "--oss", "x"], "not one Haskap's nested Codex takes"),
@@ -170,6 +180,7 @@ def test_turning_something_off_and_the_providers_search_are_taken():
         assert nested_codex.setting_refusal(no), no
 
 
+@IN_JAIL
 def test_it_needs_a_grant_and_never_nests(tmp_path):
     r = _wrap(tmp_path, ["exec", "x"], SKILLS_OPENAI_API_KEY="")
     assert r.returncode == 2 and "no grant for OpenAI's models" in r.stderr
@@ -180,6 +191,7 @@ def test_it_needs_a_grant_and_never_nests(tmp_path):
     assert os.access(WRAPPER, os.X_OK)
 
 
+@IN_JAIL
 def test_haskaps_web_tools_are_given_with_a_search_grant(tmp_path):
     r = _wrap(tmp_path, ["exec", "x"], HASKAP_SEARCH_TOKEN="hx-" + "s" * 32,
               HASKAP_FETCH_URL="http://127.0.0.1:18080/haskap/fetch",
@@ -221,6 +233,7 @@ def test_the_app_server_relay_checks_each_request():
     assert nested_codex.checked({"method": "config/changed"}) == {}
 
 
+@IN_JAIL
 def test_the_app_server_relay_passes_whole_lines(tmp_path):
     fake = tmp_path / "bin" / "app"
     fake.parent.mkdir()
@@ -301,6 +314,7 @@ def _pinned():
 needs_codex = pytest.mark.skipif(_pinned() is None, reason="the pinned Codex is not installed")
 
 
+@IN_JAIL
 @needs_codex
 @pytest.mark.parametrize("account, said", [("chatgpt", "Logged in using ChatGPT"),
                                            ("apikey", "API key configured")])
@@ -330,6 +344,7 @@ def _risk(tmp_path: Path):
     return RiskService(sock, checker, agent="trail-of-bits-skills").start(), checker, sock
 
 
+@IN_JAIL
 @needs_codex
 def test_codex_exec_reaches_the_provider_on_the_grant_with_its_commands_checked(tmp_path):
     from tests.support.standin_responses import Responses, call, text
@@ -363,6 +378,7 @@ def test_codex_exec_reaches_the_provider_on_the_grant_with_its_commands_checked(
     assert not names & {"spawn_agent", "wait_agent", "send_input"}
 
 
+@IN_JAIL
 @needs_codex
 def test_codex_app_server_runs_a_turn_through_the_relay(tmp_path):
     from tests.support.standin_responses import Responses, call, text
@@ -505,6 +521,7 @@ def test_second_opinion_runs_the_nested_codex_in_a_jailed_run(tmp_path):
 # A caller that starts `codex` with a bare environment (ARS's citation transport: only PATH,
 # HOME, CODEX_HOME and the locale) still gets Haskap's settings and the run's grant, taken
 # from the process that started it, and nothing else of that process's environment.
+@IN_JAIL
 def test_a_bare_environment_takes_haskaps_settings_from_the_caller(tmp_path):
     parent = ("import subprocess, sys\n"
               "r = subprocess.run(['/usr/bin/python3', '-I', sys.argv[1], 'login', 'status'],\n"

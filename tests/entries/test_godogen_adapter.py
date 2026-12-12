@@ -256,6 +256,14 @@ class _Screen:
         return {"DISPLAY": ":99"}
 
 
+# Godogen's manifest names only linux-x64: on Windows its host's jail is no bubblewrap command
+# line, and a run of it is refused before it starts.
+LINUX_ONLY = pytest.mark.skipif(sys.platform == "win32",
+                                reason="Godogen runs only on Linux x86-64: no bubblewrap jail "
+                                       "or run of it on Windows")
+
+
+@LINUX_ONLY
 @pytest.mark.skipif(sys.platform == "darwin",
                     reason="needs a virtual X display: on a Mac it runs in this Mac's Linux "
                            "VM, and natively is refused (test_sandbox_needs)")
@@ -277,6 +285,7 @@ def test_the_broker_gives_the_host_godot_godogens_source_and_a_display(tmp_path,
         b.command(req)
 
 
+@LINUX_ONLY
 def test_a_host_without_a_pack_gets_no_godot(tmp_path, monkeypatch):
     b, req, _inst = _broker_req(tmp_path, monkeypatch, pack_id="")
     cmd, env, _tok = b.command(req)
@@ -422,6 +431,7 @@ def test_each_targets_brief_publishes_its_engine_and_is_filled_in(tmp_path, monk
     assert "--engine godot-gdscript" in gd
 
 
+@LINUX_ONLY
 @pytest.mark.skipif(sys.platform == "darwin",
                     reason="needs a virtual X display: on a Mac it runs in this Mac's Linux "
                            "VM, and natively is refused (test_sandbox_needs)")
@@ -464,6 +474,7 @@ def test_only_a_packs_entry_point_has_a_brief_of_its_own():
 
 # A run of each target gives its host's one way out the package registries, beside the host's,
 # and its host the target's own brief before the task.
+@LINUX_ONLY
 @pytest.mark.parametrize("point_id", sorted(TARGETS))
 def test_a_targets_run_reaches_the_registries_with_its_own_brief(tmp_path, monkeypatch,
                                                                  point_id):

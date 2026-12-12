@@ -31,6 +31,7 @@ import os
 import re
 import shlex
 import shutil
+import sys
 import tempfile
 import tomllib
 from pathlib import Path
@@ -139,6 +140,9 @@ def test_its_manifest_pins_and_routes():
     assert not m.exceptions
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="its hooks run the pinned gc by its path in its Linux jail; Gas City "
+                           "runs only on Linux")
 def test_its_hooks_are_gas_citys_own_from_its_pinned_source(tmp_path):
     from adapters._shared import host_agents
     from adapters.gascity_adapter import runner
@@ -217,6 +221,9 @@ def test_the_city_settings_are_gas_citys_documented_keys():
 # a GC_HOME whose path would make them longer than a socket's path may be is the jail's own
 # /tmp's for the run, its contents kept in the run's own at teardown; tmux providers' is
 # untouched.
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="the shim moves GC_HOME to its Linux jail's own /tmp; Gas City runs "
+                           "only on Linux")
 def test_a_long_gc_home_is_short_for_acp_sessions_and_kept(tmp_path, monkeypatch):
     shim = _shim()
     long_home = tmp_path / ("x" * 90) / "gc-home"
@@ -260,6 +267,9 @@ def test_a_pause_is_not_counted_against_the_citys_time():
     assert clock.expired()
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="the shim meters Codex in its Linux jail, its meter's socket under "
+                           "/tmp; Gas City runs only on Linux")
 def test_codex_sessions_requests_are_counted_from_their_own_records(tmp_path):
     from harness.entries import meter_service
 

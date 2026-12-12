@@ -25,6 +25,13 @@ from tests.entries.test_run_entry import ECHO, _bwrap_works
 ROOT = Path(__file__).resolve().parents[2]
 NOTHING = "0 0"
 
+# The core size limit and the processes it is set for (the Linux jail, its forwarders, the
+# machine's agent) are Linux's: read from /proc/self/limits, set with RLIMIT_CORE.
+pytestmark = pytest.mark.skipif(sys.platform == "win32",
+                                reason="a core dump's size limit (RLIMIT_CORE, read from "
+                                       "/proc/self/limits) is Linux's, as are the jail, "
+                                       "forwarders and machine agent it is set for")
+
 # The entry writes its own core size limit, soft and hard (the forwarder it was started by
 # became it, so this is the forwarder's too).
 LIMITS = ECHO + r'''

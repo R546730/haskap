@@ -164,6 +164,9 @@ def test_in_the_jail_a_webhook_on_this_computer_reaches_its_server(tmp_path, mon
 
 
 # An entry that runs no such server is refused a bridge for one.
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="D2 has no Windows build, so the broker refuses it as not installed "
+                           "first; webhooks are carried into a jail on Linux only")
 def test_an_entry_without_inbound_servers_is_refused(tmp_path):
     import tempfile
 

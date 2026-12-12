@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import os
+import sys
 import tarfile
 from pathlib import Path
 
@@ -77,6 +78,10 @@ def test_node_packages_are_an_adapter_lock_for_an_environment_or_a_release():
                          node_packages="package-lock.json")
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="Node's global folder lib/node is its Linux and macOS layout; "
+                           "the packs that keep Node packages (Anthropic Skills, "
+                           "Scientific Skills) have no Windows build")
 def test_its_node_finds_them_through_its_global_folder(tmp_path, monkeypatch):
     from harness.runtime import toolchains
 
