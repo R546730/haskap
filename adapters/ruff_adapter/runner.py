@@ -28,6 +28,8 @@
 
 from __future__ import annotations
 
+import sys
+
 from adapters._shared import lint, scanner
 from adapters.gitleaks_adapter.runner import SHIM, asked_formats, each_format
 
@@ -143,6 +145,13 @@ def _graph_outcome(ctx, returncode, outputs, problems):
                        problems=(*problems, f"{GRAPH}: not its map of files"
                                  + (f" ({why})" if data is None else "")),
                        detail="ruff analyze graph ran but its map is not usable.")
+    if sys.platform == "win32":
+        # Its files named with / between their parts, as on Linux and macOS (ruff on Windows
+        # writes \\).
+        data = {k.replace("\\", "/"): [v.replace("\\", "/") for v in vs]
+                for k, vs in data.items()}
+        (ctx.outputs_dir / GRAPH).write_text(json.dumps(data, indent=2) + "\n",
+                                             encoding="utf-8")
     edges = sum(len(v) for v in data.values())
     return Outcome(status="completed", outputs=outputs,
                    detail=f"ruff mapped {len(data)} Python files and {edges} imports between "

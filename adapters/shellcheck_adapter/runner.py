@@ -120,7 +120,7 @@ class _Runner:
             # Nothing to check: ShellCheck is run on a script that holds nothing to report,
             # so it still ends as itself and writes a report with no findings.
             empty = ctx.scratch / "empty.sh"
-            empty.write_text(NOOP, encoding="utf-8")
+            empty.write_bytes(NOOP.encode())  # its own line ends, on Windows too
             files = [str(empty)]
         own = scanner.honours_project(ctx)
         options = scanner.task_options(ctx, "shellcheck",

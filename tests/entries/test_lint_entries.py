@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import sys
 import types
 from pathlib import Path
 
@@ -206,7 +207,9 @@ def test_paths_in_a_sarif_log_are_made_relative_to_the_working_copy(tmp_path):
 def test_standard_output_is_sent_to_a_file_through_exec_so_the_exit_status_is_the_programs(
         tmp_path):
     out = tmp_path / "o.txt"
-    argv = lint.to_file(out, ["/bin/sh", "-c", "echo hello; exit 3"])
+    prog = (["/bin/sh", "-c", "echo hello; exit 3"] if sys.platform != "win32"
+            else [sys.executable, "-c", "print('hello'); raise SystemExit(3)"])
+    argv = lint.to_file(out, prog)
     assert subprocess.run(argv, check=False).returncode == 3
     assert out.read_text(encoding="utf-8") == "hello\n"
 
@@ -241,6 +244,14 @@ def test_shellcheck_is_given_the_shell_scripts_by_name_and_shebang_only(tmp_path
                                 "c.dash", "test/app.bats", "test/run-tests"]
 
 
+# The program _fake_ctx gives every linter, as its argv names it (on Windows \x\prog).
+PROG = str(Path("/x/prog"))
+# What lint.to_file puts before the report's path: /bin/sh's exec, on Windows Haskap's own
+# interpreter.
+TO_FILE = (["/bin/sh", "-c", 'out=$1; shift; exec "$@" > "$out"', "sh"] if sys.platform != "win32"
+           else [sys.executable, "-I", "-c", lint.TO_FILE_PY])
+
+
 def _fake_ctx(tmp_path: Path, monkeypatch) -> types.SimpleNamespace:
     monkeypatch.setattr(scanner, "program", lambda _c: Path("/x/prog"))
     ws, out, scratch = tmp_path / "ws", tmp_path / "out", tmp_path / "scratch"
@@ -258,7 +269,7 @@ def test_ruff_is_started_isolated_with_haskaps_own_rules_and_noqa_ignored(tmp_pa
     ctx = _fake_ctx(tmp_path, monkeypatch)
     plan = RUNNER.prepare(ctx)
     a = list(plan.argv)
-    assert a[:2] == ["/x/prog", "check"] and a[-1] == "."
+    assert a[:2] == [PROG, "check"] and a[-1] == "."
     for flag in ("--isolated", "--ignore-noqa", "--no-cache", "--no-fix"):
         assert flag in a
     assert a[a.index("--select") + 1] == "E4,E7,E9,F,B,PLE"
@@ -276,10 +287,10 @@ def test_typos_is_started_isolated_and_shellcheck_without_its_rc_file(tmp_path, 
     ctx = _fake_ctx(tmp_path, monkeypatch)
     (ctx.workspace / "x.sh").write_text("echo x\n", encoding="utf-8")
     t = list(TYPOS.prepare(ctx).argv)
-    assert t[:4] == ["/bin/sh", "-c", 'out=$1; shift; exec "$@" > "$out"', "sh"]
-    assert t[5:] == ["/x/prog", "--isolated", "--format", "sarif", "."]
+    assert t[:4] == TO_FILE
+    assert t[5:] == [PROG, "--isolated", "--format", "sarif", "."]
     s = list(SHELLCHECK.prepare(ctx).argv)
-    assert s[5:] == ["/x/prog", "--norc", "--format=json1", "--", "x.sh"]
+    assert s[5:] == [PROG, "--norc", "--format=json1", "--", "x.sh"]
     # With no script at all it still runs, on a script with nothing to report.
     (ctx.workspace / "x.sh").unlink()
     s = list(SHELLCHECK.prepare(ctx).argv)
