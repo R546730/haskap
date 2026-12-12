@@ -88,7 +88,7 @@ def _offenders(root: Path) -> list[str]:
         for varname, allowed in sorted(_ALLOWED.items()):
             unknown = _attribute_uses(path, varname) - allowed
             if unknown:
-                out.append(f"{path.relative_to(root)}: {varname}."
+                out.append(f"{path.relative_to(root).as_posix()}: {varname}."
                            f"{{{', '.join(sorted(unknown))}}}")
     return out
 

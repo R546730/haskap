@@ -162,6 +162,11 @@ def _run_size(tmp_path, monkeypatch, size, *, ready=(), desktop=False):
     monkeypatch.setattr(setup_progress, "SAMPLE_SECONDS", 0)
     if desktop:
         monkeypatch.setenv("HASKAP_LINUX_DESKTOP", "1")
+        if not sys.platform.startswith("linux"):     # the Linux desktop app's backend, played here
+            from harness import desktop_host
+
+            real = desktop_host.kind
+            monkeypatch.setattr(desktop_host, "kind", lambda env=None, platform=None: real(env, "linux"))
     else:
         monkeypatch.delenv("HASKAP_LINUX_DESKTOP", raising=False)
     args = argparse.Namespace(required_only=False, no_start=True, port=None, no_browser=True,
@@ -233,6 +238,9 @@ def test_the_size_option_takes_three_sizes_only():
 
 
 # Checks that once installed, `harness setup check --json` gives ./setup.sh check's result.
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="Windows has no ./setup.sh check: there `harness setup check` lists "
+                           "Haskap's components, setup.ps1 having nothing to check before its Python")
 def test_harness_setup_check_runs_the_same_check():
     out = subprocess.run([sys.executable, "-m", "harness.cli", "setup", "check", "--json"],
                          cwd=ROOT, capture_output=True, text=True, timeout=60, check=False)

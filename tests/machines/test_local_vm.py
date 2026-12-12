@@ -35,6 +35,10 @@ from harness.runtime import toolchains, winsock_unix
 
 ROOT = Path(__file__).resolve().parents[2]
 GB = 1024
+MAC_HOST = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="this Mac's VM (vfkit, a sparse disk, its sockets forwarded home over SSH) runs on macOS "
+           "only: Windows reports no allocated blocks, its paths are not POSIX and no run is sent to it")
 
 
 @pytest.fixture(autouse=True)
@@ -235,6 +239,7 @@ def test_the_runner_must_carry_the_virtualization_entitlement(tmp_path):
         local_vm.check_signature(binary, tool)
 
 
+@MAC_HOST
 def test_the_disk_is_written_sparse_and_grown(tmp_path):
     raw = b"\x01" * 4096 + bytes(3 << 20) + b"\x02" * 4096
     archive = tmp_path / "image.tar.xz"
@@ -295,6 +300,7 @@ def test_first_boot_gives_one_user_no_sudo_and_ssh_on_the_vms_own_socket(tmp_pat
     assert cmds[0][:2] == ["install", "-d"] and "/Users" in cmds[0]
 
 
+@MAC_HOST
 def test_the_runner_starts_a_virtualization_framework_vm_with_the_saved_size(monkeypatch):
     local_vm.save_settings({"memory_mb": 3 * GB, "cpus": 3}, _mac(16, 4))
     monkeypatch.setattr(local_vm, "host_facts", lambda read=None: _mac(16, 4))
@@ -536,6 +542,7 @@ def test_a_plan_and_a_context_cross_the_wire_whole():
     assert vm_guest.plan_from(data) == plan
 
 
+@MAC_HOST
 def test_only_the_runs_own_sockets_are_forwarded_home(tmp_path):
     tmp = tmp_path / "t"
     tmp.mkdir()
@@ -559,6 +566,7 @@ class _Transport:
         return subprocess.CompletedProcess(command, 0, b"", b"")
 
 
+@MAC_HOST
 def test_the_broker_there_gets_the_runs_sockets_and_refuses_what_the_vm_does_not_give(tmp_path):
     tmp = tmp_path / "t"
     tmp.mkdir()

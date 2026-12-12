@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -26,6 +27,10 @@ from harness.machines import fit, incus, inventory, join, placement, registry
 
 STANDIN = Path(__file__).resolve().parent / "incus_standin.py"
 GIB = 1024 ** 3
+LINUX_CLIENT = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="Haskap's Incus client is pinned for Linux alone (config/toolchains.yaml): Windows runs none, "
+           "and the stand-in for it here is a script run by its #! line")
 
 
 @pytest.fixture(autouse=True)
@@ -96,6 +101,7 @@ ANSWERS = {
 }
 
 
+@LINUX_CLIENT
 def test_a_machines_resources_and_share_are_read_through_haskaps_incus_client(tmp_path,
                                                                            monkeypatch):
     state = _standin(tmp_path, monkeypatch, ANSWERS)
@@ -120,6 +126,7 @@ def test_a_machines_resources_and_share_are_read_through_haskaps_incus_client(tm
 
 
 
+@LINUX_CLIENT
 def test_check_now_reads_them_again_with_the_gpus_memory_from_the_machine(tmp_path,
                                                                         monkeypatch):
     _standin(tmp_path, monkeypatch, ANSWERS)

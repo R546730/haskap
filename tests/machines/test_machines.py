@@ -18,6 +18,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tarfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -28,6 +29,14 @@ import yaml
 from harness.entries import remote
 from harness.machines import incus, join, placement, registry, setup, tunnel
 from harness.runtime import toolchains
+
+# Setting a machine up and reaching it: Haskap's Incus client is pinned for Linux alone
+# (config/toolchains.yaml; on Windows Haskap refuses it, saying so), and Ansible runs no playbook
+# from a Windows computer.
+LINUX_CLIENT = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="the Incus client is pinned for Linux alone (Windows is refused it, plainly) and "
+           "Ansible runs no playbook from Windows")
 
 
 @pytest.fixture(autouse=True)
@@ -82,6 +91,7 @@ def test_incus_and_ansible_are_pinned_by_hash():
         assert rec["tag"] == tag
 
 
+@LINUX_CLIENT
 def test_the_client_is_installed_only_when_its_sha256_is_the_pin(tmp_path, monkeypatch):
     from harness.machines import install
     from harness.runtime.toolchain_install import InstallError
@@ -106,7 +116,7 @@ def test_ansible_is_installed_with_hashes_on_its_pinned_python(tmp_path):
     from harness.machines import install
 
     calls = install.ansible_calls(Path("/uv"), "3.13.16", tmp_path / "env", Path("/lock.txt"))
-    assert calls[0][:4] == ["/uv", "venv", "--python", "cpython@3.13.16"]
+    assert calls[0][:4] == [str(Path("/uv")), "venv", "--python", "cpython@3.13.16"]
     assert "--require-hashes" in calls[1] and ":all:" in calls[1] and "--no-deps" in calls[1]
 
 
@@ -335,7 +345,8 @@ def test_the_instance_fingerprints_what_it_packs(tmp_path):
 
     (tmp_path / "w").mkdir()
     (tmp_path / "w" / "f.txt").write_text("hello", encoding="utf-8")
-    out = subprocess.run([".venv/bin/python", "-I", str(Path(remote_agent.__file__)), "packto",
+    python = sys.executable if sys.platform == "win32" else ".venv/bin/python"
+    out = subprocess.run([python, "-I", str(Path(remote_agent.__file__)), "packto",
                           str(tmp_path / "b.tar"), str(tmp_path / "w")], capture_output=True,
                          text=True, cwd=Path(__file__).resolve().parents[2], check=True)
     prints = json.loads(out.stdout)
@@ -346,6 +357,7 @@ def test_the_instance_fingerprints_what_it_packs(tmp_path):
 # ---------------------------------------------------------------- setting a machine up
 
 
+@LINUX_CLIENT
 def test_the_playbook_runs_the_shared_script_with_haskaps_ssh_options(tmp_path, monkeypatch):
     from harness.machines import install
 

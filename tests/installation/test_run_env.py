@@ -109,6 +109,9 @@ def test_run_tests_passes_from_a_foreign_cwd(foreign_project, monkeypatch):
     monkeypatch.chdir(Path(os.sep))          # cwd is not the repo
     # The test's own scratch Haskap folders stay named: the run's read scope looks them up.
     kept = {k: v for k, v in os.environ.items() if k.startswith(("HASKAP_", "XDG_"))}
+    if sys.platform == "win32":     # where Windows is, and the person's folder: no Windows session lacks them
+        kept.update({k: os.environ[k] for k in (*run_env.WINDOWS_SYSTEM_ENV, "USERPROFILE")
+                     if k in os.environ})
     monkeypatch.setattr(os, "environ", {**BARE_ENV, **kept})
     results = run_tests(command="pytest -q", cwd=foreign_project, timeout=120)
     assert results.passed, results.summary
@@ -246,7 +249,7 @@ def test_the_only_uncovered_spawner_is_the_one_with_no_python_process():
         assert "python" not in path.read_text(encoding="utf-8").lower(), (
             f"{name} starts a Python process, so it is no longer out of scope")
 
-    shell_scripts = {str(p.relative_to(ROOT))
+    shell_scripts = {p.relative_to(ROOT).as_posix()
                      for top in (ROOT / "scripts", ROOT / "dev/tools")
                      for p in top.rglob("*.sh")}
     assert shell_scripts == _NOT_PYTHON, (
@@ -474,12 +477,13 @@ def test_an_application_gets_the_machine_s_tools_not_the_harness_s(monkeypatch):
     from harness.runtime.run_env import script_dirs, subprocess_env
 
     monkeypatch.setattr(credentials, "_CREDENTIAL_NAMES", {"ANTHROPIC_API_KEY"})
-    base = {"PATH": ":".join([*script_dirs(), "/usr/bin", "/bin"]),
+    base = {"PATH": os.pathsep.join([*script_dirs(), "/usr/bin", "/bin"]),
             "ANTHROPIC_API_KEY": "sk-ant-not-for-the-app-000000"}
     env = subprocess_env(base=base, harness_tools=False)
-    assert env["PATH"].split(":") == ["/usr/bin", "/bin"]
+    assert env["PATH"].split(os.pathsep) == ["/usr/bin", "/bin"]
     assert "ANTHROPIC_API_KEY" not in env
-    assert subprocess_env(base=base)["PATH"].split(":")[0] in script_dirs(), "a suite still gets ours"
+    assert subprocess_env(base=base)["PATH"].split(os.pathsep)[0] in script_dirs(), \
+        "a suite still gets ours"
 
 
 # The UI's own spawn (UIState.popen, every child's default): without an env it gives

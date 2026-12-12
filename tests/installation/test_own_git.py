@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -21,6 +22,11 @@ from harness.runtime import host_git, own_git, toolchains
 
 ROOT = Path(__file__).resolve().parents[2]
 REAL_GIT = shutil.which("git")
+# Haskap's own git is built from source with make where the computer's is too old: Linux and
+# macOS. Windows runs Git for Windows as it is, and its stand-ins here are shell scripts.
+POSIX_BUILD = pytest.mark.skipif(sys.platform == "win32",
+                                 reason="Haskap's own git is built from source (make) on Linux "
+                                        "and macOS only; Windows has no such build")
 
 
 # Writes a git stand-in at path that answers --version with "git version <says>" and logs every
@@ -66,6 +72,7 @@ def _repo(path: Path) -> Path:
 
 # An old computer git (Ubuntu 24.04's 2.43.0) is never run once Haskap's own git is built: every
 # git call, confined ones too, runs the pinned build, and the git line says which git and why.
+@POSIX_BUILD
 def test_an_old_computer_git_makes_haskap_run_its_own_build(tmp_path, monkeypatch):
     computer = _old_computer_git(tmp_path, monkeypatch)
     repo = _repo(tmp_path / "copy")
@@ -91,6 +98,7 @@ def test_an_old_computer_git_makes_haskap_run_its_own_build(tmp_path, monkeypatc
 
 # Haskap's own build is still version-checked, and counts only with the pinned marker: a build
 # reporting an old version, or one without the marker, is never run.
+@POSIX_BUILD
 @pytest.mark.parametrize("says, marker", [("2.44.0", None), (None, "0" * 64)])
 def test_haskaps_own_git_is_still_checked(tmp_path, monkeypatch, says, marker):
     computer = _old_computer_git(tmp_path, monkeypatch)
@@ -104,6 +112,7 @@ def test_haskaps_own_git_is_still_checked(tmp_path, monkeypatch, says, marker):
 
 # `harness setup run` builds Haskap's own git before anything else, even with --required-only,
 # saying why, and then reports it ready; a recent computer git is left alone (nothing built).
+@POSIX_BUILD
 def test_setup_builds_haskaps_own_git_first_and_says_why(tmp_path, monkeypatch, capsys):
     _old_computer_git(tmp_path, monkeypatch)
     asked: list[str] = []

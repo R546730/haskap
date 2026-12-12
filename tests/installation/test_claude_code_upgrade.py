@@ -35,6 +35,7 @@ import base64
 import hashlib
 import io
 import subprocess
+import sys
 import tarfile
 import threading
 import time
@@ -329,10 +330,20 @@ def test_only_superseded_toolchain_folders_of_haskap_are_removed(pins, tmp_path)
 
 
 # Starts a looping script at `path` and waits until its command line names that
-# file, as a Claude Code process names its binary.
+# file, as a Claude Code process names its binary. On Windows, which runs no shell
+# script, a Python one run by this Python (its command line names the file too).
 # Returns: the Popen.
 def _sleeper(path: Path) -> subprocess.Popen:
     path.parent.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        from harness.runtime import windows_process
+
+        path.write_bytes(b"import time\nwhile True:\n    time.sleep(0.2)\n")
+        proc = subprocess.Popen([sys.executable, str(path)])
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and str(path) not in windows_process.cmdline(proc.pid):
+            time.sleep(0.02)
+        return proc
     path.write_text("#!/bin/sh\nwhile :; do sleep 0.2; done\n", encoding="utf-8")
     path.chmod(0o755)
     proc = subprocess.Popen([str(path)])

@@ -28,6 +28,8 @@ from harness.runtime import toolchains
 
 NODE_SCRIPT = "#!/bin/sh\necho v0.0.0-standin\n"
 TAG = toolchains.platform_tag()
+# Node's own folder name for the pinned 0.0.0 (node-v0.0.0-<TAG>; Node says win-x64 for Windows).
+NODE_DIR = toolchains._node_name({"version": "0.0.0"})
 
 
 # Returns a gzipped tar archive holding `files` (name to text), each mode 0755.
@@ -76,7 +78,7 @@ def host():
 @pytest.fixture
 def pins(host, monkeypatch):
     served, base = host
-    node = _tar({f"node-v0.0.0-{TAG}/bin/node": NODE_SCRIPT})
+    node = _tar({f"{NODE_DIR}/{toolchains.NODE_PROGRAM}": NODE_SCRIPT})
     codex = _tar({"package/vendor/x86_64-unknown-linux-musl/bin/codex": "#!/bin/sh\necho codex\n"})
     claude = _tar({"package/claude": "#!/bin/sh\necho claude\n"})
     served.update({"/node.tar.gz": node, "/codex.tgz": codex, "/claude.tgz": claude})
@@ -132,10 +134,10 @@ def test_what_setup_installs_is_found_where_the_server_and_the_provider_cards_lo
         assert ok, line
     _kimi(root, pins)
     # Installed where the data root says, each with the digest it was checked against.
-    assert toolchains.node()["home"] == root / f"node-v0.0.0-{TAG}"
+    assert toolchains.node()["home"] == root / NODE_DIR
     assert toolchains.codex()["binary"].is_file() and toolchains.codex()["home"].parent == root
     assert toolchains.claude_code()["home"].parent == root
-    assert toolchains.kimi_code()["node"] == root / f"node-v0.0.0-{TAG}" / "bin" / "node"
+    assert toolchains.kimi_code()["node"] == root / NODE_DIR / toolchains.NODE_PROGRAM
     # What the setup status and the provider cards read.
     states = {c.id: c.state for c in install.components()}
     assert all(states[c] == "ready" for c in ("node", "codex", "kimi-code", "claude-code")), states

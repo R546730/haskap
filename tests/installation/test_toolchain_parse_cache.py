@@ -59,11 +59,12 @@ def test_installation_changes_are_seen_with_unchanged_pins(pins, monkeypatch, tm
     monkeypatch.setattr(toolchains, "platform_tag", lambda: "linux-x64")
     assert toolchains.node() is None
     home = toolchains.node_home(toolchains.declared()["node"])
-    (home / "bin").mkdir(parents=True)
-    (home / "bin/node").write_text("executable", encoding="utf-8")
+    program = home / toolchains.NODE_PROGRAM          # bin/node; node.exe at the top on Windows
+    program.parent.mkdir(parents=True, exist_ok=True)
+    program.write_text("executable", encoding="utf-8")
     (home / toolchains.MARKER).write_text("pinned\n", encoding="utf-8")
     assert toolchains.node() is not None
-    (home / "bin/node").unlink()
+    program.unlink()
     assert toolchains.node() is None
 
 

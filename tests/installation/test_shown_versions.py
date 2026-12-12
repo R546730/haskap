@@ -39,7 +39,7 @@ def installed(tmp_path, monkeypatch):
     for key, (name, _check) in toolchains._checks().items():
         decl = d[key]
         home = tmp_path / name
-        rel = {"node": "bin/node", "kimi_code": decl.get("entry", "")}.get(key, decl.get("binary"))
+        rel = {"node": toolchains.NODE_PROGRAM, "kimi_code": decl.get("entry", "")}.get(key, decl.get("binary"))
         (home / rel).parent.mkdir(parents=True, exist_ok=True)
         (home / rel).write_text("", encoding="utf-8")
         marker = (decl["lockfile_sha256"] if key == "kimi_code"

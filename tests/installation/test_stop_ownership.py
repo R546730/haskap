@@ -19,15 +19,31 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from harness import install, setup_cli
 from harness.runtime import run_control
 from tests.support import testroot
 
 ROOT = Path(__file__).resolve().parents[2]
+# (SO_REUSEADDR as socket.create_server sets it on Linux and macOS, and as the UI's own server
+# does: testroot.free_port keeps the port bound with it, and Windows lets only a socket that
+# sets it too bind there.)
 LISTEN = ("import socket, sys, time\n"
-          "s = socket.create_server(('127.0.0.1', int(sys.argv[-1])))\n"
+          "s = socket.socket()\n"
+          "s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n"
+          "s.bind(('127.0.0.1', int(sys.argv[-1])))\n"
+          "s.listen()\n"
           "print('ready', flush=True)\n"
           "time.sleep(300)\n")
+# Windows: another process's working directory and environment cannot be read, so there the UI
+# is told by its record alone (ui-<port>.json: pid and creation time, harness.install._windows_ui),
+# never by a command line and a folder; the record-based checks below run there too.
+BY_FOLDER = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="tells the UI by its command line and working folder, which Windows does not let "
+           "another process read: there the UI's record decides (test_stop_keeps_the_record_of_a_"
+           "ui_it_could_not_signal, test_stop_after_the_recorded_ui_ended_signals_nothing)")
 IDLE = "import time; time.sleep(300)\n"
 
 
@@ -45,7 +61,9 @@ def _like_ui(code: str, port: int, cwd: Path, env: dict | None = None) -> subpro
 def _spy(monkeypatch) -> list:
     sent: list = []
     for mod, name in ((os, "kill"), (os, "killpg"), (signal, "pidfd_send_signal")):
-        real = getattr(mod, name)
+        real = getattr(mod, name, None)
+        if real is None:                    # Windows has no killpg or pidfd_send_signal
+            continue
 
         # The real call, recorded when it sends a signal.
         def call(target, sig, *rest, _real=real, _name=name):
@@ -61,6 +79,7 @@ def _spy(monkeypatch) -> list:
 #   directory but does not hold the port (the UI's pid as an earlier check saw it, taken over),
 #   stop signals nothing; and that the stop then ends the UI that holds the port and leaves its
 #   look-alikes, in the checkout and elsewhere, running.
+@BY_FOLDER
 def test_stop_ends_only_the_process_that_holds_the_port(tmp_path, monkeypatch):
     port = testroot.free_port()
     ui = _like_ui(LISTEN, port, ROOT)
@@ -150,6 +169,7 @@ def test_stop_after_the_recorded_ui_ended_signals_nothing(monkeypatch):
 # Checks that the desktop app's earlier version of Haskap (its own folder, this same Haskap home)
 #   is this Haskap's UI, so an upgrade finds and stops it rather than starting a second Haskap on
 #   the next port; one serving another Haskap home from another folder is not.
+@BY_FOLDER
 def test_an_earlier_version_serving_this_haskap_home_is_this_haskaps(tmp_path, monkeypatch):
     home = tmp_path / "backend-data"
     home.mkdir()

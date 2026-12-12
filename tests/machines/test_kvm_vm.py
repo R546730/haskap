@@ -52,6 +52,10 @@ FACTS = json.dumps({"cpus": 4, "memory_mb": 7900, "gpu": "", "gpu_memory_mb": 0,
 TOOLS = {"qemu": "/usr/bin/qemu-system-x86_64", "qemu_img": "/usr/bin/qemu-img",
          "iso": "/usr/bin/genisoimage", "ssh_keygen": "/usr/bin/ssh-keygen",
          "ssh": "/usr/bin/ssh"}
+LINUX_HOST = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="this PC's VM is QEMU with KVM on a Linux host (its unix sockets, waitpid, sparse disk, "
+           "0600 files): on Windows Haskap pins no build of it and says so")
 
 
 @pytest.fixture(autouse=True)
@@ -168,6 +172,7 @@ def test_its_image_is_pinned_for_x86_64_with_debians_digests():
     assert toolchains.resolve(doc["linux_vm_image"], "darwin-arm64").get("unavailable")
 
 
+@LINUX_HOST
 def test_without_a_usable_kvm_it_is_refused_plainly(tmp_path, monkeypatch):
     why = kvm_vm.kvm_problem(str(tmp_path / "kvm"))
     assert "no KVM (/dev/kvm)" in why and "firmware" in why
@@ -211,6 +216,7 @@ def test_qemu_must_be_the_distributions_and_new_enough(monkeypatch):
     assert why == "" and got["iso"] == "/usr/bin/xorriso"
 
 
+@LINUX_HOST
 def test_the_qemu_version_is_read_from_its_own_words(tmp_path):
     fake = tmp_path / "qemu-system-x86_64"
     fake.write_text("#!/bin/sh\necho 'QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1)'\n", encoding="utf-8")
@@ -308,6 +314,7 @@ def test_first_boot_gives_one_user_without_sudo_and_haskaps_key_alone():
 @pytest.mark.parametrize("tool,head", [("/usr/bin/genisoimage", ["/usr/bin/genisoimage"]),
                                        ("/usr/bin/xorriso", ["/usr/bin/xorriso", "-as",
                                                              "mkisofs"])])
+@LINUX_HOST
 def test_the_seed_is_a_cidata_volume_kept_private(tmp_path, tool, head):
     seen = {}
 
@@ -332,6 +339,7 @@ def test_the_seed_is_a_cidata_volume_kept_private(tmp_path, tool, head):
 # ---------------------------------------------------------------- QEMU's command
 
 
+@LINUX_HOST
 def test_qemu_runs_with_kvm_its_sandbox_and_ssh_on_the_loopback_alone():
     first = kvm_vm.argv("/usr/bin/qemu-system-x86_64", {"memory_mb": 4096, "cpus": 3},
                         port=40022, first_boot=True)
@@ -432,6 +440,7 @@ def _start(monkeypatch, **kw):
     return got, started
 
 
+@LINUX_HOST
 def test_start_boots_it_once_with_its_seed_then_forgets_the_seed(monkeypatch):
     _made(monkeypatch)
     kvm_vm.save_settings({"memory_mb": 3 * GB, "cpus": 2}, kvm_vm.host_facts())
@@ -504,6 +513,7 @@ def test_waiting_stops_at_once_on_a_host_key_that_is_not_the_pinned_one(monkeypa
         kvm_vm.wait_ssh(60, ended, ssh_run=lambda *a, **k: pytest.fail("no ssh"))
 
 
+@LINUX_HOST
 def test_pid_is_only_qemu_on_this_vms_disk(monkeypatch):
     kvm_vm.home()
     kvm_vm._paths()["pid"].write_text(str(os.getpid()), encoding="utf-8")
@@ -542,6 +552,7 @@ def _set_up(monkeypatch) -> dict:
     return {"seen": seen, "running": running}
 
 
+@LINUX_HOST
 def test_set_up_makes_it_a_machine_reached_by_ssh_alone(monkeypatch):
     got = _set_up(monkeypatch)
     m = registry.get(kvm_vm.ID)
@@ -570,6 +581,7 @@ def test_a_vm_whose_sandbox_cannot_work_is_not_added(monkeypatch):
     assert placement.problem(kvm_vm.ID) != ""
 
 
+@LINUX_HOST
 def test_a_step_placed_on_it_starts_it_and_runs_in_its_sandbox_there(monkeypatch):
     _set_up(monkeypatch)
     started = []
@@ -594,6 +606,7 @@ def test_a_step_placed_on_it_starts_it_and_runs_in_its_sandbox_there(monkeypatch
     assert kvm_vm._users == 0
 
 
+@LINUX_HOST
 def test_its_check_starts_it_and_its_removal_takes_everything(monkeypatch):
     got = _set_up(monkeypatch)
     got["running"]["pid"] = 0
@@ -635,6 +648,7 @@ def test_it_stops_with_the_app_only_on_linux_and_only_when_made(monkeypatch):
     assert stopped == [10.0]
 
 
+@LINUX_HOST
 def test_status_says_what_the_page_shows(monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(toolchains, "machine", lambda: "x86_64")
@@ -657,6 +671,7 @@ def test_status_says_what_the_page_shows(monkeypatch):
 # ---------------------------------------------------------------- CLI and page
 
 
+@LINUX_HOST
 def test_the_cli_drives_this_pcs_vm_on_linux(monkeypatch, capsys):
     from harness.machines import cli
 
@@ -676,6 +691,7 @@ def test_the_cli_drives_this_pcs_vm_on_linux(monkeypatch, capsys):
     assert "cannot be set up: this PC has no KVM" in capsys.readouterr().err
 
 
+@LINUX_HOST
 def test_the_page_shows_its_card_and_its_actions_are_checked(monkeypatch):
     from harness.ui import machines_routes as routes
 
