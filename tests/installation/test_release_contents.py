@@ -113,11 +113,11 @@ def test_the_release_archive_carries_a_pinned_copys_record_only(tmp_path):
     repo = _checkout(tmp_path)
     pinned = repo / "system_upstream/langmem"
     (pinned / "pkg").mkdir(parents=True)
-    (pinned / "LICENSE").write_text("MIT\n", encoding="utf-8")
-    (pinned / "pkg/a.py").write_text("print('a')\n", encoding="utf-8")
+    (pinned / "LICENSE").write_bytes(b"MIT\n")
+    (pinned / "pkg/a.py").write_bytes(b"print('a')\n")
     upstream.write_record(pinned, repo="https://example.invalid/langmem", commit="a" * 40,
                           tag="", licence="MIT", imported="2026-11-19")
-    (repo / ".gitignore").write_text("/system_upstream/*/\n", encoding="utf-8")
+    (repo / ".gitignore").write_bytes(b"/system_upstream/*/\n")
     _git(repo, "add", ".gitignore")
     _git(repo, "add", "-f", f"system_upstream/langmem/{upstream.RECORD}")
     _git(repo, "commit", "-q", "-m", "pin langmem")
@@ -126,21 +126,25 @@ def test_the_release_archive_carries_a_pinned_copys_record_only(tmp_path):
     assert _packed(ra.build(tmp_path / "out2", root=repo, tracked_only=True)) == want
 
 
-# Runs git in repo with a fixed identity and a minimal environment.
+# Runs git in repo with a fixed identity and a minimal environment (no system configuration:
+# Git for Windows' turns core.autocrlf on, which would check files out with CRLF).
 # Returns: its stdout.
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True,
                           text=True, env={"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x",
                                           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x",
-                                          "PATH": "/usr/bin:/bin", "HOME": str(repo)}).stdout
+                                          "PATH": "/usr/bin:/bin", "HOME": str(repo),
+                                          "GIT_CONFIG_NOSYSTEM": "1"}).stdout
 
 
-# Makes tmp/repo with setup.sh and harness/cli.py committed, and returns it.
+# Makes tmp/repo with setup.sh and harness/cli.py committed, and returns it. (Its files, here and
+#   in the tests, are written as bytes: text mode writes CRLF on Windows, which git then shows as
+#   changed against the LF it committed.)
 def _checkout(tmp: Path) -> Path:
     repo = tmp / "repo"
     (repo / "harness").mkdir(parents=True)
-    (repo / "setup.sh").write_text("#!/bin/sh\n", encoding="utf-8")
-    (repo / "harness/cli.py").write_text("# harness/cli.py\n", encoding="utf-8")
+    (repo / "setup.sh").write_bytes(b"#!/bin/sh\n")
+    (repo / "harness/cli.py").write_bytes(b"# harness/cli.py\n")
     _git(repo, "init", "-q", "-b", "main")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "base")
@@ -157,7 +161,7 @@ def _packed(path: Path) -> list[str]:
 # every build; without --strict it is packed.
 def test_an_untracked_file_is_listed_and_packed_without_strict(tmp_path, capsys):
     repo = _checkout(tmp_path)
-    (repo / "s0.js").write_text("scratch\n", encoding="utf-8")
+    (repo / "s0.js").write_bytes(b"scratch\n")
     archive = _release_archive().build(tmp_path / "out", root=repo)
     out = capsys.readouterr().out
     assert "not tracked by git, packed from the working tree:\n  s0.js" in out
@@ -170,17 +174,17 @@ def test_an_untracked_file_is_listed_and_packed_without_strict(tmp_path, capsys)
 def test_strict_refuses_an_untracked_file_the_allow_list_does_not_name(tmp_path, capsys):
     ra = _release_archive()
     repo = _checkout(tmp_path)
-    (repo / "s0.js").write_text("scratch\n", encoding="utf-8")
-    (repo / "harness/new.py").write_text("# harness/new.py\n", encoding="utf-8")
+    (repo / "s0.js").write_bytes(b"scratch\n")
+    (repo / "harness/new.py").write_bytes(b"# harness/new.py\n")
     out_dir = tmp_path / "out"
     listed = tmp_path / "allow.txt"
-    listed.write_text("# new modules of this release\n\nharness/new.py\n", encoding="utf-8")
+    listed.write_bytes(b"# new modules of this release\n\nharness/new.py\n")
     with pytest.raises(SystemExit) as refused:
         ra.build(out_dir, root=repo, strict=True, allowed=ra.allow_list(listed))
     assert "not named in --allow-untracked:\n  s0.js" in str(refused.value)
     assert "harness/new.py" not in str(refused.value)
     assert not out_dir.exists(), "nothing is written when the build is refused"
-    listed.write_text("harness/new.py\ns0.js\n", encoding="utf-8")
+    listed.write_bytes(b"harness/new.py\ns0.js\n")
     archive = ra.build(out_dir, root=repo, strict=True, allowed=ra.allow_list(listed))
     assert _packed(archive) == ["harness/cli.py", "harness/new.py", "s0.js", "setup.sh"]
     (repo / "s0.js").unlink()
@@ -199,11 +203,11 @@ def test_tracked_only_refuses_a_dirty_tree_and_packs_exactly_the_commit(tmp_path
 
     # A staged change: the working tree equals the index, not the commit.
     def staged():
-        (repo / "harness/cli.py").write_text("# staged\n", encoding="utf-8")
+        (repo / "harness/cli.py").write_bytes(b"# staged\n")
         _git(repo, "add", "harness/cli.py")
 
-    for make, shown in ((lambda: (repo / "s0.js").write_text("x\n", encoding="utf-8"), "s0.js"),
-                        (lambda: (repo / "setup.sh").write_text("#!/bin/sh\nedited\n", encoding="utf-8"),
+    for make, shown in ((lambda: (repo / "s0.js").write_bytes(b"x\n"), "s0.js"),
+                        (lambda: (repo / "setup.sh").write_bytes(b"#!/bin/sh\nedited\n"),
                          "setup.sh"),
                         (staged, "harness/cli.py")):
         make()
@@ -214,8 +218,8 @@ def test_tracked_only_refuses_a_dirty_tree_and_packs_exactly_the_commit(tmp_path
         assert not (tmp_path / "out").exists()
         _git(repo, "reset", "-q", "--hard")
         _git(repo, "clean", "-q", "-fd")
-    (repo / "ignored.log").write_text("ignored by .gitignore\n", encoding="utf-8")
-    (repo / ".gitignore").write_text("*.log\n", encoding="utf-8")
+    (repo / "ignored.log").write_bytes(b"ignored by .gitignore\n")
+    (repo / ".gitignore").write_bytes(b"*.log\n")
     _git(repo, "add", ".gitignore")
     _git(repo, "commit", "-q", "-m", "ignore logs")
     head = _git(repo, "rev-parse", "HEAD").strip()

@@ -278,9 +278,10 @@ def _repos(root: Path) -> list[Path]:
 _URL_LINE = re.compile(r"(?m)^\s*(?:url|pushurl)\s*=\s*(.*?)\s*$")
 
 
-# Tells whether value is one of the earlier paths in olds or lies under one.
+# Tells whether value is one of the earlier paths in olds or lies under one (below it by "/",
+# or on Windows by its own separator too).
 def _names_old(value: str, olds) -> bool:
-    return any(value == o or value.startswith(o + "/") for o in olds)
+    return any(value == o or value.startswith((o + "/", o + os.sep)) for o in olds)
 
 
 # Checks every repository under root after a move, with confined git.

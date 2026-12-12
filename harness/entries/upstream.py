@@ -175,7 +175,8 @@ def write_terms_record(root: Path, *, terms: dict, licence: str, imported: str) 
               "licence": licence, "imported": imported,
               "terms": {k: terms[k] for k in TERMS_FIELDS},
               "tree_sha256": tree_sha256(root)}
-    (Path(root) / RECORD).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    (Path(root) / RECORD).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8",
+                                     newline="\n")      # (LF, as it is committed, on Windows too)
     return record
 
 
@@ -329,7 +330,8 @@ def write_record(root: Path, *, repo: str, commit: str, tag: str, licence: str,
     record = {"repo": repo, "commit": commit, "tag": tag, "licence": licence,
               "imported": imported, "tree_sha256": tree_sha256(root),
               **({"paths": sorted(paths)} if paths else {})}
-    (Path(root) / RECORD).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    (Path(root) / RECORD).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8",
+                                     newline="\n")      # (LF, as it is committed, on Windows too)
     return record
 
 
