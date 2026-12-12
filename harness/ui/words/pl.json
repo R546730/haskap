@@ -6468,11 +6468,7 @@
  "How agents work together": "Jak agenci współpracują",
  "Spread models for every agent": "Rozłóż modele dla każdego agenta",
  "Each agent tries to use a model of a different family from the other agents in the conversation.": "Każdy agent próbuje używać modelu z innej rodziny niż pozostali agenci w rozmowie.",
- "It asks you before it joins in.": "Pyta cię, zanim się włączy.",
- "It joins in on its own when its area comes up.": "Sam włącza się, gdy pojawi się coś z jego dziedziny.",
- "It joins in, and may @mention the other agents and you.": "Włącza się i może wspominać przez @ innych agentów i ciebie.",
  "Mixed: each agent has its own.": "Różnie: każdy agent ma swoje ustawienie.",
- "Whether agents speak on their own in a group chat, or ask you first. An agent you @mention always answers.": "Czy agenci mówią sami w czacie grupowym, czy najpierw pytają ciebie. Agent wspomniany przez @ zawsze odpowiada.",
  "Each agent’s own is in its View agent.": "Ustawienie każdego agenta jest w jego Zobacz agenta.",
  "New features still being shaped. They are off unless you install them.": "Nowe funkcje, wciąż dopracowywane. Są wyłączone, dopóki ich nie zainstalujesz.",
  "Voice calls": "Rozmowy głosowe",
@@ -6499,5 +6495,9 @@
  "A picture is at most 5 MB.": "Obraz może mieć najwyżej 5 MB.",
  "Yellow": "Żółty",
  "Haskap’s mark is its logo, and stays as it is.": "Znakiem Haskap jest jego logo i pozostaje bez zmian.",
- "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "W tym czacie jest agentów: {n}. Przy tak wielu odpowiedzi mogą trwać dłużej i kosztować więcej: każda tura czyta to, co wszyscy powiedzieli."
+ "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "W tym czacie jest agentów: {n}. Przy tak wielu odpowiedzi mogą trwać dłużej i kosztować więcej: każda tura czyta to, co wszyscy powiedzieli.",
+ "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "Zanim dodadzą coś nieproszeni, najpierw cię pytają, a ty wybierasz „Pozwól mówić” lub „Nie teraz”.",
+ "They add something unasked when it’s in their area, without asking you.": "Sami coś dodają, gdy chodzi o ich dziedzinę, bez pytania cię.",
+ "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "Sami coś dodają, a także rozmawiają ze sobą: wspominają się nawzajem przez @, by zadać pytanie, i wspominają ciebie przez @, gdy musisz zdecydować.",
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "Czy agenci odzywają się sami na czacie grupowym, najpierw cię pytają, czy też rozmawiają ze sobą. Agent, o którym wspomnisz przez @, zawsze odpowiada."
 }

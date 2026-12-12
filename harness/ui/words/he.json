@@ -5208,11 +5208,7 @@
  "How agents work together": "איך הסוכנים עובדים יחד",
  "Spread models for every agent": "פיזור מודלים לכל סוכן",
  "Each agent tries to use a model of a different family from the other agents in the conversation.": "כל סוכן מנסה להשתמש במודל ממשפחה שונה מזו של הסוכנים האחרים בשיחה.",
- "It asks you before it joins in.": "הוא שואל אותך לפני שהוא מצטרף.",
- "It joins in on its own when its area comes up.": "הוא מצטרף בעצמו כשעולה משהו בתחום שלו.",
- "It joins in, and may @mention the other agents and you.": "הוא מצטרף, ויכול להזכיר עם @ את הסוכנים האחרים ואותך.",
  "Mixed: each agent has its own.": "מעורב: לכל סוכן הגדרה משלו.",
- "Whether agents speak on their own in a group chat, or ask you first. An agent you @mention always answers.": "האם סוכנים מדברים בעצמם בצ'אט קבוצתי, או שואלים אותך קודם. סוכן שמזכירים עם @ תמיד עונה.",
  "Each agent’s own is in its View agent.": "ההגדרה של כל סוכן נמצאת בהצגת הסוכן שלו.",
  "New features still being shaped. They are off unless you install them.": "תכונות חדשות שעדיין בעיצוב. הן כבויות עד שמתקינים אותן.",
  "Voice calls": "שיחות קוליות",
@@ -5239,5 +5235,9 @@
  "A picture is at most 5 MB.": "תמונה היא עד 5 MB.",
  "Yellow": "צהוב",
  "Haskap’s mark is its logo, and stays as it is.": "הסימן של Haskap הוא הלוגו שלו, והוא נשאר כמו שהוא.",
- "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "בצ׳אט הזה יש {n} סוכנים. עם כל כך הרבה, התשובות עלולות לקחת יותר זמן ולעלות יותר: כל תור קורא את מה שכולם אמרו."
+ "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "בצ׳אט הזה יש {n} סוכנים. עם כל כך הרבה, התשובות עלולות לקחת יותר זמן ולעלות יותר: כל תור קורא את מה שכולם אמרו.",
+ "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "כדי להוסיף משהו בלי שביקשו, הם שואלים אותך קודם, ואפשר לבחור ״לתת לו לדבר״ או ״לא עכשיו״.",
+ "They add something unasked when it’s in their area, without asking you.": "הם מוסיפים משהו בלי שביקשו כשזה בתחום שלהם, בלי לשאול אותך.",
+ "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "הם מוסיפים בלי שביקשו, וגם מדברים זה עם זה: הם מזכירים זה את זה עם @ כדי לשאול שאלות, ומזכירים אותך עם @ כשצריך את ההחלטה שלך.",
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "האם הסוכנים מדברים מעצמם בצ׳אט קבוצתי, שואלים אותך קודם, או גם מדברים זה עם זה. סוכן שמזכירים עם @ תמיד עונה."
 }

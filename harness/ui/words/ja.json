@@ -5208,11 +5208,7 @@
  "How agents work together": "エージェントの連携",
  "Spread models for every agent": "すべてのエージェントのモデルの分散",
  "Each agent tries to use a model of a different family from the other agents in the conversation.": "各エージェントは、会話にいるほかのエージェントとは別のファミリーのモデルを使おうとします。",
- "It asks you before it joins in.": "参加する前にあなたに確認します。",
- "It joins in on its own when its area comes up.": "担当分野の話題が出たときに自分から参加します。",
- "It joins in, and may @mention the other agents and you.": "自分から参加し、ほかのエージェントやあなたを @ でメンションすることもあります。",
  "Mixed: each agent has its own.": "混在: エージェントごとに設定が違います。",
- "Whether agents speak on their own in a group chat, or ask you first. An agent you @mention always answers.": "グループチャットでエージェントが自分から話すか、先にあなたに確認するか。@ でメンションしたエージェントは必ず答えます。",
  "Each agent’s own is in its View agent.": "各エージェントの設定は、それぞれの「エージェントを表示」にあります。",
  "New features still being shaped. They are off unless you install them.": "まだ開発途中の新しい機能です。インストールするまではオフです。",
  "Voice calls": "音声通話",
@@ -5239,5 +5235,9 @@
  "A picture is at most 5 MB.": "画像は 5 MB までです。",
  "Yellow": "イエロー",
  "Haskap’s mark is its logo, and stays as it is.": "Haskap のマークはロゴで、変更されません。",
- "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "このチャットには {n} 個のエージェントがいます。これだけ多いと、返信に時間がかかり費用も増えることがあります。各ターンで全員の発言を読むためです。"
+ "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "このチャットには {n} 個のエージェントがいます。これだけ多いと、返信に時間がかかり費用も増えることがあります。各ターンで全員の発言を読むためです。",
+ "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "頼まれていないことを付け加えるときは、先にあなたに確認し、あなたが「話させる」か「今はしない」を選びます。",
+ "They add something unasked when it’s in their area, without asking you.": "担当分野の話なら、あなたに確認せずに自分から付け加えます。",
+ "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "自分から付け加え、さらにエージェント同士で話します。互いに @ でメンションして質問し、あなたの判断が必要なときはあなたを @ でメンションします。",
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "グループチャットでエージェントが自分から話すか、先にあなたに確認するか、エージェント同士でも話すか。@ でメンションしたエージェントは必ず答えます。"
 }

@@ -5208,11 +5208,7 @@
  "How agents work together": "Ajanlar nasıl birlikte çalışır",
  "Spread models for every agent": "Her ajan için modelleri dağıt",
  "Each agent tries to use a model of a different family from the other agents in the conversation.": "Her ajan, sohbetteki diğer ajanlardan farklı bir aileden model kullanmaya çalışır.",
- "It asks you before it joins in.": "Katılmadan önce size sorar.",
- "It joins in on its own when its area comes up.": "Kendi alanında bir şey çıktığında kendisi katılır.",
- "It joins in, and may @mention the other agents and you.": "Katılır ve diğer ajanları ve sizi @ ile anabilir.",
  "Mixed: each agent has its own.": "Karışık: her ajanın kendi ayarı var.",
- "Whether agents speak on their own in a group chat, or ask you first. An agent you @mention always answers.": "Ajanların grup sohbetinde kendiliğinden mi konuşacağı yoksa önce size mi soracağı. @ ile andığınız ajan her zaman yanıt verir.",
  "Each agent’s own is in its View agent.": "Her ajanın kendi ayarı Ajanı görüntüle bölümündedir.",
  "New features still being shaped. They are off unless you install them.": "Hâlâ şekillenen yeni özellikler. Siz kurana kadar kapalıdırlar.",
  "Voice calls": "Sesli aramalar",
@@ -5239,5 +5235,9 @@
  "A picture is at most 5 MB.": "Bir resim en fazla 5 MB olabilir.",
  "Yellow": "Sarı",
  "Haskap’s mark is its logo, and stays as it is.": "Haskap’in işareti logosudur ve olduğu gibi kalır.",
- "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "Bu sohbette {n} ajan var. Bu kadar çok olunca yanıtlar daha uzun sürebilir ve daha pahalıya gelebilir: her tur hepsinin söylediklerini okur."
+ "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "Bu sohbette {n} ajan var. Bu kadar çok olunca yanıtlar daha uzun sürebilir ve daha pahalıya gelebilir: her tur hepsinin söylediklerini okur.",
+ "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "İstenmeden bir şey eklemek için önce size sorarlar, siz de “Konuşsun” ya da “Şimdi değil” seçeneğini seçersiniz.",
+ "They add something unasked when it’s in their area, without asking you.": "Konu kendi alanlarındaysa size sormadan kendiliğinden bir şey eklerler.",
+ "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "Kendiliğinden eklerler ve birbirleriyle de konuşurlar: soru sormak için birbirlerini @ ile anarlar ve karar vermeniz gerektiğinde sizi @ ile anarlar.",
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "Ajanların grup sohbetinde kendiliğinden konuşup konuşmayacağı, önce size sorup sormayacağı ya da birbirleriyle de konuşup konuşmayacağı. @ ile andığınız ajan her zaman yanıt verir."
 }

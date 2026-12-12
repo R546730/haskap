@@ -5208,11 +5208,7 @@
  "How agents work together": "كيف يعمل الوكلاء معًا",
  "Spread models for every agent": "توزيع النماذج لكل وكيل",
  "Each agent tries to use a model of a different family from the other agents in the conversation.": "يحاول كل وكيل استخدام نموذج من عائلة مختلفة عن الوكلاء الآخرين في المحادثة.",
- "It asks you before it joins in.": "يسألك قبل أن ينضمّ.",
- "It joins in on its own when its area comes up.": "ينضمّ من تلقاء نفسه عندما يظهر شيء في مجاله.",
- "It joins in, and may @mention the other agents and you.": "ينضمّ، ويمكنه أن يذكر الوكلاء الآخرين وإياك بـ @.",
  "Mixed: each agent has its own.": "مختلط: لكل وكيل إعداده.",
- "Whether agents speak on their own in a group chat, or ask you first. An agent you @mention always answers.": "هل يتكلم الوكلاء من تلقاء أنفسهم في المحادثة الجماعية، أم يسألونك أولًا. الوكيل الذي تذكره بـ @ يجيب دائمًا.",
  "Each agent’s own is in its View agent.": "إعداد كل وكيل موجود في عرض الوكيل الخاص به.",
  "New features still being shaped. They are off unless you install them.": "ميزات جديدة ما زالت قيد التشكيل. تبقى متوقفة ما لم تثبّتها.",
  "Voice calls": "المكالمات الصوتية",
@@ -5239,5 +5235,9 @@
  "A picture is at most 5 MB.": "الصورة 5 ميغابايت على الأكثر.",
  "Yellow": "أصفر",
  "Haskap’s mark is its logo, and stays as it is.": "علامة Haskap هي شعاره، وتبقى كما هي.",
- "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "في هذه المحادثة {n} وكلاء. مع هذا العدد قد تستغرق الردود وقتًا أطول وتكلف أكثر: فكل دور يقرأ ما قالوه جميعًا."
+ "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "في هذه المحادثة {n} وكلاء. مع هذا العدد قد تستغرق الردود وقتًا أطول وتكلف أكثر: فكل دور يقرأ ما قالوه جميعًا.",
+ "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "لإضافة شيء دون أن يُطلب منهم، يسألونك أولًا، فتختار «السماح له بالكلام» أو «ليس الآن».",
+ "They add something unasked when it’s in their area, without asking you.": "يضيفون شيئًا دون أن يُطلب منهم عندما يكون في مجالهم، دون أن يسألوك.",
+ "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "يضيفون دون أن يُطلب منهم، ويتحدثون أيضًا فيما بينهم: يذكر بعضهم بعضًا بـ @ لطرح الأسئلة، ويذكرونك بـ @ عندما تحتاج إلى أن تقرر.",
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "هل يتحدث الوكلاء من تلقاء أنفسهم في محادثة جماعية، أم يسألونك أولًا، أم يتحدثون أيضًا فيما بينهم. الوكيل الذي تذكره بـ @ يجيب دائمًا."
 }

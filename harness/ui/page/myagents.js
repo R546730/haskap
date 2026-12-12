@@ -671,8 +671,12 @@ function awTogether(){
   const actingNow = () => { const all = awState.agents.filter(a => a.id !== 'haskap').map(a => a.acting || 'ask');
     return all.length && all.every(x => x === all[0]) ? all[0] : 'mixed'; };
   const levels = [['ask', T('Asks first')], ['join', T('Joins in')], ['team', T('Works with others')]];
-  const levelLine = {ask: T('It asks you before it joins in.'), join: T('It joins in on its own when its area comes up.'),
-    team: T('It joins in, and may @mention the other agents and you.'), mixed: T('Mixed: each agent has its own.')};
+  // What each level adds to the lead's "an agent you @mention always answers": speaking unasked
+  // (after asking you, or not) and talking to each other.
+  const levelLine = {ask: T('To add something unasked, they ask you first, and you choose Let it speak or Not now.'),
+    join: T('They add something unasked when it’s in their area, without asking you.'),
+    team: T('They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.'),
+    mixed: T('Mixed: each agent has its own.')};
   const draw = () => {
     if (!panel) return;
     const [n, of] = spreadCount();
@@ -725,7 +729,7 @@ function awTogether(){
       const i = [...seg.children].indexOf(document.activeElement); const next = seg.children[(i + d + seg.children.length) % seg.children.length]; next.focus();
     };
     const said = el('p', 'aw-tg-d'); said.dataset.part = 'acting-all-said';
-    gc.append(gt, el('p', 'aw-tg-d', T('Whether agents speak on their own in a group chat, or ask you first. An agent you @mention always answers.')), seg, said);
+    gc.append(gt, el('p', 'aw-tg-d', T('Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.')), seg, said);
     panel.append(sp, gc, el('p', 'aw-tg-foot', T('Each agent’s own is in its View agent.')));
     // Drawn in its state before it is shown, so the switch does not slide as it opens.
     draw();

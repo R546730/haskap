@@ -5208,11 +5208,7 @@
  "How agents work together": "Cara agen bekerja sama",
  "Spread models for every agent": "Sebarkan model untuk setiap agen",
  "Each agent tries to use a model of a different family from the other agents in the conversation.": "Setiap agen mencoba memakai model dari keluarga yang berbeda dari agen lain dalam percakapan.",
- "It asks you before it joins in.": "Ia bertanya kepada Anda sebelum ikut bicara.",
- "It joins in on its own when its area comes up.": "Ia ikut bicara sendiri saat muncul sesuatu di bidangnya.",
- "It joins in, and may @mention the other agents and you.": "Ia ikut bicara, dan bisa me-@ agen lain dan Anda.",
  "Mixed: each agent has its own.": "Campuran: setiap agen punya pengaturannya sendiri.",
- "Whether agents speak on their own in a group chat, or ask you first. An agent you @mention always answers.": "Apakah agen bicara sendiri di obrolan grup, atau bertanya dulu kepada Anda. Agen yang Anda @ selalu menjawab.",
  "Each agent’s own is in its View agent.": "Pengaturan tiap agen ada di Lihat agen miliknya.",
  "New features still being shaped. They are off unless you install them.": "Fitur baru yang masih dibentuk. Nonaktif sampai Anda memasangnya.",
  "Voice calls": "Panggilan suara",
@@ -5239,5 +5235,9 @@
  "A picture is at most 5 MB.": "Gambar paling besar 5 MB.",
  "Yellow": "Kuning",
  "Haskap’s mark is its logo, and stays as it is.": "Tanda Haskap adalah logonya, dan tetap seperti itu.",
- "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "Ada {n} agen di obrolan ini. Dengan sebanyak ini, balasan bisa lebih lama dan lebih mahal: setiap giliran membaca apa yang dikatakan mereka semua."
+ "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "Ada {n} agen di obrolan ini. Dengan sebanyak ini, balasan bisa lebih lama dan lebih mahal: setiap giliran membaca apa yang dikatakan mereka semua.",
+ "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "Untuk menambahkan sesuatu tanpa diminta, mereka bertanya kepada Anda dulu, lalu Anda memilih “Biarkan bicara” atau “Jangan sekarang”.",
+ "They add something unasked when it’s in their area, without asking you.": "Mereka menambahkan sesuatu tanpa diminta saat hal itu ada di bidang mereka, tanpa bertanya kepada Anda.",
+ "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "Mereka menambahkan tanpa diminta, dan juga saling bicara: mereka saling me-@ untuk bertanya, dan me-@ Anda saat Anda perlu memutuskan.",
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "Apakah agen bicara sendiri di obrolan grup, bertanya kepada Anda dulu, atau juga saling bicara. Agen yang Anda @ selalu menjawab."
 }

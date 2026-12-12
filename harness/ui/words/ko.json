@@ -5208,11 +5208,7 @@
  "How agents work together": "에이전트 협업 방식",
  "Spread models for every agent": "모든 에이전트의 모델 분산",
  "Each agent tries to use a model of a different family from the other agents in the conversation.": "각 에이전트는 대화의 다른 에이전트와 다른 계열의 모델을 쓰려고 합니다.",
- "It asks you before it joins in.": "참여하기 전에 먼저 물어봅니다.",
- "It joins in on its own when its area comes up.": "자기 분야의 이야기가 나오면 스스로 참여합니다.",
- "It joins in, and may @mention the other agents and you.": "스스로 참여하고, 다른 에이전트와 사용자를 @로 멘션할 수도 있습니다.",
  "Mixed: each agent has its own.": "혼합: 에이전트마다 설정이 다릅니다.",
- "Whether agents speak on their own in a group chat, or ask you first. An agent you @mention always answers.": "그룹 채팅에서 에이전트가 스스로 말할지, 먼저 물어볼지 정합니다. @로 멘션한 에이전트는 항상 답합니다.",
  "Each agent’s own is in its View agent.": "에이전트별 설정은 각 에이전트 보기에 있습니다.",
  "New features still being shaped. They are off unless you install them.": "아직 다듬는 중인 새 기능입니다. 설치하기 전까지는 꺼져 있습니다.",
  "Voice calls": "음성 통화",
@@ -5239,5 +5235,9 @@
  "A picture is at most 5 MB.": "사진은 최대 5MB입니다.",
  "Yellow": "노랑",
  "Haskap’s mark is its logo, and stays as it is.": "Haskap의 표시는 로고이며 그대로 유지됩니다.",
- "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "이 채팅에 에이전트가 {n}개 있습니다. 이렇게 많으면 답장이 더 오래 걸리고 비용이 더 들 수 있습니다. 매 차례 모두가 한 말을 읽기 때문입니다."
+ "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "이 채팅에 에이전트가 {n}개 있습니다. 이렇게 많으면 답장이 더 오래 걸리고 비용이 더 들 수 있습니다. 매 차례 모두가 한 말을 읽기 때문입니다.",
+ "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "요청받지 않은 내용을 덧붙이려면 먼저 물어보고, 사용자가 ‘말하게 하기’ 또는 ‘나중에’ 중 하나를 고릅니다.",
+ "They add something unasked when it’s in their area, without asking you.": "자기 분야의 이야기면 사용자에게 묻지 않고 스스로 덧붙입니다.",
+ "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "스스로 덧붙이고, 서로 대화도 합니다. 질문하려고 서로를 @로 멘션하고, 사용자의 결정이 필요하면 사용자를 @로 멘션합니다.",
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "그룹 채팅에서 에이전트가 스스로 말할지, 먼저 물어볼지, 서로 대화도 할지 정합니다. @로 멘션한 에이전트는 항상 답합니다."
 }

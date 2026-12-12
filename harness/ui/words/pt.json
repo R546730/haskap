@@ -5208,11 +5208,7 @@
  "How agents work together": "Como os agentes trabalham juntos",
  "Spread models for every agent": "Distribuir modelos para cada agente",
  "Each agent tries to use a model of a different family from the other agents in the conversation.": "Cada agente tenta usar um modelo de uma família diferente da dos outros agentes da conversa.",
- "It asks you before it joins in.": "Pergunta a você antes de entrar na conversa.",
- "It joins in on its own when its area comes up.": "Entra na conversa por conta própria quando surge algo da área dele.",
- "It joins in, and may @mention the other agents and you.": "Entra na conversa e pode mencionar com @ os outros agentes e você.",
  "Mixed: each agent has its own.": "Misto: cada agente tem a sua.",
- "Whether agents speak on their own in a group chat, or ask you first. An agent you @mention always answers.": "Se os agentes falam por conta própria em um chat de grupo ou perguntam a você antes. Um agente que você menciona com @ sempre responde.",
  "Each agent’s own is in its View agent.": "A configuração de cada agente fica no Ver agente dele.",
  "New features still being shaped. They are off unless you install them.": "Recursos novos ainda sendo moldados. Ficam desligados até você instalá-los.",
  "Voice calls": "Chamadas de voz",
@@ -5239,5 +5235,9 @@
  "A picture is at most 5 MB.": "Uma imagem tem no máximo 5 MB.",
  "Yellow": "Amarelo",
  "Haskap’s mark is its logo, and stays as it is.": "A marca do Haskap é o seu logótipo e fica como está.",
- "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "Há {n} agentes neste chat. Com tantos, as respostas podem demorar mais e custar mais: cada turno lê o que todos disseram."
+ "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "Há {n} agentes neste chat. Com tantos, as respostas podem demorar mais e custar mais: cada turno lê o que todos disseram.",
+ "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "Para acrescentar algo sem que peçam, eles perguntam a você antes, e você escolhe “Deixar falar” ou “Agora não”.",
+ "They add something unasked when it’s in their area, without asking you.": "Acrescentam algo sem que peçam quando é da área deles, sem perguntar a você.",
+ "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "Acrescentam sem que peçam e também conversam entre si: mencionam uns aos outros com @ para fazer perguntas e mencionam você com @ quando você precisa decidir.",
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "Se os agentes falam por conta própria num chat em grupo, perguntam a você antes ou também conversam entre si. Um agente que você menciona com @ sempre responde."
 }

@@ -6198,11 +6198,7 @@
  "How agents work together": "Как агенты работают вместе",
  "Spread models for every agent": "Распределение моделей для всех агентов",
  "Each agent tries to use a model of a different family from the other agents in the conversation.": "Каждый агент старается использовать модель другого семейства, чем остальные агенты в разговоре.",
- "It asks you before it joins in.": "Спрашивает вас, прежде чем вступить.",
- "It joins in on its own when its area comes up.": "Сам вступает в разговор, когда всплывает что-то из его области.",
- "It joins in, and may @mention the other agents and you.": "Вступает в разговор и может упоминать через @ других агентов и вас.",
  "Mixed: each agent has its own.": "По-разному: у каждого агента своя настройка.",
- "Whether agents speak on their own in a group chat, or ask you first. An agent you @mention always answers.": "Говорят ли агенты в групповом чате сами или сначала спрашивают вас. Агент, которого вы упомянули через @, отвечает всегда.",
  "Each agent’s own is in its View agent.": "Настройка каждого агента — в его «Посмотреть агента».",
  "New features still being shaped. They are off unless you install them.": "Новые функции, которые ещё дорабатываются. Они выключены, пока вы их не установите.",
  "Voice calls": "Голосовые звонки",
@@ -6229,5 +6225,9 @@
  "A picture is at most 5 MB.": "Изображение — не больше 5 МБ.",
  "Yellow": "Жёлтый",
  "Haskap’s mark is its logo, and stays as it is.": "Знак Haskap — его логотип, и он не меняется.",
- "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "В этом чате агентов: {n}. Когда их так много, ответы могут идти дольше и стоить дороже: каждый ход читает всё, что они сказали."
+ "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "В этом чате агентов: {n}. Когда их так много, ответы могут идти дольше и стоить дороже: каждый ход читает всё, что они сказали.",
+ "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "Чтобы добавить что-то без запроса, они сначала спрашивают вас, и вы выбираете «Дать сказать» или «Не сейчас».",
+ "They add something unasked when it’s in their area, without asking you.": "Сами что-то добавляют, когда речь об их области, не спрашивая вас.",
+ "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "Сами что-то добавляют, а ещё говорят друг с другом: упоминают друг друга через @, чтобы задать вопрос, и упоминают вас через @, когда решать вам.",
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "Говорят ли агенты в групповом чате сами, сначала спрашивают вас или ещё и общаются друг с другом. Агент, которого вы упомянули через @, отвечает всегда."
 }

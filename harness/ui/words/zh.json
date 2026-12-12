@@ -5208,11 +5208,7 @@
  "How agents work together": "智能体如何协作",
  "Spread models for every agent": "为所有智能体分散模型",
  "Each agent tries to use a model of a different family from the other agents in the conversation.": "每个智能体都会尝试使用与对话中其他智能体不同系列的模型。",
- "It asks you before it joins in.": "加入前会先问你。",
- "It joins in on its own when its area comes up.": "遇到它负责领域的话题时会主动加入。",
- "It joins in, and may @mention the other agents and you.": "会主动加入，并可能用 @ 提到其他智能体和你。",
  "Mixed: each agent has its own.": "不一致：每个智能体的设置各不相同。",
- "Whether agents speak on their own in a group chat, or ask you first. An agent you @mention always answers.": "在群聊中，智能体是自行发言，还是先问你。被你 @ 的智能体总会回答。",
  "Each agent’s own is in its View agent.": "每个智能体的单独设置在它的“查看智能体”中。",
  "New features still being shaped. They are off unless you install them.": "仍在完善中的新功能。在你安装之前保持关闭。",
  "Voice calls": "语音通话",
@@ -5239,5 +5235,9 @@
  "A picture is at most 5 MB.": "图片最大 5 MB。",
  "Yellow": "黄色",
  "Haskap’s mark is its logo, and stays as it is.": "Haskap 的标记是它的徽标，保持不变。",
- "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "此聊天中有 {n} 个智能体。数量这么多时，回复可能更慢、花费更多：每一轮都要读取它们所有人说过的话。"
+ "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "此聊天中有 {n} 个智能体。数量这么多时，回复可能更慢、花费更多：每一轮都要读取它们所有人说过的话。",
+ "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "要主动补充没被问到的内容时，会先问你，由你选择“让它发言”或“暂不”。",
+ "They add something unasked when it’s in their area, without asking you.": "话题属于它们的领域时，会不问你就主动补充。",
+ "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "它们会主动补充，还会彼此交谈：用 @ 互相提问，需要你做决定时用 @ 提到你。",
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "智能体在群聊中是自己发言、先问你，还是也彼此交谈。你用 @ 提到的智能体总会回答。"
 }
