@@ -60,10 +60,25 @@ def _env(w) -> dict:
             "HASKAP_TEST_SEED": str(w.seed), "PYTHONUNBUFFERED": "1"}
 
 
+# The suite's folder as the root of its collection on Windows: pytest otherwise collects down
+#   from the folder holding both the checkout and the temporary folder (the home folder there),
+#   listing the temporary folder, where other test runs' roots come and go while it lists them.
+def _rooted(w) -> tuple[str, ...]:
+    return ("--rootdir", str(w.suite)) if sys.platform == "win32" else ()
+
+
+# The warnings run_tests printed, but the read guard's (Windows has no Linux namespaces, so every
+#   run there says the person's data is not hidden).
+def _warnings(out: str) -> list[str]:
+    return [line for line in out.splitlines() if "warning" in line
+            and not (sys.platform == "win32" and "the read guard needs Linux namespaces" in line)]
+
+
 # Runs scripts/run_tests.py with three workers on the fixture's suite.
 # Returns: (exit code, stdout plus stderr).
 def _run(w, *args: str) -> tuple[int, str]:
-    done = subprocess.run([sys.executable, str(RUNNER), "-n", "3", "-q", *args, str(w.suite)], cwd=ROOT,
+    done = subprocess.run([sys.executable, str(RUNNER), "-n", "3", "-q", *_rooted(w), *args,
+                           str(w.suite)], cwd=ROOT,
                           env=_env(w), capture_output=True, text=True, timeout=180, check=False)
     return done.returncode, done.stdout + done.stderr
 
@@ -73,7 +88,8 @@ def _run(w, *args: str) -> tuple[int, str]:
 # Errors: Raises AssertionError when collection fails or finds nothing.
 def _collected(w, *args: str) -> set[str]:
     done = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
-                           *args, str(w.suite)], cwd=ROOT, env=_env(w), capture_output=True, text=True,
+                           *_rooted(w), *args, str(w.suite)], cwd=ROOT, env=_env(w),
+                          capture_output=True, text=True,
                           timeout=120, check=False)
     ids = {line for line in done.stdout.splitlines() if "::" in line}
     assert done.returncode == 0 and ids, done.stdout + done.stderr
@@ -92,7 +108,7 @@ def test_with_no_timings_at_all_every_collected_test_runs(where):
     assert not where.seed.exists() and not where.cache.exists()
     code, out = _run(where)
     assert code == 0, out
-    assert "warning" not in out, "no timings is the normal first run, not damage"
+    assert not _warnings(out), "no timings is the normal first run, not damage"
     assert _ran(where) == _collected(where)
     assert len(_ran(where)) == 8
 

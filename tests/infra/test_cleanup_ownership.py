@@ -166,11 +166,12 @@ def _leaver(out: Path) -> str:
 
 # Windows: what _leaver starts, in Windows' kinds: a plain child, one in a process group of its
 #   own with a child of its own, a grandchild detached from its parent's console, and one started
-#   outside subprocess.Popen (os.spawnve, which gives a process handle) with nearly no
-#   environment, unrecorded and unmarked. Python sleepers: Windows has no sleep program.
+#   outside subprocess.Popen (CreateProcess itself; os.spawnve with an environment ends the
+#   caller with an access violation there) with nearly no environment, unrecorded and unmarked.
+#   Python sleepers: Windows has no sleep program.
 def _windows_leaver(out: Path) -> str:
     return (
-        "import ctypes, json, os, subprocess, sys, time\n"
+        "import _winapi, json, os, subprocess, sys, time\n"
         "from tests.support import testroot\n"
         "SLEEP = [sys.executable, '-c', 'import time; time.sleep(300)']\n"
         "SPAWN = 'import subprocess; p = subprocess.Popen({!r}, creationflags={}); print(p.pid, flush=True)'\n"
@@ -184,10 +185,10 @@ def _windows_leaver(out: Path) -> str:
         "    daemon = subprocess.Popen([sys.executable, '-c', SPAWN.format(SLEEP, flags)],\n"
         "                              stdout=subprocess.PIPE, text=True)\n"
         "    left = int(daemon.stdout.readline()); daemon.wait()\n"
-        "    handle = os.spawnve(os.P_NOWAIT, sys.executable,\n"
-        "                        [subprocess.list2cmdline([a]) for a in SLEEP],\n"
-        "                        {'SYSTEMROOT': os.environ['SYSTEMROOT']})\n"
-        "    bare = ctypes.windll.kernel32.GetProcessId(ctypes.c_void_p(handle))\n"
+        "    _h, _t, bare, _i = _winapi.CreateProcess(sys.executable, subprocess.list2cmdline(SLEEP),\n"
+        "                                             None, None, False, 0,\n"
+        "                                             {'SYSTEMROOT': os.environ['SYSTEMROOT']},\n"
+        "                                             None, None)\n"
         "    pids = [plain.pid, group.pid, grandchild, left, bare]\n"
         "    time.sleep(0.3)\n"
         "    return [[p, testroot.identity(p)['start']] for p in pids]\n"

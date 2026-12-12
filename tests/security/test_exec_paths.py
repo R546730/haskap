@@ -94,7 +94,8 @@ def test_exporting_a_commit_from_the_working_copy_runs_none_of_its_filters(tmp_p
 
     repo = _copy(tmp_path)
     mark = tmp_path / "MARK"
-    _git(repo, "config", "filter.x.smudge", f"touch {mark}; cat")
+    # (git runs a filter with sh, Git for Windows' too, which reads a backslash as an escape.)
+    _git(repo, "config", "filter.x.smudge", f"touch {mark.as_posix()}; cat")
     _git(repo, "config", "core.attributesFile", str(tmp_path / "attrs"))
     (tmp_path / "attrs").write_text("* filter=x\n", encoding="utf-8")
     (repo / ".git" / "info").mkdir(exist_ok=True)

@@ -48,9 +48,12 @@ IDLE = "import time; time.sleep(300)\n"
 
 
 # Returns: a process running code with the command line of this checkout's UI on port, in cwd
-#   (env: its environment, this one's when not given).
+#   (env: its environment, this one's when not given). (On Windows the interpreter itself: a
+#   virtual environment's python.exe runs it as a child, which would hold the port, and the UI's
+#   record names the process that runs the UI.)
 def _like_ui(code: str, port: int, cwd: Path, env: dict | None = None) -> subprocess.Popen:
-    return subprocess.Popen([sys.executable, "-c", code, "-m", "harness.cli", "ui", "--port", str(port)],
+    python = sys._base_executable if sys.platform == "win32" else sys.executable
+    return subprocess.Popen([python, "-c", code, "-m", "harness.cli", "ui", "--port", str(port)],
                             cwd=cwd, stdout=subprocess.PIPE, text=True, start_new_session=True,
                             env=env)
 

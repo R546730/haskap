@@ -340,13 +340,15 @@ def test_pulled_outputs_that_changed_are_refused_whole(tmp_path, how):
     assert list(into.iterdir()) == []
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="remote_agent.py runs on the machine, a Linux instance (it limits itself "
+                           "with resource), never on this computer")
 def test_the_instance_fingerprints_what_it_packs(tmp_path):
     from harness.entries import remote_agent
 
     (tmp_path / "w").mkdir()
     (tmp_path / "w" / "f.txt").write_text("hello", encoding="utf-8")
-    python = sys.executable if sys.platform == "win32" else ".venv/bin/python"
-    out = subprocess.run([python, "-I", str(Path(remote_agent.__file__)), "packto",
+    out = subprocess.run([".venv/bin/python", "-I", str(Path(remote_agent.__file__)), "packto",
                           str(tmp_path / "b.tar"), str(tmp_path / "w")], capture_output=True,
                          text=True, cwd=Path(__file__).resolve().parents[2], check=True)
     prints = json.loads(out.stdout)

@@ -202,7 +202,7 @@ def test_a_fact_is_out_of_date_once_its_files_change_and_you_can_say_it_still_ho
                      files=[{"path": "lib.py", "sha256": _sha("b\n")}]))
     h = db.put(_fact(proj, "protected_paths", "Protected paths: tests/**"))
     assert [x for x in memory.refresh(proj) if x.stale] == []
-    Path(proj, "app.py").write_text("changed\n", encoding="utf-8")
+    Path(proj, "app.py").write_bytes(b"changed\n")
     Path(proj, "lib.py").unlink()
     stale = {x.id: x.stale for x in memory.refresh(proj)}
     assert stale[f.id]["files"] == ["app.py"] and stale[g.id]["files"] == ["lib.py"]

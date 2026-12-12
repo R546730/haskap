@@ -34,6 +34,15 @@ def _child_pytest(*args: str, env: dict) -> subprocess.CompletedProcess:
                           timeout=300, check=False)
 
 
+# The arguments that run a probe in folder ``probe`` from the checkout: on Windows its folder is
+#   the root of the probe's collection, since pytest otherwise collects down from the folder
+#   holding both the checkout and the temporary folder (the home folder there), where other
+#   programs' temporary folders come and go while it lists them.
+def _probe(probe: Path) -> tuple[str, ...]:
+    rooted = ("--rootdir", str(probe)) if sys.platform == "win32" else ()
+    return ("-p", "tests.conftest", *rooted, str(probe / "test_probe.py"))
+
+
 # Checks that every place the product keeps data in is outside the home directory and is not
 #   a value exported to the session (the PROBE variable names those when run by the next
 #   test), that HASKAP_DATA_HOME is unset, and that git ignores global and system config.
@@ -166,7 +175,7 @@ def test_a_child_process_changing_the_persons_places_fails_the_session(tmp_path)
         f"{str(home / '.local/share/haskap/runs')!r}], check=True)\n", encoding="utf-8")
     blank = {name: "" for name in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME")}
     # (Windows finds the home folder by USERPROFILE, not HOME.)
-    out = _child_pytest("-p", "tests.conftest", str(probe / "test_probe.py"),
+    out = _child_pytest(*_probe(probe),
                         env={"HOME": str(home), "USERPROFILE": str(home), **blank})
     said = out.stdout + out.stderr
     assert out.returncode == 1, said
@@ -198,7 +207,7 @@ def test_a_change_to_the_checkouts_own_haskap_data_fails_the_run(tmp_path):
         "def test_this_process_may_not():\n"
         "    with pytest.raises(PermissionError):\n"
         f"        open({str(data / 'state.json')!r}, 'w')\n", encoding="utf-8")
-    out = _child_pytest("-p", "tests.conftest", str(probe / "test_probe.py"),
+    out = _child_pytest(*_probe(probe),
                         env={"HASKAP_REALHOME_CHECKOUT": str(fake)})
     said = out.stdout + out.stderr
     assert out.returncode == 1, said
@@ -244,7 +253,7 @@ def test_a_change_to_the_checkouts_data_is_reported_with_its_time_and_the_proces
         "        time.sleep(0.05)\n"
         "    time.sleep(0.3)\n", encoding="utf-8")
     try:
-        out = _child_pytest("-p", "tests.conftest", str(probe / "test_probe.py"),
+        out = _child_pytest(*_probe(probe),
                             env={"HASKAP_REALHOME_CHECKOUT": str(fake)})
         server = pidfile.read_text(encoding="utf-8").strip()
         said = out.stdout + out.stderr
