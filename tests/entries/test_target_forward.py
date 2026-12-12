@@ -17,6 +17,12 @@ from pathlib import Path
 
 import pytest
 
+# It runs in the jail of an entry that tests the person's own app (ZAP, Strix, Lighthouse CI,
+# promptfoo, Claude BugHunter: network.target app), none of which runs on Windows.
+pytestmark = pytest.mark.skipif(sys.platform == "win32",
+                                reason="the target forwarder serves entries that test a "
+                                       "person's app, none of which runs on Windows")
+
 FORWARD = Path(__file__).resolve().parents[2] / "adapters" / "_shared" / "injail" / \
     "target_forward.py"
 

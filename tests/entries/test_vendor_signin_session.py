@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import sys
 import time
 
 import pytest
@@ -22,6 +23,13 @@ from harness.entries import install, registry
 from harness.entries import vendor_signin_session as sessions
 from harness.entries import vendor_signins as accounts
 from harness.runtime import jail
+
+# A terminal sign-in runs on a pseudo-terminal (os.openpty, termios), which Windows has not; the
+# packs that sign in on one (Impeccable, SteamCMD, Unity, Scientific Skills) run only on Linux and
+# macOS.
+TERMINAL = pytest.mark.skipif(sys.platform == "win32",
+                              reason="a terminal sign-in needs a pseudo-terminal (termios), and "
+                                     "the packs that have one run only on Linux and macOS")
 
 # A stand-in for Impeccable's engine: `login` asks for a password, then writes the engine's own
 # signed-in marker in its IMPECCABLE_HOME; `logout` writes it signed out. It prints its folder,
@@ -122,6 +130,7 @@ def test_a_window_sign_in_is_given_the_persons_screen_or_says_it_cannot(standin,
     assert ("--setenv", "WAYLAND_DISPLAY", str(sock)) in spec.mounts
 
 
+@TERMINAL
 def test_a_terminal_sign_in_asks_hides_paths_and_never_keeps_the_answer(standin):
     v = sessions.start(_impeccable(), "signin")
     assert v["state"] == "running" and v["how"] == "terminal" and v["can_answer"]
@@ -148,6 +157,7 @@ def test_a_terminal_sign_in_asks_hides_paths_and_never_keeps_the_answer(standin)
     assert v["signed_in"] is False and v["said"] == "Signed out."
 
 
+@TERMINAL
 def test_one_sign_in_at_a_time_and_stop(standin):
     sessions.start(_impeccable(), "signin")
     assert sessions.start(_impeccable(), "signin").get("joined") is True
@@ -157,6 +167,7 @@ def test_one_sign_in_at_a_time_and_stop(standin):
     assert v["state"] == "stopped" and v["signed_in"] is False and "Stopped" in v["said"]
 
 
+@TERMINAL
 def test_the_routes_start_answer_and_refuse(standin, monkeypatch):
     from harness.ui import entry_accounts_routes as routes
 

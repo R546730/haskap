@@ -62,7 +62,8 @@ def test_what_a_project_declares_is_installed_once_confined_and_reused(world, tm
     assert call["kind"] == untrusted.INSTALLS and call["cwd"] == project
     assert not call["cwd_writable"] and deps.folder in call["writable"]
     argv = call["argv"]
-    assert argv[:2] == ["/pinned/uv", "pip"] and argv[argv.index("--python") + 1] == "/entry/python"
+    assert argv[:2] == [str(Path("/pinned/uv")), "pip"]
+    assert argv[argv.index("--python") + 1] == str(Path("/entry/python"))
     assert argv[-2:] == ["-r", "requirements.txt"]
     # The same declarations: the set installed before, nothing run again.
     again = project_deps.install(ctx, Path("/entry/python"), project)
@@ -100,6 +101,11 @@ def test_a_failed_install_leaves_the_entry_without_them(world):
                    for p in (Path(ctx.entry.id),))
 
 
+# (They are given to the Linux and macOS entries that run a project's code, Pynguin, mutmut and
+# CrewAI, whose jails join PYTHONPATH with ":".)
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="a project's dependencies are given to Pynguin, mutmut and CrewAI, "
+                           "which run only on Linux and macOS")
 def test_a_python_started_with_them_finds_them_after_its_own(world, tmp_path):
     ctx, project, _asked, _result = world
     (project / "requirements.txt").write_text("humanize\n", encoding="utf-8")

@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -32,6 +33,12 @@ REV = "d26bb61231c349cf6b7896fa83353113880e1ba3"
 @pytest.fixture
 def godogen(tmp_path, monkeypatch):
     from harness import paths
+
+    if sys.platform == "win32":
+        # (The tests of its manifest alone run everywhere.)
+        pytest.skip("Godogen, the one pack with a checkout, runs only on Linux (its manifest "
+                    "names linux-x64 alone): its checkout is made with descriptor-relative "
+                    "opens Windows has not")
 
     root = tmp_path / "install"
     root.mkdir()

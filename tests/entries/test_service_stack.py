@@ -27,6 +27,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import tarfile
 import threading
 import time
@@ -335,6 +336,9 @@ def test_the_gate_takes_only_posts_of_one_message_to_its_endpoint(gate):
     assert gate.up.seen == [] and gate.asked == []
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="the bridge runs in the jail of a pack with a service stack (Penpot), "
+                           "on Linux only: Windows refuses the service-stack need")
 def test_the_bridge_carries_the_hosts_messages_through_the_gate(gate):
     env = {"HASKAP_STACK_MCP_SOCKET": str(gate.path), "HASKAP_STACK_MCP_PATH": "/mcp"}
     msgs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},

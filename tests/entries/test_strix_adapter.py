@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -223,6 +224,9 @@ def test_the_old_buggy_argv_would_be_rejected():
 
 # The forwarder a container's command starts through finds a bare program name ("sh") on the
 # PATH there, as the container's own start would.
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="Strix runs only on Linux (its manifest names Linux alone): the "
+                           "forwarder starts a container's command in Linux's jail")
 def test_a_bare_program_name_is_found_by_the_forwarder(tmp_path):
     import contextlib
     import os

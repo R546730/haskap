@@ -51,6 +51,13 @@ def _manifest(**changes) -> manifest.EntryManifest:
     return manifest.EntryManifest.model_validate(_m(**changes))
 
 
+# A container's image is a Linux root, run only by Linux's jail: Windows refuses the container
+# need (needs.WINDOWS_REFUSALS), so it never pulls or unpacks one.
+LINUX_CONTAINER = pytest.mark.skipif(sys.platform == "win32",
+                                     reason="a container image is a Linux root, run only in "
+                                            "Linux's jail (Windows refuses the container need)")
+
+
 # ---------------------------------------------------------------------------------------
 # The manifest
 # ---------------------------------------------------------------------------------------
@@ -118,6 +125,10 @@ def test_the_gpu_is_required_by_the_need_or_compute_and_optional_only_by_compute
 
 @pytest.fixture
 def probes(monkeypatch):
+    if sys.platform == "win32":
+        # The stand-in entry names no platforms, so it is built for Linux and macOS: on Windows
+        # the matrix is read as on x64 Linux, each need as this computer gives it.
+        monkeypatch.setattr(install, "platform_key", lambda: "linux-x64")
     found = {"display": "", "container": "", "gpu": ""}
     monkeypatch.setattr(needs, "problem", lambda need: found[need])
     return found
@@ -171,6 +182,9 @@ def test_needs_are_refused_off_linux_macos_and_windows(monkeypatch):
 # The GPU
 # ---------------------------------------------------------------------------------------
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="a PCI device's folder is named with a colon, which Windows does not "
+                           "allow in a file name; a GPU is passed into Linux's jail only")
 def test_gpu_device_nodes_and_their_sys_folders_are_found(tmp_path):
     dev, sys_ = tmp_path / "dev", tmp_path / "sys"
     (dev / "dri").mkdir(parents=True)
@@ -226,6 +240,7 @@ def host(monkeypatch, tmp_path):
     return home
 
 
+@LINUX_CONTAINER
 def test_a_container_jail_has_the_image_as_root_and_the_same_controls(host, tmp_path):
     rootfs = tmp_path / "rootfs"
     root = jail.Root(rootfs=rootfs, loader="/usr/lib/x-test/ld.so",
@@ -303,6 +318,7 @@ def _layer(path: Path, members: list[tuple]) -> Path:
 GZ = "application/vnd.oci.image.layer.v1.tar+gzip"
 
 
+@LINUX_CONTAINER
 def test_layers_unpack_rootless_with_whiteouts_and_nothing_outside_the_root(tmp_path):
     rootfs = tmp_path / "img" / "rootfs"
     rootfs.mkdir(parents=True)
@@ -338,6 +354,7 @@ def test_layers_unpack_rootless_with_whiteouts_and_nothing_outside_the_root(tmp_
 ZSTD = "application/vnd.oci.image.layer.v1.tar+zstd"
 
 
+@LINUX_CONTAINER
 def test_a_zstd_layer_unpacks_without_the_systems_zstd(tmp_path, monkeypatch):
     import zstandard
 
@@ -418,6 +435,7 @@ def images(tmp_path, monkeypatch):
     return tmp_path / "images"
 
 
+@LINUX_CONTAINER
 def test_an_image_is_pulled_by_digest_checked_and_unpacked(tmp_path, images):
     layer = _layer(tmp_path / "l", [("dir", "etc/"), ("file", "etc/os-release", b"ID=test\n")])
     reg = _FakeRegistry(layer.read_bytes())
@@ -490,6 +508,9 @@ def test_only_https_is_fetched():
 @pytest.mark.skipif(sys.platform == "darwin",
                     reason="a Mac refuses a display natively (display.problem): it runs in "
                            "this Mac's Linux VM")
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="Windows refuses a virtual display (needs.WINDOWS_REFUSALS): Xvfb "
+                           "runs in Linux's jail only")
 def test_the_display_server_runs_in_a_jail_of_its_own_on_a_private_socket(host, tmp_path):
     pinned = tmp_path / "xvfb"
     d = display.Display(display.Server(binary=pinned / "usr/bin/Xvfb", binds=(pinned,)),
@@ -513,6 +534,9 @@ def test_the_display_server_runs_in_a_jail_of_its_own_on_a_private_socket(host, 
     assert not d.dir.exists()
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="Xvfb is looked for on Linux only: Windows refuses a virtual display "
+                           "before (needs.WINDOWS_REFUSALS)")
 def test_without_an_x_server_the_display_is_refused_naming_how_to_get_one(monkeypatch):
     if sys.platform == "darwin":
         # macOS has no Xvfb to install as an ordinary user: a display entry runs in this Mac's
@@ -686,6 +710,9 @@ def test_the_way_out_is_chosen_by_one_rule_and_refusals_become_events(tmp_path, 
 
 @pytest.fixture
 def brokered(tmp_path, monkeypatch, host):
+    if sys.platform == "win32":
+        pytest.skip("checks the broker's bubblewrap (Linux) or Seatbelt (macOS) command; a "
+                    "Windows jail's launch is checked by tests/native_runtime/test_windows_jail.py")
     inst, ws, ptmp = tmp_path / "inst", tmp_path / "run" / "ws", tmp_path / "ptmp"
     for d in (inst, ws, ptmp):
         d.mkdir(parents=True)

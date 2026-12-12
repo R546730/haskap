@@ -105,6 +105,14 @@ def test_only_a_number_on_the_plans_own_client_opens_the_meter(tmp_path, signed_
 
 # ------------------------------------------------------------------ the count
 
+# The meter and its in-jail hook and watch serve Bernstein and Ralph Orchestrator on the Claude
+# plan, which run only on Linux and macOS: the meter listens in /tmp and the watch's check reads
+# /proc, as there.
+LINUX_MAC = pytest.mark.skipif(sys.platform == "win32",
+                               reason="the whole run's meter serves Bernstein and Ralph "
+                                      "Orchestrator, which run only on Linux and macOS")
+
+
 def _transcript(path: Path, ids) -> Path:
     path.write_text("".join(json.dumps({"type": "assistant", "message": {
         "id": i, "model": "claude-x", "usage": {"input_tokens": 10, "output_tokens": 1}}}) + "\n"
@@ -125,6 +133,7 @@ def _ids(n: int, tag: str = "A") -> list[str]:
 # Boundary: the real hook and the real meter. Claude Code's --continue and --resume may go on
 # under another session id with the earlier messages in its own transcript: those requests were
 # made once. Another agent's, in parallel, add to them; a retried session is a new one.
+@LINUX_MAC
 def test_a_resumed_sessions_messages_are_counted_once_and_parallel_ones_together(tmp_path):
     with meter_service.serve(bound=9, parent=Path("/tmp")) as svc:
         _report(svc.path, "s1", _transcript(tmp_path / "a.jsonl", _ids(4)))
@@ -142,6 +151,7 @@ def test_a_resumed_sessions_messages_are_counted_once_and_parallel_ones_together
         assert svc.total()["requests"] == 13
 
 
+@LINUX_MAC
 def test_what_the_proxy_carried_for_the_runs_other_agents_is_added(tmp_path):
     made = [0]
     with meter_service.serve(bound=5, parent=Path("/tmp"), also=lambda: made[0]) as svc:
@@ -164,6 +174,7 @@ def _read(p: Path) -> bytes:
         return b""
 
 
+@LINUX_MAC
 def test_the_watch_ends_a_program_past_the_limit_and_leaves_one_that_is_not(tmp_path):
     with meter_service.serve(bound=2, parent=Path("/tmp")) as svc:
         done = limit_watch.run([sys.executable, "-c", "print(1)"], str(svc.path), 30,
@@ -188,6 +199,7 @@ def test_the_watch_ends_a_program_past_the_limit_and_leaves_one_that_is_not(tmp_
     assert limit_watch.total(str(tmp_path / "no.sock")) == {}
 
 
+@LINUX_MAC
 def test_a_meter_that_cannot_be_reached_stops_nothing(tmp_path):
     sock = tmp_path / "dead.sock"
     with socket.socket(socket.AF_UNIX) as s:

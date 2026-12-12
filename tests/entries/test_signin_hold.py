@@ -40,8 +40,15 @@ from tests.support.claude_standin import needs_claude_code
 # stand-in only (docs/models/providers-policy.md).
 from tests.support.policy_lift import lift_claude_relay  # noqa: F401
 
+# The entries whose Claude Code holds the plan's sign-in (Claude Code's own, and the
+# orchestrators that start it: Bernstein, Gas City, Ralph Orchestrator, Spec Kit, AI-Scientist-v3)
+# run only on Linux and macOS, their wrapper and client inside the jail there.
+pytestmark = pytest.mark.skipif(sys.platform == "win32",
+                                reason="the entries that hold the Claude plan's sign-in run only "
+                                       "on Linux and macOS")
+
 ROOT = Path(__file__).resolve().parents[2]
-CLIENT = ROOT / "adapters" / "_shared" / "injail" / "signin_hold.py"
+CLIENT =ROOT / "adapters" / "_shared" / "injail" / "signin_hold.py"
 # The plan's own client as an entry starts it (adapters/claude_code_adapter/runner.py).
 ARGS = ["-p", "--input-format", "stream-json", "--replay-user-messages", "--output-format",
         "stream-json", "--verbose", "--setting-sources", "", "--tools", "", "--strict-mcp-config",

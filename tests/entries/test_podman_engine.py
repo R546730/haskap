@@ -14,6 +14,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -21,6 +22,12 @@ import pytest
 
 from adapters._shared.injail import unix_client
 from harness.runtime import podman_engine, toolchains, winsock_unix
+
+# The container daemon is rootless Podman in a bubblewrap sandbox of its own, on Linux only:
+# Windows refuses the container-daemon need (harness.entries.needs.WINDOWS_REFUSALS).
+pytestmark = pytest.mark.skipif(sys.platform == "win32",
+                                reason="the container daemon is Podman in a bubblewrap sandbox, "
+                                       "on Linux only (Windows refuses the container-daemon need)")
 
 
 def test_its_configuration_has_no_cgroups_no_firewall_and_the_way_out_as_proxy(tmp_path):

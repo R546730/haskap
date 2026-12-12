@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,11 @@ from harness.entries import broker, registry, support
 from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from harness.runtime import winsock_unix
+
+# OWASP ZAP runs only on Linux (its manifest names Linux alone), on Haskap's container engine.
+pytestmark = pytest.mark.skipif(sys.platform == "win32",
+                                reason="OWASP ZAP runs only on Linux, on Haskap's container "
+                                       "engine (its manifest names no Windows build)")
 
 
 def _entry():
