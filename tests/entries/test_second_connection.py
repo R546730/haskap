@@ -59,7 +59,10 @@ def test_only_an_orchestrator_with_two_host_agents_takes_a_second_connection():
         entry_manifest.EntryManifest.model_validate(_two(models__max_connections=3))
 
 
-def test_a_second_connection_is_refused_when_it_cannot_be_held():
+def test_a_second_connection_is_refused_when_it_cannot_be_held(monkeypatch):
+    # (The stand-in entry names no platforms, so runs on Linux and macOS: on one of them, the
+    # connection is what refuses it.)
+    monkeypatch.setattr(install, "platform_key", lambda: "linux-x64")
     one = entry_manifest.EntryManifest.model_validate(_m())
     two = entry_manifest.EntryManifest.model_validate(_two())
     refuse = entry_run._second_refusal
