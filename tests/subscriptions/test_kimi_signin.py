@@ -15,6 +15,7 @@ import os
 import signal
 import socket
 import stat
+import sys
 import threading
 import time
 import urllib.request
@@ -54,13 +55,28 @@ def test_the_server_starts_on_demand_in_its_own_sandbox_with_a_fresh_token(kimi)
     rec = ks.ensure()
     assert rec["standin"] and rec["cli_version"] == "2.1.1"
     assert rec["port"] in ks.listening_ports(rec["pid"])
-    cmd = Path(f"/proc/{rec['pid']}/cmdline").read_bytes().split(b"\0")
-    assert Path(cmd[0].decode()).name == "bwrap" and b"--die-with-parent" in cmd
-    assert b"--dangerous-bypass-auth" not in cmd and b"--host" not in cmd
-    # (By content: the credential folders the view hides, /etc/ssl/private
-    # among them, are tmpfs mounts too: harness.runtime.host_view.)
-    tmpfs = {cmd[i + 1] for i, a in enumerate(cmd[:-1]) if a == b"--tmpfs"}
-    assert str(Path.home()).encode() in tmpfs, "the person's home is an empty directory there"
+    if sys.platform == "win32":
+        # Windows: Haskap's launcher starts it in an AppContainer of its own, from a plan that
+        # grants nothing of the person's home (harness.runtime.windows_jail).
+        from harness.runtime import windows_jail, windows_process
+
+        cmd = windows_process.argv(rec["pid"])
+        assert Path(cmd[2]).name == "windows_launch.py", cmd
+        plan = json.loads(Path(cmd[3]).read_text(encoding="utf-8"))
+        assert "--dangerous-bypass-auth" not in plan["argv"] and "--host" not in plan["argv"]
+        home = os.path.normcase(os.path.realpath(Path.home()))
+        assert not any(a in ("read", "write") and os.path.normcase(g) == home
+                       for g, a in plan["grants"]), "the person's home is not given to it"
+        assert not plan["capabilities"]
+        assert Path(cmd[3]).parent.parent == windows_jail.scratch_root()
+    else:
+        cmd = Path(f"/proc/{rec['pid']}/cmdline").read_bytes().split(b"\0")
+        assert Path(cmd[0].decode()).name == "bwrap" and b"--die-with-parent" in cmd
+        assert b"--dangerous-bypass-auth" not in cmd and b"--host" not in cmd
+        # (By content: the credential folders the view hides, /etc/ssl/private
+        # among them, are tmpfs mounts too: harness.runtime.host_view.)
+        tmpfs = {cmd[i + 1] for i, a in enumerate(cmd[:-1]) if a == b"--tmpfs"}
+        assert str(Path.home()).encode() in tmpfs, "the person's home is an empty directory there"
     # Its data is Haskap's, private, and one of the sandbox's secret paths.
     from harness.paths import kimi_code_home
     from harness.runtime import sandbox
@@ -84,11 +100,13 @@ def test_the_server_starts_on_demand_in_its_own_sandbox_with_a_fresh_token(kimi)
     assert ks.running() is None
     rec2 = ks.ensure()
     assert rec2["pid"] != rec["pid"] and ks.token() != tok
-    req = urllib.request.Request(f"http://127.0.0.1:{rec2['port']}/api/v1/meta",
-                                 headers={"Authorization": f"Bearer {tok}"})
-    with pytest.raises(urllib.error.HTTPError) as err:
-        urllib.request.urlopen(req, timeout=5)
-    assert err.value.code == 401
+    # (Asked the way Haskap asks it: on Windows only its relay's socket reaches it.)
+    conn = ks._connection(rec2["port"], 5)
+    try:
+        conn.request("GET", "/api/v1/meta", headers={"Authorization": f"Bearer {tok}"})
+        assert conn.getresponse().status == 401
+    finally:
+        conn.close()
 
 
 # Checks that a killed server is started again on the next request, and that a record
@@ -168,6 +186,15 @@ def test_the_token_goes_only_to_the_process_haskap_started(kimi):
                 got.append(b"")
             c.close()
 
+        if sys.platform == "win32":
+            # Windows: the server is reached only through its relay's socket, in a folder of
+            # this user's and the server's sandbox's alone (kimi_server._connection): a port
+            # named in the record is never dialled, and Haskap's own server answers.
+            assert ks._call(dict(rec, port=s.getsockname()[1]), "GET", "/api/v1/meta")
+            s.settimeout(1)
+            with pytest.raises(OSError):
+                s.accept()
+            return
         t = threading.Thread(target=accept)
         t.start()
         with pytest.raises(ks.ServerError) as err:
@@ -239,7 +266,17 @@ def test_a_local_only_process_starts_the_real_cli_only_against_stand_ins(kimi, m
     assert err.value.code == "refused" and "KIMI_CODE_OAUTH_HOST" in str(err.value)
     env = ks._env(Path("/tmp"))
     assert env["KIMI_DISABLE_TELEMETRY"] == "1" and env["KIMI_CODE_NO_AUTO_UPDATE"] == "1"
-    assert env["HTTPS_PROXY"] == "http://127.0.0.1:9" and env["NO_PROXY"] == "127.0.0.1,localhost"
+    if sys.platform == "win32":
+        # Windows: the sandbox reaches no loopback of this PC, so its one way out is a gate
+        # that connects the stand-in's name alone, to the stand-in (kimi_server._windows_way).
+        from harness.subscription import claude_code as cc
+
+        assert env["HTTPS_PROXY"] == f"http://127.0.0.1:{cc.STANDIN_PORT}"
+        assert [w.hosts for w in ks._WAY.values()] == [frozenset({ks.STANDIN_HOST})]
+        assert ks.STANDIN_HOST in env["KIMI_CODE_BASE_URL"]
+    else:
+        assert env["HTTPS_PROXY"] == "http://127.0.0.1:9"
+        assert env["NO_PROXY"] == "127.0.0.1,localhost"
     assert not any(k.endswith("_API_KEY") for k in env)
     monkeypatch.setenv("HASKAP_LOCAL_ONLY", "")
     monkeypatch.setenv(ks.STANDIN_ENV, "/tmp/x.py")

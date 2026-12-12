@@ -714,7 +714,8 @@ class AppServer:
             self.proc = launcher.spawn(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                        stderr=subprocess.PIPE,
                                        base_env=env, cwd=str(self.workdir),
-                                       text=True, bufsize=1, start_new_session=True)
+                                       text=True, encoding="utf-8", bufsize=1,
+                                       start_new_session=True)
         threading.Thread(target=self._read, daemon=True).start()
         threading.Thread(target=self._read_err, daemon=True).start()
         info = self.request("initialize", {"clientInfo": {

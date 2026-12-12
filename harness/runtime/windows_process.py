@@ -365,7 +365,12 @@ def _apply(handle: int, sig: int) -> None:
         status = api.nt.NtResumeProcess(handle)
     else:
         if not api.k32.TerminateProcess(handle, 128 + int(sig)):
-            raise ctypes.WinError(ctypes.get_last_error())
+            err = ctypes.get_last_error()
+            # Windows refuses to end a process that is already ending (access denied): it
+            # has ended once it is signalled.
+            if api.k32.WaitForSingleObject(handle, 1000) == _WAIT_OBJECT_0:
+                raise ProcessLookupError("the process has ended")
+            raise ctypes.WinError(err)
         return
     if status < 0:
         raise OSError(f"Windows refused to {'suspend' if sig == STOP else 'resume'} the "

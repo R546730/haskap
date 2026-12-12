@@ -58,9 +58,12 @@ def _pipe(a: socket.socket, b: socket.socket) -> None:
 # construction until ``close``. ``seen`` lists every target asked for, with whether
 # it was let through and why not (guarded by ``_lock``).
 class Gate:
+    # The one port a CONNECT may name (a subclass that sets up its own socket keeps it).
+    target_port = 443
+
     # Binds the socket (0600, in a new 0700 directory under /tmp; on Windows in this user's
     #   own local application data, owner-only) and starts accepting.
-    # Inputs: ``hosts`` are the only hosts connected, on port 443; ``resolve`` maps
+    # Inputs: ``hosts`` are the only hosts connected, on ``port`` (443); ``resolve`` maps
     #   (host, port) to the address actually dialled (tests give a local server; default
     #   the real host); ``admit``, when given, is called per connection and refuses it
     #   when it returns false; ``parent`` is where its folder is made (default /tmp: a
@@ -68,8 +71,9 @@ class Gate:
     # Errors: OSError through ``bind``; ValueError (socket_path.check_mac) on macOS when
     #   ``parent`` is too deep for its socket's path.
     def __init__(self, hosts: tuple[str, ...], *, resolve=None, admit=None,
-                 parent: Path | None = None):
+                 parent: Path | None = None, port: int = 443):
         self.hosts = frozenset(h.lower() for h in hosts)
+        self.target_port = int(port)
         # Whether a new connection may be made now (the connection's switch).
         self.admit = admit
         self.resolve = resolve or (lambda host, port: (host, port))
@@ -142,7 +146,7 @@ class Gate:
                 del self.seen[:-SEEN_MAX]
 
     # Serves one client: reads the request head (stops past about ``MAX_HEADER`` bytes).
-    # Answers 403 to anything but a ``CONNECT`` to an allow-listed host on port 443, or
+    # Answers 403 to anything but a ``CONNECT`` to an allow-listed host on ``port``, or
     # while ``admit`` refuses; 502 when the host cannot be reached; else 200, then pipes
     # bytes both ways until either side closes. Every request line read is recorded in
     # ``seen`` (an unreachable target as not allowed); a client that closes or passes
@@ -168,7 +172,7 @@ class Gate:
             host, _, port = parts[1].rpartition(":")
             host = host.strip("[]").lower()
             target = f"{host}:{port}"
-            if host not in self.hosts or port != "443":
+            if host not in self.hosts or port != str(self.target_port):
                 self._note(target, False, "not on the allow-list")
                 conn.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
                 return conn.close()
@@ -177,7 +181,8 @@ class Gate:
                 conn.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
                 return conn.close()
             try:
-                up = socket.create_connection(self.resolve(host, 443), timeout=CONNECT_TIMEOUT)
+                up = socket.create_connection(self.resolve(host, self.target_port),
+                                              timeout=CONNECT_TIMEOUT)
             except OSError as exc:
                 self._note(target, False, f"unreachable: {type(exc).__name__}")
                 conn.sendall(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")

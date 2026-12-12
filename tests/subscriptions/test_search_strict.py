@@ -333,7 +333,7 @@ def test_under_strict_limits_a_kimi_hook_that_cannot_start_means_no_search(kimi,
     kimi.real()
     searched = _serve_kimi_search(kimi.world)
     kimi.sign_in()
-    monkeypatch.setattr(ks, "_system_python", lambda: os.path.abspath("/nonexistent/python3"))
+    monkeypatch.setattr(ks, "hook_python", lambda: os.path.abspath("/nonexistent/python3"))
     asked = _kimi_script(kimi)
     s = _kimi_session(strict=True)
     try:

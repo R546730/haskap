@@ -58,15 +58,30 @@ def late(ask: Path, now: float | None = None) -> bool:
 #   shell's quoting; on Windows, the shell the runtime uses there (``windows_shell``):
 #   "powershell" (the pinned Codex runs ``powershell -NoProfile -Command <command>``
 #   with the hook's input on stdin: every argument a literal string, the program
-#   started with the call operator), or "cmd" (the command line Windows' programs
-#   read back as ``argv``, subprocess.list2cmdline).
+#   started with the call operator), or "cmd" (the Kimi Code CLI runs
+#   ``cmd.exe /d /s /c "<command>"``: the command line Windows' programs read back as
+#   ``argv``, subprocess.list2cmdline, with the program named by its file name alone and
+#   found on the PATH ``cmd_env`` gives: in Windows' sandbox cmd.exe starts no program named by
+#   a full path, since it looks the path up from the drive's root, which an AppContainer may
+#   not list).
 def hook_command(argv, *, windows_shell: str = "cmd") -> str:
     parts = [str(a) for a in argv]
     if sys.platform != "win32":
         return " ".join(shlex.quote(a) for a in parts)
     if windows_shell == "powershell":
         return _POWERSHELL.format(" ".join("'" + a.replace("'", "''") + "'" for a in parts))
-    return subprocess.list2cmdline(parts)
+    return subprocess.list2cmdline([Path(parts[0]).name, *parts[1:]])
+
+
+# Returns: What the environment of a Windows runtime that runs a ``hook_command`` of the cmd
+#   form for ``program`` holds: a PATH with the program's own folder first (then Windows'
+#   system folder), and cmd.exe told not to look in its working folder first (the agent can
+#   write there: a program it left there would otherwise be run as the hook).
+def cmd_env(program: str) -> dict[str, str]:
+    root = os.environ.get("SystemRoot") or r"C:\Windows"
+    return {"PATH": os.pathsep.join([os.path.dirname(os.path.abspath(program)),
+                                     os.path.join(root, "System32")]),
+            "NoDefaultCurrentDirectoryInExePath": "1"}
 
 
 # A hook PowerShell runs in Windows' sandbox: PowerShell cannot open the folders
@@ -83,17 +98,20 @@ _POWERSHELL = ("& {{ $ErrorActionPreference = 'Stop'; $PSModuleAutoLoadingPrefer
 
 
 # Returns: the program and arguments that run ``command`` (a ``hook_command``) as
-#   the runtime runs it: PowerShell's ``-Command`` for the PowerShell form, else
-#   the command split back into its arguments; [] when it cannot be split.
+#   the runtime runs it: PowerShell's ``-Command`` for the PowerShell form, cmd.exe's
+#   ``/c`` for the cmd form (its program first, so cmd.exe reads the rest as written, as it
+#   does the runtime's ``/s /c "<command>"``), else the command split back into its
+#   arguments; [] when it cannot be split.
 def run_argv(command: str) -> list[str]:
     if sys.platform == "win32":
+        shell = Path(os.environ.get("SystemRoot") or r"C:\Windows")
         if command.startswith("& {"):
-            shell = Path(os.environ.get("SystemRoot") or r"C:\Windows")
             return [str(shell / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"),
                     "-NoProfile", "-Command", command]
         from harness.runtime import windows_process
 
-        return windows_process.split(command)
+        parts = windows_process.split(command)
+        return [str(shell / "System32" / "cmd.exe"), "/d", "/c", *parts] if parts else []
     try:
         return shlex.split(command)
     except ValueError:
@@ -108,11 +126,12 @@ def run_argv(command: str) -> list[str]:
 # Side effects: Starts the hook process in a new session with a minimal environment;
 #   writes the answer file atomically.
 def _ask(argv: list[str], here: Path, sid: str, call: str, *, tool_name: str, id_key: str,
-         answer: str, timeout: float) -> tuple[bool, int | None, str]:
+         answer: str, timeout: float, env: dict[str, str] | None = None
+         ) -> tuple[bool, int | None, str]:
     proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                             stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", start_new_session=True,
-                            env=subprocess_env({"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
-                                               harness_tools=False))
+                            env=subprocess_env({"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8",
+                                                **(env or {})}, harness_tools=False))
     asked = False
     try:
         try:
@@ -145,13 +164,14 @@ def _ask(argv: list[str], here: Path, sid: str, call: str, *, tool_name: str, id
 # Checks the hook, run as ``command`` inside ``jail`` (the runtime's sandbox), with a
 # yes question then a no question in a fresh session directory under ``gate_root``.
 # Inputs: ``tool_name`` and ``id_key`` name the search and its call id as the
-#   runtime does.
+#   runtime does; ``env`` is what the runtime's environment adds that the hook depends on
+#   (``cmd_env`` for the cmd form on Windows).
 # Returns: "" when the hook followed both answers; otherwise the reason in plain words.
 # Errors: Does not raise; any failure becomes the reason.
 # Side effects: Starts the hook twice; removes its session directory afterwards.
 def check(command: str, gate_root: Path, *, tool_name: str, id_key: str,
           jail: Callable[[list[str]], list[str]] | None = None,
-          timeout: float = CHECK_SECONDS) -> str:
+          timeout: float = CHECK_SECONDS, env: dict[str, str] | None = None) -> str:
     argv = run_argv(command)
     if not argv:
         return "Haskap's search hook has no command"
@@ -162,7 +182,7 @@ def check(command: str, gate_root: Path, *, tool_name: str, id_key: str,
         argv = jail(argv) if jail is not None else argv
         for call, answer, want in (("check-yes", "allow", 0), ("check-no", REFUSAL, 2)):
             asked, rc, err = _ask(argv, here, sid, call, tool_name=tool_name, id_key=id_key,
-                                  answer=answer, timeout=timeout)
+                                  answer=answer, timeout=timeout, env=env)
             if rc is None:
                 return f"Haskap's search hook did not finish within {int(timeout)} s"
             if not asked:

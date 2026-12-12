@@ -274,6 +274,34 @@ def test_a_loopback_relay_carries_bytes_to_its_one_target_and_nowhere_else():
             zai_gate.LoopbackRelay(host, port)
 
 
+# Checks that a gate given another port connects its host on that port alone, dialled
+# there (a stand-in named for the Windows sandbox: kimi_server._windows_way), and refuses 443.
+def test_a_gate_on_another_port_connects_that_port_only():
+    up = Upstream()
+    dialled: list = []
+
+    def resolve(host, port):
+        dialled.append((host, port))
+        return ("127.0.0.1", up.port)
+
+    g = zai_gate.Gate(("standin.invalid",), port=up.port, resolve=resolve)
+    try:
+        s = unix_client.connect(str(g.path), 10)
+        s.sendall(f"CONNECT standin.invalid:{up.port} HTTP/1.1\r\n\r\n".encode())
+        assert s.recv(4096).startswith(b"HTTP/1.1 200")
+        s.close()
+        assert dialled == [("standin.invalid", up.port)]
+        for target in ("standin.invalid:443", f"api.z.ai:{up.port}"):
+            s = unix_client.connect(str(g.path), 10)
+            s.sendall(f"CONNECT {target} HTTP/1.1\r\n\r\n".encode())
+            assert s.recv(4096).startswith(b"HTTP/1.1 403"), target
+            s.close()
+        assert g.reached() == [f"standin.invalid:{up.port}"]
+    finally:
+        g.close()
+        up.close()
+
+
 # Checks that the gate's socket is mode 0600 in a 0700 folder and is removed on close.
 def test_the_gate_is_private_and_is_gone_when_closed():
     g = zai_gate.Gate(("api.z.ai",))

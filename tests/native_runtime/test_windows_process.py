@@ -157,3 +157,38 @@ def test_the_computers_memory_is_read_as_this_pc_and_voice_report_it():
     assert total > 256 * 1024 * 1024
     assert resources.local_resource(capabilities=[])["memory_mb"] == total // (1024 * 1024)
     assert voice_runtime.computer_mb() == total // (1 << 20)
+
+
+# Checks that a process that ends between the check and the signal is reported as ended, not
+# as a refusal: Windows refuses (access denied) to end a process that is already ending.
+def test_a_process_ending_between_the_check_and_the_signal_is_reported_ended(monkeypatch):
+    import ctypes
+    import signal
+    import types
+
+    from harness.runtime import windows_process as wp
+
+    real = getattr(sys, "_base_executable", sys.executable)
+    proc = subprocess.Popen([real, "-c", "0"])
+    proc.wait(timeout=30)
+    api = wp._api()
+    PROCESS_TERMINATE, SYNCHRONIZE = 0x0001, 0x00100000
+    handle = api.k32.OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, False, proc.pid)
+    if not handle:
+        pytest.skip("the ended process is no longer open to this test")
+    first = [True]
+
+    # Its first look says "still running", as it was a moment before.
+    def wait(h, ms):
+        if first[0]:
+            first[0] = False
+            return 0x102  # WAIT_TIMEOUT
+        return api.k32.WaitForSingleObject(h, ms)
+
+    k32 = types.SimpleNamespace(WaitForSingleObject=wait, TerminateProcess=api.k32.TerminateProcess)
+    monkeypatch.setattr(wp, "_api", lambda: types.SimpleNamespace(k32=k32, nt=api.nt))
+    try:
+        with pytest.raises(ProcessLookupError):
+            wp._apply(handle, signal.SIGTERM)
+    finally:
+        ctypes.windll.kernel32.CloseHandle(handle)

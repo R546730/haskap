@@ -39,7 +39,7 @@ def test_a_kimi_search_whose_hook_cannot_answer_is_sent_and_then_fails_the_turn(
     kimi.sign_in()
     if how == "cannot start":
         # The hook's interpreter (the real CLI runs on its own Node).
-        monkeypatch.setattr(ks, "_system_python", lambda: os.path.abspath("/nonexistent/python3"))
+        monkeypatch.setattr(ks, "hook_python", lambda: os.path.abspath("/nonexistent/python3"))
     else:
         monkeypatch.setattr(ks, "GATE_HOOK_TIMEOUT", 1)
         monkeypatch.setattr(kr.AcpRuntime, "_gate", lambda self, here, stop: None)

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import threading
 import time
 
@@ -182,7 +183,7 @@ def test_text_and_tool_calls_interleaved_stay_in_their_turn(kimi):
 
     from tests.subscriptions.test_kimi_runtime import Tools
 
-    where = Path(tempfile.mkdtemp(prefix="kt-", dir="/tmp"))
+    where = Path(tempfile.mkdtemp(prefix="kt-", dir=None if sys.platform == "win32" else "/tmp"))
     tools = Tools(where)
 
     # Stand-in Kimi reply: words and a check call, then the answer; the second prompt

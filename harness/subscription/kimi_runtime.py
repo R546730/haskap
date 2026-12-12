@@ -265,12 +265,13 @@ class AcpRuntime:
             from harness.subscription import search_gate_check
 
             command = search_gate_check.hook_command((
-                ks._system_python(), "-I", str(ks.kimi_code_home() / ks.GATE_HOOK.name),
+                ks.hook_python(), "-I", str(ks.kimi_code_home() / ks.GATE_HOOK.name),
                 str(ks.gate_root())))
             why = search_gate_check.check(
                 command, ks.gate_root(), tool_name=ks.SEARCH_TOOL, id_key="tool_call_id",
                 jail=lambda a: ks.jail_argv(a, ro=[], home=self.session_home,
-                                            workdir=self.workdir, network=False))
+                                            workdir=self.workdir, network=False),
+                env=ks.hook_env())
             if why:
                 self.withdrawn, self.search = why, False
                 try:
@@ -327,7 +328,8 @@ class AcpRuntime:
                 raise RuntimeUnavailable("the connection was turned off")
             self.proc = ks._spawn(jailed, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.PIPE, env=env, cwd=str(self.workdir),
-                                  text=True, bufsize=1, start_new_session=True)
+                                  text=True, encoding="utf-8", bufsize=1,
+                                  start_new_session=True)
             # Read before anything can reap it.
             self._ident = run_control.identify(self.proc.pid)
         self._reader = threading.Thread(target=self._read, daemon=True)
