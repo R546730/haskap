@@ -184,6 +184,21 @@ def pread(fd: int, n: int, offset: int) -> bytes:
     return buf.raw[:got.value]
 
 
+# Writes ``data`` at ``offset`` in the file ``fd`` and leaves its position where it was
+#   (os.pwrite); on Windows, which has no pwrite, by seeking there, writing, and seeking back.
+# Returns: The number of bytes written.
+# Errors: OSError as os.pwrite.
+def pwrite(fd: int, data: bytes, offset: int) -> int:
+    if sys.platform != "win32":
+        return os.pwrite(fd, data, offset)
+    where = os.lseek(fd, 0, os.SEEK_CUR)
+    try:
+        os.lseek(fd, offset, os.SEEK_SET)
+        return os.write(fd, data)
+    finally:
+        os.lseek(fd, where, os.SEEK_SET)
+
+
 # Returns: The disk space the file ``st`` (an os.stat_result) takes: its allocated blocks; on
 #   Windows, which reports none in a stat, its size.
 def disk_bytes(st) -> int:

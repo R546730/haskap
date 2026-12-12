@@ -114,9 +114,10 @@ def run_outputs(run_dir: Path) -> list[dict]:
         # its page says nothing was kept, so nothing of it is in the Library.
         return []
     # Only each step's newest version of an output: an earlier run of the step made way for it.
-    newest: dict[tuple[str, str], str] = {}
-    for (node, name, _path), (e, _o) in latest.items():
-        newest[(node, name)] = max(newest.get((node, name), ""), str(e.get("ts") or ""))
+    # Of two with the same time (Windows' clock moves in steps of about 15 ms), the later line.
+    newest: dict[tuple[str, str], tuple[str, int]] = {}
+    for i, ((node, name, _path), (e, _o)) in enumerate(latest.items()):
+        newest[(node, name)] = max(newest.get((node, name), ("", -1)), (str(e.get("ts") or ""), i))
     settings = _json(host / "run.json")
     started = _json(run_dir.parent / ".ui" / run_dir.name / "started.json")
     plan = started.get("plan") if isinstance(started.get("plan"), dict) else {}
@@ -124,8 +125,8 @@ def run_outputs(run_dir: Path) -> list[dict]:
     rid = run_dir.name
     root = run_dir.resolve()
     rows = []
-    for (node, name, path), (e, o) in latest.items():
-        if str(e.get("ts") or "") != newest[(node, name)]:
+    for i, ((node, name, path), (e, o)) in enumerate(latest.items()):
+        if (str(e.get("ts") or ""), i) != newest[(node, name)]:
             continue
         p = (run_dir / path).resolve()
         if not p.is_relative_to(root):

@@ -298,9 +298,9 @@ def installed() -> dict | None:
     return {**found, "standin": False}
 
 
-# The system ``python3`` (for the stand-in CLI and Haskap's hook); on Windows, which has
-# none, Haskap's own interpreter (the Windows jail grants its folder, and a virtual
-# environment's pyvenv.cfg and base interpreter, read to the container).
+# The system ``python3`` (for the stand-in CLI and Haskap's hook); on Windows Haskap's own
+# interpreter, as codex_runtime.system_python: the Windows jail grants its folder (and a virtual
+# environment's pyvenv.cfg and base interpreter) read to the container.
 # Errors: ServerError ``unavailable`` when there is none.
 def _system_python() -> str:
     if sys.platform == "win32":

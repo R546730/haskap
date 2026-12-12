@@ -11,7 +11,11 @@
 #   provider's address (``ai``) is allowed: what the run's code spends on it is billed to that
 #   key, outside Haskap's spending cap and records, and its Start says so; Haskap's own agents
 #   still reach models only through the connected models.
-#   Kept as the entries' accounts are (harness.entries.accounts): one JSON file in the settings
+# Used by: harness.ui.run_keys_routes, harness.ui.plan_runs, harness.host.run_key_files,
+#   harness.host.graph, harness.host.cli, harness.checks.secrets, harness.runtime.sandbox,
+#   harness.record.redaction, harness.haskap_agents.planner, tests/runtime/test_run_keys.py,
+#   tests/host/test_run_keys_in_runs.py, tests/ui/test_run_keys_ui.py.
+# Kept as the entries' accounts are (harness.entries.accounts): one JSON file in the settings
 #   folder, written atomically with mode 0600 in a 0700 directory under a file lock, hidden from
 #   every sandbox (harness.runtime.sandbox.secret_paths), and scrubbed from what pages show
 #   (harness.record.redaction.known_secrets). Nothing here logs or prints a value; the page is
@@ -29,10 +33,6 @@
 #     for finding one in a change (harness.checks.secrets).
 # Errors: ValueError in plain words (the person's language) for a name, value or address that
 #   is not one.
-# Used by: harness.ui.run_keys_routes, harness.ui.plan_runs, harness.host.run_key_files,
-#   harness.host.graph, harness.host.cli, harness.checks.secrets, harness.runtime.sandbox,
-#   harness.record.redaction, harness.haskap_agents.planner, tests/runtime/test_run_keys.py,
-#   tests/host/test_run_keys_in_runs.py, tests/ui/test_run_keys_ui.py.
 
 from __future__ import annotations
 

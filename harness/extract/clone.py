@@ -112,8 +112,9 @@ def make_clone(cfg: ExtractionConfig, dest: Path) -> Clone:
         for fp in fps:
             target = _inside(dest, fp.path)
             try:
-                target.write_text(patch_mod.apply(target.read_text(encoding="utf-8"), fp),
-                                  encoding="utf-8")
+                # As bytes, as verify_clone compares them: text mode would write CRLF on Windows.
+                target.write_bytes(patch_mod.apply(target.read_bytes().decode("utf-8"), fp)
+                                   .encode("utf-8"))
             except (OSError, patch_mod.PatchError) as exc:
                 raise ExtractionError(f"{path.name}: {exc}") from exc
             patched.setdefault(fp.path, []).append(fp)

@@ -142,7 +142,7 @@ def _project(pid: str, raw: object) -> dict:
     return {"id": pid, "name": name[:NAME_MAX] or "Project",
             "source": "auto" if raw.get("source") == "auto" else "manual",
             "repo": repo.lower() if _REPO.match(repo) else "",
-            "workspace": ws if ws.startswith("/") else "",
+            "workspace": ws if os.path.isabs(ws) else "",      # (C:\... on Windows too)
             "collapsed": raw.get("collapsed") is True,
             "share_context": raw.get("share_context") is not False,
             "created": _stamp(raw.get("created")), "updated": _stamp(raw.get("updated"))}
@@ -646,7 +646,7 @@ def _shortened(flat: str) -> str:
 def signal_of(repo: str | None, workspace: str | None) -> str:
     if repo and _REPO.match(repo):
         return "repo:" + repo.lower()
-    if workspace and str(workspace).startswith("/"):
+    if workspace and os.path.isabs(str(workspace)):
         return "workspace:" + str(workspace)
     return ""
 

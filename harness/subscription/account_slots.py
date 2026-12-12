@@ -105,8 +105,8 @@ def try_local(account: str, n: int, holder: dict | None = None) -> Slot | None:
             continue
         with contextlib.suppress(OSError):
             os.ftruncate(fd, 0)
-            os.pwrite(fd, json.dumps({**(holder or {}), "pid": os.getpid(),
-                                      "since": time.time()}).encode(), 0)
+            file_lock.pwrite(fd, json.dumps({**(holder or {}), "pid": os.getpid(),
+                                             "since": time.time()}).encode(), 0)
         return Slot(account, fd=fd)
     return None
 

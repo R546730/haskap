@@ -192,7 +192,10 @@ def check(command: str, gate_root: Path, *, tool_name: str, id_key: str,
                 return (f"Haskap's search hook answered {'yes' if want == 0 else 'no'} with exit "
                         f"{rc}, not {want}")
     except Exception as exc:  # noqa: BLE001 - any failure of the check: no search
-        return f"Haskap's search hook could not be checked ({type(exc).__name__}: {exc})"[:300]
+        what = f"{type(exc).__name__}: {exc}"
+        if isinstance(exc, FileNotFoundError) and not exc.filename:
+            what += f": {argv[0]}"          # (Windows does not name a program it cannot start)
+        return f"Haskap's search hook could not be checked ({what})"[:300]
     finally:
         file_lock.rmtree(here, ignore_errors=True)
     return ""
