@@ -321,6 +321,10 @@ REVIEWED = {
     # main() of the Windows check starts the launcher with only Windows' system names
     # (SystemRoot, windir, LOCALAPPDATA, TEMP, TMP) from the person's own shell.
     ("scripts/windows_check.py", "main"),
+    # _kill_group() ends a timed-out extraction command's tree on Windows with taskkill, given
+    # only SystemRoot (where Windows is; Windows' own tools need it). The module runs in a jail
+    # from copies of its files, so it imports no subprocess_env.
+    ("harness/extract/executor.py", "_kill_group"),
     # _controls() runs the Seatbelt probe children with a literal three-key env
     # (PATH/HOME/TMPDIR into its own temporary folder) plus FIXTURE_ENVIRONMENT;
     # nothing from os.environ is inherited.

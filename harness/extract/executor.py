@@ -85,8 +85,11 @@ def confined_child():
 #   in a jail from copies of its files, so it imports nothing of harness.runtime.
 def _kill_group(proc: subprocess.Popen) -> None:
     if sys.platform == "win32":
+        # (Given only where Windows is: nothing of this process's environment, credentials
+        # included, reaches it.)
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True,
-                       check=False, timeout=30)
+                       check=False, timeout=30,
+                       env={k: os.environ[k] for k in ("SYSTEMROOT",) if k in os.environ})
         proc.kill()
         return
     os.killpg(proc.pid, signal.SIGKILL)
