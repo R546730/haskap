@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -38,7 +39,11 @@ def _entry(entry_id: str) -> registry.Entry:
     return e
 
 
-@pytest.mark.parametrize("entry_id", ENTRIES)
+# Each, skipped on Windows unless it runs there (Vale alone does).
+@pytest.mark.parametrize("entry_id", [
+    e if e == "vale" else pytest.param(e, marks=pytest.mark.skipif(
+        sys.platform == "win32", reason=f"{e} runs only on Linux and macOS"))
+    for e in ENTRIES])
 def test_its_manifest_calls_no_model_and_works_on_every_connection(entry_id):
     e = _entry(entry_id)
     m = e.manifest
@@ -459,7 +464,7 @@ def test_vale_checks_the_files_vale_reads_whose_reader_is_installed(tmp_path):
     assert {"rst2html", "xsltproc", "typst2vast"} <= read and "dita" not in read
     assert "asciidoctor" not in read
     env, _ro = mod.reading_env(inst, tmp_path / "bin", read)
-    assert env["PATH"].split(":")[:2] == [str(tmp_path / "bin"), str(inst / "typst2vast")]
+    assert env["PATH"].split(os.pathsep)[:2] == [str(tmp_path / "bin"), str(inst / "typst2vast")]
     assert env["VALE_GRAMMARS_PATH"] == str(inst / "styles/config/grammars")
     assert (tmp_path / "bin" / "rst2html").read_text(encoding="utf-8").startswith(
         f"#!{inst / 'venv/bin/python'}\n")
