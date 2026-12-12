@@ -23,6 +23,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -34,6 +35,19 @@ from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from harness.runtime import execve_guard, risk_checker
 from tests.entries.test_run_entry import _bwrap_works
+
+NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "spec-kit runs only on Linux and macOS (its manifest names no Windows platform); its "
+    "shim finds agents on a POSIX PATH inside their jail"))
+# Spec Kit checks every program before it runs (pack.exec_check): Windows refuses it on every
+# connection (support.refusal: a job object reports a program only after it starts).
+NOT_WINDOWS_EXEC = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "spec-kit runs only on Linux and macOS, and its exec check is refused on Windows"))
+# Haskap's project-commands helper (host_agents.PROJECT_COMMANDS_HELPER) runs in an
+# orchestrator's Linux or macOS jail, by /usr/bin/python3, from its agents' wrappers.
+IN_JAIL = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "the project-commands helper runs by /usr/bin/python3 inside an orchestrator's Linux or "
+    "macOS jail (spec-kit names no Windows platform)"))
 
 ENTRY = "spec-kit"
 COMMANDS = ("analyze", "checklist", "clarify", "constitution", "converge", "implement", "plan",
@@ -143,6 +157,7 @@ def test_its_lockfile_is_hash_pinned_and_holds_its_declared_dependencies_and_bui
     assert 'build-backend = "hatchling.build"' in pyproject
 
 
+@NOT_WINDOWS_EXEC
 def test_it_works_on_every_connection():
     m = _entry().manifest
     wanted = [c for c in CONNECTIONS if c != "local"]
@@ -418,6 +433,7 @@ def test_a_gate_is_read_from_its_terminal_and_the_persons_choice_typed_in():
     assert reply == b"opt7\n"
 
 
+@NOT_WINDOWS
 def test_only_its_agents_wrappers_are_started_with_the_grant(tmp_path):
     shim = _shim_module()
     agents = tmp_path / "bin"
@@ -906,6 +922,7 @@ def _helper(tmp_path: Path, cwd: Path, *args: str):
 # matter set aside, $ARGUMENTS and $N filled (the last $N taking the rest), the message
 # appended to a template that takes none, then given to `opencode run` as its message with the
 # run's other options; --command and the message are not passed on.
+@IN_JAIL
 @pytest.mark.parametrize("template,message,want", [
     ("Do $ARGUMENTS now.", "Keep it small", "Do Keep it small now."),
     ("First $1, rest $2.", 'one "two three" four', "First one, rest two three four."),
@@ -930,6 +947,7 @@ def test_an_opencode_command_is_filled_in_as_opencode_fills_it(tmp_path, templat
 
 # A command that names an agent, a model or a sub-agent of its own, or is not in the folder
 # of the orchestrator's commands, is not run.
+@IN_JAIL
 def test_an_opencode_command_that_would_change_a_control_is_refused(tmp_path):
     ws = tmp_path / "ws"
     (ws / ".opencode" / "commands").mkdir(parents=True)
@@ -944,6 +962,7 @@ def test_an_opencode_command_that_would_change_a_control_is_refused(tmp_path):
 
 # goose's recipe is run only from the orchestrator's folder of them and only with goose's
 # built-in extensions: one that would start a program, sub-recipe or model of its own is not.
+@IN_JAIL
 def test_a_goose_recipe_is_checked_before_it_runs(tmp_path):
     pytest.importorskip("yaml")
     ws = tmp_path / "ws"

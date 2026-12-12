@@ -25,6 +25,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -43,6 +44,12 @@ from harness.entries import vendor_signins as accounts
 ID = "steamcmd"
 TERMS_URL = ("https://raw.githubusercontent.com/OpenTermsArchive/contrib-versions/"
              "70b40b5ea16f152a30f852587da7a5057a2fd2ab/Steam/Terms%20of%20Service.md")
+
+# SteamCMD runs only on x64 Linux (Valve's 32-bit bootstrapper on the computer's own 32-bit C
+# library): its sign-in script, its launch and what it gives a pack's host are Linux's.
+LINUX_ONLY = pytest.mark.skipif(sys.platform == "win32",
+                                reason="SteamCMD runs only on x64 Linux (its manifest names "
+                                       "linux-x64 alone)")
 
 
 def _e(entry_id: str = ID) -> registry.Entry:
@@ -151,6 +158,7 @@ def test_its_steam_folder_and_sign_in(tmp_path, monkeypatch):
     assert accounts.card(_e())["signed_in"] is True
 
 
+@LINUX_ONLY
 def test_its_sign_in_script_asks_only_the_account_name(tmp_path):
     [build] = _e().manifest.install.builds["linux-x64"]
     inst = tmp_path / "inst"
@@ -178,6 +186,7 @@ def _launch(tmp_path: Path, req_extra: dict, argv: list[str]):
     return b, b.command(req), run
 
 
+@LINUX_ONLY
 def test_its_host_runs_steamcmd_from_its_installation_with_its_steam_folder(
         tmp_path, monkeypatch, accepted):
     inst = tmp_path / "inst"
@@ -201,6 +210,7 @@ def test_its_host_runs_steamcmd_from_its_installation_with_its_steam_folder(
         _launch(tmp_path, {"no_way_out": True}, ["/bin/true"])
 
 
+@LINUX_ONLY
 def test_game_dev_skills_and_game_studios_use_it_where_it_is_installed(tmp_path, monkeypatch,
                                                                        accepted):
     gds, ccgs = _e("gamedev-skills").manifest, _e("claude-code-game-studios").manifest
@@ -226,6 +236,7 @@ def test_game_dev_skills_and_game_studios_use_it_where_it_is_installed(tmp_path,
 # A companion's own account (SteamCMD's Steam folder) is given in the pack's run as in its own:
 # Haskap's folder for it read-write, ~/Steam and ~/.steam from it, only where it is installed
 # and accepted, and never on a machine (no home given).
+@LINUX_ONLY
 def test_a_companion_run_is_given_its_steam_folder(tmp_path, monkeypatch, accepted):
     inst = tmp_path / "inst"
     (inst / "bin").mkdir(parents=True)

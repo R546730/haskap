@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -21,6 +22,10 @@ import pytest
 
 from harness.entries import broker, install, packs, registry
 from tests.entries.test_pr_agent_adapter import OPEN
+
+NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "Slidev runs only on Linux and macOS (its manifest names no Windows platform), so it "
+    "is installed and briefed only there"))
 
 # Packages whose licence the OPEN pattern does not name, each open: argparse's Python-2.0
 # (the PSF's), caniuse-lite's data (CC-BY-4.0), the Twemoji icon collection (CC-BY-4.0),
@@ -37,6 +42,7 @@ def _entry() -> registry.Entry:
     return e
 
 
+@NOT_WINDOWS
 def test_it_is_a_sound_pack_of_the_pinned_cli():
     e = _entry()
     m = e.manifest

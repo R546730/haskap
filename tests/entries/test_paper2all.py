@@ -28,6 +28,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -44,6 +45,10 @@ from harness.entries import (
     registry,
     upstream,
 )
+
+LINUX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "Paper2All runs only on x64 Linux (its manifest names linux-x64 alone); its launcher "
+    "is a shell script"))
 
 ID = "paper2all"
 COMMIT = "0639654f6dc023c0372de5e7f0484e03e5b25c25"
@@ -203,6 +208,7 @@ def test_paper2video_and_markers_models_are_for_an_nvidia_gpu():
     assert "elevenlabs" in m.accounts and "api.elevenlabs.io" in m.network.hosts
 
 
+@LINUX_ONLY
 def test_the_paper2video_launcher(tmp_path):
     inst = tmp_path / "inst"
     tree = inst / "paper2all"

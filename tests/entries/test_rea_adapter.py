@@ -9,11 +9,16 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from pathlib import Path
 
 import pytest
 
 from harness.entries import install, packs, registry
+
+NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "REA runs only on Linux and macOS (its manifest names no Windows platform), so its "
+    "build and pinned Node are theirs"))
 
 
 def _entry():
@@ -121,6 +126,7 @@ def _fake_pinned_node(version: str):
     return fake_fetch_data
 
 
+@NOT_WINDOWS
 def test_the_install_builds_dist_from_a_copy_of_the_pinned_source(tmp_path, monkeypatch):
     # The build is heavy and needs the npm registry, so the downloads and npm steps are
     # stubbed: this checks the install plan _npm_build_into carries out, that it copies the
@@ -173,6 +179,7 @@ def test_the_install_builds_dist_from_a_copy_of_the_pinned_source(tmp_path, monk
     assert (bin_dir / "npm").resolve() == (toolchain / "npm").resolve()
 
 
+@NOT_WINDOWS
 def test_the_build_refuses_a_node_that_is_not_the_pinned_version(tmp_path, monkeypatch):
     e = _entry()
     if e.source_refusal():
@@ -183,6 +190,7 @@ def test_the_build_refuses_a_node_that_is_not_the_pinned_version(tmp_path, monke
         install._npm_build_into(e, tmp_path / "env", tmp_path / "tmp", tmp_path)
 
 
+@NOT_WINDOWS
 def test_its_pinned_node_is_the_version_its_engines_require():
     m = _entry().manifest
     # One build of it for each platform REA runs on, Macs included (nodejs.org's own).

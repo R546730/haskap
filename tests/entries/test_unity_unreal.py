@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -36,6 +37,10 @@ from harness.entries import (
     registry,
     upstream,
 )
+
+LINUX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "The Unity CLI and Unreal Engine run only on Linux (their manifests name no Windows "
+    "platform), and so do the game-dev packs given them"))
 
 UNITY, UNREAL = "unity-cli", "unreal-engine"
 UNITY_TERMS = "https://unity.com/legal/terms-of-service"
@@ -188,6 +193,7 @@ def _build(inst: Path, unity: str) -> None:
                    cwd=inst / "unity-cli", check=True)
 
 
+@LINUX_ONLY
 def test_the_unity_sign_in_offers_the_browser_a_service_account_a_serial_or_personal(tmp_path):
     import subprocess
 
@@ -379,6 +385,7 @@ def test_a_serial_activated_alone_is_signed_in(tmp_path, monkeypatch):
         sessions._SESSIONS.clear()
 
 
+@LINUX_ONLY
 def test_an_own_program_folder_is_checked(tmp_path, monkeypatch):
     prog = _prog(UNREAL)
     eng = _engine(tmp_path / "UE")
@@ -417,6 +424,7 @@ def _save(account_id: str, values: dict, monkeypatch) -> None:
     monkeypatch.setattr(accounts, "_read", lambda: {**real(), account_id: values})
 
 
+@LINUX_ONLY
 def test_the_broker_gives_a_companions_own_programs(tmp_path, monkeypatch, accepted):
     eng = _engine(tmp_path / "UE")
     eds = _editors(tmp_path / "Hub" / "Editor")
@@ -465,6 +473,7 @@ def test_the_broker_gives_a_companions_own_programs(tmp_path, monkeypatch, accep
 # On a machine: the person's own programs as they saved them (the machine's folders at those
 # paths, found and checked there by its agent: tests/entries/test_remote_entry.py), never this
 # computer's, their variables and PATH as here.
+@LINUX_ONLY
 def test_a_machines_run_is_given_the_own_programs_folders_there(tmp_path, monkeypatch,
                                                                  accepted):
     eng, eds = tmp_path / "elsewhere" / "UE", tmp_path / "elsewhere" / "Editor"

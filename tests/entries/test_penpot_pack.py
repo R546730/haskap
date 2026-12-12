@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 from typing import ClassVar
@@ -30,6 +31,10 @@ import yaml
 
 from harness.entries import broker, packs, registry
 from harness.runtime import container
+
+NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "Penpot runs only on Linux (its manifest names no Windows platform), so its brief "
+    "names the jail's paths"))
 
 
 def _entry() -> registry.Entry:
@@ -120,6 +125,7 @@ def test_it_offers_exactly_the_tools_of_penpots_server():
     assert mcp.code_tools == {"execute_code": "code"} and mcp.token_param == "userToken"
 
 
+@NOT_WINDOWS
 def test_its_brief_says_how_to_design_and_where_the_exports_go():
     e = _entry()
     text = packs.brief(e, Path("/out"), None, e.manifest.entry_points[0])

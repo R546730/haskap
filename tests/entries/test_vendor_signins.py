@@ -13,12 +13,17 @@ from __future__ import annotations
 import json
 import os
 import stat
+import sys
 
 import pytest
 
 from harness.entries import broker, install, manifest, registry
 from harness.entries import vendor_signins as accounts
 from tests.entries.test_impeccable_pack import _standin_install
+
+NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "Claude Code and Impeccable run only on Linux and macOS (their manifests name no "
+    "Windows platform); the jail binding the account folder is theirs"))
 
 
 def _impeccable():
@@ -84,6 +89,7 @@ def _req(tmp_path, monkeypatch):
                         "rw": [str(ws)]}}
 
 
+@NOT_WINDOWS
 def test_the_host_is_given_the_account_folder_read_write(tmp_path, monkeypatch):
     b, req = _req(tmp_path, monkeypatch)
     cmd, env, _tok = b.command(req)

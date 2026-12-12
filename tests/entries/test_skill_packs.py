@@ -34,6 +34,10 @@ from harness.entries import (
 from harness.entries.contract import RunContext
 from harness.machines import local_vm
 
+NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "Claude Code and Premortem run only on Linux and macOS (their manifests name no "
+    "Windows platform); the jail binding the pack read-only is theirs"))
+
 PERMISSIVE = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC"}
 # A copyleft pack the owner chose to offer, always run unmodified from its pinned source
 # (OpenMontage was dropped on 2026-11-15): Strudel (approved 2026-11-17), run as its
@@ -156,6 +160,8 @@ def test_a_packs_support_is_exactly_its_hosts(pack_id):
 
 
 def test_the_host_is_the_plans_own_client_or_the_keys_protocols(monkeypatch):
+    # Where the pack and its hosts run (Premortem, Claude Code and Codex name no Windows).
+    monkeypatch.setattr(install, "platform_key", lambda: "linux-x64")
     e = registry.entries()["premortem"]
     assert packs.choose_host(e, "claude_sub", "claude-code/claude-haiku-5-5").id == "claude-code"
     assert packs.choose_host(e, "chatgpt_sub", "chatgpt/gpt-6-luna").id == "codex"
@@ -337,6 +343,7 @@ def test_codex_is_offered_the_packs_skills_read_only_and_only_them(tmp_path, mon
     ("claude-code", "no-such-pack", False, "no skill pack"),
     ("mini-swe-agent", "premortem", False, "does not run on"),
 ])
+@NOT_WINDOWS
 def test_the_broker_lets_a_host_read_only_a_pack_it_hosts(tmp_path, monkeypatch, host,
                                                           pack_id, ok, why):
     real_get = registry.get

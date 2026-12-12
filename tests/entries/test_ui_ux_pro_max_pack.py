@@ -21,6 +21,10 @@ import pytest
 from harness.entries import broker, packs, registry
 from harness.runtime import winsock_unix
 
+NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "UI/UX Pro Max runs only on Linux and macOS (its manifest names no Windows platform), "
+    "so its brief names their paths"))
+
 
 def _entry() -> registry.Entry:
     e = registry.get("ui-ux-pro-max")
@@ -32,6 +36,7 @@ def _search() -> Path:
     return _entry().source_dir / ".claude/skills/ui-ux-pro-max/scripts/search.py"
 
 
+@NOT_WINDOWS
 def test_it_is_a_sound_pack_of_all_its_skills():
     e = _entry()
     m = e.manifest

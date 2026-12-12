@@ -11,12 +11,17 @@
 from __future__ import annotations
 
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
 import pytest
 
 from harness.entries import broker, install, packs, registry
+
+NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "Typst runs only on Linux and macOS (its manifest names no Windows platform), so its "
+    "brief names their paths"))
 
 
 def _entry() -> registry.Entry:
@@ -25,6 +30,7 @@ def _entry() -> registry.Entry:
     return e
 
 
+@NOT_WINDOWS
 def test_it_is_a_sound_pack_of_the_pinned_compiler():
     e = _entry()
     m = e.manifest
