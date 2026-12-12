@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -36,6 +37,11 @@ needs_landlock = pytest.mark.skipif(confine.abi() < 6, reason="Landlock ABI belo
 # Boundary: the connection supervisor. With seccomp user notification
 # unavailable, every kind of check refuses to start (ConfinementRefused) and
 # its command never runs.
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="the connection supervisor is seccomp user notification (Linux); "
+                           "Windows' jail reaches no network but its own way out "
+                           "(tests/native_runtime/test_windows_jail.py, "
+                           "test_no_network_means_no_way_out_and_no_capability)")
 @pytest.mark.parametrize("kind", sorted(untrusted.NETWORK))
 def test_every_kind_of_check_refuses_without_seccomp_notification(monkeypatch, tmp_path, kind):
     # Every kind runs under the connection supervisor, none included.
@@ -74,7 +80,7 @@ def _copy(tmp_path: Path) -> Path:
     repo = tmp_path / "copy"
     repo.mkdir(parents=True)
     _git(repo, "init", "-q")
-    (repo / "a.txt").write_text("blob bytes\n", encoding="utf-8")
+    (repo / "a.txt").write_bytes(b"blob bytes\n")   # bytes: Windows' text mode writes CRLF
     _git(repo, "add", "a.txt")
     _git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "c")
     return repo

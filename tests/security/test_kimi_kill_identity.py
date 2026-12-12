@@ -26,14 +26,15 @@ from harness.subscription import kimi_server as ks
 SIGKILL = getattr(signal, "SIGKILL", signal.SIGTERM)   # Windows has none: its SIGTERM ends a process at once
 
 # A process of the tree: ignores SIGTERM when argv[1] is "1"; when argv[2] is "1" it leaves
-# its parent's process group and session and starts a child of its own. Prints that child's
-# pid (or an empty line).
+# its parent's process group and session (Windows has neither: it stays its parent's
+# descendant) and starts a child of its own. Prints that child's pid (or an empty line).
 KID = r'''
 import os, signal, subprocess, sys, time
 if sys.argv[1] == "1":
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
 if sys.argv[2] == "1":
-    os.setsid()
+    if hasattr(os, "setsid"):
+        os.setsid()
     g = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
     print(g.pid, flush=True)
 else:
@@ -128,7 +129,8 @@ def mine(monkeypatch):
 def bare(monkeypatch):
     calls: list[tuple] = []
     monkeypatch.setattr(os, "kill", lambda pid, sig: calls.append(("kill", pid, sig)))
-    monkeypatch.setattr(os, "killpg", lambda pid, sig: calls.append(("killpg", pid, sig)))
+    monkeypatch.setattr(os, "killpg", lambda pid, sig: calls.append(("killpg", pid, sig)),
+                        raising=False)                  # (Windows has no killpg)
     return calls
 
 
@@ -161,7 +163,12 @@ def test_a_server_ending_between_the_check_and_the_signal(mine, bare, monkeypatc
         fd = real(pid, start, boot, token, zombie=zombie)
         if fd is not None and pid == leader.pid and not ended:
             ended.append(pid)
-            signal.pidfd_send_signal(fd, SIGKILL)
+            if sys.platform == "win32":          # a pin there holds the process's handle
+                from harness.runtime import windows_process
+
+                windows_process.signal_pin(fd, SIGKILL)
+            else:
+                signal.pidfd_send_signal(fd, SIGKILL)
             leader.wait(timeout=10)
         return fd
 
@@ -194,6 +201,9 @@ def test_a_child_left_in_the_group_after_the_server_ended_is_ended(mine):
 
 # A server and its children that ignore SIGTERM: SIGKILL after the grace period, not before
 # and not much later; one that ends at SIGTERM ends long before the grace period.
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="Windows has no SIGTERM a process can ignore: it ends a process at once "
+                           "(harness.runtime.windows_process), so there is no grace to wait out")
 def test_sigterm_then_sigkill_after_the_grace_period(mine, monkeypatch):
     monkeypatch.setattr(ks, "KILL_GRACE", 0.8)
     stubborn, kids = _leader(ignore=True, group=2)

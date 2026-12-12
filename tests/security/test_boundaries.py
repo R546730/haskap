@@ -33,6 +33,12 @@ from tests.support.github_world import TOKEN
 
 SIGKILL = getattr(signal, "SIGKILL", signal.SIGTERM)   # Windows has none: its SIGTERM ends a process at once
 
+# Linux's and macOS's sandbox-check (the entry jail probe, the confinement probe): Windows checks
+# its AppContainer and job controls instead (harness.cli._windows_sandbox_check).
+NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32",
+                                 reason="Linux's and macOS's sandbox-check; Windows' is "
+                                        "test_the_windows_sandbox_check_exits_7_on_any_failed_control")
+
 ROOT = Path(__file__).resolve().parents[2]
 CAN_SANDBOX, WHY_NOT = sandbox.available()
 needs_sandbox = pytest.mark.skipif(not CAN_SANDBOX, reason=f"no sandbox here: {WHY_NOT}")
@@ -95,6 +101,9 @@ def test_a_real_token_file_is_unreachable_from_inside_the_sandbox(tmp_path):
 # sandbox-check is not contained (exit 7) when an entry's jail reaches a secret path or
 # cannot be made, or a confinement probe fails, and says which; 0 and "contained" when
 # nothing is reachable and every probe passed.
+# (Linux's and macOS's: Windows' sandbox-check reports its own controls instead, checked by
+# test_the_windows_sandbox_check_exits_7_on_any_failed_control.)
+@NOT_WINDOWS
 @pytest.mark.parametrize("jail_problem,probe_problem,code", [
     ("", "", 0),
     ("/home/x/.ssh is reachable in an entry's jail", "", 7),
@@ -123,6 +132,7 @@ def test_the_sandbox_check_exits_7_on_anything_reachable_or_any_failed_probe(
 
 
 # Where no jail can be made, sandbox-check says why and is not contained.
+@NOT_WINDOWS
 def test_the_sandbox_check_without_a_jail_is_not_contained(monkeypatch, capsys):
     from harness import cli
     from harness.runtime import confine_check
@@ -135,6 +145,29 @@ def test_the_sandbox_check_without_a_jail_is_not_contained(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "entry jail (harness/runtime/jail.py): NOT AVAILABLE" in out
     assert "REFUSED    no jail can be made here" in out
+
+
+# Windows' sandbox-check reports each control of the AppContainer and job probe
+# (windows_sandbox.control_results): any that failed, or a probe that could not run, makes it
+# not contained (exit 7) and names them; every control passed is contained (0). Run everywhere:
+# only the report is checked, the probe's results are given.
+@pytest.mark.parametrize("failed", [(), ("secret",), ("internet", "host_loopback"), ("probe",)])
+def test_the_windows_sandbox_check_exits_7_on_any_failed_control(monkeypatch, capsys, failed):
+    from harness import cli
+    from harness.runtime import windows_sandbox
+
+    keys = ["probe"] if failed == ("probe",) else [k for k, _ in windows_sandbox.CONTROLS]
+    monkeypatch.setattr(windows_sandbox, "control_results", lambda: [
+        (k, k not in failed, "it could" if k in failed else "") for k in keys])
+    code = cli._windows_sandbox_check()
+    out = capsys.readouterr().out
+    last = out.rstrip().splitlines()[-1]
+    if not failed:
+        assert code == 0 and last == "contained", out
+    else:
+        assert code == 7 and last == "NOT CONTAINED: " + ", ".join(failed), out
+        for k in failed:
+            assert f"  FAILED  {k}: it could" in out, out
 
 
 # The jail probe runs in a jail built as an entry's is: a system place it is shown is
@@ -472,7 +505,7 @@ def test_the_token_in_use_found_in_a_managed_clone_is_refused(tmp_path, monkeypa
     (clone / ".env").write_text("SOME_OTHER=ghp_" + "Z" * 36 + "\n", encoding="utf-8")
     assert auth.load_token() == (TOKEN, "file"), "another token-shaped string is not ours"
     (clone / ".env").write_text(f"GITHUB_TOKEN={TOKEN}\n", encoding="utf-8")
-    with pytest.raises(auth.TokenPlacementError, match="acme/widgets"):
+    with pytest.raises(auth.TokenPlacementError, match=r"acme[\\/]widgets"):   # the file's path
         auth.load_token()
 
 
