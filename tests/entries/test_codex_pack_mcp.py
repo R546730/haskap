@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import ClassVar
@@ -27,6 +28,11 @@ import pytest
 from harness.entries import broker, install, packs, registry
 from harness.entries.contract import RunContext
 from tests.support.standin_responses import Responses, call, text
+
+# Codex CLI's entry runs only on Linux and macOS, and its packs here (Blender MCP, Godogen)
+# only on Linux: on Windows a pack's host is chosen among the others.
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "Codex CLI runs only on Linux and macOS, and Blender MCP and Godogen only on Linux"))
 
 TOOLS = ("get_addon_status", "get_scene_info", "execute_blender_code", "look",
          "search_assets", "import_asset", "generate_3d", "generate_gaussian_world",

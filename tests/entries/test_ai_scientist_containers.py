@@ -19,6 +19,7 @@ import json
 import os
 import socket
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -26,6 +27,10 @@ import pytest
 
 from harness.entries import broker, rendered_skills
 from harness.runtime import podman_engine, toolchains, winsock_unix
+
+linux_only = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "AI-Scientist-v3 runs only on Linux, its containers on Haskap's container daemon "
+    "there"))
 
 ROOT = Path(__file__).resolve().parents[2]
 ADAPTER = ROOT / "adapters" / "ai_scientist_v3_adapter"
@@ -70,6 +75,7 @@ def test_it_parses_run_options_as_the_docker_cli_does():
 
 # Every other command, image and network, unchanged; the agent image on a network given the
 # agents' places, sockets, environment and the relay.
+@linux_only
 def test_only_the_agent_image_on_a_network_is_changed(tmp_path, monkeypatch):
     w = _wrapper()
     ids = {"agent:1": "sha256:aa", "sha256:aa": "sha256:aa", "other:1": "sha256:bb"}

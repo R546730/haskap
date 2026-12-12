@@ -54,6 +54,8 @@ def test_only_a_proprietary_binary_may_have_no_source():
         manifest.EntryManifest.model_validate(doc)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Claude Code's entry runs only on Linux and "
+                    "macOS")
 def test_on_a_claude_plan_it_is_the_plans_own_client_through_a_gate():
     m = _entry().manifest
     assert support.refusal(m, "claude_sub") == ""
@@ -69,9 +71,11 @@ def test_on_a_claude_plan_it_is_the_plans_own_client_through_a_gate():
 # The broker binds a plan's sign-in folder only for an entry whose manifest keeps that
 # sign-in, and only when the run asks for it; any other entry asking to write there is
 # refused.
-@pytest.mark.parametrize("signin,asked,ok", [("claude-code", True, True),
-                                             ("claude-code", False, False),
-                                             ("", True, False)])
+@pytest.mark.parametrize("signin,asked,ok", [
+    pytest.param("claude-code", True, True, marks=pytest.mark.skipif(
+        sys.platform == "win32", reason="its launch runs /bin/true in a Linux or macOS jail")),
+    ("claude-code", False, False),
+    ("", True, False)])
 def test_the_broker_binds_the_sign_in_only_for_its_own_client(tmp_path, monkeypatch, signin,
                                                               asked, ok):
     from harness.entries import install

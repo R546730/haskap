@@ -16,6 +16,7 @@ import importlib.util
 import json
 import os
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -29,6 +30,9 @@ from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from harness.runtime import winsock_unix
 from tests.entries.test_run_entry import _bwrap_works
+
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "D2 runs only on Linux and macOS"))
 
 GOOD = ("vars: {d2-config: {layout-engine: elk}}\n"
         "user -> api: request\napi -> db: query\ndb: {shape: cylinder}\n")
@@ -152,6 +156,7 @@ def test_its_manifest_calls_no_model_and_draws_typed_pictures():
     assert "png" in artifacts.get("image").formats
 
 
+@posix_only
 def test_it_works_on_every_connection_because_it_calls_no_model():
     m = _entry().manifest
     assert {c: support.refusal(m, c) for c in CONNECTIONS if c != "local"} == dict.fromkeys(
@@ -160,6 +165,7 @@ def test_it_works_on_every_connection_because_it_calls_no_model():
 
 # ------------------------------------------------------------------ what it draws
 
+@posix_only
 def test_it_draws_the_sources_folder_else_the_workspace_else_the_task(tmp_path):
     ws, src = tmp_path / "ws", tmp_path / "src"
     ws.mkdir()

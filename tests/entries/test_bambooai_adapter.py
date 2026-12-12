@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,6 +28,9 @@ from harness.entries import broker, install, registry, search_service, support
 from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker
 from tests.support import grant_probe
+
+linux_only = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "BambooAI runs only on Linux x86-64"))
 
 NOTE = ("###NOTE###\n- Question as understood: the mean of y\n- Best estimate so far: none yet\n"
         "- Held fixed: nothing yet\n- Open doubts: none\n- Plan: search, compute, report\n"
@@ -132,6 +136,7 @@ class Checker:
         return risk_checker.Decision(True, "fine")
 
 
+@linux_only
 def test_its_manifest_upstream_copy_and_lockfile():
     e = registry.entries()["bambooai"]
     assert e.source_refusal() == ""

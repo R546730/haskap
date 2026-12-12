@@ -29,6 +29,7 @@ import json
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -39,6 +40,10 @@ import pytest
 from harness.entries import areas, manifest, packs, registry, upstream
 from harness.runtime import winsock_unix
 from tests.entries.test_skill_packs import _claude_plan, _ctx, _flag
+
+no_windows_build = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "Academic Research Skills has no Windows build of its Pandoc and Tectonic, so it is "
+    "never installed on Windows and a plan may not use it"))
 
 ID = "academic-research-skills"
 COMMIT = "36b22af2ff7b463e5f616f1d616a8f0cb7f43c35"
@@ -682,6 +687,7 @@ def test_its_graph_draws_each_entry_point_with_its_checkpoints_and_checks():
 
 # ------------------------------------------------------------------ Haskap asks first
 
+@no_windows_build
 def test_haskap_asks_the_non_commercial_question_before_a_plan_uses_it(tmp_path):
     from harness.haskap_agents import planner
     from tests.haskap_agents.test_haskap_agents import CLAUDE, TASK, _error, opener

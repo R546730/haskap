@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import tempfile
 import tomllib
 from pathlib import Path
@@ -30,6 +31,10 @@ from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker
 from tests.support import grant_probe
 from tests.support.standin_responses import Responses, call, text
+
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "Bernstein runs only on Linux and macOS, its agents and the broker that starts them "
+    "in their jails"))
 
 ROOT = Path(__file__).resolve().parents[2]
 ADAPTER = ROOT / "adapters" / "bernstein_adapter"
@@ -93,6 +98,7 @@ def _entry():
         return None
 
 
+@posix_only
 def test_its_manifest_routes_and_controls():
     e = _entry()
     if e is None:
@@ -527,6 +533,7 @@ def _host_ctx(ctx, host: str, tmp_path: Path):
                                inputs={"task": placeholder})
 
 
+@posix_only
 def test_the_broker_lets_it_read_only_its_agents_installations(tmp_path, monkeypatch):
     e = _entry()
     if e is None:
@@ -592,6 +599,7 @@ def test_two_agents_compete_jailed_and_the_tested_winner_is_kept(tmp_path):
     assert sum("Score the candidate diff" in json.dumps(r["body"]) for r in reqs) == 2
 
 
+@posix_only
 def test_a_wrapper_finds_its_grant_in_its_orchestrator_but_a_confined_command_cannot(tmp_path):
     import subprocess
 

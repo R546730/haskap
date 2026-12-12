@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import os
+import sys
 
 import pytest
 
@@ -20,6 +21,9 @@ from harness.entries import broker, install, registry
 from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from harness.runtime import winsock_unix
+
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "Codex Security runs only on Linux and macOS"))
 
 
 def _entry():
@@ -89,6 +93,7 @@ def test_its_lockfile_pins_packages_with_integrity_hashes():
 
 # ------------------------------------------------------------------ runner
 
+@posix_only
 def test_its_runner_builds_a_plan_with_the_proxy_and_no_telemetry(tmp_path):
     from adapters.codex_security_adapter import runner
 
@@ -154,6 +159,7 @@ def _shim(tmp_path, *argv):
     return out.returncode, (json.loads(out.stdout) if out.stdout.strip() else None), str(fake)
 
 
+@posix_only
 def test_its_codex_runs_without_a_sandbox_of_its_own_and_haskaps_settings_win(tmp_path):
     code, given, _ = _shim(tmp_path, "exec", "--experimental-json", "--config",
                            'default_permissions="scan"', "--config", 'model="gpt-5.5"',
@@ -165,6 +171,7 @@ def test_its_codex_runs_without_a_sandbox_of_its_own_and_haskaps_settings_win(tm
                      "--dangerously-bypass-hook-trust", "-c", "features.hooks=true", "-c", "a=1"]
 
 
+@posix_only
 def test_only_codexs_own_test_command_is_run_outside_its_sandbox(tmp_path):
     shim = str(_entry().adapter_dir / "shim" / "codex")
     assert _shim(tmp_path, "sandbox", "--", shim, "--version")[:2] == (0, ["--version"])
@@ -174,6 +181,7 @@ def test_only_codexs_own_test_command_is_run_outside_its_sandbox(tmp_path):
     assert _shim(tmp_path, "plugin", "list")[1] == ["plugin", "list"]
 
 
+@posix_only
 def test_its_codex_does_not_start_without_haskaps_settings(tmp_path):
     import os
     import subprocess
@@ -234,6 +242,7 @@ def test_its_scan_options_and_other_commands_come_from_the_task(tmp_path, monkey
 # Its integrations: a command: line that uses one is given the person's own account for it
 # and that service's host alone; its scans and other commands get neither; a Cloud upload
 # needs the person's ChatGPT plan (a dry run of a scan's does not).
+@posix_only
 def test_its_integrations_use_the_persons_accounts_and_their_hosts_only(tmp_path,
                                                                         monkeypatch):
     import dataclasses
@@ -350,6 +359,7 @@ def test_its_github_import_signs_in_through_its_gh_in_its_jail(tmp_path, monkeyp
 # pointed at that server by GH_HOST (upstream's githubImportHost), signed in by
 # GH_ENTERPRISE_TOKEN (gh's own variable for a server's host) from the private file; its
 # server's own host alone, on 443; a <name>.ghe.com host through api.<host> on GH_TOKEN.
+@posix_only
 def test_its_github_import_reaches_the_persons_github_enterprise_server(tmp_path,
                                                                          monkeypatch):
     from adapters.codex_security_adapter import runner
@@ -477,6 +487,7 @@ def test_its_github_import_reaches_github_through_its_way_out(tmp_path, monkeypa
 # own variables, that region's two hosts alone, the pinned CLI as a private copy it may run
 # found on PATH, and its external-imports opt-in; a saved capture's replay is given none of
 # them; a region its collector does not accept, or no account, is refused.
+@posix_only
 def test_its_sonar_import_uses_the_persons_sonarqube_cloud_account(tmp_path, monkeypatch):
     import json
 
@@ -1713,6 +1724,7 @@ def test_two_runs_reaching_its_cloud_sign_it_in_one_at_a_time(tmp_path, monkeypa
 
 
 # An option's value is not taken for the subcommand: `-c k=v exec` is still exec.
+@posix_only
 def test_its_codex_finds_the_subcommand_after_options_with_values(tmp_path):
     code, given, _ = _shim(tmp_path, "-c", "k=v", "--profile", "p", "exec", "--json")
     assert code == 0

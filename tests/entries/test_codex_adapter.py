@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -20,6 +21,9 @@ from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker
 from tests.support.standin_responses import Responses, call, text
+
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "Codex CLI's entry runs only on Linux and macOS"))
 
 
 class Checker:
@@ -62,6 +66,7 @@ def _entry():
         return None
 
 
+@posix_only
 def test_its_manifest_routes_and_controls():
     e = _entry()
     if e is None:

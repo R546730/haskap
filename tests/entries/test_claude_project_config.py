@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,6 +32,10 @@ from adapters._shared.injail import claude_project_hook, claude_project_mcp
 from harness.entries import broker
 from tests.entries.test_pack_plugins import _Checker
 from tests.entries.test_run_entry import _bwrap_works
+
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "Claude Code's entry runs only on Linux and macOS, a project's hooks there through "
+    "Haskap's POSIX checked shell"))
 
 SETTINGS = {
     "permissions": {"deny": ["Bash(rm:*)"], "allow": ["Bash(echo:*)", "WebFetch"],
@@ -121,6 +126,7 @@ def test_settings_are_merged_as_claude_code_merges_its_sources():
         {"a": [1, 2, 3], "b": {"x": 1, "y": 2}, "c": 2}
 
 
+@posix_only
 def test_its_settings_go_through_haskaps_controls(tmp_path):
     p = claude_project.read(_project(tmp_path))
     assert p.settings["permissions"]["deny"] == ["Bash(rm:*)", "Bash(curl:*)"]
@@ -766,6 +772,7 @@ def test_haskaps_project_root_gives_its_commands_and_skills_alone(tmp_path):
 
 # Under the root Claude Code starts a project's hooks and MCP servers in the root, naming it as
 # CLAUDE_PROJECT_DIR: Haskap's checked shell and server start each in the working copy, named so.
+@posix_only
 def test_the_checked_shell_runs_in_the_working_copy(tmp_path):
     import subprocess
 

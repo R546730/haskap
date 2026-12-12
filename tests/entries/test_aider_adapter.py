@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 from typing import ClassVar
@@ -25,6 +26,9 @@ from harness.entries.contract import RunContext
 from harness.runtime import proxy
 from tests.entries import test_opencode_adapter as oc
 from tests.support import grant_probe
+
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "Aider runs only on Linux and macOS"))
 
 ENTRY = "aider"
 
@@ -54,6 +58,7 @@ def _ctx(tmp: Path, model: str = "openai/gpt-4.1-mini", connection: str = "api_k
 TOKEN = "hx-" + "g" * 32
 
 
+@posix_only
 def test_its_manifest_pins_its_release_and_opens_every_connection():
     m = _entry().manifest
     assert (m.upstream.tag, m.upstream.licence) == ("v0.86.2", "Apache-2.0")
@@ -95,6 +100,7 @@ def test_its_launch_is_headless_and_its_model_keeps_aiders_own_settings(tmp_path
     assert Path(argv[1]).name == "grant_run.py"
 
 
+@posix_only
 def test_its_options_come_from_the_tasks_aider_lines_and_a_control_is_refused(tmp_path):
     from adapters.aider_adapter import runner
 
@@ -231,6 +237,7 @@ def test_its_help_extra_and_its_scrapers_browser_and_pandoc_are_pinned():
         assert tos == {"browsers/chromium_headless_shell-1208", "pandoc"}, platform
 
 
+@posix_only
 def test_a_help_question_reads_its_pinned_embedding_model_offline(tmp_path, monkeypatch):
     from adapters.aider_adapter import runner
     from harness.entries import install as entry_install

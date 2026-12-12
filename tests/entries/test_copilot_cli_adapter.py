@@ -18,6 +18,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -29,6 +30,9 @@ from harness.entries.contract import RunContext
 from harness.runtime import proxy
 from tests.entries import test_opencode_adapter as oc
 from tests.support import grant_probe
+
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "Copilot CLI runs only on Linux, its terminal through Haskap's POSIX checked bash"))
 
 ENTRY = "copilot-cli"
 
@@ -69,6 +73,7 @@ def _ctx(tmp: Path, model: str = "openai/gpt-4.1-mini", connection: str = "api_k
                       proxy_token="hx-grant-token")
 
 
+@posix_only
 def test_its_manifest_pins_haskaps_binary_and_opens_every_connection():
     from harness.runtime import toolchains
 
@@ -273,6 +278,7 @@ def test_a_trusted_folders_own_configuration_is_refused_or_covered(tmp_path):
 # The bash an interactive Copilot CLI runs every command and hook through: Haskap's own hooks'
 # exact lines, from its hook runner, run confined; every other line, a project's hook's too, is
 # checked first (here no check is reachable, so it runs nothing).
+@posix_only
 def test_its_terminal_bash_checks_all_but_haskaps_own_hooks(tmp_path):
     import subprocess
 

@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -32,6 +33,10 @@ import pytest
 from harness.entries import broker, install, registry, rendered_skills, support
 from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker
+
+linux_only = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "AI-Scientist-v3 runs only on Linux, its agents through Haskap's POSIX wrappers and "
+    "its skills through a Linux jail's socket"))
 
 GOOD = "---\nname: edit-program\ndescription: Edit the program.\n---\nEdit program.py.\n"
 
@@ -119,6 +124,7 @@ def test_it_runs_on_linux_x64_and_arm64_with_each_ones_own_builds():
     assert "linux-${node_arch}.tar.xz" in text
 
 
+@linux_only
 def test_its_settings_and_npx_stand_in(tmp_path):
     import importlib.util
     import subprocess
@@ -170,6 +176,7 @@ def test_links_and_special_files_are_refused(tmp_path):
         rendered_skills.read_skills(tmp_path / "s")
 
 
+@linux_only
 def test_the_service_records_and_offers_a_read_only_copy(tmp_path):
     call = tmp_path / "work" / "call"
     (call / ".claude" / "skills" / "edit-program").mkdir(parents=True)
@@ -401,6 +408,7 @@ def test_it_chooses_its_agent_per_connection_and_by_the_task(tmp_path, monkeypat
 # Gemini CLI reads a project's skills where AI-Scientist writes them (.gemini/skills): its
 # wrapper has Haskap check them, then puts Haskap's read-only copy of exactly those in their
 # place, against the real service; a skill Haskap refuses stops the call.
+@linux_only
 def test_a_gemini_agents_skills_are_replaced_by_haskaps_checked_copy(tmp_path):
     import subprocess
 
@@ -439,6 +447,7 @@ def test_a_gemini_agents_skills_are_replaced_by_haskaps_checked_copy(tmp_path):
 # exactly those skills. The client runs the whole exchange against the real service.
 @pytest.mark.parametrize("host,folder", [("codex", ".codex/skills"),
                                          ("opencode", ".opencode/skills")])
+@linux_only
 def test_codex_and_opencode_are_offered_the_checked_copy(tmp_path, host, folder):
     import subprocess
 
@@ -473,6 +482,7 @@ def test_codex_and_opencode_are_offered_the_checked_copy(tmp_path, host, folder)
 
 # The wrappers ask for the call's skills before starting the agent, and Codex's refuses a call
 # folder with skills of its own where it would read them.
+@linux_only
 def test_the_codex_and_opencode_wrappers_check_the_calls_skills(tmp_path):
     from adapters._shared import host_agents
 

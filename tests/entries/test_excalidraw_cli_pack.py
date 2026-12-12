@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -20,6 +21,10 @@ import pytest
 from harness.entries import broker, install, packs, registry
 from tests.entries.test_pr_agent_adapter import OPEN
 
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "Excalidraw's CLI runs only on Linux x86-64 and macOS, so its tools are never "
+    "installed on Windows"))
+
 
 def _entry() -> registry.Entry:
     e = registry.get("excalidraw-cli")
@@ -27,6 +32,7 @@ def _entry() -> registry.Entry:
     return e
 
 
+@posix_only
 def test_it_is_a_sound_pack_of_the_pinned_cli():
     e = _entry()
     m = e.manifest
