@@ -427,12 +427,15 @@ def test_cancel_ends_claude_codes_sign_in(claude):
 @REAL
 @pytest.mark.toolchain
 def test_a_sign_in_left_waiting_expires(claude, monkeypatch):
-    # (Longer on Windows, where starting the sandbox alone takes about a second.)
-    seconds = 3 if sys.platform == "win32" else 1
-    monkeypatch.setattr(si, "ATTEMPT_SECONDS", seconds)
     a = si.start()
     proc = si._proc
-    time.sleep(seconds + 0.3)
+    assert a["status"] == "waiting" and proc is not None
+    # Its time runs out a second from now (started with ATTEMPT_SECONDS from its start, which
+    # a loaded computer can spend on starting the sandbox alone).
+    with si._lock:
+        assert si._attempt["expires_at"] - si._attempt["started_at"] == si.ATTEMPT_SECONDS
+        si._attempt["expires_at"] = time.time() + 1
+    time.sleep(1.3)
     v = si.view()
     assert (v["id"], v["status"], v["message"]) == (a["id"], "expired", si.MESSAGES["expired"])
     assert proc.poll() is not None
