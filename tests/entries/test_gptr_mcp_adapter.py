@@ -19,6 +19,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -149,6 +150,9 @@ def test_its_server_is_the_shim_on_its_source(tmp_path, monkeypatch):
 # server.py imported and its FastMCP server run; its routes under their own names, its host's
 # own grant removed; what it prints goes to stderr, its stdout (the buffer mcp's stdio transport
 # writes to) the protocol's alone.
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="its shim runs in its Linux jail on the system python3 "
+                           "(/usr/bin/python3); GPT Researcher MCP runs only on Linux")
 def test_its_shim_gives_its_routes_and_none_of_its_hosts_grant(tmp_path):
     src = tmp_path / "src"
     src.mkdir()
@@ -180,7 +184,7 @@ def test_its_shim_gives_its_routes_and_none_of_its_hosts_grant(tmp_path):
 def test_its_brief_says_how_to_research_and_where_the_report_goes(tmp_path):
     text = packs.brief(_entry(), tmp_path / "out")
     assert "<!--" not in text and "{outputs}" not in text
-    for said in (*TOOLS, "research_id", f"{tmp_path}/out/report.md", "Tavily"):
+    for said in (*TOOLS, "research_id", f"{tmp_path / 'out'}/report.md", "Tavily"):
         assert said in text, said
     assert text.rstrip().endswith("## The task")
 

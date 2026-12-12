@@ -72,7 +72,7 @@ def test_its_brief_names_its_scripts_by_their_real_path(tmp_path, monkeypatch):
     monkeypatch.setattr(install, "installed", lambda entry: tmp_path)
     text = packs.brief(e, tmp_path / "out")
     script = e.source_dir / "skills/reverse-engineer-marketing/scripts/teardown.mjs"
-    assert f"node {script.parent}/teardown.mjs" in text
+    assert f"node {e.source_dir}/skills/reverse-engineer-marketing/scripts/teardown.mjs" in text
     assert "import.meta.url === pathToFileURL(process.argv[1]" in script.read_text(encoding="utf-8")
 
 

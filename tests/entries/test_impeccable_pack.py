@@ -19,6 +19,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -146,6 +147,9 @@ def _launch(argv, env, tmp_path):
                           check=False)
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="its launcher is a POSIX shell script run in the host's Linux or "
+                           "macOS jail (Impeccable has no Windows build)")
 def test_the_unmodified_launcher_runs_the_installed_engine_and_downloads_nothing(tmp_path):
     engine = _standin_install(tmp_path / "inst")
     launcher = _scripts() / "impeccable"
@@ -177,6 +181,8 @@ def _broker_req(tmp_path: Path, monkeypatch, with_chrome: bool):
     return b, req, inst
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="a bubblewrap jail: Impeccable has no Windows build")
 @pytest.mark.parametrize("with_chrome", [True, False], ids=["linux-x64", "no-chrome"])
 def test_the_host_is_given_the_engine_its_settings_and_its_way_out(tmp_path, monkeypatch,
                                                                     with_chrome):
@@ -201,8 +207,8 @@ def test_the_host_is_given_the_engine_its_settings_and_its_way_out(tmp_path, mon
 def test_its_brief_offers_every_command_and_leaves_nothing_out():
     e = _entry()
     text = " ".join(packs.brief(e, Path("/out")).split())
-    launcher = e.source_dir / SKILL / "scripts" / "impeccable"
-    assert str(e.source_dir / SKILL) in text and f"`{launcher} <command>`" in text
+    launcher = f"{e.source_dir}/{SKILL}/scripts/impeccable"
+    assert f"{e.source_dir}/{SKILL}" in text and f"`{launcher} <command>`" in text
     assert "downloads nothing" in text and "IMPECCABLE_BIN" in text
     assert 'not its "Launcher unavailable" one' in text
     called = set()

@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -17,6 +18,14 @@ import pytest
 from harness.entries import install, registry
 from harness.entries import run as entry_run
 from harness.runtime import proxy
+
+# Claude Code and Codex have no Windows build (a run of one is refused there): on Windows
+# these runs are OpenCode's, the host agent that has one.
+NO_WINDOWS_BUILD = pytest.mark.skipif(sys.platform == "win32",
+                                      reason="it has no Windows build, so its run is refused "
+                                             "before its runner")
+HOST = "codex" if sys.platform != "win32" else "opencode"
+OTHER_HOST = "claude-code" if sys.platform != "win32" else "opencode"
 
 
 class _Stop(Exception):
@@ -51,7 +60,8 @@ def _prepared(tmp_path, monkeypatch, entry: str, mint, *, off: bool = False):
     return asked, seen["ctx"]
 
 
-@pytest.mark.parametrize("entry", ["claude-code", "codex", "opencode"])
+@pytest.mark.parametrize("entry", [pytest.param("claude-code", marks=NO_WINDOWS_BUILD),
+                                   pytest.param("codex", marks=NO_WINDOWS_BUILD), "opencode"])
 def test_a_host_agents_run_holds_a_grant_for_haskaps_search_and_pages(tmp_path, monkeypatch,
                                                                        entry):
     from adapters._shared import web_tool
@@ -69,7 +79,7 @@ def test_with_no_search_connection_a_host_agent_still_reads_pages(tmp_path, monk
     def mint(kw):
         return ("hx-p", "grant-p", "") if kw["fetch_only"] else ("", "", "no search connection")
 
-    asked, ctx = _prepared(tmp_path, monkeypatch, "codex", mint)
+    asked, ctx = _prepared(tmp_path, monkeypatch, HOST, mint)
     assert asked == [{"fetch_only": False}, {"fetch_only": True}]
     assert ctx.search_token == "hx-p" and ctx.search_refusal == "no search connection"
     (srv,) = web_tool.servers(ctx).values()
@@ -79,7 +89,7 @@ def test_with_no_search_connection_a_host_agent_still_reads_pages(tmp_path, monk
 def test_a_run_with_search_off_gets_no_grant_and_no_web_tools(tmp_path, monkeypatch):
     from adapters._shared import web_tool
 
-    asked, ctx = _prepared(tmp_path, monkeypatch, "claude-code",
+    asked, ctx = _prepared(tmp_path, monkeypatch, OTHER_HOST,
                            lambda kw: ("hx-s", "grant-s", ""), off=True)
     assert asked == [] and ctx.search_token == ""
     assert ctx.search_refusal == "web search is off for this run"

@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -34,6 +35,8 @@ from tests.support import grant_probe
 
 HERE = Path(__file__).resolve().parents[2]
 PLUGIN = HERE / "adapters" / "opencode_adapter" / "plugin" / "index.js"
+# The POSIX shell a refused command's stand-in is run in here (on Windows Git's sh).
+SH = "/bin/sh" if sys.platform != "win32" else (shutil.which("sh") or "sh")
 STEPS = [("shell", {"command": "printf 'hello from opencode\\n' > hello.txt",
                     "description": "Write hello.txt"}),
          # What a command sees of the grant's variable: nothing (Haskap's plugin's shell hook).
@@ -245,7 +248,7 @@ def test_its_plugin_fails_closed_without_a_safety_check(tmp_path):
     threading.Thread(target=answer, daemon=True).start()
     script = tmp_path / "probe.mjs"
     script.write_text(
-        f"import {{ ask, commandOf }} from {json.dumps(str(PLUGIN))}\n"
+        f"import {{ ask, commandOf }} from {json.dumps(PLUGIN.as_uri())}\n"
         "const out = []\n"
         "out.push(await ask('ls', '/', ''))\n"
         f"out.push(await ask('ls', '/', {json.dumps(str(tmp_path / 'nobody.sock'))}))\n"
@@ -271,7 +274,7 @@ def test_its_plugin_fails_closed_without_a_safety_check(tmp_path):
 def test_every_shell_it_starts_is_checked_once(tmp_path):
     script = tmp_path / "shell.mjs"
     script.write_text(
-        f"import {{ checkShell }} from {json.dumps(str(PLUGIN))}\n"
+        f"import {{ checkShell }} from {json.dumps(PLUGIN.as_uri())}\n"
         "import { execFileSync } from 'node:child_process'\n"
         "const seen = []\n"
         "const ask = async (c) => { seen.push(c); return c.startsWith('rm') ? "
@@ -281,7 +284,7 @@ def test_every_shell_it_starts_is_checked_once(tmp_path):
         "const b = await checkShell({ command: 'rm -rf /tmp/x', cwd: '/' }, allowed, ask)\n"
         "const c = await checkShell({ command: 'echo hi', cwd: '/' }, allowed, ask)\n"
         "let out = ''\n"
-        "try { execFileSync('/bin/sh', ['-c', b.command], { stdio: 'pipe' }) }\n"
+        f"try {{ execFileSync({json.dumps(SH)}, ['-c', b.command], {{ stdio: 'pipe' }}) }}\n"
         "catch (e) { out = String(e.stderr) + '|' + e.status }\n"
         "console.log(JSON.stringify({ a: a.command, c: c.command, seen, out, "
         "left: [...allowed] }))\n", encoding="utf-8")
@@ -391,7 +394,7 @@ def test_its_plugin_lets_an_ops_limited_tool_run_only_those_ops(tmp_path):
     script.write_text(
         "process.env.HASKAP_CODE_TOOLS = JSON.stringify({godot_client_manage: {ops: ['status']}})\n"
         "delete process.env.HASKAP_RISK_SOCKET\n"
-        f"const plugin = (await import({json.dumps(str(PLUGIN))})).default\n"
+        f"const plugin = (await import({json.dumps(PLUGIN.as_uri())})).default\n"
         "const hooks = {}\n"
         "const reg = (k) => ({ hook: async (name, fn) => { hooks[k + name] = fn } })\n"
         "await plugin.setup({ location: { directory: '/w' }, shell: reg('shell.'), tool: reg('tool.') })\n"

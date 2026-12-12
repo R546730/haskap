@@ -55,10 +55,11 @@ def test_it_is_a_sound_pack_of_the_pinned_release_and_image():
 
 def test_its_brief_says_how_to_edit_in_its_container():
     e = _entry()
-    text = packs.brief(e, Path("/out"))
+    out = Path("/out")   # (on Windows \out)
+    text = packs.brief(e, out)
     assert "no network" in text and "never change" in text and "movit" in text
-    assert "melt -query filter=<name>" in text and "/out/edit.mp4" in text
-    assert "/out/still.png" in text and f"{e.source_dir}/src/modules" in text
+    assert "melt -query filter=<name>" in text and f"{out}/edit.mp4" in text
+    assert f"{out}/still.png" in text and f"{e.source_dir}/src/modules" in text
 
 
 def _ready() -> bool:

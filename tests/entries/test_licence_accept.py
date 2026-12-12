@@ -26,7 +26,8 @@ SHA = hashlib.sha256(TEXT.encode()).hexdigest()
 def _entry(tmp_path, sha: str = SHA, text: str = TEXT, eid: str = "demo-sdk"):
     src = tmp_path / "nonfree_upstream" / eid
     src.mkdir(parents=True, exist_ok=True)
-    (src / "TERMS.txt").write_text(text, encoding="utf-8")
+    # As its pinned bytes (text mode would end its lines with CRLF on Windows).
+    (src / "TERMS.txt").write_bytes(text.encode())
     acc = manifest.Acceptance(title="Demo SDK License Agreement", file="TERMS.txt", sha256=sha)
     m = SimpleNamespace(id=eid, name="Demo SDK", install=SimpleNamespace(accept=acc))
     return SimpleNamespace(id=eid, manifest=m, source_dir=src)
@@ -80,7 +81,7 @@ def test_a_changed_licence_is_asked_again(tmp_path):
 
 def test_a_text_that_is_not_the_pinned_one_cannot_be_accepted(tmp_path):
     e = _entry(tmp_path, eid="edited-sdk")
-    (e.source_dir / "TERMS.txt").write_text(TEXT + "edited\n", encoding="utf-8")
+    (e.source_dir / "TERMS.txt").write_bytes((TEXT + "edited\n").encode())
     st = licence_accept.status(e)
     assert st["text"] == "" and "not the pinned text" in st["problem"]
     with pytest.raises(licence_accept.NotAccepted):

@@ -42,8 +42,9 @@ def test_it_is_a_sound_pack_of_the_pinned_cli():
     point = m.entry_points[0]
     assert {(o.kind, o.glob, o.required) for o in point.outputs} >= {
         ("deck", "*.pptx", True), ("pdf", "*.pdf", True), ("image", "*.png", False)}
-    text = packs.brief(e, Path("/out"))
-    assert "-o /out/slides.pdf" in text and "--pptx -o /out/slides.pptx" in text
+    out = Path("/out")   # (on Windows \out)
+    text = packs.brief(e, out)
+    assert f"-o {out}/slides.pdf" in text and f"--pptx -o {out}/slides.pptx" in text
     assert "--pptx-editable" in text and "API key" in text and "{source}" not in text
 
 

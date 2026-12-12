@@ -713,7 +713,7 @@ def test_its_launch_names_only_haskap(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-should-never-appear")
     monkeypatch.setattr(install, "interpreter_root", lambda d: None)
     plan = runner.RUNNER.prepare(_ctx(tmp_path, text="pdf: off\nWhat is haskap?"))
-    assert plan.argv[-1].endswith("shim/haskap_gptr_quick.py")
+    assert Path(plan.argv[-1]).as_posix().endswith("shim/haskap_gptr_quick.py")
     assert plan.env["RETRIEVER"] == "haskap" and plan.env["MCP_STRATEGY"] == "disabled"
     assert plan.env["OPENAI_BASE_URL"] == "http://127.0.0.1:4321"
     assert "sk-should-never-appear" not in json.dumps(dict(plan.env))

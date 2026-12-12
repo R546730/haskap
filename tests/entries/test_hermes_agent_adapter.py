@@ -39,6 +39,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -235,7 +236,8 @@ def test_its_environment_records_its_source_as_its_install(tmp_path):
     src = tmp_path / "src"
     src.mkdir()
     (src / "pyproject.toml").write_text('[project]\nname = "hermes-agent"\nversion = "0.0.0"\n', encoding="utf-8")
-    site = tmp_path / "venv" / "lib" / "python3.14" / "site-packages"
+    site = tmp_path / "venv" / ("Lib" if sys.platform == "win32" else "lib/python3.14") / \
+        "site-packages"  # a Windows venv's layout (install.venv_site_packages)
     site.mkdir(parents=True)
     install._record_source(SimpleNamespace(source_dir=src), tmp_path / "venv")
     dist = site / "hermes_agent-0.0.0.dist-info"
@@ -268,7 +270,7 @@ def test_its_python_3_14_is_pinned_for_every_platform_and_pins_its_installation(
     asked = []
     monkeypatch.setattr(toolchain_install, "install_entry_python",
                         lambda v: asked.append(v) or Path("/pinned/python3.14"))
-    assert install.python_for("3.14") == "/pinned/python3.14" and asked == ["3.14"]
+    assert install.python_for("3.14") == str(Path("/pinned/python3.14")) and asked == ["3.14"]
     # A version nothing pins is left for uv to find, as before.
     assert install.python_for("3.13") == "3.13"
 
@@ -457,6 +459,9 @@ def _hook(event: dict, env: dict) -> subprocess.CompletedProcess:
                           env={"PATH": "/usr/bin:/bin", **env}, check=False)
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="its hook runs in Hermes Agent's Linux or macOS jail (Hermes Agent "
+                           "has no Windows build)")
 def test_its_hook_checks_commands_what_it_types_and_the_code_it_runs(tmp_path):
     from adapters.hermes_agent_adapter import runner
 
@@ -1182,6 +1187,9 @@ def _extras_fixture(tmp_path: Path):
     return lock, base, fetch, fetched
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="its extras installer runs in Hermes Agent's Linux or macOS jail "
+                           "(Hermes Agent has no Windows build)")
 def test_its_python_extras_come_only_from_its_lock_each_wheel_checked(tmp_path):
     import re
 
@@ -1716,6 +1724,9 @@ def _preview(front: int, port: int, token: str):
     return srv
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="its ACP server runs in Hermes Agent's Linux or macOS jail "
+                           "(Hermes Agent has no Windows build)")
 def test_an_editor_reaches_its_acp_server_through_the_preview_its_folder_mapped(tmp_path):
     from adapters.hermes_agent_adapter import surfaces
 

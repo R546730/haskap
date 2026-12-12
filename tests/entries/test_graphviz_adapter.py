@@ -40,6 +40,7 @@ from harness.entries.manifest import CONNECTIONS, Download
 from harness.runtime import winsock_unix
 from harness.runtime.toolchain_install import InstallError
 from tests.entries.test_run_entry import _bwrap_works
+from tests.support import no_windows_build
 
 ENTRY = "graphviz"
 GOOD = ('digraph G {\n  rankdir=LR;\n  user -> api [label="request"];\n  api -> db;\n'
@@ -136,6 +137,12 @@ def _module(name: str):
     return module
 
 
+# Its shim runs in its Linux or macOS jail and imports resource, which Windows has not.
+NO_SHIM_HERE = pytest.mark.skipif(sys.platform == "win32",
+                                  reason="the shim runs in Graphviz's Linux or macOS jail and "
+                                         "imports resource (Graphviz has no Windows build)")
+
+
 # ------------------------------------------------------------------ manifest and source
 
 def test_its_manifest_calls_no_model_and_draws_typed_pictures():
@@ -161,7 +168,8 @@ def test_its_manifest_calls_no_model_and_draws_typed_pictures():
 def test_it_works_on_every_connection_because_it_calls_no_model():
     m = _entry().manifest
     wanted = [c for c in CONNECTIONS if c != "local"]
-    assert {c: support.refusal(m, c) for c in wanted} == dict.fromkeys(wanted, "")
+    assert {c: support.refusal(m, c) for c in wanted} == dict.fromkeys(
+        wanted, no_windows_build.refusal(m))
 
 
 def test_its_licence_files_are_the_eclipse_public_license_2():
@@ -172,6 +180,9 @@ def test_its_licence_files_are_the_eclipse_public_license_2():
 
 # ------------------------------------------------------------------ what it draws
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="Graphviz has no Windows build, so no installation for "
+                           "its runner to find")
 def test_it_draws_the_sources_folder_else_the_workspace_else_the_task(tmp_path):
     ws, src = tmp_path / "ws", tmp_path / "src"
     ws.mkdir()
@@ -209,6 +220,7 @@ def test_with_nothing_to_draw_it_does_not_start(tmp_path):
         runner.prepare(_ctx(ws, tmp_path / "r", {"sources": task}))
 
 
+@NO_SHIM_HERE
 def test_the_shim_finds_dot_blocks_by_the_runners_rule():
     shim, runner = _module("shim/haskap_graphviz_render.py"), _module("runner.py")
     text = ("x\n```dot\ndigraph{a}\n```\n\n``` graphviz\ngraph{b}\n```\n```gv\n\n```\n"
@@ -312,11 +324,18 @@ def test_debians_arm64_packages_unpack_as_the_x64_build_is_laid_out(tmp_path):
         install._place(d, deb, work)
     got = {p.relative_to(work).as_posix(): (p.readlink().as_posix() if p.is_symlink() else "")
            for p in work.rglob("*") if not p.is_dir()}
-    assert got == {"bin/dot": "", "bin/gvpr": "", "bin/neato": "dot", "bin/tred": "",
-                   "share/doc/graphviz/copyright": "",
-                   "lib/libgvc.so.7.0.15": "", "lib/libgvc.so.7": "libgvc.so.7.0.15",
-                   "lib/graphviz/libgvplugin_core.so.8.0.16": "",
-                   "lib/graphviz/libgvplugin_core.so.8": "libgvplugin_core.so.8.0.16"}
+    want = {"bin/dot": "", "bin/gvpr": "", "bin/neato": "dot", "bin/tred": "",
+            "share/doc/graphviz/copyright": "",
+            "lib/libgvc.so.7.0.15": "", "lib/libgvc.so.7": "libgvc.so.7.0.15",
+            "lib/graphviz/libgvplugin_core.so.8.0.16": "",
+            "lib/graphviz/libgvplugin_core.so.8": "libgvplugin_core.so.8.0.16"}
+    if sys.platform == "win32":
+        # Windows unpacks a link as a copy of what it leads to (install._untar_plain).
+        for link, to in want.items():
+            if to:
+                assert (work / link).read_bytes() == (work / link).with_name(to).read_bytes()
+        want = dict.fromkeys(want, "")
+    assert got == want
     assert install.program(_entry(), work) == work / "bin" / "dot"
 
 
@@ -416,6 +435,7 @@ def test_on_a_mac_a_missing_homebrew_library_is_named_before_it_starts(tmp_path,
     assert "--libs" not in argv
 
 
+@NO_SHIM_HERE
 def test_on_a_mac_dot_is_held_to_its_time_but_not_an_address_space_limit(monkeypatch):
     from types import SimpleNamespace
 
@@ -481,7 +501,10 @@ def test_a_debian_package_is_unpacked_from_its_data_archive_only(tmp_path, compr
     got = sorted(p.relative_to(work).as_posix() for p in work.rglob("*") if not p.is_dir())
     # Only the chosen data members; nothing of its control archive (its scripts never run).
     assert got == ["bin/tool", "lib/libx.so.1", "lib/libx.so.1.0"]
-    assert (work / "lib" / "libx.so.1").is_symlink()
+    if sys.platform != "win32":
+        assert (work / "lib" / "libx.so.1").is_symlink()
+    else:  # Windows unpacks a link as a copy of what it leads to (install._untar_plain)
+        assert (work / "lib" / "libx.so.1").read_bytes() == b"\x7fELF"
     assert not (work / "postinst").exists() and not (work / "control").exists()
 
 
@@ -491,13 +514,17 @@ def test_a_debian_package_leading_out_or_without_data_is_refused(tmp_path):
     escape = tmp_path / "escape.deb"
     escape.write_bytes(_ar({"debian-binary": b"2.0\n",
                             "data.tar.gz": _tar({"../outside": b"x"})}))
-    with pytest.raises(InstallError, match="could not be unpacked"):
+    # Windows unpacks with install._untar_plain, which says what it refused.
+    win = sys.platform == "win32"
+    with pytest.raises(InstallError, match="not a plain file inside it" if win
+                       else "could not be unpacked"):
         install._place(d, escape, work)
     assert not (tmp_path / "outside").exists()
     link_out = tmp_path / "link.deb"
     link_out.write_bytes(_ar({"debian-binary": b"2.0\n",
                               "data.tar.gz": _tar({}, {"./usr/lib/evil": "/etc/passwd"})}))
-    with pytest.raises(InstallError, match="could not be unpacked"):
+    with pytest.raises(InstallError, match="a link that leads out of it" if win
+                       else "could not be unpacked"):
         install._place(d, link_out, tmp_path / "install2")
     empty = tmp_path / "empty.deb"
     empty.write_bytes(_ar({"debian-binary": b"2.0\n", "control.tar.gz": _tar({})}))

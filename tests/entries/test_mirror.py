@@ -26,7 +26,7 @@ import pytest
 import yaml
 
 from harness.entries import install, registry, upstream
-from harness.runtime import mirror, toolchain_install, toolchains
+from harness.runtime import file_lock, mirror, toolchain_install, toolchains
 from harness.runtime.run_env import subprocess_env
 from harness.runtime.toolchain_install import InstallError
 from scripts import build_mirror
@@ -207,7 +207,7 @@ def test_upstream_is_used_while_it_is_there(world):
 
 
 def test_the_mirror_is_used_once_upstream_is_gone(world):
-    shutil.rmtree(world["origin_a"])                                  # the repository is gone
+    file_lock.rmtree(world["origin_a"])                                # the repository is gone
     (world["rel"].folder / "example" / "echo-a").rename(world["tmp"] / "pruned")  # its release
     entry = _entry(world, "echo-a")
     # The stand-in is plain http on loopback (the suite allows git only file:// otherwise).
@@ -241,7 +241,7 @@ def test_a_tampered_mirror_file_is_refused_by_its_fingerprint(world):
 
 
 def test_a_mirror_without_the_commit_is_refused(world, tmp_path):
-    shutil.rmtree(world["origin_a"])
+    file_lock.rmtree(world["origin_a"])
     _reset_source(world, "echo-a")
     empty = tmp_path / "empty.git"
     _git(tmp_path, "init", "-q", "--bare", str(empty))

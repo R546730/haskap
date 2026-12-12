@@ -88,9 +88,10 @@ def test_godot_ai_is_a_sound_pack_on_claude_code_or_codex():
     assert m.sandbox.needs == ("display",)
     outputs = {o.name: (o.kind, o.glob) for o in m.entry_points[0].outputs}
     assert outputs == {"project": ("files", ""), "screenshot": ("image", "screenshot.png")}
-    assert packs.choose_host(e, "claude_sub", "claude-code/claude-haiku-5-5").id == \
-        "claude-code"
-    assert packs.choose_host(e, "chatgpt_sub", "chatgpt/gpt-6-luna").id == "codex"
+    # On Windows Claude Code and Codex have no build, so OpenCode is the host either way.
+    claude, codex = ("claude-code", "codex") if sys.platform != "win32" else ("opencode",) * 2
+    assert packs.choose_host(e, "claude_sub", "claude-code/claude-haiku-5-5").id == claude
+    assert packs.choose_host(e, "chatgpt_sub", "chatgpt/gpt-6-luna").id == codex
 
 
 def test_its_godot_is_godogens_pinned_472_build():
@@ -170,6 +171,9 @@ def test_codex_checks_its_script_writes_with_the_hook(tmp_path, monkeypatch):
         "arg": "content", "language": "gdscript"}
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="the hook runs in Godot AI's Linux jail (Godot AI runs only on "
+                           "Linux x86-64)")
 @pytest.mark.parametrize("allowed,code", [(True, 0), (False, 2)])
 def test_the_hook_shows_each_script_as_the_gdscript_it_is(tmp_path, allowed, code):
     risk = _Risk(tmp_path / "r.sock", allowed)
@@ -253,6 +257,9 @@ def test_the_shim_keeps_the_capability_record_in_private_folders(tmp_path):
     assert env["PYTHONSAFEPATH"] == "1"
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="the shim runs in Godot AI's Linux jail and reads /proc/net/tcp "
+                           "(Godot AI runs only on Linux x86-64)")
 def test_the_shim_sees_a_connection_to_the_editors_port():
     shim = _shim()
     srv = socket.socket()
@@ -280,6 +287,8 @@ def test_the_brief_is_filled_in_for_the_run(tmp_path):
 @pytest.mark.skipif(sys.platform == "darwin",
                     reason="needs a virtual X display: on a Mac it runs in this Mac's Linux "
                            "VM, and natively is refused (test_sandbox_needs)")
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="a bubblewrap jail: Godot AI runs only on Linux x86-64")
 def test_the_broker_binds_what_its_server_runs_from(tmp_path, monkeypatch):
     inst = _installed(tmp_path, monkeypatch)
     monkeypatch.setattr(install, "interpreter_root", lambda p: None)

@@ -24,6 +24,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -112,7 +113,8 @@ def test_its_source_is_its_part_of_the_commit_unchanged():
     # Byte for byte the osv-scanner entry's copy of the same commit.
     for f in sorted(p for p in e.source_dir.rglob("*") if p.is_file()):
         rel = f.relative_to(e.source_dir)
-        if rel.name == upstream.RECORD:
+        # (Each copy's own record, and on Windows its own record of git's file modes.)
+        if rel.name in (upstream.RECORD, upstream.MODES):
             continue
         assert f.read_bytes() == (s.source_dir / rel).read_bytes(), rel
 
@@ -164,7 +166,7 @@ def test_its_server_is_the_installed_binary_over_stdio(tmp_path, monkeypatch):
 def test_its_brief_says_how_to_scan_and_where_the_report_goes(tmp_path):
     text = packs.brief(_entry(), tmp_path / "out")
     assert "<!--" not in text and "{outputs}" not in text
-    for said in (*TOOLS, "recursive", "absolute", f"{tmp_path}/out/vulnerabilities.md",
+    for said in (*TOOLS, "recursive", "absolute", f"{tmp_path / 'out'}/vulnerabilities.md",
                  "osv-scanner.toml", "Go call analysis", "osv.dev"):
         assert said in text, said
     assert text.rstrip().endswith("## The task")
@@ -199,7 +201,7 @@ def test_codex_is_given_the_server_with_its_way_out_and_only_its_tools(tmp_path,
     mod = _runner("codex")
     over, hooks, code = mod._mcp(SimpleNamespace(pack="osv-scanner-mcp", workspace=tmp_path,
                                                  web_grant="", ask_grant=""), "HOOK")
-    assert f'mcp_servers.osv.command="{inst / "osv-scanner"}"' in over
+    assert f'mcp_servers.osv.command={json.dumps(str(inst / "osv-scanner"))}' in over
     assert 'mcp_servers.osv.args=["experimental-mcp"]' in over
     enabled = next(s for s in over if s.startswith("mcp_servers.osv.enabled_tools="))
     assert enabled == "mcp_servers.osv.enabled_tools=[" + ", ".join(
@@ -230,6 +232,9 @@ def test_opencode_is_given_the_server_and_only_its_tools(tmp_path, monkeypatch):
     ("api_key", "anthropic/claude-haiku-5-5", "anthropic"),
     ("claude_sub", "claude-code/claude-haiku-5-5", "claude-code"),
     ("chatgpt_sub", "chatgpt/gpt-6-luna", "chatgpt")])
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="OSV-Scanner MCP runs only on Linux and macOS (its pack has no "
+                           "Windows build), so a run of it is refused before its way out")
 def test_a_run_gives_its_hosts_way_out_osv_scanners_hosts(tmp_path, monkeypatch, connection,
                                                           model, provider):
     from harness.entries import run as entry_run

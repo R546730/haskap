@@ -38,7 +38,7 @@ def test_each_is_pinned_in_the_non_free_area_unchanged_with_its_licences(entry_i
     e = _entry(entry_id)
     m = e.manifest
     licence, line = NON_FREE[entry_id]
-    assert str(e.source_dir).endswith(f"{upstream.NONFREE}/{entry_id}")
+    assert e.source_dir.as_posix().endswith(f"{upstream.NONFREE}/{entry_id}")
     assert e.source_refusal() == "" and packs.problems(e) == []
     rec = upstream.read_record(e.source_dir)
     assert rec["commit"] == m.upstream.commit == registry.get(SCIENCE).manifest.upstream.commit
