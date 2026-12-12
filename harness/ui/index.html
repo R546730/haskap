@@ -245,6 +245,8 @@ h1[tabindex="-1"]:focus-visible,h2[tabindex="-1"]:focus-visible,h3[tabindex="-1"
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
 .conv .t{flex:1;min-width:0}
 .conv .dot.none{visibility:hidden}
+/* A conversation at work: the turning arcs in its mark's place (rowFor). */
+.conv > .dot-arcs{width:15px;height:15px;flex:none;margin-top:2px}.conv > .dot-arcs .ui-arc-a{width:15px;height:15px}.conv > .dot-arcs .ui-arc-b{width:10px;height:10px}
 .conv.nested{padding-inline-start:26px}
 .conv .l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
 .conv .l.l-state{display:flex;min-width:0}.conv .l.l-state > span:first-child{overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -2657,7 +2659,10 @@ function rowFor(it, nested, shortcut){
   // The dot's shape says the state too (page/status.js); `st` names it where the tone alone would not.
   // A row with no state at all keeps the mark's place (titles stay in line) but shows no mark,
   // never the hollow ring, which would say nothing; an open conversation has its own (st-open).
-  row.append(el('span', 'dot ' + (it.dot || (it.st ? '' : 'none')) + (it.st ? ' st-' + it.st : '')), t);
+  // A conversation at work (Haskap or an agent answering, its run running): the app's turning arcs
+  // in the mark's place, as its chat shows working.
+  if (it.kind === 'planner' && it.running) { const arcs = uiWorkingArcs(); arcs.classList.add('dot-arcs'); arcs.setAttribute('role', 'img'); arcs.setAttribute('aria-label', T('Running')); row.append(arcs, t); }
+  else row.append(el('span', 'dot ' + (it.dot || (it.st ? '' : 'none')) + (it.st ? ' st-' + it.st : '')), t);
   // Its ⋯ menu, and Shift+F10 on a focused row (page/trash.js).
   // A run of a conversation has the conversation's ⋯ menu (it acts on the conversation).
   // A conversation with Haskap has the same menu (Pin, Move to project, Delete conversation);
@@ -2792,7 +2797,9 @@ function paintSidebar(notice){
   const bg = backgroundItems();
 
   const flat = [...all.flatMap(it => [it, ...(it.runs || [])]), ...bg];
-  const needs = flat.filter(it => it.needs), live = flat.filter(it => it.running && !it.needs);
+  // (A conversation at work says so on its own row, with the turning arcs: no shortcut to it here,
+  //  which would list it twice.)
+  const needs = flat.filter(it => it.needs), live = flat.filter(it => it.running && !it.needs && it.kind !== 'planner');
   // Drawn off the page, then patched in (patchChildren): what did not change stays as it is.
   const jobs = el('div');
   for (const [group, cls, word] of [[needs, 'needs', T('Needs your attention')], [live, '', '']]) {
@@ -5172,7 +5179,7 @@ const HELP = [
     T('**Automatic grouping.** Haskap puts a conversation in a project only on a clear sign: the same GitHub repository (all its clones count as one) or the same local folder. A conversation you moved or took out stays where you put it. With no clear sign, it stays in Ungrouped. When you move a conversation into a project you made, that project takes its repository or folder, unless another project you made has it, and later conversations of it go there. A project Haskap made is removed when it has no conversations left. Turn automatic grouping off in Settings, System, Conversations.'),
     T('**Titles and search.** A title comes from your first request: its first sentence, made short. Point at a row to see the whole title and state. Rename a conversation to give it your own title; Haskap never replaces it. The search box finds projects by name and conversations by title or project, in sections, the best match first. Choose a project to show it in the list; choose a conversation to open it. Up and Down choose a result, Enter opens it and Escape ends the search. **By date** shows the whole list by day, and **By project** groups it again.'),
     T('**A run lives in its conversation.** When you start a plan, the run stays in that conversation: a strip at the top says where it is, each step that ends is a short line in the chat, and **Workflow**, **Deliverables** and **Activity** open beside the chat. The conversation’s row in the list shows the run’s state, for example “Running · step 2 of 4”; the run has no row of its own. Asking for changes, or running the plan again, adds a new round to the same conversation.'),
-    T('**Needs your attention** and **running.** Above the list are shortcuts to the conversations that wait for you (a question to answer, a run that waits for your decision, or a run paused, for example at its spending limit) and to the ones where Haskap is answering or a run is running. A shortcut opens the same conversation as its row in the list, and has the same menu. With more than five waiting, **Show all** lists the rest. When you decide, it leaves this box.'),
+    T('**Needs your attention.** Above the list are shortcuts to the conversations that wait for you (a question to answer, a run that waits for your decision, or a run paused, for example at its spending limit). A shortcut opens the same conversation as its row in the list, and has the same menu. With more than five waiting, **Show all** lists the rest. When you decide, it leaves this box. A conversation where Haskap or an agent is answering, or a run is running, shows small turning arcs on its row.'),
     T('**Background.** Runs Haskap starts on its own (a catalog entry’s service, its scheduled jobs and setup steps) are listed in their own **Background** group, and in Needs your attention when they wait for you.'),
     T('Projects give no access to files, GitHub or models.')],
    links: [[T('Conversations'), 'settings', 'system']]},
