@@ -14,9 +14,11 @@
 from __future__ import annotations
 
 import json
+import os
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import tomllib
@@ -29,6 +31,10 @@ import pytest
 from harness.entries import broker, manifest, packs, registry
 from harness.paths import harness_root
 from tests.entries.test_skill_packs import _claude_plan, _ctx, _flag
+
+NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "the hook check runs inside the Linux or macOS jail by /usr/bin/python3, and Trail of "
+    "Bits Skills runs only there (its manifest names no Windows platform)"))
 
 ID = "trail-of-bits-skills"
 SHARED = harness_root() / "adapters" / "_shared" / "injail"
@@ -127,6 +133,7 @@ def test_sound_parts_of_a_plugin_pass(tmp_path):
     assert packs.plugin_problems(ok) == []
 
 
+@NOT_WINDOWS
 def test_each_command_hook_is_run_through_haskaps_check():
     gh = next(p for p in packs.pack_plugins(_entry()) if p.name == "gh-cli")
     doc = packs.checked_hooks(gh, SHARED)
@@ -162,6 +169,7 @@ def _hook(tmp_path: Path, command: str, sock: Path) -> subprocess.CompletedProce
                                "CLAUDE_PLUGIN_ROOT": str(tmp_path / "plugin")})
 
 
+@NOT_WINDOWS
 def test_hook_check_asks_first_then_runs_the_hook_unchanged(tmp_path):
     from harness.entries.risk_service import RiskService
 
@@ -248,7 +256,9 @@ def test_opencode_is_given_the_agents_and_commands(tmp_path):
     assert poc["mode"] == "subagent" and "model" not in poc and poc["system"]
     assert set(parts["commands"]) == COMMANDS
     audit = parts["commands"]["insecure-defaults:audit"]["template"]
-    assert "${CLAUDE_PLUGIN_ROOT}" not in audit and "/plugins/insecure-defaults/references" in audit
+    # The plugin's folder as this computer writes it, then the command's own "/references".
+    assert ("${CLAUDE_PLUGIN_ROOT}" not in audit
+            and f"{os.sep}plugins{os.sep}insecure-defaults/references" in audit)
     assert runner._narrowed("Read, Grep") == {"permissions": [
         {"action": "shell", "resource": "*", "effect": "deny"},
         {"action": "edit", "resource": "*", "effect": "deny"}]}

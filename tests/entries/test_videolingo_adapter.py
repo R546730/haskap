@@ -257,7 +257,7 @@ def test_its_config_points_its_model_at_the_proxy_and_its_voice_inside_the_jail(
     assert (cfg["whisper"]["runtime"], cfg["whisper"]["backend"],
             cfg["whisper"]["qwen_model"]) == ("local", "qwen", "0.6b")
     # Its own default for separation before recognition (no), a task's demucs: over it.
-    assert cfg["model_dir"] == "/inst/models" and cfg["demucs"] is False
+    assert cfg["model_dir"] == str(Path("/inst/models")) and cfg["demucs"] is False
     on = {**settings, "demucs": True}
     assert yaml.safe_load(mod.config_yaml(_entry().source_dir, ctx, "m", on,
                                           Path("/inst")))["demucs"] is True
@@ -273,7 +273,7 @@ def test_its_config_points_its_model_at_the_proxy_and_its_voice_inside_the_jail(
     settings["cookies"] = Path("/s/cookies.txt")
     cfg = yaml.safe_load(mod.config_yaml(_entry().source_dir, ctx, "m", settings, Path("/i")))
     assert cfg["ytb_resolution"] == "best"
-    assert cfg["youtube"]["cookies_path"] == "/s/cookies.txt"
+    assert cfg["youtube"]["cookies_path"] == str(Path("/s/cookies.txt"))
     assert cfg["youtube"].get("proxy") is None
     # Its own default voice, Edge's, when asked.
     settings = mod.parse_task("target: German\ndub: yes\ntts: edge\n")
