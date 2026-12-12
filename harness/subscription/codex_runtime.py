@@ -1042,10 +1042,12 @@ class AppServer:
     # how the answer was collected.
     # Returns: The TurnResult; failures during the turn are in it.
     # Errors: RpcError or RuntimeUnavailable through starting the turn or a restart.
+    # ``on_text``, when given, gets the reply so far as Codex streams it (``_run_turn``); a turn
+    # without it, or an app-server that streams nothing, is exactly as before.
     def run_turn(self, thread_id: str, inputs: list[dict], *, output_schema: dict | None,
                  effort: str | None = None, timeout: float = 5400,
                  cancelled=lambda: False, max_requests: int | None = None,
-                 idle_seconds: float | None = None) -> TurnResult:
+                 idle_seconds: float | None = None, on_text=None) -> TurnResult:
         from harness.subscription import native_codex
         if native_codex.enabled() and not self.boundary.get("native_config_verified"):
             raise RuntimeUnavailable("Native Codex configuration is not verified; no model request was sent.")
@@ -1080,7 +1082,8 @@ class AppServer:
         try:
             out = self._run_turn(thread_id, inputs, output_schema=output_schema, effort=effort,
                                  timeout=timeout, cancelled=cancelled,
-                                 max_requests=max_requests, idle_seconds=idle_seconds)
+                                 max_requests=max_requests, idle_seconds=idle_seconds,
+                                 on_text=on_text)
         finally:
             gate_stop.set()
         self._settle(str(thread_id), wait=self.SEARCH_REASON_WAIT_SECONDS, final=True)
@@ -1280,11 +1283,20 @@ class AppServer:
     # on ``cancelled()``, for a search past the allowance, and fails it for a search the
     # session was not granted. Haskap's own stop codes are kept over the runtime's
     # interrupted status.
+    # ``on_text`` gets the reply so far from the app-server's ``item/agentMessage/delta``
+    # notifications ({threadId, turnId, itemId, delta}: the pinned 0.171.0's schema, codex
+    # app-server generate-json-schema), which it sends anyway and the turn used to pass over:
+    # each agent message starts the draft again, since the turn's answer is its last one. A
+    # delta of another turn, or one without its text, is skipped; with none, it is never called.
     # Returns: The TurnResult.
     # Errors: RpcError or RuntimeUnavailable through ``turn/start``.
     def _run_turn(self, thread_id: str, inputs: list[dict], *, output_schema: dict | None,
                   effort: str | None, timeout: float, cancelled,
-                  max_requests: int | None, idle_seconds: float | None = None) -> TurnResult:
+                  max_requests: int | None, idle_seconds: float | None = None,
+                  on_text=None) -> TurnResult:
+        from harness.subscription import draft_text
+
+        draft = draft_text.Draft(on_text)
         params = {"threadId": thread_id, "input": inputs}
         if output_schema is not None:
             params["outputSchema"] = output_schema
@@ -1335,6 +1347,8 @@ class AppServer:
                 return out
             # A search completed with no results: its outcome as soon as the record says it.
             self._settle(thread_id)
+            # The last delta of a burst, passed on once its quarter second is up.
+            draft.tick()
             try:
                 msg = self._events.get(timeout=1)
             except queue.Empty:
@@ -1431,6 +1445,9 @@ class AppServer:
                     self._seen["messages"] += 1
                 if self.on_item is not None:
                     self.on_item(item)
+            elif method == "item/agentMessage/delta":
+                # The reply so far, for the page only: never the turn's answer.
+                draft.add(params_.get("delta"), params_.get("itemId"))
             elif method == "thread/tokenUsage/updated":
                 usage = params_.get("tokenUsage") or {}
                 total = usage.get("total") or {}

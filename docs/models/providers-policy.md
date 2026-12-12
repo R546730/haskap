@@ -85,7 +85,9 @@ These facts are the basis of the assessments below.
 What Haskap does:
 
 * Runs the pinned Claude Code, unmodified, as one `claude -p` process per turn
-  (stream-json input and output), with its built-in tools off (`--tools ""`;
+  (stream-json input and output, with its documented `--include-partial-messages`
+  so a reply can be shown as it is written; it changes what Claude Code prints,
+  not what it sends), with its built-in tools off (`--tools ""`;
   only `WebSearch` for a session granted search), `--disallowedTools Agent`,
   no settings files (`--setting-sources ""`), hooks disabled, and Haskap's MCP
   server only (`--strict-mcp-config`).

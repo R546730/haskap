@@ -522,13 +522,20 @@ class Session:
     # One turn on the open thread: the switch is read first (off or disconnected: a
     # turned-off result, nothing sent); each image must be inside ``roots`` and is copied
     # into the runtime's home for the turn.
+    # ``on_text(text)``, when given, is called with the reply's text so far while the turn runs
+    # (at most four times a second: harness.subscription.draft_text), for the page to show it as
+    # it is written. Each runtime reads it from what it already prints (its run_turn says which
+    # event); nothing more is sent to the provider. A runtime or provider that gives no partial
+    # text simply never calls it, and the turn is exactly as without it. Only the returned
+    # result's text is the reply: what ``on_text`` was given is never kept as it.
     # Returns: The turn's result as a dict (status, text, usage, requests, failure,
     #   collection, context, runtime boundary).
     # Errors: PlanSessionError without an open session or for an image outside the run's
     #   directories.
     def turn(self, *, text: str, images: list[str], output_schema: dict | None,
              effort: str | None = None, timeout: float = 5400, cancelled=lambda: False,
-             max_requests: int | None = None, idle_seconds: float | None = None) -> dict:
+             max_requests: int | None = None, idle_seconds: float | None = None,
+             on_text=None) -> dict:
         if self.server is None or not self.thread_id:
             raise PlanSessionError(classify.Failure(classify.AMBIGUOUS, "no open session"))
         try:
@@ -550,7 +557,7 @@ class Session:
         try:
             return self._turn(inputs, text=text, output_schema=output_schema, effort=effort,
                               timeout=timeout, cancelled=cancelled, max_requests=max_requests,
-                              idle_seconds=idle_seconds)
+                              idle_seconds=idle_seconds, on_text=on_text)
         finally:
             shutil.rmtree(staged, ignore_errors=True)
 
@@ -582,7 +589,7 @@ class Session:
     # continued within its request bound, its requests added.
     # Errors: Re-raises the runtime's exceptions unless the session was cut.
     def _turn(self, inputs, *, text, output_schema, effort, timeout, cancelled,
-              max_requests=None, idle_seconds=None) -> dict:
+              max_requests=None, idle_seconds=None, on_text=None) -> dict:
         # Whether the turn must stop: the session was cut or the caller cancelled.
         def stop() -> bool:
             return self._cut or cancelled()
@@ -593,10 +600,13 @@ class Session:
         # Claude Code keeps its own stream watchdog.
         idle = ({"idle_seconds": idle_seconds}
                 if idle_seconds and self.provider not in (CLAUDE, GLM) else {})
+        # The reply so far (``turn``), passed on only when asked for: a turn without it calls
+        # the runtime exactly as before.
+        draft = {"on_text": on_text} if on_text is not None else {}
         try:
             result = self.server.run_turn(self.thread_id, inputs, output_schema=output_schema,
                                           effort=effort, timeout=timeout, cancelled=stop,
-                                          max_requests=max_requests, **idle)
+                                          max_requests=max_requests, **idle, **draft)
         except Exception:
             if self._cut:
                 return self._off_result(None)
@@ -664,7 +674,7 @@ class Session:
                     out = self.turn(text=CONTINUE_AFTER_RENEWAL, images=[],
                                     output_schema=output_schema, effort=effort, timeout=timeout,
                                     cancelled=cancelled, max_requests=left,
-                                    idle_seconds=idle_seconds)
+                                    idle_seconds=idle_seconds, on_text=on_text)
                     out["requests"] = int(out.get("requests") or 0) + result.requests
                     return out
                 failure = classify.Failure(classify.BOUND, "stopped at the request bound of "

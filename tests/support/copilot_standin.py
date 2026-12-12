@@ -20,7 +20,8 @@
 #     FAIL <errorType>        end with a session.error of that type
 #     SAY <text>              answer <text> (default: "done" and what the tools answered)
 # Every JSONL record it prints is one the pinned 1.0.119 documents (session events and the final
-# `result`), and it writes --usage-output-file.
+# `result`), and it writes --usage-output-file. Its answer streams as assistant.message_delta
+# events, word by word, before its assistant.message, streaming being the CLI's default.
 
 from __future__ import annotations
 
@@ -334,8 +335,13 @@ def prompt(args: list[str]) -> int:
                 return 1
         said = re.findall(r"(?:^|\]\s*|:\s*)SAY (.*)$", text.strip(), re.MULTILINE)
         final = said[-1] if said else "done: " + "; ".join(a for a in answers if a)
-        _emit("assistant.message", {"messageId": uuid.uuid4().hex, "content": final,
-                                    "model": model})
+        # Streamed first, as the CLI does by default: its words as assistant.message_delta
+        # events (ephemeral), then the whole message.
+        mid = uuid.uuid4().hex
+        for piece in re.findall(r"\S+\s*", final):
+            _emit("assistant.message_delta", {"messageId": mid, "deltaContent": piece},
+                  ephemeral=True, parentId=None)
+        _emit("assistant.message", {"messageId": mid, "content": final, "model": model})
         _emit("assistant.idle", {})
     finally:
         if mcp is not None:

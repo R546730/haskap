@@ -56,7 +56,7 @@ import threading
 import time
 from pathlib import Path
 
-from harness.haskap_agents import activity, hosting, tools
+from harness.haskap_agents import activity, drafts, hosting, tools
 
 SKILLS = Path(__file__).resolve().parent / "skills"
 # The most clarifying questions one conversation may ask (spec-kit's rule).
@@ -342,14 +342,18 @@ class Conversation:
         return ""
 
     # Returns: A copy of the record for a caller, with whether a turn is running now, its model
-    #   requests and, through Haskap's proxy, its spending. A turn noted as in progress that no
-    #   one is running (a restart cut it off) becomes the conversation's stop first.
+    #   requests and, through Haskap's proxy, its spending; and "drafts", {who: text}, the replies
+    #   being written now (harness.haskap_agents.drafts: for the page only, never in the record).
+    #   A turn noted as in progress that no one is running (a restart cut it off) becomes the
+    #   conversation's stop first.
     def view(self) -> dict:
         speaking = _lock(self.id).locked()
         if not speaking:
             self._cut_off()
         with self.mu:
             out = copy.deepcopy(self.doc)
+            # Read under the lock a finished turn holds while it swaps its draft for its message.
+            out["drafts"] = drafts.of(self.id)
         out["speaking"] = speaking
         out["live"] = self.session is not None
         # What Haskap and its guests did, call by call, by turn (the running one too).
@@ -770,6 +774,9 @@ class Conversation:
         with contextlib.suppress(Exception):
             self._turn = activity.begin_turn(self.id, self.root, "haskap",
                                              AGENT_NAMES.get(self.AGENT, self.AGENT))
+        # Haskap's reply as it is written, for the page (drafts): given to its session as
+        # ``on_text``; a session that streams nothing leaves it empty. Closed when the turn ends.
+        draft = drafts.Writer(self.id, "haskap")
         try:
             # The models it tried this turn: one that fails moves it to the next on its list
             # (_fall_back), said only as a step of its turn.
@@ -820,12 +827,14 @@ class Conversation:
                 done = threading.Event()
                 threading.Thread(target=self._stop_watch, args=(stop_ev, done), daemon=True,
                                  name=f"stop-{self.id}").start()
+                # (A model tried after another failed writes its own reply from the start.)
+                draft.reset()
                 try:
                     r = self.session.turn(text=prompt, images=list(images or []),
                                           output_schema=None,
                                           effort=self.doc.get("effort") or None,
                                           timeout=TURN_SECONDS, cancelled=stop_ev.is_set,
-                                          max_requests=left)
+                                          max_requests=left, on_text=draft)
                 except Exception as exc:  # noqa: BLE001 - every failure is recorded and said
                     r = {"status": "failed",
                          "failure": {"detail": f"{type(exc).__name__}: {exc}"}}
@@ -853,12 +862,17 @@ class Conversation:
                 usage["output_tokens"] += int(u.get("output_tokens") or u.get("outputTokens")
                                               or 0)
                 self.doc["stop"] = None
-            self.add(self.AGENT, str(r.get("text") or "").strip())
+                # Its message takes its draft's place in one step (drafts): the finished text is
+                # what is kept, never the draft.
+                self.add(self.AGENT, str(r.get("text") or "").strip())
+                draft.close()
             self.after_turn()
             self._end_turn("done")
             self.save()
             return self.view()
         finally:
+            # (Finished, failed or stopped: no draft outlives its turn.)
+            draft.close()
             self._end_turn("stopped")
             with _STOP_MU:
                 _STOPS.pop(self.id, None)

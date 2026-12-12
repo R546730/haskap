@@ -650,19 +650,29 @@ def _speak(conv, row: dict, text: str, opener, *, asked: str = "person", cancell
     # (A saved agent deleted since it joined is said as one that could not answer: _speak_turn.)
     g = guest_of(row) or Guest(str(row["id"]), str(row.get("name") or row["id"]), "", entry="",
                                 skill="", kind=AGENT_KIND)
+    from harness.haskap_agents import drafts
+
     # What its turn does is recorded call by call while it runs (activity), as its own turn.
     with activity.turn(conv.id, conv.root, g.id, g.name) as t:
-        out = _speak_turn(conv, row, text, opener, asked=asked, cancelled=cancelled,
-                          joined=joined, label=label)
+        # Its reply as it is written, for the page (drafts): its session's ``on_text``. A session
+        # that streams nothing leaves it empty, and the page shows its working line as before.
+        # Closed when its turn ends, finished, failed or stopped; never what is kept.
+        draft = drafts.Writer(conv.id, g.id)
+        try:
+            out = _speak_turn(conv, row, text, opener, asked=asked, cancelled=cancelled,
+                              joined=joined, label=label, draft=draft)
+        finally:
+            draft.close()
         if t:
             t["state"] = ("stopped" if out.get("stopped") else
                           "failed" if out.get("failed") else "done")
         return out
 
 
-# One guest's turn (see _speak, which records it as a turn).
+# One guest's turn (see _speak, which records it as a turn). ``draft`` (a drafts.Writer, or None)
+#   is given its reply as it is written; its message takes the draft's place in one step.
 def _speak_turn(conv, row: dict, text: str, opener, *, asked: str = "person", cancelled=None,
-                joined: bool = False, label: str = "") -> dict:
+                joined: bool = False, label: str = "", draft=None) -> dict:
     from harness.haskap_agents import activity
 
     g = guest_of(row) or Guest(str(row["id"]), str(row.get("name") or row["id"]), "", entry="",
@@ -672,7 +682,8 @@ def _speak_turn(conv, row: dict, text: str, opener, *, asked: str = "person", ca
     if g.kind == "researcher":
         from harness.haskap_agents import researcher
 
-        return researcher.speak(conv, row, text, opener, asked=asked, cancelled=cancelled)
+        return researcher.speak(conv, row, text, opener, asked=asked, cancelled=cancelled,
+                                draft=draft)
     # A saved agent of the person's: its record as saved now (None once it was deleted).
     agent = g.kind == AGENT_KIND
     rec = _saved(g.id) if agent else None
@@ -722,8 +733,10 @@ def _speak_turn(conv, row: dict, text: str, opener, *, asked: str = "person", ca
             with conv.mu:
                 told = call_tools.note(conv.id, g.name) + brief(conv.doc, text, g.id, label,
                                                                       conv=conv)
+            if draft is not None:
+                draft.reset()      # (a backup model writes its reply from the start)
             r = {"status": "interrupted"} if stop() else session.turn(
-                text=told, images=[], output_schema=None, cancelled=stop,
+                text=told, images=[], output_schema=None, cancelled=stop, on_text=draft,
                 **{"timeout": TURN_SECONDS, **bound})
         except Exception as exc:  # noqa: BLE001 - a guest's failure is said, never hidden
             r = {"status": "failed", "failure": {"detail": f"{type(exc).__name__}: {exc}"}}
@@ -778,10 +791,15 @@ def _speak_turn(conv, row: dict, text: str, opener, *, asked: str = "person", ca
         conv.doc["cards"].append(out)
     # Its words, with the topic it has (shown above them) and whether it joined in by itself.
     said = {"topic": floor.topic_of(conv, g.id), **({"joined_in": True} if joined else {})}
-    if reply:
-        conv.add("guest", reply, guest=g.id, name=g.name, **said)
-    conv.add("card", f"{g.name}: {out['verdict']}. {out['summary']}", guest=g.id, card=out,
-             **said)
+    with conv.mu:
+        # Its finished words take its draft's place in one step (drafts): a view shows one or
+        # the other, and only the finished reply is kept and given to Haskap.
+        if reply:
+            conv.add("guest", reply, guest=g.id, name=g.name, **said)
+        conv.add("card", f"{g.name}: {out['verdict']}. {out['summary']}", guest=g.id, card=out,
+                 **said)
+        if draft is not None:
+            draft.close()
     return {**out, "said": reply}
 
 

@@ -382,9 +382,12 @@ class GatewaySession:
     # Returns: The turn's result as a plan session gives it (status, text, usage, requests,
     #   failure, thread_id, runtime), with "usd" (what the conversation has spent in all) and
     #   "limit"; a turn the spending limit stopped fails with SPEND_CODE.
+    # ``on_text`` gets the reply so far as the host streams it, as on a plan: the same runtimes
+    # read it (Codex's agent message deltas, Claude Code's partial messages); a host or a
+    # translated provider that streams nothing never calls it, and the turn is as without it.
     def turn(self, *, text: str, images: list[str], output_schema: dict | None,
              effort: str | None = None, timeout: float = 5400, cancelled=lambda: False,
-             max_requests: int | None = None, **_kw) -> dict:
+             max_requests: int | None = None, on_text=None, **_kw) -> dict:
         if self.runtime is None or not self.thread_id:
             return {"status": "failed", "failure": classify.Failure(
                 classify.AMBIGUOUS, "no open session").view(), "requests": 0}
@@ -407,7 +410,9 @@ class GatewaySession:
         try:
             result = self.runtime.run_turn(self.thread_id, inputs, output_schema=output_schema,
                                            effort=None, timeout=timeout, cancelled=cancelled,
-                                           max_requests=max_requests)
+                                           max_requests=max_requests,
+                                           **({"on_text": on_text} if on_text is not None
+                                              else {}))
         finally:
             if staged is not None:
                 shutil.rmtree(staged, ignore_errors=True)

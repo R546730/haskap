@@ -741,8 +741,11 @@ def _engines_card(conv, turn: dict) -> dict | None:
 # Returns: The guest-turn result its callers read: {"guest", "name", "summary" (what is said
 #   aloud on a call), "failed", "answer" (the card)}.
 # ``cancelled()`` says its turn is to stop (the person's Stop or new message, × on its chip): its
-#   model call and its engine's wait end at once, and nothing of the turn is kept.
-def speak(conv, row: dict, text: str, opener, *, asked: str = "person", cancelled=None) -> dict:
+#   model call and its engine's wait end at once, and nothing of the turn is kept. ``draft`` (a
+#   drafts.Writer, or None) is given what it writes as it writes it, for the page only; its card
+#   takes the draft's place in one step, and only the card is kept.
+def speak(conv, row: dict, text: str, opener, *, asked: str = "person", cancelled=None,
+          draft=None) -> dict:
     from harness.haskap_agents import groupchat, hosting, tools
     from harness.haskap_agents.conversation import TURN_SECONDS
 
@@ -767,8 +770,11 @@ def speak(conv, row: dict, text: str, opener, *, asked: str = "person", cancelle
             # (Read under the conversation's lock: other agents may write it at the same time.)
             with conv.mu:
                 told = call_tools.note(conv.id, NAME) + brief(conv.doc, question, asked)
+            if draft is not None:
+                draft.reset()      # (a backup model writes from the start)
             r = {"status": "interrupted"} if stop() else session.turn(
-                text=told, images=[], output_schema=None, timeout=TURN_SECONDS, cancelled=stop)
+                text=told, images=[], output_schema=None, timeout=TURN_SECONDS, cancelled=stop,
+                on_text=draft)
         except Exception as exc:  # noqa: BLE001 - a guest's failure is said, never hidden
             r = {"status": "failed", "failure": {"detail": f"{type(exc).__name__}: {exc}"}}
         finally:
@@ -790,7 +796,10 @@ def speak(conv, row: dict, text: str, opener, *, asked: str = "person", cancelle
             "it gave no answer" if ok else "no detail")
         card = _card(turn["question"], "", [], status="failed", depth="quick",
                      engine=turn.get("engine") or None, asked=asked, why=str(why)[:300])
-    keep(conv, card)
+    with conv.mu:
+        keep(conv, card)
+        if draft is not None:
+            draft.close()
     return {"guest": ID, "name": NAME, "summary": spoken(card) or card.get("why") or "",
             "failed": card["status"] == "failed", "answer": card}
 

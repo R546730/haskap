@@ -767,13 +767,18 @@ class AcpRuntime:
     # without a word, or for a search that did not ask the hook under strict limits; gives
     # up ``STOP_GRACE`` after asking to stop. A completed turn's answer is the text the CLI
     # recorded (for a JSON-answering role, the last step's answer, ``answer_step``).
+    # ``on_text``, when given, gets the reply so far as the CLI streams it: the text of the
+    # prompt's ``agent_message_chunk`` updates, which the turn reads anyway, all of the turn's
+    # chunks together, as its answer is (``draft_text``). A CLI that sends none never calls it.
     # Returns: The TurnResult; failures, including a failed restart or prompt, are in it.
     # Errors: OSError reading an input image.
     def run_turn(self, thread_id: str, inputs: list[dict], *, output_schema: dict | None,
                  effort: str | None = None, timeout: float = 5400,
                  cancelled=lambda: False, max_requests: int | None = None,
-                 idle_seconds: float | None = None) -> TurnResult:
-        from harness.subscription import idle_bound
+                 idle_seconds: float | None = None, on_text=None) -> TurnResult:
+        from harness.subscription import draft_text, idle_bound
+
+        draft = draft_text.Draft(on_text)
 
         if self.search and self.search_strict:
             # Strict limits: the hook failed open in an earlier turn, or no
@@ -876,6 +881,8 @@ class AcpRuntime:
                 c = up.get("content") or {}
                 if c.get("type") == "text":
                     text_parts.append(c.get("text") or "")
+                    # The reply so far, for the page (a chunk that is not text is skipped).
+                    draft.add(c.get("text"))
             elif kind == "tool_call":
                 calls[str(up.get("toolCallId"))] = {"tool": up.get("title") or "", "arguments": {}}
                 if self.on_started is not None and up.get("toolCallId"):
@@ -965,6 +972,8 @@ class AcpRuntime:
                 stop_note.update(kind="bound", at=time.monotonic())
             if max_requests is not None and not stop_note and at_bound():
                 stop("bound")
+            # The last chunk of a burst, passed on once its quarter second is up.
+            draft.tick()
             try:
                 msg = self._events.get(timeout=0.2)
             except queue.Empty:

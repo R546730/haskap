@@ -406,10 +406,14 @@ class CopilotRuntime:
     # Returns: The TurnResult: completed with the answer, or failed with its error (a Haskap
     #   stop: ``haskapRequestBound``, ``haskapTimeout``, ``haskapTurnedOff``, ``haskap_boundary``;
     #   else what the CLI reported).
+    # ``on_text``, when given, gets the reply so far from the CLI's ``assistant.message_delta``
+    # events ({messageId, deltaContent}), which ``--output-format json`` prints with its other
+    # session events, streaming being the pinned 1.0.119's default (``--stream``; nothing is
+    # added to its command line). A CLI that prints none never calls it (``_drive``).
     def run_turn(self, thread_id: str, inputs: list[dict], *, output_schema: dict | None,
                  effort: str | None = None, timeout: float = 5400,
                  cancelled=lambda: False, max_requests: int | None = None,
-                 idle_seconds: float | None = None) -> TurnResult:
+                 idle_seconds: float | None = None, on_text=None) -> TurnResult:
         out = TurnResult(turn_id=f"{thread_id}:{time.time_ns()}", status="inProgress")
         text = "\n\n".join(str(i.get("text") or "") for i in inputs if i.get("type") == "text")
         images = [str(i["path"]) for i in inputs if i.get("type") == "localImage" and i.get("path")]
@@ -457,7 +461,8 @@ class CopilotRuntime:
             threading.Thread(target=feed, daemon=True).start()
         self._first[thread_id] = False
         try:
-            return self._drive(proc, out, timeout, cancelled, max_requests, usage_file)
+            return self._drive(proc, out, timeout, cancelled, max_requests, usage_file,
+                               on_text)
         finally:
             if self.gate is not None:
                 self.gate.end()
@@ -467,9 +472,14 @@ class CopilotRuntime:
             usage_file.unlink(missing_ok=True)
 
     # Reads the turn's JSONL events to its end, stopping the process at the request grant, a
-    # broken boundary, the time limit or a cancel.
+    # broken boundary, the time limit or a cancel. The reply so far goes to ``on_text``: each
+    # top-level message's deltas (a sub-agent's, ``agentId``, and any after Haskap's stop are
+    # skipped), a new message starting the draft again, since the answer is the last message.
     def _drive(self, proc, out: TurnResult, timeout, cancelled, max_requests,
-               usage_file: Path) -> TurnResult:
+               usage_file: Path, on_text=None) -> TurnResult:
+        from harness.subscription import draft_text
+
+        draft = draft_text.Draft(on_text)
         lines: queue.Queue = queue.Queue()
         err_tail: list[str] = []
 
@@ -511,6 +521,8 @@ class CopilotRuntime:
                     stop = bound
                 if stop:
                     _end(proc)
+            # The last delta of a burst, passed on once its quarter second is up.
+            draft.tick()
             try:
                 raw = lines.get(timeout=0.25)
             except queue.Empty:
@@ -537,6 +549,10 @@ class CopilotRuntime:
                      "outputTokens": int(data.get("outputTokens") or 0),
                      "cachedInputTokens": int(data.get("cacheReadTokens") or 0)}
                 out.request_usage.append(u)
+            elif kind == "assistant.message_delta":
+                # The reply so far, for the page only: never the turn's answer.
+                if not stop and not ev.get("agentId") and not data.get("parentToolCallId"):
+                    draft.add(data.get("deltaContent"), data.get("messageId"))
             elif kind == "assistant.message" and not data.get("parentToolCallId") and not stop:
                 # (What it says after Haskap stopped it is not the turn's answer.)
                 content = str(data.get("content") or "").strip()

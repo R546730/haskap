@@ -21,7 +21,7 @@
 #   served; `refresh_refused` ends a sign-in as an expiry would.
 # * Messages. Each `POST /v1/messages` must carry a live access token (else 401) and is answered by
 #   a step queued with `queue`, else by `answer(body, n)` (`reply`), else with a short text. A step
-#   is {"text"}, {"tool", "input"} (a tool_use block), {"structured"} (the StructuredOutput call
+#   is {"text"} (streamed in one text delta, or one per piece of its "pieces"), {"tool", "input"} (a tool_use block), {"structured"} (the StructuredOutput call
 #   `--json-schema` asks for), {"blocks"} (content blocks as given), or {"status", "body",
 #   "headers"}; `sleep` delays it and `hang` holds it until the world closes. `fault` (_faulty)
 #   sends the answer broken: cut off, garbled, without usage, as bad JSON, or stalled.
@@ -180,8 +180,10 @@ def _message(model: str, blocks: list[dict], stop: str, usage: dict | None = Non
             out += [{"type": "content_block_delta", "index": i,
                      "delta": {"type": "citations_delta", "citation": c}}
                     for c in b.get("citations") or []]
+            # Its text in one delta, or in the step's `pieces`, one delta each.
             out += [{"type": "content_block_delta", "index": i,
-                     "delta": {"type": "text_delta", "text": b["text"]}}]
+                     "delta": {"type": "text_delta", "text": t}}
+                    for t in b.get("pieces") or [b["text"]]]
         elif b["type"] == "server_tool_use":
             out += [{"type": "content_block_start", "index": i, "content_block": {
                         "type": "server_tool_use", "id": b["id"], "name": b.get("name", "web_search"),
@@ -698,7 +700,8 @@ class ClaudeWorld:
             blocks, stop = [{"type": "tool_use", "name": step["tool"],
                              "input": step.get("input") or {}}], "tool_use"
         else:
-            blocks, stop = [{"type": "text", "text": str(step.get("text") or "")}], \
+            blocks, stop = [{"type": "text", "text": str(step.get("text") or ""),
+                             **({"pieces": list(step["pieces"])} if step.get("pieces") else {})}], \
                 step.get("stop", "end_turn")
         headers_out = {"content-type": "text/event-stream", **ALLOWED, **(step.get("headers") or {})}
         events = _message(model, blocks, stop, step.get("usage"))

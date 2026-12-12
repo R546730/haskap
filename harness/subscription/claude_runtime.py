@@ -5,7 +5,8 @@
 # One ``claude -p`` process per turn, in Claude Code's own sandbox
 # (``claude_code.jail_argv``), driven through its documented stream-json input and
 # output (code.claude.com/docs/en/headless, /cli-reference). Every turn gets the same
-# documented flags (``flags``): Haskap's tools only (``--tools ""`` removes the
+# documented flags (``flags``), with its partial messages printed for a reply shown as it is
+# written (``--include-partial-messages``): Haskap's tools only (``--tools ""`` removes the
 # built-in tools, ``--disallowedTools Agent`` and
 # ``CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS`` keep its delegation out,
 # ``--strict-mcp-config`` connects Haskap's MCP server and no other, ``--permission-mode
@@ -42,7 +43,7 @@ from pathlib import Path
 
 from harness.catalog import capabilities
 from harness.runtime.run_env import subprocess_env
-from harness.subscription import classify
+from harness.subscription import classify, draft_text
 from harness.subscription import claude_code as cc
 from harness.subscription import claude_placeholder as placeholder
 from harness.subscription.codex_runtime import (
@@ -167,7 +168,12 @@ def flags(*, model: str, instructions: str, mcp: dict | None, session: str, resu
           search: str = "") -> list[str]:
     builtin = SEARCH_TOOL if search == SEARCH_TOOL else ""
     gated = search in (SEARCH_TOOL, GLM_SEARCH_TOOL)
+    # ``--include-partial-messages`` (documented: only with --print and
+    # --output-format=stream-json) adds Claude Code's partial messages to what it prints, so a
+    # reply can be shown as it is written (``ClaudeRuntime._partial``). It changes what Claude
+    # Code prints, nothing of what it sends.
     args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+            "--include-partial-messages",
             "--model", model, "--system-prompt", instructions or "Follow the instructions in the message.",
             "--tools", builtin, "--disallowedTools", "Agent",
             "--setting-sources", "", "--settings", json.dumps({"disableAllHooks": True}),
@@ -695,14 +701,17 @@ class ClaudeRuntime:
     # (interrupt, then SIGINT, then SIGKILL, ``STOP_GRACE_SECONDS`` apart) on
     # ``cancelled()``, at ``timeout``, at the request bound shared with its web searches,
     # when Claude Code leaves Haskap's boundary, or when usage credits are reported and
-    # ``stop_on_credits``.
+    # ``stop_on_credits``. ``on_text``, when given, gets the reply so far from the
+    # ``stream_event`` lines Claude Code prints with ``--include-partial-messages`` (``_partial``);
+    # a Claude Code that prints none never calls it, and the turn is read as without it.
     # Returns: The TurnResult; refusals, sandbox and process failures are in it.
     # Errors: OSError through starting the process or reading an image.
     # Side effects: Grants the GLM key to the process only; writes and removes the GLM
     #   debug log.
     def run_turn(self, thread_id: str, inputs: list[dict], *, output_schema: dict | None,
                  effort: str | None = None, timeout: float = 5400,
-                 cancelled=lambda: False, max_requests: int | None = None) -> TurnResult:
+                 cancelled=lambda: False, max_requests: int | None = None,
+                 on_text=None) -> TurnResult:
         out = TurnResult(turn_id=f"{thread_id}:{time.time_ns()}", status="inProgress")
         if self.credit_check and credit_billed(self.model):
             out.status, out.error = "failed", {
@@ -755,7 +764,7 @@ class ClaudeRuntime:
             raise
         try:
             return self._drive(proc, events, out, inputs, prior, max_requests, timeout,
-                               cancelled, debug, hold)
+                               cancelled, debug, hold, on_text)
         finally:
             hold.release()
 
@@ -764,11 +773,12 @@ class ClaudeRuntime:
     # ``system`` ones), its process has ended, or it has held it its longest.
     # Returns: The TurnResult.
     def _drive(self, proc, events, out, inputs, prior, max_requests, timeout, cancelled,
-               debug, hold) -> TurnResult:
+               debug, hold, on_text=None) -> TurnResult:
         threading.Thread(target=self._read, args=(proc, events), daemon=True).start()
         threading.Thread(target=self._read_err, args=(proc,), daemon=True).start()
         self._send(self._message(inputs))
         state = _Turn()
+        state.draft = draft_text.Draft(on_text)
         # On the Claude subscription each ``WebSearch`` is a model request of
         # its own (Anthropic runs the search inside a Messages request Claude
         # Code sends beside its loop): counted with the turn's requests and,
@@ -801,6 +811,8 @@ class ClaudeRuntime:
                     break
             if hold.due():
                 hold.release()
+            # The last piece of a burst, passed on once its quarter second is up.
+            state.draft.tick()
             try:
                 ev = events.get(timeout=0.2)
             except queue.Empty:
@@ -818,8 +830,9 @@ class ClaudeRuntime:
             if ev is None:
                 state.eof = True
                 break
-            if isinstance(ev, dict) and ev.get("type") != "system":
-                # Answered: whatever renewal it needed is done and stored.
+            if isinstance(ev, dict) and ev.get("type") not in ("system", "stream_event"):
+                # Answered: whatever renewal it needed is done and stored. (A partial message
+                # lets nothing go: the sign-in is held exactly as without them.)
                 hold.release()
             self._event(ev, state, out)
             if state.stop is None and _at_bound(state, ev):
@@ -898,6 +911,12 @@ class ClaudeRuntime:
     # permission requests (``_permission``) and the final ``result``.
     def _event(self, ev: dict, st: _Turn, out: TurnResult) -> None:
         kind = ev.get("type")
+        if kind == "stream_event":
+            # A partial message (``--include-partial-messages``): read for the reply so far
+            # only. Every check below reads the complete ``assistant`` event that follows, as
+            # without partial messages.
+            self._partial(ev, st)
+            return
         if kind == "system" and ev.get("subtype") == "init":
             st.initialized = True
             init = {k: ev.get(k) for k in ("session_id", "model", "tools", "mcp_servers",
@@ -1092,6 +1111,22 @@ class ClaudeRuntime:
             self._permission(ev, st, out)
         elif kind == "result":
             st.result = ev
+
+    # Takes one ``stream_event`` line (Claude Code's partial message: {"type": "stream_event",
+    # "event": a Messages API stream event, "parent_tool_use_id"}) into the reply so far: a
+    # ``message_start`` begins a new model response, whose draft starts again (the turn's answer
+    # is its last response), and each ``content_block_delta`` whose delta is a ``text_delta``
+    # adds its text. Anything else, a sub-agent's, or a line not of that shape is passed over.
+    # Returns: None.
+    def _partial(self, ev: dict, st: _Turn) -> None:
+        e = ev.get("event")
+        if ev.get("parent_tool_use_id") is not None or not isinstance(e, dict):
+            return
+        if e.get("type") == "message_start":
+            st.draft.restart()
+        elif e.get("type") == "content_block_delta" and isinstance(e.get("delta"), dict) \
+                and e["delta"].get("type") == "text_delta":
+            st.draft.add(e["delta"].get("text"))
 
     # Answers Claude Code asking before it runs a tool it was not given up front: the
     # session's search tool is allowed while the turn's request bound has room for it and
@@ -1411,6 +1446,8 @@ class _Turn:
         # loop (None: not bounded here).
         self.search_requests = 0
         self.bound: int | None = None
+        # The reply so far, for the turn's ``on_text`` (``ClaudeRuntime._partial``).
+        self.draft = draft_text.Draft(None)
 
 
 # What a failed GLM Coding Plan turn was, from the Z.ai business code in the error

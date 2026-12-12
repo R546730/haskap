@@ -35,8 +35,9 @@
 // Used by: index.html (render: renderNewPlanner; the conversation box opens a conversation here
 //   after its first message, when Haskap's model is on a plan); reads and writes
 //   /api/agents (harness.ui.agents_routes, harness.ui.plan_runs). A turn runs on the server in
-//   the background; this page follows it by reading the conversation again every POLL_MS while
-//   "speaking" is true.
+//   the background; this page follows it by reading the conversation again every NP_POLL_MS while
+//   "speaking" is true, every NP_DRAFT_POLL_MS while a reply is being written ("drafts": each
+//   reply so far, drawn as it is written: npDraftBubble, npDraftText).
 
 const NEWPLAN_CSS = `
 .np-page{display:grid;gap:16px;width:100%}.np-lead{color:var(--dim);margin:0}
@@ -233,6 +234,8 @@ button.np-tl-head:hover{background:var(--accent-soft);color:var(--ink)}
 // while nothing runs.
 const NP_POLL_MS = 2000;
 const NP_IDLE_POLL_MS = 30000;
+// How often while a reply is being written (v.drafts), so it reads as it is written.
+const NP_DRAFT_POLL_MS = 700;
 // A crew's conversation, read again this often (teammates' messages, page/crews.js).
 const NP_CREW_POLL_MS = 2500;
 // What each open conversation with Haskap last read (GET /api/agents/c/<id>), by id: the composer
@@ -928,6 +931,23 @@ function npAgentWorking(t, v){
   return d;
 }
 
+// An agent's reply while it is written (text: its draft, plain text): drawn as its finished
+// message is (npMessage: its mark, its name, md's text-only rendering, never HTML) and tinted with
+// its colour, so the message takes its place without a jump. Returns the element.
+function npDraftBubble(t, text, v){
+  const d = npMessage({who: 'guest', guest: t.who, name: t.name || '', text});
+  npTint(d, t.who, v);
+  d.dataset.part = 'np-draft'; d.dataset.agent = t.who; d.setAttribute('aria-busy', 'true');
+  return d;
+}
+
+// Haskap's reply while it is written (text: its draft, plain text), for its Working bubble under
+// its steps, rendered as its finished message is (md: text only). Returns the element.
+function npDraftText(text){
+  const d = md(text); d.dataset.part = 'np-draft'; d.setAttribute('aria-busy', 'true');
+  return d;
+}
+
 function npTurnBubble(cid, t){
   const d = el('div', 'np-msg'); d.dataset.who = t.who === 'haskap' ? 'planner' : 'guest'; d.dataset.part = 'np-turn';
   if (t.who === 'haskap') { d.dataset.mark = ''; d.dataset.logo = ''; } else d.dataset.mark = (t.name || '?')[0].toUpperCase();
@@ -1330,7 +1350,16 @@ async function renderAgentConversation(cid){
   const conns = (await api('/api/agents').catch(() => ({}))).connections || [];
   // The conversation's chat box is the composer (index.html).
   const b = {box: el('div'), bar: el('div'), input: $('#input'), spoken: () => false, clear: () => {}};
-  let last = '', following = false;
+  let last = '';
+  // The next read, when one is due (one at a time): a sooner one takes the place of a later one, so
+  // a turn starting while the slow idle read waits is followed at once.
+  let followTimer = 0, followAt = 0;
+  const follow = ms => {
+    const at = Date.now() + ms;
+    if (followTimer && followAt <= at) return;
+    clearTimeout(followTimer); followAt = at;
+    followTimer = setTimeout(() => { followTimer = 0; refresh(); }, ms);
+  };
   // The newest version of the plan drawn (null before the first draw), and those a run was started from.
   let planDrawn = null, planStarted = new Set();
   // Reads the conversation and draws it when it changed; reads again while a turn runs.
@@ -1343,18 +1372,17 @@ async function renderAgentConversation(cid){
     const key = JSON.stringify(v, (k, x) => k === 'now' ? undefined : x);
     if (key !== last) { last = key; draw(v); }
     agentViews.set(cid, v); if (typeof updateComposer === 'function') updateComposer();
-    if (v.speaking && !following) { following = true; setTimeout(() => { following = false; refresh(); }, NP_POLL_MS); }
+    // (Faster while a reply is being written, so its words come in as they are written.)
+    const drafting = Object.keys(v.drafts || {}).length > 0;
+    if (v.speaking || drafting) follow(drafting ? NP_DRAFT_POLL_MS : NP_POLL_MS);
     // The Researcher's research in depth runs for minutes: read again now and then until its
     // report is in (the server takes it from its run when it ends).
-    else if (!following && (v.answers || []).some(a => a.status === 'researching')) {
-      following = true; setTimeout(() => { following = false; refresh(); }, NP_POLL_MS * 5); }
+    else if ((v.answers || []).some(a => a.status === 'researching')) follow(NP_POLL_MS * 5);
     // A crew: teammates speak, and Haskap answers them: read again every few seconds.
-    else if (!following && typeof crewPolls === 'function' && crewPolls(v)) {
-      following = true; setTimeout(() => { following = false; refresh(); }, NP_CREW_POLL_MS); }
+    else if (typeof crewPolls === 'function' && crewPolls(v)) follow(NP_CREW_POLL_MS);
     // Agents in the chat: read again now and then, for an agent joining in on a step that
     // finished and for one not used in a while (its quiet line, npIdleLines).
-    else if (!following && ((v.here || {}).agents || []).length) {
-      following = true; setTimeout(() => { following = false; refresh(); }, NP_IDLE_POLL_MS); }
+    else if (((v.here || {}).agents || []).length) follow(NP_IDLE_POLL_MS);
     // An answer drawn here has been seen: no card says it a moment later (page/notifications.js).
     if (!v.speaking && typeof notifSeen === 'function') notifSeen(cid);
   };
@@ -1452,9 +1480,17 @@ async function renderAgentConversation(cid){
     }
     // Each running turn is its agent's own bubble from its start (its mark, its name, and Working
     // with its timer), never a line with no one's name; agents writing at once each have theirs.
+    // A reply being written (v.drafts, by who writes it: the server's process-local drafts, for
+    // this page only) is shown as it is written: an agent's as its own message bubble in place of
+    // its working line, Haskap's under its steps. No draft (nothing written yet, or a connection
+    // that gives no partial text): the one-line status and the Working bubble, as before. The
+    // finished message then takes the draft's place.
+    const drafts = v.drafts || {};
     for (const t of running) {
-      if (t.who !== 'haskap') { msgs.append(npAgentWorking(t, v)); continue; }
-      const rb = npTurnBubble(cid, t); npTint(rb, t.who, v); msgs.append(rb);
+      if (t.who !== 'haskap') { msgs.append(drafts[t.who] ? npDraftBubble(t, drafts[t.who], v) : npAgentWorking(t, v)); continue; }
+      const rb = npTurnBubble(cid, t); npTint(rb, t.who, v);
+      if (drafts.haskap) rb.append(npDraftText(drafts.haskap));
+      msgs.append(rb);
     }
     body.append(msgs);
     // Haskap's task and plan: the Proposed plan card (page/plan.js) with the workflow that runs
