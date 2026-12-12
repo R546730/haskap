@@ -692,7 +692,9 @@ def _save_page(state, text_sha: str, text: str, suffix: str = ".txt") -> str:
         target = folder / f"{text_sha}{suffix}"
         if not target.is_file() or target.is_symlink():
             tmp = folder / f".{text_sha}.tmp"
-            tmp.write_text(text, encoding="utf-8")
+            # As bytes: its sha256 is of exactly these (in text mode Windows would write
+            # CRLF, and the quote check would no longer find the page as fetched).
+            tmp.write_bytes(text.encode("utf-8"))
             file_lock.replace(tmp, target)
     return rel
 
