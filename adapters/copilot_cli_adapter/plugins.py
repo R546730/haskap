@@ -449,7 +449,7 @@ def seal_copy(files: dict[str, bytes], entry: dict, dest: Path, shell: Path, ser
         for rel, data in files.items():
             target = _inside(copy, rel)
             target.parent.mkdir(parents=True, exist_ok=True)
-            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o644)
             with os.fdopen(fd, "wb") as f:
                 f.write(data)
         said = rewrite(copy, entry, shell, server, risk_socket, grant, Path(workspace))

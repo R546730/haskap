@@ -20,7 +20,7 @@
 # Haskap makes its 127.0.0.1 listener and hands it over. Its own token: rotated before each start (``kimi web rotate-token``),
 # read from the CLI's file per request and sent only when the connection's server side
 # belongs to the process Haskap started (``_owned_by``, through ``/proc``; on macOS
-# libproc's socket tables, harness.runtime.macos_sockets). One
+# libproc's socket tables, harness.runtime.macos_sockets; on Windows its TCP table). One
 # instance: started on demand under a lock, recorded with its pid, start time, boot id
 # and port, reused by this user's Haskap processes, stopped when idle (``IDLE_SECONDS``)
 # or when its starting process exits; only the recorded process is ever signalled
@@ -388,9 +388,16 @@ def _start_time(pid: int) -> str:
 
 
 # Every process's children by parent pid, read from ``/proc`` (on macOS from libproc's
-# process table, macos_process.table).
+# process table, macos_process.table; on Windows from its process snapshot,
+# windows_process.parents).
 def _children() -> dict[int, list[int]]:
     out: dict[int, list[int]] = {}
+    if sys.platform == "win32":
+        from harness.runtime import windows_process
+
+        for pid, ppid in windows_process.parents().items():
+            out.setdefault(int(ppid), []).append(int(pid))
+        return out
     if sys.platform == "darwin":
         from harness.runtime import macos_process
 
@@ -422,6 +429,19 @@ def tree(pid: int) -> set[int]:
     return seen
 
 
+# The module that reads which process holds a socket where there is no /proc: macOS's
+# libproc tables (harness.runtime.macos_sockets) or Windows' TCP table
+# (harness.runtime.windows_process), which offer the same listening_ports and owner_problem.
+def _socket_tables():
+    if sys.platform == "win32":
+        from harness.runtime import windows_process
+
+        return windows_process
+    from harness.runtime import macos_sockets
+
+    return macos_sockets
+
+
 # The socket inodes the processes ``pids`` hold open.
 def _inodes(pids: set[int]) -> set[int]:
     found = set()
@@ -438,13 +458,12 @@ def _inodes(pids: set[int]) -> set[int]:
     return found
 
 
-# Loopback ports a process of ``pid``'s tree listens on (on macOS from libproc's
-# socket tables, harness.runtime.macos_sockets, in place of /proc/net).
+# Loopback ports a process of ``pid``'s tree listens on (on macOS and Windows from their
+# socket tables, ``_socket_tables``, in place of /proc/net).
 def listening_ports(pid: int) -> list[int]:
-    if sys.platform == "darwin":
-        from harness.runtime import macos_sockets
-
-        return macos_sockets.listening_ports(tree(pid))
+    if sys.platform in ("darwin", "win32"):
+        sockets = _socket_tables()
+        return sockets.listening_ports(tree(pid))
     from harness.providers.kimi_usage import _proc_address
 
     mine = _inodes(tree(pid))
@@ -469,11 +488,10 @@ def listening_ports(pid: int) -> list[int]:
 # Returns: "" when it does; otherwise why the token is not sent.
 def _owned_by(sock, pid: int) -> str:
     port = sock.getpeername()[1]
-    if sys.platform == "darwin":
-        # libproc's socket tables in place of /proc/net and /proc/<pid>/fd.
-        from harness.runtime import macos_sockets
-
-        found = macos_sockets.owner_problem(sock, lambda: tree(pid))
+    if sys.platform in ("darwin", "win32"):
+        # libproc's socket tables (Windows': its TCP table with each row's process) in place
+        # of /proc/net and /proc/<pid>/fd.
+        found = _socket_tables().owner_problem(sock, lambda: tree(pid))
         if found == "not_found":
             return f"Haskap could not tell which program answered on port {port}, so nothing was sent."
         if found:

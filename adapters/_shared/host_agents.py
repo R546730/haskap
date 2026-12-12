@@ -2703,7 +2703,7 @@ def safe_write_program(path: Path, text: str) -> Path:
         raise ValueError(f"refused to write {path}: it is not a regular file")
     tmp = path.with_name(f".{path.name}.haskap-new")
     tmp.unlink(missing_ok=True)
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o700)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o700)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(text)
     file_lock.replace(tmp, path)

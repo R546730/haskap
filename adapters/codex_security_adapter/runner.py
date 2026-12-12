@@ -416,7 +416,7 @@ def cloud_findings_plan(ctx) -> LaunchPlan:
     auth["last_refresh"] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     path = home / "auth.json"
     path.unlink(missing_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         json.dump(auth, fh)
     extra = ("features.apps=true",
@@ -535,7 +535,7 @@ class _Runner:
             import shlex
 
             sealed = ctx.scratch / SEALED
-            fd = os.open(sealed, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+            fd = os.open(sealed, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write("".join(f"export {k}={shlex.quote(v)}\n" for k, v in secrets.items()))
             argv = ("/bin/sh", "-c", '. "$0" && rm -f "$0" && exec "$@"', str(sealed), *argv)
@@ -644,7 +644,7 @@ def cloud_signin(ctx) -> dict[str, str]:
     doc = {"auth_mode": "chatgpt", "OPENAI_API_KEY": None,
            "tokens": {"access_token": ctx.proxy_token,
                       "account_id": MARKER + hashlib.sha256(account.encode()).hexdigest()[:16]}}
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         json.dump(doc, fh)
     return {"CODEX_SECURITY_CLOUD_BASE_URL": f"http://127.0.0.1:{ctx.proxy_port}{CLOUD_ROUTE}",
@@ -684,11 +684,11 @@ def forget_cloud_signin(ctx) -> None:
 # Removes a sign-in file of Haskap's an earlier run left (it did not end), when no run of it
 # holds its Cloud now (_hold_cloud's lock free).
 def forget_stale_cloud_signin(ctx) -> None:
-    import fcntl
+    from harness.runtime import file_lock
 
     fd = _lock_file(ctx)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        file_lock.flock(fd, file_lock.LOCK_EX | file_lock.LOCK_NB)
     except BlockingIOError:
         os.close(fd)  # (a run of it holds its Cloud: its file is that run's)
         return
@@ -718,14 +718,15 @@ CLOUD_WAIT_S = 900
 
 
 def _lock_file(ctx) -> int:
-    return os.open(_state(ctx) / "cloud.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    return os.open(_state(ctx) / "cloud.lock", os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o600)
 
 
 # Takes the lock on its Cloud for the run, waiting up to CLOUD_WAIT_S for another run of it.
 # Errors: ValueError when another run still holds it after that.
 def _hold_cloud(ctx) -> None:
-    import fcntl
     import time
+
+    from harness.runtime import file_lock
 
     if ctx.proxy_token in _CLOUD_HELD:
         return
@@ -733,7 +734,7 @@ def _hold_cloud(ctx) -> None:
     deadline = time.monotonic() + CLOUD_WAIT_S
     while True:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            file_lock.flock(fd, file_lock.LOCK_EX | file_lock.LOCK_NB)
             break
         except BlockingIOError:
             if time.monotonic() > deadline:

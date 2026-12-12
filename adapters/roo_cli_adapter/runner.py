@@ -300,7 +300,7 @@ def copy_tools(folder: Path, dest: Path, record: Path) -> list[dict]:
             if len(rows) >= MAX_TOOL_FILES or total > MAX_TOOL_BYTES:
                 raise ValueError("the project's .roo/tools is larger than Haskap copies for "
                                  f"Roo Code ({MAX_TOOL_FILES} files, {MAX_TOOL_BYTES} bytes)")
-            fd = os.open(src, os.O_RDONLY | os.O_NOFOLLOW)
+            fd = os.open(src, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
             with os.fdopen(fd, "rb") as f:
                 data = f.read()
             target = dest / rel

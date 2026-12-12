@@ -67,7 +67,7 @@ def write(dest, skills, approved):
                 raise ValueError(f"{name}/{rel} is not what Haskap approved")
             target = os.path.join(dest, "skills", name, rel)
             os.makedirs(os.path.dirname(target), exist_ok=True)
-            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o600)
             with os.fdopen(fd, "wb") as f:
                 f.write(data)
     # The same skills in Codex's home of their own beside it (<dest>.codex/.agents/skills):
@@ -77,7 +77,7 @@ def write(dest, skills, approved):
         for rel in files:
             target = os.path.join(home, ".agents", "skills", name, rel)
             os.makedirs(os.path.dirname(target), exist_ok=True)
-            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o600)
             with os.fdopen(fd, "wb") as f:
                 f.write(base64.b64decode(skills[name][rel]))
     os.makedirs(os.path.join(home, ".agents", "skills"), exist_ok=True)

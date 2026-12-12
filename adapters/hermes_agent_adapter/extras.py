@@ -42,7 +42,6 @@
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
@@ -56,6 +55,8 @@ import time
 import urllib.request
 import zipfile
 from pathlib import Path
+
+from harness.runtime import file_lock
 
 LAYER = "python-extras"
 SITE = "site-packages"
@@ -495,11 +496,11 @@ def _unpack(whl: Path, layer: Path, site: Path, python: str) -> None:
 def _locked(layer: Path):
     layer.mkdir(parents=True, exist_ok=True)
     with open(layer / ".lock", "a") as fh:
-        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+        file_lock.flock(fh.fileno(), file_lock.LOCK_EX)
         try:
             yield
         finally:
-            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            file_lock.flock(fh.fileno(), file_lock.LOCK_UN)
 
 
 def _read(path: Path) -> list:

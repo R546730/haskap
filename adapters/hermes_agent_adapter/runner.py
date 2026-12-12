@@ -541,7 +541,7 @@ class _Runner:
             encoding="utf-8")
         # Its connected accounts, only for this run: 0600, read-only in its jail, emptied when
         # the run ends (interpret).
-        fd = os.open(dotenv, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        fd = os.open(dotenv, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(dotenv_text(ctx))
         relay = s / "relay-plugins.toml"
