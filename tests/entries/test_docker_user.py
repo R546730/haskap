@@ -14,12 +14,19 @@ import contextlib
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from harness.entries import broker
 from harness.runtime import podman_engine, toolchains, winsock_unix
+
+# The shim is a shell script in front of the Docker CLI in a jail with Haskap's container
+# daemon, which runs only on Linux (harness.runtime.podman_engine.problem).
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "the docker shim runs in a Linux jail beside Haskap's container daemon, which runs only on "
+    "Linux"))
 
 SHIM = Path(__file__).resolve().parents[2] / "adapters" / "_shared" / "injail" / "docker_user.sh"
 
@@ -233,7 +240,8 @@ def test_the_jail_runs_the_shim_as_docker():
     assert broker._daemon_env()["HASKAP_DOCKER_CLI"].endswith("/docker")
 
 
-@pytest.mark.skipif(podman_engine.problem() or toolchains.pinned_tool("docker_cli") is None
+# (A bool: a reason string given as the condition would be read as Python to evaluate.)
+@pytest.mark.skipif(bool(podman_engine.problem()) or toolchains.pinned_tool("docker_cli") is None
                     or not os.path.isfile("/usr/bin/busybox"),
                     reason="the pinned Podman or Docker CLI, or a static busybox, is not here")
 def test_a_container_started_as_this_account_runs_on_the_daemon(tmp_path):
