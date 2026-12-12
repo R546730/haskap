@@ -104,17 +104,22 @@ def test_the_runs_authority_signs_each_host_and_its_key_is_never_written(tmp_pat
     t.start()
     with cli.wrap_socket(b, server_hostname="openrouter.ai") as c:
         c.sendall(b"hello")
-    t.join(10)
+        # (Closed once it is read: Windows resets a connection closed with the server's session
+        # tickets unread, and the reset drops what the server had not read yet.)
+        t.join(10)
     assert out["got"] == b"hello"
     env = intercept.ca_env(Path("/run/x"))
-    assert env["SSL_CERT_FILE"] == env["REQUESTS_CA_BUNDLE"] == "/run/x/bundle.pem"
-    assert env["NODE_EXTRA_CA_CERTS"] == "/run/x/ca.pem"
+    assert env["SSL_CERT_FILE"] == env["REQUESTS_CA_BUNDLE"] == str(Path("/run/x/bundle.pem"))
+    assert env["NODE_EXTRA_CA_CERTS"] == str(Path("/run/x/ca.pem"))
     with pytest.raises(ValueError):
         intercept.prepare(tmp_path / "x", ["openrouter.ai"], {})
 
 
 # ------------------------------------------------------------------ the forwarder
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="the forwarder stands in for intercepted hosts inside the jail, "
+                           "and Windows refuses interception (needs.WINDOWS_NETWORK)")
 def test_the_forwarder_answers_and_rewrites_an_intercepted_host(tmp_path):
     nf = _forwarder()
     where = intercept.prepare(tmp_path / "ic", ["openrouter.ai"], {"openrouter": "hx-grant"})
@@ -162,6 +167,9 @@ def _req(tmp_path, monkeypatch, hosts):
                         "rw": [str(ws)]}}
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="Windows refuses interception before a launch "
+                           "(needs.WINDOWS_NETWORK), so its broker stands in for no host")
 def test_the_broker_stands_in_only_for_hosts_the_manifest_names(tmp_path, monkeypatch):
     from harness.entries import registry
 
@@ -348,6 +356,9 @@ def test_a_tool_that_honours_its_base_url_variable_is_metered_on_the_runs_grant(
     try:
         # Here the run's proxy is on its own port (in a jail, PROXY_PORT reaches it).
         env = {**given, "OPENROUTER_BASE_URL": p.base_url, "PATH": "/usr/bin:/bin"}
+        if sys.platform == "win32":
+            # (Windows starts no socket in a program without its system folder.)
+            env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
         got = subprocess.run([sys.executable, "-I", str(tool), MODEL], capture_output=True,
                              text=True, timeout=60, check=False, env=env)
         # Without a grant of the run, the proxy refuses it.
