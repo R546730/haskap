@@ -29,7 +29,8 @@ const WS_CSS = `
 /* The bar is a row of its own above the conversation there (title_gutter.js lets a page without it
    run to the top), so the button covers nothing of what scrolls; beside an open panel, not under it. */
 @media (min-width:861px){.main.gutter-title:has(> .hdr .ws-open) > .hdr{position:relative}}
-.ws-note{margin-block:0;margin-inline:40px 0;color:var(--dim);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+/* A quiet note, as every note of the chat (new_planner.js .np-quiet). */
+.ws-note{margin:0;text-align:center;color:var(--dim);font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
 .ws-note[data-ok=false]{color:var(--st-failed)}
 .ws-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px var(--cr-pad,14px);border-bottom:1px solid var(--line-soft)}
 .ws-head h2{margin:0;font-size:15px;flex:1;min-width:0}
@@ -62,7 +63,7 @@ const WS_CSS = `
 .ws-sec .np-tl-refused code{font-family:var(--mono);font-size:12.5px;overflow-wrap:anywhere}
 @media (max-width:620px){.hdr .ws-open{min-width:44px;min-height:44px;padding:0 10px;justify-content:center;gap:6px}.ws-open .ws-icon{width:17px;height:17px}
   .ws-open .ws-word,.ws-open .ws-count-word,.ws-open .ws-live-word{display:none}.ws-open .ws-count{padding:0 6px}}
-@media (max-width:560px){.ws-note{margin-inline-start:0}.ws-row{grid-template-columns:minmax(0,1fr)}.ws-acts{grid-column:1;grid-row:auto;justify-content:flex-start}}
+@media (max-width:560px){.ws-row{grid-template-columns:minmax(0,1fr)}.ws-acts{grid-column:1;grid-row:auto;justify-content:flex-start}}
 `;
 (() => { const s = document.createElement('style'); s.id = 'workspace-panel-css'; s.textContent = WS_CSS; document.head.append(s); })();
 

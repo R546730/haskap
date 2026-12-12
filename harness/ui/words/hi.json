@@ -1255,7 +1255,6 @@
  "Set up {name}": "{name} सेट अप करें",
  "Its graph is not drawn yet": "इसका ग्राफ़ अभी नहीं बना है",
  "All": "सभी",
- "Skills teach an agent how to do something. Haskap picks them for you, or you can build an agent with them.": "स्किल किसी एजेंट को कुछ करना सिखाती हैं। Haskap इन्हें आपके लिए चुनता है, या आप इनसे एक एजेंट बना सकते हैं।",
  "Popular open-source projects, run exactly as their authors made them. Every one runs in its own sandbox, on your connections and within your spending limit, and nothing it makes is kept until you approve it.": "लोकप्रिय ओपन-सोर्स प्रोजेक्ट, ठीक वैसे ही चलाए जाते हैं जैसे उनके लेखकों ने बनाए। हर एक अपने सैंडबॉक्स में चलता है, आपके कनेक्शन पर और आपकी खर्च सीमा के भीतर, और जब तक आप स्वीकृत न करें, इसका बनाया कुछ भी नहीं रखा जाता।",
  "Could not load the catalog: {error}": "कैटलॉग लोड नहीं हो सका: {error}",
  "Shelves": "शेल्फ़",
@@ -5239,5 +5238,6 @@
  "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "बिना पूछे कुछ जोड़ने से पहले वे आपसे पूछते हैं, और आप “बोलने दें” या “अभी नहीं” चुनते हैं।",
  "They add something unasked when it’s in their area, without asking you.": "जब बात उनके क्षेत्र की हो, तो वे आपसे पूछे बिना अपनी ओर से कुछ जोड़ देते हैं।",
  "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "वे बिना पूछे जोड़ते हैं, और आपस में बात भी करते हैं: वे सवाल पूछने के लिए एक-दूसरे को @ से बुलाते हैं, और जब आपको फ़ैसला करना हो, तो आपको @ से बुलाते हैं।",
- "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "समूह चैट में एजेंट अपने आप बोलें, पहले आपसे पूछें, या आपस में भी बात करें। जिस एजेंट को आप @ से बुलाते हैं, वह हमेशा जवाब देता है।"
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "समूह चैट में एजेंट अपने आप बोलें, पहले आपसे पूछें, या आपस में भी बात करें। जिस एजेंट को आप @ से बुलाते हैं, वह हमेशा जवाब देता है।",
+ "Answer it on the call.": "इसका जवाब कॉल में दें।"
 }

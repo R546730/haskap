@@ -266,15 +266,16 @@ def test_the_timeline_is_live_then_folds_and_the_workspace_panel_has_its_tabs(tw
         page.quit()
 
 
-GUEST = """const m = await until(() => document.querySelector('[data-part=np-sources] [data-part=np-timeline]'), 20000);
+GUEST = """const m = await until(() => document.querySelector('[data-part=np-sources] [data-part=sources-card]'), 20000);
   const tl = m.closest('[data-part=np-sources]');
-  return {who: tl.querySelector('.np-who').innerText, head: m.querySelector('[data-part=np-tl-head]').innerText.replace(/\\s+/g, ' ').trim(),
-          card: !!tl.querySelector('[data-part=sources-card]'), sw: document.documentElement.scrollWidth, iw: innerWidth}"""
+  return {who: tl.querySelector('.np-who').innerText, timeline: !!tl.querySelector('[data-part=np-timeline]'),
+          card: true, sw: document.documentElement.scrollWidth, iw: innerWidth}"""
 
 
-# A guest's turn (the Researcher) has its own Timeline in its own message, above its Sources card;
-# the Workspace panel's Activity tab lists its calls under its name; light and dark, both widths.
-def test_a_guests_turn_has_its_own_timeline_and_is_in_the_activity_tab(journey, tmp_path,
+# A guest's turn (the Researcher) shows no Timeline in the chat, only its answer and Sources card
+# (only Haskap's turns say their steps there); the Workspace panel's Activity tab lists its calls
+# under its name; light and dark, both widths.
+def test_a_guests_turn_is_in_the_activity_tab_not_the_chat(journey, tmp_path,
                                                                       monkeypatch):
     from harness.haskap_agents import groupchat, planner, researcher
     from tests.haskap_agents.test_haskap_agents import CLAUDE, opener
@@ -296,9 +297,7 @@ def test_a_guests_turn_has_its_own_timeline_and_is_in_the_activity_tab(journey, 
     try:
         signin.open_signed_in(page, journey, f"/#planner/{v['id']}")
         g = page.js(GUEST)
-        assert g["who"].startswith("Researcher") and g["card"], g
-        assert g["head"].startswith("Worked for "), g
-        assert "asked gpt researcher, checked its answer" in g["head"].lower(), g
+        assert g["who"].startswith("Researcher") and g["card"] and not g["timeline"], g
         act = page.js("""document.querySelector('[data-part=ws-open]').click();
             (await until(() => document.querySelector('[data-part=ws-tab][data-tab=activity]'), 10000)).click();
             const s = await until(() => document.querySelector('[data-part=ws-activity]'), 5000);

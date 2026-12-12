@@ -175,7 +175,7 @@ def test_new_agent_and_new_workflow_open_with_haskaps_message(world, tmp_path):
         page.close()
 
 
-# The Catalog's All · Agents · Skill packs: Skill packs shows only packs, with its one line, each
+# The Catalog's All · Agents · Skill packs: Skill packs shows only packs, with no line under it, each
 # shelf's groups and star order kept (the server's order), tab counts of what shows, shelves with
 # none hidden; Agents shows none; the choice is remembered across a reload, and with storage closed
 # to the page the filter still works and nothing breaks.
@@ -186,7 +186,7 @@ def test_the_catalog_filter_keeps_groups_and_star_order(world, tmp_path):
             const kinds = Object.fromEntries(catalogData.entries.map(e => [e.id, e.kind]));
             const shelves = [...document.querySelectorAll('[data-part=catalog-shelf]')];
             return {pressed: document.querySelector('[data-part=catalog-filter] [aria-pressed=true]').dataset.filter,
-              note: document.querySelector('[data-part=catalog-filter-note]').innerText,
+              note: !!document.querySelector('[data-part=catalog-filter-note]'),
               seg: [...document.querySelectorAll('[data-part=catalog-filter] button')].map(b => b.innerText),
               shown: shelves.map(s => [s.dataset.shelf, [...s.querySelectorAll('.cat-grid:not([hidden])')].map(g =>
                 [g.dataset.group || '', [...g.querySelectorAll('[data-part=catalog-card]:not([hidden])')].map(c => c.dataset.entry)])]),
@@ -198,8 +198,7 @@ def test_the_catalog_filter_keeps_groups_and_star_order(world, tmp_path):
         page.click("[data-part=catalog-filter] [data-filter=packs]")
         packs = page.js(read)
         assert packs["pressed"] == "packs"
-        assert packs["note"] == ("Skills teach an agent how to do something. Haskap picks them for you, "
-                                 "or you can build an agent with them."), packs
+        assert not packs["note"], packs
         got = {s: groups for s, groups in packs["shown"]}
         want = {s: [[g, ids] for g, ids in groups if ids] for s, groups in packs["order"] if s in got}
         assert got == want, (got, want)

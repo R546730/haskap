@@ -142,10 +142,8 @@ const CATALOG_CSS = `
    surface alone can match the panel). */
 .cat-seg button[aria-pressed=true],.cat-seg button[aria-pressed=true]:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 18%,var(--raised));color:var(--ink);font-weight:600;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--accent) 70%,transparent)}
 .cat-seg button:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
-.cat-filter-note{margin:0;color:var(--dim);font-size:13px}
 /* A notice in an entry's View workflow: what to know before using it. */
 .cat-notice{margin:10px 0 0;padding:10px 12px;border:1px solid color-mix(in srgb,var(--st-warning) 40%,var(--line));border-radius:var(--r-box);background:color-mix(in srgb,var(--st-warning) 7%,transparent);font-size:13px;line-height:1.5}
-.cat-filter-note:empty{display:none}
 /* Needs from you ("! Needs from you: a Steam account"): amber, the theme's warning tone, with a
    filled round "!" (its glyph in --st-on, as on a status disc), on a card and as View
    workflow's box; its words are ink mixed with the warning tone on an opaque amber tint, so
@@ -646,8 +644,6 @@ function catalogFollow(c, e, ins, box, go, j){
 // The filters, in order: id, words, and whether an entry of kind k is shown under it.
 const CATALOG_FILTERS = [['all', T('All'), () => true], ['agents', T('Agents'), k => k !== 'skill-pack'],
   ['packs', T('Skill packs'), k => k === 'skill-pack']];
-// What Skill packs says under the control.
-const CATALOG_PACKS_NOTE = T('Skills teach an agent how to do something. Haskap picks them for you, or you can build an agent with them.');
 // The filter chosen, remembered by this browser only ('catalog-filter'; 'all' when storage is
 // closed to the page or holds something else).
 function catalogFilterNow(){
@@ -656,17 +652,16 @@ function catalogFilterNow(){
   return CATALOG_FILTERS.some(f => f[0] === v) ? v : 'all';
 }
 function catalogFilterKeep(v){ try { localStorage.setItem('catalog-filter', v); } catch (e) { /* this page only */ } }
-// The control (a group of pressed buttons, as the model menu's Effort is) and its note, for page.
+// The control (a group of pressed buttons, as the model menu's Effort is), for page.
 function catalogFilterBar(page){
   const box = el('div', 'cat-filter'); box.dataset.part = 'catalog-filter';
   const seg = el('div', 'cat-seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', T('Show'));
-  const note = el('p', 'cat-filter-note'); note.dataset.part = 'catalog-filter-note';
   for (const [id, words] of CATALOG_FILTERS) {
     const b = el('button', null, words); b.type = 'button'; b.dataset.filter = id;
     b.onclick = () => { catalogFilterKeep(id); catalogFilterApply(page, id); };
     seg.append(b);
   }
-  box.append(seg, note);
+  box.append(seg);
   return box;
 }
 // Shows only the cards filter id names on the Catalog page drawn, each shelf and group keeping its
@@ -675,7 +670,6 @@ function catalogFilterBar(page){
 function catalogFilterApply(page, id){
   const show = (CATALOG_FILTERS.find(f => f[0] === id) || CATALOG_FILTERS[0])[2];
   for (const b of page.querySelectorAll('[data-part=catalog-filter] [data-filter]')) b.setAttribute('aria-pressed', String(b.dataset.filter === id));
-  const note = page.querySelector('[data-part=catalog-filter-note]'); if (note) note.textContent = id === 'packs' ? CATALOG_PACKS_NOTE : '';
   let first = '';
   for (const sec of page.querySelectorAll('[data-part=catalog-shelf]')) {
     let n = 0;

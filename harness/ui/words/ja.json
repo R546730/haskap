@@ -1255,7 +1255,6 @@
  "Set up {name}": "{name} をセットアップ",
  "Its graph is not drawn yet": "グラフはまだ描画されていません",
  "All": "すべて",
- "Skills teach an agent how to do something. Haskap picks them for you, or you can build an agent with them.": "スキルは、エージェントに何かのやり方を教えるものです。Haskap が選んでくれますが、スキルを使ってエージェントを作ることもできます。",
  "Popular open-source projects, run exactly as their authors made them. Every one runs in its own sandbox, on your connections and within your spending limit, and nothing it makes is kept until you approve it.": "人気のオープンソースプロジェクトを、作者が作ったとおりに実行します。どれも専用のサンドボックス内で、あなたの接続を使い、支出上限の範囲内で実行され、作ったものはあなたが承認するまで保持されません。",
  "Could not load the catalog: {error}": "カタログを読み込めませんでした: {error}",
  "Shelves": "棚",
@@ -5239,5 +5238,6 @@
  "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "頼まれていないことを付け加えるときは、先にあなたに確認し、あなたが「話させる」か「今はしない」を選びます。",
  "They add something unasked when it’s in their area, without asking you.": "担当分野の話なら、あなたに確認せずに自分から付け加えます。",
  "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "自分から付け加え、さらにエージェント同士で話します。互いに @ でメンションして質問し、あなたの判断が必要なときはあなたを @ でメンションします。",
- "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "グループチャットでエージェントが自分から話すか、先にあなたに確認するか、エージェント同士でも話すか。@ でメンションしたエージェントは必ず答えます。"
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "グループチャットでエージェントが自分から話すか、先にあなたに確認するか、エージェント同士でも話すか。@ でメンションしたエージェントは必ず答えます。",
+ "Answer it on the call.": "通話で答えてください。"
 }

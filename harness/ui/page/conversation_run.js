@@ -36,9 +36,10 @@ const CONV_RUN_CSS = `
 .cr-live-row code{font-size:13px;overflow-wrap:anywhere;padding:1px 6px;border-radius:min(6px,var(--r-cap));background:var(--panel);border:1px solid var(--line-soft)}
 .cr-live-row .dim{font-size:12.5px;flex-basis:100%}
 .cr-live-acts{display:flex;flex-wrap:wrap;gap:6px}
-.cr-note{margin-block:0;margin-inline:40px 0;color:var(--dim);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+/* A run's notes and its dividers look as the chat's (new_planner.js .np-quiet, .np-notice). */
+.cr-note{margin:0;text-align:center;color:var(--dim);font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
 .cr-note[data-tone=bad]{color:var(--st-failed)}.cr-note[data-tone=live]{color:var(--link)}
-.cr-divider{display:flex;align-items:center;gap:10px;margin-block:4px;margin-inline:40px 0;color:var(--dim);font-size:13px}
+.cr-divider{display:flex;align-items:center;gap:12px;margin:6px 0;color:var(--dim);font-size:12.5px;text-align:center}
 .cr-divider::before,.cr-divider::after{content:'';flex:1;height:1px;background:var(--line)}
 .cr-card{border:1px solid var(--line);border-radius:min(10px,var(--r-cap));background:var(--raised);overflow:hidden;margin-top:8px;min-width:0}
 .cr-card-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:8px 12px;border-bottom:1px solid var(--line-soft);background:var(--panel)}
@@ -63,7 +64,7 @@ const CONV_RUN_CSS = `
 @media (max-width:860px){.main.cr-open{padding-inline-end:0}
   .cr-side{position:fixed;inset:0;width:auto;z-index:80;border-inline-start:0}
   .cr-side-body .er-graph{height:min(calc(100dvh - 140px),680px)}}
-@media (max-width:560px){.cr-note,.cr-divider{margin-inline-start:0}.cr-strip{padding:8px 10px}.cr-strip .cr-acts{width:100%}}
+@media (max-width:560px){.cr-strip{padding:8px 10px}.cr-strip .cr-acts{width:100%}}
 `;
 (() => { const s = document.createElement('style'); s.id = 'conversation-run-css'; s.textContent = CONV_RUN_CSS; document.head.append(s); })();
 

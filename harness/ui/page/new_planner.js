@@ -56,6 +56,16 @@ const NEWPLAN_CSS = `
 .np-opt{display:grid;text-align:start;gap:2px;padding:8px 10px}.np-opt small{color:var(--dim)}
 .np-box{display:grid;gap:6px}.np-box textarea{width:100%;min-height:60px}
 .np-problem{color:var(--st-failed)}
+/* A problem in the chat: what happened, in the failed colour, and the one thing to do about it. */
+.np-problem-line{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 10px;margin:4px 0;text-align:center;color:var(--st-failed);font-size:13px}
+.np-problem-line > .dim{color:var(--dim)}
+/* An agent writing now: one line, its mark, its name and what it does (Haskap's is its bubble). */
+.np-agent-working{display:flex;align-items:center;gap:8px;margin:0;color:var(--dim);font-size:12.5px;min-width:0}
+.np-agent-working > .np-aw-mark{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;flex:none;box-sizing:border-box;
+  border:1.5px solid var(--agent-color,var(--st-warning));color:var(--agent-color,var(--st-warning));background:var(--panel);font-size:10px;font-weight:700}
+.np-agent-working > .np-aw-mark[data-avatar]{color:transparent;background:var(--agent-avatar) center/cover no-repeat,var(--panel)}
+.np-agent-working > b{color:var(--ink);font-weight:600}
+.np-agent-working .np-line{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .np-agent{border:1px solid var(--line);border-radius:var(--r-card);padding:12px;display:grid;gap:8px;background:var(--raised)}
 .np-agent h3{margin:0;font-size:15px}.np-agent dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0}
 .np-agent dt{color:var(--dim)}.np-agent dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
@@ -78,11 +88,10 @@ const NEWPLAN_CSS = `
 /* An agent's picture in its mark, in place of its letter; its color stays as the ring. */
 .np-msgs > .np-msg[data-avatar]::before{content:'';background:var(--agent-avatar) center/cover no-repeat,var(--panel);border-width:2px}
 .np-chip-mark[data-avatar]{color:transparent;background:var(--agent-avatar) center/cover no-repeat,var(--panel)}
-.np-notice{display:flex;align-items:center;gap:12px;margin:2px 0;color:var(--link);font-size:13px;font-weight:600;text-align:center}
-.np-notice::before,.np-notice::after{content:'';flex:1;height:1px;background:var(--accent-ring)}
+.np-notice{display:flex;align-items:center;gap:12px;margin:6px 0;color:var(--dim);font-size:12.5px;text-align:center}
+.np-notice::before,.np-notice::after{content:'';flex:1;height:1px;background:var(--line)}
 .np-quiet{margin:0;text-align:center;color:var(--dim);font-size:12.5px;line-height:1.5}
 .np-quiet-model{text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
-.np-notice > span{padding:3px 12px;border:1px solid var(--accent-ring);border-radius:min(999px,var(--r-cap));background:var(--accent-soft)}
 /* An agent asking to speak (its Acts on its own pill off): a quiet line with its two answers. */
 .np-ask{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 10px;margin:4px 0;font-size:13px;color:var(--ink)}
 .np-ask > .np-ask-words{font-weight:600}
@@ -106,9 +115,9 @@ const NEWPLAN_CSS = `
 @media (max-width:640px){.np-here{position:static}}
 /* The quiet line about an agent not used in a while: its words, then Remove and Keep. Not a
    message: nothing in it is told to Haskap or the agents. */
-.np-idle-line{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:4px 0;padding:8px 12px;border:1px dashed var(--line);
-  border-radius:min(10px,var(--r-cap));color:var(--dim);font-size:13px;line-height:1.4}
-.np-idle-text{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
+/* An agent not used for a while: asked as every ask in the chat is (.np-ask). */
+.np-idle-line{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 10px;margin:4px 0;font-size:13px;color:var(--ink);text-align:center;line-height:1.4}
+.np-idle-text{min-width:0;overflow-wrap:anywhere;font-weight:600}
 .np-idle-actions{display:flex;gap:8px;flex:none}
 /* Haskap's questions, above the box: the question in the display face, numbered rows with a line
    between them, Other as a row of its own. */
@@ -456,7 +465,16 @@ function npMessage(m){
     n.append(el('span', null, T('{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.', {n: m.crowd})));
     return n;
   }
-  if (m.who === 'system') { const n = el('div', 'np-notice'); n.setAttribute('role', 'status'); n.dataset.part = 'np-notice';
+  // The chat's lines, each kind with one look: a chapter of the conversation (a voice call starting
+  // or ending) is a divider; an install that failed is a problem; a request made on a voice call is
+  // an ask, answered on the call; anything else said for you to know is a quiet note.
+  if (m.who === 'system' && m.call) { const n = el('div', 'np-notice'); n.setAttribute('role', 'separator'); n.dataset.part = 'np-notice';
+    n.append(el('span', null, m.text || '')); return n; }
+  if (m.who === 'system' && m.install === 'failed') { const n = el('div', 'np-problem-line'); n.setAttribute('role', 'status'); n.dataset.part = 'np-notice';
+    n.append(el('span', null, m.text || '')); return n; }
+  if (m.who === 'system' && m.request) { const n = el('div', 'np-ask'); n.setAttribute('role', 'status'); n.dataset.part = 'np-notice';
+    n.append(el('span', 'np-ask-words', m.text || ''), el('span', 'dim', T('Answer it on the call.'))); return n; }
+  if (m.who === 'system') { const n = el('div', 'np-quiet'); n.setAttribute('role', 'status'); n.dataset.part = 'np-notice';
     n.append(el('span', null, m.text || '')); return n; }
   const d = el('div', 'np-msg'); d.dataset.who = m.who;
   // A teammate's message in a crew (page/crews.js): on the left, by their name and initials.
@@ -880,6 +898,19 @@ function npTint(node, id, v){
   if (ver && typeof agentAvatarOn === 'function') agentAvatarOn(node.classList.contains('np-chip') ? node.querySelector('.np-chip-mark') || node : node, id, ver);
 }
 
+// An agent writing now (not Haskap): one quiet line, its mark, its name and what it does now (its
+// step running, else Thinking), with its timer; its whole turn is in the Workspace's activity.
+function npAgentWorking(t, v){
+  const d = el('p', 'np-agent-working'); d.setAttribute('role', 'status'); d.dataset.part = 'np-agent-working'; d.dataset.agent = t.who;
+  const mark = el('span', 'np-aw-mark', (t.name || '?')[0].toUpperCase()); mark.setAttribute('aria-hidden', 'true');
+  npTint(mark, t.who, v);
+  const now = [...(t.actions || [])].reverse().find(a => a.state === 'running' || a.state === 'waiting');
+  let doing = now ? npTlLine(now) : null;
+  if (!doing) { doing = el('span', 'np-line', T('Thinking…')); doing.append(' ', npTimer(t.t0)); }
+  d.append(mark, el('b', null, t.name || ''), doing);
+  return d;
+}
+
 function npTurnBubble(cid, t){
   const d = el('div', 'np-msg'); d.dataset.who = t.who === 'haskap' ? 'planner' : 'guest'; d.dataset.part = 'np-turn';
   if (t.who === 'haskap') { d.dataset.mark = ''; d.dataset.logo = ''; } else d.dataset.mark = (t.name || '?')[0].toUpperCase();
@@ -937,7 +968,7 @@ function npTask(v){
 // and, for a limit with no reset time, Try again (one attempt allowed, then the retry). Returns the
 // element.
 function npGuestRetry(cid, c, refresh){
-  const box = el('div', 'np-row'); box.dataset.part = 'np-guest-retry';
+  const box = el('div', 'np-problem-line'); box.dataset.part = 'np-guest-retry';
   const t = c.stop || {};
   if (t.kind === 'plan_limit' && t.reset_at) { const w = el('span', 'dim', T('Resets {when}.', {when: whenText(new Date(t.reset_at * 1000).toISOString())})); w.dataset.part = 'np-guest-reset'; box.append(w); }
   if (t.recovery) box.append(el('span', 'dim', t.recovery));
@@ -1256,7 +1287,7 @@ function npIdleLines(cid, v, refresh){
     const words = T('You haven’t used {name} in a while. Keeping it up to date uses your plan’s usage. Remove it?', {name: a.name});
     line.append(el('span', 'np-idle-text', words));
     const row = el('div', 'np-idle-actions');
-    const rm = el('button', 'small', T('Remove')); rm.type = 'button'; rm.dataset.part = 'np-idle-remove';
+    const rm = el('button', 'small primary', T('Remove')); rm.type = 'button'; rm.dataset.part = 'np-idle-remove';
     const keep = el('button', 'ghost small', T('Keep')); keep.type = 'button'; keep.dataset.part = 'np-idle-keep';
     rm.onclick = async () => { npIdleAnswered.add(k); line.remove(); await say('remove'); refresh(); };
     keep.onclick = async () => { npIdleAnswered.add(k); line.remove(); await say('keep'); refresh(); };
@@ -1357,6 +1388,8 @@ async function renderAgentConversation(cid){
     const withTimeline = (d, m) => {
       const t = m.turn && turns.get(m.turn);
       if (!t || placed.has(t.id) || !['planner', 'guest', 'sources', 'haskap', 'card'].includes(m.who)) return;
+      // (Only Haskap's turns say their steps in the chat; every agent's are in the Workspace's activity.)
+      if (t.who !== 'haskap') { placed.add(t.id); return; }
       const tl = npTimeline(cid, t); if (!tl) return;
       placed.add(t.id);
       const who = d.querySelector(':scope > .np-who'); if (who) who.after(tl); else d.prepend(tl);
@@ -1394,14 +1427,17 @@ async function renderAgentConversation(cid){
     for (const t of turns.values()) {
       if (placed.has(t.id)) continue;
       if (t.state === 'working') { running.push(t); continue; }
-      if (!(t.actions || []).length || !npTimeline(cid, t)) continue;
+      if (t.who !== 'haskap' || !(t.actions || []).length || !npTimeline(cid, t)) continue;
       const b = npTurnBubble(cid, t); npTint(b, t.who, v);
       const after = [...msgs.children].find(k => Number(k.dataset.at) > Number(t.t1 || t.t0));
       if (after) msgs.insertBefore(b, after); else msgs.append(b);
     }
     // Each running turn is its agent's own bubble from its start (its mark, its name, and Working
     // with its timer), never a line with no one's name; agents writing at once each have theirs.
-    for (const t of running) { const rb = npTurnBubble(cid, t); npTint(rb, t.who, v); msgs.append(rb); }
+    for (const t of running) {
+      if (t.who !== 'haskap') { msgs.append(npAgentWorking(t, v)); continue; }
+      const rb = npTurnBubble(cid, t); npTint(rb, t.who, v); msgs.append(rb);
+    }
     body.append(msgs);
     // Haskap's task and plan: the Proposed plan card (page/plan.js) with the workflow that runs
     // it, to start on the host, where it was proposed; each earlier version's, read only, where it
@@ -1428,7 +1464,7 @@ async function renderAgentConversation(cid){
     // A turn that did not finish (a plan's limit, the request allowance, your Stop, a failure):
     // said plainly where the reply would have been, with what to do and a retry of the saved message.
     if (v.stop && !v.speaking) body.append(npStop(cid, v, refresh));
-    else if (v.error && !v.speaking) body.append(el('p', 'np-problem', T('The last turn failed: {error}', {error: v.error})));
+    else if (v.error && !v.speaking) { const pr = el('p', 'np-problem-line', T('The last turn failed: {error}', {error: v.error})); pr.dataset.part = 'np-turn-failed'; body.append(pr); }
     const q = (v.questions || []).slice(-1)[0];
     if (q && q.answer == null && !v.speaking) body.append(npQuestion(cid, q, refresh));
     // Haskap's questions before a plan: a panel above the chat box (npSurvey).

@@ -9,7 +9,7 @@
 #   its reply is under its name, with no "Guest" tag or verdict badge; there is no Guests panel
 #   and no memory switch on the page. As the mockup draws them: your messages on the right, the
 #   others on the left with a round mark (Haskap's logo, or the guest's first letter); system
-#   lines as pills; the question in the display face under a tag saying who asks, a line between
+#   lines as quiet notes; the question in the display face under a tag saying who asks, a line between
 #   its numbered answers.
 # Used by: pytest (scripts/run_tests.py collects it). HASKAP_TEST_SHOTS names a directory for
 #   screenshots.
@@ -214,6 +214,7 @@ def test_rejected_questions_and_a_guest_by_mention_are_system_lines(world, tmp_p
               const box = m.parentElement.getBoundingClientRect(), r = m.getBoundingClientRect();
               return [m.dataset.who, r.right >= box.right - 1 && r.left > box.left + 30 ? 'right' : r.left >= box.left + 39 ? 'left' : 'full',
                       m.dataset.mark || '', getComputedStyle(m, '::before').content]; }),
+            quiet: document.querySelector('[data-part=np-notice]').classList.contains('np-quiet'),
             pill: getComputedStyle(document.querySelector('[data-part=np-notice] span')).borderTopLeftRadius,
             text: document.getElementById('thread').innerText}""")
         _shot(page, "guest-desktop.png")
@@ -235,5 +236,6 @@ def test_rejected_questions_and_a_guest_by_mention_are_system_lines(world, tmp_p
             # Haskap's mark is its logo (an empty mark drawn as a picture), a guest's its letter.
             assert side == "left" and mark == ("" if who == "planner" else "C"), seen["sides"]
             assert drawn == f'"{mark}"', seen["sides"]
-    assert seen["pill"] == "999px", seen["pill"]
+    # (A system line is a quiet note, never a pill: the chat's standard, new_planner.js npMessage.)
+    assert seen["quiet"] and seen["pill"] == "0px", (seen["quiet"], seen["pill"])
     assert "Guest" not in seen["text"] and "verdict" not in seen["text"].lower()

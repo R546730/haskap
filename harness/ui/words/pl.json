@@ -1328,7 +1328,6 @@
  "Set up {name}": "Skonfiguruj {name}",
  "Its graph is not drawn yet": "Jego graf nie jest jeszcze narysowany",
  "All": "Wszystkie",
- "Skills teach an agent how to do something. Haskap picks them for you, or you can build an agent with them.": "Umiejętności uczą agenta, jak coś zrobić. Haskap wybiera je za ciebie albo możesz zbudować z nimi agenta.",
  "Popular open-source projects, run exactly as their authors made them. Every one runs in its own sandbox, on your connections and within your spending limit, and nothing it makes is kept until you approve it.": "Popularne projekty open source, uruchamiane dokładnie tak, jak zrobili je autorzy. Każdy działa we własnym sandboksie, na twoich połączeniach i w ramach twojego limitu wydatków, a nic, co stworzy, nie zostaje zachowane, dopóki tego nie zatwierdzisz.",
  "Could not load the catalog: {error}": "Nie udało się wczytać katalogu: {error}",
  "Shelves": "Półki",
@@ -6499,5 +6498,6 @@
  "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "Zanim dodadzą coś nieproszeni, najpierw cię pytają, a ty wybierasz „Pozwól mówić” lub „Nie teraz”.",
  "They add something unasked when it’s in their area, without asking you.": "Sami coś dodają, gdy chodzi o ich dziedzinę, bez pytania cię.",
  "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "Sami coś dodają, a także rozmawiają ze sobą: wspominają się nawzajem przez @, by zadać pytanie, i wspominają ciebie przez @, gdy musisz zdecydować.",
- "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "Czy agenci odzywają się sami na czacie grupowym, najpierw cię pytają, czy też rozmawiają ze sobą. Agent, o którym wspomnisz przez @, zawsze odpowiada."
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "Czy agenci odzywają się sami na czacie grupowym, najpierw cię pytają, czy też rozmawiają ze sobą. Agent, o którym wspomnisz przez @, zawsze odpowiada.",
+ "Answer it on the call.": "Odpowiedz w rozmowie."
 }

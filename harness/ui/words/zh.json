@@ -1255,7 +1255,6 @@
  "Set up {name}": "设置 {name}",
  "Its graph is not drawn yet": "它的图尚未绘制",
  "All": "全部",
- "Skills teach an agent how to do something. Haskap picks them for you, or you can build an agent with them.": "技能教智能体如何做某件事。Haskap 会替你挑选，你也可以用它们构建智能体。",
  "Popular open-source projects, run exactly as their authors made them. Every one runs in its own sandbox, on your connections and within your spending limit, and nothing it makes is kept until you approve it.": "热门开源项目，完全按其作者的原样运行。每一个都在自己的沙箱中运行，使用你的连接并在你的支出上限内运行，它产出的任何内容在你批准之前都不会被保留。",
  "Could not load the catalog: {error}": "无法加载目录：{error}",
  "Shelves": "栏目",
@@ -5239,5 +5238,6 @@
  "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "要主动补充没被问到的内容时，会先问你，由你选择“让它发言”或“暂不”。",
  "They add something unasked when it’s in their area, without asking you.": "话题属于它们的领域时，会不问你就主动补充。",
  "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "它们会主动补充，还会彼此交谈：用 @ 互相提问，需要你做决定时用 @ 提到你。",
- "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "智能体在群聊中是自己发言、先问你，还是也彼此交谈。你用 @ 提到的智能体总会回答。"
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "智能体在群聊中是自己发言、先问你，还是也彼此交谈。你用 @ 提到的智能体总会回答。",
+ "Answer it on the call.": "请在通话中回答。"
 }

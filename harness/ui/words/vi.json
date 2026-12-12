@@ -1238,7 +1238,6 @@
  "Set up {name}": "Thiết lập {name}",
  "Its graph is not drawn yet": "Sơ đồ của nó chưa được vẽ",
  "All": "Tất cả",
- "Skills teach an agent how to do something. Haskap picks them for you, or you can build an agent with them.": "Skill dạy agent cách làm một việc. Haskap chọn chúng cho bạn, hoặc bạn có thể tạo agent với chúng.",
  "Popular open-source projects, run exactly as their authors made them. Every one runs in its own sandbox, on your connections and within your spending limit, and nothing it makes is kept until you approve it.": "Các dự án mã nguồn mở phổ biến, chạy đúng như tác giả đã tạo ra. Mỗi dự án chạy trong sandbox riêng, trên các kết nối của bạn và trong giới hạn chi tiêu của bạn, và không gì nó tạo ra được giữ lại cho đến khi bạn duyệt.",
  "Could not load the catalog: {error}": "Không thể tải danh mục: {error}",
  "Shelves": "Kệ",
@@ -5239,5 +5238,6 @@
  "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "Để thêm điều gì đó khi chưa được hỏi, chúng hỏi bạn trước, và bạn chọn “Để nó nói” hoặc “Để sau”.",
  "They add something unasked when it’s in their area, without asking you.": "Chúng tự thêm điều gì đó khi chuyện thuộc lĩnh vực của chúng, không cần hỏi bạn.",
  "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "Chúng tự thêm vào, và còn trò chuyện với nhau: chúng @ nhau để hỏi, và @ bạn khi bạn cần quyết định.",
- "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "Các agent tự lên tiếng trong trò chuyện nhóm, hỏi bạn trước, hay còn trò chuyện với nhau. Agent mà bạn @ luôn trả lời."
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "Các agent tự lên tiếng trong trò chuyện nhóm, hỏi bạn trước, hay còn trò chuyện với nhau. Agent mà bạn @ luôn trả lời.",
+ "Answer it on the call.": "Trả lời trong cuộc gọi."
 }

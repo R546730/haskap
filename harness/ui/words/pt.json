@@ -1255,7 +1255,6 @@
  "Set up {name}": "Configurar {name}",
  "Its graph is not drawn yet": "O grafo dele ainda não foi desenhado",
  "All": "Todos",
- "Skills teach an agent how to do something. Haskap picks them for you, or you can build an agent with them.": "Habilidades ensinam um agente a fazer algo. O Haskap as escolhe para você, ou você pode criar um agente com elas.",
  "Popular open-source projects, run exactly as their authors made them. Every one runs in its own sandbox, on your connections and within your spending limit, and nothing it makes is kept until you approve it.": "Projetos de código aberto populares, executados exatamente como seus autores os fizeram. Cada um roda na própria sandbox, nas suas conexões e dentro do seu limite de gastos, e nada do que ele produz é mantido até você aprovar.",
  "Could not load the catalog: {error}": "Não foi possível carregar o catálogo: {error}",
  "Shelves": "Prateleiras",
@@ -5239,5 +5238,6 @@
  "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "Para acrescentar algo sem que peçam, eles perguntam a você antes, e você escolhe “Deixar falar” ou “Agora não”.",
  "They add something unasked when it’s in their area, without asking you.": "Acrescentam algo sem que peçam quando é da área deles, sem perguntar a você.",
  "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "Acrescentam sem que peçam e também conversam entre si: mencionam uns aos outros com @ para fazer perguntas e mencionam você com @ quando você precisa decidir.",
- "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "Se os agentes falam por conta própria num chat em grupo, perguntam a você antes ou também conversam entre si. Um agente que você menciona com @ sempre responde."
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "Se os agentes falam por conta própria num chat em grupo, perguntam a você antes ou também conversam entre si. Um agente que você menciona com @ sempre responde.",
+ "Answer it on the call.": "Responda na chamada."
 }

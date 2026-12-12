@@ -1255,7 +1255,6 @@
  "Set up {name}": "{name} 셋업",
  "Its graph is not drawn yet": "아직 그래프가 그려지지 않았습니다",
  "All": "전체",
- "Skills teach an agent how to do something. Haskap picks them for you, or you can build an agent with them.": "스킬은 에이전트에게 일하는 방법을 가르칩니다. Haskap이 대신 골라 주거나, 스킬로 에이전트를 만들 수 있습니다.",
  "Popular open-source projects, run exactly as their authors made them. Every one runs in its own sandbox, on your connections and within your spending limit, and nothing it makes is kept until you approve it.": "제작자가 만든 그대로 실행되는 인기 오픈 소스 프로젝트입니다. 모두 자체 샌드박스에서 내 연결로 지출 한도 내에서 실행되며, 승인하기 전까지 만든 것은 아무것도 보관되지 않습니다.",
  "Could not load the catalog: {error}": "카탈로그를 불러올 수 없습니다: {error}",
  "Shelves": "선반",
@@ -5239,5 +5238,6 @@
  "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "요청받지 않은 내용을 덧붙이려면 먼저 물어보고, 사용자가 ‘말하게 하기’ 또는 ‘나중에’ 중 하나를 고릅니다.",
  "They add something unasked when it’s in their area, without asking you.": "자기 분야의 이야기면 사용자에게 묻지 않고 스스로 덧붙입니다.",
  "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "스스로 덧붙이고, 서로 대화도 합니다. 질문하려고 서로를 @로 멘션하고, 사용자의 결정이 필요하면 사용자를 @로 멘션합니다.",
- "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "그룹 채팅에서 에이전트가 스스로 말할지, 먼저 물어볼지, 서로 대화도 할지 정합니다. @로 멘션한 에이전트는 항상 답합니다."
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "그룹 채팅에서 에이전트가 스스로 말할지, 먼저 물어볼지, 서로 대화도 할지 정합니다. @로 멘션한 에이전트는 항상 답합니다.",
+ "Answer it on the call.": "통화에서 답하세요."
 }

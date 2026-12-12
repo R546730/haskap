@@ -1255,7 +1255,6 @@
  "Set up {name}": "إعداد {name}",
  "Its graph is not drawn yet": "لم يُرسم مخططه بعد",
  "All": "الكل",
- "Skills teach an agent how to do something. Haskap picks them for you, or you can build an agent with them.": "المهارات تعلّم الوكيل كيف يفعل شيئًا. يختارها Haskap لك، أو يمكنك بناء وكيل بها.",
  "Popular open-source projects, run exactly as their authors made them. Every one runs in its own sandbox, on your connections and within your spending limit, and nothing it makes is kept until you approve it.": "مشاريع مفتوحة المصدر شائعة، تعمل تمامًا كما صنعها مؤلفوها. كل منها يعمل في بيئته المعزولة الخاصة، عبر اتصالاتك وضمن حد الإنفاق الخاص بك، ولا يُحتفظ بأي شيء يصنعه حتى توافق عليه.",
  "Could not load the catalog: {error}": "تعذّر تحميل الفهرس: {error}",
  "Shelves": "الرفوف",
@@ -5239,5 +5238,6 @@
  "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "لإضافة شيء دون أن يُطلب منهم، يسألونك أولًا، فتختار «السماح له بالكلام» أو «ليس الآن».",
  "They add something unasked when it’s in their area, without asking you.": "يضيفون شيئًا دون أن يُطلب منهم عندما يكون في مجالهم، دون أن يسألوك.",
  "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "يضيفون دون أن يُطلب منهم، ويتحدثون أيضًا فيما بينهم: يذكر بعضهم بعضًا بـ @ لطرح الأسئلة، ويذكرونك بـ @ عندما تحتاج إلى أن تقرر.",
- "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "هل يتحدث الوكلاء من تلقاء أنفسهم في محادثة جماعية، أم يسألونك أولًا، أم يتحدثون أيضًا فيما بينهم. الوكيل الذي تذكره بـ @ يجيب دائمًا."
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "هل يتحدث الوكلاء من تلقاء أنفسهم في محادثة جماعية، أم يسألونك أولًا، أم يتحدثون أيضًا فيما بينهم. الوكيل الذي تذكره بـ @ يجيب دائمًا.",
+ "Answer it on the call.": "أجب عنه في المكالمة."
 }

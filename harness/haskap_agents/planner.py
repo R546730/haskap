@@ -1998,12 +1998,12 @@ def _install_chosen(conv, entry_id: str) -> str:
         # (Its English: the person's language is the Catalog card's, install_queue.)
         why = str(job.get("error_en") or job.get("error") or "it could not be installed")
         conv.add("system", f"{name} could not be installed: {why}" if not why.startswith(
-            "Not enough") else why)
+            "Not enough") else why, install="failed")
         return (f"{entry_id} could not be installed: {why} Tell the person, and plan with "
                 "entries that are installed.")
     if job.get("state") == "installed":
         return f"{entry_id} is installed: the plan may use it."
-    conv.add("system", f"Installing {name}")
+    conv.add("system", f"Installing {name}", install="started")
     return ""
 
 
@@ -2048,7 +2048,7 @@ def wait_for_installs(conv, ids: list[str], stop_ev) -> str:
             # (The installer's words often name it already: "Godogen could not be installed: ...")
             name = e.manifest.name
             conv.add("system", why if why.startswith(name) else f"{name} could not be installed: "
-                                                                 f"{why}")
+                                                                 f"{why}", install="failed")
             notes.append(f"The install of {eid} ended without it: {why} Tell the person, and "
                          "plan with entries that are installed.")
         if left and stop_ev.wait(INSTALL_LOOK):

@@ -1255,7 +1255,6 @@
  "Set up {name}": "הגדרת {name}",
  "Its graph is not drawn yet": "התרשים שלו עדיין לא צויר",
  "All": "הכול",
- "Skills teach an agent how to do something. Haskap picks them for you, or you can build an agent with them.": "מיומנויות מלמדות סוכן איך לעשות משהו. Haskap בוחר אותן בשבילך, או שאפשר לבנות איתן סוכן.",
  "Popular open-source projects, run exactly as their authors made them. Every one runs in its own sandbox, on your connections and within your spending limit, and nothing it makes is kept until you approve it.": "פרויקטים פופולריים בקוד פתוח, שרצים בדיוק כפי שהיוצרים שלהם בנו אותם. כל אחד רץ בארגז חול משלו, על החיבורים שלך ובתוך מגבלת ההוצאות שלך, ושום דבר שהוא יוצר לא נשמר עד שתאשרו אותו.",
  "Could not load the catalog: {error}": "לא ניתן לטעון את הקטלוג: {error}",
  "Shelves": "מדפים",
@@ -5239,5 +5238,6 @@
  "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "כדי להוסיף משהו בלי שביקשו, הם שואלים אותך קודם, ואפשר לבחור ״לתת לו לדבר״ או ״לא עכשיו״.",
  "They add something unasked when it’s in their area, without asking you.": "הם מוסיפים משהו בלי שביקשו כשזה בתחום שלהם, בלי לשאול אותך.",
  "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "הם מוסיפים בלי שביקשו, וגם מדברים זה עם זה: הם מזכירים זה את זה עם @ כדי לשאול שאלות, ומזכירים אותך עם @ כשצריך את ההחלטה שלך.",
- "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "האם הסוכנים מדברים מעצמם בצ׳אט קבוצתי, שואלים אותך קודם, או גם מדברים זה עם זה. סוכן שמזכירים עם @ תמיד עונה."
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "האם הסוכנים מדברים מעצמם בצ׳אט קבוצתי, שואלים אותך קודם, או גם מדברים זה עם זה. סוכן שמזכירים עם @ תמיד עונה.",
+ "Answer it on the call.": "אפשר לענות עליה בשיחה."
 }

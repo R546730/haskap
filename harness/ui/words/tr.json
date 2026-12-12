@@ -1246,7 +1246,6 @@
  "Set up {name}": "{name} kur",
  "Its graph is not drawn yet": "Grafiği henüz çizilmedi",
  "All": "Tümü",
- "Skills teach an agent how to do something. Haskap picks them for you, or you can build an agent with them.": "Beceriler bir ajana bir şeyi nasıl yapacağını öğretir. Haskap onları sizin için seçer ya da onlarla bir ajan oluşturabilirsiniz.",
  "Popular open-source projects, run exactly as their authors made them. Every one runs in its own sandbox, on your connections and within your spending limit, and nothing it makes is kept until you approve it.": "Yazarlarının yaptığı haliyle çalıştırılan popüler açık kaynak projeler. Her biri kendi korumalı alanında, sizin bağlantılarınızda ve harcama sınırınız dahilinde çalışır; ürettiği hiçbir şey siz onaylayana kadar saklanmaz.",
  "Could not load the catalog: {error}": "Katalog yüklenemedi: {error}",
  "Shelves": "Raflar",
@@ -5239,5 +5238,6 @@
  "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "İstenmeden bir şey eklemek için önce size sorarlar, siz de “Konuşsun” ya da “Şimdi değil” seçeneğini seçersiniz.",
  "They add something unasked when it’s in their area, without asking you.": "Konu kendi alanlarındaysa size sormadan kendiliğinden bir şey eklerler.",
  "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "Kendiliğinden eklerler ve birbirleriyle de konuşurlar: soru sormak için birbirlerini @ ile anarlar ve karar vermeniz gerektiğinde sizi @ ile anarlar.",
- "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "Ajanların grup sohbetinde kendiliğinden konuşup konuşmayacağı, önce size sorup sormayacağı ya da birbirleriyle de konuşup konuşmayacağı. @ ile andığınız ajan her zaman yanıt verir."
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "Ajanların grup sohbetinde kendiliğinden konuşup konuşmayacağı, önce size sorup sormayacağı ya da birbirleriyle de konuşup konuşmayacağı. @ ile andığınız ajan her zaman yanıt verir.",
+ "Answer it on the call.": "Aramada yanıtlayın."
 }

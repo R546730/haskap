@@ -1255,7 +1255,6 @@
  "Set up {name}": "Siapkan {name}",
  "Its graph is not drawn yet": "Grafiknya belum digambar",
  "All": "Semua",
- "Skills teach an agent how to do something. Haskap picks them for you, or you can build an agent with them.": "Skill mengajari agen cara melakukan sesuatu. Haskap memilihkannya untuk Anda, atau Anda dapat membangun agen dengannya.",
  "Popular open-source projects, run exactly as their authors made them. Every one runs in its own sandbox, on your connections and within your spending limit, and nothing it makes is kept until you approve it.": "Proyek open source populer, dijalankan persis seperti yang dibuat penulisnya. Masing-masing berjalan di sandbox-nya sendiri, dengan koneksi Anda dan dalam batas pengeluaran Anda, dan tidak ada hasilnya yang disimpan sampai Anda menyetujuinya.",
  "Could not load the catalog: {error}": "Tidak dapat memuat katalog: {error}",
  "Shelves": "Rak",
@@ -5239,5 +5238,6 @@
  "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "Untuk menambahkan sesuatu tanpa diminta, mereka bertanya kepada Anda dulu, lalu Anda memilih “Biarkan bicara” atau “Jangan sekarang”.",
  "They add something unasked when it’s in their area, without asking you.": "Mereka menambahkan sesuatu tanpa diminta saat hal itu ada di bidang mereka, tanpa bertanya kepada Anda.",
  "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "Mereka menambahkan tanpa diminta, dan juga saling bicara: mereka saling me-@ untuk bertanya, dan me-@ Anda saat Anda perlu memutuskan.",
- "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "Apakah agen bicara sendiri di obrolan grup, bertanya kepada Anda dulu, atau juga saling bicara. Agen yang Anda @ selalu menjawab."
+ "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "Apakah agen bicara sendiri di obrolan grup, bertanya kepada Anda dulu, atau juga saling bicara. Agen yang Anda @ selalu menjawab.",
+ "Answer it on the call.": "Jawab di panggilan."
 }
