@@ -712,7 +712,9 @@ class _Launch:
                                               memory_mb=self.memory_mb or None,
                                               max_processes=self.tasks_max or None)
                 if self.preview is not None:
-                    self.win.plan["preview"] = self.preview
+                    # (Nor the ports its forwarder serves this computer's on: not a page.)
+                    self.win.plan["preview"] = {**self.preview, "exclude": sorted(
+                        {*self.preview.get("exclude", ()), *self.win.loopback.values()})}
             except windows_jail.Unsupported as exc:
                 raise Refused(f"{self.entry.manifest.name} cannot run on this Windows PC yet: "
                               f"{exc}") from exc
@@ -1315,7 +1317,18 @@ class Broker:
             if not str(req.get("proxy_socket") or ""):
                 raise Refused("its target app is reached through its way out, and it has none")
             forwarded.append(port)
-        if forwarded:
+        if forwarded and sys.platform == "win32" and not remote:
+            # Windows: a container shares this computer's ports, so the target's own is the
+            # target's: the forwarder listens on another the jail picks for each (its
+            # "127.0.0.1:PORT" in the program's arguments and environment rewritten to it,
+            # JailSpec.loopback_ports), and CONNECTs to the target's own (--as); its way out by
+            # host:port, which the jail rewrites to where its forwarder listens.
+            fwd = str(shared / "target_forward.py")
+            mounts.append(("--ro-bind", fwd, fwd))
+            argv = [_system_python(), "-I", fwd, "--way-out", f"127.0.0.1:{PROXY_PORT}",
+                    *(x for p in forwarded for x in ("--target", f"127.0.0.1:{p}", "--as", str(p))),
+                    "--", *argv]
+        elif forwarded:
             fwd = str(shared / "target_forward.py")
             mounts.append(("--ro-bind", fwd, fwd))
             argv = [_system_python(), "-I", fwd, "--way-out", str(PROXY_PORT),
@@ -1702,7 +1715,10 @@ class Broker:
                                # a machine of the same platform (remote.py ships each
                                # emulator and the machine's agent registers it there).
                                emulate=_emulators(entry, pack_entry, self.base),
-                               emulate_python=_system_python())
+                               emulate_python=_system_python(),
+                               # (Windows: the target's ports, served on others in the jail.)
+                               loopback_ports=tuple(forwarded) if sys.platform == "win32"
+                               and not remote else ())
         # Credentials are stripped (subprocess_env), whatever variable holds them; a
         # Haskap grant token is not one (it is worth nothing outside the run's proxy, and
         # only until the grant is revoked), so a variable holding exactly one passes, under

@@ -158,6 +158,9 @@ class WinJail:
     setenv: dict[str, str] = field(default_factory=dict)
     # The port its forwarder listens on in the container (0 without a way out).
     port: int = 0
+    # {port of this computer's loopback it names: the port it is served on in the container}
+    # (JailSpec.loopback_ports).
+    loopback: dict[int, int] = field(default_factory=dict)
 
     # The job holding every process of this launch (windows_sandbox.job_signal).
     @property
@@ -558,6 +561,20 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
             aliases[f"{host}:{layout.forward.port}"] = f"{host}:{port}"
         if layout.forward.ca is not None:
             grant(str(layout.forward.ca), "read")
+    # This computer's loopback ports it names (a target app's, a service on this computer):
+    # the container shares this computer's ports, where the server itself holds each, so its
+    # in-jail forwarder listens on a free one instead, and that is the one it is told of.
+    loopback: dict[int, int] = {}
+    for p in layout.loopback_ports:
+        if forward is None:
+            raise Unsupported("a port of this computer's loopback is reached through its way "
+                              "out, and it has none")
+        loopback[int(p)] = free_port()
+        for host in ("127.0.0.1", "localhost"):
+            aliases[f"{host}:{int(p)}"] = f"{host}:{loopback[int(p)]}"
+    if loopback:
+        # And for a Python program, wherever it read the address (its sitecustomize).
+        env["HASKAP_LOOPBACK_PORTS"] = ",".join(f"{p}={q}" for p, q in loopback.items())
     # Node's stdio help (NODE_STDIO) and Python's (PYTHON_SITE), named in every jailed
     # program's NODE_OPTIONS and PYTHONPATH.
     grant(str(NODE_STDIO), "read")
@@ -637,7 +654,7 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
     argv = [python, "-I", os.path.realpath(windows_launch.__file__), str(plan_path)]
     checked(argv, plan, home, scratch)
     return WinJail(argv=argv, plan=plan, scratch=scratch, name=name, aliases=ordered,
-                   setenv=plan["env"], port=port)
+                   setenv=plan["env"], port=port, loopback=loopback)
 
 
 # Every jail ``argv`` made (never ``build``, which the caller closes itself): closed at exit.
