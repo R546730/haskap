@@ -1153,6 +1153,11 @@ class Broker:
             pack_mounts = [*pack_mounts, *more]
             for k, v in companion_env.items():
                 env.setdefault(k, v)
+            if pack_m.pack.home_links:
+                # The folders of its installation its skills name by a path under the home
+                # (pack.home_links: gstack's ~/.claude/skills/gstack), each a link there,
+                # read-only with the installation its tools bind.
+                pack_mounts = [*pack_mounts, *_home_links(pack_entry, jail_home)]
             if pack_m.pack.own_programs and not remote:
                 more, own_env, its_path = _own_program_mounts(pack_entry)
                 pack_mounts = [*pack_mounts, *more]
@@ -1803,7 +1808,9 @@ class Broker:
             return None, {"phase": "unavailable", "what": what,
                           "why": f"it could not be checked ({exc}), so this run does not use "
                                  "it and downloads its own copy"}
-        mounts.append(("--bind", str(session.files.resolve()), entry_cache.INSIDE))
+        # (Keeping its other downloads too: their folder at entry_cache.INSIDE, each pinned
+        # repository's checked files bound over its place in it: Session.binds.)
+        mounts.extend(session.binds())
         env.update(entry_cache.env(holder.manifest.cache))
         return session, report
 
@@ -3092,6 +3099,24 @@ def _own_programs_for_machine(entry) -> tuple[list[dict], dict[str, str], list[s
         raise Refused(f"{entry.manifest.name}: {exc}") from exc
 
 
+# Returns: The jail arguments putting each of ``pack``'s home links (manifest pack.home_links) in
+#   a jail whose home is ``home``: a link at its place under the home to its folder of the
+#   pack's installation (bound read-only with the installation, _pack_tool_mounts).
+# Errors: Refused when the pack is not installed as pinned, or a folder is not in it.
+def _home_links(pack, home: Path) -> list[tuple[str, ...]]:
+    root = install.installed(pack)
+    if root is None:
+        raise Refused(f"{pack.manifest.name} is not installed as pinned")
+    root = root.resolve()
+    out: list[tuple[str, ...]] = []
+    for where, rel in sorted(pack.manifest.pack.home_links.items()):
+        src = (root / rel).resolve()
+        if root not in src.parents or not src.is_dir():
+            raise Refused(f"{pack.manifest.name}: {rel} is not in its installation")
+        out.append(("--symlink", str(src), str(home / where)))
+    return out
+
+
 # Returns: (the jail arguments, the environment) giving entry ``entry_id``'s own account with
 #   its vendor (pack.account, harness.entries.vendor_signins) to a jail whose home is ``home``:
 #   Haskap's folder for it read-write at its own path, the account's settings for its tools, and
@@ -3130,7 +3155,37 @@ def _client_mounts(pack, base: Path | None = None, env: dict | None = None,
     if "codex" in p.clients:
         more, more_env = _codex_client_mounts(pack, base, env or {}, home)
         mounts, out = [*mounts, *more], {**out, **more_env}
+    if "gemini-cli" in p.clients:
+        more, more_env = _gemini_client_mounts(pack, base)
+        mounts, out = [*mounts, *more], {**out, **more_env}
     return mounts, out
+
+
+# Returns: (the jail arguments, the environment) giving pack ``pack``'s scripts `gemini`
+#   (_client_mounts): the gemini-cli entry's installation read-only at its own path (its pinned
+#   Node and @google/gemini-cli's bundle), `gemini` in packs.TOOLS_INSIDE a link to
+#   adapters/_shared/injail/nested_gemini.py, told those two files and the pack's gemini tool
+#   route's variables; ([], {}) while that entry is not installed (its scripts then say Gemini
+#   CLI is not here, as they do without it).
+def _gemini_client_mounts(pack, base: Path | None = None) -> tuple[list[tuple[str, ...]],
+                                                                   dict[str, str]]:
+    from adapters.gemini_cli_adapter.runner import CLI, NODE
+    from harness.entries import packs
+    from harness.paths import harness_root
+
+    gemini = registry.get("gemini-cli", base)
+    root = install.installed(gemini) if gemini is not None else None
+    if root is None or not (root / NODE).is_file() or not (root / CLI).is_file():
+        return [], {}
+    root = root.resolve()
+    route = next(r for r in pack.manifest.pack.tool_routes if r.provider == "gemini")
+    wrapper = (base or harness_root()) / "adapters" / "_shared" / "injail" / "nested_gemini.py"
+    shared = wrapper.parent.resolve()
+    env = {"HASKAP_NESTED_GEMINI_NODE": str(root / NODE),
+           "HASKAP_NESTED_GEMINI_CLI": str(root / CLI),
+           "HASKAP_NESTED_GEMINI_ROUTE": json.dumps([route.base_url_env, route.key_env])}
+    return [("--ro-bind", str(root), str(root)), ("--ro-bind", str(shared), str(shared)),
+            ("--symlink", str(wrapper.resolve()), f"{packs.TOOLS_INSIDE}/gemini")], env
 
 
 # Returns: (the jail arguments, the environment) giving pack ``pack``'s scripts `claude`
@@ -3289,6 +3344,8 @@ def _checkout_mounts(pack, env: dict) -> list[tuple[str, ...]]:
         # nothing of it, so it works as without a checkout.
         return out
     env[c.env] = str(real)
+    for name in c.env_also:
+        env[name] = str(real)
     if c.path:
         env["PATH"] = ":".join([*(str(real / p) for p in c.path), env["PATH"]])
     if c.hub:

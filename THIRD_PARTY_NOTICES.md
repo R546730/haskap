@@ -1179,19 +1179,31 @@ LangSmith tracing is never turned on.
   catalog_upstream/cloudflare-security-audit. Its scripts run on Node 26.13.1 (MIT, from
   nodejs.org by sha256).
 * **gstack** v1.104.1.0 (gstack; https://github.com/garrytan/gstack, commit
-  306ff23b9d2bd7951b7f6c408c7376f3237520c9; part: the nine skill folders offered (review,
-  test-audit, plan-eng-review, plan-ceo-review, plan-design-review, plan-devex-review,
-  office-hours, spec, document-release), ETHOS.md, three docs, LICENSE, NOTICE.md and
-  licenses/): MIT, Copyright (c) 2026 Garry Tan. Its NOTICE.md is kept in
-  `catalog_upstream/gstack/NOTICE.md` with the licence texts it names in
-  `catalog_upstream/gstack/licenses/`: some files of gstack carry material derived from
-  Apache-2.0 and MIT works (impeccable, Pbakaus, Apache-2.0; ai-design-skills and
-  redesign-skill, Elaya, MIT; hallmark, MIT; the DESIGN.md specification, Google, Apache-2.0;
-  skill-diet, Nico Bailon, MIT; tstack, Theo Browne, MIT; pstack, Lauren Tan, MIT), rewritten
-  in gstack's words; of the folders offered, plan-design-review carries the Elaya-derived
-  review sections and plan-eng-review the pstack ideas. Kept unmodified in
-  catalog_upstream/gstack. Its helper programs, telemetry, update check and browser are not
-  part of the pinned copy and are not run. It installs nothing.
+  306ff23b9d2bd7951b7f6c408c7376f3237520c9; kept whole, 55 of its 62 skills offered): MIT,
+  Copyright (c) 2026 Garry Tan. Its NOTICE.md is kept in `catalog_upstream/gstack/NOTICE.md`
+  with the licence texts it names in `catalog_upstream/gstack/licenses/`: some files of gstack
+  carry material derived from Apache-2.0 and MIT works (impeccable, Pbakaus, Apache-2.0;
+  ai-design-skills and redesign-skill, Elaya, MIT; hallmark, MIT; the DESIGN.md specification,
+  Google, Apache-2.0; skill-diet, Nico Bailon, MIT; tstack, Theo Browne, MIT; pstack, Lauren
+  Tan, MIT), rewritten in gstack's words; its diagram renderer's own
+  `lib/diagram-render/THIRD-PARTY-LICENSES.md` names what that bundle holds. Kept unmodified in
+  catalog_upstream/gstack. At install, each by its pinned hash and not redistributed: Bun 1.4.4
+  (MIT, Oven, from Bun's GitHub releases by its SHASUMS256.txt), which builds a copy of gstack
+  as its own `bun run build` does (its compiled browser, PDF and design tools) with the packages
+  of gstack's bun.lock (each by its integrity hash; among them Playwright 1.65.0, Apache-2.0,
+  Microsoft, with gstack's own patch of playwright-core; sharp, Apache-2.0, with libvips,
+  LGPL-3.0-or-later; @huggingface/transformers, Apache-2.0, with onnxruntime-node, MIT; xterm,
+  MIT; the Anthropic SDK, MIT; @ngrok/ngrok, MIT or Apache-2.0); Chrome for Testing and Chrome
+  Headless Shell 158.0.8127.18 (Google's terms and the Chromium licences they ship, from
+  Playwright's CDN; Linux x64 and macOS the files Google's storage records), run unmodified;
+  FFmpeg 9.0.2 (GPL-3.0-or-later, the portable-ffmpeg-full 0.5.0 wheel, as above); GitHub CLI
+  2.105.0 (MIT) and GitLab CLI 1.138.0 (MIT); gbrain 0.60.776.0 (MIT, Garry Tan,
+  https://github.com/garrytan/gbrain, commit 3a360389f152e62ccb627ab96eccfad8a9204e75, GitHub's
+  archive of that commit by its sha256, unmodified) with the packages of its own bun.lock
+  (among them PGLite, Apache-2.0, ElectricSQL; the Vercel AI SDK, Apache-2.0; the AWS SDK,
+  Apache-2.0). Haskap's own wrapper of its Chrome and its live view
+  (adapters/gstack_adapter/shim/) are Haskap's code. Its telemetry and update check are turned
+  off by its own settings and never run.
 * **Agent Skills by Addy Osmani** 0.6.18 (agent-skills; https://github.com/addyosmani/agent-skills,
   commit e997ac5b9a74eab332d5e9793bb38a38c8cfdd74; kept whole, its 26 skills and 5 agents offered):
   MIT, Copyright (c) 2025 Addy Osmani. Kept unmodified in catalog_upstream/agent-skills. Node.js

@@ -5244,5 +5244,9 @@
  "Monitor": "Pantau",
  "The run’s workflow, deliverables and activity": "Alur kerja, hasil, dan aktivitas eksekusi",
  "asks you": "bertanya kepada Anda",
- "Includes": "Mencakup"
+ "Includes": "Mencakup",
+ "Only on {platforms}: {count} of its {total} skills": "Hanya di {platforms}: {count} dari {total} skill-nya",
+ "Which ones": "Yang mana",
+ "Not offered on this computer.": "Tidak ditawarkan di komputer ini.",
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "Unduhan Hugging Face lainnya: {size}, disimpan seperti saat diunduh."
 }

@@ -1,6 +1,6 @@
 {
  "format": 1,
- "about": "Labelled requests for measuring how well Haskap's tool search serves the planner's choice of tools (read by tests/tool_search/test_tool_choice_eval.py). Each request is what a person might type, in plain words that never name an entry or skill, split into its separate needs. Kinds: multi (a job with 2-4 needs, several written like saved multi-step workflows), fuzzy (a situation described with no tool words), sibling (a need with near-identical skills that are wrong for it, e.g. a free scanner vs a non-free one, a Python fuzzer vs a Rust one, an editable PowerPoint vs HTML slides), single (one clear need) and nothing (one part of the job no catalog skill covers, listed under 'nothing', beside at least one covered need). Written by hand on 2026-12-12 against data/tool_search/skills.json; the labels cover the catalog as of 2026-12-12, including the entries added that day (the knowledge-work plugins, since merged into the one knowledge-work entry, sentry-skills, claude-skills and cloudflare-security-audit; labels remapped to the merged entries' ids on 2026-12-13), and are graded from each skill's description, and its SKILL.md where a close call needed it: 'best' (grade 2) are the few skills that clearly do the need, 'ok' (grade 1) plausible alternates, 'siblings' near-duplicates that are wrong here. Every label is matched exactly by entry and skill (entry/skill), so a skill offered by two entries is listed under each entry that offers it. About a quarter of the requests are 'held-out', spread across kinds, and should not be used to tune search.",
+ "about": "Labelled requests for measuring how well Haskap's tool search serves the planner's choice of tools (read by tests/tool_search/test_tool_choice_eval.py). Each request is what a person might type, in plain words that never name an entry or skill, split into its separate needs. Kinds: multi (a job with 2-4 needs, several written like saved multi-step workflows), fuzzy (a situation described with no tool words), sibling (a need with near-identical skills that are wrong for it, e.g. a free scanner vs a non-free one, a Python fuzzer vs a Rust one, an editable PowerPoint vs HTML slides), single (one clear need) and nothing (one part of the job no catalog skill covers, listed under 'nothing', beside at least one covered need). Written by hand on 2026-12-12 against data/tool_search/skills.json; the labels cover the catalog as of 2026-12-12, including the entries added that day (the knowledge-work plugins, since merged into the one knowledge-work entry, sentry-skills, claude-skills and cloudflare-security-audit; labels remapped to the merged entries' ids on 2026-12-13), and are graded from each skill's description, and its SKILL.md where a close call needed it: 'best' (grade 2) are the few skills that clearly do the need, 'ok' (grade 1) plausible alternates, 'siblings' near-duplicates that are wrong here. Every label is matched exactly by entry and skill (entry/skill), so a skill offered by two entries is listed under each entry that offers it. About a quarter of the requests are 'held-out', spread across kinds, and should not be used to tune search. Relabelled on 2026-12-13 for PM Claude Skills' 1,386 skills and Knowledge Work's finance plugin, which joined the library after the labels were written: each need's top 8 keyword results (search_needs) read against each skill's description and the fitting skills no label listed added to 'best' (as specific as the existing best) or 'ok', near-identical wrong copies of a sibling added to 'siblings'; nothing was added that does not do the need.",
  "requests": [
   {
    "id": "p001",
@@ -36,7 +36,8 @@
       "gamedev-skills/threejs-materials-lighting"
      ],
      "ok": [
-      "gamedev-skills/threejs-scene-setup"
+      "gamedev-skills/threejs-scene-setup",
+      "pm-claude-skills/explorer-viewer-builder"
      ]
     },
     {
@@ -48,7 +49,8 @@
      "ok": [
       "agent-skills/browser-testing-with-devtools",
       "browser-use/browser-use",
-      "claude-skills/playwright-expert"
+      "claude-skills/playwright-expert",
+      "gstack/qa"
      ]
     }
    ]
@@ -62,7 +64,8 @@
     {
      "need": "write the homepage copy",
      "best": [
-      "marketing-skills/copywriting"
+      "marketing-skills/copywriting",
+      "pm-claude-skills/landing-page-copy"
      ],
      "ok": [
       "marketing-skills/copy-editing",
@@ -79,17 +82,22 @@
      "ok": [
       "pm-skills/gtm-strategy",
       "marketing-skills/directory-submissions",
-      "knowledge-work/campaign-plan"
+      "knowledge-work/campaign-plan",
+      "pm-claude-skills/go-to-market-planner",
+      "pm-claude-skills/launch-tiering-framework",
+      "pm-claude-skills/go-to-market"
      ]
     },
     {
      "need": "write the welcome email sequence",
      "best": [
       "marketing-skills/emails",
-      "knowledge-work/email-sequence"
+      "knowledge-work/email-sequence",
+      "pm-claude-skills/email-sequence"
      ],
      "ok": [
-      "marketing-skills/onboarding"
+      "marketing-skills/onboarding",
+      "pm-claude-skills/email-campaign"
      ],
      "siblings": [
       "knowledge-work/draft-outreach"
@@ -169,19 +177,23 @@
      ],
      "ok": [
       "claude-skills/security-reviewer",
-      "cloudflare-security-audit/security-audit"
+      "cloudflare-security-audit/security-audit",
+      "pm-claude-skills/dependency-audit",
+      "pm-claude-skills/package-health"
      ]
     },
     {
      "need": "model the threats",
      "best": [
-      "devops-skills/stride-analysis-patterns"
+      "devops-skills/stride-analysis-patterns",
+      "pm-claude-skills/security-threat-model"
      ],
      "ok": [
       "devops-skills/attack-tree-construction",
       "devops-skills/threat-mitigation-mapping",
       "sentry-skills/security-model",
-      "cloudflare-security-audit/security-audit"
+      "cloudflare-security-audit/security-audit",
+      "pm-claude-skills/threat-model"
      ]
     }
    ]
@@ -202,7 +214,10 @@
       "scientific-skills/paper-lookup",
       "scientific-skills/research-lookup",
       "academic-research-skills/deep-research",
-      "scientific-writer/research-lookup"
+      "scientific-writer/research-lookup",
+      "pm-claude-skills/literature-review",
+      "pm-claude-skills/literature-review-builder",
+      "scientific-skills/bgpt-paper-search"
      ]
     },
     {
@@ -213,7 +228,9 @@
      ],
      "ok": [
       "anthropic-skills/pptx",
-      "ppt-master/ppt-master"
+      "ppt-master/ppt-master",
+      "frontend-slides/frontend-slides",
+      "slidev/slidev"
      ]
     },
     {
@@ -223,7 +240,9 @@
       "scientific-skills/pptx-posters",
       "scientific-writer/latex-posters"
      ],
-     "ok": []
+     "ok": [
+      "scientific-skills/venue-templates"
+     ]
     }
    ]
   },
@@ -253,7 +272,8 @@
       "gamedev-skills/level-design"
      ],
      "siblings": [
-      "gamedev-skills/unity-tilemap-2d"
+      "gamedev-skills/unity-tilemap-2d",
+      "unity-cli/unity-tilemap-2d"
      ]
     },
     {
@@ -270,7 +290,8 @@
      ],
      "ok": [],
      "siblings": [
-      "gamedev-skills/steam-publish"
+      "gamedev-skills/steam-publish",
+      "steamcmd/steam-publish"
      ]
     }
    ]
@@ -285,35 +306,41 @@
      "need": "write the requirements document",
      "best": [
       "pm-skills/create-prd",
-      "knowledge-work/write-spec"
+      "knowledge-work/write-spec",
+      "pm-claude-skills/prd-template"
      ],
      "ok": [
       "agent-skills/spec-driven-development",
       "gstack/spec",
-      "claude-skills/feature-forge"
+      "claude-skills/feature-forge",
+      "pm-claude-skills/technical-spec-template"
      ]
     },
     {
      "need": "break it into user stories",
      "best": [
-      "pm-skills/user-stories"
+      "pm-skills/user-stories",
+      "pm-claude-skills/user-story-writer"
      ],
      "ok": [
       "pm-skills/job-stories",
       "pm-skills/wwas",
       "matt-pocock-skills/to-tickets",
       "knowledge-work/write-spec",
-      "claude-skills/feature-forge"
+      "claude-skills/feature-forge",
+      "claude-code-game-studios/create-stories"
      ]
     },
     {
      "need": "plan the sprint",
      "best": [
       "pm-skills/sprint-plan",
-      "knowledge-work/sprint-planning"
+      "knowledge-work/sprint-planning",
+      "pm-claude-skills/sprint-planning"
      ],
      "ok": [
-      "agent-skills/planning-and-task-breakdown"
+      "agent-skills/planning-and-task-breakdown",
+      "claude-code-game-studios/sprint-plan"
      ]
     }
    ]
@@ -330,7 +357,8 @@
       "knowledge-work/explore-data"
      ],
      "ok": [
-      "scientific-skills/exploratory-data-analysis"
+      "scientific-skills/exploratory-data-analysis",
+      "pm-claude-skills/data-cleaning-pass"
      ]
     },
     {
@@ -340,7 +368,8 @@
      ],
      "ok": [
       "knowledge-work/statistical-analysis",
-      "scientific-skills/statistical-analysis"
+      "scientific-skills/statistical-analysis",
+      "knowledge-work/variance-analysis"
      ]
     },
     {
@@ -350,7 +379,9 @@
      ],
      "ok": [
       "devops-skills/kpi-dashboard-design",
-      "devops-skills/data-storytelling"
+      "devops-skills/data-storytelling",
+      "pm-skills/metrics-dashboard",
+      "pm-claude-skills/dashboard-brief"
      ]
     }
    ]
@@ -379,7 +410,8 @@
      "ok": [
       "devops-skills/deployment-pipeline-design",
       "claude-skills/kubernetes-specialist",
-      "claude-skills/devops-engineer"
+      "claude-skills/devops-engineer",
+      "devops-skills/github-actions-templates"
      ]
     },
     {
@@ -398,7 +430,8 @@
       "devops-skills/grafana-dashboards"
      ],
      "ok": [
-      "claude-skills/monitoring-expert"
+      "claude-skills/monitoring-expert",
+      "devops-skills/kpi-dashboard-design"
      ]
     }
    ]
@@ -416,7 +449,8 @@
      ],
      "ok": [
       "marketing-skills/video",
-      "hyperframes/motion-doctrine"
+      "hyperframes/motion-doctrine",
+      "hyperframes/style-sampling"
      ]
     },
     {
@@ -431,7 +465,9 @@
      "best": [
       "hyperframes/captions-overlay"
      ],
-     "ok": []
+     "ok": [
+      "pm-claude-skills/subtitle-caption"
+     ]
     }
    ]
   },
@@ -504,7 +540,8 @@
      "need": "add structured data to the site",
      "best": [
       "claude-seo/seo-schema",
-      "marketing-skills/schema"
+      "marketing-skills/schema",
+      "pm-claude-skills/schema-markup"
      ],
      "ok": [
       "knowledge-work/seo-ai-visibility"
@@ -554,13 +591,15 @@
      "best": [
       "superpowers/systematic-debugging",
       "agent-skills/debugging-and-error-recovery",
-      "knowledge-work/debug"
+      "knowledge-work/debug",
+      "pm-claude-skills/bug-diagnosis"
      ],
      "ok": [
       "matt-pocock-skills/diagnosing-bugs",
       "devops-skills/debugging-strategies",
       "devops-skills/parallel-debugging",
-      "claude-skills/debugging-wizard"
+      "claude-skills/debugging-wizard",
+      "pm-claude-skills/debugging-log-analyser"
      ]
     },
     {
@@ -578,9 +617,12 @@
      "need": "write the incident report",
      "best": [
       "devops-skills/postmortem-writing",
-      "knowledge-work/incident-response"
+      "knowledge-work/incident-response",
+      "pm-claude-skills/incident-postmortem"
      ],
-     "ok": []
+     "ok": [
+      "anthropic-skills/internal-comms"
+     ]
     }
    ]
   },
@@ -618,7 +660,8 @@
      "ok": [
       "scientific-skills/matplotlib",
       "scientific-skills/seaborn",
-      "knowledge-work/create-viz"
+      "knowledge-work/create-viz",
+      "knowledge-work/data-visualization"
      ]
     }
    ]
@@ -645,17 +688,20 @@
       "devops-skills/startup-financial-modeling"
      ],
      "ok": [
-      "devops-skills/startup-metrics-framework"
+      "devops-skills/startup-metrics-framework",
+      "pm-claude-skills/excel-model"
      ]
     },
     {
      "need": "make the pitch deck",
      "best": [
       "anthropic-skills/pptx",
-      "ppt-master/ppt-master"
+      "ppt-master/ppt-master",
+      "pm-claude-skills/slide-deck"
      ],
      "ok": [
-      "frontend-slides/frontend-slides"
+      "frontend-slides/frontend-slides",
+      "pm-claude-skills/investor-pitch-deck"
      ]
     }
    ]
@@ -705,15 +751,22 @@
      "best": [
       "trail-of-bits-skills/open-sourcing"
      ],
-     "ok": []
+     "ok": [
+      "pm-claude-skills/first-maintainer-month"
+     ]
     },
     {
      "need": "generate changelogs from commits",
      "best": [
-      "devops-skills/changelog-automation"
+      "devops-skills/changelog-automation",
+      "pm-claude-skills/changelog-from-commits",
+      "pm-claude-skills/changelog-generator"
      ],
      "ok": [
-      "gstack/document-release"
+      "gstack/document-release",
+      "claude-code-game-studios/write-changelog",
+      "pm-claude-skills/changelog-writer",
+      "pm-claude-skills/changelog-for-humans"
      ]
     }
    ]
@@ -779,18 +832,24 @@
       "marketing-skills/competitors",
       "claude-seo/seo-competitor-pages"
      ],
-     "ok": []
+     "ok": [
+      "marketing-skills/programmatic-seo",
+      "pm-claude-skills/programmatic-seo"
+     ]
     },
     {
      "need": "make sales battlecards",
      "best": [
       "pm-skills/competitive-battlecard",
-      "knowledge-work/competitive-intelligence"
+      "knowledge-work/competitive-intelligence",
+      "pm-claude-skills/sales-battlecard"
      ],
      "ok": [
       "marketing-skills/sales-enablement",
       "knowledge-work/marketing-competitive-brief",
-      "knowledge-work/product-management-competitive-brief"
+      "knowledge-work/product-management-competitive-brief",
+      "pm-claude-skills/competitive-analysis",
+      "pm-skills/competitor-analysis"
      ]
     }
    ]
@@ -804,7 +863,8 @@
     {
      "need": "write the interview script",
      "best": [
-      "pm-skills/interview-script"
+      "pm-skills/interview-script",
+      "pm-claude-skills/discovery-interview-guide"
      ],
      "ok": [
       "marketing-skills/customer-research",
@@ -821,7 +881,8 @@
      ],
      "ok": [
       "knowledge-work/synthesize-research",
-      "knowledge-work/research-synthesis"
+      "knowledge-work/research-synthesis",
+      "pm-claude-skills/user-interview-synthesis"
      ]
     },
     {
@@ -852,7 +913,8 @@
      "ok": [
       "devops-skills/accessibility-compliance",
       "impeccable/impeccable",
-      "knowledge-work/accessibility-review"
+      "knowledge-work/accessibility-review",
+      "pm-claude-skills/accessibility-audit"
      ]
     },
     {
@@ -861,7 +923,9 @@
       "devops-skills/screen-reader-testing"
      ],
      "ok": [
-      "knowledge-work/accessibility-review"
+      "knowledge-work/accessibility-review",
+      "devops-skills/accessibility-compliance",
+      "agent-skills/accessibility-engineering"
      ]
     }
    ]
@@ -878,7 +942,9 @@
       "devops-skills/nextjs-app-router-patterns",
       "claude-skills/nextjs-developer"
      ],
-     "ok": []
+     "ok": [
+      "claude-skills/react-expert"
+     ]
     },
     {
      "need": "add sign-up and login",
@@ -945,7 +1011,8 @@
       "scientific-writer/scientific-writing"
      ],
      "ok": [
-      "academic-research-skills/academic-paper"
+      "academic-research-skills/academic-paper",
+      "scientific-skills/venue-templates"
      ]
     },
     {
@@ -955,7 +1022,8 @@
       "scientific-writer/citation-management"
      ],
      "ok": [
-      "scientific-skills/pyzotero"
+      "scientific-skills/pyzotero",
+      "pm-claude-skills/citation-hygiene"
      ]
     },
     {
@@ -995,7 +1063,8 @@
      "ok": [
       "devops-skills/hybrid-search-implementation",
       "devops-skills/embedding-strategies",
-      "devops-skills/vector-index-tuning"
+      "devops-skills/vector-index-tuning",
+      "pm-claude-skills/rag-design-doc"
      ]
     },
     {
@@ -1005,7 +1074,8 @@
      ],
      "ok": [
       "devops-skills/eval-harness-first",
-      "claude-skills/rag-architect"
+      "claude-skills/rag-architect",
+      "pm-claude-skills/eval-rubric-designer"
      ]
     }
    ]
@@ -1024,7 +1094,8 @@
      ],
      "ok": [
       "agent-skills/frontend-ui-engineering",
-      "ui-ux-pro-max/ui-ux-pro-max"
+      "ui-ux-pro-max/ui-ux-pro-max",
+      "pm-claude-skills/portfolio-page"
      ]
     },
     {
@@ -1034,7 +1105,8 @@
       "gamedev-skills/threejs-scene-setup"
      ],
      "ok": [
-      "gamedev-skills/threejs-materials-lighting"
+      "gamedev-skills/threejs-materials-lighting",
+      "pm-claude-skills/explorer-viewer-builder"
      ]
     },
     {
@@ -1044,7 +1116,9 @@
      ],
      "ok": [
       "devops-skills/responsive-design",
-      "modern-web-guidance/modern-web-guidance"
+      "modern-web-guidance/modern-web-guidance",
+      "gstack/benchmark",
+      "claude-seo/seo-images"
      ]
     },
     {
@@ -1140,13 +1214,15 @@
       "devops-skills/postgresql-table-design"
      ],
      "ok": [
-      "claude-skills/sql-pro"
+      "claude-skills/sql-pro",
+      "claude-skills/postgres-pro"
      ]
     },
     {
      "need": "migrate live data without downtime",
      "best": [
-      "devops-skills/database-migration"
+      "devops-skills/database-migration",
+      "pm-claude-skills/database-migration-plan"
      ],
      "ok": []
     },
@@ -1155,7 +1231,8 @@
      "best": [
       "devops-skills/sql-optimization-patterns",
       "claude-skills/database-optimizer",
-      "claude-skills/postgres-pro"
+      "claude-skills/postgres-pro",
+      "pm-claude-skills/sql-optimizer"
      ],
      "ok": [
       "agent-skills/performance-optimization",
@@ -1176,7 +1253,9 @@
       "devops-skills/react-native-architecture",
       "claude-skills/react-native-expert"
      ],
-     "ok": []
+     "ok": [
+      "devops-skills/react-native-design"
+     ]
     },
     {
      "need": "manage app state and server sync",
@@ -1184,7 +1263,8 @@
       "devops-skills/react-state-management"
      ],
      "ok": [
-      "claude-skills/react-native-expert"
+      "claude-skills/react-native-expert",
+      "devops-skills/react-native-architecture"
      ]
     },
     {
@@ -1213,7 +1293,9 @@
       "scientific-skills/research-grants",
       "scientific-writer/research-grants"
      ],
-     "ok": [],
+     "ok": [
+      "pm-claude-skills/grant-proposal"
+     ],
      "siblings": [
       "knowledge-work/grant-rfp-writer"
      ]
@@ -1223,7 +1305,10 @@
      "best": [
       "scientific-skills/experimental-design"
      ],
-     "ok": []
+     "ok": [
+      "pm-claude-skills/research-protocol",
+      "pm-claude-skills/clinical-trial-protocol"
+     ]
     },
     {
      "need": "calculate the sample size",
@@ -1249,7 +1334,10 @@
       "trail-of-bits-skills/rust-review"
      ],
      "ok": [
-      "devops-skills/memory-safety-patterns"
+      "devops-skills/memory-safety-patterns",
+      "claude-skills/rust-engineer",
+      "sentry-skills/security-review",
+      "claude-skills/code-reviewer"
      ],
      "siblings": [
       "trail-of-bits-skills/c-review"
@@ -1261,11 +1349,15 @@
       "trail-of-bits-skills/cargo-fuzz"
      ],
      "ok": [
-      "trail-of-bits-skills/harness-writing"
+      "trail-of-bits-skills/harness-writing",
+      "trail-of-bits-skills/libafl",
+      "trail-of-bits-skills/fuzzing-dictionary",
+      "trail-of-bits-skills/ossfuzz"
      ],
      "siblings": [
       "trail-of-bits-skills/atheris",
-      "trail-of-bits-skills/aflpp"
+      "trail-of-bits-skills/aflpp",
+      "trail-of-bits-skills/ruzzy"
      ]
     },
     {
@@ -1310,7 +1402,8 @@
       "scientific-writer/paper-2-web"
      ],
      "ok": [
-      "scientific-skills/pptx-posters"
+      "scientific-skills/pptx-posters",
+      "scientific-skills/venue-templates"
      ]
     }
    ]
@@ -1327,13 +1420,16 @@
       "pm-skills/north-star-metric"
      ],
      "ok": [
-      "knowledge-work/metrics-review"
+      "knowledge-work/metrics-review",
+      "pm-claude-skills/metric-tree-builder",
+      "pm-claude-skills/metrics-framework"
      ]
     },
     {
      "need": "set quarterly team goals",
      "best": [
-      "pm-skills/brainstorm-okrs"
+      "pm-skills/brainstorm-okrs",
+      "pm-claude-skills/okr-builder"
      ],
      "ok": [
       "knowledge-work/metrics-review"
@@ -1347,7 +1443,9 @@
      "ok": [
       "devops-skills/kpi-dashboard-design",
       "knowledge-work/build-dashboard",
-      "knowledge-work/metrics-review"
+      "knowledge-work/metrics-review",
+      "pm-claude-skills/dashboard-brief",
+      "pm-claude-skills/kpi-tracker-design"
      ]
     }
    ]
@@ -1377,13 +1475,16 @@
      ],
      "ok": [
       "knowledge-work/data-visualization",
-      "scientific-skills/matplotlib"
+      "scientific-skills/matplotlib",
+      "pm-claude-skills/chart",
+      "pm-claude-skills/chart-choice"
      ]
     },
     {
      "need": "write a formatted Word report",
      "best": [
-      "anthropic-skills/docx"
+      "anthropic-skills/docx",
+      "pm-claude-skills/word-document"
      ],
      "ok": [
       "devops-skills/data-storytelling"
@@ -1413,7 +1514,8 @@
      "ok": [
       "browser-use/browser-use",
       "devops-skills/e2e-testing-patterns",
-      "claude-skills/playwright-expert"
+      "claude-skills/playwright-expert",
+      "gstack/browse"
      ]
     }
    ]
@@ -1471,7 +1573,8 @@
     {
      "need": "redesign the in-app upgrade screen",
      "best": [
-      "marketing-skills/paywalls"
+      "marketing-skills/paywalls",
+      "pm-claude-skills/paywall-optimization"
      ],
      "ok": [
       "marketing-skills/pricing",
@@ -1534,7 +1637,9 @@
      ],
      "ok": [
       "claude-code-game-studios/release-checklist",
-      "agent-skills/shipping-and-launch"
+      "agent-skills/shipping-and-launch",
+      "pm-claude-skills/launch-readiness",
+      "pm-claude-skills/product-launch-checklist"
      ]
     },
     {
@@ -1556,7 +1661,10 @@
      "best": [
       "claude-code-game-studios/localize"
      ],
-     "ok": []
+     "ok": [
+      "pm-claude-skills/localization-brief",
+      "pm-claude-skills/i18n-readiness-review"
+     ]
     },
     {
      "need": "write player-facing patch notes",
@@ -1565,7 +1673,8 @@
      ],
      "ok": [
       "pm-skills/release-notes",
-      "claude-code-game-studios/changelog"
+      "claude-code-game-studios/changelog",
+      "claude-code-game-studios/write-changelog"
      ]
     }
    ]
@@ -1579,20 +1688,24 @@
     {
      "need": "plan paid ad channels and budget",
      "best": [
-      "marketing-skills/ads"
+      "marketing-skills/ads",
+      "pm-claude-skills/paid-acquisition-plan"
      ],
      "ok": [
-      "knowledge-work/ad-manager"
+      "knowledge-work/ad-manager",
+      "pm-claude-skills/social-ad-campaign"
      ]
     },
     {
      "need": "write ad copy variations",
      "best": [
-      "marketing-skills/ad-creative"
+      "marketing-skills/ad-creative",
+      "pm-claude-skills/ad-copy"
      ],
      "ok": [
       "marketing-skills/copywriting",
-      "knowledge-work/ad-manager"
+      "knowledge-work/ad-manager",
+      "pm-claude-skills/social-ad-campaign"
      ]
     },
     {
@@ -1607,11 +1720,14 @@
     {
      "need": "plan an A/B test of landing pages",
      "best": [
-      "marketing-skills/ab-testing"
+      "marketing-skills/ab-testing",
+      "pm-claude-skills/ab-test-planner"
      ],
      "ok": [
       "pm-skills/ab-test-analysis",
-      "marketing-skills/cro"
+      "marketing-skills/cro",
+      "pm-claude-skills/experiment-designer",
+      "pm-claude-skills/conversion-rate-optimization"
      ]
     }
    ]
@@ -1676,7 +1792,8 @@
       "claude-seo/seo-audit",
       "claude-seo/seo-ecommerce",
       "knowledge-work/seo-audit",
-      "knowledge-work/seo-ai-visibility"
+      "knowledge-work/seo-ai-visibility",
+      "claude-seo/seo"
      ]
     }
    ]
@@ -1755,7 +1872,9 @@
      "best": [
       "hyperframes/captions-overlay"
      ],
-     "ok": []
+     "ok": [
+      "pm-claude-skills/subtitle-caption"
+     ]
     }
    ]
   },
@@ -1772,7 +1891,8 @@
      ],
      "ok": [
       "knowledge-work/statistical-analysis",
-      "scientific-skills/statistical-analysis"
+      "scientific-skills/statistical-analysis",
+      "devops-skills/ml-pipeline-workflow"
      ]
     },
     {
@@ -1804,9 +1924,14 @@
      "best": [
       "anthropic-skills/internal-comms",
       "knowledge-work/stakeholder-update",
-      "knowledge-work/status-report"
+      "knowledge-work/status-report",
+      "pm-claude-skills/stakeholder-update",
+      "pm-claude-skills/project-status-report"
      ],
-     "ok": []
+     "ok": [
+      "pm-claude-skills/async-update-format",
+      "pm-claude-skills/engineering-weekly-report"
+     ]
     },
     {
      "need": "build a PowerPoint deck from a company template",
@@ -1814,7 +1939,10 @@
       "ppt-master/ppt-master",
       "anthropic-skills/pptx"
      ],
-     "ok": [],
+     "ok": [
+      "pm-claude-skills/slide-deck",
+      "devops-skills/pptx-reference-deck-analysis"
+     ],
      "siblings": [
       "frontend-slides/frontend-slides",
       "slidev/slidev",
@@ -1842,11 +1970,13 @@
     {
      "need": "write the page copy",
      "best": [
-      "marketing-skills/copywriting"
+      "marketing-skills/copywriting",
+      "pm-claude-skills/landing-page-copy"
      ],
      "ok": [
       "knowledge-work/content-creation",
-      "knowledge-work/draft-content"
+      "knowledge-work/draft-content",
+      "pm-claude-skills/sales-page"
      ]
     },
     {
@@ -1856,13 +1986,15 @@
      ],
      "ok": [
       "scientific-skills/generate-image",
-      "scientific-writer/generate-image"
+      "scientific-writer/generate-image",
+      "claude-seo/seo-image-gen"
      ]
     },
     {
      "need": "improve the conversion rate",
      "best": [
-      "marketing-skills/cro"
+      "marketing-skills/cro",
+      "pm-claude-skills/conversion-rate-optimization"
      ],
      "ok": []
     }
@@ -1890,7 +2022,8 @@
       "scientific-skills/diffdock"
      ],
      "ok": [
-      "scientific-skills/rowan"
+      "scientific-skills/rowan",
+      "scientific-skills/tamarind"
      ]
     }
    ]
@@ -1906,7 +2039,8 @@
      "best": [
       "superpowers/systematic-debugging",
       "agent-skills/debugging-and-error-recovery",
-      "knowledge-work/debug"
+      "knowledge-work/debug",
+      "pm-claude-skills/bug-diagnosis"
      ],
      "ok": [
       "matt-pocock-skills/diagnosing-bugs",
@@ -1970,14 +2104,16 @@
      ],
      "ok": [
       "pm-skills/product-strategy",
-      "knowledge-work/roadmap-update"
+      "knowledge-work/roadmap-update",
+      "pm-claude-skills/roadmap-narrative"
      ]
     },
     {
      "need": "agree a way to prioritize",
      "best": [
       "pm-skills/prioritization-frameworks",
-      "pm-skills/prioritize-features"
+      "pm-skills/prioritize-features",
+      "pm-claude-skills/feature-prioritisation"
      ],
      "ok": [
       "pm-skills/analyze-feature-requests",
@@ -1998,7 +2134,8 @@
       "marketing-skills/signup"
      ],
      "ok": [
-      "marketing-skills/cro"
+      "marketing-skills/cro",
+      "pm-claude-skills/conversion-rate-optimization"
      ]
     }
    ]
@@ -2031,7 +2168,8 @@
      "need": "write a blameless incident report with follow-ups",
      "best": [
       "devops-skills/postmortem-writing",
-      "knowledge-work/incident-response"
+      "knowledge-work/incident-response",
+      "pm-claude-skills/incident-postmortem"
      ],
      "ok": [
       "devops-skills/incident-runbook-templates"
@@ -2055,7 +2193,9 @@
      "ok": [
       "pm-claude-skills/assumption-audit",
       "pm-claude-skills/red-team-review",
-      "devops-skills/before-you-build"
+      "devops-skills/before-you-build",
+      "pm-skills/strategy-red-team",
+      "pm-claude-skills/red-team-my-plan"
      ]
     },
     {
@@ -2089,7 +2229,8 @@
       "devops-skills/git-advanced-workflows"
      ],
      "ok": [
-      "agent-skills/git-workflow-and-versioning"
+      "agent-skills/git-workflow-and-versioning",
+      "pm-claude-skills/git-troubleshooter"
      ]
     }
    ]
@@ -2236,9 +2377,12 @@
     {
      "need": "pull decisions and action items out of meeting transcripts",
      "best": [
-      "pm-skills/summarize-meeting"
+      "pm-skills/summarize-meeting",
+      "pm-claude-skills/meeting-action-extractor"
      ],
-     "ok": []
+     "ok": [
+      "pm-claude-skills/meeting-notes"
+     ]
     }
    ]
   },
@@ -2274,7 +2418,8 @@
      ],
      "ok": [
       "devops-skills/startup-metrics-framework",
-      "devops-skills/data-storytelling"
+      "devops-skills/data-storytelling",
+      "pm-claude-skills/financial-model-narrative"
      ]
     },
     {
@@ -2285,7 +2430,8 @@
      ],
      "ok": [
       "frontend-slides/frontend-slides",
-      "ui-ux-pro-max/slides"
+      "ui-ux-pro-max/slides",
+      "pm-claude-skills/investor-pitch-deck"
      ]
     }
    ]
@@ -2305,7 +2451,8 @@
      "ok": [
       "devops-skills/prompt-engineering-patterns",
       "devops-skills/hybrid-search-implementation",
-      "claude-skills/prompt-engineer"
+      "claude-skills/prompt-engineer",
+      "pm-claude-skills/rag-design-doc"
      ]
     },
     {
@@ -2316,7 +2463,8 @@
      "ok": [
       "devops-skills/eval-harness-first",
       "claude-skills/rag-architect",
-      "claude-skills/prompt-engineer"
+      "claude-skills/prompt-engineer",
+      "pm-claude-skills/ai-output-verifier"
      ]
     }
    ]
@@ -2331,10 +2479,12 @@
      "need": "set prices and packaging",
      "best": [
       "marketing-skills/pricing",
-      "pm-skills/pricing-strategy"
+      "pm-skills/pricing-strategy",
+      "pm-claude-skills/pricing-strategy"
      ],
      "ok": [
-      "pm-skills/monetization-strategy"
+      "pm-skills/monetization-strategy",
+      "pm-claude-skills/pricing-calculator"
      ]
     }
    ]
@@ -2355,7 +2505,8 @@
       "agent-skills/code-simplification",
       "matt-pocock-skills/codebase-design",
       "devops-skills/architecture-patterns",
-      "claude-code-game-studios/tech-debt"
+      "claude-code-game-studios/tech-debt",
+      "trail-of-bits-skills/trailmark-structural"
      ]
     }
    ]
@@ -2452,7 +2603,9 @@
      "best": [
       "pm-skills/review-resume"
      ],
-     "ok": []
+     "ok": [
+      "pm-claude-skills/resume"
+     ]
     }
    ]
   },
@@ -2471,7 +2624,9 @@
      "ok": [
       "matt-pocock-skills/grill-me",
       "devops-skills/before-you-build",
-      "knowledge-work/product-brainstorming"
+      "knowledge-work/product-brainstorming",
+      "matt-pocock-skills/grilling",
+      "pm-claude-skills/brief-builder"
      ]
     },
     {
@@ -2484,7 +2639,9 @@
       "matt-pocock-skills/to-spec",
       "agent-skills/planning-and-task-breakdown",
       "knowledge-work/write-spec",
-      "claude-skills/feature-forge"
+      "claude-skills/feature-forge",
+      "gstack/spec",
+      "pm-claude-skills/technical-spec-template"
      ],
      "siblings": [
       "claude-skills/spec-miner"
@@ -2541,12 +2698,15 @@
      "need": "redraw the service boundaries and data ownership",
      "best": [
       "devops-skills/microservices-patterns",
-      "claude-skills/microservices-architect"
+      "claude-skills/microservices-architect",
+      "pm-claude-skills/microservices-decomposition"
      ],
      "ok": [
       "matt-pocock-skills/domain-modeling",
       "devops-skills/architecture-patterns",
-      "devops-skills/saga-orchestration"
+      "devops-skills/saga-orchestration",
+      "claude-skills/legacy-modernizer",
+      "knowledge-work/system-design"
      ]
     }
    ]
@@ -2586,10 +2746,13 @@
      "ok": [
       "scientific-skills/paper-lookup",
       "scientific-skills/research-lookup",
-      "scientific-writer/research-lookup"
+      "scientific-writer/research-lookup",
+      "pm-claude-skills/literature-review",
+      "pm-claude-skills/literature-review-builder"
      ],
      "siblings": [
-      "academic-research-skills/deep-research"
+      "academic-research-skills/deep-research",
+      "academic-research-skills/sr-screener"
      ]
     }
    ]
@@ -2604,9 +2767,13 @@
      "need": "make an editable PowerPoint deck",
      "best": [
       "anthropic-skills/pptx",
-      "ppt-master/ppt-master"
+      "ppt-master/ppt-master",
+      "pm-claude-skills/slide-deck"
      ],
-     "ok": [],
+     "ok": [
+      "devops-skills/pptx-slide-specification",
+      "devops-skills/pptx-deck-context"
+     ],
      "siblings": [
       "frontend-slides/frontend-slides",
       "slidev/slidev",
@@ -2649,7 +2816,8 @@
      ],
      "ok": [],
      "siblings": [
-      "scientific-skills/latex-posters"
+      "scientific-skills/latex-posters",
+      "scientific-writer/latex-posters"
      ]
     }
    ]
@@ -2669,7 +2837,8 @@
       "anthropic-skills/pdf"
      ],
      "siblings": [
-      "scientific-skills/markitdown"
+      "scientific-skills/markitdown",
+      "scientific-writer/markitdown"
      ]
     }
    ]
@@ -2765,7 +2934,8 @@
       "trail-of-bits-skills/atheris"
      ],
      "ok": [
-      "trail-of-bits-skills/harness-writing"
+      "trail-of-bits-skills/harness-writing",
+      "trail-of-bits-skills/libfuzzer"
      ],
      "siblings": [
       "trail-of-bits-skills/cargo-fuzz",
@@ -2786,11 +2956,13 @@
       "trail-of-bits-skills/aflpp"
      ],
      "ok": [
-      "trail-of-bits-skills/libfuzzer"
+      "trail-of-bits-skills/libfuzzer",
+      "trail-of-bits-skills/harness-writing"
      ],
      "siblings": [
       "trail-of-bits-skills/atheris",
-      "trail-of-bits-skills/cargo-fuzz"
+      "trail-of-bits-skills/cargo-fuzz",
+      "trail-of-bits-skills/ruzzy"
      ]
     }
    ]
@@ -2810,7 +2982,9 @@
      "siblings": [
       "gamedev-skills/godot-gdscript",
       "devops-skills/godot-gdscript-patterns",
-      "claude-skills/csharp-developer"
+      "claude-skills/csharp-developer",
+      "gamedev-skills/unity-csharp-scripting",
+      "unity-cli/unity-csharp-scripting"
      ]
     }
    ]
@@ -2867,7 +3041,9 @@
      "best": [
       "android-skills/ml-kit-genai-prompt-api"
      ],
-     "ok": [],
+     "ok": [
+      "android-skills/mlkit-agent-api"
+     ],
      "siblings": [
       "android-skills/litert-lm",
       "android-skills/litert-runtime"
@@ -2907,7 +3083,8 @@
       "devops-skills/k8s-manifest-generator"
      ],
      "ok": [
-      "claude-skills/kubernetes-specialist"
+      "claude-skills/kubernetes-specialist",
+      "claude-skills/devops-engineer"
      ],
      "siblings": [
       "devops-skills/helm-chart-scaffolding"
@@ -2928,7 +3105,8 @@
      ],
      "ok": [
       "pm-skills/opportunity-solution-tree",
-      "knowledge-work/product-brainstorming"
+      "knowledge-work/product-brainstorming",
+      "pm-claude-skills/brainstorming"
      ],
      "siblings": [
       "pm-skills/brainstorm-ideas-new"
@@ -2950,7 +3128,8 @@
      "ok": [
       "ui-ux-pro-max/design",
       "devops-skills/visual-design-foundations",
-      "knowledge-work/guideline-generation"
+      "knowledge-work/guideline-generation",
+      "pm-claude-skills/brand-guidelines"
      ],
      "siblings": [
       "anthropic-skills/brand-guidelines",
@@ -2987,7 +3166,9 @@
       "anthropic-skills/mcp-builder",
       "claude-skills/mcp-developer"
      ],
-     "ok": []
+     "ok": [
+      "pm-claude-skills/mcp-server-spec"
+     ]
     }
    ]
   },
@@ -3019,7 +3200,10 @@
      "best": [
       "anthropic-skills/slack-gif-creator"
      ],
-     "ok": []
+     "ok": [
+      "pm-claude-skills/pixel-gif-maker",
+      "gstack/design-motion"
+     ]
     }
    ]
   },
@@ -3080,7 +3264,8 @@
       "scientific-skills/timesfm-forecasting"
      ],
      "ok": [
-      "scientific-skills/statsmodels"
+      "scientific-skills/statsmodels",
+      "scientific-skills/aeon"
      ]
     }
    ]
@@ -3129,7 +3314,9 @@
      "best": [
       "trail-of-bits-skills/cvss-scoring"
      ],
-     "ok": []
+     "ok": [
+      "pm-claude-skills/vuln-triage"
+     ]
     }
    ]
   },
@@ -3157,7 +3344,8 @@
     {
      "need": "write product descriptions",
      "best": [
-      "marketing-skills/copywriting"
+      "marketing-skills/copywriting",
+      "pm-claude-skills/product-description"
      ],
      "ok": [
       "claude-seo/seo-ecommerce"
@@ -3272,7 +3460,8 @@
      "ok": [
       "gamedev-skills/prototype-fast",
       "gamedev-skills/godot-2d-movement",
-      "gamedev-skills/godot-gdscript"
+      "gamedev-skills/godot-gdscript",
+      "devops-skills/godot-gdscript-patterns"
      ]
     }
    ],

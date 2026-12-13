@@ -1,7 +1,12 @@
 # adapters/scientific_skills_adapter/envs/pathml.in
 # Purpose: pathml: PathML 3.0.8, as its SKILL.md installs it (`uv pip install "pathml==3.0.8"` on Python 3.11), with its own pins (NumPy below 2, PyTorch 2.12.0, here the PyTorch project's CPU-only build by its download address, ONNX Runtime 1.17, scanpy 1.9.6, OpenCV 4.8.1.78, python-bioformats 4.1.0 and its Bio-Formats jar), and OpenSlide from the openslide-bin wheel (preloaded, as openslide-python 1.3.1 loads it by name); built from source in the install's jail (pathml.builds): openslide-python and python-javabridge (against the installation's pinned JDK)
 #   Compiled: uv pip compile --python-version 3.11 --python-platform x86_64-manylinux_2_28 --only-binary :all: --generate-hashes --no-header --exclude-newer 2026-11-06 --override pathml-overrides.txt pathml.in -o pathml.lock
+#   On Linux arm64 too (PyTorch's aarch64 CPU build named by its address): compiled again with --python-platform aarch64-manylinux_2_28,
+#   then merged into pathml.lock (Linux x86-64's lock exactly, the other platform's pins each
+#   with its marker):
+#     python scripts/merge_locks.py -o pathml.lock linux-x64=x86_64.lock linux-arm64=aarch64.lock
 # Used by: maintainers, when a pin moves.
-torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.12.0%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl
+torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.12.0%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64"
+torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.12.0%2Bcpu-cp311-cp311-manylinux_2_28_aarch64.whl ; sys_platform == "linux" and platform_machine == "aarch64"
 pathml==3.0.8
 openslide-bin

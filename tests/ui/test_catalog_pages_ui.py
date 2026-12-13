@@ -2,7 +2,8 @@
 # Purpose: Checks in a real Chrome the pages built around catalog entries: the home's shelf
 #   buttons, the Catalog page with its shelves as tabs, its View workflow and View graph pop-ups
 #   over it (light and dark, wide and on a phone), a non-free entry's word on its card and in
-#   its View workflow (harness.entries.areas), what View workflow says under its Risk row, Settings (no copy of the approval
+#   its View workflow (harness.entries.areas), what View workflow says under its Risk row and of
+#   skills that run on some platforms only, Settings (no copy of the approval
 #   mode; its old Approval address opens Models & usage), the run page's Results tab with each viewer (report, image,
 #   findings table, a web build in a sandboxed frame, a changed file refused), and the
 #   conversation box taking voice. Nothing scrolls sideways on a phone.
@@ -224,7 +225,7 @@ def test_catalog_shelves_as_tabs_and_view_workflow(journey, tmp_path, monkeypatc
         assert entry["values"][0] == "v2.4.6" and entry["values"][1] == "MIT", entry
         assert "Runs on" not in entry["text"], entry["text"]
         assert entry["risk"] == "Low" and entry["values"][3] == "Low" + entry["about"], entry
-        assert entry["about"].startswith("It works only in its sandbox on your files."), entry
+        assert entry["about"].startswith("Works in its sandbox on a copy of your project"), entry
         assert not entry["heads"] and not entry["credit"] and entry["boxes"] == 0, entry
         assert not TIER_CODE.search(entry["text"]), entry["text"]
         for gone in ("What it is for", "Project", "On this computer", "What it does", "Takes:",
@@ -612,6 +613,45 @@ def test_a_non_free_entry_says_so_on_its_card_and_its_view_workflow(journey, tmp
             assert not _overflows(page), width
             if SHOTS.name:
                 page.shot(SHOTS / f"non-free-workflow-{width}.png")
+            page.press("Escape")
+            page.js(f"await until(() => !{POP} && location.hash === '#catalog', 15000); return 1")
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+
+
+# An entry whose skills run on some platforms only (Scientific Skills': 28 need Linux x86-64)
+# says so in its View workflow, in one Skills row: where and how many, the names behind a closed
+# details (never a run-on list), and on a computer that does not offer them (here as Linux
+# arm64), that it does not. At 1440 and on a phone, nothing scrolls sideways.
+def test_view_workflow_says_which_skills_need_which_platform(journey, tmp_path, monkeypatch):
+    from harness.entries import install
+
+    monkeypatch.setattr(install, "platform_key", lambda: "linux-arm64")
+    page = _page(journey, tmp_path)
+    try:
+        for width, height in ((1440, 900), (390, 844)):
+            page.size(width, height)
+            page.js("location.hash = '#catalog/scientific-skills'; return 1")
+            page.js(DETAILS + " await new Promise(r => setTimeout(r, 300)); return 1")
+            got = page.js("""const s = document.querySelector('[data-part=entry-workflow-sheet]');
+                const dd = s.querySelector('[data-part=catalog-platform-skills]');
+                const d = dd.querySelector('details');
+                return {label: dd.previousElementSibling.textContent, first: dd.firstChild.textContent,
+                  open: d.open, summary: d.querySelector('summary').textContent,
+                  names: d.querySelector('span').textContent,
+                  off: (dd.querySelector('[data-part=catalog-platform-skills-off]') || {}).textContent || '',
+                  shown: d.querySelector('span').checkVisibility()}""")
+            assert got["label"] == "Skills" and got["summary"] == "Which ones", got
+            assert got["first"] == "Only on Linux (x86-64): 28 of its 177 skills", got
+            assert not got["open"] and not got["shown"], got
+            names = got["names"].split(", ")
+            assert len(names) == 28 and {"relion", "deeptools", "diffdock"} <= set(names), got
+            assert not {"rowan", "deepspot-m", "what-if-oracle"} & set(names), got
+            assert got["off"] == "Not offered on this computer.", got
+            assert not _overflows(page), width
+            if SHOTS.name:
+                page.shot(SHOTS / f"platform-skills-{width}.png")
             page.press("Escape")
             page.js(f"await until(() => !{POP} && location.hash === '#catalog', 15000); return 1")
         assert not page.errors, page.errors

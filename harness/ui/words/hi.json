@@ -5244,5 +5244,9 @@
  "Monitor": "निगरानी",
  "The run’s workflow, deliverables and activity": "रन का वर्कफ़्लो, डिलीवरेबल और गतिविधि",
  "asks you": "आपसे पूछता है",
- "Includes": "शामिल है"
+ "Includes": "शामिल है",
+ "Only on {platforms}: {count} of its {total} skills": "केवल {platforms} पर: इसकी {total} में से {count} स्किल",
+ "Which ones": "कौन-सी",
+ "Not offered on this computer.": "इस कंप्यूटर पर उपलब्ध नहीं।",
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "इसके अन्य Hugging Face डाउनलोड: {size}, जैसे डाउनलोड हुए वैसे ही रखे गए।"
 }

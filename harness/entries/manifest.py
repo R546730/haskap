@@ -497,6 +497,59 @@ class NodeBuild(_Strict):
         return self
 
 
+# A Bun project of its pinned source built at install (a release's bun_builds: gstack's compiled
+# browser, PDF and design tools): its folder copied into the installation, its packages
+# installed by the installation's own pinned Bun from the project's own bun.lock (bun install
+# --frozen-lockfile --ignore-scripts: every package checked against the lock's integrity hash,
+# the lock's own patches applied, no install script run), then each step run in the copy
+# offline (no registry, no proxy, no telemetry), and what it must make checked. Its
+# node_modules stays: the project runs from the copy. Upstream stays byte for byte; only the
+# copy is built (harness.entries.install._bun_builds).
+class BunBuild(_Strict):
+    # What it builds, as the person reads it ("gstack's browser, PDF and design tools").
+    name: str
+    # The folder of the pinned source copied ("." for the whole repository).
+    source: str = "."
+    # Where the copy lands in the installation.
+    to: str
+    # The pinned Bun in the installation (one of its downloads), which installs and builds it.
+    bun: str
+    # The commands run in the copy, in order: a program on its PATH (the pinned Bun's folder,
+    #   then /usr/bin and /bin) by name and its arguments; "{install}" is the installation
+    #   being made, "{adapter}/<file>" a file of its adapter folder (Haskap's own shims it
+    #   copies in), whose content is part of the pin.
+    steps: tuple[tuple[str, ...], ...]
+    # What it must have made, paths in the installation, checked once it is built.
+    makes: tuple[str, ...]
+    # Whether ``source`` is a folder of the installation itself (a pinned download's ``to``: a
+    #   project of another repository, fetched by the sha256 of its source archive, such as
+    #   gstack's gbrain), built where it is (``to`` the same folder), not of the pinned source.
+    installed: bool = False
+
+    @model_validator(mode="after")
+    def _sound(self) -> BunBuild:
+        if self.installed:
+            _inside(self.source, "install.bun_builds source")
+            if self.source != self.to:
+                raise ValueError("an installed bun build is built where it is: to is its source")
+        _inside(self.to, "install.bun_builds to")
+        _inside(self.bun, "install.bun_builds bun")
+        if Path(self.source).is_absolute() or ".." in Path(self.source).parts:
+            raise ValueError(f"install.bun_builds source must be inside the source: "
+                             f"{self.source!r}")
+        if not self.steps or any(not s or "/" in s[0] for s in self.steps):
+            raise ValueError("install.bun_builds steps are commands found on its PATH, by name")
+        if not self.makes:
+            raise ValueError("install.bun_builds names what it makes")
+        for m in self.makes:
+            _inside(m, "install.bun_builds makes")
+        for a in (a for st in self.steps for a in st if "{adapter}" in a):
+            if not a.startswith("{adapter}/"):
+                raise ValueError("install.bun_builds names an adapter file as {adapter}/<file>")
+            _inside(a.removeprefix("{adapter}/"), "install.bun_builds adapter file")
+        return self
+
+
 class Build(_Strict):
     # What it builds, as the person reads it ("AFL++ 5.03c").
     name: str
@@ -635,6 +688,9 @@ class Install(_Strict):
     # release: programs built from their pinned source for one platform (Build), in order,
     #   after every download is placed; part of the pin.
     builds: dict[str, tuple[Build, ...]] = Field(default_factory=dict)
+    # release: Bun projects of its pinned source built at install on its own pinned Bun
+    #   (BunBuild), after every download is placed and its builds are made; part of the pin.
+    bun_builds: tuple[BunBuild, ...] = ()
     # Pinned tools of config/toolchains.yaml it needs (harness.runtime.toolchains.PINNED_TOOLS:
     #   computer use's desktop driver), installed with it for this machine and readable in its
     #   jail; its adapter puts them where it looks for them.
@@ -742,8 +798,9 @@ class Install(_Strict):
             unknown = [p for p in self.builds if p not in self.release]
             if unknown:
                 raise ValueError(f"install.builds names platforms with no release: {unknown}")
-        elif self.release or self.program or self.programs or self.node_lockfile or self.builds:
-            raise ValueError("release, program, node_lockfile and builds are for "
+        elif self.release or self.program or self.programs or self.node_lockfile or self.builds \
+                or self.bun_builds:
+            raise ValueError("release, program, node_lockfile, builds and bun_builds are for "
                              "install.method release only")
         elif self.extra and self.method not in ("pip-venv", "npm-ci"):
             raise ValueError("extra is for install.method release, pip-venv and npm-ci only")
@@ -1745,12 +1802,26 @@ class PackSkill(_Strict):
     #   (NonFreePart), kept apart in nonfree_upstream/<entry id>/<part> (Scientific Skills'
     #   rowan, what-if-oracle and deepspot-m).
     part: str = ""
+    # The platforms it is offered on (PLATFORMS), when not every platform its entry runs on: a
+    #   skill whose packages, programs or images are published or built for those alone
+    #   (Scientific Skills' deeptools, whose pyBigWig has no Linux arm64 wheel). Elsewhere its
+    #   entry installs and runs without it, and its page says so
+    #   (harness.entries.packs.offered_here, platform_skills). () for every platform.
+    platforms: tuple[str, ...] = ()
 
     @field_validator("name")
     @classmethod
     def _name(cls, v: str) -> str:
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", v):
             raise ValueError(f"skill name {v!r} must be lower-case letters, digits and dashes")
+        return v
+
+    @field_validator("platforms")
+    @classmethod
+    def _platforms(cls, v: tuple[str, ...]) -> tuple[str, ...]:
+        if len(set(v)) != len(v) or any(p not in PLATFORMS for p in v):
+            raise ValueError(f"a skill's platforms must name platforms once each from "
+                             f"{', '.join(PLATFORMS)}: {v}")
         return v
 
     @field_validator("path")
@@ -1971,6 +2042,9 @@ class PackCheckout(_Strict):
     optional: str = ""
     # The variable naming its path to the host ("GODOGEN_ASSETS").
     env: str
+    # More variables naming the same path, for its other tools' own settings (gstack's state
+    #   kept by gstack as GSTACK_STATE_ROOT and gbrain's as GBRAIN_HOME).
+    env_also: tuple[str, ...] = ()
     # Folders in the copy where folders of the installation are bound read-only, each when the
     #   installation has it (an environment installed only on a computer with an NVIDIA GPU:
     #   "image/.venv": "envs/assets-image"), by the path in the copy; an empty folder otherwise.
@@ -1993,9 +2067,10 @@ class PackCheckout(_Strict):
             _inside(where, "a pack.checkout data folder")
         if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", self.name):
             raise ValueError("pack.checkout.name must be a plain folder name")
-        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", self.env) \
-                or self.env.startswith(_PACK_ENV_REFUSED_PREFIXES) or self.env in ("PATH", "HOME"):
-            raise ValueError(f"pack.checkout.env may not be {self.env!r}")
+        for name in (self.env, *self.env_also):
+            if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name) \
+                    or name.startswith(_PACK_ENV_REFUSED_PREFIXES) or name in _PACK_ENV_REFUSED:
+                raise ValueError(f"pack.checkout.env may not be {name!r}")
         _inside(self.source, "pack.checkout source")
         for where, what in self.links.items():
             _inside(where, "a pack.checkout link")
@@ -2020,11 +2095,13 @@ _PACK_ENV_REFUSED_SUFFIXES = ("_PROXY", "_KEY", "_TOKEN", "_SECRET", "_BASE_URL"
 # Android SDK entry makes when it is installed); EasyOCR's models folder (the pinned detector and
 # recognition models it loads instead of downloading them); the pinned Chrome and ChromeDriver
 # that @axe-core/cli (CHROME_TEST_PATH, CHROMEDRIVER_TEST_PATH) and Puppeteer
-# (PUPPETEER_EXECUTABLE_PATH) start instead of downloading their own.
+# (PUPPETEER_EXECUTABLE_PATH) start instead of downloading their own; gstack's browser's
+# Chrome (GSTACK_CHROMIUM_PATH: its wrapper of the pinned Chrome builds).
 _PACK_ENV_INSTALL_PATHS = frozenset({"PLAYWRIGHT_BROWSERS_PATH",
                                      "GODOT_ANDROID_KEYSTORE_DEBUG_PATH",
                                      "EASYOCR_MODULE_PATH", "CHROME_TEST_PATH",
-                                     "CHROMEDRIVER_TEST_PATH", "PUPPETEER_EXECUTABLE_PATH"})
+                                     "CHROMEDRIVER_TEST_PATH", "PUPPETEER_EXECUTABLE_PATH",
+                                     "GSTACK_CHROMIUM_PATH"})
 
 
 # What a skill pack is: the host agents it runs on (in order of preference) and what it
@@ -2278,6 +2355,13 @@ class Pack(_Strict):
     #   its pinned packages (harness.entries.broker). A link to its python would not do: Python
     #   finds its environment beside the program it was started as.
     python: str = ""
+    # Folders of its installation its skills name by a fixed path under the home, by that path
+    #   (gstack's skills run ~/.claude/skills/gstack/bin/...: {".claude/skills/gstack": "gstack"}):
+    #   each a link at that place in its host's jail home to the folder, which is read-only with
+    #   the rest of the installation (harness.entries.broker). Only a link: the host reads no
+    #   settings or skills from it (a pack's skills are its run's only ones), and it can change
+    #   nothing through it.
+    home_links: dict[str, str] = Field(default_factory=dict)
     # A writable copy of its pinned source its host works in (PackWorkdir); its brief names it
     #   "{workdir}".
     workdir: PackWorkdir | None = None
@@ -2340,7 +2424,10 @@ class Pack(_Strict):
     # `codex app-server` on stdio and `codex login status`), its model requests on the pack's
     # "openai" tool route (on the ChatGPT plan, answered by the plan's own client when the route
     # is ``plan``).
-    clients: tuple[Literal["claude-code", "codex"], ...] = ()
+    # "gemini-cli" gives `gemini`, the gemini-cli entry's pinned Gemini CLI under Haskap's controls
+    # (adapters/_shared/injail/nested_gemini.py: a headless prompt), its model requests on the
+    # pack's "gemini" tool route (the person's Gemini API key), when that entry is installed.
+    clients: tuple[Literal["claude-code", "codex", "gemini-cli"], ...] = ()
     # An entry of its own (kind own-client) whose project also gives a coding agent its tools (its
     # MCP server, its skill): the controls its entry points that run on its hosts (those that
     # ``uses`` a host's) deliver, exactly as its hosts deliver them (harness.entries.packs
@@ -2420,6 +2507,16 @@ class Pack(_Strict):
                                  "its own")
         if self.brief:
             _inside(self.brief, "pack.brief")
+        for where, what in self.home_links.items():
+            _inside(where, "a pack.home_links place")
+            _inside(what, "a pack.home_links folder")
+            if Path(where).parts[0] in (".ssh", ".gnupg", ".haskap", ".config", ".local") \
+                    or len(Path(where).parts) < 2:
+                raise ValueError(f"pack.home_links {where!r} is a folder of its own under a "
+                                 "home, never a home's own settings or keys")
+            if not self.tools:
+                raise ValueError("pack.home_links are folders of its installation, which its "
+                                 "host reads with its tools: name them")
         if self.python:
             _inside(self.python, "pack.python")
         for path in self.libraries:
@@ -2440,6 +2537,10 @@ class Pack(_Strict):
                                                      for r in self.tool_routes):
             raise ValueError("pack.clients claude-code reaches Anthropic's models on the "
                              "pack's anthropic tool route: name one")
+        if "gemini-cli" in self.clients and not any(r.provider == "gemini"
+                                                    for r in self.tool_routes):
+            raise ValueError("pack.clients gemini-cli reaches Gemini's models on the pack's "
+                             "gemini tool route: name one")
         if "codex" in self.clients and not any(r.provider == "openai"
                                                for r in self.tool_routes):
             raise ValueError("pack.clients codex reaches OpenAI's models on the pack's openai "
@@ -2535,6 +2636,12 @@ class Cache(_Strict):
     holds: Literal["huggingface-hub"]
     what: str
     revisions: tuple[CacheRevision, ...]
+    # Whether it also keeps between runs what its run's Hub client downloads that is none of
+    #   ``revisions`` (another skill's models and datasets), as a person's own Hugging Face cache
+    #   keeps it between sessions: in a folder of its own beside the checked files, only as the
+    #   Hub lays it out, never checked against a record (harness.entries.entry_cache HUB). False:
+    #   only the pinned revisions are kept, everything else removed after each run.
+    keep_other_downloads: bool = False
 
     @model_validator(mode="after")
     def _named(self) -> Cache:
@@ -2895,7 +3002,8 @@ class EntryManifest(_Strict):
         return self
 
     # Its non-free parts belong to a free entry with a source of its own, each named as a folder
-    # and used by a skill it offers; a skill's part is one of them.
+    # and used by a skill it offers; a skill's part is one of them. A skill's platforms are some
+    # of its entry's.
     def _parts_coherent(self) -> None:
         from harness.entries import areas
 
@@ -2911,6 +3019,12 @@ class EntryManifest(_Strict):
             raise ValueError(f"pack.skills name parts it does not have: {sorted(used - named)}")
         if named - used:
             raise ValueError(f"nonfree_parts {sorted(named - used)} offer no skill")
+        # A skill offered on some platforms only names platforms its entry runs on, and not all.
+        for s in self.pack.skills if self.pack else ():
+            if s.platforms and (set(s.platforms) - set(self.platforms)
+                                or set(self.platforms) <= set(s.platforms)):
+                raise ValueError(f"pack.skills {s.name}: its platforms {list(s.platforms)} are "
+                                 f"some of its entry's ({', '.join(self.platforms)}), not all")
 
     # A model cache is kept beside an installation of the entry's own (so Uninstall removes it
     # with it), is filled from a host the entry reaches, and is the only place its run's cache

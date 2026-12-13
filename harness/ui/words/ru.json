@@ -6234,5 +6234,9 @@
  "Monitor": "Мониторинг",
  "The run’s workflow, deliverables and activity": "Воркфлоу, результаты и активность запуска",
  "asks you": "спрашивает вас",
- "Includes": "Включает"
+ "Includes": "Включает",
+ "Only on {platforms}: {count} of its {total} skills": "Только на {platforms}: {count} из {total} навыков",
+ "Which ones": "Какие",
+ "Not offered on this computer.": "На этом компьютере недоступны.",
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "Другие загрузки из Hugging Face: {size}, хранятся в том виде, в каком загружены."
 }

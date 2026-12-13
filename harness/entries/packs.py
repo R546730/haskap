@@ -217,6 +217,34 @@ def skill_root(pack: registry.Entry, s, own: Path | None) -> Path | None:
     return other.source_dir
 
 
+# Returns: The platform skill ``s`` of ``m``'s pack runs on here: this computer's, or on a Mac
+#   where ``m`` does not run natively, its Linux VM's (darwin-arm64's VM is linux-arm64:
+#   harness.machines.local_vm, which runs it there).
+def _skill_platform(m: EntryManifest) -> str:
+    from harness.entries import install
+
+    here = install.platform_key()
+    return here if here in m.platforms else here.replace("darwin-", "linux-")
+
+
+# Returns: Whether pack skill ``s`` of ``m`` is offered on this computer: one that names no
+#   platforms (PackSkill.platforms) everywhere its entry runs, one that does only on those.
+def offered_here(m: EntryManifest, s) -> bool:
+    return not getattr(s, "platforms", ()) or _skill_platform(m) in s.platforms
+
+
+# Returns: ``m``'s pack skills offered on some platforms only, grouped by those platforms, for its
+#   page: [{"platforms": [...], "skills": [names, in its order], "here": whether they are
+#   offered on this computer}]; [] for a pack whose skills all run everywhere it does.
+def platform_skills(m: EntryManifest) -> list[dict]:
+    groups: dict[tuple[str, ...], list[str]] = {}
+    for s in m.pack.skills if m.pack is not None else ():
+        if getattr(s, "platforms", ()):
+            groups.setdefault(tuple(s.platforms), []).append(s.name)
+    return [{"platforms": list(p), "skills": names,
+             "here": _skill_platform(m) in p} for p, names in groups.items()]
+
+
 # A pack's pinned source that is not on this computer (its record alone: a new installation, an
 #   update that replaced the code copy holding it, or the folder cleared) is fetched now, the way
 #   an install fetches it (upstream.restore_from: the pinned commit, kept only when its tree hash
@@ -251,6 +279,9 @@ def skills(pack: registry.Entry) -> tuple[tuple[str, Path], ...]:
         return ()
     out = []
     for s in m.pack.skills:
+        if not offered_here(m, s):
+            # Its packages or programs are published or built for other platforms alone.
+            continue
         root = skill_root(pack, s, source)
         if root is None:
             continue

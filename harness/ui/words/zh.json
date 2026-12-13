@@ -5244,5 +5244,9 @@
  "Monitor": "监控",
  "The run’s workflow, deliverables and activity": "运行的工作流、交付物和活动",
  "asks you": "在问你",
- "Includes": "包含"
+ "Includes": "包含",
+ "Only on {platforms}: {count} of its {total} skills": "仅限 {platforms}：其 {total} 个技能中的 {count} 个",
+ "Which ones": "是哪些",
+ "Not offered on this computer.": "此电脑上不提供。",
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "其他 Hugging Face 下载：{size}，按下载时的样子保留。"
 }

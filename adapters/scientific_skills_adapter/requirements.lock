@@ -207,9 +207,20 @@ alive-progress==3.3.0 \
     --hash=sha256:457dd2428b48dacd49854022a46448d236a48f1b7277874071c39395307e830c \
     --hash=sha256:63dd33bb94cde15ad9e5b666dbba8fedf71b72a4935d6fb9a92931e69402c9ff
     # via pymoo
-anndata==0.12.19 \
+anndata==0.12.19 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:336ccc88463b56c22969634ca5256c3829af8b087a5a4ecfdac3504fedaa27cc \
     --hash=sha256:5bd95f3b96a815b61de87020e755d42f1c62404e8c4808ab81cb0e8d63152ed7
+    # via
+    #   -r requirements.in
+    #   cellxgene-census
+    #   pydeseq2
+    #   pytximport
+    #   scanpy
+    #   somacore
+    #   tiledbsoma
+anndata==0.11.4 ; platform_machine == 'aarch64' and sys_platform == 'linux' \
+    --hash=sha256:4ce08d09d2ccb5f37d32790363bbcc7fc1b79863842296ae4badfaf48c736e24 \
+    --hash=sha256:fefebb1480316dfa5a23924aa9f74781d447484421bb0c788b0b2ca5e3b339d2
     # via
     #   -r requirements.in
     #   cellxgene-census
@@ -319,7 +330,7 @@ autoray==0.8.2 \
     --hash=sha256:031637850b782cb0b8c0bcfd6a03f99e81e5a5deadbdc835e0471440f1ff0c0f \
     --hash=sha256:e869f40c080e43d95d9ae1e22cf4e85bbfd8b71dc1c42df30a5cd9253ba4fa42
     # via pennylane
-backoff==2.2.1 \
+backoff==2.2.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:03f829f5bb1923180821643f8753b0502c3b682293992485b0eef2807afa5cba \
     --hash=sha256:63579f9a0628e06278f7e47b7d7d5b6ce20dc65c5e96a6f3ca99a6adca0396e8
     # via posthog
@@ -351,14 +362,14 @@ bidsschematools==2.0.1 \
     --hash=sha256:7660ad633bfb9831dc793ccdbbddfb8c7e039e432bfd8b3e0cf7552853286d77 \
     --hash=sha256:b661138f510d196dc878297bc62678538f6ed6b98eef4cd8a507f59f281c744e
     # via bids-validator
-biocframe==0.8.1 \
+biocframe==0.8.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:30c6d818c00b58eea2711ff5d871710572e3126d33766548c93477feaac30aa9 \
     --hash=sha256:a8dc05d3475bbcf81cc76012c6c9b2c796dabc1be76f8eec34a81621e27b148d
     # via
     #   compressed-lists
     #   genomicranges
     #   iranges
-biocutils==0.5.0 \
+biocutils==0.5.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:22a6e7ad4584770e2631bd076b1420642deba91b615e775734c01cbcab52ee12 \
     --hash=sha256:e40c48153497ccf7a5d089d2389bfda0cba573f20ceecc4162864ed3aefa926d
     # via
@@ -442,7 +453,7 @@ biopython==1.88 \
     --hash=sha256:f684b0fddbfe3b37de36d1b377c4c10d968226940c307a5a16e360e63063900f \
     --hash=sha256:fe2dccf88e309dc896e7c2cc974a47be7a7b96d59c7f2ffd74ffcc7cfbdebb0c
     # via -r requirements.in
-bioservices==1.16.0 \
+bioservices==1.16.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:9227871d9ede496904e61efa37aadbfe75b23876d7993b2fd89fc3dcda32f2d1 \
     --hash=sha256:d87e3e2453f382cea3d64c279b80d13d17e131bb16d6c4082855cb2f1778b1c1
     # via -r requirements.in
@@ -450,7 +461,7 @@ biothings-client==0.5.1 \
     --hash=sha256:4ee3a64e278dc0483aae9c85faef88296534a955543d5291a9d528c5164a8506 \
     --hash=sha256:8ca9e23887016eabda10054c3fcd1a2482271afac2e58e8399c5a6f841f1735d
     # via mygene
-black==26.10.1 \
+black==26.10.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:03c0ddd93bb392e71209903a691767eb366fe1a76deb9509ccbaae9e1f14bb52 \
     --hash=sha256:0ce08b367307b0fd91c9dd1d4084e62b05b3055475f951f0f34a46b6e2393b64 \
     --hash=sha256:182f6c32be38074b16d378498c498b32cb51928178ee611485344972c35ec9c6 \
@@ -557,7 +568,7 @@ cantera==3.2.0 \
     --hash=sha256:fb9a60319b1a090a107fe7cdaa9ef235bad5a8fc6780f83176605de2ec2c09ba \
     --hash=sha256:fbdca971caa5df204cf077523fc6d7d9bbfed1cb40d7b3f2e48958088d9853c0
     # via -r requirements.in
-casadi==3.7.2 \
+casadi==3.7.2 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:07c398d2e99847d99adc5a007f303d909be3141f34aca34e53adaa3d040c06ee \
     --hash=sha256:08762169bd464d5a00a15bf28d2ff7deac41d24a1da842a13153a833cd247b61 \
     --hash=sha256:0d63d6138ceb7aa71889663b1a572b3a804474f581cf8d0aa344e0c982719099 \
@@ -974,11 +985,11 @@ cobra==0.32.1 \
     --hash=sha256:0efd20239ad820e1da0abf4f61284fe2098119de0b99509d543c2f32ae499b3a \
     --hash=sha256:6ebfc29503224371ff5390ce0ce347b738415bd37a2dfb8a9683591c6e5535dc
     # via -r requirements.in
-colorama==0.4.6 \
+colorama==0.4.6 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:08695f5cb7ed6e0531a20572697297273c47b8cae5a63ffc6d6ed5c201be6e44 \
     --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6
     # via easydev
-coloredlogs==15.0.1 \
+coloredlogs==15.0.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:612ee75c546f53e92e70049c9dbfcc18c935a2b9a53b66085ce9ef6a6e5c0934 \
     --hash=sha256:7c991aa71a4577af2f82600d8f8f3a89f936baeaf9b50a9c197da014e5bf16b0
     # via pephubclient
@@ -993,7 +1004,7 @@ comm==0.2.3 \
     --hash=sha256:2dc8048c10962d55d7ad693be1e7045d891b7ce8d999c97963a5e3e99c055971 \
     --hash=sha256:c615d91d75f7f04f095b30d1c1711babd43bdc6419c1be9886a85f2f4e489417
     # via ipywidgets
-compressed-lists==0.4.5 \
+compressed-lists==0.4.5 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:48d3861e0ea973995bdd6ab8ce7a4248f9fb56e94dcb8a0726c4d6fc96da93d1 \
     --hash=sha256:f289abd185fd6404bec69287f5a759b93335b8eb0a9e7830b29e79d0ac7aa0ba
     # via
@@ -1080,7 +1091,7 @@ contourpy==1.3.3 \
     --hash=sha256:fd914713266421b7536de2bfa8181aa8c699432b6763a0ea64195ebe28bff6a9 \
     --hash=sha256:fde6c716d51c04b1c25d0b90364d0be954624a0ee9d60e23e850e8d48353d07a
     # via matplotlib
-coverage==7.17.0 \
+coverage==7.17.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:032d4c2db4c677eb71d43f2f8b80bf64e9346f7a3f7b6ebb13f1782f3cc6c274 \
     --hash=sha256:03baf0688e14a5a44ffd1eefa8928dfc92b14565e521174e072b31b971aa1657 \
     --hash=sha256:045c1eeb19fb4eae949850a761102fffb3a5f638b97f977912f95843e54f6669 \
@@ -1346,7 +1357,7 @@ dnaerys==0.2.1 \
     --hash=sha256:37a2bd7bfa9c7623186f7a99dd68cc133a9e7f78622046aba71bb600a925e0db \
     --hash=sha256:a7013c44b8a85ddd250ec22018141ef65d6e1c9eabe1ac09f776f9b27a2d00e4
     # via -r requirements.in
-docstring-parser==0.18.0 \
+docstring-parser==0.18.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:292510982205c12b1248696f44959db3cdd1740237a968ea1e2e7a900eeb2015 \
     --hash=sha256:b3fcbed555c47d8479be0796ef7e19c2670d428d72e96da63f3a40122860374b
     # via neuroconv
@@ -1391,11 +1402,11 @@ duet==0.2.9 \
     --hash=sha256:a16088b68b0faee8aee12cdf4d0a8af060ed958badb44f3e32f123f13f64119a \
     --hash=sha256:d6fa39582e6a3dce1096c47e5fbcbda648a633eed94a38943e68662afa2587f3
     # via cirq-core
-easydev==0.13.3 \
+easydev==0.13.3 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:111644afca6785d406e7819ebce56b928d7fd9be15156d6f38f8274b3ccbe249 \
     --hash=sha256:be7b4c56ce6028ce624f95209590f6601435173283656fabca82448d1e0b9d56
     # via bioservices
-ecos==2.0.14 \
+ecos==2.0.14 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:1a4048d576dc312679cc56a6a9af24e0fc6501988d89b725107fd05b4f0dcec8 \
     --hash=sha256:4a7e2704a3ef9acfb8146d594deff9942d3a0f0d0399de8fe2e0bd95e8b0855c \
     --hash=sha256:56e461ce7ef57bacd9c3653da2bfb959571b4e57177b7f0ea9a69170f7e2a1e3 \
@@ -1817,11 +1828,11 @@ gcsfs==2026.10.1 \
     --hash=sha256:037e7e1fa695f12719eeb778be6453085dce0ecd8b17ef1dbeecbbce05fa3b60 \
     --hash=sha256:ebdd435946894c47b17a2e4ac2d5f2832e8cde520e227db65d9b901c01fd7d28
     # via molfeat
-geniml==0.8.4 \
+geniml==0.8.4 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:6f429c7c89d06a4c2c378e349d14b3a2d984dc441440ada38473772fce6addb1 \
     --hash=sha256:ac0fc520cde6f6461120aee6b40d3cbf20e1e3d8bdb95a3a45345724eee545b5
     # via -r requirements.in
-genomicranges==0.9.0 \
+genomicranges==0.9.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:b5e217700000174a0202295b79d49f3e0419f5c34d2187a8f4936f27a921bbbe \
     --hash=sha256:b5f538b56f58ad246818192b9350740f601155e716b75c4cb7d72ee44f836de4
     # via geniml
@@ -1829,7 +1840,7 @@ geopandas==1.1.4 \
     --hash=sha256:06f2890a07e1a239047daa14b486a7c6ae5ce82dcf7405e13c46bf31f5d0dd66 \
     --hash=sha256:1a0c459cbdb1537cd154dafe6174be20d1760844b7f1c967dc8520b180f2e773
     # via -r requirements.in
-gevent==26.9.0 \
+gevent==26.9.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:0b3f0ad9dc8e2ba585e0f6498c96b78ba61b1214f5b2e17081839c93b69a58c3 \
     --hash=sha256:0ec6525fa2d55b96fc538be48a53a875c4b804738b016078a6eb49a6a2adf2e6 \
     --hash=sha256:12e909b93dcda8d3a40eb8130de605a70eca95a58f4ef74133d07c11495f8c89 \
@@ -1970,7 +1981,7 @@ graphemeu==0.7.2 \
     --hash=sha256:1444520f6899fd30114fc2a39f297d86d10fa0f23bf7579f772f8bc7efaa2542 \
     --hash=sha256:42bbe373d7c146160f286cd5f76b1a8ad29172d7333ce10705c5cc282462a4f8
     # via alive-progress
-greenlet==3.5.6 \
+greenlet==3.5.6 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:0616b8f878098c5681fd8f0dc92d887551717402342a70f0abcbfea5f5ad8a44 \
     --hash=sha256:06c0e933290fba8ffe53ead4ae1b8044b0e9754b75cebf381aa2bc3e50d82fac \
     --hash=sha256:128813fc29f2336a21b4d06eedd5e16bcc7ea46f59e9ff1cb30ea70e48195d88 \
@@ -2051,7 +2062,7 @@ greenlet==3.5.6 \
     --hash=sha256:fe3170a69fe039b18ad18171e66faa9a75f6fe9d78f968fd9b54e09fbd714d81 \
     --hash=sha256:fea4427d1ffdb3b523d7daa6712038428a4c16c450b9777bdd1221cfee0eab49
     # via gevent
-grequests==0.7.0 \
+grequests==0.7.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:4733edfcece027de25ae8eff86a87f563d7e829fdacbf3ce8b3aeea507694287 \
     --hash=sha256:5c33f14268df5b8fa1107d8537815be6febbad6ec560524d6a404b7778cf6ba6
     # via bioservices
@@ -2175,7 +2186,7 @@ gseapy==1.3.2 \
     --hash=sha256:e6c5fb355f9c5fd1032450c92647f3b60d38e45dc17d3468a2a604e812e0ef56 \
     --hash=sha256:f6ac671a7f1e95adac0b348f6bc7e7c9c060009e8d5cffd21e971d4df9718430
     # via -r requirements.in
-gtars==0.11.1 \
+gtars==0.11.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:00b46cefd27a518ea4668e5f45bc9cfdf0253088214ae2eab96e7381e7ae27a8 \
     --hash=sha256:06f3ecea4a25110d7baa4d146a3a0782606857d7ee3d7764760d08eb207dd7a0 \
     --hash=sha256:25bf2d28360f0fa7864118fbb25d63985a418b831ce3bd4f43cfcd86ca9d7cd1 \
@@ -2315,7 +2326,7 @@ harmonypy==2.1.0 \
     --hash=sha256:fbe0aea51149f2e0f7edf6c1a942bc67a919cf7242da8eb77bd1a225a7febe09 \
     --hash=sha256:fefe232e1480faa77448b2ff1c380724f24b6d2156911489b80401ef17545c16
     # via -r requirements.in
-hdbscan==0.8.44 \
+hdbscan==0.8.44 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:0f4fa78c76459e1e00282fd8d67a6834ca46ba232e38414f69bb1bacc2c263ce \
     --hash=sha256:1ac6196fabdd42072284b60c9be7b9b504b5f4f25cf7a551a8af29a3c7963a4d \
     --hash=sha256:2351eb81f21491b5b50bdc5ecaa2d88f58608f51f5906774cb38747f21b18053 \
@@ -2341,7 +2352,7 @@ hdmf==6.2.0 \
     #   hdmf-zarr
     #   neuroconv
     #   pynwb
-hdmf-zarr==0.13.0 \
+hdmf-zarr==0.13.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:6352788d300bf7a252ac99a22894d5f6b6eb30562a2ecf2c09aa3d99c7ffb905 \
     --hash=sha256:f880755b024a2e06459c48664e1b6b30753cd2f67f1a6c399505483cd2b0911a
     # via neuroconv
@@ -2355,7 +2366,7 @@ httpx==0.28.1 \
     # via
     #   biothings-client
     #   cobra
-humanfriendly==10.0 \
+humanfriendly==10.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:1697e1a8a8f550fd43c2865cd84542fc175a61dcb779b6fee18cf6b6ccba1477 \
     --hash=sha256:6b0b831ce8f15f7300721aa49829fc4e83921a9a301cc7f606be6686a2288ddc
     # via coloredlogs
@@ -2392,7 +2403,7 @@ importlib-resources==7.1.0 \
     # via
     #   datamol
     #   openpiv
-iniconfig==2.3.1 \
+iniconfig==2.3.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:67f4b9c50da0dedf52af349e7749a80a9057a5031199791b906c3bb3ae878960 \
     --hash=sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7
     # via pytest
@@ -2411,7 +2422,7 @@ ipywidgets==8.1.9 \
     --hash=sha256:bcccba38a6ec3253f7a39c943cea5b9ad01999ce071396171adbc51c6a6a8613 \
     --hash=sha256:f2b8cbcaae10252b809fbe4d7470db75c09b769a32cbf816d20e5ca6d3c5a79d
     # via gget
-iranges==0.7.3 \
+iranges==0.7.3 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:04d418c45f76564dce72c3438eddafb6267ccecc1d6d0a0866ea39a82aefc4d6 \
     --hash=sha256:09949e28bcc731227b419d3ba344810236b63a87c45adcd35902fa066352280c \
     --hash=sha256:0b203f63368a5f0731855779b30e5e3ab2f5c9ade25beb012dd2b4bc8bdbbb38 \
@@ -2648,7 +2659,7 @@ legacy-api-wrap==1.5 \
     # via
     #   anndata
     #   scanpy
-lib3mf==2.5.0 \
+lib3mf==2.5.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:b4c00033c47cfeac93b7daa069fb46e8dea4391d5522b79cd6e9f6af75e33013 \
     --hash=sha256:e378470855d634708c6ae7f2f2c6fcd89e4996350de86020849e7b2d51ffe6ac \
     --hash=sha256:f7dc57ea22214fa92dac728ba66e58c4b24b775d467888262a820338d7d84145
@@ -2664,7 +2675,7 @@ lightning-utilities==0.15.3 \
     #   lightning
     #   pytorch-lightning
     #   torchmetrics
-line-profiler==4.2.0 \
+line-profiler==4.2.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:0048360a2afbd92c0b423f8207af1f6581d85c064c0340b0d02c63c8e0c8292c \
     --hash=sha256:09e10f25f876514380b3faee6de93fb0c228abba85820ba1a591ddb3eb451a96 \
     --hash=sha256:0e71fa1c85f21e3de575c7c617fd4eb607b052cc7b4354035fecc18f3f2a4317 \
@@ -2762,7 +2773,7 @@ logical-unification==0.4.7 \
     #   cons
     #   minikanren
     #   pytensor
-logmuse==0.3.1 \
+logmuse==0.3.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:264e043e6ee6d4613d9cffa747fef394bc9c88e58fca9f797b47dc3200e12509 \
     --hash=sha256:e7035e216bbae03098506e863ab733c42ca3e6a9713444a1d159971da54ae04f
     # via geniml
@@ -3270,7 +3281,7 @@ mdanalysis==2.11.0 \
     --hash=sha256:b86e3f8831a8c6768d0eb5a44eb7680c1e781b1f65f4cab9f701cf7b7f0a3068 \
     --hash=sha256:d0504171e1176cece3c196ea53cfd416d8d6afd217144c23c26087f52307ef64
     # via -r requirements.in
-mdtraj==1.11.0 \
+mdtraj==1.11.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:01eb00d9b62f22056303fb8e4be0f85257a2ce1003f1e6274393bbcc977badaf \
     --hash=sha256:125db8d7b8f795ed2a771d5d6f419461e2f9dd21ef74d43311570b9dadbf0d46 \
     --hash=sha256:18433b12a7b08848589b459961e1ccfcf3152afbbbad8ca847783075ba79e9e1 \
@@ -3285,6 +3296,25 @@ mdtraj==1.11.0 \
     --hash=sha256:a6bbf2bc03a2ed23fd1fe696f6f6f970f495e843f3baaa71a0e99da086420de1 \
     --hash=sha256:d4d682faf2dd2eaf1d9cbba53f8e04504e80f0710580d6cd95f05286bdbeb755 \
     --hash=sha256:f87117f7e6742b11a3a39e55fe5c9b4fc013d27691ac671bcc6dfb8193beae0f
+    # via -r requirements.in
+mdtraj==1.11.1.post2 ; platform_machine == 'aarch64' and sys_platform == 'linux' \
+    --hash=sha256:125bf6849d0d7bf01e45a3ad28ffa833f29fca178d7c7c761fbbb8a0a0337830 \
+    --hash=sha256:2f0b3bf1118b69f27317b87b0de3ca64b0d4535d531a06805634cc2b5167d0fd \
+    --hash=sha256:451a7fc7f87105f75bc75b3e9e75ab5ad4142a4e8a0a726ff7b20711c5f7d882 \
+    --hash=sha256:52375f062d350f101f0ba4ba8cadb836fcd3d8db252d7699839e3b1914e7b73c \
+    --hash=sha256:579e2d56650859f2711043874a8a49a14ac3ed4fa983f83fd5cdcdaa182525a5 \
+    --hash=sha256:66ef5d3faa28a52c2a52defaf8bb06ae08664b89cf77e401c22279a4a6ee71cb \
+    --hash=sha256:71aec3a8098527deb4931988ad8d63dbf91f1dbd5b9e46d5440ff3652ff59ea0 \
+    --hash=sha256:724060036b2744e412984918c54378ff0566e595744ef82387a27f5319b33255 \
+    --hash=sha256:75e9f76b1b3c83a5e74bb9f5c2b039c672edea9edb1d21763394c71f3bc651c8 \
+    --hash=sha256:9ab6f3acd29407b0991196170a0864b9119de1725b3d6fc15a685badfb67dc2a \
+    --hash=sha256:9d5268988712b141535ece2183ccb3391b240a58480d37570f7e4f0f2164afe7 \
+    --hash=sha256:c03621274dda3c6d57f2420499837f6a838755e091ffdff5307282c211abd6ee \
+    --hash=sha256:c64776dafcba9e81633cf1f11cf7abc7ac986bdc155a8572c040798e6db597a7 \
+    --hash=sha256:ca9eb1509b93a3f48fa7995df58c0115222662bf37db1dc572a5f12c40d421e6 \
+    --hash=sha256:ef02ed7d2f3fb765d073ca1ecba76eff963c4a3c20b056b2f10afdb54bbb2a1a \
+    --hash=sha256:fc5b6c16ebb3350f56037bf26b8bdd6230b552c1c7a0c7ba1c3a38c9a0960692 \
+    --hash=sha256:fc7c76a84c09f3d0d2d288f3c9b57468aa5941cdb905b04a669afd03896bf005
     # via -r requirements.in
 mdurl==0.1.2 \
     --hash=sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8 \
@@ -3664,7 +3694,7 @@ networkx==3.7 \
     #   scanpy
     #   scikit-image
     #   torch
-neuroconv==0.10.2 \
+neuroconv==0.10.2 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:5cd4225ac7a5300652cfc075f6312f5b40e0c21c50f0944462442926bd2a787d \
     --hash=sha256:ebdc2ddbb4545bcc1d691237ecea9ae9e5b849d52ef9b7bca1801b401a4bc041
     # via -r requirements.in
@@ -3718,7 +3748,7 @@ numba==0.61.2 \
     #   sparsestack
     #   stumpy
     #   umap-learn
-numcodecs==0.15.2 \
+numcodecs==0.15.2 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:02a5345de3a92a7b8eda5dd1c0e1cbcaecc0f18a1e5d71f5fe80e91652392455 \
     --hash=sha256:0735bfb42908cc2a563559ef29c069b2ba3c7642779b990e03f768798813f1ba \
     --hash=sha256:0f7af806e4ab213db2c26c3cb588b044b9d131f4a392805c5491bd6e91f9ba58 \
@@ -3737,7 +3767,30 @@ numcodecs==0.15.2 \
     #   neuroconv
     #   spikeinterface
     #   zarr
-numexpr==2.14.2 \
+numcodecs==0.17.1 ; platform_machine == 'aarch64' and sys_platform == 'linux' \
+    --hash=sha256:0dac6eaded2c6baeb292ec76df327ea7eb222915ba50b83babf48234b09746cf \
+    --hash=sha256:0eca3c1c135890911971f6f31e66c9dbfdb28af780c8a53aeadb160478553cd8 \
+    --hash=sha256:2e78cec0a8d88a93cced1e8ad1385415ddbe7f01aa5ad7f7da35b68f4f79414b \
+    --hash=sha256:39d477687e9b3ceccde69358a62bbdbddb0972638ed90e61eff65537821f03a7 \
+    --hash=sha256:3a67976c03dd62e1b6a5e938c61f643673a6a9a37e17800eca99d1a7ea3c89e2 \
+    --hash=sha256:3a853f4fde6721b35bd33d3cf6f621c4b335d07072346d24cc6af956f6f1b4db \
+    --hash=sha256:5069dc01b0087c6135cbb3b043707aaf927c992fcd325248d15d907c51dd3747 \
+    --hash=sha256:6c0bdf72039d55538c774ac2f695146ab6e36392660664904bfcce1731f0a862 \
+    --hash=sha256:6ca56ab612dbdfffa69c24ad510eaf3cdd794b40dd47144f96f7e0c890fd712c \
+    --hash=sha256:71a1d46317956b8402ce06697911c41fe6b1dd5f24ee7a793830784d202b2548 \
+    --hash=sha256:7cc861d98827e92f93d3ff5b796ec6ee6785efadd44d721496b49e2609365457 \
+    --hash=sha256:8e3c08f6f4074eb92b3312efbf293afbbae5697d6b9d009435671a3a18e22ba5 \
+    --hash=sha256:9edc7ab4a890cf24aaedb5e557c1d3fbdb697afd0135974d81b5b304ea75552d \
+    --hash=sha256:a5cc666eba758ae20798c6bb1ce406d68db60e3fe0d65aa67e00d130aa1d00f0 \
+    --hash=sha256:b5930b538468779335640a294728da6737ed6e218316bf36a49d939ac6958e28 \
+    --hash=sha256:bfa4d91bacec65232d02402efb82ad08e8c49298e5358d03fe205691ffcca397 \
+    --hash=sha256:d639064acc8f38184e763a5bfe6b5376361c3a79583c67a86a57424629a247c8 \
+    --hash=sha256:e2b6d32c0e29a050a8f4b891c0f84a808a292b0dff0fb5602eeb5bcd6f7bd2ff \
+    --hash=sha256:f65d08e20e16430dfb2a21e6a1298b09f98a0ca08a2a9e7aec25a81e4b98b7e5 \
+    --hash=sha256:fed097ba6c199be3c7dd5a79147d2a7ec23680967c99339a722b4d19069f527b \
+    --hash=sha256:fed686b607d9c1afde8cd0b17d808e29d9a7c8d4ff2c12478456198f57b21e91
+    # via zarr
+numexpr==2.14.2 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:022e61a3d5dbf5807746264b62126d1c2c24057ad90052478a4d4482ab2555c2 \
     --hash=sha256:0741efbd75c284e709b0fd430c85c31982b44c9962922ba8a9cbbea1bf413321 \
     --hash=sha256:149ab5744a5222f07b1d60455c4021c754d395e44938944ac7c7c2495f7feb54 \
@@ -4022,7 +4075,7 @@ onnxruntime==1.31.1 \
     # via
     #   magika
     #   pymupdf
-openmm==8.3.1 \
+openmm==8.3.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:0712f8c0ef4dd43e76fba57a4630625bcb7cf1feb5f816c30b8915307e5a4900 \
     --hash=sha256:1b5648b81774d7743c6ef7641220425c4ecb3910b9046c1d1a5626c4ed1ca89d \
     --hash=sha256:1e1fee7cea555d45eca030b697270daa1597e1e98bf5b894d8d038ddffea8bd0 \
@@ -4122,7 +4175,7 @@ orjson==3.13.0 \
     --hash=sha256:fb8644dc6d705e1269ed2842bf4dbe2b4e50d670de503bf79d5cef3a5148a4c7 \
     --hash=sha256:fbbad6b9b1da43f25c1f5b20cd5a268e028a2fc95d5a8d1ade6059973bc71584
     # via pymatgen-core
-osqp==1.1.3 \
+osqp==1.1.3 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:0a168153f6058075d017e713d20eb4214c5daeb957b497c3c31340d0e63e1288 \
     --hash=sha256:0f30aee462d990a29ae9718e6b967db0c6527e0570b3d92db6b46fc6632d0c16 \
     --hash=sha256:1547e515c16feb1ab2889b64bcd4eecbbc59c40af4faf67258047a199780b98a \
@@ -4324,7 +4377,7 @@ pandas==2.3.3 \
     #   statsmodels
     #   tiledbsoma
     #   xarray
-parse==1.22.4 \
+parse==1.22.4 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:706d458feed5a81b02768d3156e8070baf6cee7d150a3a3c0cd43101a875c3b5 \
     --hash=sha256:ae430a4477316eed4a9710f642b2db968ec89d5d82e6b0908b8169673b476847
     # via neuroconv
@@ -4340,7 +4393,7 @@ pathlib-abc==0.5.2 \
     --hash=sha256:4c9d94cf1b23af417ce7c0417b43333b06a106c01000b286c99de230d95eefbb \
     --hash=sha256:fcd56f147234645e2c59c7ae22808b34c364bb231f685ddd9f96885aed78a94c
     # via universal-pathlib
-pathspec==1.1.1 \
+pathspec==1.1.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:17db5ecd524104a120e173814c90367a96a98d07c45b2e10c2f3919fff91bf5a \
     --hash=sha256:a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189
     # via black
@@ -4390,11 +4443,11 @@ pennylane-lightning==0.45.0 \
     --hash=sha256:fb146f1b8be30ae0d445c6a9cd646a29234e9ed81e7d92467a48e62c20691ede \
     --hash=sha256:fd23c8aa6543f3c9f701b97d4c19fd4c88549b830b646b747079ff7cb6b1e767
     # via pennylane
-pephubclient==0.6.0 \
+pephubclient==0.6.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:562ce60ef8163ec6182be84cbd207ae8c1c82d823321443845fffa770f39e10d \
     --hash=sha256:94df00911682f545795f93d4079d12ef5c78ad4dcb628f18cbc25dd98cff4e0b
     # via peppy
-peppy==0.40.8 \
+peppy==0.40.8 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:2dcfe8e348130e94570340e2dfc96ce672d8af78c8ae97e21f2b0afe22ce2a8a \
     --hash=sha256:9d146f8db5a7867de754a63b7012ead1b884c0dddb2609e878ee5548701cd59e
     # via
@@ -4535,7 +4588,7 @@ plotly==7.1.0 \
     --hash=sha256:dbb7fa18afce40d0a8e80d1bf162eceb3faa0ce5a77fe741ad09a74cf78f53f3 \
     --hash=sha256:f860166a4a3d78c69cb1f4a15f28a5c8283eade98a282a698f3bb853a449ace5
     # via pymatgen-core
-pluggy==1.7.0 \
+pluggy==1.7.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec \
     --hash=sha256:d1eaa46ebb595891b860ab086b4d09c8588af65ebd4361b8e8f4bb8920b90ba8
     # via
@@ -4574,15 +4627,15 @@ polars-runtime-32==1.44.2 \
     --hash=sha256:d51040d3ab40157f6db3c62be59cab5b80fb3c8d158924769c4982a1c8eef730 \
     --hash=sha256:e0fd43720c8222ae39919c8ff891636d53b352706087120e62f83544dd3ff782
     # via polars
-pooch==1.9.0 \
+pooch==1.9.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:de46729579b9857ffd3e741987a2f6d5e0e03219892c167c6578c0091fb511ed \
     --hash=sha256:f265597baa9f760d25ceb29d0beb8186c243d6607b0f60b83ecf14078dbc703b
     # via pybamm
-posthog==7.81.1 \
+posthog==7.81.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:6d1d7846c4be791d8e91b474a6dd6b73ba994ef52f9ad86ad78e42d8d07ee085 \
     --hash=sha256:7ed2346e8c527b254b01b3fc89d3f4dae59c36962385ce71ffa7dd69a3d9d62d
     # via pybamm
-primer3-py==2.4.0 \
+primer3-py==2.4.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:03c2477e3e11e543f0d8fbf7cef6e886bde1b5e26a12578626baf9bdd2698b1a \
     --hash=sha256:05547f74760028f19926ae772d847876409c6ce244bc92d5d285ecfb596608b4 \
     --hash=sha256:0e3b2a579bfea83d87fcd24be5a3c2d75c622c38b5e9bc0e37e2432d9f260b10 \
@@ -4835,6 +4888,13 @@ pure-eval==0.2.4 \
     --hash=sha256:260c2774686e651b79f8b8e7fc9d80b3599ea6a66334b47d5f4abb69fc2c0ea1 \
     --hash=sha256:96cae060a313cfaad51bb761278bfb0e62dc0248d9315a81173752dc546cd37a
     # via stack-data
+py-lib3mf==2.5.0 ; platform_machine == 'aarch64' and sys_platform == 'linux' \
+    --hash=sha256:5c55ecae456769c8fca2bbaf98f2352794638435020e31162df0ba421d241d6d \
+    --hash=sha256:adce079346b31234d95d75f08efa83a903e115ca0e4cbf9c2d363b424b75d74d \
+    --hash=sha256:b7d85abc8495107c00c0a8d8cda3f7f36d212d5661b8771780661bf3ddb10b76 \
+    --hash=sha256:bcdc9eb3606c66ab336fcadba59681602887d05df787cfd7432622307f4a4362 \
+    --hash=sha256:c163ed423f7cc35ebd08dec3e7fc8ea5cc9096cb2a9867b317a3032fda356e7c
+    # via build123d
 pyarrow==24.0.0 \
     --hash=sha256:02b001b3ed4723caa44f6cd1af2d5c86aa2cf9971dacc2ffa55b21237713dfba \
     --hash=sha256:04920d6a71aabd08a0417709efce97d45ea8e6fb733d9ca9ecffb13c67839f68 \
@@ -4909,11 +4969,11 @@ pyasn1-modules==0.4.2 \
     --hash=sha256:29253a9207ce32b64c3ac6600edc75368f98473906e8fd1043bd6b5b1de2c14a \
     --hash=sha256:677091de870a80aae844b1ca6134f54652fa2c8c5a52aa396440ac3106e941e6
     # via google-auth
-pybamm==26.6.2.0 \
+pybamm==26.6.2.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:7b991e3a2b4389971169dd70fa6f855e65940acf503beed6f2fce7a9016d5e72 \
     --hash=sha256:9675b427c39a97a925785603c4e7a74ba6348459001c2a6b449abe6997471c13
     # via -r requirements.in
-pybammsolvers==0.8.2 \
+pybammsolvers==0.8.2 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:0351d33a44b868e6748f3a154dab6b1eafa4ade6da56be853850ceb52840dacf \
     --hash=sha256:04c8ead652fcba457a0c5057b89c0c987364dbc4c4c7aea340cb8f58eb953836 \
     --hash=sha256:04dd644522f9b3ea4300f7a63736c34ae392d7c7abb1b57a460fe16f542bc13c \
@@ -4940,7 +5000,7 @@ pybids==0.18.1 \
     --hash=sha256:02bf1613cc66a476fd1a000ddf4e92c3ea38bad75288154a549449421b62f3a2 \
     --hash=sha256:9bacea58d191dc4d34fa6360b904714b4966116cc0425a79263755bf7253dac6
     # via -r requirements.in
-pybigwig==0.3.29 \
+pybigwig==0.3.29 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:031336c0e6e15dd9a506f8176d7086f5327dc30faef88d3e6aac45db8725283a \
     --hash=sha256:7a1ee39d9b2486297403b6332b242a7f9fb1e292b3a98ad8c743a4fc061a42c1 \
     --hash=sha256:a65294efe4497d5ba9de5be44ed37073ee76a3abb46738ccfa82a8fa208137b6 \
@@ -4948,7 +5008,7 @@ pybigwig==0.3.29 \
     --hash=sha256:c3806d2dc07a595c1ab75b32021b91467987fb778f671d82ccb02a420646a2d2 \
     --hash=sha256:fb664bcaea45128ddae8f20fabfd59bf01e01db714512ce6bcc7df556d3175d2
     # via -r requirements.in
-pybiocfilecache==0.6.1 \
+pybiocfilecache==0.6.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:36627366c640e05b2912a9b7745749af1f665c84dd7c39a79a61e50aca12f078 \
     --hash=sha256:f2cf268b4b796aec5a22d7974a2316556bc4e4494a43126222291db9034edd1e
     # via geniml
@@ -4957,7 +5017,7 @@ pybiomart==0.2.0 \
     --hash=sha256:c88bdd97887e2144a8be44036901aa032a824c82b42c33e24515b6c786b80933 \
     --hash=sha256:e9eac20db921820670c646d99725b0ee279e407379e5e8c3ec7245a07425d8fe
     # via pytximport
-pycalphad==0.11.2 \
+pycalphad==0.11.2 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:193212cef3477114da391b7dc1896ebde6450b3a8dbc929ed061dac079ee8bf1 \
     --hash=sha256:1b9574c315b2eb2444e685ced59e639af267efd33e49f02b33de7c8a13db395f \
     --hash=sha256:26fc8009176e6204b3ca585fd2fcf9d59e4ddad1fdd5fcbcd31e2165efa2f204 \
@@ -5337,7 +5397,7 @@ pyogrio==0.13.0 \
     # via
     #   -r requirements.in
     #   geopandas
-pyopenms==3.3.0 \
+pyopenms==3.3.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:2e9bd4b05b016835ec6c0d01f34bc1164aa8e344ca3121b33ced00780f4fa336 \
     --hash=sha256:57e5c6245732cbd279eb59e85af6420b44ef84ed124eb3f202951b91291aa3b9 \
     --hash=sha256:582b585691c0fcfe8ac519849b01c5be861f66059b3c6a6c830cc14d15f20c98 \
@@ -5565,13 +5625,13 @@ pyteomics==5.0.2 \
     --hash=sha256:2b29b37d3d1e6359204df51a3b5f9a682e4a9f0049925fdc52e4887a5cbfcc2c \
     --hash=sha256:ecd4c846762e8ba71d562e58ff8a0f47c7d249d0f28a98648ee455c7121a5aba
     # via matchms
-pytest==9.2.0 \
+pytest==9.2.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588 \
     --hash=sha256:97c4f3b1f3c7414aa36465e09b8220f1d03627993bd51b1282e193753c80557b
     # via
     #   pycalphad
     #   pytest-cov
-pytest-cov==7.1.0 \
+pytest-cov==7.1.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:30674f2b5f6351aa09702a9c8c364f6a01c27aae0c1366ae8016160d1efc56b2 \
     --hash=sha256:a0461110b7865f9a271aa1b51e516c9a95de9d696734a2f71e3e78f46e1d4678
     # via pycalphad
@@ -5637,7 +5697,7 @@ python-pptx==1.0.2 \
     # via
     #   -r requirements.in
     #   markitdown
-pytokens==0.4.1 \
+pytokens==0.4.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:0fc71786e629cef478cbf29d7ea1923299181d0699dbe7c3c0f4a583811d9fc1 \
     --hash=sha256:11edda0942da80ff58c4408407616a310adecae1ddd22eef8c692fe266fa5009 \
     --hash=sha256:140709331e846b728475786df8aeb27d24f48cbcf7bcd449f8de75cae7a45083 \
@@ -6000,7 +6060,7 @@ rdkit==2026.9.1 \
     #   medchem
     #   molfeat
     #   mordredcommunity
-referencing==0.37.0 \
+referencing==0.37.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231 \
     --hash=sha256:44aefc3142c5b842538163acb373e24cce6632bd54bdb01b21ad5863489f50d8
     # via neuroconv
@@ -6058,7 +6118,7 @@ rich==15.0.0 \
     #   pymc
     #   rich-click
     #   typer
-rich-click==1.9.9 \
+rich-click==1.9.9 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:324cba7513cd4187ee92b2eef21f071714e45be062458c8b157bd7e0c81103e3 \
     --hash=sha256:365e7a9d0adb42e41ea832a0a12e02c44c079a26536dee688125eb9814f97274
     # via bioservices
@@ -6066,7 +6126,7 @@ rioxarray==0.19.0 \
     --hash=sha256:494ee4fff1781072d55ee5276f5d07b63d93b05093cb33b926a12186ba5bb8ef \
     --hash=sha256:7819a0036fd874c8c8e280447cbbe43d8dc72fc4a14ac7852a665b1bdb7d4b04
     # via -r requirements.in
-rpds-py==2026.9.1 \
+rpds-py==2026.9.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:00ba2d8c7dd4ee537978ddf4b3fbd712bef2d8751603f7f3146b3f4287768e25 \
     --hash=sha256:01445c8d194aa032a08e944f16567672da1c62dbdbefd8b6d0693032e290cf68 \
     --hash=sha256:028ad274ea951dac64491b5d1e65712a4aeabfdbdb9fccf797b57bd899b0c495 \
@@ -6204,7 +6264,7 @@ ruamel-yaml==0.19.1 \
     #   cobra
     #   hdmf
     #   monty
-runtype==0.5.3 \
+runtype==0.5.3 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:ccaec05c74f8d213342b9fc25e304560d114bc4d72ec117639cd1e7af9c5db1f \
     --hash=sha256:ea8cc6828217ebfda5c159dce969e832efd865a09d6ad1fc993f5bf5e1a627ee
     # via pycalphad
@@ -6251,7 +6311,7 @@ s5cmd==0.3.3 \
     --hash=sha256:db79dbffc027a2838a35f272c144b8747073e23f3d76ee92f50a6a97708acfab \
     --hash=sha256:e32ed9e828c00aea7db2d06446461933eb5c477c5d3c9a0df6199c8271f9aca0
     # via idc-index
-safetensors==0.8.0 \
+safetensors==0.8.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:040070828e36dc8e122178bbbd5830ff9e97920affb84cbe0f46442497bed358 \
     --hash=sha256:096ec1a98435df7beb08853bb5aa9081a84f23d0adc67ed1a0a10550f608373f \
     --hash=sha256:2ddf52eac562eda224f99acfa7889d02968c1fd59a5b011ae7d8137c37e9c02d \
@@ -6405,7 +6465,7 @@ scikit-learn==1.7.2 \
     #   shap
     #   sklearn-compat
     #   umap-learn
-scikit-survival==0.26.0 \
+scikit-survival==0.26.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:09bd65053321411394acec8c58af581eed809874a5731d79e1896d82bc8218e8 \
     --hash=sha256:0b43d2838aa44eca7a107196c6ff2d21f50d72180bddbb249cf6491eb8bd452b \
     --hash=sha256:219065b5acf950bf795cdd1ef8de68f738811bbd27024a94f3d09b1009f30a23 \
@@ -6542,7 +6602,7 @@ scipy-openblas32==0.3.34.237.2 \
     --hash=sha256:f40c15a3dc64f62e448d556280a9bec75d0aa896b013335c40fc5d8e36805a3c \
     --hash=sha256:f6f2b549ca1ee573b10550750387cc25231699f93d577d7622baa495e272ce19
     # via pennylane-lightning
-scverse-misc==0.1.8 \
+scverse-misc==0.1.8 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:1a96d1ea0e6f4baf0d1d4cc1688727613bac5227f91268d19c0e0aa1202792ec \
     --hash=sha256:2ec26d2050bb550f02a313ab74a38106828dbf1860c750735ee22b90d32ba7fa
     # via anndata
@@ -6571,7 +6631,7 @@ setuptools==84.2.1 \
     #   pytensor
     #   setuptools-scm
     #   torch
-setuptools-scm==10.3.4 \
+setuptools-scm==10.3.4 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:82f34c3e3084fc2b57d397200637cc13f2338004052d2fee47baa5f0e902464e \
     --hash=sha256:a69f28bfc245608781205e912faae437c2b2165773afa4e7b979d77447a69dd2
     # via pycalphad
@@ -6761,9 +6821,13 @@ spglib==2.8.0 \
     --hash=sha256:f169a0c195013ccbca02df1b0ed0ed16d362e083c45229090c0c96ec2e155d97 \
     --hash=sha256:fd23455671be7d5d19cf1edb2d07055a1bde3be77b5daf885e66cd5cdc2667a1
     # via pymatgen-core
-spikeinterface==0.104.9 \
+spikeinterface==0.104.9 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:22a992b2e2c3216eda82c0f7304e6453bd0e4ec033f815f3a2670de7485d6e08 \
     --hash=sha256:ec63b58d1c317c429047dc465fed900e81854c00049422af93e19217954c2050
+    # via -r requirements.in
+spikeinterface==0.102.2 ; platform_machine == 'aarch64' and sys_platform == 'linux' \
+    --hash=sha256:241035d497c0d334f083fce5b62cdec17d9295ae114c76763033e6001d70508a \
+    --hash=sha256:32a32274e7415fad44e2b0441cbda5c8d7dbfe2516c382c659276956ff7944d3
     # via -r requirements.in
 sqlalchemy==2.1.6 \
     --hash=sha256:015bd7b0687b5feaecb9988bc2f36ecb39daca83bd806b094b43b19ea503b0a9 \
@@ -6969,7 +7033,7 @@ swiglpk==5.0.13 \
     # via
     #   cobra
     #   optlang
-symengine==0.13.0 \
+symengine==0.13.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:12727f02a2919f005aee48e68e0cbb70cf857b19385857b4d985d1c9b075f620 \
     --hash=sha256:17ae9d1c781a60ac48d07fa30f39a2d237f9da95e9e81f6a24b1c16908e9cad2 \
     --hash=sha256:1848d366b359ff69ef5dac148b30ca04c7339a7d3bcab28419d411e68c0cc011 \
@@ -7084,11 +7148,11 @@ tiledbsoma==2.3.0 \
     --hash=sha256:f8c632eb0fe637f05fa81d2a517d3da5e1256db423968714a9dc71beb5da39d4 \
     --hash=sha256:fecdec1b9cf94180dc645e0ddb2786397be8d923a414e3d3e9983ead3295fd05
     # via cellxgene-census
-tinydb==4.9.0 \
+tinydb==4.9.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:111f1f680978a1b7c534d698dd1d76739ff31c74c27fd26a111140b51d8b35d6 \
     --hash=sha256:6928b1fa785186bda7952a0ba05aaeedc883ede565ca9c7d608de44e5e75de70
     # via pycalphad
-toml==0.10.2 \
+toml==0.10.2 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:806143ae5bfb6a3c6e736a764057db0e6a0e05e338b5630894a5f779cabb4f9b \
     --hash=sha256:b3bda1d108d5dd99f4a20d24d9c348e91c4db7ab1b749200bded2f839ccbe68f
     # via pephubclient
@@ -7106,8 +7170,18 @@ toolz==1.2.0 \
     #   logical-unification
     #   minikanren
     #   partd
-torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl \
+torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:28f6eb31b08180a5c5e98d5bc14eef6909c9f5a1dbff9632c3e02a8773449349
+    # via
+    #   -r requirements.in
+    #   lightning
+    #   molfeat
+    #   pytorch-lightning
+    #   stable-baselines3
+    #   torchmetrics
+    #   torchvision
+torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp312-cp312-manylinux_2_28_aarch64.whl ; platform_machine == 'aarch64' and sys_platform == 'linux' \
+    --hash=sha256:3a651434ae1248b0568c12b5f9e3acc8942eb28378d9d04a79302938b68c6f24
     # via
     #   -r requirements.in
     #   lightning
@@ -7126,8 +7200,11 @@ torchmetrics==1.9.0 \
     # via
     #   lightning
     #   pytorch-lightning
-torchvision @ https://download-r2.pytorch.org/whl/cpu/torchvision-0.24.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl \
+torchvision @ https://download-r2.pytorch.org/whl/cpu/torchvision-0.24.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:baa37f80155a3b055911d5c2418be1e16b95bb69f671dbb0d07d67504093e23d
+    # via -r requirements.in
+torchvision @ https://download-r2.pytorch.org/whl/cpu/torchvision-0.24.0-cp312-cp312-manylinux_2_28_aarch64.whl ; platform_machine == 'aarch64' and sys_platform == 'linux' \
+    --hash=sha256:b0531d1483fc322d7da0d83be52f0df860a75114ab87dbeeb9de765feaeda843
     # via -r requirements.in
 tornado==6.6 \
     --hash=sha256:01abf15429d64f04ccfafc238b191cc2c177108b7a331f4461707ad77198c8c2 \
@@ -7291,7 +7368,7 @@ tzdata==2026.6 \
     --hash=sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec \
     --hash=sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d
     # via pandas
-ubiquerg==0.9.3 \
+ubiquerg==0.9.3 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:3b4094377061fd5425cfc9f10865437f2c01d90a0d933d08682d789dc3e4ece8 \
     --hash=sha256:ffe7589df85cf3ba7379b23e6d6060557b5dcd4eab3f70befcf90b6bf812f08a
     # via
@@ -7325,7 +7402,7 @@ urllib3==2.8.0 \
     #   botocore
     #   requests
     #   requests-cache
-vcs-versioning==2.6.0 \
+vcs-versioning==2.6.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:22e9159288e2d8bca2fa6f6c31c34c9c66aec157f60e9e526f5d160d2516d60f \
     --hash=sha256:f8bebd1302ebc12e67ceb30fc7dd698ec969414b6fa43b30c3f14ac9b1e72c41
     # via setuptools-scm
@@ -7641,7 +7718,7 @@ xlsxwriter==3.3.1 \
     --hash=sha256:0867761912cceac76f97ffa76eeda18c623ae9217f601be8512f55b1af4bdb6e \
     --hash=sha256:8e2c89e59d733fe59e112317218c64fbbc276d90a8c144ebd6f7fa15e7ab184a
     # via python-pptx
-xmltodict==0.14.2 \
+xmltodict==0.14.2 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:201e7c28bb210e374999d1dde6382923ab0ed1a8a5faeece48ab525b7810a553 \
     --hash=sha256:20cc7d723ed729276e808f26fb6b3599f786cbc37e06c65e192ba77c40f20aac
     # via bioservices
@@ -8015,7 +8092,7 @@ yarl==1.25.1 \
     --hash=sha256:f61964f235a43738bfac50da46fc4254943a7eea3051aeb0b6fc7c992c29fadc \
     --hash=sha256:fe01645169a2112aa1d4ebc3e4c5f029c5c8f97adfc32e5d37c993b39a994d75
     # via aiohttp
-zarr==2.18.7 \
+zarr==2.18.7 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:ac3dc4033e9ae4e9d7b5e27c97ea3eaf1003cc0a07f010bd83d5134bf8c4b223 \
     --hash=sha256:b2b8f66f14dac4af66b180d2338819981b981f70e196c9a66e6bfaa9e59572f5
     # via
@@ -8024,15 +8101,21 @@ zarr==2.18.7 \
     #   geniml
     #   hdmf-zarr
     #   spikeinterface
+zarr==2.18.6 ; platform_machine == 'aarch64' and sys_platform == 'linux' \
+    --hash=sha256:2e4a6ad1b2ff57b652beba5a3a653b49da774514b28d224d84c5cd8ee72641af \
+    --hash=sha256:a5334311fae8859870d78561ebb6bd0ab01accc392a6cf4dcaa25d83b4a2f22c
+    # via
+    #   -r requirements.in
+    #   spikeinterface
 zict==3.0.0 \
     --hash=sha256:5796e36bd0e0cc8cf0fbc1ace6a68912611c1dbd74750a3f3026b9b9d6a327ae \
     --hash=sha256:e321e263b6a97aafc0790c3cfb3c04656b7066e6738c37fffcca95d803c9fba5
     # via distributed
-zope-event==6.2 \
+zope-event==6.2 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:5e755153ac4faf64c10a4b6dd3307680166a3edf65b38df22df592610f8fa874 \
     --hash=sha256:b97d5d6327067ee6b9dfcbdf606ade9ade70991e19c162e808ea39e5fcf0f8d3
     # via gevent
-zope-interface==8.7 \
+zope-interface==8.7 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:0b47b62e8d0d99b24bcdd32f4f2120425e5019c3bee2ad69a0e1d75737487a96 \
     --hash=sha256:0d0fbadd5a8a6fb3924514a5fc28da627a141a08d50beb8c1153b75a6046cdab \
     --hash=sha256:10f15d6b70842405755d6ef128d731ff14f2f655bad56b7fe5d19588c24d08bc \

@@ -900,10 +900,15 @@ function entryCacheGroup(e, c, redraw){
   g.append(el('h6', null, T('Kept between runs')));
   const row = el('div', 'es-row');
   const full = Number(c.bytes) > 0, size = String(c.size_words || '').replace(/^about /, '');
+  // Its checked files' share (all it holds for a cache that keeps nothing else), then its other
+  // Hugging Face downloads' when it keeps them too (Scientific Skills'), never checked.
+  const pinned = c.pinned_bytes === undefined ? full : Number(c.pinned_bytes) > 0;
+  const pinnedSize = String(c.pinned_words || c.size_words || '').replace(/^about /, '');
   const sum = el('span', 'es-grow'); sum.dataset.part = 'entry-cache-summary';
-  sum.textContent = full
-    ? T('{what}: {size}, each file checked against the sha256 Haskap recorded before every run.', {what: c.what, size})
+  sum.textContent = pinned
+    ? T('{what}: {size}, each file checked against the sha256 Haskap recorded before every run.', {what: c.what, size: pinnedSize})
     : T('{what}: none yet. Its next run downloads them once, and Haskap keeps them here for later runs.', {what: c.what});
+  if (Number(c.others_bytes) > 0) sum.textContent += ' ' + T('Its other Hugging Face downloads: {size}, kept as downloaded.', {size: String(c.others_words || '').replace(/^about /, '')});
   const b = esButton(c.in_use ? T('In use by a run') : full ? T('Clear {size}', {size}) : T('Empty'), 'ghost small', 'entry-cache-clear');
   b.dataset.state = c.in_use ? 'in-use' : full ? 'full' : 'empty';
   b.disabled = !full || !!c.in_use;

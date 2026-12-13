@@ -6504,5 +6504,9 @@
  "Monitor": "Monitoruj",
  "The run’s workflow, deliverables and activity": "Przepływ pracy, wyniki i aktywność przebiegu",
  "asks you": "pyta ciebie",
- "Includes": "Zawiera"
+ "Includes": "Zawiera",
+ "Only on {platforms}: {count} of its {total} skills": "Tylko na {platforms}: {count} z {total} umiejętności",
+ "Which ones": "Które",
+ "Not offered on this computer.": "Niedostępne na tym komputerze.",
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "Inne pobrania z Hugging Face: {size}, zachowane tak, jak zostały pobrane."
 }

@@ -5244,5 +5244,9 @@
  "Monitor": "모니터",
  "The run’s workflow, deliverables and activity": "실행의 워크플로, 결과물, 활동",
  "asks you": "사용자에게 묻습니다",
- "Includes": "포함"
+ "Includes": "포함",
+ "Only on {platforms}: {count} of its {total} skills": "{platforms}에서만: 스킬 {total}개 중 {count}개",
+ "Which ones": "어떤 것",
+ "Not offered on this computer.": "이 컴퓨터에서는 제공되지 않습니다.",
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "그 밖의 Hugging Face 다운로드: {size}, 받은 그대로 보관됩니다."
 }

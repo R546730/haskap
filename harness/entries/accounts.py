@@ -1395,6 +1395,46 @@ ACCOUNTS.update({a.id: a for a in (
             oauth=OAuth(resource="https://askone.org/api/mcp", token_env="ASKONE_MCP_TOKEN")),
 )})
 
+# Ubicloud, for gstack's ubicloud skill (its runner, scripts/ubicloud/ubi-runner.sh, reads
+# UBICLOUD_API_KEY and sends it as a Bearer token to api.ubicloud.com; Ubicloud's API
+# overview, checked 2026-12-13: a personal access token made on the project's Tokens page).
+# The virtual machines it makes are billed to the person's project.
+ACCOUNTS.update({a.id: a for a in (
+    Account("ubicloud", "Ubicloud",
+            "A skill pack makes, lists and removes virtual machines in your Ubicloud project "
+            "with Ubicloud's API.",
+            (Field("UBICLOUD_API_KEY", "Ubicloud personal access token"),),
+            "https://console.ubicloud.com",
+            ("Open your project in the Ubicloud console and go to its Tokens page.",
+             "Choose Create Token, copy the token and paste it here."),
+            billed=True),
+    # gstack's setup-gbrain: a gbrain brain on the person's Supabase. Its Management API
+    # (api.supabase.com) takes a personal access token as a Bearer token, with which the skill
+    # lists projects and makes a new one (bin/gstack-gbrain-supabase-provision reads
+    # SUPABASE_ACCESS_TOKEN); an existing project is reached by its Session pooler URL, the
+    # Postgres connection string gbrain keeps (setup-gbrain's GBRAIN_POOLER_URL).
+    Account("supabase", "Supabase",
+            "A skill pack keeps its knowledge base in a Postgres database of your Supabase "
+            "project, or makes a new project for it.",
+            (Field("SUPABASE_ACCESS_TOKEN", "Supabase personal access token"),
+             Field("GBRAIN_POOLER_URL", "Your project's Session pooler connection string, "
+                   "when it already has one", required=False)),
+            "https://supabase.com/dashboard/account/tokens",
+            (("Create a personal access token in your Supabase account's Access Tokens page "
+              "and paste it here."),
+             ("For a project you already have, also paste its Session pooler connection "
+              "string (Connect, then Session pooler).")),
+            billed=True),
+    # gstack's pair-agent: its remote pairing's tunnel, made by ngrok's own agent library
+    # (@ngrok/ngrok in gstack's bun.lock), which reads NGROK_AUTHTOKEN.
+    Account("ngrok", "ngrok",
+            "A skill pack opens an ngrok tunnel on your ngrok account so an agent on another "
+            "machine can reach what the run shares.",
+            (Field("NGROK_AUTHTOKEN", "ngrok authtoken"),),
+            "https://dashboard.ngrok.com/get-started/your-authtoken",
+            ("Sign in to ngrok and open Your Authtoken.", "Copy it and paste it here.")),
+)})
+
 
 # Returns: The file the accounts are kept in (hidden from every sandbox).
 def store_path() -> Path:

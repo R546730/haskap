@@ -6,8 +6,13 @@
 #     uv pip compile --python-version 3.12 --python-platform x86_64-manylinux_2_28 \
 #       --only-binary :all: --generate-hashes --no-header --exclude-newer 2026-11-06 \
 #       autoskill.in -o autoskill.lock
+#   On Linux arm64 too (PyTorch's aarch64 CPU build named by its address): compiled again with --python-platform aarch64-manylinux_2_28,
+#   then merged into autoskill.lock (Linux x86-64's lock exactly, the other platform's pins each
+#   with its marker):
+#     python scripts/merge_locks.py -o autoskill.lock linux-x64=x86_64.lock linux-arm64=aarch64.lock
 # Used by: maintainers, when a pin moves.
-torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl
+torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64"
+torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp312-cp312-manylinux_2_28_aarch64.whl ; sys_platform == "linux" and platform_machine == "aarch64"
 httpx==0.28.1
 pyyaml==6.0.3
 sentence-transformers==6.1.0

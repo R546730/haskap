@@ -1,6 +1,10 @@
 # adapters/scientific_skills_adapter/envs/ete.in
 # Purpose: etetoolkit: ete4 with its rendering (PyQt6) as its SKILL.md pins it; PyPI's 4.4.0 is only source (its compiled tree module built here); built from source in the install's jail (ete.builds): ete4
 #   Compiled: uv pip compile --python-version 3.12 --python-platform x86_64-manylinux_2_28 --only-binary :all: --generate-hashes --no-header --exclude-newer 2026-11-06 --override ete-overrides.txt ete.in -o ete.lock
+#   On Linux arm64 too (its PyQt6 the newest with an aarch64 wheel, 6.7.1): compiled again with --python-platform aarch64-manylinux_2_28,
+#   then merged into ete.lock (Linux x86-64's lock exactly, the other platform's pins each
+#   with its marker):
+#     python scripts/merge_locks.py -o ete.lock linux-x64=x86_64.lock linux-arm64=aarch64.lock
 # Used by: maintainers, when a pin moves.
 PyQt6
 numpy

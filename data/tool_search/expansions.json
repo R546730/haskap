@@ -24527,6 +24527,374 @@
     "People ask for this when they need a preflight report on material, thickness and service availability at SendCutSend.",
     "People ask for this when they want to know whether holes, bends and flanges meet SendCutSend's rules."
    ]
+  },
+  "gstack/gstack": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they are not sure which gstack skill fits what they want to do.",
+    "People ask for this when they want their request routed to the right planning, review, QA, shipping, docs or design skill.",
+    "People ask for this when they ask gstack for help without naming a command."
+   ]
+  },
+  "gstack/autoplan": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want every review of a plan run in one go: product, design, developer experience and engineering.",
+    "People ask for this when they want an automatic review pipeline that only asks them the matters of taste.",
+    "People ask for this when a plan should be reviewed end to end before anyone starts building it."
+   ]
+  },
+  "gstack/benchmark": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want to measure how fast their pages load and catch a performance regression.",
+    "People ask for this when they want Core Web Vitals and resource sizes compared before and after a change.",
+    "People ask for this when they ask whether a pull request made the site slower."
+   ]
+  },
+  "gstack/benchmark-models": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want to compare how different AI models do on the same skill or task.",
+    "People ask for this when they ask whether Claude or GPT does better on their workflow.",
+    "People ask for this when they want a side-by-side benchmark of coding agents on a gstack skill."
+   ]
+  },
+  "gstack/browse": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want an agent to open a web page, read it, click through a flow and take screenshots.",
+    "People ask for this when they want console errors and broken pages on a site checked in a real browser.",
+    "People ask for this when they ask the agent to look at a URL and tell them what is on it."
+   ]
+  },
+  "gstack/build-check": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want the project's typecheck, lint, build and tests run and fixed until everything is green.",
+    "People ask for this when they ask to make the tests pass before shipping.",
+    "People ask for this when they want their work checked with the project's own checks before a pull request."
+   ]
+  },
+  "gstack/canary": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they just deployed and want the live site watched for errors and regressions.",
+    "People ask for this when they want a post-deploy check of console errors, page failures and performance.",
+    "People ask for this when they ask for canary monitoring after a release."
+   ]
+  },
+  "gstack/careful": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want a warning before destructive commands like rm -rf, DROP TABLE or a force-push.",
+    "People ask for this when they are working near production and want safety guardrails on.",
+    "People ask for this when they ask the agent to be careful with dangerous commands."
+   ]
+  },
+  "gstack/codex": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want a second opinion on their code from OpenAI's Codex.",
+    "People ask for this when they want another model to review, challenge or consult on a change independently.",
+    "People ask for this when they ask for an outside voice before trusting a review."
+   ]
+  },
+  "gstack/context-restore": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they come back to a project and want to pick up where they left off.",
+    "People ask for this when they ask to restore the working context they saved earlier.",
+    "People ask for this when they want the agent to remember what they were in the middle of."
+   ]
+  },
+  "gstack/context-save": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want to save where they are in a task before stopping.",
+    "People ask for this when they ask to save their progress and working state for a later session.",
+    "People ask for this when they hand work over and want the context written down."
+   ]
+  },
+  "gstack/design-consultation": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want a complete design system for their product: typography, colour, layout, spacing and motion.",
+    "People ask for this when they want a designer to research the landscape and propose a direction with previews.",
+    "People ask for this when they need a DESIGN.md that other tools and agents can follow."
+   ]
+  },
+  "gstack/design-html": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they have an approved mockup and want it turned into production HTML and CSS.",
+    "People ask for this when they ask to build the design or code the mockup for real.",
+    "People ask for this when they want a landing page, dashboard or form built from a design."
+   ]
+  },
+  "gstack/design-motion": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want an approved design animated into a seamless MP4 or GIF loop.",
+    "People ask for this when they want a showcase animation of a page for a website or social post.",
+    "People ask for this when they ask to make a design move."
+   ]
+  },
+  "gstack/design-review": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want a designer's eye QA of their running app: spacing, hierarchy, consistency and AI slop.",
+    "People ask for this when they want visual problems found and fixed with before and after screenshots.",
+    "People ask for this when they want the UI checked while they build it."
+   ]
+  },
+  "gstack/design-shotgun": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want to see several design options for a screen before choosing one.",
+    "People ask for this when they want AI mockup variants compared side by side and refined from their feedback.",
+    "People ask for this when they ask to explore different looks for a page."
+   ]
+  },
+  "gstack/deslop-shared-libs": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want to find code in recent work that is worth extracting into a shared library.",
+    "People ask for this when they suspect duplicated helpers and want the best shared-code extractions recommended.",
+    "People ask for this when they want evidence of how much code a refactor into shared code would save."
+   ]
+  },
+  "gstack/devex-review": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want their developer onboarding actually tried: the docs, the getting started flow and the CLI errors.",
+    "People ask for this when they want time to hello world measured on their product.",
+    "People ask for this when they want to know whether the developer experience matches what the plan promised."
+   ]
+  },
+  "gstack/diagram": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want a diagram drawn from a plain English description.",
+    "People ask for this when they want an editable Excalidraw file and an SVG or PNG of a flow, architecture or sequence.",
+    "People ask for this when they have Mermaid source and want it rendered."
+   ]
+  },
+  "gstack/document-generate": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when a feature, module or project has no documentation and they want it written.",
+    "People ask for this when they want reference docs, how-tos, tutorials or explanations that match the code.",
+    "People ask for this when they ask to generate the missing docs for something they shipped."
+   ]
+  },
+  "gstack/eval-plan": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want to plan a paid AI evaluation before spending money on it.",
+    "People ask for this when they want an eval's bars, arms, decoys and stop rules written down ahead of time.",
+    "People ask for this when they ask how much an eval will cost and want a small priced pilot first."
+   ]
+  },
+  "gstack/freeze": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want the agent's edits locked to one directory while it debugs.",
+    "People ask for this when they want to stop accidental changes outside the area they are working on.",
+    "People ask for this when they ask to restrict editing to a folder for this session."
+   ]
+  },
+  "gstack/guard": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want full safety mode: warnings before destructive commands and edits kept to one folder.",
+    "People ask for this when they are about to work on production and want maximum guardrails.",
+    "People ask for this when they ask the agent to guard against mistakes."
+   ]
+  },
+  "gstack/health": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want a code quality dashboard for their codebase.",
+    "People ask for this when they ask how healthy the codebase is.",
+    "People ask for this when they want typecheck, lint, test and dead-code signals summarised in one place."
+   ]
+  },
+  "gstack/ios-clean": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want the debug bridge and its DEBUG-only wiring removed from an iOS app.",
+    "People ask for this when they are done with live-device QA and want the gstack instrumentation stripped out.",
+    "People ask for this when they ask to clean up an iOS project before release."
+   ]
+  },
+  "gstack/ios-sync": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want an iOS app's debug bridge regenerated from the latest gstack templates.",
+    "People ask for this when their SwiftUI state changed and the generated accessors need resyncing.",
+    "People ask for this when they ask to update the gstack iOS instrumentation in their app."
+   ]
+  },
+  "gstack/land-and-deploy": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when their pull request is approved and they want it landed, deployed and checked in production.",
+    "People ask for this when they want to wait for CI and the deploy and then verify production health.",
+    "People ask for this when they ask to ship an approved change to production."
+   ]
+  },
+  "gstack/landing-report": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want to see the queue of open pull requests waiting to ship and their versions.",
+    "People ask for this when they ask what version comes next.",
+    "People ask for this when they want a read-only dashboard of what is about to land."
+   ]
+  },
+  "gstack/learn": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want to see what the agent has learned about their project across sessions.",
+    "People ask for this when they want to review, search, prune or export the patterns and pitfalls it remembers.",
+    "People ask for this when they ask what we have learned so far."
+   ]
+  },
+  "gstack/make-pdf": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want a Markdown file turned into a publication-quality PDF.",
+    "People ask for this when they want diagrams in their Markdown rendered in the PDF, or the document as HTML or Word.",
+    "People ask for this when they ask to export a document as a PDF."
+   ]
+  },
+  "gstack/modernize": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they have an old pull request and want it brought onto its current base.",
+    "People ask for this when they want to know whether a stale pull request should be rebased, reworked or closed.",
+    "People ask for this when they ask to rebase an aging branch and prove nothing changed in meaning."
+   ]
+  },
+  "gstack/open-gstack-browser": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want gstack's own browser launched with its sidebar for the agent to drive.",
+    "People ask for this when they want to watch the agent click through pages in a visible browser.",
+    "People ask for this when they ask to open a Chromium the agent controls."
+   ]
+  },
+  "gstack/pair-agent": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want another AI agent to share the same browser session.",
+    "People ask for this when they want several agents working in one browser, each in its own tab.",
+    "People ask for this when they ask to connect a second agent to their browser."
+   ]
+  },
+  "gstack/plan-tune": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when the agent keeps asking them the same kind of question and they want it to stop.",
+    "People ask for this when they want to tune how often gstack asks before deciding.",
+    "People ask for this when they want to see the developer profile gstack has built of them."
+   ]
+  },
+  "gstack/qa": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want their site, API or CLI tested and the bugs fixed.",
+    "People ask for this when they want bugs reproduced, a failing test written for each and the cause fixed.",
+    "People ask for this when they ask to QA a staging site before release."
+   ]
+  },
+  "gstack/qa-only": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want their site, API or CLI tested but only a bug report back, with no code changed.",
+    "People ask for this when they want bugs reported with replayable evidence and suggested regression tests.",
+    "People ask for this when they ask to test it but not fix it."
+   ]
+  },
+  "gstack/retro": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want a weekly engineering retrospective of what was shipped.",
+    "People ask for this when they want per-person breakdowns, shipping streaks and test health trends.",
+    "People ask for this when they ask what the team shipped this week."
+   ]
+  },
+  "gstack/scrape": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want structured data pulled off a web page: tables, lists or prices.",
+    "People ask for this when they ask to scrape a page or get data from a site.",
+    "People ask for this when they want a repeatable extraction of a page's contents."
+   ]
+  },
+  "gstack/setup-deploy": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want their deployment platform, production URL and deploy commands set up once.",
+    "People ask for this when they ask to configure deploys before landing changes.",
+    "People ask for this when they want the agent to detect how their app is deployed."
+   ]
+  },
+  "gstack/gstack-ship": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when a change is ready and they want it shipped: tests run, diff reviewed, version bumped and the pull request prepared.",
+    "People ask for this when they ask to ship it or create a pull request with the evidence of what was checked.",
+    "People ask for this when they want coverage, docs and changelog checked before a release."
+   ]
+  },
+  "gstack/skillify": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when a scrape worked and they want it saved as a permanent browser skill.",
+    "People ask for this when they want a browser flow codified so it runs fast next time.",
+    "People ask for this when they ask to make a scrape repeatable."
+   ]
+  },
+  "gstack/ubicloud": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want a heavy test suite, build or eval run on a large remote VM.",
+    "People ask for this when they want their Ubicloud VMs listed, cleaned up or removed.",
+    "People ask for this when they ask to run something on Ubicloud."
+   ]
+  },
+  "gstack/unfreeze": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they set a directory freeze and now want the agent to edit anywhere again.",
+    "People ask for this when they ask to unlock editing in every directory.",
+    "People ask for this when they are done debugging in one folder and want the edit lock removed."
+   ]
+  },
+  "gstack/write-skill": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want to write a new agent skill without bloat.",
+    "People ask for this when they want an existing skill improved, slimmed down or checked for drift.",
+    "People ask for this when they ask how to make a skill smaller and more effective."
+   ]
+  },
+  "gstack/setup-gbrain": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want their coding agent to keep a persistent knowledge base between sessions.",
+    "People ask for this when they want gbrain set up with a local brain or on their Supabase project.",
+    "People ask for this when they ask to install or connect gbrain for this project."
+   ]
+  },
+  "gstack/sync-gbrain": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want gbrain re-indexed with the latest code of this repository.",
+    "People ask for this when the agent's search guidance about the codebase is stale and they want it refreshed.",
+    "People ask for this when they ask to sync or refresh gbrain."
+   ]
   }
  }
 }

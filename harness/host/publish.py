@@ -66,6 +66,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -400,8 +401,50 @@ def findings(f: dict) -> list[dict]:
     return out
 
 
+# The pull request's own text a step of the run wrote, when its entry writes one (a skill pack
+# whose ship skill writes the pull request it would have opened, as its brief tells it: gstack's
+# gstack-ship), in the step's outputs folder: its first heading the title, the rest the body.
+PR_TEXT = "pull-request.md"
+
+
+# Returns: (title, body) of the newest pull-request.md (PR_TEXT) among the run's steps'
+#   outputs (host/nodes/<node>-<visit>/outputs/), a plain file read without following a link:
+#   its first heading line (or, with none, its first line) as the title, without its #
+#   marks, on one line; every line after it as the body. None when no step wrote one, or it
+#   has no title.
+def run_pr_text(run_dir: Path) -> tuple[str, str] | None:
+    nodes = Path(run_dir) / HOST_DIR / "nodes"
+    found = []
+    for p in nodes.glob(f"*/outputs/{PR_TEXT}") if nodes.is_dir() else ():
+        try:
+            st = p.lstat()
+        except OSError:
+            continue
+        if stat.S_ISREG(st.st_mode) and not p.parent.is_symlink():
+            found.append((st.st_mtime_ns, p))
+    if not found:
+        return None
+    try:
+        fd = os.open(max(found)[1], os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, "rb") as fh:
+            text = fh.read(MAX_BODY * 2).decode("utf-8", errors="replace")
+    except OSError:
+        return None
+    lines = text.splitlines()
+    at = next((i for i, ln in enumerate(lines) if ln.lstrip().startswith("#")), None)
+    if at is None:
+        at = next((i for i, ln in enumerate(lines) if ln.strip()), None)
+    if at is None:
+        return None
+    title = _plain(re.sub(r"^\s*#+\s*", "", lines[at]), one_line=True)[:MAX_TITLE].strip()
+    body = "\n".join([*lines[:at], *lines[at + 1:]]).strip()
+    return (title, body) if title else None
+
+
 # Returns: The pull request's title and description, and the final commit's message, from the
-#   run's records: {"title", "body", "commit_message"}.
+#   run's records: {"title", "body", "commit_message"}. Where a step of the run wrote the pull
+#   request's own text (run_pr_text), its title is the title and its body opens the
+#   description, before what Haskap's records say of who did the work, its checks and its cost.
 def draft(run_dir: Path, f: dict | None = None) -> dict:
     f = f or facts(run_dir)
     goal = str(f["settings"].get("goal") or "").strip()
@@ -459,6 +502,13 @@ def draft(run_dir: Path, f: dict | None = None) -> dict:
     parts.append(f"<sub>Haskap run `{f['run_id']}`. Every entry ran under the same controls: "
                  "a sandbox, a check before every command, the run's spending limit and the "
                  "person's approval.</sub>")
+    written = run_pr_text(run_dir)
+    if written is not None:
+        # The run's own pull request text first, then Haskap's record of the run (what was
+        # asked stays in the commit; the entries, checks and cost stay with the pull request).
+        title = written[0]
+        parts = [*([_plain(written[1])] if written[1] else []), "---",
+                 *parts[parts.index("## Who did the work"):]]
     body = "\n\n".join(parts)[:MAX_BODY]
     # The commit's message is about the change alone (harness.host.change_message): the one
     # drafted for the approved commit, else the plain one.

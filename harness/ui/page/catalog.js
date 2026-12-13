@@ -942,6 +942,17 @@ function catalogWorkflow(body, e){
     const dd = catalogFact(dl, T('Includes'), T('{name}, by {authors} ({licence})', {name: p.name, authors: p.authors, licence: p.licence_line})); dd.dataset.part = 'catalog-nonfree-part';
     dd.append(el('p', 'cat-risk-about', p.allows));
   }
+  // Its skills offered on some platforms only (Scientific Skills' deeptools, Linux (x86-64)):
+  // where and how many, their names behind a details (never a run-on list), and whether this
+  // computer offers them.
+  const total = (e.skills || []).length;
+  for (const g of e.platform_skills || []) {
+    const dd = catalogFact(dl, T('Skills'), T('Only on {platforms}: {count} of its {total} skills', {platforms: g.platforms.join(', '), count: g.skills.length, total}));
+    dd.dataset.part = 'catalog-platform-skills';
+    const d = el('details'); d.append(el('summary', null, T('Which ones')), el('span', null, g.skills.join(', ')));
+    dd.append(d);
+    if (!g.here) { const off = el('p', 'cat-risk-about', T('Not offered on this computer.')); off.dataset.part = 'catalog-platform-skills-off'; dd.append(off); }
+  }
   const risk = catalogFact(dl, T('Risk'), ''), word = el('span', null, catalogRisk(e.risk));
   word.dataset.part = 'catalog-risk'; risk.append(word);
   if ((e.risk || {}).about) {

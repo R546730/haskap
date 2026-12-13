@@ -5244,5 +5244,9 @@
  "Monitor": "المتابعة",
  "The run’s workflow, deliverables and activity": "سير العمل والنتائج والنشاط الخاصة بالتشغيل",
  "asks you": "يسألك",
- "Includes": "يتضمن"
+ "Includes": "يتضمن",
+ "Only on {platforms}: {count} of its {total} skills": "فقط على {platforms}: {count} من مهاراته البالغ عددها {total}",
+ "Which ones": "أيّها",
+ "Not offered on this computer.": "غير متاحة على هذا الكمبيوتر.",
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "تنزيلاته الأخرى من Hugging Face: {size}، محفوظة كما نُزّلت."
 }
