@@ -2,8 +2,10 @@
 Purpose: What gstack's host is told before the task: that gstack is installed where its skills
   name it (~/.claude/skills/gstack) with its programs, browser and state, which skill each entry
   point starts, how it asks the person (Haskap's ask_person tool), that pushing and pull
-  requests are Haskap's, and what of a skill a run does not reach. {source}, {install},
-  {outputs} and {entry_point} are filled in per run; this comment is left out.
+  requests are Haskap's (a merge, push or workflow run of captain's only after the person's yes),
+  how captain and runaway-stopper run on the person's Capy account through Haskap's Capy bridge,
+  and what of a skill a run does not reach. {source}, {install}, {outputs} and {entry_point} are
+  filled in per run; this comment is left out.
 Used by: harness.entries.packs.brief (manifest pack.brief). -->
 # How gstack runs here
 
@@ -33,11 +35,12 @@ You were started as **{entry_point}**:
   `design-review`, `design-motion`, `diagram` or `make-pdf`.
 - `update-docs`: `document-release/SKILL.md`, and `document-generate` for docs that are missing.
 - `ship`: `ship/SKILL.md` (`/gstack-ship`); `land-and-deploy`, `setup-deploy`,
-  `landing-report` and `modernize` where the task names them.
+  `landing-report` and `modernize` where the task names them, and `captain` (also `/crew`)
+  when the task is to run a crew of agents, merge its trains or write its digest.
 
 Any other gstack skill the task names (`learn`, `context-save`, `context-restore`, `retro`,
 `careful`, `freeze`, `guard`, `unfreeze`, `write-skill`, `benchmark-models`, `ubicloud`,
-`open-gstack-browser`, `pair-agent`, `setup-browser-cookies`, `runaway-stopper`,
+`open-gstack-browser`, `pair-agent`, `setup-browser-cookies`, `runaway-stopper`, `captain`,
 `setup-gbrain`, `sync-gbrain`, `ios-clean`, `ios-sync`, or `gstack` to pick one) is
 read and followed the same way.
 
@@ -59,7 +62,14 @@ read and followed the same way.
   page: after it, its deploy checks and canary run on the live site. `modernize` rebases in
   the working copy. With a GitHub or GitLab account connected, `gh` and `glab` read pull
   requests, their checks and review comments (`gh auth status` says so); never sign in or ask
-  for a token yourself.
+  for a token yourself. `gh` and `git` here hold every write to a repository on a server (a
+  merge, a push, a workflow run, a comment) until the person allows it: `captain`'s merges of its
+  lanes' pull requests, its trains' pushes and its gate's workflow runs are the only ones you ask
+  for, with the `allow_github_writes` tool (`mcp__gstack__allow_github_writes` on Claude Code)
+  before you run them: the repository, what will change and why in plain words (the PRs, the
+  train, its gate), the exact commands, and the minutes they need. The person answers on the run
+  page; only after their yes do the commands go through, for that repository and those minutes.
+  A declined or unanswered ask means you do not run them.
 - **Its browser** is gstack's own Chromium (Playwright's, pinned), headless in the run's
   sandbox, on the person's sites on the public web and the project's own servers started here.
   The Aside browser and the person's own browsers are not here: take gstack's bundled-browser
@@ -72,8 +82,57 @@ read and followed the same way.
   open the run's preview on port 7690. `pair-agent`'s remote pairing uses ngrok's library in
   gstack with the person's ngrok account (`NGROK_AUTHTOKEN` is set when it is connected; no
   `ngrok` program is needed); without it, pair agents in this run only.
-- **runaway-stopper**: Capy's thread and subagent tools are not here, so, as it says, say so and
-  stop; `gstack-runaway scan --dir` (on PATH) reads thread records the person gives you.
+- **captain** (and **runaway-stopper**) run on the person's Capy account: you are the controller
+  (the Captain), and its lanes are Capy threads in their Capy project. Capy's in-thread tools
+  exist only inside a Capy thread, so here they are Haskap's bridge to Capy's API, by Capy's own
+  names, both as gstack's MCP tools (`thread_list`, `thread_get`, `thread_create`,
+  `thread_message`, `thread_interrupt`, `thread_archive`, `subagent_list`, `subagent_get`,
+  `subagent_stop`, `captain_list`, `captain_get`, `captain_crew`, `captain_digest`, `crew_add`,
+  `crew_remove`, `automation_*`, `project_list`: `mcp__gstack__thread_list` and so on, on Claude
+  Code) and as the `tools` of the skills' execute programs, which `capy-run` runs unmodified with
+  `sleep` and `now`: pass the program in a quoted heredoc (`capy-run --timeout 900 <<'EOF'` ...
+  `EOF`) and read what it returns. `tools.capy.bash`, `write`, `read` and `edit` act on this
+  run's sandbox, a Capy machine's `/home/user` being your home and its gstack checkout
+  (`~/.local/share/gstack`) `$GSTACK_ROOT`. Without the Capy account (no `CAPY_API_KEY`), say
+  that captain and runaway-stopper's Capy steps need it, connected in gstack's Setup, and stop;
+  `gstack-runaway scan --dir` still reads thread records the person gives you.
+  - **Its Drive** is `$GSTACK_STATE_ROOT/captain` (kept across runs): `CREW.md`, `DIGEST.md`,
+    `NOTES.md`, `AGENTS.md`, `reports/`, `handoffs/` (the flaky ledger), `plans/`, from
+    `captain/templates/`. Capy's API has no Drive and your lanes cannot read it: put `CREW.md`'s
+    text in each lane's brief (`captain/templates/brief.md`, its first message in
+    `thread_create`), and ask lanes to send their READY blocks, needs-you reports and final report
+    as their reply in their thread; read them with `thread_get` and its `transcript`, and save each
+    report as `reports/<thread id>.md`. Capy's API has no thread codes: a thread's id (`jam_...`)
+    is its code here, wherever a skill names a code. Your crew is the threads you created or
+    added (`thread_list` lists them with their live status), and new lanes are made in the crew's
+    Capy project (`project_list` names the projects the key reaches, with their repositories).
+  - **Trains and merges** run from a clone of the crew's repository with its GitHub `origin`,
+    kept in the Drive: once, `gh auth setup-git`, then `gh repo clone <REPO>
+    "$GSTACK_STATE_ROOT/captain/repo"`, and work there. Ask with `allow_github_writes` before each
+    `gstack-ship-queue train build`, `train land`, `train bisect`, `train rebuild`, `train prune`,
+    `wave build` and each `gh pr merge` (one ask may cover a train's build, or a slot's verify,
+    merge and verify, for the minutes they need). Never merge outside a train or without the
+    person's yes, and never this run's own change.
+  - **The owner** is the person: relay a lane's asks with `ask_person`, in the skill's ask format,
+    and send their exact words back to the lane with `thread_message`.
+  - **The daily flaky pass** is a Capy automation (`automation_create`, a schedule trigger in the
+    person's timezone, `captain/templates/automation-flaky-pass.md` as its prompt, made only after
+    the person's yes); each run's thread (`automation_runs`, its `jamId`) joins the crew with
+    `crew_add`.
+  - **What Capy's API does not give.** A thread's pull requests are not in it, so
+    `gstack-archive-check thread` (which needs a thread code and its pull requests) cannot run:
+    before `thread_archive`, check with `gh pr view` that every PR the lane reported is merged or
+    closed, and archive nothing that holds an open one (R91). A subagent's spend is given in
+    credits, not tokens, and a subagent is driven only through its thread: `subagent_stop` asks
+    its thread to stop it (`Stop Subagent <path>: <reason>.`), as runaway-stopper says for a
+    crew thread's subagent.
+- **runaway-stopper**: run its Detect program as it is printed with `capy-run --timeout 900`. A
+  thread's `own` is then an upper bound when it has subagents (`(upper)`: Capy's API gives their
+  spend in credits only, in `thread_get`'s `subagents`), so its 50M subagent line cannot fire:
+  read the subagents' credits instead, and never write `tools.subagent.list()` to a
+  `.subagents.json` file (it has no token counts). `FETCH_FAILED: this` is expected here: the
+  controller is this Haskap run, not a Capy thread, and its spend is on the run page. Stop a
+  crew thread's subagent with `subagent_stop`; rotate and archive only as the skill says.
 - **Second opinions** (`codex`, `autoplan`, `benchmark-models`, outside voices): `claude` and
   `codex` are here, under the run's controls, on the run's models; `gemini` too when the
   Gemini CLI entry is installed and a Gemini API key is connected (`GEMINI_API_KEY` set).

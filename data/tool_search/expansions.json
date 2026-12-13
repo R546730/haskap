@@ -24896,6 +24896,16 @@
     "People ask for this when they ask to sync or refresh gbrain."
    ]
   },
+  "gstack/captain": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want one coordinating agent to run a crew of coding agents working in parallel on one repository.",
+    "People ask for this when many agents' pull requests are ready and they want them merged in order through a merge train with one full test gate.",
+    "People ask for this when they want a daily digest of what a team of agents shipped, what is in progress and what needs their decision.",
+    "People ask for this when they want each agent's ready report checked against its head commit and checks before anything merges.",
+    "People ask for this when they want flaky tests logged and fixed by a daily pass instead of rerun until green."
+   ]
+  },
   "gstack/runaway-stopper": {
    "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
    "lines": [

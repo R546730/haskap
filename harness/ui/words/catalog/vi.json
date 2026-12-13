@@ -3599,5 +3599,11 @@
  "Your project's Session pooler connection string, when it already has one": "Chuỗi kết nối Session pooler của dự án bạn, nếu nó đã có",
  "gbrain's knowledge base in your Supabase project's Postgres, or a new project made for it (setup-gbrain, sync-gbrain).": "Cơ sở tri thức của gbrain trong cơ sở dữ liệu Postgres của dự án Supabase của bạn, hoặc trong một dự án mới tạo cho nó (setup-gbrain, sync-gbrain).",
  "ngrok authtoken": "Authtoken của ngrok",
- "pair-agent's tunnel, so an agent on another machine can use the run's browser.": "Đường hầm của pair-agent, để một agent ở máy khác có thể dùng trình duyệt của lượt chạy."
+ "pair-agent's tunnel, so an agent on another machine can use the run's browser.": "Đường hầm của pair-agent, để một agent ở máy khác có thể dùng trình duyệt của lượt chạy.",
+ "A skill pack starts, briefs, reads and archives Capy cloud agent threads in your Capy organization with Capy's API.": "Một gói skill khởi chạy, giao việc, đọc và lưu trữ các luồng tác tử đám mây của Capy trong tổ chức Capy của bạn bằng API của Capy.",
+ "Capy API key": "Khóa API của Capy",
+ "In Capy, open Settings, then API, and create an API key (a service user's key with read and write access to the project is the safest choice).": "Trong Capy, mở Settings, rồi API, và tạo một khóa API (khóa của một người dùng dịch vụ có quyền đọc và ghi vào dự án là lựa chọn an toàn nhất).",
+ "Copy the key, which Capy shows only once, and paste it here.": "Sao chép khóa, mà Capy chỉ hiển thị một lần, và dán vào đây.",
+ "captain's crew of Capy threads, which it starts, briefs, reads and archives, and runaway-stopper's scan of them.": "Đội các luồng Capy của captain, mà nó khởi chạy, giao việc, đọc và lưu trữ, cùng việc runaway-stopper quét các luồng đó.",
+ "With your Capy account connected, captain starts Capy threads billed to your Capy organization and merges their pull requests; each merge, push and workflow run waits for your yes on the run page.": "Khi tài khoản Capy của bạn được kết nối, captain khởi chạy các luồng Capy được tính phí cho tổ chức Capy của bạn và hợp nhất các pull request của chúng; mỗi lần hợp nhất, push và chạy workflow đều chờ bạn đồng ý trên trang của lượt chạy."
 }

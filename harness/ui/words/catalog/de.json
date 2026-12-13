@@ -3599,5 +3599,11 @@
  "Your project's Session pooler connection string, when it already has one": "Verbindungsstring des Session Poolers deines Projekts, wenn es schon einen hat",
  "gbrain's knowledge base in your Supabase project's Postgres, or a new project made for it (setup-gbrain, sync-gbrain).": "Die Wissensbasis von gbrain in der Postgres-Datenbank deines Supabase-Projekts oder in einem dafür neu angelegten Projekt (setup-gbrain, sync-gbrain).",
  "ngrok authtoken": "ngrok-Authtoken",
- "pair-agent's tunnel, so an agent on another machine can use the run's browser.": "Der Tunnel von pair-agent, damit ein Agent auf einem anderen Rechner den Browser des Laufs nutzen kann."
+ "pair-agent's tunnel, so an agent on another machine can use the run's browser.": "Der Tunnel von pair-agent, damit ein Agent auf einem anderen Rechner den Browser des Laufs nutzen kann.",
+ "A skill pack starts, briefs, reads and archives Capy cloud agent threads in your Capy organization with Capy's API.": "Ein Skill-Paket startet, instruiert, liest und archiviert Threads von Capys Cloud-Agenten in deiner Capy-Organisation über die API von Capy.",
+ "Capy API key": "Capy-API-Schlüssel",
+ "In Capy, open Settings, then API, and create an API key (a service user's key with read and write access to the project is the safest choice).": "Öffne in Capy „Settings“, dann „API“, und erstelle einen API-Schlüssel (am sichersten ist der Schlüssel eines Dienstbenutzers mit Lese- und Schreibzugriff auf das Projekt).",
+ "Copy the key, which Capy shows only once, and paste it here.": "Kopiere den Schlüssel, den Capy nur einmal anzeigt, und füge ihn hier ein.",
+ "captain's crew of Capy threads, which it starts, briefs, reads and archives, and runaway-stopper's scan of them.": "Die Crew von captain aus Capy-Threads, die er startet, instruiert, liest und archiviert, und die Prüfung dieser Threads durch runaway-stopper.",
+ "With your Capy account connected, captain starts Capy threads billed to your Capy organization and merges their pull requests; each merge, push and workflow run waits for your yes on the run page.": "Ist dein Capy-Konto verbunden, startet captain Capy-Threads, abgerechnet über deine Capy-Organisation, und führt ihre Pull Requests zusammen; jeder Merge, jeder Push und jeder Workflow-Lauf wartet auf dein Ja auf der Seite des Laufs."
 }

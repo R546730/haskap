@@ -1,15 +1,17 @@
 # tests/entries/test_gstack_pack.py
 # Purpose: Checks the gstack entry (Garry Tan's software factory of skills), offline: its pin
 #   (the commit the v1.104.1.0 tag points to), that its pinned copy is the whole repository,
-#   that every skill of it is offered but the seven left out for their reasons (Capy-only, its
-#   self-update, an iOS device over USB, the person's browser cookies), that it is installed as
+#   that every skill of it is offered but the four left out for their reasons (its self-update,
+#   an iOS device over USB), captain on the person's Capy account through Haskap's Capy bridge
+#   and its merges through the person's approval, that it is installed as
 #   its ./setup builds it (Bun 1.4.4 by Bun's published checksums, `bun run build` on a copy of
 #   its source from its own bun.lock, Playwright 1.65.0's own browsers, FFmpeg, gh, glab, gbrain
 #   pinned, Haskap's Chrome with its live view), that its skills find their install where they
 #   name it and its state is kept with telemetry and the update check off, that its second
-#   opinions are Haskap's pinned clients (Claude Code, Codex, Gemini CLI), that its Supabase and
-#   ngrok accounts are the person's own, that pushing and pull requests are Haskap's, and that
-#   its entry points are the ones the brief names.
+#   opinions are Haskap's pinned clients (Claude Code, Codex, Gemini CLI), that its Supabase,
+#   ngrok and Capy accounts are the person's own, that pushing and pull requests are Haskap's, and
+#   that its entry points are the ones the brief names. The bridge itself and the gh and git gates
+#   are tests/entries/test_gstack_capy.py's.
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations
@@ -29,7 +31,7 @@ from harness.entries import (
 ID = "gstack"
 COMMIT = "306ff23b9d2bd7951b7f6c408c7376f3237520c9"
 # Every skill of it but the ones left out, each by its SKILL.md name.
-LEFT_OUT = {"captain", "gstack-upgrade", "ios-qa", "ios-fix", "ios-design-review"}
+LEFT_OUT = {"gstack-upgrade", "ios-qa", "ios-fix", "ios-design-review"}
 POINTS = ["review-change", "review-plan", "test-and-fix", "design", "update-docs", "ship"]
 # Bun 1.4.4's zips, by its SHASUMS256.txt.
 BUN = {"linux-x64": "bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c",
@@ -141,6 +143,45 @@ def test_its_skills_find_their_install_and_its_state_is_kept():
     assert {"browse", "make-pdf", "ffmpeg", "gh", "glab", "gstack-runaway"} <= set(p.tools)
 
 
+def test_captain_runs_on_the_person_s_capy_account_and_merges_only_with_their_yes():
+    e = _entry()
+    m = e.manifest
+    captain = next(s for s in m.pack.skills if s.name == "captain")
+    assert (captain.path, captain.risk) == ("captain", "R3") and "yes on the run page" in captain.note
+    # Capy's API with the person's organization key, billed to their Capy organization.
+    capy = accounts.ACCOUNTS["capy"]
+    assert [f.env for f in capy.fields] == ["CAPY_API_KEY"] and capy.billed
+    assert "api.capy.ai" in m.network.hosts and "capy" in m.accounts
+    # Capy's tools by their own names, only with the account connected; the approval of GitHub
+    # writes always, waiting for the person's answer.
+    server = m.pack.mcp["gstack"]
+    assert server.command == "bun/bun" and server.args[-1] == "{install}/bin/gstack-mcp.ts"
+    assert "--no-env-file" in server.args and server.asks
+    assert server.tools == ("allow_github_writes",)
+    assert {"thread_list", "thread_get", "thread_create", "thread_message", "thread_archive",
+            "subagent_list", "subagent_stop", "captain_crew", "captain_digest",
+            "automation_create"} <= set(server.by_account["capy"].tools)
+    # The bridge, its runner and the gates copied into the installation, gh and git the gates
+    # (the pinned gh beside them), capy-run on PATH.
+    b = m.install.bun_builds[0]
+    for f in ("bin/capy.ts", "bin/capy-run.ts", "bin/gstack-mcp.ts", "bin/gh", "bin/git"):
+        assert f in b.makes, f
+    assert (m.pack.tools["gh"], m.pack.tools["git"], m.pack.tools["capy-run"]) == (
+        "bin/gh", "bin/git", "bin/capy-run.ts")
+    assert any(d.to == "gh" for d in m.install.extra["linux-x64"])
+    for name in ("capy.ts", "capy-run.ts", "gstack-mcp.ts", "gh", "git"):
+        assert (e.adapter_dir / "shim" / name).is_file(), name
+    # Upstream installs it only on Capy, and runs it on Capy's in-thread tools, which the bridge
+    # gives by their names.
+    src = e.source_dir
+    assert 'GSTACK_CREW_SKILLS="captain"' in (src / "bin" / "gstack-install-registry.sh").read_text()
+    bridge = (e.adapter_dir / "shim" / "capy.ts").read_text()
+    for name in ("thread", "subagent", "capy"):
+        assert f"tools.{name}." in (src / "runaway-stopper" / "SKILL.md").read_text() + (
+            src / "crew" / "docs" / "captain.md").read_text()
+        assert f"    {name}: {{" in bridge, name
+
+
 def test_its_second_opinions_are_the_pinned_clients_on_the_run_s_grant():
     m = _entry().manifest
     assert set(m.pack.clients) == {"claude-code", "codex", "gemini-cli"}
@@ -160,7 +201,7 @@ def test_nothing_is_sent_to_gstack():
 
 def test_its_accounts_are_the_person_s_own_and_optional():
     m = _entry().manifest
-    assert set(m.accounts) == {"github", "gitlab", "ubicloud", "supabase", "ngrok"}
+    assert set(m.accounts) == {"github", "gitlab", "ubicloud", "supabase", "ngrok", "capy"}
     assert all(not u.required for u in m.account_use.values())
     ubi = accounts.ACCOUNTS["ubicloud"]
     assert [f.env for f in ubi.fields] == ["UBICLOUD_API_KEY"] and ubi.billed
@@ -185,7 +226,8 @@ def test_its_brief_says_how_it_runs_here(tmp_path, monkeypatch):
     assert "pull request" in lowered and "gstack-claude-code" in text
     for point in e.manifest.entry_points:
         assert f"`{point.id}`" in raw, point.id
-    for name in ("gstack-ship", "qa", "design-shotgun", "document-generate", "ubicloud"):
+    for name in ("gstack-ship", "qa", "design-shotgun", "document-generate", "ubicloud",
+                 "captain", "runaway-stopper", "capy-run", "allow_github_writes"):
         assert f"`{name}`" in raw, name
 
 
