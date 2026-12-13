@@ -2476,5 +2476,6 @@
  "The picture could not be read.": "Resim okunamadı.",
  "The picture was not kept: {why}.": "Resim kaydedilmedi: {why}.",
  "This agent has no picture.": "Bu ajanın resmi yok.",
- "Say how much effort this agent uses.": "Bu ajanın ne kadar çaba kullanacağını belirtin."
+ "Say how much effort this agent uses.": "Bu ajanın ne kadar çaba kullanacağını belirtin.",
+ "Windows does not let sandboxed programs see the folder {folder}, which the GitHub Copilot CLI looks at. An administrator can allow it once, in an administrator PowerShell: {command}": "Windows, korumalı alandaki programların GitHub Copilot CLI'nin baktığı {folder} klasörünü görmesine izin vermiyor. Bir yönetici buna bir kez, yönetici PowerShell'inde izin verebilir: {command}"
 }

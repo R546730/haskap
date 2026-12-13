@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ctypes
 import importlib
+import os
 import subprocess
 import sys
 
@@ -286,6 +287,11 @@ def test_only_the_folders_a_jail_cannot_be_let_look_at_are_named(tmp_path, monke
     monkeypatch.setattr(windows_sandbox, "readable_by_every_container", lambda p, need=0: False)
     assert windows_sandbox.unlookable_above(str(deep / "not-made" / "x")) == [foreign]
     assert windows_sandbox.look_command(r"C:\Users") == r'icacls "C:\Users" /grant *S-1-15-2-1:(RA)'
+    # With root, the drive's root too (what Node's module loader looks at), when it is not let.
+    drive = os.path.splitdrive(str(tmp_path))[0] + "\\"
+    monkeypatch.setattr(windows_sandbox, "_may_change", lambda p: p not in (foreign, drive))
+    assert windows_sandbox.unlookable_above(str(deep / "x"), root=True) == [foreign, drive]
+    assert windows_sandbox.unlookable_above(str(deep / "x")) == [foreign]
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows' access lists")

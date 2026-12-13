@@ -50,7 +50,7 @@ import time
 import uuid
 from pathlib import Path
 
-from harness.runtime import file_lock
+from harness.runtime import file_lock, run_control, winsock_unix
 from harness.subscription import classify
 from harness.subscription import copilot_cli as cli
 from harness.subscription.codex_runtime import (
@@ -120,10 +120,9 @@ class ToolGate:
         self.dir = Path(tempfile.mkdtemp(prefix="hk-cop-"))
         os.chmod(self.dir, 0o700)
         self.path = self.dir / "tools.sock"
-        self._sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self._sock.bind(str(self.path))
+        # (Windows' own AF_UNIX there: harness.runtime.winsock_unix.)
+        self._sock = winsock_unix.unix_listen(str(self.path), 8)
         os.chmod(self.path, 0o600)
-        self._sock.listen(8)
         self._cv = threading.Condition()
         self._conns: list[socket.socket] = []
         self._closed = False
@@ -221,9 +220,8 @@ class ToolGate:
 
     # Joins one bridge connection to Haskap's tool server, line by line towards the server.
     def _serve(self, c: socket.socket) -> None:
-        up = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
-            up.connect(str(self.upstream))
+            up = winsock_unix.unix_connect(str(self.upstream))
         except OSError:
             with contextlib.suppress(OSError):
                 c.close()
@@ -691,13 +689,13 @@ def _end(proc: subprocess.Popen, hard: bool = False) -> None:
     if proc.poll() is not None:
         return
     with contextlib.suppress(OSError, ProcessLookupError):
-        os.killpg(proc.pid, signal.SIGKILL if hard else signal.SIGINT)
+        run_control.signal_popen_group(proc, run_control.KILL if hard else signal.SIGINT)
     if not hard:
         try:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             with contextlib.suppress(OSError, ProcessLookupError):
-                os.killpg(proc.pid, signal.SIGKILL)
+                run_control.signal_popen_group(proc, run_control.KILL)
 
 
 # Returns: The CLI's final usage file (``--usage-output-file``), or {}.

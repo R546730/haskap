@@ -450,3 +450,32 @@ def test_disconnect_signs_the_cli_out(copilot):
     assert not (copilot_cli.config_home() / "config.json").exists()
     assert copilot_signin.account() is None
     assert accounts.routes()["copilot"].state == "not_connected"
+
+
+# ---------------------------------------------------------------- Windows
+
+# On Windows the CLI's module loader looks at every folder above its files, the drive's root
+# included: a folder Windows' sandbox may not see is named, with the one command an administrator
+# runs, before anything starts; none blocked, nothing is said.
+def test_on_windows_a_folder_its_sandbox_cannot_see_is_said_with_the_fix(monkeypatch):
+    from harness.runtime import windows_sandbox
+
+    monkeypatch.setattr(windows_sandbox, "unlookable_above",
+                        lambda p, root=False: ["C:\\Users", "C:\\"] if root else ["C:\\Users"])
+    why = copilot_cli._windows_view(Path("x"))
+    assert "C:\\Users" in why and 'icacls "C:\\" /grant *S-1-15-2-1:(RA)' in why
+    monkeypatch.setattr(windows_sandbox, "unlookable_above", lambda p, root=False: [])
+    assert copilot_cli._windows_view(Path("x")) == ""
+
+
+# Its way out on Windows is a gate to GitHub's own hosts alone, and its proxy is that gate's;
+# a local-only process gets none, and nowhere else is one made.
+def test_on_windows_its_way_out_is_a_gate_to_githubs_hosts(monkeypatch):
+    assert all(h == "github.com" or h.endswith((".github.com", ".githubcopilot.com",
+                                                ".githubusercontent.com"))
+               for h in copilot_cli.HOSTS)
+    monkeypatch.setattr(copilot_cli.sys, "platform", "linux")
+    assert copilot_cli.windows_way() is None
+    monkeypatch.setattr(copilot_cli.sys, "platform", "win32")
+    monkeypatch.setenv("HASKAP_LOCAL_ONLY", "1")
+    assert copilot_cli.windows_way() is None

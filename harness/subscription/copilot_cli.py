@@ -34,6 +34,7 @@ import contextlib
 import json
 import os
 import queue
+import signal
 import subprocess
 import sys
 import threading
@@ -41,7 +42,7 @@ import time
 from pathlib import Path
 
 from harness.paths import copilot_home, local_only
-from harness.runtime import file_lock
+from harness.runtime import file_lock, run_control
 from harness.runtime.language import kept
 from harness.ui.words import saying
 
@@ -49,6 +50,8 @@ ROUTE = "copilot"
 # The plan session's provider (harness.subscription.broker.PROVIDERS).
 PROVIDER = "copilot"
 STANDIN_ENV = "HASKAP_COPILOT_CLI"
+# The port of the CLI's way out in its sandbox on Windows (``windows_way``).
+PROXY_PORT = 3128
 STANDIN_PREFIX = "HASKAP_COPILOT_STANDIN_"
 # The SDK protocol versions this reader speaks (the SDK's own MIN..SDK_PROTOCOL_VERSION).
 PROTOCOL = (2, 3)
@@ -145,6 +148,10 @@ def refusal() -> str:
                            "computer; run ./setup.sh install copilot", version=pinned_version()))
     if found.get("standin"):
         return ""
+    if sys.platform == "win32":
+        why = _windows_view(Path(found["home"]))
+        if why:
+            return why
     if local_only():
         return kept(saying("this instance only reaches local stand-ins, and no stand-in GitHub "
                            "Copilot CLI is set"))
@@ -155,6 +162,24 @@ def refusal() -> str:
         return kept(saying("the installed GitHub Copilot CLI is not the pinned build (its sha256 "
                            "differs); run ./setup.sh install copilot"))
     return ""
+
+
+# Returns: Why the CLI cannot load in Windows' sandbox, or "": its module loader (Node) looks at
+#   every folder above each module, the drive's root included, and a folder only an
+#   administrator may open to the sandbox stops it (windows_sandbox.unlookable_above). Says the
+#   one command an administrator runs once.
+def _windows_view(home: Path) -> str:
+    from harness.runtime import windows_sandbox
+
+    blocked = list(dict.fromkeys([*windows_sandbox.unlookable_above(str(home), root=True),
+                                  *windows_sandbox.unlookable_above(str(copilot_home()),
+                                                                    root=True)]))
+    if not blocked:
+        return ""
+    return kept(saying("Windows does not let sandboxed programs see the folder {folder}, which "
+                       "the GitHub Copilot CLI looks at. An administrator can allow it once, "
+                       "in an administrator PowerShell: {command}", folder=blocked[0],
+                       command="; ".join(windows_sandbox.look_command(b) for b in blocked)))
 
 
 # ------------------------------------------------------------------ its folder and process
@@ -189,7 +214,11 @@ def prepare_home() -> Path:
 #   a proxy that is not there.
 def env(**extra: str) -> dict[str, str]:
     root = copilot_home()
-    out = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(root / "home"),
+    path = "/usr/local/bin:/usr/bin:/bin"
+    if sys.platform == "win32":
+        # Windows' own System32, never a person's PATH.
+        path = os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32")
+    out = {"PATH": path, "HOME": str(root / "home"),
            "COPILOT_HOME": str(config_home()), "COPILOT_CACHE_HOME": str(root / "cache"),
            "XDG_CACHE_HOME": str(root / "cache"), "XDG_CONFIG_HOME": str(root / "home"),
            "COPILOT_AUTO_UPDATE": "false", "COPILOT_PLUGIN_DIR_ONLY": "true",
@@ -203,6 +232,10 @@ def env(**extra: str) -> dict[str, str]:
             out.update({k: v for k, v in os.environ.items() if k.startswith(STANDIN_PREFIX)})
         out.update(HTTP_PROXY="http://127.0.0.1:9", HTTPS_PROXY="http://127.0.0.1:9",
                    ALL_PROXY="http://127.0.0.1:9", NO_PROXY="127.0.0.1,localhost")
+    elif sys.platform == "win32":
+        # Its way out on Windows: the gate's forwarder in its sandbox (``windows_way``).
+        proxy = f"http://127.0.0.1:{PROXY_PORT}"
+        out.update(HTTP_PROXY=proxy, HTTPS_PROXY=proxy, NO_PROXY="127.0.0.1,localhost")
     from harness.runtime.run_env import subprocess_env
 
     return subprocess_env({**out, **extra}, harness_tools=False)
@@ -211,6 +244,10 @@ def env(**extra: str) -> dict[str, str]:
 # Returns: The system ``python3`` (for the stand-in and Haskap's MCP bridge in the sandbox).
 # Errors: Unavailable when there is none.
 def system_python() -> str:
+    if sys.platform == "win32":
+        # Haskap's own interpreter: the Windows jail grants its folder (and a virtual
+        # environment's pyvenv.cfg and base interpreter) read to the container.
+        return sys.executable
     for c in ("/usr/bin/python3", "/usr/local/bin/python3"):
         if os.access(c, os.X_OK):
             return c
@@ -240,9 +277,51 @@ def cli_argv(*args: str) -> tuple[list[str], list[Path]]:
     return [str(found["binary"]), *args], [Path(found["home"])]
 
 
+# GitHub's hosts the CLI reaches on Windows, whose sandbox has no network of its own: through an
+#   allow-list gate (``_github_gate``), on 443. GitHub's sign-in and API, and Copilot's API for
+#   each plan with the hosts its token names beside it.
+HOSTS = ("github.com", "api.github.com", "api.githubcopilot.com",
+         "api.individual.githubcopilot.com", "api.business.githubcopilot.com",
+         "api.enterprise.githubcopilot.com", "copilot-proxy.githubusercontent.com",
+         "origin-tracker.githubusercontent.com")
+# This process's gate to HOSTS, once made, and its lock.
+_GATE: list = []
+_GATE_LOCK = threading.Lock()
+
+
+# Returns: This process's allow-list gate to HOSTS, made at its first use and closed when the
+#   process ends; one for every CLI started on Windows. Its TLS passes through untouched.
+# Errors: OSError when its socket cannot be made.
+def _github_gate():
+    with _GATE_LOCK:
+        if not _GATE:
+            import atexit
+
+            from harness.subscription import zai_gate
+
+            gate = zai_gate.Gate(HOSTS)
+            atexit.register(gate.close)
+            _GATE.append(gate)
+        return _GATE[0]
+
+
+# Returns: The CLI's way out on Windows (a jail.Forward to ``_github_gate``, a proxy at
+#   127.0.0.1:PROXY_PORT in its sandbox); None elsewhere, where it shares the host's network,
+#   and in a local-only process, which reaches no host.
+def windows_way():
+    if sys.platform != "win32" or local_only():
+        return None
+    from harness.runtime import jail
+    from harness.subscription import claude_code as cc
+
+    return jail.Forward(socket=Path(_github_gate().path), forwarder=cc.FORWARD,
+                        port=PROXY_PORT, python=system_python())
+
+
 # Returns: ``argv`` in a bubblewrap sandbox of its own: an empty home, the host's system places
 #   read-only, ``ro`` read-only, Haskap's folder for the CLI and ``sockets`` read-write, run in
-#   ``workdir``. It shares the network (it signs in and calls GitHub) and dies with its parent.
+#   ``workdir``. It shares the network (it signs in and calls GitHub) and dies with its parent;
+#   on Windows its one way out is the gate to GitHub's HOSTS (``windows_way``).
 # Errors: Unavailable without bwrap; through ``confine_check.jailed``.
 def jail_argv(argv: list[str], *, ro: list[Path], workdir: Path | None = None,
               sockets: list[Path] = ()) -> list[str]:
@@ -251,7 +330,8 @@ def jail_argv(argv: list[str], *, ro: list[Path], workdir: Path | None = None,
     root = copilot_home()
     mounts = [*(jail.ro(p) for p in ro), jail.rw(root), jail.setenv("HOME", root / "home"),
               *(jail.rw(s) for s in sockets)]
-    return jail.argv(jail.JailSpec(chdir=Path(workdir or work_dir()), mounts=tuple(mounts)),
+    return jail.argv(jail.JailSpec(chdir=Path(workdir or work_dir()), mounts=tuple(mounts),
+                                   forward=windows_way()),
                      argv, missing=Unavailable("bubblewrap (bwrap) is not installed, so the "
                                                "GitHub Copilot CLI cannot be kept in a sandbox "
                                                "of its own; not starting it"))
@@ -389,12 +469,12 @@ class Headless:
             p.wait(timeout=3)
         except subprocess.TimeoutExpired:
             with contextlib.suppress(OSError, ProcessLookupError):
-                os.killpg(p.pid, 15)
+                run_control.signal_popen_group(p, signal.SIGTERM)
             try:
                 p.wait(timeout=3)
             except subprocess.TimeoutExpired:
                 with contextlib.suppress(OSError, ProcessLookupError):
-                    os.killpg(p.pid, 9)
+                    run_control.signal_popen_group(p, run_control.KILL)
                 p.wait(timeout=3)
 
     def __enter__(self) -> Headless:  # noqa: PYI034 - starts the server, then is self

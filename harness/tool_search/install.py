@@ -183,6 +183,12 @@ def install_tool_search() -> str:
     if found is not None:
         return f"Tool search is installed at {found.home}" + _pruned() + _index_line()
     uv = toolchains.uv()
+    if uv is None and sys.platform == "win32":
+        # Windows has no ./setup.sh to install uv: the pinned one, checked by its sha256.
+        from harness.runtime.toolchain_install import install_uv
+
+        print(f"    tool search: {install_uv()}", flush=True)
+        uv = toolchains.uv()
     if uv is None:
         raise InstallError("refused: uv is not installed; run ./setup.sh first")
     check = json.loads((harness_root() / str(decl.get("check"))).read_text(encoding="utf-8"))

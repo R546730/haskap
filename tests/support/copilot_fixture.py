@@ -28,6 +28,18 @@ USER = {"login": "octocat", "host": "https://github.com", "copilot_plan": "indiv
 #   serving that world file (its path is in their environment, HASKAP_COPILOT_STANDIN_WORLD), so a
 #   test counts its own and never another test's running beside it (run_tests.py's workers).
 def descendants(world: Path | None = None) -> set[int]:
+    if sys.platform == "win32":
+        # No /proc, and no other process's environment to read: this test process's own
+        # descendants that run the stand-in (each worker's tests are its own descendants), which
+        # serve the world this process names to them.
+        import os
+
+        from tests.support.procs import started_here
+
+        if world is not None and os.environ.get("HASKAP_COPILOT_STANDIN_WORLD") != str(world):
+            return set()
+        return {pid for pid, argv in started_here().items()
+                if "copilot_standin.py" in " ".join(argv)}
     mark = f"HASKAP_COPILOT_STANDIN_WORLD={world}".encode() if world is not None else None
     out = set()
     for p in Path("/proc").iterdir():
@@ -102,10 +114,6 @@ class Copilot:
 @pytest.fixture
 def copilot(monkeypatch):
     from harness.subscription import copilot_cli, copilot_signin
-
-    if sys.platform == "win32":
-        # (config/toolchains.yaml: copilot is "unavailable" on Windows, so its runtime is too.)
-        pytest.skip("GitHub Copilot is not built for Windows in Haskap yet")
 
     monkeypatch.setenv("HASKAP_LOCAL_ONLY", "1")
     monkeypatch.setenv(copilot_cli.STANDIN_ENV, str(STANDIN))

@@ -12,7 +12,6 @@ import hashlib
 import json
 import math
 import re
-import sys
 
 from harness.entries import areas
 from harness.haskap_agents import tool_search as ts
@@ -139,14 +138,9 @@ def test_without_the_model_search_matches_keywords_and_says_so(tmp_path, monkeyp
 
     monkeypatch.setattr(runtime, "find", lambda: None)
     embed, why = ts.model_embedder()
-    if sys.platform == "win32":
-        # No Windows build of the model is pinned (config/toolchains.yaml), which is said instead.
-        assert embed is None and "pins no win32-x64 build" in why
-    else:
-        assert embed is None and "./setup.sh install tool-search" in why
+    assert embed is None and "./setup.sh install tool-search" in why
     got = ts.search("referee report", skills=LIB)
-    assert got.mode == ts.KEYWORD and ("pins no win32-x64 build" if sys.platform == "win32"
-                                       else "not installed") in got.note
+    assert got.mode == ts.KEYWORD and "not installed" in got.note
 
 
 # A non-free skill shows its licence, what it allows and the question asked before a plan uses
@@ -352,3 +346,23 @@ def test_a_skill_of_an_entry_not_installed_is_found_with_its_size(monkeypatch):
     assert hit["size"] == sizes.estimate("academic-research-skills")["words"]
     assert hit["size"].startswith("about ")
     assert "sets: install" in out["install"]
+
+
+# The model embeds the library's documents a batch to a request, each with its own time, so the
+# whole index is never held to one request's; a request's text is a query, sent alone.
+def test_the_index_is_embedded_a_batch_at_a_time(monkeypatch):
+    from harness.tool_search import worker
+
+    calls = []
+
+    def embed(rt, texts, *, query, seconds):
+        calls.append((len(texts), query, seconds))
+        return [[float(i)] for i in range(len(texts))]
+    monkeypatch.setattr(worker, "embed", embed)
+    m = ts.ModelEmbedder(type("Rt", (), {"name": "m", "revision": "r"})())
+    n = ts.DOCUMENTS_AT_ONCE * 2 + 5
+    assert len(m([f"doc {i}" for i in range(n)], query=False)) == n
+    assert calls == [(ts.DOCUMENTS_AT_ONCE, False, 600.0)] * 2 + [(5, False, 600.0)]
+    calls.clear()
+    m(["a query"], query=True)
+    assert calls == [(1, True, 60.0)]

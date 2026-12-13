@@ -2476,5 +2476,6 @@
  "The picture could not be read.": "사진을 읽을 수 없습니다.",
  "The picture was not kept: {why}.": "사진을 저장하지 않았습니다: {why}.",
  "This agent has no picture.": "이 에이전트에는 사진이 없습니다.",
- "Say how much effort this agent uses.": "이 에이전트의 추론 수준을 알려 주세요."
+ "Say how much effort this agent uses.": "이 에이전트의 추론 수준을 알려 주세요.",
+ "Windows does not let sandboxed programs see the folder {folder}, which the GitHub Copilot CLI looks at. An administrator can allow it once, in an administrator PowerShell: {command}": "Windows는 샌드박스의 프로그램이 GitHub Copilot CLI가 살펴보는 폴더 {folder}를 보지 못하게 합니다. 관리자가 관리자 PowerShell에서 한 번 허용할 수 있습니다: {command}"
 }

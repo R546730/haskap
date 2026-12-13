@@ -57,14 +57,16 @@ administrator can turn it on once:
 `Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem LongPathsEnabled 1`.
 
 Git in Haskap's sandbox (an agent's change, a crew's copy) looks at every folder above the
-repository before it writes, and Windows lets no sandboxed program see `C:\Users` itself.
-`.\setup.ps1 check` says so under "Sandboxed git". An administrator can allow it once (the
-folder's name and dates only, nothing in it), in an administrator PowerShell:
+repository before it writes, and the GitHub Copilot CLI's module loader looks at every folder
+above its files, the drive's root too. Windows lets no sandboxed program see `C:\Users` or
+`C:\` themselves. `.\setup.ps1 check` says so under "Sandboxed git". An administrator can
+allow it once (each folder's name and dates only, nothing in it), in an administrator
+PowerShell: `icacls "C:\" /grant *S-1-15-2-1:(RA)` and
 `icacls "C:\Users" /grant *S-1-15-2-1:(RA)`. A target's tests, Haskap's checks and the
 catalog entries do not need it.
 
-Codex on the ChatGPT plan, Claude Code on the Claude plan, and the GLM and Kimi Code plans run
-in the sandbox too. Each reaches only its own provider's hosts, through a gate Haskap runs
+Codex on the ChatGPT plan, Claude Code on the Claude plan, GitHub Copilot, and the GLM and Kimi
+Code plans run in the sandbox too. Each reaches only its own provider's hosts, through a gate Haskap runs
 outside the sandbox. Kimi Code's server is reached through a relay inside its sandbox, because
 Windows lets nothing outside an AppContainer connect to a program inside one.
 
@@ -105,9 +107,10 @@ them be moved, so Haskap waits for them (up to a minute for a folder) rather tha
 - Running a command in Haskap's workspace: commands run in a POSIX shell, which Haskap's command
   check reads, and none starts inside Windows' sandbox (Git's ends at once there). Reading,
   writing, searching and extracting files in the workspace work.
-- GitHub Copilot and tool search; Google Chrome must be installed by hand.
+- Google Chrome must be installed by hand.
 - Voice input and voice calls on Windows on ARM (ONNX Runtime 1.23.2, which the voice call's
-  end-of-turn model runs on, has no wheel for it). On x64 both work.
+  end-of-turn model runs on, has no wheel for it), and tool search's model there (PyTorch's
+  CPU build is pinned for x64). On x64 all three work.
 
 ## The desktop app
 

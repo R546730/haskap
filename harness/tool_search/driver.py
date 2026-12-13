@@ -76,6 +76,11 @@ class Model:
             cfg = json.load(fh)
         self.torch = torch
         self.w = load_file(f"{where}/model.safetensors")
+        if sys.platform == "win32":
+            # PyTorch's Windows CPU build multiplies bfloat16 matrices about four times slower
+            # than float32 ones (measured 2026-12-12, torch 2.15.0+cpu): the weights are used in
+            # float32 there (2.4 GB instead of 1.2, within LIMITS).
+            self.w = {k: v.float() for k, v in self.w.items()}
         self.layers = int(cfg["num_hidden_layers"])
         self.heads = int(cfg["num_attention_heads"])
         self.kv_heads = int(cfg["num_key_value_heads"])

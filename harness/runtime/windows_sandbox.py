@@ -823,18 +823,21 @@ def look_command(path: str) -> str:
     return f'icacls "{path}" /grant *{ALL_APP_PACKAGES}:(RA)'
 
 
-# Returns: The folders above ``path`` (the drive's root left out, which git and Python never
-#   look at) that a program in a jail cannot look at: neither does every container already
-#   have their attributes, nor may this user change its access list, as a launch does to let
-#   its container look at it ("attrs": windows_jail). Folders not made yet are left out. Git
-#   checks each of them before it writes anything, and stops at the first it cannot see.
-def unlookable_above(path: str) -> list[str]:
+# Returns: The folders above ``path`` (the drive's root left out unless ``root``: git and Python
+#   never look at it, Node looks at it for every module it loads) that a program in a jail cannot
+#   look at: neither does every container already have their attributes, nor may this user
+#   change its access list, as a launch does to let its container look at it ("attrs":
+#   windows_jail). Folders not made yet are left out. Git checks each of them before it writes
+#   anything, and stops at the first it cannot see.
+def unlookable_above(path: str, root: bool = False) -> list[str]:
     out = []
     up = os.path.dirname(os.path.abspath(path))
-    while up and os.path.dirname(up) != up:
+    while up and (root or os.path.dirname(up) != up):
         if (os.path.isdir(up) and not readable_by_every_container(up, FILE_READ_ATTRIBUTES)
                 and not _may_change(up)):
             out.append(up)
+        if os.path.dirname(up) == up:
+            break
         up = os.path.dirname(up)
     return out
 

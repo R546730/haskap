@@ -2476,5 +2476,6 @@
  "The picture could not be read.": "Gambar tidak bisa dibaca.",
  "The picture was not kept: {why}.": "Gambar tidak disimpan: {why}.",
  "This agent has no picture.": "Agen ini tidak punya gambar.",
- "Say how much effort this agent uses.": "Sebutkan seberapa besar upaya yang digunakan agen ini."
+ "Say how much effort this agent uses.": "Sebutkan seberapa besar upaya yang digunakan agen ini.",
+ "Windows does not let sandboxed programs see the folder {folder}, which the GitHub Copilot CLI looks at. An administrator can allow it once, in an administrator PowerShell: {command}": "Windows tidak mengizinkan program dalam sandbox melihat folder {folder}, yang dilihat oleh GitHub Copilot CLI. Administrator dapat mengizinkannya sekali, di PowerShell administrator: {command}"
 }

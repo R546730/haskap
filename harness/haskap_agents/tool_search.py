@@ -59,6 +59,10 @@ SEMANTIC_WEIGHT = 2.0
 Embedder = Callable[..., list]
 
 
+# The most documents the model embeds in one request (ModelEmbedder).
+DOCUMENTS_AT_ONCE = 64
+
+
 # The search model of this installation as an embedder, or None when it is not installed.
 class ModelEmbedder:
     # Keeps the installed runtime rt.
@@ -66,13 +70,22 @@ class ModelEmbedder:
         self.rt = rt
         self.name = f"{rt.name}@{rt.revision}"
 
-    # Returns: The unit vectors of texts (see harness.tool_search.worker.embed).
+    # Returns: The unit vectors of texts (see harness.tool_search.worker.embed): documents
+    #   DOCUMENTS_AT_ONCE to a request, each request given its own time, so that the whole
+    #   library's index is never held to one request's (a slower computer takes minutes more
+    #   for it: Windows' build of the engine does).
     # Errors: harness.tool_search.worker.WorkerError.
     def __call__(self, texts: Sequence[str], *, query: bool) -> list:
         from harness.tool_search import worker
 
-        return worker.embed(self.rt, list(texts), query=query,
-                            seconds=60.0 if query else 600.0)
+        texts = list(texts)
+        if query:
+            return worker.embed(self.rt, texts, query=True, seconds=60.0)
+        out: list = []
+        for i in range(0, len(texts), DOCUMENTS_AT_ONCE):
+            out += worker.embed(self.rt, texts[i:i + DOCUMENTS_AT_ONCE], query=False,
+                                seconds=600.0)
+        return out
 
 
 # Returns: The installed model's embedder, or None (with why) when it is not installed or not

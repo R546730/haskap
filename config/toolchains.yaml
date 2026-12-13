@@ -1524,6 +1524,8 @@ tool_search:
     unavailable: "the search model's runtime is pinned for Linux only; search uses keyword matching on this Mac"
   darwin-x64:
     unavailable: "the search model's runtime is pinned for Linux only; search uses keyword matching on this Mac"
+  # Windows x64: the same pins (config/tool_search/requirements.txt names its wheels by marker).
+  win32-x64: {}
   checked: "2026-11-18"          # wheels against PyTorch's CPU index and PyPI's sha256; model files against Hugging Face's LFS sha256 and a download at the revision
 # GitHub Copilot CLI is the runtime for a GitHub Copilot subscription
 # (harness/subscription/copilot_runtime.py): GitHub's own program, run
@@ -1567,17 +1569,27 @@ copilot:
     unavailable: "GitHub Copilot is not built for macOS in Haskap yet"
   darwin-x64:
     unavailable: "GitHub Copilot is not built for macOS in Haskap yet"
-  # Windows: its runtime's bridge (harness.subscription.copilot_runtime) has no Windows form yet.
-  # Checked 2026-12-11 for when it does: @github/copilot-win32-x64 1.0.119 (sha512
-  # 86/Po1e3INAezL994WhHpL50pzKzPQqxLR262UgZZQOUmC5ryQSPJt2Yuugxc027gKw59hY9kmwYiRfTwc0u8g==,
-  # package/copilot.exe sha256 919215f03373b5c03fda173216e821036cc585adb8f2e79e59b5ec055a6cb2af,
-  # the same program as the release's copilot-win32-x64.zip in its SHA256SUMS.txt) and
-  # @github/copilot-win32-arm64 1.0.119 (copilot.exe sha256
-  # 36771fd2bef1a6f9c35b0019291ef86fbd39324ae3e8fda7bf55eff68069665d, likewise).
+  # Windows: its own build, run in Windows' sandbox, reaching GitHub through an allow-list gate
+  # (harness.subscription.copilot_runtime). binary_sha256 is the sha256 of the same program in the
+  # release's copilot-win32-<arch>.zip (its sha256 in SHA256SUMS.txt).
   win32-x64:
-    unavailable: "GitHub Copilot is not built for Windows in Haskap yet"
+    package: "@github/copilot-win32-x64"
+    url: https://registry.npmjs.org/@github/copilot-win32-x64/-/copilot-win32-x64-1.0.119.tgz
+    sha512: "86/Po1e3INAezL994WhHpL50pzKzPQqxLR262UgZZQOUmC5ryQSPJt2Yuugxc027gKw59hY9kmwYiRfTwc0u8g=="
+    sha256: e2e9f22d1b57cddcaf2e434afa2f959cfa149f069a9eadf33e0dd6e10a2b493d
+    shasum: a9a400d83535a1d2f9120a2c32752c549ece2869
+    binary: package/copilot.exe
+    binary_sha256: 919215f03373b5c03fda173216e821036cc585adb8f2e79e59b5ec055a6cb2af
+    checked: "2026-12-12"        # sha512 and shasum against the registry's dist; binary_sha256 against the release's copilot-win32-x64.zip
   win32-arm64:
-    unavailable: "GitHub Copilot is not built for Windows in Haskap yet"
+    package: "@github/copilot-win32-arm64"
+    url: https://registry.npmjs.org/@github/copilot-win32-arm64/-/copilot-win32-arm64-1.0.119.tgz
+    sha512: "ZlIZF6VjwYlMo0PSwD/sypXsmAEE/WI9+4vbC+8TQoFqDkrP5vfAxDWpu/NcrHnLDVA3gR6b7SypiuyDdPc61g=="
+    sha256: a813c9ad00f96f081ba61e2ce33014303c824918990c900d6d1e821608e1fbc1
+    shasum: 19dd1bd0dea5ba03c0264413f06b40aca1fec772
+    binary: package/copilot.exe
+    binary_sha256: 36771fd2bef1a6f9c35b0019291ef86fbd39324ae3e8fda7bf55eff68069665d
+    checked: "2026-12-12"        # as above, against the release's copilot-win32-arm64.zip
 # Local models (harness/local_llm): a model that runs on this computer, run by Haskap. Off and
 # nothing installed until the person says "Yes, I want to use local models" in Settings, Models,
 # Local model; then they pick ONE runtime below, which Haskap installs, then download models

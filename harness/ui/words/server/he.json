@@ -2476,5 +2476,6 @@
  "The picture could not be read.": "לא ניתן היה לקרוא את התמונה.",
  "The picture was not kept: {why}.": "התמונה לא נשמרה: {why}.",
  "This agent has no picture.": "לסוכן הזה אין תמונה.",
- "Say how much effort this agent uses.": "יש לציין כמה מאמץ הסוכן הזה משתמש."
+ "Say how much effort this agent uses.": "יש לציין כמה מאמץ הסוכן הזה משתמש.",
+ "Windows does not let sandboxed programs see the folder {folder}, which the GitHub Copilot CLI looks at. An administrator can allow it once, in an administrator PowerShell: {command}": "‏Windows לא מאפשר לתוכנות בארגז חול לראות את התיקייה {folder}, שבה GitHub Copilot CLI מסתכל. מנהל מערכת יכול לאפשר זאת פעם אחת, ב-PowerShell של מנהל מערכת: {command}"
 }

@@ -2476,5 +2476,6 @@
  "The picture could not be read.": "画像を読み取れませんでした。",
  "The picture was not kept: {why}.": "画像は保存されませんでした: {why}。",
  "This agent has no picture.": "このエージェントには画像がありません。",
- "Say how much effort this agent uses.": "このエージェントの推論の強さを指定してください。"
+ "Say how much effort this agent uses.": "このエージェントの推論の強さを指定してください。",
+ "Windows does not let sandboxed programs see the folder {folder}, which the GitHub Copilot CLI looks at. An administrator can allow it once, in an administrator PowerShell: {command}": "Windows はサンドボックス内のプログラムにフォルダー {folder} を見せません。GitHub Copilot CLI はこのフォルダーを参照します。管理者が一度だけ、管理者の PowerShell で許可できます: {command}"
 }

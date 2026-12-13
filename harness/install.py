@@ -254,9 +254,10 @@ def _windows_git_view() -> Component:
     from harness.paths import data_dir
     from harness.runtime import windows_sandbox
 
-    feature = "Lets sandboxed git work in Haskap's folder"
+    feature = "Lets sandboxed git and the GitHub Copilot CLI work in Haskap's folder"
     try:
-        blocked = windows_sandbox.unlookable_above(str(data_dir()))
+        # (The drive's root too: the GitHub Copilot CLI's module loader looks at it.)
+        blocked = windows_sandbox.unlookable_above(str(data_dir()), root=True)
     except Exception as exc:  # noqa: BLE001 - a failed probe is not readiness
         return Component("windows-git-view", "Sandboxed git (Windows)", False, feature,
                          "unavailable", f"it could not be checked ({type(exc).__name__})")
@@ -265,8 +266,9 @@ def _windows_git_view() -> Component:
     cmds = "; ".join(windows_sandbox.look_command(b) for b in blocked)
     return Component("windows-git-view", "Sandboxed git (Windows)", False, feature, "unavailable",
                      f"Windows does not let sandboxed programs see the folder {blocked[0]} (its "
-                     "name and dates), and git looks at every folder above a repository. An "
-                     f"administrator can allow it once, in an administrator PowerShell: {cmds}")
+                     "name and dates), and git and the GitHub Copilot CLI look at every folder "
+                     "above their files. An administrator can allow it once, in an administrator "
+                     f"PowerShell: {cmds}")
 
 
 # Returns: One pinned toolchain's component (an id in TOOLCHAINS): installed or
