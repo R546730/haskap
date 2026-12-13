@@ -120,6 +120,21 @@ all go through it: for those, the forwarder stands in for the host with a certif
 run's own authority, trusted only inside the jail, and sends the request to Haskap's proxy on
 the run's grant. A program that ignores its proxy variables reaches nothing at all.
 
+A confirmed target app on your PC's loopback (a server you run, which an entry with a target
+scans or tests) is reached through the same way out's proxy, and the gate lets it reach only that
+address. On Windows a jail's loopback ports are your PC's, so no listener in the jail can take the
+target's own port (as one does on Linux). A port an entry exposes to your PC for a run (OWASP
+ZAP's proxy for your browser) is always at a port Windows picks, never the jail program's own.
+
+OWASP ZAP runs without containers on Windows x64, in its own jail: ZAP's own 2.17.0
+cross-platform release on Eclipse Temurin's Java 21 JRE, both pinned by sha256, started as
+`java.exe -jar zap-2.17.0.jar`, never its `zap.bat`. Its baseline, full and API scans run ZAP's
+Automation Framework on a plan Haskap writes, with the same steps and the same JSON, HTML, Markdown
+and XML reports as its scan scripts. Those take only `-m`, `-T`, `-z`, `-I` and `-s` of the
+scripts' options there; the others drive its Linux container's scripts and are refused. Its
+automation, daemon and proxy entry points run as on Linux. Its upstream proxy is the jail's way
+out. Its GUI is not there: on Linux it is Webswing from ZAP's Docker image.
+
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
 
