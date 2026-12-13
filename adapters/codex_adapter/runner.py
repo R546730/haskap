@@ -92,12 +92,12 @@
 from __future__ import annotations
 
 import json
-import shutil
 from pathlib import Path
 
 from adapters._shared import model_env, skills
 from adapters.codex_adapter import system_skills
 from harness.entries.contract import LaunchPlan, Outcome
+from harness.runtime import file_lock
 
 HERE = Path(__file__).resolve().parent
 PROVIDER = "haskap"
@@ -467,7 +467,8 @@ class _Runner:
         # (system_skills): its skills folder is read-only to it.
         pack_ro = skills.link(ctx.skills, home / "skills")
         if ctx.skills:
-            shutil.rmtree(home / "skills" / system_skills.FOLDER, ignore_errors=True)
+            # (Its files are read-only, which Windows deletes only through file_lock.rmtree.)
+            file_lock.rmtree(home / "skills" / system_skills.FOLDER, ignore_errors=True)
         else:
             system_skills.install(ctx.entry.source_dir, home / "skills")
         write_notes(ctx, home)

@@ -15,10 +15,11 @@
 from __future__ import annotations
 
 import os
-import shutil
 import stat
 import struct
 from pathlib import Path
+
+from harness.runtime import file_lock
 
 # Where the embedded skills are in the pinned source, and Codex's names for their folder and
 # marker (codex-rs/skills/src/lib.rs).
@@ -123,7 +124,8 @@ def install(source: Path | None, skills: Path) -> Path:
     if dest.is_symlink():
         dest.unlink()
     elif dest.exists():
-        shutil.rmtree(dest)
+        # (Its files are read-only, which Windows deletes only through file_lock.rmtree.)
+        file_lock.rmtree(dest)
     dest.mkdir(parents=True)
     for rel, data in _entries(src):
         p = dest / rel
