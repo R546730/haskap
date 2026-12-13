@@ -934,10 +934,10 @@ DISCUSS_LABEL = ("The agents here are talking it over. Below is what was said in
                  f"sentences, to whoever it is for (\"@reviewer, ...\"). If you have nothing worth "
                  f"adding, answer only {PASS}: nothing is shown, and you can still speak later if "
                  "something new comes up.")
-# What an agent asked by another agent is told before what that one said: it may stay quiet when
-#   it has nothing to add (a point it accepts needs no reply).
-ASKED_LABEL = ("{name} asks you, by name. Answer if you have something to add from your role; if "
-               f"you only agree, or have nothing to add, answer only {PASS}:")
+# What an agent asked by another agent is told before what that one said: it always answers, as
+#   anyone asked by name in a group does; when it only agrees, in one short line.
+ASKED_LABEL = ("{name} asks you, by name. Answer them from your role. If you simply agree, say "
+               "so in one short line (\"@{name}, agreed: ...\"), adding nothing for its own sake:")
 # Agent replies in one round, past the first ones, after which the discussion pauses and asks the
 #   person whether to go on (an ask line: Let them go on, That's enough). A check-in, never a
 #   limit: they go on for as long as the person lets them.
@@ -1079,10 +1079,9 @@ def _turns(cid: str, plan: list[tuple[str, str]], text: str, opener, *,
                     label, words = (events.get(key) or ("", text)) if key else ("", text)
                     # (One the person's message stopped answers it as asked, not as joining in.)
                     joined = bool(key) and not key.endswith(":again") and not by_agent
-                    # (Joining in, talking it over or asked by another agent, it may stay quiet;
-                    # asked by the person or by Haskap, it answers.)
-                    may_pass = joined or key.startswith(FLOOR_KEY) \
-                        or (by_agent and not key.startswith("agent:haskap-"))
+                    # (Joining in or talking it over, it may stay quiet; asked by name, by the
+                    # person, Haskap or another agent, it answers.)
+                    may_pass = joined or key.startswith(FLOOR_KEY)
                     jobs.append((aid, row, words, label, joined, may_pass, key))
                     last[aid] = _now()
                 conv.save()

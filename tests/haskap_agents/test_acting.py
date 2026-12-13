@@ -118,10 +118,10 @@ def test_working_with_others_agents_go_back_and_forth(tmp_path):
     # no card is kept, and the Critic (who had read everything) was not asked again.
     assert "PASS" not in str(planner.get(cid, root=tmp_path)["messages"])
     assert len(made) == 5
-    # Asked by another agent, an agent may stay quiet: it is told so (asked by the person, it
-    # answers).
-    assert "Critic asks you, by name." in made[2].texts[-1] and "PASS" in made[2].texts[-1]
-    assert "PASS" not in made[1].texts[-1].split("The person asks you:")[-1]
+    # Asked by another agent, an agent answers it, in one short line when it only agrees: it is
+    # never told it may stay quiet.
+    asked = made[2].texts[-1]
+    assert "Critic asks you, by name." in asked and "agreed" in asked and "PASS" not in asked
 
 
 # Agents named together write at once (groupchat.PARALLEL as shipped): neither waits for the
