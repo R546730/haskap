@@ -5,18 +5,37 @@
 #   harness.entries.run, tests/entries/test_engineering_packs.py.
 #
 # A skill pack (harness.entries.packs): its skills are offered read-only to a host agent entry,
-# which does the work under the host's adapter and Haskap's controls. It installs nothing.
-# Imported whole; its plugin's own list is offered (27 skills: .claude-plugin/plugin.json, its
-# engineering and productivity buckets). Kept but not offered, as its author ships them: its
-# misc, in-progress and deprecated buckets (its CLAUDE.md), and its maintainers' scripts.
+# which does the work under the host's adapter and Haskap's controls. Imported whole; every
+# skill of it is offered (38): its plugin's own list (27 skills: .claude-plugin/plugin.json, its
+# engineering and productivity buckets), and the eleven its author keeps in its misc and
+# in-progress buckets (its CLAUDE.md; its deprecated bucket is empty at this release), each a
+# working skill: chief-of-staff, claude-handoff, loop-me, setup-ts-deep-modules, writing-beats,
+# writing-fragments, writing-shape, git-guardrails-claude-code, migrate-to-shoehorn,
+# scaffold-exercises and setup-pre-commit. Its maintainers' scripts are not skills.
 #
-# Sixteen of its skills are started by a person (disable-model-invocation, and
-# allow_implicit_invocation: false for Codex), so a host is never told of them: each entry point
-# is the person starting one of its flows, and the brief names the SKILL.md its host reads and
-# follows. Their questions are asked on the run page (harness.entries.ask_person). Skills that
-# start sub-agents use the host's own, under its controls. Its issue tracker is its local one
-# (Markdown files in the project): GitHub and GitLab need the person's sign-in, which a run does
-# not have.
+# What its skills run, pinned in its installation (each by its project's own sha256): Node.js
+# 24.21.0 with npm and npx, and pnpm 10.34.7 (the registry's tarball), for the TypeScript
+# skills (setup-ts-deep-modules' dependency-cruiser, migrate-to-shoehorn, setup-pre-commit's
+# Husky, lint-staged and Prettier, scaffold-exercises' pnpm), their packages installed into
+# the project from npm's registry through its host's one way out, each connection recorded;
+# GitHub's gh 2.105.0 and GitLab's glab 1.138.0, for its issue tracker on GitHub or GitLab
+# (setup-matt-pocock-skills' issue-tracker-github.md and issue-tracker-gitlab.md: triage,
+# to-spec, to-tickets and wayfinder's map), on the person's own account connected in the
+# entry's Setup (accounts: github, gitlab), with their update checks, prompts and telemetry off
+# by their own switches (pack.env). Without either account its tracker is its local one
+# (Markdown files in the project), as upstream's setup offers.
+#
+# Sixteen of its skills, and the eleven above but git-guardrails-claude-code,
+# migrate-to-shoehorn, scaffold-exercises and setup-pre-commit, are started by a person
+# (disable-model-invocation, and allow_implicit_invocation: false for Codex), so a host is never
+# told of them: each entry point is the person starting one of its flows, and the brief names
+# the SKILL.md its host reads and follows (the task names any other). Their questions are asked
+# on the run page (harness.entries.ask_person). Skills that start sub-agents use the host's own,
+# under its controls. claude-handoff's fresh agent is the pinned Claude Code under the run's
+# controls (pack.clients; adapters/_shared/injail/nested_claude.py: `claude --bg --name NAME --
+# PROMPT` runs it to the end of its work, its own context fresh, within the run). Pushing and
+# pull requests are Haskap's: a run's commits are published by its approval and pull-request
+# flow on the run page, so pr writes the pull request's text for it.
 schema: 1
 id: matt-pocock-skills
 name: Matt Pocock Skills
@@ -38,12 +57,111 @@ upstream:
 source:
   path: catalog_upstream/matt-pocock-skills
 install:
-  method: none
+  # Node.js 24.21.0 (MIT), checked against nodejs.org's SHASUMS256.txt (the same files as the
+  # other entries' pin).
+  method: release
+  release:
+    linux-x64:
+      url: https://nodejs.org/dist/v24.21.0/node-v24.21.0-linux-x64.tar.xz
+      sha256: fd8e59d5a511510f6a298afb548f18c7d2b1be404d8b4a27d94fbe49f56cb2d6
+      unpack: tar.xz
+      to: node
+      strip: 1
+    linux-arm64:
+      url: https://nodejs.org/dist/v24.21.0/node-v24.21.0-linux-arm64.tar.xz
+      sha256: 6ad1325edbdb5649c379b75a237147a666c95d4f9ae8d340fef2d1575d289ad2
+      unpack: tar.xz
+      to: node
+      strip: 1
+    darwin-arm64:
+      url: https://nodejs.org/dist/v24.21.0/node-v24.21.0-darwin-arm64.tar.xz
+      sha256: 6239d4cf92d864487ec8cd3615038f7b67e7f58b77b21cd2f09ea9fbd68065fe
+      unpack: tar.xz
+      to: node
+      strip: 1
+    darwin-x64:
+      url: https://nodejs.org/dist/v24.21.0/node-v24.21.0-darwin-x64.tar.xz
+      sha256: 0ae5a24c24bb7d015cd816c5036b3f90f2945aa872fcf54e58da054753b3a299
+      unpack: tar.xz
+      to: node
+      strip: 1
+  program: node/bin/node
+  data:
+    # pnpm 10.34.7 (MIT; the registry's tarball, checked by this sha256: Anthropic Skills' pin),
+    # for scaffold-exercises' `pnpm ai-hero-cli` and a pnpm project's installs.
+    - url: https://registry.npmjs.org/pnpm/-/pnpm-10.34.7.tgz
+      sha256: c729f6538e005d234889910466fd1c4c44affb0b28ea86d93fcf88aa1aefa694
+      unpack: tar.gz
+      to: pnpm
+      strip: 1
+  # GitHub CLI 2.105.0 (MIT) by GitHub's gh_2.105.0_checksums.txt, and GitLab CLI 1.138.0 (MIT)
+  # by GitLab's checksums.txt for that release, each platform's own build.
+  extra:
+    linux-x64:
+      - {url: https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_linux_amd64.tar.gz,
+         sha256: 79e7ab5db738c48777b696e374f8b428f0647debfb424f44d2f426370407fe2f,
+         size: 15050573, unpack: tar.gz, to: gh, strip: 1}
+      - {url: "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E138%2E0/glab_1%2E138%2E0_linux_amd64%2Etar%2Egz",
+         sha256: e05114f037d4d93a80003c410473c271421808c2939163d490fc30d4107d9971,
+         size: 21494921, unpack: tar.gz, to: glab}
+    linux-arm64:
+      - {url: https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_linux_arm64.tar.gz,
+         sha256: b1278c75107423d818f1937fd92cafc9e5e9b606631568f68d7fb816f5885a02,
+         size: 13684308, unpack: tar.gz, to: gh, strip: 1}
+      - {url: "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E138%2E0/glab_1%2E138%2E0_linux_arm64%2Etar%2Egz",
+         sha256: 568c4b073c3d5c3740e03652e54fdd879424108571c5d4b91313ad1ca2143f93,
+         size: 19658002, unpack: tar.gz, to: glab}
+    darwin-x64:
+      - {url: https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_macOS_amd64.zip,
+         sha256: 23602cbccbbdc6285a8520745b714cb927ce2ca621779373c2a20cd8e33fda66,
+         size: 15734736, unpack: zip, to: gh, strip: 1}
+      - {url: "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E138%2E0/glab_1%2E138%2E0_darwin_amd64%2Etar%2Egz",
+         sha256: 2b24e47d386bfe955bf943f70bcca9e30f76d45d8da1d21fbc6829d20760bf2d,
+         size: 22274571, unpack: tar.gz, to: glab}
+    darwin-arm64:
+      - {url: https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_macOS_arm64.zip,
+         sha256: 2a5d03103ae444927383b93d9ffd65579a26e2eb900ce1cf11f55258d5319ded,
+         size: 14135394, unpack: zip, to: gh, strip: 1}
+      - {url: "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E138%2E0/glab_1%2E138%2E0_darwin_arm64%2Etar%2Egz",
+         sha256: cb55e007079663a9a5ecb76dc18e546b8c516d187c2d05db500ab5cae9135c18,
+         size: 20417729, unpack: tar.gz, to: glab}
 pack:
   # Claude Code first: it is the Claude plan's own client; Codex is the ChatGPT plan's.
   hosts: [claude-code, codex, opencode]
   # One brief for every entry point, naming the flow each starts ({entry_point}).
   brief: brief.md
+  tools:
+    node: node/bin/node
+    npm: node/lib/node_modules/npm/bin/npm-cli.js
+    npx: node/lib/node_modules/npm/bin/npx-cli.js
+    pnpm: pnpm/bin/pnpm.cjs
+    gh: gh/bin/gh
+    glab: glab/bin/glab
+  # Their own switches: no update checks or notices, no prompts, no usage reports, and no
+  # helper programs glab would download (its Duo, Orbit and Minder CLIs).
+  env:
+    GH_NO_UPDATE_NOTIFIER: "1"
+    GH_NO_EXTENSION_UPDATE_NOTIFIER: "1"
+    GH_PROMPT_DISABLED: "1"
+    GH_TELEMETRY: "false"
+    DO_NOT_TRACK: "1"
+    GLAB_CHECK_UPDATE: "false"
+    GLAB_SEND_TELEMETRY: "false"
+    GLAB_NO_PROMPT: "true"
+    GLAB_SHOW_WHATS_NEW: "false"
+    GLAB_NOTIFY_SKILL_UPDATES: "false"
+    GLAB_DUO_CLI_AUTO_DOWNLOAD: "false"
+    GLAB_ORBIT_CLI_AUTO_DOWNLOAD: "false"
+    GLAB_MINDER_CLI_AUTO_DOWNLOAD: "false"
+    NPM_CONFIG_UPDATE_NOTIFIER: "false"
+    NPM_CONFIG_FUND: "false"
+  # claude-handoff's fresh agent: the pinned Claude Code, under Haskap's controls, its model
+  # requests on Anthropic's models through this route (on the Claude plan, the plan's own
+  # client).
+  tool_routes:
+    - {provider: anthropic, base_url_env: HANDOFF_ANTHROPIC_BASE_URL,
+       key_env: HANDOFF_ANTHROPIC_API_KEY, plan: true}
+  clients: [claude-code]
   skills:
     - {name: ask-matt, path: skills/engineering/ask-matt, risk: R0}
     - {name: diagnosing-bugs, path: skills/engineering/diagnosing-bugs, risk: R1}
@@ -51,22 +169,22 @@ pack:
     - name: triage
       path: skills/engineering/triage
       risk: R0
-      note: "Its issues are Markdown files in the project: a GitHub or GitLab tracker needs your own sign-in, which a run does not have."
+      note: "Its issues are Markdown files in the project, or issues in your GitHub or GitLab tracker once you connect that account."
     - {name: improve-codebase-architecture, path: skills/engineering/improve-codebase-architecture, risk: R0}
     - {name: setup-matt-pocock-skills, path: skills/engineering/setup-matt-pocock-skills, risk: R0}
     - {name: tdd, path: skills/engineering/tdd, risk: R1}
     - name: to-spec
       path: skills/engineering/to-spec
       risk: R0
-      note: "It writes the spec as a file in the project; a GitHub or GitLab tracker needs your own sign-in, which a run does not have."
+      note: "It writes the spec as a file in the project, or as an issue in your GitHub or GitLab tracker once you connect that account."
     - name: to-tickets
       path: skills/engineering/to-tickets
       risk: R0
-      note: "It writes one file per ticket in the project; a GitHub or GitLab tracker needs your own sign-in, which a run does not have."
+      note: "It writes one file per ticket in the project, or one issue per ticket in your GitHub or GitLab tracker once you connect that account."
     - name: wayfinder
       path: skills/engineering/wayfinder
       risk: R0
-      note: "It keeps its map as files in the project; a GitHub or GitLab tracker needs your own sign-in, which a run does not have."
+      note: "It keeps its map as files in the project, or as issues in your GitHub or GitLab tracker once you connect that account."
     - {name: implement, path: skills/engineering/implement, risk: R1}
     - {name: implement-spec, path: skills/engineering/implement-spec, risk: R1}
     - {name: prototype, path: skills/engineering/prototype, risk: R1}
@@ -77,7 +195,7 @@ pack:
     - name: pr
       path: skills/engineering/pr
       risk: R0
-      note: "It writes the pull request's text; opening it is your own step on the run page."
+      note: "It writes the pull request's text; Haskap opens the pull request from the run page once you approve the change."
     - {name: retro, path: skills/engineering/retro, risk: R0}
     - name: wizard
       path: skills/engineering/wizard
@@ -90,6 +208,22 @@ pack:
     - {name: to-questionnaire, path: skills/productivity/to-questionnaire, risk: R0}
     - {name: wait-what, path: skills/productivity/wait-what, risk: R0}
     - {name: writing-for-agents, path: skills/productivity/writing-for-agents, risk: R0}
+    # Its in-progress bucket: public on purpose, its author's beta.
+    - {name: chief-of-staff, path: skills/in-progress/chief-of-staff, risk: R1}
+    - name: claude-handoff
+      path: skills/in-progress/claude-handoff
+      risk: R1
+      note: "Its fresh agent is Claude Code under the run's own controls, working until it is done within the run."
+    - {name: loop-me, path: skills/in-progress/loop-me, risk: R0}
+    - {name: setup-ts-deep-modules, path: skills/in-progress/setup-ts-deep-modules, risk: R1}
+    - {name: writing-beats, path: skills/in-progress/writing-beats, risk: R0}
+    - {name: writing-fragments, path: skills/in-progress/writing-fragments, risk: R0}
+    - {name: writing-shape, path: skills/in-progress/writing-shape, risk: R0}
+    # Its misc bucket: kept, not promoted.
+    - {name: git-guardrails-claude-code, path: skills/misc/git-guardrails-claude-code, risk: R1}
+    - {name: migrate-to-shoehorn, path: skills/misc/migrate-to-shoehorn, risk: R1}
+    - {name: scaffold-exercises, path: skills/misc/scaffold-exercises, risk: R1}
+    - {name: setup-pre-commit, path: skills/misc/setup-pre-commit, risk: R1}
 entry_points:
   - id: plan
     summary: >-
@@ -149,6 +283,18 @@ entry_points:
 network:
   models: proxy-only
   search: none
+  # GitHub's and GitLab's APIs for its issue tracker (gh, glab) on the person's account, and
+  # npm's registry for the packages its TypeScript skills install into the project.
+  hosts: [api.github.com, github.com, uploads.github.com, gitlab.com, registry.npmjs.org]
+  # A GitLab of the person's own, by the host its account names.
+  account_ports:
+    GITLAB_HOST: [443]
+# Its issue tracker on the person's own GitHub or GitLab, each optional (connected in its
+# Setup); without them it is the local one.
+accounts: [github, gitlab]
+account_use:
+  github: {why: "Its issue tracker on your GitHub repositories (triage, to-spec, to-tickets, wayfinder), with GitHub's gh."}
+  gitlab: {why: "Its issue tracker on your GitLab projects (triage, to-spec, to-tickets, wayfinder), with GitLab's glab."}
 sandbox:
   workspace: rw
 compute:
@@ -156,12 +302,6 @@ compute:
   machine: true
   gpu: none
   memory_mb: 2048
-  platforms: [linux-x64, linux-arm64, darwin-x64, darwin-arm64, windows-x64]
-notices:
-  - >-
-    Its tickets and specs are files in your project. A GitHub or GitLab tracker needs your own
-    sign-in, which a run does not have; pushing and pull requests are your own steps on the run
-    page.
 # Delivered by its host's adapter, exactly as the host delivers them (checked by
 # tests/entries/test_skill_packs.py).
 controls:
@@ -176,7 +316,9 @@ risk:
   tier: R1
   reasons:
     - Its building and diagnosing skills run your project's own tests and programs in the sandbox; each command is checked first.
-    - "implement commits in the working copy (git), which you can undo; pushing needs your own sign-in, which a run does not have."
+    - "implement commits in the working copy (git), which you can undo; Haskap publishes a change only after you approve it on the run page."
+    - "With your GitHub or GitLab account connected, its issue tracker skills file, label and comment on issues there with gh or glab; each connection is recorded."
+    - "Its TypeScript skills install packages into your project from npm's registry; each connection is recorded."
 tests:
   offline: [tests/entries/test_skill_packs.py, tests/entries/test_engineering_packs.py]
 # Its own steps, from its skills (catalog_upstream/matt-pocock-skills/skills/: ask-matt's main flow:

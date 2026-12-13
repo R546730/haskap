@@ -19,7 +19,10 @@
 # a marketplace of several plugins (pack.plugins: pack_plugins) gives each whole, under its own
 # name: on Claude Code its skills, agents, slash commands, hooks (every command a hook runs
 # checked by Haskap first: checked_hooks) and Workflow scripts; on Codex its agents as agent
-# roles and on OpenCode as agents, with its commands.
+# roles and on OpenCode as agents, with its commands. A plugin's parts are read as Claude Code
+# reads them: its commands at any depth of commands/ (plugin_commands), an agent whose front
+# matter does not parse (frontmatter_read), a skill named oddly offered under its folder's
+# name (folder_named).
 # A skill whose SKILL.md has no front matter naming and describing it (Scientific Writer's
 # scholar-evaluation) is offered all the same: Haskap derives its name and description from its
 # first heading and paragraph and gives the host its own copy of the folder with that front
@@ -28,6 +31,7 @@
 from __future__ import annotations
 
 import contextlib
+import os
 import re
 import sys
 from dataclasses import dataclass
@@ -193,11 +197,15 @@ def skills_source(pack: registry.Entry) -> Path | None:
 
 
 # Returns: The pinned source skill ``s`` of ``pack`` is read from: ``own`` (the pack's,
-#   skills_source) for its own; for one of a companion's (PackSkill.source), that entry's
+#   skills_source) for its own; its non-free part's (PackSkill.part) for one of a part's; for one of a companion's (PackSkill.source), that entry's
 #   source where the companion is installed here (its licence accepted, if it asks for one)
 #   and its source is as pinned, so its programs are given with it (harness.entries.broker,
 #   _companions); else None, and it is not offered in this run.
 def skill_root(pack: registry.Entry, s, own: Path | None) -> Path | None:
+    if getattr(s, "part", ""):
+        # A skill of one of its non-free parts: that part's own pinned copy (manifest
+        # NonFreePart), fetched like the entry's own when missing (skills).
+        return pack.part_dir(s.part)
     if not getattr(s, "source", ""):
         return own
     from harness.entries import install, licence_accept
@@ -403,22 +411,32 @@ def derived_skill(pack: registry.Entry, name: str, folder: Path) -> Path | None:
 # Returns: The frontmatter of a SKILL.md (the YAML between its first two "---" lines), {}
 #   when it has none or it is not a mapping.
 def frontmatter(path: Path) -> dict:
+    return frontmatter_read(path)[0]
+
+
+# Returns: (the frontmatter of the Markdown file at ``path``, as ``frontmatter``; whether it
+#   has front matter that reads: a block between its first two "---" lines, at its very
+#   start, that is a YAML mapping). False for a file that has none (Sentry's code-simplifier
+#   agent, an HTML comment before its block) or whose YAML does not parse (its senpai agent,
+#   a description with ": " in it unquoted).
+def frontmatter_read(path: Path) -> tuple[dict, bool]:
     text = Path(path).read_text(encoding="utf-8", errors="replace")
     if not text.startswith("---"):
-        return {}
+        return {}, False
     head, sep, _rest = text[3:].partition("\n---")
     if not sep:
-        return {}
+        return {}, False
     try:
         data = yaml.safe_load(head)
     except yaml.YAMLError:
-        return {}
-    return data if isinstance(data, dict) else {}
+        return {}, False
+    return (data, True) if isinstance(data, dict) else ({}, False)
 
 
 # Returns: A line for everything in ``pack`` that does not hold up ([] when sound): its
-#   hosts listed and host agents, each entry point using an entry point every host has, its
-#   controls delivered exactly as its hosts deliver them, and each skill a SKILL.md whose
+#   hosts listed and host agents, each entry point using an entry point every host has (each of
+#   an own client's agent mode that uses one), its controls (an agent mode's pack.controls)
+#   delivered exactly as its hosts deliver them, and each skill a SKILL.md whose
 #   name is the manifest's and which says when to use it.
 def problems(pack: registry.Entry, base: Path | None = None) -> list[str]:
     m = pack.manifest
@@ -427,11 +445,14 @@ def problems(pack: registry.Entry, base: Path | None = None) -> list[str]:
         found = hosts(m, base)
     except ValueError as exc:
         return [str(exc)]
+    # Its controls on its hosts: a skill pack's own, an own client's agent mode's (pack.controls).
+    ctl = (m.pack.controls if m.pack is not None and m.pack.controls else m.controls)
     for h in found:
         points = {p.id for p in h.manifest.entry_points}
         out += [f"entry point {p.id} uses {p.uses}, which {h.manifest.name} does not have"
-                for p in m.entry_points if p.uses not in points]
-        if h.manifest.controls != m.controls:
+                for p in m.entry_points if (p.uses or m.kind == "skill-pack")
+                and p.uses not in points]
+        if h.manifest.controls != ctl:
             out.append(f"its controls are not delivered as {h.manifest.name} delivers them")
         if h.manifest.risk.tier > m.risk.tier:
             out.append(f"its risk tier {m.risk.tier} is below {h.manifest.name}'s "
@@ -440,14 +461,47 @@ def problems(pack: registry.Entry, base: Path | None = None) -> list[str]:
         offered = skills(pack)
     except ValueError as exc:
         return [*out, str(exc)]
+    try:
+        owners = {n: p.name for p in pack_plugins(pack)
+                  for n, _f in skills_by_plugin((p,), offered)[0][p.name]}
+    except ValueError:
+        owners = {}
     for name, folder in offered:
         fm = frontmatter(folder / "SKILL.md")
-        if fm.get("name") != name:
+        if fm.get("name") != name and not folder_named(fm.get("name"), name, folder) \
+                and not qualified(fm.get("name"), name, owners.get(name, "")):
             out.append(f"skill {name}: its SKILL.md is named {fm.get('name')!r}")
         if not str(fm.get("description") or "").strip():
             out.append(f"skill {name}: its SKILL.md does not say when to use it")
     out += plugin_problems(pack)
     return out
+
+
+# A skill's name as Claude Code takes it from its SKILL.md: lower-case letters, digits and
+# hyphens. A SKILL.md whose name is anything else (Zoom's ui-toolkit, "ui-toolkit/web") is
+# loaded all the same, under its folder's name (`claude plugin validate` lists it as
+# zoom-plugin:ui-toolkit); Codex and OpenCode list it under its own name as written.
+PLAIN_SKILL_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+# Returns: Whether skill ``name`` of a manifest is offered under its folder's name as Claude
+#   Code names it: its SKILL.md's ``given`` name is not a plain skill name (PLAIN_SKILL_NAME)
+#   and ``name`` is the name of ``folder``, the skill's folder (linked to its host under that
+#   name, unmodified).
+def folder_named(given, name: str, folder: Path) -> bool:
+    return isinstance(given, str) and bool(given.strip()) \
+        and not PLAIN_SKILL_NAME.fullmatch(given) and Path(folder).name == name
+
+
+# Returns: Whether skill ``name`` of a pack of several plugins (pack.plugins) is listed under
+#   its plugin's name: its SKILL.md's ``given`` name with ``plugin`` (the plugin it is in, ""
+#   for none) and a dash before it ("sales-call-prep" for sales' call-prep). A pack lists each
+#   skill once (pack.skills), and two of its plugins may each have a skill of one name, which
+#   Claude Code tells apart as "<plugin>:<name>" (Knowledge Work's sales:call-prep and
+#   common-room:call-prep); each is linked into its plugin under its own folder's name
+#   (adapters/_shared/skills.make_pack_plugins), so its host calls it as its marketplace does.
+def qualified(given, name: str, plugin: str) -> bool:
+    return bool(plugin) and isinstance(given, str) and name == f"{plugin}-{given}"
 
 
 # The front matter a plugin agent of a pack may have: words for the agent, the tools it may
@@ -461,6 +515,9 @@ PLUGIN_AGENT_KEYS = frozenset({"name", "description", "tools", "model", "color"}
 # gives an agent more than its host's run has.
 PROJECT_AGENT_KEYS = PLUGIN_AGENT_KEYS | {"maxTurns", "disallowedTools", "memory", "isolation",
                                           "skills"}
+# What a sub-agent of a plugin of a pack of several plugins (pack.plugins) may have besides: a
+# bound on its turns (Knowledge Work's brand-voice plugin's agents), which only ever gives it less.
+PACK_PLUGIN_AGENT_KEYS = PLUGIN_AGENT_KEYS | {"maxTurns"}
 # How a plugin's hook names a program of its own, as Claude Code fills it in.
 _ROOT_PATH = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT(?::-\.)?\}/([^\"'\s;|&<>]+)")
 
@@ -558,6 +615,11 @@ def plugin_problems(pack: registry.Entry) -> list[str]:
 #   it): a Markdown file with a name and a description and only ``keys``, its model "inherit"
 #   if any unless ``any_model`` (a pack of several plugins, or agents given everywhere: every
 #   sub-agent runs on the run's model whatever it names, CLAUDE_CODE_SUBAGENT_MODEL).
+#   An agent whose front matter does not read (frontmatter_read) is sound as Claude Code reads
+#   it, its file given unmodified: Claude Code loads it with every field ignored, named after
+#   its file and described as "Agent from <plugin> plugin" (code.claude.com/docs/en/plugins/
+#   components, "Frontmatter that doesn't parse"; `claude plugin validate` says the same), so
+#   it has its host's tools and the run's model, and nothing more.
 def _agent_problems(folder: Path, said: str, any_model: bool = False,
                     keys: frozenset = PLUGIN_AGENT_KEYS) -> list[str]:
     out: list[str] = []
@@ -565,7 +627,9 @@ def _agent_problems(folder: Path, said: str, any_model: bool = False,
         if f.suffix != ".md" or not f.is_file() or f.is_symlink():
             out.append(f"{said} {f.name}: not a Markdown file")
             continue
-        fm = frontmatter(f)
+        fm, reads = frontmatter_read(f)
+        if not reads:
+            continue
         extra = sorted(set(fm) - keys)
         if extra:
             out.append(f"{said} {f.name}: its front matter sets {extra}")
@@ -619,12 +683,39 @@ def _hook_problems(hooks: Path, parts: dict, said: str, prompts: bool = False,
 # The hook events a pack plugin's prompt hook may be on (_hook_problems): those that end a
 # turn or a sub-agent's, where it can only ask the session to go on.
 PROMPT_HOOK_EVENTS = frozenset({"Stop", "SubagentStop"})
-# The front matter a pack plugin's slash command may have: words for it, the tools it may
-# use (Claude Code still refuses those Haskap's runner refuses whatever a command allows:
-# its own web search and fetch, its question tool) and whether only a person may start it.
-# Never a model of its own.
-PLUGIN_COMMAND_KEYS = frozenset({"description", "argument-hint", "allowed-tools",
+# The front matter a pack plugin's slash command may have: its name (the last part of its
+# command name, as a skill's name is: Claude Code's commands take a skill's front matter), words
+# for it, the tools it may use (Claude Code still refuses those Haskap's runner refuses whatever
+# a command allows: its own web search and fetch, its question tool) and whether only a person
+# may start it. Never a model of its own.
+PLUGIN_COMMAND_KEYS = frozenset({"name", "description", "argument-hint", "allowed-tools",
                                  "disable-model-invocation"})
+
+
+# Returns: The slash commands of a plugin's commands folder ``folder`` as Claude Code reads
+#   that folder (code.claude.com/docs/en/plugins/components, Commands): each Markdown file in
+#   it or in a folder of it at any depth, by its command name after the plugin's: its folders
+#   and its file's name joined by ":" (commands/spec/create.md is "spec:create"), its front
+#   matter's ``name`` replacing the last part where it is a plain name. Anything else in the
+#   folder is not a command and is not read (Claude Skills' YAML companion files beside its
+#   commands, which its own docs tooling reads). Links are not followed. In name order.
+def plugin_commands(folder: Path) -> list[tuple[str, Path]]:
+    out: list[tuple[str, Path]] = []
+
+    def walk(here: Path, parts: tuple[str, ...]) -> None:
+        for f in sorted(here.iterdir()):
+            if f.is_symlink():
+                continue
+            if f.is_dir():
+                walk(f, (*parts, f.name))
+            elif f.is_file() and f.suffix == ".md":
+                given = frontmatter(f).get("name")
+                last = given if isinstance(given, str) and PLAIN_SKILL_NAME.fullmatch(given) \
+                    else f.stem
+                out.append((":".join((*parts, last)), f))
+
+    walk(Path(folder), ())
+    return sorted(out)
 # The entries of a plugin Claude Code reads that Haskap makes itself (pack_plugins): its
 # skills (the pack's offered skills), its manifest (its name) and its hooks (each command
 # checked first).
@@ -747,15 +838,24 @@ def pack_plugin_problems(pack: registry.Entry) -> list[str]:
     out: list[str] = []
     for p in plugins:
         if p.agents is not None:
-            out += _agent_problems(p.agents, f"{p.name} agent", any_model=True)
+            out += _agent_problems(p.agents, f"{p.name} agent", any_model=True,
+                                   keys=PACK_PLUGIN_AGENT_KEYS)
         if p.commands is not None:
-            for f in sorted(p.commands.iterdir()):
-                if f.suffix != ".md" or not f.is_file() or f.is_symlink():
-                    out.append(f"{p.name} command {f.name}: not a Markdown file")
-                    continue
+            # Every Markdown file at any depth is a command (plugin_commands); a link anywhere
+            # in the folder is refused, never followed.
+            links = sorted(os.path.relpath(os.path.join(here, n), p.commands)
+                           for here, dirs, files in os.walk(p.commands, followlinks=False)
+                           for n in (*dirs, *files) if os.path.islink(os.path.join(here, n)))
+            out += [f"{p.name} command {rel}: a link, not a file" for rel in links]
+            names: dict[str, str] = {}
+            for name, f in plugin_commands(p.commands):
+                rel = str(f.relative_to(p.commands))
+                if name in names:
+                    out.append(f"{p.name} commands {names[name]} and {rel} are both {name}")
+                names[name] = rel
                 extra = sorted(set(frontmatter(f)) - PLUGIN_COMMAND_KEYS)
                 if extra:
-                    out.append(f"{p.name} command {f.name}: its front matter sets {extra}")
+                    out.append(f"{p.name} command {rel}: its front matter sets {extra}")
         if p.hooks is not None:
             out += _hook_problems(p.hooks, {**dict(p.parts), "hooks": p.hooks},
                                   f"{p.name}'s", prompts=True)
@@ -822,13 +922,15 @@ NESTED_CODEX_HOME = "/run/haskap-nested-codex"
 
 
 # Returns: (the pack's installation, each tool it gives its host as (command name, program
-#   in that installation, links resolved)); (None, ()) for a pack without tools or a Python
-#   environment of its own (pack.python: its installation, and no tools).
+#   in that installation, or a shim of its adapter folder, links resolved)); (None, ()) for a
+#   pack without tools or a Python environment of its own (pack.python: its installation,
+#   and no tools).
 # Errors: ValueError when its installation is not the pinned one, or a tool is not a file
 #   inside it.
 def tools(pack: registry.Entry) -> tuple[Path | None, tuple[tuple[str, Path], ...]]:
     m = pack.manifest
     if m.pack is None or not (m.pack.tools or m.pack.platform_tools or m.pack.python
+                              or m.pack.adapter_tools
                               or (m.pack.workdir and m.pack.workdir.links)):
         return None, ()
     from harness.entries import install
@@ -846,6 +948,14 @@ def tools(pack: registry.Entry) -> tuple[Path | None, tuple[tuple[str, Path], ..
         if root not in real.parents or not real.is_file():
             raise ValueError(f"{m.name}: tool {name} ({rel}) is not a program in its "
                              "installation")
+        out.append((name, real))
+    # Haskap's own shims in its adapter folder (pack.adapter_tools), which its host's jail reads.
+    adapter = pack.adapter_dir.resolve()
+    for name, rel in sorted(m.pack.adapter_tools.items()):
+        real = (adapter / rel).resolve()
+        if adapter not in real.parents or not real.is_file() or not os.access(real, os.X_OK):
+            raise ValueError(f"{m.name}: tool {name} ({rel}) is not a program in its adapter "
+                             "folder")
         out.append((name, real))
     if m.pack.python and not (install.venv_bin(root / m.pack.python)
                               / ("python.exe" if sys.platform == "win32" else "python3")).exists():

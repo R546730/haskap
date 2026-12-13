@@ -62,13 +62,15 @@ def test_its_manifest_both_entry_points_act_as_checks():
         pytest.skip("promptfoo is not listed")
     m = e.manifest
     assert m.upstream.licence == "MIT" and m.upstream.tag == "0.125.1"
+    # Its own commands, then its agent mode (test: on a host with its MCP server,
+    # tests/entries/test_promptfoo_mcp_adapter.py).
     assert [p.id for p in m.entry_points] == ["judge", "eval", "redteam", "dataset", "assertions",
-                                         "view", "scan-model", "command"]
+                                         "view", "scan-model", "command", "test"]
     assert m.sandbox.home is True and m.sandbox.preview is True
-    # Every one but its dataset generation, its viewer and its other commands can act as a
-    # check (its model scan among them).
+    # Every one but its dataset generation, its viewer, its other commands and its agent mode
+    # can act as a check (its model scan among them).
     assert all(p.check is not None for p in m.entry_points
-               if p.id not in ("dataset", "assertions", "view", "command"))
+               if p.id not in ("dataset", "assertions", "view", "command", "test"))
     assert m.controls["risky_commands"] == "execve-audit" and e.source_refusal() == ""
     pkg = json.loads((e.adapter_dir / "package.json").read_text(encoding="utf-8"))
     assert pkg["dependencies"]["promptfoo"] == "0.125.1"

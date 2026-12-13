@@ -15,7 +15,7 @@
 #   revises the plan (reply_to_guests); agents only suggest: Haskap proposes a change as a card
 #   and the person applies it. A
 #   guest is a host agent given a skill from the catalog (the Critic: the Premortem pack's
-#   premortem skill; the Red team and the Assumption auditor: the Plan Critique pack's
+#   premortem skill; the Red team and the Assumption auditor: the PM Claude Skills pack's
 #   red-team-review and assumption-audit), run on the first available model of its roster, or with its own Spread
 #   models pill on (its View agent on Agents & workflows), of a model family no other agent
 #   here uses (harness.haskap_agents.spread;
@@ -112,11 +112,11 @@ GUESTS: dict[str, Guest] = {g.id: g for g in (
           area="failure modes and what is missing"),
     Guest("red-team", "Red team", "Attacks the plan as a room of hostile experts would, then "
           "ranks the most dangerous risks and the changes that would most strengthen it.",
-          entry="plan-critique", skill="red-team-review",
+          entry="pm-claude-skills", skill="red-team-review",
           area="attacks, abuse and the most dangerous risks"),
     Guest("assumptions", "Assumption auditor", "Names the assumptions the plan rests on, ranks "
           "them by how much depends on each, and flips each to see which one breaking would "
-          "sink it.", entry="plan-critique", skill="assumption-audit",
+          "sink it.", entry="pm-claude-skills", skill="assumption-audit",
           area="hidden assumptions"),
     Guest("reviewer", "Reviewer", "Checks the plan's claims, evidence and method the way a "
           "careful scientific reviewer would.", entry="scientific-skills",
@@ -639,9 +639,9 @@ def brief(doc: dict, text: str, gid: str = "", label: str = "", conv=None) -> st
         # It works with the others (harness.haskap_agents.acting): it may ask them, and the person.
         group += ("\n\nYou work with the other agents here: to ask one of them something in its "
                   "area, write @ and its name in your reply (\"@researcher, check whether ...\"); "
-                  "it answers you. When the agents here agree on something, or the person must "
-                  "decide, write @you with one sentence saying what they need to decide. Do "
-                  "neither when it is not needed.")
+                  "it answers you. When the person must decide something, ask them with your "
+                  "ask_you tool (one question, a few answers to choose from) rather than writing "
+                  "@you. Do neither when it is not needed.")
     return ("The task, its plan and the alternatives:\n" + json.dumps(seen, indent=1)
             + (f"\n\n{facts}" if facts else "") + group
             + "\n\n" + (label or "The person asks you:") + "\n" + text)
@@ -745,7 +745,7 @@ def _speak_turn(conv, row: dict, text: str, opener, *, asked: str = "person", ca
         from harness.voice import call_tools
 
         kind = support.connection_of(hosting.split(connection)[0])
-        specs = tools.guest_tools(give, kind)
+        specs = [*tools.guest_tools(give, kind), ask_spec(conv, g)]
         # A saved agent answers what it was asked: the guests' tools without the verdict card,
         # held to its own requests and minutes per call (agent_limits); a guest's turn is the
         # conversation's TURN_SECONDS.
@@ -1459,6 +1459,86 @@ def reply_to_guests(cid: str, names: list[str], *, root: Path | None = None,
 
 # An agent asking for the person's attention in what it said ("@you").
 _ASKS_YOU = re.compile(r"(?<![\w@])@you(?![\w-])", re.IGNORECASE)
+
+
+# The most questions an agent's ask_you takes in one call, and the most options of each.
+ASK_OPTIONS = 4
+ASK_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["question"],
+              "properties": {
+                  "question": {"type": "string", "maxLength": 400,
+                               "description": "One question for the person, in plain words"},
+                  "options": {"type": "array", "maxItems": ASK_OPTIONS,
+                              "description": "Up to four answers to choose from, the one you "
+                                             "recommend first; the person can always answer "
+                                             "in their own words",
+                              "items": {"type": "object", "additionalProperties": False,
+                                        "required": ["label"],
+                                        "properties": {"label": {"type": "string",
+                                                                 "maxLength": 120},
+                                                       "detail": {"type": "string",
+                                                                  "maxLength": 240}}}}}}
+
+
+# Returns: Agent ``g``'s ask_you tool in conversation ``conv``: a question for the person, shown in
+#   the question panel above the chat box tagged with its name ("Critic asks"), beside any other
+#   agent's and Haskap's (each a page of the one panel), with a "needs you" notification. The
+#   person's answer comes back to it as their message naming it (answer_agent).
+def ask_spec(conv, g):
+    def ask(a: dict) -> tuple[str, bool]:
+        q = " ".join(str(a.get("question") or "").split())[:400]
+        if not q:
+            return "Say the question.", True
+        opts = []
+        for o in (a.get("options") or [])[:ASK_OPTIONS]:
+            label = " ".join(str((o or {}).get("label") or "").split())[:120]
+            if label:
+                opts.append({"label": label,
+                             "detail": " ".join(str(o.get("detail") or "").split())[:240]})
+        qid = "q" + secrets.token_hex(5)
+        with conv.mu:
+            conv.doc.setdefault("agent_questions", []).append(
+                {"id": qid, "agent": g.id, "name": g.name, "question": q, "options": opts,
+                 "at": _now(), "answer": None})
+        _needs_you(conv, g.name, q, qid)
+        return ("Asked: the person sees it above the chat box and answers it there; their "
+                "answer comes to you in the chat. Do not ask it again in your words."), False
+
+    return tools.Spec("ask_you", (
+        "Ask the person a question when they must decide something you cannot (what to do with "
+        "their files, which way to go): one question, a few answers to choose from. Use it "
+        "instead of writing @you."), ASK_SCHEMA, ask)
+
+
+# The person's answer to question ``qid`` an agent asked in ``cid`` (ask_you): ``choice`` (an
+#   option's index, or None) and ``answer`` (their own words). It is said in the chat as their
+#   message to that agent ("@critic, on “...”: ..."), which the agent answers, as any message
+#   naming it is (post); its notification is done.
+# Returns: The view.  Errors: AgentError for no such question or one answered already.
+def answer_agent(cid: str, qid: str, choice, answer: str, *, root: Path | None = None,
+                 opener=None) -> dict:
+    from harness.runtime import notifications
+
+    conv = _load_conv(Planner, cid, root)
+    with conv.mu:
+        q = next((x for x in conv.doc.get("agent_questions") or [] if x.get("id") == qid), None)
+        if q is None:
+            raise AgentError("there is no such question here")
+        if q.get("answer") is not None:
+            raise AgentError("this was answered already")
+        opts = q.get("options") or []
+        words = str(answer or "").strip() or (
+            opts[choice]["label"] if isinstance(choice, int) and not isinstance(choice, bool)
+            and 0 <= choice < len(opts) else "")
+        if not words:
+            raise AgentError("choose one of the answers, or say your own")
+        q["answer"] = words
+        row = _row(conv.doc, str(q.get("agent") or ""))
+    conv.save()
+    with contextlib.suppress(Exception):
+        notifications.resolve(f"needs-you:{conv.id}:{qid}")
+    # (A built-in guest is named by its id, "@assumptions"; a saved agent by its handle.)
+    handle = (row or {}).get("handle") or str(q.get("agent") or "")
+    return post(cid, f"@{handle}, on “{q['question']}”: {words}", root=root, opener=opener)
 
 
 # Says to the person, as a "needs you" notification, that agent ``name`` asks for them in

@@ -13,7 +13,7 @@ import json
 import math
 import re
 
-from harness.entries import areas
+from harness.entries import areas, manifest
 from harness.haskap_agents import tool_search as ts
 from harness.haskap_agents import tools
 from harness.tool_search import library
@@ -166,7 +166,9 @@ def test_the_library_and_its_written_lines():
     # Only skill packs make the library: an orchestrator's or a program's own SKILL.md files are
     # its instructions for its own agents (Ralph's, Bernstein's, Codex's, Gas City's), not tools.
     from harness.entries import registry
-    kinds = {i: e.manifest.kind for i, e in registry.entries().items()}
+    # (Or an own client's agent mode, whose pack offers its project's skill: browser-use's.)
+    kinds = {i: ("skill-pack" if e.manifest.pack is not None else e.manifest.kind)
+             for i, e in registry.entries().items()}
     assert {kinds[s.entry] for s in lib} == {"skill-pack"}
     assert not {"ralph-orchestrator", "bernstein", "codex", "gascity", "strix"} & {s.entry for s in lib}
     ars = [s for s in lib if s.entry == "academic-research-skills"]
@@ -236,7 +238,8 @@ def test_search_tools_is_one_of_the_planners_tools(monkeypatch):
     assert names.index("search_tools") == names.index("list_saved_agents") + 1
     assert names.index("list_saved_agents") == names.index("list_agents") + 1
     spec = tools.search_tool()
-    assert spec.schema["required"] == ["query"]
+    # (One need as query, or several as needs: neither alone is required.)
+    assert spec.schema["required"] == [] and spec.schema["properties"]["needs"]["maxItems"] == 8
     seen = {}
 
     def fake(query, k=20):
@@ -252,7 +255,28 @@ def test_search_tools_is_one_of_the_planners_tools(monkeypatch):
     assert [r["skill"] for r in out["results"]] == ["paper-review", "tower-defense"]
     assert "ask_questions (sets: licence" in out["licence"]
     text, error = spec.handler({"query": "  "})
-    assert error and "Give a query" in text
+    assert error and "List what the job needs" in text
+
+
+# A job that needs several things is searched per need: each its own best few, in order, a skill
+# found for more than one need marked shared with the others, and the planner told to pick one
+# for each need and say which one nothing covers.
+def test_a_job_is_searched_need_by_need(monkeypatch):
+    got = ts.search_needs(["check the readme style", "find a leaked password",
+                           "check the readme style", " "], 2, embed=None, skills=LIB)
+    assert got.mode == ts.KEYWORD and [g["need"] for g in got] == [
+        "check the readme style", "find a leaked password"]
+    assert got[0]["results"][0]["skill"] == "markdown-lint"
+    assert got[1]["results"][0]["skill"] == "secret-scan"
+    shared = ts.search_needs(["password tokens", "leaked keys"], 1, embed=None, skills=LIB)
+    assert [r["shared"] for g in shared for r in g["results"]] == [["leaked keys"],
+                                                                   ["password tokens"]]
+    spec = tools.search_tool()
+    text, error = spec.handler({"needs": ["check the readme style", "find a leaked password"]})
+    out = json.loads(text)
+    assert not error and [g["need"] for g in out["needs"]] == ["check the readme style",
+                                                              "find a leaked password"]
+    assert "Pick one skill or entry for each need" in out["choose"]
 
 
 # The planner's instructions tell it to search before it builds an agent or a workflow, and to
@@ -262,6 +286,8 @@ def test_the_planner_is_told_to_search_first():
 
     text = (harness_root() / "harness/haskap_agents/skills/task_planner.md").read_text(encoding="utf-8")
     assert re.search(r"Search before you build a custom agent or a\s+workflow", text)
+    assert "First list the separate things the job needs" in text
+    assert re.search(r"which need nothing in the catalog\s+covers", text)
     assert "choose from the results yourself" in text
     assert "`search_tools` for the skills that already do that job" in text
 
@@ -274,8 +300,11 @@ def test_the_shipped_skills_match_the_upstream_records():
 
     shipped = library.read_skills()["entries"]
     for entry_id, e in registry.entries().items():
-        if e.source_dir is None or e.manifest.kind != library.PACK:
-            assert entry_id not in shipped, entry_id     # only skill packs make the library
+        m = e.manifest
+        # Only skill packs make the library (and an own client's agent mode that offers skills).
+        if e.source_dir is None or (m.kind != library.PACK
+                                    and (m.pack is None or not m.pack.skills)):
+            assert entry_id not in shipped, entry_id
             continue
         row = shipped[entry_id]
         assert row["pinned"] == upstream.read_record(e.source_dir)["commit"] \
@@ -285,9 +314,11 @@ def test_the_shipped_skills_match_the_upstream_records():
         # entry's source.
         from harness.entries import packs
 
+        # (And a non-free part's from its own copy: manifest nonfree_parts.)
         source = packs.skills_source(e)
-        assert all(s["path"].startswith(source.relative_to(registry.root()).as_posix())
-                   for s in row["skills"]), entry_id
+        roots = (source.relative_to(registry.root()).as_posix(),
+                 *(manifest.part_path(m, p) for p in m.nonfree_parts))
+        assert all(s["path"].startswith(roots) for s in row["skills"]), entry_id
     doc, behind = library.generate()
     assert behind == []
     assert doc["entries"] == shipped
@@ -310,10 +341,10 @@ def test_the_library_needs_no_sources(monkeypatch):
     doc, behind = library.generate(current=current)
     assert behind == [] and doc["entries"] == current["entries"]
     moved = {**current, "entries": {**current["entries"],
-                                    "plan-critique": {**current["entries"]["plan-critique"],
+                                    "pm-claude-skills": {**current["entries"]["pm-claude-skills"],
                                                       "pinned": "0" * 40}}}
     _doc, behind = library.generate(current=moved)
-    assert behind == ["plan-critique"]
+    assert behind == ["pm-claude-skills"]
 
 
 # A skill of an entry that is not installed (its source not fetched) is found, and search_tools

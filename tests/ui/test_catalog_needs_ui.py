@@ -96,7 +96,7 @@ window.pair = (sel, pseudo) => { const e = document.querySelector(sel); if (!e) 
 return 1"""
 
 
-# Nothing installed, signed in, accepted or connected but Rowan's account (its badge is the
+# Nothing installed, signed in, accepted or connected but GPT Researcher MCP's Tavily account (its badge is the
 # quiet one), every platform and need given here, whatever this computer has.
 @pytest.fixture
 def world(monkeypatch, tmp_path):
@@ -117,7 +117,7 @@ def world(monkeypatch, tmp_path):
     monkeypatch.setattr(vendor_signins, "root", lambda: tmp_path / "entry-accounts")
     monkeypatch.setattr(licence_accept, "accepted", lambda e: False)
     monkeypatch.setattr(accounts, "store_path", lambda: tmp_path / "cfg" / "entry-accounts.json")
-    accounts.save("rowan", {"ROWAN_API_KEY": "stand-in"})
+    accounts.save("tavily", {"TAVILY_API_KEY": "stand-in"})
     monkeypatch.setattr(services, "_settings_doc", dict)
     monkeypatch.setattr(entries_routes, "_need_blocks", lambda need: "")
     monkeypatch.setattr(stars, "count", lambda i: STARS.get(i, 100))
@@ -176,7 +176,7 @@ def test_cards_and_view_workflow_say_what_they_need(journey, tmp_path, world):
         # Amber: the badge's "!" is a filled round mark in the theme's warning tone; the met one
         # is a quiet chip with no mark.
         look = page.js("""const b = document.querySelector('[data-entry=example-vendor] [data-part=catalog-need]');
-            const m = document.querySelector('[data-entry=rowan] [data-part=catalog-need]');
+            const m = document.querySelector('[data-entry=gptr-mcp] [data-part=catalog-need]');
             const probe = document.createElement('i'); probe.style.color = 'var(--st-warning)'; document.body.append(probe);
             const warn = getComputedStyle(probe).color; probe.remove();
             const p = getComputedStyle(b, '::before');
@@ -283,7 +283,7 @@ def test_cards_and_view_workflow_say_what_they_need(journey, tmp_path, world):
 # The stand-in and Hermes installed (stand-ins), the stand-in not signed in: its Before it can
 # run has its own Sign in, once (replaced in the page first, so nothing is signed in to);
 # Hermes's Optional row's Connect one in Setup focuses its Setup's first bot's Connect;
-# Rowan's Before it can run, every need met, is quiet. For every built-in theme, light and
+# GPT Researcher MCP's Before it can run, every need met, is quiet. For every built-in theme, light and
 # dark, the words of both looks read at 4.5:1 or more on what is behind them: the badge, its
 # "!", the group's heading, rows and line, the met chip and met row, and the optional line on
 # Hermes's card and in its View workflow.
@@ -309,7 +309,7 @@ def test_the_box_signs_in_and_both_looks_read_in_every_theme(journey, tmp_path, 
         assert len(themes) >= 10, themes
         parts = {"badge": ("[data-part=catalog-card][data-entry=example-vendor] [data-part=catalog-need]", ""),
                  "bang": ("[data-part=catalog-card][data-entry=example-vendor] [data-part=catalog-need]", "::before"),
-                 "met": ("[data-part=catalog-card][data-entry=rowan] [data-part=catalog-need]", ""),
+                 "met": ("[data-part=catalog-card][data-entry=gptr-mcp] [data-part=catalog-need]", ""),
                  "head": ("[data-part=entry-setup-before] > summary > h5", ""),
                  "row": ("[data-part=entry-setup-before] [data-part=catalog-account] b", ""),
                  "until": ("[data-part=entry-setup-before] [data-part=catalog-needs-until]", ""),
@@ -342,15 +342,15 @@ def test_the_box_signs_in_and_both_looks_read_in_every_theme(journey, tmp_path, 
             return {text, focus: document.activeElement.dataset.part, account: document.activeElement.closest('[data-part=entry-account]').dataset.account}""")
         assert got == {"text": HERMES_LINE + " Hermes works without it. Connect one in Setup",
                        "focus": "entry-account-connect", "account": "telegram"}, got
-        # Rowan, its account connected: Before it can run is quiet, every need a done row,
+        # GPT Researcher MCP, its Tavily account connected: Before it can run is quiet, every need a done row,
         # nothing held back.
-        page.js("location.hash = '#catalog/rowan'; await until(() => document.querySelector('[data-part=entry-workflow-sheet][data-entry=rowan] [data-part=entry-setup-before]'), 15000); return 1")
+        page.js("location.hash = '#catalog/gptr-mcp'; await until(() => document.querySelector('[data-part=entry-workflow-sheet][data-entry=gptr-mcp] [data-part=entry-setup-before]'), 15000); return 1")
         got = page.js("""const box = document.querySelector('[data-part=entry-setup-before]'), h = box.querySelector(':scope > summary > h5');
             return {met: box.dataset.met, boxed: box.classList.contains('cat-needbox'), head: h.textContent,
                     rows: [...box.querySelectorAll('[data-part=catalog-need-row] .es-grow > b')].map(r => r.textContent),
                     until: !!box.querySelector('[data-part=catalog-needs-until]'), actions: box.querySelectorAll('button').length,
                     bang: getComputedStyle(h, '::before').content}""")
-        assert got["rows"] == ["Rowan account connected"] and got["met"] == "true" and not got["boxed"], got
+        assert got["rows"] == ["Tavily account connected"] and got["met"] == "true" and not got["boxed"], got
         assert got["head"] == "Before it can run" and not got["until"] and got["actions"] == 0, got
         assert "!" not in got["bang"], got
         for scheme in ("light", "dark"):

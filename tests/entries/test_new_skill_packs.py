@@ -1,6 +1,7 @@
 # tests/entries/test_new_skill_packs.py
 # Purpose: Checks the skill packs added on 2026-11-19 (Anthropic Skills, PM Skills,
-#   Knowledge Work Data, Cloud and DevOps Skills, Education Skills, Trail of Bits Skills):
+#   Cloud and DevOps Skills, Education Skills, Trail of Bits Skills; Knowledge Work Data's plugin
+#   is now Knowledge Work's, tests/entries/test_knowledge_work_packs.py):
 #   each one's pin, licence and area, its shelf, the skills it offers and those it leaves out (not imported, or kept and not offered, as its manifest says), that it works
 #   on every kind of connection, and that a pack with its own Python has a hash-locked
 #   environment with what its skills need.
@@ -21,10 +22,7 @@ PACKS = {
                          "content", "design-copy", "R2", 18),
     "pm-skills": ("https://github.com/phuryn/pm-skills",
                   "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef", "MIT",
-                  "research", "plans", "R0", 69),
-    "knowledge-work-data": ("https://github.com/anthropics/knowledge-work-plugins",
-                            "0e0fcacddcc892eb92a1b7873ff9d68159c47571", "Apache-2.0",
-                            "docs", "data", "R1", 10),
+                  "research", "plans", "R1", 69),
     "devops-skills": ("https://github.com/wshobson/agents",
                       "42203085cfc5736204bf0f6d436dff7e1da0bf3f", "MIT",
                       "software", "skills", "R1", 185),
@@ -49,8 +47,6 @@ PYTHON = {
     "anthropic-skills": {"pillow", "reportlab", "numpy", "openpyxl", "pandas", "markitdown",
                          "python-pptx", "pypdf", "pdfplumber", "pytesseract", "playwright",
                          "anthropic", "mcp"},
-    "knowledge-work-data": {"pandas", "numpy", "scipy", "statsmodels", "matplotlib", "seaborn",
-                            "plotly", "duckdb", "openpyxl", "pyarrow"},
 }
 
 
@@ -122,15 +118,3 @@ def test_its_python_is_hash_locked_with_what_its_skills_need(pack_id):
     # evaluation asks Anthropic's API through the run's own proxy.
     if pack_id != "anthropic-skills":
         assert not pinned & {"requests", "httpx", "kaleido", "openai", "anthropic"}
-
-
-# The data plugin's connectors (remote MCP servers, each on the person's own account) are in
-# its pinned copy but never given: the pack names no MCP server and is no Claude Code plugin,
-# so its host is never pointed at the plugin's .mcp.json.
-def test_the_data_pack_gives_no_connector():
-    e = registry.entries()["knowledge-work-data"]
-    assert [p.relative_to(e.source_dir).as_posix()
-            for p in e.source_dir.rglob(".mcp.json")] == ["data/.mcp.json"]
-    assert not e.manifest.pack.mcp and e.manifest.pack.plugin is None
-    assert packs.mcp_servers(e) == {} and packs.plugin_parts(e) == ()
-    assert e.manifest.network.hosts == () and e.manifest.network.web == "none"

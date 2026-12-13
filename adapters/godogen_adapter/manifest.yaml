@@ -34,8 +34,14 @@
 # decision of 2026-11-15), through its host's one way out, each connection recorded, and every
 # install command checked first.
 #
-# Its asset-gen skill (published with its runtime) works as upstream's publish.sh sets it up
-# without a godogen_assets checkout: "the paid APIs only". Its tools run on a hash-locked Python
+# Its asset-gen skill is published with its runtime by upstream's publish.sh, for the host the
+# run is on, as upstream publishes it for each (the briefs: `--agent claude` writes CLAUDE.md and
+# .claude/skills/asset-gen, `--agent codex` AGENTS.md and .agents/skills/asset-gen, where Codex
+# finds skills; a host that does not list it reads its SKILL.md there). It is rendered for the
+# run's engine and godogen_assets checkout by publish.sh, so it is not in pack.skills, whose
+# skills are offered as the pinned source has them (its SKILL.md there is a template).
+# Without a godogen_assets checkout it works as upstream's publish.sh sets it up: "the paid APIs
+# only", local and cloud alike once that checkout is here (below). Its tools run on a hash-locked Python
 # of its own (requirements.lock: xai-sdk, google-genai, rembg with ONNX Runtime, pymatting; on an
 # NVIDIA GPU its cuda layer's onnxruntime-gpu)
 # first on the host's PATH, with rembg's birefnet-general model pinned in the installation

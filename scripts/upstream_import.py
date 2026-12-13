@@ -11,7 +11,7 @@
 #   Never by Haskap at run time: nothing updates itself.
 #
 #   .venv/bin/python scripts/upstream_import.py ID REPO_URL COMMIT --licence SPDX [--tag TAG]
-#       [--keep PATH ...] [--system | --non-free] [--replace]
+#       [--keep PATH ...] [--system | --non-free [--part PART]] [--replace]
 #   .venv/bin/python scripts/upstream_import.py ID TERMS_URL --vendor-terms --non-free
 #       --licence LICENSEREF --extract JSON --date YYYY-MM-DD [--sha256 HEX] [--replace]
 #
@@ -35,6 +35,10 @@
 # root that licenses each folder on its own may instead have each kept folder hold its own
 # licence file at its top. Only those paths are fetched; the
 # record lists them; every file kept is still byte for byte the upstream's.
+#
+# --part PART (with --non-free) imports a part of the free entry ID whose licence is not free
+# (Scientific Skills' rowan skill) into nonfree_upstream/ID/PART, at the entry's own repository
+# and commit, with its own record (harness.entries.manifest.NonFreePart).
 #
 # An existing <folder>/<id>/ is replaced only with --replace, and only after the new copy is
 # complete and hashed. ID must be an id (lower-case letters, digits, dashes). Needs git
@@ -143,6 +147,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--non-free", dest="non_free", action="store_true",
                     help="import into nonfree_upstream/ (a catalog entry whose licence is not "
                          "free); refused for a free licence")
+    ap.add_argument("--part", default="",
+                    help="with --non-free: a part of the free entry ID that is not free, into "
+                         "nonfree_upstream/ID/PART (manifest nonfree_parts), at the entry's "
+                         "own commit")
     ap.add_argument("--replace", action="store_true",
                     help="replace a source already imported (moving its pin); without it an "
                          "existing <folder>/<id>/ is never touched")
@@ -170,10 +178,25 @@ def main(argv: list[str] | None = None) -> int:
                  "redistribution")
     folder = (upstream.SYSTEM if args.system else upstream.NONFREE if args.non_free
               else upstream.CATALOG)
+    if args.part:
+        # A non-free part of a free entry (harness.entries.manifest.NonFreePart): beside the
+        # entry's own copy in catalog_upstream/, apart in nonfree_upstream/<id>/<part>.
+        if not args.non_free or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", args.part):
+            ap.error("--part names a folder, with --non-free (a part that is not free)")
+        try:
+            pin = upstream.read_record(ROOT / upstream.CATALOG / args.id)
+        except ValueError:
+            ap.error(f"--part is a part of an entry imported in {upstream.CATALOG}/{args.id}")
+        if (pin["repo"], pin["commit"]) != (args.repo, args.commit):
+            ap.error(f"a part is of the entry's repository at its commit ({pin['repo']} at "
+                     f"{pin['commit'][:12]})")
+        (ROOT / folder / args.id).mkdir(parents=True, exist_ok=True)
+        args.id = f"{args.id}/{args.part}"
     dest = ROOT / folder / args.id
-    if dest.parent.resolve() != (ROOT / folder).resolve() or dest.is_symlink():
+    if dest.parent.resolve() != (ROOT / folder / Path(args.id).parent).resolve() \
+            or dest.is_symlink():
         ap.error(f"{folder}/{args.id} is not a plain folder inside {folder}/")
-    for other in (f for f in upstream.FOLDERS if f != folder):
+    for other in (f for f in upstream.FOLDERS if f != folder and not args.part):
         if (ROOT / other / args.id).exists():
             ap.error(f"{args.id} is already in {other}/; one id names one pinned source")
     if dest.exists() and not args.replace:

@@ -128,6 +128,44 @@ atın. Yeni bir girdi Full kurulumunda yer alır; hangi girdilerin Light veya Me
 **Özellikler.** Bir düzeltmeden büyük her şey için lütfen önce bir issue açın; böylece siz zaman
 harcamadan önce bunun nasıl oturacağını konuşabiliriz.
 
+## Bir proje kataloğa nasıl girer
+
+Açık kaynak bir proje eklemek ya da onu daha yeni bir sürüme taşımak her zaman aynı adımlardan
+geçer:
+
+1. **Hepsini okuyun.** README'sini, belgelerini, yapılandırmasını, komut satırı seçeneklerini,
+   eklentilerini, bağlayıcılarını ve isteğe bağlı eklerini; böylece yapabildiği her şeyi bilirsiniz.
+2. **Lisansını kontrol edin.** Özgür bir lisans ana kataloğa girer. Özgür olmayan ama yine de
+   yeniden dağıtılmasına izin veren bir lisans, Debian'ın yaptığı gibi non-free bölümüne girer.
+   Yeniden dağıtılmasını ya da başka araçlarla birlikte kullanılmasını yasaklayan koşullar onu
+   dışarıda bırakır.
+3. **Değiştirmeden sabitleyin.** Onu `scripts/upstream_import.py` ile sabitlenmiş bir commit'te
+   içe aktarın (varsa bir sürüm etiketinde). Yalnızca ağacın hash'iyle birlikte kaydı commit
+   edilir. Kurduğu her şey de hash ile sabitlenir; kendi kendini güncelleme ve telemetri kapatılır.
+4. **Her özelliği çalıştırın.** Her özelliğin ihtiyaç duyduğunu kurun. Kullanabildiği her hizmet
+   (bir GitHub girişi, Sentry, Notion, bir görüntü ya da ses sağlayıcısı) `harness/entries/accounts.py`
+   içinde bir hesap alır ve manifestin `accounts:` bölümünde ne için olduğuyla birlikte listelenir.
+   Kişi onu öğenin Kurulum'unda bir kez bağlar ve çalıştırmalar o andan itibaren onu kullanır.
+   Barındırılan bağlayıcılar `pack.remote_mcp` içinde bildirilir; hizmet OAuth kullanıyorsa OAuth
+   kişinin tarayıcısında yapılır. Hermes Agent ve Knowledge Work Data iyi örneklerdir. Bir özelliği
+   hesap gerektiriyor diye asla kullanılamaz olarak işaretlemeyin. Yalnızca gerçek bir engel,
+   örneğin bunu yasaklayan bir sağlayıcı koşulu, katalogda gerekçesiyle birlikte bir uyarıya
+   dönüşür.
+5. **Ona Haskap'ın denetimlerini verin.** Diğer her öğeyle aynı sınırlar, komut kontrolleri, sonuç
+   kontrolleri ve onayla korumalı alanda çalışır. Haskap'ın bir şeyi kendisinin yaptığı yerlerde
+   (onayınızdan sonra bir pull request açmak, daha yeni bir sürümü yeni bir sabitleme olarak almak),
+   bu, öğenin kendi yönteminin yerini alır.
+6. **Bulunabilir hale getirin.** Katalog rehberine satırını, araç aramasına
+   (`scripts/tool_search_skills.py`, `scripts/tool_search_lines.py`) becerilerini ve
+   "People ask for this when" (insanlar bunu şu durumda ister) satırlarını, yıldızlarını,
+   boyutlarını ve üçüncü taraf bildirimini, ayrıca 15 dilin hepsinde katalog metinlerini ekleyin.
+7. **Test edin.** Onun için çevrimdışı testler ekleyin ve bir model kullandığı yerde onu canlı
+   çalıştırın (`scripts/live_entry.py`), harcadığı istekleri manifestine kaydederek.
+
+[Tam işlevsellik](../../guides/entries.md#full-functionality)
+ve [Bir öğe nasıl kurulur](../../guides/entries.md#how-an-entry-is-built)
+her parçayı ayrıntılı olarak anlatır.
+
 ## Değişikliği yazmak
 
 - Değiştirdiğiniz şey için test ekleyin ya da testleri güncelleyin.

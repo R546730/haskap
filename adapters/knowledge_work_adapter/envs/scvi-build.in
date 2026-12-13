@@ -1,0 +1,6 @@
+# adapters/knowledge_work_bio_research_adapter/envs/scvi-build.in
+# Purpose: The build requirements of scvi.builds, installed only into the copy of the environment its builds run in.
+#   Compiled: uv pip compile --python-version 3.12 --python-platform x86_64-manylinux_2_28 --only-binary :all: --generate-hashes --no-header --exclude-newer 2026-11-28 -c ../x86_64-manylinux_2_28.lock -c x86_64-manylinux_2_28.lock scvi-build.in -o scvi-build.lock (pure Python: the same on every platform)
+# Used by: maintainers, when a pin moves.
+setuptools
+wheel

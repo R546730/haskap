@@ -122,7 +122,7 @@ def _reply(page, words: str) -> None:
 def test_a_packs_view_workflow_has_no_use_it(world, tmp_path):
     page = _page(world, tmp_path)
     try:
-        for eid in ("premortem", "plan-critique"):
+        for eid in ("premortem", "pm-claude-skills"):
             got = page.js(f"""location.hash = '#catalog/{eid}';
                 await until(() => document.querySelector('[data-part=entry-workflow-sheet][data-entry="{eid}"] [data-part=catalog-entry]'), 15000);
                 const s = document.querySelector('[data-part=entry-workflow-sheet]');

@@ -22,7 +22,7 @@ so does the chat as it joins. Every install size installs the entries the guests
 ## Guests
 
 A guest is a host agent given one skill from the catalog: the Critic runs Premortem's
-premortem skill, the Red team and the Assumption auditor run Plan Critique's red-team-review
+premortem skill, the Red team and the Assumption auditor run PM Claude Skills' red-team-review
 and assumption-audit, the Reviewer runs Scientific Skills' scientific-critical-thinking
 (`harness/haskap_agents/groupchat.py`). A guest comes in when you @mention it (or type
 `/invite Critic`) or when Haskap invites it, and stays until it leaves: × on its chip,

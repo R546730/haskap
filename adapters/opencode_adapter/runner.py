@@ -240,8 +240,9 @@ def withheld_said(scratch: Path) -> str:
 #   ("<plugin>/<agent>", sub-agents only, their Markdown body their system prompt, no model or
 #   permission of their own beyond refusing the shell or edits an agent's tools leave out: an
 #   agent only ever narrows what the run allows) and each plugin's slash commands as its
-#   commands ("<plugin>:<command>", their body the template, ${CLAUDE_PLUGIN_ROOT} filled in
-#   as Claude Code fills it); {} for any other run.
+#   commands ("<plugin>:<command>", named as Claude Code names them, a sub-folder's command
+#   "<plugin>:<folder>:<command>": harness.entries.packs.plugin_commands; their body the
+#   template, ${CLAUDE_PLUGIN_ROOT} filled in as Claude Code fills it); {} for any other run.
 def plugin_parts(ctx) -> dict:
     from harness.entries import packs, registry
 
@@ -257,9 +258,9 @@ def plugin_parts(ctx) -> dict:
                 "description": str(fm["description"]), "mode": "subagent",
                 "system": packs.body(f),
                 **_narrowed(fm.get("tools"), fm.get("disallowedTools"))}
-        for f in sorted(p.commands.glob("*.md")) if p.commands is not None else ():
+        for name, f in packs.plugin_commands(p.commands) if p.commands is not None else ():
             fm = packs.frontmatter(f)
-            commands[f"{p.name}:{f.stem}"] = {
+            commands[f"{p.name}:{name}"] = {
                 "template": packs.body(f).replace("${CLAUDE_PLUGIN_ROOT}", str(p.root)),
                 **({"description": str(fm["description"])} if fm.get("description") else {})}
     return {**({"agents": agents} if agents else {}),

@@ -429,3 +429,42 @@ def search(query: str, k: int = DEFAULT_K, *, embed: Embedder | None | str = "mo
             + (why.rstrip(".") or "the search model is not installed") + ". "
             + "Results may miss skills described in other words; read_entry tells you more.")
     return Results([row(skills[i], scores[i]) for i in best if scores[i] > 0], KEYWORD, note)
+
+
+# The most needs one search takes, and how many skills each gets by default when there are several.
+MAX_NEEDS = 8
+K_PER_NEED = 8
+
+
+# Returns: Each of ``needs`` (the separate things one request needs, as the planner listed them)
+#   searched on its own, in order: [{"need", "results"}], with the mode and note of the search
+#   (Results-like: a list with .mode and .note) and, per skill found for more than one need, the
+#   needs it came up for ("shared"), so the planner sees overlaps. A request that needs several
+#   tools is found far more completely searched per need than as one query (Re-Invoke: +39%
+#   relative on multi-tool requests; Arcade: most misses were a need never searched for).
+# Inputs: as search; k: skills per need (K_PER_NEED by default).
+def search_needs(needs: Sequence[str], k: int = K_PER_NEED, *, embed: Embedder | None | str = "model",
+                 skills: Sequence[library.Skill] | None = None,
+                 index: Path | None = None) -> Results:
+    wanted = [" ".join(str(n or "").split()) for n in needs][:MAX_NEEDS]
+    wanted = [n for n in dict.fromkeys(wanted) if n]
+    if not wanted:
+        return Results([], KEYWORD if embed is None else SEMANTIC, "List what the job needs.")
+    skills = library_skills() if skills is None else list(skills)
+    out, mode, note = [], SEMANTIC, ""
+    for n in wanted:
+        got = search(n, k, embed=embed, skills=skills, index=index)
+        if got.mode == KEYWORD:
+            mode, note = KEYWORD, got.note or note
+        out.append({"need": n, "results": list(got)})
+    seen: dict[str, list[str]] = {}
+    for g in out:
+        for r in g["results"]:
+            seen.setdefault(f"{r['entry']}/{r['skill']}", []).append(g["need"])
+    for g in out:
+        for r in g["results"]:
+            also = [x for x in seen[f"{r['entry']}/{r['skill']}"] if x != g["need"]]
+            if also:
+                r["shared"] = also
+    return Results(out, mode, note)
+

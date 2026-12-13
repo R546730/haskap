@@ -3937,6 +3937,7 @@
  "Delete this project?": "Bu proje silinsin mi?",
  "Its conversation moves to Ungrouped. No conversation is deleted.": "Konuşması Gruplanmamış'a taşınır. Hiçbir konuşma silinmez.",
  "Its {n} conversations move to Ungrouped. No conversation is deleted.": "{n} konuşması Gruplanmamış'a taşınır. Hiçbir konuşma silinmez.",
+ "New conversations of {repo} stay Ungrouped too, until you move one of them into a project.": "{repo} için yeni konuşmalar da, birini bir projeye taşıyana kadar Gruplanmamış'ta kalır.",
  "It has no conversations.": "Hiç konuşması yok.",
  "Project deleted. Its conversations are in Ungrouped.": "Proje silindi. Konuşmaları Gruplanmamış'ta.",
  "The project was not deleted.": "Proje silinmedi.",
@@ -5242,5 +5243,6 @@
  "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "Her ajanın iş türünün gerektirdiği düzey; çaba ayarı alan her modelde uygulanır. Bu ayarı almayan bir model kendi varsayılanını kullanır.",
  "Monitor": "İzle",
  "The run’s workflow, deliverables and activity": "Çalıştırmanın iş akışı, çıktıları ve etkinliği",
- "asks you": "size soruyor"
+ "asks you": "size soruyor",
+ "Includes": "İçerir"
 }

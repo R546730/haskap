@@ -2,7 +2,7 @@
 # Purpose: Skill packs installed on this computer, for the tests of what a pack's skills do in
 #   Haskap: chosen packs each get a source of their own under the test's folder holding the
 #   SKILL.md of the skills given (its other files are not needed), read as the pinned commit; every
-#   other skill pack reads as not installed. Nothing else of the catalog changes.
+#   other skill pack (and own client with an agent mode) reads as not installed. Nothing else of the catalog changes.
 # Used by: tests/planning/test_custom_agent_skills.py, tests/haskap_agents/test_opening.py,
 #   tests/ui/test_skill_packs_ui.py.
 #
@@ -29,7 +29,7 @@ def install_packs(monkeypatch, tmp_path: Path, installed: dict[str, dict[str, st
     made: dict[str, registry.Entry] = {}
     for eid, skills in installed.items():
         e = real_get(eid)
-        assert e is not None and e.manifest.kind == "skill-pack", eid
+        assert e is not None and e.manifest.pack is not None, eid
         root = Path(tmp_path) / "installed-packs" / eid
         root.mkdir(parents=True, exist_ok=True)
         (root / "README.md").write_text(f"{e.manifest.name}\n", encoding="utf-8")
@@ -53,8 +53,9 @@ def install_packs(monkeypatch, tmp_path: Path, installed: dict[str, dict[str, st
     def refusal(root, commit):
         return "" if Path(root) in roots else real_refusal(root, commit)
 
+    # (An own client's agent mode offers its pack's skills as a skill pack does: browser-use's.)
     def installed_(entry):
-        if entry.manifest.kind == "skill-pack":
+        if entry.manifest.pack is not None:
             return entry.source_dir if entry.id in made else None
         return real_installed(entry)
 

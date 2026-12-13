@@ -421,7 +421,7 @@ def web_search_of(m) -> dict:
     from harness.entries import registry, search_service
 
     nets = [m.network]
-    if m.kind == "skill-pack" and m.pack is not None:
+    if m.pack is not None:
         nets += [h.manifest.network for h in (registry.get(x) for x in m.pack.hosts) if h]
     offered = any("haskap" in (n.search, n.fetch) for n in nets)
     return {"offered": offered, "searches": search_service.run_limit(),
@@ -437,7 +437,7 @@ def search_bills(manifests) -> str:
 
     def searches(m) -> bool:
         nets = [m.network]
-        if m.kind == "skill-pack" and m.pack is not None:
+        if m.pack is not None:
             nets += [h.manifest.network for h in (registry.get(x) for x in m.pack.hosts) if h]
         return any(n.search == "haskap" for n in nets)
 

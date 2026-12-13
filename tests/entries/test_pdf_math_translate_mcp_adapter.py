@@ -1,9 +1,9 @@
 # tests/entries/test_pdf_math_translate_mcp_adapter.py
-# Purpose: Checks the PDFMathTranslate MCP entry ("Translate a PDF with my coding agent"): a
-#   skill pack that gives its host agent (Claude Code, Codex or OpenCode) PDFMathTranslate
-#   v1.9.11's own MCP server (`pdf2zh --mcp`, stdio). Its manifest (the pdf-math-translate
-#   entry's commit, environment, layout model and fonts; its own part of the commit's source,
-#   byte for byte the entry's; Google's translator its one host); its server named with exactly
+# Purpose: Checks PDFMathTranslate's agent mode (its entry point agent: "Translate a PDF with my
+#   coding agent"): the pdf-math-translate entry's pack, which gives its host agent (Claude Code,
+#   Codex or OpenCode) PDFMathTranslate v1.9.11's own MCP server (`pdf2zh --mcp`, stdio). Its
+#   manifest (one entry with pdf2zh's own runs; its hosts' controls on agent, its own
+#   elsewhere; its environment, layout model and fonts); its server named with exactly
 #   the tool upstream registers; its shim (pdf2zh's own command line with --mcp and the pinned
 #   layout model, the pinned fonts in babeldoc's cache); its brief; Claude Code, Codex and
 #   OpenCode given the server with only that tool; and, where it is installed, the real broker
@@ -26,7 +26,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from harness.entries import broker, install, packs, registry
+from harness.entries import broker, install, manifest, packs, registry
 
 HERE = Path(__file__).resolve().parents[2]
 TOOLS = ("translate_pdf",)
@@ -34,12 +34,6 @@ TRANSLATED = "Die Haskap-Beere ist winterhart."
 
 
 def _entry() -> registry.Entry:
-    e = registry.get("pdf-math-translate-mcp")
-    assert e is not None, "pdf-math-translate-mcp is not listed in adapters/index.yaml"
-    return e
-
-
-def _own() -> registry.Entry:
     e = registry.get("pdf-math-translate")
     assert e is not None, "pdf-math-translate is not listed in adapters/index.yaml"
     return e
@@ -47,63 +41,46 @@ def _own() -> registry.Entry:
 
 # ------------------------------------------------------------------ manifest
 
-def test_it_is_a_sound_pack_on_its_three_hosts():
+def test_its_agent_mode_is_a_sound_pack_on_its_three_hosts():
     e = _entry()
     m = e.manifest
-    assert m.kind == "skill-pack" and m.models is None
-    assert m.outcome == "Translate a PDF with my coding agent" and m.shelf == "docs"
+    # One entry: pdf2zh's own runs (translate, app, api) and its agent mode (agent), on a host
+    # with PDFMathTranslate's MCP server.
+    assert m.kind == "own-client" and m.models is not None and m.pack is not None
+    assert "pdf-math-translate-mcp" not in registry.listed() and m.shelf == "docs"
     assert m.pack.hosts == ("claude-code", "codex", "opencode")
     assert packs.problems(e) == []
     assert m.pack.skills == () and m.pack.tools == {} and m.pack.brief == "brief.md"
-    (p,) = m.entry_points
-    assert p.id == "translate" and p.uses == "change"
+    assert [p.id for p in m.entry_points] == ["translate", "app", "api", "agent"]
+    p = next(p for p in m.entry_points if p.id == "agent")
+    assert p.uses == "change" and p.workspace == "rw" and manifest.on_host(m, p)
     assert [(o.name, o.kind, o.glob) for o in p.outputs] == [
         ("translated", "pdf", "*-mono.pdf"), ("bilingual", "pdf", "*-dual.pdf"),
         ("change", "files", "")]
-    assert m.risk.tier == "R1" and m.controls["risky_commands"] == "hooks"
+    assert m.risk.tier == "R1" and manifest.controls_of(m, p)["risky_commands"] == "hooks"
+    assert manifest.controls_of(m, "translate")["risky_commands"] == "no-commands"
     assert any("translate.google.com" in r for r in m.risk.reasons)
+    assert m.graph.flow("agent") is not m.graph.flow("translate")
 
 
-def test_it_is_the_pdf_math_translate_entrys_pin_environment_and_files():
-    e, own = _entry(), _own()
-    m, o = e.manifest, own.manifest
-    assert (m.upstream.repo, m.upstream.commit, m.upstream.tag, m.upstream.licence) == (
-        o.upstream.repo, o.upstream.commit, o.upstream.tag, o.upstream.licence)
+def test_its_environment_has_its_mcp_server():
+    e = _entry()
+    m = e.manifest
     assert m.upstream.licence == "AGPL-3.0-only"
-    assert (e.adapter_dir / "requirements.lock").read_bytes() == (
-        own.adapter_dir / "requirements.lock").read_bytes()
     assert "\nmcp==1.30.0 \\" in (e.adapter_dir / "requirements.lock").read_text(encoding="utf-8")
-    # Its layout model and fonts: the entry's pins, by the same sha256.
-    mine = {d.to: (d.url, d.sha256) for d in m.install.data}
-    theirs = {d.to: (d.url, d.sha256) for d in o.install.data}
-    assert mine and all(theirs[k] == v for k, v in mine.items())
-    assert set(mine) == {"assets/doclayout_yolo_docstructbench_imgsz1024.onnx",
-                         "assets/GoNotoKurrent-Regular.ttf",
-                         *(f"assets/SourceHanSerif{r}-Regular.ttf"
-                           for r in ("CN", "TW", "JP", "KR"))}
-    assert m.network.hosts == ("translate.google.com",)
+    # Its layout model and fonts, which its MCP server's translation uses too.
+    assert {"assets/doclayout_yolo_docstructbench_imgsz1024.onnx",
+            "assets/GoNotoKurrent-Regular.ttf",
+            *(f"assets/SourceHanSerif{r}-Regular.ttf" for r in ("CN", "TW", "JP", "KR"))} <= {
+        d.to for d in m.install.data}
+    assert "translate.google.com" in m.network.hosts
     assert m.network.web == "none" and m.network.search == "none"
-
-
-def test_its_source_is_its_part_of_the_commit_unchanged():
-    e, own = _entry(), _own()
-    assert e.source_refusal() == ""
-    from harness.entries import upstream
-
-    record = upstream.read_record(e.source_dir)
-    assert record["commit"] == e.manifest.upstream.commit
-    assert record["paths"] == ["LICENSE", "README.md", "pdf2zh", "pyproject.toml"]
-    if own.source_refusal():
-        pytest.skip("the pdf-math-translate entry's source is not restored here")
-    for f in sorted(p for p in e.source_dir.rglob("*") if p.is_file()):
-        rel = f.relative_to(e.source_dir)
-        if rel.name == upstream.RECORD:
-            continue
-        assert f.read_bytes() == (own.source_dir / rel).read_bytes(), rel
 
 
 def test_its_tool_is_exactly_the_one_upstream_registers():
     e = _entry()
+    if e.source_refusal():
+        pytest.skip("the pdf-math-translate entry's source is not restored here")
     srv = e.manifest.pack.mcp["pdf2zh"]
     assert srv.command == "venv/bin/python"
     assert srv.args == ("-I", "{adapter}/shim/haskap_pdf2zh_mcp.py", "{source}", "{install}")
@@ -158,10 +135,10 @@ def test_its_hosts_are_given_the_server_and_only_its_tool(tmp_path, monkeypatch)
     _installed(tmp_path, monkeypatch)
     claude = _runner("claude_code")
     settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": []}]}}
-    args, code = claude._pack_mcp(SimpleNamespace(pack="pdf-math-translate-mcp",
+    args, code = claude._pack_mcp(SimpleNamespace(pack="pdf-math-translate",
                                                   scratch=tmp_path), settings, "HOOK")
     assert args[2:] == ["mcp__pdf2zh__translate_pdf"] and code == {}
-    ctx = SimpleNamespace(pack="pdf-math-translate-mcp", workspace=tmp_path, web_grant="",
+    ctx = SimpleNamespace(pack="pdf-math-translate", workspace=tmp_path, web_grant="",
                           ask_grant="")
     over, _hooks, _code = _runner("codex")._mcp(ctx, "HOOK")
     assert 'mcp_servers.pdf2zh.enabled_tools=["translate_pdf"]' in over
@@ -176,7 +153,7 @@ def test_its_hosts_are_given_the_server_and_only_its_tool(tmp_path, monkeypatch)
 def _jail_ready() -> bool:
     from tests.entries.test_run_entry import _bwrap_works
 
-    e = registry.get("pdf-math-translate-mcp")
+    e = registry.get("pdf-math-translate")
     return e is not None and install.installed(e) is not None and _bwrap_works()
 
 
@@ -308,7 +285,7 @@ def test_the_jail_translates_a_pdf_with_its_tool_through_the_way_out(tmp_path, m
         with entry_run._way_out(host_m, "api_key", False, ptmp, lambda _e: None, "g", None,
                                 record=run / way_out.RECORD,
                                 extra_hosts=_entry().manifest.network.hosts) as relay:
-            req = {"entry": "claude-code", "pack": "pdf-math-translate-mcp",
+            req = {"entry": "claude-code", "pack": "pdf-math-translate",
                    "proxy_socket": entry_run._as_tmp(relay, ptmp),
                    "plan": {"argv": ["/usr/bin/python3", "-I", str(ws / "client.py"),
                                      srv["command"], *srv["args"]],

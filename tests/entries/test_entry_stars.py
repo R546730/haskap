@@ -66,8 +66,9 @@ def test_an_entry_whose_licence_limits_its_use_is_never_a_default():
     listed = registry.entries()
     popular = set(stars.defaults(listed))
     limited = {i for i, e in listed.items() if areas.question(e.manifest)}
-    assert {"academic-research-skills", "what-if-oracle", "deepspot-m", "rowan",
-            "android-skills"} <= limited
+    assert {"academic-research-skills", "android-skills"} <= limited
+    # A free entry's non-free parts are asked about per plan (areas.part); the entry is not.
+    assert "scientific-skills" not in limited
     assert not popular & limited
     assert "claude-code" in popular
 

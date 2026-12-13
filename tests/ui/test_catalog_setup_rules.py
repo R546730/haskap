@@ -137,11 +137,11 @@ def test_an_account_billed_outside_the_limit_is_said_everywhere(plan):
     f = plan(("gpt-researcher", _point("gpt-researcher"), "q"))
     assert "outside your" in f["outside_limit"]["words"]
     assert "ModelsLab" in f["outside_limit"]["words"]
-    # Rowan's account is its own non-free entry's (adapters/rowan_adapter), never Scientific
-    # Skills', and its workflows spend the person's credits.
+    # Rowan's account is Scientific Skills' for its rowan part (an optional account: only that
+    # part's workflows use it), and its workflows spend the person's credits.
     assert accounts.ACCOUNTS["rowan"].billed
-    assert "rowan" not in registry.get("scientific-skills").manifest.accounts
-    assert registry.get("rowan").manifest.accounts == ("rowan",)
+    sci = registry.get("scientific-skills").manifest
+    assert "rowan" in sci.accounts and not sci.account_use["rowan"].required
 
 
 

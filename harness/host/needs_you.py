@@ -5,7 +5,7 @@
 #   waits for their decision, a check did not pass, a limit was reached, reviewers disagree,
 #   a command was refused as risky, a step failed, or its result was not reviewed. And
 #   "Explain this": a deeper explanation at a chosen level, by the catalog's explain-simply
-#   skill (Explain Simply, SKILL), unmodified at its pin, given as
+#   skill (PM Claude Skills', SKILL), unmodified at its pin, given as
 #   the instructions of one request to the light model of the run's own connection, on its
 #   budget, through its proxy on a grant of its own, failing plainly. The level goes to the
 #   skill as the reader's level it asks for. It is one request, not a host agent's session:
@@ -329,7 +329,7 @@ def packet(folder: Path, c: dict) -> str:
     return text[:MAX_RECORDS]
 
 
-# The catalog skill that explains a run (Explain Simply's explain-simply), read as a group chat
+# The catalog skill that explains a run (PM Claude Skills' explain-simply), read as a group chat
 #   guest's skill is (harness.haskap_agents.groupchat.source_of and skill_text). None until
 #   first used: groupchat is imported then.
 SKILL = None
@@ -341,7 +341,7 @@ def skill_guest():
     if SKILL is None:
         from harness.haskap_agents import groupchat
 
-        SKILL = groupchat.Guest("explain-simply", "Explain Simply", "", entry="explain-simply",
+        SKILL = groupchat.Guest("explain-simply", "Explain Simply", "", entry="pm-claude-skills",
                                 skill="explain-simply")
     return SKILL
 
@@ -352,7 +352,7 @@ def explainer():
     return _skill
 
 
-# Returns: What the explainer is told: Haskap's frame (EXPLAIN), then Explain Simply's
+# Returns: What the explainer is told: Haskap's frame (EXPLAIN), then PM Claude Skills'
 #   explain-simply skill (skill_guest), its SKILL.md unmodified at its pinned commit, with its
 #   credit.
 # Errors: harness.haskap_agents.conversation.AgentError when the skill cannot be used (its

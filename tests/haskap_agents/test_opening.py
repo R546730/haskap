@@ -38,7 +38,14 @@ def no_model(monkeypatch):
 def packs(monkeypatch, tmp_path):
     return install_packs(monkeypatch, tmp_path, {
         "slidev": {"slidev": "# Slidev\n"}, "trail-of-bits-skills": {"differential-review": "# R\n"},
-        "premortem": {"premortem": "# P\n"}, "plan-critique": {"red-team-review": "# R\n"}})
+        "premortem": {"premortem": "# P\n"}})
+
+
+# The packs above with a pack of two skills (Modern Web Guidance), for the tests of a chosen pack.
+def _with_two_skills(monkeypatch, tmp_path):
+    install_packs(monkeypatch, tmp_path / "two", {
+        "slidev": {"slidev": "# Slidev\n"}, "premortem": {"premortem": "# P\n"},
+        "modern-web-guidance": {"modern-web-guidance": "# M\n", "chrome-extensions": "# C\n"}})
 
 
 # New agent, nothing installed: what Haskap can make, that packs give skills once installed, and
@@ -89,13 +96,15 @@ def test_new_agent_names_installed_packs_that_fit_the_repository(packs, tmp_path
 
 # Opened from a pack's "Make an agent with it": the opening names the pack and every suggestion
 # uses it; one not installed says Haskap asks first.
-def test_new_agent_from_a_pack_names_it(packs):
-    o = opening.assemble("agent", pack="plan-critique", repo=None)
-    assert o["text"].startswith("I'm Haskap. I can make an agent that uses Plan Critique.")
-    assert o["pack"] == {"id": "plan-critique", "name": "Plan Critique", "installed": True,
-                         "skills": ["red-team-review", "assumption-audit"]}
-    assert all("Plan Critique" in s["request"] for s in o["suggestions"]), o["suggestions"]
-    assert o["suggestions"][0]["label"] == "Red team review"
+def test_new_agent_from_a_pack_names_it(packs, monkeypatch, tmp_path):
+    _with_two_skills(monkeypatch, tmp_path)
+    o = opening.assemble("agent", pack="modern-web-guidance", repo=None)
+    assert o["text"].startswith("I'm Haskap. I can make an agent that uses Modern Web Guidance.")
+    assert o["pack"] == {"id": "modern-web-guidance", "name": "Modern Web Guidance",
+                         "installed": True,
+                         "skills": ["modern-web-guidance", "chrome-extensions"]}
+    assert all("Modern Web Guidance" in s["request"] for s in o["suggestions"]), o["suggestions"]
+    assert o["suggestions"][0]["label"] == "Modern web guidance"
     # A pack of one skill still gives three suggestions, each using it.
     one = opening.assemble("agent", pack="premortem", repo=None)
     assert len(one["suggestions"]) == 3 and all("Premortem" in s["request"] for s in one["suggestions"])
@@ -209,7 +218,8 @@ def test_the_opening_is_in_the_persons_language(packs, tmp_path, monkeypatch, co
     from harness.runtime import language, private_json
     from harness.ui import words
 
-    english = opening.assemble("agent", pack="plan-critique")
+    _with_two_skills(monkeypatch, tmp_path)
+    english = opening.assemble("agent", pack="modern-web-guidance")
     folder = tmp_path / "server"
     folder.mkdir()
     (folder / f"{code}.json").write_text(json.dumps(said, ensure_ascii=False), encoding="utf-8")
@@ -222,15 +232,15 @@ def test_the_opening_is_in_the_persons_language(packs, tmp_path, monkeypatch, co
     words._CATALOG_CACHE.clear()
     try:
         language.save(code)
-        o = opening.assemble("agent", pack="plan-critique")
+        o = opening.assemble("agent", pack="modern-web-guidance")
         one = opening.assemble("agent", pack="premortem")
         w = opening.assemble("workflow", pack="slidev")
     finally:
         words._SERVER_CACHE.clear()
-    skills = said["{names} and {last}"].format(names="red-team-review", last="assumption-audit")
+    skills = said["{names} and {last}"].format(names="modern-web-guidance", last="chrome-extensions")
     assert o["text"].startswith(said["I'm Haskap."] + ("" if code == "ja" else " ")
                                 + said["I can make an agent that uses {name}. It carries skills "
-                                       "such as {skills}."].format(name="Plan Critique",
+                                       "such as {skills}."].format(name="Modern Web Guidance",
                                                                    skills=skills))
     assert said["**For example**"] + "\n" in o["text"]
     assert {"label": said["Before I share my work"],

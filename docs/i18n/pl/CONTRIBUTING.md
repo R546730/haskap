@@ -128,6 +128,45 @@ elementy. Zanim zaczniesz nowy adapter, zajrzyj do istniejącego dla podobnego r
 **Funkcje.** Przy wszystkim, co jest większe niż poprawka, najpierw otwórz issue, żebyśmy mogli
 pogadać, jak to pasuje, zanim poświęcisz na to czas.
 
+## Jak projekt trafia do katalogu
+
+Dodanie projektu open source albo przeniesienie go na nowsze wydanie zawsze przechodzi przez te same
+kroki:
+
+1. **Przeczytaj wszystko.** Jego README, dokumentację, konfigurację, opcje wiersza poleceń, wtyczki,
+   konektory i opcjonalne dodatki, żeby wiedzieć wszystko, co potrafi.
+2. **Sprawdź licencję.** Wolna licencja trafia do głównego katalogu. Licencja, która nie jest wolna,
+   ale nadal pozwala na dalsze rozpowszechnianie, trafia do części non-free, tak jak w Debianie.
+   Warunki, które zabraniają dalszego rozpowszechniania albo używania razem z innymi narzędziami,
+   zostawiają projekt poza katalogiem.
+3. **Przypnij go bez zmian.** Zaimportuj go z przypiętego commita za pomocą
+   `scripts/upstream_import.py` (z tagu wydania, jeśli jest). Commitowany jest tylko jego zapis, z
+   hashem drzewa. Wszystko, co instaluje, też jest przypięte po hashu, z wyłączonymi
+   samoaktualizacjami i telemetrią.
+4. **Spraw, żeby działała każda funkcja.** Zainstaluj to, czego potrzebuje każda funkcja. Każda
+   usługa, z której może korzystać (logowanie przez GitHub, Sentry, Notion, dostawca obrazów albo
+   mowy), dostaje konto w `harness/entries/accounts.py`, wymienione pod `accounts:` w manifeście
+   razem z tym, do czego służy. Osoba łączy je raz w Konfiguracji wpisu, a przebiegi korzystają z
+   niego od tej pory. Hostowane konektory deklaruje się w `pack.remote_mcp`, z OAuth w przeglądarce
+   tej osoby, jeśli usługa go używa. Hermes Agent i Knowledge Work Data to dobre przykłady. Nigdy
+   nie oznaczaj funkcji jako niedostępnej dlatego, że wymaga konta. Tylko prawdziwa przeszkoda, na
+   przykład warunki dostawcy, które tego zabraniają, staje się informacją w katalogu, z podaniem
+   powodu.
+5. **Daj mu kontrole Haskapa.** Działa w sandboksie z tymi samymi limitami, sprawdzaniem poleceń,
+   sprawdzaniem wyników i zatwierdzeniem co każdy inny wpis. Tam, gdzie Haskap robi coś sam
+   (otwiera pull requesta po twoim zatwierdzeniu, nowsze wydanie jako nowe przypięcie), zastępuje to
+   własny sposób wpisu.
+6. **Spraw, żeby dało się go znaleźć.** Dodaj jego wiersz do przewodnika po katalogu, jego skille i
+   linie "People ask for this when" (ludzie proszą o to, gdy) do wyszukiwania narzędzi
+   (`scripts/tool_search_skills.py`, `scripts/tool_search_lines.py`), jego gwiazdki, rozmiary i
+   informację o zewnętrznym oprogramowaniu, a także jego teksty katalogu we wszystkich 15 językach.
+7. **Przetestuj go.** Dodaj dla niego testy offline i uruchom go na żywo (`scripts/live_entry.py`),
+   jeśli korzysta z modelu, zapisując w jego manifeście zapytania, których to wymagało.
+
+[Pełna funkcjonalność](../../guides/entries.md#full-functionality)
+i [Jak zbudowany jest wpis](../../guides/entries.md#how-an-entry-is-built)
+omawiają każdą część szczegółowo.
+
 ## Pisanie zmiany
 
 - Dodaj albo zaktualizuj testy dla tego, co zmieniasz.

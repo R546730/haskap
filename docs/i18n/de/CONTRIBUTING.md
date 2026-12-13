@@ -130,6 +130,45 @@ einen neuen anfängst. Ein neuer Eintrag kommt in die Installation Full; welche 
 **Features.** Für alles, was größer als ein Fix ist, eröffne bitte zuerst ein Issue, damit wir
 besprechen können, wie es passt, bevor du Zeit hineinsteckst.
 
+## Wie ein Projekt in den Katalog kommt
+
+Ein Open-Source-Projekt hinzuzufügen oder auf ein neueres Release zu bringen, folgt immer denselben
+Schritten:
+
+1. **Lies alles.** README, Doku, Konfiguration, Kommandozeilenoptionen, Plugins, Konnektoren und
+   optionale Extras, damit du alles kennst, was es kann.
+2. **Prüf die Lizenz.** Eine freie Lizenz kommt in den Hauptkatalog. Eine Lizenz, die nicht frei
+   ist, die Weitergabe aber trotzdem erlaubt, kommt in den Non-free-Bereich, so wie bei Debian.
+   Bedingungen, die die Weitergabe verbieten oder die Nutzung zusammen mit anderen Werkzeugen,
+   halten es draußen.
+3. **Leg es unverändert fest.** Importier es mit `scripts/upstream_import.py` auf einem
+   festgelegten Commit (einem Release-Tag, wo es einen gibt). Committet wird nur sein Datensatz,
+   mit dem Hash des Baums. Alles, was es installiert, ist ebenfalls über einen Hash festgelegt,
+   mit abgeschalteten Selbstaktualisierungen und abgeschalteter Telemetrie.
+4. **Bring jedes Feature zum Laufen.** Installier, was jedes Feature braucht. Jeder Dienst, den es
+   nutzen kann (eine GitHub-Anmeldung, Sentry, Notion, ein Bild- oder Sprachanbieter), bekommt ein
+   Konto in `harness/entries/accounts.py`, aufgeführt unter `accounts:` im Manifest, mit dem, wofür
+   es da ist. Die Person verbindet es einmal in der Einrichtung des Eintrags, und Läufe nutzen es
+   von da an. Gehostete Konnektoren werden in `pack.remote_mcp` deklariert, mit OAuth im Browser
+   der Person, wo der Dienst das nutzt. Hermes Agent und Knowledge Work Data sind gute Beispiele.
+   Markier nie ein Feature als nicht verfügbar, weil es ein Konto braucht. Nur ein echtes
+   Hindernis, etwa Bedingungen eines Anbieters, die es verbieten, wird zu einem Hinweis im
+   Katalog, mit Begründung.
+5. **Gib ihm Haskaps Kontrollen.** Es läuft in der Sandbox mit denselben Limits, Befehlsprüfungen,
+   Ergebnisprüfungen und derselben Freigabe wie jeder andere Eintrag. Wo Haskap etwas selbst
+   erledigt (einen Pull Request nach deiner Freigabe öffnen, ein neueres Release als neuer Pin),
+   ersetzt das den eigenen Weg des Eintrags.
+6. **Mach es auffindbar.** Füg seine Zeile zur Katalogübersicht hinzu, seine Skills und
+   "People ask for this when"-Zeilen (Leute fragen danach, wenn) zur Werkzeugsuche
+   (`scripts/tool_search_skills.py`, `scripts/tool_search_lines.py`), seine Sterne, Größen und
+   seinen Drittanbieter-Hinweis, und seine Katalogtexte in allen 15 Sprachen.
+7. **Teste es.** Füg Offline-Tests dafür hinzu und führ es live aus (`scripts/live_entry.py`), wo
+   es ein Modell nutzt, und halte die Anfragen, die es dabei gebraucht hat, in seinem Manifest fest.
+
+[Volle Funktionalität](../../guides/entries.md#full-functionality)
+und [Wie ein Eintrag aufgebaut ist](../../guides/entries.md#how-an-entry-is-built)
+gehen auf jeden Teil im Detail ein.
+
 ## Die Änderung schreiben
 
 - Füge Tests für das hinzu, was du änderst, oder passe sie an.

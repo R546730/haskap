@@ -1,10 +1,9 @@
 # tests/entries/test_promptfoo_mcp_adapter.py
-# Purpose: Checks the promptfoo MCP entry ("Test my prompts with my coding agent"): a skill pack
-#   that gives its host agent (Claude Code, Codex or OpenCode) promptfoo 0.125.1's own MCP
-#   server (`promptfoo mcp --transport stdio`) on the pinned Node. Its manifest (the promptfoo
-#   entry's commit, packages, Node, browser, settings, tool routes, interception, hosts and
-#   accounts; its own part of the commit's source, byte for byte the promptfoo entry's; its
-#   preload and Codex program the promptfoo entry's); its server named with every tool upstream
+# Purpose: Checks promptfoo's agent mode (its entry point test: "Test my prompts with my coding
+#   agent"): the promptfoo entry's pack, which gives its host agent (Claude Code, Codex or
+#   OpenCode) promptfoo 0.125.1's own MCP server (`promptfoo mcp --transport stdio`) on the
+#   entry's pinned Node. Its manifest (one entry with promptfoo's own commands; its hosts'
+#   controls on test, its own elsewhere); its server named with every tool upstream
 #   registers but share_evaluation, which with the person's promptfoo Cloud account connected
 #   is offered too, its sharing and remote generation then on; its environment preload (its tools'
 #   routes under their own names, none of its host's grant); its brief; Claude Code, Codex and
@@ -31,7 +30,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from harness.entries import broker, install, packs, registry
+from harness.entries import broker, install, manifest, packs, registry
 from harness.runtime import winsock_unix
 
 HERE = Path(__file__).resolve().parents[2]
@@ -52,74 +51,36 @@ tests:
 
 
 def _entry() -> registry.Entry:
-    e = registry.get("promptfoo-mcp")
-    assert e is not None, "promptfoo-mcp is not listed in adapters/index.yaml"
-    return e
-
-
-def _own() -> registry.Entry:
     e = registry.get("promptfoo")
     assert e is not None, "promptfoo is not listed in adapters/index.yaml"
     return e
 
 
-# Returns: ``path``'s lines without its comment lines (a copied file's header names the copy).
-def _code(path: Path, mark: str) -> list[str]:
-    return [ln for ln in path.read_text(encoding="utf-8").splitlines()
-            if not ln.lstrip().startswith(mark)]
+_own = _entry
 
 
 # ------------------------------------------------------------------ manifest
 
-def test_it_is_a_sound_pack_on_its_three_hosts():
+def test_its_agent_mode_is_a_sound_pack_on_its_three_hosts():
     e = _entry()
     m = e.manifest
-    assert m.kind == "skill-pack" and m.models is None
-    assert m.outcome == "Test my prompts with my coding agent"
+    # One entry: promptfoo's own commands and its agent mode (test), on a host with promptfoo's
+    # MCP server.
+    assert m.kind == "own-client" and m.models is not None and m.pack is not None
+    assert "promptfoo-mcp" not in registry.listed()
     assert m.pack.hosts == ("claude-code", "codex", "opencode")
     assert packs.problems(e) == []
     assert m.pack.skills == () and m.pack.tools == {} and m.pack.brief == "brief.md"
-    (p,) = m.entry_points
-    assert p.id == "test" and p.uses == "change"
+    p = next(p for p in m.entry_points if p.id == "test")
+    assert p.uses == "change" and p.workspace == "rw" and manifest.on_host(m, p)
+    assert [q.id for q in m.entry_points if manifest.on_host(m, q)] == ["test"]
     assert [o.glob for o in p.outputs] == ["report.md", ""]
     assert m.risk.tier == "R2" and m.pack.tier == "R1"
-    assert m.controls["risky_commands"] == "hooks"
-    assert "home" not in m.sandbox.model_dump(exclude_defaults=True)
-
-
-def test_it_is_the_promptfoo_entrys_pin_packages_node_and_browser():
-    e, own = _entry(), _own()
-    m, o = e.manifest, own.manifest
-    assert (m.upstream.repo, m.upstream.commit, m.upstream.tag, m.upstream.licence) == (
-        o.upstream.repo, o.upstream.commit, o.upstream.tag, o.upstream.licence)
-    assert (m.install.method, m.install.node, m.install.optional_packages) == (
-        o.install.method, o.install.node, o.install.optional_packages)
-    for name in ("package.json", "package-lock.json"):
-        assert (e.adapter_dir / name).read_bytes() == (own.adapter_dir / name).read_bytes()
-    assert {p: [d.model_dump() for d in ds] for p, ds in m.install.extra.items()} == {
-        p: [d.model_dump() for d in ds] for p, ds in o.install.extra.items()}
-    # Its preload and the program its Codex SDK runs Codex through are the promptfoo entry's
-    # (only their headers differ).
-    assert _code(e.adapter_dir / "shim" / "haskap_node_preload.mjs", "//") == _code(
-        own.adapter_dir / "shim" / "haskap_node_preload.mjs", "//")
-    assert _code(e.adapter_dir / "shim" / "haskap_codex", "#") == _code(
-        own.adapter_dir / "shim" / "haskap_codex", "#")
-
-
-def test_its_source_is_its_part_of_the_commit_unchanged():
-    from harness.entries import upstream
-
-    e, own = _entry(), _own()
-    assert e.source_dir.name == "promptfoo-mcp" and e.source_refusal() == ""
-    record = upstream.read_record(e.source_dir)
-    assert record["commit"] == e.manifest.upstream.commit
-    assert record["paths"] == upstream.read_record(own.source_dir)["paths"]
-    if own.source_refusal():
-        pytest.skip("the promptfoo entry's source is not restored here")
-    for f in sorted(p for p in e.source_dir.rglob("*") if p.is_file()):
-        rel = f.relative_to(e.source_dir)
-        if rel.name != upstream.RECORD:
-            assert f.read_bytes() == (own.source_dir / rel).read_bytes(), rel
+    assert manifest.controls_of(m, p)["risky_commands"] == "hooks"
+    assert manifest.controls_of(m, "eval")["risky_commands"] == "execve-audit"
+    # Its MCP server's shims are in its adapter folder beside its own runs'.
+    for f in ("haskap_mcp_env.mjs", "haskap_node_preload.mjs", "haskap_codex"):
+        assert (e.adapter_dir / "shim" / f).is_file(), f
 
 
 def test_its_tools_are_upstreams_share_evaluation_on_a_cloud_account():
@@ -219,10 +180,10 @@ def test_its_hosts_are_given_the_server_and_only_its_tools(tmp_path, monkeypatch
     _installed(tmp_path, monkeypatch)
     claude = _runner("claude_code")
     settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": []}]}}
-    args, code = claude._pack_mcp(SimpleNamespace(pack="promptfoo-mcp", scratch=tmp_path),
+    args, code = claude._pack_mcp(SimpleNamespace(pack="promptfoo", scratch=tmp_path),
                                   settings, "HOOK")
     assert args[2:] == [f"mcp__promptfoo__{t}" for t in TOOLS] and code == {}
-    ctx = SimpleNamespace(pack="promptfoo-mcp", workspace=tmp_path, web_grant="", ask_grant="")
+    ctx = SimpleNamespace(pack="promptfoo", workspace=tmp_path, web_grant="", ask_grant="")
     over, _hooks, _code_tools = _runner("codex")._mcp(ctx, "HOOK")
     enabled = next(s for s in over if s.startswith("mcp_servers.promptfoo.enabled_tools="))
     assert "share_evaluation" not in enabled and all(f'"{t}"' in enabled for t in TOOLS)
@@ -261,7 +222,7 @@ def test_a_run_gives_its_host_its_routes_and_interception():
 def _ready() -> bool:
     from tests.entries.test_run_entry import _bwrap_works
 
-    e = registry.get("promptfoo-mcp")
+    e = registry.get("promptfoo")
     return e is not None and install.installed(e) is not None and _bwrap_works()
 
 
@@ -341,7 +302,7 @@ def test_the_jail_serves_its_tools_and_validates_a_config(tmp_path, monkeypatch)
     relay = winsock_unix.unix_bind(str(ptmp / "relay.sock"))
     (srv,) = packs.mcp_servers(_entry()).values()
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[run])
-    req = {"entry": "claude-code", "pack": "promptfoo-mcp", "proxy_socket": "/tmp/relay.sock",
+    req = {"entry": "claude-code", "pack": "promptfoo", "proxy_socket": "/tmp/relay.sock",
            "plan": {"argv": ["/usr/bin/python3", "-I", str(ws / "client.py"), srv["command"],
                              *srv["args"]],
                     "env": {"HOME": str(ws), "TMPDIR": str(ws), **srv["env"]},
@@ -422,7 +383,7 @@ def test_codex_jailed_validates_a_config_with_promptfoos_server(tmp_path, monkey
                       writable=[tmp_path]).start()
     try:
         outcome = entry_run.run_entry(
-            "promptfoo-mcp", "test", proxy_state=proxy.ProxyState({}, generations={}),
+            "promptfoo", "test", proxy_state=proxy.ProxyState({}, generations={}),
             proxy_port=stand.port, provider="openai", workspace=ws, outputs_dir=out,
             scratch=tmp_path / "scratch", inputs={"task": task}, connection="api_key",
             model="openai/gpt-5.4", checker=Checker(record),
@@ -473,10 +434,10 @@ def test_its_cloud_tools_and_settings_are_the_persons_account_or_off(tmp_path, m
     assert "pf-key" not in json.dumps(on)
     settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": []}]}}
     args, _code = _runner("claude_code")._pack_mcp(
-        SimpleNamespace(pack="promptfoo-mcp", scratch=tmp_path), settings, "HOOK")
+        SimpleNamespace(pack="promptfoo", scratch=tmp_path), settings, "HOOK")
     assert args[2:] == [f"mcp__promptfoo__{t}" for t in (*TOOLS, "share_evaluation")]
     assert "pf-key" not in (tmp_path / "pack-mcp.json").read_text(encoding="utf-8")
-    ctx = SimpleNamespace(pack="promptfoo-mcp", workspace=tmp_path, web_grant="", ask_grant="")
+    ctx = SimpleNamespace(pack="promptfoo", workspace=tmp_path, web_grant="", ask_grant="")
     codex = _runner("codex")
     over, _hooks, _code_tools = codex._mcp(ctx, "HOOK")
     enabled = next(s for s in over if s.startswith("mcp_servers.promptfoo.enabled_tools="))
@@ -701,7 +662,7 @@ def test_the_jail_shares_an_eval_and_generates_remotely_on_the_persons_cloud_acc
     (srv,) = packs.mcp_servers(_entry()).values()
     assert "share_evaluation" in srv["tools"] and "PROMPTFOO_DISABLE_SHARING" not in srv["env"]
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[run])
-    req = {"entry": "claude-code", "pack": "promptfoo-mcp", "proxy_socket": "/tmp/relay.sock",
+    req = {"entry": "claude-code", "pack": "promptfoo", "proxy_socket": "/tmp/relay.sock",
            "plan": {"argv": ["/usr/bin/python3", "-I", str(ws / "client.py"), srv["command"],
                              *srv["args"]],
                     "env": {"HOME": str(ws), "TMPDIR": str(ws), **srv["env"],
@@ -887,10 +848,10 @@ def test_a_blob_named_only_as_it_runs_is_reached_by_its_pattern_on_request(tmp_p
     assert Network.model_validate({"on_request": {"": [blob]}}).on_request == {"": (blob,)}
     with pytest.raises(ValueError, match="on_request names plain hosts"):
         Network.model_validate({"on_request": {"": ["*.windows.net"]}})
-    # The promptfoo entry's own viewer is given the same, its manifest's own on_request.
+    # The promptfoo entry's own viewer is given the same: one entry, one on_request.
     pf = registry.get("promptfoo").manifest
-    assert pf.network.on_request == {"": (blob,), "azure-app": (
-        "login.microsoftonline.com", blob)}
+    assert pf.network.on_request[""] == ("docs.google.com", blob)
+    assert pf.network.on_request["azure-app"] == ("login.microsoftonline.com", blob)
 
 
 # The pinned Codex, jailed, its run's task asking for remote test data: promptfoo's server's
@@ -943,7 +904,7 @@ def test_codex_jailed_evaluates_tests_from_a_google_sheet_on_request(tmp_path, m
     events: list[dict] = []
     try:
         outcome = entry_run.run_entry(
-            "promptfoo-mcp", "test", proxy_state=proxy.ProxyState({}, generations={}),
+            "promptfoo", "test", proxy_state=proxy.ProxyState({}, generations={}),
             proxy_port=stand.port, provider="openai", workspace=ws, outputs_dir=out,
             scratch=tmp_path / "scratch", inputs={"task": task}, connection="api_key",
             model="openai/gpt-5.4", checker=Checker(record),
@@ -1047,7 +1008,7 @@ def test_codex_jailed_evaluates_tests_from_sharepoint_or_azure_on_request(tmp_pa
     events: list[dict] = []
     try:
         outcome = entry_run.run_entry(
-            "promptfoo-mcp", "test", proxy_state=proxy.ProxyState({}, generations={}),
+            "promptfoo", "test", proxy_state=proxy.ProxyState({}, generations={}),
             proxy_port=stand.port, provider="openai", workspace=ws, outputs_dir=out,
             scratch=tmp_path / "scratch", inputs={"task": task}, connection="api_key",
             model="openai/gpt-5.4", checker=Checker(record),

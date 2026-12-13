@@ -42,6 +42,8 @@ their descriptions.
   | etetoolkit | `{install}/envs/ete/bin/python` (ete4 4.4.0 with its rendering) |
   | flowkit | `{install}/envs/flowkit/bin/python` (FlowKit 1.3.2) |
   | histolab | `{install}/envs/histolab/bin/python` (histolab 0.7.0, OpenSlide; Python 3.10) |
+  | rowan | `{install}/envs/rowan/bin/python` (rowan-python 3.2.0, stjames 0.0.279, RDKit, pandas, FastAPI) |
+  | deepspot-m | `{install}/envs/deepspot/bin/python` (deepspotm 1.0.0, PyTorch 2.7.1 on the CPU, torchvision, Transformers, PEFT, Lightning, the Hugging Face Hub, AnnData); its tiling on histolab's |
   | opentrons-integration | `{install}/envs/opentrons/bin/python` and `.../bin/opentrons_simulate` |
   | phylogenetics | `{install}/envs/phylo/bin/python` (ete3 3.1.3, PyQt5) |
   | pyhealth | `{install}/envs/pyhealth/bin/python` (PyHealth 2.1.0) |
@@ -111,5 +113,38 @@ their descriptions.
 - **Spending**: Adaptyv Bio, Fictiv and Ginkgo Cloud Lab orders, Modal, DNAnexus, Tamarind Bio, Latch and TileDB Cloud jobs cost the person
   money. Do them only when the task asks for exactly that, and say what you ordered or ran.
 - Put files the task wants returned in `{outputs}`.
+
+- **rowan, what-if-oracle and deepspot-m are under licences that are not free** (Rowan's terms;
+  CC BY-NC-SA 4.0; PolyForm Noncommercial), each kept apart from the rest; use them as the
+  others, within what the person said their work is.
+- **rowan.** The person's Rowan API key is already in `ROWAN_API_KEY` once they connected it in
+  this entry's Setup; rowan-python reads it from there. Never print it, write it to a file or set
+  `rowan.api_key` in code. If it is not set, say that the Rowan account needs connecting in this
+  entry's Setup and stop that step. Where the skill says `uv pip install "rowan-python==3.2.0"`,
+  skip it. Every workflow spends the person's Rowan credits, billed to their account: check
+  `rowan.whoami()` first (credits and enabled workflows), submit only the workflows the task
+  asks for, set `max_credits` where the skill advises, and for a campaign of more than a few
+  workflows run a small pilot first and ask the person before the rest; say in your summary what
+  you submitted and the credits it spent. Rowan's webhooks need a public address, which this run
+  does not have: wait for results with `result()` or `stream_result()` instead.
+- **deepspot-m.** Where the skill says `uv pip install deepspotm==1.0.0`, skip it. Its tiling
+  step runs on the histolab environment, as the skill's "separate Python 3.10/3.11 environment";
+  exchange PNG tiles and a coordinate manifest, as `references/whole_slide.md` does. Its weights
+  are gated: the person's Hugging Face token is already in `HF_TOKEN` once they connected it in
+  this entry's Setup; never print it or write it to a file, and do not run `hf auth login`. Load
+  the model with `revision="48be27af436a50e5c74175680ac2b7b2596a506b"` (the skill's pin), always.
+  If the download is refused (401 or 403), the person's access has not been approved yet: say so
+  (they ask for it at https://huggingface.co/ratschlab/DeepSpotM) and stop that step. The weights
+  are 5.4 GB: Haskap keeps them between runs in this entry's model cache, which `HF_HUB_CACHE`
+  points to (on a machine, or while another run uses it, it is not set and this run downloads its
+  own copy); leave `HF_HUB_CACHE` and `HF_HOME` as they are and pass no `cache_dir`. Label its
+  expression tables, AnnData files and maps as model predictions, not measured counts.
+- **Ask the person where these three skills need it.** Use the `ask_person` tool (the
+  `haskap-ask` server: `mcp__haskap-ask__ask_person` on Claude Code): it shows your question on
+  the run page and waits for the answer, the run held meanwhile. Ask for rowan's molecules, the
+  protonation or pocket, or a go-ahead before spending many credits; deepspot-m's slide
+  resolution, genes or embedding source; what-if-oracle's decision, its horizon or the facts the
+  task does not give; one question at a time. If no answer comes, do only what the task plainly
+  asks, choose as the skill advises, and say what you assumed in your summary.
 
 ## The task

@@ -3903,6 +3903,7 @@
  "Delete this project?": "删除此项目？",
  "Its conversation moves to Ungrouped. No conversation is deleted.": "它的对话会移到“未分组”。不会删除任何对话。",
  "Its {n} conversations move to Ungrouped. No conversation is deleted.": "它的 {n} 个对话会移到“未分组”。不会删除任何对话。",
+ "New conversations of {repo} stay Ungrouped too, until you move one of them into a project.": "{repo} 的新对话也会留在“未分组”中，直到你把其中一个移到某个项目里。",
  "It has no conversations.": "它没有对话。",
  "Project deleted. Its conversations are in Ungrouped.": "项目已删除。它的对话在“未分组”中。",
  "The project was not deleted.": "项目未删除。",
@@ -5242,5 +5243,6 @@
  "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "按每个智能体的工作类型所需的强度，在每个支持推理强度设置的模型上使用。不支持该设置的模型使用它自己的默认值。",
  "Monitor": "监控",
  "The run’s workflow, deliverables and activity": "运行的工作流、交付物和活动",
- "asks you": "在问你"
+ "asks you": "在问你",
+ "Includes": "包含"
 }

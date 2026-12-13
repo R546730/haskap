@@ -4914,6 +4914,7 @@
   "many": "Jego {n} rozmów trafi do Bez grupy. Żadna rozmowa nie zostanie usunięta.",
   "other": "Jego {n} rozmowy trafią do Bez grupy. Żadna rozmowa nie zostanie usunięta."
  },
+ "New conversations of {repo} stay Ungrouped too, until you move one of them into a project.": "Nowe rozmowy z {repo} również zostaną w Bez grupy, dopóki nie przeniesiesz jednej z nich do projektu.",
  "It has no conversations.": "Nie ma rozmów.",
  "Project deleted. Its conversations are in Ungrouped.": "Projekt usunięty. Jego rozmowy są w Bez grupy.",
  "The project was not deleted.": "Projekt nie został usunięty.",
@@ -6502,5 +6503,6 @@
  "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "Tyle, ile wymaga rodzaj pracy każdego agenta, w każdym modelu, który przyjmuje ustawienie wysiłku. Model, który go nie przyjmuje, używa własnego ustawienia domyślnego.",
  "Monitor": "Monitoruj",
  "The run’s workflow, deliverables and activity": "Przepływ pracy, wyniki i aktywność przebiegu",
- "asks you": "pyta ciebie"
+ "asks you": "pyta ciebie",
+ "Includes": "Zawiera"
 }

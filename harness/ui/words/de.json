@@ -3903,6 +3903,7 @@
  "Delete this project?": "Dieses Projekt löschen?",
  "Its conversation moves to Ungrouped. No conversation is deleted.": "Seine Unterhaltung wird nach Ohne Projekt verschoben. Es wird keine Unterhaltung gelöscht.",
  "Its {n} conversations move to Ungrouped. No conversation is deleted.": "Seine {n} Unterhaltungen werden nach Ohne Projekt verschoben. Es wird keine Unterhaltung gelöscht.",
+ "New conversations of {repo} stay Ungrouped too, until you move one of them into a project.": "Neue Unterhaltungen von {repo} bleiben ebenfalls in Ohne Projekt, bis du eine davon in ein Projekt verschiebst.",
  "It has no conversations.": "Es hat keine Unterhaltungen.",
  "Project deleted. Its conversations are in Ungrouped.": "Projekt gelöscht. Seine Unterhaltungen sind unter Ohne Projekt.",
  "The project was not deleted.": "Das Projekt wurde nicht gelöscht.",
@@ -5242,5 +5243,6 @@
  "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "Was die Arbeit jedes Agenten verlangt, bei jedem Modell, das eine Aufwandseinstellung annimmt. Ein Modell ohne diese Einstellung nutzt seine eigene Voreinstellung.",
  "Monitor": "Überwachen",
  "The run’s workflow, deliverables and activity": "Workflow, Ergebnisse und Aktivität des Laufs",
- "asks you": "fragt dich"
+ "asks you": "fragt dich",
+ "Includes": "Enthält"
 }

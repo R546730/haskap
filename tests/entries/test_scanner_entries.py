@@ -168,9 +168,10 @@ def test_its_manifest_calls_no_model_and_runs_no_commands(entry_id):
     # lychee's checks its web links too, gitleaks' second scans the git history.
     assert [p.id for p in m.entry_points] == {
         "lychee": ["check", "check-web"], "gitleaks": ["scan", "history"],
-        "opengrep": ["scan", "fix"], "osv-scanner": ["scan", "fix", "image"]}.get(
+        "opengrep": ["scan", "fix"], "osv-scanner": ["scan", "fix", "image", "audit"]}.get(
         entry_id, [m.entry_points[0].id])
     assert m.network.web == ("public" if entry_id == "lychee" else "none")
+    # (OSV-Scanner's audit is its agent mode, run on a host in a writable copy.)
     assert all(p.check is not None for p in m.entry_points if p.workspace != "rw")
     assert e.source_refusal() == ""
 

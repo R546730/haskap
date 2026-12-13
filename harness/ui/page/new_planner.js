@@ -43,12 +43,12 @@ const NEWPLAN_CSS = `
 .np-msgs{display:grid;gap:10px}.np-msg{border-radius:var(--r-box);padding:8px 12px;background:var(--raised);border:1px solid var(--line-soft)}
 .np-msg[data-who=person]{background:var(--panel)}.np-msg[data-who=haskap]{background:transparent;border-style:dashed;color:var(--dim);font-size:13px}
 .np-who{font-size:12px;color:var(--dim);margin-bottom:3px}
-/* An @mention in a message: @you (an agent asking for you) a bold amber chip, as the "needs you"
-   mark is; another agent's @name bold. A message that asks you has an amber edge and says so. */
+/* An @mention in a message: @you (an agent asking for you) bold in the accent colour, another
+   agent's @name bold; a message that asks you says so by its name ("Critic · asks you"). Its
+   question itself, asked with ask_you, is in the question panel above the chat box. */
 .np-at{font-weight:600;color:var(--ink)}
-.np-at-you{font-weight:700;color:var(--st-warning-ink,var(--ink));background:color-mix(in srgb,var(--st-warning) 22%,transparent);border-radius:5px;padding:0 4px}
-.np-msg[data-asks-you]{box-shadow:inset 3px 0 0 var(--st-warning)}
-.np-asks-you{color:var(--st-warning-ink,var(--st-warning));font-weight:600}
+.np-at-you{font-weight:700;color:var(--accent)}
+.np-asks-you{color:var(--accent);font-weight:600}
 .np-tr-toggle{background:none;border:0;padding:2px 0;margin-top:4px;font:inherit;font-size:11.5px;color:var(--dim);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .np-tr-toggle:hover{color:var(--ink)}
 .np-msgs > .np-msg[data-who=shared]{background:var(--raised);border:1px solid var(--line);border-inline-start:3px solid var(--accent)}
@@ -531,7 +531,7 @@ function npMessage(m){
 }
 
 // Marks the @mentions in rendered words node (md's output; code and links left as written): @you
-// a chip of its own (np-at-you), another @name bold (np-at). Returns: whether it holds @you.
+// in the accent colour (np-at-you), another @name bold (np-at). Returns: whether it holds @you.
 function npAtMentions(node){
   let you = false;
   const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, {acceptNode: t =>
@@ -1173,18 +1173,34 @@ function npSurveyPages(cid, v){
     question: q.question, options: q.options || [], other: true, reject: true, k}));
 }
 
+// The questions the agents of conversation cid (view v) asked you (their ask_you tool,
+// v.agent_questions) as question-panel pages: each tagged with who asks ("Critic asks"), beside
+// Haskap's and the run's, answered on its own (POST /api/agents/c/<id>/agent-answer); the answer
+// is said in the chat to that agent, which answers it.
+function npAgentAskPages(cid, v){
+  return (v.agent_questions || []).filter(q => q.answer == null).map(q => ({key: 'agentq:' + q.id,
+    tag: T('{who} asks', {who: q.name || ''}), sub: '', question: q.question, options: q.options || [], other: true,
+    answer: async a => {
+      const r = await post('/api/agents/c/' + encodeURIComponent(cid) + '/agent-answer',
+        {id: q.id, choice: a.choice == null ? null : a.choice, answer: a.other || ''}).catch(e => reachError(e));
+      const again = npAskRefresh.get(cid); if (again) setTimeout(again, 200);
+      return r && r.accepted ? {ok: true} : {ok: false, error: (r && r.error) || T('Not sent.')};
+    }}));
+}
+
 // Returns: Whether conversation cid's question panel is open now (the chat box's Send and voice
-// are off): Haskap's questions, or a question its run's entry or agent asked.
+// are off): Haskap's questions, an agent's, or a question its run's entry or agent asked.
 function npSurveyOpen(cid){
   const v = agentViews.get(cid) || {};
-  return npSurveyPages(cid, v).length > 0 || (typeof crAskPages === 'function' && crAskPages(cid).length > 0);
+  return npSurveyPages(cid, v).length > 0 || npAgentAskPages(cid, v).length > 0
+    || (typeof crAskPages === 'function' && crAskPages(cid).length > 0);
 }
 
 // Draws conversation cid's question panel above its chat box from its last view and its run.
 function npAskDraw(cid){
   if (typeof view === 'undefined' || view.kind !== 'planner' || view.id !== cid) return;
   const v = agentViews.get(cid) || {};
-  const pages = [...npSurveyPages(cid, v), ...(typeof crAskPages === 'function' ? crAskPages(cid) : [])];
+  const pages = [...npSurveyPages(cid, v), ...npAgentAskPages(cid, v), ...(typeof crAskPages === 'function' ? crAskPages(cid) : [])];
   const refresh = npAskRefresh.get(cid) || (() => {});
   const survey = pages.filter(p => p.group);
   npAskPanel(document.querySelector('#composer .inner'), pages, {key: cid,

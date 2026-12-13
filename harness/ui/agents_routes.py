@@ -100,6 +100,9 @@
 #                                           read by harness.ui.server up to AVATAR_BODY
 # POST /api/agents/c/<id>/allow {ask, yes}  the person's answer to an agent asking to speak (or
 #                                           Haskap asking to reply to the agents) (202)
+# POST /api/agents/c/<id>/agent-answer {id, choice, answer}  the person's answer to a question
+#                                           an agent asked (its ask_you; groupchat.answer_agent):
+#                                           said in the chat to that agent (202)
 # GET  /api/memory, POST /api/memory/..., POST /api/agents/c/<id>/memory   project memory
 #                                           (harness.ui.memory_routes)
 # GET  /api/composer/models, POST /api/composer/model, /api/composer/pin   the composer's
@@ -936,7 +939,7 @@ def post(handler, path: str, body: dict) -> bool:
                             "follows_default": spread.follows_default(m.group(1))})
         return True
     m = re.match(r"^/api/agents/c/([^/]+)/(say|answer|invite|dismiss|retry|approve-more|stop|"
-                 r"retry-guest|save-agent|survey|survey-reject|library-remove|allow)$", path)
+                 r"retry-guest|save-agent|survey|survey-reject|library-remove|allow|agent-answer)$", path)
     if not m:
         return False
     cid, action = m.groups()
@@ -979,12 +982,30 @@ def post(handler, path: str, body: dict) -> bool:
     if action == "say" and _crew_say(handler, cid, text("text"), body):
         return True
     busy = _busy(cid)
-    if busy is not None and action == "say" and _agents_speaking(cid):
+    if busy is not None and action in ("say", "agent-answer") and _agents_speaking(cid):
         # The person goes first: a message sent while an agent (not Haskap) speaks or waits for
-        # the floor stops that reply, and the agents answer the new message instead.
+        # the floor stops that reply, and the agents answer the new message instead (an answer
+        # to an agent's question is such a message).
         busy = None
     if busy is not None:
         handler._json(*busy)
+        return True
+    if action == "agent-answer":
+        # The person's answer to a question an agent asked (its ask_you): {"id", "choice" (an
+        # option's index, or null), "answer" (their own words)}.
+        qid, words = text("id"), text("answer")
+        status, v = view(cid)
+        q = next((x for x in (v.get("agent_questions") or []) if x.get("id") == qid), None)
+        if q is None or q.get("answer") is not None:
+            handler._json(400, {"error": tr("There is nothing to answer here."), "kind": "agent"})
+            return True
+        choice = body.get("choice")
+        choice = choice if isinstance(choice, int) and not isinstance(choice, bool) else None
+        if choice is None and not words:
+            handler._json(400, {"error": tr("Choose one of the options.")})
+            return True
+        _background(lambda: groupchat.answer_agent(cid, qid, choice, words), cid=cid)
+        handler._json(202, {"accepted": True})
         return True
     if action == "allow":
         # An agent asked to speak (or Haskap to reply to the agents): {"ask": its id, "yes": bool}.

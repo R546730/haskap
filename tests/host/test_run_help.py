@@ -7,7 +7,7 @@
 #   run waiting for the person, one paused at its limit, failing tests named, reviewers who
 #   disagree, a refused risky command, a failed step, a result not reviewed, none for a run
 #   that finished as asked. "Explain this": one request on the run's connection, through its
-#   proxy on its own grant and its budget, told the catalog's Explain Simply skill (explain-simply)
+#   proxy on its own grant and its budget, told the catalog's explain-simply skill (PM Claude Skills')
 #   with the level as its input, kept and recorded, and plain failures. The
 #   Settings (harness.runtime.run_help_settings) and the UI's side (harness.ui.run_help).
 # Used by: pytest (scripts/run_tests.py collects it).
@@ -267,7 +267,7 @@ def test_explain_asks_once_on_the_runs_connection_and_keeps_the_answer(tmp_path)
     # It is told the catalog's explain-simply skill, unmodified.
     told = sent[0]["messages"][0]["content"]
     assert told == needs_you.instructions() and told.startswith(needs_you.EXPLAIN)
-    assert "--- Skill from the catalog: explain-simply, from Explain Simply" in told
+    assert "--- Skill from the catalog: explain-simply, from PM Claude Skills" in told
     assert minted[0]["role"] == "explainer" and minted[0]["rehost"] == "claude_sub"
     assert minted[0]["call_id"].startswith("explain-run-1-")
     assert not proxy.state.ledger.holds
@@ -295,12 +295,12 @@ def test_explain_this_runs_the_explain_simply_catalog_skill():
     from harness.haskap_agents import agent_entries
 
     g = needs_you.skill_guest()
-    assert (g.entry, g.skill) == ("explain-simply", "explain-simply")
-    e = registry.get("explain-simply")
+    assert (g.entry, g.skill) == ("pm-claude-skills", "explain-simply")
+    e = registry.get("pm-claude-skills")
     skill = (e.source_dir / "skills" / "explain-simply" / "SKILL.md").read_text(encoding="utf-8")
     assert needs_you.instructions().endswith(skill) and "Your level" in skill
     # Its pack is installed with every size, for this, though no guest uses it.
-    assert agent_entries.users("explain-simply") == [agent_entries.EXPLAIN_THIS]
+    assert agent_entries.EXPLAIN_THIS in agent_entries.users("pm-claude-skills")
     # Each level is said as the skill's "Your level" input.
     for level in ("short", "detailed", "beginner"):
         assert f"Your level: {needs_you.LEVELS[level]}" in needs_you.request("x", level)

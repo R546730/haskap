@@ -157,24 +157,25 @@ def test_a_commercial_answer_is_never_remembered(tmp_path, nc_entry):  # noqa: F
 
 
 # A saved agent's skill packs count the same way: a remembered yes for its non-commercial pack
-# (What-If Oracle) lets the plan use the agent in that project's conversations.
+# (Scientific Skills' what-if-oracle part) lets the plan use the agent in that project's
+# conversations.
 def test_a_saved_agent_s_pack_is_remembered_the_same_way(tmp_path, monkeypatch):
-    carried = SimpleNamespace(skills=(custom.SkillRef(entry="what-if-oracle",
+    carried = SimpleNamespace(skills=(custom.SkillRef(entry="scientific-skills",
                                                       skill="what-if-oracle"),))
     monkeypatch.setattr(saved_agents, "at_version", lambda aid, version: carried)
     steps = [{"entry": "claude-code", "does": "plans",
               "saved_agent": {"id": "ca-1", "version": 3, "name": "Planner"}}]
     proj, other = _project(tmp_path), _project(tmp_path, "Client")
-    q, _ = planner.licence_question("what-if-oracle", project=proj)
+    q, _ = planner.licence_question("scientific-skills/what-if-oracle", project=proj)
     assert q["options"][1]["remember"] and q["options"][1]["value"] == "non-commercial"
     assert planner.licence_problems({"project": proj}, steps)
-    licence_memory.remember(proj["path"], "what-if-oracle", "non-commercial",
+    licence_memory.remember(proj["path"], "scientific-skills/what-if-oracle", "non-commercial",
                             "Yes, and remember for Thesis")
     assert planner.licence_problems({"project": proj}, steps) == []
     v = {"project": proj, "plan": steps}
     assert planner.licence_blockers(v) == []
     [r] = planner.licence_remembered(v)
-    assert r["entry"] == "what-if-oracle" and r["project"] == "Thesis"
+    assert r["entry"] == "scientific-skills/what-if-oracle" and r["project"] == "Thesis"
     assert planner.licence_problems({"project": other}, steps)
-    assert licence_memory.forget(proj["path"], "what-if-oracle")
+    assert licence_memory.forget(proj["path"], "scientific-skills/what-if-oracle")
     assert planner.licence_blockers(v)

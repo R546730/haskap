@@ -12,7 +12,7 @@
 #   browser_feedback (upstream's sends nothing with its usage stats off, as here: its MCP
 #   client's model is not the person) says through the run's ask socket (HASKAP_ASK_SOCKET)
 #   what the model would send, and Haskap's sender on this computer
-#   (adapters/browser_use_mcp_adapter/sender.py, for the browser-use-mcp pack that lends it)
+#   (adapters/browser_use_adapter/sender.py, for its agent mode)
 #   scrubs it as upstream does, asks the person with exactly what would be sent, and on their
 #   yes sends it with upstream's own `browser-use feedback` from a jail of its own; the tool
 #   answers whether it was sent. This jail is never given the Browser Use team's service.
@@ -38,7 +38,7 @@ QUIET = {"ANONYMIZED_TELEMETRY": "false", "BROWSER_USE_NO_UPDATE_CHECK": "1",
 
 
 # The run's ask socket, and the name of Haskap's sender of its feedback there
-# (harness.entries.ask_person "send", adapters/browser_use_mcp_adapter/sender.py).
+# (harness.entries.ask_person "send", adapters/browser_use_adapter/sender.py).
 ASK_ENV = "HASKAP_ASK_SOCKET"
 SENDER = "browser-use-feedback"
 

@@ -56,8 +56,11 @@ def test_it_is_a_sound_pack_of_the_pinned_release():
     assert (m.shelf, m.group) == ("content", "video")
     assert [(o.kind, o.glob) for o in m.entry_points[0].outputs] == [
         ("video", "*.mp4"), ("image", "still.png")]
-    # It reaches no network, and its own reports and downloads are off.
-    assert not m.network.hosts and m.network.web == "none"
+    # Its skills reach the public web (HeyGen's media, captures, its registry), HeyGen on the
+    # person's key and Figma through its MCP server; its own reports and downloads are off.
+    assert not m.network.hosts and m.network.web == "public"
+    assert m.accounts == ("heygen", "figma") and set(m.account_use) == {"heygen", "figma"}
+    assert m.pack.remote_mcp["figma"].url == "https://mcp.figma.com/mcp"
     assert m.pack.env == {"HYPERFRAMES_NO_TELEMETRY": "1", "HYPERFRAMES_NO_UPDATE_CHECK": "1",
                           "HYPERFRAMES_NO_AUTO_INSTALL": "1",
                           "HYPERFRAMES_NO_OPTIONAL_INSTALL": "1"}
@@ -65,6 +68,17 @@ def test_it_is_a_sound_pack_of_the_pinned_release():
 
 # The platforms it runs on.
 PLATFORMS = ("linux-x64", "linux-arm64", "darwin-arm64", "windows-x64")
+
+
+# Every SKILL.md of its pinned source is offered, but its own test fixture.
+def test_it_offers_every_skill_it_has():
+    e = _entry()
+    found = {p.parent.relative_to(e.source_dir).as_posix()
+             for p in e.source_dir.rglob("SKILL.md") if ".agents" not in p.parts}
+    offered = {s.path for s in e.manifest.pack.skills}
+    assert found - offered == {"scripts/fixtures/registry-pinned-command"}
+    assert offered <= found and len(offered) == 22
+    assert len({s.name for s in e.manifest.pack.skills}) == 22
 
 
 def test_its_upstream_record_is_pinned_and_its_licence_is_apache_2_0():
@@ -187,7 +201,7 @@ def test_each_platform_has_its_own_browser_node_and_ffmpeg_laid_out_the_same():
                                                      pinned["aarch64"]["size"])
 
 
-def test_its_brief_points_hyperframes_at_the_pinned_programs_and_forbids_the_network():
+def test_its_brief_points_hyperframes_at_the_pinned_programs_and_its_accounts():
     from harness.entries import packs
 
     e = _entry()
@@ -197,7 +211,7 @@ def test_its_brief_points_hyperframes_at_the_pinned_programs_and_forbids_the_net
     for name in ("HYPERFRAMES_BROWSER_PATH", "HYPERFRAMES_FFMPEG_PATH",
                  "HYPERFRAMES_FFPROBE_PATH"):
         assert name in text
-    assert "API key" in text and "npm or npx" in text
+    assert "HEYGEN_API_KEY" in text and "npm or npx" in text and "auth login" in text
     assert "hyperframes lint" in text and "hyperframes snapshot" in text
     if install.installed(e):
         assert f"{out}/video.mp4" in text and f"{out}/still.png" in text
@@ -279,9 +293,13 @@ def test_the_jail_renders_a_composition_to_an_mp4_with_no_network(tmp_path):
     assert (out / "video.mp4").stat().st_size > 2_000
 
 
-# On a Mac with its sandbox ready (stood in: tests/entries/test_mac_catalog.py's on_a_mac), it
-# runs there as on Linux: none of its needs is one macOS cannot give.
-def test_it_runs_on_a_mac_with_its_sandbox_ready(on_a_mac):  # noqa: F811
+# On a Mac with its sandbox ready (stood in: tests/entries/test_mac_catalog.py's on_a_mac), its
+# one need macOS cannot hold natively is the public web its skills read, which runs in the Mac's
+# Linux VM (harness.machines.local_vm), as for every entry that reads it: until that VM is set
+# up, it says so.
+def test_on_a_mac_its_public_web_runs_in_the_linux_vm(on_a_mac):  # noqa: F811
     m = _entry().manifest
     conns = [c for c in CONNECTIONS if not support.adapter_refusal(m, c, "local")]
-    assert conns and all(support.here_refusal(m, c, "local") == "" for c in conns)
+    whys = [support.here_refusal(m, c, "local") for c in conns]
+    assert conns and all("public web pages itself through Haskap's checks, which on a Mac runs"
+                         in w for w in whys), whys

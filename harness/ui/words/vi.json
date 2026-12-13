@@ -3929,6 +3929,7 @@
  "Delete this project?": "Xóa dự án này?",
  "Its conversation moves to Ungrouped. No conversation is deleted.": "Cuộc trò chuyện của nó sẽ chuyển sang Không thuộc dự án. Không cuộc trò chuyện nào bị xóa.",
  "Its {n} conversations move to Ungrouped. No conversation is deleted.": "{n} cuộc trò chuyện của nó sẽ chuyển sang Không thuộc dự án. Không cuộc trò chuyện nào bị xóa.",
+ "New conversations of {repo} stay Ungrouped too, until you move one of them into a project.": "Các cuộc trò chuyện mới của {repo} cũng sẽ ở lại Không thuộc dự án, cho đến khi bạn chuyển một cuộc trong số đó vào một dự án.",
  "It has no conversations.": "Dự án này không có cuộc trò chuyện nào.",
  "Project deleted. Its conversations are in Ungrouped.": "Đã xóa dự án. Các cuộc trò chuyện của nó nằm trong Không thuộc dự án.",
  "The project was not deleted.": "Chưa xóa được dự án.",
@@ -5242,5 +5243,6 @@
  "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "Mức mà loại công việc của từng agent cần, trên mỗi model nhận cài đặt mức nỗ lực. Model không nhận cài đặt này dùng mặc định của riêng nó.",
  "Monitor": "Theo dõi",
  "The run’s workflow, deliverables and activity": "Quy trình, sản phẩm và hoạt động của lượt chạy",
- "asks you": "hỏi bạn"
+ "asks you": "hỏi bạn",
+ "Includes": "Bao gồm"
 }

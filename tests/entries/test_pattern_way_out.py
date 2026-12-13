@@ -168,7 +168,7 @@ def test_run_gives_patterns_only_for_a_connected_account(monkeypatch):
         entry_run._account_patterns(e.manifest, None,
                                     SimpleNamespace(host_patterns=("*.example.org",)))
     assert entry_run._account_patterns(e.manifest, None, SimpleNamespace()) == ((), (), "")
-    pack = registry.entries()["browser-use-mcp"]
+    pack = registry.entries()["browser-use"]
     host = registry.entries()["claude-code"]
     # (Its account's patterns: its cloud browsers' DevTools hosts and its downloads' S3 hosts.)
     from harness.entries import way_out

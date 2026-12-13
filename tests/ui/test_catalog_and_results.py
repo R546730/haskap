@@ -151,7 +151,13 @@ def test_the_catalog_lists_entries_on_their_shelves_with_credit_and_support(ui):
     assert by_id["strix"]["risk"]["tier"] == "R3"
     assert where["godogen"] == ("games", "games") and where["mini-swe-agent"] == (
         "software", "coding-agents")
-    assert not {"knowledge-work-finance", "tradingagents", "zipline-reloaded"} & set(by_id)
+    # Legal and Finance are features of Knowledge Work (its legal and finance plugins), never
+    # entries of their own.
+    assert not {"knowledge-work-finance", "knowledge-work-legal", "tradingagents",
+                "zipline-reloaded"} & set(by_id)
+    assert {"legal", "finance"} <= set(registry.get("knowledge-work").manifest.pack.plugins)
+    assert {"review-contract", "reconciliation"} <= {
+        s.name for s in registry.get("knowledge-work").manifest.pack.skills}
     mini = by_id["mini-swe-agent"]
     assert (mini["shelf"], mini["group"]) == ("software", "coding-agents")
     assert mini["credit"]["repo"] == "https://github.com/SWE-agent/mini-swe-agent"

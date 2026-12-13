@@ -71,7 +71,8 @@ def test_its_parts_are_google_s_files_laid_out_as_sdkmanager_does():
     assert set(m.install.release) == {"linux-x64", "linux-arm64"}
     assert m.platforms == ("linux-x64", "linux-arm64")
     # The debug keystore, made with the JDK's keytool when it is installed.
-    (keystore,) = m.install.builds["linux-x64"]
+    keystore, cli = m.install.builds["linux-x64"]
+    assert cli.makes == ("android-cli/android",) and m.pack.tools["android"] == cli.makes[0]
     assert keystore.makes == ("debug.keystore",) and keystore.steps[0][0] == "keytool"
     assert "androiddebugkey" in keystore.steps[0]
     env = m.pack.env
@@ -210,9 +211,13 @@ def test_on_arm64_it_runs_google_s_x86_64_files_through_a_pinned_qemu():
     assert set(m.platforms) == {"linux-x64", "linux-arm64"}
     assert registry.get("android-skills").manifest.platforms == ("linux-x64", "linux-arm64")
     assert i.release["linux-arm64"] == i.release["linux-x64"]
-    google = [d for d in i.extra["linux-x64"] if d.url.startswith("https://dl.google.com/")]
+    sdk = "https://dl.google.com/android/repository/"
+    google = [d for d in i.extra["linux-x64"] if d.url.startswith(sdk)]
     arm = i.extra["linux-arm64"]
-    assert google and google == [d for d in arm if d.url.startswith("https://dl.google.com/")]
+    assert google and google == [d for d in arm if d.url.startswith(sdk)]
+    # Google's Android CLI has an arm64 build of its own.
+    (cli,) = [d for d in arm if d.url.startswith("https://dl.google.com/android/cli/")]
+    assert "/linux_arm64/" in cli.url
     (jdk,) = [d for d in arm if d.to == "jdk"]
     assert "jdk_aarch64_linux_hotspot_17.0.21.1_2" in jdk.url
     debs = {d.url.rsplit("/", 1)[1]: d for d in arm if d.unpack == "deb"}

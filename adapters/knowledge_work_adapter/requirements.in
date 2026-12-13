@@ -1,0 +1,53 @@
+# adapters/knowledge_work_adapter/requirements.in
+# Purpose: The Python its plugins' skills write and run, as one hash-locked environment first on
+#   its host's PATH (pack.python), on every computer it runs on:
+#   * the data plugin's skills (create-viz, data-visualization, statistical-analysis,
+#     validate-data and explore-data name pandas, numpy, matplotlib, seaborn, plotly and scipy's
+#     statistics; statsmodels for its regressions), DuckDB for its SQL skills on local files,
+#     openpyxl for spreadsheets and pyarrow for Parquet. Left out: kaleido (plotly's picture
+#     export starts a Chrome); its charts are saved as HTML or drawn with matplotlib. pandas is
+#     the newest 2.x, as bio-research's allotropy allows (below);
+#   * the bio-research plugin's skills:
+#     - single-cell-rna-qc's scripts (qc_analysis.py, qc_core.py, qc_plotting.py): scanpy 1.12.4
+#     (the version Scientific Skills' scvi-tools pins), anndata, matplotlib, seaborn, scipy,
+#     scikit-learn, and igraph with leidenalg for scanpy's Leiden clustering;
+#     - instrument-data-to-allotrope's scripts, as its requirements.txt pins them: allotropy
+#     0.1.55, openpyxl 3.1.2 and pdfplumber 0.9.0 exactly. Its pandas 2.0.3 cannot be installed
+#     beside allotropy 0.1.55, which itself requires pandas>=2.2.0 (pip refuses that file as
+#     written), so pandas is the newest 2.x, as near its pin as allotropy allows;
+#     - nextflow-development's scripts: PyYAML (its config/genomes.yaml and pipeline configs) and
+#     the AWS CLI (awscli), which manage_genomes.py runs as `aws s3 cp --no-sign-request` for
+#     AWS iGenomes' public references.
+#   scvi-tools and what its references add (PyTorch on the CPU) are a layer of their own over
+#   this one on Linux: envs/scvi.in.
+#   Compiled for each platform it runs on, PLATFORM x86_64-manylinux_2_28,
+#   aarch64-manylinux_2_28, aarch64-apple-darwin and x86_64-apple-darwin in turn, with:
+#   uv pip compile --python-version 3.12 --python-platform PLATFORM --only-binary :all: \
+#     --generate-hashes --no-header --exclude-newer 2026-11-28 requirements.in -o PLATFORM.lock
+#   each the newest release two weeks before it was pinned, within its bounds, wheels only;
+#   then merged into one (Linux x86-64's lock exactly, the rest each with its platform's
+#   marker: an Intel Mac's numba, llvmlite, numpy and cryptography are older, the newest with
+#   wheels for it):
+#   python scripts/merge_locks.py -o requirements.lock linux-x64=x86_64-manylinux_2_28.lock \
+#     linux-arm64=aarch64-manylinux_2_28.lock darwin-arm64=aarch64-apple-darwin.lock \
+#     darwin-x64=x86_64-apple-darwin.lock
+# Used by: maintainers, when the pin moves.
+scanpy==1.12.4
+anndata
+igraph
+leidenalg
+matplotlib
+seaborn
+scikit-learn
+pyyaml
+awscli
+allotropy==0.1.55
+pandas>=2.2.0,<3
+openpyxl==3.1.2
+pdfplumber==0.9.0
+numpy
+scipy
+statsmodels
+plotly
+duckdb
+pyarrow

@@ -1,0 +1,980 @@
+# adapters/knowledge_work_adapter/manifest.yaml
+# Purpose: Knowledge Work: Anthropic's knowledge-work-plugins, every plugin the repository holds
+#   (its own 17 and the 5 partner-built ones), unmodified at the pinned commit in
+#   catalog_upstream/knowledge-work, run on a host agent: one entry, each plugin a feature of it.
+# Used by: harness.entries.registry (listed in adapters/index.yaml), harness.entries.packs,
+#   harness.entries.run, tests/entries/test_knowledge_work_packs.py.
+#
+# A skill pack of several plugins (harness.entries.packs, pack.plugins): each plugin is offered
+# whole under its own name, as the repository's marketplace installs it: its skills, its
+# sub-agents and slash commands where it has them, read-only, to a host agent entry, which does
+# the work under the host's adapter and Haskap's controls. On Claude Code each plugin's skills
+# are "<plugin>:<skill>" ("legal:review-contract"), so a skill name two plugins share (start,
+# call-prep, account-research, competitive-brief, lead-triage, prospect) stays each plugin's
+# own; here those are listed as "<plugin>-<skill>" (pack.skills names each skill once), linked
+# into their plugin under their own folder's name (harness.entries.packs.qualified). Imported in
+# part (scripts/upstream_import.py --keep): every plugin folder and the repository's licence; the
+# marketplace's other plugins are other projects' repositories, not this one's.
+# Its connectors (each plugin's .mcp.json) are the services' own remote MCP servers on the
+# person's own accounts, each given to its host once the person connected it in this entry's
+# Setup (pack.remote_mcp, harness.entries.accounts: signed in in their browser,
+# harness.entries.mcp_oauth, with the person's own OAuth app where a service registers none,
+# or a token; a data warehouse's at its account's own address); the public ones (literature and
+# biomedical databases) on every run. One server a name: the same name in several plugins'
+# .mcp.json is the same server, given once (the marketing plugin names Similarweb's at its
+# root address, the others and its sign-in at /mcp: given at /mcp), but for Atlassian, whose
+# v1 server six plugins name and whose v2 server small-business names, each on its own account
+# (atlassian, atlassian-v2). As CONNECTORS.md says any MCP server of a category works, the data
+# plugin's "custom" is one of the person's own (its address and a token). Each server's host is
+# reached through the run's one way out on port 443, every connection recorded. Without a
+# connector its skills work from the task and the files in the working copy, as each says.
+# Zoom's ui-toolkit skill names itself "ui-toolkit/web" in its SKILL.md, which is not a plain
+# skill name: Claude Code loads it under its folder's name, ui-toolkit (`claude plugin validate`
+# lists zoom-plugin:ui-toolkit), and Codex and OpenCode under its own name as written; so it is
+# offered as ui-toolkit, its folder linked unmodified (harness.entries.packs.folder_named).
+# What its skills' scripts and servers run on, installed with it (as each skill's SKILL.md and
+# references install them), every download checked against its pinned sha256:
+# * its Python (requirements.in says what and why), first on its host's PATH (pack.python), on
+#   every computer: the data plugin's pandas, numpy, scipy, statsmodels, matplotlib, seaborn,
+#   plotly, DuckDB, openpyxl and pyarrow (its SQL on CSV, Parquet and Excel files; build-dashboard's
+#   page loads Chart.js from its CDN when you open it in your browser); bio-research's scanpy and
+#   anndata for single-cell-rna-qc, allotropy 0.1.55 with openpyxl 3.1.2 and pdfplumber 0.9.0 for
+#   instrument-data-to-allotrope (its requirements.txt's pins; its pandas 2.0.3 conflicts with
+#   allotropy's own pandas>=2.2.0, so the newest pandas 2), PyYAML and the AWS CLI for
+#   nextflow-development; and on Linux a layer the same `python3` imports (install.environments
+#   "scvi", envs/scvi.in): scvi-tools 1.5.1 with PyTorch on the CPU and what its references use
+#   (mudata, muon, scvelo, squidpy, scib-metrics, huggingface-hub), docrep and loompy (published
+#   only as source) built in the install's jail with no network on the pinned Zig;
+# * nextflow-development's Nextflow 26.04.6 (its self-contained launcher, Scientific Skills' pin)
+#   on Eclipse Temurin JDK 17.0.21.1+2 (JAVA_HOME; its update check off), and for -profile docker
+#   Haskap's container daemon (sandbox.optional_needs container-daemon: the pinned rootless
+#   Podman in a sandbox of its own, the Docker CLI on the host's PATH), given where this
+#   computer can;
+# * pdf-viewer's pdf server (a local stdio server, npx -y @modelcontextprotocol/server-pdf
+#   --stdio: pack.mcp) on Node 26.13.1;
+# * what they fetch (nf-core pipelines and Nextflow plugins from GitHub and Seqera's registry,
+#   container images, AWS iGenomes references, GEO, SRA and ENA metadata and reads, scArches
+#   models on the Hugging Face Hub, PDFs from arXiv) through the public-web way out
+#   (network.web: public).
+schema: 1
+id: knowledge-work
+name: Knowledge Work
+summary: >-
+  Anthropic's knowledge-work plugins in one entry: skills, sub-agents and commands for legal,
+  finance, sales, marketing, support, product, data, research and everyday office work, each
+  working with the work tools you connect.
+outcome: Do my team's knowledge work with my own tools
+kind: skill-pack
+shelf: docs
+group: documents
+upstream:
+  repo: https://github.com/anthropics/knowledge-work-plugins
+  commit: ac1fedc80c3113d3e2dee55b7c5a17ff887d0c25
+  tag: ""
+  licence: Apache-2.0
+  # The repository's licence, and each plugin's own copy of it where it has one.
+  licence_files: [LICENSE, bio-research/LICENSE, cowork-plugin-management/LICENSE,
+                  customer-support/LICENSE, data/LICENSE, enterprise-search/LICENSE,
+                  finance/LICENSE, legal/LICENSE, marketing/LICENSE, pdf-viewer/LICENSE,
+                  product-management/LICENSE, productivity/LICENSE, sales/LICENSE,
+                  partner-built/apollo/LICENSE, partner-built/brand-voice/LICENSE,
+                  partner-built/common-room/LICENSE, partner-built/slack/LICENSE,
+                  partner-built/zoom-plugin/LICENSE]
+  authors: Anthropic, and Apollo.io, Tribe AI, Common Room, Salesforce and Zoom for the partner-built plugins
+source:
+  path: catalog_upstream/knowledge-work
+install:
+  # Eclipse Temurin JDK 17.0.21.1+2 (the Android SDK's and Scientific Skills' pin), each
+  # computer's build by Adoptium's own .sha256.txt (GitHub's digest agrees); a Mac's
+  # Contents/Home as jdk/, so JAVA_HOME is the same everywhere.
+  method: release
+  release:
+    linux-x64:
+      url: https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz
+      sha256: 0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4
+      size: 193630735
+      unpack: tar.gz
+      to: jdk
+      strip: 1
+    linux-arm64:
+      url: https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_linux_hotspot_17.0.21.1_2.tar.gz
+      sha256: 1d808f4b558e9de63d8ba3ead21ffc8b9de204894eff3c19d52c1480aa17cc58
+      size: 192348076
+      unpack: tar.gz
+      to: jdk
+      strip: 1
+    darwin-x64:
+      url: https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_mac_hotspot_17.0.21.1_2.tar.gz
+      sha256: 63a1469b52a8063a9f70e539f815093f3a33ef71e6f901b5f43545dbe4e72858
+      size: 180911434
+      unpack: tar.gz
+      to: jdk
+      strip: 3
+    darwin-arm64:
+      url: https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_mac_hotspot_17.0.21.1_2.tar.gz
+      sha256: 2a88ccb044a8fb00957be93245da6357c11b55717511509d147cbcc5d93b2109
+      size: 186220273
+      unpack: tar.gz
+      to: jdk
+      strip: 3
+  program: jdk/bin/java
+  # Node 26.13.1 (MIT) for pdf-viewer's server, Haskap's pin (config/toolchains.yaml: the same
+  # URLs and sha256), at node/.
+  extra:
+    linux-x64:
+      - {url: https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-x64.tar.xz,
+         sha256: 5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864,
+         size: 34093052, unpack: tar.xz, to: node, strip: 1}
+    linux-arm64:
+      - {url: https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-arm64.tar.xz,
+         sha256: 89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd,
+         size: 33053848, unpack: tar.xz, to: node, strip: 1}
+    darwin-arm64:
+      - {url: https://nodejs.org/dist/v26.13.1/node-v26.13.1-darwin-arm64.tar.xz,
+         sha256: af6202f5370a3a5209e85dc543758dfd9f44c8726626a236730cd603a67a8559,
+         size: 30638176, unpack: tar.xz, to: node, strip: 1}
+    darwin-x64:
+      - {url: https://nodejs.org/dist/v26.13.1/node-v26.13.1-darwin-x64.tar.xz,
+         sha256: 2693310b2820f9350d29524f21344e1c623875bab773457d55b2aceb9670716f,
+         size: 32743416, unpack: tar.xz, to: node, strip: 1}
+  # Nextflow 26.04.6's self-contained launcher (Scientific Skills' pin; nextflow-development
+  # asks for 23.04 or later), by GitHub's sha256, the same on every computer.
+  data:
+    - url: https://github.com/nextflow-io/nextflow/releases/download/v26.04.6/nextflow-26.04.6-dist
+      sha256: 182a63c74074e2dc7956ffa3c8cd59de952ed2c44394e21faf5e1736b945444c
+      size: 42355106
+      unpack: file
+      to: nextflow/nextflow
+  # Its skills' Python (requirements.in says what and why), every wheel by its hash.
+  lockfile: requirements.lock
+  python: "3.12"
+  source_use: path
+  environments:
+    # scvi-tools and what its references use, a layer the main `python3` imports (envs/scvi.in),
+    # on Linux, where docrep and loompy are built from source in the install's jail.
+    scvi: {lockfile: envs/scvi.lock, layered: true, builds: envs/scvi.builds,
+           build_requirements: envs/scvi-build.lock, platforms: [linux-x64, linux-arm64]}
+  # pdf-viewer's PDF MCP server, @modelcontextprotocol/server-pdf 2.0.4 (MIT) from the npm
+  # registry with its dependencies exactly as package-lock.json pins them (made with `npm install
+  # --package-lock-only --ignore-scripts`), installed by npm ci (every package checked against
+  # the lock's integrity hashes, no install script run): what its .mcp.json's
+  # `npx -y @modelcontextprotocol/server-pdf --stdio` fetches, pinned.
+  node_packages: package-lock.json
+pack:
+  # Claude Code first: it is the Claude plan's own client; Codex is the ChatGPT plan's.
+  hosts: [claude-code, codex, opencode]
+  # Every plugin whole, as its marketplace installs it, each under its own name: its skills,
+  # sub-agents and slash commands.
+  plugins: [bio-research, cowork-plugin-management, customer-support, data, design, engineering,
+            enterprise-search, finance, human-resources, legal, marketing, operations,
+            pdf-viewer, product-management, productivity, sales, small-business,
+            partner-built/apollo, partner-built/brand-voice, partner-built/common-room,
+            partner-built/slack, partner-built/zoom-plugin]
+  # Their connectors (each plugin's .mcp.json, the plugins naming each server above it), each
+  # on the person's own account.
+  remote_mcp:
+    # bio-research
+    pubmed: {account: pubmed, url: "https://pubmed.mcp.claude.com/mcp", token_env: PUBMED_MCP_TOKEN, token_optional: true}
+    # bio-research
+    biorender: {account: biorender, url: "https://mcp.services.biorender.com/mcp", token_env: BIORENDER_MCP_TOKEN}
+    # bio-research
+    biorxiv: {account: biorxiv, url: "https://hcls.mcp.claude.com/biorxiv/mcp", token_env: BIORXIV_MCP_TOKEN, token_optional: true}
+    # bio-research
+    consensus: {account: consensus, url: "https://mcp.consensus.app/mcp", token_env: CONSENSUS_MCP_TOKEN}
+    # bio-research
+    c-trials: {account: clinical-trials, url: "https://hcls.mcp.claude.com/clinical_trials/mcp", token_env: CLINICAL_TRIALS_MCP_TOKEN, token_optional: true}
+    # bio-research
+    chembl: {account: chembl, url: "https://hcls.mcp.claude.com/chembl/mcp", token_env: CHEMBL_MCP_TOKEN, token_optional: true}
+    # bio-research
+    synapse: {account: synapse, url: "https://mcp.synapse.org/mcp", token_env: SYNAPSE_MCP_TOKEN}
+    # bio-research
+    wiley: {account: wiley, url: "https://connector.scholargateway.ai/mcp", token_env: WILEY_MCP_TOKEN}
+    # bio-research
+    owkin: {account: owkin, url: "https://mcp.k.owkin.com/mcp", token_env: OWKIN_MCP_TOKEN}
+    # bio-research
+    ot: {account: open-targets, url: "https://mcp.platform.opentargets.org/mcp", token_env: OPEN_TARGETS_MCP_TOKEN, token_optional: true}
+    # bio-research
+    benchling: {account: benchling-mcp, url_env: BENCHLING_MCP_URL, token_env: BENCHLING_MCP_TOKEN}
+    # customer-support, design, engineering, enterprise-search, finance, human-resources, legal, marketing, operations, product-management, productivity, sales, small-business, slack
+    slack: {account: slack-mcp, url: "https://mcp.slack.com/mcp", token_env: SLACK_MCP_TOKEN}
+    # customer-support, design, product-management
+    intercom: {account: intercom-mcp, url: "https://mcp.intercom.com/mcp", token_env: INTERCOM_MCP_TOKEN}
+    # customer-support, marketing, sales, small-business
+    hubspot: {account: hubspot, url: "https://mcp.hubspot.com/anthropic", token_env: HUBSPOT_MCP_TOKEN}
+    # customer-support, enterprise-search
+    guru: {account: guru, url: "https://mcp.api.getguru.com/mcp", token_env: GURU_MCP_TOKEN}
+    # customer-support, data, design, engineering, enterprise-search, human-resources, legal, operations, product-management, productivity, sales, brand-voice
+    atlassian: {account: atlassian, url: "https://mcp.atlassian.com/v1/mcp", token_env: ATLASSIAN_MCP_TOKEN}
+    # customer-support, design, engineering, enterprise-search, human-resources, marketing, operations, product-management, productivity, sales, small-business, brand-voice
+    notion: {account: notion, url: "https://mcp.notion.com/mcp", token_env: NOTION_MCP_TOKEN}
+    # customer-support, design, engineering, enterprise-search, finance, human-resources, legal, marketing, operations, product-management, productivity, sales, small-business
+    google-calendar: {account: google-calendar, url: "https://calendarmcp.googleapis.com/mcp/v1", token_env: GOOGLE_CALENDAR_MCP_TOKEN}
+    # customer-support, design, engineering, enterprise-search, finance, human-resources, legal, marketing, operations, product-management, productivity, sales, small-business
+    gmail: {account: gmail, url: "https://gmailmcp.googleapis.com/mcp/v1", token_env: GMAIL_MCP_TOKEN}
+    # data, finance
+    snowflake: {account: snowflake, url_env: SNOWFLAKE_MCP_URL, token_env: SNOWFLAKE_PAT}
+    # data, finance
+    databricks: {account: databricks, url_env: DATABRICKS_MCP_URL, token_env: DATABRICKS_TOKEN}
+    # data
+    definite: {account: definite, url: "https://api.definite.app/v3/mcp/http", token_env: DEFINITE_API_KEY}
+    # data, finance
+    bigquery: {account: bigquery, url: "https://bigquery.googleapis.com/mcp", token_env: BIGQUERY_MCP_TOKEN}
+    # data
+    hex: {account: hex, url: "https://app.hex.tech/mcp", token_env: HEX_MCP_TOKEN}
+    # data, marketing, product-management
+    amplitude: {account: amplitude, url: "https://mcp.amplitude.com/mcp", token_env: AMPLITUDE_MCP_TOKEN}
+    # data, marketing, product-management
+    amplitude-eu: {account: amplitude-eu, url: "https://mcp.eu.amplitude.com/mcp", token_env: AMPLITUDE_EU_MCP_TOKEN}
+    # data
+    custom: {account: remote-mcp, url_env: REMOTE_MCP_URL, token_env: REMOTE_MCP_TOKEN}
+    # design, marketing, product-management, brand-voice
+    figma: {account: figma, url: "https://mcp.figma.com/mcp", token_env: FIGMA_MCP_TOKEN}
+    # design, engineering, product-management, productivity
+    linear: {account: linear-mcp, url: "https://mcp.linear.app/mcp", token_env: LINEAR_MCP_TOKEN}
+    # design, engineering, enterprise-search, operations, product-management, productivity
+    asana: {account: asana-mcp, url: "https://mcp.asana.com/v2/mcp", token_env: ASANA_MCP_TOKEN}
+    # engineering
+    github: {account: github, url: "https://api.githubcopilot.com/mcp/", token_env: GH_TOKEN}
+    # engineering
+    pagerduty: {account: pagerduty, url: "https://mcp.pagerduty.com/mcp", token_env: PAGERDUTY_MCP_TOKEN}
+    # engineering
+    datadog: {account: datadog, url: "https://mcp.datadoghq.com/api/unstable/mcp-server/mcp", token_env: DATADOG_MCP_TOKEN}
+    # legal, brand-voice
+    box: {account: box, url: "https://mcp.box.com", token_env: BOX_MCP_TOKEN}
+    # legal
+    egnyte: {account: egnyte, url: "https://mcp-server.egnyte.com/mcp", token_env: EGNYTE_MCP_TOKEN}
+    # legal, small-business
+    docusign: {account: docusign, url: "https://mcp.docusign.com/mcp", token_env: DOCUSIGN_MCP_TOKEN}
+    # marketing, small-business
+    canva: {account: canva, url: "https://mcp.canva.com/mcp", token_env: CANVA_MCP_TOKEN}
+    # marketing
+    ahrefs: {account: ahrefs-mcp, url: "https://api.ahrefs.com/mcp/mcp", token_env: AHREFS_MCP_TOKEN}
+    # marketing, product-management, sales
+    similarweb: {account: similarweb-mcp, url: "https://mcp.similarweb.com/mcp", token_env: SIMILARWEB_MCP_TOKEN}
+    # marketing
+    klaviyo: {account: klaviyo-mcp, url: "https://mcp.klaviyo.com/mcp", token_env: KLAVIYO_MCP_TOKEN}
+    # marketing
+    supermetrics: {account: supermetrics-mcp, url: "https://mcp.supermetrics.com/mcp", token_env: SUPERMETRICS_MCP_TOKEN}
+    # product-management, productivity, sales
+    monday: {account: monday, url: "https://mcp.monday.com/mcp", token_env: MONDAY_MCP_TOKEN}
+    # product-management, productivity
+    clickup: {account: clickup, url: "https://mcp.clickup.com/mcp", token_env: CLICKUP_MCP_TOKEN}
+    # product-management
+    pendo: {account: pendo-mcp, url: "https://app.pendo.io/mcp/v0/shttp", token_env: PENDO_MCP_TOKEN}
+    # product-management, sales
+    fireflies: {account: fireflies, url: "https://api.fireflies.ai/mcp", token_env: FIREFLIES_MCP_TOKEN}
+    # sales
+    salesforce: {account: salesforce, url: "https://api.salesforce.com/platform/mcp/v1/platform/headless-360", token_env: SALESFORCE_MCP_TOKEN}
+    # sales
+    close: {account: close-mcp, url: "https://mcp.close.com/mcp", token_env: CLOSE_MCP_TOKEN}
+    # sales, small-business
+    clay: {account: clay-mcp, url: "https://api.clay.com/v3/mcp", token_env: CLAY_MCP_TOKEN}
+    # sales
+    zoominfo: {account: zoominfo-mcp, url: "https://mcp.zoominfo.com/mcp", token_env: ZOOMINFO_MCP_TOKEN}
+    # sales, apollo
+    apollo: {account: apollo-mcp, url: "https://mcp.apollo.io/mcp", token_env: APOLLO_MCP_TOKEN}
+    # sales
+    outreach: {account: outreach-mcp, url: "https://api.outreach.io/mcp/", token_env: OUTREACH_MCP_TOKEN}
+    # sales
+    microsoft-365: {account: microsoft-365, url: "https://microsoft365.mcp.claude.com/mcp", token_env: MICROSOFT_365_MCP_TOKEN}
+    # sales, small-business
+    google-drive: {account: google-drive, url: "https://drivemcp.googleapis.com/mcp/v1", token_env: GOOGLE_DRIVE_MCP_TOKEN}
+    # sales, brand-voice
+    gong: {account: gong, url: "https://mcp.gong.io/mcp", token_env: GONG_MCP_TOKEN}
+    # sales, small-business
+    zoom: {account: zoom, url: "https://mcp.zoom.us/mcp/zoom/streamable", token_env: ZOOM_MCP_TOKEN}
+    # sales
+    otter-ai: {account: otter, url: "https://mcp.otter.ai/mcp", token_env: OTTER_MCP_TOKEN}
+    # sales
+    calendly: {account: calendly-mcp, url: "https://mcp.calendly.com/", token_env: CALENDLY_MCP_TOKEN}
+    # sales
+    lusha: {account: lusha, url: "https://mcp.lusha.com/mcp/claude", token_env: LUSHA_MCP_TOKEN}
+    # sales
+    crunchbase: {account: crunchbase, url: "https://mcp.crunchbase.com/", token_env: CRUNCHBASE_MCP_TOKEN}
+    # small-business
+    airwallex: {account: airwallex, url: "https://mcp.airwallex.com/mcp", token_env: AIRWALLEX_MCP_TOKEN}
+    # small-business
+    apollo-io: {account: apollo-mcp, url: "https://mcp.apollo.io/mcp", token_env: APOLLO_MCP_TOKEN}
+    # small-business
+    atlassian-v2: {account: atlassian-v2, url: "https://mcp.atlassian.com/v2/mcp", token_env: ATLASSIAN_V2_MCP_TOKEN}
+    # small-business
+    emergent: {account: emergent, url: "https://mcp.emergent.sh", token_env: EMERGENT_MCP_TOKEN}
+    # small-business
+    expensify: {account: expensify, url: "https://www.expensify.com/mcp", token_env: EXPENSIFY_MCP_TOKEN}
+    # small-business
+    gusto: {account: gusto, url: "https://mcp.api.gusto.com/anthropic", token_env: GUSTO_MCP_TOKEN}
+    # small-business
+    intuit-mailchimp: {account: mailchimp-mcp, url: "https://ai-inc.mailchimp.com/claude/mcp/v2", token_env: MAILCHIMP_MCP_TOKEN}
+    # small-business
+    intuit-quickbooks: {account: quickbooks, url: "https://ai-inc.quickbooks.intuit.com/v1/mcp", token_env: QUICKBOOKS_MCP_TOKEN}
+    # small-business
+    monday-com: {account: monday, url: "https://mcp.monday.com/mcp", token_env: MONDAY_MCP_TOKEN}
+    # small-business
+    myob: {account: myob, url: "https://mcp.myob.com/mcp", token_env: MYOB_MCP_TOKEN}
+    # small-business
+    paypal: {account: paypal, url: "https://mcp.paypal.com/mcp", token_env: PAYPAL_MCP_TOKEN}
+    # small-business
+    ramp: {account: ramp, url: "https://mcp.ramp.com/mcp", token_env: RAMP_MCP_TOKEN}
+    # small-business
+    ringex-chat: {account: ringcentral, url: "https://mcp.labs.ringcentral.com/ringex/v1.1.0/team-chat", token_env: RINGCENTRAL_MCP_TOKEN}
+    # small-business
+    shopify: {account: shopify, url: "https://setup.shopify.com/mcp", token_env: SHOPIFY_MCP_TOKEN, token_optional: true}
+    # small-business
+    square: {account: square, url: "https://mcp.squareup.com/mcp", token_env: SQUARE_MCP_TOKEN}
+    # small-business
+    stripe: {account: stripe, url: "https://mcp.stripe.com", token_env: STRIPE_MCP_TOKEN}
+    # small-business
+    tiktok: {account: tiktok-ads-mcp, url: "https://business-api.tiktok.com/open_mcp/tt-ads-mcp-layer-anthropic", token_env: TIKTOK_ADS_MCP_TOKEN}
+    # small-business
+    trello: {account: trello, url: "https://mcp.trello.com/v1", token_env: TRELLO_MCP_TOKEN}
+    # small-business
+    wix: {account: wix, url: "https://mcp.wix.com/mcp", token_env: WIX_MCP_TOKEN}
+    # small-business
+    xero: {account: xero, url: "https://mcp.xero.com/mcp", token_env: XERO_MCP_TOKEN}
+    # small-business
+    zapier: {account: zapier-mcp, url: "https://mcp.zapier.com/api/v1/connect", token_env: ZAPIER_MCP_TOKEN}
+    # small-business
+    zoho-books: {account: zoho-books, url: "https://claude-zohobooks.zohomcp.com/mcp/message", token_env: ZOHO_BOOKS_MCP_TOKEN}
+    # small-business
+    zoho-crm: {account: zoho-crm, url: "https://claude-zohocrm.zohomcp.com/mcp/message", token_env: ZOHO_CRM_MCP_TOKEN}
+    # small-business
+    zoho-desk: {account: zoho-desk, url: "https://claude-zohodesk.zohomcp.com/mcp/message", token_env: ZOHO_DESK_MCP_TOKEN}
+    # small-business
+    zoho-projects: {account: zoho-projects, url: "https://claude-zohoprojects.zohomcp.com/mcp/message", token_env: ZOHO_PROJECTS_MCP_TOKEN}
+    # brand-voice
+    granola: {account: granola, url: "https://mcp.granola.ai/mcp", token_env: GRANOLA_MCP_TOKEN}
+    # common-room
+    common-room: {account: common-room, url: "https://mcp.commonroom.io/mcp", token_env: COMMON_ROOM_MCP_TOKEN}
+    # zoom-plugin
+    zoom-mcp: {account: zoom, url: "https://mcp-us.zoom.us/mcp/zoom/streamable", token_env: ZOOM_MCP_TOKEN}
+    # zoom-plugin
+    zoom-docs-mcp: {account: zoom, url: "https://mcp.zoom.us/mcp/docs/streamable", token_env: ZOOM_MCP_TOKEN}
+    # zoom-plugin
+    zoom-whiteboard-mcp: {account: zoom, url: "https://mcp-us.zoom.us/mcp/whiteboard/streamable", token_env: ZOOM_MCP_TOKEN}
+  # pdf-viewer's .mcp.json's pdf server over stdio, as `npx -y @modelcontextprotocol/server-pdf
+  # --stdio` starts it, from its installation: every tool it has.
+  mcp:
+    pdf:
+      command: node/bin/node
+      args: ["{install}/node-packages/node_modules/@modelcontextprotocol/server-pdf/dist/index.js",
+             "--stdio"]
+      tools: [list_pdfs, read_pdf_bytes, display_pdf, interact, poll_pdf_commands, save_pdf]
+  # Nextflow and its Java, and pdf-viewer's Node, on its host's PATH.
+  tools:
+    java: jdk/bin/java
+    nextflow: nextflow/nextflow
+    node: node/bin/node
+  python: venv
+  env:
+    JAVA_HOME: "{install}/jdk"
+    # Their own switches: Nextflow's check for a newer release, the Hugging Face Hub's
+    # telemetry and Matplotlib's display off; nothing installed from a package index while it
+    # runs (its packages are installed with it).
+    NXF_DISABLE_CHECK_LATEST: "true"
+    HF_HUB_DISABLE_TELEMETRY: "1"
+    DO_NOT_TRACK: "1"
+    MPLBACKEND: Agg
+    PIP_NO_INDEX: "1"
+  brief: brief.md
+  # Every skill of every plugin (229), each under its SKILL.md's name, or "<plugin>-<name>" where
+  # two plugins name a skill alike, or its folder's (ui-toolkit).
+  skills:
+    # bio-research (bio-research): 6
+    - {name: instrument-data-to-allotrope, path: bio-research/skills/instrument-data-to-allotrope, risk: R1}
+    - name: nextflow-development
+      path: bio-research/skills/nextflow-development
+      risk: R1
+      note: >-
+        Nextflow 26.04.6 and Java 17 are installed with this entry; -profile docker runs on Haskap's container daemon (Linux), and pipelines, images and references come from where they are published.
+    - {name: scientific-problem-selection, path: bio-research/skills/scientific-problem-selection, risk: R0}
+    - name: scvi-tools
+      path: bio-research/skills/scvi-tools
+      risk: R1
+      note: >-
+        scvi-tools and PyTorch (on the CPU) are installed with this entry on Linux; on a Mac they are not (see the notice).
+    - {name: single-cell-rna-qc, path: bio-research/skills/single-cell-rna-qc, risk: R1}
+    - {name: bio-research-start, path: bio-research/skills/start, risk: R2}
+    # cowork-plugin-management (cowork-plugin-management): 2
+    - name: cowork-plugin-customizer
+      path: cowork-plugin-management/skills/cowork-plugin-customizer
+      risk: R0
+      note: >-
+        It customises a plugin whose files are in the working copy.
+    - name: create-cowork-plugin
+      path: cowork-plugin-management/skills/create-cowork-plugin
+      risk: R0
+      note: >-
+        It is written for Cowork mode; here it makes the plugin's files in the working copy, as it does in Claude Code.
+    # customer-support (customer-support): 5
+    - {name: customer-escalation, path: customer-support/skills/customer-escalation, risk: R2}
+    - {name: customer-research, path: customer-support/skills/customer-research, risk: R2}
+    - {name: draft-response, path: customer-support/skills/draft-response, risk: R2}
+    - {name: kb-article, path: customer-support/skills/kb-article, risk: R2}
+    - {name: ticket-triage, path: customer-support/skills/ticket-triage, risk: R2}
+    # data (data): 10
+    - {name: analyze, path: data/skills/analyze, risk: R1}
+    - {name: build-dashboard, path: data/skills/build-dashboard, risk: R1}
+    - {name: data-context-extractor, path: data/skills/data-context-extractor, risk: R1}
+    - {name: create-viz, path: data/skills/create-viz, risk: R1}
+    - {name: data-visualization, path: data/skills/data-visualization, risk: R1}
+    - {name: explore-data, path: data/skills/explore-data, risk: R1}
+    - {name: sql-queries, path: data/skills/sql-queries, risk: R1}
+    - {name: statistical-analysis, path: data/skills/statistical-analysis, risk: R1}
+    - {name: validate-data, path: data/skills/validate-data, risk: R1}
+    - {name: write-query, path: data/skills/write-query, risk: R1}
+    # design (design): 7
+    - {name: accessibility-review, path: design/skills/accessibility-review, risk: R2}
+    - {name: design-critique, path: design/skills/design-critique, risk: R2}
+    - {name: design-handoff, path: design/skills/design-handoff, risk: R2}
+    - {name: design-system, path: design/skills/design-system, risk: R2}
+    - {name: research-synthesis, path: design/skills/research-synthesis, risk: R2}
+    - {name: user-research, path: design/skills/user-research, risk: R0}
+    - {name: ux-copy, path: design/skills/ux-copy, risk: R2}
+    # engineering (engineering): 10
+    - {name: architecture, path: engineering/skills/architecture, risk: R2}
+    - {name: code-review, path: engineering/skills/code-review, risk: R2}
+    - {name: debug, path: engineering/skills/debug, risk: R2}
+    - {name: deploy-checklist, path: engineering/skills/deploy-checklist, risk: R2}
+    - {name: documentation, path: engineering/skills/documentation, risk: R0}
+    - {name: incident-response, path: engineering/skills/incident-response, risk: R2}
+    - {name: standup, path: engineering/skills/standup, risk: R2}
+    - {name: system-design, path: engineering/skills/system-design, risk: R0}
+    - {name: tech-debt, path: engineering/skills/tech-debt, risk: R0}
+    - {name: testing-strategy, path: engineering/skills/testing-strategy, risk: R0}
+    # enterprise-search (enterprise-search): 5
+    - {name: digest, path: enterprise-search/skills/digest, risk: R2}
+    - {name: knowledge-synthesis, path: enterprise-search/skills/knowledge-synthesis, risk: R2}
+    - {name: search, path: enterprise-search/skills/search, risk: R2}
+    - {name: search-strategy, path: enterprise-search/skills/search-strategy, risk: R2}
+    - {name: source-management, path: enterprise-search/skills/source-management, risk: R2}
+    # finance (finance): 8
+    - {name: audit-support, path: finance/skills/audit-support, risk: R0}
+    - {name: close-management, path: finance/skills/close-management, risk: R0}
+    - {name: financial-statements, path: finance/skills/financial-statements, risk: R2}
+    - {name: journal-entry, path: finance/skills/journal-entry, risk: R2}
+    - {name: journal-entry-prep, path: finance/skills/journal-entry-prep, risk: R0}
+    - {name: reconciliation, path: finance/skills/reconciliation, risk: R0}
+    - {name: sox-testing, path: finance/skills/sox-testing, risk: R0}
+    - {name: variance-analysis, path: finance/skills/variance-analysis, risk: R0}
+    # human-resources (human-resources): 9
+    - {name: comp-analysis, path: human-resources/skills/comp-analysis, risk: R2}
+    - {name: draft-offer, path: human-resources/skills/draft-offer, risk: R2}
+    - {name: interview-prep, path: human-resources/skills/interview-prep, risk: R0}
+    - {name: onboarding, path: human-resources/skills/onboarding, risk: R2}
+    - {name: org-planning, path: human-resources/skills/org-planning, risk: R0}
+    - {name: people-report, path: human-resources/skills/people-report, risk: R2}
+    - {name: performance-review, path: human-resources/skills/performance-review, risk: R2}
+    - {name: policy-lookup, path: human-resources/skills/policy-lookup, risk: R2}
+    - {name: recruiting-pipeline, path: human-resources/skills/recruiting-pipeline, risk: R0}
+    # legal (legal): 9
+    - {name: brief, path: legal/skills/brief, risk: R0}
+    - {name: compliance-check, path: legal/skills/compliance-check, risk: R0}
+    - {name: legal-response, path: legal/skills/legal-response, risk: R2}
+    - {name: legal-risk-assessment, path: legal/skills/legal-risk-assessment, risk: R0}
+    - {name: meeting-briefing, path: legal/skills/meeting-briefing, risk: R0}
+    - {name: review-contract, path: legal/skills/review-contract, risk: R2}
+    - {name: signature-request, path: legal/skills/signature-request, risk: R3}
+    - {name: triage-nda, path: legal/skills/triage-nda, risk: R0}
+    - {name: vendor-check, path: legal/skills/vendor-check, risk: R2}
+    # marketing (marketing): 8
+    - {name: brand-review, path: marketing/skills/brand-review, risk: R2}
+    - {name: campaign-plan, path: marketing/skills/campaign-plan, risk: R2}
+    - {name: marketing-competitive-brief, path: marketing/skills/competitive-brief, risk: R0}
+    - {name: content-creation, path: marketing/skills/content-creation, risk: R0}
+    - {name: draft-content, path: marketing/skills/draft-content, risk: R0}
+    - {name: email-sequence, path: marketing/skills/email-sequence, risk: R2}
+    - {name: performance-report, path: marketing/skills/performance-report, risk: R2}
+    - {name: seo-audit, path: marketing/skills/seo-audit, risk: R2}
+    # operations (operations): 9
+    - {name: capacity-plan, path: operations/skills/capacity-plan, risk: R2}
+    - {name: change-request, path: operations/skills/change-request, risk: R2}
+    - {name: compliance-tracking, path: operations/skills/compliance-tracking, risk: R0}
+    - {name: process-doc, path: operations/skills/process-doc, risk: R2}
+    - {name: process-optimization, path: operations/skills/process-optimization, risk: R0}
+    - {name: risk-assessment, path: operations/skills/risk-assessment, risk: R0}
+    - {name: runbook, path: operations/skills/runbook, risk: R2}
+    - {name: status-report, path: operations/skills/status-report, risk: R2}
+    - {name: vendor-review, path: operations/skills/vendor-review, risk: R2}
+    # pdf-viewer (pdf-viewer): 1
+    - {name: view-pdf, path: pdf-viewer/skills/view-pdf, risk: R1}
+    # product-management (product-management): 8
+    - {name: product-management-competitive-brief, path: product-management/skills/competitive-brief, risk: R2}
+    - {name: metrics-review, path: product-management/skills/metrics-review, risk: R2}
+    - {name: product-brainstorming, path: product-management/skills/product-brainstorming, risk: R0}
+    - {name: roadmap-update, path: product-management/skills/roadmap-update, risk: R2}
+    - {name: sprint-planning, path: product-management/skills/sprint-planning, risk: R0}
+    - {name: stakeholder-update, path: product-management/skills/stakeholder-update, risk: R2}
+    - {name: synthesize-research, path: product-management/skills/synthesize-research, risk: R2}
+    - {name: write-spec, path: product-management/skills/write-spec, risk: R2}
+    # productivity (productivity): 4
+    - {name: memory-management, path: productivity/skills/memory-management, risk: R2}
+    - {name: productivity-start, path: productivity/skills/start, risk: R2}
+    - {name: task-management, path: productivity/skills/task-management, risk: R2}
+    - {name: update, path: productivity/skills/update, risk: R2}
+    # sales (sales): 36
+    - {name: account-context, path: sales/skills/account-context, risk: R2}
+    - {name: account-plan, path: sales/skills/account-plan, risk: R2}
+    - {name: sales-account-research, path: sales/skills/account-research, risk: R2}
+    - {name: account-tiering, path: sales/skills/account-tiering, risk: R2}
+    - {name: sales-call-prep, path: sales/skills/call-prep, risk: R2}
+    - {name: call-summary, path: sales/skills/call-summary, risk: R2}
+    - {name: close-plan, path: sales/skills/close-plan, risk: R2}
+    - {name: competitive-intelligence, path: sales/skills/competitive-intelligence, risk: R2}
+    - {name: create-an-asset, path: sales/skills/create-an-asset, risk: R2}
+    - {name: crm-hygiene-check, path: sales/skills/crm-hygiene-check, risk: R2}
+    - {name: customer-health, path: sales/skills/customer-health, risk: R2}
+    - {name: customer-voice, path: sales/skills/customer-voice, risk: R2}
+    - {name: daily-briefing, path: sales/skills/daily-briefing, risk: R2}
+    - {name: deal-advance-gap, path: sales/skills/deal-advance-gap, risk: R2}
+    - {name: deal-review, path: sales/skills/deal-review, risk: R2}
+    - {name: deal-signals, path: sales/skills/deal-signals, risk: R2}
+    - {name: deal-slip-scenario, path: sales/skills/deal-slip-scenario, risk: R2}
+    - {name: draft-outreach, path: sales/skills/draft-outreach, risk: R2}
+    - {name: end-of-day, path: sales/skills/end-of-day, risk: R2}
+    - {name: expansion-whitespace, path: sales/skills/expansion-whitespace, risk: R2}
+    - {name: forecast, path: sales/skills/forecast, risk: R2}
+    - {name: handle-objection, path: sales/skills/handle-objection, risk: R2}
+    - {name: inbox-sweep, path: sales/skills/inbox-sweep, risk: R2}
+    - {name: sales-lead-triage, path: sales/skills/lead-triage, risk: R2}
+    - {name: log-activity, path: sales/skills/log-activity, risk: R3}
+    - {name: pipeline-review, path: sales/skills/pipeline-review, risk: R2}
+    - {name: renewal-radar, path: sales/skills/renewal-radar, risk: R2}
+    - {name: rep-context, path: sales/skills/rep-context, risk: R2}
+    - {name: route-lead, path: sales/skills/route-lead, risk: R3}
+    - {name: schedule-meeting, path: sales/skills/schedule-meeting, risk: R3}
+    - {name: setup, path: sales/skills/setup, risk: R2}
+    - {name: stakeholder-map, path: sales/skills/stakeholder-map, risk: R2}
+    - {name: team-pipeline, path: sales/skills/team-pipeline, risk: R2}
+    - {name: update-opportunity, path: sales/skills/update-opportunity, risk: R3}
+    - {name: weekly-wrap, path: sales/skills/weekly-wrap, risk: R2}
+    - {name: win-loss-review, path: sales/skills/win-loss-review, risk: R2}
+    # small-business (small-business): 44
+    - {name: ad-manager, path: small-business/skills/ad-manager, risk: R3}
+    - {name: ap-processor, path: small-business/skills/ap-processor, risk: R3}
+    - {name: brand-style, path: small-business/skills/brand-style, risk: R2}
+    - {name: build-agent, path: small-business/skills/build-agent, risk: R2}
+    - {name: build-connector, path: small-business/skills/build-connector, risk: R2}
+    - {name: business-pulse, path: small-business/skills/business-pulse, risk: R2}
+    - {name: call-list, path: small-business/skills/call-list, risk: R2}
+    - {name: canva-creator, path: small-business/skills/canva-creator, risk: R2}
+    - {name: cash-flow-snapshot, path: small-business/skills/cash-flow-snapshot, risk: R2}
+    - {name: close-month, path: small-business/skills/close-month, risk: R2}
+    - {name: content-strategy, path: small-business/skills/content-strategy, risk: R2}
+    - {name: contract-review, path: small-business/skills/contract-review, risk: R2}
+    - {name: crm-autopilot, path: small-business/skills/crm-autopilot, risk: R3}
+    - {name: grant-rfp-writer, path: small-business/skills/grant-rfp-writer, risk: R2}
+    - {name: grow-pipeline, path: small-business/skills/grow-pipeline, risk: R2}
+    - {name: growth-pulse, path: small-business/skills/growth-pulse, risk: R2}
+    - {name: hiring-screener, path: small-business/skills/hiring-screener, risk: R2}
+    - {name: inbox-manager, path: small-business/skills/inbox-manager, risk: R3}
+    - {name: inventory-planner, path: small-business/skills/inventory-planner, risk: R2}
+    - {name: invoice-chase, path: small-business/skills/invoice-chase, risk: R3}
+    - {name: job-post-builder, path: small-business/skills/job-post-builder, risk: R2}
+    - {name: lead-finder, path: small-business/skills/lead-finder, risk: R2}
+    - {name: small-business-lead-triage, path: small-business/skills/lead-triage, risk: R2}
+    - {name: marketing-monday, path: small-business/skills/marketing-monday, risk: R2}
+    - {name: monday-brief, path: small-business/skills/monday-brief, risk: R2}
+    - {name: month-end-prep, path: small-business/skills/month-end-prep, risk: R2}
+    - {name: outreach-composer, path: small-business/skills/outreach-composer, risk: R3}
+    - {name: pay-the-bills, path: small-business/skills/pay-the-bills, risk: R3}
+    - {name: payroll-prep, path: small-business/skills/payroll-prep, risk: R2}
+    - {name: plan-payroll, path: small-business/skills/plan-payroll, risk: R2}
+    - {name: proposal-builder, path: small-business/skills/proposal-builder, risk: R2}
+    - {name: reactivate, path: small-business/skills/reactivate, risk: R3}
+    - {name: report-builder, path: small-business/skills/report-builder, risk: R2}
+    - {name: report-pack, path: small-business/skills/report-pack, risk: R2}
+    - {name: restock, path: small-business/skills/restock, risk: R3}
+    - {name: review-reputation, path: small-business/skills/review-reputation, risk: R3}
+    - {name: seo-ai-visibility, path: small-business/skills/seo-ai-visibility, risk: R2}
+    - {name: smb-onboard, path: small-business/skills/smb-onboard, risk: R2}
+    - {name: smb-router, path: small-business/skills/smb-router, risk: R2}
+    - {name: social-content-engine, path: small-business/skills/social-content-engine, risk: R3}
+    - {name: speed-to-lead, path: small-business/skills/speed-to-lead, risk: R3}
+    - {name: tax-prep, path: small-business/skills/tax-prep, risk: R2}
+    - {name: tax-season-organizer, path: small-business/skills/tax-season-organizer, risk: R2}
+    - {name: ticket-deflector, path: small-business/skills/ticket-deflector, risk: R3}
+    # apollo (partner-built/apollo): 3
+    - {name: enrich-lead, path: partner-built/apollo/skills/enrich-lead, risk: R2}
+    - {name: apollo-prospect, path: partner-built/apollo/skills/prospect, risk: R2}
+    - {name: sequence-load, path: partner-built/apollo/skills/sequence-load, risk: R3}
+    # brand-voice (partner-built/brand-voice): 3
+    - {name: brand-voice-enforcement, path: partner-built/brand-voice/skills/brand-voice-enforcement, risk: R2}
+    - {name: discover-brand, path: partner-built/brand-voice/skills/discover-brand, risk: R2}
+    - {name: guideline-generation, path: partner-built/brand-voice/skills/guideline-generation, risk: R2}
+    # common-room (partner-built/common-room): 10
+    - {name: common-room-account-research, path: partner-built/common-room/skills/account-research, risk: R2}
+    - {name: common-room-call-prep, path: partner-built/common-room/skills/call-prep, risk: R2}
+    - {name: compose-outreach, path: partner-built/common-room/skills/compose-outreach, risk: R3}
+    - {name: contact-actions, path: partner-built/common-room/skills/contact-actions, risk: R3}
+    - {name: contact-research, path: partner-built/common-room/skills/contact-research, risk: R2}
+    - {name: manager-report, path: partner-built/common-room/skills/manager-report, risk: R2}
+    - {name: common-room-prospect, path: partner-built/common-room/skills/prospect, risk: R2}
+    - {name: roi-attribution, path: partner-built/common-room/skills/roi-attribution, risk: R2}
+    - {name: watchlist, path: partner-built/common-room/skills/watchlist, risk: R2}
+    - {name: weekly-prep-brief, path: partner-built/common-room/skills/weekly-prep-brief, risk: R2}
+    # slack-by-salesforce (partner-built/slack): 2
+    - {name: slack-messaging, path: partner-built/slack/skills/slack-messaging, risk: R3}
+    - {name: slack-search, path: partner-built/slack/skills/slack-search, risk: R2}
+    # zoom-plugin (partner-built/zoom-plugin): 30
+    - {name: build-zoom-bot, path: partner-built/zoom-plugin/skills/build-zoom-bot, risk: R0}
+    - {name: build-zoom-meeting-app, path: partner-built/zoom-plugin/skills/build-zoom-meeting-app, risk: R0}
+    - {name: choose-zoom-approach, path: partner-built/zoom-plugin/skills/choose-zoom-approach, risk: R2}
+    - {name: zoom-cobrowse-sdk, path: partner-built/zoom-plugin/skills/cobrowse-sdk, risk: R0}
+    - {name: build-zoom-contact-center-app, path: partner-built/zoom-plugin/skills/contact-center, risk: R0}
+    - {name: debug-zoom, path: partner-built/zoom-plugin/skills/debug-zoom, risk: R2}
+    - {name: debug-zoom-integration, path: partner-built/zoom-plugin/skills/debug-zoom-integration, risk: R2}
+    - {name: design-mcp-workflow, path: partner-built/zoom-plugin/skills/design-mcp-workflow, risk: R2}
+    - {name: zoom-general, path: partner-built/zoom-plugin/skills/general, risk: R2}
+    - {name: build-zoom-meeting-sdk-app, path: partner-built/zoom-plugin/skills/meeting-sdk, risk: R0}
+    - {name: zoom-oauth, path: partner-built/zoom-plugin/skills/oauth, risk: R0}
+    - {name: build-zoom-phone-integration, path: partner-built/zoom-plugin/skills/phone, risk: R0}
+    - {name: plan-zoom-integration, path: partner-built/zoom-plugin/skills/plan-zoom-integration, risk: R2}
+    - {name: plan-zoom-product, path: partner-built/zoom-plugin/skills/plan-zoom-product, risk: R2}
+    - {name: probe-sdk, path: partner-built/zoom-plugin/skills/probe-sdk, risk: R0}
+    - {name: build-zoom-rest-api-app, path: partner-built/zoom-plugin/skills/rest-api, risk: R0}
+    - {name: rivet-sdk, path: partner-built/zoom-plugin/skills/rivet-sdk, risk: R0}
+    - {name: zoom-rtms, path: partner-built/zoom-plugin/skills/rtms, risk: R0}
+    - {name: scribe, path: partner-built/zoom-plugin/skills/scribe, risk: R0}
+    - {name: setup-zoom-mcp, path: partner-built/zoom-plugin/skills/setup-zoom-mcp, risk: R2}
+    - {name: setup-zoom-oauth, path: partner-built/zoom-plugin/skills/setup-zoom-oauth, risk: R0}
+    - {name: zoom-plugin-start, path: partner-built/zoom-plugin/skills/start, risk: R2}
+    - {name: build-zoom-team-chat-app, path: partner-built/zoom-plugin/skills/team-chat, risk: R0}
+    - {name: ui-toolkit, path: partner-built/zoom-plugin/skills/ui-toolkit, risk: R0}
+    - {name: build-zoom-video-sdk-app, path: partner-built/zoom-plugin/skills/video-sdk, risk: R0}
+    - {name: build-zoom-virtual-agent, path: partner-built/zoom-plugin/skills/virtual-agent, risk: R0}
+    - {name: setup-zoom-webhooks, path: partner-built/zoom-plugin/skills/webhooks, risk: R0}
+    - {name: setup-zoom-websockets, path: partner-built/zoom-plugin/skills/websockets, risk: R0}
+    - {name: zoom-apps-sdk, path: partner-built/zoom-plugin/skills/zoom-apps-sdk, risk: R0}
+    - {name: zoom-mcp, path: partner-built/zoom-plugin/skills/zoom-mcp, risk: R2}
+entry_points:
+  - id: work
+    summary: Does the work the task asks with the plugin's skills and the tools you connected, and writes the result in the working copy.
+    # Its host's entry point, run with the pack's plugins offered.
+    uses: change
+    inputs:
+      - {name: task, kind: task}
+      # Files from the person's Library, read-only, outside the working copy
+      # (harness.record.library_inputs; harness.entries.run binds them and names
+      # each in the task).
+      - {name: library, kind: files, required: false}
+    outputs:
+      - {name: change, kind: files}
+    timeout_s: 3600
+  # The data plugin's way: a data question answered from the working copy's files.
+  - id: analyse
+    summary: Answers the data question the task asks from the files in the working copy, with its queries, charts and a checked write-up.
+    uses: change
+    inputs:
+      - {name: task, kind: task}
+      - {name: library, kind: files, required: false}
+    outputs:
+      - {name: change, kind: files}
+    timeout_s: 3600
+network:
+  models: proxy-only
+  search: none
+  # What its scripts and pipelines fetch (above), through the public-web way out: public
+  # addresses on ports 80 and 443, each connection checked, recorded and counted against the
+  # run's web limit.
+  web: public
+  # The PDFs its pdf server opens from arXiv (the one remote address that server takes).
+  hosts: [arxiv.org, www.arxiv.org]
+# Its connectors' accounts, connected in its Setup: each optional.
+accounts:
+  - pubmed
+  - biorender
+  - biorxiv
+  - consensus
+  - clinical-trials
+  - chembl
+  - synapse
+  - wiley
+  - owkin
+  - open-targets
+  - benchling-mcp
+  - slack-mcp
+  - intercom-mcp
+  - hubspot
+  - guru
+  - atlassian
+  - notion
+  - google-calendar
+  - gmail
+  - bigquery
+  - hex
+  - amplitude
+  - amplitude-eu
+  - snowflake
+  - databricks
+  - definite
+  - remote-mcp
+  - figma
+  - linear-mcp
+  - asana-mcp
+  - github
+  - pagerduty
+  - datadog
+  - box
+  - egnyte
+  - docusign
+  - canva
+  - ahrefs-mcp
+  - similarweb-mcp
+  - klaviyo-mcp
+  - supermetrics-mcp
+  - monday
+  - clickup
+  - pendo-mcp
+  - fireflies
+  - salesforce
+  - close-mcp
+  - clay-mcp
+  - zoominfo-mcp
+  - apollo-mcp
+  - outreach-mcp
+  - microsoft-365
+  - google-drive
+  - gong
+  - zoom
+  - otter
+  - calendly-mcp
+  - lusha
+  - crunchbase
+  - airwallex
+  - atlassian-v2
+  - emergent
+  - expensify
+  - gusto
+  - mailchimp-mcp
+  - quickbooks
+  - myob
+  - paypal
+  - ramp
+  - ringcentral
+  - shopify
+  - square
+  - stripe
+  - tiktok-ads-mcp
+  - trello
+  - wix
+  - xero
+  - zapier-mcp
+  - zoho-books
+  - zoho-crm
+  - zoho-desk
+  - zoho-projects
+  - granola
+  - common-room
+account_use:
+  pubmed: {why: "Search the scientific literature."}
+  biorender: {why: "Make scientific figures with your BioRender account; sign in."}
+  biorxiv: {why: "Search the scientific literature."}
+  consensus: {why: "Search the scientific literature."}
+  clinical-trials: {why: "Query public biomedical databases."}
+  chembl: {why: "Query public biomedical databases."}
+  synapse: {why: "Query public biomedical databases."}
+  wiley: {why: "Search the scientific literature."}
+  owkin: {why: "Owkin's AI models for biology; sign in."}
+  open-targets: {why: "Query public biomedical databases."}
+  benchling-mcp: {why: "Your Benchling notebook, registry and inventory, with your token."}
+  slack-mcp: {why: "Read and post in your team chat; sign in."}
+  intercom-mcp: {why: "Your support conversations and tickets; sign in."}
+  hubspot: {why: "Read and update your CRM's accounts, contacts and deals; sign in."}
+  guru: {why: "Search and update your knowledge base; sign in."}
+  atlassian: {why: "Read and update Jira and Confluence (~~project tracker); sign in."}
+  notion: {why: "Search and update your knowledge base; sign in."}
+  google-calendar: {why: "Read your calendar and find times to meet; sign in."}
+  gmail: {why: "Read, search and draft your email; sign in with Google."}
+  bigquery: {why: "Query your BigQuery datasets (~~data warehouse); sign in with Google."}
+  hex: {why: "Work with your Hex notebooks (~~notebook); sign in with Hex."}
+  amplitude: {why: "Query your Amplitude analytics (~~product analytics); sign in."}
+  amplitude-eu: {why: "Query your Amplitude analytics in the EU (~~product analytics); sign in."}
+  snowflake: {why: "Query your Snowflake warehouse (~~data warehouse)."}
+  databricks: {why: "Query your Databricks workspace (~~data warehouse)."}
+  definite: {why: "Query your Definite data platform (~~data warehouse)."}
+  remote-mcp: {why: "Any other MCP server of a connector category (a notebook, analytics, a tracker)."}
+  figma: {why: "Read your designs and make new ones; sign in."}
+  linear-mcp: {why: "Read and update your projects and tasks; sign in."}
+  asana-mcp: {why: "Read and update your projects and tasks; sign in."}
+  github: {why: "Your repositories, issues and pull requests, with your GitHub token."}
+  pagerduty: {why: "Your incidents, alerts and on-call; sign in."}
+  datadog: {why: "Your errors, issues, alerts and dashboards; sign in."}
+  box: {why: "Find and read your documents and files; sign in."}
+  egnyte: {why: "Find and read your documents and files; sign in."}
+  docusign: {why: "Send documents for signature and track them; sign in."}
+  canva: {why: "Read your designs and make new ones; sign in."}
+  ahrefs-mcp: {why: "Your SEO, keyword and web traffic data; sign in."}
+  similarweb-mcp: {why: "Your SEO, keyword and web traffic data; sign in."}
+  klaviyo-mcp: {why: "Your email marketing lists and campaigns; sign in."}
+  supermetrics-mcp: {why: "Query your product and marketing analytics; sign in."}
+  monday: {why: "Read and update your projects and tasks; sign in."}
+  clickup: {why: "Read and update your projects and tasks; sign in."}
+  pendo-mcp: {why: "Query your product and marketing analytics; sign in."}
+  fireflies: {why: "Read your meetings, recordings and transcripts; sign in."}
+  salesforce: {why: "Read and update your CRM's accounts, contacts and deals; sign in."}
+  close-mcp: {why: "Read and update your CRM's accounts, contacts and deals; sign in."}
+  clay-mcp: {why: "Look up companies and contacts in your sales data; sign in."}
+  zoominfo-mcp: {why: "Look up companies and contacts in your sales data; sign in."}
+  apollo-mcp: {why: "Look up companies and contacts in your sales data; sign in."}
+  outreach-mcp: {why: "Add contacts to your outreach sequences; sign in."}
+  microsoft-365: {why: "Your Microsoft 365 email, calendar and files; sign in."}
+  google-drive: {why: "Find and read your documents and files; sign in."}
+  gong: {why: "Read your meetings, recordings and transcripts; sign in."}
+  zoom: {why: "Read your meetings, recordings and transcripts; sign in."}
+  otter: {why: "Read your meetings, recordings and transcripts; sign in."}
+  calendly-mcp: {why: "Read your calendar and find times to meet; sign in."}
+  lusha: {why: "Look up companies and contacts in your sales data; sign in."}
+  crunchbase: {why: "Look up companies and contacts in your sales data; sign in."}
+  airwallex: {why: "Your payments, payouts and transactions; sign in."}
+  atlassian-v2: {why: "Read and update your projects and tasks; sign in."}
+  emergent: {why: "Build and manage your website or app; sign in."}
+  expensify: {why: "Your books, expenses and invoices; sign in."}
+  gusto: {why: "Your payroll and people data; sign in."}
+  mailchimp-mcp: {why: "Your email marketing lists and campaigns; sign in."}
+  quickbooks: {why: "Your books, expenses and invoices; sign in."}
+  myob: {why: "Your books, expenses and invoices; sign in."}
+  paypal: {why: "Your payments, payouts and transactions; sign in."}
+  ramp: {why: "Your books, expenses and invoices; sign in."}
+  ringcentral: {why: "Read and post in your team chat; sign in."}
+  shopify: {why: "Set up and run your online store."}
+  square: {why: "Your payments, payouts and transactions; sign in."}
+  stripe: {why: "Your payments, payouts and transactions; sign in."}
+  tiktok-ads-mcp: {why: "Your ad campaigns and their results; sign in."}
+  trello: {why: "Read and update your projects and tasks; sign in."}
+  wix: {why: "Build and manage your website or app; sign in."}
+  xero: {why: "Your books, expenses and invoices; sign in."}
+  zapier-mcp: {why: "Run your automations across your other apps; sign in."}
+  zoho-books: {why: "Your books, expenses and invoices; sign in."}
+  zoho-crm: {why: "Read and update your CRM's accounts, contacts and deals; sign in."}
+  zoho-desk: {why: "Your support conversations and tickets; sign in."}
+  zoho-projects: {why: "Read and update your projects and tasks; sign in."}
+  granola: {why: "Read your meetings, recordings and transcripts; sign in."}
+  common-room: {why: "Look up companies and contacts in your sales data; sign in."}
+sandbox:
+  workspace: rw
+  # A real container daemon for bio-research's nextflow-development -profile docker:
+  # harness.runtime.podman_engine, given where this computer can (optional: every other skill
+  # runs without it, and so does a run where it cannot be given).
+  optional_needs: [container-daemon]
+compute:
+  local: true
+  machine: true
+  gpu: none
+  # bio-research's scvi-tools trains its models on the CPU here.
+  memory_mb: 8192
+notices:
+  - >-
+    On a Mac, scvi-tools' Python is not installed: two of its packages (docrep, and scvelo's
+    loompy) are published only as source, and Haskap builds from source only in its Linux
+    sandbox. Its instructions work there, and its scripts on Linux.
+  - >-
+    Its viewer is an MCP App: a client that shows MCP Apps (Claude's desktop app) displays the
+    PDF and applies the annotations, form fields and signatures its interact tool queues. Claude
+    Code, Codex and OpenCode show no MCP App, here as without Haskap, so its tools list, read
+    and save PDFs and queue those changes for a viewer.
+# Delivered by its host's adapter, exactly as the host delivers them (checked by
+# tests/entries/test_skill_packs.py).
+controls:
+  pause: proxy-hold-and-stop
+  resume: restart
+  search: recorded
+  risky_commands: hooks
+  result_checks: by-output-kind
+  approval: settings-mode
+  credit: graph-node
+risk:
+  tier: R3
+  reasons:
+    - "Its skills read the services whose accounts you connect, through their own MCP servers on port 443, with what those accounts allow; nothing else is reachable."
+    - "Some of its skills act in those services as you, as the skill and your task say: they send messages, update records or start work there."
+    - "With a connector, its queries run on your own warehouse or tool with your token: they can read what that token can read."
+    - "Its host runs the Python and SQL it writes on your data, in the sandbox; every command is checked."
+    - "Some of its skills run the scripts they bundle, in the sandbox; every command is checked first."
+    - "nextflow-development runs nf-core pipelines whose steps run in container images from public registries, on a real container daemon (rootless Podman, in a sandbox of its own); what runs inside them is code no one here has read, and they see only the run's own folders."
+    - "What its scripts and pipelines fetch (pipelines, images, reference genomes, public sequencing data) comes through the public-web way out, each connection recorded."
+    - "Its PDF server runs in the sandbox on the files of the working copy, and fetches a PDF only from arXiv when you name one there."
+    - "Its other skills read the task and your files and write their results in the working copy."
+tests:
+  offline: [tests/entries/test_skill_packs.py, tests/entries/test_knowledge_work_packs.py]
+  live: [claude_sub, chatgpt_sub]
+# Its own steps, from its plugins' skills: your agent picks the skills that fit the task by their
+# descriptions, reads what they need from the tools you connected, and writes what they make in
+# the working copy. Their questions to you are asked on the run page
+# (harness.entries.ask_person), the run waiting for your answer. The data plugin's way (analyse)
+# has its own.
+graph:
+  rows:
+    - id: read
+      label: Read
+      steps:
+        - id: agent
+          kind: agent
+          label: Your agent
+          note: Picks the plugin's skills
+          does: Reads the task and your files, and picks the skills that fit it by their descriptions.
+    - id: work
+      label: Work
+      steps:
+        - id: connectors
+          kind: tool
+          label: Your connected tools
+          note: Their own MCP servers
+          when: When you connected the services the skill uses.
+          when_tag: If connected
+          does: Reads what the skill needs from the services you connected, and acts there where the skill and the task say.
+        - id: write
+          kind: agent
+          label: Writes the result
+          note: In the working copy
+          does: Writes the drafts, reports and files the skill makes in the working copy.
+  edges:
+    - {from: agent, to: [connectors, write]}
+    - {from: connectors, to: write}
+  entry_points:
+    analyse:
+      rows:
+        - id: explore
+          label: Explore
+          steps:
+            - id: analyst
+              kind: agent
+              label: Analyst
+              note: Your coding agent
+              does: >-
+                Reads the question from the task, finds the data in the working copy and profiles
+                it: its columns, nulls, ranges and anything odd.
+        - id: analyse
+          label: Analyse
+          steps:
+            - id: query
+              kind: tool
+              label: SQL and Python
+              note: DuckDB, pandas, scipy
+              does: >-
+                Writes and runs the queries and the statistics the question needs, on the
+                files in the working copy.
+            - id: charts
+              kind: tool
+              label: Charts
+              note: matplotlib, plotly
+              when: When the answer is clearer as a chart or a dashboard.
+              when_tag: If charts help
+              does: Draws the charts, or a self-contained HTML dashboard with filters.
+        - id: check
+          label: Check
+          steps:
+            - id: validate
+              kind: check
+              label: Validate
+              note: validate-data
+              does: >-
+                Checks the method, the numbers and the joins before the write-up, and says what
+                the data cannot show.
+      loops:
+        - {id: checks, rows: [analyse, check], label: Until the numbers hold}
+      edges:
+        - {from: analyst, to: query}
+        - {from: query, to: [charts, validate]}
+        - {from: charts, to: validate}
+        - {from: validate, to: query, back: true, label: "A number does not hold: query again"}
+        - {from: validate, to: end, label: When every number holds}

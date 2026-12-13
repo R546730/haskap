@@ -624,6 +624,15 @@ def install(entry: Entry, *, index_url: str = "", data_url: str = "") -> str:
         except (ValueError, subprocess.CalledProcessError) as exc:
             _refuse(f"refused: {entry.manifest.name}'s pinned source could not be restored: "
                     f"{exc}{_git_said(exc)}")
+    for name in entry.manifest.nonfree_parts:
+        # Each non-free part's own pinned source (manifest NonFreePart), fetched the same way.
+        part = entry.part_dir(name)
+        if upstream.missing_source(part):
+            try:
+                upstream.restore_from(part)
+            except (ValueError, subprocess.CalledProcessError) as exc:
+                _refuse(f"refused: {entry.manifest.name}'s part {name} could not be restored: "
+                        f"{exc}{_git_said(exc)}")
     why = entry.source_refusal()
     if why:
         _refuse(f"refused: {why}")

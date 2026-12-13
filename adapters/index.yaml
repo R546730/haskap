@@ -33,6 +33,8 @@ entries:
   - gstack
   - agent-skills
   - modern-web-guidance
+  - sentry-skills
+  - claude-skills
   # software / teams
   - bernstein
   - ralph-orchestrator
@@ -41,7 +43,6 @@ entries:
   # software / testing
   - playwright-test
   - browser-use
-  - browser-use-mcp
   - pynguin
   - mutmut
   # content / video
@@ -93,23 +94,17 @@ entries:
   - ai-scientist-v3
   - shinka-evolve
   - promptfoo
-  - promptfoo-mcp
   - premortem
-  - plan-critique
-  - what-if-oracle
-  - deepspot-m
-  - rowan
+  - pm-claude-skills
   - pm-skills
   # docs
   - docling
   - ocrmypdf
   - pdf-math-translate
-  - pdf-math-translate-mcp
-  - explain-simply
   - duckdb
   - motherduck
   - bambooai
-  - knowledge-work-data
+  - knowledge-work
   - pandoc
   # secure
   - gitleaks
@@ -119,7 +114,6 @@ entries:
   - trail-of-bits-skills
   - codeql
   - osv-scanner
-  - osv-scanner-mcp
   - syft
   - trivy
   - guarddog
@@ -128,6 +122,7 @@ entries:
   - strix
   - rea
   - claude-bughunter
+  - cloudflare-security-audit
   # quality
   - vale
   - markdownlint-cli2

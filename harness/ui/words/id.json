@@ -3903,6 +3903,7 @@
  "Delete this project?": "Hapus proyek ini?",
  "Its conversation moves to Ungrouped. No conversation is deleted.": "Percakapannya dipindahkan ke Tanpa grup. Tidak ada percakapan yang dihapus.",
  "Its {n} conversations move to Ungrouped. No conversation is deleted.": "{n} percakapannya dipindahkan ke Tanpa grup. Tidak ada percakapan yang dihapus.",
+ "New conversations of {repo} stay Ungrouped too, until you move one of them into a project.": "Percakapan baru dari {repo} juga tetap di Tanpa grup, sampai Anda memindahkan salah satunya ke sebuah proyek.",
  "It has no conversations.": "Proyek ini tidak memiliki percakapan.",
  "Project deleted. Its conversations are in Ungrouped.": "Proyek dihapus. Percakapannya ada di Tanpa grup.",
  "The project was not deleted.": "Proyek tidak dihapus.",
@@ -5242,5 +5243,6 @@
  "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "Sesuai jenis pekerjaan setiap agen, pada setiap model yang menerima pengaturan upaya. Model yang tidak menerimanya memakai pengaturan bawaannya sendiri.",
  "Monitor": "Pantau",
  "The run’s workflow, deliverables and activity": "Alur kerja, hasil, dan aktivitas eksekusi",
- "asks you": "bertanya kepada Anda"
+ "asks you": "bertanya kepada Anda",
+ "Includes": "Mencakup"
 }

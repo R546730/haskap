@@ -23,7 +23,7 @@
 # ── Light: the first taste (one-ish per shelf; security and research get a few; size is not a
 #    gate here). The entries Haskap's own agents need are added on top of this list
 #    automatically (the two coding agents Haskap runs on — Claude Code and Codex — GPT
-#    Researcher, and the plan-critique / premortem / explain-simply skill-packs), so they are
+#    Researcher, and the premortem and pm-claude-skills skill-packs), so they are
 #    not repeated here; this list is the deliberate picks beyond that. ──
 light:
   # software — distinct skills beyond the coding agents Haskap's own agents bring
@@ -82,7 +82,7 @@ medium:
   - duckdb
   - ocrmypdf
   - pdf-math-translate
-  - knowledge-work-data
+  - knowledge-work
   # quality
   - shellcheck
   - typos

@@ -190,7 +190,8 @@ PIN_HOLDS: dict[str, str] = {}
 # Pins of upstream code whose terms do not allow redistribution: nothing is copied, and each
 # person's own install fetches it from the original at the pinned commit.
 PIN_REFUSALS: dict[str, str] = {
-    "rowan": ("Rowan's skill declares a proprietary licence, and Rowan's Terms of Service grant "
+    # Scientific Skills' rowan part (manifest nonfree_parts): its pin is "<entry>/<part>".
+    "scientific-skills/rowan": ("Rowan's skill declares a proprietary licence, and Rowan's Terms of Service grant "
               "no right to copy Rowan's documentation: fetched from K-Dense's repository at "
               "the pinned commit by each install, never copied"),
 }
@@ -463,6 +464,19 @@ def collect(base: Path | None = None, only: tuple[str, ...] = ()) -> tuple[
             if e.id in PIN_REFUSALS:
                 pin.status, pin.reason = "refused", PIN_REFUSALS[e.id]
             pins.append(pin)
+            for name, part in m.nonfree_parts.items():
+                # Each non-free part's own pinned copy (nonfree_upstream/<id>/<part>), under its
+                # own licence: mirrored or refused as its terms allow.
+                rec = upstream.read_record(e.part_dir(name))
+                pid = f"{e.id}/{name}"
+                pp = Pin(entry=pid, repo=rec["repo"], commit=rec["commit"],
+                         upstream_tag=rec.get("tag") or "", licence=rec["licence"],
+                         licence_files=list(part.licence_files), authors=part.authors,
+                         paths=list(rec.get("paths") or ()),
+                         tag=f"{pid}/{rec['commit'][:12]}")
+                if pid in PIN_REFUSALS:
+                    pp.status, pp.reason = "refused", PIN_REFUSALS[pid]
+                pins.append(pp)
         i = m.install
         named = [(f"release {p}", d) for p, d in i.release.items()]
         named += [(f"extra {p}", d) for p, ds in i.extra.items() for d in ds]

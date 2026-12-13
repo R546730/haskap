@@ -456,7 +456,7 @@ def test_view_workflow_says_what_its_risk_means(journey, tmp_path):
         assert not TIER_CODE.search(got["text"]), got["text"]
     assert seen[("claude-code", 1440)]["word"] == "Low"
     assert seen[("claude-code", 1440)]["about"].startswith(
-        "It works only in its sandbox on your files. Works in its sandbox on a copy of your project")
+        "Works in its sandbox on a copy of your project")
     assert seen[("gascity", 1440)]["word"] == "Medium"
     assert seen[("gascity", 1440)]["about"].startswith(
         "It can change things outside its sandbox that you can undo. Several agents change a copy")

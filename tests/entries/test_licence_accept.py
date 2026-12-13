@@ -29,7 +29,8 @@ def _entry(tmp_path, sha: str = SHA, text: str = TEXT, eid: str = "demo-sdk"):
     # As its pinned bytes (text mode would end its lines with CRLF on Windows).
     (src / "TERMS.txt").write_bytes(text.encode())
     acc = manifest.Acceptance(title="Demo SDK License Agreement", file="TERMS.txt", sha256=sha)
-    m = SimpleNamespace(id=eid, name="Demo SDK", install=SimpleNamespace(accept=acc))
+    m = SimpleNamespace(id=eid, name="Demo SDK", install=SimpleNamespace(accept=acc),
+                        nonfree_parts={})
     return SimpleNamespace(id=eid, manifest=m, source_dir=src)
 
 

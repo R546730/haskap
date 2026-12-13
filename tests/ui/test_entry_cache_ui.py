@@ -38,12 +38,12 @@ def _installed(monkeypatch, tmp_path):
 
     real = install_queue.state_of
     monkeypatch.setattr(install_queue, "state_of", lambda e: {**real(e), "installed": True}
-                        if e.id == "deepspot-m" else real(e))
-    monkeypatch.setattr(setup, "_installed", lambda e: e.id == "deepspot-m")
+                        if e.id == "scientific-skills" else real(e))
+    monkeypatch.setattr(setup, "_installed", lambda e: e.id == "scientific-skills")
     monkeypatch.setattr(paths, "data_dir", lambda: tmp_path / "data")
     monkeypatch.setattr(accounts, "store_path", lambda: tmp_path / "cfg" / "entry-accounts.json")
     monkeypatch.setattr(toolchains, "install_root", lambda: tmp_path / "toolchains")
-    s = entry_cache.Session(registry.get("deepspot-m"))
+    s = entry_cache.Session(registry.get("scientific-skills"))
     s.begin()
     repo = s.files / "models--ratschlab--DeepSpotM"
     sha = hashlib.sha256(WEIGHTS).hexdigest()
@@ -56,7 +56,7 @@ def _installed(monkeypatch, tmp_path):
 
 
 def _open(page):
-    page.js("location.hash = '#catalog/deepspot-m'; return 1")
+    page.js("location.hash = '#catalog/scientific-skills'; return 1")
     page.js(POP + f" await until(() => {CACHE}, 15000); return 1")
 
 
@@ -104,7 +104,7 @@ def test_its_setup_shows_the_cache_and_clear_empties_it(journey, tmp_path, monke
 def test_while_a_run_holds_it_the_button_says_so_and_clears_nothing(journey, tmp_path,
                                                                     monkeypatch):
     files = _installed(monkeypatch, tmp_path)
-    held = entry_cache.Session(registry.get("deepspot-m"))
+    held = entry_cache.Session(registry.get("scientific-skills"))
     held.begin()
     page = _page(journey, tmp_path)
     try:

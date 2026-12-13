@@ -1292,7 +1292,7 @@ def pack_words(pack_id: str) -> str:
     from harness.entries import registry
 
     e = registry.get(pack_id)
-    if e is None or e.manifest.kind != "skill-pack":
+    if e is None or e.manifest.pack is None:
         return ""
     m = e.manifest
     skills = ", ".join(s.name for s in (m.pack.skills if m.pack else ()))
@@ -1313,7 +1313,7 @@ def _is_pack(pack_id: str) -> bool:
         e = registry.get(str(pack_id or ""))
     except ValueError:
         return False
-    return e is not None and e.manifest.kind == "skill-pack"
+    return e is not None and e.manifest.pack is not None
 
 
 # Saves the agent Haskap proposed in conversation ``cid`` (its version ``version``, the one
@@ -1632,13 +1632,20 @@ _ALLOWED = ("non-commercial", "allowed")
 
 # Returns: The listed entry ``entry_id``'s manifest, or None.
 def _manifest(entry_id: str):
-    from harness.entries import registry
+    from harness.entries import areas, registry
 
+    # A non-free part of an entry ("scientific-skills/rowan": manifest nonfree_parts) is asked
+    # about as an entry of its own is, its licence its own (areas.part).
+    base, _, part = str(entry_id).partition("/")
     try:
-        e = registry.get(entry_id)
+        e = registry.get(base)
     except ValueError:
         return None
-    return e.manifest if e is not None else None
+    if e is None:
+        return None
+    if part:
+        return areas.part(e.manifest, part) if part in e.manifest.nonfree_parts else None
+    return e.manifest
 
 
 # Returns: The free entry offered instead of non-free ``m``: ``asked`` when it is a listed main
@@ -1656,8 +1663,9 @@ def free_alternative(m, asked: str = ""):
         return e.manifest if e is not None and areas.area(e.manifest) == areas.MAIN else None
     for e in listed.values():
         x = e.manifest
-        if x.id != m.id and x.shelf == m.shelf and (x.group or "") == (m.group or "") \
-                and areas.area(x) == areas.MAIN:
+        # (Never the entry a non-free part is of: it carries that part.)
+        if x.id not in (m.id, getattr(m, "of", "")) and x.shelf == m.shelf \
+                and (x.group or "") == (m.group or "") and areas.area(x) == areas.MAIN:
             return x
     return None
 
@@ -1726,12 +1734,29 @@ def _licence_entries(steps) -> list[str]:
 
     out = []
     for st in steps or []:
-        out.append(str(st.get("entry") or ""))
+        eid = str(st.get("entry") or "")
+        out.append(eid)
+        # A step of an entry with non-free parts (manifest nonfree_parts) is given their skills
+        # too: each part is asked about as an entry is ("<entry>/<part>").
+        out.extend(f"{eid}/{p}" for p in dict.fromkeys(_parts_of(eid).values()))
         ref = st.get("saved_agent") or {}
         if ref.get("id"):
             a = saved_agents.at_version(str(ref["id"]), int(ref.get("version") or 0))
-            out.extend(str(k.entry) for k in (a.skills if a is not None else ()))
+            for k in (a.skills if a is not None else ()):
+                out.append(str(k.entry))
+                part = _parts_of(str(k.entry)).get(str(k.skill), "")
+                if part:
+                    out.append(f"{k.entry}/{part}")
     return list(dict.fromkeys(e for e in out if e))
+
+
+# Returns: {skill name: its part} of the skills of listed entry ``entry_id`` that are in one of
+#   its non-free parts (manifest nonfree_parts, PackSkill.part); {} for none.
+def _parts_of(entry_id: str) -> dict[str, str]:
+    m = _manifest(entry_id) if entry_id and "/" not in entry_id else None
+    if m is None or not getattr(m, "nonfree_parts", None) or m.pack is None:
+        return {}
+    return {s.name: s.part for s in m.pack.skills if s.part}
 
 
 # Returns: The person's answer about ``eid`` that counts for conversation record or view ``doc``

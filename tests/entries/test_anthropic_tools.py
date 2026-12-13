@@ -142,6 +142,19 @@ def test_nested_claude_refuses_arguments_skill_creator_does_not_pass(tmp_path, a
     assert r.returncode == 2 and why in r.stderr and not r.stdout
 
 
+# Matt Pocock Skills' claude-handoff: `claude --bg --name NAME -- PROMPT` runs the fresh agent
+# headless here, to the end of its work, under the same controls; its name is said, not passed.
+def test_nested_claude_runs_a_handoff_agent_here(tmp_path):
+    r = _wrap(tmp_path, ["--bg", "--name", "Fix login bug", "--", "# Handoff\n$HOME `x`"],
+              tmp_path)
+    assert r.returncode == 0, r.stderr
+    argv = json.loads(r.stdout)["argv"]
+    assert argv[:2] == ["-p", "# Handoff\n$HOME `x`"] and "--bg" not in argv
+    assert "--name" not in argv and "Fix login bug" not in argv
+    assert argv[argv.index("--max-turns") + 1] == "200" and "--strict-mcp-config" in argv
+    assert "Fix login bug works here, under the run's own controls" in r.stderr
+
+
 @in_its_jail
 def test_nested_claude_needs_a_grant_and_never_nests(tmp_path):
     r = _wrap(tmp_path, ["-p", "x"], tmp_path, SKILLS_ANTHROPIC_API_KEY="")

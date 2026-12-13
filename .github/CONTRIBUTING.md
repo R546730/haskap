@@ -121,6 +121,40 @@ entries earn a place in Light or Medium
 **Features.** For anything larger than a fix, please open an issue first, so we can talk about
 how it fits before you spend time on it.
 
+## How a project joins the catalog
+
+Adding an open-source project, or moving one to a newer release, goes through the same steps:
+
+1. **Read all of it.** Its README, docs, configuration, command-line options, plugins,
+   connectors and optional extras, so you know everything it can do.
+2. **Check its licence.** A free licence goes in the main catalog. A licence that isn't free, but
+   still lets it be passed on, goes in the non-free area, as Debian does. Terms that forbid passing
+   it on, or using it together with other tools, keep it out.
+3. **Pin it, unchanged.** Import it at a pinned commit with `scripts/upstream_import.py` (a
+   release tag where there is one). Only its record, with the tree's hash, is committed.
+   Everything it installs is pinned by hash too, with self-updates and telemetry turned off.
+4. **Make every feature work.** Install what each feature needs. Every service it can use (a
+   GitHub sign-in, Sentry, Notion, an image or speech provider) gets an account in
+   `harness/entries/accounts.py`, listed under the manifest's `accounts:` with what it is for.
+   The person connects it once in the entry's Setup, and runs use it from then on. Hosted
+   connectors are declared in `pack.remote_mcp`, with OAuth in the person's browser where the
+   service uses it. Hermes Agent and Knowledge Work Data are good examples. Never mark a feature
+   as unavailable because it needs an account. Only a real blocker, such as a vendor's terms
+   forbidding it, becomes a notice in the catalog, with the reason.
+5. **Give it Haskap's controls.** It runs in the sandbox with the same limits, command checks,
+   result checks and approval as every other entry. Where Haskap does something itself (opening
+   a pull request after your approval, a newer release as a new pin), that replaces the entry's
+   own way of doing it.
+6. **Make it findable.** Add its row to the catalog guide, its skills and "People ask for this
+   when" lines to tool search (`scripts/tool_search_skills.py`, `scripts/tool_search_lines.py`),
+   its stars, sizes and third-party notice, and its catalog texts in all 15 languages.
+7. **Test it.** Add offline tests for it, and run it live (`scripts/live_entry.py`) where it uses
+   a model, recording the requests it took in its manifest.
+
+[Full functionality](https://github.com/haskap-oss/haskap/blob/main/docs/guides/entries.md#full-functionality)
+and [How an entry is built](https://github.com/haskap-oss/haskap/blob/main/docs/guides/entries.md#how-an-entry-is-built)
+go into each part in detail.
+
 ## Writing the change
 
 - Add or update tests for what you change.

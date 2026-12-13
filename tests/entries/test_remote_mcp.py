@@ -31,9 +31,17 @@ def _runner(name: str):
     return mod
 
 
-# The person's connected accounts, as the store would give them.
+# Knowledge Work's public servers (literature and biomedical databases): given on every run.
+def _public() -> set[str]:
+    return {n for n, r in registry.get("knowledge-work").manifest.pack.remote_mcp.items()
+            if r.token_optional}
+
+
+# The person's connected accounts, as the store would give them (and no local server of the
+# pack's: its PDF server is from its installation, another test's).
 @pytest.fixture
 def connected(monkeypatch):
+    monkeypatch.setattr(packs, "mcp_servers", lambda pack: {})
     saved = {"SNOWFLAKE_MCP_URL": "https://acme.snowflakecomputing.com/api/v2/databases/d/"
                                   "schemas/s/mcp-servers/m",
              "SNOWFLAKE_PAT": TOKEN, "DEFINITE_API_KEY": TOKEN}
@@ -41,15 +49,15 @@ def connected(monkeypatch):
     return saved
 
 
-def _ctx(tmp_path, pack="knowledge-work-data"):
+def _ctx(tmp_path, pack="knowledge-work"):
     return SimpleNamespace(pack=pack, scratch=tmp_path, workspace=tmp_path, search_token="",
                            ask_socket="", inputs={})
 
 
 def test_only_connected_servers_are_given_with_their_hosts(connected):
-    e = registry.get("knowledge-work-data")
+    e = registry.get("knowledge-work")
     got = packs.remote_mcp_servers(e)
-    assert set(got) == {"snowflake", "definite"}
+    assert set(got) == {"snowflake", "definite"} | _public()
     assert got["snowflake"]["host"] == "acme.snowflakecomputing.com"
     assert got["definite"]["url"] == "https://api.definite.app/v3/mcp/http"
     assert all(TOKEN not in json.dumps(r) for r in got.values())
@@ -57,14 +65,15 @@ def test_only_connected_servers_are_given_with_their_hosts(connected):
 
 def test_nothing_is_given_without_a_connected_account(monkeypatch):
     monkeypatch.setattr(accounts, "env_for", lambda m: {})
-    assert packs.remote_mcp_servers(registry.get("knowledge-work-data")) == {}
+    assert set(packs.remote_mcp_servers(registry.get("knowledge-work"))) == _public()
+    assert _public() >= {"pubmed", "biorxiv", "chembl"}
 
 
 def test_a_saved_address_that_is_not_https_is_refused(monkeypatch):
     monkeypatch.setattr(accounts, "env_for", lambda m: {
         "SNOWFLAKE_MCP_URL": "http://acme.example/mcp", "SNOWFLAKE_PAT": TOKEN})
     with pytest.raises(ValueError, match="https://"):
-        packs.remote_mcp_servers(registry.get("knowledge-work-data"))
+        packs.remote_mcp_servers(registry.get("knowledge-work"))
 
 
 def test_claude_code_reads_the_token_from_its_environment(tmp_path, connected):

@@ -3,7 +3,8 @@
 # Purpose: Restores pinned upstream sources from their pin records: the catalog entries'
 #   (catalog_upstream/<id>/), with --system those of the projects Haskap itself runs on
 #   (system_upstream/<id>/), or with --non-free the catalog entries' under licences that are
-#   not free (nonfree_upstream/<id>/).
+#   not free (nonfree_upstream/<id>/) and the non-free parts of free entries
+#   (nonfree_upstream/<entry>/<part>/, named <entry>/<part>).
 #   The repository keeps only each entry's record (.haskap-upstream.json); this fetches the
 #   recorded commit (and only its recorded paths, for a partial import) and puts it in place
 #   only when its tree hash equals the record's. A source already unchanged is left alone.
@@ -37,7 +38,7 @@ def _target(root: Path, folder: str) -> Path:
     alt_root = os.environ.get(UPSTREAM_ROOT_ENV)
     if not alt_root or not upstream.missing_source(root):
         return root
-    alt = Path(alt_root) / folder / root.name
+    alt = Path(alt_root) / folder / root.relative_to(ROOT / folder)
     record, mine = root / upstream.RECORD, alt / upstream.RECORD
     if not mine.is_file() or mine.read_bytes() != record.read_bytes():
         if alt.exists():
@@ -56,7 +57,12 @@ def main(argv: list[str]) -> int:
     sources = ROOT / folder
     if not sources.is_dir():
         return 0
-    ids = argv or sorted(p.name for p in sources.iterdir() if (p / upstream.RECORD).is_file())
+    # Each source with a record, and each non-free part of a free entry with its own
+    # (nonfree_upstream/<entry>/<part>, named "<entry>/<part>").
+    ids = argv or sorted([p.name for p in sources.iterdir() if (p / upstream.RECORD).is_file()]
+                         + [f"{p.name}/{q.name}" for p in sources.iterdir()
+                            if p.is_dir() and not (p / upstream.RECORD).is_file()
+                            for q in p.iterdir() if (q / upstream.RECORD).is_file()])
     failed = 0
     for i in ids:
         try:

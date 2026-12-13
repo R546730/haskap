@@ -75,3 +75,40 @@ def test_an_agents_at_you_stands_out_and_rings(chat, tmp_path):  # noqa: F811
         assert not page.errors, page.errors
     finally:
         page.close()
+
+
+# A question an agent asked you (ask_you) is a page of the question panel above the chat box,
+# tagged with its name ("Critic asks"), with its answers to choose from and your own words; two
+# agents' questions are two pages of one panel; choosing an answer sends it.
+def test_an_agents_question_is_a_page_of_the_question_panel(chat, tmp_path, monkeypatch):  # noqa: F811
+    sent = []
+    monkeypatch.setattr(groupchat, "answer_agent", lambda cid, qid, choice, words, **kw: sent.append(
+        (qid, choice, words)))
+    page = Page(tmp_path / "chrome", width=1280, height=900)
+    try:
+        cid = _open(page, chat)
+        groupchat.invite(cid, "critic", available=BOTH)
+        groupchat.invite(cid, "reviewer", available=BOTH)
+
+        def ask(c):
+            c.doc["agent_questions"] = [
+                {"id": "q1", "agent": "critic", "name": "Critic", "at": 1.0, "answer": None,
+                 "question": "Build on your pages or replace them?",
+                 "options": [{"label": "Build on them", "detail": "Keep what is there"},
+                             {"label": "Replace them", "detail": ""}]},
+                {"id": "q2", "agent": "reviewer", "name": "Reviewer", "at": 2.0, "answer": None,
+                 "question": "Is a phone emulation enough evidence?", "options": []}]
+        assert groupchat._edit(cid, None, ask)
+        got = page.js("""if (typeof npRefresh === 'function') npRefresh();
+            const p = await until(() => document.getElementById('np-survey'), 20000);
+            return {text: p.innerText}""")
+        assert "Critic asks" in got["text"] and "Build on your pages or replace them?" in got["text"], got
+        assert "1 of 2" in got["text"] and "Build on them" in got["text"], got
+        _shot(page, "agent-question-1280-light.png")
+        page.js("[...document.querySelectorAll('#np-survey button')].find(b => /Build on them/.test(b.innerText)).click();"
+                " await until(() => /Reviewer asks/.test(document.getElementById('np-survey').innerText), 20000); return 1")
+        page.js("await new Promise(r => setTimeout(r, 400)); return 1")
+        assert sent == [("q1", 0, "")]
+        assert not page.errors, page.errors
+    finally:
+        page.close()

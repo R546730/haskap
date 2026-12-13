@@ -1,0 +1,9 @@
+# adapters/claude_skills_adapter/requirements.in
+# Purpose: The Python its ticket guard runs on (plugin/runtime/guard.pyz, which its hooks and its
+#   ticket workflow's commands start with `uv run -q --no-project --python ">=3.11"`): the
+#   standard library alone (the archive's every import is one), so its environment holds no
+#   package. It is the pinned Python 3.12 (install.python) as an environment first on its
+#   host's PATH (pack.python), where uv finds it offline; compiled into requirements.lock with:
+#   uv pip compile --python-version 3.12 --universal --only-binary :all: --generate-hashes \
+#     --no-header requirements.in -o requirements.lock
+# Used by: maintainers, when the pin moves.

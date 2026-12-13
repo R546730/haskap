@@ -29,10 +29,14 @@ You were started as **{entry_point}**:
 - **Ask the person where a skill asks** (the `ask_person` tool of the `haskap-ask` server:
   `mcp__haskap-ask__ask_person` on Claude Code), one question at a time, only what the task and
   the code do not answer. If no answer comes, decide and say what you assumed.
-- **Not here**: the Chrome DevTools MCP server; `audit-a11y.sh` (it downloads axe, pa11y and
-  browsers): audit by the code and `references/`, and say what was not checked in a browser;
-  installing packages; pushing, deploying and pull requests. `node` runs
-  `constraint-driven-development/scripts/quality-gate.mjs`.
+- **A browser**: the Chrome DevTools MCP server is one of your tools (`chrome-devtools`), on a
+  pinned headless Chrome in this sandbox, for browser-testing-with-devtools: start the project's
+  own dev server in the background and open its local address. `audit-a11y.sh` runs as it is
+  (`bash {source}/skills/accessibility-engineering/scripts/audit-a11y.sh url <address>` or
+  `file <path>`): its `npx` runs the pinned axe and pa11y in the same Chrome, nothing downloaded.
+  `node` runs `constraint-driven-development/scripts/quality-gate.mjs`.
+- **Not here**: installing packages; pushing, deploying and pull requests (Haskap publishes a
+  change from the run page once the person approves it).
 - Commit in the working copy only where a command says to. Finish with a short summary: what you
   did, what you checked, and what you could not check.
 

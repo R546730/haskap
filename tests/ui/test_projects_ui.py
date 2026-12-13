@@ -171,11 +171,21 @@ def test_projects_search_rename_and_move_in_the_sidebar(journey, tmp_path):
         by = {p["name"]: p for p in _side(page)["projects"]}
         assert by["textstats"]["open"] is False and by["textstats"]["rows"] == [] and by["Ideas"]["rows"] == []
 
+        # Deleting a repository's project says that its new conversations stay Ungrouped too
+        # (Cancel keeps it).
+        page.click('[data-part=project][aria-label="Project textstats"] [data-part=project-menu]')
+        page.click("#project-delete")
+        said = page.js("return (await until(() => document.querySelector('.modal [data-part=dialog-body]'), 10000)).innerText")
+        assert ("New conversations of octo/textstats stay Ungrouped too, until you move one of "
+                "them into a project.") in said, said
+        page.js("[...document.querySelectorAll('.modal button')].find(b => b.textContent === 'Cancel').click();"
+                " await until(() => !document.querySelector('.modal [data-part=dialog-body]'), 10000); return 1")
         # Deleting a project keeps its conversations, in Ungrouped.
         page.click('[data-part=project][aria-label="Project docs-site"] [data-part=project-menu]')
         page.click("#project-delete")
         said = page.js("return (await until(() => document.querySelector('.modal [data-part=dialog-body]'), 10000)).innerText")
         assert "Its 2 conversations move to Ungrouped. No conversation is deleted." in said, said
+        assert "stay Ungrouped too" not in said, said
         page.click("[data-part=project-delete-confirm]")
         page.js("await until(() => document.querySelectorAll('[data-part=project]').length === 2, 30000); return 1")
         side = _side(page)

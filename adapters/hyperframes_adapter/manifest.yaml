@@ -22,6 +22,22 @@
 # unmodified, with libx264, in that wheel's build for each platform.
 # Source: catalog_upstream/hyperframes at the v0.9.85 tag's commit (its skills and docs, read by
 # the host, are in skills/ and docs/).
+#
+# Every skill of it is offered (22): its nine published skills (skills/: hyperframes,
+# hyperframes-cli, hyperframes-registry, media-use, figma, slideshow, style-sampling,
+# reverse-any-video, remotion-to-hyperframes), its six house-style skills (.claude/skills, the
+# same as .agents/skills: motion-doctrine, seam-craft, cut-the-curve, captions-overlay,
+# oversized-cursor, changelog-video) and the seven registry blocks that carry a skill
+# (registry/blocks/*/SKILL.md). Not a skill: scripts/fixtures/registry-pinned-command/SKILL.md,
+# a fixture of its own tests (a two-line `npx hyperframes@0.8.12 render`).
+# What its skills reach, as upstream reaches it, through the public-web way out (public
+# addresses on ports 80 and 443, each connection checked and recorded): HeyGen's API and the
+# media it hands back (media-use's catalog, voices, images, avatar and generated video, cloud
+# renders and shares, on the person's HeyGen account: accounts heygen, HEYGEN_API_KEY, which its
+# CLI reads when no sign-in is saved, billed to that account), `hyperframes capture` of a public
+# page, `hyperframes add` from its public registry, logos, Openverse sound effects and the
+# public footage a task names. Figma (the figma skill) through Figma's own MCP server on the
+# person's Figma account (accounts figma, signed in in their browser; pack.remote_mcp).
 schema: 1
 id: hyperframes
 name: HyperFrames
@@ -148,7 +164,41 @@ install:
         only: [ffmpeg.exe, ffprobe.exe, FFmpeg-GPL-3.0.txt, SOURCE.txt]
 pack:
   hosts: [claude-code, codex, opencode]
-  skills: []
+  skills:
+    # Its published skills.
+    - {name: hyperframes, path: skills/hyperframes, risk: R1}
+    - {name: hyperframes-cli, path: skills/hyperframes-cli, risk: R1}
+    - {name: hyperframes-registry, path: skills/hyperframes-registry, risk: R1}
+    - name: media-use
+      path: skills/media-use
+      risk: R1
+      note: "HeyGen's catalog, voices and generated media need your HeyGen account, connected in its Setup and billed to it."
+    - name: figma
+      path: skills/figma
+      risk: R1
+      note: "It reads your Figma files through Figma's own MCP server once you sign in to Figma in its Setup."
+    - {name: slideshow, path: skills/slideshow, risk: R1}
+    - {name: style-sampling, path: skills/style-sampling, risk: R1}
+    - {name: reverse-any-video, path: skills/reverse-any-video, risk: R1}
+    - {name: remotion-to-hyperframes, path: skills/remotion-to-hyperframes, risk: R1}
+    # Its house style for launch videos.
+    - {name: motion-doctrine, path: .claude/skills/motion-doctrine, risk: R0}
+    - {name: seam-craft, path: .claude/skills/seam-craft, risk: R0}
+    - {name: cut-the-curve, path: .claude/skills/cut-the-curve, risk: R0}
+    - {name: captions-overlay, path: .claude/skills/captions-overlay, risk: R0}
+    - {name: oversized-cursor, path: .claude/skills/oversized-cursor, risk: R0}
+    - {name: changelog-video, path: .claude/skills/changelog-video, risk: R1}
+    # Its registry blocks that carry a skill.
+    - {name: canopy-part-title, path: registry/blocks/canopy-part-title, risk: R1}
+    - {name: code-slice-hero, path: registry/blocks/code-slice-hero, risk: R1}
+    - {name: cuboid-carousel, path: registry/blocks/cuboid-carousel, risk: R1}
+    - {name: frost-sequence-camera-orbit, path: registry/blocks/frost-sequence-camera-orbit, risk: R1}
+    - {name: glass-shard-title, path: registry/blocks/glass-shard-title, risk: R1}
+    - {name: orbit-card, path: registry/blocks/orbit-card, risk: R1}
+    - {name: wireframe-portal-title, path: registry/blocks/wireframe-portal-title, risk: R1}
+  # Figma's own MCP server, on the person's Figma account (the figma skill).
+  remote_mcp:
+    figma: {account: figma, url: "https://mcp.figma.com/mcp", token_env: FIGMA_MCP_TOKEN}
   tools:
     hyperframes: node_modules/hyperframes/bin/hyperframes.mjs
   # Its pinned programs, at the same paths on every platform, Windows' named as Windows runs
@@ -202,6 +252,15 @@ entry_points:
 network:
   models: proxy-only
   search: none
+  # HeyGen's API and the media it hands back, pages to capture, its public registry, logos and
+  # public footage (the header says which skills), through the public-web way out.
+  web: public
+# HeyGen (media-use's media, cloud renders and shares) and Figma (the figma skill), each
+# optional, connected in its Setup.
+accounts: [heygen, figma]
+account_use:
+  heygen: {why: "HeyGen's music catalog, voices, images, avatar and generated video, cloud renders and shares (media-use), on your HeyGen account."}
+  figma: {why: "Bring your Figma designs, brand tokens and frames into a video (the figma skill), through Figma's MCP server."}
 sandbox:
   workspace: rw
 compute:
@@ -226,7 +285,8 @@ risk:
   tier: R1
   reasons:
     - Its host runs HyperFrames's CLI, the pinned Chrome and FFmpeg in the sandbox to check and render; each command is checked.
-    - "It reaches no network (no fonts, scripts or pictures from the web); its usage report, update check and downloads are off."
+    - "Its usage report, update check and downloads of a browser or optional tools are off; a render fetches nothing."
+    - "Its media, capture and registry commands reach public web addresses through the public-web way out, each connection recorded; HeyGen's media and renders are billed to your HeyGen account when you connect it."
 tests:
   offline: [tests/entries/test_hyperframes_pack.py]
 # Its own steps, from this adapter's brief (brief.md: write the composition; hyperframes lint and

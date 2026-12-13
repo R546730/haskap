@@ -400,7 +400,7 @@ def _library_into(ctx, dest: Path) -> Path | None:
 # folder and pinned source), its settings, the tools a host may call (browser_login signs in
 # to Browser Use Cloud, whose browsers the relay cannot check: given only on the person's
 # account; browser_feedback is sent by Haskap's sender on this computer once the person says
-# yes, never from the host's jail: ``asks``, adapters/browser_use_mcp_adapter/sender.py), and
+# yes, never from the host's jail: ``asks``, adapters/browser_use_adapter/sender.py), and
 # its tool that runs code (Python, checked by Haskap's command check before it runs). It calls
 # no model. Its browser is the run's, behind the relay (sandbox.needs browser:
 # HASKAP_BROWSER_CDP in the jail it runs in).

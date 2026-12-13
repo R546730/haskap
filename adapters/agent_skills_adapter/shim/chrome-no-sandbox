@@ -1,0 +1,7 @@
+#!/bin/sh
+# Haskap's Chrome for Agent Skills' audit and browser tests: the pinned Chrome Headless Shell
+# beside this file's folder, without Chrome's own sandbox, which cannot start inside Haskap's
+# jail (the jail is its sandbox), as the other entries start it. Self-locating:
+# <install>/bin/chrome -> <install>/browser/chrome-headless-shell.
+here=$(dirname "$(readlink -f "$0")")
+exec "$here/../browser/chrome-headless-shell" --no-sandbox "$@"

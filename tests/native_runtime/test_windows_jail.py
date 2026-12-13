@@ -571,8 +571,13 @@ def test_appdirs_finds_the_jails_own_folders(tmp_path, monkeypatch):
     # (Windows names an AppContainer's own LOCALAPPDATA: its folder under the one given.)
     got, want = p.stdout.split()
     assert got == want
-    # A data folder Haskap names (an entry's storage kept across its runs) is its data folder.
+    # A data folder Haskap names (an entry's storage kept across its runs) is its data folder
+    # (in a jail as the broker starts it, which gives its program the run's environment).
+    from harness.runtime import jail
+
     env["XDG_DATA_HOME"] = str(work / "data")
+    argv = jail.argv(jail.JailSpec(chdir=work, mounts=(jail.rw(work), ("--unshare-net",))),
+                     [sys.executable, "-c", code], missing=RuntimeError("no sandbox"))
     p = subprocess.run(argv, capture_output=True, text=True, timeout=120, env=env, cwd=work,
                        check=False)
     assert p.returncode == 0, p.stderr[-1500:]

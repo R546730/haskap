@@ -292,6 +292,8 @@ function projDeleteDialog(p, n){
   body.append(el('p', null, n ? (n === 1 ? T('Its conversation moves to Ungrouped. No conversation is deleted.')
       : T('Its {n} conversations move to Ungrouped. No conversation is deleted.', {n}))
     : T('It has no conversations.')));
+  // (Its repository is then declined: harness.record.conversations.delete_project.)
+  if (p.repo) body.append(el('p', 'dim', T('New conversations of {repo} stay Ungrouped too, until you move one of them into a project.', {repo: p.repo})));
   const cancel = el('button', null, T('Cancel')); cancel.type = 'button'; cancel.onclick = close;
   const del = el('button', 'primary', T('Delete project')); del.type = 'button'; del.dataset.part = 'project-delete-confirm';
   del.onclick = async () => { del.disabled = true; const r = await post('/api/project/' + p.id + '/delete', {}).catch(() => ({}));

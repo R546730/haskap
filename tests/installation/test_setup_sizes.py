@@ -134,12 +134,15 @@ def test_each_size_installs_its_parts():
     # A pack whose skill an agent is given, not installed by Light: its source alone, counted.
     from harness.entries import sizes
 
-    # Scientific Skills is Full-only (27.5 GB); Light and Medium fetch only its source for the
-    # agent given its skill, Full installs the entry whole (so needs no separate source).
-    assert [x["id"] for x in light["sources"]] == ["scientific-skills"]
-    assert [x["id"] for x in medium["sources"]] == ["scientific-skills"]
+    # Scientific Skills is Full-only (27.5 GB), and PM Claude Skills' installation (its MCP
+    # server's Node) is not what its skills' agents need; Light and Medium fetch only their
+    # sources for the agents given their skills, Full installs the entries whole (so needs no
+    # separate source).
+    agents = ["scientific-skills", "pm-claude-skills"]
+    assert [x["id"] for x in light["sources"]] == agents
+    assert [x["id"] for x in medium["sources"]] == agents
     assert full["sources"] == []
-    assert light["parts"][-1]["bytes"] == setup_sizes.source_bytes("scientific-skills") + sum(
+    assert light["parts"][-1]["bytes"] == sum(setup_sizes.source_bytes(i) for i in agents) + sum(
         sizes.estimate(e["id"], model=False)["bytes"] or 0 for e in light["entries"])
 
 
@@ -303,20 +306,23 @@ def test_a_size_fetches_the_sources_its_agents_need(monkeypatch, capsys):
     monkeypatch.setattr(Entry, "source_refusal", lambda self: "")
     light = ["entry:" + i for i in setup_sizes.entry_ids("light")]
     assert setup_cli.install_entries(light, size="light") == 0
-    assert done == setup_sizes.entry_ids("light") and fetched == ["scientific-skills"]
+    assert done == setup_sizes.entry_ids("light") and fetched == ["scientific-skills",
+                                                                  "pm-claude-skills"]
     assert "The source of Scientific Skills (a skill of it, for Haskap's own agents) ..." in \
         capsys.readouterr().out
 
     fetched.clear()
     # Medium (the default install) is also missing Scientific Skills, so it too fetches its source.
-    assert setup_cli.install_entries(["entries:popular"]) == 0 and fetched == ["scientific-skills"]
+    assert setup_cli.install_entries(["entries:popular"]) == 0 and fetched == [
+        "scientific-skills", "pm-claude-skills"]
 
     def offline(root):
         raise ValueError("no network")
 
     done.clear()
     monkeypatch.setattr(upstream, "restore", offline)
-    assert setup_cli.install_entries(light, size="light") == 1
+    # (Each source it could not fetch counted: Scientific Skills' and PM Claude Skills'.)
+    assert setup_cli.install_entries(light, size="light") == 2
     assert "could not be fetched (no network)" in capsys.readouterr().out
     # One entry asked for by name installs only that.
     assert setup_cli.install_entries(["entry:ruff"]) == 0
@@ -360,7 +366,8 @@ def test_a_size_leaves_out_what_has_no_build_here(monkeypatch, capsys):
     monkeypatch.setattr(Entry, "source_refusal", lambda self: "")
     assert setup_cli.install_entries(
         ["entry:" + i for i in setup_sizes.entry_ids("medium")], size="medium") == 0
-    assert "scientific-skills" not in done and fetched == ["scientific-skills"]
+    assert "scientific-skills" not in done and fetched == ["scientific-skills",
+                                                           "pm-claude-skills"]
     assert "The source of Scientific Skills (a skill of it, for Haskap's own agents) ..." in \
         capsys.readouterr().out
 

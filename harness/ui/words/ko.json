@@ -3903,6 +3903,7 @@
  "Delete this project?": "이 프로젝트를 삭제할까요?",
  "Its conversation moves to Ungrouped. No conversation is deleted.": "대화 1개가 그룹 없음으로 이동합니다. 대화는 삭제되지 않습니다.",
  "Its {n} conversations move to Ungrouped. No conversation is deleted.": "대화 {n}개가 그룹 없음으로 이동합니다. 대화는 삭제되지 않습니다.",
+ "New conversations of {repo} stay Ungrouped too, until you move one of them into a project.": "{repo}의 새 대화도 그중 하나를 프로젝트로 옮길 때까지 그룹 없음에 남습니다.",
  "It has no conversations.": "대화가 없습니다.",
  "Project deleted. Its conversations are in Ungrouped.": "프로젝트를 삭제했습니다. 대화는 그룹 없음에 있습니다.",
  "The project was not deleted.": "프로젝트를 삭제하지 못했습니다.",
@@ -5242,5 +5243,6 @@
  "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "각 에이전트의 작업 종류에 맞는 수준으로, 추론 수준 설정을 받는 모델마다 적용됩니다. 설정을 받지 않는 모델은 자체 기본값을 사용합니다.",
  "Monitor": "모니터",
  "The run’s workflow, deliverables and activity": "실행의 워크플로, 결과물, 활동",
- "asks you": "사용자에게 묻습니다"
+ "asks you": "사용자에게 묻습니다",
+ "Includes": "포함"
 }

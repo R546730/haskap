@@ -179,7 +179,7 @@ def test_uninstall_waits_for_the_entry_lock_an_install_holds(two_installed):
     t.join(10)
 
 
-@pytest.mark.parametrize("entry_id", ["claude-code", "explain-simply"])
+@pytest.mark.parametrize("entry_id", ["claude-code", "premortem"])
 def test_a_binary_or_a_skill_pack_is_not_uninstalled(entry_id, tmp_path, monkeypatch):
     monkeypatch.setattr(toolchains, "install_root", lambda: tmp_path / "toolchains")
     e = registry.get(entry_id)
@@ -285,9 +285,10 @@ def test_what_view_workflow_says_under_its_risk_word():
         assert not re.search(r"\(|\)|network\.\w|pack\.\w", text), (i, text)
         assert len(re.findall(r"[.!?](?:\s|$)", text)) <= 3, (i, text)
         assert not text.startswith(("Low", "Medium", "High", "Very high")), (i, text)
-    # Its tier's words, then its own reasons (adapters/claude_code_adapter/manifest.yaml).
+    # Its own reasons (adapters/claude_code_adapter/manifest.yaml): the first already says the
+    # sandbox it works in, so its tier's sentence is not said again before it.
     assert said["claude-code"] == (
-        "It works only in its sandbox on your files. Works in its sandbox on a copy of your "
+        "Works in its sandbox on a copy of your "
         "project: every command it runs is checked first, and what it changes reaches your "
         "project only when you approve it. Its web searches and page reads go through Haskap's "
         "search and fetch, each recorded; its model requests go through Haskap's proxy.")

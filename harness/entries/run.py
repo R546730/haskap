@@ -45,7 +45,7 @@ from pathlib import Path
 from adapters._shared import outputs as collect_outputs
 from harness.entries import broker, proxy_grant_ttl, registry, risk_service, support
 from harness.entries.contract import Connection, Outcome, RunContext, Runner
-from harness.entries.manifest import workspace_of
+from harness.entries.manifest import on_host, workspace_of
 from harness.entries.refusals import EntryRefused, refused_as
 from harness.runtime import (
     execve_guard,
@@ -368,9 +368,10 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
         if why:
             raise refused_as(why)
         skills = tuple((str(n), Path(p)) for n, p in workspace_skills)
-    if m.kind == "skill-pack":
+    if on_host(m, point):
         # A skill pack runs as a run of its host entry on this connection, the pack's skills
-        # offered to it read-only (harness.entries.packs); its credit stays the pack's.
+        # offered to it read-only (harness.entries.packs); its credit stays the pack's. So does
+        # an own client's agent mode (an entry point of it that uses a host's).
         from harness.entries import packs
 
         try:
@@ -1200,7 +1201,7 @@ def _in_mac_vm(asked: dict) -> Outcome | None:
     if entry is None:
         return None
     why = vm_session.wanted(entry.manifest)
-    if not why and entry.manifest.kind == "skill-pack":
+    if not why and on_host(entry.manifest, asked.get("entry_point_id")):
         from harness.entries import packs
 
         with contextlib.suppress(ValueError):

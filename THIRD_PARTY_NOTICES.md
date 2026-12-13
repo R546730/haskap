@@ -480,7 +480,8 @@ are Haskap's own, written from the skills' descriptions.
   redistributed. Its W&B logging stays off and it fetches no price table.
 * **promptfoo** 0.125.1 (https://github.com/promptfoo/promptfoo, commit
   8569e72ed6cf7737082a6042be8d925e40f9739d). Copyright Ian Webster and the promptfoo
-  contributors. MIT. Run unmodified from its npm release with the 773 packages
+  contributors. MIT. Its agent mode gives the same promptfoo's MCP server (`promptfoo mcp`) to a
+  host agent, from the same packages. Run unmodified from its npm release with the 773 packages
   `adapters/promptfoo_adapter/package-lock.json` pins (among them libsql's Linux build, MIT,
   esbuild's, MIT, and the optional packages its providers load: @huggingface/transformers
   4.3.1, Apache-2.0, with @huggingface/tokenizers, Apache-2.0, @huggingface/jinja, MIT, and
@@ -498,20 +499,6 @@ are Haskap's own, written from the skills' descriptions.
   components' licences), fetched when a run first scans. Installed from the npm registry,
   PyPI and GitHub releases, not redistributed. Its telemetry, update check, sharing and
   remote generation are off by its own settings (ModelAudit's telemetry by the same switch).
-* **Browser Use MCP** (browser-use-mcp) 1.0.5 (https://github.com/browser-use/browser-use, commit
-  e717df1839a2d7368b108de6694f01e9c659b0de). Copyright (c) 2024 Gregor Zunic. MIT. The same
-  browser-use, its MCP server (`browser-use --cli-mcp`) given to a host agent; its part of the
-  source (its library, licence, README and pyproject.toml) kept unmodified in
-  catalog_upstream/browser-use-mcp, run on the same 59 wheels as browser-use
-  (`adapters/browser_use_mcp_adapter/requirements.lock`, a copy), installed from PyPI by hash
-  and not redistributed, and the browser relay's pinned Chrome for Testing.
-* **promptfoo MCP** (promptfoo-mcp) 0.125.1 (https://github.com/promptfoo/promptfoo, commit
-  8569e72ed6cf7737082a6042be8d925e40f9739d). Copyright Ian Webster and the promptfoo
-  contributors. MIT. The same promptfoo, its MCP server (`promptfoo mcp`) given to a host
-  agent; its part of the source kept unmodified in catalog_upstream/promptfoo-mcp, run from
-  the same npm packages as promptfoo (`adapters/promptfoo_mcp_adapter/package-lock.json`, a
-  copy, under the licences listed for promptfoo above), installed from the npm registry and
-  not redistributed, with the same pinned Node and Chrome Headless Shell by sha256.
 * **GPT Researcher MCP** (gptr-mcp) v0.0.1 (https://github.com/assafelovic/gptr-mcp, commit
   e8ba77d530c468b62af072e9a631ec83aa83ccd3). Copyright (c) 2025 Assaf Elovic. MIT. Kept
   unmodified in catalog_upstream/gptr-mcp and run on the 198 wheels
@@ -519,13 +506,6 @@ are Haskap's own, written from the skills' descriptions.
   LICENSE is Apache-2.0, its metadata says MIT; and PyMuPDF, AGPL-3.0, as for GPT Researcher
   above), with sgmllib3k, langdetect and docopt built from their PyPI sources; installed from
   PyPI by hash, not redistributed.
-* **PDFMathTranslate MCP** (pdf-math-translate-mcp) v1.9.11 (commit
-  0f0618d3303d064d97e7adb77557b21236c6cee0). AGPL-3.0-only, © Byaidu and contributors. The same
-  PDFMathTranslate, its MCP server (`pdf2zh --mcp`) given to a host agent; its part of the
-  source (pdf2zh/, pyproject.toml, README, LICENSE) kept unmodified in
-  catalog_upstream/pdf-math-translate-mcp, run on the same wheels as PDFMathTranslate
-  (`adapters/pdf_math_translate_mcp_adapter/requirements.lock`, a copy) and its pinned layout
-  model and fonts, by sha256.
 * **AI-Scientist-v3** (https://github.com/SakanaAI/AI-Scientist-v3, commit
   df8313889a004f8a44a472e19a833cd547bb828a, its main branch; it has no tags or releases).
   Copyright 2026 Sakana AI. Apache-2.0 (LICENSE). Kept unmodified in
@@ -638,7 +618,9 @@ are Haskap's own, written from the skills' descriptions.
   e717df1839a2d7368b108de6694f01e9c659b0de (1.0.5).
 * Copyright (c) 2024 Gregor Zunic. Licence: MIT (LICENSE).
 * Kept unmodified in catalog_upstream/browser-use (its library, licence, README, MIGRATING.md and
-  pyproject.toml; its examples, tests, static images and Docker files are not imported).
+  pyproject.toml; its examples, tests, static images and Docker files are not imported). Its
+  agent mode gives the same pinned browser-use's MCP server (`browser-use --cli-mcp`), its
+  browser-use skill and its CLI to a host agent, on the same wheels.
 * Run on the 59 wheels `adapters/browser_use_adapter/requirements.lock` pins, installed from
   PyPI by hash and not redistributed, each under its own licence (all open source): its
   browser-harness 0.1.13, cdp-use 1.4.5, fetch-use 0.4.0, genai-prices 0.2.1, pydantic-ai-slim
@@ -690,7 +672,9 @@ LangSmith tracing is never turned on.
   corresponding source is at github.com/opengrep/opengrep, commit
   092c80faa0817840228349f93eff12a50fb9cf6b (also in catalog_upstream/opengrep).
 * **OSV-Scanner** 2.7.0. Google LLC. Apache-2.0. Its source is in catalog_upstream/osv-scanner
-  (github.com/google/osv-scanner, commit bfe2f84abd2f09fe0b83ba7f6dad40d296762f40). It queries
+  (github.com/google/osv-scanner, commit bfe2f84abd2f09fe0b83ba7f6dad40d296762f40). Its agent
+  mode runs the same release binary as its own MCP server (`osv-scanner experimental-mcp`,
+  cmd/osv-scanner/mcp) for a host agent. It queries
   osv.dev at run time; no vulnerability data is pinned or redistributed. Its Go call analysis
   uses **Go** 1.27.4 (The Go Authors, BSD-3-Clause), the Go project's own Linux build from
   go.dev/dl, downloaded at install and checked by sha256, not redistributed. Its Rust call
@@ -698,13 +682,6 @@ LangSmith tracing is never turned on.
   Developers, MIT OR Apache-2.0, with the third-party licences its own LICENSE-THIRD-PARTY and
   COPYRIGHT name), the Rust project's own Linux builds from static.rust-lang.org, fetched the
   first time a run asks and checked by sha256, not redistributed.
-* **OSV-Scanner MCP** (osv-scanner-mcp) 2.7.0. Google LLC. Apache-2.0. The same OSV-Scanner
-  release binary as above, downloaded from github.com/google/osv-scanner at install, not
-  redistributed, run as its own MCP server (`osv-scanner experimental-mcp`) for a host agent.
-  The part of its source it uses (cmd/osv-scanner/mcp and LICENSE) is in
-  catalog_upstream/osv-scanner-mcp (commit bfe2f84abd2f09fe0b83ba7f6dad40d296762f40); the whole
-  tree is in catalog_upstream/osv-scanner. It queries osv.dev at run time; no vulnerability
-  data is pinned or redistributed. Its Go call analysis uses the same pinned Go 1.27.4 (BSD-3-Clause).
 * **Syft** 1.57.2. Copyright (c) Anchore, Inc. Apache-2.0. The release binary is downloaded
   from github.com/anchore/syft at install, not redistributed; its source is in
   catalog_upstream/syft (commit 1a72047fd46c72e0a12ee77e24b23d2316753d08, the v1.57.2 tag).
@@ -905,10 +882,10 @@ LangSmith tracing is never turned on.
   MIT, Copyright (c) 2025 K-Dense Inc.; most skills name a licence in their front matter,
   often that of the tool they describe (MIT, Apache-2.0, BSD, GPL, CC-BY-4.0 and others), and
   primekg, glycoengineering and phylogenetics say "Unknown". The three skills whose licences
-  are not free are left out of the import, so they are never downloaded with this entry:
-  what-if-oracle (CC BY-NC-SA 4.0), deepspot-m (PolyForm-Noncommercial-1.0.0) and rowan
-  ("Proprietary (API key required)"), each offered only as its own entry, below (What-If
-  Oracle, DeepSpot-M and Rowan). Its scientific Python environment's 451 wheels are pinned by
+  are not free are left out of its main copy, so they are never downloaded with it as free
+  code: what-if-oracle (CC BY-NC-SA 4.0), deepspot-m (PolyForm-Noncommercial-1.0.0) and rowan
+  ("Proprietary (API key required)"), each a non-free part of this entry kept apart, each with
+  its own licence, below (What-If Oracle, DeepSpot-M and Rowan). Its scientific Python environment's 451 wheels are pinned by
   hash in `adapters/scientific_skills_adapter/requirements.lock`, each under its own
   open-source licence (BSD, MIT, Apache-2.0, LGPL, GPL, MPL, CeCILL, ZPL and the PSF's; PyMuPDF
   2.0 AGPL-3.0, with its built-in layout and 4llm parts and their small models, pymupdf4llm 2.0
@@ -1071,22 +1048,46 @@ LangSmith tracing is never turned on.
   Scientific Writer's latex-posters: baposter.cls and COPYING from Google's Code Archive of
   code.google.com/p/baposter (by sha256), downloaded unmodified at install.
 * **poppler-utils** 26.01 (GPL-2.0-or-later), Ubuntu's package, for their slide pictures.
-* knowledge-work-plugins (anthropics/knowledge-work-plugins; part: its data plugin): Apache-2.0, Anthropic, PBC (the manifests' authors; its LICENSE is the Apache
-  License 2.0 text with no copyright line of the project's, followed by a few lines of
-  unrelated text, kept as they are).
-  * data, for the knowledge-work-data entry (Knowledge Work Data), commit
-    0e0fcacddcc892eb92a1b7873ff9d68159c47571: its data plugin (all 10 skills, README,
-    CONNECTORS.md and .mcp.json, with the plugin's own LICENSE, the Apache License 2.0 text) and
-    the repository's LICENSE, kept unmodified in catalog_upstream/knowledge-work-data. Its
-    connectors (remote MCP servers of Snowflake, Databricks, BigQuery, Hex, Amplitude,
-    Atlassian and Definite) are kept and never used. The Python its skills write runs on the 26
-    wheels `adapters/knowledge_work_data_adapter/requirements.lock` pins (pandas, numpy, scipy,
-    statsmodels, matplotlib, seaborn, plotly, DuckDB, openpyxl, pyarrow and their
-    dependencies), installed from PyPI by hash, not redistributed, each under its own licence.
+* knowledge-work-plugins (anthropics/knowledge-work-plugins, commit
+  ac1fedc80c3113d3e2dee55b7c5a17ff887d0c25; for the knowledge-work entry, Knowledge Work):
+  Apache-2.0, Anthropic, PBC (the manifests' authors; its LICENSE is the Apache License 2.0 text
+  with no copyright line of the project's, followed by a few lines of unrelated text, kept as
+  they are). Kept in part, unmodified, in catalog_upstream/knowledge-work: the repository's
+  LICENSE and every plugin folder of the repository whole, each with its own LICENSE where it has
+  one: Anthropic's bio-research, cowork-plugin-management, customer-support, data, design,
+  engineering, enterprise-search, finance, human-resources, legal, marketing, operations,
+  pdf-viewer, product-management, productivity, sales and small-business, and the partner-built
+  apollo (Apollo.io), brand-voice (Tribe AI), common-room (Common Room), slack
+  (slack-by-salesforce, Salesforce) and zoom-plugin (Zoom), each Apache-2.0 as the repository
+  and its own LICENSE say. Their connectors (each plugin's .mcp.json) are the services' own
+  remote MCP servers, reached on the person's own accounts; nothing of theirs is redistributed.
+  What its skills' scripts and servers run on is installed with it, each by its pinned sha256
+  and not redistributed: Eclipse Temurin JDK 17.0.21.1+2 (GPL-2.0 with the Classpath exception,
+  the Eclipse Adoptium project), Nextflow 26.04.6 (Apache-2.0, Seqera and the Nextflow
+  contributors) and Node 26.13.1 (MIT, from nodejs.org), each its project's own published build;
+  the PDF viewer's server, @modelcontextprotocol/server-pdf 2.0.4 (MIT, the Model Context
+  Protocol project), and its npm dependencies, as `adapters/knowledge_work_adapter/
+  package-lock.json` pins them, from the npm registry by their integrity hashes, each under its
+  own licence; and the wheels `adapters/knowledge_work_adapter/requirements.lock` and
+  `envs/scvi.lock` pin, from PyPI (PyTorch 2.9.0's CPU builds from the PyTorch project's own
+  index), each under its own licence: among them pandas, numpy and scipy (BSD-3-Clause),
+  statsmodels (BSD-3-Clause), matplotlib (the Matplotlib licence, PSF-based), seaborn
+  (BSD-3-Clause), plotly (MIT), DuckDB (MIT), pyarrow (Apache-2.0), scanpy, anndata, mudata and
+  muon (BSD-3-Clause, scverse), allotropy (MIT, Benchling), openpyxl (MIT), pdfplumber and
+  pdfminer.six (MIT), PyYAML (MIT), the AWS CLI and botocore (Apache-2.0, Amazon), scvi-tools and
+  scib-metrics (BSD-3-Clause, scverse), scvelo and squidpy (BSD-3-Clause), PyTorch
+  (BSD-3-Clause, the PyTorch Foundation), JAX (Apache-2.0, Google) and huggingface-hub
+  (Apache-2.0, Hugging Face); with docrep 0.3.2 (Apache-2.0, Philipp S. Sommer) and loompy 3.0.8
+  (BSD-2-Clause, the Linnarsson Lab), built from their PyPI source archives at install. The
+  nf-core pipelines, Nextflow plugins, container images and reference data it runs come from
+  where they are published, each under its own licence.
 * pm-claude-skills v84.0.0 (mohitagw15856/pm-claude-skills, commit
-  e0009a385c480fb0b5687e7412df67c7c64f7cee; part: red-team-review and assumption-audit, for
-  Plan Critique, plan-critique; explain-simply, for Explain Simply): MIT, Copyright (c) 2026
-  Mohit Aggarwal.
+  e0009a385c480fb0b5687e7412df67c7c64f7cee; for the pm-claude-skills entry, PM Claude Skills;
+  part: its LICENSE, every skill of skills/, and what its MCP server reads: mcp/,
+  bin/lib/inputs.mjs, package.json, skill-tiers.json, schemas/skills, workflows.json and
+  skill-dupes-allow.json), kept unmodified in catalog_upstream/pm-claude-skills: MIT, Copyright
+  (c) 2026 Mohit Aggarwal. Its MCP server runs on Node 26.13.1 (MIT, from nodejs.org by sha256),
+  not redistributed.
 * ui-ux-pro-max-skill v2.15.0 (nextlevelbuilder/ui-ux-pro-max-skill, commit
   a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5; part: its `.claude/skills` folder with all 7 skills
   offered, its LICENSE and README): MIT, Copyright (c) 2024 Next Level Builder. Its
@@ -1143,10 +1144,40 @@ LangSmith tracing is never turned on.
   `npx -y modern-web-guidance@latest ...` resolve to the pinned CLI offline is Haskap's own
   (adapters/modern_web_guidance_adapter/shim/npx.mjs), not part of the upstream.
 * **Matt Pocock Skills** v1.3.2 (matt-pocock-skills; https://github.com/mattpocock/skills, commit
-  d1478fcb140db0b93c0c8df17bcfd311844749d0; kept whole, the 27 skills its plugin ships offered):
-  MIT, Copyright (c) 2026 Matt Pocock. Its pr skill credits Dex Horthy (HumanLayer)'s show-me,
-  as its front matter and CREDITS.md say. Kept unmodified in catalog_upstream/matt-pocock-skills.
-  It installs nothing.
+  d1478fcb140db0b93c0c8df17bcfd311844749d0; kept whole, all 38 of its skills offered: the 27 its
+  plugin ships and the 11 of its misc and in-progress buckets): MIT, Copyright (c) 2026 Matt
+  Pocock. Its pr skill credits Dex Horthy (HumanLayer)'s show-me, as its front matter and
+  CREDITS.md say. Kept unmodified in catalog_upstream/matt-pocock-skills. With it are installed,
+  each the project's own published build by sha256 and not redistributed: Node.js 24.21.0 (MIT,
+  nodejs.org), pnpm 10.34.7 (MIT, the npm registry's tarball), GitHub CLI 2.105.0 (MIT, GitHub)
+  and GitLab CLI 1.138.0 (MIT, GitLab); the packages its TypeScript skills install into a
+  project come from the npm registry as they run, each under its own licence.
+* **Sentry Skills** (sentry-skills; https://github.com/getsentry/skills, commit
+  c6bfe453920f579a497019f3b03e8adbf182c32d; kept whole, all 32 skills offered): Apache-2.0,
+  Sentry (its LICENSE). security-review's reference material is derived from the OWASP Cheat
+  Sheet Series (OWASP Foundation, https://cheatsheetseries.owasp.org/) and is CC-BY-SA-4.0, as
+  its skills/security-review/LICENSE says; it is run unmodified. django-perf-review's own
+  LICENSE names the Apache License 2.0 of the repository. Kept unmodified in
+  catalog_upstream/sentry-skills. With it are installed, each the project's own published build
+  by sha256 and not redistributed: uv 0.12.23 (MIT or Apache-2.0, Astral), GitHub CLI 2.105.0
+  (MIT, GitHub), Node 26.13.1 (MIT), chrome-devtools-mcp 1.12.0 (Apache-2.0, Google; the npm
+  registry's tarball, which carries its own bundled dependencies under their licences, listed
+  in its package) and Playwright's Chrome Headless Shell 156.0.8078.4 (see Chrome Headless Shell
+  below); what its scripts fetch with uv (PyYAML, MIT; pytest, MIT) and npm comes from PyPI and
+  the npm registry as they run, each under its own licence.
+* **Claude Skills** v0.5.4 (claude-skills; https://github.com/jeffallan/claude-skills, commit
+  c2ab1d07c2fff462407b0ef85423a5422a176f94; part: plugin/ and the repository's LICENSE, all 72
+  skills offered): MIT, Copyright (c) 2025 (the repository's LICENSE and plugin/LICENSE name
+  no holder; its author is Jeff Allan). Kept unmodified in catalog_upstream/claude-skills. With
+  it are installed, each the project's own published build by sha256 and not redistributed:
+  uv 0.12.23 (MIT or Apache-2.0, Astral), GitHub CLI 2.105.0 (MIT, GitHub) and the pinned
+  Python 3.12 (PSF License) its ticket guard runs on.
+* **Cloudflare Security Audit** (cloudflare-security-audit;
+  https://github.com/cloudflare/security-audit-skill, commit
+  b76cf16b6b6b9d386f37ca15dbc8b4d292c9a7f6; part: skills/, README.md and LICENSE, its
+  benchmark folder left upstream): MIT, Copyright (c) 2025-2026 Cloudflare, Inc. Kept unmodified in
+  catalog_upstream/cloudflare-security-audit. Its scripts run on Node 26.13.1 (MIT, from
+  nodejs.org by sha256).
 * **gstack** v1.104.1.0 (gstack; https://github.com/garrytan/gstack, commit
   306ff23b9d2bd7951b7f6c408c7376f3237520c9; part: the nine skill folders offered (review,
   test-audit, plan-eng-review, plan-ceo-review, plan-design-review, plan-devex-review,
@@ -1164,7 +1195,16 @@ LangSmith tracing is never turned on.
 * **Agent Skills by Addy Osmani** 0.6.18 (agent-skills; https://github.com/addyosmani/agent-skills,
   commit e997ac5b9a74eab332d5e9793bb38a38c8cfdd74; kept whole, its 26 skills and 5 agents offered):
   MIT, Copyright (c) 2025 Addy Osmani. Kept unmodified in catalog_upstream/agent-skills. Node.js
-  24.21.0 (MIT) is downloaded unmodified from nodejs.org at install.
+  24.21.0 (MIT) is downloaded unmodified from nodejs.org at install; with it, each by its pinned
+  hash and not redistributed: @axe-core/cli 4.13.0 (MPL-2.0, Deque Systems) with axe-core
+  (MPL-2.0), selenium-webdriver (Apache-2.0) and the rest of its packages, pa11y 9.1.1
+  (LGPL-3.0-only, Team Pa11y) with Puppeteer (Apache-2.0) and HTML_CodeSniffer (BSD-3-Clause),
+  and chrome-devtools-mcp 1.16.0 (Apache-2.0, Google), from the npm registry
+  (`adapters/agent_skills_adapter/package-lock.json`, each under its own licence); Chrome
+  Headless Shell 156.0.8078.4 (see Chrome Headless Shell below) and ChromeDriver 156.0.8078.4
+  (BSD-3-Clause, the Chromium authors; its THIRD_PARTY_NOTICES.chromedriver kept beside it)
+  from Google's Chrome for Testing. Haskap's npx and Chrome wrappers
+  (`adapters/agent_skills_adapter/shim/`) are Haskap's own.
 * **Claude Code Game Studios** v1.3.0 (claude-code-game-studios;
   https://github.com/Donchitos/Claude-Code-Game-Studios, commit
   abc0de79d6ceb0b5d7aa693945849b3937afbe6a; kept whole, 73 of its 78 skills and its 49 agents
@@ -1200,50 +1240,54 @@ LangSmith tracing is never turned on.
   `config/toolchains.yaml` (podman, docker_cli, kind), Linux only. CodeQL, which some of its
   skills name, is not part of it: it is its own entry, in the non-free area; Burp Suite is
   not in the catalog.
-* **What-If Oracle** (what-if-oracle; the what-if-oracle skill of
+* **What-If Oracle** (what-if-oracle, a non-free part of the scientific-skills entry; the
+  what-if-oracle skill of
   https://github.com/K-Dense-AI/scientific-agent-skills, commit
   2d2065fb4520fa3f3f2bcf61cff26ec8b7eba4b5, by AHK Strategies (ashrafkahoush-ux), in K-Dense
   Inc.'s collection): CC BY-NC-SA 4.0 (Attribution-NonCommercial-ShareAlike 4.0 International),
   as its SKILL.md declares; the repository's own licence is MIT, Copyright (c) 2025 K-Dense Inc.
-  **Non-free, not part of Haskap**: carried unmodified in `nonfree_upstream/what-if-oracle/`
+  **Non-free, not part of Haskap**: carried unmodified in
+  `nonfree_upstream/scientific-skills/what-if-oracle/`
   (the skill's folder and the repository's LICENSE.md, word for word), as its licence allows;
   free for non-commercial use only, changed copies keep the same licence, and Haskap asks
   before a plan uses it whether the work is non-commercial. Its SKILL.md names no copyright
   line. It installs nothing.
-* **DeepSpot-M** (deepspot-m; the deepspot-m skill of
+* **DeepSpot-M** (deepspot-m, a non-free part of the scientific-skills entry; the deepspot-m
+  skill of
   https://github.com/K-Dense-AI/scientific-agent-skills, commit
   2d2065fb4520fa3f3f2bcf61cff26ec8b7eba4b5, by the Ratschlab, ETH Zurich, in K-Dense Inc.'s
   collection): PolyForm Noncommercial 1.0.0, as its SKILL.md declares; the repository's own
   licence is MIT, Copyright (c) 2025 K-Dense Inc. **Non-free, not part of Haskap**: carried
-  unmodified in `nonfree_upstream/deepspot-m/` (the skill's folder and the repository's
+  unmodified in `nonfree_upstream/scientific-skills/deepspot-m/` (the skill's folder and the repository's
   LICENSE.md, word for word), as its licence allows; free for non-commercial use only, and
   Haskap asks before a plan uses it whether the work is non-commercial. It installs, from PyPI
-  by hash and not redistributed (`adapters/deepspot_m_adapter/requirements.lock`): deepspotm
+  by hash and not redistributed (`adapters/scientific_skills_adapter/envs/deepspot.lock`): deepspotm
   1.0.0 (PolyForm Noncommercial 1.0.0, the Ratschlab), PyTorch 2.7.1 and torchvision 0.22.1 as
   their CPU-only builds (BSD-3-Clause), Transformers, PEFT and Accelerate (Apache-2.0), Lightning
   (Apache-2.0), timm (Apache-2.0), the Hugging Face Hub (Apache-2.0), AnnData (BSD-3-Clause) and
   their dependencies, each under its own open-source licence; and its tiling environment
-  (`adapters/deepspot_m_adapter/envs/histolab.lock`, the same pins as Scientific Skills':
+  (Scientific Skills' `envs/histolab.lock`:
   histolab 0.7.0, Apache-2.0; OpenSlide from the openslide-bin wheel, LGPL-2.1; openslide-python
   1.3.1, LGPL-2.1, built from its source archive at install) on python-build-standalone's
   CPython 3.10.22. Its model's weights (https://huggingface.co/ratschlab/DeepSpotM, CC BY-NC-SA
   4.0, gated by its authors) are never installed, carried or mirrored by Haskap: its first run
   downloads them with the person's own approved Hugging Face token, at revision
   48be27af436a50e5c74175680ac2b7b2596a506b, and Haskap keeps that copy only on the person's
-  computer, in the entry's own model cache (removed when it is uninstalled or cleared), for
+  computer, in Scientific Skills' own model cache (removed when it is uninstalled or cleared), for
   their later runs.
-* **Rowan** (rowan; the rowan skill of https://github.com/K-Dense-AI/scientific-agent-skills,
+* **Rowan** (rowan, a non-free part of the scientific-skills entry; the rowan skill of
+  https://github.com/K-Dense-AI/scientific-agent-skills,
   commit 2d2065fb4520fa3f3f2bcf61cff26ec8b7eba4b5, by Rowan Scientific Corporation, in K-Dense
   Inc.'s collection): "Proprietary (API key required)", as its SKILL.md declares, used under
   Rowan's Terms of Service (https://labs.rowansci.com/terms-of-service, last updated September
   17, 2025) with the person's own Rowan account (LicenseRef-Rowan-Terms); the repository's own
   licence is MIT, Copyright (c) 2025 K-Dense Inc. **Non-free, not part of Haskap**, and **not
   carried**: neither its licence nor Rowan's terms grant a right to copy it, so Haskap keeps
-  only its record (`nonfree_upstream/rowan/.haskap-upstream.json`, naming the skill's folder and
+  only its record (`nonfree_upstream/scientific-skills/rowan/.haskap-upstream.json`, naming the skill's folder and
   the repository's LICENSE.md), Haskap's mirror never copies it, and each person's own install
   fetches it from K-Dense's repository at that commit, accepted only at the record's tree hash.
   Haskap asks before a plan uses it whether the person's Rowan plan covers the work. It
-  installs, from PyPI by hash and not redistributed (`adapters/rowan_adapter/requirements.lock`):
+  installs, from PyPI by hash and not redistributed (`adapters/scientific_skills_adapter/envs/rowan.lock`):
   rowan-python 3.2.0 (MIT, Copyright (c) Rowan Scientific Corporation), stjames 0.0.279 (MIT),
   RDKit (BSD-3-Clause), pandas (BSD-3-Clause), FastAPI (MIT) and their dependencies, each under
   its own open-source licence. Its workflows run on Rowan's service, api.rowansci.com, with the
@@ -1320,7 +1364,9 @@ LangSmith tracing is never turned on.
 
 * AGPL-3.0-only, © Byaidu and contributors. https://github.com/PDFMathTranslate/PDFMathTranslate,
   commit 0f0618d3303d064d97e7adb77557b21236c6cee0 (the v1.9.11 tag). Run unmodified as a
-  separate program; its complete source is in `catalog_upstream/pdf-math-translate`.
+  separate program; its complete source is in `catalog_upstream/pdf-math-translate`. Its agent
+  mode runs the same pdf2zh's MCP server (`pdf2zh --mcp`) for a host agent, on the same wheels,
+  layout model and fonts.
 * Dependencies, from PyPI wheels pinned by hash:
   * BabelDOC 0.2.33: AGPL-3.0 (funstory-ai).
   * PyMuPDF 1.25.2: AGPL-3.0 (Artifex).
@@ -1601,7 +1647,10 @@ in Haskap requires it. The Android SDK is what Android Skills (below) needs.
   from Google's own downloads, each by sha256: the command-line tools, platform-tools r37.0.1,
   build-tools 36, the Android 36 and 37 platforms, NDK r27c and CMake 3.22.1, with Eclipse
   Temurin JDK 17.0.21.1 (GPL-2.0 with the Classpath exception, the Eclipse Adoptium project),
-  downloaded from Adoptium's GitHub release. The agreement names no copyright line.
+  downloaded from Adoptium's GitHub release; and Google's Android CLI 1.1.17205650 (Linux
+  x86-64 and arm64, Google's own builds from its versioned address, each by the sha256 Google
+  publishes beside it; a closed program of Google's, for which Google publishes no separate
+  licence), run with its usage reports off. The agreement names no copyright line.
 * **MotherDuck** (MotherDuck Corporation), an entry of its own. MotherDuck's terms of service,
   its Master Subscription Agreement (LicenseRef-MotherDuck-Terms), which license its DuckDB
   extension (the "MotherDuck Plug-In") to its customers for reaching MotherDuck's service, and
@@ -1990,7 +2039,8 @@ in Haskap requires it. The Android SDK is what Android Skills (below) needs.
 
 * Apache License 2.0 (`LICENSE.txt`), Google LLC; its Kotlin samples and Perfetto's
   `trace_processor` script carry The Android Open Source Project's Apache-2.0 headers. Kept
-  unmodified in catalog_upstream/android-skills (41 of its 42 skills offered; android-cli is not).
+  unmodified in catalog_upstream/android-skills (all 42 of its skills offered; android-cli
+  drives the Android CLI pinned with the SDK).
 * It needs Google's Android SDK (non-free, above), installed with it once the person accepts
   Google's licence agreement.
 * Its r8-analyzer skill's protobuf 6.33.6 (BSD-3-Clause) is installed from PyPI by hash
@@ -2019,7 +2069,19 @@ in Haskap requires it. The Android SDK is what Android Skills (below) needs.
     8.0.1 (LGPL-2.1 with the Open CASCADE exception) and OpenEXR (BSD-3-Clause) as shared
     libraries, used unmodified;
   * numpy, scipy, scikit-learn, shapely and matplotlib (BSD-style), ezdxf, lib3mf and
-    pygltflib (MIT or BSD), and uv (MIT or Apache-2.0).
+    pygltflib (MIT or BSD), and uv (MIT or Apache-2.0);
+  * its integrations' packages: netgen-mesher 6.2.2608 (LGPL-2.1-only); cad-ccx 2.23.0
+    (CalculiX's ccx, GPL-2.0-only, with the libraries it loads under their own licences, as
+    its metadata lists them), run as a separate program; trimesh 5.2.1 (MIT) with rtree (MIT)
+    and networkx (BSD-3-Clause); mujoco-core and mujoco-studio 4.0.1 (Apache-2.0); coacd
+    1.0.14 (MIT); and on Linux x86-64 and Apple silicon kicode, kicode-pcb and kicode-sch
+    10.99.0.dev20261106 (GPL-3.0-or-later, KiCad's headless command line and KiPy), each run
+    unmodified.
+* OrcaSlicer 2.5.3 (AGPL-3.0, SoftFever and the OrcaSlicer contributors), its Linux AppImage
+  downloaded unmodified from its GitHub release by sha256 at install and run as a separate
+  program, not redistributed.
+* An environment `cad run` makes on first need (render's bpy, Blender as a Python module,
+  GPL-3.0-or-later) comes from PyPI as it runs, each package under its own licence.
 
 **ppt-master** (https://github.com/hugohe3/ppt-master) v6.9.0, commit
 ce92fb43e4ade9c701f4c869e286f13fce743c72.

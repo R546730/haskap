@@ -218,6 +218,21 @@ def observe(decide) -> list[dict]:
     return [_public(i) for i in added]
 
 
+# Marks the open "needs" item of ``key`` done (what it asked was answered).
+# Returns: Whether one was open. Side effects: holds the lock and rewrites the list.
+def resolve(key: str) -> bool:
+    if not key:
+        return False
+    with private_json.locked(LOCK):
+        doc = _doc()
+        was = any(i.get("key") == key and _open(i) for i in doc["items"])
+        if was:
+            _apply(doc, [], {key})
+            doc["rev"] += 1
+            _write(doc)
+    return was
+
+
 # Changes the items with ids ``ids`` (all when ids is None) by ``fn(item)``, which returns
 # True when it changed one. Returns: How many it found; the list is rewritten when one changed.
 def _each(ids, fn) -> int:

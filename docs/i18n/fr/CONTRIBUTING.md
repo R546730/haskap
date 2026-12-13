@@ -133,6 +133,47 @@ nouveau. Une nouvelle entrée est livrée dans l'installation Full ; l'équipe H
 **Fonctionnalités.** Pour tout ce qui dépasse un correctif, ouvrez d'abord une issue, pour qu'on
 puisse discuter de la façon dont ça s'intègre avant que vous y passiez du temps.
 
+## Comment un projet entre dans le catalogue
+
+Ajouter un projet open source, ou le passer à une version plus récente, suit toujours les mêmes
+étapes :
+
+1. **Tout lire.** Son README, sa documentation, sa configuration, ses options en ligne de commande,
+   ses plugins, ses connecteurs et ses extras optionnels, pour savoir tout ce qu'il sait faire.
+2. **Vérifier sa licence.** Une licence libre va dans le catalogue principal. Une licence qui n'est
+   pas libre, mais qui permet quand même de le redistribuer, va dans la zone non libre, comme le
+   fait Debian. Des conditions qui interdisent de le redistribuer, ou de l'utiliser avec d'autres
+   outils, le laissent dehors.
+3. **L'épingler, sans le modifier.** Importez-le à un commit épinglé avec
+   `scripts/upstream_import.py` (un tag de version quand il y en a un). Seul son enregistrement,
+   avec le hash de l'arborescence, est commité. Tout ce qu'il installe est aussi épinglé par hash,
+   avec les mises à jour automatiques et la télémétrie désactivées.
+4. **Faire marcher chaque fonctionnalité.** Installez ce dont chaque fonctionnalité a besoin. Chaque
+   service qu'il peut utiliser (une connexion GitHub, Sentry, Notion, un fournisseur d'images ou de
+   voix) a un compte dans `harness/entries/accounts.py`, listé sous `accounts:` dans le manifeste
+   avec ce à quoi il sert. La personne le connecte une fois dans la Configuration de l'entrée, et
+   les exécutions l'utilisent ensuite. Les connecteurs hébergés sont déclarés dans
+   `pack.remote_mcp`, avec OAuth dans le navigateur de la personne quand le service l'utilise.
+   Hermes Agent et Knowledge Work Data sont de bons exemples. Ne marquez jamais une fonctionnalité
+   comme indisponible parce qu'elle demande un compte. Seul un vrai blocage, comme des conditions
+   d'un fournisseur qui l'interdisent, devient un avis dans le catalogue, avec la raison.
+5. **Lui donner les contrôles de Haskap.** Il s'exécute dans le bac à sable avec les mêmes
+   plafonds, vérifications des commandes, vérifications des résultats et la même approbation que
+   toute autre entrée. Là où Haskap fait quelque chose lui-même (ouvrir une pull request après votre
+   approbation, une version plus récente sous la forme d'une nouvelle épingle), cela remplace la
+   façon de faire propre à l'entrée.
+6. **Le rendre facile à trouver.** Ajoutez sa ligne au guide du catalogue, ses skills et ses lignes
+   "People ask for this when" (on le demande quand) à la recherche d'outils
+   (`scripts/tool_search_skills.py`, `scripts/tool_search_lines.py`), ses étoiles, ses tailles et
+   sa mention tierce partie, et ses textes du catalogue dans les 15 langues.
+7. **Le tester.** Ajoutez des tests hors ligne pour lui, et lancez-le en vrai
+   (`scripts/live_entry.py`) quand il utilise un modèle, en notant dans son manifeste les requêtes
+   qu'il a faites.
+
+[Fonctionnalité complète](../../guides/entries.md#full-functionality)
+et [Comment une entrée est construite](../../guides/entries.md#how-an-entry-is-built)
+détaillent chaque partie.
+
 ## Écrire le changement
 
 - Ajoutez ou mettez à jour des tests pour ce que vous changez.

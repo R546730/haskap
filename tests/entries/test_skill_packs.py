@@ -47,24 +47,16 @@ PERMISSIVE = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC"}
 # MPL-2.0 named), run as its project's own published images, unchanged.
 # Trail of Bits Skills (CC BY-SA 4.0, free as Debian has it, so in main;
 # chosen in the skill-pack additions of 2026-11-19), offered unmodified from their pinned
-# sources, credited to their authors. PDFMathTranslate MCP (AGPL-3.0-only, as the
-# pdf-math-translate entry), its MCP server run unmodified, its source kept beside it.
+# sources, credited to their authors. PDFMathTranslate's agent mode (AGPL-3.0-only), its MCP
+# server run unmodified from the entry's own source.
 RUN_UNMODIFIED: dict[str, str] = {"strudel": "AGPL-3.0-or-later", "mlt": "LGPL-2.1",
                                   "penpot": "MPL-2.0",
                                   "trail-of-bits-skills": "CC-BY-SA-4.0",
-                                  "pdf-math-translate-mcp": "AGPL-3.0-only"}
+                                  "pdf-math-translate": "AGPL-3.0-only"}
 # A non-free pack (harness.entries.areas), its source kept apart in nonfree_upstream/ and its
 # use asked about before a plan uses it: Academic Research Skills (CC BY-NC 4.0, asked for by
 # the owner on 2026-11-18).
 NON_FREE: dict[str, str] = {"academic-research-skills": "CC-BY-NC-4.0",
-                            # What-If Oracle, a scientific skill under its own CC BY-NC-SA 4.0.
-                            "what-if-oracle": "CC-BY-NC-SA-4.0",
-                            # DeepSpot-M, a scientific skill under its own PolyForm
-                            # Noncommercial 1.0.0, with deepspotm and PyTorch (2026-11-22).
-                            "deepspot-m": "PolyForm-Noncommercial-1.0.0",
-                            # Rowan, a scientific skill under Rowan's own terms, on the
-                            # person's Rowan account (2026-11-22).
-                            "rowan": "LicenseRef-Rowan-Terms",
                             # CodeQL, under its maker's CodeQL Terms: the non-free home of the
                             # CodeQL that Trail of Bits Skills names (2026-11-20).
                             "codeql": "LicenseRef-GitHub-CodeQL-Terms",
@@ -493,12 +485,8 @@ def _opencode_ready() -> bool:
 # Packs whose skills are Markdown alone (and the scripts some bundle), each run on OpenCode, the
 # host that runs on every computer they do (Windows too): its entry point and a skill it offers.
 OPENCODE_PACKS = [("premortem", "critique", "premortem"),
-                  ("plan-critique", "critique", "red-team-review"),
-                  ("explain-simply", "explain", "explain-simply"),
-                  ("what-if-oracle", "scenarios", "what-if-oracle"),
                   ("pm-skills", "plan", "create-prd"),
                   ("devops-skills", "build", "github-actions-templates"),
-                  ("matt-pocock-skills", "plan", "grill-with-docs"),
                   ("gstack", "review-plan", "plan-eng-review"),
                   ("claude-bughunter", "hunt", "recon-scope-triage"),
                   ("superpowers", "plan-and-build", "executing-plans")]
@@ -615,7 +603,7 @@ def test_opencode_jailed_loads_a_pack_skill_and_cannot_change_it(tmp_path, monke
 # Packs whose skills ask the person: each brief points the host at Haskap's ask_person tool
 # (harness.entries.ask_person) instead of saying nobody is there to answer.
 @pytest.mark.parametrize("pack_id", ["ppt-master", "frontend-slides", "devops-skills",
-                                     "marketing-skills", "pm-skills", "explain-simply"])
+                                     "marketing-skills", "pm-skills", "pm-claude-skills"])
 def test_its_brief_asks_the_person_where_its_skills_ask(pack_id):
     e = registry.load_one(pack_id)
     raw = (e.adapter_dir / e.manifest.pack.brief).read_text(encoding="utf-8")
@@ -664,3 +652,47 @@ def test_a_derived_skill_never_follows_a_link_out_of_its_folder(tmp_path, monkey
     os.unlink(old / "inner.md")
     (old / "inner.md").write_text("PRIVATE-HOST-FILE\n", encoding="utf-8")
     assert packs.derived_skill(pack, "evil", skill) == where
+
+
+# An own client's agent mode (manifest Pack.controls, on_host): its own entry points keep its
+# own controls and models; those that use a host's run on its pack's hosts with theirs. It
+# needs both kinds of entry point and names the controls its hosts deliver.
+def test_an_own_clients_agent_mode_keeps_both_ways_and_its_hosts_controls():
+    doc = registry.entries()["osv-scanner"].manifest.model_dump(by_alias=True,
+                                                                exclude_none=True)
+    m = manifest.EntryManifest.model_validate(doc)
+    assert m.kind == "own-client" and manifest.on_host(m, "audit")
+    assert not manifest.on_host(m, "scan") and manifest.on_host(m)
+    assert manifest.controls_of(m, "audit") == dict(m.pack.controls)
+    assert manifest.controls_of(m, "scan") == dict(m.controls)
+    assert manifest.calls_model(m, "audit") and not manifest.calls_model(m, "scan")
+    no_ctl = {**doc, "pack": {**doc["pack"], "controls": {}}}
+    with pytest.raises(ValueError, match="pack.controls"):
+        manifest.EntryManifest.model_validate(no_ctl)
+    only_host = {**doc, "entry_points": [p for p in doc["entry_points"] if p.get("uses")]}
+    with pytest.raises(ValueError, match="agent mode"):
+        manifest.EntryManifest.model_validate(only_host)
+    # A skill pack names no pack.controls: its controls are its hosts' already.
+    pk = _doc()
+    with pytest.raises(ValueError, match="pack.controls"):
+        manifest.EntryManifest.model_validate({**pk, "pack": {**pk["pack"],
+                                                              "controls": dict(pk["controls"])}})
+
+
+# A free entry's non-free parts (manifest nonfree_parts): each not free, each offering a skill,
+# each skill's part one of them, and never on a non-free entry.
+def test_a_non_free_part_is_not_free_and_offers_a_skill():
+    doc = registry.entries()["scientific-skills"].manifest.model_dump(by_alias=True,
+                                                                      exclude_none=True)
+    parts = doc["nonfree_parts"]
+    with pytest.raises(ValueError, match="not free"):
+        manifest.EntryManifest.model_validate(
+            {**doc, "nonfree_parts": {**parts, "rowan": {**parts["rowan"], "licence": "MIT"}}})
+    with pytest.raises(ValueError, match="offer no skill"):
+        manifest.EntryManifest.model_validate(
+            {**doc, "nonfree_parts": {**parts, "extra": dict(parts["rowan"])}})
+    skills = [dict(s, part="nope") if s["name"] == "rowan" else s for s in doc["pack"]["skills"]]
+    with pytest.raises(ValueError, match="parts it does not have"):
+        manifest.EntryManifest.model_validate({**doc, "pack": {**doc["pack"], "skills": skills}})
+    assert manifest.part_path(manifest.EntryManifest.model_validate(doc), "rowan") == \
+        "nonfree_upstream/scientific-skills/rowan"

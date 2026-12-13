@@ -1,0 +1,315 @@
+# adapters/claude_skills_adapter/manifest.yaml
+# Purpose: Claude Skills: Jeff Allan's full-stack developer skills (jeffallan/claude-skills, its
+#   fullstack-dev-skills plugin), unmodified at its v0.5.4 release in catalog_upstream/claude-skills,
+#   run on a host agent.
+# Used by: harness.entries.registry (listed in adapters/index.yaml), harness.entries.packs,
+#   harness.entries.run, tests/entries/test_review_skill_packs.py.
+#
+# A skill pack (harness.entries.packs): its skills are offered read-only to a host agent entry,
+# which does the work under the host's adapter and Haskap's controls.
+# Imported in part (scripts/upstream_import.py --keep): its plugin (plugin/: the 72 skills, its
+# sub-agents, slash commands, hooks, ticket guard and references) and the repository's licence;
+# its docs site, evals, research notes and maintainers' scripts are left upstream.
+# Its plugin is given whole, as its marketplace installs it (pack.plugins,
+# harness.entries.packs.pack_plugins): on Claude Code as the plugin fullstack-dev-skills, the
+# name its commands call its skills and agents by (fullstack-dev-skills:code-reader): its 72
+# skills, its eight sub-agents (architect, assumption-checker, code-reader, doc-writer,
+# reviewer, security-prober, test-writer, verifier; each on the run's model), its spec and
+# ticket workflow's 13 slash commands (/fullstack-dev-skills:intake, :common-ground,
+# :discovery:*, :spec:*, :ticket:*, read from commands/ and its sub-folders as Claude Code reads
+# them, their YAML companion files beside them not being commands) and its ticket-guard hooks
+# (PreToolUse, PostToolUse, Stop, SessionStart; each command checked by Haskap first). On Codex
+# its sub-agents are agent roles, and on OpenCode agents with its commands.
+# What its workflow runs, installed or connected here:
+# * uv 0.12.23 (the same pin as Sentry Skills') and the pinned Python 3.12 (an environment first
+#   on its host's PATH, the standard library alone: requirements.in), for its ticket guard
+#   (runtime/guard.pyz), which its hooks and commands start with `uv run --no-project --python
+#   ">=3.11"`, offline;
+# * GitHub CLI 2.105.0 (the same pin), for its GitHub Issues, GitHub Projects and code-host
+#   adapters (references/adapters/: issues, sub-issues, projects, pull requests, reviews and
+#   merges), with the person's GitHub token once they connect it in the entry's Setup;
+# * Atlassian's own remote MCP server (the /v2/mcp address atlassian-mcp's references recommend)
+#   for atlassian-mcp and its Jira adapter, and Linear's (the same as Sentry Skills') for its
+#   Linear adapter, each signed in in the person's browser in the entry's Setup
+#   (pack.remote_mcp, harness.entries.mcp_oauth). Its text adapter needs nothing.
+schema: 1
+id: claude-skills
+name: Claude Skills
+summary: >-
+  Seventy-two full-stack developer skills by Jeff Allan: a senior code reviewer and security
+  reviewer, architecture and API design, test plans, documentation, a devil's advocate for your
+  plans, and experts for a dozen languages and their frameworks, cloud, DevOps and data.
+outcome: Review my code and design my API like a senior engineer
+kind: skill-pack
+shelf: software
+group: skills
+upstream:
+  repo: https://github.com/jeffallan/claude-skills
+  commit: c2ab1d07c2fff462407b0ef85423a5422a176f94
+  tag: v0.5.4
+  licence: MIT
+  licence_files: [LICENSE, plugin/LICENSE]
+  authors: Jeff Allan
+source:
+  path: catalog_upstream/claude-skills
+install:
+  # What its workflow runs, each the project's own published build for each computer, checked
+  # against its pinned sha256: uv first (the same path on every computer, uv's own .sha256
+  # files), then GitHub CLI (GitHub's gh_2.105.0_checksums.txt).
+  method: release
+  release:
+    linux-x64:
+      url: https://github.com/astral-sh/uv/releases/download/0.12.23/uv-x86_64-unknown-linux-gnu.tar.gz
+      sha256: 9167d72b3319674b6303c4cbe071854bba13ebdf3d76b1a7cbdc175471fb66d6
+      size: 19906150
+      unpack: tar.gz
+      to: uv
+      strip: 1
+    linux-arm64:
+      url: https://github.com/astral-sh/uv/releases/download/0.12.23/uv-aarch64-unknown-linux-gnu.tar.gz
+      sha256: 6524bd338177ed50d035d39354e12545e993bbeba2ecbddf0480c5b3a81d313f
+      size: 18965616
+      unpack: tar.gz
+      to: uv
+      strip: 1
+    darwin-x64:
+      url: https://github.com/astral-sh/uv/releases/download/0.12.23/uv-x86_64-apple-darwin.tar.gz
+      sha256: 960da44cb4b73685206ddd250b19e0a117fa41095710c1038f081f5cb613efb4
+      size: 21263712
+      unpack: tar.gz
+      to: uv
+      strip: 1
+    darwin-arm64:
+      url: https://github.com/astral-sh/uv/releases/download/0.12.23/uv-aarch64-apple-darwin.tar.gz
+      sha256: 50487ae565ccd96e499056b4674d438f4c53170202617b4c759defe0c6a1b544
+      size: 17044217
+      unpack: tar.gz
+      to: uv
+      strip: 1
+  program: uv/uv
+  extra:
+    linux-x64:
+      - {url: https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_linux_amd64.tar.gz,
+         sha256: 79e7ab5db738c48777b696e374f8b428f0647debfb424f44d2f426370407fe2f,
+         size: 15050573, unpack: tar.gz, to: gh, strip: 1}
+    linux-arm64:
+      - {url: https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_linux_arm64.tar.gz,
+         sha256: b1278c75107423d818f1937fd92cafc9e5e9b606631568f68d7fb816f5885a02,
+         size: 13684308, unpack: tar.gz, to: gh, strip: 1}
+    darwin-x64:
+      - {url: https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_macOS_amd64.zip,
+         sha256: 23602cbccbbdc6285a8520745b714cb927ce2ca621779373c2a20cd8e33fda66,
+         size: 15734736, unpack: zip, to: gh, strip: 1}
+    darwin-arm64:
+      - {url: https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_macOS_arm64.zip,
+         sha256: 2a5d03103ae444927383b93d9ffd65579a26e2eb900ce1cf11f55258d5319ded,
+         size: 14135394, unpack: zip, to: gh, strip: 1}
+  # Its ticket guard's Python: the pinned 3.12, the standard library alone (requirements.in).
+  lockfile: requirements.lock
+  python: "3.12"
+  source_use: path
+pack:
+  # Claude Code first: it is the Claude plan's own client; Codex is the ChatGPT plan's.
+  hosts: [claude-code, codex, opencode]
+  # Its plugin, given whole under its own name (fullstack-dev-skills): skills, sub-agents,
+  # slash commands and hooks.
+  plugins: [plugin]
+  # Its Atlassian and Linear adapters' servers: each service's own, on the person's own account.
+  remote_mcp:
+    atlassian: {account: atlassian-v2, url: "https://mcp.atlassian.com/v2/mcp", token_env: ATLASSIAN_V2_MCP_TOKEN}
+    linear: {account: linear-mcp, url: "https://mcp.linear.app/mcp", token_env: LINEAR_MCP_TOKEN}
+  # Its ticket guard's uv and Python, and its GitHub adapters' gh.
+  tools:
+    uv: uv/uv
+    uvx: uv/uvx
+    gh: gh/bin/gh
+  python: venv
+  # Their own switches: uv offline and never downloading a Python (the guard needs nothing but
+  # the pinned one), gh with no update checks, prompts or usage reports.
+  env:
+    UV_OFFLINE: "1"
+    UV_PYTHON_DOWNLOADS: never
+    GH_NO_UPDATE_NOTIFIER: "1"
+    GH_NO_EXTENSION_UPDATE_NOTIFIER: "1"
+    GH_PROMPT_DISABLED: "1"
+    GH_TELEMETRY: "false"
+  skills:
+    - {name: angular-architect, path: plugin/skills/angular-architect, risk: R0}
+    - {name: api-designer, path: plugin/skills/api-designer, risk: R0}
+    - {name: architecture-designer, path: plugin/skills/architecture-designer, risk: R0}
+    - name: atlassian-mcp
+      path: plugin/skills/atlassian-mcp
+      risk: R2
+      note: >-
+        It works with your Jira and Confluence through Atlassian's own MCP server once you sign in to it in this entry's Setup.
+    - {name: chaos-engineer, path: plugin/skills/chaos-engineer, risk: R0}
+    - {name: cli-developer, path: plugin/skills/cli-developer, risk: R0}
+    - {name: cloud-architect, path: plugin/skills/cloud-architect, risk: R0}
+    - {name: code-documenter, path: plugin/skills/code-documenter, risk: R0}
+    - {name: code-reviewer, path: plugin/skills/code-reviewer, risk: R0}
+    - {name: cpp-pro, path: plugin/skills/cpp-pro, risk: R0}
+    - {name: csharp-developer, path: plugin/skills/csharp-developer, risk: R0}
+    - {name: database-optimizer, path: plugin/skills/database-optimizer, risk: R1}
+    - {name: debugging-wizard, path: plugin/skills/debugging-wizard, risk: R1}
+    - {name: devops-engineer, path: plugin/skills/devops-engineer, risk: R0}
+    - {name: django-expert, path: plugin/skills/django-expert, risk: R0}
+    - {name: django-storages-s3, path: plugin/skills/django-storages-s3, risk: R0}
+    - {name: dotnet-core-expert, path: plugin/skills/dotnet-core-expert, risk: R0}
+    - {name: embedded-systems, path: plugin/skills/embedded-systems, risk: R0}
+    - {name: fastapi-expert, path: plugin/skills/fastapi-expert, risk: R0}
+    - {name: feature-forge, path: plugin/skills/feature-forge, risk: R0}
+    - {name: fine-tuning-expert, path: plugin/skills/fine-tuning-expert, risk: R1}
+    - {name: firebase-expert, path: plugin/skills/firebase-expert, risk: R0}
+    - {name: flask-expert, path: plugin/skills/flask-expert, risk: R0}
+    - {name: flutter-expert, path: plugin/skills/flutter-expert, risk: R0}
+    - {name: fullstack-guardian, path: plugin/skills/fullstack-guardian, risk: R0}
+    - {name: game-developer, path: plugin/skills/game-developer, risk: R0}
+    - {name: golang-pro, path: plugin/skills/golang-pro, risk: R0}
+    - {name: graphql-architect, path: plugin/skills/graphql-architect, risk: R0}
+    - {name: java-architect, path: plugin/skills/java-architect, risk: R0}
+    - {name: javascript-pro, path: plugin/skills/javascript-pro, risk: R0}
+    - {name: kotlin-specialist, path: plugin/skills/kotlin-specialist, risk: R0}
+    - {name: kubernetes-specialist, path: plugin/skills/kubernetes-specialist, risk: R0}
+    - {name: laravel-specialist, path: plugin/skills/laravel-specialist, risk: R0}
+    - {name: legacy-modernizer, path: plugin/skills/legacy-modernizer, risk: R0}
+    - {name: mcp-developer, path: plugin/skills/mcp-developer, risk: R0}
+    - {name: microservices-architect, path: plugin/skills/microservices-architect, risk: R0}
+    - {name: ml-pipeline, path: plugin/skills/ml-pipeline, risk: R1}
+    - {name: monitoring-expert, path: plugin/skills/monitoring-expert, risk: R0}
+    - {name: nestjs-expert, path: plugin/skills/nestjs-expert, risk: R0}
+    - {name: nextjs-developer, path: plugin/skills/nextjs-developer, risk: R0}
+    - {name: nuxt-expert, path: plugin/skills/nuxt-expert, risk: R0}
+    - {name: pandas-pro, path: plugin/skills/pandas-pro, risk: R0}
+    - {name: php-pro, path: plugin/skills/php-pro, risk: R0}
+    - {name: playwright-expert, path: plugin/skills/playwright-expert, risk: R1}
+    - {name: playwright-recording-processor, path: plugin/skills/playwright-recording-processor, risk: R1}
+    - {name: postgres-pro, path: plugin/skills/postgres-pro, risk: R1}
+    - {name: prompt-engineer, path: plugin/skills/prompt-engineer, risk: R0}
+    - {name: python-pro, path: plugin/skills/python-pro, risk: R0}
+    - {name: rag-architect, path: plugin/skills/rag-architect, risk: R0}
+    - {name: rails-expert, path: plugin/skills/rails-expert, risk: R0}
+    - {name: react-expert, path: plugin/skills/react-expert, risk: R0}
+    - {name: react-native-expert, path: plugin/skills/react-native-expert, risk: R0}
+    - {name: rust-engineer, path: plugin/skills/rust-engineer, risk: R0}
+    - {name: salesforce-developer, path: plugin/skills/salesforce-developer, risk: R0}
+    - {name: secure-code-guardian, path: plugin/skills/secure-code-guardian, risk: R0}
+    - {name: security-reviewer, path: plugin/skills/security-reviewer, risk: R0}
+    - {name: shopify-expert, path: plugin/skills/shopify-expert, risk: R0}
+    - {name: spark-engineer, path: plugin/skills/spark-engineer, risk: R1}
+    - {name: spec-miner, path: plugin/skills/spec-miner, risk: R0}
+    - {name: spring-boot-engineer, path: plugin/skills/spring-boot-engineer, risk: R0}
+    - {name: sql-pro, path: plugin/skills/sql-pro, risk: R0}
+    - {name: sre-engineer, path: plugin/skills/sre-engineer, risk: R0}
+    - {name: swift-expert, path: plugin/skills/swift-expert, risk: R0}
+    - {name: terraform-engineer, path: plugin/skills/terraform-engineer, risk: R0}
+    - {name: test-master, path: plugin/skills/test-master, risk: R1}
+    - {name: the-fool, path: plugin/skills/the-fool, risk: R0}
+    - name: ticket-guard
+      path: plugin/skills/ticket-guard
+      risk: R1
+      note: >-
+        Its hooks guard a ticket that /ticket:execute starts, with the pinned uv and Python; each command they run is checked first.
+    - {name: typescript-pro, path: plugin/skills/typescript-pro, risk: R0}
+    - {name: vue-expert, path: plugin/skills/vue-expert, risk: R0}
+    - {name: vue-expert-js, path: plugin/skills/vue-expert-js, risk: R0}
+    - {name: websocket-engineer, path: plugin/skills/websocket-engineer, risk: R0}
+    - {name: wordpress-pro, path: plugin/skills/wordpress-pro, risk: R0}
+  brief: brief.md
+entry_points:
+  - id: review
+    summary: >-
+      Reviews the code, the design or the plan the task names, and writes what it found in the
+      working copy.
+    uses: change
+    inputs:
+      - {name: task, kind: task}
+      # Files from the person's Library, read-only, outside the working copy
+      # (harness.record.library_inputs; harness.entries.run binds them and names
+      # each in the task).
+      - {name: library, kind: files, required: false}
+    outputs:
+      - {name: change, kind: files}
+    timeout_s: 3600
+  - id: build
+    summary: Builds, documents or tests what the task asks with the expert skill that fits, in the working copy.
+    uses: change
+    inputs:
+      - {name: task, kind: task}
+      # Files from the person's Library, read-only, outside the working copy
+      # (harness.record.library_inputs; harness.entries.run binds them and names
+      # each in the task).
+      - {name: library, kind: files, required: false}
+    outputs:
+      - {name: change, kind: files}
+    timeout_s: 5400
+network:
+  models: proxy-only
+  search: none
+  # GitHub's API, its uploads and its git host, for gh and the workflow's branches and pull
+  # requests on the person's account.
+  hosts: [api.github.com, github.com, uploads.github.com]
+# Its trackers' and code host's accounts, connected in its Setup: each optional.
+accounts: [atlassian-v2, github, linear-mcp]
+account_use:
+  atlassian-v2: {why: "Read and update your projects and tasks; sign in."}
+  github: {why: "Its spec and ticket workflow on your GitHub repositories: issues, projects, branches and pull requests, with gh."}
+  linear-mcp: {why: "Read and update your projects and tasks; sign in."}
+sandbox:
+  workspace: rw
+compute:
+  local: true
+  machine: true
+  gpu: none
+  memory_mb: 2048
+# Delivered by its host's adapter, exactly as the host delivers them (checked by
+# tests/entries/test_skill_packs.py).
+controls:
+  pause: proxy-hold-and-stop
+  resume: restart
+  search: recorded
+  risky_commands: hooks
+  result_checks: by-output-kind
+  approval: settings-mode
+  credit: graph-node
+risk:
+  tier: R3
+  reasons:
+    - Its expert skills write code and run your project's own tests and tools in the sandbox; every command is checked first.
+    - "With your GitHub token connected, its spec and ticket workflow creates and closes issues, edits projects, pushes branches, opens, reviews and merges pull requests as you (merging on your yes)."
+    - "Its hooks run its ticket guard on every edit and command while a ticket is in progress; each command a hook runs is checked first."
+    - "atlassian-mcp and its Jira and Linear adapters read and update your Jira, Confluence and Linear through their own MCP servers once you sign in; nothing else is reachable."
+tests:
+  offline: [tests/entries/test_skill_packs.py, tests/entries/test_review_skill_packs.py]
+  live: [claude_sub, chatgpt_sub]
+# Its own steps, from its skills (catalog_upstream/claude-skills/plugin/skills/): code-reviewer's
+# and security-reviewer's structured reports, architecture-designer's and api-designer's designs,
+# the-fool's challenge; your agent picks the skills by their descriptions.
+graph:
+  rows:
+    - id: read
+      label: Read
+      steps:
+        - id: reader
+          kind: agent
+          label: Reads the work
+          note: Your coding agent
+          does: Reads the code, the design or the plan the task names, and picks the skills that fit.
+    - id: review
+      label: Review
+      steps:
+        - id: expert
+          kind: agent
+          label: The expert skill
+          note: code-reviewer, security-reviewer, the-fool...
+          does: Reviews or designs as that skill says, with its own checklist and references.
+    - id: write
+      label: Write
+      steps:
+        - id: report
+          kind: agent
+          label: Writes the result
+          note: In the working copy
+          does: Writes the report, the design or the change, each finding with its reason and fix.
+  edges:
+    - {from: reader, to: expert}
+    - {from: expert, to: report}
