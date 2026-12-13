@@ -441,6 +441,14 @@ def test_codex_jailed_reads_a_pack_skill_and_cannot_change_it(tmp_path):
              call("exec_command", {"cmd": 'touch "$CODEX_HOME/skills/premortem/x" '
                                           "; echo rc=$?"}),
              text("Done.")]
+    if sys.platform == "win32":
+        # (Codex's shell on Windows is PowerShell.)
+        steps[:2] = [
+            call("exec_command", {"cmd": 'Get-Content "$env:CODEX_HOME/skills/premortem/SKILL.md"'
+                                         " -TotalCount 3"}),
+            call("exec_command", {"cmd": 'try { New-Item -ItemType File "$env:CODEX_HOME/skills/'
+                                         'premortem/x" -ErrorAction Stop | Out-Null; "rc=0" } '
+                                         'catch { "rc=1" }'})]
     stand = Responses(lambda body, n: steps[min(n, len(steps) - 1)])
     (tmp_path / "ws").mkdir()
     task = tmp_path / "task.md"
