@@ -106,6 +106,21 @@ Setup installs it; `.\setup.ps1 install busybox` installs it on its own. Its fol
 commands are refused, saying why, and reading, writing, searching and extracting files in the
 workspace still work.
 
+Windows starts a program by name only if it is an `.exe`, and cannot run a `#!` script at all.
+Where Haskap needs such a program (a host agent's wrapper inside an orchestrator, a skill pack's
+tool, Haskap's checked shell and checked server, Codex Security's `CODEX_CLI_PATH`), it writes a
+small `.exe` from distlib's launcher (`t64.exe` from distlib 0.4.5, pinned by sha256 in
+`config/toolchains.yaml` and installed with BusyBox) with the command it runs inside: a tool
+script runs on the interpreter its `#!` line names (the pack's own Python, Haskap's, BusyBox's
+sh or the pinned Node), and Haskap's shells run their checked lines in BusyBox's sh. A tool
+whose interpreter has no Windows form (Ruby, Perl) is refused, saying so.
+
+A program that holds a run's grant keeps it from the commands it starts: they are started
+without it, and on Windows the program's process lets no other process of its AppContainer open
+it (its access list names only you and SYSTEM; a process of the same AppContainer could
+otherwise read its memory). A process of one run cannot open another run's at all: each run is
+an AppContainer of its own.
+
 Entries that check every command before it runs (on Linux, seccomp stops each exec and asks
 Haskap) are checked on Windows too: the jail's launcher starts the entry as the debugger of its
 whole process tree, a right Windows gives you over the programs you start, with no

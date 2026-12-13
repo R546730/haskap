@@ -961,6 +961,9 @@ class Broker:
         # A pack that gives its host an engine's programs (harness.entries.packs.tools): its
         # installation read-only, and a link per program first on PATH.
         pack_entry, pack_mounts = _pack_tool_mounts(req, self.base)
+        if sys.platform == "win32" and pack_entry is not None:
+            # (Windows: each tool that is no .exe of its name, a program of its own.)
+            pack_mounts = _windows_tool_programs(pack_entry, pack_mounts, self.private_tmp)
         writable = list(self.writable)
         if req.get("signin") and entry.manifest.sandbox.signin and remote:
             raise Refused(f"{entry.manifest.name} uses the plan's own sign-in, which never "
@@ -1005,6 +1008,10 @@ class Broker:
             # The interpreter its installed environment was made from (its python is a
             # link to it), read-only.
             readable.append(interpreter.resolve())
+        if sys.platform == "win32":
+            # Windows' stand-ins for the system programs a Linux jail has in /bin and /usr/bin,
+            # read-only: the pinned BusyBox (its sh) and this PC's git.
+            readable += _windows_system_folders()
         # Each path is checked where it really is (links resolved), and bound there at the
         # path the run named, so links inside the entry's installation still lead to it.
         ro_named = [(Path(str(p)), _real(str(p))) for p in plan.get("ro") or []]
@@ -3509,6 +3516,61 @@ def _windows_build(path: str) -> str:
             and os.path.isfile(path + ".exe"):
         return path + ".exe"
     return path
+
+
+# Returns: On Windows the folders standing in for a Linux jail's system programs (/bin/sh,
+#   /usr/bin/git) that a launch may read: the pinned BusyBox's and this PC's git's, as installed.
+def _windows_system_folders() -> list[Path]:
+    from adapters._shared.jail_path import git_folder
+    from harness.runtime import toolchains
+
+    busybox = toolchains.busybox()
+    return [*((busybox.parent.resolve(),) if busybox is not None else ()),
+            *(p.resolve() for p in git_folder())]
+
+
+# Returns: ``mounts`` (the jail arguments giving ``pack``'s host its tools: _pack_tool_mounts)
+#   where, on Windows, each tool link whose program a host could not run by the tool's name
+#   (a script, or a program of another name: Windows runs only an .exe by name) leads instead to
+#   a program of the tool's name (harness.runtime.windows_launcher) that runs it as its #! line
+#   says (packs.windows_command), written in a folder beside ``private_tmp`` for that pack,
+#   read-only in the jail.
+# Errors: Refused when a tool has no Windows form.
+def _windows_tool_programs(pack, mounts, private_tmp: Path) -> list[tuple[str, ...]]:
+    from harness.entries import packs
+    from harness.runtime import windows_launcher
+
+    links = [m for m in mounts if m[0] == "--symlink" and len(m) == 3
+             and m[2].startswith(packs.TOOLS_INSIDE + "/")]
+    root = install.installed(pack)
+    found = tuple((m[2].rsplit("/", 1)[1], Path(m[1])) for m in links)
+    folder = Path(private_tmp).with_name(f"{Path(private_tmp).name}.pack-tools") / pack.id
+    out, made = [], False
+    for m in mounts:
+        if m not in links:
+            out.append(m)
+            continue
+        name, program = m[2].rsplit("/", 1)[1], Path(m[1])
+        if program.name.lower() == f"{name}.exe".lower() or program == packs.CONTAINER_TOOL:
+            out.append(m)
+            continue
+        try:
+            command = packs.windows_command(pack, root, program, found)
+            exe = windows_launcher.write_command(folder / f"{name}.exe", command, sys.executable)
+        except (ValueError, windows_launcher.LauncherMissing) as exc:
+            raise Refused(str(exc)) from exc
+        out.append(("--symlink", str(exe), m[2]))
+        made = True
+    if made:
+        out.append(("--ro-bind", str(folder), str(folder)))
+        # (Each interpreter's folder too: BusyBox's and Node's, where a tool runs on one.)
+        from harness.runtime import toolchains
+
+        for extra in (toolchains.busybox(), (toolchains.node() or {}).get("bin")):
+            if extra is not None:
+                d = Path(extra) if Path(extra).is_dir() else Path(extra).parent
+                out.append(("--ro-bind", str(d), str(d)))
+    return out
 
 
 # Returns: The folders a jail's PATH names for the tools ``mounts`` link (each a "--symlink"

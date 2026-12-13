@@ -995,6 +995,68 @@ def tools(pack: registry.Entry) -> tuple[Path | None, tuple[tuple[str, Path], ..
     return root, tuple(out)
 
 
+# Returns: On Windows, the command that runs pack tool ``program`` (a file of ``pack``'s
+#   installation ``root``, or of its adapter folder), given its arguments after it: [program]
+#   itself for a Windows program (.exe); for a script, the interpreter its #! line (or, without
+#   one, its extension) names, then the script, as a #! line runs it on Linux and macOS:
+#   * Python (python, python3, python3.N; .py): the pack's own Python environment (pack.python),
+#     else Haskap's own interpreter, which the Windows jail trusts;
+#   * sh, bash, dash (.sh): the pinned BusyBox's sh;
+#   * node (.js, .mjs, .cjs): the pack's own Node (its tool "node"), else Haskap's pinned Node;
+#   the #! line's own options kept. ``found``: the pack's tools, (name, program).
+# Errors: ValueError for a script whose interpreter has no Windows form here.
+def windows_command(pack: registry.Entry, root: Path | None, program: Path,
+                    found: tuple[tuple[str, Path], ...] = ()) -> list[str]:
+    import shlex
+
+    from harness.entries import install
+    from harness.runtime import toolchains
+
+    program = Path(program)
+    if program.suffix.lower() == ".exe":
+        return [str(program)]
+    try:
+        with open(program, "rb") as fh:
+            first = fh.readline(512)
+    except OSError as exc:
+        raise ValueError(f"{pack.manifest.name}: tool {program.name} cannot be read: {exc}") \
+            from exc
+    words: list[str] = []
+    if first.startswith(b"#!"):
+        words = shlex.split(first[2:].decode("utf-8", "replace").strip())
+        if words and os.path.basename(words[0]) == "env":
+            words = [w for w in words[1:] if w != "-S"]
+    name = os.path.basename(words[0]) if words else {
+        ".py": "python3", ".sh": "sh", ".js": "node", ".mjs": "node",
+        ".cjs": "node"}.get(program.suffix.lower(), "")
+    options = words[1:]
+    if name in ("python", "python3") or (name.startswith("python3.") and name[8:].isdigit()):
+        m = pack.manifest
+        own = (install.venv_python(Path(root) / m.pack.python)
+               if root is not None and m.pack is not None and m.pack.python else None)
+        python = str(own) if own is not None and own.is_file() else sys.executable
+        return [python, *options, str(program)]
+    if name in ("sh", "bash", "dash"):
+        busybox = toolchains.busybox()
+        if busybox is None:
+            raise ValueError(f"{pack.manifest.name}: tool {program.name} is a shell script, which "
+                             "runs on Windows in BusyBox's sh, not installed yet (.\\setup.ps1 "
+                             "install busybox)")
+        return [str(busybox), "sh", *[o for o in options if o != "-e"], *(
+            ["-e"] if "-e" in options else []), str(program)]
+    if name == "node":
+        node = dict(found).get("node")
+        if node is None:
+            pinned = toolchains.node()
+            node = pinned["bin"] / "node.exe" if pinned is not None else None
+        if node is None:
+            raise ValueError(f"{pack.manifest.name}: tool {program.name} runs on Node, which is "
+                             "not installed here")
+        return [str(node), *options, str(program)]
+    raise ValueError(f"{pack.manifest.name}: tool {program.name} has no Windows form here (its "
+                     f"interpreter {name or 'is not named'})")
+
+
 # The container tool every link of a pack's container tools leads to (manifest
 # pack.container_tools), read-only in its host's jail: it asks Haskap's container engine to run
 # the program on its pinned image (harness.entries.broker).
