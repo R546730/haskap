@@ -505,6 +505,12 @@ zig:
     sha256: 9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7
     binary: zig-x86_64-macos-0.17.1/zig
     checked: "2026-11-20"        # against ziglang.org/download/index.json
+  win32-x64:
+    url: https://ziglang.org/download/0.17.1/zig-x86_64-windows-0.17.1.zip
+    sha256: b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e
+    unpack: zip
+    binary: zig-x86_64-windows-0.17.1/zig.exe
+    checked: "2026-12-13"        # against ziglang.org/download/index.json
 cmake:
   version: "4.4.4"
   url: https://github.com/Kitware/CMake/releases/download/v4.4.4/cmake-4.4.4-linux-x86_64.tar.gz
@@ -528,6 +534,12 @@ cmake:
     sha256: 4b7b73704b1db9b374e5c9ab8e17ac6148b817b6396ee75cd94a852cbac9d305
     binary: cmake-4.4.4-macos-universal/CMake.app/Contents/bin/cmake
     checked: "2026-11-20"        # Kitware's SHA-256.txt and the GitHub asset digest agree
+  win32-x64:
+    url: https://github.com/Kitware/CMake/releases/download/v4.4.4/cmake-4.4.4-windows-x86_64.zip
+    sha256: bace36e94b31c68ab6fa295f26dfa11219e0701cf7c94b0284a7d1cb13dac536
+    unpack: zip
+    binary: cmake-4.4.4-windows-x86_64/bin/cmake.exe
+    checked: "2026-12-13"        # against Kitware's cmake-4.4.4-SHA-256.txt
 ninja:
   version: "1.13.2"
   url: https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux.zip
@@ -551,6 +563,11 @@ ninja:
     sha256: c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b
     binary: ninja
     checked: "2026-11-20"        # against the GitHub release asset's digest
+  win32-x64:
+    url: https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip
+    sha256: 07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65
+    binary: ninja.exe
+    checked: "2026-12-13"        # against the GitHub release asset's digest
 # The container daemon a run that builds and runs containers of its own talks to
 # (harness.runtime.podman_engine, sandbox.needs "container-daemon": Trail of Bits Skills' Docker
 # and kind steps): rootless Podman, run by Haskap outside the run's jail in a user and network

@@ -36,15 +36,17 @@ SITE = "Lib/site-packages" if sys.platform == "win32" else "lib/python3*/site-pa
 SDIST_URL = "https://files.pythonhosted.org/packages/source/z/zigdemo/zigdemo-1.0.tar.gz"
 
 BACKEND = r'''
-import os, socket, subprocess, zipfile, base64, hashlib
+import os, shlex, socket, subprocess, zipfile, base64, hashlib
 
 def get_requires_for_build_wheel(config_settings=None):
     return []
 
 def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
     cc = os.environ["CC"]
-    subprocess.run([cc, "-shared", "-fPIC", "-o", "_hello.so", "hello.c"], check=True)
-    version = subprocess.run([cc, "--version"], capture_output=True, text=True).stdout
+    # A program, or on Windows a quoted program and its command (Zig's: "zig.exe" cc).
+    argv = shlex.split(cc)
+    subprocess.run([*argv, "-shared", "-fPIC", "-o", "_hello.so", "hello.c"], check=True)
+    version = subprocess.run([*argv, "--version"], capture_output=True, text=True).stdout
     try:
         socket.create_connection(("1.1.1.1", 53), timeout=2).close()
         net = "yes"
@@ -170,9 +172,13 @@ def test_a_source_only_package_is_built_in_a_jail_with_no_network_on_the_pinned_
         "print(json.dumps({'cc': zigdemo.CC, 'version': zigdemo.VERSION, "
         "'net': zigdemo.NETWORK, 'elf': (pathlib.Path(zigdemo.__file__).parent / "
         "'_hello.so').read_bytes()[:4].hex()}))")))
-    # Built by Zig's cc (Clang inside), in a jail with no network.
-    assert out["net"] == "no" and out["elf"] == "7f454c46"
-    assert "clang" in out["version"].lower() and out["cc"].endswith("/bin/cc")
+    # Built by Zig's cc (Clang inside), in a jail with no network: on Windows Zig itself, its
+    # library a Windows one (MZ), in Windows' sandbox.
+    assert out["net"] == "no" and "clang" in out["version"].lower()
+    if sys.platform == "win32":
+        assert out["elf"].startswith("4d5a") and out["cc"].endswith('zig.exe" cc')
+    else:
+        assert out["elf"] == "7f454c46" and out["cc"].endswith("/bin/cc")
     # The environment kept holds no compiler program.
     assert not (dest / install.ENVS / "built" / "bin" / "cc").exists()
     assert "echodep" in _python(dest, "built", "import echodep; print(echodep.__name__)")
@@ -537,10 +543,29 @@ def test_the_main_environments_source_builds_are_built_into_it(
     install.install(entry, index_url=url, data_url=rel.url)
     dest = install.installed(entry)
     assert dest is not None
-    out = subprocess.run([str(dest / "venv" / "bin" / "python"), "-c",
+    out = subprocess.run([str(install.venv_python(dest / "venv")), "-c",
                           "import zigdemo, echodep; print(zigdemo.NETWORK)"],
                          capture_output=True, text=True, check=True).stdout
     assert out.strip() == "no"
     with pytest.raises(ValueError):
         manifest.Install(method="pip-venv", lockfile="a.lock", python="3.12",
                          source_build_requirements="b.lock")
+
+
+# On Windows Zig is named to setuptools as its mingw32 compiler (never Visual C++): CC and CXX
+# Zig's program, quoted with "/" as setuptools splits them, and the setuptools configuration
+# DIST_EXTRA_CONFIG names choosing that compiler; no shell script stands in for it there.
+def test_on_windows_zig_is_setuptools_mingw32_compiler(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
+    homes = {t: tmp_path / t for t in py_source_build.TOOLS}
+    folders, env = py_source_build.toolchain_env(tmp_path, homes)
+    decl = toolchains.declared()
+    zig = (homes["zig"] / decl["zig"]["binary"]).as_posix()
+    assert env["CC"] == f'"{zig}" cc' and env["CXX"] == f'"{zig}" c++'
+    cfg = (tmp_path / "setuptools-mingw.cfg").read_text(encoding="utf-8")
+    assert env["DIST_EXTRA_CONFIG"] == str(tmp_path / "setuptools-mingw.cfg")
+    assert "[build_ext]\ncompiler = mingw32" in cfg and "[build]\ncompiler = mingw32" in cfg
+    assert "CMAKE_TOOLCHAIN_FILE" not in env and "LDSHARED" not in env
+    assert env["ZIG_GLOBAL_CACHE_DIR"].startswith(str(tmp_path))
+    assert folders[0] == str((homes["zig"] / decl["zig"]["binary"]).parent)
+    assert not (tmp_path / "bin").exists()
