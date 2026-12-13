@@ -2411,6 +2411,8 @@ def _release(entry: Entry, *, index_url: str = "") -> str:
         # program (VHS's ttyd) is kept as a plain file, which could not be run.
         for tool in _pack_tools(entry, work, here):
             tool.chmod(tool.stat().st_mode | 0o555)
+        if here.startswith("windows"):
+            _windows_command_names(entry, work, here)
         if m.node_lockfile:
             _say(N_("Installing its Node packages"))
             _node_packages(entry, work / "node", Path(tmp))
@@ -2433,6 +2435,24 @@ def _release(entry: Entry, *, index_url: str = "") -> str:
         _replace(entry, work, dest)
     return (f"{entry.manifest.name} {entry.manifest.upstream.tag} installed at {dest} "
             "(every download checked against its pinned sha256)")
+
+
+# Gives each pack tool of ``entry`` (a release installation being made at ``work`` for Windows
+#   platform ``here``) whose program is named otherwise its command name too: a copy beside it
+#   (godot.exe beside Godot_v4.7.2-stable_win64.exe, with the DLLs it loads from there). On
+#   Linux and macOS the jail links the command name to the program (packs.TOOLS_INSIDE); a
+#   Windows jail makes no link, and puts the program's own folder on its PATH instead
+#   (broker._tools_path), where a command is found by its file's name. A copy, not a hard link:
+#   a hard link's one access list is changed by every launch that is given either name.
+def _windows_command_names(entry: Entry, work: Path, here: str) -> None:
+    pack = entry.manifest.pack
+    if pack is None:
+        return
+    for name, rel in {**pack.tools, **pack.platform_tools.get(here, {})}.items():
+        tool = work / rel
+        alias = tool.with_name(name + ".exe")
+        if tool.suffix.lower() == ".exe" and tool.is_file() and not alias.exists():
+            shutil.copy2(tool, alias)
 
 
 # Returns: Each program ``entry`` (a release installation being made at ``work``) gives its
