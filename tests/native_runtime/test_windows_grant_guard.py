@@ -122,3 +122,59 @@ def test_off_windows_protect_process_does_nothing(monkeypatch):
         sys.path.remove(str(INJAIL))
     monkeypatch.setattr(sys, "platform", "linux")
     assert confine.protect_process() is False
+
+
+# The two runs of the check below: one waits, its process id in the shared folder, until the
+# other has tried to open it to read its memory.
+TWO_RUNS = r'''
+import ctypes, os, sys, time
+from ctypes import wintypes
+shared, role = sys.argv[1], sys.argv[2]
+pid_file, done = os.path.join(shared, "pid"), os.path.join(shared, "done")
+end = time.time() + 1500
+if role == "holder":
+    with open(pid_file + ".tmp", "w") as f:
+        f.write(str(os.getpid()))
+    os.replace(pid_file + ".tmp", pid_file)
+    while not os.path.exists(done) and time.time() < end:
+        time.sleep(0.2)
+    sys.exit(0)
+while not os.path.exists(pid_file) and time.time() < end:
+    time.sleep(0.2)
+k = ctypes.WinDLL("kernel32", use_last_error=True)
+k.OpenProcess.restype = wintypes.HANDLE
+k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+h = k.OpenProcess(0x0010 | 0x0400, False, int(open(pid_file).read()))
+print("open=" + str(bool(h)))
+open(done, "w").close()
+'''
+
+
+# Checks that a process of one run cannot open another run's process to read its memory, with
+# no guard at all: each run is a container of its own, and a container's process may open only
+# its own container's (Windows' access check for an AppContainer token needs its own SID, or
+# every package's, in the other process's access list).
+@pytest.mark.skipif(bool(_sandbox_problem()), reason="Windows' sandbox does not pass its checks")
+def test_a_process_of_one_run_cannot_read_another_runs(tmp_path):
+    from harness.runtime import confine
+
+    prog = tmp_path / "prog" / "two.py"
+    prog.parent.mkdir()
+    prog.write_text(TWO_RUNS, encoding="utf-8")
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    env = {k: os.environ[k] for k in ("SystemRoot", "LOCALAPPDATA") if k in os.environ}
+    runs = []
+    for role in ("holder", "prober"):
+        argv = confine.command([sys.executable, "-I", str(prog), str(shared), role],
+                               [str(shared)], readable=[str(prog.parent)])
+        runs.append(subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                     text=True, env=env, cwd=shared))
+    try:
+        outs = [r.communicate(timeout=1800) for r in runs]
+    finally:
+        for r in runs:
+            if r.poll() is None:
+                r.kill()
+    assert [r.returncode for r in runs] == [0, 0], [o[1][-1500:] for o in outs]
+    assert outs[1][0].strip() == "open=False", outs
