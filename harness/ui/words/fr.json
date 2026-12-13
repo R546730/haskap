@@ -5241,5 +5241,6 @@
  "How hard the agents think before they answer in a chat. Haskap’s own is chosen in the chat box.": "À quel point les agents réfléchissent avant de répondre dans une discussion. Celui de Haskap se choisit dans la zone de saisie.",
  "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "Ce que demande le type de travail de chaque agent, sur chaque modèle qui accepte un réglage d’effort. Un modèle qui n’en accepte pas utilise son propre réglage par défaut.",
  "Monitor": "Suivre",
- "The run’s workflow, deliverables and activity": "Le workflow, les livrables et l’activité de l’exécution"
+ "The run’s workflow, deliverables and activity": "Le workflow, les livrables et l’activité de l’exécution",
+ "asks you": "vous demande"
 }

@@ -44,3 +44,34 @@ def test_a_long_discussion_asks_whether_the_agents_go_on(chat, tmp_path):  # noq
         assert not page.errors, page.errors
     finally:
         page.close()
+
+
+# An agent's @you stands out: a bold amber chip, the message's amber edge and "asks you" by its
+# name; another agent's @name is bold. What needs you rings while the page is in use too, as its
+# settings say (not in quiet hours).
+def test_an_agents_at_you_stands_out_and_rings(chat, tmp_path):  # noqa: F811
+    page = Page(tmp_path / "chrome", width=1280, height=900)
+    try:
+        cid = _open(page, chat)
+        groupchat.invite(cid, "critic", available=BOTH)
+        assert groupchat._edit(cid, None, lambda c: c.add(
+            "guest", "@reviewer, check the retries. @you, decide who approves the first watch.",
+            guest="critic", name="Critic"))
+        got = page.js("""if (typeof npRefresh === 'function') npRefresh();
+            const m = await until(() => [...document.querySelectorAll('[data-part=np-messages] > .np-msg[data-who=guest]')]
+              .find(x => x.querySelector('[data-part=np-at-you]')), 20000);
+            m.scrollIntoView({block: 'center'});
+            const you = m.querySelector('[data-part=np-at-you]');
+            return {you: you.textContent, weight: getComputedStyle(you).fontWeight, edge: m.hasAttribute('data-asks-you'),
+              label: (m.querySelector('[data-part=np-asks-you]') || {}).textContent || '',
+              at: [...m.querySelectorAll('[data-part=np-at]')].map(x => x.textContent)}""")
+        assert got["you"] == "@you" and int(got["weight"]) >= 700 and got["edge"], got
+        assert got["label"] == " · asks you" and got["at"] == ["@reviewer"], got
+        _shot(page, "at-you-1280-light.png")
+        rang = page.js("let n = 0; window.notifSound = () => { n++; };"
+                       " NOTIF.settings = {sound: true, quiet: {on: false}}; notifRingHere();"
+                       " NOTIF.settings = {sound: false}; notifRingHere(); return n")
+        assert rang == 1
+        assert not page.errors, page.errors
+    finally:
+        page.close()

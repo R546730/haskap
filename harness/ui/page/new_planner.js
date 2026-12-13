@@ -43,6 +43,12 @@ const NEWPLAN_CSS = `
 .np-msgs{display:grid;gap:10px}.np-msg{border-radius:var(--r-box);padding:8px 12px;background:var(--raised);border:1px solid var(--line-soft)}
 .np-msg[data-who=person]{background:var(--panel)}.np-msg[data-who=haskap]{background:transparent;border-style:dashed;color:var(--dim);font-size:13px}
 .np-who{font-size:12px;color:var(--dim);margin-bottom:3px}
+/* An @mention in a message: @you (an agent asking for you) a bold amber chip, as the "needs you"
+   mark is; another agent's @name bold. A message that asks you has an amber edge and says so. */
+.np-at{font-weight:600;color:var(--ink)}
+.np-at-you{font-weight:700;color:var(--st-warning-ink,var(--ink));background:color-mix(in srgb,var(--st-warning) 22%,transparent);border-radius:5px;padding:0 4px}
+.np-msg[data-asks-you]{box-shadow:inset 3px 0 0 var(--st-warning)}
+.np-asks-you{color:var(--st-warning-ink,var(--st-warning));font-weight:600}
 .np-tr-toggle{background:none;border:0;padding:2px 0;margin-top:4px;font:inherit;font-size:11.5px;color:var(--dim);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .np-tr-toggle:hover{color:var(--ink)}
 .np-msgs > .np-msg[data-who=shared]{background:var(--raised);border:1px solid var(--line);border-inline-start:3px solid var(--accent)}
@@ -509,12 +515,42 @@ function npMessage(m){
       tog.textContent = orig ? T('Original · Show translation') : T('Translated · Show original'); };
     d.append(el('div', 'np-who', who + doing + (m.spoken ? ' · ' + T('spoken') + (m.voice ? ' · ' + m.voice : '') : '')), body, tog);
   } else d.append(el('div', 'np-who', who + doing + (m.spoken ? ' · ' + T('spoken') + (m.voice ? ' · ' + m.voice : '') : '')), md(said));
+  // Its @mentions stand out: an agent's @you (it asks for you) most of all, said by its name.
+  const body = d.querySelector(':scope > .md');
+  if (body && npAtMentions(body) && (m.who === 'guest' || m.who === 'card')) {
+    d.dataset.asksYou = '';
+    const head = d.querySelector(':scope > .np-who');
+    if (head) { const a = el('span', 'np-asks-you', ' · ' + T('asks you')); a.dataset.part = 'np-asks-you'; head.append(a); }
+  }
   if ((m.files || []).length) { const f = el('div', 'dim', T('Attached: {files}', {files: m.files.join(', ')})); f.dataset.part = 'np-files'; d.append(f); }
   const copy = typeof crewAgentCopy === 'function' ? crewAgentCopy(m) : null;
   if (copy) d.append(copy);
   // A message of yours in a crew someone else hosts, not taken by their Haskap yet.
   if (m.sending) { d.dataset.sending = '1'; const s = el('div', 'crew-sending', T('Sending…')); s.setAttribute('role', 'status'); d.append(s); }
   return d;
+}
+
+// Marks the @mentions in rendered words node (md's output; code and links left as written): @you
+// a chip of its own (np-at-you), another @name bold (np-at). Returns: whether it holds @you.
+function npAtMentions(node){
+  let you = false;
+  const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, {acceptNode: t =>
+    t.parentElement && t.parentElement.closest('code, pre, a, .np-at, .np-at-you') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
+  const texts = []; for (let t = walk.nextNode(); t; t = walk.nextNode()) if (/(^|[^\w@])@[A-Za-z]/.test(t.data)) texts.push(t);
+  for (const t of texts) {
+    const frag = document.createDocumentFragment(), re = /(^|[^\w@])(@[A-Za-z][\w-]*)/g;
+    let at = 0, mm;
+    while ((mm = re.exec(t.data))) {
+      const start = mm.index + mm[1].length;
+      frag.append(t.data.slice(at, start));
+      const isYou = mm[2].toLowerCase() === '@you';
+      if (isYou) you = true;
+      const sp = el('span', isYou ? 'np-at-you' : 'np-at', mm[2]); sp.dataset.part = isYou ? 'np-at-you' : 'np-at';
+      frag.append(sp); at = start + mm[2].length;
+    }
+    frag.append(t.data.slice(at)); t.replaceWith(frag);
+  }
+  return you;
 }
 
 // The Researcher's answer: its Sources card (page/sources.js), by its name and mark as a guest

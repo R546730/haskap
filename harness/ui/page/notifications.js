@@ -19,7 +19,9 @@
 //   system's own (desktop/electron: Electron's Notification, asked for through the app's fixed
 //   haskap://app/notify and /tray actions, never a bridge; a click comes back as
 //   window.HaskapNotifications.open(id)), with a short sound for what needs you when chosen (never in
-//   quiet hours or a voice call; a browser plays it only after the page was used). Several at
+//   quiet hours or a voice call; a browser plays it only after the page was used). What needs you
+//   rings while the page is in use too, even from the conversation open now (notifRingHere): an
+//   agent's @you is heard, as a chat's mention is. Several at
 //   once from one conversation are one notification ("3 updates in <conversation>"); clicking
 //   one shows Haskap and opens the item. And Settings > Notifications (drawNotificationSettings).
 // Used by: inlined into the page by harness.ui.server.page_bytes; index.html (the bell in the
@@ -212,7 +214,18 @@ function notifTake(d, local){
   }
   if (here.length) notifSend('read', {ids: here});
   if (alerts.length) notifAlert(alerts);
+  // Something that needs you (an agent's @you, a question, an approval) rings while you are
+  // here too, in the conversation it came from or elsewhere in the app, as a chat rings for a
+  // mention: the sound only (away, notifAlert rings with its notification).
+  if (!notifAway() && fresh.some(i => !i.read && i.kind === 'needs' && !i.done)) notifRingHere();
   notifPaint();
+}
+
+// Plays the needs-you sound while the page is in use, as Settings > Notifications says: its sound
+// on, not in quiet hours, not on a voice call.
+function notifRingHere(){
+  const s = NOTIF.settings || {};
+  if (s.sound && !notifQuiet(s) && !notifInCall()) notifSound();
 }
 
 // ------------------------------------------------------------------ the bell and the list

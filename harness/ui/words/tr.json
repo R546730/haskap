@@ -5241,5 +5241,6 @@
  "How hard the agents think before they answer in a chat. Haskap’s own is chosen in the chat box.": "Ajanların bir sohbette yanıt vermeden önce ne kadar düşündüğü. Haskap'ın kendi çabası sohbet kutusunda seçilir.",
  "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "Her ajanın iş türünün gerektirdiği düzey; çaba ayarı alan her modelde uygulanır. Bu ayarı almayan bir model kendi varsayılanını kullanır.",
  "Monitor": "İzle",
- "The run’s workflow, deliverables and activity": "Çalıştırmanın iş akışı, çıktıları ve etkinliği"
+ "The run’s workflow, deliverables and activity": "Çalıştırmanın iş akışı, çıktıları ve etkinliği",
+ "asks you": "size soruyor"
 }

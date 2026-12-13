@@ -5241,5 +5241,6 @@
  "How hard the agents think before they answer in a chat. Haskap’s own is chosen in the chat box.": "Seberapa keras para agen berpikir sebelum menjawab di obrolan. Upaya Haskap sendiri dipilih di kotak obrolan.",
  "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "Sesuai jenis pekerjaan setiap agen, pada setiap model yang menerima pengaturan upaya. Model yang tidak menerimanya memakai pengaturan bawaannya sendiri.",
  "Monitor": "Pantau",
- "The run’s workflow, deliverables and activity": "Alur kerja, hasil, dan aktivitas eksekusi"
+ "The run’s workflow, deliverables and activity": "Alur kerja, hasil, dan aktivitas eksekusi",
+ "asks you": "bertanya kepada Anda"
 }

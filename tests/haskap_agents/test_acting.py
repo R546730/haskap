@@ -120,7 +120,8 @@ def test_working_with_others_agents_go_back_and_forth(tmp_path):
     # Asked by another agent, an agent answers it, in one short line when it only agrees: it is
     # never told it may stay quiet.
     asked = made[2].texts[-1]
-    assert "Critic asks you, by name." in asked and "agreed" in asked and "PASS" not in asked
+    assert "Critic asks you, by name." in asked and "Agreed" in asked and "PASS" not in asked
+    assert "do not @mention Critic back" in asked
 
 
 # Agents named together write at once (groupchat.PARALLEL as shipped): neither waits for the
@@ -221,16 +222,49 @@ def test_a_long_discussion_checks_in_and_goes_on_when_the_person_says_so(tmp_pat
     groupchat.invite(cid, "critic", available=BOTH, root=tmp_path)
     groupchat.invite(cid, "reviewer", available=BOTH, root=tmp_path)
     acting.set_all("team")
-    _haskap(made, "Noted.", "Agreed: guard the writes.")
+    _haskap(made, "Agreed: guard the writes.")
     groupchat.post(cid, "@critic @reviewer is a retry safe?", root=tmp_path, opener=op)
     ask = _asks(tmp_path, cid)[-1]
     assert (ask["kind"], ask["answer"]) == ("discuss", None)
-    said = [t for w, t in _said(tmp_path, cid) if w == "guest"]
-    assert said[-1] == "Only for reads." and len(made) == 5
+    said = [(w, t) for w, t in _said(tmp_path, cid) if w in ("guest", "planner")]
+    assert said[-1] == ("guest", "Only for reads.") and len(made) == 5
+    # Haskap waits for the person's answer, so Let them go on is never refused as it speaks.
+    turns = len(made[0].texts)
+    assert sorted(_asks(tmp_path, cid)[-1]["names"]) == ["Critic", "Reviewer"]
     groupchat.allow(cid, ask["id"], True, root=tmp_path, opener=op)
+    said = [(w, t) for w, t in _said(tmp_path, cid) if w in ("guest", "planner")]
+    assert said[-1] == ("guest", "Then guard the writes.") and len(made[0].texts) == turns
+    # (Past DISCUSS_CHECK again, it asks again; That's enough ends it.)
+    again = _asks(tmp_path, cid)[-1]
+    assert (again["kind"], again["answer"]) == ("discuss", None) and again["id"] != ask["id"]
+    groupchat.allow(cid, again["id"], False, root=tmp_path, opener=op)
     said = [(w, t) for w, t in _said(tmp_path, cid) if w in ("guest", "planner")]
     assert said[-2:] == [("guest", "Then guard the writes."),
                          ("planner", "Agreed: guard the writes.")]
+    # Then it replied once, to everyone who spoke in the discussion.
+    told = made[0].texts[-1]
+    assert len(made[0].texts) == turns + 1 and "Critic, Reviewer gave their verdict" in told, told[-300:]
+
+
+# That's enough ends the discussion where it paused, and Haskap then replies once to those who
+# spoke; no agent speaks again.
+def test_thats_enough_ends_the_discussion_and_haskap_replies(tmp_path, monkeypatch):
+    monkeypatch.setattr(groupchat, "DISCUSS_CHECK", 1)
+    cid, op, made = _world(
+        tmp_path,
+        [[verdict(), ("text", "Retries cover it.")]],
+        [[verdict(), ("text", "The API is idempotent.")]],
+        [[verdict("concerns", "Not on writes."), ("text", "Only for reads.")]],
+        [[("text", "PASS")]])
+    groupchat.invite(cid, "critic", available=BOTH, root=tmp_path)
+    groupchat.invite(cid, "reviewer", available=BOTH, root=tmp_path)
+    acting.set_all("team")
+    _haskap(made, "Thanks: writes need a guard.")
+    groupchat.post(cid, "@critic @reviewer is a retry safe?", root=tmp_path, opener=op)
+    ask = _asks(tmp_path, cid)[-1]
+    groupchat.allow(cid, ask["id"], False, root=tmp_path, opener=op)
+    said = [(w, t) for w, t in _said(tmp_path, cid) if w in ("guest", "planner")]
+    assert said[-1] == ("planner", "Thanks: writes need a guard.") and len(made) == 5
 
 
 # A large group talks it over without every agent speaking each time: when more than

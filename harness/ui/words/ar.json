@@ -5241,5 +5241,6 @@
  "How hard the agents think before they answer in a chat. Haskap’s own is chosen in the chat box.": "مدى تفكير الوكلاء قبل أن يجيبوا في الدردشة. جهد Haskap نفسه يُختار في مربع الدردشة.",
  "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "ما يتطلبه نوع عمل كل وكيل، على كل نموذج يقبل إعداد الجهد. النموذج الذي لا يقبله يستخدم إعداده الافتراضي.",
  "Monitor": "المتابعة",
- "The run’s workflow, deliverables and activity": "سير العمل والنتائج والنشاط الخاصة بالتشغيل"
+ "The run’s workflow, deliverables and activity": "سير العمل والنتائج والنشاط الخاصة بالتشغيل",
+ "asks you": "يسألك"
 }

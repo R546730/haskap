@@ -959,7 +959,8 @@ DISCUSS_LABEL = ("The agents here are talking it over. Below is what was said in
 # What an agent asked by another agent is told before what that one said: it always answers, as
 #   anyone asked by name in a group does; when it only agrees, in one short line.
 ASKED_LABEL = ("{name} asks you, by name. Answer them from your role. If you simply agree, say "
-               "so in one short line (\"@{name}, agreed: ...\"), adding nothing for its own sake:")
+               "so in one short line (\"Agreed: ...\"), adding nothing for its own sake. Your answer "
+               "goes to {name}: do not @mention {name} back unless you ask them something new:")
 # Agent replies in one round, past the first ones, after which the discussion pauses and asks the
 #   person whether to go on (an ask line: Let them go on, That's enough). A check-in, never a
 #   limit: they go on for as long as the person lets them.
@@ -1050,6 +1051,8 @@ def _turns(cid: str, plan: list[tuple[str, str]], text: str, opener, *,
     #   check-in; when each agent last took a turn in it (what it has read).
     talk = 0
     last: dict[str, float] = {}
+    # Who asked each agent by name ({event key: the asking agent's id}).
+    askers: dict[str, str] = {}
     check_in = False
     try:
         while True:
@@ -1168,14 +1171,20 @@ def _turns(cid: str, plan: list[tuple[str, str]], text: str, opener, *,
                                     reply = str(card.get("said") or "")
                                     with conv.mu:
                                         named = mentioned(conv.doc, reply)
+                                    # (An answer to the agent that asked it names that agent: it
+                                    # answers, it does not ask, so that agent is not made to
+                                    # answer back; it reads the answer in the discussion and may
+                                    # reply there, or stay quiet. No "agreed" back and forth.)
+                                    asker = askers.get(key, "")
                                     for r in named:
-                                        if r["id"] == aid or r["id"] in writing \
+                                        if r["id"] in (aid, asker) or r["id"] in writing \
                                                 or any(a == r["id"] for a, _ in queue):
                                             continue
                                         if talk >= DISCUSS_CHECK:
                                             check_in = True        # asked once the person says go on
                                             continue
                                         ka = f"agent:{card.get('id')}:{r['id']}"
+                                        askers[ka] = aid
                                         events[ka] = (ASKED_LABEL.format(name=row["name"]),
                                                       f"{row['name']} said: {reply[:1500]}")
                                         joining = [(a, x) for a, x in joining if a != r["id"]]
@@ -1421,6 +1430,17 @@ def reply_to_guests(cid: str, names: list[str], *, root: Path | None = None,
     conv = _load_conv(Planner, cid, root)
     if not names:
         return conv.view()
+    open_check = _check_in(conv)
+    if open_check is not None:
+        # The agents' discussion waits on the person (The agents are still discussing): Haskap
+        # replies once it is over, to everyone who spoke (allow), never meanwhile, so Let them go
+        # on is never refused because Haskap is speaking.
+        with conv.mu:
+            got = list(open_check.get("names") or [])
+            open_check["names"] = list(dict.fromkeys([*got, *names]))
+            open_check["joined"] = bool(open_check.get("joined")) or bool(joined)
+        conv.save()
+        return conv.view()
     if not allowed and not acting.on(acting.HASKAP) \
             and not any(getattr(find(n), "kind", "") == "researcher" for n in names):
         # Haskap's Acts on its own pill is off: it asks before it answers the agents' points
@@ -1517,6 +1537,15 @@ def _and(names: list[str]) -> str:
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
+# Returns: The check-in of ``conv``'s agents' discussion still waiting on the person (its ask,
+#   kind "discuss", unanswered), or None.
+def _check_in(conv) -> dict | None:
+    with conv.mu:
+        return next((m["asks"] for m in reversed(conv.doc.get("messages") or [])
+                     if (m.get("asks") or {}).get("kind") == "discuss"
+                     and m["asks"].get("answer") is None), None)
+
+
 # Puts what an agent asks the person to allow (``asks``: kind "guest" with its agent, name and the
 #   event it would join in on, kind "haskap" with the agents whose points it would answer, or
 #   kind "discuss" with ``since``, the round whose discussion would go on) in
@@ -1545,19 +1574,22 @@ def allow(cid: str, ask_id: str, yes: bool, *, root: Path | None = None, opener=
             raise AgentError(f"{asks['name']} has left the conversation")
         asks["answer"] = "yes" if yes else "no"
     conv.save()
-    if not yes:
+    if not yes and asks["kind"] != "discuss":
         return conv.view()
     if asks["kind"] == "haskap":
         return reply_to_guests(cid, list(asks.get("names") or []), root=root, opener=opener,
                                joined=bool(asks.get("joined")), allowed=True)
     if asks["kind"] == "discuss":
-        # Let them go on: the discussion of that round goes on (_turns), then Haskap replies to
-        # those who spoke.
+        # Let them go on: the discussion of that round goes on (_turns); That's enough: it ends.
+        # Either way Haskap then replies once, to everyone who spoke in it (those it waited on,
+        # reply_to_guests, and those who spoke since).
         spoke = _turns(cid, [], "", opener, root=root, epoch=floor.of(cid).epoch,
-                       since=float(asks.get("since") or 0))
-        names = list(dict.fromkeys(c["name"] for c in spoke if not c.get("failed")))
+                       since=float(asks.get("since") or 0)) if yes else []
+        names = list(dict.fromkeys([*(asks.get("names") or []),
+                                    *(c["name"] for c in spoke if not c.get("failed"))]))
         if names and not _held_back(cid, floor.of(cid).epoch):
-            return reply_to_guests(cid, names, root=root, opener=opener)
+            return reply_to_guests(cid, names, root=root, opener=opener,
+                                   joined=bool(asks.get("joined")))
         return _load_conv(Planner, cid, root).view()
     key, label, words = asks["key"], asks.get("label") or JOIN_LABEL, asks.get("words") or ""
     spoke = _turns(cid, [(asks["agent"], key)], words, opener, root=root,
