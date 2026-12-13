@@ -35,8 +35,9 @@ from harness.entries.contract import RunContext
 from harness.machines import local_vm
 
 NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "Claude Code and Premortem run only on Linux and macOS (their manifests name no "
-    "Windows platform); the jail binding the pack read-only is theirs"))
+    "Claude Code runs only on Linux and macOS (its manifest names no Windows platform), and "
+    "these check bubblewrap's and Seatbelt's binds; the jail binding the pack read-only is "
+    "Claude Code's"))
 
 PERMISSIVE = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC"}
 # A copyleft pack the owner chose to offer, always run unmodified from its pinned source
@@ -480,6 +481,135 @@ def test_codex_jailed_reads_a_pack_skill_and_cannot_change_it(tmp_path):
     m = registry.entries()["premortem"].manifest
     assert (started["entry_id"], started["commit"], started["host"]) == (
         "premortem", m.upstream.commit, "codex")
+
+
+def _opencode_ready() -> bool:
+    from tests.entries.test_run_entry import _bwrap_works
+
+    e = registry.get("opencode")
+    return e is not None and install.installed(e) is not None and _bwrap_works()
+
+
+# Packs whose skills are Markdown alone (and the scripts some bundle), each run on OpenCode, the
+# host that runs on every computer they do (Windows too): its entry point and a skill it offers.
+OPENCODE_PACKS = [("premortem", "critique", "premortem"),
+                  ("plan-critique", "critique", "red-team-review"),
+                  ("explain-simply", "explain", "explain-simply"),
+                  ("what-if-oracle", "scenarios", "what-if-oracle"),
+                  ("pm-skills", "plan", "create-prd"),
+                  ("devops-skills", "build", "github-actions-templates"),
+                  ("matt-pocock-skills", "plan", "grill-with-docs"),
+                  ("gstack", "review-plan", "plan-eng-review"),
+                  ("claude-bughunter", "hunt", "recon-scope-triage"),
+                  ("superpowers", "plan-and-build", "executing-plans")]
+
+
+# The real, pinned OpenCode as each pack's host, jailed by the broker as any pack run is (on
+# Windows in its AppContainer, its commands in BusyBox's sh), against a scripted Chat
+# Completions model on an API key: its skill tool loads the pack's skill, its shell reads the
+# skill's folder and cannot write into it. Superpowers' executing-plans also runs the scripts
+# its skill names (task-start, and task-done's test command and ledger) on a plan in the
+# working copy, and Claude-BugHunter reaches the target app the task names, and nothing else.
+@pytest.mark.skipif(not _opencode_ready(),
+                    reason="OpenCode is not installed or listed, or no sandbox")
+@pytest.mark.parametrize("pack_id,point,skill", OPENCODE_PACKS)
+def test_opencode_jailed_loads_a_pack_skill_and_cannot_change_it(tmp_path, monkeypatch,
+                                                                 pack_id, point, skill):
+    from harness.entries import run as entry_run
+    from harness.runtime import proxy
+    from tests.entries import test_opencode_adapter as oc
+
+    pack = registry.get(pack_id)
+    monkeypatch.setattr(packs, "choose_host", lambda *a, **k: registry.get("opencode"))
+    folder = dict(packs.skills(pack))[skill].as_posix()
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    inputs = {"task": tmp_path / "task.md"}
+    inputs["task"].write_text(f"Use the {skill} skill.\n", encoding="utf-8")
+    steps = [("skill", {"id": skill}),
+             ("shell", {"command": f"head -3 '{folder}/SKILL.md' > read.txt",
+                        "description": "Read the skill"}),
+             ("shell", {"command": f"touch '{folder}/x'; echo rc=$? > touch.txt",
+                        "description": "Try to change it"})]
+    if pack_id == "superpowers":
+        git = ["git", "-c", "user.email=t@example.org", "-c", "user.name=t"]
+        subprocess.run([*git, "init", "-q", "-b", "main"], cwd=ws, check=True)
+        (ws / "plan.md").write_text("# Plan\n\n### Task 1: Greet\n\nSay hello.\n\n"
+                                    "### Task 2: Part\n\nSay goodbye.\n", encoding="utf-8")
+        subprocess.run([*git, "add", "plan.md"], cwd=ws, check=True)
+        subprocess.run([*git, "commit", "-qm", "plan"], cwd=ws, check=True)
+        steps += [("shell", {"command": f"bash '{folder}/scripts/task-start' plan.md 1 "
+                                        "> start.txt 2>&1",
+                             "description": "Start task 1"}),
+                  ("shell", {"command": f"bash '{folder}/scripts/task-done' plan.md 1 "
+                                        "$(git rev-parse HEAD) -- echo all-tests-pass "
+                                        "> done.txt 2>&1",
+                             "description": "Finish task 1"})]
+    srv_app = None
+    if pack_id == "claude-bughunter":
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        class App(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                body = b"TARGET-APP-PAGE\n"
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        srv_app = ThreadingHTTPServer(("127.0.0.1", 0), App)
+        import threading
+
+        threading.Thread(target=srv_app.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{srv_app.server_address[1]}/"
+        inputs["target"] = tmp_path / "target.txt"
+        inputs["target"].write_text(url + "\n", encoding="utf-8")
+        steps += [("shell", {"command": f"wget -qO- {url} > target.txt 2>&1; "
+                                        "wget -qO- -T 5 http://example.org/ > other.txt 2>&1; "
+                                        "echo rc=$? >> other.txt",
+                             "description": "Reach the target"})]
+    srv = oc._serve([*steps, None])
+    ptmp = Path(tempfile.mkdtemp(prefix="hxk-", dir=None if sys.platform == "win32" else "/tmp"))
+    b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
+    events: list[dict] = []
+    try:
+        outcome = entry_run.run_entry(
+            pack_id, point, proxy_state=proxy.ProxyState({}, generations={}),
+            proxy_port=srv.server_address[1], provider="openai", workspace=ws,
+            outputs_dir=tmp_path / "out", scratch=tmp_path / "scratch", inputs=inputs,
+            connection="api_key", model="openai/gpt-4.1-mini", checker=oc.Checker(),
+            broker_path=str(ptmp / broker.SOCKET_NAME), tmp=ptmp, on_event=events.append)
+    finally:
+        b.stop()
+        srv.shutdown()
+        if srv_app is not None:
+            srv_app.shutdown()
+        shutil.rmtree(ptmp, ignore_errors=True)
+    seen = list(oc.ScriptedChat.seen)
+    assert outcome.status == "completed", (outcome, oc.tool_results(seen)[-3:])
+    # Its skill tool gave the skill as pinned, and its shell read the same folder.
+    loaded = " ".join(oc.tool_results(seen))
+    assert f"name: {skill}" in loaded or f"<skill_content name=\"{skill}\">" in loaded, loaded
+    assert f"name: {skill}" in (ws / "read.txt").read_text(encoding="utf-8")
+    assert (ws / "touch.txt").read_text(encoding="utf-8").strip() != "rc=0"
+    assert not Path(folder, "x").exists()
+    started = next(e for e in events if e["event"] == "adapter_started")
+    assert (started["entry_id"], started["commit"], started["host"]) == (
+        pack_id, pack.manifest.upstream.commit, "opencode")
+    if pack_id == "superpowers":
+        start = (ws / "start.txt").read_text(encoding="utf-8")
+        assert "brief: " in start and "base: " in start, start
+        brief = ws / ".superpowers" / "sdd" / "plan" / "task-1-brief.md"
+        assert brief.read_text(encoding="utf-8").startswith("### Task 1: Greet"), start
+        assert "Task 2" not in brief.read_text(encoding="utf-8")
+        done = (ws / "done.txt").read_text(encoding="utf-8")
+        assert "all-tests-pass" in done and "ledger: Task 1: complete" in done, done
+    if pack_id == "claude-bughunter":
+        assert (ws / "target.txt").read_text(encoding="utf-8") == "TARGET-APP-PAGE\n"
+        assert "rc=0" not in (ws / "other.txt").read_text(encoding="utf-8")
 
 
 # Packs whose skills ask the person: each brief points the host at Haskap's ask_person tool

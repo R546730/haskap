@@ -131,6 +131,7 @@ compute:
   machine: true
   gpu: none
   memory_mb: 2048
+  platforms: [linux-x64, linux-arm64, darwin-x64, darwin-arm64, windows-x64]
 notices:
   - >-
     gstack's own programs (its telemetry, update check and helper scripts) are not part of this
