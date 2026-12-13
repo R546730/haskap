@@ -46,6 +46,7 @@ import json
 import os
 import shlex
 import shutil
+import sys
 from pathlib import Path
 
 from adapters._shared import host_agents, model_env, scanner
@@ -62,6 +63,26 @@ HERE = Path(__file__).resolve().parent
 
 NODE = "node/bin/node"
 CS_ENTRY = "node_modules/@openai/codex-security/bin/codex-security.mjs"
+
+
+# The folder of its scratch holding its Codex's program on Windows (codex_cli), sealed.
+CODEX_CLI_DIR = "codex-cli"
+
+
+# Returns: The Codex Codex Security starts (its CODEX_CLI_PATH): shim/codex, which gives its
+#   pinned Codex Haskap's settings; on Windows, where that must name an .exe, a program of the
+#   run's own that runs it (harness/runtime/windows_launcher.py, on Haskap's own interpreter,
+#   which the Windows jail trusts), in a folder of its scratch sealed read-only in its jail.
+def codex_cli(ctx) -> Path:
+    shim = HERE / "shim" / "codex"
+    if sys.platform != "win32":
+        return shim
+    from harness.runtime import windows_launcher
+    from harness.subscription import codex_runtime
+
+    return windows_launcher.write_program(ctx.scratch / CODEX_CLI_DIR / "codex.exe",
+                                          codex_runtime.system_python(),
+                                          shim.read_text(encoding="utf-8"))
 
 
 # The Codex its installation holds (@openai/codex's package for this platform).
@@ -509,8 +530,8 @@ class _Runner:
                               *((str((ctx.install_dir / GH).parent),) if gh else ()),
                               *((str(sonar_dir),) if tool == "sonar" else ()),
                               "/usr/bin", "/bin")),
-            # Its Codex, under Haskap's controls (shim/codex).
-            "CODEX_CLI_PATH": str(HERE / "shim" / "codex"),
+            # Its Codex, under Haskap's controls (shim/codex; on Windows its program: codex_cli).
+            "CODEX_CLI_PATH": str(codex_cli(ctx)),
             "HASKAP_CS_CODEX": str(binaries[0]),
             "HASKAP_CS_SETTINGS": json.dumps(codex_settings(base, shared)),
             # Its integration's settings, for the command that needs one (its sign-in is read
@@ -543,7 +564,8 @@ class _Runner:
         # command can read the grant from a process's start environment or memory.
         shell = host_agents.write_confined_shell(ctx.scratch / CONFINED_SHELL_DIR)
         return LaunchPlan(argv=argv, env=env, chdir=ctx.workspace, login_shell=shell,
-                          sealed=(shell.parent,),
+                          sealed=(shell.parent, *((ctx.scratch / CODEX_CLI_DIR,)
+                                                  if sys.platform == "win32" else ())),
                           ro=(ctx.install_dir, ctx.workspace, HERE / "shim", shared),
                           rw=(ctx.outputs_dir, ctx.scratch, _state(ctx).parent),
                           hosts=hosts)

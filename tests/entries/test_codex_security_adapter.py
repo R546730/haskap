@@ -143,7 +143,9 @@ def test_its_runner_builds_a_plan_with_the_proxy_and_no_telemetry(tmp_path):
 
 # ------------------------------------------------------------------ its Codex (shim/codex)
 
-# Starts shim/codex with ``argv`` in front of a stand-in Codex that prints what it was given.
+# Starts shim/codex with ``argv`` in front of a stand-in Codex that prints what it was given: on
+# Windows the program its runner makes of it (runner.codex_cli), as Codex Security starts it,
+# and the stand-in a program too.
 def _shim(tmp_path, *argv):
     import json
     import os
@@ -152,14 +154,29 @@ def _shim(tmp_path, *argv):
     fake = tmp_path / "codex-real"
     fake.write_text("#!/usr/bin/python3\nimport json, sys\nprint(json.dumps(sys.argv[1:]))\n", encoding="utf-8")
     fake.chmod(0o755)
-    shim = _entry().adapter_dir / "shim" / "codex"
-    out = subprocess.run([str(shim), *argv], capture_output=True, text=True, timeout=30, check=False, env={
-        "PATH": os.environ["PATH"], "HASKAP_CS_CODEX": str(fake),
+    shim = _codex_cli(tmp_path)
+    if sys.platform == "win32":
+        from harness.runtime import windows_launcher
+
+        fake = windows_launcher.write_command(tmp_path / "codex-real.exe",
+                                              [sys.executable, str(fake)], sys.executable)
+    env = {k: os.environ[k] for k in ("PATH", "SystemRoot") if k in os.environ}
+    out = subprocess.run([str(shim), *argv], capture_output=True, text=True, timeout=60, check=False, env={
+        **env, "HASKAP_CS_CODEX": str(fake),
         "HASKAP_CS_SETTINGS": json.dumps(["features.hooks=true", "a=1"])})
     return out.returncode, (json.loads(out.stdout) if out.stdout.strip() else None), str(fake)
 
 
-@posix_only
+# Returns: The Codex Codex Security is given (CODEX_CLI_PATH), as its runner makes it for a run
+#   whose scratch is in ``tmp_path``.
+def _codex_cli(tmp_path):
+    from types import SimpleNamespace
+
+    from adapters.codex_security_adapter import runner
+
+    return runner.codex_cli(SimpleNamespace(scratch=tmp_path / "scratch"))
+
+
 def test_its_codex_runs_without_a_sandbox_of_its_own_and_haskaps_settings_win(tmp_path):
     code, given, _ = _shim(tmp_path, "exec", "--experimental-json", "--config",
                            'default_permissions="scan"', "--config", 'model="gpt-5.5"',
@@ -171,9 +188,8 @@ def test_its_codex_runs_without_a_sandbox_of_its_own_and_haskaps_settings_win(tm
                      "--dangerously-bypass-hook-trust", "-c", "features.hooks=true", "-c", "a=1"]
 
 
-@posix_only
 def test_only_codexs_own_test_command_is_run_outside_its_sandbox(tmp_path):
-    shim = str(_entry().adapter_dir / "shim" / "codex")
+    shim = str(_codex_cli(tmp_path))
     assert _shim(tmp_path, "sandbox", "--", shim, "--version")[:2] == (0, ["--version"])
     for inner in (["/bin/sh", "-c", "id"], [shim, "exec"], ["/bin/ls", "--version"]):
         assert _shim(tmp_path, "sandbox", "--", *inner)[:2] == (2, None)
@@ -181,15 +197,25 @@ def test_only_codexs_own_test_command_is_run_outside_its_sandbox(tmp_path):
     assert _shim(tmp_path, "plugin", "list")[1] == ["plugin", "list"]
 
 
-@posix_only
 def test_its_codex_does_not_start_without_haskaps_settings(tmp_path):
     import os
     import subprocess
 
-    shim = _entry().adapter_dir / "shim" / "codex"
-    out = subprocess.run([str(shim), "exec"], capture_output=True, text=True, timeout=30, check=False,
-                         env={"PATH": os.environ["PATH"]})
+    env = {k: os.environ[k] for k in ("PATH", "SystemRoot") if k in os.environ}
+    out = subprocess.run([str(_codex_cli(tmp_path)), "exec"], capture_output=True, text=True,
+                         timeout=60, check=False, env=env)
     assert out.returncode == 127 and "not given" in out.stderr
+
+
+# Checks that on Windows, where Codex Security starts CODEX_CLI_PATH only as an .exe, its Codex
+# is a program of the run's own scratch, and elsewhere shim/codex itself.
+def test_its_codex_is_an_exe_on_windows(tmp_path):
+    got = _codex_cli(tmp_path)
+    if sys.platform == "win32":
+        assert got == tmp_path / "scratch" / "codex-cli" / "codex.exe"
+        assert got.read_bytes()[:2] == b"MZ"
+    else:
+        assert got == _entry().adapter_dir / "shim" / "codex"
 
 
 def test_its_scan_options_and_other_commands_come_from_the_task(tmp_path, monkeypatch):
