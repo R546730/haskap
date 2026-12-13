@@ -980,6 +980,10 @@ def tools(pack: registry.Entry) -> tuple[Path | None, tuple[tuple[str, Path], ..
             raise ValueError(f"{m.name}: tool {name} ({rel}) is not a program in its "
                              "installation")
         out.append((name, real))
+    if sys.platform == "win32":
+        # Windows runs a program by name only when it is an .exe (or a batch file): a script
+        # tool is given as a batch file of its own that starts it on its interpreter.
+        out = [(name, windows_shim(root, name, real, m, dict(out))) for name, real in out]
     # Haskap's own shims in its adapter folder (pack.adapter_tools), which its host's jail reads.
     adapter = pack.adapter_dir.resolve()
     for name, rel in sorted(m.pack.adapter_tools.items()):
@@ -993,6 +997,67 @@ def tools(pack: registry.Entry) -> tuple[Path | None, tuple[tuple[str, Path], ..
         raise ValueError(f"{m.name}: its Python environment ({m.pack.python}) is not in its "
                          "installation")
     return root, tuple(out)
+
+
+# The folder of a pack's installation holding its script tools' batch files on Windows
+#   (windows_shim), which its host's PATH names in place of the scripts' own folders.
+WINDOWS_SHIMS = ".haskap-tools"
+
+
+# Returns: The interpreter script ``real`` runs on, among pack ``m``'s own programs (``found``,
+#   its tools by name; its Python environment), by its file name or its #! line; None for a
+#   program Windows starts itself or a script of no interpreter it has.
+def _windows_interpreter(root: Path, real: Path, m, found: dict[str, Path]) -> Path | None:
+    from harness.entries import install
+
+    if real.suffix.lower() in (".exe", ".com", ".cmd", ".bat"):
+        return None
+    try:
+        with real.open("rb") as f:
+            first = f.readline(256).decode("utf-8", "replace")
+    except OSError:
+        return None
+    line = first[2:].strip().split() if first.startswith("#!") else []
+    words = [os.path.basename(w) for w in line[:2]]
+    if real.suffix.lower() in (".js", ".mjs", ".cjs") or "node" in words:
+        node = found.get("node")
+        return node if node is not None and node.suffix.lower() == ".exe" else None
+    if (real.suffix.lower() == ".py" or any(w.startswith("python") for w in words)) \
+            and m.pack.python:
+        py = install.venv_python(root / m.pack.python)
+        return py if py.is_file() else None
+    return None
+
+
+# Returns: What runs pack tool ``name`` (``real``, a program of its installation ``root``) by
+#   its name on Windows: ``real`` itself when Windows starts it by that name, else a batch
+#   file <root>/.haskap-tools/<name>.cmd (written when it is not already as here) that starts
+#   it, on its interpreter for a script, with the arguments it is given, as npm's own bin
+#   shims do (a program named otherwise, Chrome Headless Shell's chrome-headless-shell.exe
+#   as `chromium`, is started by its own name). The program is named by its file name, its
+#   folder first on PATH: cmd.exe in Windows' sandbox starts no program named by its full path
+#   (it looks the path up from the drive's root, which an AppContainer may not list).
+def windows_shim(root: Path, name: str, real: Path, m, found: dict[str, Path]) -> Path:
+    interpreter = _windows_interpreter(root, real, m, found)
+    if interpreter is not None:
+        program, args = interpreter, f' "{real}" %*'
+    elif real.suffix.lower() in (".exe", ".com") and real.stem.lower() != name.lower():
+        program, args = real, " %*"
+    else:
+        return real
+    shim = root / WINDOWS_SHIMS / f"{name}.cmd"
+    text = (f'@echo off\r\nsetlocal\r\nset "PATH={program.parent};%PATH%"\r\n'
+            f'"{program.name}"{args}\r\n')
+    try:
+        if shim.read_bytes() == text.encode("utf-8"):
+            return shim
+    except OSError:
+        pass
+    shim.parent.mkdir(exist_ok=True)
+    part = shim.with_name(f"{shim.name}.{os.getpid()}.part")
+    part.write_text(text, encoding="utf-8", newline="")
+    os.replace(part, shim)
+    return shim
 
 
 # The container tool every link of a pack's container tools leads to (manifest
@@ -1368,7 +1433,9 @@ def _copy_into(src: Path, d: int, skip: tuple[str, ...]) -> None:
 
 # Returns: The text of ``pack``'s brief (manifest pack.brief, a file in its adapter folder;
 #   entry point ``point``'s own brief instead, when it names one) with "{outputs}" made ``outputs_dir``, "{workdir}" its working copy (``workdir``,
-#   prepare_workdir), "{install}" its installation, "{source}" its
+#   prepare_workdir), "{install}" its installation ("{install_posix}" written with /),
+#   "{exe}" what a program's name ends with here (".exe" on Windows), "{outputs_posix}" its
+#   outputs folder written with /, "{source}" its
 #   pinned source (bound read-only into its host's jail by the broker, so the host runs the
 #   pack's own programs, unmodified), "{<id>}" the installation of a vendor program it needs
 #   (pack.requires) and "{entry_point}" the id of the entry point it runs
@@ -1385,9 +1452,14 @@ def brief(pack: registry.Entry, outputs_dir: Path, workdir: Path | None = None,
     if text.startswith("<!--"):
         # Its file's own header comment is for maintainers, not the host.
         text = text.split("-->", 1)[-1]
-    if "{install}" in text:
+    if "{install}" in text or "{install_posix}" in text:
         root, _found = tools(pack)
+        # (Its installation with / between its folders, for a path written in code: a
+        # JavaScript string, where Windows' \\ would be an escape.)
+        text = text.replace("{install_posix}", root.as_posix())
         text = text.replace("{install}", str(root))
+    # What a program's file name ends with on this computer (.exe on Windows).
+    text = text.replace("{exe}", ".exe" if sys.platform == "win32" else "")
     from harness.entries import install
 
     for need in install.requirements(pack):
@@ -1402,6 +1474,7 @@ def brief(pack: registry.Entry, outputs_dir: Path, workdir: Path | None = None,
     text = text.replace("{entry_point}", str(getattr(point, "id", "") or ""))
     if workdir is not None:
         text = text.replace("{workdir}", str(workdir))
+    text = text.replace("{outputs_posix}", Path(outputs_dir).as_posix())
     return text.replace("{outputs}", str(outputs_dir)).strip() + "\n"
 
 
@@ -1463,7 +1536,9 @@ def mcp_servers(pack: registry.Entry) -> dict[str, dict]:
         connected = {a for a in m.accounts if (acc := accounts.ACCOUNTS.get(a)) is not None
                      and all(saved.get(f.env) for f in acc.fields if f.required)}
     for name, server in sorted(m.pack.mcp.items()):
-        command = Path(found) / server.command
+        # Its program on this platform (its platform_commands', else its command).
+        command = Path(found) / server.platform_commands.get(install.platform_key(),
+                                                             server.command)
         if sys.platform == "win32" and command.parent.name == "bin" \
                 and command.name.startswith("python"):
             command = install.venv_python(command.parent.parent)

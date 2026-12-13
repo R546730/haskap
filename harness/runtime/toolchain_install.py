@@ -601,9 +601,10 @@ def _npm_home(node_bin: Path, scratch: Path) -> dict[str, str]:
 # the system folders, credentials and *_API_KEY removed (run_env.subprocess_env), and only
 # LANG and the TLS and proxy variables passed through. No install script runs. With
 # ``legacy_peer_deps``, --legacy-peer-deps (a project whose own install passes it: viser's
-# web client, whose lock holds peers its packages' ranges do not name).
+# web client, whose lock holds peers its packages' ranges do not name). An hour at most: a
+# lock of a few thousand packages (Slidev's) on a slow connection takes longer than 15 minutes.
 # Returns: The CompletedProcess (not checked). Network access.
-def npm_ci(work: Path, node_bin: Path, scratch: Path, *, timeout: float = 900,
+def npm_ci(work: Path, node_bin: Path, scratch: Path, *, timeout: float = 3600,
            optional: bool = False, legacy_peer_deps: bool = False
            ) -> subprocess.CompletedProcess:
     empty, empty_global = scratch / "npmrc", scratch / "npmrc-global"

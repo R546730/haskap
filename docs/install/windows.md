@@ -94,6 +94,18 @@ Three things work differently for a program in Windows' sandbox, and Haskap allo
 ShellCheck's "fix" applies its changes with git: install Git for Windows in Program Files,
 where every sandboxed program may run it.
 
+A skill pack's tools are put on the agent's `PATH` by their own folders, as on Linux. Windows
+runs a program by name only when it is an `.exe` or a batch file, so a tool that is a script
+(Slidev's `slidev`, npm's `npm-cli.js`, a Python script) or an `.exe` with another name (the
+headless Chrome a pack calls `chromium`) is given a small batch file of its own, in the pack's
+`.haskap-tools` folder, that starts it on the pack's pinned Node or Python. A pack's MCP server
+may name a different program per platform (REA's MCP server runs its pinned `node.exe` on
+Windows). A pack's brief may write `{install_posix}`, `{outputs_posix}` and `{exe}`, for paths
+with forward slashes (JavaScript strings, Vite settings) and `.exe` where Windows needs it.
+Slidev and Motion Canvas lock their native packages for every platform as optional packages,
+and npm installs the one for the PC it runs on. A big npm install on a slow connection may
+take up to an hour before Haskap gives up on it.
+
 Commands an agent runs in Haskap's workspace run in BusyBox's POSIX shell (busybox-w32, pinned
 by sha256 in `config/toolchains.yaml`), confined like the rest, with no network: Git for
 Windows' sh ends at once inside an AppContainer, and Haskap's command check reads POSIX shell.
