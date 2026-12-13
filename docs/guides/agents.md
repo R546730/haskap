@@ -45,11 +45,14 @@ someone @mentions them, so a large group costs about what a small one does. Afte
 their replies the chat asks whether they go on.
 
 Each agent's **Effort in conversations**, in its **View agent**, says how hard it thinks before it
-answers in a chat: **Auto** (the default: what its kind of work calls for, high on Claude models
-and medium on ChatGPT models for critique and review, medium for your own agents' answers),
-**Low**, **Medium** or **High**. It is sent where the agent's connection takes an effort setting
-(Claude Code, Codex, the Copilot CLI); Kimi Code and the GLM Coding Plan use their own default.
-Haskap's own effort is the one chosen in the chat box. A run's steps are not changed by it: each
+answers in a chat, on the same scale and in the same words as Haskap's own effort in the chat
+box: **Default** (what its kind of work calls for: high on Claude models and medium on ChatGPT
+models for critique and review, medium for your own agents' answers), **Low**, **Medium**,
+**High**, **Extra high** or **Max**. **How agents work together** sets every agent's at once. It
+is sent where the agent's connection takes an effort setting (Claude Code, Codex, the Copilot
+CLI); a level the agent's model does not take is sent as the nearest lower one it does, and Kimi
+Code and the GLM Coding Plan use their own default. Haskap's own effort is the one chosen in the
+chat box. A run's steps are not changed by it: each
 step's tool uses its own settings, as it does without Haskap.
 
 ### How an agent looks

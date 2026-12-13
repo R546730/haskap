@@ -477,6 +477,20 @@ def listed(route_id: str, model: str) -> bool:
     return any(isinstance(r, dict) and _is(r, model) for r in entry.get("models") or [])
 
 
+# Returns: The reasoning efforts route_id's client listed for ``model`` in its last list (Claude
+#   Code's supportedEffortLevels, Codex's supportedReasoningEfforts, the Copilot CLI's), or None
+#   when it listed none for it or was never read. No client is asked.
+def efforts(route_id: str, model: str) -> list[str] | None:
+    entry = _read()["routes"].get(route_id)
+    if not isinstance(entry, dict) or entry.get("catalogue"):
+        return None
+    for r in entry.get("models") or []:
+        if isinstance(r, dict) and _is(r, model):
+            got = [str(e) for e in r.get("efforts") or [] if isinstance(e, str)]
+            return got or None
+    return None
+
+
 # ---- limits as the client reported them
 
 

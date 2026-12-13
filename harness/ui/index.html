@@ -2355,6 +2355,14 @@ function atTime(ts){
 // as text. Links are kept only for http(s) and open outside this page. Code
 // stays literal, spaces and double hyphens included.
 const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+// A reasoning effort's name, the same everywhere it is chosen (the chat box's model picker for
+// Haskap, an agent's View agent and How agents work together for the agents): a client's level
+// ("xhigh") in words ("Extra high"); one with no name of its own as it came.
+function effortName(x){
+  return ({none: T('None{#effort}'), minimal: T('Minimal{#effort}'), low: T('Low{#effort}'), medium: T('Medium{#effort}'),
+    high: T('High{#effort}'), xhigh: T('Extra high{#effort}'), max: T('Max{#effort}')})[x] || String(x || '');
+}
+
 // Renders Markdown text as elements (see above). Returns a div.md.
 function md(text){
   const root = el('div', 'md');

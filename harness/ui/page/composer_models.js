@@ -30,7 +30,7 @@
 //
 // API (window.HaskapModelPicker):
 //   label(cid) -> string          the model in use and its effort, never the plan ("Opus 5.5 · high";
-//                                 "Opus 5.5 · default" for the client's own effort; no effort part
+//                                 "Opus 5.5 · Default" for the client's own effort; no effort part
 //                                 for a model without effort levels), as
 //                                 the list names it (else the name Haskap kept; never its id), or
 //                                 '' until the last lists were read (load(cid) reads them, cheaply)
@@ -197,10 +197,10 @@
     // kept for it (harness.ui.model_picker._name); never its id, which is only in the tooltip.
     const base = (at && at.row && at.row.name) || String(cur.name || '');
     if (!base) return '';
-    // The model and its effort only ("Opus 5.5 · high"; "· default" when the client's own
+    // The model and its effort only ("Opus 5.5 · High"; "· Default" when the client's own
     // effort is used); never the plan, which the picker and the tooltip name.
     const levels = (at && at.row && at.row.efforts) || [];
-    return [base, e || (levels.length ? T('default') : '')].filter(Boolean).join(' · ');
+    return [base, e ? effortName(e) : (levels.length ? T('Default') : '')].filter(Boolean).join(' · ');
   }
   // The model's own id ("claude-opus-5-5"); '' until read.
   function modelId(cid) {
@@ -617,7 +617,7 @@
           seg.append(b);
         };
         opt('', T('Default'), cur.default_effort ? T('As {client} sets it ({effort})', {client, effort: cur.default_effort}) : T('As {client} sets it', {client}));
-        for (const x of cur.efforts) opt(x, x, '');
+        for (const x of cur.efforts) opt(x, effortName(x), '');
         box.append(seg); foot.append(box);
       }
       // Help: why each model that cannot be chosen cannot be, in full; not the models of a

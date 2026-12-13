@@ -280,6 +280,7 @@ const AW_CSS = `
 .aw-tg-d{margin:0;color:var(--dim);font-size:12.5px;line-height:1.45}
 .aw-tg-foot{margin:0;color:var(--faint);font-size:12px}
 .aw-tg-panel .aw-seg{margin-top:2px}
+.aw-tg-panel [data-part=effort-all] > button{padding:0 6px;font-size:12.5px}
 .aw-tg-panel .switch[aria-checked=mixed] .switch-track{background:color-mix(in srgb,var(--accent) 45%,var(--line))}
 /* Its switch says how many are on ("On for all", "On for 3 of 7"), not the settings' On and Off. */
 .aw-tg-panel button.set-sw .switch-label{display:inline;font-size:13px;font-weight:600;color:var(--ink)}
@@ -649,13 +650,24 @@ function awActing(a){
 }
 
 // An agent's efforts in conversations (harness.haskap_agents.effort), in order: [level, name, what
-// it does].
+// it does]. The same scale and words as Haskap's own in the chat box (effortName); a level the
+// agent's model does not take is sent as the nearest lower one it does.
 function awEffortLevels(){
   return [
-    ['auto', T('Auto'), T('Haskap picks it for this agent’s kind of work, on each model that takes an effort setting. A model that takes none uses its own default.')],
-    ['low', T('Low{#effort}'), T('Quicker and lighter: it thinks less before it answers.')],
-    ['medium', T('Medium{#effort}'), T('A balance of depth and speed.')],
-    ['high', T('High{#effort}'), T('It thinks longest before it answers: slower, and it uses more of your plan.')]];
+    ['auto', T('Default'), T('What this agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.')],
+    ['low', effortName('low'), T('Quicker and lighter: it thinks less before it answers.')],
+    ['medium', effortName('medium'), T('A balance of depth and speed.')],
+    ['high', effortName('high'), T('It thinks longer before it answers: slower, and it uses more of your plan.')],
+    ['xhigh', effortName('xhigh'), T('It thinks longer still. A model that does not take it uses the nearest lower level.')],
+    ['max', effortName('max'), T('It thinks as long as its model allows: slowest, and it uses the most of your plan. A model that does not take it uses the nearest lower level.')]];
+}
+
+// Every agent's effort as the server now has it ({id: level}): the agents drawn and any effort
+// control shown are drawn again.
+function awEffortSet(levels){
+  for (const a of awState.agents) if (a.id in levels) a.effort = levels[a.id];
+  for (const x of document.querySelectorAll('[data-part=agent-effort]'))
+    if (typeof x.awRedraw === 'function') x.awRedraw(levels);
 }
 
 // Agent a's "Effort" row of its View agent (not Haskap's: its effort is the chat box's): how hard
@@ -692,6 +704,7 @@ function awEffort(a){
     seg.append(b);
   }
   sec.append(head, seg, said);
+  sec.awRedraw = got => { if (got && a.id in got) a.effort = got[a.id]; draw(); };
   draw();
   return sec;
 }
@@ -700,7 +713,9 @@ function awEffort(a){
 // in a conversation, each set for all at once (each agent's own is in its View agent):
 //   Spread models   a switch, on when every agent spreads ("On for all", "Off for all", "On for 3
 //                   of 7": mixed), turning every agent's pill on, or off when all are on;
-//   In group chats  Asks first, Joins in or Works with others (none marked while they differ).
+//   In group chats  Asks first, Joins in or Works with others (none marked while they differ);
+//   Effort in conversations  Default to Max for every agent but Haskap (its own is the chat
+//                   box's), none marked while they differ.
 // Each change is saved at once and said in the Saved line. Returns the control.
 function awTogether(){
   const wrap = el('div', 'aw-split aw-together'); wrap.dataset.part = 'agents-together';
@@ -718,6 +733,9 @@ function awTogether(){
   const spreadCount = () => { const all = awState.agents; return [all.filter(a => a.spread !== false).length, all.length]; };
   const actingNow = () => { const all = awState.agents.filter(a => a.id !== 'haskap').map(a => a.acting || 'ask');
     return all.length && all.every(x => x === all[0]) ? all[0] : 'mixed'; };
+  const effortNow = () => { const all = awState.agents.filter(a => a.id !== 'haskap').map(a => a.effort || 'auto');
+    return all.length && all.every(x => x === all[0]) ? all[0] : 'mixed'; };
+  const efforts = awEffortLevels();
   const levels = [['ask', T('Asks first')], ['join', T('Joins in')], ['team', T('Works with others')]];
   // What each level adds to the lead's "an agent you @mention always answers": speaking unasked
   // (after asking you, or not) and talking to each other.
@@ -735,6 +753,12 @@ function awTogether(){
     for (const x of panel.querySelectorAll('[data-part=acting-all] button')) {
       const on = x.dataset.level === now; x.setAttribute('aria-checked', String(on)); x.tabIndex = on || (now === 'mixed' && x.dataset.level === 'ask') ? 0 : -1; }
     panel.querySelector('[data-part=acting-all-said]').textContent = levelLine[now];
+    const en = effortNow();
+    for (const x of panel.querySelectorAll('[data-part=effort-all] button')) {
+      const on = x.dataset.level === en; x.setAttribute('aria-checked', String(on)); x.tabIndex = on || (en === 'mixed' && x.dataset.level === 'auto') ? 0 : -1; }
+    panel.querySelector('[data-part=effort-all-said]').textContent = en === 'mixed' ? levelLine.mixed
+      : en === 'auto' ? T('What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.')
+      : (efforts.find(l => l[0] === en) || efforts[0])[2];
   };
   const open = () => {
     panel = el('div', 'aw-menu aw-tg-panel'); panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', T('How agents work together'));
@@ -778,7 +802,31 @@ function awTogether(){
     };
     const said = el('p', 'aw-tg-d'); said.dataset.part = 'acting-all-said';
     gc.append(gt, el('p', 'aw-tg-d', T('Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.')), seg, said);
-    panel.append(sp, gc, el('p', 'aw-tg-foot', T('Each agent’s own is in its View agent.')));
+    // Effort in conversations: the same scale for all (Haskap's own is the chat box's).
+    const ef = el('section', 'aw-tg-sec');
+    const et = el('div', 'aw-tg-t'); et.append(icon(['M13 3L4 14h7l-1 7 9-11h-7z']), el('span', null, T('Effort in conversations')));
+    const eseg = el('div', 'aw-seg'); eseg.setAttribute('role', 'radiogroup'); eseg.setAttribute('aria-label', T('Effort in conversations')); eseg.dataset.part = 'effort-all'; eseg.awRedraw = draw;
+    for (const [lv, name] of efforts) {
+      const o = el('button', null, name); o.type = 'button'; o.setAttribute('role', 'radio'); o.dataset.level = lv; o.dataset.part = 'effort-all-' + lv;
+      o.onclick = async () => {
+        if (effortNow() === lv) return;
+        for (const x of eseg.children) x.disabled = true;
+        const r = await customSend('/api/agents/effort', 'POST', {level: lv});
+        for (const x of eseg.children) x.disabled = false;
+        if (!r || !r.ok) { customNote(T('Not changed: {error}', {error: customWhy(r) || T('try again.')})); return; }
+        awEffortSet((r.effort && r.effort.agents) || {});
+        customNote(T('Every agent’s effort: {level}.', {level: name})); draw();
+      };
+      eseg.append(o);
+    }
+    eseg.onkeydown = e => {
+      const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+      if (!d) return; e.preventDefault();
+      const i = [...eseg.children].indexOf(document.activeElement); const next = eseg.children[(i + d + eseg.children.length) % eseg.children.length]; next.focus();
+    };
+    const esaid = el('p', 'aw-tg-d'); esaid.dataset.part = 'effort-all-said';
+    ef.append(et, el('p', 'aw-tg-d', T('How hard the agents think before they answer in a chat. Haskap’s own is chosen in the chat box.')), eseg, esaid);
+    panel.append(sp, gc, ef, el('p', 'aw-tg-foot', T('Each agent’s own is in its View agent.')));
     // Drawn in its state before it is shown, so the switch does not slide as it opens.
     draw();
     wrap.append(panel); b.setAttribute('aria-expanded', 'true'); uiMenuOpen(panel, b);

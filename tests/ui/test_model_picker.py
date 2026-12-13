@@ -335,7 +335,7 @@ def _head(route):
 # Claude's section (holding the model in use) open, Opus ticked and first in it; each model once
 # (Opus marked Default on its own row, no "Default (recommended)"); Fable dimmed with a short tag,
 # its reason in its title and in Help, and not chosen when clicked; the chip names the model and
-# its effort, never the plan ("Opus 5.5 · default"), its tooltip the plan's full name; it fits at
+# its effort, never the plan ("Opus 5.5 · Default"), its tooltip the plan's full name; it fits at
 # 390 with no sideways scroll. No Max plan is ever drawn with Fable blocked.
 @pytest.mark.parametrize("width,height", [(1440, 900), (390, 844)])
 def test_six_connections_are_one_list_grouped_by_plan(six, tmp_path, width, height):
@@ -365,7 +365,7 @@ def test_six_connections_are_one_list_grouped_by_plan(six, tmp_path, width, heig
             "return document.querySelector('[data-part=composer-model-help] ul').textContent")
         assert got["effort"] == [""] + EFFORTS and got["effortOn"] == "", got
         assert not got["sideScroll"] and not got["pageSide"], got
-        assert got["chip"] == "Opus 5.5 · default" and got["chipTitle"] == "Claude Pro · claude-opus-5-5", got
+        assert got["chip"] == "Opus 5.5 · Default" and got["chipTitle"] == "Claude Pro · claude-opus-5-5", got
         assert got["left"] >= 0 and got["right"] <= got["width"] + 1 and got["top"] >= 0, got
         assert got["bottom"] <= got["height"] + 1, got
         # A raw lowercase plan word is never shown.
@@ -731,7 +731,7 @@ def test_one_plan_and_effort(plan, tmp_path, width, height):
                 _shot(page, f"one-plan-effort-{width}-{scheme}.png")
             _media(page, "light")
         page.click("[data-part=composer-effort] [data-effort=high]")
-        page.js("await until(() => /Zephyr 9 · high/.test(document.querySelector('#box [data-part=composer-model]').textContent), 15000); return 1")
+        page.js("await until(() => /Zephyr 9 · High/.test(document.querySelector('#box [data-part=composer-model]').textContent), 15000); return 1")
         assert page.js(MENU)["effortOn"] == "high"
         # The list was read from Claude Code once (cached), however often the picker opened.
         assert len(plan["asked"]) == 1
@@ -763,7 +763,7 @@ def test_the_effort_choice_reads_in_every_theme(six, tmp_path, scheme):
         page.js("await until(() => window.HaskapAppearance, 30000); return 1")
         _open(page)
         page.click("[data-part=composer-effort] [data-effort=high]")
-        page.js("await until(() => /· high/.test(document.querySelector('#box [data-part=composer-model]').textContent), 15000); return 1")
+        page.js("await until(() => /· High/.test(document.querySelector('#box [data-part=composer-model]').textContent), 15000); return 1")
         if not page.js("return !!document.querySelector('[data-part=composer-model-menu]')"):
             _open(page)
         for theme in BUILTIN:
@@ -834,7 +834,7 @@ def test_choosing_in_a_conversation_moves_it(plan, tmp_path, monkeypatch):
         page.click("#box [data-part=composer-model]")
         page.js(MENU)
         page.click("[data-part=composer-effort] [data-effort=low]")
-        v = page.js("await until(() => /· low/.test(document.querySelector('#box [data-part=composer-model]').textContent), 15000);"
+        v = page.js("await until(() => /· Low/.test(document.querySelector('#box [data-part=composer-model]').textContent), 15000);"
                     " return await api('/api/agents/c/" + cid + "')")
         assert v["connection"] == "claude-code/claude-sonnet-5-5" and v["effort"] == "low", v
         assert ap.get("spec").primary == {"route": "claude-code", "model": "anthropic/claude-sonnet-5-5"}
@@ -862,7 +862,7 @@ def test_the_chip_shows_the_client_s_name_and_the_id_only_in_its_tooltip(plan, t
     try:
         signin.open_signed_in(page, plan, "/")
         got = page.js(CHIP)
-        assert got == {"text": "Opus 5.5 · default", "title": "Claude Ultra · claude-opus-5-5"}, got
+        assert got == {"text": "Opus 5.5 · Default", "title": "Claude Ultra · claude-opus-5-5"}, got
         # Choose Zephyr (its name is kept), then the client stops listing it.
         page.click("#box [data-part=composer-model]")
         page.js(MENU)

@@ -28,9 +28,31 @@ def test_auto_follows_the_work_and_a_level_is_sent_where_it_is_taken():
     assert effort.for_turn("critic", "glm-coding/glm-5") is None
     effort.set_level("critic", "auto")
     assert effort.for_turn("critic", "chatgpt/gpt-6.1-sol") == "medium"
-    for bad in (("haskap", "high"), ("nobody-here", "high"), ("critic", "max")):
+    for bad in (("haskap", "high"), ("nobody-here", "high"), ("critic", "ultra")):
         with pytest.raises(ValueError):
             effort.set_level(*bad)
+
+
+# The same scale as Haskap's own (Default, Low, Medium, High, Extra high, Max): a level the
+# agent's model does not take (as its client listed it) is sent as the nearest lower one it does;
+# with no list read, the route's levels decide. The control for all sets every agent but Haskap.
+def test_a_level_the_model_does_not_take_steps_down_and_one_control_sets_all(monkeypatch):
+    from harness.providers import client_models
+
+    effort.set_level("critic", "max")
+    assert effort.for_turn("critic", "chatgpt/gpt-6.1-sol") == "max"       # the route takes it
+    monkeypatch.setattr(client_models, "efforts",
+                        lambda route, model: ["low", "medium", "high"])
+    assert effort.for_turn("critic", "chatgpt/gpt-6.1-sol") == "high"
+    effort.set_level("critic", "xhigh")
+    assert effort.for_turn("critic", "claude-code/claude-opus-5-5") == "high"
+    monkeypatch.setattr(client_models, "efforts", lambda route, model: ["medium"])
+    effort.set_level("critic", "low")
+    assert effort.for_turn("critic", "chatgpt/gpt-6.1-sol") is None        # nothing lower
+    got = effort.set_all("xhigh")["agents"]
+    assert "haskap" not in got and set(got.values()) == {"xhigh"} and got["critic"] == "xhigh"
+    with pytest.raises(ValueError):
+        effort.set_all("loud")
 
 
 def test_an_agents_turn_is_sent_its_effort(tmp_path):
