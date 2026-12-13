@@ -618,7 +618,11 @@ def test_the_jail_reads_a_language_fetched_on_request(tmp_path):
     page.save(ws / "scan.pdf", "PDF", resolution=200.0)
     outcome, out = _go(tmp_path, ws, "language: ell\n")
     assert outcome.status == "completed", outcome
-    text = (out / "text.txt").read_text(encoding="utf-8")
+    # (Compared as compatibility-equal letters: drawn in Windows' Arial, its μ is read as the
+    # micro sign µ, the same letter.)
+    import unicodedata
+
+    text = unicodedata.normalize("NFKC", (out / "text.txt").read_text(encoding="utf-8"))
     assert "Καλημέρα" in text and "κόσμε" in text, text
     assert install.optional_ready(_entry(), "tessdata-ell") is not None
 

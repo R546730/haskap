@@ -32,6 +32,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import os
 import re
 import shutil
 import socket
@@ -51,7 +52,7 @@ from harness.runtime import winsock_unix
 from tests.entries.test_run_entry import _bwrap_works
 
 linux_only = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "Docling runs only on Linux"))
+    "its GPU layer is x86-64 Linux's only"))
 
 SHIM_DIR = Path(__file__).resolve().parents[2] / "adapters" / "docling_adapter" / "shim"
 
@@ -271,7 +272,7 @@ def test_its_lockfile_has_cpu_models_only_and_every_package_is_hashed():
     whisper, vad = [ln for ln in builds.splitlines() if ln.startswith("https://")]
     assert "/openai_whisper-20250625.tar.gz --hash=sha256:" in whisper
     assert "/webrtcvad-2.0.10.tar.gz --hash=sha256:" in vad
-    # The PyTorch project's own CPU-only builds, one for each Linux it runs on.
+    # The PyTorch project's own CPU-only builds, one for each Linux and for Windows.
     base = "https://download-r2.pytorch.org/whl/cpu/"
     for name, x64, arm in (("torch", "torch-2.9.0%2Bcpu", "torch-2.9.0%2Bcpu"),
                            ("torchvision", "torchvision-0.24.0%2Bcpu", "torchvision-0.24.0"),
@@ -281,7 +282,8 @@ def test_its_lockfile_has_cpu_models_only_and_every_package_is_hashed():
             (f"{name} @ {base}{x64}-cp312-cp312-manylinux_2_28_x86_64.whl ; "
             "platform_machine == 'x86_64' and sys_platform == 'linux' \\"),
             (f"{name} @ {base}{arm}-cp312-cp312-manylinux_2_28_aarch64.whl ; "
-            "platform_machine == 'aarch64' and sys_platform == 'linux' \\")])
+            "platform_machine == 'aarch64' and sys_platform == 'linux' \\"),
+            f"{name} @ {base}{x64}-cp312-cp312-win_amd64.whl ; sys_platform == 'win32' \\"])
     assert all(("==" in ln or " @ https://" in ln) and ln.rstrip().endswith("\\")
                for ln in pins)
 
@@ -292,7 +294,7 @@ def test_every_installed_package_is_open_source():
 
     from tests.entries.test_pr_agent_adapter import OPEN
 
-    site = next((install.installed(_entry()) / "venv" / "lib").glob("python3*/site-packages"))
+    (site,) = install.venv_site_packages(install.installed(_entry()) / "venv")
     closed = [info.name for info in site.glob("*.dist-info")
               if not OPEN.search(" ".join(re.findall(
                   r"^(?:License-Expression|License|Classifier: License ::.*?)[: ]+(.*)$",
@@ -373,8 +375,8 @@ ARM64_DEBS = {
 # for aarch64; the rest of its data is every platform's.
 def test_each_linux_gets_its_own_tesseract_and_ffmpeg():
     m = _entry().manifest
-    assert m.compute.platforms == ("linux-x64", "linux-arm64")
-    assert set(m.install.extra) == {"linux-x64", "linux-arm64"}
+    assert m.compute.platforms == ("linux-x64", "linux-arm64", "windows-x64")
+    assert set(m.install.extra) == {"linux-x64", "linux-arm64", "windows-x64"}
     assert not [d for d in m.install.data if d.unpack == "deb" or d.to == "ffmpeg/bin"]
     x64, arm = m.install.extra["linux-x64"], m.install.extra["linux-arm64"]
     assert [d.to for d in x64] == [d.to for d in arm] == ["tesseract"] * 3 + ["ffmpeg/bin"]
@@ -396,6 +398,29 @@ def test_each_linux_gets_its_own_tesseract_and_ffmpeg():
         assert (d.url, d.sha256, d.size) == (own["url"], own["sha256"], own["size"])
         assert d.member == "portable_ffmpeg_full/ffmpeg.tar.xz" and set(d.only) == {
             "ffmpeg", "ffprobe", "FFmpeg-GPL-3.0.txt", "SOURCE.txt"}
+
+
+# On Windows: the very Tesseract installer OCRmyPDF pins there (unpacked by the pinned 7-Zip,
+# never run) into the folder its language data is in, and the Windows build of the same FFmpeg
+# wheel release, by the sha256 PyPI records for it.
+def test_windows_gets_the_tesseract_projects_build_and_ffmpegs_wheel():
+    m = _entry().manifest
+    tess, ff = m.install.extra["windows-x64"]
+    o = registry.get("ocrmypdf").manifest.install.release["windows-x64"]
+    assert (tess.url, tess.sha256, tess.size, tess.unpack, tess.to, tess.skip) == (
+        o.url, o.sha256, o.size, "nsis", "tesseract/usr/share/tesseract-ocr/5", o.skip)
+    assert ff.url.startswith("https://files.pythonhosted.org/packages/") and ff.url.endswith(
+        "/portable_ffmpeg_full-0.5.0-py3-none-win_amd64.whl")
+    assert (ff.sha256, ff.size) == (
+        "cfeb70fbde4582cef12b930ba5fa6cba10657c3bf23a1b36f0baeee089fc0c64", 61834962)
+    assert ff.member == "portable_ffmpeg_full/ffmpeg.tar.xz" and ff.to == "ffmpeg/bin"
+    assert set(ff.only) == {"ffmpeg.exe", "ffprobe.exe", "FFmpeg-GPL-3.0.txt", "SOURCE.txt"}
+    # Its PyTorch: the PyTorch project's CPU-only builds for Windows, in its lockfile.
+    lock = (_entry().adapter_dir / "requirements.lock").read_text(encoding="utf-8")
+    for build in ("torch-2.9.0%2Bcpu", "torchvision-0.24.0%2Bcpu", "torchaudio-2.9.0%2Bcpu"):
+        assert (f"https://download-r2.pytorch.org/whl/cpu/{build}-cp312-cp312-win_amd64.whl"
+                " ; sys_platform == 'win32'") in lock
+
 
 # On a Mac it runs in the Mac's Linux VM, as arm64 Linux (harness.machines.local_vm): until
 # that VM is set up, it says so.
@@ -469,7 +494,6 @@ def test_its_larger_models_are_optional_data_pinned_by_sha256():
 
 # An entry that calls no model needs no connection, so it works on every one
 # (harness.entries.support treats ``models.protocol: none`` so).
-@linux_only
 def test_an_entry_that_calls_no_model_works_on_every_connection():
     m = _entry().manifest
     assert {c: support.refusal(m, c) for c in CONNECTIONS} == dict.fromkeys(CONNECTIONS, "")
@@ -514,7 +538,12 @@ def test_its_launch_holds_no_token_and_downloads_nothing(tmp_path):
     plan = entry_run.load_runner(_entry()).prepare(_ctx(tmp_path, ws))
     assert plan.env["HF_HUB_OFFLINE"] == "1"
     assert plan.env["DOCLING_ARTIFACTS_PATH"] == str(tmp_path / "install" / "models")
-    assert plan.env["PATH"].startswith(str(tmp_path / "install" / "tesseract" / "usr" / "bin"))
+    tess = tmp_path / "install" / "tesseract" / "usr"
+    # Its Tesseract first on PATH: Ubuntu's in usr/bin on Linux, the Tesseract project's
+    # Windows build beside its language data on Windows (with no library path there).
+    first = tess / "share" / "tesseract-ocr" / "5" if sys.platform == "win32" else tess / "bin"
+    assert plan.env["PATH"].split(os.pathsep)[0] == str(first)
+    assert ("LD_LIBRARY_PATH" in plan.env) == (sys.platform != "win32")
     assert plan.env["HASKAP_DOCLING_OCR_LANG"] == "eng"
     assert not any(k.endswith(("_KEY", "_TOKEN")) for k in plan.env)
     assert plan.rw == (tmp_path / "out", tmp_path / "scratch")
@@ -1055,7 +1084,7 @@ def test_its_optional_models_are_fetched_when_a_task_needs_them(tmp_path, monkey
     assert options["asr_path"] == str(tmp_path / "store" / "whisper-base")
     assert {tmp_path / "store" / "codeformula", tmp_path / "store" / "whisper-base"} <= set(
         plan.ro)
-    assert str(tmp_path / "install" / "ffmpeg" / "bin") in plan.env["PATH"].split(":")
+    assert str(tmp_path / "install" / "ffmpeg" / "bin") in plan.env["PATH"].split(os.pathsep)
 
 
 # Each of its other OCR engines reads the scanned page in its jail on its pinned models,
