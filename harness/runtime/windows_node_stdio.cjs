@@ -15,7 +15,15 @@
 //
 // Covered: spawn, exec, execFile (all through ChildProcess.prototype.spawn), spawnSync,
 // execSync and execFileSync (through files in the temporary folder: a synchronous call cannot
-// serve a pipe while it waits). Not covered: fork's IPC channel, which libuv makes the same way.
+// serve a pipe while it waits), and an IPC channel (stdio "ipc": fork, or spawn with it) in
+// Node's "json" serialization. libuv would make that channel's pipe under its own name too, and
+// a child's end of it must be an overlapped handle, which Node cannot open at once; so the
+// channel is a pipe under "\\.\pipe\LOCAL\" here that the child connects to by its name
+// (HASKAP_NODE_IPC, in place of NODE_CHANNEL_FD), the child's own copy of this file (given in
+// its NODE_OPTIONS) making its process.send, 'message', process.connected, process.disconnect
+// and 'disconnect', and this end the ChildProcess's, each message a line of JSON. Not covered:
+// passing a handle (a socket or server) over the channel, the "advanced" serialization, and a
+// child that is not Node.
 'use strict';
 
 if (process.platform === 'win32') {
@@ -64,10 +72,186 @@ if (process.platform === 'win32') {
     return { stream, inbound, out };
   };
 
+  // ---- An IPC channel (stdio "ipc": fork): see the header. ----
+  const IPC_ENV = 'HASKAP_NODE_IPC';
+  const SELF = 'windows_node_stdio.cjs';
+
+  // The messages in ``text`` so far, each a line of JSON, given to ``emit``; returns the rest.
+  const takeMessages = (text, emit) => {
+    let at;
+    while ((at = text.indexOf('\n')) !== -1) {
+      const line = text.slice(0, at);
+      text = text.slice(at + 1);
+      if (!line) continue;
+      let message;
+      try { message = JSON.parse(line); } catch { continue; }
+      if (message && typeof message === 'object' && typeof message.cmd === 'string'
+          && message.cmd.startsWith('NODE_')) continue;  // Node's own (handles): not carried
+      emit(message);
+    }
+    return text;
+  };
+
+  const callbackOf = (args) => args.find((a) => typeof a === 'function');
+
+  const closedError = () => Object.assign(new Error('Channel closed'),
+    { code: 'ERR_IPC_CHANNEL_CLOSED' });
+
+  // The ChildProcess end: ``server``, which the child connects to.
+  const ipcParent = (child, server) => {
+    let sock = null;
+    let text = '';
+    let done = false;
+    const pending = [];
+    // (Its 'close' waits for the channel's end too, as Node's own does.)
+    child._closesNeeded += 1;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      server.close();
+      if (child.connected) {
+        child.connected = false;
+        child.emit('disconnect');
+      }
+      child._closesGot += 1;
+      if (child._closesGot === child._closesNeeded) {
+        child.emit('close', child.exitCode, child.signalCode);
+      }
+    };
+    child.connected = true;
+    child.send = (message, ...rest) => {
+      const callback = callbackOf(rest);
+      if (!child.connected) {
+        const err = closedError();
+        if (callback) process.nextTick(callback, err);
+        else process.nextTick(() => child.emit('error', err));
+        return false;
+      }
+      const data = `${JSON.stringify(message)}\n`;
+      const written = () => callback && callback(null);
+      if (sock) return sock.write(data, written);
+      pending.push([data, written]);
+      return true;
+    };
+    child.disconnect = () => {
+      if (!child.connected) {
+        child.emit('error', Object.assign(new Error('IPC channel is already disconnected'),
+          { code: 'ERR_IPC_DISCONNECTED' }));
+        return;
+      }
+      child.connected = false;
+      process.nextTick(() => child.emit('disconnect'));
+      if (sock) sock.end();
+      else finish();
+    };
+    child.channel = {
+      ref() { (sock || server).ref(); },
+      unref() { (sock || server).unref(); },
+    };
+    server.once('connection', (s) => {
+      server.close();
+      if (done || !child.connected) { s.destroy(); finish(); return; }
+      sock = s;
+      s.setEncoding('utf8');
+      s.on('data', (chunk) => {
+        text = takeMessages(text + chunk, (m) => child.emit('message', m));
+      });
+      s.on('error', () => {});
+      s.on('close', finish);
+      for (const [data, written] of pending.splice(0)) s.write(data, written);
+    });
+    // A child that never connects (not Node, or it failed early): the channel ends with it.
+    child.once('exit', () => { if (!sock) finish(); });
+  };
+
+  // spawn with an IPC channel: a pipe under LOCAL\ that the child connects to by name (IPC_ENV),
+  // the child's own copy of this file (NODE_OPTIONS) speaking for its end.
+  const spawnWithIpc = function spawnWithIpc(options, stdio, at) {
+    const name = pipeName();
+    const server = net.createServer();
+    server.listen(name);
+    stdio[at] = 'ignore';
+    const envPairs = (options.envPairs || []).filter(
+      (e) => !/^(NODE_CHANNEL_FD|NODE_CHANNEL_SERIALIZATION_MODE|HASKAP_NODE_IPC)=/i.test(e));
+    envPairs.push(`${IPC_ENV}=${name}`);
+    const opts = envPairs.findIndex((e) => /^NODE_OPTIONS=/i.test(e));
+    const need = `--require "${__filename.replace(/\\/g, '/')}"`;
+    if (opts === -1) envPairs.push(`NODE_OPTIONS=${need}`);
+    else if (!envPairs[opts].includes(SELF)) envPairs[opts] += ` ${need}`;
+    const result = cp.ChildProcess.prototype.spawn.call(this, { ...options, stdio, envPairs });
+    if (result !== 0 && result !== undefined) server.close();
+    else ipcParent(this, server);
+    return result;
+  };
+
+  // The child's end, where its parent made the channel so: process.send, 'message',
+  // process.connected, process.disconnect and 'disconnect', as Node's own. As with Node's own,
+  // the channel keeps this process running only while it listens for 'message' or
+  // 'disconnect', or a message is still being sent.
+  const ipcChild = (name) => {
+    const sock = net.connect(name);
+    let text = '';
+    let sending = 0;
+    const listening = () => process.listenerCount('message') + process.listenerCount('disconnect');
+    const settle = () => { if (sending || listening()) sock.ref(); else sock.unref(); };
+    process.connected = true;
+    process.send = (message, ...rest) => {
+      const callback = callbackOf(rest);
+      if (!process.connected) {
+        const err = closedError();
+        if (callback) process.nextTick(callback, err);
+        else process.nextTick(() => process.emit('error', err));
+        return false;
+      }
+      sending += 1;
+      settle();
+      return sock.write(`${JSON.stringify(message)}\n`, (err) => {
+        sending -= 1;
+        settle();
+        if (callback) callback(err || null);
+      });
+    };
+    const ended = () => {
+      if (!process.connected) return;
+      process.connected = false;
+      process.emit('disconnect');
+    };
+    process.disconnect = () => {
+      if (!process.connected) return;
+      sock.end();
+      process.nextTick(ended);
+    };
+    process.channel = { ref() { sock.ref(); }, unref() { sock.unref(); } };
+    process.on('newListener', (event) => {
+      if (event === 'message' || event === 'disconnect') sock.ref();
+    });
+    process.on('removeListener', (event) => {
+      if (event === 'message' || event === 'disconnect') setImmediate(settle);
+    });
+    sock.setEncoding('utf8');
+    sock.on('data', (chunk) => {
+      text = takeMessages(text + chunk, (m) => process.emit('message', m));
+    });
+    sock.on('error', () => {});
+    sock.on('close', ended);
+    settle();
+  };
+
+  if (process.env[IPC_ENV]) {
+    const name = process.env[IPC_ENV];
+    delete process.env[IPC_ENV];
+    ipcChild(name);
+  }
+
   const origSpawn = cp.ChildProcess.prototype.spawn;
   cp.ChildProcess.prototype.spawn = function spawn(options) {
     if (!options || typeof options !== 'object') return origSpawn.call(this, options);
     const stdio = stdioOf(options.stdio);
+    const ipcAt = stdio.indexOf('ipc');
+    if (ipcAt !== -1 && (options.serialization || 'json') === 'json'
+        && stdio.indexOf('ipc', ipcAt + 1) === -1) {
+      return spawnWithIpc.call(this, options, stdio, ipcAt);
+    }
     if (stdio.includes('ipc') || !stdio.includes('pipe')) return origSpawn.call(this, options);
     const made = [];
     let result;

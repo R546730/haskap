@@ -78,7 +78,11 @@ Three things work differently for a program in Windows' sandbox, and Haskap allo
   `\\.\pipe\LOCAL\`, and Node's own pipes for a child's input and output are named
   elsewhere, so Node would stop for good at the first program it starts with pipes (a hook, an
   MCP server). Haskap's sandbox gives every Node program a small preload, in `NODE_OPTIONS`
-  after any options of its own, that makes those pipes where Windows allows them.
+  after any options of its own, that makes those pipes where Windows allows them. The same
+  preload gives `fork`'s message channel (and `spawn` with an `ipc` entry in its stdio, in
+  Node's JSON serialization): the child connects to a pipe under `\\.\pipe\LOCAL\` by name, and
+  its own copy of the preload gives it `process.send` and `'message'`. Passing a socket or
+  server over that channel, and Node's "advanced" serialization, are not supported there.
 - Python 3.12.4 and later make a private folder (`tempfile.mkdtemp`, pytest's cache and
   `tmp_path`) with an access list of its own, which a program in an AppContainer may not set, and
   Python then tries again without end. Haskap's sandbox puts a `sitecustomize` first on

@@ -109,6 +109,62 @@ def test_node_starts_programs_with_pipes_inside_the_jail(tmp_path):
     }
 
 
+# fork's IPC channel both ways (messages sent before the child is ready wait for it), the
+# child's disconnect, a silent child's output beside its channel, and a child that sends its
+# last message and ends.
+FORK_SCRIPT = r"""
+import { fork } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+writeFileSync('echo.cjs', "process.on('message', m => { if (m === 'bye') { process.disconnect(); return; } " +
+  "process.send({echo: m}); }); process.send('ready');");
+writeFileSync('once.cjs', "console.log('out'); process.send({last: process.connected});");
+const out = {};
+const run = (name, fn) => new Promise(res => {
+  const t = setTimeout(() => { out[name] = 'timeout'; res(); }, 20000);
+  fn(v => { clearTimeout(t); out[name] = v; res(); });
+});
+await run('round_trip', done => {
+  const c = fork('./echo.cjs'); const got = [];
+  c.on('message', m => { got.push(m); if (got.length === 3) c.send('bye'); });
+  c.on('disconnect', () => got.push('disconnect'));
+  c.on('close', code => done({code, got, connected: c.connected}));
+  c.send({a: 1}); c.send('héllo');
+});
+await run('silent_last_message', done => {
+  const c = fork('./once.cjs', [], {silent: true}); let o = ''; const got = [];
+  c.stdout.on('data', d => o += d); c.on('message', m => got.push(m));
+  c.on('close', code => done({code, o: o.trim(), got}));
+});
+console.log(JSON.stringify(out));
+"""
+
+
+# Checks that fork's IPC channel works in the jail, where libuv's own channel cannot be made:
+# messages both ways, in order, the child's disconnect, and 'close' after the channel's end.
+def test_fork_talks_with_its_child_inside_the_jail(tmp_path):
+    node = toolchains.node()
+    if node is None:
+        pytest.skip("the pinned Node is not installed")
+    program = Path(node["bin"]) / "node.exe"
+    work = tmp_path / "w"
+    work.mkdir()
+    (work / "t.mjs").write_text(FORK_SCRIPT, encoding="utf-8")
+    layout = jail.JailSpec(chdir=work, mounts=(jail.ro(program.parent), jail.rw(work),
+                                               ("--unshare-net",)))
+    argv = jail.argv(layout, [str(program), str(work / "t.mjs")],
+                     missing=RuntimeError("no sandbox"))
+    env = {k: os.environ[k] for k in ("SystemRoot", "LOCALAPPDATA") if k in os.environ}
+    p = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", timeout=900,
+                       env=env, cwd=work, check=False)
+    assert p.returncode == 0, p.stderr[-2000:]
+    got = json.loads(p.stdout.strip().splitlines()[-1])
+    assert got == {
+        "round_trip": {"code": 0, "connected": False, "got": [
+            "ready", {"echo": {"a": 1}}, {"echo": "héllo"}, "disconnect"]},
+        "silent_last_message": {"code": 0, "o": "out", "got": [{"last": True}]},
+    }
+
+
 # Checks that every jailed program is given Node's stdio help and the flags Node needs there,
 # once, after any NODE_OPTIONS of its own, and that the help is readable in the jail.
 def test_every_jailed_program_gets_nodes_stdio_help_and_may_read_it(tmp_path):
