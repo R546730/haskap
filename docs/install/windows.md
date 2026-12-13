@@ -120,6 +120,15 @@ all go through it: for those, the forwarder stands in for the host with a certif
 run's own authority, trusted only inside the jail, and sends the request to Haskap's proxy on
 the run's grant. A program that ignores its proxy variables reaches nothing at all.
 
+A Python package that an entry needs and whose project publishes only its source (Docling's
+webrtcvad, GPT Researcher's sgmllib3k) is built as the entry installs, in a jail of its own
+with no network, as on Linux: the pinned Zig (`config/toolchains.yaml`, Zig's own Windows build)
+is its C and C++ compiler, named to setuptools as its MinGW compiler, so neither Visual Studio
+nor any other compiler on your PC is used. The first build of an installation takes a few
+minutes more while Zig prepares its C library. An entry's Python environment is compiled as it
+installs (its `.pyc` files), because in the sandbox its folder is read-only and Python would
+otherwise compile every module again at each start.
+
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
 
