@@ -17,7 +17,8 @@
 #     agent's start environment or memory, nor pid 1's or the forwarder's, through /proc.
 #   The command is run as the agent gives it: one argument is a shell command line, run by
 #   /bin/bash -c; several starting with an option are a shell's (`-c line`, as an agent runs
-#   its shell), given to /bin/bash; otherwise a program and its arguments.
+#   its shell), given to /bin/bash; otherwise a program and its arguments. On Windows the
+#   program is started and waited for (no exec there), its status this one's.
 # Used by: adapters/claude_code_adapter/runner.py (CLAUDE_CODE_SHELL_PREFIX),
 #   adapters/goose_adapter/runner.py (GOOSE_SHELL). Standard library only, run with the system
 #   python and -I.
@@ -61,6 +62,19 @@ def main(argv: list[str]) -> int:
     # In a Landlock domain of its own, so the command cannot read the agent's (or pid 1's, or
     # the forwarder's) environment or memory through /proc (confine.py).
     env[confine.CONFINED_ENV] = str(_confine())
+    if sys.platform == "win32":
+        # Windows has no exec (os.execve starts another process and ends this one at once, so
+        # its caller would not wait for the command): the command is started and waited for,
+        # found by its PATH as Windows finds a program (PATHEXT); no Landlock there.
+        import shutil
+        import subprocess
+
+        found = cmd[0] if os.path.isabs(cmd[0]) else shutil.which(cmd[0], path=env.get("PATH"))
+        try:
+            return subprocess.call([found or cmd[0], *cmd[1:]], env=env)
+        except OSError as exc:
+            sys.stderr.write(f"tool_shell: {cmd[0]}: {exc}\n")
+            return 127
     os.execve(cmd[0] if os.path.isabs(cmd[0]) else _which(cmd[0], env), cmd, env)
     return 1
 
