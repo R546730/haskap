@@ -541,6 +541,30 @@ ninja:
     sha256: 07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65
     binary: ninja.exe
     checked: "2026-12-13"        # against the GitHub release asset's digest
+# What unpacks a Windows installer an entry pins (a release download "unpack: nsis": the
+# Tesseract and Ghostscript projects publish their Windows builds only as NSIS installers),
+# without running the installer: 7-Zip 26.06's own 7z.exe and 7z.dll, which read NSIS
+# installers. 7-Zip publishes them only inside its installer, so its standalone 7zr.exe
+# (bootstrap_url, 7z archives alone) takes them out of that installer first (7-Zip's
+# installer is a 7z archive behind a stub): harness.runtime.toolchain_install
+# .install_seven_zip. Both files are pinned by the sha256 GitHub records for the release's
+# assets (ip7z/7zip, the project's own releases); every run of either is in Windows' sandbox
+# (an AppContainer of its own with no network), reading only the file it unpacks and writing
+# only the folder it unpacks into. Windows only. 7-Zip is LGPL-2.1-or-later with BSD-3-Clause
+# parts and the unRAR restriction (its License.txt is kept beside it).
+seven_zip:
+  version: "26.06"
+  licence: LGPL-2.1-or-later AND BSD-3-Clause AND LicenseRef-unRAR
+  source: https://www.7-zip.org/
+  unavailable: "only Windows unpacks a Windows installer"
+  win32-x64:
+    url: https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe
+    sha256: 9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec
+    bootstrap_url: https://github.com/ip7z/7zip/releases/download/26.06/7zr.exe
+    bootstrap_sha256: e80db2dad715a6c5adabe292d31ed54e11f4e9b99ca349827b50573b175891bc
+    binary: 7z.exe
+    unavailable: ""
+    checked: "2026-12-13"        # against GitHub's asset digests for ip7z/7zip 26.06
 # The container daemon a run that builds and runs containers of its own talks to
 # (harness.runtime.podman_engine, sandbox.needs "container-daemon": Trail of Bits Skills' Docker
 # and kind steps): rootless Podman, run by Haskap outside the run's jail in a user and network

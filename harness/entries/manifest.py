@@ -192,8 +192,11 @@ class Download(_Strict):
     #   the installation itself); "deb": a Debian package, its data archive unpacked the same
     #   way (its control files and scripts are never read or run); "file": kept as it is,
     #   at path ``to``; "gz": one gzip-compressed file, kept decompressed at path ``to`` (a
-    #   project that publishes each file compressed, such as DuckDB's extensions).
-    unpack: Literal["tar.gz", "tar.xz", "tar.bz2", "zip", "deb", "file", "gz"]
+    #   project that publishes each file compressed, such as DuckDB's extensions); "nsis": a
+    #   Windows installer (NSIS: the Tesseract and Ghostscript projects publish their Windows
+    #   builds only so), its files unpacked into ``to`` by the pinned 7-Zip in Windows' sandbox,
+    #   never run (harness.entries.install._unnsis), for a windows-* platform only.
+    unpack: Literal["tar.gz", "tar.xz", "tar.bz2", "zip", "deb", "file", "gz", "nsis"]
     to: str = ""
     # An archive's leading folders left out when it is unpacked (its one top folder named
     #   by version and platform), so the program has the same path on every platform.
@@ -247,6 +250,8 @@ class Download(_Strict):
                 _inside(member, "a download's 'only' member")
         if self.skip and self.unpack in ("file", "gz"):
             raise ValueError("only an archive's members can be left out ('skip')")
+        if self.unpack == "nsis" and self.member:
+            raise ValueError("a Windows installer ('nsis') has no 'member' to unpack")
         if self.debs and self.unpack not in ("tar.gz", "tar.xz"):
             raise ValueError("a download of Debian packages ('debs') is a tar.gz or tar.xz")
         if self.member:
@@ -818,6 +823,14 @@ class Install(_Strict):
                 raise ValueError(f"unknown install.extra platforms {unknown}")
         elif self.data and self.method not in ("pip-venv", "npm-ci"):
             raise ValueError("data is for install.method release, pip-venv and npm-ci only")
+        # A Windows installer is unpacked on Windows alone (by the pinned 7-Zip, in its sandbox).
+        nsis = [plat for plat, d in self.release.items() if d.unpack == "nsis"
+                and not plat.startswith("windows-")]
+        nsis += [plat for plat, ds in self.extra.items() for d in ds if d.unpack == "nsis"
+                 and not plat.startswith("windows-")]
+        if nsis or any(d.unpack == "nsis" for d in self.data):
+            raise ValueError("a Windows installer ('nsis') is a download for a windows-* "
+                             f"platform only{': ' + ', '.join(sorted(set(nsis))) if nsis else ''}")
         if self.node_packages:
             _inside(self.node_packages, "install.node_packages")
             if Path(self.node_packages).name != "package-lock.json":
