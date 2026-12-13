@@ -217,3 +217,32 @@ def test_a_writer_keeps_only_its_own_draft():
     new.close()
     new("after the end")
     assert drafts.of("c1") == {}
+
+
+# The tool call a turn's model is writing (drafts.Writer.tool, activity.preparing): shown on the
+# running turn as "preparing" (an MCP tool by its own name, with its kind), gone once the call
+# starts (activity.Recorder.start) or the writer says none; a writer that is not the agent's
+# latest, or no running turn, changes nothing.
+def test_the_tool_call_being_written_is_shown_until_it_runs(tmp_path):
+    from harness.haskap_agents import activity
+
+    t = activity.begin_turn("c2", tmp_path, "haskap", "Haskap")
+    try:
+        w = drafts.Writer("c2", "haskap")
+        w.tool("mcp__haskap__propose_task")
+        p = activity.running("c2")["preparing"]
+        assert (p["tool"], p["kind"]) == ("propose_task", "propose_task") and p["t0"]
+        w.tool("")
+        assert "preparing" not in activity.running("c2")
+        w.tool("mcp__haskap__propose_task")
+        rec = activity.Recorder("c2", tmp_path)
+        a = rec.start("propose_task", {"title": "x"})
+        assert "preparing" not in activity.running("c2")
+        rec.finish(a, "ok", False)
+        drafts.Writer("c2", "haskap")      # a newer writer: the old one says nothing now
+        w.tool("read_document")
+        assert "preparing" not in activity.running("c2")
+        drafts.Writer("c3", "critic").tool("read_document")   # no running turn: nothing
+        w.close()
+    finally:
+        activity.end_turn("c2", tmp_path, t)

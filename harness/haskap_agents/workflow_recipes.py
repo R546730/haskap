@@ -99,8 +99,9 @@ def specs(conv) -> list[tools.Spec]:
         tools.Spec("list_saved_workflows", (
             "List the person's saved and imported workflows: id, name, description, the inputs "
             "each asks for each time (name, hint, default), its steps and how often it was "
-            "used. Use one on a task with propose_task's from_workflow. A workflow the person "
-            "deleted is not listed."),
+            "used. Use one on a task with propose_task's from_workflow. For a new piece of "
+            "work, check whether one fits the job; only when one does, offer it with "
+            "ask_questions. A workflow the person deleted is not listed."),
             tools._obj({}), lambda _a: (json.dumps(listing(), indent=1), False)),
         tools.Spec("read_saved_workflow", (
             "Read one saved or imported workflow by its id or name: everything list_saved_"

@@ -24,7 +24,7 @@ SAY = ("const r = await post('/api/agents/c/%s/say', {text: %r});"
 
 HASKAP_DRAFT = """
 const d = await until(() => [...document.querySelectorAll('[data-part=np-turn] [data-part=np-draft]')]
-  .find(x => /export path now/.test(x.innerText)), 20000);
+  .find(x => /injected>x<\\/b>/.test(x.innerText)), 20000);
 const b = d.closest('[data-part=np-turn]');
 return {who: b.dataset.who, text: d.innerText.trim(), timeline: !!b.querySelector('[data-part=np-timeline]'),
   afterTimeline: !!(b.querySelector('[data-part=np-timeline]') && (b.querySelector('[data-part=np-timeline]').compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING)),
@@ -60,12 +60,22 @@ def test_a_reply_is_shown_as_it_is_written_then_replaced_by_the_message(chat, tm
         # Haskap writes; its text so far is in its Working bubble, plain text under the timeline.
         ctl.queue.append([("write", "Checking the export"),
                           ("write", "Checking the export path now <b class=injected>x</b>"),
+                          ("tool", "mcp__haskap__propose_task"),
                           ("wait", "haskap"), ("text", "Checking the export path now: it streams.")])
         page.js(SAY % (cid, "Is the export safe on big files?"))
         got = page.js(HASKAP_DRAFT)
         assert got["who"] == "planner" and got["timeline"] and got["afterTimeline"], got
         assert got["text"] == "Checking the export path now <b class=injected>x</b>", got
         assert got["html"], got
+        # While its model writes a tool call (a whole plan, no text meanwhile), the call is a
+        # running step of its turn, with its timer: never Working on nothing.
+        prep = page.js("const s = await until(() => document.querySelector('[data-part=np-turn] [data-part=np-step][data-preparing]'), 20000);"
+                       " return {text: s.innerText.replace(/\\s+/g, ' ').trim(), state: s.dataset.state,"
+                       " head: s.closest('[data-part=np-timeline]').querySelector('[data-part=np-tl-head]').innerText.replace(/\\s+/g, ' ').trim()}")
+        assert prep["state"] == "running" and prep["text"].startswith("Proposing the plan"), prep
+        assert "action" not in prep["head"], prep
+        page.js("document.querySelector('[data-part=np-step][data-preparing]').scrollIntoView({block: 'center'}); return 1")
+        _shot(page, "preparing-1280-light.png")
         ctl.gate("haskap").set()
         page.js("await until(() => [...document.querySelectorAll('[data-part=np-messages] > .np-msg[data-who=planner]')]"
                 ".some(m => /it streams\\./.test(m.innerText)), 20000);"

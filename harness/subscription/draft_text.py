@@ -31,6 +31,7 @@ class Draft:
         self.parts: list[str] = []
         self._last = 0.0
         self._said = ""
+        self._tool = ""
 
     # Adds ``chunk`` to message ``key``'s text (a different key starts a new message, and the
     # draft is that message's text from then on) and passes the text on when it is due.
@@ -48,6 +49,22 @@ class Draft:
     # Returns: None.
     def restart(self) -> None:
         self.parts = []
+        self.tool("")
+
+    # Says the model is writing a call to tool ``name`` now ("": it no longer is), to the caller's
+    #   ``on_text.tool`` when it has one (harness.haskap_agents.drafts.Writer), at once and only
+    #   when it changed. A model writing a long call (a whole plan) prints no text meanwhile, so
+    #   without it the page would show the turn working on nothing. A runtime that cannot tell
+    #   never calls it, and the page shows the turn's steps as before.
+    # Returns: None.
+    def tool(self, name: str) -> None:
+        said = getattr(self.on_text, "tool", None)
+        name = str(name or "")
+        if said is None or name == self._tool:
+            return
+        self._tool = name
+        with contextlib.suppress(Exception):   # the page's note never fails the turn
+            said(name)
 
     # Passes the text so far on to ``on_text`` when it changed and EVERY seconds have gone by
     #   since the last time. Called again from the runtime's reading loop, so the last chunk of

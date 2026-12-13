@@ -267,6 +267,29 @@ def end_turn(cid: str, root: Path | None, t: dict, state: str = "done") -> None:
     _append(cid, root, {"e": "end", "turn": t["id"], "t1": _now(), "state": str(state)})
 
 
+# Notes that agent ``who``'s running turn in ``cid`` is writing a call to ``tool`` (its model is
+#   writing the call's arguments, which can take a minute for a whole plan; nothing has run yet),
+#   or, with ``tool`` empty, that it no longer is. Shown as the turn's "preparing", {"tool", "kind",
+#   "t0"}, until the call starts (Recorder.start) or the model's next response begins. Only a
+#   runtime that says so gives it (Claude Code's partial messages: claude_runtime._partial);
+#   with any other the turn shows its steps as before. Nothing when ``who`` has no running turn.
+#   An MCP tool's name as Claude Code gives it ("mcp__haskap__propose_task") is taken as its own.
+# Returns: None.
+def preparing(cid: str, who: str, tool: str = "") -> None:
+    name = str(tool or "")
+    if name.startswith("mcp__"):
+        name = name.rsplit("__", 1)[-1]
+    with _MU:
+        t = next((x for x in reversed(_TURNS.get(str(cid)) or []) if x["who"] == who), None)
+        if t is None:
+            return
+        if not name:
+            t.pop("preparing", None)
+        elif (t.get("preparing") or {}).get("tool") != name:
+            t["preparing"] = {"tool": name, "kind": KINDS.get(name, ("tool", ""))[0],
+                              "t0": _now()}
+
+
 # Returns: Conversation ``cid``'s running turn of agent ``who`` (the latest), else its latest
 #   running turn of anyone (a call made for the turn under way: the researcher Haskap asked),
 #   or None. Hold _MU.
@@ -329,6 +352,8 @@ class Recorder:
         if t is None:
             t = own = begin_turn(self.cid, self.root, self.who, self.name)
         kind, group = KINDS.get(tool, ("tool", ""))
+        with _MU:
+            t.pop("preparing", None)          # the call it was writing runs now
         safe_args = summarize_args(tool, args)
         a = {"id": "a" + secrets.token_hex(6), "turn": t["id"], "who": self.who,
              "name": self.name, "tool": tool, "kind": kind, "group": group,
@@ -869,6 +894,8 @@ def _shown(t: dict, brief: bool) -> dict:
     heavy = ("diff", "out", "results", "args", "live", "noted")
     with _MU:
         head = {k: t[k] for k in ("id", "who", "name", "t0")}
+        if t.get("preparing"):
+            head["preparing"] = dict(t["preparing"])
         acts = [{k: v for k, v in a.items() if k not in heavy} for a in t["actions"]] if brief \
             else copy.deepcopy(t["actions"])
     for a in acts:

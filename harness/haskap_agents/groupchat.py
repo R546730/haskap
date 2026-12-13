@@ -1371,9 +1371,12 @@ def _reply(conv, names: list[str], opener, joined: bool) -> dict:
                         f"{its} area). If the run should change, propose the change with "
                         "propose_task for the person to apply; otherwise say in a sentence why "
                         "not.", opener)
-    return conv.run(f"[System] {who} gave {its} verdict above. Reply to the critique in the "
-                    "conversation first, in a few sentences; then, if the plan should change, "
-                    "revise it with propose_task: the person applies it.", opener)
+    # (Its reply is what it writes after its last tool call, as every runtime's answer is: the
+    # plan first, then the reply, so the reply is kept.)
+    return conv.run(f"[System] {who} gave {its} verdict above. If the plan should change, "
+                    "first revise it with propose_task (the person applies it); then reply to "
+                    "the critique in the conversation in a few sentences, saying what changed "
+                    "and why.", opener)
 
 
 # The agents Haskap asked in its last turn: those it invited (invite_guest: each joins, and

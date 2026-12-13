@@ -759,6 +759,7 @@ function npTlDetail(cid, a){
 // opened)}. Returns the list item.
 function npTlStep(a, opts){
   const li = el('li', 'np-step'); li.dataset.state = a.state; li.dataset.part = 'np-step'; li.dataset.kind = a.kind;
+  if (a.preparing) li.dataset.preparing = '';
   const mk = el('span', 'np-mk'); mk.append(npTlMark(a.state)); li.append(mk);
   const b = el('button', 'np-step-line'); b.type = 'button';
   if (opts.who) b.append(el('span', 'np-tl-who', a.name || ''));
@@ -832,9 +833,15 @@ const NP_TL_SELF = new Set(['give_verdict']);
 // 40 s · 6 actions") instead of saying what they were, and a live turn folds too ("Working 0:16 ·
 // 5 actions", or "Waiting for you" while a step waits for the person's yes) to the step running now,
 // with anything waiting or failed kept in view; its chevron opens the whole rail.
+// The step a running turn's model is writing now (t.preparing: activity.preparing, a call whose
+// arguments it writes, a whole plan taking a minute), as a running step on its rail; none when its
+// runtime cannot tell, or when the turn is not running.
+const npTlPreparing = t => t.state === 'working' && t.preparing && t.preparing.tool
+  ? {id: 'prep-' + t.id, tool: t.preparing.tool, kind: t.preparing.kind || 'tool', state: 'running', t0: t.preparing.t0 || t.t0, target: '', preparing: true} : null;
 function npTimeline(cid, t, o){
   const compact = !!(o && o.compact);
-  const acts = npTlCorrected(t.actions);
+  const prep = npTlPreparing(t);
+  const acts = npTlCorrected(t.actions).concat(prep ? [prep] : []);
   const live = t.state === 'working';
   if (!live && acts.every(a => NP_TL_SELF.has(a.kind) && a.state === 'done')) return null;
   const box = el('div', 'np-tl'); box.dataset.part = 'np-timeline'; box.dataset.turn = t.id; box.dataset.state = live ? 'working' : 'done';
@@ -843,12 +850,12 @@ function npTimeline(cid, t, o){
   const refused = acts.filter(a => a.state === 'refused'), failed = acts.filter(a => a.state === 'failed');
   const waiting = acts.filter(a => a.state === 'waiting');
   const open = (live && !compact) || (npTlOpen.has(key) ? npTlOpen.get(key) : false);
-  const count = npActions(acts.length);
+  const count = npActions(acts.length - (prep ? 1 : 0));
   let head;
   if (live && !compact) {
     head = el('div', 'np-tl-head'); head.setAttribute('role', 'status');
     const words = el('span', 'np-tl-words'); words.append(el('span', 'np-tl-t', T('Working')), ' ', npTimer(t.t0));
-    if (acts.length) words.append(' · ' + npActions(acts.length));
+    if (acts.length > (prep ? 1 : 0)) words.append(' · ' + count);
     head.append(uiWorkingArcs(), words);
   } else {
     head = el('button', 'np-tl-head'); head.type = 'button'; head.setAttribute('aria-expanded', String(open));
@@ -856,7 +863,7 @@ function npTimeline(cid, t, o){
     const words = el('span', 'np-tl-words');
     let mark;
     if (compact && waiting.length) { words.append(el('span', 'np-tl-t', T('Waiting for you')), ' · ' + count); mark = npTlMark('waiting'); }
-    else if (live) { words.append(el('span', 'np-tl-t', T('Working')), ' ', npTimer(t.t0)); if (acts.length) words.append(' · ' + count); mark = uiWorkingArcs(); }
+    else if (live) { words.append(el('span', 'np-tl-t', T('Working')), ' ', npTimer(t.t0)); if (acts.length > (prep ? 1 : 0)) words.append(' · ' + count); mark = uiWorkingArcs(); }
     else { const time = npDur((t.t1 || t.t0) - t.t0);
       words.append((stopped ? T('Stopped after {time}', {time}) : T('Worked for {time}', {time})) + ' · ' + (compact ? count : npTlSummary(acts))); mark = npTlTurnMark(t.state, failed.length); }
     if (!live) {
@@ -918,7 +925,7 @@ function npAgentWorking(t, v){
   const d = el('p', 'np-agent-working'); d.setAttribute('role', 'status'); d.dataset.part = 'np-agent-working'; d.dataset.agent = t.who;
   const mark = el('span', 'np-aw-mark', (t.name || '?')[0].toUpperCase()); mark.setAttribute('aria-hidden', 'true');
   npTint(mark, t.who, v);
-  const now = [...(t.actions || [])].reverse().find(a => a.state === 'running' || a.state === 'waiting');
+  const now = [...(t.actions || [])].reverse().find(a => a.state === 'running' || a.state === 'waiting') || npTlPreparing(t);
   // (The app's working motion: the small arcs, and "Thinking" stepping its dots as Working does.)
   let doing = now ? npTlLine(now) : null;
   if (!doing) {
@@ -931,20 +938,58 @@ function npAgentWorking(t, v){
   return d;
 }
 
-// An agent's reply while it is written (text: its draft, plain text): drawn as its finished
-// message is (npMessage: its mark, its name, md's text-only rendering, never HTML) and tinted with
-// its colour, so the message takes its place without a jump. Returns the element.
-function npDraftBubble(t, text, v){
-  const d = npMessage({who: 'guest', guest: t.who, name: t.name || '', text});
+// A reply being written comes in a burst with each read (every NP_DRAFT_POLL_MS): its new words
+// are let out evenly until the next read is due, so they flow in rather than jump a few lines at a
+// time. By draft key (conversation and who writes): {full: the text read, shown: how many of its
+// characters are out, rate: characters a millisecond, at: when shown was last moved on}. A text
+// that does not go on from what is out (a new model response) starts again from nothing. Only
+// what is drawn is paced: the text read and the finished message are as the server gives them.
+const npDraftPaced = new Map();
+let npDraftTimer = 0;
+// Moves draft p's shown characters on to time now (ms).
+function npDraftStep(p, now){ p.shown = Math.min(p.full.length, p.shown + p.rate * (now - p.at)); p.at = now; }
+// Returns: the part of draft key's text (full, as just read) to draw now.
+function npDraftPace(key, full){
+  const now = performance.now();
+  let p = npDraftPaced.get(key);
+  if (p) npDraftStep(p, now);
+  if (!p || !full.startsWith(p.full.slice(0, Math.floor(p.shown)))) p = {full: '', shown: 0, rate: 0, at: now};
+  if (full !== p.full) { p.full = full; p.rate = Math.max(0, full.length - p.shown) / NP_DRAFT_POLL_MS; }
+  npDraftPaced.set(key, p);
+  if (!npDraftTimer) npDraftTimer = setTimeout(npDraftTick, 50);
+  return full.slice(0, Math.floor(p.shown));
+}
+// Draws each draft on the page with its next characters, every 50 ms while one has more to show.
+function npDraftTick(){
+  npDraftTimer = 0;
+  const now = performance.now(); let more = false;
+  for (const node of document.querySelectorAll('[data-draft-key]')) {
+    const p = npDraftPaced.get(node.dataset.draftKey); if (!p) continue;
+    const before = Math.floor(p.shown); npDraftStep(p, now);
+    if (Math.floor(p.shown) !== before) node.replaceChildren(...md(p.full.slice(0, Math.floor(p.shown))).childNodes);
+    if (p.shown < p.full.length) more = true;
+  }
+  if (more) npDraftTimer = setTimeout(npDraftTick, 50);
+}
+
+// An agent's reply while it is written (text: its draft, plain text; key: its draft key, for
+// npDraftPace): drawn as its finished message is (npMessage: its mark, its name, md's text-only
+// rendering, never HTML) and tinted with its colour, so the message takes its place without a
+// jump. Returns the element.
+function npDraftBubble(t, text, v, key){
+  const d = npMessage({who: 'guest', guest: t.who, name: t.name || '', text: npDraftPace(key, text)});
   npTint(d, t.who, v);
   d.dataset.part = 'np-draft'; d.dataset.agent = t.who; d.setAttribute('aria-busy', 'true');
+  const words = d.querySelector(':scope > .md'); if (words) words.dataset.draftKey = key;
   return d;
 }
 
-// Haskap's reply while it is written (text: its draft, plain text), for its Working bubble under
-// its steps, rendered as its finished message is (md: text only). Returns the element.
-function npDraftText(text){
-  const d = md(text); d.dataset.part = 'np-draft'; d.setAttribute('aria-busy', 'true');
+// Haskap's reply while it is written (text: its draft, plain text; key: its draft key), for its
+// Working bubble under its steps, rendered as its finished message is (md: text only). Returns
+// the element.
+function npDraftText(text, key){
+  const d = md(npDraftPace(key, text)); d.dataset.part = 'np-draft'; d.setAttribute('aria-busy', 'true');
+  d.dataset.draftKey = key;
   return d;
 }
 
@@ -1487,9 +1532,9 @@ async function renderAgentConversation(cid){
     // finished message then takes the draft's place.
     const drafts = v.drafts || {};
     for (const t of running) {
-      if (t.who !== 'haskap') { msgs.append(drafts[t.who] ? npDraftBubble(t, drafts[t.who], v) : npAgentWorking(t, v)); continue; }
+      if (t.who !== 'haskap') { msgs.append(drafts[t.who] ? npDraftBubble(t, drafts[t.who], v, cid + ':' + t.who) : npAgentWorking(t, v)); continue; }
       const rb = npTurnBubble(cid, t); npTint(rb, t.who, v);
-      if (drafts.haskap) rb.append(npDraftText(drafts.haskap));
+      if (drafts.haskap) rb.append(npDraftText(drafts.haskap, cid + ':haskap'));
       msgs.append(rb);
     }
     body.append(msgs);

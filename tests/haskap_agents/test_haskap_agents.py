@@ -385,7 +385,7 @@ def test_haskap_invites_a_guest_which_speaks_stays_and_is_replied_to(tmp_path, a
         ("system", "Critic joined the conversation")) < said.index(("guest", "It may fail."))
     assert said[-1] == ("planner", "Good point: I add a rollback step.")
     assert "[Guest verdict] Critic (concerns" in made[0].texts[-1]
-    assert "Reply to the critique" in made[0].texts[-1]
+    assert "reply to the critique" in made[0].texts[-1]
     # It stays in the group chat until the person lets it go.
     assert made[1].texts[0].endswith("risky change")
     assert [g["id"] for g in view["guests"]] == ["critic"]
@@ -634,7 +634,7 @@ def test_a_mention_is_a_cold_start_and_only_the_card_reaches_the_planner(tmp_pat
     assert view["messages"][-2]["who"] == "card"
     text = made[0].texts[-1]
     assert "[Guest verdict] Critic (concerns, on task version 1): No rollback." in text
-    assert "Reply to the critique" in text and "LONG GUEST REPLY" not in text
+    assert "reply to the critique" in text and "LONG GUEST REPLY" not in text
 
 
 def test_the_explainer_runs_the_catalogs_explain_simply_skill(tmp_path):

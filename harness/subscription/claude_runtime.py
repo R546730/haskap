@@ -1115,8 +1115,11 @@ class ClaudeRuntime:
     # Takes one ``stream_event`` line (Claude Code's partial message: {"type": "stream_event",
     # "event": a Messages API stream event, "parent_tool_use_id"}) into the reply so far: a
     # ``message_start`` begins a new model response, whose draft starts again (the turn's answer
-    # is its last response), and each ``content_block_delta`` whose delta is a ``text_delta``
-    # adds its text. Anything else, a sub-agent's, or a line not of that shape is passed over.
+    # is its last response), each ``content_block_delta`` whose delta is a ``text_delta``
+    # adds its text, and a ``content_block_start`` of a ``tool_use`` block says which tool the
+    # model is writing a call to (Draft.tool: the page shows it until the call runs, since a
+    # long call, a whole plan, prints no text). Anything else, a sub-agent's, or a line not of
+    # that shape is passed over.
     # Returns: None.
     def _partial(self, ev: dict, st: _Turn) -> None:
         e = ev.get("event")
@@ -1124,6 +1127,9 @@ class ClaudeRuntime:
             return
         if e.get("type") == "message_start":
             st.draft.restart()
+        elif e.get("type") == "content_block_start" and isinstance(e.get("content_block"), dict) \
+                and e["content_block"].get("type") == "tool_use":
+            st.draft.tool(str(e["content_block"].get("name") or ""))
         elif e.get("type") == "content_block_delta" and isinstance(e.get("delta"), dict) \
                 and e["delta"].get("type") == "text_delta":
             st.draft.add(e["delta"].get("text"))

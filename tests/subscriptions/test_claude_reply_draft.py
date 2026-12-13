@@ -67,3 +67,28 @@ def test_a_turn_without_on_text_is_unchanged(world):  # noqa: F811
     assert out.status == "completed" and out.text == "".join(PIECES)
     assert out.requests == 1 and out.collection["source"] == "result"
     _no_claude_left(rt)
+
+
+# Keeps what a turn says of its reply, in order: ("text", the text so far) and ("tool", the tool
+# the model is writing a call to, "" once it no longer is).
+class _Said(list):
+    def __call__(self, text):
+        self.append(("text", text))
+
+    def tool(self, name):
+        self.append(("tool", name))
+
+
+# Checks that while the model writes a tool call (no text meanwhile) ``on_text.tool`` is told
+# which tool, from Claude Code's content_block_start of the tool_use block, that the next model
+# response says it no longer is, and that the answer is as before.
+def test_on_text_is_told_the_tool_call_being_written(world, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(draft_text, "EVERY", 0)
+    world.queue({"tool": "Bash", "input": {"command": "true"}}, {"text": "Done."})
+    said = _Said()
+    rt, _, out = _turn(on_text=said)
+    assert out.text == "Done."
+    assert ("tool", "Bash") in said, said
+    i = said.index(("tool", "Bash"))
+    assert ("tool", "") in said[i:] and said[-1] == ("text", "Done."), said
+    _no_claude_left(rt)

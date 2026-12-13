@@ -50,6 +50,17 @@ class Writer:
             if not self.closed and self._latest():
                 _DRAFTS.setdefault(self.cid, {})[self.who] = str(text or "")
 
+    # Notes on the agent's running turn the tool call its model is writing now ("": none), for
+    #   the page (activity.preparing), while this writer is open and still the agent's latest.
+    # Returns: None.
+    def tool(self, name: str) -> None:
+        with _MU:
+            mine = not self.closed and self._latest()
+        if mine:
+            from harness.haskap_agents import activity
+
+            activity.preparing(self.cid, self.who, name)
+
     # Empties the draft, keeping the writer open (a turn trying its next model starts again).
     # Returns: None.
     def reset(self) -> None:
