@@ -135,3 +135,29 @@ def test_a_host_runs_outputs_are_library_items(tmp_path, monkeypatch):
     (d / "host" / "status.json").write_text('{"status": "waiting", "node": "approve"}')
     assert library_view.answer(state)["items"][0]["active_run"] == [rid]
 
+
+
+# A run that ended without its result (Haskap's checks did not pass, rejected, a step failed)
+# keeps nothing, as its page says: none of its files are in the Library. One that ended with its
+# result, or is still going, has its files there; one that went on after an end counts as going.
+def test_a_run_that_ended_without_its_result_keeps_nothing_in_the_library(tmp_path, monkeypatch):
+    from harness.record import events
+    from tests.support import host_records as hr
+
+    monkeypatch.setenv("HASKAP_HOME", str(tmp_path / "home"))
+    root = tmp_path / "host-runs"
+    made = {"host/nodes/r-1/outputs/answer.md": "the answer"}
+    out = hr.finished("research", {"answer": ("report", "host/nodes/r-1/outputs/answer.md",
+                                              "the answer")})
+    failed = hr.write_run(root, "host-20261201-100000-aaaaaa", files=made, evs=(
+        out, events.HostEnded(kind="external_blocker",
+                              detail="Haskap's checks of what it made did not pass.", steps=3)))
+    done = hr.write_run(root, "host-20261201-110000-bbbbbb", files=made, evs=(
+        out, events.HostEnded(kind="completed", detail="done", steps=3)))
+    going = hr.write_run(root, "host-20261201-120000-cccccc", files=made, evs=(out,))
+    assert library.run_outputs(failed) == []
+    assert [r["name"] for r in library.run_outputs(done)] == ["answer.md"]
+    assert [r["name"] for r in library.run_outputs(going)] == ["answer.md"]
+    # Tried again after it ended: its new output is listed.
+    hr.append(failed, out)
+    assert [r["name"] for r in library.run_outputs(failed)] == ["answer.md"]

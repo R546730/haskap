@@ -7,7 +7,10 @@
 #
 # A run's files in the Library are the outputs each step of a host run (harness.host) ended
 # with, as its audit log records them (adapter_finished: each output's name, kind, path in the
-# run folder and sha256): the latest of each step's outputs, a file still in the run's folder.
+# run folder and sha256): the latest of each step's outputs, a file still in the run's folder,
+# of a run still going or one that ended with its result (host_ended "completed"). A run that
+# ended without it (its checks did not pass, rejected, a step that failed) keeps nothing: its
+# page says so, and none of its files are listed.
 # The run roots given are host runs folders (harness.ui.host_runs.root_of). Each use links the
 # run's page (#entryrun/<id>, which opens a plan's run in its conversation). Records of the
 # deleted loop engine (artifacts.jsonl, downloads.jsonl) are not read.
@@ -81,17 +84,23 @@ def run_outputs(run_dir: Path) -> list[dict]:
     if not ((host / "run.json").is_file() or (host / "workflow.json").is_file()):
         return []
     latest: dict[tuple[str, str, str], tuple[dict, dict]] = {}
+    # How the run ended (its last host_ended's kind), "" while it has not, or it went on after.
+    ended = ""
     try:
         with (run_dir / "audit.jsonl").open("rb") as fh:
             for raw in fh:
-                if b'"adapter_finished"' not in raw:
+                if b'"adapter_finished"' not in raw and b'"host_ended"' not in raw:
                     continue
                 try:
                     e = json.loads(raw)
                 except ValueError:
                     continue
+                if isinstance(e, dict) and e.get("event") == "host_ended":
+                    ended = str(e.get("kind") or "ended")
+                    continue
                 if not isinstance(e, dict) or e.get("event") != "adapter_finished":
                     continue
+                ended = ""
                 for o in e.get("outputs") or ():
                     if isinstance(o, dict) and o.get("path"):
                         key = (str(e.get("state") or ""), str(o.get("name") or ""),
@@ -99,6 +108,10 @@ def run_outputs(run_dir: Path) -> list[dict]:
                         latest.pop(key, None)
                         latest[key] = (e, o)
     except OSError:
+        return []
+    if ended and ended != "completed":
+        # It ended without its result (its checks did not pass, it was rejected, a step failed):
+        # its page says nothing was kept, so nothing of it is in the Library.
         return []
     # Only each step's newest version of an output: an earlier run of the step made way for it.
     newest: dict[tuple[str, str], str] = {}
