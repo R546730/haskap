@@ -120,13 +120,34 @@ all go through it: for those, the forwarder stands in for the host with a certif
 run's own authority, trusted only inside the jail, and sends the request to Haskap's proxy on
 the run's grant. A program that ignores its proxy variables reaches nothing at all.
 
+Skill packs whose tools have Windows builds name Windows too: Claude SEO, Claude Skills,
+Cloudflare Security Audit, Modern Web Guidance, Sentry Skills, UI/UX Pro Max, PPT Master and
+Claude Code Game Studios, beside the Markdown-only packs. Their hosts run commands in Windows
+PowerShell, so a pack's tool is its Windows build (`node.exe`, `uv.exe`, `gh.exe`, Chrome
+Headless Shell's win64 build, each pinned by sha256), or a `.cmd` launcher for a Node script:
+Node's own `npm.cmd` and `npx.cmd`, and Modern Web Guidance's `npx.cmd`, written at install,
+which turns its documented `npx -y modern-web-guidance@latest ...` into the pinned CLI with no
+network. A pack's MCP server starts the same builds. A pack's Python environment has
+`python3.exe` beside `python.exe`, the name its scripts are run by, and its Python writes UTF-8
+(`PYTHONUTF8=1`), as in a Linux jail. Claude Code Game Studios' scripts are bash scripts: it is
+given the pinned BusyBox as `bash.exe`, which runs them (and a `#!` script they start) as its
+POSIX shell. A pack's plugin hooks, which are POSIX shell, do not run on Windows yet. A build an
+install runs from source (Modern Web Guidance's launchers) runs in Windows' sandbox too, with no
+network.
+
+Claude SEO's own scripts refuse a proxy at a loopback address, and a proxy is a Windows
+jail's only way out, so its site audit's own crawler fetches nothing there; its one-page review,
+which reads the page through Haskap's fetch tool, works.
+
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
 
 ## What does not work on Windows yet
 
 - Catalog entries without a Windows build (most of the catalog today: each needs a Windows
-  pin), and entries that need system packages, a display, a browser, containers or the GPU.
+  pin), and entries that need system packages, a display, a browser, containers or the GPU
+  (Game Dev Skills needs a display for its engines, and Trail of Bits Skills a container
+  daemon).
 - OpenCode: on Linux each command it runs is kept from its connection's grant by a sandbox of
   its own; inside one AppContainer a command could read OpenCode's memory, and a program in an
   AppContainer cannot make another, so it is not run on Windows yet.
