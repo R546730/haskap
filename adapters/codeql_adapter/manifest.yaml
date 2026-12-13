@@ -62,12 +62,27 @@ install:
       size: 1260284068
       unpack: tar.gz
     darwin-arm64: *mac
+    # Windows x64: GitHub's own Windows bundle of the same release (codeql/codeql.exe), its
+    # sha256 the digest GitHub records for it, checked by download. There is no Windows Arm64
+    # bundle.
+    windows-x64:
+      url: https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.5/codeql-bundle-win64.tar.gz
+      sha256: 6d0befdb4a1d60906b05610e16ac9d00b3d083ab885bb005d934a3a43fae69b4
+      size: 699874229
+      unpack: tar.gz
   program: codeql/codeql
+  programs:
+    windows-x64: codeql/codeql.exe
 pack:
   # Claude Code first: it is the Claude plan's own client; Codex is the ChatGPT plan's.
   hosts: [claude-code, codex, opencode]
-  tools:
-    codeql: codeql/codeql
+  # Its CLI, codeql/codeql.exe on Windows.
+  platform_tools:
+    linux-x64: {codeql: codeql/codeql}
+    linux-arm64: {codeql: codeql/codeql}
+    darwin-x64: {codeql: codeql/codeql}
+    darwin-arm64: {codeql: codeql/codeql}
+    windows-x64: {codeql: codeql/codeql.exe}
   brief: brief.md
 entry_points:
   - id: scan

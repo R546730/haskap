@@ -13,11 +13,12 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from harness.entries import areas, install, manifest, registry
+from harness.entries import areas, install, manifest, packs, registry
 from harness.haskap_agents import planner
 from harness.runtime import winsock_unix
 
@@ -48,10 +49,23 @@ def test_it_is_non_free_kept_apart_labelled_and_asked_about():
 
 def test_its_bundle_is_pinned_for_every_computer():
     m = _entry().manifest
-    assert set(m.install.release) == set(manifest.DEFAULT_PLATFORMS)
+    # Every computer GitHub builds a bundle for: Windows on x64 alone (codeql/codeql.exe).
+    assert set(m.install.release) == {*manifest.DEFAULT_PLATFORMS, "windows-x64"}
     for d in m.install.release.values():
         assert "/codeql-bundle-v2.27.5/codeql-bundle-" in d.url and len(d.sha256) == 64
-    assert m.pack.tools == {"codeql": "codeql/codeql"} and m.install.program == "codeql/codeql"
+    assert m.install.program == "codeql/codeql"
+    assert m.install.programs == {"windows-x64": "codeql/codeql.exe"}
+    assert m.pack.tools == {}
+    for plat in m.install.release:
+        assert m.pack.platform_tools[plat] == {
+            "codeql": m.install.programs.get(plat, m.install.program)}
+
+
+def _installed_ready() -> bool:
+    from tests.entries.test_run_entry import _bwrap_works
+
+    e = registry.get("codeql")
+    return e is not None and install.installed(e) is not None and _bwrap_works()
 
 
 def _jail_ready() -> bool:
@@ -65,9 +79,38 @@ APP = ("import subprocess\nfrom flask import Flask, request\n\napp = Flask(__nam
        "shell=True)\n")
 
 
+# On Windows, where no jail is given the public web its runs need, the CLI its host would be
+# given (codeql.exe) starts confined with no network (harness.runtime.confine: an AppContainer)
+# and lists its languages. Building a database there is not tested: CodeQL's Java resolves each
+# path's real name by listing every folder above it, which an AppContainer may not.
+@pytest.mark.skipif(not _installed_ready() or sys.platform != "win32",
+                    reason="codeql is not installed, no sandbox, or not Windows (elsewhere its "
+                           "host's jail runs it, below)")
+def test_its_pinned_cli_starts_confined_offline_on_windows(tmp_path):
+    from harness.runtime import confine
+
+    root, found = packs.tools(_entry())
+    codeql = str(dict(found)["codeql"])
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    said = ""
+    for args in (["version", "--format=terse"], ["resolve", "languages", "--format=json"]):
+        r = subprocess.run(confine.command([codeql, *args], [ws], readable=[root]), cwd=ws,
+                           capture_output=True, text=True, timeout=1200, check=False,
+                           stdin=subprocess.DEVNULL)
+        assert r.returncode == 0, (args, r.stdout[-3000:], r.stderr[-3000:])
+        said += r.stdout
+    assert said.startswith("2.27.5")
+    languages = json.loads(said[said.index("{"):])
+    assert {"python", "javascript", "java"} <= set(languages), sorted(languages)
+
+
 # The real jail, offline: CodeQL builds a Python database of the working copy and its security
 # suite finds the command injection, written as SARIF.
 @pytest.mark.skipif(not _jail_ready(), reason="codeql or bubblewrap is not installed")
+@pytest.mark.skipif(sys.platform == "win32", reason=(
+    "Windows gives no jail the public-web way out yet (the broker refuses it: sending every "
+    "connection through Haskap's checks there needs an administrator)"))
 def test_the_jail_builds_a_database_and_finds_the_injection(tmp_path):
     from harness.entries import broker
     from harness.runtime.run_env import subprocess_env
