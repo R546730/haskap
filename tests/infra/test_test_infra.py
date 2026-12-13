@@ -142,6 +142,28 @@ def test_a_reused_pid_does_not_keep_a_dead_run_s_root_alive(base):
     testroot.remove_root(root, mine=True)
 
 
+# Checks, on Windows, that a run whose creator this process may not open (a run started from a
+# sandboxed shell cannot open the others' processes) is alive, so its root is never removed
+# under it; one whose creator has ended is not.
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' process access")
+def test_a_run_whose_creator_cannot_be_opened_here_is_alive(base, monkeypatch):
+    root = testroot.create_root(base)
+    marker = json.loads((root / testroot.OWNER_FILE).read_text(encoding="utf-8"))
+    ended = subprocess.Popen([sys.executable, "-c", ""])
+    ended.wait()
+    try:
+        assert not testroot._windows_denied(os.getpid())
+        assert not testroot.owner_alive({**marker, "pid": ended.pid})
+        monkeypatch.setattr(testroot, "identity", lambda pid, **kw: None)
+        assert not testroot.owner_alive(marker)
+        monkeypatch.setattr(testroot, "_windows_denied", lambda pid: pid == marker["pid"])
+        assert testroot.owner_alive(marker)
+        assert testroot.remove_root(root) is False and root.exists()
+    finally:
+        monkeypatch.undo()
+        testroot.remove_root(root, mine=True)
+
+
 # Checks that prune_stale names every stale root in a dry run, keeps the newest failed roots
 #   (keep_failed), removes killed and kept dead roots, never touches live or unmarked ones,
 #   and with everything=True removes the remaining failed roots.

@@ -131,6 +131,24 @@ def _windows_start(pid: int) -> int | None:
         k32.CloseHandle(h)
 
 
+# Windows: whether process `pid` exists but this process is refused opening it (a run from a
+# sandboxed or lower-privileged shell, which cannot open the other runs' processes; an ended
+# process gives "invalid parameter" instead).
+def _windows_denied(pid: int) -> bool:
+    import ctypes
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    h = k32.OpenProcess(0x1000, False, pid)                  # QUERY_LIMITED_INFORMATION
+    if h:
+        k32.CloseHandle(h)
+        return False
+    return ctypes.get_last_error() == 5                      # ERROR_ACCESS_DENIED
+
+
 # What makes `pid` this process and not a later one with the same number: its start time and
 # command line (with its group and session).
 # Inputs: settle waits up to about 0.1 s for a process just started, whose command line reads
@@ -235,6 +253,8 @@ def owner_alive(owner: dict) -> bool:
     if owner.get("boot") and owner["boot"] != _boot_id():
         return False                   # the machine restarted: no pid survives
     ident = identity(int(owner["pid"]))
+    if ident is None and _PLATFORM == "win32" and _windows_denied(int(owner["pid"])):
+        return True                    # it runs, but this process may not open it (a sandbox's)
     return ident is not None and ident["start"] == owner.get("start")
 
 
