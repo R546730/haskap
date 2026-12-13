@@ -100,7 +100,8 @@ def test_a_plan_started_in_a_conversation_stays_in_it(journey, tmp_path, monkeyp
         _shot(page, "strip-desktop.png")
         assert got["hash"] == "#planner/" + cid, got["hash"]
         assert got["strip"].startswith("Waiting for your decision · step 2 of 2"), got["strip"]
-        assert "$2.00" in got["strip"] and got["wait"] == "1" and got["stuck"] == "sticky", got
+        # (A run on plans alone spends no money: no dollar figure in its strip.)
+        assert "$" not in got["strip"] and got["wait"] == "1" and got["stuck"] == "sticky", got
         assert [p for p, _ in got["panels"]] == ["workflow", "deliverables", "activity"]
         assert got["notes"][:2] == ["✓ gitleaks finished · 1 s", "✓ Haskap’s checks passed"], got["notes"]
         assert got["dividers"] == ["Run started"], got["dividers"]

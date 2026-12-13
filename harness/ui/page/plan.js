@@ -1048,7 +1048,8 @@ function hostPlanStarted(r){
   what.append(el('b', null, T('Started {run}:', {run: r.run_id})), ' ' + T('{workflow} (version {n})', {workflow: r.workflow || T('the plan'), n: r.task_version || 1}));
   const res = [r.connection ? (r.second_connection ? T('on {model} and {second}', {model: r.connection, second: r.second_connection}) : T('on {model}', {model: r.connection}))
     : T('calls no model'), r.where && r.where !== 'This PC' ? T('on {where}', {where: r.where}) : '',
-    r.max_usd != null ? T('spending limit {limit}', {limit: money(r.max_usd)}) : ''].filter(Boolean);
+    // (Its dollar limit only for a run that can spend money: not on plans alone.)
+    r.max_usd != null && r.spends !== false ? T('spending limit {limit}', {limit: money(r.max_usd)}) : ''].filter(Boolean);
   // Its Workflow beside the chat, in this conversation (page/conversation_run.js).
   const go = el('a', null, T('Open the run')); go.href = '#entryrun/' + r.run_id; go.dataset.part = 'plan-started-open';
   go.onclick = e => { e.preventDefault();

@@ -169,8 +169,9 @@ def test_a_plan_from_the_conversation_box_runs_on_the_host(world, tmp_path, monk
     # One document: goal and steps, then the workflow with its graph, then how it runs, then Start.
     order = [p for p in card["parts"] if p in ("plan-workflow", "plan-setup", "plan-acts")]
     assert order == ["plan-workflow", "plan-setup", "plan-acts"], card["parts"]
+    # (On a plan alone it can spend no money: no dollar limit is said.)
     assert card["graph"] and card["setup"] == ("claude-opus-5-5 on Claude plan · This PC · works on a "
-                                               "copy of your project · up to $5.00"), card["setup"]
+                                               "copy of your project"), card["setup"]
     assert any("github.com" in h for h in card["links"]) and card["intro"] == []
     assert phone[0] <= phone[1] + 1, phone
     assert len(started) == 1 and started[0][started[0].index("--model") + 1] == ref

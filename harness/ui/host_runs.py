@@ -814,6 +814,38 @@ def new_run_id() -> str:
 # Haskap's checks run on a code change (project_test_command of the project; "" for none);
 # extra are more of `harness host run`'s options (a follow-up round's --start-ref, --follow-up).
 # Returns: (202, {"run_id"}) or (500, {"error"}).
+# Returns: The models a run's modifiers give its steps ("route/model" refs; Mix).
+def step_models(modifiers) -> list[str]:
+    out = []
+    for x in modifiers or []:
+        if isinstance(x, dict) and x.get("kind") == "model":
+            try:
+                ref = json.loads(x.get("settings") or "{}").get("model")
+            except (ValueError, TypeError, AttributeError):
+                ref = None
+            if ref:
+                out.append(str(ref))
+    return out
+
+
+# Returns: Whether a run whose model calls go to ``models`` ("route/model" refs: its model, its
+#   second model, each step's) can spend money: one of them on an API key or OpenRouter, which
+#   bill per call, or ``bills`` (a step that searches the web on a key, search_bills). A run on
+#   plans and local models alone spends none, so no dollar limit or spending is said of it:
+#   its limits are its plans' own usage.
+def may_spend(models, bills: bool = False) -> bool:
+    from harness.entries import support
+
+    if bills:
+        return True
+    for ref in models:
+        route = str(ref or "").split("/", 1)[0]
+        if route and str(ref) != NO_MODEL \
+                and support.connection_of(route) in ("api_key", "openrouter"):
+            return True
+    return False
+
+
 def launch(state, run_id: str, record: dict, *, model: str, usd: float, goal: str, repo: str,
            second: str = "", machine: str = "", search: bool = True,
            modifiers: list | None = None, test_command: str = "",
@@ -844,6 +876,9 @@ def launch(state, run_id: str, record: dict, *, model: str, usd: float, goal: st
             if len(_REQUESTS) > 512:
                 _REQUESTS.clear()
             _REQUESTS[request_id] = run_id
+    if "spends" not in record:
+        # (Whether it can spend money at all: on plans and local models alone it cannot.)
+        record = {**record, "spends": may_spend([model, second, *step_models(modifiers)])}
     _write(ui / "started.json", {**record, "at": time.time(), "prepared": True})
     from harness.ui import run_help
 
@@ -1468,6 +1503,7 @@ def view(state, run_id: str) -> tuple[int, dict]:
                    steps=_steps_of(_read(_ui_dir(state, run_id) / "workflow.json")),
                    plan=_plan_of(started))
         out["connect"] = _connect(None, started.get("entry"), [out["output"]])
+        _money_said(out, started)
         return 200, out
     status = desc.get("status") or {}
     wf = _read(folder / "host" / "workflow.json")
@@ -1545,7 +1581,19 @@ def view(state, run_id: str) -> tuple[int, dict]:
 
     out.update(run_finish.view_parts(state, run_id, folder, out))
     _note_ledger(out.get("plan"), folder)
+    _money_said(out, started)
     return 200, out
+
+
+# A run that cannot spend money (on plans and local models alone: started.json's "spends",
+#   may_spend) says no dollar limit and no spending ("$0.00 of $5.00" would suggest a cost it
+#   cannot have): its view's max_usd and spent_usd are None, unless it spent some after all.
+#   A run started before "spends" was kept says them as before.
+def _money_said(out: dict, started) -> None:
+    if not isinstance(started, dict) or started.get("spends") is not False:
+        return
+    if not out.get("spent_usd"):
+        out["max_usd"] = out["spent_usd"] = None
 
 
 # Brings the ledger of the conversation whose plan started this run up to the run's records

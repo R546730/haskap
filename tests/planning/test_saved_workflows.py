@@ -124,7 +124,8 @@ def test_a_plan_saved_as_a_workflow_keeps_its_steps_and_asks_for_its_answers(tmp
     assert rec["source"] == {"conversation": v["id"], "from": "plan", "version": 1}
     after = planner.get(v["id"], root=tmp_path)
     assert after["plan_saved"]["id"] == rec["id"] and after["plan_saved"]["task_version"] == 1
-    assert after["messages"][-1]["who"] == "haskap" and "Workflows tab" in after["messages"][-1]["text"]
+    # (Saving says nothing in the chat: the card itself says it was saved.)
+    assert not any("Workflows tab" in str(m.get("text")) for m in after["messages"])
     # Saved again, it is a second workflow with a name of its own.
     again = workflow_recipes.save_plan(v["id"], 1, "plan", v["workflow"], [], root=tmp_path)
     assert again["name"] == "Fix the login bug 2"

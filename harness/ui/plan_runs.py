@@ -572,7 +572,10 @@ def plan_form(state, cid: str, version: int | None = None) -> tuple[int, dict]:
             "saved_as": (v.get("plan_saved") if (v.get("plan_saved") or {}).get(
                 "task_version") == version else None),
             "setup": chosen, "setup_line": _setup_line(chosen, connections, compute,
-                                                       works_on, needs_model, manifests),
+                                                       works_on, needs_model, manifests,
+                                                       planner.modifiers_of(v)),
+            # (Whether a step searches the web on a key: the run can spend money then.)
+            "bills": bool(host_runs.search_bills(manifests)) if manifests else False,
             "chips": planner.chips_of(v), "modifiers": planner.modifiers_of(v),
             "goal": task.get("goal") or "", "steps": steps, "needs_model": needs_model,
             "connections": connections, "second_connection": bool(twos and needs_model),
@@ -791,7 +794,8 @@ def _chosen(v: dict, working: list[str], default_model: str, compute: list[dict]
 # Returns: The one line the plan shows of how its run is set up (``chosen``), with "from your
 #   answers" when Haskap's questions chose any of it.
 def _setup_line(chosen: dict, connections: list[dict], compute: list[dict],
-                works_on: list[dict], needs_model: bool, manifests=()) -> str:
+                works_on: list[dict], needs_model: bool, manifests=(),
+                step_modifiers=()) -> str:
     c = next((x for x in connections if x["ref"] == chosen["model"]), None)
     # Each model on its connection's name ("ChatGPT plan"); an API key, which every provider
     # has, on its provider's name ("Anthropic"), as is one without a connection name.
@@ -811,9 +815,13 @@ def _setup_line(chosen: dict, connections: list[dict], compute: list[dict],
                       "documents": tr("works on documents you attach"),
                       "empty": tr("works in a new empty project"),
                       "nothing": tr("works only on the task")}.get(works["id"], works["name"]))
-    parts.append(tr("up to ${amount}", amount=f"{chosen['max_usd']:.2f}"))
     # (A step that searches the web when no plan can, on a key: said before it starts.)
     bills = host_runs.search_bills(manifests) if manifests else ""
+    # Its dollar limit only when it can spend money (a model on an API key or OpenRouter, or a
+    # search on a key); on plans and local models alone its limits are the plans' own usage.
+    if host_runs.may_spend([chosen["model"], chosen.get("second_model") or "",
+                            *host_runs.step_models(step_modifiers)], bool(bills)):
+        parts.append(tr("up to ${amount}", amount=f"{chosen['max_usd']:.2f}"))
     if bills:
         parts.append(bills)
     return " · ".join(parts) + (" · " + tr("from your answers") if chosen["from_answers"]
@@ -1095,6 +1103,10 @@ def _start(state, cid: str, body: dict) -> tuple[int, dict]:
     tests = host_runs.project_test_command(state, repo) if works == "project" else ""
     if tests:
         record["test_command"] = tests
+    # Whether it can spend money at all (host_runs.may_spend): its dollar limit is said only then.
+    record["spends"] = host_runs.may_spend(
+        [record["model"], second, *host_runs.step_models(record["modifiers"])],
+        bool(form.get("bills")))
     code, out = host_runs.launch(state, run_id, record, model=model, usd=usd, goal=goal,
                                  repo=repo, second=second, modifiers=record["modifiers"],
                                  machine=compute if where["kind"] == "machine" else "",
@@ -1107,6 +1119,7 @@ def _start(state, cid: str, body: dict) -> tuple[int, dict]:
                                  "workflow": chosen["name"],
                                  "connection": record["model"], "second_connection": second,
                                  "where": where["name"], "max_usd": usd,
+                                 "spends": record["spends"],
                                  "works_on": works, "memory": use_memory,
                                  "library": library_given(wf, v)})
     return code, out
