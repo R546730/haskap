@@ -136,11 +136,11 @@ def run(plan_path: Path) -> int:
         # bubblewrap passes its caller's on (windows_jail.argv); for a confined command
         # (windows_jail.confine_argv, "allowed_env") only its allow-listed part, as confine.py
         # passes at its exec on Linux.
-        from harness.runtime.windows_jail import _rewrite
+        from harness.runtime.windows_jail import _rewrite, with_helpers
 
         names = [tuple(a) for a in plan.get("aliases") or []]
         given = allowed_env(os.environ) if plan.get("allowed_env") else os.environ
-        env = merged_env({k: _rewrite(v, names) for k, v in given.items()}, env)
+        env = with_helpers(merged_env({k: _rewrite(v, names) for k, v in given.items()}, env))
     ledger = Ledger(Path(plan["ledger"]))
     container = None
     grants: list = []

@@ -88,6 +88,35 @@ SYSTEM_PYTHON = "/usr/bin/python3"
 # start a program with pipes in an AppContainer, and stops for good at its first try (the
 # file's header says why).
 NODE_STDIO = Path(__file__).resolve().with_name("windows_node_stdio.cjs")
+# What every Python program in a jail loads first (first on PYTHONPATH, as sitecustomize):
+# without it Python cannot make a private folder in an AppContainer, and tempfile.mkdtemp tries
+# without end (its header says why).
+PYTHON_SITE = Path(__file__).resolve().with_name("windows_python")
+# The Node options every Node program in a jail needs: its links kept as named (Node otherwise
+# resolves each path from the drive's root up, and an AppContainer may not look at the root:
+# EPERM before its first line runs), and its stdio help (NODE_STDIO). Node's own option parser
+# reads a backslash in quotes as an escape: "/" it is.
+NODE_NEEDS = ("--preserve-symlinks --preserve-symlinks-main "
+              f'--require "{NODE_STDIO.as_posix()}"')
+
+
+# Returns: ``env`` with what every program in a jail needs added to what it names already: the
+#   Node options (NODE_NEEDS) after its own NODE_OPTIONS, and PYTHON_SITE before its own
+#   PYTHONPATH. Names are matched as Windows does, in any case.
+def with_helpers(env: dict[str, str]) -> dict[str, str]:
+    out = dict(env)
+
+    def key(name: str) -> str:
+        return next((k for k in out if k.upper() == name), name)
+
+    node = key("NODE_OPTIONS")
+    if NODE_NEEDS not in out.get(node, ""):
+        out[node] = (out.get(node, "") + " " + NODE_NEEDS).strip()
+    py = key("PYTHONPATH")
+    parts = [p for p in out.get(py, "").split(";") if p]
+    if os.path.normcase(str(PYTHON_SITE)) not in (os.path.normcase(p) for p in parts):
+        out[py] = ";".join([str(PYTHON_SITE), *parts])
+    return out
 
 
 class Unsupported(ValueError):
@@ -145,7 +174,7 @@ class WinJail:
     #   on Linux the jail's $HOME is an empty tmpfs and /tmp its own, so a program that sets
     #   neither still lands in them; here the real home is not readable at all, so the empty
     #   one is named, as Windows programs look for it (USERPROFILE, APPDATA, TEMP).
-    def rewrite_env(self, env: dict[str, str]) -> dict[str, str]:
+    def rewrite_env(self, env: dict[str, str], helpers: bool = True) -> dict[str, str]:
         out = {k: self.rewrite(v) for k, v in env.items()}
         for k, v in self.setenv.items():
             out.setdefault(k, v)
@@ -166,15 +195,9 @@ class WinJail:
         out.setdefault("windir", root)
         out.setdefault("ComSpec", ntpath.join(root, "System32", "cmd.exe"))
         out.setdefault("PATHEXT", ".COM;.EXE;.BAT;.CMD")
-        # What every Node program needs here: its links kept as named (Node otherwise resolves
-        # each path from the drive's root up, and an AppContainer may not look at the root:
-        # EPERM before its first line runs), and its stdio help (NODE_STDIO). Node's own option
-        # parser reads a backslash in quotes as an escape: "/" it is.
-        need = ("--preserve-symlinks --preserve-symlinks-main "
-                f'--require "{NODE_STDIO.as_posix()}"')
-        if need not in out.get("NODE_OPTIONS", ""):
-            out["NODE_OPTIONS"] = (out.get("NODE_OPTIONS", "") + " " + need).strip()
-        return out
+        # What every Node and Python program needs here (with_helpers), unless the launcher adds
+        # it to the environment it inherits.
+        return with_helpers(out) if helpers else out
 
     # Writes the plan for the launcher, with the handle its program's environment is read
     #   from (None for none: the program then gets exactly ``plan["env"]``).
@@ -183,7 +206,10 @@ class WinJail:
         if env_handle is None:
             # No environment is sent: the program gets the jail's own, with its empty home, its
             # application data and temporary folders and what Windows needs (rewrite_env).
-            plan["env"] = self.rewrite_env(dict(self.plan["env"]))
+            # A launcher that passes on its own environment adds the helpers to it there, so
+            # the NODE_OPTIONS and PYTHONPATH it is given are kept (windows_launch.run).
+            plan["env"] = self.rewrite_env(dict(self.plan["env"]),
+                                           helpers=not plan.get("inherit_env"))
         path = self.scratch / PLAN_NAME
         data = json.dumps(plan, indent=1).encode("utf-8")
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0),
@@ -482,8 +508,10 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
             aliases[f"{host}:{layout.forward.port}"] = f"{host}:{port}"
         if layout.forward.ca is not None:
             grant(str(layout.forward.ca), "read")
-    # Node's stdio help (NODE_STDIO), named in every jailed program's NODE_OPTIONS.
+    # Node's stdio help (NODE_STDIO) and Python's (PYTHON_SITE), named in every jailed
+    # program's NODE_OPTIONS and PYTHONPATH.
     grant(str(NODE_STDIO), "read")
+    grant(str(PYTHON_SITE), "read")
     # The trusted interpreter (for the forwarder and env reading) must be readable in it.
     grant(os.path.dirname(os.path.realpath(python)), "read")
     if os.path.realpath(python) == os.path.realpath(sys.executable):

@@ -479,3 +479,60 @@ def test_a_package_in_a_listable_folder_imports_and_its_neighbours_stay_unread(t
     p = subprocess.run(argv, capture_output=True, text=True, timeout=120, env=env, cwd=work,
                        check=False)
     assert p.returncode == 0 and p.stdout.split() == ["7", "unread"], (p.stdout, p.stderr[-1500:])
+
+
+# Checks that what every program in a jail needs (with_helpers) is added to what its environment
+# names already, once, whatever case the names are in: the Node options after its own, and
+# Python's help folder before its own PYTHONPATH; and that a jail whose launcher passes on its
+# own environment leaves them to the launcher, so the ones it is given are kept.
+def test_the_helpers_are_added_to_node_options_and_pythonpath_never_over_them(place):
+    out = windows_jail.with_helpers({"Node_Options": "--max-old-space-size=64",
+                                     "PythonPath": r"C:\proj;C:\lib"})
+    assert out["Node_Options"].startswith("--max-old-space-size=64 --preserve-symlinks")
+    assert out["PythonPath"] == ";".join([str(windows_jail.PYTHON_SITE), r"C:\proj", r"C:\lib"])
+    assert windows_jail.with_helpers(out) == out
+    bare = windows_jail.with_helpers({})
+    assert bare["PYTHONPATH"] == str(windows_jail.PYTHON_SITE)
+    assert windows_jail.NODE_NEEDS == bare["NODE_OPTIONS"]
+    layout = jail.JailSpec(chdir=place.work, mounts=(jail.rw(place.work),))
+    made = build(place, layout)
+    try:
+        assert grants(made)[os.path.realpath(windows_jail.PYTHON_SITE)] == "read"
+        assert "PYTHONPATH" in made.rewrite_env({})
+        assert "PYTHONPATH" not in made.rewrite_env({}, helpers=False)
+        made.plan["inherit_env"] = True
+        made.write_plan(None)
+        written = json.loads((made.scratch / windows_jail.PLAN_NAME).read_text(encoding="utf-8"))
+        assert "PYTHONPATH" not in written["env"] and "NODE_OPTIONS" not in written["env"]
+    finally:
+        made.close()
+
+
+# Checks, in a real AppContainer of this PC, that Python makes its private folders there
+# (tempfile.mkdtemp and TemporaryDirectory return, and the folder is usable), that the
+# PYTHONPATH the command is given is kept, and that a sitecustomize of its own still runs.
+@pytest.mark.skipif(sys.platform != "win32" or bool(windows_jail.problem()),
+                    reason="Windows' sandbox")
+def test_python_makes_private_folders_in_the_jail_and_keeps_its_own_pythonpath(tmp_path,
+                                                                                 monkeypatch):
+    import subprocess
+
+    from harness.runtime import confine
+
+    work = tmp_path / "w"
+    (work / "lib").mkdir(parents=True)
+    (work / "lib" / "sitecustomize.py").write_text("import os\nos.environ['OWN_SITE'] = '1'\n",
+                                                   encoding="utf-8")
+    code = ("import os, sys, tempfile\n"
+            "d = tempfile.mkdtemp(dir='.')\n"
+            "open(os.path.join(d, 'f'), 'w').write('x')\n"
+            "with tempfile.TemporaryDirectory() as t:\n"
+            "    os.makedirs(os.path.join(t, 'a', 'b'), mode=0o700)\n"
+            "print(os.environ.get('OWN_SITE'), os.path.isfile(os.path.join(d, 'f')))\n")
+    monkeypatch.setenv("PYTHONPATH", str(work / "lib"))
+    argv = confine.command([sys.executable, "-c", code], [str(work)])
+    env = {k: os.environ[k] for k in ("SystemRoot", "LOCALAPPDATA", "PYTHONPATH")
+           if k in os.environ}
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=120, env=env, cwd=work,
+                       check=False)
+    assert p.returncode == 0 and p.stdout.split() == ["1", "True"], (p.stdout, p.stderr[-1500:])

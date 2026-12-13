@@ -28,8 +28,10 @@ KEPT = {"GIT_AUTHOR_NAME": "t", "GIT_CONFIG_NOSYSTEM": "1", "LC_ALL": "C.UTF-8",
 ENV = (["env"] if sys.platform != "win32" else
        [sys.executable, "-c", "import os\nfor k, v in os.environ.items(): print(f'{k}={v}')"])
 # The names a confined command may be given besides PASSED_ENV and LC_*: on Windows, what
-# Windows needs to run a program (confine.WINDOWS_PASSED_ENV).
-PLATFORM_ENV = confine.WINDOWS_PASSED_ENV if sys.platform == "win32" else frozenset()
+# Windows needs to run a program (confine.WINDOWS_PASSED_ENV), and the Node options its jail
+# gives every Node program (windows_jail.with_helpers).
+PLATFORM_ENV = (confine.WINDOWS_PASSED_ENV | {"NODE_OPTIONS"} if sys.platform == "win32"
+                else frozenset())
 
 
 # Parses `env` output into a name-to-value dict (lines without "=" are skipped).
@@ -46,7 +48,14 @@ def test_a_confined_command_gets_only_the_allowed_environment(tmp_path):
                          capture_output=True, text=True, check=True).stdout
     seen = _seen(out)
     assert not set(SECRETS) & set(seen), sorted(set(SECRETS) & set(seen))
-    assert all(seen.get(k) == v for k, v in KEPT.items()), seen
+    kept = dict(KEPT)
+    if sys.platform == "win32":
+        # Windows' jail puts its Python help first on the PYTHONPATH it is given
+        # (windows_jail.with_helpers).
+        from harness.runtime import windows_jail
+
+        kept["PYTHONPATH"] = f"{windows_jail.PYTHON_SITE};{KEPT['PYTHONPATH']}"
+    assert all(seen.get(k) == v for k, v in kept.items()), seen
     assert "PATH" in seen and set(seen) <= (confine.PASSED_ENV | PLATFORM_ENV
                                             | {k for k in seen if k.startswith("LC_")})
 
