@@ -192,7 +192,8 @@ function rcBody(v, ctx){
     row.append(rcButton(T('Look at what it made'), 'primary small', () => ctx.select('deliverables'), {part: 'entry-run-look'}));
     return set('ended', el('p', 'rc-text', sentence(v.outcome === 'completed' ? T('Finished.') : (v.detail || entryRunStateWords(v.state, v.outcome)))), row);
   }
-  if (v.state === 'starting') return set('starting', uiWorkingLine('p', T('Starting…')));
+  // (Starting: the run's strip at the top says so, the one thing shown; no card besides.)
+  if (v.state === 'starting') return null;
   if (v.state === 'running' && (v.asking || []).length && v.pause_asked) return set('running', el('p', 'rc-text', T('After you answer, it stays paused until you resume it.')));
   if (v.state === 'running' && v.pause_asked) return set('running', el('p', 'rc-text', T('It pauses when the step running now ends.')));
   return null;

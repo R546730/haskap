@@ -132,7 +132,7 @@ def test_start_a_plan_and_decide_on_its_run(journey, tmp_path, monkeypatch):
         # A run belongs to its conversation: the sidebar's Catalog is not marked on its page.
         assert got["nav"] is None, got["nav"]
         # Deliverables: grouped by entry, the report Haskap shows, opened in a pop-up; Download.
-        page.js("document.querySelector('[data-part=run-strip] [data-panel=deliverables]').click();"
+        page.js("(s => { if (s.hidden) document.querySelector('[data-part=run-strip] [data-panel=monitor]').click(); })(document.querySelector('[data-part=run-side]')); document.querySelector('[data-part=run-side] [data-tab=deliverables]').click();"
                 " await until(() => document.querySelector('[data-part=entry-run-deliverable-view] [data-part=entry-run-deliverable-open]'), 20000);"
                 " return 1")
         dv = page.js("""const p = document.querySelector('[data-part=entry-run-deliverables]');
@@ -160,7 +160,7 @@ def test_start_a_plan_and_decide_on_its_run(journey, tmp_path, monkeypatch):
         page.js("document.querySelector('[data-part=entry-run-deliverable-popup] [data-part=pop-close]').click(); return 1")
         _shot(page, "deliverables.png")
         # Activity: every signal, newest first, with its totals and one Show menu.
-        page.js("document.querySelector('[data-part=run-strip] [data-panel=activity]').click();"
+        page.js("(s => { if (s.hidden) document.querySelector('[data-part=run-strip] [data-panel=monitor]').click(); })(document.querySelector('[data-part=run-side]')); document.querySelector('[data-part=run-side] [data-tab=activity]').click();"
                 " await until(() => document.querySelector('[data-part=entry-run-activity-feed] li'), 20000); return 1")
         act = page.js("""const p = document.querySelector('[data-part=entry-run-activity]');
             return {feed: [...p.querySelectorAll('[data-part=entry-run-activity-feed] li')].map(l => l.dataset.kind),
@@ -170,7 +170,7 @@ def test_start_a_plan_and_decide_on_its_run(journey, tmp_path, monkeypatch):
         assert any("Haskap's checks passed" in e for e in act["events"])
         _shot(page, "activity.png")
         # Workflow: the live graph.
-        page.js("document.querySelector('[data-part=run-strip] [data-panel=workflow]').click();"
+        page.js("(s => { if (s.hidden) document.querySelector('[data-part=run-strip] [data-panel=monitor]').click(); })(document.querySelector('[data-part=run-side]')); document.querySelector('[data-part=run-side] [data-tab=workflow]').click();"
                 " await until(() => /gitleaks/.test((document.querySelector('[data-part=entry-run-graph] svg') || {}).textContent || ''), 20000);"
                 " await new Promise(r => setTimeout(r, 800)); return 1")
         graph = page.js("return document.querySelector('[data-part=entry-run-graph]').parentElement.innerText")
@@ -300,7 +300,7 @@ def test_a_running_runs_browser_pages_and_its_approval(journey, tmp_path):
     try:
         page.js(f"location.hash = '#entryrun/{d.name}';"
                 " await until(() => document.querySelector('[data-part=entry-run-browser-approval]'), 20000);"
-                " document.querySelector('[data-part=run-strip] [data-panel=activity]').click();"
+                " (s => { if (s.hidden) document.querySelector('[data-part=run-strip] [data-panel=monitor]').click(); })(document.querySelector('[data-part=run-side]')); document.querySelector('[data-part=run-side] [data-tab=activity]').click();"
                 " await until(() => document.querySelector('[data-part=entry-run-browser]'), 20000); return 1")
         got = page.js("""return {ask: document.querySelector('[data-part=run-state-card] [data-part=entry-run-state]').innerText,
             pages: [...document.querySelectorAll('[data-part=entry-run-browser] li')].map(l => l.innerText),

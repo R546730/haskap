@@ -5239,5 +5239,7 @@
  "It thinks as long as its model allows: slowest, and it uses the most of your plan. A model that does not take it uses the nearest lower level.": "Modelinin izin verdiği kadar düşünür: en yavaştır ve planınızdan en çok kullanır. Bu düzeyi almayan bir model en yakın alt düzeyi kullanır.",
  "Every agent’s effort: {level}.": "Tüm ajanların çabası: {level}.",
  "How hard the agents think before they answer in a chat. Haskap’s own is chosen in the chat box.": "Ajanların bir sohbette yanıt vermeden önce ne kadar düşündüğü. Haskap'ın kendi çabası sohbet kutusunda seçilir.",
- "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "Her ajanın iş türünün gerektirdiği düzey; çaba ayarı alan her modelde uygulanır. Bu ayarı almayan bir model kendi varsayılanını kullanır."
+ "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "Her ajanın iş türünün gerektirdiği düzey; çaba ayarı alan her modelde uygulanır. Bu ayarı almayan bir model kendi varsayılanını kullanır.",
+ "Monitor": "İzle",
+ "The run’s workflow, deliverables and activity": "Çalıştırmanın iş akışı, çıktıları ve etkinliği"
 }

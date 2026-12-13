@@ -5239,5 +5239,7 @@
  "It thinks as long as its model allows: slowest, and it uses the most of your plan. A model that does not take it uses the nearest lower level.": "Agent suy nghĩ lâu nhất mà model cho phép: chậm nhất và dùng nhiều hạn mức gói của bạn nhất. Model không nhận mức này dùng mức thấp hơn gần nhất.",
  "Every agent’s effort: {level}.": "Mức nỗ lực của mọi agent: {level}.",
  "How hard the agents think before they answer in a chat. Haskap’s own is chosen in the chat box.": "Mức độ các agent suy nghĩ trước khi trả lời trong cuộc trò chuyện. Mức của chính Haskap được chọn trong ô trò chuyện.",
- "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "Mức mà loại công việc của từng agent cần, trên mỗi model nhận cài đặt mức nỗ lực. Model không nhận cài đặt này dùng mặc định của riêng nó."
+ "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "Mức mà loại công việc của từng agent cần, trên mỗi model nhận cài đặt mức nỗ lực. Model không nhận cài đặt này dùng mặc định của riêng nó.",
+ "Monitor": "Theo dõi",
+ "The run’s workflow, deliverables and activity": "Quy trình, sản phẩm và hoạt động của lượt chạy"
 }

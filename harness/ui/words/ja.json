@@ -5239,5 +5239,7 @@
  "It thinks as long as its model allows: slowest, and it uses the most of your plan. A model that does not take it uses the nearest lower level.": "モデルが許す限り長く考えます。最も時間がかかり、プランの使用量も最も多くなります。この段階に対応していないモデルは、すぐ下の段階を使います。",
  "Every agent’s effort: {level}.": "すべてのエージェントの推論の強さ: {level}。",
  "How hard the agents think before they answer in a chat. Haskap’s own is chosen in the chat box.": "チャットで回答する前にエージェントがどれだけ考えるかです。Haskap 自身の推論の強さはチャット欄で選びます。",
- "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "各エージェントの仕事の種類に応じた強さです。推論の強さの設定に対応するモデルごとに選ばれ、対応していないモデルはそのモデル自身の既定値を使います。"
+ "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "各エージェントの仕事の種類に応じた強さです。推論の強さの設定に対応するモデルごとに選ばれ、対応していないモデルはそのモデル自身の既定値を使います。",
+ "Monitor": "モニター",
+ "The run’s workflow, deliverables and activity": "実行のワークフロー、成果物、アクティビティ"
 }

@@ -5239,5 +5239,7 @@
  "It thinks as long as its model allows: slowest, and it uses the most of your plan. A model that does not take it uses the nearest lower level.": "يفكر أطول ما يسمح به نموذجه: الأبطأ، ويستهلك أكثر قدر من خطتك. النموذج الذي لا يقبله يستخدم أقرب مستوى أدنى.",
  "Every agent’s effort: {level}.": "جهد كل الوكلاء: {level}.",
  "How hard the agents think before they answer in a chat. Haskap’s own is chosen in the chat box.": "مدى تفكير الوكلاء قبل أن يجيبوا في الدردشة. جهد Haskap نفسه يُختار في مربع الدردشة.",
- "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "ما يتطلبه نوع عمل كل وكيل، على كل نموذج يقبل إعداد الجهد. النموذج الذي لا يقبله يستخدم إعداده الافتراضي."
+ "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "ما يتطلبه نوع عمل كل وكيل، على كل نموذج يقبل إعداد الجهد. النموذج الذي لا يقبله يستخدم إعداده الافتراضي.",
+ "Monitor": "المتابعة",
+ "The run’s workflow, deliverables and activity": "سير العمل والنتائج والنشاط الخاصة بالتشغيل"
 }

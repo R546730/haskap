@@ -5239,5 +5239,7 @@
  "It thinks as long as its model allows: slowest, and it uses the most of your plan. A model that does not take it uses the nearest lower level.": "모델이 허용하는 만큼 생각합니다. 가장 느리고, 플랜 사용량도 가장 많습니다. 이 수준을 받지 않는 모델은 가장 가까운 낮은 수준을 사용합니다.",
  "Every agent’s effort: {level}.": "모든 에이전트의 추론 수준: {level}.",
  "How hard the agents think before they answer in a chat. Haskap’s own is chosen in the chat box.": "채팅에서 답하기 전에 에이전트가 얼마나 생각하는지입니다. Haskap 자체의 수준은 채팅 입력란에서 고릅니다.",
- "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "각 에이전트의 작업 종류에 맞는 수준으로, 추론 수준 설정을 받는 모델마다 적용됩니다. 설정을 받지 않는 모델은 자체 기본값을 사용합니다."
+ "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "각 에이전트의 작업 종류에 맞는 수준으로, 추론 수준 설정을 받는 모델마다 적용됩니다. 설정을 받지 않는 모델은 자체 기본값을 사용합니다.",
+ "Monitor": "모니터",
+ "The run’s workflow, deliverables and activity": "실행의 워크플로, 결과물, 활동"
 }

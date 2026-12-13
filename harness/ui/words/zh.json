@@ -5239,5 +5239,7 @@
  "It thinks as long as its model allows: slowest, and it uses the most of your plan. A model that does not take it uses the nearest lower level.": "在模型允许的范围内思考最久：最慢，也会消耗最多套餐用量。不支持这一档的模型会使用最接近的较低一档。",
  "Every agent’s effort: {level}.": "所有智能体的推理强度：{level}。",
  "How hard the agents think before they answer in a chat. Haskap’s own is chosen in the chat box.": "智能体在聊天中回答前思考的程度。Haskap 自己的推理强度在聊天框中选择。",
- "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "按每个智能体的工作类型所需的强度，在每个支持推理强度设置的模型上使用。不支持该设置的模型使用它自己的默认值。"
+ "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "按每个智能体的工作类型所需的强度，在每个支持推理强度设置的模型上使用。不支持该设置的模型使用它自己的默认值。",
+ "Monitor": "监控",
+ "The run’s workflow, deliverables and activity": "运行的工作流、交付物和活动"
 }

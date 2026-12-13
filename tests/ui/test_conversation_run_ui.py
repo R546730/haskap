@@ -102,27 +102,28 @@ def test_a_plan_started_in_a_conversation_stays_in_it(journey, tmp_path, monkeyp
         assert got["strip"].startswith("Waiting for your decision · step 2 of 2"), got["strip"]
         # (A run on plans alone spends no money: no dollar figure in its strip.)
         assert "$" not in got["strip"] and got["wait"] == "1" and got["stuck"] == "sticky", got
-        assert [p for p, _ in got["panels"]] == ["workflow", "deliverables", "activity"]
+        # One Monitor button opens the run's panel (its Workflow, Deliverables and Activity tabs).
+        assert [p for p, _ in got["panels"]] == ["monitor"]
         assert got["notes"][:2] == ["✓ gitleaks finished · 1 s", "✓ Haskap’s checks passed"], got["notes"]
         assert got["dividers"] == ["Run started"], got["dividers"]
         assert "is done. Everything passed." in got["card"] and "Approve" in got["card"], got["card"]
         assert "haskap-oss.svg" in got["logo"], got["logo"]
         assert not page.js("return !!document.querySelector('.er-av') || /(^|\\n)H(\\n|$)/.test(document.getElementById('thread').innerText)")
         # Workflow beside the chat: the chat stays in view, to its left.
-        page.js("document.querySelector('[data-part=run-strip] [data-panel=workflow]').click();"
+        page.js("(s => { if (s.hidden) document.querySelector('[data-part=run-strip] [data-panel=monitor]').click(); })(document.querySelector('[data-part=run-side]')); document.querySelector('[data-part=run-side] [data-tab=workflow]').click();"
                 " await until(() => /gitleaks/.test((document.querySelector('[data-part=run-side] [data-part=entry-run-graph] svg') || {}).textContent || ''), 20000);"
                 " await new Promise(r => setTimeout(r, 600)); return 1")
         wf = page.js(STRIP)
         assert wf["side"] and wf["hash"] == f"#planner/{cid}/workflow", wf
-        assert ["workflow", "true"] in wf["panels"]
+        assert ["monitor", "true"] in wf["panels"]
         assert wf["chatBox"][2] >= 400 and wf["chatBox"][1] <= wf["sideBox"][0] + 1, wf
         _shot(page, "workflow-panel-desktop.png")
-        page.js("document.querySelector('[data-part=run-strip] [data-panel=deliverables]').click();"
+        page.js("(s => { if (s.hidden) document.querySelector('[data-part=run-strip] [data-panel=monitor]').click(); })(document.querySelector('[data-part=run-side]')); document.querySelector('[data-part=run-side] [data-tab=deliverables]').click();"
                 " await until(() => document.querySelector('[data-part=run-side] [data-part=entry-run-deliverable-view] [data-part=entry-run-deliverable-open]'), 20000); return 1")
         dv = page.js("return document.querySelector('[data-part=run-side] [data-part=entry-run-deliverables]').innerText")
         assert "report" in dv and "gitleaks" in dv, dv
         _shot(page, "deliverables-panel-desktop.png")
-        page.js("document.querySelector('[data-part=run-strip] [data-panel=activity]').click();"
+        page.js("(s => { if (s.hidden) document.querySelector('[data-part=run-strip] [data-panel=monitor]').click(); })(document.querySelector('[data-part=run-side]')); document.querySelector('[data-part=run-side] [data-tab=activity]').click();"
                 " await until(() => document.querySelector('[data-part=run-side] [data-part=entry-run-activity-feed] li'), 20000); return 1")
         _shot(page, "activity-panel-desktop.png")
         page.js("document.querySelector('[data-part=run-side-close]').click(); return 1")

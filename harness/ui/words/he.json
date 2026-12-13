@@ -5239,5 +5239,7 @@
  "It thinks as long as its model allows: slowest, and it uses the most of your plan. A model that does not take it uses the nearest lower level.": "הוא חושב כמה שהמודל שלו מאפשר: האיטי ביותר, ומשתמש בהכי הרבה מהתוכנית שלך. מודל שלא מקבל את הרמה הזו משתמש ברמה הנמוכה הקרובה.",
  "Every agent’s effort: {level}.": "המאמץ של כל הסוכנים: {level}.",
  "How hard the agents think before they answer in a chat. Haskap’s own is chosen in the chat box.": "כמה הסוכנים חושבים לפני שהם עונים בצ׳אט. המאמץ של Haskap עצמו נבחר בתיבת הצ׳אט.",
- "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "מה שסוג העבודה של כל סוכן דורש, בכל מודל שמקבל הגדרת מאמץ. מודל שלא מקבל אותה משתמש בברירת המחדל שלו."
+ "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "מה שסוג העבודה של כל סוכן דורש, בכל מודל שמקבל הגדרת מאמץ. מודל שלא מקבל אותה משתמש בברירת המחדל שלו.",
+ "Monitor": "מעקב",
+ "The run’s workflow, deliverables and activity": "תהליך העבודה, התוצרים והפעילות של ההרצה"
 }

@@ -60,8 +60,8 @@ def test_the_run_page_shows_haskaps_checks_in_a_section_of_their_own(journey, tm
     page = _page(journey, tmp_path)
     try:
         page.js("location.hash = '#entryrun/host-checks1';"
-                " await until(() => document.querySelector('[data-part=run-strip] [data-panel=deliverables]'), 20000);"
-                " document.querySelector('[data-part=run-strip] [data-panel=deliverables]').click();"
+                " await until(() => document.querySelector('[data-part=run-strip] [data-panel=monitor]'), 20000);"
+                " (s => { if (s.hidden) document.querySelector('[data-part=run-strip] [data-panel=monitor]').click(); })(document.querySelector('[data-part=run-side]')); document.querySelector('[data-part=run-side] [data-tab=deliverables]').click();"
                 " await until(() => document.querySelector('[data-part=entry-run-checks] li'), 20000);"
                 " return 1")
         got = page.js("""const p = document;

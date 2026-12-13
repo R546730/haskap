@@ -6229,5 +6229,7 @@
  "It thinks as long as its model allows: slowest, and it uses the most of your plan. A model that does not take it uses the nearest lower level.": "Агент думает столько, сколько позволяет его модель: медленнее всего, и расходует больше всего вашего плана. Модель, которая не принимает этот уровень, использует ближайший уровень ниже.",
  "Every agent’s effort: {level}.": "Усилие всех агентов: {level}.",
  "How hard the agents think before they answer in a chat. Haskap’s own is chosen in the chat box.": "Насколько долго агенты думают перед ответом в чате. Усилие самого Haskap выбирается в поле чата.",
- "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "Столько, сколько требует вид работы каждого агента, для каждой модели, которая принимает настройку усилия. Модель без такой настройки использует своё значение по умолчанию."
+ "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "Столько, сколько требует вид работы каждого агента, для каждой модели, которая принимает настройку усилия. Модель без такой настройки использует своё значение по умолчанию.",
+ "Monitor": "Мониторинг",
+ "The run’s workflow, deliverables and activity": "Воркфлоу, результаты и активность запуска"
 }

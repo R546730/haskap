@@ -219,13 +219,15 @@ function crStrip(box, v, activity, ctl){
       : v.max_usd != null ? T('up to {max}', {max: money(v.max_usd)}) : ''].filter(Boolean);
   if (facts.length) { const f = el('span', 'cr-facts', facts.join(' · ')); f.dataset.part = 'run-strip-facts'; what.append(f); }
   const acts = el('div', 'cr-acts'); acts.dataset.part = 'run-strip-acts';
-  for (const [k, label] of CR_PANELS) {
-    const n = k === 'deliverables' && ctl.dvReady ? ' (' + ctl.dvReady + ')' : '';
-    const p = el('button', 'ghost small', label + n); p.type = 'button'; p.dataset.panel = k;
-    p.setAttribute('aria-pressed', String(ctl.panel === k));
-    p.onclick = () => ctl.panel === k ? ctl.close() : ctl.open(k);
-    acts.append(p);
-  }
+  // One button beside the chat, Monitor: the run's panel with its Workflow, Deliverables and
+  // Activity tabs (the one used last, Workflow at first), so the chat stays uncluttered. The
+  // deliverables ready are counted on their tab.
+  const mon = el('button', 'ghost small', T('Monitor')); mon.type = 'button'; mon.dataset.panel = 'monitor';
+  mon.setAttribute('aria-pressed', String(!!ctl.panel)); mon.setAttribute('aria-haspopup', 'true');
+  mon.title = T('The run’s workflow, deliverables and activity');
+  mon.onclick = () => ctl.panel ? ctl.close() : ctl.open(ctl.lastPanel || 'workflow');
+  acts.append(mon);
+  if (typeof ctl.countReady === 'function') ctl.countReady();
   const say = ctl.said;
   if (v.can && v.can.pause) { const x = el('button', 'ghost small', T('Pause')); x.type = 'button'; x.dataset.control = 'pause';
     x.title = v.pause_asked ? T('It pauses when the step running now ends.') : T('Pauses it when the step running now ends.');
@@ -287,7 +289,8 @@ function crLive(v, say){
 // something), stateInto(el or null) (Haskap's card: where it is and what you can do), poll
 // (false: read once), alive() (false once its page is gone), onPanel(name) (a panel opened
 // or closed), ask(text) (puts text in its own page's composer, not sent; without it, the
-// conversation's)}. Returns {rid, v, act, proposals, panel, dvReady, open(name, dv), close(), again(),
+// conversation's)}. Returns {rid, v, act, proposals, panel, lastPanel, dvReady, countReady(),
+// open(name, dv), close(), again(),
 // stop(), said}.
 function crRun(rid, hooks){
   const me = {rid, v: null, proposals: [], panel: '', dvReady: 0, said: el('span', 'cr-said'), stopped: false};
@@ -336,8 +339,14 @@ function crRun(rid, hooks){
       i.focus(); i.selectionStart = i.selectionEnd = s.text.length;
     }};
   // Opens panel name beside the chat (with deliverable dv chosen in Deliverables).
+  // The Deliverables tab's count of what is ready ("Deliverables (2)").
+  me.countReady = () => {
+    const t = tabs.querySelector('[data-tab=deliverables]');
+    if (t) t.textContent = T('Deliverables') + (me.dvReady ? ' (' + me.dvReady + ')' : '');
+  };
   me.open = (name, dv) => {
     if (!panels[name]) return;
+    me.lastPanel = name;
     // One panel beside the chat at a time: Haskap's workspace closes (page/workspace_panel.js).
     if (typeof wsClose === 'function') wsClose(true);
     if (!side.isConnected) { const main = document.querySelector('.main'); if (main) main.append(side); }
@@ -347,7 +356,7 @@ function crRun(rid, hooks){
     for (const [k, p] of Object.entries(panels)) p.hidden = k !== name;
     if (dv) { const st = erDvState.get(rid) || {q: '', kind: 'all', come: true, sel: ''}; st.sel = dv; erDvState.set(rid, st); dvKey = ''; }
     if (name === 'workflow') erGraph(panels.workflow, rid, graphHooks);
-    if (name === 'deliverables' && dvKey === '') { dvKey = 'x'; erDeliverables(delivered, rid).then(o => { if (o) me.dvReady = o.ready || 0; }); }
+    if (name === 'deliverables' && dvKey === '') { dvKey = 'x'; erDeliverables(delivered, rid).then(o => { if (o) { me.dvReady = o.ready || 0; me.countReady(); } }); }
     if (hooks.onPanel) hooks.onPanel(name);
     if (me.v && hooks.strip) crStrip(hooks.strip, me.v, me.act, me);
     const t = tabs.querySelector('[aria-selected=true]'); if (t && !side.contains(document.activeElement)) t.focus({preventScroll: true});

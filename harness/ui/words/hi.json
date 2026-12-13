@@ -5239,5 +5239,7 @@
  "It thinks as long as its model allows: slowest, and it uses the most of your plan. A model that does not take it uses the nearest lower level.": "जितना उसका मॉडल अनुमति दे, उतना सोचता है: सबसे धीमा, और आपके प्लान का सबसे ज़्यादा इस्तेमाल करता है। जो मॉडल यह स्तर नहीं लेता, वह सबसे नज़दीकी निचला स्तर इस्तेमाल करता है।",
  "Every agent’s effort: {level}.": "सभी एजेंटों का प्रयास: {level}।",
  "How hard the agents think before they answer in a chat. Haskap’s own is chosen in the chat box.": "चैट में जवाब देने से पहले एजेंट कितना सोचते हैं। Haskap का अपना प्रयास चैट बॉक्स में चुना जाता है।",
- "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "हर एजेंट के काम के हिसाब से जितना ज़रूरी हो, हर उस मॉडल पर जो प्रयास की सेटिंग लेता है। जो मॉडल यह सेटिंग नहीं लेता, वह अपना डिफ़ॉल्ट इस्तेमाल करता है।"
+ "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "हर एजेंट के काम के हिसाब से जितना ज़रूरी हो, हर उस मॉडल पर जो प्रयास की सेटिंग लेता है। जो मॉडल यह सेटिंग नहीं लेता, वह अपना डिफ़ॉल्ट इस्तेमाल करता है।",
+ "Monitor": "निगरानी",
+ "The run’s workflow, deliverables and activity": "रन का वर्कफ़्लो, डिलीवरेबल और गतिविधि"
 }

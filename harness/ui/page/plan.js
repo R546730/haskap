@@ -846,7 +846,8 @@ function hostPlanDraw(v, f, node, loading, {say, scope = '', picture = false}){
     for (const t of ticks) t.box.disabled = true;
   }
   go.onclick = async () => {
-    go.disabled = true; out.textContent = T('Starting…');
+    // (Nothing said here while it starts: the run's strip at the top appears and says so.)
+    go.disabled = true; out.textContent = '';
     // How it runs is what Haskap's questions set up (the start form's setup); only the version
     // read, the workflow shown and this card's request id are sent.
     const body = {task_version: f.task_version, workflow: ch.workflow || 'plan', request_id: ch.rid,
