@@ -16,6 +16,7 @@ import shutil
 import socket
 import ssl
 import subprocess
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -57,8 +58,20 @@ def test_its_node_is_haskaps_pin_and_its_web_is_the_public_way_out():
     assert m.install.release["linux-x64"].sha256 == next(d.sha256 for d in pinned
                                                          if d.url == NODE)
     assert set(m.install.release) == {"linux-x64", "linux-arm64", "darwin-arm64",
-                                      "darwin-x64"}
-    assert m.pack.tools == {"node": "node/bin/node"}
+                                      "darwin-x64", "windows-x64", "windows-arm64"}
+    # Its one tool, node: node/node.exe in Windows' zips (of which only it and its licence).
+    assert m.pack.tools == {}
+    for plat in m.install.release:
+        windows = plat.startswith("windows-")
+        node = "node/node.exe" if windows else "node/bin/node"
+        assert m.pack.platform_tools[plat] == {"node": node}
+        assert m.install.programs.get(plat, m.install.program) == node
+        if windows:
+            d = m.install.release[plat]
+            assert d.url == NODE.replace("linux-x64.tar.xz", plat.replace("windows", "win")
+                                         + ".zip")
+            assert set(d.only) == {f"node-v24.21.0-{plat.replace('windows', 'win')}/{f}"
+                                   for f in ("node.exe", "LICENSE")}
     assert m.network.web == "public" and m.network.hosts == ()
     # Its web research is its host's: Haskap's search and fetch.
     for host in m.pack.hosts:
@@ -94,6 +107,9 @@ SITEMAP = ("<?xml version='1.0'?><urlset xmlns='http://www.sitemaps.org/schemas/
 # site's robots.txt and sitemap over TLS (a public-looking name pointed at it), and writes the
 # page families; every connection is recorded.
 @pytest.mark.skipif(not _jail_ready(), reason="Marketing Skills or bubblewrap is not installed")
+@pytest.mark.skipif(sys.platform == "win32", reason=(
+    "Windows gives no jail the public-web way out yet (the broker refuses it: sending every "
+    "connection through Haskap's checks there needs an administrator)"))
 def test_the_jail_runs_its_collector_through_the_public_web_way_out(tmp_path, monkeypatch):
     from harness.entries import way_out
     from harness.runtime import browser_gate

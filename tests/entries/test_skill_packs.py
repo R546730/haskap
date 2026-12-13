@@ -145,11 +145,14 @@ def test_a_packs_support_is_exactly_its_hosts(pack_id):
     # can platforms of its own this computer is not, and on a Mac what macOS cannot give the
     # pack's own tools natively while its hosts run there (the public web, interception, the
     # exec check, a Linux-only build): run in this Mac's Linux VM
-    # (harness.machines.local_vm.reason), or refused where that VM cannot run the pack.
+    # (harness.machines.local_vm.reason), or refused where that VM cannot run the pack; on
+    # Windows what its sandbox cannot give the pack's own tools (the public web, without an
+    # administrator: needs.network_problem).
     own = (bool(m.sandbox.needs) or not m.compute.machine
            or install.platform_key() not in m.platforms
            or (sys.platform == "darwin"
-               and bool(local_vm.reason(m) or needs.network_problem(m) or m.pack.exec_check)))
+               and bool(local_vm.reason(m) or needs.network_problem(m) or m.pack.exec_check))
+           or (sys.platform == "win32" and bool(needs.network_problem(m))))
     for c in manifest.CONNECTIONS:
         for k in support.COMPUTE:
             works = not support.refusal(m, c, k)
