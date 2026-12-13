@@ -593,7 +593,9 @@ def interpreter_root(installed_dir: Path) -> Path | None:
 
 
 # Returns: The prefix of the interpreter the environment ``venv`` runs on (the ``home`` its
-#   pyvenv.cfg records, one level up, as recorded), or None when it records none.
+#   pyvenv.cfg records, one level up, as recorded; on Windows that home itself, the folder
+#   holding python.exe and its Lib, where one level up is the folder of every Python the
+#   person has, granted whole to each jail), or None when it records none.
 def _venv_home(venv: Path) -> Path | None:
     try:
         lines = (Path(venv) / "pyvenv.cfg").read_text(encoding="utf-8").splitlines()
@@ -602,7 +604,8 @@ def _venv_home(venv: Path) -> Path | None:
     for line in lines:
         key, _, value = line.partition("=")
         if key.strip() == "home" and value.strip():
-            return Path(value.strip()).parent
+            home = Path(value.strip())
+            return home if sys.platform == "win32" else home.parent
     return None
 
 

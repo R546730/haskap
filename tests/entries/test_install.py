@@ -85,6 +85,22 @@ def test_installs_the_pinned_dependencies_into_a_folder_named_by_the_pin(entry_w
     assert "installed as pinned" in install.install(entry, index_url=url)
 
 
+# The interpreter folder a jail reads is the one its environment's python runs from: on
+# Windows the home pyvenv.cfg names (python.exe sits at its top), not the folder of every
+# Python the person has above it; elsewhere the prefix above home's bin.
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+def test_the_interpreter_root_is_the_prefix_of_the_environments_python(tmp_path, monkeypatch,
+                                                                       platform):
+    home = tmp_path / "Python" / "pythoncore-3.12-64"
+    (tmp_path / "inst" / "venv").mkdir(parents=True)
+    (tmp_path / "inst" / "venv" / "pyvenv.cfg").write_text(
+        f"home = {home if platform == 'win32' else home / 'bin'}\nversion_info = 3.12.10\n",
+        encoding="utf-8")
+    monkeypatch.setattr(sys, "platform", platform)
+    assert install.interpreter_root(tmp_path / "inst") == home
+    assert install.interpreter_root(tmp_path / "elsewhere") is None
+
+
 def test_a_dependency_whose_hash_differs_is_refused(entry_with_index):
     entry, url, _, lock = entry_with_index
     lock.write_text("echodep==1.0 --hash=sha256:" + "0" * 64 + "\n", encoding="utf-8")
