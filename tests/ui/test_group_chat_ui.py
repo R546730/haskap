@@ -2,7 +2,7 @@
 # Purpose: The group chat on the real page (harness.haskap_agents.floor and groupchat;
 #   page/new_planner.js, index.html's composer): three agents in one conversation stay, each with
 #   a chip in the "In this chat" strip at the top (Haskap first, then each agent with its model
-#   and ×) and the "who's on what" line from their claimed topics; a message sent while an agent
+#   and ×), with no topic line (an agent's area is what it is, never claimed); a message sent while an agent
 #   is still answering stops it (Send works while it speaks) and a quiet line says "Critic stopped
 #   to let you speak"; × on a chip makes the agent leave with the quiet line "Reviewer left · you
 #   removed it". At 1280 and 390 wide, light and dark, with no sideways scroll. Screenshots of
@@ -99,15 +99,12 @@ def _open(page, chat, request="Stream the export"):
 
 
 def _three(cid):
-    for gid, topic in (("critic", "failure modes"), ("reviewer", "the API"),
-                       ("red-team", "security risks")):
+    for gid in ("critic", "reviewer", "red-team"):
         groupchat.invite(cid, gid, available=BOTH)
-        told, refused = floor.claim(_conv(cid), gid, groupchat.find(gid).name, topic)
-        assert not refused, told
 
 
 # Three agents in one conversation: the strip at the top with Haskap's chip, then each agent's with
-# its model and ×, and who's on what; a message sent while the Critic is still answering stops it
+# its model and ×; a message sent while the Critic is still answering stops it
 # ("Critic stopped to let you speak"), and the Critic answers the new message instead; × on the
 # Reviewer's chip makes it leave with a quiet line.
 @pytest.mark.parametrize("width,height", SIZES)
@@ -124,7 +121,7 @@ def test_three_agents_the_strip_and_the_quiet_lines(chat, tmp_path, width, heigh
         assert got["words"][1].startswith("C Critic ·") and got["words"][1].endswith("×"), got
         assert got["x"][1:] == ["Remove Critic from this chat", "Remove Reviewer from this chat",
                                 "Remove Red team from this chat"], got
-        # No "who's on what" line: each agent's own messages say its topic.
+        # No "who's on what" line: each agent's area is what it is, never a claimed topic.
         assert got["onWhat"] == "", got
         assert got["label"] == "In this chat" and got["firstInPage"] and not got["side"], got
         assert page.js("return document.getElementById('input').placeholder") == \

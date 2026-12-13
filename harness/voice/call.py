@@ -24,7 +24,7 @@
 # only the member's own last sentences (its voice from the speakers) are left out.
 #
 # The group's floor (harness.haskap_agents.floor), as in the chat: the person first, then the
-# guests they named, then the guests whose claimed topic it is about, which raise a hand (their
+# guests they named, then the guests whose area it is about, which raise a hand (their
 # tile says "Hand raised") instead of speaking and wait until Haskap gives them the floor, at most
 # two guest replies per thing the person says unless they ask for more. The person's voice cuts
 # off a guest writing its reply as well as one speaking, and a raised hand keeps waiting while
@@ -232,7 +232,7 @@ class Agents:
             fl.end(gid)
             lock.release()
 
-    # Returns: The guests of ``ids`` whose claimed topic ``text`` is about (in the order they
+    # Returns: The guests of ``ids`` whose area ``text`` is about (in the order they
     #   joined): the ones that raise a hand.
     def in_area(self, cid: str, text: str, ids) -> list[str]:
         from harness.haskap_agents import floor

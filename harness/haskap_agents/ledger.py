@@ -5,7 +5,7 @@
 #   request, each with when it was said; the plan, each step with its agent, model, connection
 #   and machine and why each was chosen; each step's state, spend, requests and time; every
 #   deliverable (name, kind, version, checks, where it is); the pull request and its checks;
-#   open questions; and who is in the chat (each agent with its model and the topic it claimed).
+#   open questions; and who is in the chat (each agent with its model).
 # Used by: harness.haskap_agents.conversation (sync on every save, the text at every turn),
 #   harness.haskap_agents.planner and standing (standing requests, decisions, plan reasons),
 #   harness.haskap_agents.recall (the archive of run records), harness.ui.host_runs (a run's
@@ -43,7 +43,7 @@
 #    pull_request: {run_id, repo, number, url, state, draft, branch, checks: [..], at} | null,
 #    approvals: [{key, run_id, what, decision, note, at, said}],
 #    questions: [{key, text, state: open|answered, answer, at}],
-#    chat: [{id, name, model, connection, joined, left, claim: {topic, at}}],
+#    chat: [{id, name, model, connection, joined, left}],
 #    seen: {connection, memory},
 #    library: [{id, name, words, by: person|haskap, read, said}]   (the Library items held for the
 #                                    next run),
@@ -60,7 +60,6 @@
 #   approval {key, run_id, what, decision, note}; pull_request {...};
 #   agent_joined {id, name, model, connection}; agent_left {id};
 #   roster {agents: [{id, name, model, connection}]} (joins and leaves to match);
-#   claim {agent, topic} (an agent claiming a topic in the group chat: Workstream 6);
 #   library {items: [{id, name, words, by, at}]} (the Library items held for the next run);
 #   input {run_id, node, step, entry, item, name, item_kind, port} (a Library item given to a
 #   step of a run, as an input of that step);
@@ -505,8 +504,7 @@ def _joined(led: dict, ev: dict, at: float) -> bool:
             return False
         row.update(fields)
         return True
-    led["chat"].append({"id": aid, **fields, "joined": at, "left": None,
-                        "claim": {"topic": "", "at": None}})
+    led["chat"].append({"id": aid, **fields, "joined": at, "left": None})
     return True
 
 
@@ -528,16 +526,6 @@ def _roster(led: dict, ev: dict, at: float) -> bool:
         if not a.get("left") and a["id"] not in ids:
             changed = _left(led, {"id": a["id"]}, at) or changed
     return changed
-
-
-def _claim(led: dict, ev: dict, at: float) -> bool:
-    row = next((a for a in led["chat"] if a["id"] == ev.get("agent") and not a.get("left")),
-               None)
-    topic = " ".join(str(ev.get("topic") or "").split())[:160]
-    if row is None or row["claim"].get("topic") == topic:
-        return False
-    row["claim"] = {"topic": topic, "at": at if topic else None}
-    return True
 
 
 # The Library items the conversation holds for its next run, as its record has them now.
@@ -592,7 +580,7 @@ _APPLY = {"task": _task, "decision": _decision, "standing": _standing, "forget":
           "proposed": _proposed, "proposed_clear": _proposed_clear, "question": _question,
           "plan": _plan, "run": _run, "deliverable": _deliverable, "approval": _approval,
           "pull_request": _pull_request, "agent_joined": _joined, "agent_left": _left,
-          "roster": _roster, "claim": _claim, "seen": _seen, "library": _library,
+          "roster": _roster, "seen": _seen, "library": _library,
           "input": _input, "workspace": _workspace}
 
 
@@ -939,7 +927,6 @@ def _lines(led: dict, brief: set, hidden: set, old_decisions: int) -> list[str]:
     if here:
         out.append("In the chat: " + "; ".join(
             f"{a['name']} ({a['model'] or 'model not known'}"
-            + (f", on {a['claim']['topic']}" if (a.get("claim") or {}).get("topic") else "")
             + ")" for a in here))
     if hidden:
         out.append(f"({len(hidden)} older finished items are left out; search_memory finds "

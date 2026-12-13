@@ -107,7 +107,7 @@ KINDS = {
     "ask_questions": ("ask_questions", ""), "propose_task": ("propose_task", ""),
     "propose_workflow": ("propose_workflow", ""), "invite_guest": ("invite_guest", ""),
     "ask_researcher": ("ask_researcher", ""), "propose_agent": ("propose_agent", ""),
-    "remember": ("remember", ""), "claim_topic": ("claim_topic", ""),
+    "remember": ("remember", ""),
     "give_verdict": ("give_verdict", ""), "remember_request": ("standing", ""),
     "forget_request": ("standing", ""), "show_deliverable": ("show_deliverable", ""),
     "propose_change": ("propose_change", ""), "tell_step": ("tell_step", ""),
@@ -139,7 +139,7 @@ _SAFE = {
     "find_library": ("words", "kind", "days", "attach"), "search_memory": ("query", "scope"),
     "web_search": ("query",), "read_page": ("url",), "quick_answer": ("question",),
     "deep_research": ("question",), "invite_guest": ("guest",),
-    "ask_researcher": ("question", "depth"), "claim_topic": ("topic",),
+    "ask_researcher": ("question", "depth"),
     "give_verdict": ("verdict",), "propose_task": ("title",), "propose_agent": ("name",),
     "wait_install": ("entry", "name"), "model_switch": ("from", "to", "why"),
 }
@@ -528,8 +528,6 @@ def _target(tool: str, a: dict) -> str:
         return q(a.get("question"))
     if tool == "invite_guest":
         return str(a.get("guest") or "a guest")
-    if tool == "claim_topic":
-        return q(a.get("topic"))
     if tool == "propose_task":
         return str(a.get("title") or "a plan")
     if tool == "propose_agent":

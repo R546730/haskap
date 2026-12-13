@@ -1,13 +1,13 @@
 # tests/haskap_agents/test_group_floor.py
 # Purpose: Checks the group chat's floor offline (harness.haskap_agents.floor and groupchat):
 #   agents brought in with @ stay; one speaker at a time in Haskap's order (the person, then the
-#   agents they named, then agents joining in on their topic); at most two agent replies per
+#   agents they named, then agents joining in on their area); at most two agent replies per
 #   message of the person's unless they ask for more; the person's message stops an agent reply
 #   being written ("Critic stopped to let you speak") and the agents answer the new message
-#   instead; a claimed topic is in every other agent's brief and another agent cannot claim it
-#   again; an agent joins in at most once per event; leaving by × on the chip, by "@critic you
+#   instead; each agent's area (what it is, never a claimed topic) is in every other agent's
+#   brief; an agent joins in at most once per event; leaving by × on the chip, by "@critic you
 #   can go" and by "everyone can go", each a quiet line; @critic brings it back with what it
-#   knew. Asking for more replies, letting agents go and a topic's
+#   knew. Asking for more replies, letting agents go and an area's
 #   words are read in the person's language too.
 # Used by: pytest (scripts/run_tests.py collects it). Stand-ins only: Haskap's and the agents'
 #   sessions are tests.haskap_agents' fake host sessions (their tools called over the real MCP
@@ -23,7 +23,7 @@ import types
 import pytest
 
 from harness.haskap_agents import floor, groupchat, ledger, planner
-from tests.haskap_agents.test_haskap_agents import CHATGPT, CLAUDE, TASK, _error, opener
+from tests.haskap_agents.test_haskap_agents import CHATGPT, CLAUDE, TASK, opener
 
 BOTH = [CLAUDE, CHATGPT]
 
@@ -46,13 +46,17 @@ def quiet(monkeypatch):
     monkeypatch.setattr(floor, "STOP_WAIT", 5.0)
     floor.reset()
     floor._AREA_VECS.clear()
+    # An area a test gives an agent (_give_area), else its own (groupchat.area_of).
+    real = groupchat.area_of
+    _AREAS.clear()
+    monkeypatch.setattr(groupchat, "area_of", lambda g: _AREAS.get(g.id) or real(g))
     yield
     floor.reset()
     floor._AREA_VECS.clear()
 
 
-def claim(topic):
-    return ("call", "claim_topic", {"topic": topic})
+# The areas tests give agents, by id, in place of their own (_give_area).
+_AREAS: dict[str, str] = {}
 
 
 def verdict(v="agree", summary="Fine."):
@@ -84,10 +88,9 @@ def _conv(tmp_path, cid):
     return load(Planner, cid, tmp_path)
 
 
-# Gives agent ``gid`` topic ``topic`` as its claim_topic does.
-def _claim(tmp_path, cid, gid, name, topic):
-    told, refused = floor.claim(_conv(tmp_path, cid), gid, name, topic)
-    assert not refused, told
+# Gives agent ``gid`` area ``area`` for this test, in place of its own.
+def _give_area(gid, area):
+    _AREAS[gid] = area
 
 
 # ----------------------------------------------------------------- the order
@@ -97,11 +100,11 @@ def test_the_floor_order_is_the_person_then_the_named_then_joining_agents(tmp_pa
     assert floor.order(["a", "b", "c"], ["d"], more=True) == ["a", "b", "c", "d"]
     # In a conversation: the Reviewer is named; the Critic's topic is in the message, so it
     # joins in after it; then Haskap replies to them.
-    cid, op, made = _world(tmp_path, [[claim("the API"), verdict(), ("text", "Signature is fine.")]],
+    cid, op, made = _world(tmp_path, [[verdict(), ("text", "Signature is fine.")]],
                            [[verdict("concerns", "Two callers seek."), ("text", "Callers seek.")]])
     groupchat.invite(cid, "critic", available=BOTH, root=tmp_path)
     groupchat.invite(cid, "reviewer", available=BOTH, root=tmp_path)
-    _claim(tmp_path, cid, "critic", "Critic", "failure modes")
+    _give_area("critic", "failure modes")
     _haskap(made, "Noted both points.")
     v = groupchat.post(cid, "@reviewer is streaming safe, or are there failure modes?",
                        root=tmp_path, opener=op)
@@ -112,7 +115,6 @@ def test_the_floor_order_is_the_person_then_the_named_then_joining_agents(tmp_pa
     guests = [m for m in v["messages"] if m["who"] == "guest"]
     assert [g["guest"] for g in guests] == ["reviewer", "critic"]
     assert "joined_in" not in guests[0] and guests[1]["joined_in"] is True
-    assert guests[1]["topic"] == "failure modes"
     # Both stay.
     assert [g["id"] for g in v["guests"]] == ["critic", "reviewer"]
     assert floor.of(cid).view() == {"speaker": "", "speakers": [], "queue": [], "hands": [],
@@ -127,7 +129,7 @@ def test_at_most_two_agent_replies_unless_the_person_asks_for_more(tmp_path):
     for g, t in (("critic", "failure modes"), ("reviewer", "the API"),
                  ("red-team", "security risks")):
         groupchat.invite(cid, g, available=BOTH, root=tmp_path)
-        _claim(tmp_path, cid, g, groupchat.find(g).name, t)
+        _give_area(g, t)
     _haskap(made, "Here is my answer.", "Here it is again.")
     groupchat.post(cid, "What about failure modes, the API and security?", root=tmp_path,
                    opener=op)
@@ -148,7 +150,7 @@ def test_at_most_two_agent_replies_unless_the_person_asks_for_more(tmp_path):
 def test_the_persons_message_stops_a_reply_being_written(tmp_path):
     # The Critic's first reply waits (it is being written) until it is stopped; its next one
     # answers the person's new message.
-    cid, op, made = _world(tmp_path, [[claim("failure modes"), ("wait",)]],
+    cid, op, made = _world(tmp_path, [[("wait",)]],
                            [[verdict(), ("text", "Then only reports/pdf.py and the CLI.")]])
     groupchat.invite(cid, "critic", available=BOTH, root=tmp_path)
     first = threading.Thread(target=groupchat.post, args=(cid, "@critic what could fail?"),
@@ -204,47 +206,39 @@ def test_stop_on_an_agent_stops_it_and_not_haskaps_next_turn(tmp_path):
     assert v["messages"][-1]["text"] == "Here I am." and not v.get("stop")
 
 
-# ----------------------------------------------------------------- claims
+# ----------------------------------------------------------------- areas
 
-def test_claims_are_in_the_other_agents_briefs_and_a_repeat_is_refused(tmp_path):
+# Each agent's area is what it is (a built-in guest's own few words), never a topic it claims:
+# every other agent's brief has it with its last point, and an agent's own brief its own; there is
+# no claim tool, no claim in the ledger, and the chips strip carries no topic.
+def test_areas_are_in_the_other_agents_briefs_and_nothing_is_claimed(tmp_path):
     cid, op, made = _world(
         tmp_path,
-        [[claim("failure modes"), verdict("concerns", "Callers that seek break."),
+        [[verdict("concerns", "Callers that seek break."),
           ("text", "Callers that seek break silently.")]],
-        [[claim("Failure modes of the stream"), claim("the API"), verdict(),
-          ("text", "export() keeps its signature.")]])
+        [[verdict(), ("text", "export() keeps its signature.")]])
     groupchat.invite(cid, "critic", available=BOTH, root=tmp_path)
     groupchat.invite(cid, "reviewer", available=BOTH, root=tmp_path)
     _haskap(made, "Thanks, both.")
     v = groupchat.post(cid, "@critic @reviewer is streaming the export going to break anyone?",
                        root=tmp_path, opener=op)
-    critic, reviewer = made[1], made[2]
-    assert not critic.results[0]["isError"]
-    bad, why = _error(reviewer.results[0])
-    assert bad and why == ('Critic already has "failure modes". Pick something else, or add to '
-                           "Critic's point instead of repeating it.")
-    assert not reviewer.results[1]["isError"]
-    # The Reviewer's brief showed the Critic's topic and its point before it chose.
+    reviewer = made[2]
     brief = reviewer.texts[0]
-    assert "Who's on what in this chat" in brief
-    assert 'Critic has "failure modes"; its last point: Callers that seek break.' in brief
-    assert "You have no topic yet" in brief and "claim_topic" in brief
-    # The claims are the ledger's (Workstream 1); each agent's row in the chips strip has its topic.
+    assert "Who else is here, each with its area:" in brief
+    assert ("- Critic (failure modes and what is missing); its last point: Callers that seek "
+            "break.") in brief
+    assert "Your area: claims, evidence and method." in brief
     rows = {a["id"]: a for a in ledger.of(cid, root=tmp_path)["chat"]}
-    assert rows["critic"]["claim"]["topic"] == "failure modes"
-    assert rows["reviewer"]["claim"]["topic"] == "the API"
+    assert "claim" not in rows["critic"] and "claim" not in rows["reviewer"]
     here = groupchat.here(v, root=tmp_path)
-    assert "on_what" not in here
-    assert [(a["id"], a["topic"]) for a in here["agents"]] == [("critic", "failure modes"),
-                                                                ("reviewer", "the API")]
+    assert all("topic" not in a for a in here["agents"])
     assert here["haskap"]["name"] == "Haskap" and here["agents"][1]["model"]
-    # Haskap is given the topics through its ledger.
-    assert "failure modes" in ledger.text(cid, root=tmp_path)
-    # Topics that overlap, and ones that do not.
-    assert floor.overlaps("failure modes", "modes of failure")
-    assert floor.overlaps("the API", "API design")
-    assert not floor.overlaps("failure modes", "failure handling")
-    assert not floor.overlaps("failure modes", "the API")
+    # A saved agent's area is the start of its own description, a few words.
+    from harness.haskap_agents.groupchat import Guest, area_of
+
+    g = Guest("x", "X", "Reviews changes for security problems. Then it writes a report.",
+              entry="", skill="", kind="agent")
+    assert area_of(g) == "Reviews changes for security problems"
 
 
 # ----------------------------------------------------------------- joining in
@@ -254,8 +248,8 @@ def test_an_agent_joins_in_at_most_once_per_event(tmp_path):
                                        ("text", "Step 1 changed the default.")]])
     groupchat.invite(cid, "critic", available=BOTH, root=tmp_path)
     groupchat.invite(cid, "reviewer", available=BOTH, root=tmp_path)
-    _claim(tmp_path, cid, "critic", "Critic", "the API")
-    _claim(tmp_path, cid, "reviewer", "Reviewer", "test coverage")
+    _give_area("critic", "the API")
+    _give_area("reviewer", "test coverage")
     _haskap(made, "I will keep bytes as the default in step 2.")
     event = "Claude Code finished step 1: export() now streams; its API default changed"
     v = groupchat.on_event(cid, "step:run1:s1-claude-code", event, root=tmp_path, opener=op)
@@ -311,7 +305,7 @@ def test_leaving_by_the_chip_by_you_can_go_and_by_everyone_can_go(tmp_path):
 
 
 # The person asks for more replies or lets agents go in their own language too; words that only
-# look alike do not ("Gehen wir die Liste durch"), and a topic leaves out another language's
+# look alike do not ("Gehen wir die Liste durch"), and an area leaves out another language's
 # small words ("der" says nothing about "Fehlermodi der API").
 def test_more_replies_leaving_and_topics_in_the_persons_language():
     here = {"guests": [{"id": "critic", "name": "Critic"}, {"id": "tester", "name": "Tester"}]}
@@ -328,29 +322,28 @@ def test_more_replies_leaving_and_topics_in_the_persons_language():
     assert not floor.asks_for_more("你觉得这个计划怎么样？")
     assert floor.about("Fehlermodi der API", "Die Fehler im Stream")
     assert not floor.about("Fehlermodi der API", "Was ist mit der Leistung?")
-    assert floor.overlaps("失败模式", "失败模式与流") and not floor.overlaps("失败模式", "接口设计")
+    assert floor.about("失败模式", "失败模式与流") and not floor.about("失败模式", "接口设计")
     assert floor._stems("the failures") == floor._stems("failure")
 
 
 def test_at_critic_brings_it_back_with_what_it_knew(tmp_path):
     cid, op, made = _world(
         tmp_path,
-        [[claim("failure modes"), verdict("concerns", "Callers that seek break."),
+        [[verdict("concerns", "Callers that seek break."),
           ("text", "They seek.")]],
         [[verdict(), ("text", "Still the two callers.")]])
     _haskap(made, "Noted.", "Noted again.")
     groupchat.post(cid, "@critic what could break?", root=tmp_path, opener=op)
     groupchat.dismiss_now(cid, "critic", root=tmp_path)
-    assert floor.claims(_conv(tmp_path, cid)) == []
+    assert floor.areas(_conv(tmp_path, cid)) == []
     v = groupchat.post(cid, "@critic anything else?", root=tmp_path, opener=op)
     assert ("system", "Critic is back with what it knew") in _said(tmp_path, cid)
     assert [g["id"] for g in v["guests"]] == ["critic"]
-    # Its topic is its again, and its brief has what it said before it left.
-    assert floor.topic_of(_conv(tmp_path, cid), "critic") == "failure modes"
+    # Its brief has its area and what it said before it left.
     brief = made[2].texts[0]
-    assert 'Your topic: "failure modes".' in brief
-    assert "What you knew from earlier in this conversation:" in brief
-    assert "You said (concerns): Callers that seek break." in brief
+    assert "Your area: failure modes and what is missing." in brief
+    assert "What you said earlier in this conversation:" in brief
+    assert "- (concerns) Callers that seek break." in brief
 
 
 # ----------------------------------------------------------------- the person's saved agents
@@ -378,7 +371,7 @@ def test_a_saved_agent_is_mentioned_speaks_with_its_own_instructions_and_leaves(
     a = _saved_agent()
     cid, op, made = _world(
         tmp_path,
-        [[("names",), claim("timing leaks"),
+        [[("names",),
           ("text", "One finding: the token compare leaks timing.")]],
         [[("text", "Still only the token compare.")]])
     turns = len(made[0].texts)
@@ -391,7 +384,8 @@ def test_a_saved_agent_is_mentioned_speaks_with_its_own_instructions_and_leaves(
     assert told.startswith("# Login Auditor, in a Haskap conversation")
     assert "Look for timing leaks first." in told
     assert groupchat.AGENT_WORDS.format(name=a.name) in told
-    assert "give_verdict" not in s.listed and {"claim_topic", "list_entries"} <= set(s.listed)
+    assert "give_verdict" not in s.listed and "list_entries" in s.listed
+    assert "claim_topic" not in s.listed
     assert (s.calls[0]["max_requests"], s.calls[0]["timeout"]) == (7, 300.0)
     assert "The person asks you:\n@Login Auditor look over the fix" in s.texts[0]
     said = _said(tmp_path, cid)
@@ -402,17 +396,16 @@ def test_a_saved_agent_is_mentioned_speaks_with_its_own_instructions_and_leaves(
     assert len(made[0].texts) == turns
     here = groupchat.here(planner.get(cid, root=tmp_path), root=tmp_path)
     assert [(x["id"], x["kind"]) for x in here["agents"]] == [(a.id, "agent")]
-    assert floor.topic_of(_conv(tmp_path, cid), a.id) == "timing leaks"
+    assert floor.topic_of(_conv(tmp_path, cid), a.id) == "Reviews changes for security problems"
     # × on its chip.
     v = groupchat.dismiss_now(cid, a.id, root=tmp_path)
     assert v["guests"] == []
     assert v["messages"][-1]["text"] == "Login Auditor left · you removed it"
-    # Back by its handle, with its topic and what it said.
+    # Back by its handle, with what it said.
     v = groupchat.post(cid, "@login-auditor anything else?", root=tmp_path, opener=op)
     assert [g["id"] for g in v["guests"]] == [a.id]
     assert ("system", "Login Auditor is back with what it knew") in _said(tmp_path, cid)
-    assert ("You said (answered): One finding: the token compare leaks timing."
-            in made[2].texts[0])
+    assert "- (answered) One finding: the token compare leaks timing." in made[2].texts[0]
     # "@login-auditor you can go" lets it go, as it does a built-in guest.
     v = groupchat.post(cid, "@login-auditor you can go", root=tmp_path, opener=op)
     assert v["guests"] == []
@@ -481,8 +474,8 @@ def test_a_mention_names_the_longest_guest_it_spells():
 # ----------------------------------------------------------------- semantic candidacy
 #
 # floor.area adds a local semantic pass on top of the fast lexical one: a present guest is also a
-# candidate to take the floor when the utterance is close enough to its profile (its claimed topic
-# and role one-liner) by the tool-search embedder. It is additive (never drops a lexical match),
+# candidate to take the floor when the utterance is close enough to its profile (its name and its
+# area) by the tool-search embedder. It is additive (never drops a lexical match),
 # deterministic, and falls back to the lexical pass alone when the embedder is absent. Turn-taking
 # (order/REPLY_CAP) is untouched: this only widens who is a candidate.
 
@@ -511,7 +504,7 @@ class _FakeEmbedder:
 
 
 def _fake_conv(claims):
-    # A conversation stand-in for floor.area: claims come from the list, joined() reads doc.
+    # A conversation stand-in for floor.area: areas come from the list, joined() reads doc.
     conv = types.SimpleNamespace(doc={"floor": {"joined": {}}}, id="c", root=None)
     return conv, claims
 
@@ -520,7 +513,7 @@ def test_semantic_candidacy_is_additive_deterministic_and_cached(tmp_path, monke
     claims = [{"id": "critic", "name": "Critic", "topic": "failure modes"},
               {"id": "reviewer", "name": "Reviewer", "topic": "authentication"}]
     conv, cs = _fake_conv(claims)
-    monkeypatch.setattr(floor, "claims", lambda c: cs)
+    monkeypatch.setattr(floor, "areas", lambda c: cs)
     # Profiles: critic -> x axis, reviewer(authentication) -> y axis. The utterance "login is
     # broken" (a paraphrase the keyword pass misses) is embedded onto the y axis, so it lands in
     # the Reviewer's area semantically though "login"/"broken" share no stem with "authentication".
@@ -556,7 +549,7 @@ def test_semantic_falls_back_to_lexical_when_the_embedder_is_absent(tmp_path, mo
     claims = [{"id": "critic", "name": "Critic", "topic": "failure modes"},
               {"id": "reviewer", "name": "Reviewer", "topic": "authentication"}]
     conv, cs = _fake_conv(claims)
-    monkeypatch.setattr(floor, "claims", lambda c: cs)
+    monkeypatch.setattr(floor, "areas", lambda c: cs)
     # embed=None forces the lexical-only fallback: the paraphrase is missed, the lexical hit kept.
     assert floor.area(conv, "login is broken", "k1", embed=None) == []
     assert floor.area(conv, "what are the failure modes", "k2", embed=None) == ["critic"]

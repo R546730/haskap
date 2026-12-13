@@ -8,7 +8,7 @@
 #   only on a yes, through the same server path as the card's button (the same argv started,
 #   the same proposal applied); no leaves it, an unclear answer is asked again, a command that
 #   cannot be done now says why; Haskap's ask_to_do only asks (R3 and pushing still wait for the
-#   person); Yes and No on the stage answer it too; raised hands come from the floor's claims.
+#   person); Yes and No on the stage answer it too; raised hands come from the floor's areas.
 # Used by: pytest (scripts/run_tests.py collects it). Stand-ins only: tests/voice/test_voice_call's
 #   speech engine, tests.haskap_agents' fake host sessions, host-written run folders
 #   (tests/ui/test_entry_start._waiting, tests/ui/test_run_changes._two_steps) and a host_spawn
@@ -424,18 +424,16 @@ def test_commands_and_answers_are_read_strictly():
                                                               "", "", ""]
 
 
-# Raised hands on a call come from the floor's claims: a guest whose claimed topic the words are
-# about raises a hand (the floor keeps it too) and is given the floor after Haskap.
-def test_raised_hands_use_the_floors_claims(tmp_path, monkeypatch):
+# Raised hands on a call come from the floor's areas: a guest whose area the words are about
+# raises a hand (the floor keeps it too) and is given the floor after Haskap.
+def test_raised_hands_use_the_floors_areas(tmp_path, monkeypatch):
     cid, op, _made = _conversation(tmp_path)
     c = call.start(cid, engine=FakeEngine(), agents=call.Agents(root=tmp_path, opener=op))
     seen = []
     monkeypatch.setattr(c, "guest_turn", lambda gid, text, **kw: (
         seen.append(("guest", gid, kw.get("joined"))), False)[1])
     assert c.invite("critic")
-    conv = c.agents.conv(cid)
-    assert not floor.claim(conv, "critic", "Critic", "failure modes")[1]
-    assert floor.claims(c.agents.conv(cid))[0]["topic"] == "failure modes"
+    assert floor.areas(c.agents.conv(cid))[0]["topic"] == "failure modes and what is missing"
     monkeypatch.setattr(c, "haskap_turn", lambda text, spoken: seen.append(
         ("haskap", list(c.hands), floor.of(cid).view()["hands"], c.member("critic").state)))
     c.route("What failure modes could streaming have?", spoken=True)

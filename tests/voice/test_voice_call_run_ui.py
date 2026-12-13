@@ -1,5 +1,5 @@
 # tests/voice/test_voice_call_run_ui.py
-# Purpose: Checks a voice call while a run lives in its conversation, in the real page in headless Chrome (page/voice_call.js): the top bar says where the run is ("Running · step 1 of 3"); Haskap puts the run's live graph on the stage and it updates on the graph's next poll (the step that finished, the one working now), a click on a step shows its details there, and ink anchors on a step; a Markdown deliverable renders formatted and a code change as its diff, with ink anchors on a block and on lines; the pull request card changes in place from checks running to ready, and its buttons work there (Show me, Fix it, Merge, through the chat's own presses); a step's "Ask Haskap about it" asks Haskap on the call and "Watch its output" opens that step's Activity beside the chat; "approve it" is said back in one sentence ("I'll approve “Fix the login bug” and open the pull request. Shall I?", naming the run as the person knows it) with Yes and No on the stage, and "yes" approves it, starting what the card's Approve starts; a guest whose claimed topic it is raises a hand (its tile says so) and speaks once Haskap gives it the floor. Light and dark, 1280 and 390 wide.
+# Purpose: Checks a voice call while a run lives in its conversation, in the real page in headless Chrome (page/voice_call.js): the top bar says where the run is ("Running · step 1 of 3"); Haskap puts the run's live graph on the stage and it updates on the graph's next poll (the step that finished, the one working now), a click on a step shows its details there, and ink anchors on a step; a Markdown deliverable renders formatted and a code change as its diff, with ink anchors on a block and on lines; the pull request card changes in place from checks running to ready, and its buttons work there (Show me, Fix it, Merge, through the chat's own presses); a step's "Ask Haskap about it" asks Haskap on the call and "Watch its output" opens that step's Activity beside the chat; "approve it" is said back in one sentence ("I'll approve “Fix the login bug” and open the pull request. Shall I?", naming the run as the person knows it) with Yes and No on the stage, and "yes" approves it, starting what the card's Approve starts; a guest whose area it is raises a hand (its tile says so) and speaks once Haskap gives it the floor. Light and dark, 1280 and 390 wide.
 # Used by: pytest (scripts/run_tests.py collects it). Run on its own (one browser file at a time).
 #   HASKAP_TEST_SHOTS=<folder> keeps screenshots in <folder>/call-stage.
 #
@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from harness.haskap_agents import floor, planner
+from harness.haskap_agents import planner
 from harness.voice import call
 from tests.haskap_agents.test_haskap_agents import CLAUDE, TASK
 from tests.support import browser, owner_auth_world, signin
@@ -363,15 +363,13 @@ def test_a_call_with_a_run_on_the_stage(auth, world, tmp_path):
         assert "Approve it." in text and ask in text, text
         page.click("[data-vc=chat]")
 
-        # A raised hand: the Critic's topic is in what the person says; its tile says so while
+        # A raised hand: the Critic's area is in what the person says; its tile says so while
         # Haskap answers, then it speaks once Haskap gives it the floor.
         page.click("[data-vc=stop-share]")
         _until(page, "!!document.querySelector('[data-part=vc-board]')", 10000)
         page.click("[data-vc=shared]")                       # back to the gallery
         c = call.get(cid)
         assert c.invite("critic")
-        conv = c.agents.conv(cid)
-        assert not floor.claim(conv, "critic", "Critic", "failure modes")[1]
         _say(world, "What failure modes could streaming have?")
         _until(page, "!!document.querySelector('.vc-grid .vc-tile.hand[data-member=critic] [data-part=vc-hand]')", 30000)
         assert page.js("return document.querySelector('.vc-tile[data-member=critic] .vc-state')"

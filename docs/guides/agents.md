@@ -29,11 +29,20 @@ and assumption-audit, the Reviewer runs Scientific Skills' scientific-critical-t
 "@critic you can go" or "everyone can go".
 
 Guests advise only. Each turn is a new session that sees the task, its plan and the
-alternatives, the facts Haskap verified about the project, who is on what in the chat, and your
-message, never the whole conversation. Its tools read the catalog, claim a topic and give one
-verdict card (agree, concerns or disagree). Haskap proposes any change to the plan as a card,
-and you apply it. One speaker talks at a time, and your message stops a guest's reply still
+alternatives, the facts Haskap verified about the project, who else is in the chat with each
+one's area (what it does, such as the Critic's failure modes; never a topic claimed in the chat),
+and your message, never the whole conversation. Its tools read the catalog and give one verdict
+card (agree, concerns or disagree). Haskap proposes any change to the plan as a card, and you
+apply it. Agents you name together answer at once, and your message stops a guest's reply still
 being written.
+
+Agents set to **Works with others** talk things over: after the first answers, each one that has
+not read the others' newest replies gets a turn with the round so far (the latest messages in
+full, earlier ones in short) and replies only when it has something to add from its area, until
+no one does. When more than three have something new to read, the turn goes to the ones the
+latest replies most concern; the rest have heard it and speak when it is their area or when
+someone @mentions them, so a large group costs about what a small one does. After twelve of
+their replies the chat asks whether they go on.
 
 ### How an agent looks
 

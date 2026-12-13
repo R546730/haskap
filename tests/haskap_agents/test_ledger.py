@@ -3,7 +3,7 @@
 #   event updates it as its record says (the task, decisions and standing requests with when
 #   they were said, the plan with each step's agent, model, connection, machine and why, run
 #   events with each step's state, spend, requests and time, deliverables, approvals, the pull
-#   request, open questions, who is in the chat with the topic each claimed), an event applied
+#   request, open questions, who is in the chat), an event applied
 #   twice changes nothing, it is kept beside the conversation (0600), every save of a
 #   conversation brings it up to the record, a run's own records bring it up to the run (read
 #   again only when they change), and its text keeps under its size cap by saying the oldest
@@ -99,12 +99,11 @@ def test_each_kind_of_event_updates_the_ledger(tmp_path):
     up({"kind": "approval", "key": "budget:1", "what": "The larger budget", "decision": "approved"})
     led = up({"kind": "pull_request", "run_id": "run-1", "number": 12, "state": "merged"})
     assert led["pull_request"]["state"] == "merged" and len(led["approvals"]) == 2
-    # Who is in the chat: joining, leaving, the roster, and a claimed topic (Workstream 6).
+    # Who is in the chat: joining, leaving and the roster (Workstream 6).
     up({"kind": "agent_joined", "id": "haskap", "name": "Haskap", "model": CLAUDE})
-    up({"kind": "agent_joined", "id": "critic", "name": "Critic", "model": "chatgpt/gpt-6"})
-    led = up({"kind": "claim", "agent": "critic", "topic": "the database migration"})
+    led = up({"kind": "agent_joined", "id": "critic", "name": "Critic", "model": "chatgpt/gpt-6"})
     critic = next(a for a in led["chat"] if a["id"] == "critic")
-    assert critic["claim"]["topic"] == "the database migration" and critic["left"] is None
+    assert critic["left"] is None and "claim" not in critic
     led = up({"kind": "agent_left", "id": "critic"})
     assert next(a for a in led["chat"] if a["id"] == "critic")["left"]
     led = up({"kind": "roster", "agents": [{"id": "haskap", "name": "Haskap", "model": CLAUDE},

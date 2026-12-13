@@ -23,10 +23,12 @@ from tests.voice.test_voice_call import (  # noqa: F401
 )
 
 
-def _claim(c, gid, name, topic):
-    conv = c.agents.conv(c.cid)
-    told, refused = floor.claim(conv, gid, name, topic)
-    assert not refused, told
+# Gives agent ``gid`` area ``area`` for this test, in place of its own (groupchat.area_of).
+def _give_area(monkeypatch, gid, area):
+    from harness.haskap_agents import groupchat
+
+    real = groupchat.area_of
+    monkeypatch.setattr(groupchat, "area_of", lambda g: area if g.id == gid else real(g))
 
 
 def _until(cond, seconds=10.0):
@@ -39,6 +41,7 @@ def _until(cond, seconds=10.0):
 
 
 def test_a_raised_hand_waits_for_haskap_then_gets_the_floor(tmp_path):
+    # (The Critic's own area, "failure modes and what is missing", is what the person asks about.)
     cid, op, made = _conversation(
         tmp_path,
         [[("text", "Haskap here: two callers read the whole file.")]],
@@ -48,7 +51,6 @@ def test_a_raised_hand_waits_for_haskap_then_gets_the_floor(tmp_path):
     eng.gate = threading.Semaphore(0)
     c = _start(tmp_path, cid, op, eng)
     assert c.invite("critic")
-    _claim(c, "critic", "Critic", "failure modes")
     t = threading.Thread(target=c.route, args=("What failure modes could streaming have?", True))
     t.start()
     # Haskap speaks first; the Critic's hand is up and it has not been asked yet.
@@ -71,7 +73,8 @@ def test_a_raised_hand_waits_for_haskap_then_gets_the_floor(tmp_path):
     assert any(any(m["id"] == "critic" and m["state"] == "hand" for m in s) for s in states)
 
 
-def test_the_persons_voice_cuts_an_agent_off_and_a_raised_hand_keeps_waiting(tmp_path):
+def test_the_persons_voice_cuts_an_agent_off_and_a_raised_hand_keeps_waiting(tmp_path,
+                                                                             monkeypatch):
     cid, op, made = _conversation(
         tmp_path,
         [[("wait",)]],                                     # the Critic's reply, being written
@@ -80,7 +83,7 @@ def test_the_persons_voice_cuts_an_agent_off_and_a_raised_hand_keeps_waiting(tmp
     eng = FakeEngine()
     c = _start(tmp_path, cid, op, eng)
     assert c.invite("critic") and c.invite("reviewer")
-    _claim(c, "reviewer", "Reviewer", "the API")
+    _give_area(monkeypatch, "reviewer", "the API")
     t = threading.Thread(target=c.route, args=("Critic, what could break the API?", True))
     t.start()
     fl = floor.of(cid)

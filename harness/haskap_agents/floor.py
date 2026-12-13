@@ -1,29 +1,30 @@
 # harness/haskap_agents/floor.py
-# Purpose: The group chat's floor and its claims. The agents brought into a conversation with @
+# Purpose: The group chat's floor and its areas. The agents brought into a conversation with @
 #   stay and work as a group; Haskap keeps the order: one speaker at a time, chosen by Haskap's
 #   floor control (the person first, then the agents they named in the order named, then agents
 #   joining in because something landed in their area), at most REPLY_CAP agent replies per
 #   message of the person's unless they ask for more; the person's message stops an agent reply
-#   still being written (the agents answer the new message instead). Before working, an agent
-#   claims a topic ("failure modes", its claim_topic tool); Haskap keeps the claims and shows
-#   every agent the current ones in its brief, so another picks something else or adds to that
-#   agent's point instead of repeating it. An agent joins in at most once per new event in its
-#   area (a step finishing, a change in its claimed topic, a message mentioning its topic). An
+#   still being written (the agents answer the new message instead). Each agent has an area: what
+#   it is (a built-in guest's few words, a saved agent's own description: groupchat.area_of),
+#   never a topic it must claim in the chat, so a chat that wanders never leaves it on a stale
+#   one. Every agent's brief shows the others' areas, so a point is left to the agent whose area
+#   it is. An agent joins in at most once per new event in its area (a step finishing, a change
+#   to the plan, a message about it), and a large group's discussion goes to the agents it most
+#   concerns (``ranked``). An
 #   agent that is quiet costs nothing (each of its turns starts afresh), so none is ever offered
 #   for removal; × on its chip removes it. On a voice call the same
 #   order holds; agents raise a hand instead of speaking, and the person's voice cuts anyone off.
-#   The person's words that ask for more replies or let agents go, and the small words a topic
-#   leaves out, are read in English and in each language Haskap's page is translated into.
-# Used by: harness.haskap_agents.groupchat (rounds, claims, leaving), harness.voice.call
+#   The person's words that ask for more replies or let agents go, and the small words an area
+#   match leaves out, are read in English and in each language Haskap's page is translated into.
+# Used by: harness.haskap_agents.groupchat (rounds, areas, leaving), harness.voice.call
 #   (raised hands, barge-in), harness.ui.agents_routes (the view's "here" strip and "floor"),
 #   tests/haskap_agents/test_group_floor.py, tests/voice/test_voice_call.py.
 #
 # Where things are kept. The floor itself (who speaks now, the queue, raised hands, the stop of
 # the reply being written) lives in this process, one Floor per conversation (``of``). Who is in
-# the chat and the topic each claimed are the conversation's ledger (Workstream 1,
-# harness.haskap_agents.ledger: its chat rows, kept up to the record's guests on every save, and
-# its "claim" event), read and written here only through _chat and _put_claim; an agent that
-# left keeps its row there with its topic, which is what it knew when it comes back. Haskap's own
+# the chat is the conversation's ledger (Workstream 1, harness.haskap_agents.ledger: its chat
+# rows, kept up to the record's guests on every save), read here only through _chat; an agent
+# that left keeps its row there, and its cards, which are what it knew when it comes back. Haskap's own
 # bookkeeping of the floor is in the conversation's record: the events each agent already joined
 # in on (``doc["floor"]["joined"]``) and the run steps already seen (``doc["floor"]["steps_seen"]``);
 # none of it is in the chat or in Haskap's context.
@@ -43,9 +44,8 @@ HASKAP = "haskap"
 REPLY_CAP = 2
 # How long the person's message waits for an agent reply it stopped to end (seconds).
 STOP_WAIT = 12.0
-# The events kept per agent for "at most once per event", and the characters of a topic.
+# The events kept per agent for "at most once per event".
 JOINED_KEEP = 60
-TOPIC_CHARS = 80
 
 # Words that say nothing about a topic.
 _STOP = frozenset(["a", "an", "and", "any", "are", "as", "at", "be", "but", "by", "can", "could", "do", "does", "for", "from", "had", "has", "have", "how", "i", "if", "in", "into", "is", "it", "its", "just", "may", "me", "might", "more", "most", "my", "no", "not", "of", "on", "or", "our", "out", "over", "so", "some", "than", "that", "the", "their", "them", "then", "there", "these", "they", "this", "those", "to", "too", "up", "us", "very", "was", "we", "were", "what", "when", "where", "which", "who", "why", "will", "with", "would", "you", "your", "about", "also", "all", "each", "every", "few", "other", "such", "own", "same", "only", "both", "whether", "while", "should", "shall", "ok", "okay", "please", "thanks", "thank"])
@@ -321,28 +321,12 @@ def about(topic: str, text: str) -> bool:
                                    for w in want)
 
 
-# Returns: Whether topics ``a`` and ``b`` overlap: more than half the words of the shorter are
-#   the other's ("failure modes" and "failure modes of the stream" overlap, as do "the API" and
-#   "API design"; "failure modes" and "failure handling" do not, nor "failure modes" and "the
-#   API").
-def overlaps(a: str, b: str) -> bool:
-    sa, sb = _stems(a), _stems(b)
-    if not sa or not sb:
-        return False
-    return len(sa & sb) * 2 > min(len(sa), len(sb))
+# ----------------------------------------------------------------- areas
 
-
-# Returns: ``topic`` as it is kept: one line, at most TOPIC_CHARS characters.
-def clean_topic(topic) -> str:
-    return " ".join(str(topic or "").split())[:TOPIC_CHARS].strip(" .\"'“”")
-
-
-# ----------------------------------------------------------------- claims (the ledger)
-
-# The two places claims are read and written: the conversation's ledger (Workstream 1,
+# The two places who is in the chat is read: the conversation's ledger (Workstream 1,
 #   harness.haskap_agents.ledger), whose chat rows are who is in the chat (kept up to the
-#   record's guests on every save) and each one's "claim". ``conv`` is a Conversation, or anything
-#   with its ``doc``, ``id`` and ``root``.
+#   record's guests on every save), an agent that left keeping its row. ``conv`` is a
+#   Conversation, or anything with its ``doc``, ``id`` and ``root``.
 def _chat(conv) -> list[dict]:
     from harness.haskap_agents import ledger
 
@@ -353,108 +337,69 @@ def _chat(conv) -> list[dict]:
         return []
 
 
-def _put_claim(conv, aid: str, topic: str) -> None:
-    from harness.haskap_agents import ledger
+# Returns: The area of each agent here now, in the order they joined: [{"id", "name", "topic"
+#   (its area: what it is, never a claim made in the chat, harness.haskap_agents.groupchat.
+#   area_of)}]. An agent's area does not change with the conversation, so a chat that wanders
+#   (ideas bounced around) never leaves an agent on a stale topic.
+def areas(conv) -> list[dict]:
+    from harness.haskap_agents import groupchat
 
-    if not any(a.get("id") == aid and not a.get("left") for a in _chat(conv)):
-        ledger.sync(conv)                # it joined since the ledger last saw the record
-    ledger.update(conv.id, {"kind": "claim", "agent": aid, "topic": topic}, root=conv.root)
-
-
-# Returns: The claims of the agents here now, in the order they joined: [{"id", "name",
-#   "topic", "at"}].
-def claims(conv) -> list[dict]:
-    here = {str(g.get("id") or ""): g for g in conv.doc.get("guests") or []}
     out = []
-    for a in _chat(conv):
-        t = str((a.get("claim") or {}).get("topic") or "")
-        if a.get("left") or not t or a.get("id") not in here:
+    for row in conv.doc.get("guests") or []:
+        if not isinstance(row, dict) or not row.get("id"):
             continue
-        out.append({"id": a["id"], "name": str(here[a["id"]].get("name") or a.get("name")),
-                    "topic": t, "at": (a.get("claim") or {}).get("at")})
+        g = groupchat.guest_of(row)
+        t = groupchat.area_of(g) if g is not None else ""
+        if t:
+            out.append({"id": str(row["id"]), "name": str(row.get("name") or row["id"]),
+                        "topic": t})
     return out
 
 
-# Agent ``aid`` (named ``name``) claims ``topic`` in conversation ``conv``. A topic another agent
-#   here has (or one overlapping it) is refused.
-# Returns: (what the agent is told, refused).
-def claim(conv, aid: str, name: str, topic) -> tuple[str, bool]:
-    t = clean_topic(topic)
-    if not t:
-        return "Say your topic in a few words, such as \"failure modes\".", True
-    for c in claims(conv):
-        if c["id"] != aid and overlaps(c["topic"], t):
-            return (f"{c['name']} already has \"{c['topic']}\". Pick something else, or add to "
-                    f"{c['name']}'s point instead of repeating it."), True
-    _put_claim(conv, aid, t)
-    return f"You have \"{t}\". Everyone here sees it.", False
-
-
-# Returns: Agent ``aid``'s topic now ("" when it has none).
+# Returns: Agent ``aid``'s area ("" when it has none).
 def topic_of(conv, aid: str) -> str:
-    return next((c["topic"] for c in claims(conv) if c["id"] == aid), "")
+    return next((c["topic"] for c in areas(conv) if c["id"] == aid), "")
 
 
-# Returns: The topic agent ``aid`` had when it last left ``conv`` ("" when none), and whether it
-#   was here before.
-def knew(conv, aid: str) -> tuple[str, bool]:
-    rows = [a for a in _chat(conv) if a.get("id") == aid and a.get("left")]
-    if not rows:
-        return "", False
-    return str((rows[-1].get("claim") or {}).get("topic") or ""), True
+# Returns: Whether agent ``aid`` was in ``conv`` before (it left, and is back).
+def was_here(conv, aid: str) -> bool:
+    return any(a.get("id") == aid and a.get("left") for a in _chat(conv))
 
 
-# Returns: What agent ``aid``'s brief says of the group: who else is here and what each has
-#   (with its last point), its own topic, and what it knew from earlier in this conversation (its
-#   topic and points from before it left, when it is back).
+# Returns: What agent ``aid``'s brief says of the group: who else is here, each with its area and
+#   its last point, its own area, and what it said earlier in this conversation. With many agents
+#   here, each other agent's last point is cut shorter, so the brief stays short.
 def brief_part(conv, aid: str) -> str:
     doc = conv.doc
     cards = [c for c in doc.get("cards") or [] if isinstance(c, dict) and not c.get("failed")]
     last = {}
     for c in cards:
         last[str(c.get("guest") or "")] = c
-    have = claims(conv)
+    have = areas(conv)
+    keep = 300 if len(have) <= 5 else 140
     lines = []
     for c in have:
         if c["id"] == aid:
             continue
         said = last.get(c["id"])
-        lines.append(f"- {c['name']} has \"{c['topic']}\""
-                     + (f"; its last point: {str(said.get('summary') or '')[:300]}"
+        lines.append(f"- {c['name']} ({c['topic']})"
+                     + (f"; its last point: {str(said.get('summary') or '')[:keep]}"
                         if said else ""))
-    topics = {c["id"]: c["topic"] for c in have}
-    for g in doc.get("guests") or []:
-        if g.get("id") != aid and g.get("id") not in topics:
-            lines.append(f"- {g.get('name') or g.get('id')} is here with no topic yet")
-    mine = topics.get(aid, "")
-    out = ["Who's on what in this chat (Haskap keeps this list):"]
-    out += lines or ["- No other agent has a topic yet."]
-    out.append(f"Your topic: \"{mine}\"." if mine else
-               "You have no topic yet: before you work, claim one with claim_topic (a few "
-               "words). If another agent has your topic, pick something else, or add to that "
-               "agent's point instead of repeating it.")
+    mine = next((c["topic"] for c in have if c["id"] == aid), "")
+    out = ["Who else is here, each with its area:"]
+    out += lines or ["- No other agent is here."]
+    if mine:
+        out.append(f"Your area: {mine}. Speak from it; leave what is another's area to them.")
     own = [c for c in cards if c.get("guest") == aid][-3:]
-    before, was = knew(conv, aid)
-    if own or was:
-        out.append("What you knew from earlier in this conversation:")
-        if before and before != mine:
-            out.append(f"- Your topic before you left: \"{before}\".")
+    if own:
+        out.append("What you said earlier in this conversation:")
         for c in own:
             pts = "; ".join(c.get("points") or [])
-            out.append(f"- You said ({c.get('verdict')}): {str(c.get('summary') or '')[:300]}"
+            out.append(f"- ({c.get('verdict')}) {str(c.get('summary') or '')[:300]}"
                        + (f" Points: {pts[:300]}" if pts else ""))
     out.append("Changes to the run go through Haskap: suggest them; Haskap proposes them and the "
                "person applies them. You never edit the plan.")
     return "\n".join(out)
-
-
-# Agent ``aid`` (named ``name``) is back in ``conv`` (its join saved): its topic from before is its
-#   again when no one else has taken it. Returns: whether it was here before.
-def recall(conv, aid: str, name: str) -> bool:
-    t, was = knew(conv, aid)
-    if t:
-        claim(conv, aid, name, t)
-    return was
 
 
 # ----------------------------------------------------------------- joining in
@@ -482,8 +427,8 @@ def mark_joined(doc: dict, aid: str, key: str) -> None:
 #   1. The fast lexical pass (``about``): zero latency, no model, always run. @mentions are handled
 #      by the caller (groupchat.mention) before this.
 #   2. A local semantic pass that is purely *additive*: a present guest is also a candidate when the
-#      cosine similarity between the utterance and the guest's profile (its name and its claimed
-#      topic, see _profile) is at least AREA_THRESHOLD. It reuses the installed tool-search embedder
+#      cosine similarity between the utterance and the guest's profile (its name and its area,
+#      see _profile) is at least AREA_THRESHOLD. It reuses the installed tool-search embedder
 #      (Qwen3-Embedding-0.6B, harness.tool_search, the same confined worker and unit-vector format
 #      tool_search uses); no second model is stood up and no LLM is called here.
 # Determinism: the same utterance and profiles give the same vectors and so the same decision.
@@ -533,9 +478,10 @@ def _area_embedder(embed):
     return embed
 
 
-# Returns: A guest's profile text for embedding: its name and its claimed topic. Calibration
+# Returns: A guest's profile text for embedding: its name and its area (a few words). Calibration
 #   showed the guest's full role one-liner diluted the topical signal (it dragged every cosine down
-#   and narrowed the match/non-match gap), so the profile stays to the name and the topic.
+#   and narrowed the match/non-match gap), so an area is a few words (groupchat.area_of) and the
+#   profile stays to the name and that.
 def _profile(name: str, topic: str) -> str:
     return f"{name}: {topic}."
 
@@ -553,16 +499,16 @@ def _profile_vector(name: str, aid: str, text: str):
     return row["vector"] if row is not None and row.get("digest") == _digest(text) else None
 
 
-# Returns: The ids of ``cands`` (claim dicts) whose profile is at least AREA_THRESHOLD similar to
+# Returns: {id: cosine} of each of ``cands`` (area dicts: "id", "name", "topic") against
 #   ``text`` under ``embed`` (unit-vector cosine, i.e. dot product); None when the embedder is not
 #   available or cannot run (the caller then uses the lexical pass alone). Embeds the utterance
 #   once (query=True) and any un-cached profiles once (query=False), caching the profiles.
-def _semantic_area(text: str, cands: list[dict], embed) -> set | None:
+def _semantic_scores(text: str, cands: list[dict], embed) -> dict | None:
     emb = _area_embedder(embed)
     if emb is None:
         return None
     if not cands:
-        return set()
+        return {}
     name = str(getattr(emb, "name", "embedder"))
     profiles = {c["id"]: _profile(c["name"], c["topic"]) for c in cands}
     try:
@@ -579,31 +525,58 @@ def _semantic_area(text: str, cands: list[dict], embed) -> set | None:
         return None
     from harness.haskap_agents.tool_search import _dot
 
-    out = set()
+    out = {}
     with _AREA_MU:
         for c in cands:
             vec = _profile_vector(name, c["id"], profiles[c["id"]])
-            if vec is not None and _dot(q, vec) >= AREA_THRESHOLD:
-                out.add(c["id"])
+            if vec is not None:
+                out[c["id"]] = _dot(q, vec)
     return out
+
+
+# Returns: The ids of ``cands`` whose profile is at least AREA_THRESHOLD similar to ``text``;
+#   None when the embedder is not available (see _semantic_scores).
+def _semantic_area(text: str, cands: list[dict], embed) -> set | None:
+    got = _semantic_scores(text, cands, embed)
+    return None if got is None else {i for i, v in got.items() if v >= AREA_THRESHOLD}
 
 
 # Returns: The agents here in ``conv`` (ids, in the order they joined) that ``text`` lands in the
 #   area of and who have not joined in on event ``key`` yet, less ``but`` (the event's author, the
 #   agents already speaking this round). A guest is in the area when ``text`` is lexically ``about``
-#   its topic (the fast pass) OR its profile is semantically close enough (AREA_THRESHOLD); the
+#   its area (the fast pass) OR its profile is semantically close enough (AREA_THRESHOLD); the
 #   semantic pass is additive and falls back to the lexical one when the embedder is absent.
 # Inputs: ``embed`` the embedder (the installed model's "model" by default; None forces the lexical
 #   fallback; tests pass a stand-in). Turn-taking (order/REPLY_CAP) is unchanged: this only decides
 #   who is a candidate.
 def area(conv, text: str, key: str, but=(), *, embed="model") -> list[str]:
-    cands = [c for c in claims(conv)
+    cands = [c for c in areas(conv)
              if c["id"] not in but and not joined(conv.doc, c["id"], key)]
     chosen = {c["id"] for c in cands if about(c["topic"], text)}
     extra = _semantic_area(text, [c for c in cands if c["id"] not in chosen], embed)
     if extra:
         chosen |= extra
     return [c["id"] for c in cands if c["id"] in chosen]
+
+
+# Returns: Those of the agents of ``texts`` ({agent id: what was said to it, the others' latest
+#   replies}) here in ``conv`` whose area their text lands in, the closest first: a lexical match
+#   (``about``) before the rest, then by semantic closeness (the same AREA_THRESHOLD as
+#   ``area``); with no embedder, the lexical matches in the order joined. Used to give the floor
+#   of a large group's discussion to the agents it most concerns
+#   (harness.haskap_agents.groupchat._open_floor).
+def ranked(conv, texts: dict, *, embed="model") -> list[str]:
+    cands = [c for c in areas(conv) if c["id"] in texts]
+    hits: list[tuple[bool, float, int, str]] = []
+    for i, c in enumerate(cands):
+        text = str(texts[c["id"]] or "")
+        if not text.strip():
+            continue
+        lexical = about(c["topic"], text)
+        score = (_semantic_scores(text, [c], embed) or {}).get(c["id"], 0.0)
+        if lexical or score >= AREA_THRESHOLD:
+            hits.append((not lexical, -score, i, c["id"]))
+    return [h[3] for h in sorted(hits)]
 
 
 # ----------------------------------------------------------------- leaving

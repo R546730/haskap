@@ -13,8 +13,7 @@
 //   steps, the workflow and its graph, one line of how it runs from your answers, the modifiers
 //   for this run and Start run), agents brought in by @mention or Haskap and their replies (they
 //   stay: the "In this chat" strip at the top has a chip for Haskap and each agent with its model
-//   and ×, npHere; an agent's words say the topic it
-//   takes or that it joined in; quiet lines say when one stopped to let you speak or left), a chat box that takes voice (with Stop
+//   and ×, npHere; an agent's words say when it joined in by itself; quiet lines say when one stopped to let you speak or left), a chat box that takes voice (with Stop
 //   while a turn runs), a turn that did not finish said plainly with its retry (a plan's usage
 //   limit and when it resets, the conversation's model requests or spending limit, your Stop), a
 //   guest that could not answer with its own retry (at a plan's limit: when it resets, in your
@@ -99,8 +98,7 @@ const NEWPLAN_CSS = `
 .np-ask > .np-ask-words{font-weight:600}
 .np-ask > .dim{font-size:12.5px}
 /* Who's here (the mockup's "In this chat" strip): at the top of a conversation with agents in it,
-   kept in view as the chat scrolls; chips for Haskap and each agent with its model and ×, and who
-   is on what. One row however many agents there are: the chips scroll sideways. */
+   kept in view as the chat scrolls; chips for Haskap and each agent with its model and ×. One row however many agents there are: the chips scroll sideways. */
 .np-here{position:sticky;top:0;z-index:3;display:flex;flex-wrap:nowrap;align-items:center;gap:8px;padding:8px 12px;background:var(--raised);border:1px solid var(--line);border-radius:min(12px,var(--r-cap));box-shadow:var(--shadow-sm,none);min-width:0}
 .np-here-chips{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;min-width:0;flex:1;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;padding-block:2px}
 .np-here-chips > .np-chip{flex:none}
@@ -493,10 +491,9 @@ function npMessage(m){
   // first letter.
   if (m.who === 'planner') { d.dataset.mark = ''; d.dataset.logo = ''; }
   else if (m.who === 'guest' || m.who === 'card') d.dataset.mark = (who || '?')[0].toUpperCase();
-  // An agent of the group chat says what it does: the topic it takes (the first time it says it),
-  // or that it joined in by itself because something landed in its area.
-  const doing = m.who !== 'guest' ? '' : m.joined_in ? ' · ' + T('joined in (it saw something in its area)')
-    : m.takes && m.topic ? ' · ' + T('takes “{topic}”', {topic: m.topic}) : '';
+  // An agent of the group chat that joined in by itself, because something landed in its area,
+  // says so.
+  const doing = m.who === 'guest' && m.joined_in ? ' · ' + T('joined in (it saw something in its area)') : '';
   // Said on a voice call: marked spoken, with the voice that said it.
   const said = m.who === 'card' ? ((m.card || {}).summary || '') : (m.text || '');
   // A teammate's message (or, on your copy of a crew, what the host's Haskap said) translated
@@ -564,7 +561,7 @@ const NP_TL_WORDS = {
   ask_researcher: [T('Asking the Researcher {what}'), T('Asked the Researcher {what}'), T('Could not ask the Researcher {what}'), T('Asking the Researcher'), T('Asked the Researcher'), T('Could not ask the Researcher'), T('ask the Researcher {what}'), T('ask the Researcher')],
   propose_agent: [T('Proposing the agent {what}'), T('Proposed the agent {what}'), T('Could not propose the agent {what}'), T('Proposing the agent'), T('Proposed the agent'), T('Could not propose the agent'), T('propose the agent {what}'), T('propose the agent')],
   remember: [T('Remembering what you asked {what}'), T('Remembered what you asked {what}'), T('Could not remember what you asked {what}'), T('Remembering what you asked'), T('Remembered what you asked'), T('Could not remember what you asked'), T('remember what you asked {what}'), T('remember what you asked')],
-  claim_topic: [T('Claiming {what}'), T('Claimed {what}'), T('Could not claim {what}'), T('Claiming'), T('Claimed'), T('Could not claim'), T('claim {what}'), T('claim')], give_verdict: [T('Giving its verdict: {what}'), T('Gave its verdict: {what}'), T('Could not give its verdict: {what}'), T('Giving its verdict:'), T('Gave its verdict:'), T('Could not give its verdict:'), T('give its verdict: {what}'), T('give its verdict:')],
+  give_verdict: [T('Giving its verdict: {what}'), T('Gave its verdict: {what}'), T('Could not give its verdict: {what}'), T('Giving its verdict:'), T('Gave its verdict:'), T('Could not give its verdict:'), T('give its verdict: {what}'), T('give its verdict:')],
   standing: [T('Updating your standing requests {what}'), T('Updated your standing requests {what}'), T('Could not update your standing requests {what}'), T('Updating your standing requests'), T('Updated your standing requests'), T('Could not update your standing requests'), T('update your standing requests {what}'), T('update your standing requests')],
   show_deliverable: [T('Showing a deliverable {what}'), T('Showed a deliverable {what}'), T('Could not show a deliverable {what}'), T('Showing a deliverable'), T('Showed a deliverable'), T('Could not show a deliverable'), T('show a deliverable {what}'), T('show a deliverable')],
   propose_change: [T('Proposing a change to the run {what}'), T('Proposed a change to the run {what}'), T('Could not propose a change to the run {what}'), T('Proposing a change to the run'), T('Proposed a change to the run'), T('Could not propose a change to the run'), T('propose a change to the run {what}'), T('propose a change to the run')],
@@ -610,7 +607,7 @@ const NP_TL_SUM = {read: n => plural(n, T('read {n} file', {n}), T('read {n} fil
   give: n => plural(n, T('gave the next run {n} file set', {n}), T('gave the next run {n} file sets', {n}))};
 const NP_TL_OWN = {ask_questions: T('asked you questions'), propose_task: T('proposed a plan'), propose_workflow: T('proposed a workflow'),
   invite_guest: T('invited a guest'), ask_researcher: T('asked the Researcher'), propose_agent: T('proposed an agent'),
-  remember: T('remembered what you asked'), claim_topic: T('claimed its topic'), give_verdict: T('gave its verdict'),
+  remember: T('remembered what you asked'), give_verdict: T('gave its verdict'),
   give_answer: T('checked its answer'), deep_research: T('started research'), standing: T('updated your standing requests'),
   show_deliverable: T('showed a deliverable'), propose_change: T('proposed a change'), tell_step: T('passed on your note'),
   ask_yes: T('asked for your yes'), wait_install: T('waited for an install')};
@@ -642,7 +639,7 @@ document.addEventListener('visibilitychange', npTlWake);
 
 // A step's mark: the small arcs while it runs, else its state's mark from page/status.js.
 // Actions of one turn as shown: a step that failed or was refused and that the same turn then did
-// again and got done (a topic another agent had, a plan sent back to be fixed) is "corrected":
+// again and got done (a plan sent back to be fixed) is "corrected":
 // said in its own words, with a quiet mark, and not counted as a failure of the turn.
 function npTlCorrected(actions){
   const acts = actions || [];
@@ -1435,7 +1432,6 @@ async function renderAgentConversation(cid){
     const here = npHere(cid, v, refresh); if (here) body.append(here);
     const msgs = el('div', 'np-msgs'); msgs.dataset.part = 'np-messages';
     const all = v.messages || [];
-    const took = new Map();   // the topic each agent was last shown taking
     // What each turn did (v.activity), drawn in the message it led to (npTimeline): the first
     // message of Haskap or a guest that carries the turn's id; a turn with none gets its own bubble.
     const turns = new Map(((v.activity || {}).turns || []).map(t => [t.id, t]));
@@ -1453,7 +1449,6 @@ async function renderAgentConversation(cid){
     all.forEach((m, i) => {
       // Haskap's quiet line about its workspace is said by the turn's Timeline when there is one.
       if (m.who === 'system' && m.workspace && m.turn && ((turns.get(m.turn) || {}).actions || []).length) return;
-      if (m.who === 'guest' && m.topic && took.get(m.guest) !== m.topic) { took.set(m.guest, m.topic); m = {...m, takes: true}; }
       // A turn that did not finish is said once: by its card below, with its retry, not also as
       // Haskap's last message.
       if (v.stop && !v.speaking && m.who === 'haskap' && m.stop && i === all.length - 1) return;

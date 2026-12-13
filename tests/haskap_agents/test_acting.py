@@ -13,11 +13,10 @@ import pytest
 from harness.haskap_agents import acting, conversation, groupchat, planner
 from tests.haskap_agents.test_group_floor import (
     BOTH,
-    _claim,
+    _give_area,
     _haskap,
     _said,
     _world,
-    claim,
     quiet,  # noqa: F401 - the fixture
     verdict,
 )
@@ -28,11 +27,11 @@ def _asks(tmp_path, cid):
 
 
 def test_off_an_agent_asks_first_and_haskap_too(tmp_path):
-    cid, op, made = _world(tmp_path, [[claim("the API"), verdict(), ("text", "Signature is fine.")]],
+    cid, op, made = _world(tmp_path, [[verdict(), ("text", "Signature is fine.")]],
                            [[verdict("concerns", "Two callers seek."), ("text", "Callers seek.")]])
     groupchat.invite(cid, "critic", available=BOTH, root=tmp_path)
     groupchat.invite(cid, "reviewer", available=BOTH, root=tmp_path)
-    _claim(tmp_path, cid, "critic", "Critic", "failure modes")
+    _give_area("critic", "failure modes")
     groupchat.post(cid, "@reviewer is streaming safe, or are there failure modes?",
                    root=tmp_path, opener=op)
     said = [t for w, t in _said(tmp_path, cid) if w in ("guest", "planner")]
@@ -79,9 +78,9 @@ def test_working_with_others_an_agent_asks_another_and_you(tmp_path):
 
     cid, op, made = _world(
         tmp_path,
-        [[claim("failure modes"), verdict("concerns", "Streams may drop."),
+        [[verdict("concerns", "Streams may drop."),
           ("text", "@reviewer, check whether the API retries. @you decide on retries.")]],
-        [[claim("the API"), verdict(), ("text", "It retries twice.")]])
+        [[verdict(), ("text", "It retries twice.")]])
     groupchat.invite(cid, "critic", available=BOTH, root=tmp_path)
     groupchat.invite(cid, "reviewer", available=BOTH, root=tmp_path)
     acting.set_level("critic", "team")
@@ -232,3 +231,52 @@ def test_a_long_discussion_checks_in_and_goes_on_when_the_person_says_so(tmp_pat
     said = [(w, t) for w, t in _said(tmp_path, cid) if w in ("guest", "planner")]
     assert said[-2:] == [("guest", "Then guard the writes."),
                          ("planner", "Agreed: guard the writes.")]
+
+
+# A large group talks it over without every agent speaking each time: when more than
+# groupchat.FLOOR_SPEAKERS have something new to read, the turn goes to those whose area it
+# concerns (each judged only on what the others said); the rest have heard it, and come in when
+# something new is said, here once the Assumption auditor speaks.
+def test_a_large_group_gives_the_floor_to_the_agents_it_concerns(tmp_path):
+    cid, op, made = _world(
+        tmp_path,
+        [[verdict(), ("text", "Retries hide failure modes.")]],
+        [[verdict(), ("text", "There are hidden assumptions about the network.")]],
+        [[verdict(), ("text", "We assume the network never drops a write.")]],
+        [[("text", "PASS")]], [[("text", "PASS")]], [[("text", "PASS")]])
+    for gid, area in (("critic", "failure modes"), ("reviewer", "evidence"),
+                      ("red-team", "attacks"), ("assumptions", "hidden assumptions")):
+        groupchat.invite(cid, gid, available=BOTH, root=tmp_path)
+        _give_area(gid, area)
+    acting.set_all("team")
+    _haskap(made, "Noted.")
+    groupchat.post(cid, "@critic @reviewer is a retry safe?", root=tmp_path, opener=op)
+    said = [t for w, t in _said(tmp_path, cid) if w in ("guest", "planner")]
+    assert said[-4:] == ["Retries hide failure modes.",
+                         "There are hidden assumptions about the network.",
+                         "We assume the network never drops a write.", "Noted."]
+    # Four had something new to read; only the Assumption auditor's area was in it, so it spoke
+    # alone (told no one else replies with it); then the other three read it and passed.
+    auditor = made[3].texts[-1]
+    assert groupchat.DISCUSS_LABEL in auditor and "at the same time as you" not in auditor
+    assert "Reviewer: There are hidden assumptions about the network." in auditor
+    assert "replying at the same time as you: Reviewer (evidence), Red team (attacks)" \
+        in made[4].texts[-1]
+    assert len(made) == 7
+
+
+# The round as an agent reads it: the latest groupchat.FLOOR_MESSAGES in full; before them each
+# earlier one in short (its first sentence), so nothing drops out of view unsaid.
+def test_the_round_keeps_the_latest_in_full_and_the_earlier_in_short():
+    msgs = [{"who": "guest", "guest": "critic", "name": "Critic",
+             "text": f"Point {i}. More words that only the full text has."} for i in range(12)]
+    msgs[0] = {"who": "person", "text": "Is it safe? Tell me everything."}
+    text = groupchat._round_text(msgs, "critic")
+    head, full = text.split("Then, in full:")
+    assert head.startswith("Earlier in this round, in short:")
+    assert "- The person: Is it safe?…" in head and "- You: Point 1.…" in head
+    assert "More words" not in head
+    assert full.count("You: Point") == groupchat.FLOOR_MESSAGES
+    assert "You: Point 11. More words that only the full text has." in full
+    short = groupchat._round_text(msgs[-3:], "reviewer")
+    assert "Earlier" not in short and short.startswith("Critic: Point 9.")
