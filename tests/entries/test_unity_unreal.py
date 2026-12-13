@@ -271,6 +271,7 @@ else:
 # the person's yes to its terms.
 @pytest.mark.skipif(not __import__("tests.entries.test_run_entry", fromlist=["_bwrap_works"])
                     ._bwrap_works(), reason="bubblewrap cannot start a sandbox here")
+@LINUX_ONLY
 def test_the_browser_sign_in_reaches_its_callback_from_the_sandbox(tmp_path, monkeypatch):
     import json
     import time
@@ -344,6 +345,7 @@ else:
 # before it, nothing there is not.
 @pytest.mark.skipif(not __import__("tests.entries.test_run_entry", fromlist=["_bwrap_works"])
                     ._bwrap_works(), reason="bubblewrap cannot start a sandbox here")
+@LINUX_ONLY
 def test_a_serial_activated_alone_is_signed_in(tmp_path, monkeypatch):
     import time
 
