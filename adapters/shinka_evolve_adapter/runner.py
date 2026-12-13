@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 from adapters._shared import grant_env, model_env
@@ -154,7 +155,9 @@ class _Runner:
                              "resume")
         results = runs[-1] if settings.get("resume") else \
             kept / time.strftime("%Y%m%d-%H%M%S", time.gmtime())
-        python = ctx.install_dir / "venv" / "bin" / "python"
+        from harness.entries import install
+
+        python = install.venv_python(ctx.install_dir / "venv")
         argv = (str(python), "-I", str(SHIM), "--python", str(python),
                 "--source", str(ctx.entry.source_dir), "--task-text", str(given),
                 "--task-dir", str(folder), "--work", str(ctx.scratch / "shinka"),
@@ -179,10 +182,12 @@ class _Runner:
             **grant_env.kept("LOCAL_OPENAI_API_KEY"),
             "SHINKA_PRICING_MODE": "offline", "WANDB_MODE": "disabled", "DO_NOT_TRACK": "1",
         }
+        if sys.platform == "win32":
+            # Its log and its evaluations' logs are UTF-8 (its rich output), not the code page
+            # Windows would give a file.
+            env["PYTHONUTF8"] = "1"
         ro = [ctx.install_dir, ctx.entry.source_dir, HERE / "shim", grant_env.SHARED,
               *((folder,) if folder != ctx.workspace else ())]
-        from harness.entries import install
-
         interpreter = install.interpreter_root(ctx.install_dir)
         if interpreter:
             ro.append(interpreter)
@@ -199,7 +204,7 @@ class _Runner:
         except ValueError:
             root = homes.home(ctx.entry.id) / RESULTS
         root.mkdir(parents=True, exist_ok=True)
-        python = ctx.install_dir / "venv" / "bin" / "python"
+        python = install.venv_python(ctx.install_dir / "venv")
         interpreter = install.interpreter_root(ctx.install_dir)
         env = {"HOME": str(ctx.scratch), "TMPDIR": str(ctx.scratch), "LANG": "C.UTF-8",
                "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1",
