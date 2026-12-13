@@ -27,6 +27,16 @@
 # validates it), as before Ghostscript was added; "ocrmypdf: --pdfa-backend auto" (or
 # ghostscript, or a Ghostscript-only option) uses Ghostscript as upstream does, and
 # "--rasterizer ghostscript" draws pages with it.
+# On Windows x64: Tesseract 5.5.0 as the Tesseract project's own Windows build (its installer,
+# tesseract-ocr-w64-setup-5.5.0.20241111.exe, from the release on its GitHub repository: the
+# program, its libraries beside it, and its tessdata configs and pdf.ttf), and Ghostscript
+# 10.08.1 as Artifex's own Windows build (gs10081w64.exe: gswin64c, its DLL, its lib files
+# and fonts); each installer is unpacked by the pinned 7-Zip in Windows' sandbox, never run
+# (install.release/extra "unpack: nsis"). Tesseract's files are laid out where its Linux
+# package puts its tessdata (tesseract/usr/share/tesseract-ocr/5), so the pinned language data
+# lands beside its configs on every platform. unpaper, jbig2enc and pngquant publish no Windows
+# build of these versions, so --clean, --clean-final and --optimize 2 and 3 are not offered
+# there (OCRmyPDF says which program it is missing).
 schema: 1
 id: ocrmypdf
 name: OCRmyPDF
@@ -50,10 +60,22 @@ upstream:
 source:
   path: catalog_upstream/ocrmypdf
 install:
-  # Linux only: the Tesseract project publishes no macOS build of its own (its Mac users build
-  # it or take a third party's package), so its programs are pinned from Ubuntu's own packages.
+  # Linux and Windows: the Tesseract project publishes no macOS build of its own (its Mac users
+  # build it or take a third party's package), so on Linux its programs are pinned from
+  # Ubuntu's own packages, on Windows from its own Windows installer.
   method: release
   release:
+    windows-x64:
+      url: https://github.com/tesseract-ocr/tesseract/releases/download/5.5.0/tesseract-ocr-w64-setup-5.5.0.20241111.exe
+      # The sha256 of the release asset (GitHub records no digest for this older release).
+      sha256: f3fc4236425b690c8be756f35793f77394ee004be0a6460a440c754d892f68bc
+      unpack: nsis
+      to: tesseract/usr/share/tesseract-ocr/5
+      # Its installer's own plug-ins, uninstaller, manuals and the Java viewer its training
+      # tools use are left out.
+      skip: ["$PLUGINSDIR", "$PLUGINSDIR/*", "doc", "doc/*", "*.html", "*.jar",
+             "tesseract-uninstall.exe", "winpath.exe"]
+      size: 21381872
     linux-x64:
       url: https://launchpadlibrarian.net/835080542/tesseract-ocr_5.5.0-1build1_amd64.deb
       sha256: b3c3dc68fdc96ddad655f523194bc2a84c243648cffb9dc6a734877acc31ede8
@@ -61,6 +83,19 @@ install:
       to: tesseract
       size: 331084
   extra:
+    windows-x64:
+      # Ghostscript 10.08.1 (AGPL-3.0-or-later), Artifex's own Windows build: its installer
+      # from its release (ArtifexSoftware/ghostpdl-downloads gs10081), by the sha256 GitHub
+      # records for it; for PDF/A through Ghostscript and --rasterizer ghostscript. OCRmyPDF
+      # runs it as gswin64c, found first on its PATH (runner.py).
+      - url: https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs10081/gs10081w64.exe
+        sha256: e661bfbbbbbd3935a5b6f26dd5e5856e3b1434288178a1132be1cdd5fc28adb8
+        unpack: nsis
+        to: tools/gs
+        skip: ["$PLUGINSDIR", "$PLUGINSDIR/*", "doc", "doc/*", "examples", "examples/*",
+               "uninstgs.exe", "uninstgs.exe.nsis", "vcredist_x64.exe", "bin/gswin64.exe",
+               "*.lib"]
+        size: 65097816
     linux-x64:
       - url: https://launchpadlibrarian.net/835080540/libtesseract5_5.5.0-1build1_amd64.deb
         sha256: 67a4c0589b2178ea82db69cb83d0fdcee21f3e509b52819fcc359d8461555d6d
@@ -198,6 +233,8 @@ install:
         only: [usr/lib]
         size: 17218
   program: tesseract/usr/bin/tesseract
+  programs:
+    windows-x64: tesseract/usr/share/tesseract-ocr/5/tesseract.exe
   data:
     # tesseract-ocr/tessdata_fast at 87416418 (Apache-2.0): English, and orientation and
     # script detection (for --rotate-pages); beside Tesseract's own configs in its package's

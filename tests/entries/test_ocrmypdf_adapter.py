@@ -21,6 +21,7 @@ import importlib.util
 import os
 import re
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -30,13 +31,21 @@ import pytest
 from harness.entries import broker, install, registry, support
 from harness.entries.contract import RunContext
 from tests.entries.test_pr_agent_adapter import OPEN
-from tests.support import no_windows_build
 
 
 def _entry() -> registry.Entry:
     e = registry.get("ocrmypdf")
     assert e is not None, "ocrmypdf is not listed in adapters/index.yaml"
     return e
+
+
+# Returns: A font that draws the letters a test needs: ``linux`` where it is there, else on
+#   Windows its own font ``windows`` (in %WINDIR%\Fonts), else None.
+def _font(linux: str, windows: str) -> Path | None:
+    if Path(linux).is_file():
+        return Path(linux)
+    found = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts" / windows
+    return found if sys.platform == "win32" and found.is_file() else None
 
 
 def _runner():
@@ -58,7 +67,7 @@ def test_its_manifest_and_pins():
         f"{lang}.traineddata" for lang in (
             "eng", "osd", "deu", "fra", "spa", "ita", "por", "nld", "pol", "rus", "ukr", "tur",
             "jpn", "chi_sim", "chi_tra", "kor", "ara", "hin")}
-    assert support.refusal(m, "api_key") == no_windows_build.refusal(m)
+    assert support.refusal(m, "api_key") == ""
     assert m.compute.machine is True
     # Its helper programs: Ubuntu 26.04's own packages, into tools/, at permanent addresses
     # (Launchpad's librarian or the snapshot service: the archive drops superseded versions).
@@ -86,6 +95,18 @@ def test_its_manifest_and_pins():
         "af9a0a4f317ff0709ce752067807f819cb15d883f8ecad89f28df1c6ee2d9c92")
     r = _runner()
     assert {f"rapidocr-{k}" for k in r.RAPIDOCR_MODELS.values()} <= set(sets)
+    # On Windows x64: the Tesseract project's own Windows installer and Artifex's Ghostscript
+    # installer, each unpacked by the pinned 7-Zip in Windows' sandbox, never run; Tesseract's
+    # files where the language data lands.
+    win = m.install.release["windows-x64"]
+    assert win.unpack == "nsis" and win.url.startswith(
+        "https://github.com/tesseract-ocr/tesseract/releases/download/5.5.0/")
+    assert win.to == "tesseract/usr/share/tesseract-ocr/5" and win.size
+    assert m.install.programs["windows-x64"] == win.to + "/tesseract.exe"
+    gs = m.install.extra["windows-x64"]
+    assert [(d.unpack, d.to) for d in gs] == [("nsis", "tools/gs")]
+    assert gs[0].url.startswith("https://github.com/ArtifexSoftware/ghostpdl-downloads/")
+    assert m.platforms == ("linux-x64", "windows-x64")
 
 
 def test_only_an_installed_language_is_taken(tmp_path):
@@ -138,8 +159,13 @@ def test_another_language_is_linked_in_beside_the_installed(tmp_path, monkeypatc
     assert asked == ["tessdata-afr", "tessdata-script-Latin"]
     assert (farm / "afr.traineddata").read_bytes() == b"a"
     assert (farm / "script" / "Latin.traineddata").read_bytes() == b"l"
-    assert (farm / "eng.traineddata").resolve() == (data / "eng.traineddata").resolve()
-    assert (farm / "configs").is_symlink()
+    if sys.platform == "win32":
+        # (A copy on Windows, where a symbolic link needs an administrator.)
+        assert (farm / "eng.traineddata").read_bytes() == b"e"
+    else:
+        assert (farm / "eng.traineddata").resolve() == (data / "eng.traineddata").resolve()
+    # (A junction on Windows, where a link needs an administrator.)
+    assert (farm / "configs").is_symlink() or (farm / "configs").is_junction()
 
 
 # RapidOCR: its bundled models, the orientation model, and the recognition model a language
@@ -147,7 +173,9 @@ def test_another_language_is_linked_in_beside_the_installed(tmp_path, monkeypatc
 # it is given as --rapidocr-model-dir; Tesseract's language data is not fetched for it.
 def test_rapidocr_gets_a_model_folder_of_its_pinned_models(tmp_path, monkeypatch):
     r = _runner()
-    bundled = tmp_path / "inst" / "venv" / "lib" / "python3.12" / "site-packages" / "rapidocr"
+    site = ("Lib/site-packages" if sys.platform == "win32"
+            else "lib/python3.12/site-packages")
+    bundled = tmp_path / "inst" / "venv" / site / "rapidocr"
     (bundled / "models").mkdir(parents=True)
     (bundled / "models" / "PP-OCRv6_rec_small.onnx").write_bytes(b"b")
     sets = {}
@@ -227,7 +255,7 @@ def test_pdfa_is_internal_unless_the_task_names_ghostscript(tmp_path, monkeypatc
 @pytest.mark.skipif(install.installed(registry.get("ocrmypdf")) is None,
                     reason="OCRmyPDF is not installed here")
 def test_every_installed_package_is_open_source():
-    site = next((install.installed(_entry()) / "venv" / "lib").glob("python3*/site-packages"))
+    site = install.venv_site_packages(install.installed(_entry()) / "venv")[0]
     closed = [info.name for info in site.glob("*.dist-info")
               if not OPEN.search(" ".join(re.findall(
                   r"^(?:License-Expression|License|Classifier: License ::.*?)[: ]+(.*)$",
@@ -333,8 +361,8 @@ def test_the_jail_reads_another_installed_language(tmp_path):
     ws = tmp_path / "ws"
     ws.mkdir()
     # A font with the German letters (Pillow's built-in one draws them as boxes).
-    font = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
-    if not font.is_file():
+    font = _font("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "arial.ttf")
+    if font is None:
         pytest.skip("no DejaVu Sans to draw German letters with")
     page = Image.new("L", (1700, 2200), 255)
     ImageDraw.Draw(page).text((150, 300), "Größe und Qualität", fill=0,
@@ -509,6 +537,8 @@ def _images(path: Path) -> list[tuple[str, str]]:
 # page as JBIG2 and pngquant a colour one to a palette (--optimize 3; without them it would
 # leave both as they were).
 @pytest.mark.skipif(not _ready(), reason="OCRmyPDF or bubblewrap is missing")
+@pytest.mark.skipif(sys.platform == "win32", reason="unpaper, jbig2enc and pngquant publish no "
+                    "Windows build of these versions, so these steps are not offered there")
 def test_the_jail_cleans_with_unpaper_and_optimises_with_jbig2_and_pngquant(tmp_path):
     from PIL import Image, ImageDraw, ImageFont
 
@@ -577,8 +607,8 @@ def _fetchable(name: str, *hosts: str) -> bool:
 def test_the_jail_reads_a_language_fetched_on_request(tmp_path):
     from PIL import Image, ImageDraw, ImageFont
 
-    font = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
-    if not font.is_file():
+    font = _font("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "arial.ttf")
+    if font is None:
         pytest.skip("no DejaVu Sans to draw Greek letters with")
     ws = tmp_path / "ws"
     ws.mkdir()
@@ -617,8 +647,8 @@ def test_the_jail_reads_a_page_with_rapidocr(tmp_path):
 def test_the_jail_reads_korean_with_rapidocr(tmp_path):
     from PIL import Image, ImageDraw, ImageFont
 
-    font = Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc")
-    if not font.is_file():
+    font = _font("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", "malgun.ttf")
+    if font is None:
         pytest.skip("no Noto Sans CJK to draw Korean with")
     ws = tmp_path / "ws"
     ws.mkdir()
@@ -631,7 +661,9 @@ def test_the_jail_reads_korean_with_rapidocr(tmp_path):
     text = (out / "text.txt").read_text(encoding="utf-8")
     assert "안녕하세요" in text, text
     models = tmp_path / "scratch" / "rapidocr-models"
-    assert (models / "korean_PP-OCRv5_rec_mobile.onnx").is_symlink()
+    # (A copy on Windows, where a link needs an administrator.)
+    assert (models / "korean_PP-OCRv5_rec_mobile.onnx").is_symlink() or (
+        sys.platform == "win32" and (models / "korean_PP-OCRv5_rec_mobile.onnx").is_file())
 
 # A HEIC photo (its heic extra, pillow-heif, opens it), made by the installation's own Python.
 @pytest.mark.skipif(not _ready(), reason="OCRmyPDF or bubblewrap is missing")
@@ -640,7 +672,7 @@ def test_the_jail_reads_a_heic_photo(tmp_path):
 
     ws = tmp_path / "ws"
     ws.mkdir()
-    python = install.installed(_entry()) / "venv" / "bin" / "python"
+    python = install.venv_python(install.installed(_entry()) / "venv")
     subprocess.run([str(python), "-I", "-c", (
         "import sys, pillow_heif\n"
         "from PIL import Image, ImageDraw, ImageFont\n"
