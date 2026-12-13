@@ -4,7 +4,8 @@
 #   sends with every request (HEADER, beside the time zone's). Haskap's page, Help and the
 #   server's own words are shown in it (harness.ui.words: every language offered is translated);
 #   the docs stay in English for now, as the setting says. With German, Korean, Arabic or
-#   Indonesian, the setting also offers their call voices (harness.voice.supertonic).
+#   Indonesian, the setting also offers their call voices when voice calls (the Experiments) are
+#   on (harness.voice.supertonic).
 # Used by: harness.ui.language_routes (Settings), harness.ui.server (the browser's language of
 #   each request), harness.haskap_agents.hosting (the line every agent session is told),
 #   harness.voice (the speech-to-text language when the page sends none); kept and shown by
