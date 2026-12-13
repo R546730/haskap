@@ -48,6 +48,10 @@ import limit_watch
 # Bernstein's own runtime folders in a worktree, never part of an attempt's change.
 OWN = (".sdd", ".claude/settings.local.json")
 SERVER_PORT = 8052
+# How long its task server may take to answer: on Windows, where its Python modules are compiled
+# at each start (its installation is read-only and nothing is cached) and a busy PC's files are
+# slow, minutes.
+SERVER_WAIT = 900 if sys.platform == "win32" else 90
 # The most of an attempt's change kept in the record of a run stopped at its limit.
 MAX_KEPT = 200_000
 GIT_ID = ("-c", "user.name=Haskap", "-c", "user.email=haskap@localhost",
@@ -68,7 +72,27 @@ def confined(argv: list[str]) -> list[str]:
     sys.path.insert(0, shared)
     import helper_bin
 
-    return helper_bin.argv(os.path.join(shared, "tool_shell.py"), *argv)
+    # (On Windows, where there is no /usr/bin/python3, on this process's own interpreter.)
+    python = {"python": sys.executable} if sys.platform == "win32" else {}
+    return helper_bin.argv(os.path.join(shared, "tool_shell.py"), *argv, **python)
+
+
+# Windows: its agents' wrappers read the grant from the environment Bernstein gives them, as no
+# process of the jail can read another's start environment there (injail/host_grant.py reads
+# /proc): the grant's variable is let through Bernstein's allow-list of its agents' variables
+# (bernstein.adapters.env_isolation, its _BASE_ALLOWLIST, read at each spawn), and this process,
+# which holds it, is closed to every other process of the jail (confine.protect_process). What
+# it starts through Haskap's tool shell still gets none of it (HASKAP_CLIENT_ONLY).
+def _windows_grant() -> None:
+    from bernstein.adapters import env_isolation
+
+    shared = os.environ.get("HASKAP_INJAIL", "")
+    if shared:
+        sys.path.insert(0, shared)
+        import confine
+
+        confine.protect_process()
+    env_isolation._BASE_ALLOWLIST = env_isolation._BASE_ALLOWLIST | {"HASKAP_HOST_GRANT"}
 
 
 def _git(*args: str, cwd: Path, check: bool = True) -> str:
@@ -82,12 +106,28 @@ def _git(*args: str, cwd: Path, check: bool = True) -> str:
 # Makes BASE a git repository holding the workspace's files (its own history left out) and
 # returns its one commit.
 def make_base(workspace: Path, base: Path) -> str:
-    shutil.copytree(workspace, base, symlinks=True,
-                    ignore=shutil.ignore_patterns(".git"), dirs_exist_ok=True)
+    shutil.copytree(workspace, base, symlinks=True, ignore=_left_out, dirs_exist_ok=True)
     _git("init", "-q", "-b", "main", cwd=base)
     _git("add", "-A", cwd=base)
     _git("commit", "-q", "--allow-empty", "-m", "the workspace as given", cwd=base)
     return _git("rev-parse", "HEAD", cwd=base).strip()
+
+
+# Returns: What of folder ``where``'s ``names`` the base leaves out: its .git; on Windows also
+#   each folder Haskap's jail covers there (the repository skill and agent folders Codex would
+#   read, adapters/_shared/host_agents.py ``workdirs``: empty, and closed to the jail by their
+#   access lists there), which cannot be listed.
+def _left_out(where: str, names: list[str]) -> set[str]:
+    out = {n for n in names if n == ".git"}
+    if sys.platform == "win32":
+        for n in names:
+            path = os.path.join(where, n)
+            if n not in out and os.path.isdir(path) and not os.path.islink(path):
+                try:
+                    os.listdir(path)
+                except PermissionError:
+                    out.add(n)
+    return out
 
 
 # Adds BASE's worktree WT on a new BRANCH at SHA. WT may already hold the empty, read-only
@@ -115,7 +155,7 @@ class Server:
 
     def __init__(self, base: Path, env: dict[str, str]) -> None:
         self.url = f"http://127.0.0.1:{SERVER_PORT}"
-        self.log = open(base.parent / "bernstein-serve.log", "wb")
+        self.log = open(base.parent / "bernstein-serve.log", "wb")  # noqa: SIM115 (closed by close())
         self.proc = subprocess.Popen(
             # Its console script names the interpreter of the folder it was installed in, so
             # it is started as its module (bernstein/__main__.py).
@@ -124,7 +164,7 @@ class Server:
                       "--log-level", "warning"]),
             cwd=base, env={**env, "BERNSTEIN_AUTH_DISABLED": "1"}, stdout=self.log,
             stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
-        deadline = time.monotonic() + 90
+        deadline = time.monotonic() + SERVER_WAIT
         while time.monotonic() < deadline:
             if self.proc.poll() is not None:
                 raise RuntimeError("Bernstein's task server exited at start")
@@ -261,8 +301,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--attempt-timeout", type=int, default=1800)
     ap.add_argument("--meter", default="")
     ap.add_argument("--agent-program", default="")
+    # (Windows: BusyBox, whose sh runs the test command in place of /bin/sh.)
+    ap.add_argument("--sh", default="")
     args = ap.parse_args(argv)
 
+    if sys.platform == "win32":
+        _windows_grant()
     import bernstein
     from bernstein.adapters.registry import get_adapter
     from bernstein.core.agents.spawn_prompt import render_prompt
@@ -350,8 +394,9 @@ def main(argv: list[str] | None = None) -> int:
                 ok, why = checked(test_cmd, at["worktree"])
                 if ok:
                     # Through Haskap's tool shell: confined, without the run's grant.
+                    sh = [args.sh, "sh"] if args.sh else ["/bin/sh"]
                     got = command_status_output(name="tests",
-                                                command=confined(["/bin/sh", "-c", test_cmd]),
+                                                command=confined([*sh, "-c", test_cmd]),
                                                 cwd=at["worktree"], timeout=600.0)
                     passed = got.value >= 1.0
                     at["tests"] = got.detail[-2000:] if isinstance(got.detail, str) else ""
@@ -414,7 +459,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             apply_winner(base, base_sha, win.diff, args.work, args.workspace)
             status = 0
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 (any failure is the run's record)
         record["error"] = f"{type(exc).__name__}: {exc}"[:2000]
     finally:
         if watch.hit.is_set() and status != 0:

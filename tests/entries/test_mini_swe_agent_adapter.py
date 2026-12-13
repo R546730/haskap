@@ -94,7 +94,9 @@ def test_its_manifest_and_upstream_copy():
     e = registry.entries()["mini-swe-agent"]
     assert e.source_refusal() == ""
     assert e.manifest.controls["risky_commands"] == "environment-shim"
-    here = no_windows_build.refusal(e.manifest)
+    # (Its Windows build, where its manifest names one: nothing refused for that.)
+    here = ("" if install.platform_key() in (e.manifest.platforms or ())
+            else no_windows_build.refusal(e.manifest))
     assert support.refusal(e.manifest, "api_key") == here
     # A local model server the person runs works too (harness.providers.local_models).
     assert support.refusal(e.manifest, "local") == here
@@ -175,6 +177,36 @@ def test_its_benchmarks_and_inspector_are_entry_points():
     assert {"huggingface.co", "registry-1.docker.io", "auth.docker.io"} <= set(m.network.hosts)
     assert m.network.web == "none"
     assert {d.to for d in m.install.extra["linux-x64"]} == {"bin/ttyd", "bin"}
+    assert {d.to for d in m.install.extra["windows-x64"]} == {"bin/ttyd.exe"}
+
+
+# The command ttyd starts for its inspector: its module on its Python; on Windows, where ttyd
+# cuts a longer command line at 255 characters, one program of its scratch folder that runs it.
+def test_its_inspector_command_is_short_enough_for_ttyd(tmp_path):
+    from types import SimpleNamespace
+
+    from adapters.mini_swe_agent_adapter import runner
+    from harness.runtime import toolchains
+
+    python, where = Path(sys.executable), tmp_path / ("t" * 150)
+    ctx = SimpleNamespace(scratch=tmp_path / "scratch")
+    if sys.platform != "win32":
+        assert runner._inspector(ctx, python, where) == (
+            str(python), "-m", runner.INSPECTOR, "inspector", str(where))
+        return
+    if toolchains.windows_launcher() is None:
+        pytest.skip("Haskap's Windows launcher is not installed here")
+    (exe,) = runner._inspector(ctx, python, where)
+    assert exe == str(ctx.scratch / "bin" / "inspector.exe") and len(exe) < 255
+    import io
+    import subprocess
+    import zipfile
+
+    main = zipfile.ZipFile(io.BytesIO(Path(exe).read_bytes())).read("__main__.py").decode()
+    assert repr(["mini-extra", "inspector", str(where)]) in main
+    # It runs, on the Python it names (this one, which has no mini-swe-agent).
+    got = subprocess.run([exe], capture_output=True, text=True, timeout=120, check=False)
+    assert got.returncode != 0 and "No module named 'minisweagent'" in got.stderr, got.stderr
 
 
 # Its benchmark's options come from the task's swebench: lines, never the run's model, output,
@@ -313,7 +345,6 @@ def terminal_session(served, port: int, seconds: float = 8.0,
                      keys: tuple[tuple[float, bytes], ...] = ()) -> bytes:
     import base64
     import os
-    import socket
     import struct
     import time
 
@@ -324,13 +355,9 @@ def terminal_session(served, port: int, seconds: float = 8.0,
                                          bytes([0x80 | 126]) + struct.pack(">H", n))
         return head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
 
-    s = socket.socket(socket.AF_UNIX)
-    here = Path.cwd()
-    os.chdir(served.where)
-    try:
-        s.connect("bridge.sock")
-    finally:
-        os.chdir(here)
+    from tests.support import preview_run
+
+    s = preview_run.bridge_socket(served.where)
     key = base64.b64encode(os.urandom(16)).decode()
     s.sendall(f"{port}\nGET /ws HTTP/1.1\r\nHost: localhost:{port}\r\nUpgrade: websocket\r\n"
               f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\n"
@@ -403,10 +430,15 @@ def test_its_inspector_is_a_terminal_in_the_preview(tmp_path, monkeypatch):
                      {"role": "assistant", "content": "Writing haskapinspected.txt now."}]}), encoding="utf-8")
     with preview_run.serving("mini-swe-agent", "inspect", tmp_path, "",
                              runner.INSPECT_PORT) as page:
-        assert page.ports == [runner.INSPECT_PORT], page.ports
+        # (On Windows its terminal's programs also hold a loopback socket of the system's
+        # ephemeral range, as socketpair is made there: not a port it serves.)
+        assert [p for p in page.ports if sys.platform != "win32" or p < 49152] == [
+            runner.INSPECT_PORT], page.ports
         got = page.get(runner.INSPECT_PORT, "/")
         assert b" 200 " in got.split(b"\r\n", 1)[0] and b"ttyd" in got.lower(), got[:300]
-        drawn = terminal_session(page, runner.INSPECT_PORT)
+        # (On Windows its Python compiles its modules at each start in the jail: longer.)
+        drawn = terminal_session(page, runner.INSPECT_PORT,
+                                 seconds=90.0 if sys.platform == "win32" else 8.0)
         assert b"haskapinspected" in drawn, drawn[-3000:]
     # Stopped as the person stops it.
     assert page.outcome is not None and page.outcome.status == "stopped", page.outcome

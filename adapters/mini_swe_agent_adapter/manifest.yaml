@@ -50,6 +50,14 @@ install:
         size: 1370112
         unpack: file
         to: bin/ttyd
+    # Windows x64: ttyd's own Windows build of the same release (its ConPTY terminal), the
+    # sha256 its SHA256SUMS gives; no jless (it publishes no Windows build).
+    windows-x64:
+      - url: https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.win32.exe
+        sha256: e33a27501b10b96981335bcba938b1145c7f52551a343e72160f00ab71832b37
+        size: 1409024
+        unpack: file
+        to: bin/ttyd.exe
 entry_points:
   - id: solve
     summary: Makes the change the task asks for in the working copy.
