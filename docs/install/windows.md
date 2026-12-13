@@ -162,10 +162,10 @@ Files is, once. Later launches then add and remove no access-list entries on the
 files. All Haskap processes on the PC take one lock to change an access list, so this keeps
 launches from waiting on each other.
 
-An installation is built in a temporary folder that Python makes private to you (its access
-list inherits nothing), and Windows keeps a folder's access list when it is moved. So once an
-installation is in place, Haskap gives it, and every file in the shared data store, the access
-list of the folder it is now in. An entry's data files (model weights) are copies of the store's
+An installation or a pinned toolchain is built in a temporary folder that Python makes private
+to you (its access list inherits nothing), and Windows keeps a folder's access list when it is
+moved. So once one is in place, Haskap gives it, and every file in the shared data store, the
+access list of the folder it is now in. An entry's data files (model weights) are copies of the store's
 on Windows, not hard links. A hard link would share one access list across every installation
 that holds the file, so one jail's grant and revoke would reach another's. The copies use more
 disk space.
@@ -220,11 +220,6 @@ it finds in a cache: it removes it as a link, and the folder it led to is left a
 
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
-
-An install makes its files in a private staging folder (Python's `tempfile.mkdtemp`, whose
-access list passes nothing on). When it moves an installation, a toolchain, or a pinned data
-file of the shared data store into place, Haskap makes it take its access list from the
-folder it now sits in, so the sandbox's grants on that folder reach it.
 
 Qwen Code and Kimi CLI run on Windows in the same sandbox, each with Haskap's check before every
 command and its connection's grant kept from every program it starts:
