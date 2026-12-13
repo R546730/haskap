@@ -312,7 +312,7 @@ def test_a_hosted_claude_code_gets_each_sessions_own_folders_settings(tmp_path):
     assert dirs[0] == f"--add-dir={ctx.workspace}" and len(dirs) == 2
     stub = Path(dirs[1].removeprefix("--add-dir="))
     assert stub.parent == Path(spec["local_md"])
-    assert (stub / "CLAUDE.md").read_text(encoding="utf-8") == f"@{ctx.workspace}/CLAUDE.local.md\n"
+    assert (stub / "CLAUDE.md").read_text(encoding="utf-8") == f"@{ctx.workspace / 'CLAUDE.local.md'}\n"
     assert claude_project_mcp.folder_dirs(spec, str(tmp_path)) == [f"--add-dir={tmp_path}"]
     assert any("its agents (helper" in w for w in hosted.withheld)
     text = host_agents.wrapper_text(hosted)
