@@ -23,6 +23,7 @@ from __future__ import annotations
 import contextlib
 import ipaddress
 import socket
+import sys
 import threading
 from pathlib import Path
 
@@ -121,11 +122,22 @@ def _connect(s: socket.socket, bridge: Path) -> None:
 
 
 # Carries connection ``conn`` to ``port`` in the jail through the bridge at ``bridge``.
+#   (On Windows, whose Python has no socket.AF_UNIX, through winsock_unix.)
 def _carry(conn: socket.socket, bridge: Path, port: int) -> None:
-    up = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    if sys.platform == "win32":
+        from harness.runtime import winsock_unix
+
+        try:
+            up = winsock_unix.unix_connect(str(bridge), timeout=10)
+        except OSError:
+            conn.close()
+            return
+    else:
+        up = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
         up.settimeout(10)
-        _connect(up, Path(bridge))
+        if sys.platform != "win32":
+            _connect(up, Path(bridge))
         up.sendall(f"{port}\n".encode())
         up.settimeout(None)
     except OSError:
@@ -187,11 +199,13 @@ def serve(listen: list[tuple[str, int, str]], folder: Path, emit):
 
 # Returns: A listening socket on this computer's loopback for a jail's port ``port`` its entry
 #   point exposes to this computer for one run (LaunchPlan.exposed_port: ZAP's proxy for the
-#   person's own browser): at the same port when it is free, else at one the kernel gives.
+#   person's own browser): at the same port when it is free, else at one the kernel gives. On
+#   Windows always at one the kernel gives: a jail's loopback ports are this PC's there, so its
+#   own port is its program's to listen on.
 def exposed(port: int) -> socket.socket:
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
-        srv.bind(("127.0.0.1", port))
+        srv.bind(("127.0.0.1", 0 if sys.platform == "win32" else port))
     except OSError:
         srv.bind(("127.0.0.1", 0))
     srv.listen(64)

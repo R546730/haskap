@@ -105,7 +105,10 @@ def serving(entry_id: str, point: str, tmp_path: Path, task_text: str, port: int
     run = threading.Thread(target=go, daemon=True)
     run.start()
     try:
-        deadline = time.monotonic() + 180
+        # (Up to ten minutes: on Windows a jail's start waits for the access-list lock every
+        # launch on the PC shares, and its access lists are put on a large installation, as
+        # ZAP's release and Java are, before its program starts.)
+        deadline = time.monotonic() + 600
         while port not in served.ports and time.monotonic() < deadline and run.is_alive():
             try:
                 served.ports = json.loads((served.where / "ports.json").read_text(encoding="utf-8")).get(

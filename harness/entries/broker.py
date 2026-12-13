@@ -1315,6 +1315,11 @@ class Broker:
         # server the person runs here): a listener on its port in the jail's own loopback,
         # carried to the way out as a CONNECT to exactly it (injail/target_forward.py).
         forwarded: list[int] = []
+        # On Windows loopback ports are this PC's, not the jail's own: the target's port is the
+        # target's, so no listener can take it in the jail. The target is reached through the
+        # way out's proxy instead (its proxy variables, loopback not left out of them), which
+        # the gate holds to exactly the confirmed target.
+        by_proxy_target = sys.platform == "win32" and not remote
         for t in req.get("target_forward") or ():
             host, port = str((t or [""])[0]), (t or [0, 0])[1]
             if host not in ("127.0.0.1", "localhost", "::1") or not isinstance(port, int) \
@@ -1323,6 +1328,12 @@ class Broker:
                 raise Refused(f"its target app to forward is not a loopback port: {t!r}")
             if not str(req.get("proxy_socket") or ""):
                 raise Refused("its target app is reached through its way out, and it has none")
+            if by_proxy_target:
+                for name in ("HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy"):
+                    env.setdefault(name, f"http://127.0.0.1:{PROXY_PORT}")
+                for name in ("NO_PROXY", "no_proxy"):
+                    env.setdefault(name, "")
+                continue
             forwarded.append(port)
         if forwarded and sys.platform == "win32" and not remote:
             # Windows: a container shares this computer's ports, so the target's own is the
