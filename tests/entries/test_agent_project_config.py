@@ -53,13 +53,6 @@ def _withheld_on_windows(agent: str):
                                      "and macOS only")
 
 
-# Skips a test of a hosted pi (an orchestrator's): Haskap's agent wrapper that starts it is a
-# POSIX shell script in a Linux or macOS jail (pi itself runs on Windows too).
-HOSTED_PI_POSIX = pytest.mark.skipif(
-    sys.platform == "win32", reason="a hosted pi is started by Haskap's agent wrapper, a POSIX "
-                                    "shell script in a Linux or macOS jail")
-
-
 # A run's private temporary folder's parent: /tmp, or on Windows the system's.
 PTMP = None if sys.platform == "win32" else "/tmp"
 
@@ -1124,13 +1117,12 @@ def _pi_given(tmp_path, monkeypatch, packages):
 
 
 def _pairs(extra: list[str], root: Path) -> set[tuple[str, str]]:
-    return {(extra[i], str(Path(extra[i + 1]).relative_to(root)))
+    return {(extra[i], Path(extra[i + 1]).relative_to(root).as_posix())
             for i in range(0, len(extra), 2)}
 
 
 # A hosted pi's package entry with an include filter is given exactly the files pi's settings
 # would load from it: each by its own option, the kinds the filter says nothing of whole.
-@HOSTED_PI_POSIX
 def test_a_hosted_pi_is_given_a_package_with_an_include_filter_file_by_file(tmp_path,
                                                                             monkeypatch):
     import os
@@ -1144,14 +1136,13 @@ def test_a_hosted_pi_is_given_a_package_with_an_include_filter_file_by_file(tmp_
         ("--skill", "skills/one/SKILL.md"), ("--prompt-template", "prompts/p1.md"),
         ("--theme", "themes/t.json")}
     assert not any("pkg" in s for s in said)
-    assert ".pi/pkg/extensions/a.ts" in given
+    assert ".pi/pkg/extensions/a.ts" in [g.replace("\\", "/") for g in given]
     # (Its extensions are checked as they load, as a whole package's are.)
     assert "--import=" in os.environ["NODE_OPTIONS"]
 
 
 # An exclude filter (!), a force-exclude (-) and an empty list (nothing of that kind), and a
 # package that is a folder with a manifest.
-@HOSTED_PI_POSIX
 def test_a_hosted_pi_is_given_a_package_with_an_exclude_filter_file_by_file(tmp_path,
                                                                             monkeypatch):
     pkg = _pi_package(tmp_path / "ws" / ".pi" / "pkg")
@@ -1193,7 +1184,6 @@ def test_a_hosted_pi_names_a_filtered_package_it_cannot_compute(tmp_path, monkey
 
 
 # autoload: false gives only what the patterns name, a later pattern over an earlier one.
-@HOSTED_PI_POSIX
 def test_a_hosted_pi_gives_only_what_an_autoload_false_filter_names(tmp_path, monkeypatch):
     pkg = _pi_package(tmp_path / "ws" / ".pi" / "pkg")
     extra, _given, _said = _pi_given(tmp_path, monkeypatch, [
@@ -1218,7 +1208,6 @@ def _pi_command() -> list[str] | None:
 # here names and does not give (a brace, bracket or extglob pattern, an ignore file, a manifest
 # glob) is given exactly as pi loads it, and where both compute it they agree.
 @pytest.mark.skipif(_pi_command() is None, reason="pi is not installed")
-@HOSTED_PI_POSIX
 def test_a_hosted_pi_is_given_by_pis_own_code_what_this_could_not_compute(tmp_path):
     from adapters._shared.injail import pi_filter
 
@@ -1227,7 +1216,7 @@ def test_a_hosted_pi_is_given_by_pis_own_code_what_this_could_not_compute(tmp_pa
 
     def own(filt):
         got = pi_filter.resolve(str(pkg), filt, command)
-        return {k: sorted(str(Path(f).relative_to(pkg)) for f in v) for k, v in got.items()}
+        return {k: sorted(Path(f).relative_to(pkg).as_posix() for f in v) for k, v in got.items()}
 
     every = {"extensions": ["extensions/a.ts", "extensions/b.ts", "extensions/c.test.ts",
                             "extensions/sub/index.ts"],
@@ -1252,7 +1241,7 @@ def test_a_hosted_pi_is_given_by_pis_own_code_what_this_could_not_compute(tmp_pa
                   "prompts": []},
                  {"autoload": False, "extensions": ["*.ts", "!c.test.ts"],
                   "skills": ["+skills/two/SKILL.md"]}):
-        assert own(filt) == {k: sorted(str(Path(f).relative_to(pkg)) for f in v)
+        assert own(filt) == {k: sorted(Path(f).relative_to(pkg).as_posix() for f in v)
                              for k, v in pi_filter.resolve(str(pkg), filt).items()}, filt
     # Without pi's own code to run, the computation here (and its refusals) stands.
     assert pi_filter.resolve_with_pi(str(pkg), {}, ("/nonexistent/node", "x.js")) is None
@@ -1266,8 +1255,11 @@ def test_pi_filter_matches_as_minimatch_does(tmp_path):
     from adapters._shared.injail import pi_filter
 
     node = shutil.which("node")
-    mini = Path(node).resolve().parents[1] / "lib" / "node_modules" / "npm" / "node_modules" \
-        / "minimatch" if node else None
+    # (npm's own folder: lib/node_modules beside bin/, or on Windows node_modules beside
+    # node.exe.)
+    lib = Path(node).resolve().parent if node and sys.platform == "win32" else \
+        Path(node).resolve().parents[1] / "lib" if node else None
+    mini = lib / "node_modules" / "npm" / "node_modules" / "minimatch" if lib else None
     if mini is None or not mini.is_dir():
         pytest.skip("npm's minimatch is not here")
     texts = ["a.ts", "x/a.ts", "x/y/a.ts", ".h.ts", "x/.h/a.ts", "a", "a/b", "ext/foo.ts",
