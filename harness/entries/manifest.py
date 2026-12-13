@@ -157,6 +157,16 @@ WINDOWS_PLATFORMS = ("windows-x64", "windows-arm64")
 # The computers an entry installed the same way everywhere runs on when it names none.
 DEFAULT_PLATFORMS = tuple(p for p in PLATFORMS if p not in WINDOWS_PLATFORMS)
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+# Returns: This computer's platform as PLATFORMS names it (harness.entries.install.platform_key,
+#   which imports this module).
+def _platform_key() -> str:
+    import platform
+
+    arch = platform.machine().lower()
+    arch = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64"}.get(arch, arch)
+    return f"{platform.system().lower()}-{arch}"
 # What a build's env (Build.env) may never set: where the build's programs, packages and
 # settings come from, and Haskap's own offline switches.
 _BUILD_ENV_REFUSED = frozenset({"PATH", "HOME", "TMPDIR", "SHELL", "ENV", "BASH_ENV", "CI",
@@ -1563,6 +1573,16 @@ class Sandbox(_Strict):
     # where it cannot (a pack whose few skills run containers: Scientific Skills' QIIME 2 and
     # CellProfiler): only the container daemon so far. Never refuses a run or a connection.
     optional_needs: tuple[Literal["container-daemon"], ...] = ()
+    # Its needs on a platform it names (install.platform_key), in place of ``needs`` there: an
+    # entry that starts containers on Linux and runs natively on pinned builds of its own on
+    # Windows (OWASP ZAP: its Docker image on Linux, its own release on a pinned Java on
+    # Windows, from install.extra) names that platform with what it needs there ([] for
+    # nothing). Read when the manifest is read on that platform (``_here``), so every check of
+    # its needs (support, the broker, installing) sees this computer's; the engine images go
+    # with the container engine where that need is left out.
+    platform_needs: dict[str, tuple[Literal["display", "container", "gpu", "container-engine",
+                                            "container-daemon", "browser", "service-stack"],
+                                    ...]] = Field(default_factory=dict)
     # The pinned browser an entry that needs one is given (Chrome Headless Shell), as a path
     # inside its installation; only with that need. "": the browser Haskap pins for its relay on
     # every platform (config/toolchains.yaml relay_browser), installed with the entry.
@@ -1601,6 +1621,24 @@ class Sandbox(_Strict):
     engine_images: tuple[Image, ...] = ()
     # A skill pack's service stack (sandbox.needs "service-stack"); only with that need.
     stack: ServiceStack | None = None
+
+    # Returns: ``data`` with this platform's needs (``platform_needs``) as its ``needs``, and no
+    #   engine images where the container engine is not among them; unchanged elsewhere.
+    @model_validator(mode="before")
+    @classmethod
+    def _here(cls, data):
+        if not isinstance(data, dict) or not data.get("platform_needs"):
+            return data
+        unknown = [p for p in data["platform_needs"] if p not in PLATFORMS]
+        if unknown:
+            raise ValueError(f"sandbox.platform_needs names unknown platforms {unknown}")
+        here = _platform_key()
+        if here not in data["platform_needs"]:
+            return data
+        out = dict(data, needs=list(data["platform_needs"][here] or ()))
+        if "container-engine" not in out["needs"]:
+            out.pop("engine_images", None)
+        return out
 
     # Returns: The sandbox, when its needs are distinct and an image is given exactly when
     #   a container is needed. Errors: ValueError naming the problem.
