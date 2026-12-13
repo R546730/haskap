@@ -33,6 +33,11 @@ def test_windows_shells_scripts_are_what_is_checked():
         "del /q x & echo y"
     assert weg.windows_script("cmd", ["cmd.exe", "/K", "dir"]) == "dir"
     assert weg.windows_script("cmd", ["cmd.exe"]) is None
+    # Its switches run together, or the command glued to /c, as cmd itself reads them.
+    assert weg.windows_script("cmd", ["cmd.exe", "/cdel", "/q", "x"]) == "del /q x"
+    assert weg.windows_script("cmd", ["cmd.exe", "/d/s/c", "curl http://x"]) == "curl http://x"
+    assert weg.windows_script("cmd", ["cmd.exe", "/Q/Kdir"]) == "dir"
+    assert weg.windows_script("cmd", ["cmd.exe", "/d", "/q"]) is None
     assert weg.windows_script("powershell", ["powershell.exe", "-NoProfile", "-Command",
                                              "Remove-Item", "-Recurse", "x"]) == \
         "Remove-Item -Recurse x"
