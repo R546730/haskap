@@ -209,10 +209,28 @@ def skill_root(pack: registry.Entry, s, own: Path | None) -> Path | None:
     return other.source_dir
 
 
+# A pack's pinned source that is not on this computer (its record alone: a new installation, an
+#   update that replaced the code copy holding it, or the folder cleared) is fetched now, the way
+#   an install fetches it (upstream.restore_from: the pinned commit, kept only when its tree hash
+#   is the pinned one), so an installed pack never fails a run for a source it can fetch.
+# Errors: ValueError naming the pack and why, when it is missing and cannot be fetched.
+def _fetch_if_missing(name: str, root: Path) -> None:
+    from harness.entries import upstream
+
+    if not upstream.missing_source(root):
+        return
+    try:
+        upstream.restore_from(root)
+    except Exception as exc:  # said plainly, never a silent fallback
+        raise ValueError(f"{name}: its pinned source is not on this computer and could not be "
+                         f"fetched ({str(exc)[:300]}); connect to the internet and try again"
+                         ) from exc
+
+
 # Returns: Each skill ``pack`` offers as (its name, its folder in the pinned source, links
 #   resolved), in the manifest's order.
 # Errors: ValueError for a folder that is missing, has no SKILL.md, or leads out of the
-#   pack's source.
+#   pack's source; for a pinned source missing here that cannot be fetched (_fetch_if_missing).
 #   A skill whose SKILL.md has no front matter naming and describing it is given as
 #   Haskap's copy of its folder with that front matter derived (derived_skill), never by
 #   editing the pinned source.
@@ -228,6 +246,7 @@ def skills(pack: registry.Entry) -> tuple[tuple[str, Path], ...]:
         root = skill_root(pack, s, source)
         if root is None:
             continue
+        _fetch_if_missing(m.name, root)
         root = root.resolve()
         folder = (root / s.path).resolve()
         if folder != root and root not in folder.parents:
