@@ -2495,8 +2495,9 @@ NODE_GLOBAL = Path("node") / "lib" / "node"
 # Installs ``entry``'s Node packages (install.node_packages) into ``work``/node-packages: the
 # adapter's package.json and package-lock.json, installed by npm ci on the pinned Node
 # (integrity hashes checked, no install scripts, this platform's optional packages). Where
-# ``work`` holds its own Node (node/bin/node, one of its downloads), node/lib/node is made a
-# link to the packages, so its scripts' require() finds them wherever the script is.
+# ``work`` holds its own Node (node/bin/node, one of its downloads; node/node.exe on Windows),
+# node/lib/node is made a link to the packages (on Windows a copy of them), so its scripts'
+# require() finds them wherever the script is.
 # Errors: InstallError when the pinned Node is missing or npm ci fails.
 def _adapter_node_packages(entry: Entry, work: Path, tmp: Path) -> None:
     node = toolchains.node()
@@ -2515,7 +2516,14 @@ def _adapter_node_packages(entry: Entry, work: Path, tmp: Path) -> None:
     link = work / NODE_GLOBAL
     if (work / PINNED_NODE).is_file() and not link.exists():
         link.parent.mkdir(parents=True, exist_ok=True)
-        link.symlink_to(Path("..", "..", NODE_PACKAGES, "node_modules"))
+        if sys.platform == "win32":
+            # Windows makes no link without a privilege a person rarely holds, and a junction
+            # names its target by its full path, which the move into place would break: a copy
+            # of the packages there instead (node.exe's prefix is its own folder, so
+            # node/lib/node is Node's global folder on Windows too).
+            shutil.copytree(dest / "node_modules", link, symlinks=True)
+        else:
+            link.symlink_to(Path("..", "..", NODE_PACKAGES, "node_modules"))
 
 
 # Builds ``entry``'s web frontends (install.node_builds) into ``work``: each folder of its
