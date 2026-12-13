@@ -20,6 +20,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -172,7 +173,7 @@ def scenario(run_dir: Path, head: str = "", pdf: bool = False, runner=None
     ScriptedModel.agent_turns = 0
     srv = ThreadingHTTPServer(("127.0.0.1", 0), ScriptedModel)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir=None if sys.platform == "win32" else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[run_dir]).start()
     task = run_dir / "task.md"
     task.write_text(head + QUESTION + "\n", encoding="utf-8")
@@ -253,8 +254,9 @@ def _installed():
 @pytest.mark.skipif(_installed() is None, reason="PaperQA is not installed here")
 def test_the_wheels_it_runs_are_the_pinned_source():
     e = registry.entries()["paper-qa"]
-    site = next((_installed() / "venv" / "lib").glob("python3*/site-packages"))
-    layer = next((_installed() / "envs" / "docling" / "lib").glob("python3*/site-packages"))
+    site = install.venv_site_packages(_installed() / "venv")[0]
+    # (Its Docling layer is installed on x86-64 Linux only.)
+    layer = next(iter(install.venv_site_packages(_installed() / "envs" / "docling")), None)
     packages = e.source_dir / "packages"
     for package, src, where in (
             ("paperqa", e.source_dir / "src" / "paperqa", site),
@@ -262,8 +264,8 @@ def test_the_wheels_it_runs_are_the_pinned_source():
             ("paperqa_pymupdf", packages / "paper-qa-pymupdf" / "src" / "paperqa_pymupdf", site),
             ("paperqa_nemotron", packages / "paper-qa-nemotron" / "src" / "paperqa_nemotron",
              site),
-            ("paperqa_docling", packages / "paper-qa-docling" / "src" / "paperqa_docling",
-             layer)):
+            *((("paperqa_docling", packages / "paper-qa-docling" / "src" / "paperqa_docling",
+                layer),) if layer is not None else ())):
         built = where / package
         theirs = {p.relative_to(built).as_posix() for p in built.rglob("*")
                   if p.is_file() and "__pycache__" not in p.parts}
@@ -407,7 +409,7 @@ def test_its_search_lists_the_papers_that_match_from_a_kept_index(tmp_path, monk
     ScriptedModel.agent_turns = 0
     srv = ThreadingHTTPServer(("127.0.0.1", 0), ScriptedModel)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir=None if sys.platform == "win32" else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     task = tmp_path / "task.md"
     task.write_text("Lonicera caerulea\n", encoding="utf-8")
@@ -1122,7 +1124,10 @@ def test_its_metadata_lookups_send_the_persons_semantic_scholar_key(tmp_path, mo
     (tmp_path / "ws").mkdir()
     outcome, _ = scenario(tmp_path, head="details: on\n", runner=Probe())
     plan = plans[0]
-    assert written == [({"SEMANTIC_SCHOLAR_API_KEY": "s2-not-a-key"}, 0o600)]
+    # (Private by its mode on Linux and macOS; on Windows, which has no mode bits, by the
+    # access list it inherits from the run's private scratch folder.)
+    assert [(keys, mode if sys.platform != "win32" else 0o600) for keys, mode in written] == [
+        ({"SEMANTIC_SCHOLAR_API_KEY": "s2-not-a-key"}, 0o600)]
     # Gone once the shim has read it, before any of PaperQA's own code ran.
     assert not Path(plan.env["HASKAP_PQA_ACCOUNTS"]).exists()
     assert "s2-not-a-key" not in json.dumps([plan.env, plan.argv])
