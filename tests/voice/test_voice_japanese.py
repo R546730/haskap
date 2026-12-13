@@ -10,7 +10,6 @@ from __future__ import annotations
 import importlib.util
 import io
 import queue
-import sys
 import tarfile
 import zipfile
 from pathlib import Path
@@ -77,7 +76,8 @@ def test_japanese_is_pinned_for_every_computer_the_engine_runs_on(monkeypatch):
         assert [f["name"] for f in files] == names, (plat, machine)
         assert all(f["url"].startswith("https://files.pythonhosted.org/") and len(f["sha256"]) == 64
                    for f in files)
-        assert f"cp312-cp312-{'macosx' if plat == 'darwin' else 'manylinux'}" in files[-1]["url"]
+        build = {"darwin": "macosx", "win32": "win_amd64"}.get(plat, "manylinux")
+        assert f"cp312-cp312-{build}" in files[-1]["url"]
     misaki = pin["packages"][0]
     assert "misaki/cutlet.py" in misaki["keep"] and "misaki/data/ja_words.txt" in misaki["keep"]
     langs = [v for v in speech.voices() if v.lang == "ja"]
@@ -103,7 +103,6 @@ def _tgz(path: Path, members: dict[str, bytes]) -> None:
 # Each package is unpacked into a folder of its own, keeping only its pinned paths (the source
 # archive's leading folder stripped); the archives are removed; a path leaving the folder is
 # refused.
-@pytest.mark.skipif(sys.platform == "win32", reason="no voice build is pinned for Windows (its speech engine, eSpeak NG and Japanese reader are per platform)")
 def test_the_packages_are_unpacked_each_into_its_own_folder(tmp_path):
     decl = speech.declared()
     folder = tmp_path / speech.JAPANESE

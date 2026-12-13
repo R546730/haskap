@@ -105,7 +105,9 @@ them be moved, so Haskap waits for them (up to a minute for a folder) rather tha
 - Running a command in Haskap's workspace: commands run in a POSIX shell, which Haskap's command
   check reads, and none starts inside Windows' sandbox (Git's ends at once there). Reading,
   writing, searching and extracting files in the workspace work.
-- GitHub Copilot, tool search and voice input; Google Chrome must be installed by hand.
+- GitHub Copilot and tool search; Google Chrome must be installed by hand.
+- Voice input and voice calls on Windows on ARM (ONNX Runtime 1.23.2, which the voice call's
+  end-of-turn model runs on, has no wheel for it). On x64 both work.
 
 ## The desktop app
 

@@ -1025,6 +1025,11 @@ voice:
           url: https://files.pythonhosted.org/packages/a8/26/258c0cd43b9bc1043301c5f61767d6a6c3b679df82790c9cb43a3277b865/espeakng_loader-0.2.4-py3-none-macosx_11_0_arm64.whl
           size: 9892565
           sha256: d27cdca31112226e7299d8562e889d3e38a1e48055c9ee381b45d669072ee59f
+        # (On Windows the library is espeak-ng.dll.)
+        win32-amd64:
+          url: https://files.pythonhosted.org/packages/9d/ed/a3d872fbad4f3a3f3db0e8c31768ab14e77cd77306de16b8b20b1e1df7ea/espeakng_loader-0.2.4-py3-none-win_amd64.whl
+          size: 9437292
+          sha256: 41f1e08ac9deda2efd1ea9de0b81dab9f5ae3c4b24284f76533d0a7b1dd7abd7
       copying:
         url: https://raw.githubusercontent.com/espeak-ng/espeak-ng/1.52.0/COPYING
         size: 35147
@@ -1084,6 +1089,11 @@ voice:
               url: https://files.pythonhosted.org/packages/42/63/e5e02d885d3ea3eeba7f3be371164eb35f618155faa473f0950cbba2d276/fugashi-1.5.2-cp312-cp312-macosx_11_0_arm64.whl
               size: 455098
               sha256: 8c1f64345a7a13b229fb755b567cbc993adb43b5b617ad4089521e5dd4d27b91
+            # (fugashi 1.5.2 has no wheel for Windows on ARM: Japanese is said there as before.)
+            win32-amd64:
+              url: https://files.pythonhosted.org/packages/d7/ce/b18879c94c6267981a65792045321a1d71b849893b40d7e8356e0b55542c/fugashi-1.5.2-cp312-cp312-win_amd64.whl
+              size: 508407
+              sha256: 936d710166c5b05064ec2ce0eb347fff7a0cf102c33989012fad205346943402
     # Hearing when someone talks (barge-in): Silero VAD (MIT, github.com/snakers4/silero-vad),
     # the copy sherpa-onnx's own examples load.
     vad:

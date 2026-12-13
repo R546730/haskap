@@ -99,7 +99,8 @@ KIND_PARTS = {"whisper": PARTS, "nemo_transducer": ("encoder", "decoder", "joine
 MEMORY_MB = 4096
 # The engine's wheels (config/voice/requirements.txt): each system and machine it is built for,
 # and the Python. A Linux without glibc has none.
-WHEELS = {("linux", "x86_64"), ("linux", "aarch64"), ("darwin", "x86_64"), ("darwin", "arm64")}
+WHEELS = {("linux", "x86_64"), ("linux", "aarch64"), ("darwin", "x86_64"), ("darwin", "arm64"),
+          ("win32", "amd64")}
 PYTHON = (3, 12)
 # The disk space the engine takes once installed, with the check clip, measured on 2026-11-24
 # (Linux on x86-64, du of engine/ and check/ in an installation made by this installer). The

@@ -10,7 +10,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import sys
 
 import pytest
 
@@ -223,7 +222,6 @@ def test_deleting_the_chosen_model_names_this_installations_default(fresh):
 # Where the engine has no build, or there is too little memory, it is said plainly and nothing is
 # downloaded: setup lists voice input as one this computer cannot use and leaves it out, and the
 # microphone says why. A computer whose memory cannot be read is not refused.
-@pytest.mark.skipif(sys.platform == "win32", reason="no voice build is pinned for Windows (its speech engine, eSpeak NG and Japanese reader are per platform)")
 @pytest.mark.parametrize("what,says", [
     ("machine", "the speech engine has no build for this computer"),
     ("libc", "the speech engine has no build for a Linux without glibc"),
@@ -234,6 +232,7 @@ def test_a_computer_that_cannot_run_it_is_left_out(fresh, monkeypatch, what, say
         monkeypatch.setattr(runtime.platform, "machine", lambda: "riscv64")
     elif what == "libc":
         monkeypatch.setattr(runtime.sys, "platform", "linux")
+        monkeypatch.setattr(runtime.platform, "machine", lambda: "x86_64")
         monkeypatch.setattr(runtime.platform, "libc_ver", lambda: ("", ""))
     elif what == "python":
         monkeypatch.setattr(runtime, "PYTHON", (3, 12) if runtime.sys.version_info[:2] != (3, 12)

@@ -472,6 +472,9 @@ def remove(cid: str) -> None:
                              name=c.name))
     with _LOCK:
         _INSTALLS.pop(cid, None)
+        running = list(_CHECKING.get(cid) or [])
+    for t in running:
+        t.join(timeout=120)
     root = toolchains.install_root()
     for home in root.glob(f"{PREFIX}{c.id}-*") if root.is_dir() else []:
         if home.is_dir() and home.parent == root:
@@ -489,6 +492,9 @@ def remove(cid: str) -> None:
 # Each model's file check before it is used: (id, each file's path, size and mtime) ->
 #   {"state": "checking" | "ok" | "bad", "error"}.
 _CHECKS: dict[tuple, dict] = {}
+# The file checks running now, by model id (remove waits for them: Windows deletes no file that
+#   is open).
+_CHECKING: dict[str, list[threading.Thread]] = {}
 # Where Settings shows the speech models (the page's address).
 SETTINGS_ADDRESS = "#settings/look/voice"
 
@@ -541,8 +547,14 @@ def _start_check(key: tuple, c: Choice, model: runtime.Model) -> None:
             why = tr("it could not be checked ({error})", error=exc)
         with _LOCK:
             _CHECKS[key] = {"state": "bad" if why else "ok", "error": why}
+            running = _CHECKING.get(c.id) or []
+            if threading.current_thread() in running:
+                running.remove(threading.current_thread())
 
-    threading.Thread(target=work, name=f"voice-check-{c.id}", daemon=True).start()
+    t = threading.Thread(target=work, name=f"voice-check-{c.id}", daemon=True)
+    with _LOCK:
+        _CHECKING.setdefault(c.id, []).append(t)
+        t.start()
 
 
 # Returns: Whether the microphone can listen now, for the mic and call buttons and Settings:
