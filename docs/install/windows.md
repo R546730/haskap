@@ -115,6 +115,11 @@ script runs on the interpreter its `#!` line names (the pack's own Python, Haska
 sh or the pinned Node), and Haskap's shells run their checked lines in BusyBox's sh. A tool
 whose interpreter has no Windows form (Ruby, Perl) is refused, saying so.
 
+Windows has no exec: BusyBox's sh imitates it by starting the program and waiting for it. When
+that sh is the first program of a jail and its last command is another program (`sh -c "a; b"`
+where `b` is not a shell built-in), what `b` writes is lost inside an AppContainer, whatever `b`
+is. Ending such a line in `; exit $?` keeps `b` an ordinary child, and its output arrives.
+
 A program that holds a run's grant keeps it from the commands it starts: they are started
 without it, and on Windows the program's process lets no other process of its AppContainer open
 it (its access list names only you and SYSTEM; a process of the same AppContainer could

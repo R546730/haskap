@@ -99,8 +99,12 @@ def test_a_script_tool_gets_a_program_of_its_name_that_runs_in_the_jail(tmp_path
     work.mkdir()
     readable = [str(root), str(folder), str(toolchains.busybox().parent)]
     env = {k: os.environ[k] for k in ("SystemRoot", "LOCALAPPDATA") if k in os.environ}
-    # Each by its name, as a host finds it on PATH (BusyBox's sh here), in one jail.
-    argv = confine.command([str(toolchains.busybox()), "sh", "-c", "greet you && count a b"],
+    # Each by its name, as a host finds it on PATH (BusyBox's sh here), in one jail. (The line
+    # ends in its own exit: when the sh that is a Windows jail's first program would end by
+    # running a program in its place, as its last command, what that program writes is lost,
+    # whatever the program (cmd.exe too): BusyBox's exec, which Windows has not, in the jail.)
+    argv = confine.command([str(toolchains.busybox()), "sh", "-c",
+                            "greet you && count a b; exit $?"],
                            [str(work)], readable=readable)
     env["PATH"] = str(folder)
     # (A jail's start and end change access lists one at a time, behind every other launch on
