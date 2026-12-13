@@ -802,9 +802,10 @@ function awTogether(){
     };
     const said = el('p', 'aw-tg-d'); said.dataset.part = 'acting-all-said';
     gc.append(gt, el('p', 'aw-tg-d', T('Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.')), seg, said);
-    // Effort in conversations: the same scale for all (Haskap's own is the chat box's).
+    // Effort in conversations: the same scale for all (Haskap's own is the chat box's), under
+    // ascending bars.
     const ef = el('section', 'aw-tg-sec');
-    const et = el('div', 'aw-tg-t'); et.append(icon(['M13 3L4 14h7l-1 7 9-11h-7z']), el('span', null, T('Effort in conversations')));
+    const et = el('div', 'aw-tg-t'); et.append(icon(['M4.5 20v-4a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v4z', 'M10.5 20v-8.5a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1V20z', 'M16.5 20V5a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v15z']), el('span', null, T('Effort in conversations')));
     const eseg = el('div', 'aw-seg'); eseg.setAttribute('role', 'radiogroup'); eseg.setAttribute('aria-label', T('Effort in conversations')); eseg.dataset.part = 'effort-all'; eseg.awRedraw = draw;
     for (const [lv, name] of efforts) {
       const o = el('button', null, name); o.type = 'button'; o.setAttribute('role', 'radio'); o.dataset.level = lv; o.dataset.part = 'effort-all-' + lv;
