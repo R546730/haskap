@@ -1,0 +1,425 @@
+# adapters/sentry_skills_adapter/manifest.yaml
+# Purpose: Sentry Skills: Sentry's engineering skills (getsentry/skills), unmodified at the pinned
+#   commit in catalog_upstream/sentry-skills, run on a host agent with the tools they use.
+# Used by: harness.entries.registry (listed in adapters/index.yaml), harness.entries.packs,
+#   harness.entries.run, tests/entries/test_review_skill_packs.py.
+#
+# A skill pack (harness.entries.packs): its skills are offered read-only to a host agent entry,
+# which does the work under the host's adapter and Haskap's controls. Imported whole
+# (scripts/upstream_import.py); every one of its 32 skills is offered, its Sentry-only ones too.
+# Its licence is Apache-2.0; security-review's references are derived from the OWASP Cheat Sheet
+# Series and are CC-BY-SA-4.0, as its own LICENSE file says (THIRD_PARTY_NOTICES.md).
+# What its skills use, each installed or connected here:
+# * uv 0.12.23 (the same pin as Trail of Bits Skills'), for its scripts' `uv run` with their inline
+#   dependencies (skill-scanner's and skill-writer's PyYAML, security-model's selftest's pytest),
+#   which uv fetches from PyPI through the public-web way out, as it does without Haskap.
+# * GitHub CLI 2.105.0 (the same pin), for its pull request skills (pr-writer, iterate-pr,
+#   pr-link-issue, pr-screenshots, gh-review-requests), with the person's GitHub token once they
+#   connect it in the entry's Setup (accounts: github, GH_TOKEN).
+# * Node 26.13.1 with npm (Haskap's pin, config/toolchains.yaml), for presentation-creator's
+#   Vite, React and Recharts app (its packages from the npm registry through the public-web way
+#   out) and the pnpm commands of a Sentry checkout.
+# * Sentry's, Linear's and Notion's own remote MCP servers (pack.remote_mcp, each signed in in the
+#   person's browser in the entry's Setup: harness.entries.mcp_oauth): triage-frontend-issues'
+#   mcp__sentry__ tools, pr-link-issue's and the SRED skills' Linear, and the SRED skills' Notion.
+# * Chrome Headless Shell 156.0.8078.4 (the other entries' pin: the same files and sha256) in the
+#   installation, and Google's Chrome DevTools MCP server 1.12.0 (Apache-2.0, the version
+#   browse-local-sentry pins: the npm registry's tarball, checked by its sha256 and the
+#   registry's sha512), given to its host as the `chrome-devtools` MCP server, the name
+#   browse-local-sentry's setup gives it: it starts that Chrome in its host's jail (an isolated
+#   profile, headless, without Chrome's own sandbox, which cannot start inside Haskap's jail),
+#   so pr-screenshots and browse-local-sentry's full-devserver mode drive a real browser on the
+#   Sentry devserver the run starts in the working copy; its usage statistics and update checks
+#   off.
+# * Its two sub-agents (pack.plugin agents, on Claude Code): agents/code-simplifier.md and
+#   agents/senpai.md, unmodified, which Claude Code itself loads with their front matter
+#   ignored (code-simplifier's comes after an HTML comment; senpai's description is not valid
+#   YAML): each named after its file, with its host's tools and the run's model
+#   (harness.entries.packs._agent_problems), as `claude plugin validate` says it loads them.
+# Not given: browse-local-sentry's dev-ui mode, which attaches (chrome-devtools-mcp
+# --autoConnect) to the person's own everyday Chrome, signed in to production sentry.io, with
+# the Sentry Cookie Sync extension and the computer's mkcert certificate authority trusted: a
+# run never reaches the person's own browser or its sessions, and its skill forbids signing in
+# to sentry.io for them.
+schema: 1
+id: sentry-skills
+name: Sentry Skills
+summary: >-
+  Sentry's engineering skills: review code and find bugs, security and GitHub Actions reviews,
+  simplify code, write pull requests and commits, iterate a pull request until CI passes, write
+  docs, AGENTS.md files, prompts and skills, and Sentry's own triage and SRED work, with GitHub,
+  Sentry, Linear and Notion once connected.
+outcome: Review my change the way Sentry's engineers do
+kind: skill-pack
+shelf: software
+group: skills
+upstream:
+  repo: https://github.com/getsentry/skills
+  commit: c6bfe453920f579a497019f3b03e8adbf182c32d
+  tag: ""
+  licence: Apache-2.0
+  licence_files: [LICENSE, skills/security-review/LICENSE, skills/django-perf-review/LICENSE]
+  authors: Sentry; security-review's references derived from the OWASP Cheat Sheet Series (CC-BY-SA-4.0)
+source:
+  path: catalog_upstream/sentry-skills
+install:
+  # Each tool its skills run, the project's own published build for each computer, checked
+  # against its pinned sha256: uv first (the same path on every computer), then GitHub CLI and
+  # Node.
+  method: release
+  release:
+    linux-x64:
+      url: https://github.com/astral-sh/uv/releases/download/0.12.23/uv-x86_64-unknown-linux-gnu.tar.gz
+      sha256: 9167d72b3319674b6303c4cbe071854bba13ebdf3d76b1a7cbdc175471fb66d6
+      size: 19906150
+      unpack: tar.gz
+      to: uv
+      strip: 1
+    linux-arm64:
+      url: https://github.com/astral-sh/uv/releases/download/0.12.23/uv-aarch64-unknown-linux-gnu.tar.gz
+      sha256: 6524bd338177ed50d035d39354e12545e993bbeba2ecbddf0480c5b3a81d313f
+      size: 18965616
+      unpack: tar.gz
+      to: uv
+      strip: 1
+    darwin-x64:
+      url: https://github.com/astral-sh/uv/releases/download/0.12.23/uv-x86_64-apple-darwin.tar.gz
+      sha256: 960da44cb4b73685206ddd250b19e0a117fa41095710c1038f081f5cb613efb4
+      size: 21263712
+      unpack: tar.gz
+      to: uv
+      strip: 1
+    darwin-arm64:
+      url: https://github.com/astral-sh/uv/releases/download/0.12.23/uv-aarch64-apple-darwin.tar.gz
+      sha256: 50487ae565ccd96e499056b4674d438f4c53170202617b4c759defe0c6a1b544
+      size: 17044217
+      unpack: tar.gz
+      to: uv
+      strip: 1
+  program: uv/uv
+  # Google's Chrome DevTools MCP server 1.12.0 (browse-local-sentry's pin), the npm registry's
+  # tarball (no dependencies: it carries its own), by its sha256 (the registry's sha512
+  # integrity agrees), the same on every computer.
+  data:
+    - url: https://registry.npmjs.org/chrome-devtools-mcp/-/chrome-devtools-mcp-1.12.0.tgz
+      sha256: 4aade3167c3e781c797d6109ed603a0ca5b8cb363a289e2eaacaa9b0c5d2a360
+      size: 2701077
+      unpack: tar.gz
+      to: chrome-devtools-mcp
+      strip: 1
+  # Chrome Headless Shell 156.0.8078.4 (the other entries' pin: the same files and sha256),
+  # each computer's build, into browser/.
+  extra:
+    linux-x64:
+      - url: https://cdn.playwright.dev/builds/cft/156.0.8078.4/linux64/chrome-headless-shell-linux64.zip
+        sha256: c3e50596aef52c58f8fda3c6b3411c33d34c88b177b3ed1c2243359fd3b8ba20
+        size: 125797539
+        unpack: zip
+        to: browser
+        strip: 1
+      # GitHub CLI 2.105.0: GitHub's sha256.
+      - url: https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_linux_amd64.tar.gz
+        sha256: 79e7ab5db738c48777b696e374f8b428f0647debfb424f44d2f426370407fe2f
+        size: 15050573
+        unpack: tar.gz
+        to: gh
+        strip: 1
+      # Node.js 26.13.1, Haskap's pin (config/toolchains.yaml).
+      - url: https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-x64.tar.xz
+        sha256: 5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864
+        size: 34093052
+        unpack: tar.xz
+        to: node
+        strip: 1
+    linux-arm64:
+      - url: https://cdn.playwright.dev/builds/cft/156.0.8078.4/linux-arm64/chrome-headless-shell-linux-arm64.zip
+        sha256: 81ab9d4d3c301dc5fdfb6c541b9e6632b16fc819a6a854460f40a76fe2b2c476
+        size: 125711061
+        unpack: zip
+        to: browser
+        strip: 1
+      - url: https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_linux_arm64.tar.gz
+        sha256: b1278c75107423d818f1937fd92cafc9e5e9b606631568f68d7fb816f5885a02
+        size: 13684308
+        unpack: tar.gz
+        to: gh
+        strip: 1
+      - url: https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-arm64.tar.xz
+        sha256: 89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd
+        size: 33053848
+        unpack: tar.xz
+        to: node
+        strip: 1
+    darwin-x64:
+      - url: https://cdn.playwright.dev/builds/cft/156.0.8078.4/mac-x64/chrome-headless-shell-mac-x64.zip
+        sha256: 8a9e4a32ba5b1a796f8b16d01896e355cf6662544d9743296394fd999d782331
+        size: 109130614
+        unpack: zip
+        to: browser
+        strip: 1
+      - url: https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_macOS_amd64.zip
+        sha256: 23602cbccbbdc6285a8520745b714cb927ce2ca621779373c2a20cd8e33fda66
+        size: 15734736
+        unpack: zip
+        to: gh
+        strip: 1
+      - url: https://nodejs.org/dist/v26.13.1/node-v26.13.1-darwin-x64.tar.xz
+        sha256: 2693310b2820f9350d29524f21344e1c623875bab773457d55b2aceb9670716f
+        size: 32743416
+        unpack: tar.xz
+        to: node
+        strip: 1
+    darwin-arm64:
+      - url: https://cdn.playwright.dev/builds/cft/156.0.8078.4/mac-arm64/chrome-headless-shell-mac-arm64.zip
+        sha256: 94e4337b70cbc5638f0935fbc46b9f242bc7416f657e3fbe924baf348404b53d
+        size: 103778487
+        unpack: zip
+        to: browser
+        strip: 1
+      - url: https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_macOS_arm64.zip
+        sha256: 2a5d03103ae444927383b93d9ffd65579a26e2eb900ce1cf11f55258d5319ded
+        size: 14135394
+        unpack: zip
+        to: gh
+        strip: 1
+      - url: https://nodejs.org/dist/v26.13.1/node-v26.13.1-darwin-arm64.tar.xz
+        sha256: af6202f5370a3a5209e85dc543758dfd9f44c8726626a236730cd603a67a8559
+        size: 30638176
+        unpack: tar.xz
+        to: node
+        strip: 1
+pack:
+  # Claude Code first: it is the Claude plan's own client; Codex is the ChatGPT plan's.
+  hosts: [claude-code, codex, opencode]
+  # Sentry's, Linear's and Notion's MCP servers, each on the person's own account.
+  # Its two sub-agents, on Claude Code, as Claude Code reads them (see above).
+  plugin:
+    agents: agents
+  # Google's Chrome DevTools MCP server on the pinned Chrome Headless Shell in its host's jail,
+  # for pr-screenshots and browse-local-sentry: an isolated profile, headless, Chrome's own
+  # sandbox off (Haskap's jail is its sandbox), no usage statistics or update checks.
+  mcp:
+    chrome-devtools:
+      command: node/bin/node
+      args: ["{install}/chrome-devtools-mcp/build/src/bin/chrome-devtools-mcp.js",
+             "--executablePath={install}/browser/chrome-headless-shell",
+             "--chromeArg=--no-sandbox", "--headless", "--isolated", "--no-usage-statistics"]
+      env:
+        CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS: "1"
+        CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: "1"
+      tools: [list_pages, select_page, new_page, close_page, navigate_page, wait_for,
+              resize_page, emulate, take_snapshot, take_screenshot, click, click_at, hover,
+              drag, fill, fill_form, type_text, press_key, upload_file, handle_dialog,
+              evaluate_script, list_console_messages, get_console_message,
+              list_network_requests, get_network_request, get_css_styles,
+              performance_start_trace, performance_stop_trace, performance_analyze_insight,
+              lighthouse_audit, take_heapsnapshot, close_heapsnapshot, compare_heapsnapshots,
+              get_heapsnapshot_summary, get_heapsnapshot_details,
+              get_heapsnapshot_class_nodes, get_heapsnapshot_dominators,
+              get_heapsnapshot_duplicate_strings, get_heapsnapshot_edges,
+              get_heapsnapshot_object_details, get_heapsnapshot_retainers,
+              get_heapsnapshot_retaining_paths, query_heapsnapshot_objects,
+              analyze_heapsnapshot_contexts, screencast_start, screencast_stop,
+              list_extensions, install_extension, uninstall_extension, reload_extension,
+              trigger_extension_action, get_tab_id, list_webmcp_tools, execute_webmcp_tool,
+              get_devtools_comments, resolve_devtools_comment, reveal_in_devtools,
+              open_devtools, get_os_app_state, install_pwa, launch_pwa, uninstall_pwa]
+  remote_mcp:
+    sentry: {account: sentry, url: "https://mcp.sentry.dev/mcp", token_env: SENTRY_MCP_TOKEN}
+    linear: {account: linear-mcp, url: "https://mcp.linear.app/mcp", token_env: LINEAR_MCP_TOKEN}
+    notion: {account: notion, url: "https://mcp.notion.com/mcp", token_env: NOTION_MCP_TOKEN}
+  skills:
+    - {name: agents-md, path: skills/agents-md, risk: R0}
+    - {name: blog-writing-guide, path: skills/blog-writing-guide, risk: R0}
+    - {name: brand-guidelines, path: skills/brand-guidelines, risk: R0}
+    - name: browse-local-sentry
+      path: skills/browse-local-sentry
+      risk: R1
+      note: >-
+        Its full-devserver mode drives the pinned headless Chrome through Chrome DevTools MCP,
+        on a Sentry checkout in the working copy; its dev-ui mode needs your own signed-in
+        Chrome, which a run cannot reach.
+    - {name: claude-settings-audit, path: skills/claude-settings-audit, risk: R0}
+    - {name: code-review, path: skills/code-review, risk: R0}
+    - {name: code-simplifier, path: skills/code-simplifier, risk: R0}
+    # They run git in the working copy.
+    - {name: commit, path: skills/commit, risk: R1}
+    - {name: create-branch, path: skills/create-branch, risk: R1}
+    - {name: django-access-review, path: skills/django-access-review, risk: R0}
+    - {name: django-perf-review, path: skills/django-perf-review, risk: R0}
+    - {name: doc-coauthoring, path: skills/doc-coauthoring, risk: R0}
+    - {name: document-api-endpoint, path: skills/document-api-endpoint, risk: R1}
+    - {name: find-bugs, path: skills/find-bugs, risk: R0}
+    - name: gh-review-requests
+      path: skills/gh-review-requests
+      risk: R2
+      note: "It reads your GitHub notifications with gh and your GitHub token, once you connect it in this entry's Setup."
+    - {name: gha-security-review, path: skills/gha-security-review, risk: R0}
+    - name: iterate-pr
+      path: skills/iterate-pr
+      risk: R3
+      note: "With your GitHub token connected it reads the pull request's checks and reviews, pushes its fixes and replies to review threads."
+    - name: pr-link-issue
+      path: skills/pr-link-issue
+      risk: R3
+      note: "It edits the pull request's description with gh, with your GitHub token and your Linear sign-in connected."
+    - name: pr-screenshots
+      path: skills/pr-screenshots
+      risk: R3
+      note: "It takes its screenshots in the pinned headless Chrome through Chrome DevTools MCP, and uploads them to the pull request with gh and your GitHub token."
+    - name: pr-writer
+      path: skills/pr-writer
+      risk: R3
+      note: "It opens or updates the pull request with gh, with your GitHub token connected."
+    # It scaffolds a Vite app and fetches its packages from the npm registry.
+    - {name: presentation-creator, path: skills/presentation-creator, risk: R1}
+    - {name: prompt-optimizer, path: skills/prompt-optimizer, risk: R0}
+    - {name: review-loop, path: skills/review-loop, risk: R1}
+    - {name: secret-serialization, path: skills/secret-serialization, risk: R0}
+    - {name: security-model, path: skills/security-model, risk: R1}
+    - {name: security-review, path: skills/security-review, risk: R0}
+    # Its scanner runs with uv, which fetches PyYAML from PyPI.
+    - {name: skill-scanner, path: skills/skill-scanner, risk: R1}
+    - {name: skill-writer, path: skills/skill-writer, risk: R1}
+    - name: sred-project-organizer
+      path: skills/sred-project-organizer
+      risk: R2
+      note: "It reads your Notion and Linear once you sign in to them in this entry's Setup."
+    - name: sred-work-summary
+      path: skills/sred-work-summary
+      risk: R3
+      note: "It reads your GitHub, Linear and Notion and writes a private Notion page, once you connect them in this entry's Setup."
+    - name: triage-frontend-issues
+      path: skills/triage-frontend-issues
+      risk: R3
+      note: "It archives issues in Sentry's own sentry/javascript project through Sentry's MCP server, with your Sentry sign-in."
+    - {name: typing-exclusion-worker, path: skills/typing-exclusion-worker, risk: R1}
+  tools:
+    uv: uv/uv
+    uvx: uv/uvx
+    gh: gh/bin/gh
+    node: node/bin/node
+    npm: node/bin/npm
+    npx: node/bin/npx
+  # Its tools' own switches: no update checks or prompts.
+  env:
+    GH_NO_UPDATE_NOTIFIER: "1"
+    GH_PROMPT_DISABLED: "1"
+    NPM_CONFIG_UPDATE_NOTIFIER: "false"
+    NPM_CONFIG_FUND: "false"
+    CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS: "1"
+    CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: "1"
+  brief: brief.md
+entry_points:
+  - id: review
+    summary: >-
+      Reviews the change or the code the task names for bugs, security and clarity, and writes
+      what it found in the working copy.
+    uses: change
+    inputs:
+      - {name: task, kind: task}
+      # Files from the person's Library, read-only, outside the working copy
+      # (harness.record.library_inputs; harness.entries.run binds them and names
+      # each in the task).
+      - {name: library, kind: files, required: false}
+    outputs:
+      - {name: change, kind: files}
+    timeout_s: 3600
+  - id: work
+    summary: Does the work the task asks with the plugin's skills and the tools you connected, and writes the result in the working copy.
+    uses: change
+    inputs:
+      - {name: task, kind: task}
+      # Files from the person's Library, read-only, outside the working copy
+      # (harness.record.library_inputs; harness.entries.run binds them and names
+      # each in the task).
+      - {name: library, kind: files, required: false}
+    outputs:
+      - {name: change, kind: files}
+    timeout_s: 5400
+network:
+  models: proxy-only
+  search: none
+  # What its skills fetch when they run (PyPI through uv, the npm registry, GitHub for gh):
+  # through the public-web way out (public addresses on ports 80 and 443, each connection
+  # checked, recorded and counted against the run's web limit).
+  web: public
+# Its accounts, connected in its Setup: each optional.
+accounts: [github, sentry, linear-mcp, notion]
+account_use:
+  github: {why: "Read and update your pull requests, issues and checks with gh, and push the branches it makes."}
+  sentry: {why: "Your errors, issues, alerts and dashboards; sign in."}
+  linear-mcp: {why: "Read and update your projects and tasks; sign in."}
+  notion: {why: "Search and update your knowledge base; sign in."}
+sandbox:
+  workspace: rw
+compute:
+  local: true
+  machine: true
+  gpu: none
+  memory_mb: 4096
+notices:
+  - >-
+    browse-local-sentry's dev-ui mode is not given: it attaches to your own everyday Chrome,
+    signed in to sentry.io with the Sentry Cookie Sync extension and your computer's local
+    certificate trusted, and a run never reaches your own browser or its sessions. Its
+    full-devserver mode works.
+# Delivered by its host's adapter, exactly as the host delivers them (checked by
+# tests/entries/test_skill_packs.py).
+controls:
+  pause: proxy-hold-and-stop
+  resume: restart
+  search: recorded
+  risky_commands: hooks
+  result_checks: by-output-kind
+  approval: settings-mode
+  credit: graph-node
+risk:
+  tier: R3
+  reasons:
+    - Its host runs the skills' own scripts and your project's commands in the sandbox; every command is checked first.
+    - "With your GitHub token connected, its pull request skills open and edit pull requests, push branches and reply to reviews as you."
+    - "Its skills read the services whose accounts you connect, through their own MCP servers on port 443, with what those accounts allow; nothing else is reachable."
+    - "What its scripts fetch (PyPI packages through uv, npm packages) comes through the public-web way out, each connection recorded."
+    - "Its Chrome DevTools MCP server runs a headless Chrome in the sandbox, on the pages your agent opens (a Sentry devserver in the working copy, or public pages through the public-web way out); it can run scripts in those pages."
+tests:
+  offline: [tests/entries/test_skill_packs.py, tests/entries/test_review_skill_packs.py]
+  live: [claude_sub, chatgpt_sub]
+# Its own steps, from its skills (catalog_upstream/sentry-skills/skills/): code-review's and
+# find-bugs' reading of the change, security-review's confidence-based findings, review-loop's
+# rounds of review and fix until a fresh review is clean.
+graph:
+  rows:
+    - id: read
+      label: Read
+      steps:
+        - id: reader
+          kind: agent
+          label: Reads the change
+          note: Your coding agent
+          does: Reads the change or the code the task names, and the project's own conventions.
+    - id: review
+      label: Review
+      steps:
+        - id: reviewer
+          kind: agent
+          label: Reviews it
+          note: code-review, find-bugs, security-review
+          does: Looks for bugs, security holes, performance traps and unclear code, each with its evidence.
+    - id: fix
+      label: Fix
+      steps:
+        - id: fixer
+          kind: agent
+          label: Fixes the findings
+          note: review-loop
+          when: When the task asks it to fix what it found.
+          when_tag: If asked to fix
+          does: Fixes each finding and reviews the change again with fresh eyes.
+  loops:
+    - {id: rounds, rows: [review, fix], label: Until a fresh review is clean}
+  edges:
+    - {from: reader, to: reviewer}
+    - {from: reviewer, to: fixer}
+    - {from: fixer, to: reviewer, back: true, label: Review again}
+    - {from: reviewer, to: end, label: When the review is clean}

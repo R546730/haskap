@@ -1,0 +1,29 @@
+{
+  "repo": "https://github.com/anthropics/knowledge-work-plugins",
+  "commit": "ac1fedc80c3113d3e2dee55b7c5a17ff887d0c25",
+  "tag": "",
+  "licence": "Apache-2.0",
+  "imported": "2026-12-13",
+  "tree_sha256": "c5a82a18b00de77dcfebb62e92ece72e65069218f9350e55bb64183f5787974c",
+  "paths": [
+    "LICENSE",
+    "bio-research",
+    "cowork-plugin-management",
+    "customer-support",
+    "data",
+    "design",
+    "engineering",
+    "enterprise-search",
+    "finance",
+    "human-resources",
+    "legal",
+    "marketing",
+    "operations",
+    "partner-built",
+    "pdf-viewer",
+    "product-management",
+    "productivity",
+    "sales",
+    "small-business"
+  ]
+}

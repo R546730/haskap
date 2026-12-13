@@ -533,7 +533,7 @@ def skill_problem(entry_id, skill, *, installed: bool = True, base: Path | None 
     if e is None:
         return f"{entry_id!r} is not in this catalog."
     m = e.manifest
-    if m.kind != "skill-pack" or m.pack is None:
+    if m.pack is None:
         return f"{m.name} is not a skill pack."
     if not any(s.name == skill for s in m.pack.skills):
         return f"{m.name} does not offer the skill {skill!r}."
@@ -601,9 +601,13 @@ def skill_text(entry_id: str, skill: str, base: Path | None = None) -> str:
 # Errors: SkillUnavailable.
 def skill_block(entry_id: str, skill: str, base: Path | None = None) -> str:
     text = skill_text(entry_id, skill, base)
-    c = credit(registry.get(entry_id, base))
+    e = registry.get(entry_id, base)
+    c = credit(e)
+    s = next((s for s in e.manifest.pack.skills if s.name == skill), None)
+    # (A non-free part's skill names its part's own licence: manifest nonfree_parts.)
+    lic = e.manifest.nonfree_parts[s.part].licence if s is not None and s.part else c["licence"]
     return (f"--- Skill from the catalog: {skill}, from {c['name']} ({c['repo']}, "
-            f"{c['licence']}, pinned {c['version']}) ---\n\n{text}")
+            f"{lic}, pinned {c['version']}) ---\n\n{text}")
 
 
 # Returns: ``skill`` of skill pack ``entry_id`` as a person is shown it: {"entry", "skill",
@@ -624,7 +628,12 @@ def skill_facts(entry_id: str, skill: str, base: Path | None = None) -> dict:
     s = next((s for s in (m.pack.skills if m.pack else ()) if s.name == skill), None)
     order = ("R0", "R1", "R2", "R3")
     tier = max((m.risk.tier, s.risk if s is not None else m.risk.tier), key=order.index)
+    lic = c["licence_short"] or c["licence"]
+    if s is not None and s.part:
+        # A skill of a non-free part (manifest nonfree_parts): its part's own licence.
+        from harness.entries import areas
+
+        lic = areas.licence_short(areas.part(m, s.part))
     out.update(pack=m.name, repo=c["repo"], pinned_url=c["pinned_url"],
-               licence=c["licence_short"] or c["licence"], risk=tiers.risk_name(tier),
-               installed=pack_installed(e))
+               licence=lic, risk=tiers.risk_name(tier), installed=pack_installed(e))
     return out

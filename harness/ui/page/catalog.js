@@ -936,6 +936,12 @@ function catalogWorkflow(body, e){
     const dd = catalogFact(dl, T('Needs'), T('{name}, by {authors} ({licence})', {name: r.name, authors: r.authors, licence: r.licence_line})); dd.dataset.part = 'catalog-requires';
     dd.append(el('p', 'cat-risk-about', r.allows));
   }
+  // Its parts under licences that are not free (Scientific Skills' rowan): each its own licence,
+  // and Haskap asks before a plan uses one.
+  for (const p of e.nonfree_parts || []) {
+    const dd = catalogFact(dl, T('Includes'), T('{name}, by {authors} ({licence})', {name: p.name, authors: p.authors, licence: p.licence_line})); dd.dataset.part = 'catalog-nonfree-part';
+    dd.append(el('p', 'cat-risk-about', p.allows));
+  }
   const risk = catalogFact(dl, T('Risk'), ''), word = el('span', null, catalogRisk(e.risk));
   word.dataset.part = 'catalog-risk'; risk.append(word);
   if ((e.risk || {}).about) {

@@ -62,7 +62,9 @@ def test_every_licence_the_catalog_uses_is_known():
     # Research Skills' (CC BY-NC 4.0), What-If Oracle's (CC BY-NC-SA 4.0), DeepSpot-M's
     # (PolyForm Noncommercial), CodeQL's (GitHub's CodeQL Terms) and Rowan's (Rowan's terms, on the person's own account), whose
     # limit Haskap knows (NON_FREE_TERMS).
-    used = {m.upstream.licence for m in ALL.values()}
+    # (And those of a free entry's non-free parts: Scientific Skills' nonfree_parts.)
+    used = {m.upstream.licence for m in ALL.values()} | {
+        p.licence for m in ALL.values() for p in m.nonfree_parts.values()}
     assert {x for x in used if not areas.is_free(x)} == {"proprietary", "CC-BY-NC-4.0",
                                                          "CC-BY-NC-SA-4.0",
                                                          "PolyForm-Noncommercial-1.0.0",
@@ -77,6 +79,12 @@ def test_every_licence_the_catalog_uses_is_known():
                                                          "LicenseRef-Unreal-Engine-EULA",
                                                          "LicenseRef-No-Licence"}
     assert all(x in areas.NON_FREE_TERMS for x in used if not areas.is_free(x))
+    # Scientific Skills is MIT with three non-free parts, each its own licence: its area is its
+    # own licence's (main), its parts' facts their own.
+    sci = ALL["scientific-skills"]
+    assert areas.area(sci, _lookup) == areas.MAIN
+    assert {f["licence"] for f in areas.part_facts(sci)} == {
+        "CC-BY-NC-SA-4.0", "PolyForm-Noncommercial-1.0.0", "LicenseRef-Rowan-Terms"}
 
 
 def test_what_a_licence_allows_and_how_it_is_written():
@@ -136,14 +144,6 @@ NOT_MAIN = {
     "android-sdk": ("non-free", ()),
     # The GitHub Copilot CLI License (install and run as published); it needs nothing else.
     "copilot-cli": ("non-free", ()),
-    # CC BY-NC-SA 4.0 (the skill's own licence); it runs on Claude Code, Codex or OpenCode.
-    "what-if-oracle": ("non-free", ()),
-    # PolyForm Noncommercial 1.0.0 (the skill's own licence); it runs on Claude Code, Codex or
-    # OpenCode.
-    "deepspot-m": ("non-free", ()),
-    # Rowan's terms (its skill's "Proprietary"), on the person's own Rowan account; it runs on
-    # Claude Code, Codex or OpenCode.
-    "rowan": ("non-free", ()),
     # MotherDuck's terms of service (its DuckDB extension, for its customers), accepted before
     # it is installed; it runs DuckDB 1.5.6 (MIT) and needs nothing non-free besides.
     "motherduck": ("non-free", ()),

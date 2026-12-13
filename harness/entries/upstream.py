@@ -300,9 +300,13 @@ def refusal(root: Path, commit: str) -> str:
         return (f"{root}: holds upstream commit {record['commit'][:12]}, the manifest pins "
                 f"{commit[:12]}")
     if missing_source(root):
-        flag = {SYSTEM: "--system ", NONFREE: "--non-free "}.get(Path(root).parent.name, "")
+        # (A non-free part of a free entry is nonfree_upstream/<entry>/<part>.)
+        part = Path(root).parent.parent.name == NONFREE
+        flag = "--non-free " if part else {SYSTEM: "--system ", NONFREE: "--non-free "}.get(
+            Path(root).parent.name, "")
+        name = f"{Path(root).parent.name}/{Path(root).name}" if part else Path(root).name
         return (f"{root}: its source is not fetched yet (scripts/upstream_restore.py "
-                f"{flag}{Path(root).name}, or `harness entries install`, fetches it)")
+                f"{flag}{name}, or `harness entries install`, fetches it)")
     try:
         now = tree_sha256(root)
     except (OSError, ValueError) as exc:

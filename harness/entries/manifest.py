@@ -1740,6 +1740,11 @@ class PackSkill(_Strict):
     #   offered in a run where that companion is installed, its programs given with it
     #   (harness.entries.packs.skill_root).
     source: str = ""
+    # The part of its entry under a licence that is not free whose source ``path`` is in, when
+    #   not the entry's own ("" for its own): one of its manifest's ``nonfree_parts``
+    #   (NonFreePart), kept apart in nonfree_upstream/<entry id>/<part> (Scientific Skills'
+    #   rowan, what-if-oracle and deepspot-m).
+    part: str = ""
 
     @field_validator("name")
     @classmethod
@@ -1757,12 +1762,37 @@ class PackSkill(_Strict):
         return v
 
 
+# A part of a free entry's project under a licence that is not free (Scientific Skills' rowan
+# skill, under Rowan's terms; what-if-oracle, CC BY-NC-SA 4.0; deepspot-m, PolyForm
+# Noncommercial): one entry for one project, its part's source kept apart as Debian keeps its
+# non-free area, in nonfree_upstream/<entry id>/<part> (part_path) with its own pinned record at
+# the entry's commit, its licence and terms; its skills read from there (PackSkill.part). The
+# entry's area is its own licence's (harness.entries.areas.area); each part shows its own licence
+# on the entry's card and page and is asked about before a plan uses it, as a non-free entry is
+# (harness.entries.areas.part, harness.haskap_agents.planner.licence_question).
+class NonFreePart(_Strict):
+    licence: str
+    # Its licence files, in its source folder (as upstream.licence_files are in the entry's).
+    licence_files: tuple[str, ...]
+    authors: str = ""
+
+    @field_validator("licence")
+    @classmethod
+    def _not_free(cls, v: str) -> str:
+        from harness.entries import areas
+
+        if areas.is_free(v):
+            raise ValueError(f"a non-free part's licence is not free; {v} is (its source is the "
+                             "entry's own)")
+        return v
+
+
 # A command name a pack's tool is called by on its host's PATH ("godot", "blender",
 # "clang++", and a vendor's own capitalised name its instructions use: "UnrealEditor-Cmd").
 _TOOL_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
 
 
-# A remote MCP server a pack gives its host (Knowledge Work Data's connectors: Snowflake,
+# A remote MCP server a pack gives its host (Knowledge Work's connectors: Snowflake,
 # BigQuery, Atlassian...), on the person's own account with the service (``account``,
 # harness.entries.accounts), connected in the entry's Setup. Its address is ``url``, or the
 # account's ``url_env`` field when each person's server has an address of their own (a
@@ -1988,10 +2018,13 @@ _PACK_ENV_REFUSED_SUFFIXES = ("_PROXY", "_KEY", "_TOKEN", "_SECRET", "_BASE_URL"
 # search path for programs or libraries: Playwright's browsers folder (the pinned browser
 # build it starts, unpacked there); Godot's Android export's debug keystore (the one the
 # Android SDK entry makes when it is installed); EasyOCR's models folder (the pinned detector and
-# recognition models it loads instead of downloading them).
+# recognition models it loads instead of downloading them); the pinned Chrome and ChromeDriver
+# that @axe-core/cli (CHROME_TEST_PATH, CHROMEDRIVER_TEST_PATH) and Puppeteer
+# (PUPPETEER_EXECUTABLE_PATH) start instead of downloading their own.
 _PACK_ENV_INSTALL_PATHS = frozenset({"PLAYWRIGHT_BROWSERS_PATH",
                                      "GODOT_ANDROID_KEYSTORE_DEBUG_PATH",
-                                     "EASYOCR_MODULE_PATH"})
+                                     "EASYOCR_MODULE_PATH", "CHROME_TEST_PATH",
+                                     "CHROMEDRIVER_TEST_PATH", "PUPPETEER_EXECUTABLE_PATH"})
 
 
 # What a skill pack is: the host agents it runs on (in order of preference) and what it
@@ -2218,6 +2251,11 @@ class Pack(_Strict):
     #   its project publishes for Linux alone, such as LibreOffice's Linux build, beside tools
     #   it has everywhere).
     platform_tools: dict[str, dict[str, str]] = Field(default_factory=dict)
+    # Haskap's own shims in its adapter folder that its host runs as commands, by command name
+    #   ({"browser-use": "shim/browser-use"}: a pack's CLI on its pinned environment, at its
+    #   relay browser), for a pack with MCP servers, whose adapter folder its host's jail reads:
+    #   each a link first on its host's PATH beside ``tools`` (harness.entries.packs.tools).
+    adapter_tools: dict[str, str] = Field(default_factory=dict)
     # A file in the pack's adapter folder whose text its host is given before the task: how
     #   the pack is used in Haskap's sandbox and where its outputs go. In it, "{outputs}" is
     #   the run's outputs folder and "{install}" the pack's installation
@@ -2303,6 +2341,17 @@ class Pack(_Strict):
     # "openai" tool route (on the ChatGPT plan, answered by the plan's own client when the route
     # is ``plan``).
     clients: tuple[Literal["claude-code", "codex"], ...] = ()
+    # An entry of its own (kind own-client) whose project also gives a coding agent its tools (its
+    # MCP server, its skill): the controls its entry points that run on its hosts (those that
+    # ``uses`` a host's) deliver, exactly as its hosts deliver them (harness.entries.packs
+    # .problems), beside the entry's own ``controls`` for the runs of its own program. {} for a
+    # skill pack, whose controls are its hosts' already.
+    controls: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("controls")
+    @classmethod
+    def _controls(cls, v: dict[str, str]) -> dict[str, str]:
+        return controls_checked(v) if v else v
 
     @field_validator("accounts_env")
     @classmethod
@@ -2359,6 +2408,12 @@ class Pack(_Strict):
                     raise ValueError(f"pack.platform_tools: {name!r} is not a command name of "
                                      "its own")
                 _inside(path, f"pack.platform_tools {plat} {name}")
+        for name, path in self.adapter_tools.items():
+            if not _TOOL_NAME.match(name) or name in self.tools or not self.mcp:
+                raise ValueError(f"pack.adapter_tools: {name!r} is not a command name of its "
+                                 "own, or the pack has no MCP server (whose adapter folder its "
+                                 "host reads)")
+            _inside(path, f"pack.adapter_tools {name}")
         for name in self.container_tools:
             if not _TOOL_NAME.match(name) or name in self.tools:
                 raise ValueError(f"pack.container_tools: {name!r} is not a command name of "
@@ -2396,6 +2451,7 @@ class Pack(_Strict):
     @property
     def tier(self) -> str:
         tiers = [s.risk for s in self.skills] + (["R1"] if self.tools or self.mcp
+                                                  or self.adapter_tools
                                                   or self.platform_tools
                                                   or self.python or self.container_tools
                                                   or (self.plugin and self.plugin.hooks)
@@ -2492,6 +2548,24 @@ class Cache(_Strict):
         return self
 
 
+# Returns: ``v`` when it delivers every control (CONTROLS), each by a mechanism it has
+#   (DELIVERY): an entry's controls, or its agent mode's (pack.controls).
+def controls_checked(v: dict[str, str]) -> dict[str, str]:
+    if "search_cap" in v:
+        raise ValueError("controls.search_cap is now controls.search (blocked or recorded): "
+                         "web search has no search limit, and each search is recorded")
+    missing = [c for c in CONTROLS if c not in v]
+    if missing:
+        raise ValueError("every control must be delivered; missing: " + ", ".join(missing))
+    unknown = [c for c in v if c not in DELIVERY]
+    if unknown:
+        raise ValueError("unknown controls: " + ", ".join(unknown))
+    bad = [f"{c}={m}" for c, m in v.items() if m not in DELIVERY[c]]
+    if bad:
+        raise ValueError("no such delivery mechanism: " + ", ".join(bad))
+    return v
+
+
 class EntryManifest(_Strict):
     schema_: int = Field(alias="schema")
     id: str
@@ -2502,6 +2576,11 @@ class EntryManifest(_Strict):
     #   its model requests: it has no install of its own (``install.method: none``; a pack
     #   that gives its host an engine's programs installs them as a release) and no
     #   ``models`` (its host's), and every entry point ``uses`` one of its host's.
+    # "own-client" with a ``pack`` too: a program of its own whose project also gives a coding
+    #   agent its tools (its MCP server, its skill: OSV-Scanner's experimental-mcp, browser-use's
+    #   skill). One entry, as one project: its entry points with ``argv`` run its own program on
+    #   its own ``models`` and ``controls``; those that ``uses`` a host's run on its pack's hosts
+    #   as a skill pack's do, delivering ``pack.controls`` (on_host).
     kind: Literal["host-agent", "own-client", "skill-pack"]
     # The catalog shelf it sits on, and its group on a shelf that has groups
     # (harness.entries.shelves), chosen by hand. Required of every listed entry
@@ -2518,8 +2597,12 @@ class EntryManifest(_Strict):
     entry_points: tuple[EntryPoint, ...]
     # None only for a skill pack, whose host's routes are used.
     models: Models | None = None
-    # A skill pack's hosts and skills (kind skill-pack only).
+    # A skill pack's hosts and skills (kind skill-pack), or an own client's agent mode (kind
+    #   own-client: what its entry points that run on a host give it).
     pack: Pack | None = None
+    # The parts of its project under a licence that is not free, by name (NonFreePart): each
+    #   kept in nonfree_upstream/<id>/<name> (part_path); {} for an entry with none.
+    nonfree_parts: dict[str, NonFreePart] = Field(default_factory=dict)
     # The host-agent entries (PACK_HOSTS) an orchestrator starts as its own sub-agents, each
     # that entry's pinned binary configured as its own adapter configures it
     # (adapters/_shared/host_agents.py): their installations are bound read-only into its
@@ -2683,19 +2766,7 @@ class EntryManifest(_Strict):
     @field_validator("controls")
     @classmethod
     def _controls(cls, v: dict[str, str]) -> dict[str, str]:
-        if "search_cap" in v:
-            raise ValueError("controls.search_cap is now controls.search (blocked or recorded): "
-                             "web search has no search limit, and each search is recorded")
-        missing = [c for c in CONTROLS if c not in v]
-        if missing:
-            raise ValueError("every control must be delivered; missing: " + ", ".join(missing))
-        unknown = [c for c in v if c not in DELIVERY]
-        if unknown:
-            raise ValueError("unknown controls: " + ", ".join(unknown))
-        bad = [f"{c}={m}" for c, m in v.items() if m not in DELIVERY[c]]
-        if bad:
-            raise ValueError("no such delivery mechanism: " + ", ".join(bad))
-        return v
+        return controls_checked(v)
 
     # The exact pin people are shown and runs record: the upstream commit, or for a
     # binary-pinned program its version.
@@ -2735,6 +2806,7 @@ class EntryManifest(_Strict):
                                      "which are not free")
             elif not self.upstream.commit:
                 raise ValueError("upstream.commit is required with a source copy")
+        self._parts_coherent()
         if self.install.accept is not None and self.source is None:
             raise ValueError("install.accept's licence text is a file of the entry's pinned "
                              "source")
@@ -2753,6 +2825,10 @@ class EntryManifest(_Strict):
         if not searches and self.controls["search"] != "blocked" and not (
                 self.kind == "skill-pack" and self.controls["search"] == "recorded"):
             raise ValueError("an entry without search delivers search as blocked")
+        if self.pack is not None and self.pack.controls and not searches \
+                and self.pack.controls["search"] not in ("blocked", "recorded"):
+            raise ValueError("an agent mode without search of its own delivers its hosts' "
+                             "search control (pack.controls search)")
         if self.pack is not None and self.pack.accounts_env and not self.accounts:
             raise ValueError("pack.accounts_env holds the keys of the accounts it declares "
                              "(accounts), and it declares none")
@@ -2818,6 +2894,24 @@ class EntryManifest(_Strict):
         self._pack_coherent()
         return self
 
+    # Its non-free parts belong to a free entry with a source of its own, each named as a folder
+    # and used by a skill it offers; a skill's part is one of them.
+    def _parts_coherent(self) -> None:
+        from harness.entries import areas
+
+        named = set(self.nonfree_parts)
+        used = {s.part for s in (self.pack.skills if self.pack else ()) if s.part}
+        if named and (self.source is None or not areas.is_free(self.upstream.licence)):
+            raise ValueError("nonfree_parts are the parts of a free entry with its own source "
+                             "that are not free (a non-free entry is all in nonfree_upstream/)")
+        bad = [n for n in named if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", n)]
+        if bad:
+            raise ValueError(f"nonfree_parts names {bad} are not folder names")
+        if used - named:
+            raise ValueError(f"pack.skills name parts it does not have: {sorted(used - named)}")
+        if named - used:
+            raise ValueError(f"nonfree_parts {sorted(named - used)} offer no skill")
+
     # A model cache is kept beside an installation of the entry's own (so Uninstall removes it
     # with it), is filled from a host the entry reaches, and is the only place its run's cache
     # variables point to.
@@ -2847,16 +2941,29 @@ class EntryManifest(_Strict):
         if self.sandbox.stack is not None and self.kind != "skill-pack":
             raise ValueError("a service stack (sandbox.stack) is given to a skill pack only "
                              "so far")
-        if self.kind != "skill-pack":
+        mode = self.kind == "own-client" and self.pack is not None
+        if self.kind != "skill-pack" and not mode:
             if self.pack is not None or self.models is None or uses \
                     or self.install.method == "none":
                 raise ValueError("pack, entry points that use a host's, install.method none "
-                                 "and a missing models are for a skill pack only; every "
-                                 "other entry routes its own models")
+                                 "and a missing models are for a skill pack only (and an own "
+                                 "client's agent mode: its pack and the entry points its hosts "
+                                 "run); every other entry routes its own models")
             return
-        if self.pack is None or self.models is not None or self.source is None:
+        if mode:
+            # An own client's agent mode: its own program's entry points and models beside the
+            # entry points its hosts run, with the controls they deliver.
+            if self.models is None or self.install.method == "none" or not uses \
+                    or len(uses) == len(self.entry_points) or not self.pack.controls \
+                    or self.source is None:
+                raise ValueError("an own client's agent mode (pack) keeps its own models, "
+                                 "install and entry points beside one or more that use a "
+                                 "host's, and names the controls those deliver (pack.controls)")
+        elif self.pack is None or self.models is not None or self.source is None \
+                or self.pack.controls:
             raise ValueError("a skill pack names its hosts and skills (pack), keeps its "
-                             "pinned source (source), and has no models of its own")
+                             "pinned source (source), and has no models of its own, nor "
+                             "pack.controls (its controls are its hosts')")
         if any(not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,62}", i) or i == self.id or not w.strip()
                for i, w in self.pack.requires.items()):
             raise ValueError("pack.requires names the vendor programs it needs by their ids, "
@@ -2884,8 +2991,9 @@ class EntryManifest(_Strict):
                                  "(install.method: release), a Python environment "
                                  "(pip-venv) or Node packages (npm-ci)")
             for plat, prog in ({"": self.install.program, **self.install.programs}.items()
-                               if self.install.method == "release" else ()):
-                # Its program on each platform is one of its tools there.
+                               if self.install.method == "release" and not mode else ()):
+                # Its program on each platform is one of its tools there (an own client's is
+                # its own program, run by its own entry points).
                 given = (*self.pack.tools.values(), *(s.command for s in self.pack.mcp.values()),
                          *(self.pack.platform_tools.get(plat, {}).values() if plat else
                            (v for named in self.pack.platform_tools.values()
@@ -2898,7 +3006,7 @@ class EntryManifest(_Strict):
         elif self.install.method != "none":
             raise ValueError("a skill pack installs nothing (install.method: none) unless it "
                              "gives its host tools")
-        if len(uses) != len(self.entry_points):
+        if len(uses) != len(self.entry_points) and not mode:
             raise ValueError("every entry point of a skill pack uses one of its host's")
         if _TIER_ORDER.index(self.risk.tier) < _TIER_ORDER.index(self.pack.tier):
             raise ValueError(f"risk.tier {self.risk.tier} is below its riskiest skill's "
@@ -2939,19 +3047,52 @@ def load(path: Path) -> EntryManifest:
         raise ValueError(f"{path}: {exc}") from exc
 
 
-# Returns: The working-copy mode of entry point ``point`` (an EntryPoint, or its id) of manifest
-#   ``m``: its own (EntryPoint.workspace), else its entry's (sandbox.workspace).
+# Returns: Where part ``name`` of manifest ``m`` (its nonfree_parts) keeps its pinned source,
+#   relative to the checkout: nonfree_upstream/<its id>/<name>.
+def part_path(m, name: str) -> str:
+    return f"nonfree_upstream/{m.id}/{name}"
+
+
+# Returns: Whether entry point ``point`` (an EntryPoint, or its id) of manifest ``m`` runs on one
+#   of its pack's hosts: every entry point of a skill pack, and those of an own client's agent
+#   mode that use a host's (EntryPoint.uses). Without a point, whether any of its entry points
+#   does.
+def on_host(m, point=None) -> bool:
+    if getattr(m, "pack", None) is None:
+        return False
+    if point is None:
+        return any(p.uses for p in m.entry_points)
+    if isinstance(point, str):
+        point = next((p for p in m.entry_points if p.id == point), None)
+    return point is not None and bool(point.uses)
+
+
+# Returns: The controls entry point ``point`` (an EntryPoint, or its id; its first when None) of
+#   manifest ``m`` delivers: its agent mode's (pack.controls) where it runs on a host
+#   (on_host), else the entry's own.
+def controls_of(m, point=None) -> dict[str, str]:
+    if point is None and m.entry_points:
+        point = m.entry_points[0]
+    mode = getattr(getattr(m, "pack", None), "controls", None)
+    return dict(mode) if mode and on_host(m, point) else dict(m.controls)
+
+
 # Returns: Whether entry point ``point`` (its id, or the point) of manifest ``m`` calls the run's
 #   model: its entry calls one (models.protocol is not "none") and the point does not say it
-#   never does (EntryPoint.model False). Without a point, whether the entry does.
+#   never does (EntryPoint.model False), or it runs on a host agent (on_host), which does.
+#   Without a point, whether the entry does.
 def calls_model(m, point=None) -> bool:
-    if getattr(getattr(m, "models", None), "protocol", "") == "none":
-        return False
     if isinstance(point, str):
         point = next((p for p in getattr(m, "entry_points", ()) if p.id == point), None)
+    if point is not None and getattr(m, "kind", "") == "own-client" and on_host(m, point):
+        return True
+    if getattr(getattr(m, "models", None), "protocol", "") == "none":
+        return False
     return getattr(point, "model", None) is not False
 
 
+# Returns: The working-copy mode of entry point ``point`` (an EntryPoint, or its id) of manifest
+#   ``m``: its own (EntryPoint.workspace), else its entry's (sandbox.workspace).
 def workspace_of(m, point=None) -> str:
     if isinstance(point, str):
         point = next((p for p in m.entry_points if p.id == point), None)

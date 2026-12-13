@@ -51,7 +51,7 @@ def tc(tmp_path, monkeypatch):
 
 
 def _deepspot():
-    return registry.get("deepspot-m")
+    return registry.get("scientific-skills")
 
 
 # ------------------------------------------------------------------ the manifest
@@ -111,7 +111,7 @@ def test_a_cache_needs_an_installation_of_its_own_its_source_and_its_own_variabl
 
 def test_only_deepspot_m_keeps_a_cache_and_others_pin_their_weights_at_install():
     entries = registry.entries()
-    assert sorted(i for i, e in entries.items() if e.manifest.cache) == ["deepspot-m"]
+    assert sorted(i for i, e in entries.items() if e.manifest.cache) == ["scientific-skills"]
     # The entries whose weights are public pin them by sha256 and install them (no cache).
     for eid in ("docling", "pdf-math-translate", "videolingo", "kokoro-onnx"):
         m = entries[eid].manifest
@@ -122,20 +122,20 @@ def test_only_deepspot_m_keeps_a_cache_and_others_pin_their_weights_at_install()
 
 def test_its_folder_is_beside_its_installations_private_and_removed_by_uninstall(tc):
     e = _deepspot()
-    assert entry_cache.folder("deepspot-m") == tc / "entries" / "deepspot-m" / "cache"
-    assert entry_cache.folder("deepspot-m").parent == install.install_dir(e).parent
+    assert entry_cache.folder("scientific-skills") == tc / "entries" / "scientific-skills" / "cache"
+    assert entry_cache.folder("scientific-skills").parent == install.install_dir(e).parent
     with pytest.raises(ValueError):
         entry_cache.folder("../x")
     s = entry_cache.Session(e)
     s.begin()
     (s.files / "x").write_text("x")
     s.finish()
-    assert (entry_cache.folder("deepspot-m").stat().st_mode & 0o777) == 0o700
+    assert (entry_cache.folder("scientific-skills").stat().st_mode & 0o777) == 0o700
     assert (s.files.stat().st_mode & 0o777) == 0o700
     # Uninstall removes the entry's folder, its cache with it.
     install.install_dir(e).mkdir(parents=True)
-    assert install.uninstall(e) == tc / "entries" / "deepspot-m"
-    assert not entry_cache.folder("deepspot-m").exists()
+    assert install.uninstall(e) == tc / "entries" / "scientific-skills"
+    assert not entry_cache.folder("scientific-skills").exists()
 
 
 # ------------------------------------------------------------------ a stand-in hub
@@ -370,7 +370,7 @@ def test_its_setup_shows_the_cache_and_clear_empties_it_never_while_a_run_uses_i
     from harness.ui import entry_setup_routes as r
 
     monkeypatch.setattr(paths, "data_dir", lambda: tmp_path / "data")
-    monkeypatch.setattr(setup, "_installed", lambda e: e.id == "deepspot-m")
+    monkeypatch.setattr(setup, "_installed", lambda e: e.id == "scientific-skills")
     monkeypatch.setattr(r, "_any_running", lambda state, i: False)
     e = _deepspot()
     s = entry_cache.Session(e)
@@ -380,21 +380,21 @@ def test_its_setup_shows_the_cache_and_clear_empties_it_never_while_a_run_uses_i
     got = setup.setup_of(e)["cache"]
     assert got["what"] == "DeepSpot-M's weights" and got["files"] == 3 and got["bytes"] > 0
     assert "cache" in next(x for x in setup.installed_with_setup()
-                           if x["id"] == "deepspot-m")["parts"]
+                           if x["id"] == "scientific-skills")["parts"]
     h = _Handler()
-    assert r.get(h, "/api/entries/deepspot-m/setup", {}) and h.out[1]["setup"]["cache"]["files"] == 3
-    assert r.post(h, "/api/entries/deepspot-m/cache/clear", {}) and h.out[0] == 400
+    assert r.get(h, "/api/entries/scientific-skills/setup", {}) and h.out[1]["setup"]["cache"]["files"] == 3
+    assert r.post(h, "/api/entries/scientific-skills/cache/clear", {}) and h.out[0] == 400
     # Not while a run of it is running, nor while a launch holds the cache.
     monkeypatch.setattr(r, "_any_running", lambda state, i: True)
-    assert r.post(h, "/api/entries/deepspot-m/cache/clear", {"confirm": True})
+    assert r.post(h, "/api/entries/scientific-skills/cache/clear", {"confirm": True})
     assert h.out[0] == 409 and "once that run ends" in h.out[1]["error"]
     monkeypatch.setattr(r, "_any_running", lambda state, i: False)
     held = entry_cache.Session(e)
     held.begin()
-    assert r.post(h, "/api/entries/deepspot-m/cache/clear", {"confirm": True})
+    assert r.post(h, "/api/entries/scientific-skills/cache/clear", {"confirm": True})
     assert h.out[0] == 409
     held.finish()
-    assert r.post(h, "/api/entries/deepspot-m/cache/clear", {"confirm": True})
+    assert r.post(h, "/api/entries/scientific-skills/cache/clear", {"confirm": True})
     assert h.out[0] == 200 and h.out[1]["cache"]["files"] == 0 and h.out[1]["cache"]["freed"] > 0
     assert not any((entry_cache.files_dir(e.id)).iterdir())
     # An entry that keeps none has no cache to clear.
@@ -411,15 +411,35 @@ def test_its_busy_and_machine_reports_say_it_downloads_its_own_copy():
 
 # ------------------------------------------------------------------ the broker's jail
 
-def _broker_req(tmp_path, monkeypatch, pack: str = "deepspot-m"):
+def _broker_req(tmp_path, monkeypatch, pack: str = "scientific-skills"):
     inst, ws, ptmp = tmp_path / "inst", tmp_path / "run" / "ws", tmp_path / "ptmp"
     for d in (inst / "venv" / "bin", ws, ptmp):
         d.mkdir(parents=True, exist_ok=True)
-    # A stand-in of DeepSpot-M's installed Python environment.
+    # A stand-in of Scientific Skills' installed Python environment (DeepSpot-M's part's cache).
     (inst / "venv" / "bin" / "python3").write_text("#!/bin/sh\n")
     (ptmp / "relay.sock").touch()
     monkeypatch.setattr(install, "installed", lambda e: inst)
     monkeypatch.setattr(install, "interpreter_root", lambda p: None)
+    # (Scientific Skills' many programs are not in this stand-in installation: none is given.)
+    from harness.entries import packs
+
+    monkeypatch.setattr(packs, "tools", lambda e: (inst, ()))
+    # (Nor its browser and container daemon: those are other tests'.)
+    import dataclasses
+
+    from harness.entries import registry as reg
+
+    real_get = reg.get
+
+    def get(i, *a, **kw):
+        e = real_get(i, *a, **kw)
+        if e is None or i != "scientific-skills":
+            return e
+        m = e.manifest
+        return dataclasses.replace(e, manifest=m.model_copy(update={
+            "sandbox": m.sandbox.model_copy(update={"needs": (), "optional_needs": ()})}))
+
+    monkeypatch.setattr(reg, "get", get)
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[tmp_path / "run"])
     return b, {"op": "launch", "entry": "claude-code", "proxy_socket": "/tmp/relay.sock",
                **({"pack": pack} if pack else {}),
@@ -439,17 +459,17 @@ def test_the_broker_binds_it_at_its_one_place_only_for_an_entry_that_keeps_one(t
     got = b._launch(req)
     try:
         cmd = got.cmd()
-        files = str(entry_cache.files_dir("deepspot-m").resolve())
+        files = str(entry_cache.files_dir("scientific-skills").resolve())
         # Bound read-write at its one fixed place, its variables over the run's own.
         assert (files, entry_cache.INSIDE) in _binds(cmd)
         assert [d for _s, d in _binds(cmd) if d == entry_cache.INSIDE] == [entry_cache.INSIDE]
         assert got.env["HF_HUB_CACHE"] == got.env["HUGGINGFACE_HUB_CACHE"] == entry_cache.INSIDE
         assert "HF_HOME" not in got.env
-        assert got.cache_report["phase"] == "checked" and entry_cache.in_use("deepspot-m")
+        assert got.cache_report["phase"] == "checked" and entry_cache.in_use("scientific-skills")
         # Its folder is the only place added: the run's writable places are as they were.
         added = {s for s, _d in _binds(cmd)} - {str((tmp_path / "run" / "ws").resolve())}
         assert files in added
-        assert not any(Path(s) == entry_cache.folder("deepspot-m").resolve() for s in added)
+        assert not any(Path(s) == entry_cache.folder("scientific-skills").resolve() for s in added)
         # A second launch of it meanwhile is not given it, and says so.
         other = b._launch(req)
         assert entry_cache.INSIDE not in other.cmd() and other.cache_report["phase"] == "busy"
@@ -457,7 +477,7 @@ def test_the_broker_binds_it_at_its_one_place_only_for_an_entry_that_keeps_one(t
         other.unmake()
     finally:
         got.unmake()
-    assert not entry_cache.in_use("deepspot-m")
+    assert not entry_cache.in_use("scientific-skills")
     # Never on a machine (its run there downloads its own copy).
     remote = b._launch(req, remote=True)
     assert entry_cache.INSIDE not in str(remote.layout.mounts)
@@ -473,7 +493,7 @@ def test_an_entry_that_keeps_none_gets_no_cache_and_a_run_cannot_name_it(tc, tmp
     assert got.env["HF_HUB_CACHE"] == "/tmp/own"
     got.unmake()
     # Its folder is never one of the places a run may name, to read or to write.
-    where = entry_cache.files_dir("deepspot-m")
+    where = entry_cache.files_dir("scientific-skills")
     where.mkdir(parents=True)
     for kind in ("rw", "ro"):
         bad = copy.deepcopy(req)

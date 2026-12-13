@@ -6,11 +6,17 @@
 # Used by: harness.entries.registry (listed in adapters/index.yaml), harness.entries.packs,
 #   tests/entries/test_android_skills.py.
 #
-# 41 of its 42 skills, each read-only from its pinned source as its plugin manifest lists it. Not
-# offered: android-cli, which installs Google's `android` command line from a "latest" address
-# with no version to pin: a closed program that updates itself and reports its use to Google
-# unless every command says --no-metrics, and whose own work is devices, emulators, sign-in and
-# SDK downloads, none of which a run here has.
+# All 42 of its skills, each read-only from its pinned source as its plugin manifest lists it.
+# android-cli drives Google's Android CLI (`android`), which the Android SDK requirement pins at
+# a versioned release by Google's own sha256 (adapters/android_sdk_adapter: 1.1.17205650), never
+# its self-updating launcher, and starts with --no-metrics on every command (Google's opt-out of
+# its usage reports); its install step is not run (it is installed), `android update` is a new
+# pin in Haskap's catalog instead, and `android sdk install` and `update` find the SDK the
+# requirement pins read-only (a newer SDK part comes as a new pin). Its project creation,
+# description, APK and bundle analysis, Compose previews, docs and skills search work here (its
+# docs, skills and Gradle's downloads through the public-web way out); its device, emulator,
+# screen and layout commands work with a device or emulator adb reaches, which the SDK
+# requirement does not pin (the emulator and its system images are not part of it).
 #
 # The SDK's licence is accepted by the person before it is installed, as it always was
 # (install.accept of adapters/android_sdk_adapter; harness.entries.licence_accept): the skills
@@ -51,6 +57,13 @@ pack:
   requires: {android-sdk: Google's Android SDK and your acceptance of its licence}
   skills:
     - {name: agp-9-upgrade, path: build-system/agp/agp-9-upgrade, risk: R0}
+    - name: android-cli
+      path: devtools/android-cli
+      risk: R1
+      note: >-
+        Google's Android CLI, pinned with the SDK and run with its usage reports off: projects,
+        analysis, Compose previews and docs work; its device and emulator commands need a device
+        or emulator, which Haskap does not give, and SDK updates come as Haskap's own pins.
     - {name: camerax, path: camera/camerax, risk: R0}
     - {name: android-for-cars-parked-apps, path: cars/android-for-cars-parked-apps, risk: R0}
     - {name: appfunctions, path: device-ai/appfunctions, risk: R0}

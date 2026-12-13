@@ -1,0 +1,10 @@
+#!/bin/sh
+# adapters/browser_use_adapter/shim/browser-use
+# Purpose: The `browser-use` command its host runs, as browser-use's own skill (browser_use/
+#   skills/browser-use/SKILL.md) has it: browser-use's own CLI on the pack's pinned environment
+#   (BROWSER_USE_PYTHON, its pack.env) through haskap_browser_use_skill_cli.py beside this file.
+# Used by: the browser-use skill pack (manifest pack.adapter_tools, a link first on its
+#   host's PATH), tests/entries/test_browser_use_adapter.py.
+here=$(dirname "$(readlink -f "$0")")
+exec "${BROWSER_USE_PYTHON:?browser-use: its pinned environment is not given to this run}" -I -B \
+  "$here/haskap_browser_use_skill_cli.py" "$@"

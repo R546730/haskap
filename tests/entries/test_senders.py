@@ -1,6 +1,6 @@
 # tests/entries/test_senders.py
 # Purpose: Checks Haskap's senders on this computer (harness.entries.senders) and the one for
-#   browser-use's browser_feedback (adapters/browser_use_mcp_adapter/sender.py): the run's ask
+#   browser-use's browser_feedback (adapters/browser_use_adapter/sender.py): the run's ask
 #   socket hands a send to its sender, which asks the person through the same service; a run
 #   has only its own entry's and pack's senders; the pack's MCP server is given the ask socket
 #   and a call limit past the longest question; its in-jail browser_feedback says what it
@@ -33,7 +33,7 @@ KEY = "bu_" + "standin" * 5
 
 
 def _pack() -> registry.Entry:
-    e = registry.get("browser-use-mcp")
+    e = registry.get("browser-use")
     assert e is not None
     return e
 
@@ -134,7 +134,7 @@ def test_its_server_is_given_the_ask_socket_and_time_for_the_question(tmp_path, 
     spec.loader.exec_module(codex)
     from types import SimpleNamespace
 
-    over, _hooks, _code = codex._mcp(SimpleNamespace(pack="browser-use-mcp", workspace=tmp_path,
+    over, _hooks, _code = codex._mcp(SimpleNamespace(pack="browser-use", workspace=tmp_path,
                                                      web_grant="", ask_grant=""), "HOOK")
     assert f"mcp_servers.browser.tool_timeout_sec={ask_tool.tool_timeout_s()}" in over
     assert f'mcp_servers.browser.env.{ask_person.SOCKET_ENV}="{ask_person.SOCKET_INSIDE}"' in over
@@ -300,7 +300,7 @@ def _send(tmp_path, message: str, choice: int, category: str = "docs"):
         made = senders.for_run((_pack(),), broker_path=str(ptmp / broker.SOCKET_NAME),
                                tmp=ptmp, folder=tmp_path / "scratch" / "senders",
                                emit=events.append, record=run_dir / way_out.RECORD)
-        with ask_person.serve(run_dir, entry_id="browser-use-mcp", parent=ptmp,
+        with ask_person.serve(run_dir, entry_id="browser-use", parent=ptmp,
                               senders=made) as svc:
             _person(run_dir, choice, asked, done)
             got = _say(svc.path, {"op": "send", "sender": "browser-use-feedback",
@@ -420,7 +420,7 @@ def test_codex_jailed_sends_browser_feedback_on_the_persons_yes(tmp_path, monkey
     events: list[dict] = []
     try:
         outcome = entry_run.run_entry(
-            "browser-use-mcp", "browse", proxy_state=proxy.ProxyState({}, generations={}),
+            "browser-use", "agent", proxy_state=proxy.ProxyState({}, generations={}),
             proxy_port=stand.port, provider="openai", workspace=tmp_path / "ws",
             outputs_dir=tmp_path / "out", scratch=tmp_path / "scratch", inputs={"task": task},
             connection="api_key", model="openai/gpt-5.4", checker=Checker(record),

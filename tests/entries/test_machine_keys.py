@@ -2693,8 +2693,8 @@ def test_a_custom_blob_endpoint_is_stood_in_for(tmp_path, make_gate, monkeypatch
     assert seen and json.loads(again.stdout) == [h["authorization"] for _m, _u, h in seen]
     assert _last_record(g.gate, host)["where"] == ["signature"]
     assert any(f"CONNECT {host}:{port} ".encode() in c for c in g.out.connects)
-    # Here: the endpoints' hosts on their own ports, for promptfoo and promptfoo MCP.
-    for mid in ("promptfoo", "promptfoo-mcp"):
+    # Here: the endpoints' hosts on their own ports, for promptfoo (its agent mode too).
+    for mid in ("promptfoo",):
         m = registry.get(mid).manifest
         monkeypatch.setattr(accounts, "env_for", lambda m: {
             "AZURE_STORAGE_CONNECTION_STRING": cs})

@@ -15,7 +15,7 @@
 #   revises the plan (reply_to_guests); agents only suggest: Haskap proposes a change as a card
 #   and the person applies it. A
 #   guest is a host agent given a skill from the catalog (the Critic: the Premortem pack's
-#   premortem skill; the Red team and the Assumption auditor: the Plan Critique pack's
+#   premortem skill; the Red team and the Assumption auditor: the PM Claude Skills pack's
 #   red-team-review and assumption-audit), run on the first available model of its roster, or with its own Spread
 #   models pill on (its View agent on Agents & workflows), of a model family no other agent
 #   here uses (harness.haskap_agents.spread;
@@ -112,11 +112,11 @@ GUESTS: dict[str, Guest] = {g.id: g for g in (
           area="failure modes and what is missing"),
     Guest("red-team", "Red team", "Attacks the plan as a room of hostile experts would, then "
           "ranks the most dangerous risks and the changes that would most strengthen it.",
-          entry="plan-critique", skill="red-team-review",
+          entry="pm-claude-skills", skill="red-team-review",
           area="attacks, abuse and the most dangerous risks"),
     Guest("assumptions", "Assumption auditor", "Names the assumptions the plan rests on, ranks "
           "them by how much depends on each, and flips each to see which one breaking would "
-          "sink it.", entry="plan-critique", skill="assumption-audit",
+          "sink it.", entry="pm-claude-skills", skill="assumption-audit",
           area="hidden assumptions"),
     Guest("reviewer", "Reviewer", "Checks the plan's claims, evidence and method the way a "
           "careful scientific reviewer would.", entry="scientific-skills",

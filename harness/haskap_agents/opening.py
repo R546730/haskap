@@ -198,7 +198,9 @@ def _skill_words(name: str) -> str:
 def _row(e, signals: set[str]) -> dict:
     m = e.manifest
     to, label = _to(m)
-    return {"id": m.id, "name": m.name, "kind": m.kind,
+    # An own client whose agent mode gives skills (its pack) is offered as a pack is.
+    return {"id": m.id, "name": m.name,
+            "kind": "skill-pack" if m.pack is not None else m.kind,
             "skills": [s.name for s in (m.pack.skills if m.pack else ())],
             "installed": catalog_view.pack_installed(e), "fits": len(_fits(m) & signals),
             "outcome": to, "label": label, "asks": "?" in to or "？" in to,

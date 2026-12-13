@@ -84,12 +84,6 @@
    "repo": "browser-use/browser-use",
    "stars": 121555
   },
-  "browser-use-mcp": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "browser-use/browser-use",
-   "stars": 121555
-  },
   "claude-bughunter": {
    "forge": "github",
    "read": "2026-11-25",
@@ -113,6 +107,18 @@
    "read": "2026-11-20",
    "repo": "AgriciDaniel/claude-seo",
    "stars": 31004
+  },
+  "claude-skills": {
+   "forge": "github",
+   "read": "2026-12-13",
+   "repo": "jeffallan/claude-skills",
+   "stars": 12680
+  },
+  "cloudflare-security-audit": {
+   "forge": "github",
+   "read": "2026-12-13",
+   "repo": "cloudflare/security-audit-skill",
+   "stars": 86435
   },
   "codeql": {
    "forge": "github",
@@ -150,12 +156,6 @@
    "repo": "d2lang/d2",
    "stars": 25867
   },
-  "deepspot-m": {
-   "forge": "github",
-   "read": "2026-11-22",
-   "repo": "K-Dense-AI/scientific-agent-skills",
-   "stars": 58113
-  },
   "devops-skills": {
    "forge": "github",
    "read": "2026-11-20",
@@ -179,12 +179,6 @@
    "read": "2026-11-20",
    "repo": "excalidraw/cli",
    "stars": 361
-  },
-  "explain-simply": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "mohitagw15856/pm-claude-skills",
-   "stars": 1579
   },
   "frontend-slides": {
    "forge": "github",
@@ -288,11 +282,11 @@
    "repo": "MoonshotAI/kimi-cli",
    "stars": 11400
   },
-  "knowledge-work-data": {
+  "knowledge-work": {
    "forge": "github",
-   "read": "2026-11-20",
+   "read": "2026-12-13",
    "repo": "anthropics/knowledge-work-plugins",
-   "stars": 36593
+   "stars": 37982
   },
   "kokoro-onnx": {
    "forge": "github",
@@ -415,12 +409,6 @@
    "repo": "google/osv-scanner",
    "stars": 11570
   },
-  "osv-scanner-mcp": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "google/osv-scanner",
-   "stars": 11570
-  },
   "pandoc": {
    "forge": "github",
    "read": "2026-11-23",
@@ -446,12 +434,6 @@
    "repo": "PDFMathTranslate/PDFMathTranslate",
    "stars": 38548
   },
-  "pdf-math-translate-mcp": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "PDFMathTranslate/PDFMathTranslate",
-   "stars": 38548
-  },
   "penpot": {
    "forge": "github",
    "read": "2026-11-20",
@@ -464,17 +446,17 @@
    "repo": "earendil-works/pi",
    "stars": 123904
   },
-  "plan-critique": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "mohitagw15856/pm-claude-skills",
-   "stars": 1579
-  },
   "playwright-test": {
    "forge": "github",
    "read": "2026-11-20",
    "repo": "microsoft/playwright",
    "stars": 100635
+  },
+  "pm-claude-skills": {
+   "forge": "github",
+   "read": "2026-11-20",
+   "repo": "mohitagw15856/pm-claude-skills",
+   "stars": 1579
   },
   "pm-skills": {
    "forge": "github",
@@ -501,12 +483,6 @@
    "stars": 34
   },
   "promptfoo": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "promptfoo/promptfoo",
-   "stars": 27480
-  },
-  "promptfoo-mcp": {
    "forge": "github",
    "read": "2026-11-20",
    "repo": "promptfoo/promptfoo",
@@ -542,12 +518,6 @@
    "repo": "RooCodeInc/Roo-Code",
    "stars": 24237
   },
-  "rowan": {
-   "forge": "github",
-   "read": "2026-11-22",
-   "repo": "K-Dense-AI/scientific-agent-skills",
-   "stars": 58113
-  },
   "ruff": {
    "forge": "github",
    "read": "2026-11-23",
@@ -565,6 +535,12 @@
    "read": "2026-11-20",
    "repo": "K-Dense-AI/claude-scientific-writer",
    "stars": 2589
+  },
+  "sentry-skills": {
+   "forge": "github",
+   "read": "2026-12-13",
+   "repo": "getsentry/skills",
+   "stars": 1247
   },
   "shellcheck": {
    "forge": "github",
@@ -689,12 +665,6 @@
    "repo": "Huanshere/VideoLingo",
    "stars": 19330
   },
-  "what-if-oracle": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "K-Dense-AI/scientific-agent-skills",
-   "stars": 57886
-  },
   "zaproxy": {
    "forge": "github",
    "read": "2026-11-20",
@@ -704,5 +674,5 @@
  },
  "format": 1,
  "note": "Each catalog entry's star count on its repository's forge (GitHub unless it says otherwise), read from the forge's public API without a token on the day it says. Written by scripts/entry_stars.py; read by harness.entries.stars (the Catalog's order within a group, and which entries setup installs by default).",
- "read": "2026-11-26"
+ "read": "2026-12-13"
 }

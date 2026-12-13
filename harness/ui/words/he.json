@@ -5243,5 +5243,6 @@
  "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "מה שסוג העבודה של כל סוכן דורש, בכל מודל שמקבל הגדרת מאמץ. מודל שלא מקבל אותה משתמש בברירת המחדל שלו.",
  "Monitor": "מעקב",
  "The run’s workflow, deliverables and activity": "תהליך העבודה, התוצרים והפעילות של ההרצה",
- "asks you": "פונה אליך"
+ "asks you": "פונה אליך",
+ "Includes": "כולל"
 }

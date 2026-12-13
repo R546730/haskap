@@ -135,7 +135,7 @@ _SAFE = {
     "workspace_extract": ("path", "into"), "workspace_run": ("command", "seconds"),
     "workspace_give": ("paths",), "read_document": ("path", "pages", "sheet", "range"),
     "query_data": ("sources", "sql", "max_rows"), "inspect_archive": ("command", "path", "entry"),
-    "read_entry": ("id",), "check_fit": ("entry", "machine"), "search_tools": ("query", "k"),
+    "read_entry": ("id",), "check_fit": ("entry", "machine"), "search_tools": ("query", "needs", "k"),
     "find_library": ("words", "kind", "days", "attach"), "search_memory": ("query", "scope"),
     "web_search": ("query",), "read_page": ("url",), "quick_answer": ("question",),
     "deep_research": ("question",), "invite_guest": ("guest",),
@@ -500,6 +500,9 @@ def _target(tool: str, a: dict) -> str:
         return ", ".join(a.get("paths") or [])
     if tool == "query_data":
         return ", ".join(a.get("sources") or []) or "data"
+    if tool == "search_tools" and a.get("needs"):
+        # (A search per need: the needs, one after another.)
+        return "; ".join(str(n) for n in a.get("needs") or [] if n)[:ARG_CHARS]
     if tool in ("search_tools", "web_search", "search_memory"):
         return q(a.get("query"))
     if tool == "read_entry":
@@ -615,7 +618,11 @@ def _result(tool: str, args: dict, text: str, error: bool) -> dict:
                     "not installed here" if inst is False else "")
         elif tool == "search_tools":
             d = json.loads(text)
-            n = len(d.get("results") or []) if isinstance(d, dict) else 0
+            n = 0
+            if isinstance(d, dict):
+                n = len(d.get("results") or []) + sum(
+                    len(g.get("results") or []) for g in d.get("needs") or []
+                    if isinstance(g, dict))
             out["meta"] = f"{n} skill{'s' if n != 1 else ''}"
             out["result"] = {"skills": n}
         elif tool == "check_fit":

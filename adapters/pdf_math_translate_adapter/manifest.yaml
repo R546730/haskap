@@ -1,6 +1,13 @@
 # adapters/pdf_math_translate_adapter/manifest.yaml
 # PDFMathTranslate (pdf2zh): translates PDFs keeping their layout, formulas, figures and
 # tables, writing a translated copy and a bilingual copy of each.
+#
+# Its agent mode (pack, entry point agent): PDFMathTranslate's own MCP server (`pdf2zh --mcp`,
+# pdf2zh/mcp_server.py, stdio), unmodified in the same hash-locked environment, given to a host
+# agent (Claude Code, Codex or OpenCode): its one tool translates a PDF keeping its layout,
+# formulas and figures, with its Google translator, and writes a translated and a bilingual copy
+# beside it (shim/haskap_pdf2zh_mcp.py serves it, offline but for translate.google.com); it calls
+# no model itself.
 schema: 1
 id: pdf-math-translate
 name: PDFMathTranslate
@@ -795,6 +802,31 @@ install:
            sha256: a9ea826d801f059dd47f1f47b6c1dc9d762519a80ea3afd2a982130a42a25486, size: 74498034, unpack: file, to: translate-zt_en.argosmodel}
         - {url: https://github.com/LibreTranslate/MiniSBD/releases/download/v0.0.1/zh-hant.onnx,
            sha256: ca42ad9655f982aa372e7a4f5e1b04dea43b8fd27c85fc0520190da44206d108, size: 624497, unpack: file, to: minisbd/zh-hant.onnx}
+pack:
+  hosts: [claude-code, codex, opencode]
+  tools: {}
+  mcp:
+    pdf2zh:
+      # Its environment's Python, in its installation.
+      command: venv/bin/python
+      args: ["-I", "{adapter}/shim/haskap_pdf2zh_mcp.py", "{source}", "{install}"]
+      # Its own switches, as the pdf-math-translate entry has them: nothing looked up.
+      env:
+        HF_HUB_OFFLINE: "1"
+        HF_HUB_DISABLE_TELEMETRY: "1"
+        DO_NOT_TRACK: "1"
+      tools: [translate_pdf]
+  brief: brief.md
+  # Its entry points that run on its hosts (those that use a host's) deliver its hosts' own
+  # controls (checked by tests/entries/test_skill_packs.py), beside its own above.
+  controls:
+    pause: proxy-hold-and-stop
+    resume: restart
+    search: recorded
+    risky_commands: hooks
+    result_checks: by-output-kind
+    approval: settings-mode
+    credit: graph-node
 entry_points:
   - id: translate
     summary: >-
@@ -846,6 +878,26 @@ entry_points:
       # <id>-dual.pdf, from its results), beside what its API gave back.
       - {name: translations, kind: data, glob: "translations/*.pdf", required: false}
     timeout_s: 28800
+  # Its agent mode: run on its pack's hosts, with its MCP server and skills.
+  - id: agent
+    summary: >-
+      Translates the PDFs the task names with PDFMathTranslate's MCP tool, keeping their
+      layout, and gives a translated and a bilingual copy of each.
+    uses: change
+    workspace: rw
+    inputs:
+      - {name: task, kind: task}
+      # Files from the person's Library, read-only, outside the working copy
+      # (harness.record.library_inputs; harness.entries.run binds them and names
+      # each in the task).
+      - {name: library, kind: files, required: false}
+    outputs:
+      # Each PDF's translated and bilingual copies, in the outputs folder (brief.md).
+      - {name: translated, kind: pdf, glob: "*-mono.pdf"}
+      - {name: bilingual, kind: pdf, glob: "*-dual.pdf", required: false}
+      # What else the task asked of the working copy.
+      - {name: change, kind: files, required: false}
+    timeout_s: 3600
 models:
   protocol: openai-chat
   env: {base_url: OPENAI_BASE_URL, key: OPENAI_API_KEY, model: OPENAI_MODEL}
@@ -898,11 +950,14 @@ controls:
   approval: settings-mode
   credit: graph-node
 risk:
-  tier: R0
+  tier: R1
   reasons:
     - Reads the PDFs given and writes only their translations; sends only their text to the run's model, through Haskap's proxy; runs no command and has no network of its own.
+    - "Its host works on a copy of your project; its tool reads the PDF it is named and writes its two copies beside it, and runs no code the agent gives. Every command the host runs itself is checked first, and what it changes reaches your project only when you approve it."
+    - "Each PDF's text is sent to Google's web translator (translate.google.com), as PDFMathTranslate's MCP server does anywhere; it reaches no other host beside its host's model requests."
 tests:
-  offline: [tests/entries/test_pdf_math_translate_adapter.py]
+  offline: [tests/entries/test_pdf_math_translate_adapter.py,
+            tests/entries/test_pdf_math_translate_mcp_adapter.py]
   live: [claude_sub, chatgpt_sub]
 # Model requests measured in Haskap's own tests and live checks, for estimates before you
 # have runs of your own (harness.host.estimate).
@@ -965,3 +1020,40 @@ graph:
     - {from: paragraphs, to: translator}
     - {from: translator, to: setter}
     - {from: setter, to: pdfs}
+  entry_points:
+    agent:
+      rows:
+        - id: start
+          label: Start
+          steps:
+            - id: server
+              kind: tool
+              label: pdf2zh's server
+              note: Its pinned layout model
+              does: Starts PDFMathTranslate's MCP server over stdio with its translate_pdf tool.
+        - id: decide
+          label: Decide
+          steps:
+            - id: agent
+              kind: agent
+              label: Your coding agent
+              note: Following its brief
+              does: Finds the PDFs the task names, copies each into the outputs folder and decides what to translate next.
+        - id: act
+          label: Translate
+          steps:
+            - id: translate
+              kind: tool
+              label: Translate a PDF
+              note: translate_pdf
+              does: >-
+                Finds each page's text, formulas and figures with the layout model, has Google's
+                translator translate the text, writes it back in place, and writes a bilingual
+                copy beside it.
+      loops:
+        - {id: turns, rows: [decide, act], label: A PDF at a time}
+      edges:
+        - {from: server, to: agent}
+        - {from: agent, to: translate}
+        - {from: translate, to: agent, back: true, label: "Where the copies are: its next turn"}
+        - {from: agent, to: end, label: When every PDF is translated}

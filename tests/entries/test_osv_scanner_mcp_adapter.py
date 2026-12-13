@@ -1,10 +1,10 @@
 # tests/entries/test_osv_scanner_mcp_adapter.py
-# Purpose: Checks the OSV-Scanner MCP entry ("Prioritise my dependencies' known
-#   vulnerabilities"): a skill pack that gives its host agent (Claude Code, Codex or OpenCode)
-#   OSV-Scanner's own MCP server (`osv-scanner experimental-mcp`, stdio) from the pinned v2.7.0
-#   release. Its manifest (the osv-scanner entry's commit, release binaries by sha256 and
-#   hosts; its own part of the commit's source, unchanged and byte for byte the osv-scanner
-#   entry's; R1; no model of its own); its server named with exactly the tools upstream's
+# Purpose: Checks OSV-Scanner's agent mode (its entry point audit: "Prioritise my dependencies'
+#   known vulnerabilities"): the osv-scanner entry's pack, which gives its host agent (Claude
+#   Code, Codex or OpenCode) OSV-Scanner's own MCP server (`osv-scanner experimental-mcp`,
+#   stdio) from the entry's own pinned v2.7.0 release. Its manifest (one entry with the
+#   scanner's own entry points; its hosts' controls on audit, its own elsewhere; R1); its
+#   server named with exactly the tools upstream's
 #   command.go registers and none that runs code; its brief; Claude Code, Codex and OpenCode
 #   given the server with only those tools; a run giving its host's way out exactly
 #   OSV-Scanner's hosts; and, where it is installed, the real broker and jail: the MCP
@@ -30,7 +30,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from harness.entries import broker, install, packs, registry
+from harness.entries import broker, install, manifest, packs, registry
 
 HERE = Path(__file__).resolve().parents[2]
 TOOLS = ("scan_vulnerable_dependencies", "get_vulnerability_details", "ignore_vulnerability")
@@ -42,12 +42,6 @@ OSV_HOSTS = ("api.osv.dev", "api.deps.dev", "repo.maven.apache.org", "proxy.gola
 
 
 def _entry() -> registry.Entry:
-    e = registry.get("osv-scanner-mcp")
-    assert e is not None, "osv-scanner-mcp is not listed in adapters/index.yaml"
-    return e
-
-
-def _scanner() -> registry.Entry:
     e = registry.get("osv-scanner")
     assert e is not None, "osv-scanner is not listed in adapters/index.yaml"
     return e
@@ -55,11 +49,13 @@ def _scanner() -> registry.Entry:
 
 # ------------------------------------------------------------------ manifest
 
-def test_it_is_a_sound_pack_on_claude_code_codex_and_opencode():
+def test_its_agent_mode_is_a_sound_pack_on_claude_code_codex_and_opencode():
     e = _entry()
     m = e.manifest
-    assert m.kind == "skill-pack" and m.models is None
-    assert m.outcome == "Prioritise my dependencies' known vulnerabilities"
+    # One entry: its own scanner (scan, fix, image) and its agent mode (audit), which runs on a
+    # host with OSV-Scanner's MCP server.
+    assert m.kind == "own-client" and m.models is not None and m.pack is not None
+    assert "osv-scanner-mcp" not in registry.listed()
     assert m.shelf == "secure" and m.pack.hosts == ("claude-code", "codex", "opencode")
     assert packs.problems(e) == []
     # No skills; on PATH only the pinned Go its server's Go call analysis runs (Linux): its
@@ -67,58 +63,45 @@ def test_it_is_a_sound_pack_on_claude_code_codex_and_opencode():
     assert m.pack.skills == () and m.pack.tools == {} and m.pack.brief == "brief.md"
     assert m.pack.platform_tools == {"linux-x64": {"go": "go/bin/go"},
                                      "linux-arm64": {"go": "go/bin/go"}}
-    (p,) = m.entry_points
-    assert p.id == "audit" and p.uses == "change"
+    assert [p.id for p in m.entry_points] == ["scan", "fix", "image", "audit"]
+    p = next(p for p in m.entry_points if p.id == "audit")
+    assert p.uses == "change" and manifest.on_host(m, p)
+    assert not any(manifest.on_host(m, q) for q in m.entry_points if q.id != "audit")
     assert [i.name for i in p.inputs] == ["task", "library"]
     assert [(o.name, o.kind, o.glob, o.required) for o in p.outputs] == [
         ("report", "document", "vulnerabilities.md", True), ("change", "files", "", False)]
     # A pack whose host runs its server's tools is at least R1; its reasons say what leaves
-    # this computer, as the osv-scanner entry's do.
+    # this computer.
     assert m.risk.tier == "R1" and m.pack.tier == "R1"
     assert any("osv.dev" in r and "leave this computer" in r for r in m.risk.reasons)
     assert any("osv.dev's data at the time of the run" in r for r in m.risk.reasons)
-    assert m.controls["risky_commands"] == "hooks"
+    # Its own runs deliver its own controls; its agent mode its hosts'.
+    assert manifest.controls_of(m, "audit")["risky_commands"] == "hooks"
+    assert manifest.controls_of(m, "scan")["risky_commands"] == "no-commands"
+    assert m.graph.flow("audit") is not m.graph.flow("scan")
 
 
-def test_it_is_the_osv_scanner_entrys_pin_and_release():
-    m, s = _entry().manifest, _scanner().manifest
-    assert (m.upstream.repo, m.upstream.commit, m.upstream.tag, m.upstream.licence) == (
-        s.upstream.repo, s.upstream.commit, s.upstream.tag, s.upstream.licence)
+def test_its_agent_mode_runs_the_entrys_own_pinned_release():
+    m = _entry().manifest
     assert m.upstream.commit == "bfe2f84abd2f09fe0b83ba7f6dad40d296762f40"
     assert m.install.method == "release" and m.install.program == "osv-scanner"
-    # The same project builds, by the same sha256, on every platform its hosts run on.
-    assert set(m.install.release) == {"linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"}
-    for plat, d in m.install.release.items():
-        assert d.model_dump() == s.install.release[plat].model_dump(), plat
-    assert m.install.data == ()
-    # And the osv-scanner entry's pinned Go, for its Go call analysis (Linux).
+    assert m.pack.mcp["osv"].command == m.install.program
+    # And the pinned Go, for its Go call analysis (Linux).
     assert set(m.install.extra) == {"linux-x64", "linux-arm64"}
-    for plat, ds in m.install.extra.items():
-        assert [d.model_dump() for d in ds] == [d.model_dump() for d in s.install.extra[plat]]
 
 
-def test_its_source_is_its_part_of_the_commit_unchanged():
-    e, s = _entry(), _scanner()
-    assert e.source_dir.name == "osv-scanner-mcp"
-    assert e.source_refusal() == ""
-    from harness.entries import upstream
-
-    record = upstream.read_record(e.source_dir)
-    assert record["commit"] == e.manifest.upstream.commit
-    assert record["paths"] == ["LICENSE", "cmd/osv-scanner/mcp"]
-    assert (e.source_dir / "LICENSE").is_file()
-    if s.source_refusal():
+def test_its_mcp_server_is_in_its_source_unchanged():
+    e = _entry()
+    assert e.source_dir.name == "osv-scanner"
+    if e.source_refusal():
         pytest.skip("the osv-scanner entry's source is not restored here")
-    # Byte for byte the osv-scanner entry's copy of the same commit.
-    for f in sorted(p for p in e.source_dir.rglob("*") if p.is_file()):
-        rel = f.relative_to(e.source_dir)
-        if rel.name == upstream.RECORD:
-            continue
-        assert f.read_bytes() == (s.source_dir / rel).read_bytes(), rel
+    assert (e.source_dir / "cmd" / "osv-scanner" / "mcp" / "command.go").is_file()
 
 
 def test_its_tools_are_exactly_those_upstream_registers():
     e = _entry()
+    if e.source_refusal():
+        pytest.skip("the osv-scanner entry's source is not restored here")
     srv = e.manifest.pack.mcp["osv"]
     assert srv.command == "osv-scanner" and srv.args == ("experimental-mcp",)
     assert srv.tools == TOOLS and srv.code_tools == {} and srv.env == {}
@@ -134,10 +117,9 @@ def test_its_tools_are_exactly_those_upstream_registers():
 
 def test_its_hosts_are_osv_scanners_scan_and_go_call_analysis_hosts():
     m = _entry().manifest
-    scanner_hosts = _scanner().manifest.network.hosts
-    assert m.network.hosts == OSV_HOSTS
-    # Its scan asks for Go call analysis only: none of Rust's or Java's hosts.
-    assert set(OSV_HOSTS) < set(scanner_hosts) and OSV_HOSTS[:3] == scanner_hosts[:3]
+    # Its agent mode's scan asks for Go call analysis only; the entry's own scans reach Rust's
+    # and Maven's too: one entry, one allow-list.
+    assert set(OSV_HOSTS) < set(m.network.hosts) and OSV_HOSTS[:3] == m.network.hosts[:3]
     assert m.network.web == "none" and m.network.search == "none"
 
 
@@ -182,7 +164,7 @@ def test_claude_code_is_given_the_server_and_only_its_tools(tmp_path, monkeypatc
     inst = _installed(tmp_path, monkeypatch)
     mod = _runner("claude_code")
     settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": []}]}}
-    args, code = mod._pack_mcp(SimpleNamespace(pack="osv-scanner-mcp", scratch=tmp_path),
+    args, code = mod._pack_mcp(SimpleNamespace(pack="osv-scanner", scratch=tmp_path),
                                settings, "HOOK")
     assert args[:2] == ["--mcp-config", str(tmp_path / "pack-mcp.json")]
     assert args[2:] == [f"mcp__osv__{t}" for t in TOOLS]
@@ -197,7 +179,7 @@ def test_claude_code_is_given_the_server_and_only_its_tools(tmp_path, monkeypatc
 def test_codex_is_given_the_server_with_its_way_out_and_only_its_tools(tmp_path, monkeypatch):
     inst = _installed(tmp_path, monkeypatch)
     mod = _runner("codex")
-    over, hooks, code = mod._mcp(SimpleNamespace(pack="osv-scanner-mcp", workspace=tmp_path,
+    over, hooks, code = mod._mcp(SimpleNamespace(pack="osv-scanner", workspace=tmp_path,
                                                  web_grant="", ask_grant=""), "HOOK")
     assert f'mcp_servers.osv.command="{inst / "osv-scanner"}"' in over
     assert 'mcp_servers.osv.args=["experimental-mcp"]' in over
@@ -213,7 +195,7 @@ def test_codex_is_given_the_server_with_its_way_out_and_only_its_tools(tmp_path,
 def test_opencode_is_given_the_server_and_only_its_tools(tmp_path, monkeypatch):
     inst = _installed(tmp_path, monkeypatch)
     mod = _runner("opencode")
-    got = mod._mcp(SimpleNamespace(pack="osv-scanner-mcp", workspace=tmp_path,
+    got = mod._mcp(SimpleNamespace(pack="osv-scanner", workspace=tmp_path,
                                    web_grant="", ask_grant=""))
     srv = got["mcp"]["servers"]["osv"]
     assert srv["type"] == "local" and srv["command"] == [str(inst / "osv-scanner"),
@@ -221,7 +203,7 @@ def test_opencode_is_given_the_server_and_only_its_tools(tmp_path, monkeypatch):
     allowed = {r["action"] for r in got["permissions"] if r["effect"] == "allow"}
     assert allowed == {mod.mcp_tool_id("osv", t) for t in TOOLS}
     assert any(r["effect"] == "deny" for r in got["permissions"])
-    assert mod.code_tools(SimpleNamespace(pack="osv-scanner-mcp")) == {}
+    assert mod.code_tools(SimpleNamespace(pack="osv-scanner")) == {}
 
 
 # A run of the pack gives its host's one way out OSV-Scanner's hosts beside the host's own,
@@ -253,13 +235,13 @@ def test_a_run_gives_its_hosts_way_out_osv_scanners_hosts(tmp_path, monkeypatch,
     plan = LaunchPlan(argv=("/bin/true",), env={}, chdir=tmp_path)
     with pytest.raises(Stop):
         entry_run.run_entry(
-            "osv-scanner-mcp", "audit", proxy_state=proxy.ProxyState({}, generations={}),
+            "osv-scanner", "audit", proxy_state=proxy.ProxyState({}, generations={}),
             proxy_port=1, provider=provider, workspace=tmp_path, outputs_dir=tmp_path / "o",
             scratch=tmp_path / "s", inputs={"task": task}, connection=connection,
             model=model, checker=SimpleNamespace(run_dir=str(tmp_path)), broker_path="",
             runner=SimpleNamespace(prepare=lambda ctx: plan))
     assert seen["host"] in ("claude-code", "codex", "opencode")
-    assert seen["extra_hosts"] == OSV_HOSTS
+    assert seen["extra_hosts"] == _entry().manifest.network.hosts
     assert str(seen["record"]).startswith(str(tmp_path))
 
 
@@ -268,7 +250,7 @@ def test_a_run_gives_its_hosts_way_out_osv_scanners_hosts(tmp_path, monkeypatch,
 def _jail_ready() -> bool:
     from tests.entries.test_run_entry import _bwrap_works
 
-    e = registry.get("osv-scanner-mcp")
+    e = registry.get("osv-scanner")
     return e is not None and install.installed(e) is not None and _bwrap_works()
 
 
@@ -346,7 +328,7 @@ def _jailed(tmp_path: Path, monkeypatch, resolve=None, env: dict | None = None,
         with entry_run._way_out(host_m, "api_key", False, ptmp, events.append, "g", None,
                                 record=run / way_out.RECORD,
                                 extra_hosts=_entry().manifest.network.hosts) as relay:
-            req = {"entry": "claude-code", "pack": "osv-scanner-mcp",
+            req = {"entry": "claude-code", "pack": "osv-scanner",
                    "proxy_socket": entry_run._as_tmp(relay, ptmp),
                    "plan": {"argv": ["/usr/bin/python3", "-I", str(ws / "client.py"),
                                      srv["command"], *srv["args"]],

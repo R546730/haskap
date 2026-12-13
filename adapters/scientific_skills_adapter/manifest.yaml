@@ -80,15 +80,25 @@
 #   at localhost:1234 (network.local_ports: each reached from its host's jail through the way
 #   out, only those ports), or on the run's model (its claude backend, through the proxy); its
 #   embedding model pinned (install.data).
-# Not imported here (left out of catalog_upstream/scientific-skills, so never downloaded with
-# this entry), because their licences are not free: each is offered as its own entry in the
-# non-free area, at the same commit, not here:
+# Its three skills whose licences are not free are features of this entry all the same, each
+# its own non-free part (nonfree_parts, harness.entries.manifest.NonFreePart): left out of
+# catalog_upstream/scientific-skills, each kept apart with its own record at this commit in
+# nonfree_upstream/scientific-skills/<part> (scripts/upstream_import.py --non-free --part),
+# shown with its own licence on this entry's card and page, and asked about before a plan uses
+# it (harness.entries.areas.part); this entry's area is its own licence's (MIT, main):
 # * rowan: its SKILL.md declares a proprietary licence (Rowan's terms, on the person's own Rowan
-#   account): adapters/rowan_adapter.
-# * what-if-oracle: its licence is CC BY-NC-SA 4.0 (non-commercial):
-#   adapters/what_if_oracle_adapter.
-# * deepspot-m: its licence is PolyForm Noncommercial (its weights CC BY-NC-SA 4.0, gated):
-#   adapters/deepspot_m_adapter.
+#   account, connected in this entry's Setup: the rowan account): its environment envs/rowan
+#   (rowan-python 3.2.0, stjames 0.0.279, RDKit, pandas, FastAPI: envs/rowan.in), its workflows
+#   on Rowan's service (api.rowansci.com, through the public-web way out), spending the
+#   person's Rowan credits;
+# * what-if-oracle: its licence is CC BY-NC-SA 4.0 (non-commercial); instructions only;
+# * deepspot-m: its licence is PolyForm Noncommercial (its weights CC BY-NC-SA 4.0, gated): its
+#   environment envs/deepspot (deepspotm 1.0.0 on PyTorch 2.7.1 on the CPU: envs/deepspot.in),
+#   its tiling on the histolab environment above, its gated weights downloaded with the
+#   person's Hugging Face token at the pinned revision and kept in this entry's model cache
+#   (cache), each file checked against the sha256 recorded after the first download.
+# Rowan's client publishes wheels for Linux and Apple silicon and DeepSpot-M's for Linux; as
+# features of this entry they run where it is installed (Linux x86-64: its release).
 schema: 1
 id: scientific-skills
 name: Scientific Skills
@@ -642,6 +652,10 @@ install:
                     preload: ["{site}/nvidia/cuda_runtime/lib/libcudart.so.11.0"]}
     latch: {lockfile: envs/latch.lock}
     nfcore: {lockfile: envs/nfcore.lock}
+    # Its non-free parts' (nonfree_parts): rowan's client (envs/rowan.in) and DeepSpot-M's
+    # model (envs/deepspot.in), each in an environment of its own.
+    rowan: {lockfile: envs/rowan.lock}
+    deepspot: {lockfile: envs/deepspot.lock}
   optional_data:
     # ESMFold v1 (esmfold_3B_v1: its folding trunk and structure module) and the ESM-2 3B
     # model it embeds a sequence with (esm2_t36_3B_UR50D, its contact regression beside it),
@@ -1101,6 +1115,18 @@ pack:
         your Allow.
   # Its own programs on its host's PATH: TeX (with the helpers it starts itself, such as
   # mktexpk drawing a font at a size) and pdftoppm.
+    # Its non-free parts' skills (nonfree_parts), each from its own pinned copy.
+    - name: rowan
+      path: skills/rowan
+      part: rowan
+      risk: R3
+      note: "Run it with {install}/envs/rowan/bin/python; every workflow runs on Rowan's service with your Rowan account and credits."
+    - {name: what-if-oracle, path: skills/what-if-oracle, part: what-if-oracle, risk: R0}
+    - name: deepspot-m
+      path: skills/deepspot-m
+      part: deepspot-m
+      risk: R2
+      note: "Run it with {install}/envs/deepspot/bin/python and tile slides with {install}/envs/histolab/bin/python; its gated weights need your Hugging Face token and access."
   tools:
     pdftex: tex/bin/x86_64-linux/pdftex
     pdflatex: tex/bin/x86_64-linux/pdflatex
@@ -1308,7 +1334,43 @@ pack:
 accounts: [benchling, dnanexus, genomic-intelligence, labarchives, lamin, modal, paperclip,
            parallel, tamarind, zotero, protocols-io, alphagenome, exa, adaptyv, huggingface,
            esm-forge, bgpt, omero, tiledb-cloud, latch, seqera, open-notebook, screenpipe,
-           lm-studio]
+           lm-studio, rowan]
+account_use:
+  rowan: {why: "Every Rowan workflow runs on Rowan's service with your own API key and credits."}
+  huggingface:
+    why: >-
+      DeepSpot-M's weights are gated: they download with your own Hugging Face token, once the
+      Ratschlab has approved your access on the model's page.
+# Its skills whose licences are not free, each kept apart in nonfree_upstream/scientific-skills/
+# <part> (see above).
+nonfree_parts:
+  rowan:
+    licence: LicenseRef-Rowan-Terms
+    licence_files: [LICENSE.md, skills/rowan/SKILL.md]
+    authors: Rowan Scientific Corporation (the skill and Rowan)
+  what-if-oracle:
+    licence: CC-BY-NC-SA-4.0
+    licence_files: [LICENSE.md, skills/what-if-oracle/SKILL.md]
+    authors: AHK Strategies (ashrafkahoush-ux)
+  deepspot-m:
+    licence: PolyForm-Noncommercial-1.0.0
+    licence_files: [LICENSE.md, skills/deepspot-m/SKILL.md]
+    authors: Ratschlab, ETH Zurich (the skill and DeepSpot-M)
+notices:
+  - >-
+    Rowan's workflows run on Rowan's computers with your own Rowan account: connect your API key
+    in this entry's Setup. Each workflow spends your Rowan credits (free ones each week, more
+    paid), billed to your account, outside your spending limit.
+  - >-
+    The molecules and proteins it sends are kept on your Rowan account under Rowan's terms.
+  - >-
+    DeepSpot-M's weights are gated by its authors: ask for access at
+    https://huggingface.co/ratschlab/DeepSpotM (the form is for academic and public non-profit
+    researchers), then connect your Hugging Face token in this entry's Setup. Its first run
+    downloads the weights (5.4 GB) with your token at the pinned revision; Haskap keeps them for
+    later runs, checked against the sha256 it recorded, until you clear them in its Setup.
+  - >-
+    Its predictions are for research only, not for clinical or diagnostic use.
 entry_points:
   - id: research
     summary: Writes, critiques or checks scientific work in the working copy, following the pack's skills.
@@ -1323,6 +1385,36 @@ entry_points:
     outputs:
       - {name: change, kind: files}
     timeout_s: 3600
+  # Its rowan part's way: Rowan's workflows.
+  - id: chemistry
+    summary: Submits the Rowan workflows the task asks for and writes their results, tables and structures in the working copy.
+    uses: change
+    inputs:
+      - {name: task, kind: task}
+      - {name: library, kind: files, required: false}
+    outputs:
+      - {name: change, kind: files}
+    timeout_s: 7200
+  # Its what-if-oracle part's way: scenarios.
+  - id: scenarios
+    summary: Writes the scenario comparison, its evidence ledger and the contingency plan in the working copy.
+    uses: change
+    inputs:
+      - {name: task, kind: task}
+      - {name: library, kind: files, required: false}
+    outputs:
+      - {name: change, kind: files}
+    timeout_s: 1800
+  # Its deepspot-m part's way: predictions.
+  - id: predict
+    summary: Predicts spatial gene expression for the tiles or slides the task gives and writes the expression tables, AnnData files and maps in the working copy.
+    uses: change
+    inputs:
+      - {name: task, kind: task}
+      - {name: library, kind: files, required: false}
+    outputs:
+      - {name: change, kind: files}
+    timeout_s: 7200
 network:
   models: proxy-only
   search: none
@@ -1357,13 +1449,21 @@ sandbox:
   # The browser's live view (browser_handover, port 7690) the person opens from the run's page
   # to sign in or type a card themselves.
   preview: true
+# DeepSpot-M's gated weights (its deepspot-m part), kept between its runs at their pinned
+# revision (harness.entries.entry_cache).
+cache:
+  holds: huggingface-hub
+  what: DeepSpot-M's weights
+  revisions:
+    - {repo: ratschlab/DeepSpotM, revision: 48be27af436a50e5c74175680ac2b7b2596a506b}
 compute:
   local: true
   machine: true
   # optimize-for-gpu's GPU code, where this computer has one.
   gpu: optional
-  # Its scientific Python (single-cell, chemistry, machine learning on the CPU).
-  memory_mb: 8192
+  # Its scientific Python (single-cell, chemistry, machine learning on the CPU); DeepSpot-M's
+  # model on whole slides.
+  memory_mb: 16384
 # Delivered by its host's adapter, exactly as the host delivers them (checked by
 # tests/entries/test_skill_packs.py).
 controls:
@@ -1383,8 +1483,15 @@ risk:
     - Its pictures and research lookups are model requests of their own on your OpenRouter connection, through Haskap's proxy, inside the run's spending limit.
     - "fictiv and ginkgo-cloud-lab work your Fictiv and Ginkgo Cloud Lab accounts in Haskap's browser, in a jail of its own: you sign in, and type a new card, yourself in its live view; every page is checked against the public-address rules, counted and recorded, and every sign-in, payment and order waits for your Allow, whatever your approval mode. Orders there cost you money and are usually not cancellable."
     - "Its container steps (Nextflow and nf-core pipelines, QIIME 2, CellProfiler, TileDB-VCF, latch's builds) run on a real container daemon (rootless Podman, in a sandbox of its own). The images come from public registries and what runs inside them is code no one here has read; the containers reach the web only through Haskap's one way out, each connection recorded, and see only the run's own folders."
+    - "Each workflow it submits runs on Rowan's hosted service and spends your Rowan credits, billed to your account, outside your spending limit. Each command is checked first."
+    - "It sends the molecules, sequences and protein structures of the task to Rowan (api.rowansci.com), where they are kept on your account under Rowan's terms."
+    - "Its host runs rowan-python and RDKit, installed with it (each wheel checked against its hash), in the sandbox."
+    - "It downloads DeepSpot-M's gated weights (5.4 GB) from Hugging Face with your token, at the pinned revision; Hugging Face sees the download as yours. Haskap keeps them for later runs in a folder of this entry's own, each file checked against the sha256 it recorded after the first download (Hugging Face shows no hash Haskap could check that first download against)."
+    - "Its host runs the model and histolab on your slides in the sandbox, with the packages installed with it (each wheel checked against its hash); each command is checked first."
+    - "Its weights and code are non-commercial only, and its access form limits it to academic and public non-profit research; its predictions are for research, not clinical use."
 tests:
-  offline: [tests/entries/test_skill_packs.py, tests/entries/test_scientific_skills.py]
+  offline: [tests/entries/test_skill_packs.py, tests/entries/test_scientific_skills.py,
+            tests/entries/test_nonfree_science_skills.py]
   live: [claude_sub, chatgpt_sub]
 # Model requests measured in Haskap's own tests and live checks, for estimates before you
 # have runs of your own (harness.host.estimate).
@@ -1443,3 +1550,110 @@ graph:
     - {from: agent, to: scripts}
     - {from: scripts, to: [checks, writeup]}
     - {from: checks, to: writeup}
+  entry_points:
+    chemistry:
+      rows:
+        - id: prepare
+          label: Prepare
+          steps:
+            - id: agent
+              kind: agent
+              label: Your coding agent
+              note: Following rowan
+              does: >-
+                Picks the Rowan workflows that fit the task, checks your account's credits and
+                workflows, and prepares the molecules and proteins (SMILES or 3D structures).
+        - id: submit
+          label: Submit
+          steps:
+            - id: rowan
+              kind: tool
+              label: Rowan
+              note: On your Rowan account
+              does: >-
+                Submits each workflow to Rowan's service with your API key and waits for its
+                results, chaining workflows where the task needs a pipeline.
+        - id: collect
+          label: Collect
+          steps:
+            - id: results
+              kind: check
+              label: Its results
+              note: Typed results, checked
+              does: >-
+                Reads each workflow's typed results, checks for failed or stopped runs, and writes
+                the tables and structures, with the credits spent.
+      edges:
+        - {from: agent, to: rowan}
+        - {from: rowan, to: results}
+    scenarios:
+      rows:
+        - id: frame
+          label: Frame
+          steps:
+            - id: agent
+              kind: agent
+              label: Your coding agent
+              note: Following what-if-oracle
+              does: >-
+                Pins down the research decision, its horizon and what is known, and asks you what
+                the task does not say.
+        - id: branch
+          label: Branch
+          steps:
+            - id: scenarios
+              kind: agent
+              label: Six scenarios
+              note: Its framework's branches
+              does: >-
+                Writes the favourable, reference, adverse, wild-card, contrarian and second-order
+                scenarios, each with its assumptions and the evidence for it.
+        - id: decide
+          label: Decide
+          steps:
+            - id: plan
+              kind: check
+              label: Triggers and plan
+              note: The skill's own checks
+              does: >-
+                Compares the scenarios, names the triggers that would change the decision and the
+                contingency for each, and marks what is assumption rather than evidence.
+      edges:
+        - {from: agent, to: scenarios}
+        - {from: scenarios, to: plan}
+    predict:
+      rows:
+        - id: tile
+          label: Tile
+          steps:
+            - id: agent
+              kind: agent
+              label: Your coding agent
+              note: Following deepspot-m
+              does: >-
+                Checks the slides' resolution and cuts 224x224 tissue tiles with histolab, keeping
+                each tile's coordinates, or checks the tiles the task gives.
+        - id: predict
+          label: Predict
+          steps:
+            - id: model
+              kind: tool
+              label: DeepSpot-M
+              note: Its weights, at their pin
+              does: >-
+                Loads DeepSpot-M's weights with your Hugging Face token and predicts log1p-CPM
+                expression for the genes asked, batch by batch, on the CPU.
+        - id: assemble
+          label: Assemble
+          steps:
+            - id: check
+              kind: check
+              label: Its own checks
+              note: Shapes, genes, tile order
+              does: >-
+                Checks every gene is in the model's panel, the output's shape and finite values,
+                and that tiles join their coordinates by their IDs, then writes the matrix as
+                AnnData and the maps, labelled as predictions.
+      edges:
+        - {from: agent, to: model}
+        - {from: model, to: check}

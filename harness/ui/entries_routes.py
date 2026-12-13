@@ -340,6 +340,9 @@ def card(e) -> dict:
             # that program's own terms (areas.requirement_facts); "" and [] for an entry that
             # needs none.
             "run_by": packs.run_by(m), "requires": areas.requirement_facts(m),
+            # Its parts under licences that are not free (manifest nonfree_parts), each with its
+            # own licence beside the entry's (areas.part_facts); [] for none.
+            "nonfree_parts": areas.part_facts(m),
             # One "Works best with" line: a GPU it uses when there is one, a companion entry
             # (linked), the person's own programs it uses where installed.
             "works_best": works_best(m),

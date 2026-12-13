@@ -5243,5 +5243,6 @@
  "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "각 에이전트의 작업 종류에 맞는 수준으로, 추론 수준 설정을 받는 모델마다 적용됩니다. 설정을 받지 않는 모델은 자체 기본값을 사용합니다.",
  "Monitor": "모니터",
  "The run’s workflow, deliverables and activity": "실행의 워크플로, 결과물, 활동",
- "asks you": "사용자에게 묻습니다"
+ "asks you": "사용자에게 묻습니다",
+ "Includes": "포함"
 }

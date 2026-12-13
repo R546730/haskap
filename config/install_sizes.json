@@ -10,8 +10,8 @@
   "light": {
    "name": "Light",
    "default": false,
-   "bytes": 11778683084,
-   "needs_bytes": 13364472012,
+   "bytes": 11787759091,
+   "needs_bytes": 13373548019,
    "unknown_entries": 0,
    "parts": [
     {
@@ -36,8 +36,8 @@
     },
     {
      "id": "entries",
-     "name": "Catalog entries (18)",
-     "bytes": 7528312832
+     "name": "Catalog entries (16)",
+     "bytes": 7537388839
     }
    ],
    "components": [
@@ -101,18 +101,8 @@
      "area": "main"
     },
     {
-     "id": "plan-critique",
-     "name": "Plan Critique",
-     "area": "main"
-    },
-    {
      "id": "pm-skills",
      "name": "PM Skills",
-     "area": "main"
-    },
-    {
-     "id": "explain-simply",
-     "name": "Explain Simply",
      "area": "main"
     },
     {
@@ -145,23 +135,25 @@
     "claude-code",
     "codex",
     "gpt-researcher",
-    "premortem",
-    "plan-critique",
-    "explain-simply"
+    "premortem"
    ],
    "sources": [
     {
      "id": "scientific-skills",
      "name": "Scientific Skills"
+    },
+    {
+     "id": "pm-claude-skills",
+     "name": "PM Claude Skills"
     }
    ]
   },
   "medium": {
    "name": "Medium",
    "default": true,
-   "bytes": 35391361228,
-   "needs_bytes": 37277806796,
-   "unknown_entries": 0,
+   "bytes": 35385544179,
+   "needs_bytes": 37271989747,
+   "unknown_entries": 1,
    "parts": [
     {
      "id": "haskap",
@@ -190,8 +182,8 @@
     },
     {
      "id": "entries",
-     "name": "Catalog entries (58)",
-     "bytes": 31137562624
+     "name": "Catalog entries (56)",
+     "bytes": 31131745575
     }
    ],
    "components": [
@@ -376,11 +368,6 @@
      "area": "main"
     },
     {
-     "id": "plan-critique",
-     "name": "Plan Critique",
-     "area": "main"
-    },
-    {
      "id": "pm-skills",
      "name": "PM Skills",
      "area": "main"
@@ -401,18 +388,13 @@
      "area": "main"
     },
     {
-     "id": "explain-simply",
-     "name": "Explain Simply",
-     "area": "main"
-    },
-    {
      "id": "duckdb",
      "name": "DuckDB",
      "area": "main"
     },
     {
-     "id": "knowledge-work-data",
-     "name": "Knowledge Work Data",
+     "id": "knowledge-work",
+     "name": "Knowledge Work",
      "area": "main"
     },
     {
@@ -500,23 +482,25 @@
     "claude-code",
     "codex",
     "gpt-researcher",
-    "premortem",
-    "plan-critique",
-    "explain-simply"
+    "premortem"
    ],
    "sources": [
     {
      "id": "scientific-skills",
      "name": "Scientific Skills"
+    },
+    {
+     "id": "pm-claude-skills",
+     "name": "PM Claude Skills"
     }
    ]
   },
   "full": {
    "name": "Full",
    "default": false,
-   "bytes": 172056432844,
-   "needs_bytes": 182197684428,
-   "unknown_entries": 0,
+   "bytes": 168723300556,
+   "needs_bytes": 179328561356,
+   "unknown_entries": 5,
    "parts": [
     {
      "id": "haskap",
@@ -545,8 +529,8 @@
     },
     {
      "id": "entries",
-     "name": "Catalog entries (116)",
-     "bytes": 167802634240
+     "name": "Catalog entries (111)",
+     "bytes": 164469501952
     }
    ],
    "components": [
@@ -676,6 +660,16 @@
      "area": "main"
     },
     {
+     "id": "sentry-skills",
+     "name": "Sentry Skills",
+     "area": "main"
+    },
+    {
+     "id": "claude-skills",
+     "name": "Claude Skills",
+     "area": "main"
+    },
+    {
      "id": "bernstein",
      "name": "Bernstein",
      "area": "main"
@@ -703,11 +697,6 @@
     {
      "id": "browser-use",
      "name": "browser-use",
-     "area": "main"
-    },
-    {
-     "id": "browser-use-mcp",
-     "name": "Browser Use MCP",
      "area": "main"
     },
     {
@@ -931,34 +920,14 @@
      "area": "main"
     },
     {
-     "id": "promptfoo-mcp",
-     "name": "promptfoo MCP",
-     "area": "main"
-    },
-    {
      "id": "premortem",
      "name": "Premortem",
      "area": "main"
     },
     {
-     "id": "plan-critique",
-     "name": "Plan Critique",
+     "id": "pm-claude-skills",
+     "name": "PM Claude Skills",
      "area": "main"
-    },
-    {
-     "id": "what-if-oracle",
-     "name": "What-If Oracle",
-     "area": "non-free"
-    },
-    {
-     "id": "deepspot-m",
-     "name": "DeepSpot-M",
-     "area": "non-free"
-    },
-    {
-     "id": "rowan",
-     "name": "Rowan",
-     "area": "non-free"
     },
     {
      "id": "pm-skills",
@@ -981,16 +950,6 @@
      "area": "main"
     },
     {
-     "id": "pdf-math-translate-mcp",
-     "name": "PDFMathTranslate MCP",
-     "area": "main"
-    },
-    {
-     "id": "explain-simply",
-     "name": "Explain Simply",
-     "area": "main"
-    },
-    {
      "id": "duckdb",
      "name": "DuckDB",
      "area": "main"
@@ -1006,8 +965,8 @@
      "area": "main"
     },
     {
-     "id": "knowledge-work-data",
-     "name": "Knowledge Work Data",
+     "id": "knowledge-work",
+     "name": "Knowledge Work",
      "area": "main"
     },
     {
@@ -1051,11 +1010,6 @@
      "area": "main"
     },
     {
-     "id": "osv-scanner-mcp",
-     "name": "OSV-Scanner MCP",
-     "area": "main"
-    },
-    {
      "id": "syft",
      "name": "Syft",
      "area": "main"
@@ -1093,6 +1047,11 @@
     {
      "id": "claude-bughunter",
      "name": "Claude-BugHunter",
+     "area": "main"
+    },
+    {
+     "id": "cloudflare-security-audit",
+     "name": "Cloudflare Security Audit",
      "area": "main"
     },
     {
@@ -1145,7 +1104,7 @@
    "sources": []
   }
  },
- "min_needs_bytes": 13364472012,
+ "min_needs_bytes": 13373548019,
  "experiments": {
   "id": "experiments",
   "name": "Experiments: Crews and voice calls",

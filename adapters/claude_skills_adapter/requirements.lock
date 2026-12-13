@@ -1,0 +1,4 @@
+# adapters/claude_skills_adapter/requirements.lock
+# Purpose: Its ticket guard's environment, compiled from requirements.in (which says how): the
+#   standard library alone, so no package is pinned.
+# Used by: harness.entries.install (install.lockfile).

@@ -1,15 +1,24 @@
 # adapters/text_to_cad_adapter/requirements.in
-# Purpose: text-to-cad's engine at its pinned release, compiled into requirements.lock:
-#   uv pip compile --python-version 3.13 --python-platform x86_64-manylinux_2_28 \
-#     --only-binary :all: --generate-hashes --no-header --exclude-newer 2026-11-14 \
-#     requirements.in -o requirements.lock
+# Purpose: text-to-cad's engine at its pinned release, with every integration its skills use
+#   that this environment can carry, compiled into requirements.lock:
+#   uv pip compile --python-version 3.13 --universal --only-binary :all: --generate-hashes \
+#     --no-header --exclude-newer 2026-11-14 requirements.in -o requirements.lock
 #   The library with its CAD kernel (its build123d extra: build123d, OCP without VTK and the
 #   rest), so the environment is its own base and its server makes none (it would need the
-#   network); the `cad` command and server; the MCP transport. Each is the project's own wheel
-#   of v0.11.10 (2026-11-13), whose Python files tests/entries/test_text_to_cad_pack.py checks
-#   are byte for byte the pinned source's (catalog_upstream/text-to-cad/packages). Everything else as
-#   it was on PyPI the day after the release.
+#   network); and its integrations, each its own extra, so each operation on them runs in this
+#   environment (cad_server._internal.integration_env.carries) and none is made on first need:
+#   netgen and calculix (the fea skill's stress studies: `cad <type> solve`), trimesh (the
+#   manufacturing check of a mesh), mujoco (the robot-simulation skill's `cad mujoco check`),
+#   coacd (its MuJoCo decompositions) and kicad (the pcb skill: kicode, KiCad's headless
+#   kicad-cli and KiPy, one KiCad nightly build, published for Linux x86-64 and Apple silicon
+#   alone, hence its marker); the `cad` command and server; the MCP transport. Universal (each
+#   platform's wheels and markers), as the integrations' own markers differ by platform. Each of
+#   cad, cad-server and cad-mcp is the project's own wheel of v0.11.10 (2026-11-13), whose
+#   Python files tests/entries/test_text_to_cad_pack.py checks are byte for byte the pinned
+#   source's (catalog_upstream/text-to-cad/packages). Everything else as it was on PyPI the day
+#   after the release.
 # Used by: maintainers, when the pin moves.
-cad[build123d]==0.11.10
+cad[build123d,netgen,calculix,trimesh,mujoco,coacd]==0.11.10
+cad[kicad]==0.11.10 ; (sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'darwin' and platform_machine == 'arm64')
 cad-server==0.11.10
 cad-mcp==0.11.10

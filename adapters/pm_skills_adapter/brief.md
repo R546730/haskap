@@ -15,6 +15,10 @@ Its skills are in `{source}/<plugin>/skills/<skill>/` (for example
   the person, with its options as the choices. Ask what the task and the working copy do not
   already answer, one question at a time; if no answer comes, decide from the task and say
   what you assumed in your summary.
+- **AskOne.** When the person connected their AskOne account, its MCP server is one of your
+  tools (`askone`): live-polls and live-qa run the room on it as they say. Without it, prepare
+  the poll or Q&A as the skills say for any other tool, for the person to run. Never install
+  AskOne's own skill or connect a server yourself.
 - **Work in the working copy.** Write the PRD, stories, strategy or plan there, and mark every
   assumption you had to make where neither the task nor the person said.
 

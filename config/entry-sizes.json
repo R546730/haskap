@@ -11,11 +11,11 @@
   },
   "agent-skills": {
    "basis": "measured",
-   "bytes": 220262400,
+   "bytes": 577155072,
    "images": 0,
-   "install": 217481216,
-   "measured": "2026-11-27",
-   "pin": "e997ac5b9a74-0cd2b03e8eb2",
+   "install": 574373888,
+   "measured": "2026-12-13",
+   "pin": "e997ac5b9a74-3346ad8c9093",
    "source": 2781184
   },
   "ai-scientist-v3": {
@@ -48,13 +48,13 @@
    "source": 79712256
   },
   "android-sdk": {
-   "basis": "measured",
-   "bytes": 3148861440,
+   "basis": "earlier-pin",
+   "bytes": 3148894208,
    "images": 0,
-   "install": 3148832768,
-   "measured": "2026-11-27",
-   "note": "kept from an earlier measurement",
-   "pin": "terms20190116-ddd47f61740d",
+   "install": 3148865536,
+   "measured": "2026-12-13",
+   "note": "measured from an earlier pin of it (terms20190116-26ef12230eab); this pin is terms20190116-394e8ec8587c",
+   "pin": "terms20190116-26ef12230eab",
    "source": 28672
   },
   "android-skills": {
@@ -138,15 +138,6 @@
    "pin": "e717df1839a2-71e8a8e6d653",
    "source": 983040
   },
-  "browser-use-mcp": {
-   "basis": "measured",
-   "bytes": 129093632,
-   "images": 0,
-   "install": 128163840,
-   "measured": "2026-11-27",
-   "pin": "e717df1839a2-71e8a8e6d653",
-   "source": 929792
-  },
   "claude-bughunter": {
    "basis": "measured",
    "bytes": 6057984,
@@ -182,6 +173,18 @@
    "measured": "2026-11-27",
    "pin": "2e40a5fa6220-ca59db4955a6",
    "source": 3137536
+  },
+  "claude-skills": {
+   "basis": "unknown",
+   "bytes": null,
+   "measured": "2026-12-13",
+   "why": "It is not installed on the computer its size was measured on, and its pinned downloads give no unpacked size."
+  },
+  "cloudflare-security-audit": {
+   "basis": "unknown",
+   "bytes": null,
+   "measured": "2026-12-13",
+   "why": "It is not installed on the computer its size was measured on, and its pinned downloads give no unpacked size."
   },
   "codeql": {
    "basis": "measured",
@@ -237,15 +240,6 @@
    "pin": "d5a51743b6d5-402499255c15",
    "source": 33329152
   },
-  "deepspot-m": {
-   "basis": "measured",
-   "bytes": 1537974272,
-   "images": 0,
-   "install": 1537916928,
-   "measured": "2026-11-27",
-   "pin": "2d2065fb4520-688f964e688e",
-   "source": 57344
-  },
   "devops-skills": {
    "basis": "measured",
    "bytes": 12382208,
@@ -283,15 +277,6 @@
    "measured": "2026-11-27",
    "pin": "d1e716f1aef2-e12841ff7bf7",
    "source": 335872
-  },
-  "explain-simply": {
-   "basis": "measured",
-   "bytes": 24576,
-   "images": 0,
-   "install": 0,
-   "measured": "2026-11-27",
-   "pin": "e0009a385c48",
-   "source": 24576
   },
   "frontend-slides": {
    "basis": "measured",
@@ -448,14 +433,12 @@
    "pin": "5c7db06c24a1-0c8fb7af6989",
    "source": 20766720
   },
-  "knowledge-work-data": {
-   "basis": "measured",
-   "bytes": 647876608,
-   "images": 0,
-   "install": 647606272,
-   "measured": "2026-11-27",
-   "pin": "0e0fcacddcc8-df85bca1ed34",
-   "source": 270336
+  "knowledge-work": {
+   "basis": "unknown",
+   "bytes": null,
+   "measured": "2026-12-13",
+   "source": 8059458,
+   "why": "It is not installed on the computer its size was measured on, and its pinned downloads give no unpacked size."
   },
   "kokoro-onnx": {
    "basis": "measured",
@@ -515,11 +498,11 @@
   },
   "matt-pocock-skills": {
    "basis": "measured",
-   "bytes": 1626112,
+   "bytes": 277716992,
    "images": 0,
-   "install": 0,
-   "measured": "2026-11-27",
-   "pin": "d1478fcb140d",
+   "install": 276090880,
+   "measured": "2026-12-13",
+   "pin": "d1478fcb140d-5d27cf896dc5",
    "source": 1626112
   },
   "mermaid-cli": {
@@ -641,15 +624,6 @@
    "pin": "bfe2f84abd2f-c6c66d9e9509",
    "source": 56909824
   },
-  "osv-scanner-mcp": {
-   "basis": "measured",
-   "bytes": 353820672,
-   "images": 0,
-   "install": 353718272,
-   "measured": "2026-11-27",
-   "pin": "bfe2f84abd2f-27b565f5e845",
-   "source": 102400
-  },
   "pandoc": {
    "basis": "measured",
    "bytes": 965165056,
@@ -686,15 +660,6 @@
    "pin": "0f0618d3303d-f7e161994e7b",
    "source": 6275072
   },
-  "pdf-math-translate-mcp": {
-   "basis": "measured",
-   "bytes": 1163350016,
-   "images": 0,
-   "install": 1163096064,
-   "measured": "2026-11-27",
-   "pin": "0f0618d3303d-209f4e3834c2",
-   "source": 253952
-  },
   "penpot": {
    "basis": "measured",
    "bytes": 3827261440,
@@ -713,15 +678,6 @@
    "pin": "d981de1229ef-940589d20edc",
    "source": 26034176
   },
-  "plan-critique": {
-   "basis": "measured",
-   "bytes": 36864,
-   "images": 0,
-   "install": 0,
-   "measured": "2026-11-27",
-   "pin": "e0009a385c48",
-   "source": 36864
-  },
   "playwright-test": {
    "basis": "measured",
    "bytes": 432373760,
@@ -730,6 +686,13 @@
    "measured": "2026-11-27",
    "pin": "cfe490d941f9-31d84f798158",
    "source": 188416
+  },
+  "pm-claude-skills": {
+   "basis": "unknown",
+   "bytes": null,
+   "measured": "2026-12-13",
+   "source": 9137447,
+   "why": "It is not installed on the computer its size was measured on, and its pinned downloads give no unpacked size."
   },
   "pm-skills": {
    "basis": "measured",
@@ -768,15 +731,6 @@
    "source": 1482752
   },
   "promptfoo": {
-   "basis": "measured",
-   "bytes": 2444632064,
-   "images": 0,
-   "install": 2423279616,
-   "measured": "2026-11-27",
-   "pin": "8569e72ed6cf-cc7d3bdf983c",
-   "source": 21352448
-  },
-  "promptfoo-mcp": {
    "basis": "measured",
    "bytes": 2444632064,
    "images": 0,
@@ -830,15 +784,6 @@
    "pin": "3e237e60616a-ebdebf2a155c",
    "source": 16011264
   },
-  "rowan": {
-   "basis": "measured",
-   "bytes": 318214144,
-   "images": 0,
-   "install": 318119936,
-   "measured": "2026-11-27",
-   "pin": "2d2065fb4520-27e5afc8367b",
-   "source": 94208
-  },
   "ruff": {
    "basis": "measured",
    "bytes": 157622272,
@@ -849,10 +794,10 @@
    "source": 132390912
   },
   "scientific-skills": {
-   "basis": "measured",
-   "bytes": 36270039040,
+   "basis": "earlier-pin",
+   "bytes": 38126075904,
    "images": 0,
-   "install": 36242546688,
+   "install": 38098583552,
    "measured": "2026-11-27",
    "pin": "2d2065fb4520-d9c3f218b7ec",
    "source": 27492352
@@ -865,6 +810,12 @@
    "measured": "2026-11-27",
    "pin": "a2cbb1cc0040-39abd7682d78",
    "source": 3731456
+  },
+  "sentry-skills": {
+   "basis": "unknown",
+   "bytes": null,
+   "measured": "2026-12-13",
+   "why": "It is not installed on the computer its size was measured on, and its pinned downloads give no unpacked size."
   },
   "shellcheck": {
    "basis": "measured",
@@ -950,11 +901,11 @@
   },
   "text-to-cad": {
    "basis": "measured",
-   "bytes": 998277120,
+   "bytes": 1771163648,
    "images": 0,
-   "install": 976158720,
-   "measured": "2026-11-27",
-   "pin": "337ac4e3c820-359940ba43d6",
+   "install": 1749045248,
+   "measured": "2026-12-13",
+   "pin": "337ac4e3c820-4f8e1fe4a5f5",
    "source": 22118400
   },
   "trail-of-bits-skills": {
@@ -1048,15 +999,6 @@
    "pin": "96d3fd20ad86-82132ed02a56",
    "source": 9744384
   },
-  "what-if-oracle": {
-   "basis": "measured",
-   "bytes": 49152,
-   "images": 0,
-   "install": 0,
-   "measured": "2026-11-27",
-   "pin": "2d2065fb4520",
-   "source": 49152
-  },
   "zaproxy": {
    "basis": "measured",
    "bytes": 2503135232,
@@ -1070,5 +1012,5 @@
  "format": 1,
  "measured": "2026-11-27",
  "note": "Each catalog entry's disk space once installed (its installation, its pinned source and its pinned container images, a shared file counted once), measured from the copies installed on the computer this was made on, on the day it says. Written by scripts/entry_sizes.py; read by harness.entries.sizes.",
- "total_bytes": 167800606720
+ "total_bytes": 164469501952
 }

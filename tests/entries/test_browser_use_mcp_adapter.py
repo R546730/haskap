@@ -1,10 +1,10 @@
 # tests/entries/test_browser_use_mcp_adapter.py
-# Purpose: Checks the Browser Use MCP entry ("Use a website with my coding agent"): a skill pack
-#   that gives its host agent (Claude Code, Codex or OpenCode) browser-use 1.0.5's own MCP
-#   server (`browser-use --cli-mcp`) driving Haskap's relay browser. Its manifest (the
-#   browser-use entry's commit, environment and server definition, runner.MCP_SERVER; its own
-#   part of the commit's source, unchanged and byte for byte the browser-use entry's; its shim
-#   and version metadata the browser-use entry's; the browser as its need; R2); its server named
+# Purpose: Checks browser-use's agent mode (its entry point agent: "Use a website with my coding
+#   agent"): the browser-use entry's pack, which gives its host agent (Claude Code, Codex or
+#   OpenCode) browser-use 1.0.5's own MCP server (`browser-use --cli-mcp`), its skill and its
+#   command, driving Haskap's relay browser. Its manifest (one entry with browser-use's own
+#   agent and CLI; its server the entry's own definition, runner.MCP_SERVER; its hosts' controls
+#   on agent, its own elsewhere; the browser as its need; R2); its server named
 #   with browser_exec (its code checked first), browser_screenshot and browser_feedback (sent
 #   by Haskap's sender on this computer: tests/entries/test_senders.py), browser_login only with
 #   the person's Browser Use Cloud account connected; its brief;
@@ -20,8 +20,10 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 import shutil
+import sys
 import tempfile
 import threading
 from http.server import ThreadingHTTPServer
@@ -30,7 +32,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from harness.entries import broker, install, packs, registry
+from harness.entries import broker, install, manifest, packs, registry
 
 HERE = Path(__file__).resolve().parents[2]
 TOOLS = ("browser_exec", "browser_screenshot", "browser_feedback")
@@ -39,57 +41,68 @@ SWITCHES = {"ANONYMIZED_TELEMETRY": "false", "BROWSER_USE_NO_UPDATE_CHECK": "1",
 
 
 def _entry() -> registry.Entry:
-    e = registry.get("browser-use-mcp")
-    assert e is not None, "browser-use-mcp is not listed in adapters/index.yaml"
-    return e
-
-
-def _own() -> registry.Entry:
     e = registry.get("browser-use")
     assert e is not None, "browser-use is not listed in adapters/index.yaml"
     return e
 
 
-# Returns: ``path``'s text without its comment lines (a copied file's header names the copy).
-def _code(path: Path) -> list[str]:
-    return [ln for ln in path.read_text(encoding="utf-8").splitlines()
-            if not ln.lstrip().startswith("#")]
-
-
 # ------------------------------------------------------------------ manifest
 
-def test_it_is_a_sound_pack_with_the_browser_on_its_three_hosts():
+def test_its_agent_mode_is_a_sound_pack_with_the_browser_on_its_three_hosts():
     e = _entry()
     m = e.manifest
-    assert m.kind == "skill-pack" and m.models is None
-    assert m.outcome == "Use a website with my coding agent"
+    # One entry: browser-use's own agent and CLI (browse, cli) and its agent mode (agent), on a
+    # host with its MCP server, its skill and its command.
+    assert m.kind == "own-client" and m.models is not None and m.pack is not None
+    assert "browser-use-mcp" not in registry.listed()
     assert m.pack.hosts == ("claude-code", "codex", "opencode")
     assert packs.problems(e) == []
-    assert m.pack.skills == () and m.pack.tools == {} and m.pack.brief == "brief.md"
-    # Haskap's relay browser, as the browser-use entry has it.
+    # Its one skill, browser-use, with its `browser-use` command (Haskap's shim of its CLI).
+    assert [(s.name, s.path) for s in m.pack.skills] == [
+        ("browser-use", "browser_use/skills/browser-use")]
+    assert m.pack.tools == {} and m.pack.brief == "brief.md"
+    assert m.pack.adapter_tools == {"browser-use": "shim/browser-use"}
+    assert m.pack.env["BROWSER_USE_PYTHON"] == "{install}/venv/bin/python"
+    # Haskap's relay browser, as its own runs have it.
     assert m.sandbox.needs == ("browser",) and m.sandbox.browser == ""
-    assert m.platforms == _own().manifest.platforms
-    (p,) = m.entry_points
-    assert p.id == "browse" and p.uses == "change"
+    assert [p.id for p in m.entry_points] == ["browse", "cli", "agent"]
+    p = next(p for p in m.entry_points if p.id == "agent")
+    assert p.uses == "change" and p.workspace == "rw" and manifest.on_host(m, p)
     assert [o.glob for o in p.outputs] == ["result.md", "downloads/*", "*.png"]
     # No hosts of its own: its server reaches nothing but the relay; the browser's pages go
     # through the relay's own way out.
     assert m.network.hosts == () and m.network.web == "none"
-    assert m.risk.tier == "R2" and m.pack.tier == "R1"
+    assert m.risk.tier == "R2" and m.pack.tier == "R2"
     assert any("approval" in r for r in m.risk.reasons)
-    assert m.controls["risky_commands"] == "hooks"
+    assert manifest.controls_of(m, p)["risky_commands"] == "hooks"
+    assert manifest.controls_of(m, "browse")["risky_commands"] == "execve-audit"
 
 
-def test_it_is_the_browser_use_entrys_pin_environment_and_server():
-    e, own = _entry(), _own()
-    m, o = e.manifest, own.manifest
-    assert (m.upstream.repo, m.upstream.commit, m.upstream.tag, m.upstream.licence) == (
-        o.upstream.repo, o.upstream.commit, o.upstream.tag, o.upstream.licence)
-    assert (m.install.method, m.install.python, m.install.source_use) == (
-        o.install.method, o.install.python, o.install.source_use) == ("pip-venv", "3.12", "path")
-    assert (e.adapter_dir / "requirements.lock").read_bytes() == (
-        own.adapter_dir / "requirements.lock").read_bytes()
-    # The server is the browser-use entry's own definition of it (runner.MCP_SERVER).
+# Its skill's command: browser-use's own CLI from the pinned source on its environment, at the
+# relay's browser only (BU_CDP_URL from HASKAP_BROWSER_CDP), its reports and update checks off.
+def test_its_browser_use_command_is_its_own_cli_at_the_relay(tmp_path):
+    import subprocess
+
+    e = _entry()
+    shim = e.adapter_dir / "shim" / "browser-use"
+    assert os.access(shim, os.X_OK)
+    root, found = (None, ()) if install.installed(e) is None else packs.tools(e)
+    assert ("browser-use", shim.resolve()) in found or root is None
+    text = (e.adapter_dir / "shim" / "haskap_browser_use_skill_cli.py").read_text()
+    assert 'os.environ["BU_CDP_URL"] = cdp' in text and '"ANONYMIZED_TELEMETRY": "false"' in text
+    r = subprocess.run([str(shim), "--help"], capture_output=True, text=True, timeout=60,
+                       check=False,
+                       env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path),
+                            "BROWSER_USE_PYTHON": sys.executable})
+    assert r.returncode == 2 and "none was given (HASKAP_BROWSER_CDP)" in r.stderr
+
+
+def test_its_server_is_its_own_runners():
+    e = _entry()
+    m = e.manifest
+    assert (m.install.method, m.install.python, m.install.source_use) == ("pip-venv", "3.12",
+                                                                         "path")
+    # The server is the entry's own definition of it (runner.MCP_SERVER).
     from adapters.browser_use_adapter import runner
 
     srv = m.pack.mcp["browser"]
@@ -97,32 +110,8 @@ def test_it_is_the_browser_use_entrys_pin_environment_and_server():
             "tools": list(srv.tools), "code_tools": srv.code_tools,
             "asks": srv.asks} == runner.MCP_SERVER
     assert srv.code_language == "python"
-    # Its shim and version metadata are the browser-use entry's (only their headers differ).
-    shim = Path("shim") / "haskap_browser_use_mcp.py"
-    assert _code(e.adapter_dir / shim) == _code(own.adapter_dir / shim)
-    meta = Path("shim") / "browser_use-1.0.5.dist-info" / "METADATA"
-    strip = [ln for ln in (e.adapter_dir / meta).read_text().splitlines()
-             if not ln.startswith("Summary:")]
-    assert strip == [ln for ln in (own.adapter_dir / meta).read_text().splitlines()
-                     if not ln.startswith("Summary:")]
-
-
-def test_its_source_is_its_part_of_the_commit_unchanged():
-    from harness.entries import upstream
-
-    e, own = _entry(), _own()
-    assert e.source_dir.name == "browser-use-mcp" and e.source_refusal() == ""
-    record = upstream.read_record(e.source_dir)
-    assert record["commit"] == e.manifest.upstream.commit
-    assert record["paths"] == ["LICENSE", "README.md", "browser_use", "pyproject.toml"]
-    assert (e.source_dir / "browser_use" / "mcp" / "cli_mcp.py").is_file()
-    if own.source_refusal():
-        pytest.skip("the browser-use entry's source is not restored here")
-    for f in sorted(p for p in e.source_dir.rglob("*") if p.is_file()):
-        rel = f.relative_to(e.source_dir)
-        if rel.name == upstream.RECORD or "__pycache__" in rel.parts:
-            continue
-        assert f.read_bytes() == (own.source_dir / rel).read_bytes(), rel
+    if e.source_refusal() == "":
+        assert (e.source_dir / "browser_use" / "mcp" / "cli_mcp.py").is_file()
 
 
 def test_it_gives_three_of_upstreams_four_tools_and_its_login_only_on_the_account():
@@ -192,7 +181,7 @@ def test_claude_code_is_given_the_server_and_checks_its_code(tmp_path, monkeypat
     _installed(tmp_path, monkeypatch)
     mod = _runner("claude_code")
     settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": []}]}}
-    args, code = mod._pack_mcp(SimpleNamespace(pack="browser-use-mcp", scratch=tmp_path),
+    args, code = mod._pack_mcp(SimpleNamespace(pack="browser-use", scratch=tmp_path),
                                settings, "HOOK")
     assert args[2:] == [f"mcp__browser__{t}" for t in TOOLS]
     config = json.loads((tmp_path / "pack-mcp.json").read_text())["mcpServers"]
@@ -204,7 +193,7 @@ def test_claude_code_is_given_the_server_and_checks_its_code(tmp_path, monkeypat
 def test_codex_is_given_the_server_the_relay_and_the_check(tmp_path, monkeypatch):
     _installed(tmp_path, monkeypatch)
     mod = _runner("codex")
-    over, hooks, code = mod._mcp(SimpleNamespace(pack="browser-use-mcp", workspace=tmp_path,
+    over, hooks, code = mod._mcp(SimpleNamespace(pack="browser-use", workspace=tmp_path,
                                                  web_grant="", ask_grant=""), "HOOK")
     enabled = next(s for s in over if s.startswith("mcp_servers.browser.enabled_tools="))
     assert enabled == ('mcp_servers.browser.enabled_tools=["browser_exec", '
@@ -219,7 +208,7 @@ def test_codex_is_given_the_server_the_relay_and_the_check(tmp_path, monkeypatch
 def test_opencode_is_given_the_server_and_checks_its_code(tmp_path, monkeypatch):
     _installed(tmp_path, monkeypatch)
     mod = _runner("opencode")
-    ctx = SimpleNamespace(pack="browser-use-mcp", workspace=tmp_path, web_grant="",
+    ctx = SimpleNamespace(pack="browser-use", workspace=tmp_path, web_grant="",
                           ask_grant="")
     got = mod._mcp(ctx)
     assert got["mcp"]["servers"]["browser"]["type"] == "local"
@@ -239,7 +228,7 @@ def test_a_run_of_it_gives_its_host_the_relay_browser(tmp_path):
     got = entry_run._browser_of(host, _entry(), SimpleNamespace(run_dir=str(tmp_path)),
                                 tmp_path / "s", SimpleNamespace(),
                                 proxy.ProxyState({}, generations={}), lambda e: None,
-                                "browser-use-mcp")
+                                "browser-use")
     assert got is not None
     assert got.request["record"] == str(tmp_path / browser_relay.RECORD)
     assert entry_run._browser_of(host, None, SimpleNamespace(run_dir=str(tmp_path)),
@@ -254,7 +243,7 @@ def _ready() -> bool:
     from harness.runtime import toolchains
     from tests.entries.test_run_entry import _bwrap_works
 
-    e = registry.get("browser-use-mcp")
+    e = registry.get("browser-use")
     return (e is not None and install.installed(e) is not None
             and toolchains.codex() is not None
             and toolchains.pinned_tool("relay_browser") is not None and _bwrap_works())
@@ -308,7 +297,7 @@ def test_codex_jailed_drives_the_relay_browser_with_browser_use(tmp_path):
     checker = Checker(record)
     try:
         outcome = entry_run.run_entry(
-            "browser-use-mcp", "browse", proxy_state=proxy.ProxyState({}, generations={}),
+            "browser-use", "agent", proxy_state=proxy.ProxyState({}, generations={}),
             proxy_port=stand.port, provider="openai", workspace=tmp_path / "ws",
             outputs_dir=tmp_path / "out", scratch=tmp_path / "scratch", inputs={"task": task},
             connection="api_key", model="openai/gpt-5.4", checker=checker,
@@ -419,7 +408,7 @@ def test_codex_jailed_runs_a_cloud_browser_on_the_account(tmp_path, monkeypatch)
     events: list[dict] = []
     try:
         outcome = entry_run.run_entry(
-            "browser-use-mcp", "browse", proxy_state=proxy.ProxyState({}, generations={}),
+            "browser-use", "agent", proxy_state=proxy.ProxyState({}, generations={}),
             proxy_port=stand.port, provider="openai", workspace=tmp_path / "ws",
             outputs_dir=tmp_path / "out", scratch=tmp_path / "scratch", inputs={"task": task},
             connection="api_key", model="openai/gpt-5.4", checker=Checker(record),

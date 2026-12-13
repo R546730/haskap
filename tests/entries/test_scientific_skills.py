@@ -40,7 +40,9 @@ NOT_INSTALLED = {"selenium", "transformers", "scholarly",
 
 # The environment each skill that installs its own packages runs them from, and a module each
 # one must hold (SKILL.md's own pins, envs/<name>.in).
+# (rowan and deepspot-m: two of its non-free parts' environments.)
 SERVICE_ENVS = {"adaptyv": ("adaptyv", "adaptyv"), "alphagenome": ("alphagenome", "alphagenome"),
+                "rowan": ("rowan", "rowan"), "deepspot-m": ("deepspot", "deepspotm"),
                 "benchling-integration": ("benchling", "benchling_sdk"),
                 "dnanexus-integration": ("dnanexus", "dxpy"), "esm": ("esm", "esm"),
                 "exa-search": ("exa", "exa_py"), "hypogenic": ("hypogenic", "hypogenic"),
@@ -96,9 +98,12 @@ def test_every_account_free_skill_is_offered_and_each_left_out_says_why():
     offered = {s.name for s in m.pack.skills}
     kept = {p.name for p in (e.source_dir / "skills").iterdir() if p.is_dir()}
     # Every skill but the three not free is kept; those not offered are each named in its
-    # manifest with the reason. The three not free are not on disk at all.
-    assert len(kept) == 174 and offered == kept
-    assert not kept & {"rowan", "what-if-oracle", "deepspot-m"}
+    # manifest with the reason. The three not free are not in its main copy at all: each is a
+    # non-free part of it, offered from its own copy (tests/entries/test_nonfree_science_skills.py).
+    parts = {"rowan", "what-if-oracle", "deepspot-m"}
+    assert len(kept) == 174 and offered == kept | parts
+    assert not kept & parts and set(m.nonfree_parts) == parts
+    assert {s.name for s in m.pack.skills if s.part} == parts
     header = (e.adapter_dir / "manifest.yaml").read_text()
     for name in kept - offered:
         assert f"# * {name}:" in header or f" {name}," in header or f", {name}:" in header, name
@@ -110,21 +115,22 @@ def test_every_account_free_skill_is_offered_and_each_left_out_says_why():
     # spend or order act in the world.
     from harness.entries import accounts
 
-    assert set(m.accounts) <= set(accounts.ACCOUNTS) and len(m.accounts) == 24
+    assert set(m.accounts) <= set(accounts.ACCOUNTS) and len(m.accounts) == 25
     risk = {s.name: s.risk for s in m.pack.skills}
     for name in ("adaptyv", "benchling-integration", "esm", "pyzotero", "alphagenome",
                  "hugging-science", "transformers", "arbor", "hypogenic", "optimize-for-gpu"):
         assert name in offered, name
     assert {n for n, r in risk.items() if r == "R3"} == {"adaptyv", "modal",
                                                        "dnanexus-integration", "tamarind",
-                                                       "latchbio-integration"}
+                                                       "latchbio-integration", "rowan"}
     assert m.pack.tools["uv"] == "uv/uv" and m.compute.gpu == "optional"
     # Nothing from a package index while it runs: its packages are installed with it.
     assert {m.pack.env[k] for k in ("UV_OFFLINE", "UV_NO_INDEX", "PIP_NO_INDEX")} == {"1"}
-    for gone in ("rowan", "what-if-oracle", "deepspot-m"):
-        assert gone not in offered and f" {gone}" in header, gone
-    # Every offered skill's own licence (its front matter) is an open one.
-    for s in m.pack.skills:
+    for part in parts:
+        assert f" {part}" in header, part
+    # Every offered skill's own licence (its front matter) is an open one, but its non-free
+    # parts'.
+    for s in (s for s in m.pack.skills if not s.part):
         front = (e.source_dir / s.path / "SKILL.md").read_text()[:3000]
         lic = re.search(r"^license:\s*(.*)$", front, re.MULTILINE)
         assert lic is None or not re.search(r"(?i)noncommercial|NC-SA|proprietary",

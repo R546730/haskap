@@ -9,6 +9,8 @@
 #   agent roles and OpenCode as agents, with its commands; and, with the pinned Claude Code
 #   installed, a jailed run against a stand-in that lists every command and agent in its init,
 #   runs gh-cli's hooks through the check and starts one of fp-check's agents as shipped.
+#   And a plugin's commands and agents read as Claude Code reads them (commands in sub-folders,
+#   a command's name, an agent whose front matter does not parse).
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations
@@ -128,14 +130,21 @@ def test_sound_parts_of_a_plugin_pass(tmp_path):
 
 
 def test_each_command_hook_is_run_through_haskaps_check():
+    from adapters._shared.injail import helper_bin
+
     gh = next(p for p in packs.pack_plugins(_entry()) if p.name == "gh-cli")
     doc = packs.checked_hooks(gh, SHARED)
     original = json.loads((gh.hooks / "hooks.json").read_text())
+    # Started as Haskap starts its helpers here (helper_bin): `/usr/bin/python3 -I <script>`, or
+    # the native haskap-helper with the script where one is built and current; either names
+    # hook_check.py.
+    check = helper_bin.command(HOOK_CHECK, SHARED, "--")
+    assert str(HOOK_CHECK) in check
     for event, groups in doc["hooks"].items():
         for i, group in enumerate(groups):
             for j, h in enumerate(group["hooks"]):
                 was = original["hooks"][event][i]["hooks"][j]["command"]
-                assert h["command"].startswith(f"/usr/bin/python3 -I {HOOK_CHECK} {SHARED} -- ")
+                assert h["command"].startswith(f"{check} ")
                 assert h["command"].endswith(was.replace("'", "'\"'\"'") + "'")
     fp = next(p for p in packs.pack_plugins(_entry()) if p.name == "fp-check")
     assert packs.checked_hooks(fp, SHARED) == json.loads((fp.hooks / "hooks.json").read_text())
@@ -376,3 +385,30 @@ def test_a_hooks_check_survives_a_folder_with_a_space(tmp_path):
     command = packs.checked_hooks_of(tmp_path, shared, doc)["hooks"]["PreToolUse"][0]["hooks"][0]
     assert shlex.split(command["command"]) == [
         "/usr/bin/python3", "-I", str(shared / "hook_check.py"), str(shared), "--", "echo 'it ran'"]
+
+
+# Claude Code's reading of a plugin's commands and agents (packs.plugin_commands,
+# packs._agent_problems): a command in a sub-folder is "<folder>:<name>", its front matter's
+# name replaces the last part, what is not Markdown is not a command, a link is never
+# followed; an agent whose front matter does not read is loaded as Claude Code loads it.
+def test_commands_and_agents_are_read_as_claude_code_reads_them(tmp_path):
+    cmds = tmp_path / "commands"
+    (cmds / "spec").mkdir(parents=True)
+    (cmds / "intake.md").write_text("---\nname: intake\ndescription: Intake\n---\nGo.\n")
+    (cmds / "intake.yaml").write_text("command: intake\n")
+    (cmds / "spec" / "create.md").write_text("---\nname: create\nargument-hint: x\n---\nGo.\n")
+    (cmds / "spec" / "old-name.md").write_text("---\nname: renamed\n---\nGo.\n")
+    (cmds / "spec" / "odd.md").write_text("---\nname: Not/Plain\n---\nGo.\n")
+    (cmds / "elsewhere").symlink_to(tmp_path)
+    named = {n: f.relative_to(cmds).as_posix() for n, f in packs.plugin_commands(cmds)}
+    assert named == {"intake": "intake.md", "spec:create": "spec/create.md",
+                     "spec:renamed": "spec/old-name.md", "spec:odd": "spec/odd.md"}
+    agents = tmp_path / "agents"
+    agents.mkdir()
+    (agents / "after-comment.md").write_text("<!-- a note -->\n\n---\nname: a\nmodel: opus\n---\nX")
+    (agents / "bad-yaml.md").write_text("---\nname: b\ndescription: Use it. Examples: x\n---\nX")
+    (agents / "picks-a-model.md").write_text("---\nname: c\ndescription: C\nmodel: opus\n---\nX")
+    assert packs.frontmatter_read(agents / "after-comment.md") == ({}, False)
+    assert packs.frontmatter_read(agents / "bad-yaml.md") == ({}, False)
+    said = packs._agent_problems(agents, "agent")
+    assert said == ["agent picks-a-model.md: it picks its own model ('opus')"]

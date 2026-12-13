@@ -14,11 +14,15 @@
 # search and page reading, which are Haskap's, on the run's limits. live-polls and live-qa
 # choose, word and plan a poll or a Q&A and write up what it decided, for the person to run
 # on AskOne (the author's hosted service, from a link, no account for the audience) or any
-# poll tool; survey-design and prioritization-frameworks suggest it too. Their optional
-# step of running the room through AskOne's own MCP server needs the person's AskOne
-# administrator sign-in, which Haskap does not give a run (it gives no remote MCP server),
-# so the run prepares the poll and the person runs it. draft-nda and privacy-policy are
-# drafts that say a lawyer must review them.
+# poll tool; survey-design and prioritization-frameworks suggest it too. Their step of
+# running the room through AskOne's own MCP server (https://askone.org/api/mcp, as the skills
+# name it: create_room, create_survey, open_room and the rest) works on the person's AskOne
+# account once they sign in to it in the entry's Setup (accounts: askone, an administrator of
+# their AskOne organisation, as the skills say; harness.entries.mcp_oauth), given to its host as
+# the remote MCP server `askone` (pack.remote_mcp) through its one way out on port 443, each
+# connection recorded; without it the run prepares the poll and the person runs it, as the
+# skills say for any other poll tool. draft-nda and privacy-policy are drafts that say a lawyer
+# must review them.
 # Kept but not offered: code-review, intended-vs-implemented and shipping-artifacts
 # (pm-ai-shipping) are notices that the skills moved to phuryn/product-engineering; they do
 # not do the work themselves.
@@ -48,14 +52,23 @@ pack:
   # Claude Code first: it is the Claude plan's own client; Codex is the ChatGPT plan's.
   hosts: [claude-code, codex, opencode]
   brief: brief.md
+  # AskOne's MCP server, on the person's AskOne account (live-polls, live-qa).
+  remote_mcp:
+    askone: {account: askone, url: "https://askone.org/api/mcp", token_env: ASKONE_MCP_TOKEN}
   skills:
     - {name: ab-test-analysis, path: pm-data-analytics/skills/ab-test-analysis, risk: R0}
     - {name: cohort-analysis, path: pm-data-analytics/skills/cohort-analysis, risk: R0}
     - {name: sql-queries, path: pm-data-analytics/skills/sql-queries, risk: R0}
     - {name: brainstorm-okrs, path: pm-execution/skills/brainstorm-okrs, risk: R0}
     - {name: create-prd, path: pm-execution/skills/create-prd, risk: R0}
-    - {name: live-polls, path: pm-execution/skills/live-polls, risk: R0}
-    - {name: live-qa, path: pm-execution/skills/live-qa, risk: R0}
+    - name: live-polls
+      path: pm-execution/skills/live-polls
+      risk: R1
+      note: "With your AskOne account connected it prepares and runs the polls in your AskOne room; without it, it plans them for you to run."
+    - name: live-qa
+      path: pm-execution/skills/live-qa
+      risk: R1
+      note: "With your AskOne account connected it prepares and runs the Q&A in your AskOne room; without it, it plans it for you to run."
     - {name: dummy-dataset, path: pm-execution/skills/dummy-dataset, risk: R0}
     - {name: job-stories, path: pm-execution/skills/job-stories, risk: R0}
     - {name: outcome-roadmap, path: pm-execution/skills/outcome-roadmap, risk: R0}
@@ -135,6 +148,10 @@ entry_points:
 network:
   models: proxy-only
   search: none
+# AskOne, for live-polls' and live-qa's rooms (its MCP server), optional.
+accounts: [askone]
+account_use:
+  askone: {why: "Runs live polls and Q&A in your AskOne room (live-polls, live-qa); without it they are planned for you to run."}
 sandbox:
   workspace: rw
 compute:
@@ -153,9 +170,10 @@ controls:
   approval: settings-mode
   credit: graph-node
 risk:
-  tier: R0
+  tier: R1
   reasons:
     - Its skills are instructions and templates only.
+    - "With your AskOne account connected, live-polls and live-qa create, open and close rooms and polls on it through AskOne's own MCP server; each connection is recorded."
 tests:
   offline: [tests/entries/test_skill_packs.py, tests/entries/test_new_skill_packs.py]
   live: [claude_sub, chatgpt_sub]

@@ -5243,5 +5243,6 @@
  "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "各エージェントの仕事の種類に応じた強さです。推論の強さの設定に対応するモデルごとに選ばれ、対応していないモデルはそのモデル自身の既定値を使います。",
  "Monitor": "モニター",
  "The run’s workflow, deliverables and activity": "実行のワークフロー、成果物、アクティビティ",
- "asks you": "あなたに質問"
+ "asks you": "あなたに質問",
+ "Includes": "含まれるもの"
 }

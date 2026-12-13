@@ -36,6 +36,16 @@
 # Linux 6.7 or later), so whatever starts one runs it, the aapt2 the Android Gradle plugin
 # downloads from Maven into Gradle's cache among them; the JDK is Temurin's own arm64 build.
 # Its macOS downloads are not pinned yet, so a Mac is refused as not installed.
+# Google's Android CLI (`android`, the command line its android-cli skill drives) is pinned with
+# it, as Google publishes each release at a versioned address beside its "latest" one
+# (https://dl.google.com/android/cli/<version>/<platform>/android-cli, with the sha256 Google
+# publishes beside it as android-cli.sha256): release 1.1.17205650, for Linux x86-64 and arm64.
+# It is the CLI itself, never its launcher (`android`, the program its install script puts on
+# PATH, which downloads the latest CLI each time it is out of date): a newer release comes as a
+# new pin. Its usage reports are off: every command is started with --no-metrics, Google's own
+# opt-out, by the `android` wrapper its install writes (install.builds), which is the tool its
+# hosts run. It reads the SDK from ANDROID_HOME. A closed program of Google's, under the same
+# terms as the SDK it drives (no separate licence is published for it).
 # A debug keystore (androiddebugkey, the password "android", as Android Studio makes one) is
 # generated with the JDK's keytool when it is installed (install.builds, in a sandbox with no
 # network), so debug builds are signed from the first run; release builds use the project's own
@@ -123,6 +133,10 @@ install:
         size: 22308647
         unpack: zip
         to: sdk/cmake/3.22.1
+      # Google's Android CLI 1.1.17205650, by the sha256 Google publishes beside it.
+      - {url: https://dl.google.com/android/cli/1.1.17205650/linux_x86_64/android-cli,
+         sha256: b212fd14721f4d8eb384da72901230546bc67277a211eb1f41ef32f964896981,
+         size: 66115536, unpack: file, to: android-cli/android-cli}
       # Eclipse Temurin JDK 17.0.21.1+2, by GitHub's sha256 of the release asset.
       - url: https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz
         sha256: 0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4
@@ -145,6 +159,11 @@ install:
       - *platform-37
       - *ndk
       - *cmake
+      # Google's Android CLI 1.1.17205650, its own arm64 build, by the sha256 Google publishes
+      # beside it.
+      - {url: https://dl.google.com/android/cli/1.1.17205650/linux_arm64/android-cli,
+         sha256: 689c8f9ea8ea8d98bd62840ae5e18268aa332ba8219b0156514828d293ae185a,
+         size: 65230776, unpack: file, to: android-cli/android-cli}
       # Eclipse Temurin JDK 17.0.21.1+2 for aarch64, by GitHub's sha256 of the release asset.
       - url: https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_linux_hotspot_17.0.21.1_2.tar.gz
         sha256: 1d808f4b558e9de63d8ba3ead21ffc8b9de204894eff3c19d52c1480aa17cc58
@@ -213,6 +232,14 @@ install:
              -keysize, "2048", -validity, "10000", -dname, "CN=Android Debug,O=Android,C=US",
              -noprompt]
         makes: [debug.keystore]
+      # The `android` its hosts run: the pinned Android CLI with --no-metrics, Google's own
+      # opt-out of its usage reports, on every command.
+      - name: Android CLI without usage reports
+        source: android-cli
+        steps:
+          - [sh, -c, "printf '#!/bin/sh\\nexec \"%s\" --no-metrics \"$@\"\\n' \"$0\" > \"$1\" && chmod 755 \"$1\"",
+             "{install}/android-cli/android-cli", "{install}/android-cli/android"]
+        makes: [android-cli/android]
     linux-arm64: *keystore
 pack:
   # Claude Code first: it is the Claude plan's own client; Codex is the ChatGPT plan's.
@@ -222,6 +249,7 @@ pack:
     avdmanager: sdk/cmdline-tools/latest/bin/avdmanager
     apkanalyzer: sdk/cmdline-tools/latest/bin/apkanalyzer
     adb: sdk/platform-tools/adb
+    android: android-cli/android
     apksigner: sdk/build-tools/36.0.0/apksigner
     zipalign: sdk/build-tools/36.0.0/zipalign
     aapt2: sdk/build-tools/36.0.0/aapt2

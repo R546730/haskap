@@ -390,12 +390,12 @@
   "query": "A footstep sound cuts off when another one plays, and the pause menu click is totally silent. Everything's going out the default channel."
  },
  {
-  "id": "knowledge-work-legal/triage-nda",
+  "id": "knowledge-work/triage-nda",
   "kind": "direct",
   "query": "can I sign this confidentiality agreement from a prospect as is, or does a lawyer need to see it?"
  },
  {
-  "id": "knowledge-work-legal/triage-nda",
+  "id": "knowledge-work/triage-nda",
   "kind": "indirect",
   "query": "A partner sent a two-pager to protect our shared secrets before talks start. I'm no lawyer and want to know if anything sneaky is buried in it, like a hiring ban."
  },
@@ -720,12 +720,12 @@
   "query": "I'm testing whether my coding tool can see more than one add-on; I dropped a nearly empty extra one into the folder."
  },
  {
-  "id": "knowledge-work-finance/financial-statements",
+  "id": "knowledge-work/financial-statements",
   "kind": "direct",
   "query": "Prepare this month's profit and loss and the other core accounting reports, compare them to last month, and flag anything that moved a lot."
  },
  {
-  "id": "knowledge-work-finance/financial-statements",
+  "id": "knowledge-work/financial-statements",
   "kind": "indirect",
   "query": "Board meeting tomorrow, and leadership wants a summary of how the company did this quarter against budget. The books just closed."
  },
@@ -1010,12 +1010,12 @@
   "query": "I've used the usual Python table library for years and jobs now take forever on bigger files. A colleague says a newer Rust-based tool is much faster; how do I switch?"
  },
  {
-  "id": "knowledge-work-legal/vendor-check",
+  "id": "knowledge-work/vendor-check",
   "kind": "direct",
   "query": "What contracts do we already have with Acme Supplies across our contract system, CRM and email, and what's missing or about to expire?"
  },
  {
-  "id": "knowledge-work-legal/vendor-check",
+  "id": "knowledge-work/vendor-check",
   "kind": "indirect",
   "query": "We're about to renew with a supplier and I have no idea what paperwork is signed. Finance thinks there's a data privacy addendum but I can't find it."
  },
@@ -1040,12 +1040,12 @@
   "query": "my AI-written draft has fake citations, i need genuine ones pulled from academic search databases for each claim"
  },
  {
-  "id": "knowledge-work-legal/meeting-briefing",
+  "id": "knowledge-work/meeting-briefing",
   "kind": "direct",
   "query": "I have a contract negotiation Thursday. Prepare me with background, what legal points to watch, and then keep track of follow-ups afterwards."
  },
  {
-  "id": "knowledge-work-legal/meeting-briefing",
+  "id": "knowledge-work/meeting-briefing",
   "kind": "indirect",
   "query": "I'm walking into a board session tomorrow where compliance will come up. I'd like to know the relevant context and not miss any tasks that come out of it."
  },
@@ -1200,12 +1200,12 @@
   "query": "Our group of tasks stopped handing out new work after the first one completed. I need to understand the mechanism that hands out new work to fix it."
  },
  {
-  "id": "knowledge-work-finance/variance-analysis",
+  "id": "knowledge-work/variance-analysis",
   "kind": "direct",
   "query": "Revenue came in 8% under plan. Break down what caused the shortfall by factor and write the explanation for leadership with a bridge chart."
  },
  {
-  "id": "knowledge-work-finance/variance-analysis",
+  "id": "knowledge-work/variance-analysis",
   "kind": "indirect",
   "query": "Expenses jumped between Q2 and Q3 and my CFO wants to know exactly why by Monday"
  },
@@ -1280,12 +1280,12 @@
   "query": "My boss handed me a finished deck that looks dated and wants it redone in our new company colors without rebuilding by hand."
  },
  {
-  "id": "knowledge-work-finance/reconciliation",
+  "id": "knowledge-work/reconciliation",
   "kind": "direct",
   "query": "match our bank statement to the cash ledger and categorize what doesn't tie out"
  },
  {
-  "id": "knowledge-work-finance/reconciliation",
+  "id": "knowledge-work/reconciliation",
   "kind": "indirect",
   "query": "It's month-end and what we owe suppliers per the detail records doesn't equal what the main books show. I need to find the gap."
  },
@@ -1400,12 +1400,12 @@
   "query": "Our new owner wants a report card for the entire website's search performance so she can decide what to fund first."
  },
  {
-  "id": "plan-critique/assumption-audit",
+  "id": "pm-claude-skills/assumption-audit",
   "kind": "direct",
   "query": "what am I taking for granted in my plan to open a second store?"
  },
  {
-  "id": "plan-critique/assumption-audit",
+  "id": "pm-claude-skills/assumption-audit",
   "kind": "indirect",
   "query": "My business case looks airtight to me, which is exactly what worries me. I want someone to poke at what it silently depends on."
  },
@@ -1530,22 +1530,22 @@
   "query": "Each of our teams chases different numbers and nobody agrees on the one number that says the product is winning."
  },
  {
-  "id": "knowledge-work-data/build-dashboard",
+  "id": "knowledge-work/build-dashboard",
   "kind": "direct",
   "query": "Turn our monthly sales spreadsheet into a single web page with headline number tiles, a filterable table and charts I can email to my boss."
  },
  {
-  "id": "knowledge-work-data/validate-data",
+  "id": "knowledge-work/validate-data",
   "kind": "direct",
   "query": "Before I present these churn numbers tomorrow, double-check my analysis for mistakes in the joins, the arithmetic and any bias."
  },
  {
-  "id": "knowledge-work-data/explore-data",
+  "id": "knowledge-work/explore-data",
   "kind": "indirect",
   "query": "Someone dumped a 2 GB CSV export on me with 80 columns and no documentation, and I need to know what's in it and whether it's usable."
  },
  {
-  "id": "knowledge-work-data/analyze",
+  "id": "knowledge-work/analyze",
   "kind": "indirect",
   "query": "Signups dropped 30% last week and my boss wants to know why by the end of the day; the event exports are in the project folder."
  },

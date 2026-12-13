@@ -495,6 +495,38 @@ def question(m) -> str:
     return ""
 
 
+# Returns: Non-free part ``name`` of manifest ``m`` (its nonfree_parts: Scientific Skills'
+#   rowan) as what reads a manifest's licence reads it (question, facts, licence_line,
+#   limiting): its id "<entry>/<part>" (the key a plan's licence answer is kept under), its name,
+#   its own licence and authors at the entry's repository and pin, the entry's shelf; ``of`` is
+#   the entry's id.
+def part(m, name: str):
+    from types import SimpleNamespace
+
+    p = m.nonfree_parts[name]
+    up = SimpleNamespace(licence=p.licence, licence_files=p.licence_files,
+                         authors=p.authors or m.upstream.authors, repo=m.upstream.repo,
+                         commit=m.upstream.commit, tag=m.upstream.tag, kind="git")
+    return SimpleNamespace(id=f"{m.id}/{name}", name=f"{m.name}: {name}", upstream=up,
+                           shelf=m.shelf, group=m.group, pack=None, agents=(), models=None,
+                           install=SimpleNamespace(toolchain=""), nonfree_parts={}, of=m.id,
+                           part=name)
+
+
+# Returns: The licence facts of each non-free part of ``m`` (its nonfree_parts), as its card and
+#   page show each beside the entry's own licence: [{"id", "part", "name", "licence",
+#   "licence_line", "allows", "authors", "skills"}]; [] for an entry with none.
+def part_facts(m) -> list[dict]:
+    out = []
+    for name in getattr(m, "nonfree_parts", None) or {}:
+        v = part(m, name)
+        skills = [s.name for s in (m.pack.skills if m.pack else ()) if s.part == name]
+        out.append({"id": v.id, "part": name, "name": name, "licence": v.upstream.licence,
+                    "licence_line": licence_line(v), "allows": terms(v.upstream.licence)[0] + ".",
+                    "authors": v.upstream.authors, "skills": skills})
+    return out
+
+
 # Returns: {"area", "licence", "licence_line", "allows", "needs"}: the facts a credit, a card
 #   or a listing shows of ``m``'s licence.
 def facts(m, lookup=None) -> dict:

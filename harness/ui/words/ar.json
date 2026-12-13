@@ -5243,5 +5243,6 @@
  "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "ما يتطلبه نوع عمل كل وكيل، على كل نموذج يقبل إعداد الجهد. النموذج الذي لا يقبله يستخدم إعداده الافتراضي.",
  "Monitor": "المتابعة",
  "The run’s workflow, deliverables and activity": "سير العمل والنتائج والنشاط الخاصة بالتشغيل",
- "asks you": "يسألك"
+ "asks you": "يسألك",
+ "Includes": "يتضمن"
 }

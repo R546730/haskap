@@ -25,9 +25,11 @@ def test_a_packs_browser_gets_the_working_copy_and_its_kept_profile(tmp_path, mo
     assert got.request["uploads"] == [str(ws)]
     assert got.request["profile"] == str(tmp_path / "homes" / "scientific-skills" /
                                          "browser-profiles" / "sign-in")
-    # A pack without a home (Browser Use MCP): the working copy, no kept profile.
-    got = entry_run._browser_of(host, registry.get("browser-use-mcp"),
+    # An own client's agent mode (browser-use's): the working copy, and the entry's own kept
+    # profile, as its own runs have it.
+    got = entry_run._browser_of(host, registry.get("browser-use"),
                                 SimpleNamespace(run_dir=str(tmp_path)), tmp_path / "s", plan,
                                 proxy.ProxyState({}, generations={}), lambda e: None,
-                                "browser-use-mcp", workspace=ws)
-    assert got.request["uploads"] == [str(ws)] and "profile" not in got.request
+                                "browser-use", workspace=ws)
+    assert got.request["uploads"] == [str(ws)]
+    assert got.request["profile"].startswith(str(tmp_path / "homes" / "browser-use"))

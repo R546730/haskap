@@ -10,7 +10,7 @@
 #   hosts. A sender is an adapter's own (its sender.py: SENDERS = {name: function(request,
 #   Context) -> {"sent", "text"}}), run for that entry or pack only.
 # Used by: harness.entries.run (the senders of a run's entry and pack, given to its ask
-#   service), adapters/browser_use_mcp_adapter/sender.py, tests/entries/test_senders.py.
+#   service), adapters/browser_use_adapter/sender.py, tests/entries/test_senders.py.
 
 from __future__ import annotations
 

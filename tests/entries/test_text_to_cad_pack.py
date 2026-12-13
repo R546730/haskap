@@ -70,6 +70,27 @@ def test_text_to_cad_is_a_sound_pack_on_claude_code_or_codex():
                        "preview": ("image", "preview.png", False)}
 
 
+# All eight of its skills, and what each needs: the integrations in its environment, OrcaSlicer
+# for print3d, PyPI for an environment `cad run` makes on first need, SendCutSend's sources.
+def test_it_offers_every_skill_with_what_each_needs():
+    e = _entry()
+    m = e.manifest
+    found = {p.parent.name for p in (e.source_dir / "skills").glob("*/SKILL.md")}
+    assert {s.name for s in m.pack.skills} == found and len(found) == 8
+    assert {s.path for s in m.pack.skills} == {f"skills/{n}" for n in found}
+    text = (e.adapter_dir / "requirements.lock").read_text()
+    for pin in ("netgen-mesher==", "cad-ccx==", "trimesh==", "mujoco-core==", "mujoco-studio==",
+                "coacd==", "kicode==", "kicode-pcb=="):
+        assert f"\n{pin}" in text, pin
+    (orca,) = m.install.extra["linux-x64"]
+    assert orca.url.endswith("/v2.5.3/OrcaSlicer_Linux_AppImage_Ubuntu2404_V2.5.3.AppImage")
+    assert m.pack.platform_tools == {"linux-x64": {"orca-slicer": orca.to}}
+    assert m.pack.env["APPIMAGE_EXTRACT_AND_RUN"] == "1" and m.pack.python == "venv"
+    assert m.network.hosts == ("pypi.org", "files.pythonhosted.org", "cdn.sendcutsend.com")
+    sources = (e.source_dir / "skills/sendcutsend/references/official-sources.md").read_text()
+    assert "https://cdn.sendcutsend.com/specs/" in sources
+
+
 def test_its_engine_is_hash_locked_wheels_of_the_release():
     e = _entry()
     i = e.manifest.install
@@ -161,8 +182,10 @@ def test_pack_env_may_never_set_one_of_haskaps_or_a_controls(key):
 def _installed(tmp_path: Path, monkeypatch) -> Path:
     inst = tmp_path / "inst"
     (inst / "venv" / "bin").mkdir(parents=True)
-    for program in ("python", "cad", "cad-mcp"):
+    for program in ("python", "python3", "cad", "cad-mcp"):
         (inst / "venv" / "bin" / program).write_bytes(b"#!/bin/sh\n")
+    (inst / "orca").mkdir()
+    (inst / "orca" / "OrcaSlicer.AppImage").write_bytes(b"\x7fELF")
     monkeypatch.setattr(install, "installed", lambda entry: inst)
     return inst
 
@@ -174,14 +197,17 @@ def test_its_server_has_only_viewer_tools_and_its_switches_off(tmp_path, monkeyp
     assert srv["env"] == {**SWITCHES, "CAD_MCP_PRESENTATION": "text"}
     assert tuple(srv["tools"]) == VIEWER_TOOLS and srv["code_tools"] == {}
     _root, tools = packs.tools(_entry())
-    assert tools == (("cad", (inst / "venv" / "bin" / "cad").resolve()),)
+    orca = (("orca-slicer", (inst / "orca" / "OrcaSlicer.AppImage").resolve()),) \
+        if install.platform_key() == "linux-x64" else ()
+    assert tools == (("cad", (inst / "venv" / "bin" / "cad").resolve()), *orca)
 
 
 def test_the_brief_says_how_to_build_and_deliver_offline(tmp_path, monkeypatch):
     _installed(tmp_path, monkeypatch)
     text = packs.brief(_entry(), tmp_path / "out")
     assert "<!--" not in text and "{outputs}" not in text
-    for said in ("cad doctor", "cad run", "no network", f"{tmp_path}/out/part.step",
+    for said in ("cad doctor", "cad run", "orca-slicer --appimage-extract", "from PyPI",
+                 f"{tmp_path}/out/part.step",
                  f"{tmp_path}/out/part.glb", f"{tmp_path}/out/preview.png"):
         assert said in text, said
     assert "curl" in text and "refused" in text

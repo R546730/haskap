@@ -1,23 +1,34 @@
 <!-- adapters/hyperframes_adapter/brief.md
 Purpose: What HyperFrames's host is told before the task: how to write a HyperFrames composition
-  with the pinned installation and render it offline with HyperFrames's own CLI in the pinned
-  Chrome, and where the video goes. {install}, {source} and {outputs} are filled in per run; this
+  with the pinned installation and render it with HyperFrames's own CLI in the pinned Chrome,
+  what its skills reach (the public web, HeyGen and Figma on the person's accounts), and where
+  the video goes. {install}, {source} and {outputs} are filled in per run; this
   comment is left out.
 Used by: harness.entries.packs.brief (manifest pack.brief). -->
 # How HyperFrames runs here
 
-HyperFrames 0.9.85 (https://hyperframes.heygen.com) is installed: no account, no API key, no
-network. A video is an HTML page (a composition) whose elements carry `data-start` and
-`data-duration` and are animated with a paused GSAP timeline; `hyperframes render` seeks the page
-to each frame in Chrome and has FFmpeg encode them. Do not install or update anything; never
-run npm or npx; do not use `init`, `capture`, `tts`, `transcribe`, `cloud`, `lambda`, `cloudrun`,
-`share`, `publish` or `upgrade` (they need the network). Its guides are in
-`{source}/skills/hyperframes/SKILL.md` and `{source}/skills/hyperframes/references/` (start with
-`format.md`), and the commands in `{source}/skills/hyperframes-cli/SKILL.md`. Use no web fonts,
-scripts or pictures from the web: a font is a system font or a file in the project, and
-`gsap` is provided by the renderer when the page names its usual script address
-(`https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js`). On your PATH: `node`,
-`hyperframes`, `ffmpeg`, `ffprobe` and `chromium` (a pinned Chrome Headless Shell).
+HyperFrames 0.9.85 (https://hyperframes.heygen.com) is installed, with all of its skills. A
+video is an HTML page (a composition) whose elements carry `data-start` and `data-duration` and
+are animated with a paused GSAP timeline; `hyperframes render` seeks the page to each frame in
+Chrome and has FFmpeg encode them. Do not install or update anything: never run npm or npx (a
+skill's `npx hyperframes <command>` is `hyperframes <command>` here) and never `upgrade`. Its
+guides are in `{source}/skills/hyperframes/SKILL.md` and `{source}/skills/hyperframes/references/`
+(start with `format.md`), the commands in `{source}/skills/hyperframes-cli/SKILL.md`, its house
+style for launch videos in `{source}/.claude/skills/`, and its registry's pinned copy in
+`{source}/registry/`. On your PATH: `node`, `hyperframes`, `ffmpeg`, `ffprobe` and `chromium` (a
+pinned Chrome Headless Shell).
+
+The public web is reachable (each connection recorded): `capture` a page the task names,
+`add` from its public registry, logos and public footage, as its skills say. HeyGen (media-use's
+catalog, voices, images and generated video, `cloud` renders and `share`) works when the person
+connected their HeyGen account: `HEYGEN_API_KEY` is then set and `hyperframes auth status` says
+so; never run `auth login` or ask for a key, and without it use what needs no account and say
+what was left out. Figma's MCP server is one of your tools when the person connected Figma. A
+render itself uses no web fonts, scripts or pictures from the web: `gsap` is provided by the
+renderer when the page names its usual script address
+(`https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js`), and a font is a system font or a
+file in the project. Do not send its usage note (`hyperframes events`): its usage reports are
+off here.
 
 Before any `hyperframes` command, in the same shell command, set the three pinned programs:
 

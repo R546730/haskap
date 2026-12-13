@@ -92,7 +92,8 @@ class MadePlugins:
 
 # Makes one plugin folder per plugin of pack ``pack_id`` (manifest pack.plugins,
 #   harness.entries.packs.pack_plugins) under ``under``, as its marketplace would install it:
-#   its plugin.json naming it, a link per skill of ``skills`` that is in it (skills/<name>),
+#   its plugin.json naming it, a link per skill of ``skills`` that is in it (skills/<its
+#   folder's name>),
 #   a link to each other entry at its root (its agents, commands, Workflow scripts and every
 #   folder they use, as ${CLAUDE_PLUGIN_ROOT} names them), and its hooks folder made of links
 #   to its own files with its hooks.json Haskap's (packs.checked_hooks: each command hook run
@@ -108,13 +109,16 @@ def make_pack_plugins(pack_id: str, skills: tuple[tuple[str, Path], ...], under:
     if not plugins:
         return None
     by, rest = packs.skills_by_plugin(plugins, skills)
+    # Each skill under its own folder's name in its plugin, as its marketplace installs it
+    # (a skill listed under its plugin's name, packs.qualified, is "call-prep" there).
+    folder_of = {s.name: Path(s.path).name for s in pack.manifest.pack.skills}
     folders, ro = [], []
     for p in plugins:
         folder = under / p.name
         (folder / ".claude-plugin").mkdir(parents=True, exist_ok=True)
         (folder / ".claude-plugin" / "plugin.json").write_text(
             json.dumps({"name": p.name}), encoding="utf-8")
-        ro += link(by[p.name], folder / "skills")
+        ro += link(tuple((folder_of.get(n, n), f) for n, f in by[p.name]), folder / "skills")
         for name, target in p.parts:
             place = folder / name
             if place.is_symlink():

@@ -11,21 +11,41 @@
 # as a hash-locked Python environment instead: its library with the CAD kernel (build123d 0.13
 # on OCP 8.0, OpenCASCADE without VTK), its `cad` command and warm CAD server, and its MCP
 # transport, each the project's own wheel of this release (checked byte for byte against the
-# pinned source by its tests). It gives its host:
-# * its `cad` skill (skills/cad), read-only;
+# pinned source by its tests), with the integrations its skills use that an environment can
+# carry (requirements.in: netgen and CalculiX for stress studies, trimesh for a mesh's
+# manufacturing check, MuJoCo's core and Studio, CoACD, and on Linux x86-64 and Apple silicon
+# kicode, KiCad's headless kicad-cli and KiPy), so each operation on them runs in this
+# environment. It gives its host:
+# * all eight of its skills (skills/), read-only: cad, engineering-drawing, fea, pcb, print3d,
+#   render, robot-simulation and sendcutsend;
 # * the `cad` command on PATH: `cad run` builds a model in its warm server (started inside the
 #   host's jail; this environment carries the kernel, so the server makes no environment of
-#   its own and needs no network), `cad model export` writes STEP, GLB, STL and 3MF, `cad
-#   model snapshot` renders a view with OpenCASCADE, and its manufacturing checks (machining,
-#   sheet, molding, printing) are its own;
+#   its own), `cad model export` writes STEP, GLB, STL and 3MF, `cad model snapshot` renders a
+#   view with OpenCASCADE, and its manufacturing checks (machining, sheet, molding, printing),
+#   stress studies (`cad <type> solve`), engineering drawings (cad.eng_drawing, a PDF), KiCad
+#   checks and exports (`cad kicad_pcb drc|export`, `cad kicad_sch erc|export`), URDF, SRDF and
+#   MuJoCo checks are its own;
+# * an environment `cad run` makes on first need for a script that uses an integration this one
+#   does not carry or a package of its own (render's bpy, Blender as a Python module; a script's
+#   own header), as upstream makes it: by its uv, cad pinned at this release, from PyPI
+#   (pypi.org, files.pythonhosted.org) through its host's one way out, each connection recorded;
+# * OrcaSlicer 2.5.3 (AGPL-3.0, the project's own Linux AppImage, by GitHub's sha256 of the
+#   release asset) as `orca-slicer`, for print3d's headless slicing (it runs unpacked, without
+#   FUSE: APPIMAGE_EXTRACT_AND_RUN), on Linux x86-64 (on a Mac its release is a disk image,
+#   which Haskap does not unpack yet: print3d writes the presets and the person slices there);
+#   print3d's Bambu Lab hand-off is the person's own (the sliced .gcode.3mf is delivered, and they
+#   open it in Bambu Connect or Bambu Studio on their computer, as the skill says; the agent
+#   never controls a printer);
+# * SendCutSend's official sources (cdn.sendcutsend.com: its ordering guide, catalog and specs,
+#   which sendcutsend reads before each review; no account);
 # * its MCP transport (cad-mcp), with its viewer tools only: none runs code;
-# * a brief (brief.md): offline, how to deliver.
+# * a brief (brief.md): how to deliver.
 # Its telemetry, version check and automatic updates are off by its own settings
-# (CAD_TELEMETRY=0, DO_NOT_TRACK=1, CAD_UPDATE_CHECK=0, given to its host's jail as pack.env);
-# the jail has no network anyway. Its first `cad doctor` registers the installation in the
-# jail's own state folder (it changes nothing outside it). Haskap adds only its general
-# checks: the files are what they say, a reviewer of another model family looks at the
-# rendered view, and the GLB opens in Haskap's 3D viewer.
+# (CAD_TELEMETRY=0, DO_NOT_TRACK=1, CAD_UPDATE_CHECK=0, given to its host's jail as pack.env).
+# Its first `cad doctor` registers the installation in the jail's own state folder (it changes
+# nothing outside it). Haskap adds only its general checks: the files are what they say, a
+# reviewer of another model family looks at the rendered view, and the GLB opens in Haskap's 3D
+# viewer.
 schema: 1
 id: text-to-cad
 name: text-to-cad
@@ -48,21 +68,49 @@ upstream:
 source:
   path: catalog_upstream/text-to-cad
 install:
-  # Its engine as a hash-locked Python environment (requirements.in says what and why): 69
-  # wheels, OCP's the largest (about 67 MB). Python 3.13 (its floor) is Ubuntu 26.04's.
+  # Its engine as a hash-locked Python environment (requirements.in says what and why): 97
+  # packages, kicode-pcb's and OCP's the largest (about 85 and 67 MB). Python 3.13 (its floor) is
+  # Ubuntu 26.04's.
   method: pip-venv
   lockfile: requirements.lock
   python: "3.13"
   # Nothing is built from the source: the project's own wheels of this release carry the
   # code, and the pinned source is what they are checked against.
   source_use: path
+  # OrcaSlicer 2.5.3's Linux AppImage (print3d), by GitHub's sha256 of the release asset.
+  extra:
+    linux-x64:
+      - {url: https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v2.5.3/OrcaSlicer_Linux_AppImage_Ubuntu2404_V2.5.3.AppImage,
+         sha256: 9f267beb0d6264d0326c888616d2a5a81461acb847de1c44a5a3178b3049b89a,
+         size: 201165304, unpack: file, to: orca/OrcaSlicer.AppImage}
 pack:
   hosts: [claude-code, codex, opencode]
   skills:
     # Its model scripts run in its CAD server, and each command its host runs is checked.
     - {name: cad, path: skills/cad, risk: R1}
+    - {name: engineering-drawing, path: skills/engineering-drawing, risk: R1}
+    - {name: fea, path: skills/fea, risk: R1}
+    - name: pcb
+      path: skills/pcb
+      risk: R1
+      note: "KiCad's headless command line comes with it on Linux x86-64 and Apple silicon, the platforms its KiCad build is published for."
+    - name: print3d
+      path: skills/print3d
+      risk: R1
+      note: "It slices with the pinned OrcaSlicer on Linux; you open the sliced file in Bambu Connect or your printer's app yourself, as the skill says."
+    - name: render
+      path: skills/render
+      risk: R1
+      note: "Its Blender module (about 262 MB) is downloaded from PyPI the first time a run renders."
+    - {name: robot-simulation, path: skills/robot-simulation, risk: R1}
+    - {name: sendcutsend, path: skills/sendcutsend, risk: R1}
   tools:
     cad: venv/bin/cad
+  platform_tools:
+    linux-x64:
+      orca-slicer: orca/OrcaSlicer.AppImage
+  # print3d's `python scripts/orca_presets.py`: this environment's Python.
+  python: venv
   mcp:
     cad:
       command: venv/bin/cad-mcp
@@ -79,6 +127,8 @@ pack:
     CAD_TELEMETRY: "0"
     DO_NOT_TRACK: "1"
     CAD_UPDATE_CHECK: "0"
+    # OrcaSlicer's AppImage runs unpacked into the jail's own temporary folder, without FUSE.
+    APPIMAGE_EXTRACT_AND_RUN: "1"
   brief: brief.md
 entry_points:
   - id: design
@@ -102,6 +152,9 @@ entry_points:
 network:
   models: proxy-only
   search: none
+  # PyPI, for an environment `cad run` makes on first need (render's Blender module, a script's
+  # own packages), and SendCutSend's official sources (sendcutsend).
+  hosts: [pypi.org, files.pythonhosted.org, cdn.sendcutsend.com]
 sandbox:
   workspace: rw
   # Its snapshots are drawn by OpenCASCADE in OpenGL, on a virtual display of its own
@@ -130,7 +183,8 @@ risk:
   tier: R1
   reasons:
     - Its host runs `cad run` on the model scripts it writes (Python in text-to-cad's CAD server, inside the sandbox); each command is checked before it runs.
-    - No network, and its telemetry is off by its own settings.
+    - "It reaches PyPI only for an environment `cad run` makes on first need (render's Blender module, a script's own packages), and SendCutSend's published sources for sendcutsend; each connection is recorded, and its telemetry is off by its own settings."
+    - "Its stress studies, drawings, KiCad checks and exports, robot descriptions and slices run in the sandbox on pinned programs (CalculiX, netgen, KiCad's command line, MuJoCo, OrcaSlicer); it never sends an order or a print: you do that yourself."
 tests:
   offline: [tests/entries/test_text_to_cad_pack.py]
   live: [claude_sub, chatgpt_sub]

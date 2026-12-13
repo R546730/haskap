@@ -11,9 +11,23 @@
 # OpenCode's as sub-agents (pack.plugin everywhere).
 # Its ten slash commands are for a person typing (disable-model-invocation): each entry point is
 # the person starting one, and the brief names the command's file its host follows.
-# Node.js 24.21.0 (Haskap's pin, its one installed program) runs its quality gate
-# (constraint-driven-development/scripts/quality-gate.mjs). Its accessibility audit script fetches
-# @axe-core/cli and pa11y with their browsers when it runs, so it is not run here.
+# Node.js 24.21.0 (Haskap's pin) runs its quality gate
+# (constraint-driven-development/scripts/quality-gate.mjs). What its accessibility audit and
+# browser testing run, pinned in its installation: @axe-core/cli 4.13.0 and pa11y 9.1.1 (the
+# versions its audit-a11y.sh names) and chrome-devtools-mcp 1.16.0, installed by npm ci from
+# package-lock.json (every package by its integrity hash, no install scripts: chromedriver's and
+# puppeteer's downloads never run); the Chrome Headless Shell 156.0.8078.4 the other entries pin,
+# and ChromeDriver 156.0.8078.4 for it from Google's Chrome for Testing (each by its sha256, the
+# md5 Google's storage records checked too), started without Chrome's own sandbox, which cannot
+# start in Haskap's jail (bin/chrome, shim/chrome-no-sandbox). audit-a11y.sh runs unmodified: its
+# `npx --yes @axe-core/cli@4.13.0` and `npx --yes pa11y@9.1.1` run the pinned copies through
+# Haskap's npx (bin/npx, shim/npx.mjs; anything else is npm's own npx), axe on that ChromeDriver
+# and Chrome by its own CHROMEDRIVER_TEST_PATH and CHROME_TEST_PATH, pa11y's Puppeteer on that
+# Chrome by PUPPETEER_EXECUTABLE_PATH, Selenium Manager's statistics and downloads off. Its
+# browser testing skill drives that Chrome through Google's Chrome DevTools MCP server, given to
+# its host as the `chrome-devtools` MCP server (its own --isolated profile, headless, its usage
+# statistics, update check and CrUX lookups off), on the pages of the project's own servers in
+# the jail; the browser is in the host's jail, behind its walls.
 # Its plugin ships no hooks: hooks/*.sh are ones a person adds to their own settings.
 # Kept but not used: its own evaluations, validators and the setup guides for other tools.
 schema: 1
@@ -65,6 +79,71 @@ install:
       to: node
       strip: 1
   program: node/bin/node
+  # @axe-core/cli 4.13.0, pa11y 9.1.1 and chrome-devtools-mcp 1.16.0 with what they need
+  # (package.json beside it), npm ci on the pinned Node, into node-packages/.
+  node_packages: package-lock.json
+  # The Chrome Headless Shell 156.0.8078.4 (the other entries' pin: the same files and sha256),
+  # and ChromeDriver 156.0.8078.4 for it from Chrome for Testing's own storage (sha256 of the
+  # file whose md5 that storage records), each platform's build.
+  extra:
+    linux-x64:
+      - url: https://cdn.playwright.dev/builds/cft/156.0.8078.4/linux64/chrome-headless-shell-linux64.zip
+        sha256: c3e50596aef52c58f8fda3c6b3411c33d34c88b177b3ed1c2243359fd3b8ba20
+        unpack: zip
+        to: browser
+        strip: 1
+      - {url: https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.4/linux64/chromedriver-linux64.zip,
+         sha256: ae36d1b2391e6852594d7dd1be963f818ca05f117cfc5fdcb41c33f3074afa8b,
+         size: 11893463, unpack: zip, to: chromedriver, strip: 1}
+    linux-arm64:
+      - url: https://cdn.playwright.dev/builds/cft/156.0.8078.4/linux-arm64/chrome-headless-shell-linux-arm64.zip
+        sha256: 81ab9d4d3c301dc5fdfb6c541b9e6632b16fc819a6a854460f40a76fe2b2c476
+        size: 125711061
+        unpack: zip
+        to: browser
+        strip: 1
+      - {url: https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.4/linux-arm64/chromedriver-linux-arm64.zip,
+         sha256: 35fda197afe7a86c0f79a0c9483fb13966557cbe2a336a052e69b49570f9e4d0,
+         size: 10955640, unpack: zip, to: chromedriver, strip: 1}
+    darwin-x64:
+      - url: https://cdn.playwright.dev/builds/cft/156.0.8078.4/mac-x64/chrome-headless-shell-mac-x64.zip
+        sha256: 8a9e4a32ba5b1a796f8b16d01896e355cf6662544d9743296394fd999d782331
+        unpack: zip
+        to: browser
+        strip: 1
+      - {url: https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.4/mac-x64/chromedriver-mac-x64.zip,
+         sha256: c20a872f83c9dba838607a1665abeae1e9e9b6c25419048bb0297e098dc8539a,
+         size: 10508332, unpack: zip, to: chromedriver, strip: 1}
+    darwin-arm64:
+      - url: https://cdn.playwright.dev/builds/cft/156.0.8078.4/mac-arm64/chrome-headless-shell-mac-arm64.zip
+        sha256: 94e4337b70cbc5638f0935fbc46b9f242bc7416f657e3fbe924baf348404b53d
+        size: 103778487
+        unpack: zip
+        to: browser
+        strip: 1
+      - {url: https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.4/mac-arm64/chromedriver-mac-arm64.zip,
+         sha256: 979e8b931c87894c5fed0e708f481666a30950531115c261b80bd906fcab7397,
+         size: 9387647, unpack: zip, to: chromedriver, strip: 1}
+  # Haskap's npx (shim/npx.mjs) and its Chrome without Chrome's own sandbox
+  # (shim/chrome-no-sandbox), written into the installation by the pinned Node from the base64
+  # below (no network, no adapter files; tests/entries/test_engineering_packs.py checks each is
+  # the committed shim).
+  builds:
+    linux-x64: &shims
+      - name: Haskap's npx and Chrome for Agent Skills
+        source: node
+        path: [node/bin]
+        steps:
+          - [node, "-e", 'const fs=require("node:fs"),p=require("node:path");const o=process.argv[1];fs.mkdirSync(p.dirname(o),{recursive:true});fs.writeFileSync(o,Buffer.from(process.argv[2],"base64"));fs.chmodSync(o,0o755);',
+             "{install}/bin/npx",
+             "IyEvdXNyL2Jpbi9lbnYgbm9kZQovLyBIYXNrYXAncyBucHggZm9yIEFnZW50IFNraWxsczogaXRzIGFjY2Vzc2liaWxpdHkgYXVkaXQgKHNraWxscy9hY2Nlc3NpYmlsaXR5LWVuZ2luZWVyaW5nLwovLyBzY3JpcHRzL2F1ZGl0LWExMXkuc2gpIHJ1bnMgYG5weCAtLXllcyBAYXhlLWNvcmUvY2xpQDQuMTMuMCAuLi5gIGFuZCBgbnB4IC0teWVzIHBhMTF5QDkuMS4xIC4uLmAsCi8vIGFuZCBpdHMgYnJvd3NlciB0ZXN0aW5nIHNraWxsIG5hbWVzIGBucHggLXkgY2hyb21lLWRldnRvb2xzLW1jcEBsYXRlc3RgOiBlYWNoIG9mIHRob3NlIHJ1bnMgdGhlCi8vIGNvcHkgcGlubmVkIGluIHRoaXMgaW5zdGFsbGF0aW9uIChub2RlLXBhY2thZ2VzLywgYnkgdGhlIGxvY2tmaWxlJ3MgaW50ZWdyaXR5IGhhc2hlcyksIG9mZmxpbmUuCi8vIEFueXRoaW5nIGVsc2UgaXMgbnBtJ3Mgb3duIG5weCwgdW5jaGFuZ2VkLiBTZWxmLWxvY2F0aW5nOiA8aW5zdGFsbD4vYmluL25weCAtPiA8aW5zdGFsbD4uCmltcG9ydCB7IHJlYWxwYXRoU3luYyB9IGZyb20gIm5vZGU6ZnMiOwppbXBvcnQgeyBkaXJuYW1lLCBqb2luIH0gZnJvbSAibm9kZTpwYXRoIjsKaW1wb3J0IHsgc3Bhd25TeW5jIH0gZnJvbSAibm9kZTpjaGlsZF9wcm9jZXNzIjsKCmNvbnN0IHJvb3QgPSBkaXJuYW1lKGRpcm5hbWUocmVhbHBhdGhTeW5jKHByb2Nlc3MuYXJndlsxXSkpKTsKY29uc3QgbW9kdWxlcyA9IGpvaW4ocm9vdCwgIm5vZGUtcGFja2FnZXMiLCAibm9kZV9tb2R1bGVzIik7Ci8vIG5hbWU6IFt0aGUgcGlubmVkIHZlcnNpb24sIGl0cyBwcm9ncmFtIGluIG5vZGUtcGFja2FnZXMvbm9kZV9tb2R1bGVzXS4KY29uc3QgUElOTkVEID0gewogICJAYXhlLWNvcmUvY2xpIjogWyI0LjEzLjAiLCAiQGF4ZS1jb3JlL2NsaS9kaXN0L3NyYy9iaW4vY2xpLmpzIl0sCiAgInBhMTF5IjogWyI5LjEuMSIsICJwYTExeS9iaW4vcGExMXkuanMiXSwKICAiY2hyb21lLWRldnRvb2xzLW1jcCI6IFsiMS4xNi4wIiwKICAgICJjaHJvbWUtZGV2dG9vbHMtbWNwL291dC9EZWZhdWx0L2dlbi9zcmMvYmluL2Nocm9tZS1kZXZ0b29scy1tY3AuanMiXSwKfTsKY29uc3QgYXJndiA9IHByb2Nlc3MuYXJndi5zbGljZSgyKTsKLy8gbnB4J3MgZmxhZ3MgdGhhdCB0YWtlIG5vIHZhbHVlOyB3aXRoIC0tcGFja2FnZSwgLXAgb3IgLS1jYWxsICgtYykgaXQgaXMgbnBtJ3Mgb3duIG5weC4KY29uc3QgZmxhZ3MgPSBuZXcgU2V0KFsiLXkiLCAiLS15ZXMiLCAiLS1ubyIsICItcSIsICItLXF1aWV0IiwgIi0tcHJlZmVyLW9mZmxpbmUiLCAiLS1vZmZsaW5lIiwKICAiLS1pZ25vcmUtZXhpc3RpbmciLCAiLS1pbnN0YWxsLWxpbmtzIl0pOwpsZXQgaSA9IDA7CmxldCBvd24gPSBmYWxzZTsKd2hpbGUgKGkgPCBhcmd2Lmxlbmd0aCkgewogIGNvbnN0IGEgPSBhcmd2W2ldOwogIGlmIChhID09PSAiLS0iKSB7IGkrKzsgYnJlYWs7IH0KICBpZiAoWyItcCIsICItLXBhY2thZ2UiLCAiLWMiLCAiLS1jYWxsIl0uaW5jbHVkZXMoYS5zcGxpdCgiPSIpWzBdKSkgeyBvd24gPSB0cnVlOyBicmVhazsgfQogIGlmIChmbGFncy5oYXMoYSkgfHwgYS5zdGFydHNXaXRoKCItLSIpKSB7IGkrKzsgY29udGludWU7IH0KICBicmVhazsKfQpjb25zdCBzcGVjID0gb3duID8gIiIgOiAoYXJndltpXSB8fCAiIik7CmNvbnN0IGF0ID0gc3BlYy5sYXN0SW5kZXhPZigiQCIpOwpjb25zdCBuYW1lID0gYXQgPiAwID8gc3BlYy5zbGljZSgwLCBhdCkgOiBzcGVjOwpjb25zdCB2ZXJzaW9uID0gYXQgPiAwID8gc3BlYy5zbGljZShhdCArIDEpIDogIiI7CmNvbnN0IHBpbm5lZCA9IFBJTk5FRFtuYW1lXTsKbGV0IHI7CmlmIChwaW5uZWQgJiYgWyIiLCAibGF0ZXN0IiwgcGlubmVkWzBdXS5pbmNsdWRlcyh2ZXJzaW9uKSkgewogIHIgPSBzcGF3blN5bmMocHJvY2Vzcy5leGVjUGF0aCwgW2pvaW4obW9kdWxlcywgcGlubmVkWzFdKSwgLi4uYXJndi5zbGljZShpICsgMSldLAogICAgeyBzdGRpbzogImluaGVyaXQiIH0pOwp9IGVsc2UgewogIHIgPSBzcGF3blN5bmMocHJvY2Vzcy5leGVjUGF0aCwKICAgIFtqb2luKHJvb3QsICJub2RlIiwgImxpYiIsICJub2RlX21vZHVsZXMiLCAibnBtIiwgImJpbiIsICJucHgtY2xpLmpzIiksIC4uLmFyZ3ZdLAogICAgeyBzdGRpbzogImluaGVyaXQiIH0pOwp9CnByb2Nlc3MuZXhpdChyLnN0YXR1cyA9PT0gbnVsbCA/IDEgOiByLnN0YXR1cyk7Cg=="]
+          - [node, "-e", 'const fs=require("node:fs"),p=require("node:path");const o=process.argv[1];fs.mkdirSync(p.dirname(o),{recursive:true});fs.writeFileSync(o,Buffer.from(process.argv[2],"base64"));fs.chmodSync(o,0o755);',
+             "{install}/bin/chrome",
+             "IyEvYmluL3NoCiMgSGFza2FwJ3MgQ2hyb21lIGZvciBBZ2VudCBTa2lsbHMnIGF1ZGl0IGFuZCBicm93c2VyIHRlc3RzOiB0aGUgcGlubmVkIENocm9tZSBIZWFkbGVzcyBTaGVsbAojIGJlc2lkZSB0aGlzIGZpbGUncyBmb2xkZXIsIHdpdGhvdXQgQ2hyb21lJ3Mgb3duIHNhbmRib3gsIHdoaWNoIGNhbm5vdCBzdGFydCBpbnNpZGUgSGFza2FwJ3MKIyBqYWlsICh0aGUgamFpbCBpcyBpdHMgc2FuZGJveCksIGFzIHRoZSBvdGhlciBlbnRyaWVzIHN0YXJ0IGl0LiBTZWxmLWxvY2F0aW5nOgojIDxpbnN0YWxsPi9iaW4vY2hyb21lIC0+IDxpbnN0YWxsPi9icm93c2VyL2Nocm9tZS1oZWFkbGVzcy1zaGVsbC4KaGVyZT0kKGRpcm5hbWUgIiQocmVhZGxpbmsgLWYgIiQwIikiKQpleGVjICIkaGVyZS8uLi9icm93c2VyL2Nocm9tZS1oZWFkbGVzcy1zaGVsbCIgLS1uby1zYW5kYm94ICIkQCIK"]
+        makes: [bin/npx, bin/chrome]
+    linux-arm64: *shims
+    darwin-arm64: *shims
+    darwin-x64: *shims
 pack:
   # Claude Code first: it is the Claude plan's own client; Codex is the ChatGPT plan's.
   hosts: [claude-code, codex, opencode]
@@ -72,19 +151,67 @@ pack:
   brief: brief.md
   tools:
     node: node/bin/node
+    npm: node/lib/node_modules/npm/bin/npm-cli.js
+    npx: bin/npx
+    axe: node-packages/node_modules/@axe-core/cli/dist/src/bin/cli.js
+    pa11y: node-packages/node_modules/pa11y/bin/pa11y.js
+    chrome: bin/chrome
+    chromedriver: chromedriver/chromedriver
+  # Its programs' own settings: axe's ChromeDriver and Chrome, pa11y's Chrome, and no
+  # statistics, update checks or downloads of theirs (Selenium Manager's, Puppeteer's, npm's).
+  env:
+    CHROME_TEST_PATH: "{install}/bin/chrome"
+    CHROMEDRIVER_TEST_PATH: "{install}/chromedriver/chromedriver"
+    PUPPETEER_EXECUTABLE_PATH: "{install}/bin/chrome"
+    PUPPETEER_SKIP_DOWNLOAD: "true"
+    SE_AVOID_STATS: "true"
+    SE_OFFLINE: "true"
+    CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS: "1"
+    CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: "1"
+    NPM_CONFIG_UPDATE_NOTIFIER: "false"
+    NPM_CONFIG_FUND: "false"
+  # Google's Chrome DevTools MCP server (browser-testing-with-devtools), on the pinned Chrome in
+  # its host's jail: an isolated profile, headless, no usage statistics or CrUX lookups.
+  mcp:
+    chrome-devtools:
+      command: node/bin/node
+      args: ["{install}/node-packages/node_modules/chrome-devtools-mcp/out/Default/gen/src/bin/chrome-devtools-mcp.js",
+             "--executablePath={install}/bin/chrome", "--headless", "--isolated",
+             "--no-usage-statistics", "--no-performance-crux"]
+      env:
+        CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS: "1"
+        CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: "1"
+      tools: [list_pages, select_page, new_page, close_page, navigate_page, wait_for,
+              resize_page, emulate, take_snapshot, take_screenshot, click, click_at, hover,
+              drag, fill, fill_form, type_text, press_key, upload_file, handle_dialog,
+              evaluate_script, set_logpoints, list_console_messages, get_console_message,
+              list_network_requests, get_network_request, mock_network, remove_network_mock,
+              get_css_styles, performance_start_trace, performance_stop_trace,
+              performance_analyze_insight, lighthouse_audit, take_heapsnapshot,
+              close_heapsnapshot, compare_heapsnapshots, get_heapsnapshot_summary,
+              get_heapsnapshot_details, get_heapsnapshot_class_nodes,
+              get_heapsnapshot_dominators, get_heapsnapshot_duplicate_strings,
+              get_heapsnapshot_edges, get_heapsnapshot_object_details,
+              get_heapsnapshot_retainers, get_heapsnapshot_retaining_paths,
+              query_heapsnapshot_objects, analyze_heapsnapshot_contexts, screencast_start,
+              screencast_stop, configure_webauthn, list_extensions, install_extension,
+              uninstall_extension, reload_extension, trigger_extension_action, get_tab_id,
+              list_webmcp_tools, execute_webmcp_tool, get_devtools_comments,
+              resolve_devtools_comment, reveal_in_devtools, open_devtools, get_os_app_state,
+              install_pwa, launch_pwa, uninstall_pwa]
   plugin:
     agents: agents
     everywhere: true
   skills:
     - name: accessibility-engineering
       path: skills/accessibility-engineering
-      risk: R0
-      note: "Its audit script fetches axe and pa11y when it runs, which a run does not do: it audits by the code and its checklist. The axe-core entry runs axe on your pages."
+      risk: R1
+      note: "Its audit script runs the pinned axe and pa11y in the pinned Chrome, on your project's pages and files."
     - {name: api-and-interface-design, path: skills/api-and-interface-design, risk: R0}
     - name: browser-testing-with-devtools
       path: skills/browser-testing-with-devtools
-      risk: R0
-      note: "It drives Chrome through the Chrome DevTools MCP server, which a run does not have: it uses the project's own browser tests, and says what it could not check."
+      risk: R1
+      note: "It drives the pinned Chrome through Google's Chrome DevTools MCP server, on your project's own pages in the sandbox."
     - {name: ci-cd-and-automation, path: skills/ci-cd-and-automation, risk: R1}
     - {name: code-review-and-quality, path: skills/code-review-and-quality, risk: R0}
     - {name: code-simplification, path: skills/code-simplification, risk: R1}

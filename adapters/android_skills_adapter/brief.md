@@ -7,9 +7,14 @@ Used by: harness.entries.packs.brief (manifest pack.brief). -->
 # Android Skills here
 
 Google's **Android skills** (https://github.com/android/skills, unmodified) are offered to you: pick
-the ones that fit the task by their descriptions. The `android` command line some of their pages
-name is **not here**: use the SDK's own tools and the project's Gradle wrapper instead. There is
-no device, emulator or Android Studio here: do a skill's other steps, and say which need one.
+the ones that fit the task by their descriptions. Google's **Android CLI** is installed as
+`android` (release 1.1.17205650, its usage reports off): do not install or update it (its
+`android update` and install script are not for here), and do not run `android auth login`
+(no sign-in is given to a run). `android create`, `describe`, `analyze`, `preview`, `docs`,
+`info` and `skills search` work here; `android sdk install` and `update` cannot change the SDK
+below, which is read-only. There is no device, emulator or Android Studio here: do a skill's
+other steps (its device, emulator, screen and layout commands need one), and say which need
+one.
 `python3` has the `protobuf` that r8-analyzer needs; do not install packages.
 
 ## The Android SDK here

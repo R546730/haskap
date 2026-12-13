@@ -24,14 +24,14 @@ AGENT = {"name": "Launch checker", "description": "Checks a launch plan.",
          "instructions": "Read the plan, then report the risks.",
          "capabilities": ["read_files"],
          "skills": [{"entry": "premortem", "skill": "premortem"},
-                    {"entry": "plan-critique", "skill": "red-team-review"}]}
+                    {"entry": "pm-claude-skills", "skill": "red-team-review"}]}
 
 
 @pytest.fixture
 def packs(monkeypatch, tmp_path):
     return install_packs(monkeypatch, tmp_path, {
         "premortem": {"premortem": PREMORTEM},
-        "plan-critique": {"red-team-review": RED_TEAM, "assumption-audit": "# Audit\n"}})
+        "pm-claude-skills": {"red-team-review": RED_TEAM, "assumption-audit": "# Audit\n"}})
 
 
 # Returns: The message refused for the skills field.
@@ -50,7 +50,7 @@ def test_an_agent_carries_skills_from_installed_packs(packs):
     assert [s.model_dump() for s in a.skills] == AGENT["skills"]
     again = custom.get(a.id)
     assert [(s.entry, s.skill) for s in again.skills] == [("premortem", "premortem"),
-                                                          ("plan-critique", "red-team-review")]
+                                                          ("pm-claude-skills", "red-team-review")]
     assert custom.unusable(again, custom._library()) == []
     # A change keeps them as a new version.
     b = custom.update(a.id, {"skills": AGENT["skills"][:1]})
@@ -78,7 +78,7 @@ def test_a_skill_that_cannot_be_carried_is_refused(packs):
 # so no run starts without its skill.
 def test_an_agent_whose_pack_is_gone_says_so(packs, monkeypatch, tmp_path):
     a = custom.create(AGENT)
-    install_packs(monkeypatch, tmp_path / "later", {"plan-critique": {"red-team-review": RED_TEAM}})
+    install_packs(monkeypatch, tmp_path / "later", {"pm-claude-skills": {"red-team-review": RED_TEAM}})
     why = custom.unusable(custom.get(a.id), custom._library())
     assert why and "Premortem is not installed here" in why[0], why
 
@@ -91,7 +91,7 @@ def test_the_agent_view_lists_its_skills(packs, monkeypatch):
     row = next(x for x in agents_page.library(None)["agents"] if x["id"] == a.id)
     got = [(s["skill"], s["pack"], s["licence"], s["risk"], s["problem"]) for s in row["skills"]]
     assert got == [("premortem", "Premortem", "MIT", "Low", ""),
-                   ("red-team-review", "Plan Critique", "MIT", "Low", "")]
+                   ("red-team-review", "PM Claude Skills", "MIT", "Medium", "")]
     assert row["skills"][0]["pinned_url"].startswith("https://github.com/PabloNAX/premortem-skill/tree/")
     # A built-in guest has none (its skill is its Runs row).
     critic = next(x for x in agents_page.library(None)["agents"] if x["id"] == "critic")
@@ -108,16 +108,16 @@ def test_export_keeps_skills_and_an_import_never_gains_an_uninstalled_packs_skil
     doc["agent"]["name"] = "Launch checker imported"
     doc["agent"]["skills"] = [*AGENT["skills"], {"entry": "no-such-pack", "skill": "x"}]
     # Premortem is not installed on the computer it is imported on.
-    install_packs(monkeypatch, tmp_path / "other", {"plan-critique": {"red-team-review": RED_TEAM}})
+    install_packs(monkeypatch, tmp_path / "other", {"pm-claude-skills": {"red-team-review": RED_TEAM}})
     got = custom.parse_import(doc)
     assert got["ok"], got
-    assert got["agent"]["skills"] == [{"entry": "plan-critique", "skill": "red-team-review"}]
+    assert got["agent"]["skills"] == [{"entry": "pm-claude-skills", "skill": "red-team-review"}]
     assert got["left_out"] == [
         ("Left out the skill premortem from premortem: Premortem is not installed here. Install it "
         "from the Catalog first."),
         "Left out the skill x from no-such-pack: 'no-such-pack' is not in this catalog."]
     b = custom.import_agent(doc)
-    assert [(s.entry, s.skill) for s in b.skills] == [("plan-critique", "red-team-review")]
+    assert [(s.entry, s.skill) for s in b.skills] == [("pm-claude-skills", "red-team-review")]
     # The import's preview says what it left out (the Import dialog's lines).
     from harness.ui import custom_routes
 
@@ -148,7 +148,7 @@ def test_haskap_proposes_an_agent_with_skills_and_saving_keeps_them(packs, tmp_p
     assert not _error(made[0].results[2])[0]
     shown = [(s["skill"], s["pack"], s["licence"], s["risk"]) for s in v["agent"]["skills"]]
     assert shown == [("premortem", "Premortem", "MIT", "Low"),
-                     ("red-team-review", "Plan Critique", "MIT", "Low")]
+                     ("red-team-review", "PM Claude Skills", "MIT", "Medium")]
     planner.save_agent(conv.id, v["agent"]["version"], root=tmp_path)
     [saved] = custom.listing()["agents"].values()
     assert [s.model_dump() for s in saved.skills] == AGENT["skills"]
@@ -171,7 +171,7 @@ def test_an_edit_conversation_tells_haskap_the_agents_skills(packs, tmp_path):
     conv = planner.create("Add the assumption audit", CLAUDE, root=tmp_path,
                           intent="edit_agent", agent=a.id)
     words = planner.agent_words(conv.doc["edits_agent"])
-    assert "Skills: premortem from premortem, red-team-review from plan-critique" in words
+    assert "Skills: premortem from premortem, red-team-review from pm-claude-skills" in words
     # Proposed changes that do not name skills keep the ones it carries.
     change = {k: v for k, v in AGENT.items() if k != "skills"}
     op, _made = opener([[("call", "propose_agent", {**change, "instructions": "Read it twice."}),

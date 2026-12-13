@@ -40,7 +40,7 @@ gradio<5.36
 gradio_pdf>=0.0.21
 # Its own extras (pyproject.toml [project.optional-dependencies]): backend (pdf2zh --flask and
 # --celery: its HTTP API and the Celery worker behind it, the api entry point) and mcp
-# (pdf2zh --mcp: its MCP server, the pdf-math-translate-mcp skill pack's).
+# (pdf2zh --mcp: its MCP server, its agent mode's).
 flask
 celery
 redis

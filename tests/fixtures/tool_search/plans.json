@@ -1,0 +1,3330 @@
+{
+ "format": 1,
+ "about": "Labelled requests for measuring how well Haskap's tool search serves the planner's choice of tools (read by tests/tool_search/test_tool_choice_eval.py). Each request is what a person might type, in plain words that never name an entry or skill, split into its separate needs. Kinds: multi (a job with 2-4 needs, several written like saved multi-step workflows), fuzzy (a situation described with no tool words), sibling (a need with near-identical skills that are wrong for it, e.g. a free scanner vs a non-free one, a Python fuzzer vs a Rust one, an editable PowerPoint vs HTML slides), single (one clear need) and nothing (one part of the job no catalog skill covers, listed under 'nothing', beside at least one covered need). Written by hand on 2026-12-12 against data/tool_search/skills.json; the labels cover the catalog as of 2026-12-12, including the entries added that day (the knowledge-work plugins, since merged into the one knowledge-work entry, sentry-skills, claude-skills and cloudflare-security-audit; labels remapped to the merged entries' ids on 2026-12-13), and are graded from each skill's description, and its SKILL.md where a close call needed it: 'best' (grade 2) are the few skills that clearly do the need, 'ok' (grade 1) plausible alternates, 'siblings' near-duplicates that are wrong here. Every label is matched exactly by entry and skill (entry/skill), so a skill offered by two entries is listed under each entry that offers it. About a quarter of the requests are 'held-out', spread across kinds, and should not be used to tune search.",
+ "requests": [
+  {
+   "id": "p001",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Make a website for a luxury watch brand with 3D watches you can spin around. It has to feel really polished and high-end, and it must work in Chrome, Safari and Firefox.",
+   "needs": [
+    {
+     "need": "give the site a polished luxury look",
+     "best": [
+      "impeccable/impeccable",
+      "anthropic-skills/frontend-design"
+     ],
+     "ok": [
+      "ui-ux-pro-max/ui-ux-pro-max",
+      "agent-skills/frontend-ui-engineering",
+      "devops-skills/brand-landingpage"
+     ]
+    },
+    {
+     "need": "make 3D models of the watches",
+     "best": [
+      "godogen/asset-gen"
+     ],
+     "ok": [
+      "text-to-cad/cad"
+     ]
+    },
+    {
+     "need": "show the 3D watches in the page, lit and rotatable",
+     "best": [
+      "gamedev-skills/threejs-gltf-loading",
+      "gamedev-skills/threejs-materials-lighting"
+     ],
+     "ok": [
+      "gamedev-skills/threejs-scene-setup"
+     ]
+    },
+    {
+     "need": "test the site in several browsers",
+     "best": [
+      "devops-skills/e2e-testing-patterns",
+      "anthropic-skills/webapp-testing"
+     ],
+     "ok": [
+      "agent-skills/browser-testing-with-devtools",
+      "browser-use/browser-use",
+      "claude-skills/playwright-expert"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p002",
+   "split": "dev",
+   "kind": "multi",
+   "request": "We're launching our SaaS in three weeks. I need the homepage copy, a launch plan (Product Hunt etc.) and the welcome emails new signups get.",
+   "needs": [
+    {
+     "need": "write the homepage copy",
+     "best": [
+      "marketing-skills/copywriting"
+     ],
+     "ok": [
+      "marketing-skills/copy-editing",
+      "marketing-skills/cro",
+      "knowledge-work/content-creation",
+      "knowledge-work/draft-content"
+     ]
+    },
+    {
+     "need": "plan the launch",
+     "best": [
+      "marketing-skills/launch"
+     ],
+     "ok": [
+      "pm-skills/gtm-strategy",
+      "marketing-skills/directory-submissions",
+      "knowledge-work/campaign-plan"
+     ]
+    },
+    {
+     "need": "write the welcome email sequence",
+     "best": [
+      "marketing-skills/emails",
+      "knowledge-work/email-sequence"
+     ],
+     "ok": [
+      "marketing-skills/onboarding"
+     ],
+     "siblings": [
+      "knowledge-work/draft-outreach"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p003",
+   "split": "dev",
+   "kind": "multi",
+   "request": "I wrote a little Python command-line tool. Help me add proper tests, package it so people can pip install it, and run the tests automatically on every push to GitHub.",
+   "needs": [
+    {
+     "need": "write tests for the tool",
+     "best": [
+      "devops-skills/python-testing-patterns"
+     ],
+     "ok": [
+      "superpowers/test-driven-development",
+      "matt-pocock-skills/tdd",
+      "agent-skills/test-driven-development",
+      "knowledge-work/testing-strategy",
+      "claude-skills/test-master",
+      "claude-skills/python-pro"
+     ]
+    },
+    {
+     "need": "package it and publish to PyPI",
+     "best": [
+      "devops-skills/python-packaging"
+     ],
+     "ok": [
+      "devops-skills/uv-package-manager",
+      "trail-of-bits-skills/modern-python"
+     ]
+    },
+    {
+     "need": "run tests on every push",
+     "best": [
+      "devops-skills/github-actions-templates"
+     ],
+     "ok": [
+      "agent-skills/ci-cd-and-automation",
+      "claude-skills/devops-engineer"
+     ],
+     "siblings": [
+      "devops-skills/gitlab-ci-patterns"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p004",
+   "split": "held-out",
+   "kind": "multi",
+   "request": "Before we go live, give our Node/Express API a proper security pass: scan the code for holes, check our npm dependencies, and write down what an attacker would go after.",
+   "needs": [
+    {
+     "need": "scan the code for vulnerabilities",
+     "best": [
+      "trail-of-bits-skills/semgrep"
+     ],
+     "ok": [
+      "trail-of-bits-skills/codeql",
+      "devops-skills/sast-configuration",
+      "agent-skills/security-and-hardening",
+      "sentry-skills/security-review",
+      "claude-skills/security-reviewer",
+      "cloudflare-security-audit/security-audit"
+     ]
+    },
+    {
+     "need": "check the dependencies for risk",
+     "best": [
+      "trail-of-bits-skills/supply-chain-risk-auditor"
+     ],
+     "ok": [
+      "claude-skills/security-reviewer",
+      "cloudflare-security-audit/security-audit"
+     ]
+    },
+    {
+     "need": "model the threats",
+     "best": [
+      "devops-skills/stride-analysis-patterns"
+     ],
+     "ok": [
+      "devops-skills/attack-tree-construction",
+      "devops-skills/threat-mitigation-mapping",
+      "sentry-skills/security-model",
+      "cloudflare-security-audit/security-audit"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p005",
+   "split": "dev",
+   "kind": "multi",
+   "request": "I'm giving a seminar on CRISPR base editing next month. I need a literature review of the last few years, slides for a 40-minute talk and a poster for the department open day.",
+   "needs": [
+    {
+     "need": "review the recent literature",
+     "best": [
+      "scientific-skills/literature-review",
+      "scientific-writer/literature-review"
+     ],
+     "ok": [
+      "scientific-skills/paper-lookup",
+      "scientific-skills/research-lookup",
+      "academic-research-skills/deep-research",
+      "scientific-writer/research-lookup"
+     ]
+    },
+    {
+     "need": "make slides for the talk",
+     "best": [
+      "scientific-skills/scientific-slides",
+      "scientific-writer/scientific-slides"
+     ],
+     "ok": [
+      "anthropic-skills/pptx",
+      "ppt-master/ppt-master"
+     ]
+    },
+    {
+     "need": "make a research poster",
+     "best": [
+      "scientific-skills/latex-posters",
+      "scientific-skills/pptx-posters",
+      "scientific-writer/latex-posters"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p006",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Building a pixel-art platformer in Godot 4. The jump feels off, I need a better way to build the levels from tiles, and then I want it playable in the browser on itch.io.",
+   "needs": [
+    {
+     "need": "tune the jump and movement",
+     "best": [
+      "gamedev-skills/platformer",
+      "gamedev-skills/godot-2d-movement"
+     ],
+     "ok": [
+      "gamedev-skills/game-feel",
+      "gamedev-skills/physics-tuning"
+     ]
+    },
+    {
+     "need": "build levels from tiles",
+     "best": [
+      "gamedev-skills/godot-tilemap"
+     ],
+     "ok": [
+      "gamedev-skills/level-design"
+     ],
+     "siblings": [
+      "gamedev-skills/unity-tilemap-2d"
+     ]
+    },
+    {
+     "need": "export the game for the web",
+     "best": [
+      "gamedev-skills/godot-export"
+     ],
+     "ok": []
+    },
+    {
+     "need": "publish it on itch.io",
+     "best": [
+      "gamedev-skills/itch-publish"
+     ],
+     "ok": [],
+     "siblings": [
+      "gamedev-skills/steam-publish"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p007",
+   "split": "dev",
+   "kind": "multi",
+   "request": "We want to add shared team calendars to our app. Can you write up the requirements doc, turn it into user stories and plan the next two-week sprint around it?",
+   "needs": [
+    {
+     "need": "write the requirements document",
+     "best": [
+      "pm-skills/create-prd",
+      "knowledge-work/write-spec"
+     ],
+     "ok": [
+      "agent-skills/spec-driven-development",
+      "gstack/spec",
+      "claude-skills/feature-forge"
+     ]
+    },
+    {
+     "need": "break it into user stories",
+     "best": [
+      "pm-skills/user-stories"
+     ],
+     "ok": [
+      "pm-skills/job-stories",
+      "pm-skills/wwas",
+      "matt-pocock-skills/to-tickets",
+      "knowledge-work/write-spec",
+      "claude-skills/feature-forge"
+     ]
+    },
+    {
+     "need": "plan the sprint",
+     "best": [
+      "pm-skills/sprint-plan",
+      "knowledge-work/sprint-planning"
+     ],
+     "ok": [
+      "agent-skills/planning-and-task-breakdown"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p008",
+   "split": "dev",
+   "kind": "multi",
+   "request": "here's a messy csv export of our sales. figure out what's in it, why revenue dipped in Q3, and give the execs something they can click through",
+   "needs": [
+    {
+     "need": "profile the dataset",
+     "best": [
+      "knowledge-work/explore-data"
+     ],
+     "ok": [
+      "scientific-skills/exploratory-data-analysis"
+     ]
+    },
+    {
+     "need": "find what drove the revenue dip",
+     "best": [
+      "knowledge-work/analyze"
+     ],
+     "ok": [
+      "knowledge-work/statistical-analysis",
+      "scientific-skills/statistical-analysis"
+     ]
+    },
+    {
+     "need": "build an interactive dashboard for executives",
+     "best": [
+      "knowledge-work/build-dashboard"
+     ],
+     "ok": [
+      "devops-skills/kpi-dashboard-design",
+      "devops-skills/data-storytelling"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p009",
+   "split": "held-out",
+   "kind": "multi",
+   "request": "Deploy our order service to Kubernetes as a reusable chart, have it sync automatically from the git repo, and set up metrics and dashboards so we can see if it's healthy.",
+   "needs": [
+    {
+     "need": "package the service as a Helm chart",
+     "best": [
+      "devops-skills/helm-chart-scaffolding"
+     ],
+     "ok": [
+      "devops-skills/k8s-manifest-generator",
+      "claude-skills/kubernetes-specialist"
+     ]
+    },
+    {
+     "need": "deploy automatically from git",
+     "best": [
+      "devops-skills/gitops-workflow"
+     ],
+     "ok": [
+      "devops-skills/deployment-pipeline-design",
+      "claude-skills/kubernetes-specialist",
+      "claude-skills/devops-engineer"
+     ]
+    },
+    {
+     "need": "collect metrics",
+     "best": [
+      "devops-skills/prometheus-configuration"
+     ],
+     "ok": [
+      "devops-skills/slo-implementation",
+      "claude-skills/monitoring-expert"
+     ]
+    },
+    {
+     "need": "build health dashboards",
+     "best": [
+      "devops-skills/grafana-dashboards"
+     ],
+     "ok": [
+      "claude-skills/monitoring-expert"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p010",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Make a 60-second animated launch video for our app with a voiceover, some background music and captions burned in.",
+   "needs": [
+    {
+     "need": "make the animated video",
+     "best": [
+      "hyperframes/hyperframes"
+     ],
+     "ok": [
+      "marketing-skills/video",
+      "hyperframes/motion-doctrine"
+     ]
+    },
+    {
+     "need": "get a voiceover and music",
+     "best": [
+      "hyperframes/media-use"
+     ],
+     "ok": []
+    },
+    {
+     "need": "add captions",
+     "best": [
+      "hyperframes/captions-overlay"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p011",
+   "split": "dev",
+   "kind": "multi",
+   "request": "I want to fine-tune a small open model on our support tickets: clean the data into training examples, train with LoRA, check it's actually better, and export it so it runs in llama.cpp.",
+   "needs": [
+    {
+     "need": "turn tickets into training data",
+     "best": [
+      "devops-skills/dataset-curation"
+     ],
+     "ok": [
+      "devops-skills/trace-to-training-data",
+      "claude-skills/fine-tuning-expert"
+     ]
+    },
+    {
+     "need": "train with LoRA",
+     "best": [
+      "devops-skills/lora-qlora-recipes",
+      "claude-skills/fine-tuning-expert"
+     ],
+     "ok": [
+      "devops-skills/finetuning-method-selection"
+     ]
+    },
+    {
+     "need": "evaluate the fine-tuned model",
+     "best": [
+      "devops-skills/eval-harness-first"
+     ],
+     "ok": [
+      "devops-skills/llm-evaluation",
+      "devops-skills/checkpoint-promotion",
+      "claude-skills/fine-tuning-expert"
+     ]
+    },
+    {
+     "need": "export for llama.cpp",
+     "best": [
+      "devops-skills/quantized-export"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p012",
+   "split": "dev",
+   "kind": "multi",
+   "request": "My sister runs a bakery and nobody finds her online. Fix her local search presence, Google Business profile and add the right structured data to her site.",
+   "needs": [
+    {
+     "need": "improve local search and the Google Business profile",
+     "best": [
+      "claude-seo/seo-local"
+     ],
+     "ok": [
+      "claude-seo/seo-maps",
+      "marketing-skills/seo-audit",
+      "claude-seo/seo-audit",
+      "knowledge-work/seo-audit",
+      "knowledge-work/seo-ai-visibility"
+     ]
+    },
+    {
+     "need": "add structured data to the site",
+     "best": [
+      "claude-seo/seo-schema",
+      "marketing-skills/schema"
+     ],
+     "ok": [
+      "knowledge-work/seo-ai-visibility"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p013",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Our Android app is still all XML layouts. Move the screens to Compose, make it draw behind the system bars properly, and set up a real test suite.",
+   "needs": [
+    {
+     "need": "migrate XML layouts to Compose",
+     "best": [
+      "android-skills/migrate-xml-views-to-jetpack-compose"
+     ],
+     "ok": []
+    },
+    {
+     "need": "handle edge-to-edge display",
+     "best": [
+      "android-skills/edge-to-edge"
+     ],
+     "ok": [
+      "android-skills/adaptive"
+     ]
+    },
+    {
+     "need": "set up tests",
+     "best": [
+      "android-skills/testing-setup"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p014",
+   "split": "held-out",
+   "kind": "multi",
+   "request": "Production keeps throwing 500s a few times a day and we can't reproduce it. Find the cause, add logging so we see it next time, and write up the incident for the team.",
+   "needs": [
+    {
+     "need": "find the root cause",
+     "best": [
+      "superpowers/systematic-debugging",
+      "agent-skills/debugging-and-error-recovery",
+      "knowledge-work/debug"
+     ],
+     "ok": [
+      "matt-pocock-skills/diagnosing-bugs",
+      "devops-skills/debugging-strategies",
+      "devops-skills/parallel-debugging",
+      "claude-skills/debugging-wizard"
+     ]
+    },
+    {
+     "need": "add logging and tracing",
+     "best": [
+      "agent-skills/observability-and-instrumentation"
+     ],
+     "ok": [
+      "devops-skills/python-observability",
+      "devops-skills/distributed-tracing",
+      "claude-skills/monitoring-expert"
+     ]
+    },
+    {
+     "need": "write the incident report",
+     "best": [
+      "devops-skills/postmortem-writing",
+      "knowledge-work/incident-response"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p015",
+   "split": "dev",
+   "kind": "multi",
+   "request": "I have featureCounts output for 12 samples, treated vs control. Run differential expression, see which pathways come up, and make figures good enough for the paper.",
+   "needs": [
+    {
+     "need": "run differential expression",
+     "best": [
+      "scientific-skills/pydeseq2",
+      "scientific-skills/bulk-rnaseq"
+     ],
+     "ok": [],
+     "siblings": [
+      "scientific-skills/scanpy",
+      "knowledge-work/scvi-tools",
+      "knowledge-work/nextflow-development"
+     ]
+    },
+    {
+     "need": "run pathway enrichment",
+     "best": [
+      "scientific-skills/pathway-enrichment"
+     ],
+     "ok": []
+    },
+    {
+     "need": "make publication figures",
+     "best": [
+      "scientific-skills/scientific-visualization"
+     ],
+     "ok": [
+      "scientific-skills/matplotlib",
+      "scientific-skills/seaborn",
+      "knowledge-work/create-viz"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p016",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Seed round prep: how big is the market for AI bookkeeping for freelancers, a 3-year financial model, and the pitch deck itself.",
+   "needs": [
+    {
+     "need": "size the market",
+     "best": [
+      "pm-skills/market-sizing",
+      "devops-skills/market-sizing-analysis"
+     ],
+     "ok": [
+      "scientific-skills/market-research-reports"
+     ]
+    },
+    {
+     "need": "build a financial model",
+     "best": [
+      "devops-skills/startup-financial-modeling"
+     ],
+     "ok": [
+      "devops-skills/startup-metrics-framework"
+     ]
+    },
+    {
+     "need": "make the pitch deck",
+     "best": [
+      "anthropic-skills/pptx",
+      "ppt-master/ppt-master"
+     ],
+     "ok": [
+      "frontend-slides/frontend-slides"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p017",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Write a staking contract in Solidity for our token, test it properly (we use Foundry), and do a security review before audit.",
+   "needs": [
+    {
+     "need": "write the staking contract",
+     "best": [
+      "devops-skills/defi-protocol-templates"
+     ],
+     "ok": []
+    },
+    {
+     "need": "test the contract",
+     "best": [
+      "devops-skills/web3-testing"
+     ],
+     "ok": []
+    },
+    {
+     "need": "review the contract for vulnerabilities",
+     "best": [
+      "devops-skills/solidity-security",
+      "claude-bughunter/web3-audit"
+     ],
+     "ok": [
+      "trail-of-bits-skills/token-integration-analyzer",
+      "trail-of-bits-skills/secure-workflow-guide",
+      "trail-of-bits-skills/guidelines-advisor"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p018",
+   "split": "dev",
+   "kind": "multi",
+   "request": "We're making our internal Python library public next month. Get the repo ready for open source and set up changelogs that write themselves from our commits.",
+   "needs": [
+    {
+     "need": "prepare the repo for public release",
+     "best": [
+      "trail-of-bits-skills/open-sourcing"
+     ],
+     "ok": []
+    },
+    {
+     "need": "generate changelogs from commits",
+     "best": [
+      "devops-skills/changelog-automation"
+     ],
+     "ok": [
+      "gstack/document-release"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p019",
+   "split": "held-out",
+   "kind": "multi",
+   "request": "I'm making a roguelike deckbuilder. Help me structure the card effects, design the run structure, check whether any card combos are broken, and organise the notes from last weekend's playtest.",
+   "needs": [
+    {
+     "need": "structure card effects",
+     "best": [
+      "gamedev-skills/card-game"
+     ],
+     "ok": []
+    },
+    {
+     "need": "design runs and meta-progression",
+     "best": [
+      "gamedev-skills/roguelike"
+     ],
+     "ok": []
+    },
+    {
+     "need": "find broken combos and balance outliers",
+     "best": [
+      "claude-code-game-studios/balance-check"
+     ],
+     "ok": []
+    },
+    {
+     "need": "write up the playtest feedback",
+     "best": [
+      "claude-code-game-studios/playtest-report"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p020",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Sales keeps losing deals to two competitors. Research them, build comparison pages for our site, and give the reps one-pagers for calls.",
+   "needs": [
+    {
+     "need": "research the competitors",
+     "best": [
+      "marketing-skills/competitor-profiling"
+     ],
+     "ok": [
+      "pm-skills/competitor-analysis",
+      "devops-skills/competitive-landscape",
+      "knowledge-work/marketing-competitive-brief",
+      "knowledge-work/product-management-competitive-brief",
+      "knowledge-work/competitive-intelligence"
+     ]
+    },
+    {
+     "need": "build comparison pages",
+     "best": [
+      "marketing-skills/competitors",
+      "claude-seo/seo-competitor-pages"
+     ],
+     "ok": []
+    },
+    {
+     "need": "make sales battlecards",
+     "best": [
+      "pm-skills/competitive-battlecard",
+      "knowledge-work/competitive-intelligence"
+     ],
+     "ok": [
+      "marketing-skills/sales-enablement",
+      "knowledge-work/marketing-competitive-brief",
+      "knowledge-work/product-management-competitive-brief"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p021",
+   "split": "dev",
+   "kind": "multi",
+   "request": "I'm about to talk to 15 customers. I need an interview script, a way to summarize each call, and personas out of it at the end.",
+   "needs": [
+    {
+     "need": "write the interview script",
+     "best": [
+      "pm-skills/interview-script"
+     ],
+     "ok": [
+      "marketing-skills/customer-research",
+      "knowledge-work/user-research"
+     ],
+     "siblings": [
+      "knowledge-work/interview-prep"
+     ]
+    },
+    {
+     "need": "summarize each interview",
+     "best": [
+      "pm-skills/summarize-interview"
+     ],
+     "ok": [
+      "knowledge-work/synthesize-research",
+      "knowledge-work/research-synthesis"
+     ]
+    },
+    {
+     "need": "create personas",
+     "best": [
+      "pm-skills/user-personas"
+     ],
+     "ok": [
+      "pm-skills/user-segmentation",
+      "pm-skills/ideal-customer-profile",
+      "knowledge-work/synthesize-research"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p022",
+   "split": "dev",
+   "kind": "multi",
+   "request": "A government client says our web app has to meet WCAG 2.2 AA. Audit it, fix what's broken and check it actually works with screen readers.",
+   "needs": [
+    {
+     "need": "audit and fix accessibility",
+     "best": [
+      "agent-skills/accessibility-engineering",
+      "devops-skills/wcag-audit-patterns"
+     ],
+     "ok": [
+      "devops-skills/accessibility-compliance",
+      "impeccable/impeccable",
+      "knowledge-work/accessibility-review"
+     ]
+    },
+    {
+     "need": "test with screen readers",
+     "best": [
+      "devops-skills/screen-reader-testing"
+     ],
+     "ok": [
+      "knowledge-work/accessibility-review"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p023",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Build me a Next.js app where people sign up, log in and pay monthly with Stripe.",
+   "needs": [
+    {
+     "need": "structure the Next.js app",
+     "best": [
+      "devops-skills/nextjs-app-router-patterns",
+      "claude-skills/nextjs-developer"
+     ],
+     "ok": []
+    },
+    {
+     "need": "add sign-up and login",
+     "best": [
+      "devops-skills/auth-implementation-patterns"
+     ],
+     "ok": [
+      "claude-skills/secure-code-guardian"
+     ]
+    },
+    {
+     "need": "take monthly subscription payments",
+     "best": [
+      "devops-skills/stripe-integration"
+     ],
+     "ok": [
+      "devops-skills/billing-automation"
+     ],
+     "siblings": [
+      "devops-skills/paypal-integration"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p024",
+   "split": "held-out",
+   "kind": "multi",
+   "request": "Design a wall bracket that holds a 5 kg shelf, check it won't snap, and get it ready to print on my Prusa.",
+   "needs": [
+    {
+     "need": "model the bracket",
+     "best": [
+      "text-to-cad/cad"
+     ],
+     "ok": []
+    },
+    {
+     "need": "check it holds the load",
+     "best": [
+      "text-to-cad/fea"
+     ],
+     "ok": []
+    },
+    {
+     "need": "slice it for the printer",
+     "best": [
+      "text-to-cad/print3d"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p025",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Our results are in. Write the manuscript, fix up the references, and format it for the journal we're submitting to.",
+   "needs": [
+    {
+     "need": "write the manuscript",
+     "best": [
+      "scientific-skills/scientific-writing",
+      "scientific-writer/scientific-writing"
+     ],
+     "ok": [
+      "academic-research-skills/academic-paper"
+     ]
+    },
+    {
+     "need": "manage and check citations",
+     "best": [
+      "scientific-skills/citation-management",
+      "scientific-writer/citation-management"
+     ],
+     "ok": [
+      "scientific-skills/pyzotero"
+     ]
+    },
+    {
+     "need": "format to the journal's template",
+     "best": [
+      "scientific-skills/venue-templates",
+      "scientific-writer/venue-templates"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p026",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Build a chatbot that answers questions from our 3,000 internal PDFs and Word docs, with good retrieval and some way to measure if the answers are right.",
+   "needs": [
+    {
+     "need": "extract text from PDFs and Word files",
+     "best": [
+      "scientific-skills/liteparse",
+      "scientific-skills/markitdown",
+      "scientific-writer/markitdown"
+     ],
+     "ok": [
+      "anthropic-skills/pdf",
+      "anthropic-skills/docx"
+     ]
+    },
+    {
+     "need": "build retrieval-augmented question answering",
+     "best": [
+      "devops-skills/rag-implementation",
+      "claude-skills/rag-architect"
+     ],
+     "ok": [
+      "devops-skills/hybrid-search-implementation",
+      "devops-skills/embedding-strategies",
+      "devops-skills/vector-index-tuning"
+     ]
+    },
+    {
+     "need": "measure whether the answers are correct",
+     "best": [
+      "devops-skills/llm-evaluation"
+     ],
+     "ok": [
+      "devops-skills/eval-harness-first",
+      "claude-skills/rag-architect"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p027",
+   "split": "held-out",
+   "kind": "multi",
+   "request": "I want a portfolio site for my architecture studio where a 3D model of one of our buildings turns as you scroll. It has to load fast on phones and be usable with a keyboard and screen reader.",
+   "needs": [
+    {
+     "need": "design a polished portfolio site",
+     "best": [
+      "impeccable/impeccable",
+      "anthropic-skills/frontend-design"
+     ],
+     "ok": [
+      "agent-skills/frontend-ui-engineering",
+      "ui-ux-pro-max/ui-ux-pro-max"
+     ]
+    },
+    {
+     "need": "show a 3D building model in the page",
+     "best": [
+      "gamedev-skills/threejs-gltf-loading",
+      "gamedev-skills/threejs-scene-setup"
+     ],
+     "ok": [
+      "gamedev-skills/threejs-materials-lighting"
+     ]
+    },
+    {
+     "need": "make the page load fast on phones",
+     "best": [
+      "agent-skills/performance-optimization"
+     ],
+     "ok": [
+      "devops-skills/responsive-design",
+      "modern-web-guidance/modern-web-guidance"
+     ]
+    },
+    {
+     "need": "make it accessible to keyboard and screen reader users",
+     "best": [
+      "agent-skills/accessibility-engineering"
+     ],
+     "ok": [
+      "devops-skills/wcag-audit-patterns",
+      "devops-skills/screen-reader-testing",
+      "devops-skills/accessibility-compliance",
+      "knowledge-work/accessibility-review"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p028",
+   "split": "dev",
+   "kind": "multi",
+   "request": "I'm making a pet simulator on Roblox. Players hatch eggs and upgrade pets, so I need the upgrade costs and rebirth pacing worked out, their progress saved properly, and a shop screen that works on phones too.",
+   "needs": [
+    {
+     "need": "tune upgrade costs and rebirth pacing",
+     "best": [
+      "gamedev-skills/roblox-simulator-economy"
+     ],
+     "ok": [
+      "claude-code-game-studios/balance-check"
+     ]
+    },
+    {
+     "need": "save player progress reliably",
+     "best": [
+      "gamedev-skills/roblox-datastores"
+     ],
+     "ok": []
+    },
+    {
+     "need": "build a shop UI that works on touch screens",
+     "best": [
+      "gamedev-skills/roblox-ui"
+     ],
+     "ok": [
+      "gamedev-skills/game-ui-ux"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p029",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Set up our AWS infrastructure as code so staging and prod are identical, keep the database passwords out of the repo, and tell us where we're overspending.",
+   "needs": [
+    {
+     "need": "write reusable infrastructure-as-code modules",
+     "best": [
+      "devops-skills/terraform-module-library",
+      "claude-skills/terraform-engineer"
+     ],
+     "ok": [
+      "devops-skills/multi-cloud-architecture"
+     ]
+    },
+    {
+     "need": "store and rotate secrets outside the repo",
+     "best": [
+      "devops-skills/secrets-management"
+     ],
+     "ok": []
+    },
+    {
+     "need": "find and cut cloud overspending",
+     "best": [
+      "devops-skills/cost-optimization"
+     ],
+     "ok": [
+      "claude-skills/cloud-architect"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p030",
+   "split": "held-out",
+   "kind": "multi",
+   "request": "Our Postgres tables grew organically and now some pages take ten seconds. Redesign the schema properly, migrate the live data without downtime, and fix the slow queries.",
+   "needs": [
+    {
+     "need": "redesign the PostgreSQL schema",
+     "best": [
+      "devops-skills/postgresql-table-design"
+     ],
+     "ok": [
+      "claude-skills/sql-pro"
+     ]
+    },
+    {
+     "need": "migrate live data without downtime",
+     "best": [
+      "devops-skills/database-migration"
+     ],
+     "ok": []
+    },
+    {
+     "need": "speed up slow queries",
+     "best": [
+      "devops-skills/sql-optimization-patterns",
+      "claude-skills/database-optimizer",
+      "claude-skills/postgres-pro"
+     ],
+     "ok": [
+      "agent-skills/performance-optimization",
+      "claude-skills/sql-pro"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p031",
+   "split": "dev",
+   "kind": "multi",
+   "request": "We're building a habit tracker in React Native with Expo. Help me lay out the app structure, pick how to manage state and syncing, and make the screens feel native with smooth animations on both iPhone and Android.",
+   "needs": [
+    {
+     "need": "structure the React Native app",
+     "best": [
+      "devops-skills/react-native-architecture",
+      "claude-skills/react-native-expert"
+     ],
+     "ok": []
+    },
+    {
+     "need": "manage app state and server sync",
+     "best": [
+      "devops-skills/react-state-management"
+     ],
+     "ok": [
+      "claude-skills/react-native-expert"
+     ]
+    },
+    {
+     "need": "style screens and add smooth animations",
+     "best": [
+      "devops-skills/react-native-design"
+     ],
+     "ok": [
+      "devops-skills/mobile-ios-design",
+      "devops-skills/mobile-android-design",
+      "devops-skills/interaction-design",
+      "claude-skills/react-native-expert"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p032",
+   "split": "dev",
+   "kind": "multi",
+   "request": "I'm applying for an NIH R01 on gut microbiome and depression. I need help with the specific aims, a solid study design, and how many participants we need to recruit.",
+   "needs": [
+    {
+     "need": "write the grant proposal and specific aims",
+     "best": [
+      "scientific-skills/research-grants",
+      "scientific-writer/research-grants"
+     ],
+     "ok": [],
+     "siblings": [
+      "knowledge-work/grant-rfp-writer"
+     ]
+    },
+    {
+     "need": "design the study",
+     "best": [
+      "scientific-skills/experimental-design"
+     ],
+     "ok": []
+    },
+    {
+     "need": "calculate the sample size",
+     "best": [
+      "scientific-skills/statistical-power"
+     ],
+     "ok": [
+      "scientific-skills/statistical-analysis",
+      "knowledge-work/statistical-analysis"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p033",
+   "split": "held-out",
+   "kind": "multi",
+   "request": "Our Rust parser handles untrusted files from users. Review it for memory-safety problems, fuzz it, and see how much of the code the fuzzing actually reaches.",
+   "needs": [
+    {
+     "need": "security review of the Rust code",
+     "best": [
+      "trail-of-bits-skills/rust-review"
+     ],
+     "ok": [
+      "devops-skills/memory-safety-patterns"
+     ],
+     "siblings": [
+      "trail-of-bits-skills/c-review"
+     ]
+    },
+    {
+     "need": "fuzz the parser",
+     "best": [
+      "trail-of-bits-skills/cargo-fuzz"
+     ],
+     "ok": [
+      "trail-of-bits-skills/harness-writing"
+     ],
+     "siblings": [
+      "trail-of-bits-skills/atheris",
+      "trail-of-bits-skills/aflpp"
+     ]
+    },
+    {
+     "need": "measure fuzzing coverage",
+     "best": [
+      "trail-of-bits-skills/coverage-analysis"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p034",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Our paper just got accepted at NeurIPS. Turn it into a project web page, a short presentation video and a conference poster.",
+   "needs": [
+    {
+     "need": "turn the paper into a project website",
+     "best": [
+      "paper2all/paper-2-web",
+      "scientific-writer/paper-2-web"
+     ],
+     "ok": []
+    },
+    {
+     "need": "make a presentation video from the paper",
+     "best": [
+      "paper2all/paper-2-web",
+      "scientific-writer/paper-2-web"
+     ],
+     "ok": [
+      "hyperframes/hyperframes"
+     ]
+    },
+    {
+     "need": "make the conference poster",
+     "best": [
+      "paper2all/paper-2-web",
+      "scientific-skills/latex-posters",
+      "scientific-writer/latex-posters",
+      "scientific-writer/paper-2-web"
+     ],
+     "ok": [
+      "scientific-skills/pptx-posters"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p035",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Leadership wants us to stop arguing about which number matters. Pick our one key product metric and the inputs that drive it, set next quarter's team goals around it, and spec the dashboard we'll watch.",
+   "needs": [
+    {
+     "need": "define the North Star metric",
+     "best": [
+      "pm-skills/north-star-metric"
+     ],
+     "ok": [
+      "knowledge-work/metrics-review"
+     ]
+    },
+    {
+     "need": "set quarterly team goals",
+     "best": [
+      "pm-skills/brainstorm-okrs"
+     ],
+     "ok": [
+      "knowledge-work/metrics-review"
+     ]
+    },
+    {
+     "need": "design the product metrics dashboard",
+     "best": [
+      "pm-skills/metrics-dashboard"
+     ],
+     "ok": [
+      "devops-skills/kpi-dashboard-design",
+      "knowledge-work/build-dashboard",
+      "knowledge-work/metrics-review"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p036",
+   "split": "held-out",
+   "kind": "multi",
+   "request": "Take this Excel file of regional survey results, work out the main differences between regions, and give me a nicely formatted Word report with charts that I can send to the board.",
+   "needs": [
+    {
+     "need": "read and analyse the spreadsheet",
+     "best": [
+      "anthropic-skills/xlsx",
+      "knowledge-work/analyze"
+     ],
+     "ok": [
+      "knowledge-work/statistical-analysis",
+      "knowledge-work/explore-data",
+      "scientific-skills/statistical-analysis"
+     ]
+    },
+    {
+     "need": "make charts of the results",
+     "best": [
+      "knowledge-work/create-viz"
+     ],
+     "ok": [
+      "knowledge-work/data-visualization",
+      "scientific-skills/matplotlib"
+     ]
+    },
+    {
+     "need": "write a formatted Word report",
+     "best": [
+      "anthropic-skills/docx"
+     ],
+     "ok": [
+      "devops-skills/data-storytelling"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p037",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Make me a Chrome extension that saves highlighted text to a reading list, test it in a real browser, and get it ready for the Web Store.",
+   "needs": [
+    {
+     "need": "build and publish a Chrome extension",
+     "best": [
+      "modern-web-guidance/chrome-extensions"
+     ],
+     "ok": []
+    },
+    {
+     "need": "test it in a real browser",
+     "best": [
+      "anthropic-skills/webapp-testing",
+      "agent-skills/browser-testing-with-devtools"
+     ],
+     "ok": [
+      "browser-use/browser-use",
+      "devops-skills/e2e-testing-patterns",
+      "claude-skills/playwright-expert"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p038",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Our five-year-old Python service still uses setup.py and requirements.txt. Move it to modern tooling, add type hints with strict checking, and enforce one code style.",
+   "needs": [
+    {
+     "need": "move to modern Python packaging and tooling",
+     "best": [
+      "trail-of-bits-skills/modern-python",
+      "devops-skills/uv-package-manager"
+     ],
+     "ok": [
+      "devops-skills/python-packaging",
+      "devops-skills/python-project-structure",
+      "claude-skills/python-pro"
+     ]
+    },
+    {
+     "need": "add type hints and strict type checking",
+     "best": [
+      "devops-skills/python-type-safety",
+      "claude-skills/python-pro"
+     ],
+     "ok": []
+    },
+    {
+     "need": "enforce a consistent code style",
+     "best": [
+      "devops-skills/python-code-style"
+     ],
+     "ok": [
+      "claude-skills/python-pro"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p039",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Our meditation app has lots of downloads but almost nobody pays. Fix our App Store and Google Play listings, redo the upgrade screen, and set up tracking so we know where people drop off.",
+   "needs": [
+    {
+     "need": "optimize the app store listings",
+     "best": [
+      "marketing-skills/aso"
+     ],
+     "ok": []
+    },
+    {
+     "need": "redesign the in-app upgrade screen",
+     "best": [
+      "marketing-skills/paywalls"
+     ],
+     "ok": [
+      "marketing-skills/pricing",
+      "marketing-skills/cro"
+     ]
+    },
+    {
+     "need": "set up product analytics and funnel tracking",
+     "best": [
+      "marketing-skills/analytics"
+     ],
+     "ok": [
+      "pm-skills/metrics-dashboard",
+      "marketing-skills/conversion-tracking"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p040",
+   "split": "held-out",
+   "kind": "multi",
+   "request": "I'm building a little ESP32 temperature logger. Lay out the circuit board, design an enclosure for it, and make a dimensioned drawing I can hand to the machine shop.",
+   "needs": [
+    {
+     "need": "design the circuit board",
+     "best": [
+      "text-to-cad/pcb"
+     ],
+     "ok": []
+    },
+    {
+     "need": "model the enclosure",
+     "best": [
+      "text-to-cad/cad"
+     ],
+     "ok": [
+      "text-to-cad/print3d"
+     ]
+    },
+    {
+     "need": "produce a dimensioned engineering drawing",
+     "best": [
+      "text-to-cad/engineering-drawing"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p041",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Our Unity game ships on Steam in a month. Go through everything we need for launch, get the build uploaded with a beta branch for testers, translate it into German and Japanese, and write the first player-facing patch notes.",
+   "needs": [
+    {
+     "need": "check launch readiness",
+     "best": [
+      "claude-code-game-studios/launch-checklist"
+     ],
+     "ok": [
+      "claude-code-game-studios/release-checklist",
+      "agent-skills/shipping-and-launch"
+     ]
+    },
+    {
+     "need": "upload the build to Steam with a beta branch",
+     "best": [
+      "steamcmd/steam-publish",
+      "gamedev-skills/steam-publish"
+     ],
+     "ok": [
+      "gamedev-skills/unity-build-pipeline",
+      "unity-cli/unity-build-pipeline"
+     ],
+     "siblings": [
+      "gamedev-skills/itch-publish"
+     ]
+    },
+    {
+     "need": "localize the game",
+     "best": [
+      "claude-code-game-studios/localize"
+     ],
+     "ok": []
+    },
+    {
+     "need": "write player-facing patch notes",
+     "best": [
+      "claude-code-game-studios/patch-notes"
+     ],
+     "ok": [
+      "pm-skills/release-notes",
+      "claude-code-game-studios/changelog"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p042",
+   "split": "dev",
+   "kind": "multi",
+   "request": "We have $20k a month for paid ads. Work out which channels to use, write the ad variations, make sure conversions are actually being counted, and plan how to test which landing page wins.",
+   "needs": [
+    {
+     "need": "plan paid ad channels and budget",
+     "best": [
+      "marketing-skills/ads"
+     ],
+     "ok": [
+      "knowledge-work/ad-manager"
+     ]
+    },
+    {
+     "need": "write ad copy variations",
+     "best": [
+      "marketing-skills/ad-creative"
+     ],
+     "ok": [
+      "marketing-skills/copywriting",
+      "knowledge-work/ad-manager"
+     ]
+    },
+    {
+     "need": "set up conversion tracking",
+     "best": [
+      "marketing-skills/conversion-tracking"
+     ],
+     "ok": [
+      "marketing-skills/analytics"
+     ]
+    },
+    {
+     "need": "plan an A/B test of landing pages",
+     "best": [
+      "marketing-skills/ab-testing"
+     ],
+     "ok": [
+      "pm-skills/ab-test-analysis",
+      "marketing-skills/cro"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p043",
+   "split": "held-out",
+   "kind": "multi",
+   "request": "Lock down our Kubernetes cluster before the security review: restrict which pods can talk to which, encrypt service-to-service traffic, and tighten who can do what in the cluster.",
+   "needs": [
+    {
+     "need": "set network policies and RBAC",
+     "best": [
+      "devops-skills/k8s-security-policies"
+     ],
+     "ok": [
+      "claude-skills/kubernetes-specialist"
+     ]
+    },
+    {
+     "need": "encrypt service-to-service traffic with mutual TLS",
+     "best": [
+      "devops-skills/mtls-configuration"
+     ],
+     "ok": [
+      "devops-skills/linkerd-patterns",
+      "devops-skills/istio-traffic-management",
+      "claude-skills/kubernetes-specialist"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p044",
+   "split": "dev",
+   "kind": "multi",
+   "request": "We just launched the shop in France, Spain and Germany but Google keeps showing the English pages there. Sort out the language targeting, the sitemaps and any technical SEO problems.",
+   "needs": [
+    {
+     "need": "fix international language targeting",
+     "best": [
+      "claude-seo/seo-hreflang"
+     ],
+     "ok": []
+    },
+    {
+     "need": "fix the XML sitemaps",
+     "best": [
+      "claude-seo/seo-sitemap"
+     ],
+     "ok": [
+      "knowledge-work/seo-ai-visibility"
+     ]
+    },
+    {
+     "need": "audit technical SEO",
+     "best": [
+      "claude-seo/seo-technical"
+     ],
+     "ok": [
+      "marketing-skills/seo-audit",
+      "claude-seo/seo-audit",
+      "claude-seo/seo-ecommerce",
+      "knowledge-work/seo-audit",
+      "knowledge-work/seo-ai-visibility"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p045",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Users say our Android app freezes and the APK is huge. Profile where the time goes, find the spots that block the main thread, fix the janky Compose lists, and shrink the app.",
+   "needs": [
+    {
+     "need": "profile app performance",
+     "best": [
+      "android-skills/android-profiler"
+     ],
+     "ok": []
+    },
+    {
+     "need": "find and fix app-not-responding freezes",
+     "best": [
+      "android-skills/anr-audit-and-fix"
+     ],
+     "ok": []
+    },
+    {
+     "need": "fix slow Compose recomposition",
+     "best": [
+      "android-skills/jetpack-compose-performance"
+     ],
+     "ok": []
+    },
+    {
+     "need": "shrink the app with better R8 rules",
+     "best": [
+      "android-skills/r8-analyzer"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p046",
+   "split": "held-out",
+   "kind": "multi",
+   "request": "Make a two-minute explainer video about how our API works, with animated code snippets, a voiceover and captions, in a style that feels like one continuous camera move.",
+   "needs": [
+    {
+     "need": "make the explainer video",
+     "best": [
+      "hyperframes/hyperframes"
+     ],
+     "ok": [
+      "hyperframes/style-sampling",
+      "marketing-skills/video"
+     ]
+    },
+    {
+     "need": "keep the motion continuous between scenes",
+     "best": [
+      "hyperframes/motion-doctrine"
+     ],
+     "ok": [
+      "hyperframes/cut-the-curve",
+      "hyperframes/seam-craft"
+     ]
+    },
+    {
+     "need": "add a voiceover",
+     "best": [
+      "hyperframes/media-use"
+     ],
+     "ok": []
+    },
+    {
+     "need": "add captions",
+     "best": [
+      "hyperframes/captions-overlay"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p047",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Using our customer table, predict who is likely to cancel next month, explain for each customer why the model thinks so, and come up with offers to keep them.",
+   "needs": [
+    {
+     "need": "train a churn prediction model",
+     "best": [
+      "scientific-skills/scikit-learn"
+     ],
+     "ok": [
+      "knowledge-work/statistical-analysis",
+      "scientific-skills/statistical-analysis"
+     ]
+    },
+    {
+     "need": "explain individual predictions",
+     "best": [
+      "scientific-skills/shap"
+     ],
+     "ok": []
+    },
+    {
+     "need": "design retention offers",
+     "best": [
+      "marketing-skills/churn-prevention"
+     ],
+     "ok": [
+      "knowledge-work/reactivate"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p048",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Write this week's project status update for leadership, and turn our quarterly review notes into a PowerPoint deck that follows our company template.",
+   "needs": [
+    {
+     "need": "write the internal status update",
+     "best": [
+      "anthropic-skills/internal-comms",
+      "knowledge-work/stakeholder-update",
+      "knowledge-work/status-report"
+     ],
+     "ok": []
+    },
+    {
+     "need": "build a PowerPoint deck from a company template",
+     "best": [
+      "ppt-master/ppt-master",
+      "anthropic-skills/pptx"
+     ],
+     "ok": [],
+     "siblings": [
+      "frontend-slides/frontend-slides",
+      "slidev/slidev",
+      "sentry-skills/presentation-creator"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p049",
+   "split": "dev",
+   "kind": "multi",
+   "request": "Launching a coffee subscription: build the landing page around our brand, write the copy, make product shots of the bags, and make sure the page converts.",
+   "needs": [
+    {
+     "need": "build a brand-led landing page",
+     "best": [
+      "devops-skills/brand-landingpage"
+     ],
+     "ok": [
+      "impeccable/impeccable",
+      "anthropic-skills/frontend-design"
+     ]
+    },
+    {
+     "need": "write the page copy",
+     "best": [
+      "marketing-skills/copywriting"
+     ],
+     "ok": [
+      "knowledge-work/content-creation",
+      "knowledge-work/draft-content"
+     ]
+    },
+    {
+     "need": "create product images",
+     "best": [
+      "marketing-skills/image"
+     ],
+     "ok": [
+      "scientific-skills/generate-image",
+      "scientific-writer/generate-image"
+     ]
+    },
+    {
+     "need": "improve the conversion rate",
+     "best": [
+      "marketing-skills/cro"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p050",
+   "split": "held-out",
+   "kind": "multi",
+   "request": "We have 10,000 candidate molecules as SMILES. Throw out anything that isn't drug-like or has known problem groups, then dock the best ones against our kinase structure.",
+   "needs": [
+    {
+     "need": "filter molecules for drug-likeness and structural alerts",
+     "best": [
+      "scientific-skills/medchem"
+     ],
+     "ok": [
+      "scientific-skills/rdkit",
+      "scientific-skills/datamol"
+     ]
+    },
+    {
+     "need": "dock molecules against the protein",
+     "best": [
+      "scientific-skills/diffdock"
+     ],
+     "ok": [
+      "scientific-skills/rowan"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p051",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "Everything works when I click around on my own, but when a few people use the site at the same moment, orders end up attached to the wrong customer.",
+   "needs": [
+    {
+     "need": "find the root cause of an intermittent bug",
+     "best": [
+      "superpowers/systematic-debugging",
+      "agent-skills/debugging-and-error-recovery",
+      "knowledge-work/debug"
+     ],
+     "ok": [
+      "matt-pocock-skills/diagnosing-bugs",
+      "devops-skills/debugging-strategies",
+      "devops-skills/parallel-debugging",
+      "claude-skills/debugging-wizard"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p052",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "I reread my blog drafts and they all sound like they came out of a chatbot. Same rhythm, same filler, everything is 'crucial' and 'seamless'.",
+   "needs": [
+    {
+     "need": "rewrite prose that reads as machine-written",
+     "best": [
+      "devops-skills/avoid-ai-writing"
+     ],
+     "ok": [
+      "marketing-skills/copy-editing",
+      "claude-seo/seo-content",
+      "pm-skills/grammar-check"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p053",
+   "split": "held-out",
+   "kind": "fuzzy",
+   "request": "I get woken up at 3am several times a week for things that have fixed themselves by the time I open my laptop.",
+   "needs": [
+    {
+     "need": "alert on real user impact instead of noise",
+     "best": [
+      "devops-skills/slo-implementation",
+      "claude-skills/sre-engineer"
+     ],
+     "ok": [
+      "devops-skills/prometheus-configuration",
+      "devops-skills/incident-runbook-templates",
+      "devops-skills/on-call-handoff-patterns",
+      "claude-skills/monitoring-expert"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p054",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "Our roadmap is just a long list of features with dates on it, and every planning meeting turns into a shouting match about what goes first.",
+   "needs": [
+    {
+     "need": "turn the feature list into an outcome-based roadmap",
+     "best": [
+      "pm-skills/outcome-roadmap"
+     ],
+     "ok": [
+      "pm-skills/product-strategy",
+      "knowledge-work/roadmap-update"
+     ]
+    },
+    {
+     "need": "agree a way to prioritize",
+     "best": [
+      "pm-skills/prioritization-frameworks",
+      "pm-skills/prioritize-features"
+     ],
+     "ok": [
+      "pm-skills/analyze-feature-requests",
+      "knowledge-work/roadmap-update"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p055",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "Lots of people land on our pricing page and click start, but most of them give up somewhere in the form before they ever have an account.",
+   "needs": [
+    {
+     "need": "reduce drop-off before an account exists",
+     "best": [
+      "marketing-skills/signup"
+     ],
+     "ok": [
+      "marketing-skills/cro"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p056",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "When you hit an enemy in my game it just feels limp. No punch, nothing. My friends played it and said it feels cheap.",
+   "needs": [
+    {
+     "need": "make hits feel impactful",
+     "best": [
+      "gamedev-skills/game-feel"
+     ],
+     "ok": [
+      "claude-code-game-studios/team-polish",
+      "gamedev-skills/audio-design"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p057",
+   "split": "held-out",
+   "kind": "fuzzy",
+   "request": "We were down for four hours last night, customers are angry, and the CEO wants to know by tomorrow what happened and why it won't happen again.",
+   "needs": [
+    {
+     "need": "write a blameless incident report with follow-ups",
+     "best": [
+      "devops-skills/postmortem-writing",
+      "knowledge-work/incident-response"
+     ],
+     "ok": [
+      "devops-skills/incident-runbook-templates"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p058",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "I'm thinking of quitting my job to sell handmade furniture online. Part of me thinks it's brilliant, part of me thinks I'm about to lose my savings.",
+   "needs": [
+    {
+     "need": "stress-test the plan for ways it could fail",
+     "best": [
+      "premortem/premortem",
+      "pm-skills/identify-assumptions-new",
+      "claude-skills/the-fool"
+     ],
+     "ok": [
+      "pm-claude-skills/assumption-audit",
+      "pm-claude-skills/red-team-review",
+      "devops-skills/before-you-build"
+     ]
+    },
+    {
+     "need": "sketch the business model",
+     "best": [
+      "pm-skills/lean-canvas"
+     ],
+     "ok": [
+      "pm-skills/startup-canvas",
+      "pm-skills/business-model"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p059",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "Yesterday someone on the team pushed a live API key to our public GitHub repo. It's still in the history.",
+   "needs": [
+    {
+     "need": "rotate the leaked credential and keep secrets out of the repo",
+     "best": [
+      "devops-skills/secrets-management"
+     ],
+     "ok": []
+    },
+    {
+     "need": "remove it from git history",
+     "best": [
+      "devops-skills/git-advanced-workflows"
+     ],
+     "ok": [
+      "agent-skills/git-workflow-and-versioning"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p060",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "My committee read chapter three and said the argument 'doesn't hold together'. I can't see what they mean anymore, I've stared at it too long.",
+   "needs": [
+    {
+     "need": "critically evaluate the chapter's reasoning",
+     "best": [
+      "scientific-skills/scientific-critical-thinking",
+      "scientific-skills/peer-review",
+      "scientific-writer/peer-review",
+      "scientific-writer/scientific-critical-thinking"
+     ],
+     "ok": [
+      "academic-research-skills/academic-paper-reviewer",
+      "scientific-skills/scholar-evaluation",
+      "scientific-writer/scholar-evaluation",
+      "claude-skills/the-fool"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p061",
+   "split": "held-out",
+   "kind": "fuzzy",
+   "request": "Our company website looks like it was made in 2009 and I'm embarrassed to send people to it.",
+   "needs": [
+    {
+     "need": "redesign the site to look modern and polished",
+     "best": [
+      "impeccable/impeccable",
+      "anthropic-skills/frontend-design"
+     ],
+     "ok": [
+      "ui-ux-pro-max/ui-ux-pro-max",
+      "agent-skills/frontend-ui-engineering",
+      "devops-skills/visual-design-foundations"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p062",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "My eight-year-old asked me how the internet gets into our house and I realised I can't really explain it.",
+   "needs": [
+    {
+     "need": "explain a technical idea in plain words for a child",
+     "best": [
+      "pm-claude-skills/explain-simply"
+     ],
+     "ok": [
+      "matt-pocock-skills/teach"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p063",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "Our tests take forty minutes on every push and about one run in five goes red for no reason, then green when we rerun it.",
+   "needs": [
+    {
+     "need": "find and deal with flaky tests",
+     "best": [
+      "claude-code-game-studios/test-flakiness"
+     ],
+     "ok": [
+      "devops-skills/e2e-testing-patterns",
+      "devops-skills/javascript-testing-patterns",
+      "devops-skills/python-testing-patterns",
+      "claude-skills/playwright-expert"
+     ]
+    },
+    {
+     "need": "speed up the pipeline",
+     "best": [
+      "agent-skills/ci-cd-and-automation",
+      "devops-skills/github-actions-templates"
+     ],
+     "ok": [
+      "devops-skills/turborepo-caching",
+      "devops-skills/bazel-build-optimization"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p064",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "The cloud bill has doubled since spring and when I ask around nobody knows what's running or who started it.",
+   "needs": [
+    {
+     "need": "analyse and cut cloud spending",
+     "best": [
+      "devops-skills/cost-optimization"
+     ],
+     "ok": [
+      "claude-skills/cloud-architect"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p065",
+   "split": "held-out",
+   "kind": "fuzzy",
+   "request": "Pull requests sit for a week before anyone looks, and when they finally get reviewed the obvious bugs still slip through.",
+   "needs": [
+    {
+     "need": "run thorough, consistent code reviews",
+     "best": [
+      "agent-skills/code-review-and-quality",
+      "devops-skills/code-review-excellence"
+     ],
+     "ok": [
+      "superpowers/requesting-code-review",
+      "devops-skills/multi-reviewer-patterns",
+      "gstack/review",
+      "trail-of-bits-skills/review-pr",
+      "knowledge-work/code-review",
+      "sentry-skills/code-review",
+      "claude-skills/code-reviewer",
+      "sentry-skills/find-bugs"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p066",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "I've got transcripts from six weeks of team calls and honestly I can't remember what we decided or who said they'd do what.",
+   "needs": [
+    {
+     "need": "pull decisions and action items out of meeting transcripts",
+     "best": [
+      "pm-skills/summarize-meeting"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p067",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "My tomato plants with the new fertiliser grew a bit taller than the others, but there were only eight of each and I can't tell if that means anything.",
+   "needs": [
+    {
+     "need": "test whether the difference is statistically real",
+     "best": [
+      "scientific-skills/statistical-analysis",
+      "knowledge-work/statistical-analysis"
+     ],
+     "ok": [
+      "scientific-skills/statsmodels",
+      "scientific-skills/statistical-power"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p068",
+   "split": "held-out",
+   "kind": "fuzzy",
+   "request": "Investors want to see us Thursday and all I have is a spreadsheet of our monthly numbers and a lot of enthusiasm.",
+   "needs": [
+    {
+     "need": "turn the numbers into a financial story and projections",
+     "best": [
+      "devops-skills/startup-financial-modeling"
+     ],
+     "ok": [
+      "devops-skills/startup-metrics-framework",
+      "devops-skills/data-storytelling"
+     ]
+    },
+    {
+     "need": "make the investor deck",
+     "best": [
+      "anthropic-skills/pptx",
+      "ppt-master/ppt-master"
+     ],
+     "ok": [
+      "frontend-slides/frontend-slides",
+      "ui-ux-pro-max/slides"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p069",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "The assistant on our help page told a customer they could get a refund after 90 days. We don't have that policy, it just made it up.",
+   "needs": [
+    {
+     "need": "ground the assistant's answers in the real policy documents",
+     "best": [
+      "devops-skills/rag-implementation",
+      "claude-skills/rag-architect"
+     ],
+     "ok": [
+      "devops-skills/prompt-engineering-patterns",
+      "devops-skills/hybrid-search-implementation",
+      "claude-skills/prompt-engineer"
+     ]
+    },
+    {
+     "need": "catch made-up answers before customers see them",
+     "best": [
+      "devops-skills/llm-evaluation"
+     ],
+     "ok": [
+      "devops-skills/eval-harness-first",
+      "claude-skills/rag-architect",
+      "claude-skills/prompt-engineer"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p070",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "I have four competitors' pricing pages open in tabs and still no idea what we should charge or how to split it into plans.",
+   "needs": [
+    {
+     "need": "set prices and packaging",
+     "best": [
+      "marketing-skills/pricing",
+      "pm-skills/pricing-strategy"
+     ],
+     "ok": [
+      "pm-skills/monetization-strategy"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p071",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "Every feature takes longer than the last one. The lead calls our code spaghetti, and a small change in one place keeps breaking something on the other side of the app.",
+   "needs": [
+    {
+     "need": "find and fix structural problems in the codebase",
+     "best": [
+      "matt-pocock-skills/improve-codebase-architecture",
+      "knowledge-work/tech-debt"
+     ],
+     "ok": [
+      "agent-skills/code-simplification",
+      "matt-pocock-skills/codebase-design",
+      "devops-skills/architecture-patterns",
+      "claude-code-game-studios/tech-debt"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p072",
+   "split": "held-out",
+   "kind": "fuzzy",
+   "request": "Someone in our Discord showed a clip of themselves giving their character unlimited coins in our Roblox game. Now half the server is doing it.",
+   "needs": [
+    {
+     "need": "make the server authoritative and validate client requests",
+     "best": [
+      "gamedev-skills/roblox-networking"
+     ],
+     "ok": [
+      "claude-code-game-studios/security-audit",
+      "cloudflare-security-audit/security-audit"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p073",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "I start a new postdoc in two weeks in a field I've never worked in, and I'll be expected to sound like I know it.",
+   "needs": [
+    {
+     "need": "get up to speed on a research field",
+     "best": [
+      "scientific-skills/literature-review",
+      "scientific-writer/literature-review"
+     ],
+     "ok": [
+      "scientific-skills/paper-lookup",
+      "scientific-skills/research-lookup",
+      "academic-research-skills/deep-research",
+      "matt-pocock-skills/research",
+      "scientific-writer/research-lookup"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p074",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "Every Monday I spend about three hours copying numbers out of five different exports into one sheet for my boss.",
+   "needs": [
+    {
+     "need": "automate combining exports into one spreadsheet",
+     "best": [
+      "anthropic-skills/xlsx"
+     ],
+     "ok": [
+      "knowledge-work/write-query",
+      "scientific-skills/polars",
+      "knowledge-work/report-builder",
+      "claude-skills/pandas-pro"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p075",
+   "split": "held-out",
+   "kind": "fuzzy",
+   "request": "Search for our own company name and the first page is review sites and a competitor. Our own site shows up on page three.",
+   "needs": [
+    {
+     "need": "diagnose why the site doesn't rank",
+     "best": [
+      "marketing-skills/seo-audit",
+      "claude-seo/seo-audit",
+      "knowledge-work/seo-audit"
+     ],
+     "ok": [
+      "claude-seo/seo-technical",
+      "claude-seo/seo",
+      "knowledge-work/seo-ai-visibility"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p076",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "A recruiter told me my product manager resume is too long and nobody can tell what I actually achieved.",
+   "needs": [
+    {
+     "need": "review and tighten a PM resume",
+     "best": [
+      "pm-skills/review-resume"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p077",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "I have a graveyard of half-built side projects because I always start coding the minute I get an idea and figure out what I'm building as I go.",
+   "needs": [
+    {
+     "need": "think the idea through before building",
+     "best": [
+      "superpowers/brainstorming",
+      "agent-skills/idea-refine"
+     ],
+     "ok": [
+      "matt-pocock-skills/grill-me",
+      "devops-skills/before-you-build",
+      "knowledge-work/product-brainstorming"
+     ]
+    },
+    {
+     "need": "write a spec and plan first",
+     "best": [
+      "agent-skills/spec-driven-development",
+      "superpowers/writing-plans"
+     ],
+     "ok": [
+      "matt-pocock-skills/to-spec",
+      "agent-skills/planning-and-task-breakdown",
+      "knowledge-work/write-spec",
+      "claude-skills/feature-forge"
+     ],
+     "siblings": [
+      "claude-skills/spec-miner"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p078",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "The deploy scripts on our server fall over whenever a filename has a space in it, and last month one of them deleted the wrong directory.",
+   "needs": [
+    {
+     "need": "make the shell scripts robust",
+     "best": [
+      "devops-skills/bash-defensive-patterns"
+     ],
+     "ok": [
+      "devops-skills/shellcheck-configuration"
+     ]
+    },
+    {
+     "need": "add tests for the scripts",
+     "best": [
+      "devops-skills/bats-testing-patterns"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p079",
+   "split": "held-out",
+   "kind": "fuzzy",
+   "request": "Our lab has two thousand fluorescence images from the screen and right now a student is counting nuclei by hand.",
+   "needs": [
+    {
+     "need": "segment and count cells in microscopy images automatically",
+     "best": [
+      "scientific-skills/cellprofiler"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p080",
+   "split": "dev",
+   "kind": "fuzzy",
+   "request": "We split the app into three services last year and now each of them keeps its own copy of the customer, and they never agree.",
+   "needs": [
+    {
+     "need": "redraw the service boundaries and data ownership",
+     "best": [
+      "devops-skills/microservices-patterns",
+      "claude-skills/microservices-architect"
+     ],
+     "ok": [
+      "matt-pocock-skills/domain-modeling",
+      "devops-skills/architecture-patterns",
+      "devops-skills/saga-orchestration"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p081",
+   "split": "dev",
+   "kind": "sibling",
+   "request": "We're a small open-source project with no budget. Scan our Python and JavaScript code for security bugs with something free we can also run in CI.",
+   "needs": [
+    {
+     "need": "run a free static security scan of the code",
+     "best": [
+      "trail-of-bits-skills/semgrep"
+     ],
+     "ok": [
+      "devops-skills/sast-configuration"
+     ],
+     "siblings": [
+      "trail-of-bits-skills/codeql"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p082",
+   "split": "dev",
+   "kind": "sibling",
+   "request": "I need a proper systematic review of published work on intermittent fasting and blood pressure, searching PubMed with a reproducible strategy. It's for a commercial health app, so anything we use has to allow commercial work.",
+   "needs": [
+    {
+     "need": "systematic literature review for commercial use",
+     "best": [
+      "scientific-skills/literature-review",
+      "scientific-writer/literature-review"
+     ],
+     "ok": [
+      "scientific-skills/paper-lookup",
+      "scientific-skills/research-lookup",
+      "scientific-writer/research-lookup"
+     ],
+     "siblings": [
+      "academic-research-skills/deep-research"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p083",
+   "split": "held-out",
+   "kind": "sibling",
+   "request": "Our board wants the quarterly results as an actual PowerPoint file they can open and edit, not a web page.",
+   "needs": [
+    {
+     "need": "make an editable PowerPoint deck",
+     "best": [
+      "anthropic-skills/pptx",
+      "ppt-master/ppt-master"
+     ],
+     "ok": [],
+     "siblings": [
+      "frontend-slides/frontend-slides",
+      "slidev/slidev",
+      "hyperframes/slideshow",
+      "sentry-skills/presentation-creator"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p084",
+   "split": "dev",
+   "kind": "sibling",
+   "request": "I'm giving a talk at a JavaScript meetup and want slides written in Markdown with live code highlighting and Vue components in them.",
+   "needs": [
+    {
+     "need": "make Markdown developer slides with code",
+     "best": [
+      "slidev/slidev"
+     ],
+     "ok": [],
+     "siblings": [
+      "anthropic-skills/pptx",
+      "ppt-master/ppt-master",
+      "sentry-skills/presentation-creator"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p085",
+   "split": "dev",
+   "kind": "sibling",
+   "request": "My supervisor wants the conference poster as a PowerPoint file so she can tweak it herself, not a LaTeX thing.",
+   "needs": [
+    {
+     "need": "make a research poster in PowerPoint",
+     "best": [
+      "scientific-skills/pptx-posters"
+     ],
+     "ok": [],
+     "siblings": [
+      "scientific-skills/latex-posters"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p086",
+   "split": "dev",
+   "kind": "sibling",
+   "request": "I have a stack of scanned invoices from the 90s as PDFs and need the text out with where each line sits on the page, all on my machine.",
+   "needs": [
+    {
+     "need": "extract text with layout positions from scanned PDFs locally",
+     "best": [
+      "scientific-skills/liteparse"
+     ],
+     "ok": [
+      "anthropic-skills/pdf"
+     ],
+     "siblings": [
+      "scientific-skills/markitdown"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p087",
+   "split": "held-out",
+   "kind": "sibling",
+   "request": "I just want one clean line chart of monthly signups as a PNG to drop into a report. Nothing interactive.",
+   "needs": [
+    {
+     "need": "make a single static chart image",
+     "best": [
+      "scientific-skills/matplotlib",
+      "knowledge-work/create-viz"
+     ],
+     "ok": [
+      "scientific-skills/seaborn",
+      "knowledge-work/data-visualization"
+     ],
+     "siblings": [
+      "knowledge-work/build-dashboard"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p088",
+   "split": "dev",
+   "kind": "sibling",
+   "request": "I need about forty character sprites and some prop models for my indie game, but I can't pay for an image service and I'd rather run everything on my own GPU.",
+   "needs": [
+    {
+     "need": "generate game art locally for free",
+     "best": [
+      "godogen/asset-gen"
+     ],
+     "ok": [
+      "gamedev-skills/create-game-assets"
+     ],
+     "siblings": [
+      "scientific-skills/generate-image",
+      "claude-seo/seo-image-gen"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p089",
+   "split": "dev",
+   "kind": "sibling",
+   "request": "I don't own a GPU. I want to run my PyTorch training script on a rented cloud GPU for a few hours and only pay for what I use.",
+   "needs": [
+    {
+     "need": "run training on an on-demand cloud GPU",
+     "best": [
+      "scientific-skills/modal"
+     ],
+     "ok": [],
+     "siblings": [
+      "scientific-skills/optimize-for-gpu"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p090",
+   "split": "dev",
+   "kind": "sibling",
+   "request": "Our image-processing pipeline in NumPy and pandas is too slow. We have an NVIDIA card in the workstation; make the code use it.",
+   "needs": [
+    {
+     "need": "accelerate existing Python code on the local NVIDIA GPU",
+     "best": [
+      "scientific-skills/optimize-for-gpu"
+     ],
+     "ok": [],
+     "siblings": [
+      "scientific-skills/modal"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p091",
+   "split": "dev",
+   "kind": "sibling",
+   "request": "Our Python package parses user-uploaded config files and has a small C extension for speed. I want to fuzz it to shake out crashes before release.",
+   "needs": [
+    {
+     "need": "fuzz a Python package and its C extension",
+     "best": [
+      "trail-of-bits-skills/atheris"
+     ],
+     "ok": [
+      "trail-of-bits-skills/harness-writing"
+     ],
+     "siblings": [
+      "trail-of-bits-skills/cargo-fuzz",
+      "trail-of-bits-skills/ruzzy"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p092",
+   "split": "held-out",
+   "kind": "sibling",
+   "request": "We maintain an old, mature C image decoder. Single-core fuzzing stopped finding anything; I want a campaign spread across all 32 cores of our build box.",
+   "needs": [
+    {
+     "need": "run multi-core fuzzing on a C codebase",
+     "best": [
+      "trail-of-bits-skills/aflpp"
+     ],
+     "ok": [
+      "trail-of-bits-skills/libfuzzer"
+     ],
+     "siblings": [
+      "trail-of-bits-skills/atheris",
+      "trail-of-bits-skills/cargo-fuzz"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p093",
+   "split": "dev",
+   "kind": "sibling",
+   "request": "Our team are all .NET developers, so we're writing our Godot 4 game in C# rather than the built-in scripting language. The project won't build since we added a new player class.",
+   "needs": [
+    {
+     "need": "fix C# scripting in a Godot project",
+     "best": [
+      "gamedev-skills/godot-csharp"
+     ],
+     "ok": [],
+     "siblings": [
+      "gamedev-skills/godot-gdscript",
+      "devops-skills/godot-gdscript-patterns",
+      "claude-skills/csharp-developer"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p094",
+   "split": "dev",
+   "kind": "sibling",
+   "request": "Our code lives on a self-hosted GitLab. Set up a pipeline that builds, tests and deploys on merge to main, with caching so it isn't slow.",
+   "needs": [
+    {
+     "need": "build a GitLab CI/CD pipeline",
+     "best": [
+      "devops-skills/gitlab-ci-patterns"
+     ],
+     "ok": [
+      "agent-skills/ci-cd-and-automation",
+      "devops-skills/deployment-pipeline-design",
+      "claude-skills/devops-engineer"
+     ],
+     "siblings": [
+      "devops-skills/github-actions-templates"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p095",
+   "split": "held-out",
+   "kind": "sibling",
+   "request": "I want to train a small hybrid model where part of the network is a variational quantum circuit, with gradients flowing through it from PyTorch.",
+   "needs": [
+    {
+     "need": "build a differentiable hybrid quantum-classical model",
+     "best": [
+      "scientific-skills/pennylane"
+     ],
+     "ok": [],
+     "siblings": [
+      "scientific-skills/qiskit",
+      "scientific-skills/cirq"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p096",
+   "split": "dev",
+   "kind": "sibling",
+   "request": "In our Android notes app I want a 'summarize this note' button that uses the Gemini Nano model already on the phone, nothing sent to a server.",
+   "needs": [
+    {
+     "need": "call the built-in on-device Gemini Nano from an Android app",
+     "best": [
+      "android-skills/ml-kit-genai-prompt-api"
+     ],
+     "ok": [],
+     "siblings": [
+      "android-skills/litert-lm",
+      "android-skills/litert-runtime"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p097",
+   "split": "dev",
+   "kind": "sibling",
+   "request": "We're designing the iPhone version of our banking app in SwiftUI and want it to feel like it belongs on iOS, following Apple's guidelines.",
+   "needs": [
+    {
+     "need": "design native iOS screens to Apple's guidelines",
+     "best": [
+      "devops-skills/mobile-ios-design"
+     ],
+     "ok": [
+      "ui-ux-pro-max/ui-ux-pro-max"
+     ],
+     "siblings": [
+      "devops-skills/mobile-android-design"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p098",
+   "split": "dev",
+   "kind": "sibling",
+   "request": "We only run one small service on Kubernetes and don't want templating. Just give me plain, production-ready YAML for the deployment, service and config.",
+   "needs": [
+    {
+     "need": "write plain Kubernetes manifests",
+     "best": [
+      "devops-skills/k8s-manifest-generator"
+     ],
+     "ok": [
+      "claude-skills/kubernetes-specialist"
+     ],
+     "siblings": [
+      "devops-skills/helm-chart-scaffolding"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p099",
+   "split": "held-out",
+   "kind": "sibling",
+   "request": "Our project management tool has been around for six years and usage is flat. Brainstorm new features with the product trio that could get existing customers excited again.",
+   "needs": [
+    {
+     "need": "brainstorm ideas for an existing product",
+     "best": [
+      "pm-skills/brainstorm-ideas-existing"
+     ],
+     "ok": [
+      "pm-skills/opportunity-solution-tree",
+      "knowledge-work/product-brainstorming"
+     ],
+     "siblings": [
+      "pm-skills/brainstorm-ideas-new"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p100",
+   "split": "dev",
+   "kind": "sibling",
+   "request": "We're a small yoga studio and need our own brand voice and visual identity written down so every flyer and post looks and sounds like us.",
+   "needs": [
+    {
+     "need": "define our own brand voice and identity",
+     "best": [
+      "ui-ux-pro-max/brand"
+     ],
+     "ok": [
+      "ui-ux-pro-max/design",
+      "devops-skills/visual-design-foundations",
+      "knowledge-work/guideline-generation"
+     ],
+     "siblings": [
+      "anthropic-skills/brand-guidelines",
+      "sentry-skills/brand-guidelines",
+      "knowledge-work/brand-voice-enforcement"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p101",
+   "split": "dev",
+   "kind": "single",
+   "request": "Convert this folder of iPhone HEIC photos and a couple of .mov clips into JPGs and MP4s, without touching the originals.",
+   "needs": [
+    {
+     "need": "convert image and video files between formats",
+     "best": [
+      "devops-skills/file-conversion"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p102",
+   "split": "dev",
+   "kind": "single",
+   "request": "Build a server that lets my AI assistant look up and update tickets in our issue tracker through its API.",
+   "needs": [
+    {
+     "need": "build an MCP server for an external API",
+     "best": [
+      "anthropic-skills/mcp-builder",
+      "claude-skills/mcp-developer"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p103",
+   "split": "held-out",
+   "kind": "single",
+   "request": "Write me a short choose-your-own-path romance story game in Ren'Py with three different endings and a save-anywhere menu.",
+   "needs": [
+    {
+     "need": "build a visual novel with branching routes",
+     "best": [
+      "gamedev-skills/visual-novel"
+     ],
+     "ok": [
+      "gamedev-skills/dialogue-systems"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p104",
+   "split": "dev",
+   "kind": "single",
+   "request": "Make a little looping animation of our mascot waving that I can post as an emoji in our team chat.",
+   "needs": [
+    {
+     "need": "make an animated GIF for Slack",
+     "best": [
+      "anthropic-skills/slack-gif-creator"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p105",
+   "split": "dev",
+   "kind": "single",
+   "request": "I want generative art for my wall: thousands of particles flowing along a noise field, with a seed I can change until I like it.",
+   "needs": [
+    {
+     "need": "create generative art in code",
+     "best": [
+      "anthropic-skills/algorithmic-art"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p106",
+   "split": "dev",
+   "kind": "single",
+   "request": "Our security team saw the same malware sample on two laptops. Write a detection rule we can run across all our endpoints to find any other copies.",
+   "needs": [
+    {
+     "need": "write a malware detection rule",
+     "best": [
+      "trail-of-bits-skills/yara-rule-authoring"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p107",
+   "split": "dev",
+   "kind": "single",
+   "request": "Upgrade our Android project to the new major version of the Android Gradle Plugin; it's not a multiplatform project.",
+   "needs": [
+    {
+     "need": "upgrade to Android Gradle Plugin 9",
+     "best": [
+      "android-skills/agp-9-upgrade"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p108",
+   "split": "held-out",
+   "kind": "single",
+   "request": "I have two years of daily website visits. Forecast the next 90 days with a range, not just one line.",
+   "needs": [
+    {
+     "need": "forecast a time series with uncertainty",
+     "best": [
+      "scientific-skills/timesfm-forecasting"
+     ],
+     "ok": [
+      "scientific-skills/statsmodels"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p109",
+   "split": "dev",
+   "kind": "single",
+   "request": "Most of our customers in Germany want to pay with PayPal. Add PayPal checkout and subscriptions to our store.",
+   "needs": [
+    {
+     "need": "integrate PayPal payments",
+     "best": [
+      "devops-skills/paypal-integration"
+     ],
+     "ok": [],
+     "siblings": [
+      "devops-skills/stripe-integration"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p110",
+   "split": "dev",
+   "kind": "single",
+   "request": "Make our TypeScript repo run Prettier, the type checker and tests automatically before every commit.",
+   "needs": [
+    {
+     "need": "set up pre-commit hooks",
+     "best": [
+      "matt-pocock-skills/setup-pre-commit"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p111",
+   "split": "held-out",
+   "kind": "single",
+   "request": "Our pentesters reported an auth bypass in our customer portal. Give it a standard severity score and vector string for the advisory we're publishing.",
+   "needs": [
+    {
+     "need": "score a vulnerability with CVSS",
+     "best": [
+      "trail-of-bits-skills/cvss-scoring"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p112",
+   "split": "dev",
+   "kind": "single",
+   "request": "Help me formalise and prove in Lean 4 that my sorting function returns a permutation of its input.",
+   "needs": [
+    {
+     "need": "write Lean proofs",
+     "best": [
+      "trail-of-bits-skills/writing-lean-proofs"
+     ],
+     "ok": []
+    }
+   ]
+  },
+  {
+   "id": "p113",
+   "split": "dev",
+   "kind": "nothing",
+   "request": "I'm opening an online pottery shop. Write product descriptions for my mugs and bowls, and tell me what kiln temperature I should fire my new celadon glaze at.",
+   "needs": [
+    {
+     "need": "write product descriptions",
+     "best": [
+      "marketing-skills/copywriting"
+     ],
+     "ok": [
+      "claude-seo/seo-ecommerce"
+     ]
+    }
+   ],
+   "nothing": [
+    "advise on kiln firing temperatures for a pottery glaze"
+   ]
+  },
+  {
+   "id": "p114",
+   "split": "dev",
+   "kind": "nothing",
+   "request": "Design a 3D-printable mount for my bike light that clamps onto the handlebar, and also work out why my rear derailleur keeps skipping gears.",
+   "needs": [
+    {
+     "need": "model a printable handlebar mount",
+     "best": [
+      "text-to-cad/cad"
+     ],
+     "ok": [
+      "text-to-cad/print3d"
+     ]
+    }
+   ],
+   "nothing": [
+    "diagnose and repair a bicycle derailleur"
+   ]
+  },
+  {
+   "id": "p115",
+   "split": "held-out",
+   "kind": "nothing",
+   "request": "Help me put together slides for my talk at the Python meetup on Thursday, and pick a good bottle of wine to bring to the speakers' dinner afterwards.",
+   "needs": [
+    {
+     "need": "make slides for a technical talk",
+     "best": [
+      "slidev/slidev",
+      "frontend-slides/frontend-slides"
+     ],
+     "ok": [
+      "anthropic-skills/pptx",
+      "ppt-master/ppt-master",
+      "hyperframes/slideshow"
+     ]
+    }
+   ],
+   "nothing": [
+    "recommend a wine"
+   ]
+  },
+  {
+   "id": "p116",
+   "split": "dev",
+   "kind": "nothing",
+   "request": "Look through our gym's membership data and tell me which kinds of members cancel soonest, and also fix the shower in the men's changing room that's been leaking for a week.",
+   "needs": [
+    {
+     "need": "analyse which members cancel and when",
+     "best": [
+      "pm-skills/cohort-analysis",
+      "knowledge-work/analyze"
+     ],
+     "ok": [
+      "knowledge-work/explore-data",
+      "marketing-skills/churn-prevention",
+      "knowledge-work/statistical-analysis",
+      "scientific-skills/statistical-analysis"
+     ]
+    }
+   ],
+   "nothing": [
+    "fix a leaking shower"
+   ]
+  },
+  {
+   "id": "p117",
+   "split": "dev",
+   "kind": "nothing",
+   "request": "Build my band a website with our gig dates and a music player, and sort out the feedback our PA system makes at the venue every time the singer walks forward.",
+   "needs": [
+    {
+     "need": "build the band's website",
+     "best": [
+      "anthropic-skills/frontend-design",
+      "impeccable/impeccable"
+     ],
+     "ok": [
+      "agent-skills/frontend-ui-engineering",
+      "anthropic-skills/web-artifacts-builder"
+     ]
+    }
+   ],
+   "nothing": [
+    "fix audio feedback in a live PA system"
+   ]
+  },
+  {
+   "id": "p118",
+   "split": "dev",
+   "kind": "nothing",
+   "request": "My nephew turns nine next month. Help me make a small Godot game starring his dog, and bake a cake shaped like the dog for the party.",
+   "needs": [
+    {
+     "need": "make a small Godot game",
+     "best": [
+      "gamedev-skills/router",
+      "gamedev-skills/godot-nodes-scenes"
+     ],
+     "ok": [
+      "gamedev-skills/prototype-fast",
+      "gamedev-skills/godot-2d-movement",
+      "gamedev-skills/godot-gdscript"
+     ]
+    }
+   ],
+   "nothing": [
+    "bake a shaped birthday cake"
+   ]
+  },
+  {
+   "id": "p119",
+   "split": "held-out",
+   "kind": "nothing",
+   "request": "Set up automatic builds and tests for our robotics club's GitHub repo, and fix the cold solder joint on the motor driver board that keeps cutting out.",
+   "needs": [
+    {
+     "need": "set up CI on GitHub",
+     "best": [
+      "devops-skills/github-actions-templates"
+     ],
+     "ok": [
+      "agent-skills/ci-cd-and-automation",
+      "claude-skills/devops-engineer"
+     ],
+     "siblings": [
+      "devops-skills/gitlab-ci-patterns"
+     ]
+    }
+   ],
+   "nothing": [
+    "physically resolder a circuit board"
+   ]
+  },
+  {
+   "id": "p120",
+   "split": "dev",
+   "kind": "nothing",
+   "request": "I scanned my grandfather's wartime letters into PDFs. Turn them into searchable text I can keep, and tell me which of his medals would be worth something to collectors.",
+   "needs": [
+    {
+     "need": "OCR scanned letters into searchable text",
+     "best": [
+      "anthropic-skills/pdf",
+      "scientific-skills/liteparse"
+     ],
+     "ok": [
+      "scientific-skills/markitdown",
+      "scientific-writer/markitdown"
+     ]
+    }
+   ],
+   "nothing": [
+    "appraise military medals for collectors"
+   ]
+  }
+ ]
+}

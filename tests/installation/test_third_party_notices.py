@@ -9,8 +9,8 @@
 # An entry is named when its upstream repository (owner/name, any case) or its id appears.
 # An id counts only as a whole token, case and all ("rea" in "already" or "Rea" does not,
 # nor "aide" in "aide_adapter"), so generic words in prose never stand in for an entry. Where
-# several entries or sources share one repository (the knowledge-work plugins, pm-claude-skills'
-# Plan Critique and Explain Simply, Scientific Skills and What-If Oracle), the repository names
+# several entries or sources share one repository (an entry and the non-free parts of it kept
+# apart: Scientific Skills and its rowan, what-if-oracle and deepspot-m), the repository names
 # none of them: each must appear by its id. A record's commit must appear (its first 8
 # characters, as the notices abbreviate some); a vendor terms record, which has no commit, must
 # appear by the sha256 of the terms it pins.
@@ -57,7 +57,10 @@ def _records() -> list[tuple[str, str, dict]]:
         tracked = {Path(x) for x in done.stdout.decode().split("\0") if x}
     found = []
     for folder in upstream.FOLDERS:
-        for path in sorted((ROOT / folder).glob(f"*/{upstream.RECORD}")):
+        # Each source, and each non-free part of a free entry (nonfree_upstream/<entry>/<part>:
+        # named by its part's folder, as the notices name it).
+        for path in sorted([*(ROOT / folder).glob(f"*/{upstream.RECORD}"),
+                            *(ROOT / folder).glob(f"*/*/{upstream.RECORD}")]):
             if tracked is not None and path.relative_to(ROOT) not in tracked:
                 continue
             found.append((folder, path.parent.name, json.loads(path.read_text())))
@@ -110,20 +113,20 @@ def _unnamed(text: str, subjects: dict[str, str]) -> list[str]:
 # entry only when no other entry shares it.
 def test_the_matching_rule_ignores_generic_words_and_shared_repositories():
     text = ("Already done. Community. See adapters/aide_adapter and Rea. "
-            "anthropics/knowledge-work-plugins (part: knowledge-work-legal). "
+            "acme/work-plugins (part: acme-legal). "
             "catalog_upstream/vale and WecoAI/AideML.")
     subjects = {
         "rea": "https://github.com/morluto/rea",
         "unity": "https://github.com/Unity-Technologies/UnityCsReference",
         "aide": "https://github.com/WecoAI/aideml",
         "vale": "https://github.com/vale-cli/vale",
-        "knowledge-work-legal": "https://github.com/anthropics/knowledge-work-plugins",
-        "knowledge-work-data": "https://github.com/anthropics/knowledge-work-plugins.git",
+        "acme-legal": "https://github.com/acme/work-plugins",
+        "acme-data": "https://github.com/acme/work-plugins.git",
         "android-sdk": "https://dl.google.com/android/repository/repository2-3.xml",
     }
     assert _unnamed(text, subjects) == [
+        "acme-data (acme/work-plugins)",
         "android-sdk (https://dl.google.com/android/repository/repository2-3.xml)",
-        "knowledge-work-data (anthropics/knowledge-work-plugins)",
         "rea (morluto/rea)",
         "unity (unity-technologies/unitycsreference)",
     ]

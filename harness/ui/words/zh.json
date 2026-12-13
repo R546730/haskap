@@ -5243,5 +5243,6 @@
  "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "按每个智能体的工作类型所需的强度，在每个支持推理强度设置的模型上使用。不支持该设置的模型使用它自己的默认值。",
  "Monitor": "监控",
  "The run’s workflow, deliverables and activity": "运行的工作流、交付物和活动",
- "asks you": "在问你"
+ "asks you": "在问你",
+ "Includes": "包含"
 }

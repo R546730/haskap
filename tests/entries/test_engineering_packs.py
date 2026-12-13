@@ -28,7 +28,7 @@ from tests.entries.test_skill_packs import _claude_plan, _codex_ready, _ctx, _fl
 MATT, ADDY = "matt-pocock-skills", "agent-skills"
 PINS = {
     MATT: ("https://github.com/mattpocock/skills", "d1478fcb140db0b93c0c8df17bcfd311844749d0",
-           "v1.3.2", 27),
+           "v1.3.2", 38),
     ADDY: ("https://github.com/addyosmani/agent-skills",
            "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74", "0.6.18", 26),
 }
@@ -39,6 +39,18 @@ AGENTS = {"accessibility-auditor", "code-reviewer", "security-auditor", "test-en
 def _made(folder: Path) -> Path:
     folder.mkdir(parents=True)
     return folder
+
+
+# What each reaches and on whose accounts: Matt Pocock Skills' issue tracker on the person's
+# GitHub or GitLab (gh, glab) and npm's registry for its TypeScript skills' packages.
+NETWORK = {
+    MATT: (("api.github.com", "github.com", "uploads.github.com", "gitlab.com",
+            "registry.npmjs.org"), ("github", "gitlab")),
+    ADDY: ((), ()),
+}
+# The MCP servers each gives its host: Agent Skills' browser testing drives the pinned Chrome
+# through Google's Chrome DevTools MCP server.
+MCP = {MATT: set(), ADDY: {"chrome-devtools"}}
 
 
 @pytest.mark.parametrize("pack_id", sorted(PINS))
@@ -52,18 +64,32 @@ def test_its_pin_licence_shelf_and_skills(pack_id):
     assert (m.shelf, m.group) == ("software", "skills") and m.risk.tier == "R1"
     assert len(m.pack.skills) == count
     assert m.pack.hosts == ("claude-code", "codex", "opencode")
-    # Nothing of the network, an account or an MCP server; its hosts' web tools are their own.
-    assert m.network.hosts == () and m.network.web == "none" and not m.accounts
-    assert packs.mcp_servers(e) == {} and not m.exceptions
+    # Only the hosts and accounts its skills' own tools use; its hosts' web tools are their own.
+    hosts, accounts = NETWORK[pack_id]
+    assert m.network.hosts == hosts and m.network.web == "none" and m.accounts == accounts
+    assert set(packs.mcp_servers(e)) == MCP[pack_id] and not m.exceptions
     assert all(support.adapter_refusal(m, c, k) == "" or c == "claude_sub"
                for c in manifest.CONNECTIONS for k in support.COMPUTE)
 
 
-def test_matt_pocock_offers_what_its_plugin_ships():
+# Every skill of it: what its plugin ships, and its misc and in-progress buckets (kept by its
+# author outside the plugin, each a working skill), with the tools they run and their accounts.
+def test_matt_pocock_offers_every_skill_it_has():
     e = registry.entries()[MATT]
+    m = e.manifest
     shipped = {p.removeprefix("./") for p in json.loads(
         (e.source_dir / ".claude-plugin" / "plugin.json").read_text())["skills"]}
-    assert {s.path for s in e.manifest.pack.skills} == shipped
+    kept = {f"skills/{p.parent.parent.name}/{p.parent.name}"
+            for p in e.source_dir.glob("skills/*/*/SKILL.md")
+            if p.parent.parent.name in ("misc", "in-progress", "deprecated")}
+    assert len(kept) == 11 and not shipped & kept
+    assert {s.path for s in m.pack.skills} == shipped | kept
+    assert {"node", "npm", "npx", "pnpm", "gh", "glab"} <= set(m.pack.tools)
+    assert m.pack.env["GLAB_SEND_TELEMETRY"] == "false" and m.pack.env["GH_NO_UPDATE_NOTIFIER"] == "1"
+    assert m.pack.clients == ("claude-code",) and m.network.account_ports == {"GITLAB_HOST": (443,)}
+    for platform, downloads in m.install.extra.items():
+        assert {d.to for d in downloads} == {"gh", "glab"}, platform
+        assert all(len(d.sha256) == 64 for d in downloads)
 
 
 def test_agent_skills_offers_every_skill_it_has():
@@ -83,7 +109,7 @@ def test_what_a_person_starts_is_named_by_its_brief(pack_id, tmp_path):
         for rel in re.findall(re.escape(str(e.source_dir)) + r"/([A-Za-z0-9_./-]+\.md)", text):
             assert (e.source_dir / rel).is_file(), rel
         if pack_id == MATT:
-            for rel in re.findall(r"`((?:engineering|productivity)/[a-z-]+)(?:/SKILL\.md)?`", text):
+            for rel in re.findall(r"`((?:engineering|productivity|in-progress|misc)/[a-z-]+)(?:/SKILL\.md)?`", text):
                 assert (e.source_dir / "skills" / rel / "SKILL.md").is_file(), rel
         else:
             for name in re.findall(r"`([a-z0-9-]+\.md)`", text):
@@ -91,7 +117,7 @@ def test_what_a_person_starts_is_named_by_its_brief(pack_id, tmp_path):
     if pack_id == MATT:
         started = {s.name for s, (_n, folder) in zip(e.manifest.pack.skills, packs.skills(e))
                    if packs.frontmatter(folder / "SKILL.md").get("disable-model-invocation")}
-        assert len(started) == 16
+        assert len(started) == 23
         # Codex is told the same of them.
         for s, (_n, folder) in zip(e.manifest.pack.skills, packs.skills(e)):
             policy = (folder / "agents" / "openai.yaml").read_text()
@@ -157,6 +183,63 @@ def _installed_addy() -> Path | None:
         return install.installed(registry.get(ADDY))
     except Exception:  # noqa: BLE001 - not installed here
         return None
+
+
+# Its accessibility audit and browser testing on what it pins: axe and pa11y (the versions
+# audit-a11y.sh names) through Haskap's npx, the pinned Chrome and ChromeDriver by their own
+# settings, and Chrome DevTools MCP on that Chrome; each shim written at install is the committed
+# one.
+def test_its_audit_and_browser_testing_run_on_pinned_programs():
+    import base64
+
+    e = registry.entries()[ADDY]
+    m = e.manifest
+    script = (e.source_dir / "skills/accessibility-engineering/scripts/audit-a11y.sh").read_text()
+    lock = json.loads((e.adapter_dir / "package-lock.json").read_text())["packages"]
+    for name, var in (("@axe-core/cli", "AXE_VERSION"), ("pa11y", "PA11Y_VERSION")):
+        version = lock[f"node_modules/{name}"]["version"]
+        assert f'{var}="{version}"' in script and f'"{name}": ["{version}"' in (
+            e.adapter_dir / "shim" / "npx.mjs").read_text()
+    assert lock["node_modules/chrome-devtools-mcp"]["version"] == "1.16.0"
+    assert all(p.get("integrity") for k, p in lock.items() if k)
+    assert m.install.node_packages == "package-lock.json"
+    for platform, builds in m.install.builds.items():
+        (b,) = builds
+        written = {s[3]: base64.b64decode(s[4]).decode() for s in b.steps}
+        assert written == {"{install}/bin/npx": (e.adapter_dir / "shim/npx.mjs").read_text(),
+                           "{install}/bin/chrome": (e.adapter_dir / "shim/chrome-no-sandbox")
+                           .read_text()}, platform
+        assert {d.to for d in m.install.extra[platform]} == {"browser", "chromedriver"}
+    env = m.pack.env
+    assert env["CHROME_TEST_PATH"] == env["PUPPETEER_EXECUTABLE_PATH"] == "{install}/bin/chrome"
+    assert env["CHROMEDRIVER_TEST_PATH"] == "{install}/chromedriver/chromedriver"
+    assert env["SE_AVOID_STATS"] == "true" and env["CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS"] == "1"
+    srv = m.pack.mcp["chrome-devtools"]
+    assert "--executablePath={install}/bin/chrome" in srv.args and "--isolated" in srv.args
+    assert "--no-usage-statistics" in srv.args and "--no-performance-crux" in srv.args
+    assert {"new_page", "navigate_page", "take_snapshot", "evaluate_script",
+            "lighthouse_audit"} <= set(srv.tools)
+
+
+@pytest.mark.skipif(_installed_addy() is None, reason="agent-skills is not installed")
+def test_its_accessibility_audit_runs_unmodified_on_the_pinned_programs(tmp_path):
+    inst = _installed_addy()
+    e = registry.get(ADDY)
+    (tmp_path / "bin").mkdir()
+    for name, rel in (("node", "node/bin/node"), ("npx", "bin/npx")):
+        (tmp_path / "bin" / name).symlink_to(inst / rel)
+    page = tmp_path / "page.html"
+    page.write_text("<!doctype html><html><head><title>t</title></head><body>"
+                    "<img src='x.png'></body></html>")
+    env = {"PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin", "HOME": str(tmp_path),
+           **{k: v.replace("{install}", str(inst)) for k, v in e.manifest.pack.env.items()}}
+    r = subprocess.run(["bash", str(e.source_dir / "skills/accessibility-engineering/scripts/"
+                                    "audit-a11y.sh"), "file", str(page), "--json"],
+                       capture_output=True, text=True, timeout=300, check=False, env=env,
+                       cwd=tmp_path)
+    found = json.loads(r.stdout)
+    assert any(v.get("source") == "pa11y" and "alt" in v.get("message", "")
+               for v in found.get("violations", [])), r.stdout[-2000:] + r.stderr[-2000:]
 
 
 @pytest.mark.skipif(_installed_addy() is None, reason="agent-skills is not installed")

@@ -57,7 +57,20 @@ class Entry:
                 return (f"{self.manifest.name} {self.manifest.upstream.tag} is the version "
                         f"its adapter was tested with, but {want or 'no version'} is pinned")
             return ""
-        return upstream.refusal(self.source_dir, self.manifest.upstream.commit)
+        why = upstream.refusal(self.source_dir, self.manifest.upstream.commit)
+        for name in () if why else self.manifest.nonfree_parts:
+            # Each non-free part's own copy, at the entry's commit (manifest NonFreePart).
+            why = upstream.refusal(self.part_dir(name), self.manifest.upstream.commit)
+            if why:
+                break
+        return why
+
+    # Returns: Where non-free part ``name`` of this entry (manifest nonfree_parts) keeps its
+    #   pinned source: nonfree_upstream/<id>/<name> of the checkout, or with
+    #   $HASKAP_UPSTREAM_ROOT set and that source not fetched there, its place under that root.
+    def part_dir(self, name: str) -> Path:
+        here = self.adapter_dir.parent.parent / manifest_mod.part_path(self.manifest, name)
+        return _writable_source(here, self.manifest, manifest_mod.part_path(self.manifest, name))
 
 
 # Returns: The folder holding adapters/ and catalog_upstream/ (the checkout, or ``root``
@@ -216,6 +229,16 @@ def load_one(entry_id: str, base: Path | None = None) -> Entry:
         raise ValueError(f"entry {entry_id!r}: {source_dir} holds commit "
                          f"{record['commit'][:12]}, the manifest pins "
                          f"{m.upstream.commit[:12]}")
+    for name in m.nonfree_parts:
+        # Each non-free part's record, at the entry's own commit.
+        part = r / manifest_mod.part_path(m, name)
+        try:
+            got = upstream.read_record(part)
+        except ValueError as exc:
+            raise ValueError(f"entry {entry_id!r}: {exc}") from exc
+        if got["commit"] != m.upstream.commit or got.get("licence") != m.nonfree_parts[name].licence:
+            raise ValueError(f"entry {entry_id!r}: its part {name}'s record ({part}) is not at its "
+                             "commit under the part's licence")
     return Entry(manifest=m, adapter_dir=adapter_dir, source_dir=_writable_source(source_dir, m))
 
 
@@ -248,16 +271,17 @@ UPSTREAM_ROOT_ENV = upstream.UPSTREAM_ROOT_ENV
 
 
 # Returns: ``source_dir`` itself, or with $HASKAP_UPSTREAM_ROOT set and the source not in
-#   ``source_dir``, its place under that root (made, holding a copy of the record).
+#   ``source_dir``, its place under that root (made, holding a copy of the record): ``rel``
+#   under it, the manifest's source.path by default.
 # Errors: OSError when the folder or the record copy cannot be written.
-def _writable_source(source_dir: Path, m) -> Path:
+def _writable_source(source_dir: Path, m, rel: str = "") -> Path:
     import os
     import shutil
 
     alt_root = os.environ.get(UPSTREAM_ROOT_ENV)
     if not alt_root or not upstream.missing_source(source_dir):
         return source_dir
-    alt = Path(alt_root) / m.source.path
+    alt = Path(alt_root) / (rel or m.source.path)
     record = source_dir / upstream.RECORD
     mine = alt / upstream.RECORD
     if not mine.is_file() or mine.read_bytes() != record.read_bytes():

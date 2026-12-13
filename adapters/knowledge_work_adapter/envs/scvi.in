@@ -1,0 +1,39 @@
+# adapters/knowledge_work_bio_research_adapter/envs/scvi.in
+# Purpose: scvi-tools' skill: scvi-tools 1.5.1 (the version Scientific Skills pins) with what its
+#   scripts and references use (references/environment_setup.md and the workflows beside it):
+#   PyTorch 2.9.0 as the PyTorch project's own CPU-only builds (by their download address, each
+#   by the sha256 PyTorch's index gives), scikit-misc (seurat_v3 highly variable genes), mudata
+#   and muon (MultiVI, totalVI), scvelo 0.3.4 (veloVI), squidpy (spatial deconvolution),
+#   scib-metrics (integration benchmarks) and huggingface-hub (scArches reference models from
+#   the Hub). A layer over the main environment (install.environments "scvi", layered: the main
+#   `python3` imports it), on Linux, where its two packages published only as source are built
+#   in the install's jail with no network on the pinned Zig (scvi.builds): docrep (scvi-tools'
+#   docstrings) and loompy (scvelo's), whose own requirements are pinned here. On a Mac nothing
+#   is built unconfined, so it is not installed there (its manifest says so).
+#   Compiled with the main lockfile as its constraints, for x86_64-manylinux_2_28 and
+#   aarch64-manylinux_2_28 in turn:
+#   uv pip compile --python-version 3.12 --python-platform PLATFORM --only-binary :all: \
+#     --generate-hashes --no-header --exclude-newer 2026-11-28 --override scvi-overrides.txt \
+#     -c ../PLATFORM.lock scvi.in -o PLATFORM-full.lock
+#   then the packages the main lockfile pins removed and the two merged
+#   (python scripts/merge_locks.py -o scvi.lock linux-x64=... linux-arm64=...): only PyTorch
+#   differs between them.
+# Used by: maintainers, when a pin moves.
+torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl ; platform_machine == 'x86_64'
+torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp312-cp312-manylinux_2_28_aarch64.whl ; platform_machine == 'aarch64'
+scvi-tools==1.5.1
+scikit-misc
+mudata
+muon
+scvelo==0.3.4
+squidpy
+scib-metrics
+huggingface-hub
+six
+docrep
+numpy-groupies
+click
+h5py
+numba
+setuptools
+loompy

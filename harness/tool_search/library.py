@@ -151,6 +151,19 @@ def from_source(e, root: Path) -> list[dict] | None:
         if not e.source_dir.is_dir() or upstream.missing_source(e.source_dir):
             return None
         files = sorted(e.source_dir.rglob("SKILL.md"))
+        # And each non-free part's own copy (manifest nonfree_parts), its skills beside the
+        # entry's.
+        for part in e.manifest.nonfree_parts:
+            d = e.part_dir(part)
+            if not d.is_dir() or upstream.missing_source(d):
+                return None
+            files += sorted(d.rglob("SKILL.md"))
+    # A skill the manifest lists under its plugin's name, as two of its plugins name a skill
+    # alike (harness.entries.packs.qualified: Knowledge Work's sales-call-prep), is read under
+    # that name.
+    listed = {s.path.strip("/"): s.name for s in (e.manifest.pack.skills
+                                                 if e.manifest.pack is not None else ())
+              if not s.source and not s.part}
     out, seen = [], set()
     for f in files:
         try:
@@ -158,6 +171,12 @@ def from_source(e, root: Path) -> list[dict] | None:
         except OSError:
             continue
         name, description = front_matter(text, f.parent.name)
+        try:
+            given = listed.get(f.parent.relative_to(e.source_dir).as_posix(), "")
+        except ValueError:
+            given = ""
+        if given and given != name and given.endswith(f"-{name}"):
+            name = given
         if name in seen:
             continue
         seen.add(name)
@@ -174,6 +193,7 @@ def from_source(e, root: Path) -> list[dict] | None:
 def skills(base: Path | None = None, lines: dict | None = None,
            shipped: dict | None = None) -> list[Skill]:
     from harness.entries import areas, registry
+    from harness.entries import manifest as manifest_mod
 
     written = (lines if lines is not None else read_lines(base)).get("skills") or {}
     known = (shipped if shipped is not None else read_skills(base)).get("entries") or {}
@@ -184,20 +204,25 @@ def skills(base: Path | None = None, lines: dict | None = None,
         listed = {}
     for entry_id, e in listed.items():
         m = e.manifest
-        if m.kind != PACK:
+        # A skill pack, or an own client whose agent mode offers skills (its pack).
+        if m.kind != PACK and (m.pack is None or not m.pack.skills):
             continue
         # Only the skills the pack's manifest offers (pack.skills): a skill it leaves out (one
         # that needs the network, an account or the pack's own commands) is never searched.
         # (One it offers from a companion's source is searched as that entry's own.)
         offered_names = {sk.name for sk in m.pack.skills if not sk.source}
         offered_paths = {sk.path.strip("/") for sk in m.pack.skills if not sk.source}
-        facts = areas.facts(m)
-        outside = facts["area"] != areas.MAIN
+        whole = areas.facts(m)
+        # A non-free part's skill has its part's licence facts and question (areas.part).
+        parts = {f"{manifest_mod.part_path(m, n)}/": areas.part(m, n) for n in m.nonfree_parts}
         for row in (known.get(entry_id) or {}).get("skills") or []:
             folder = str(row.get("path") or "").rsplit("/SKILL.md", 1)[0]
             if row["name"] not in offered_names and not any(
                     folder.endswith("/" + op) or folder == op for op in offered_paths):
                 continue
+            held = next((v for pre, v in parts.items() if folder.startswith(pre)), m)
+            facts = whole if held is m else areas.facts(held)
+            outside = facts["area"] != areas.MAIN
             sid = f"{entry_id}/{row['name']}"
             got = written.get(sid) or {}
             out.append(Skill(
@@ -206,7 +231,7 @@ def skills(base: Path | None = None, lines: dict | None = None,
                 pinned=m.upstream.commit, area=facts["area"], licence=m.upstream.licence,
                 licence_line=facts["licence_line"] if outside else "",
                 allows=facts["allows"] if outside else "",
-                question=areas.question(m) if outside else "",
+                question=areas.question(held) if outside else "",
                 lines=tuple(str(x) for x in (got.get("lines") or []))))
     return out
 
@@ -222,7 +247,8 @@ def generate(base: Path | None = None, current: dict | None = None) -> tuple[dic
     root = registry.root(base)
     entries, behind = {}, []
     for entry_id, e in registry.entries(base).items():
-        if e.source_dir is None or e.manifest.kind != PACK:
+        m = e.manifest
+        if e.source_dir is None or (m.kind != PACK and (m.pack is None or not m.pack.skills)):
             continue
         rows = from_source(e, root)
         pin = e.manifest.upstream.commit

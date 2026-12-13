@@ -235,10 +235,16 @@ def agents_tool() -> Spec:
 
 
 SEARCH_SCHEMA = _obj({
-    "query": {**_STR, "description": "What the person needs, in their words: the situation or "
-              "the job, not an entry's name"},
+    "needs": {"type": "array", "minItems": 1, "maxItems": 8,
+              "items": {**_STR, "maxLength": 300},
+              "description": "The separate things the job needs, each a short phrase in the "
+                             "person's terms (\"build the site\", \"check it in browsers\", "
+                             "\"review it for security\"): each is searched on its own"},
+    "query": {**_STR, "description": "One need in the person's words, when the job needs only "
+              "one thing: the situation or the job, not an entry's name"},
     "k": {"type": "integer", "minimum": 1, "maximum": 50,
-          "description": "How many skills to return (default 20)"}}, ["query"])
+          "description": "How many skills to return for each need (default 20 for one need, 8 "
+                         "each for several)"}}, [])
 
 
 # Returns: The tool that searches Haskap's tool library, the skills of the catalog's entries
@@ -249,32 +255,51 @@ def search_tool() -> Spec:
         from harness.haskap_agents import tool_search
 
         query = str(a.get("query") or "").strip()
-        if not query:
-            return "Give a query: what the person needs, in their words.", True
+        needs = [str(n) for n in a.get("needs") or [] if str(n or "").strip()]
+        if not needs and not query:
+            return ("List what the job needs (needs), or give one need in the person's words "
+                    "(query)."), True
+        if query and needs:
+            needs = [query, *needs]
         try:
-            k = int(a.get("k") or tool_search.DEFAULT_K)
+            k = int(a.get("k") or 0)
         except (TypeError, ValueError):
-            k = tool_search.DEFAULT_K
-        found = tool_search.search(query, k)
-        out = {"mode": found.mode, "results": _with_install(list(found))}
+            k = 0
+        if len(needs) > 1:
+            found = tool_search.search_needs(needs, k or tool_search.K_PER_NEED)
+            groups = [{"need": g["need"], "results": _with_install(g["results"])}
+                      for g in found]
+            out = {"mode": found.mode, "needs": groups}
+            flat = [r for g in groups for r in g["results"]]
+            out["choose"] = ("Pick one skill or entry for each need, or say plainly that nothing "
+                             "covers it; a skill marked shared came up for other needs too, so "
+                             "use it once for all of them, not twice.")
+        else:
+            found = tool_search.search(needs[0] if needs else query,
+                                       k or tool_search.DEFAULT_K)
+            out = {"mode": found.mode, "results": _with_install(list(found))}
+            flat = out["results"]
         if found.note:
             out["note"] = found.note
-        if any(r.get("installed") is False for r in out["results"]):
+        if any(r.get("installed") is False for r in flat):
             out["install"] = ("A result whose entry is not installed here says its size; before "
                               "a plan uses it, ask the person with ask_questions (sets: install, "
                               "entry: its entry): Haskap words the question.")
-        if any(r.get("area") != "main" for r in found):
+        if any(r.get("area") != "main" for r in flat):
             out["licence"] = ("A result outside main is under a licence that limits its use "
                               "(its licence and allows say how); before a plan uses it, ask the "
                               "person with ask_questions (sets: licence, entry: its entry).")
         return json.dumps(out, indent=1), False
 
     return Spec("search_tools", "Search Haskap's tool library, the skills of the catalog's "
-                "entries, for the ones that fit what the person needs: the best 20 (or k), "
-                "each with its entry, skill, description, licence area, whether its entry is "
-                "installed here (with its size when not) and score. Search before "
-                "you build an agent or a workflow, then choose from the results yourself, "
-                "reading the entries with read_entry.", SEARCH_SCHEMA, search_tools)
+                "entries, for the ones that fit what the person needs. First list the separate "
+                "things the job needs (a site to build, a check in browsers, a security review) "
+                "and give them as needs: each is searched on its own, the best 8 each (or k), "
+                "so no part of the job is missed; for one need, give query (the best 20). Each "
+                "result has its entry, skill, description, licence area, whether its entry is "
+                "installed here (with its size when not) and score. Search before you build an "
+                "agent or a workflow, then choose from the results yourself, reading the entries "
+                "with read_entry.", SEARCH_SCHEMA, search_tools)
 
 
 # Returns: Search results ``rows`` with whether each one's entry is installed here, and its size

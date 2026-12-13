@@ -179,7 +179,7 @@ def test_uninstall_waits_for_the_entry_lock_an_install_holds(two_installed):
     t.join(10)
 
 
-@pytest.mark.parametrize("entry_id", ["claude-code", "explain-simply"])
+@pytest.mark.parametrize("entry_id", ["claude-code", "premortem"])
 def test_a_binary_or_a_skill_pack_is_not_uninstalled(entry_id, tmp_path, monkeypatch):
     monkeypatch.setattr(toolchains, "install_root", lambda: tmp_path / "toolchains")
     e = registry.get(entry_id)

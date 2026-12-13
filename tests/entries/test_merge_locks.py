@@ -2,7 +2,8 @@
 # Purpose: Checks scripts/merge_locks.py, which merges an entry's per-platform hash-locked
 #   lockfiles into the one its manifest names: a package pinned the same on every platform is
 #   written once as the first platform's lock writes it, one pinned otherwise once per pin with
-#   its platforms' marker; a lock for one platform that already carries a marker is refused.
+#   its platforms' marker (an Intel Mac's apart from Apple silicon's); a lock for one platform
+#   that already carries a marker is refused.
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations
@@ -82,3 +83,16 @@ def test_a_lock_for_one_platform_with_a_marker_is_refused():
     with pytest.raises(ValueError, match="has a marker"):
         merge_locks.merge({"linux-x64": X64.replace("watchdog==6.0.0 \\",
                                                     "watchdog==6.0.0 ; sys_platform == 'linux' \\")})
+
+
+def test_an_intel_macs_lock_is_merged_with_its_own_marker():
+    intel = MAC.replace("torch==2.9.0", "torch==2.2.2")
+    merged = merge_locks.merge({"linux-x64": X64, "linux-arm64": ARM, "darwin-arm64": MAC,
+                                "darwin-x64": intel})
+    silicon = {"sys_platform": "darwin", "platform_machine": "arm64"}
+    x86_mac = {"sys_platform": "darwin", "platform_machine": "x86_64"}
+    assert _for(merged, silicon) == ["numpy==2.5.4", "torch==2.9.0"]
+    assert _for(merged, x86_mac) == ["numpy==2.5.4", "torch==2.2.2"]
+    # Each Mac's own pin, and nothing of a Linux lock on either.
+    assert "torch==2.2.2 ; platform_machine == 'x86_64' and sys_platform == 'darwin'" in merged
+    assert "torch==2.9.0 ; platform_machine == 'arm64' and sys_platform == 'darwin'" in merged

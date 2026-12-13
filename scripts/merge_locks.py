@@ -11,7 +11,8 @@
 #   runs on (a dependency's python_version markers), where each platform's compile does not.
 # Used by: maintainers, by hand, when an entry's pins move (its requirements.in names the
 #   commands): python scripts/merge_locks.py -o requirements.lock linux-x64=x64.lock
-#   linux-arm64=arm64.lock darwin-arm64=mac.lock. Standard library only.
+#   linux-arm64=arm64.lock darwin-arm64=mac.lock (darwin-x64=intel-mac.lock too, for an entry
+#   that runs on an Intel Mac). Standard library only.
 
 from __future__ import annotations
 
@@ -25,9 +26,14 @@ MARKERS = {
     "linux-x64": "platform_machine == 'x86_64' and sys_platform == 'linux'",
     "linux-arm64": "platform_machine == 'aarch64' and sys_platform == 'linux'",
     "darwin-arm64": "sys_platform == 'darwin'",
+    "darwin-x64": "platform_machine == 'x86_64' and sys_platform == 'darwin'",
 }
-# The shorter marker of both Linux platforms together.
+# The shorter marker of both Linux platforms together, and of both Macs together.
 LINUX = "sys_platform == 'linux'"
+DARWIN = "sys_platform == 'darwin'"
+# An Apple silicon Mac alone, when an Intel Mac's lock is merged too (Python's
+# platform_machine there is "arm64").
+DARWIN_ARM = "platform_machine == 'arm64' and sys_platform == 'darwin'"
 
 
 # Returns: The requirement blocks of lockfile text ``text`` (a requirement line, its hashes and
@@ -55,14 +61,24 @@ def pin(block: str) -> tuple[str, tuple[str, ...]]:
             tuple(sorted(re.findall(r"sha256:[0-9a-f]{64}", block))))
 
 
-# Returns: The environment marker of ``platforms`` (a subset of MARKERS), as one expression.
-def marker(platforms: list[str]) -> str:
+# Returns: The environment marker of ``platforms`` (a subset of MARKERS), as one expression;
+#   with ``every`` (all the platforms merged) holding darwin-x64, darwin-arm64 alone is Apple
+#   silicon's (DARWIN_ARM), and both Macs together are DARWIN.
+def marker(platforms: list[str], every: tuple[str, ...] = ()) -> str:
     if set(platforms) == {"linux-x64", "linux-arm64"}:
         return LINUX
-    if len(platforms) == 1:
-        return MARKERS[platforms[0]]
-    return " or ".join(f"({MARKERS[p]})" if " and " in MARKERS[p] else MARKERS[p]
-                       for p in platforms)
+    marks = {p: MARKERS[p] for p in platforms}
+    if "darwin-x64" in every and "darwin-arm64" in marks:
+        marks["darwin-arm64"] = DARWIN_ARM
+    if {"darwin-x64", "darwin-arm64"} <= set(marks):
+        del marks["darwin-x64"]
+        marks["darwin-arm64"] = DARWIN
+    if {"linux-x64", "linux-arm64"} <= set(marks):
+        del marks["linux-arm64"]
+        marks["linux-x64"] = LINUX
+    if len(marks) == 1:
+        return next(iter(marks.values()))
+    return " or ".join(f"({m})" if " and " in m else m for m in marks.values())
 
 
 # Returns: Lockfile ``block`` with ``mark`` added to its requirement line.
@@ -86,7 +102,7 @@ def merge(locks: dict[str, str]) -> str:
             out.append(parsed[next(iter(parsed))][name])
             continue
         for platforms in groups.values():
-            out.append(marked(parsed[platforms[0]][name], marker(platforms)))
+            out.append(marked(parsed[platforms[0]][name], marker(platforms, tuple(parsed))))
     return "\n".join(out) + "\n"
 
 

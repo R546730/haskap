@@ -27,7 +27,8 @@ def _entry(tmp_path, sha: str = SHA, text: str = TEXT, eid: str = "demo-sdk"):
     src.mkdir(parents=True, exist_ok=True)
     (src / "TERMS.txt").write_text(text)
     acc = manifest.Acceptance(title="Demo SDK License Agreement", file="TERMS.txt", sha256=sha)
-    m = SimpleNamespace(id=eid, name="Demo SDK", install=SimpleNamespace(accept=acc))
+    m = SimpleNamespace(id=eid, name="Demo SDK", install=SimpleNamespace(accept=acc),
+                        nonfree_parts={})
     return SimpleNamespace(id=eid, manifest=m, source_dir=src)
 
 

@@ -12,12 +12,16 @@ You are running **godogen** (https://github.com/htdt/godogen), unmodified. Its s
 
 ## 1. Publish godogen's runtime into this folder first
 
-Run godogen's own publisher once, exactly as given:
+Run godogen's own publisher once, exactly as given (on Codex, `--agent codex` instead of
+`--agent claude`, in this command and the one below: it writes `AGENTS.md` and its
+asset-gen skill in `.agents/skills/`, where Codex finds skills, as upstream publishes for
+Codex; Claude Code reads `.claude/skills/`. Where your agent does not list it as a skill,
+read its `SKILL.md` there and follow it when the runtime says to use asset-gen):
 
     bash {source}/publish.sh --engine babylon --agent claude --out .
 
-It writes `CLAUDE.md` (godogen's runtime, written for Claude Code: follow it whichever agent
-you are) and `babylon.md` (the Babylon.js guide) here. Read both, then follow them for the task.
+It writes `CLAUDE.md` (`AGENTS.md` with `--agent codex`: godogen's runtime; follow it whichever
+agent you are) and `babylon.md` (the Babylon.js guide) here. Read both, then follow them for the task.
 Its warning about `.godogen_assets` is expected. When `$GODOGEN_ASSETS` is set, this run has
 godogen_assets' local generators (below): record its checkout first, as godogen's
 setup.md says, in a copy of godogen (its source here is read-only), and publish from

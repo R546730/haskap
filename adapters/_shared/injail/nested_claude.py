@@ -12,8 +12,10 @@
 #   by HASKAP_NESTED_CLAUDE_ROUTE), never with the host's own sign-in and never with a key.
 #   Commands the calling script wrote into the project's .claude/commands/ (how skill-creator
 #   offers the skill it tests) are given to it as a plugin of its own, read from a copy, so no
-#   project settings file is ever read. Only the arguments skill-creator passes are taken; any
-#   other is refused.
+#   project settings file is ever read. Only the arguments skill-creator passes are taken, and
+#   those of Matt Pocock Skills' claude-handoff (`claude --bg --name NAME -- PROMPT`: a fresh
+#   agent seeded with its handoff summary, run headless here to the end of its work, within the
+#   run and under its controls, its name said on stderr); any other is refused.
 # Used by: harness.entries.broker (a link to this file named `claude`, first on the host's
 #   PATH, for a pack with pack.clients ["claude-code"]). Standard library only.
 
@@ -33,15 +35,33 @@ MAX_TURNS = "30"
 # The arguments taken: flags alone, and flags with a value.
 FLAGS = {"-p", "--print", "--verbose", "--include-partial-messages"}
 VALUED = {"--output-format", "--model", "--input-format", "--max-turns"}
+# A background agent's (claude --bg): run headless here, to the end of its work, with more turns
+# than a single prompt's; its display name (--name, -n) is said, never passed on.
+BACKGROUND = "--bg"
+NAMES = {"--name", "-n"}
+BACKGROUND_TURNS = "200"
 
 
-# Returns: (the arguments to pass on, why they are refused or "").
+# Returns: (the arguments to pass on, why they are refused or ""). A --bg agent is run as
+#   `-p` (headless, to its end) with BACKGROUND_TURNS unless --max-turns is given; its --name
+#   is dropped (said by main); everything after `--` is its prompt.
 def _args(argv: list[str]) -> tuple[list[str], str]:
     out, i = [], 0
+    background = False
     while i < len(argv):
         a = argv[i]
         key = a.split("=", 1)[0]
-        if key in VALUED:
+        if a == "--":
+            out += argv[i + 1:]
+            break
+        if a == BACKGROUND:
+            background = True
+        elif key in NAMES:
+            if "=" not in a:
+                if i + 1 >= len(argv):
+                    return [], f"{a} needs a value"
+                i += 1
+        elif key in VALUED:
             if "=" in a:
                 out.append(a)
             elif i + 1 < len(argv):
@@ -57,6 +77,11 @@ def _args(argv: list[str]) -> tuple[list[str], str]:
         else:
             out.append(a)
         i += 1
+    if background:
+        if not any(a in ("-p", "--print") for a in out):
+            out.insert(0, "-p")
+        if not any(a.split("=", 1)[0] == "--max-turns" for a in out):
+            out += ["--max-turns", BACKGROUND_TURNS]
     return out, ""
 
 
@@ -101,6 +126,12 @@ def main(argv: list[str]) -> int:
     if why:
         sys.stderr.write(f"claude: {why}\n")
         return 2
+    if BACKGROUND in argv[:argv.index("--") if "--" in argv else len(argv)]:
+        name = next((argv[j + 1] if "=" not in a else a.split("=", 1)[1]
+                     for j, a in enumerate(argv) if a.split("=", 1)[0] in NAMES
+                     and ("=" in a or j + 1 < len(argv))), "")
+        sys.stderr.write(f"claude: {name or 'the handoff agent'} works here, under the run's "
+                         "own controls, until it is done\n")
     try:
         base_var, key_var = json.loads(os.environ.get("HASKAP_NESTED_CLAUDE_ROUTE") or "[]")
     except ValueError:

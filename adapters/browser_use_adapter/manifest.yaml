@@ -10,8 +10,11 @@
 # mode (`-p`: its agent runs are the library's, entry point browse) and no terminal UI
 # (browser-use-tui is an alias of the same CLI). Its MCP server (`browser-use --cli-mcp`,
 # shim/haskap_browser_use_mcp.py, runner.MCP_SERVER) serves its browser tools over stdio on the
-# same relay, calling no model; Haskap gives a host agent MCP servers only from a skill pack's
-# pack.mcp, so a host is given it once a skill pack lends it. A task line "profile: <name>"
+# same relay, calling no model: its agent mode (pack, entry point agent) gives it to a host
+# agent (Claude Code, Codex or OpenCode) with browser-use's own skill (browser_use/skills/
+# browser-use) and its `browser-use` command (shim/browser-use: its CLI on the pinned
+# environment, at the relay browser, shim/haskap_browser_use_skill_cli.py); the host's model
+# decides what to do on the page. A task line "profile: <name>"
 # keeps its browser's profile (its user_data_dir) across runs in the home Haskap keeps for it.
 # Browser Use Cloud on the person's own account (browser-use-cloud, its API key): its CLI's
 # sign-in (`login`, checked against its API), sign-in status and sign-out, and its feedback to
@@ -20,6 +23,46 @@
 # options; or start_remote_daemon() in its CLI's Python), reached through its way out by the
 # account's host pattern for that run alone (adapters/browser_use_adapter/runner.py
 # CLOUD_PATTERNS): their pages are Browser Use's browser's, not Haskap's relay's.
+#
+# Its agent mode:
+# Its server (shim/haskap_browser_use_mcp.py) sets the
+# server's own setting for a browser at a DevTools address (BU_CDP_URL) to the relay's
+# (HASKAP_BROWSER_CDP, which the broker gives its host's jail for its agent mode's browser), with
+# its telemetry and update check off. Of its four tools the host is given:
+# * browser_exec {code}: Python run in its persistent browser session, browser-harness's
+#   helpers pre-imported (new_tab, goto_url, wait_for_load, js, click, type...); each call's
+#   code is checked by Haskap's command check first, as the Python it is (code_tools);
+# * browser_screenshot: the page as a PNG.
+# With the person's Browser Use Cloud account connected (browser-use-cloud, its API key, given
+# to its host's jail under BROWSER_USE_API_KEY, the variable it reads first):
+# * browser_login: its own sign-in, which with that key says it is signed in and reaches
+#   nothing (pack.mcp by_account);
+# * its cloud browsers (start_remote_daemon() in browser_exec, as its own instructions say):
+#   created by Browser Use Cloud's API (api.browser-use.com) and driven at the DevTools address
+#   each is given when it starts (<its id>.cdpN.browser-use.com), both through its host's one
+#   way out on 443, the latter by the account's host pattern for that run alone
+#   (harness.entries.way_out.ACCOUNT_PATTERNS), each connection recorded. Their pages are
+#   Browser Use's browser's: Haskap's relay neither checks nor counts them, nor holds a login
+#   or payment there.
+# * browser_feedback {message, category}: its report to the Browser Use team of what went
+#   wrong with browser-use itself. Upstream's sends nothing from an MCP client with its usage
+#   stats off (its model is not the person); here the tool says what it would send through the
+#   run's ask socket (pack.mcp asks), and Haskap's sender on this computer (sender.py) scrubs
+#   it as upstream does (in a jail of its own with no network), asks the person with exactly
+#   what would be sent, and on their yes sends it with upstream's own `browser-use feedback`
+#   from a jail of its own whose one way out reaches its usage-stats service
+#   (eu.i.posthog.com) alone, the connection recorded with the run's. The host's jail is never
+#   given that service (any project key there would be a way out). The tool answers whether
+#   it was sent; at most three a run, as upstream has it per server.
+#
+# Its browser-use skill (browser_use/skills/browser-use/SKILL.md, the one skill of the pinned
+# copy) is offered, with what it runs: the `browser-use` command (pack.adapter_tools ->
+# shim/browser-use and shim/haskap_browser_use_skill_cli.py), browser-use's own CLI from the pinned
+# source on this environment, at the same relay browser (BU_CDP_URL set to the relay's
+# HASKAP_BROWSER_CDP), its daemon kept in the jail across its calls, its telemetry and update
+# checks off; its cloud browsers on the person's Browser Use Cloud key as above. Each command its
+# host runs is checked first, as every command is; its `--doctor` and local Chrome paths find
+# the relay's browser instead, as BU_CDP_URL makes them.
 schema: 1
 id: browser-use
 name: browser-use
@@ -49,6 +92,55 @@ install:
   # built. Its dependencies are exactly the ten its pyproject.toml pins, with what they need:
   # 59 wheels, every one hash-pinned (requirements.in says how they were compiled).
   source_use: path
+pack:
+  hosts: [claude-code, codex, opencode]
+  tools: {}
+  skills:
+    - name: browser-use
+      path: browser_use/skills/browser-use
+      risk: R2
+      note: "Its browser-use command drives Haskap's relay browser, every page checked, counted and recorded; cloud browsers need your Browser Use Cloud key."
+  # Its skill's `browser-use` command: browser-use's own CLI on this environment, at the relay's
+  # browser (shim/browser-use).
+  adapter_tools:
+    browser-use: shim/browser-use
+  env:
+    BROWSER_USE_PYTHON: "{install}/venv/bin/python"
+    ANONYMIZED_TELEMETRY: "false"
+    BROWSER_USE_NO_UPDATE_CHECK: "1"
+    BH_UPDATE_CHECK: "0"
+  mcp:
+    browser:
+      # Its environment's Python, in its installation.
+      command: venv/bin/python
+      args: ["-I", "{adapter}/shim/haskap_browser_use_mcp.py", "{source}"]
+      # Its own switches: nothing sent home, nothing looked up.
+      env:
+        ANONYMIZED_TELEMETRY: "false"
+        BROWSER_USE_NO_UPDATE_CHECK: "1"
+        DO_NOT_TRACK: "1"
+      tools: [browser_exec, browser_screenshot, browser_feedback]
+      code_tools:
+        browser_exec: code
+      # Its browser_feedback waits for the person's answer to Haskap's sender's question.
+      asks: true
+      # With the person's Browser Use Cloud account connected: its sign-in tool (the
+      # account's key is its sign-in), and its API and cloud browsers' addresses through its
+      # host's way out (harness.entries.run: way_out.ACCOUNT_HOSTS and ACCOUNT_PATTERNS).
+      by_account:
+        browser-use-cloud:
+          tools: [browser_login]
+  brief: brief.md
+  # Its entry points that run on its hosts (those that use a host's) deliver its hosts' own
+  # controls (checked by tests/entries/test_skill_packs.py), beside its own above.
+  controls:
+    pause: proxy-hold-and-stop
+    resume: restart
+    search: recorded
+    risky_commands: hooks
+    result_checks: by-output-kind
+    approval: settings-mode
+    credit: graph-node
 entry_points:
   - id: browse
     summary: Does the task on the websites it names, in a headless browser, and answers with what it found or did.
@@ -91,6 +183,27 @@ entry_points:
       - {name: downloads, kind: data, glob: "downloads/*", required: false}
       # What its Python wrote in its working directory (its screenshots among them).
       - {name: files, kind: data, glob: "files/**/*", required: false}
+    timeout_s: 1800
+  # Its agent mode: run on its pack's hosts, with its MCP server and skills.
+  - id: agent
+    summary: >-
+      Does the task on the websites it names with browser-use's browser tools, in a headless
+      browser behind Haskap's relay, and answers with what it found or did.
+    uses: change
+    workspace: rw
+    inputs:
+      - {name: task, kind: task}
+      # Files from the person's Library, read-only, outside the working copy
+      # (harness.record.library_inputs; harness.entries.run binds them and names
+      # each in the task).
+      - {name: library, kind: files, required: false}
+    outputs:
+      # Its answer: what it found or did.
+      - {name: answer, kind: document, glob: result.md}
+      # What its browser downloaded (handed on by the run from the browser's own folder).
+      - {name: downloads, kind: data, glob: "downloads/*", required: false}
+      # Screenshots it kept.
+      - {name: screenshots, kind: image, glob: "*.png", required: false}
     timeout_s: 1800
 models:
   # Its OpenAI-compatible client (ChatOpenAI with a base_url: Chat Completions) at the proxy
@@ -162,12 +275,16 @@ risk:
     - "With browser: cloud (or start_remote_daemon() in its CLI) it runs a Browser Use Cloud browser on your account, billed to it: its pages are opened on Browser Use's servers, which Haskap's relay neither checks nor counts, nor holds a login or payment on; Haskap records each connection to Browser Use."
     - "Runs the Python its model writes, unchecked inside the sandbox; every program a cell starts is checked at the kernel first. The browser runs in a jail of its own, reached only through Haskap's relay."
     - "Its CLI's feedback command sends your message to the Browser Use team only after you say yes to exactly what it sends; its sign-in checks your Browser Use Cloud key with Browser Use's API."
+    - "With your Browser Use Cloud account connected, your agent may start Browser Use Cloud browsers (billed to that account): their pages are opened on Browser Use's servers, which Haskap's relay neither checks nor counts, nor holds a login or payment on; Haskap records each connection to Browser Use."
+    - "Its browser_feedback sends your agent's report of a browser-use problem to the Browser Use team (their PostHog service) only after you say yes to exactly what is sent; Haskap sends it from a jail of its own that reaches only that service."
+    - "Its host runs Python in browser-use's browser session through MCP, and with its browser-use command; Haskap checks each piece of code and each command before it runs. The browser runs in a jail of its own, reached only through Haskap's relay."
 # The model requests recommended for one run (harness.runtime.request_limit): the person may
 # choose another number, or no limit. Its steps (max_steps), unless the task's first line says others.
 limits:
   requests: 25
 tests:
-  offline: [tests/entries/test_browser_relay.py, tests/entries/test_browser_use_adapter.py]
+  offline: [tests/entries/test_browser_relay.py, tests/entries/test_browser_use_adapter.py,
+            tests/entries/test_browser_use_mcp_adapter.py, tests/entries/test_senders.py]
   live: [claude_sub, chatgpt_sub]
 # Model requests measured in Haskap's own tests and live checks, for estimates before you
 # have runs of your own (harness.host.estimate).
@@ -244,3 +361,60 @@ graph:
     - {from: results, to: agent, back: true, label: "Not done: its next step"}
     - {from: results, to: deliver, label: When it delivers}
     - {from: deliver, to: judge}
+  entry_points:
+    agent:
+      rows:
+        - id: start
+          label: Start
+          steps:
+            - id: server
+              kind: tool
+              label: browser-use's server
+              note: On Haskap's browser
+              does: >-
+                Starts browser-use's MCP server attached to the headless browser behind Haskap's
+                relay.
+        - id: decide
+          label: Decide
+          steps:
+            - id: agent
+              kind: agent
+              label: Your coding agent
+              note: Following its brief
+              does: Decides what to do next on the page, from what it has seen so far.
+        - id: act
+          label: Act
+          steps:
+            - id: exec
+              kind: tool
+              label: Python in the browser
+              note: browser_exec, checked
+              does: >-
+                Runs the agent's Python in the browser session after Haskap checks it: open pages,
+                read them, click, type and fill forms.
+            - id: screenshot
+              kind: tool
+              label: Screenshot
+              note: browser_screenshot
+              when: When it needs to see the page.
+              when_tag: If it looks
+              does: Captures the page as a picture for the agent to see.
+            - id: feedback
+              kind: tool
+              label: Feedback to Browser Use
+              note: browser_feedback, on your yes
+              when: When browser-use itself misbehaves (a helper that fails, wrong docs).
+              when_tag: If browser-use breaks
+              does: >-
+                Scrubs the agent's report as browser-use does, asks you with exactly what would be
+                sent, and on your yes sends it with browser-use's own feedback command to the
+                Browser Use team, from a jail of its own on this computer.
+      loops:
+        - {id: turns, rows: [decide, act], label: Turns until it is done}
+      edges:
+        - {from: server, to: agent}
+        - {from: agent, to: [exec, screenshot, feedback]}
+        - {from: exec, to: agent, back: true, label: "What it printed: its next turn"}
+        - {from: screenshot, to: agent, back: true, label: "The picture: its next turn"}
+        - {from: feedback, to: agent, back: true, label: "Sent or not: its next turn"}
+        - {from: agent, to: end, label: When it writes result.md}

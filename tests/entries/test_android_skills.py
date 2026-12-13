@@ -1,7 +1,8 @@
 # tests/entries/test_android_skills.py
 # Purpose: Checks Android Skills (adapters/android_skills_adapter): Google's android/skills
 #   v1.0.24, unmodified in catalog_upstream/android-skills (Apache-2.0), offered to Claude Code,
-#   Codex or OpenCode with 41 of its 42 skills (android-cli left out, said why), and needing
+#   Codex or OpenCode with all 42 of its skills (android-cli on the SDK's pinned Android
+#   CLI), and needing
 #   Google's Android SDK (a vendor program: adapters/index.yaml requirements), whose licence the
 #   person accepts first and whose pins, installation and accepted licence are the ones the
 #   earlier Android SDK entry had (no new download, no new acceptance); its card and plan say
@@ -52,12 +53,19 @@ def test_it_is_google_s_android_skills_unmodified_and_apache_licensed():
     assert m.pack.hosts == ("claude-code", "codex", "opencode") and packs.problems(e) == []
     for host in m.pack.hosts:
         assert m.controls == registry.get(host).manifest.controls
-    # Every skill its plugin manifest lists, but android-cli.
+    # Every skill its plugin manifest lists, android-cli with the SDK's pinned Android CLI.
     listed = json.loads((e.source_dir / ".claude-plugin/plugin.json").read_text())["skills"]
     offered = {s.path for s in m.pack.skills}
-    assert {p.removeprefix("./") for p in listed} - offered == {"devtools/android-cli"}
-    assert len(m.pack.skills) == 41
-    assert "android-cli" in (e.adapter_dir / "manifest.yaml").read_text()
+    assert {p.removeprefix("./") for p in listed} == offered
+    assert len(m.pack.skills) == 42
+    sdk = registry.load_one("android-sdk").manifest
+    assert sdk.pack.tools["android"] == "android-cli/android"
+    for platform, arch in (("linux-x64", "linux_x86_64"), ("linux-arm64", "linux_arm64")):
+        (cli,) = [d for d in sdk.install.extra[platform] if d.to == "android-cli/android-cli"]
+        assert cli.url == f"https://dl.google.com/android/cli/1.1.17205650/{arch}/android-cli"
+        assert len(cli.sha256) == 64 and cli.unpack == "file"
+        (wrapper,) = [b for b in sdk.install.builds[platform] if b.source == "android-cli"]
+        assert wrapper.makes == ("android-cli/android",) and "--no-metrics" in wrapper.steps[0][2]
 
 
 def test_it_needs_the_sdk_whose_pin_and_folder_are_the_earlier_entry_s():
@@ -66,9 +74,10 @@ def test_it_needs_the_sdk_whose_pin_and_folder_are_the_earlier_entry_s():
     assert sdk.id == "android-sdk" and "android-sdk" not in registry.listed()
     assert registry.required() == ["android-sdk"]
     # Its folder is its pin's (it moved from terms20190116-fd97730385cd when its Linux arm64
-    # parts were pinned, and from terms20190116-ddd47f61740d when pins became its files'
-    # content, not their addresses); the licence the person accepted is kept as it was (below).
-    assert install.install_dir(sdk).name == "terms20190116-26ef12230eab"
+    # parts were pinned, from terms20190116-ddd47f61740d when pins became its files' content,
+    # not their addresses, and from terms20190116-26ef12230eab when Google's Android CLI was
+    # pinned with it); the licence the person accepted is kept as it was (below).
+    assert install.install_dir(sdk).name == "terms20190116-394e8ec8587c"
     assert e.manifest.pack.requires == {
         "android-sdk": "Google's Android SDK and your acceptance of its licence"}
     # Its licence is the SDK's, recorded under the SDK's own id (an earlier acceptance counts).
@@ -191,7 +200,7 @@ def test_its_brief_names_where_the_sdk_is(tmp_path, monkeypatch):
                         lambda x: sdk_root if x.id == "android-sdk" else tmp_path)
     text = packs.brief(_skills(), tmp_path / "out")
     assert f"{sdk_root.resolve()}/sdk" in text and f"{sdk_root.resolve()}/debug.keystore" in text
-    assert "{android-sdk}" not in text and "android` command line" in text
+    assert "{android-sdk}" not in text and "Google's **Android CLI** is installed as" in text
 
 
 def _jail_ready() -> bool:

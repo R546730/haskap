@@ -1858,7 +1858,11 @@ class Broker:
     # Errors: Refused for a record outside the writable places, an unknown pack, or an
     #   enforcing entry given no safety check.
     def _guard_wanted(self, got: _Launch, req: dict) -> tuple[bool, Path | None]:
-        enforce = got.entry.manifest.controls["risky_commands"] == "execve-audit"
+        # (A sender's jail, harness.entries.senders, runs only upstream's own command with what
+        # Haskap made and the person said yes to, never the model's: its entry's exec check is
+        # for the model's commands in the entry's own runs.)
+        enforce = got.entry.manifest.controls["risky_commands"] == "execve-audit" \
+            and not req.get("sender")
         if req.get("pack"):
             pack = registry.get(str(req["pack"]), self.base)
             if pack is None:

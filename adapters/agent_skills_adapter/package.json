@@ -1,0 +1,10 @@
+{
+  "name": "haskap-agent-skills-tools",
+  "private": true,
+  "description": "The programs Agent Skills' accessibility audit and browser testing run, pinned for Haskap.",
+  "dependencies": {
+    "@axe-core/cli": "4.13.0",
+    "pa11y": "9.1.1",
+    "chrome-devtools-mcp": "1.16.0"
+  }
+}

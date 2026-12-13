@@ -156,7 +156,7 @@ def test_light_and_medium_install_nothing_that_waits_for_the_person():
     # What counts: required accounts and sign-ins, licences, GPUs and containers; an optional
     # account or a display Haskap gives itself does not.
     assert "a licence accepted" in needs.from_person(registry.requirement("android-sdk").manifest)
-    assert needs.from_person(listed["deepspot-m"].manifest) == ["an account (huggingface)"]
+    assert needs.from_person(listed["gptr-mcp"].manifest) == ["an account (tavily)"]
     assert needs.external(listed["strix"].manifest) and not needs.from_person(
         listed["strix"].manifest)
     assert needs.external(listed["hermes-agent"].manifest) == []

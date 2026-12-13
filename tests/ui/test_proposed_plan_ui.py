@@ -203,15 +203,19 @@ def test_a_remembered_licence_answer_is_shown_with_forget(world, tmp_path, monke
     project = tmp_path / "thesis"
     project.mkdir()
     proj = {"path": str(project), "name": "thesis"}
-    licence_memory.remember(str(project), "what-if-oracle", "non-commercial",
-                            "Yes, and remember for thesis")
-    plan = {**TASK, "plan": [{"entry": "what-if-oracle", "does": "imagine what could go wrong"}],
+    # (Scientific Skills' three non-free parts, each remembered: its what-if-oracle's line is
+    # the one looked at.)
+    for part in ("what-if-oracle", "deepspot-m", "rowan"):
+        licence_memory.remember(str(project), f"scientific-skills/{part}", "non-commercial",
+                                "Yes, and remember for thesis")
+    plan = {**TASK, "plan": [{"entry": "scientific-skills", "entry_point": "scenarios",
+                              "does": "imagine what could go wrong"}],
             "alternatives": []}
     op, made = opener([[("call", "propose_task", plan), ("text", "Here is a plan.")]])
     conv = planner.create("Stress-test my thesis plan", REF, project=proj)
     v = planner.first_turn(conv, op)
     assert not made[0].results[0]["isError"] and v["task"]["version"] == 1, made[0].results
-    line = "[data-part=plan-licence-remembered][data-entry=what-if-oracle]"
+    line = '[data-part=plan-licence-remembered][data-entry="scientific-skills/what-if-oracle"]'
     seen = f"""const c = document.getElementById('plan-card'), l = c.querySelector('{line}');
       const b = document.getElementById('plan-blocked');
       return {{line: l ? l.innerText : '', forget: !!(l && l.querySelector('[data-part=plan-licence-forget]')),
@@ -222,7 +226,7 @@ def test_a_remembered_licence_answer_is_shown_with_forget(world, tmp_path, monke
         page.js(f"await until(() => document.querySelector('#plan-card {line}'), 60000);"
                 " await new Promise(r => setTimeout(r, 500)); return 1", timeout=90)
         got = page.js(seen)
-        assert got["line"] == "Non-commercial use of What-If Oracle confirmed for thesis. Forget", got
+        assert got["line"] == "Non-commercial use of Scientific Skills: what-if-oracle confirmed for thesis. Forget", got
         assert got["forget"] and "licence" not in got["blocked"].lower(), got
         for scheme in ("light", "dark"):
             page.call("Emulation.setEmulatedMedia",
@@ -232,7 +236,7 @@ def test_a_remembered_licence_answer_is_shown_with_forget(world, tmp_path, monke
                 page.js(f"document.querySelector('#plan-card {line}').scrollIntoView({{block: 'center'}});"
                         " await new Promise(r => setTimeout(r, 300)); return 1")
                 at = page.js(seen)
-                assert at["line"].startswith("Non-commercial use of What-If Oracle"), (size, scheme, at)
+                assert at["line"].startswith("Non-commercial use of Scientific Skills: what-if-oracle"), (size, scheme, at)
                 assert at["wide"] <= at["win"] + 1, (size, scheme, at)
                 if SHOTS.name:
                     page.shot(SHOTS / f"licence-remembered-{size}-{scheme}.png")
@@ -247,7 +251,7 @@ def test_a_remembered_licence_answer_is_shown_with_forget(world, tmp_path, monke
         assert after["line"] == "" and "Haskap has not asked whether this work is within it" \
             in after["blocked"], after
         assert page.js("return document.getElementById('plan-start').disabled")
-        assert licence_memory.remembered(str(project), "what-if-oracle") is None
+        assert licence_memory.remembered(str(project), "scientific-skills/what-if-oracle") is None
         if SHOTS.name:
             page.js("document.getElementById('plan-blocked').scrollIntoView({block: 'center'});"
                     " return 1")

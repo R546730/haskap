@@ -6503,5 +6503,6 @@
  "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "Tyle, ile wymaga rodzaj pracy każdego agenta, w każdym modelu, który przyjmuje ustawienie wysiłku. Model, który go nie przyjmuje, używa własnego ustawienia domyślnego.",
  "Monitor": "Monitoruj",
  "The run’s workflow, deliverables and activity": "Przepływ pracy, wyniki i aktywność przebiegu",
- "asks you": "pyta ciebie"
+ "asks you": "pyta ciebie",
+ "Includes": "Zawiera"
 }

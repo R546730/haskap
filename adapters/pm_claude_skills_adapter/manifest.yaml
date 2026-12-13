@@ -1,0 +1,1668 @@
+# adapters/pm_claude_skills_adapter/manifest.yaml
+# Purpose: PM Claude Skills: Mohit Aggarwal's pm-claude-skills library, every one of its 1,386
+#   skills and its MCP server, unmodified at the pinned release in catalog_upstream/pm-claude-skills,
+#   run on a host agent: one entry for the repository, its plan critique (red-team-review and
+#   assumption-audit) and its plain explanations (explain-simply) among its features.
+# Used by: harness.entries.registry (listed in adapters/index.yaml), harness.entries.packs,
+#   harness.entries.run, harness.haskap_agents.groupchat (its red-team-review and
+#   assumption-audit are Critics the Task Planner's group chat can invite, beside Premortem),
+#   harness.host.needs_you (its explain-simply explains a run), tests/entries/test_pm_claude_skills.py.
+#
+# A skill pack (harness.entries.packs): its skills are offered read-only to a host agent entry,
+# which does the work under the host's adapter and Haskap's controls. Imported in part
+# (scripts/upstream_import.py --keep): the licence, skills/ (every skill), and what its MCP server
+# reads (mcp/server.mjs, bin/lib/inputs.mjs, package.json for its version, skill-tiers.json,
+# schemas/skills, workflows.json, skill-dupes-allow.json).
+# Its MCP server (mcp/server.mjs, what `npx -y -p pm-claude-skills pm-claude-skills-mcp`
+# starts) is pack.mcp: a zero-dependency Node server over stdio, on the pinned Node, reading the
+# library read-only: list, search and disambiguate its skills, get one with its contract and
+# inputs, list and get its workflow recipes, check a colour contrast, and run a skill on the
+# host's own model by MCP sampling (Claude Code, Codex and OpenCode answer it or say they do not).
+# Its skills' own scripts (69 skills bundle one) are standard-library Python, run with the
+# host's python3, each command checked first. Not given, each for its reason: its CLI
+# (bin/cli.mjs) installs the library into an agent's own folders, which Haskap does itself, and
+# its other commands drive their own model providers outside a run; its 167 marketplace plugins
+# are bundles of these same skills (every one offered here); its four sub-agents, 28 slash
+# commands and shell hooks are a Claude Code setup of its own (settings.example.json), not
+# imported.
+schema: 1
+id: pm-claude-skills
+name: PM Claude Skills
+summary: >-
+  A library of 1,386 skills for product managers and everyone they work with: specs, roadmaps,
+  research, launches, plan critiques and plain-word explanations, with its own MCP server to
+  search the library and pull a skill when the task needs it.
+outcome: Use the right PM skill for the task
+kind: skill-pack
+shelf: research
+group: plans
+upstream:
+  repo: https://github.com/mohitagw15856/pm-claude-skills
+  commit: e0009a385c480fb0b5687e7412df67c7c64f7cee
+  tag: "v84.0.0"
+  licence: MIT
+  licence_files: [LICENSE]
+  authors: Mohit Aggarwal
+source:
+  path: catalog_upstream/pm-claude-skills
+install:
+  # Node 26.13.1 (MIT), Haskap's pin (config/toolchains.yaml: the same URLs and sha256), for its
+  # MCP server, which needs nothing else.
+  method: release
+  release:
+    linux-x64:
+      url: https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-x64.tar.xz
+      sha256: 5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864
+      size: 34093052
+      unpack: tar.xz
+      to: node
+      strip: 1
+    linux-arm64:
+      url: https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-arm64.tar.xz
+      sha256: 89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd
+      size: 33053848
+      unpack: tar.xz
+      to: node
+      strip: 1
+    darwin-arm64:
+      url: https://nodejs.org/dist/v26.13.1/node-v26.13.1-darwin-arm64.tar.xz
+      sha256: af6202f5370a3a5209e85dc543758dfd9f44c8726626a236730cd603a67a8559
+      size: 30638176
+      unpack: tar.xz
+      to: node
+      strip: 1
+    darwin-x64:
+      url: https://nodejs.org/dist/v26.13.1/node-v26.13.1-darwin-x64.tar.xz
+      sha256: 2693310b2820f9350d29524f21344e1c623875bab773457d55b2aceb9670716f
+      size: 32743416
+      unpack: tar.xz
+      to: node
+      strip: 1
+  program: node/bin/node
+pack:
+  # Claude Code first: it is the Claude plan's own client; Codex is the ChatGPT plan's.
+  hosts: [claude-code, codex, opencode]
+  brief: brief.md
+  # Its MCP server over stdio, from its pinned source, on its installation's Node: every tool it
+  # has.
+  mcp:
+    pm-skills:
+      command: node/bin/node
+      args: ["{source}/mcp/server.mjs"]
+      tools: [check_contrast, run_skill, list_skills, search_skills, disambiguate_skill,
+              get_skill, get_skill_contract, get_skill_inputs, list_workflows, get_workflow]
+  # Every skill of skills/, each under its folder's name (its SKILL.md's): R1 where it bundles a
+  # script, R0 where it is instructions only.
+  skills:
+    - {name: 360-feedback-template, path: skills/360-feedback-template, risk: R0}
+    - {name: 401k-plan-decoder, path: skills/401k-plan-decoder, risk: R0}
+    - {name: ab-test-planner, path: skills/ab-test-planner, risk: R0}
+    - {name: ab-test-readout, path: skills/ab-test-readout, risk: R0}
+    - {name: academic-cv, path: skills/academic-cv, risk: R0}
+    - {name: accessibility-audit, path: skills/accessibility-audit, risk: R0}
+    - {name: accessible-travel-planner, path: skills/accessible-travel-planner, risk: R0}
+    - {name: accommodation-request, path: skills/accommodation-request, risk: R0}
+    - {name: account-plan, path: skills/account-plan, risk: R0}
+    - {name: account-recovery-plan, path: skills/account-recovery-plan, risk: R0}
+    - {name: acquirer-red-team, path: skills/acquirer-red-team, risk: R0}
+    - {name: action-runner, path: skills/action-runner, risk: R1}
+    - {name: ad-copy, path: skills/ad-copy, risk: R0}
+    - {name: aeo-optimizer, path: skills/aeo-optimizer, risk: R0}
+    - {name: after-the-disaster, path: skills/after-the-disaster, risk: R0}
+    - {name: agenda-or-cancel, path: skills/agenda-or-cancel, risk: R0}
+    - {name: agent-design-review, path: skills/agent-design-review, risk: R0}
+    - {name: agent-era-pricing, path: skills/agent-era-pricing, risk: R0}
+    - {name: agent-hiring-panel, path: skills/agent-hiring-panel, risk: R0}
+    - {name: agent-incident-postmortem, path: skills/agent-incident-postmortem, risk: R0}
+    - {name: agent-kill-switch-plan, path: skills/agent-kill-switch-plan, risk: R0}
+    - {name: agent-negotiation-brief, path: skills/agent-negotiation-brief, risk: R0}
+    - {name: agent-observability-spec, path: skills/agent-observability-spec, risk: R0}
+    - {name: agent-project-file, path: skills/agent-project-file, risk: R0}
+    - {name: agent-readiness-audit, path: skills/agent-readiness-audit, risk: R0}
+    - {name: agent-severance, path: skills/agent-severance, risk: R0}
+    - {name: agent-spec, path: skills/agent-spec, risk: R0}
+    - {name: agent-spending-mandate, path: skills/agent-spending-mandate, risk: R0}
+    - {name: aging-in-place-assessment, path: skills/aging-in-place-assessment, risk: R0}
+    - {name: aging-parent-talks, path: skills/aging-parent-talks, risk: R0}
+    - {name: agm-in-a-box, path: skills/agm-in-a-box, risk: R0}
+    - {name: ai-agent-reliability, path: skills/ai-agent-reliability, risk: R0}
+    - {name: ai-assisted-performance-review, path: skills/ai-assisted-performance-review, risk: R0}
+    - {name: ai-code-review, path: skills/ai-code-review, risk: R0}
+    - {name: ai-content-audit, path: skills/ai-content-audit, risk: R0}
+    - {name: ai-context-primer, path: skills/ai-context-primer, risk: R0}
+    - {name: ai-disclosure-policy, path: skills/ai-disclosure-policy, risk: R0}
+    - {name: ai-ethics-review, path: skills/ai-ethics-review, risk: R0}
+    - {name: ai-eval-plan, path: skills/ai-eval-plan, risk: R0}
+    - {name: ai-feature-prd, path: skills/ai-feature-prd, risk: R0}
+    - {name: ai-output-verifier, path: skills/ai-output-verifier, risk: R0}
+    - {name: ai-product-canvas, path: skills/ai-product-canvas, risk: R0}
+    - {name: ai-roi-audit, path: skills/ai-roi-audit, risk: R0}
+    - {name: ai-tool-picker, path: skills/ai-tool-picker, risk: R0}
+    - {name: ai-usage-policy, path: skills/ai-usage-policy, risk: R0}
+    - {name: ai-workflow-designer, path: skills/ai-workflow-designer, risk: R0}
+    - {name: air-quality, path: skills/air-quality, risk: R0}
+    - {name: all-hands-deck, path: skills/all-hands-deck, risk: R0}
+    - {name: altitude-shifter, path: skills/altitude-shifter, risk: R0}
+    - {name: ambiguity-resolver, path: skills/ambiguity-resolver, risk: R0}
+    - {name: analyst-relations-brief, path: skills/analyst-relations-brief, risk: R0}
+    - {name: announcement-card, path: skills/announcement-card, risk: R0}
+    - {name: annual-report-tutor, path: skills/annual-report-tutor, risk: R0}
+    - {name: api-docs-writer, path: skills/api-docs-writer, risk: R0}
+    - {name: api-for-yourself, path: skills/api-for-yourself, risk: R0}
+    - {name: api-test-plan, path: skills/api-test-plan, risk: R0}
+    - {name: api-versioning-strategy, path: skills/api-versioning-strategy, risk: R0}
+    - {name: apology-letter, path: skills/apology-letter, risk: R0}
+    - {name: appliance-buying-guide, path: skills/appliance-buying-guide, risk: R0}
+    - {name: application-tracker, path: skills/application-tracker, risk: R0}
+    - {name: apprentice-first-week, path: skills/apprentice-first-week, risk: R0}
+    - {name: approval-policy-designer, path: skills/approval-policy-designer, risk: R0}
+    - {name: architectural-programme-brief, path: skills/architectural-programme-brief, risk: R0}
+    - {name: architectural-specification, path: skills/architectural-specification, risk: R0}
+    - {name: architecture-client-presentation, path: skills/architecture-client-presentation, risk: R0}
+    - {name: architecture-decision-record, path: skills/architecture-decision-record, risk: R0}
+    - {name: architecture-diagram, path: skills/architecture-diagram, risk: R0}
+    - {name: archive-strategy, path: skills/archive-strategy, risk: R0}
+    - {name: arrival-setup, path: skills/arrival-setup, risk: R0}
+    - {name: ask-for-a-raise, path: skills/ask-for-a-raise, risk: R0}
+    - {name: assumption-audit, path: skills/assumption-audit, risk: R0}
+    - {name: assumption-bounty, path: skills/assumption-bounty, risk: R0}
+    - {name: assumption-mapper, path: skills/assumption-mapper, risk: R0}
+    - {name: async-decision-memo, path: skills/async-decision-memo, risk: R0}
+    - {name: async-instead, path: skills/async-instead, risk: R0}
+    - {name: async-standup-compiler, path: skills/async-standup-compiler, risk: R0}
+    - {name: async-update-format, path: skills/async-update-format, risk: R0}
+    - {name: ats-detector, path: skills/ats-detector, risk: R1}
+    - {name: attention-reset, path: skills/attention-reset, risk: R0}
+    - {name: audited-boundary-check, path: skills/audited-boundary-check, risk: R0}
+    - {name: auto-repair-estimate-decoder, path: skills/auto-repair-estimate-decoder, risk: R0}
+    - {name: autopilot-charter, path: skills/autopilot-charter, risk: R0}
+    - {name: awkward-message-helper, path: skills/awkward-message-helper, risk: R0}
+    - {name: backup-strategy, path: skills/backup-strategy, risk: R0}
+    - {name: band-agreement, path: skills/band-agreement, risk: R0}
+    - {name: bank-fee-refund, path: skills/bank-fee-refund, risk: R0}
+    - {name: bankruptcy-decision, path: skills/bankruptcy-decision, risk: R0}
+    - {name: behavior-intervention-plan, path: skills/behavior-intervention-plan, risk: R0}
+    - {name: beneficiary-audit, path: skills/beneficiary-audit, risk: R0}
+    - {name: benefits-cliff-check, path: skills/benefits-cliff-check, risk: R0}
+    - {name: benefits-decoder, path: skills/benefits-decoder, risk: R0}
+    - {name: bennett-time-audit, path: skills/bennett-time-audit, risk: R0}
+    - {name: bid-tender-review, path: skills/bid-tender-review, risk: R0}
+    - {name: big-purchase-timing, path: skills/big-purchase-timing, risk: R0}
+    - {name: bilibili-video-script, path: skills/bilibili-video-script, risk: R0}
+    - {name: bilingual-cv-zh-en, path: skills/bilingual-cv-zh-en, risk: R0}
+    - {name: birdwatching-log, path: skills/birdwatching-log, risk: R0}
+    - {name: blast-radius-drill, path: skills/blast-radius-drill, risk: R0}
+    - {name: blended-family-plan, path: skills/blended-family-plan, risk: R0}
+    - {name: board-deck-narrative, path: skills/board-deck-narrative, risk: R0}
+    - {name: board-game-designer, path: skills/board-game-designer, risk: R0}
+    - {name: board-game-night-planner, path: skills/board-game-night-planner, risk: R0}
+    - {name: board-minutes, path: skills/board-minutes, risk: R0}
+    - {name: board-pre-read, path: skills/board-pre-read, risk: R0}
+    - {name: body-double-session, path: skills/body-double-session, risk: R0}
+    - {name: body-doubling-partner, path: skills/body-doubling-partner, risk: R0}
+    - {name: bom-cost-review, path: skills/bom-cost-review, risk: R0}
+    - {name: bookkeeping-categorization, path: skills/bookkeeping-categorization, risk: R0}
+    - {name: boolean-search-builder, path: skills/boolean-search-builder, risk: R0}
+    - {name: boundary-setting-scripts, path: skills/boundary-setting-scripts, risk: R0}
+    - {name: br-irpf-prep, path: skills/br-irpf-prep, risk: R0}
+    - {name: br-rescisao-clt, path: skills/br-rescisao-clt, risk: R0}
+    - {name: brag-doc, path: skills/brag-doc, risk: R0}
+    - {name: brainstorming, path: skills/brainstorming, risk: R0}
+    - {name: brand-guidelines, path: skills/brand-guidelines, risk: R0}
+    - {name: brand-impersonation-response, path: skills/brand-impersonation-response, risk: R0}
+    - {name: brief-builder, path: skills/brief-builder, risk: R0}
+    - {name: brief-from-pile, path: skills/brief-from-pile, risk: R0}
+    - {name: briefing-note, path: skills/briefing-note, risk: R0}
+    - {name: browser-agent-preflight, path: skills/browser-agent-preflight, risk: R0}
+    - {name: budget-builder, path: skills/budget-builder, risk: R0}
+    - {name: budget-tracker-design, path: skills/budget-tracker-design, risk: R0}
+    - {name: budget-variance-analysis, path: skills/budget-variance-analysis, risk: R0}
+    - {name: bug-diagnosis, path: skills/bug-diagnosis, risk: R0}
+    - {name: bug-report, path: skills/bug-report, risk: R0}
+    - {name: bug-triage-pack, path: skills/bug-triage-pack, risk: R0}
+    - {name: build-my-memory-file, path: skills/build-my-memory-file, risk: R0}
+    - {name: burnout-recovery-plan, path: skills/burnout-recovery-plan, risk: R0}
+    - {name: business-idea-validator, path: skills/business-idea-validator, risk: R0}
+    - {name: calendar-defrag, path: skills/calendar-defrag, risk: R0}
+    - {name: candidate-scorecard, path: skills/candidate-scorecard, risk: R0}
+    - {name: cap-table-explainer, path: skills/cap-table-explainer, risk: R0}
+    - {name: capacity-planning, path: skills/capacity-planning, risk: R0}
+    - {name: capital-allocation, path: skills/capital-allocation, risk: R1}
+    - {name: car-buying-negotiation, path: skills/car-buying-negotiation, risk: R0}
+    - {name: car-lease-decoder, path: skills/car-lease-decoder, risk: R0}
+    - {name: car-tco, path: skills/car-tco, risk: R1}
+    - {name: carbon-accounting-check, path: skills/carbon-accounting-check, risk: R0}
+    - {name: care-decision-family-meeting, path: skills/care-decision-family-meeting, risk: R0}
+    - {name: care-home-contract-decoder, path: skills/care-home-contract-decoder, risk: R0}
+    - {name: care-team-coordinator, path: skills/care-team-coordinator, risk: R0}
+    - {name: career-changer-cv, path: skills/career-changer-cv, risk: R0}
+    - {name: career-inventory, path: skills/career-inventory, risk: R0}
+    - {name: career-ladder-map, path: skills/career-ladder-map, risk: R0}
+    - {name: career-pivot-plan, path: skills/career-pivot-plan, risk: R0}
+    - {name: caregiver-burnout-check, path: skills/caregiver-burnout-check, risk: R0}
+    - {name: caregiver-coordination, path: skills/caregiver-coordination, risk: R0}
+    - {name: case-for-support, path: skills/case-for-support, risk: R0}
+    - {name: case-study-writeup, path: skills/case-study-writeup, risk: R0}
+    - {name: cash-flow-forecast, path: skills/cash-flow-forecast, risk: R0}
+    - {name: cash-watch, path: skills/cash-watch, risk: R0}
+    - {name: category-page-brief, path: skills/category-page-brief, risk: R0}
+    - {name: cease-and-desist-letter, path: skills/cease-and-desist-letter, risk: R0}
+    - {name: change-management-plan, path: skills/change-management-plan, risk: R0}
+    - {name: change-order-writer, path: skills/change-order-writer, risk: R0}
+    - {name: changelog-for-humans, path: skills/changelog-for-humans, risk: R0}
+    - {name: changelog-from-commits, path: skills/changelog-from-commits, risk: R0}
+    - {name: changelog-generator, path: skills/changelog-generator, risk: R0}
+    - {name: changelog-writer, path: skills/changelog-writer, risk: R0}
+    - {name: channel-hygiene, path: skills/channel-hygiene, risk: R0}
+    - {name: chargeback-dispute-response, path: skills/chargeback-dispute-response, risk: R0}
+    - {name: chart, path: skills/chart, risk: R0}
+    - {name: chart-choice, path: skills/chart-choice, risk: R0}
+    - {name: chart-data-extractor, path: skills/chart-data-extractor, risk: R0}
+    - {name: chess-opening-coach, path: skills/chess-opening-coach, risk: R0}
+    - {name: childcare-comparison, path: skills/childcare-comparison, risk: R0}
+    - {name: chuhai-market-entry, path: skills/chuhai-market-entry, risk: R0}
+    - {name: churn-analysis, path: skills/churn-analysis, risk: R0}
+    - {name: cicd-playbook, path: skills/cicd-playbook, risk: R0}
+    - {name: citation-hygiene, path: skills/citation-hygiene, risk: R0}
+    - {name: civil-service-application, path: skills/civil-service-application, risk: R0}
+    - {name: claim-denial-decoder, path: skills/claim-denial-decoder, risk: R0}
+    - {name: claims-triage, path: skills/claims-triage, risk: R0}
+    - {name: class-action-claim-finder, path: skills/class-action-claim-finder, risk: R0}
+    - {name: claude-project-setup, path: skills/claude-project-setup, risk: R0}
+    - {name: claude-superpowers, path: skills/claude-superpowers, risk: R0}
+    - {name: clause-explainer, path: skills/clause-explainer, risk: R0}
+    - {name: client-discharge-notes, path: skills/client-discharge-notes, risk: R0}
+    - {name: client-discovery, path: skills/client-discovery, risk: R0}
+    - {name: client-offboarding, path: skills/client-offboarding, risk: R0}
+    - {name: client-onboarding-kit, path: skills/client-onboarding-kit, risk: R0}
+    - {name: client-red-flags, path: skills/client-red-flags, risk: R0}
+    - {name: climate-risk-assessment, path: skills/climate-risk-assessment, risk: R0}
+    - {name: clinical-case-summary, path: skills/clinical-case-summary, risk: R0}
+    - {name: clinical-trial-protocol, path: skills/clinical-trial-protocol, risk: R0}
+    - {name: clip-factory, path: skills/clip-factory, risk: R0}
+    - {name: clone-brief, path: skills/clone-brief, risk: R0}
+    - {name: closing-disclosure-decoder, path: skills/closing-disclosure-decoder, risk: R0}
+    - {name: cn-1688-wholesale-listing, path: skills/cn-1688-wholesale-listing, risk: R0}
+    - {name: cn-5s-audit, path: skills/cn-5s-audit, risk: R0}
+    - {name: cn-8d-report, path: skills/cn-8d-report, risk: R0}
+    - {name: cn-campus-recruitment, path: skills/cn-campus-recruitment, risk: R0}
+    - {name: cn-citation-gbt7714, path: skills/cn-citation-gbt7714, risk: R1}
+    - {name: cn-civil-exam-essay, path: skills/cn-civil-exam-essay, risk: R0}
+    - {name: cn-civil-exam-interview, path: skills/cn-civil-exam-interview, risk: R0}
+    - {name: cn-class-meeting, path: skills/cn-class-meeting, risk: R0}
+    - {name: cn-company-registration, path: skills/cn-company-registration, risk: R0}
+    - {name: cn-customer-service-scripts, path: skills/cn-customer-service-scripts, risk: R0}
+    - {name: cn-customs-docs, path: skills/cn-customs-docs, risk: R0}
+    - {name: cn-data-export-assessment, path: skills/cn-data-export-assessment, risk: R0}
+    - {name: cn-double11-promotion-plan, path: skills/cn-double11-promotion-plan, risk: R0}
+    - {name: cn-ecommerce-listing, path: skills/cn-ecommerce-listing, risk: R0}
+    - {name: cn-equity-split, path: skills/cn-equity-split, risk: R0}
+    - {name: cn-extracurricular-plan, path: skills/cn-extracurricular-plan, risk: R0}
+    - {name: cn-financing-bp, path: skills/cn-financing-bp, risk: R0}
+    - {name: cn-fupan, path: skills/cn-fupan, risk: R0}
+    - {name: cn-gaokao-planner, path: skills/cn-gaokao-planner, risk: R0}
+    - {name: cn-genai-filing, path: skills/cn-genai-filing, risk: R0}
+    - {name: cn-help-parents-admin, path: skills/cn-help-parents-admin, risk: R0}
+    - {name: cn-high-tech-enterprise-application, path: skills/cn-high-tech-enterprise-application, risk: R0}
+    - {name: cn-home-school-comms, path: skills/cn-home-school-comms, risk: R0}
+    - {name: cn-homework-helper-parent, path: skills/cn-homework-helper-parent, risk: R0}
+    - {name: cn-housing-fund-withdrawal, path: skills/cn-housing-fund-withdrawal, risk: R0}
+    - {name: cn-hukou-points, path: skills/cn-hukou-points, risk: R0}
+    - {name: cn-iit-reconciliation, path: skills/cn-iit-reconciliation, risk: R1}
+    - {name: cn-inquiry-reply, path: skills/cn-inquiry-reply, risk: R0}
+    - {name: cn-jargon-translator, path: skills/cn-jargon-translator, risk: R0}
+    - {name: cn-kaoyan-planner, path: skills/cn-kaoyan-planner, risk: R0}
+    - {name: cn-labour-contract-decoder, path: skills/cn-labour-contract-decoder, risk: R0}
+    - {name: cn-lesson-plan, path: skills/cn-lesson-plan, risk: R0}
+    - {name: cn-letter-of-credit-check, path: skills/cn-letter-of-credit-check, risk: R0}
+    - {name: cn-level-mapper, path: skills/cn-level-mapper, risk: R0}
+    - {name: cn-medical-insurance-claim, path: skills/cn-medical-insurance-claim, risk: R0}
+    - {name: cn-mlps-checklist, path: skills/cn-mlps-checklist, risk: R0}
+    - {name: cn-next-year-plan, path: skills/cn-next-year-plan, risk: R0}
+    - {name: cn-official-document, path: skills/cn-official-document, risk: R0}
+    - {name: cn-open-class, path: skills/cn-open-class, risk: R0}
+    - {name: cn-parent-meeting, path: skills/cn-parent-meeting, risk: R0}
+    - {name: cn-pipl-pia, path: skills/cn-pipl-pia, risk: R0}
+    - {name: cn-prd-review, path: skills/cn-prd-review, risk: R0}
+    - {name: cn-promotion-defence, path: skills/cn-promotion-defence, risk: R0}
+    - {name: cn-quality-traceability, path: skills/cn-quality-traceability, risk: R0}
+    - {name: cn-returnee-job-search, path: skills/cn-returnee-job-search, risk: R0}
+    - {name: cn-school-entry, path: skills/cn-school-entry, risk: R0}
+    - {name: cn-severance-calculator, path: skills/cn-severance-calculator, risk: R1}
+    - {name: cn-shuzhi-deck, path: skills/cn-shuzhi-deck, risk: R0}
+    - {name: cn-small-business-tax, path: skills/cn-small-business-tax, risk: R0}
+    - {name: cn-social-insurance-explainer, path: skills/cn-social-insurance-explainer, risk: R0}
+    - {name: cn-soe-interview, path: skills/cn-soe-interview, risk: R0}
+    - {name: cn-sop-writer, path: skills/cn-sop-writer, risk: R0}
+    - {name: cn-study-abroad-essay, path: skills/cn-study-abroad-essay, risk: R0}
+    - {name: cn-study-visa-prep, path: skills/cn-study-visa-prep, risk: R0}
+    - {name: cn-subsidy-filing, path: skills/cn-subsidy-filing, risk: R0}
+    - {name: cn-tech-interview-drill, path: skills/cn-tech-interview-drill, risk: R0}
+    - {name: cn-term-comments, path: skills/cn-term-comments, risk: R0}
+    - {name: cn-thesis-proposal, path: skills/cn-thesis-proposal, risk: R0}
+    - {name: cn-trade-quotation, path: skills/cn-trade-quotation, risk: R0}
+    - {name: cn-weekly-report, path: skills/cn-weekly-report, risk: R0}
+    - {name: cn-year-end-bonus, path: skills/cn-year-end-bonus, risk: R1}
+    - {name: cn-year-end-review, path: skills/cn-year-end-review, risk: R0}
+    - {name: cn-zhuanjingtexin-application, path: skills/cn-zhuanjingtexin-application, risk: R0}
+    - {name: co-marketing, path: skills/co-marketing, risk: R0}
+    - {name: co-parenting-messages, path: skills/co-parenting-messages, risk: R0}
+    - {name: coaching-season-plan, path: skills/coaching-season-plan, risk: R0}
+    - {name: coaching-session-plan, path: skills/coaching-session-plan, risk: R0}
+    - {name: cocktail-from-what-i-have, path: skills/cocktail-from-what-i-have, risk: R0}
+    - {name: code-explainer, path: skills/code-explainer, risk: R0}
+    - {name: code-review-checklist, path: skills/code-review-checklist, risk: R0}
+    - {name: code-review-guide, path: skills/code-review-guide, risk: R0}
+    - {name: code-simplification, path: skills/code-simplification, risk: R0}
+    - {name: cohort-analysis, path: skills/cohort-analysis, risk: R0}
+    - {name: cohort-curve-model, path: skills/cohort-curve-model, risk: R1}
+    - {name: cold-email, path: skills/cold-email, risk: R0}
+    - {name: cold-outreach-that-isnt-spam, path: skills/cold-outreach-that-isnt-spam, risk: R0}
+    - {name: collaboration-contract, path: skills/collaboration-contract, risk: R0}
+    - {name: collections-email, path: skills/collections-email, risk: R0}
+    - {name: college-app-parent-guide, path: skills/college-app-parent-guide, risk: R0}
+    - {name: college-cost, path: skills/college-cost, risk: R1}
+    - {name: coming-out-rehearsal, path: skills/coming-out-rehearsal, risk: R0}
+    - {name: committee-handover-pack, path: skills/committee-handover-pack, risk: R0}
+    - {name: community-management-playbook, path: skills/community-management-playbook, risk: R0}
+    - {name: community-moderation-policy, path: skills/community-moderation-policy, risk: R0}
+    - {name: company-brief, path: skills/company-brief, risk: R0}
+    - {name: company-compare-same-definitions, path: skills/company-compare-same-definitions, risk: R0}
+    - {name: company-event-ops, path: skills/company-event-ops, risk: R0}
+    - {name: company-tailored-cv, path: skills/company-tailored-cv, risk: R0}
+    - {name: comparative-market-analysis, path: skills/comparative-market-analysis, risk: R0}
+    - {name: competitive-analysis, path: skills/competitive-analysis, risk: R0}
+    - {name: competitive-intelligence-monitor, path: skills/competitive-intelligence-monitor, risk: R0}
+    - {name: competitive-scan-lite, path: skills/competitive-scan-lite, risk: R0}
+    - {name: competitor-signal-tracker, path: skills/competitor-signal-tracker, risk: R0}
+    - {name: competitor-teardown, path: skills/competitor-teardown, risk: R0}
+    - {name: complaint-letter, path: skills/complaint-letter, risk: R0}
+    - {name: compliance-checklist, path: skills/compliance-checklist, risk: R0}
+    - {name: compound-growth-explainer, path: skills/compound-growth-explainer, risk: R0}
+    - {name: compounding-record, path: skills/compounding-record, risk: R0}
+    - {name: computer-use-runbook, path: skills/computer-use-runbook, risk: R0}
+    - {name: condolence-message-helper, path: skills/condolence-message-helper, risk: R0}
+    - {name: conference-talk-proposal, path: skills/conference-talk-proposal, risk: R0}
+    - {name: conflict-deescalation, path: skills/conflict-deescalation, risk: R0}
+    - {name: construction-rfi-response, path: skills/construction-rfi-response, risk: R0}
+    - {name: consulting-banking-cv, path: skills/consulting-banking-cv, risk: R0}
+    - {name: consulting-proposal, path: skills/consulting-proposal, risk: R0}
+    - {name: content-calendar, path: skills/content-calendar, risk: R0}
+    - {name: content-repurposer, path: skills/content-repurposer, risk: R0}
+    - {name: content-style-guide, path: skills/content-style-guide, risk: R0}
+    - {name: context-bankruptcy, path: skills/context-bankruptcy, risk: R0}
+    - {name: context-budget, path: skills/context-budget, risk: R0}
+    - {name: context-crusher, path: skills/context-crusher, risk: R1}
+    - {name: context-engineering-review, path: skills/context-engineering-review, risk: R0}
+    - {name: context-mode, path: skills/context-mode, risk: R0}
+    - {name: context-switch-budget, path: skills/context-switch-budget, risk: R0}
+    - {name: context-switch-recovery, path: skills/context-switch-recovery, risk: R0}
+    - {name: contract-red-flags, path: skills/contract-red-flags, risk: R0}
+    - {name: contract-renewal-brief, path: skills/contract-renewal-brief, risk: R0}
+    - {name: contract-renewal-tracker, path: skills/contract-renewal-tracker, risk: R0}
+    - {name: contract-review, path: skills/contract-review, risk: R0}
+    - {name: contractor-dispute, path: skills/contractor-dispute, risk: R0}
+    - {name: contributor-guide, path: skills/contributor-guide, risk: R0}
+    - {name: controlled-substance-audit, path: skills/controlled-substance-audit, risk: R0}
+    - {name: conversion-rate-optimization, path: skills/conversion-rate-optimization, risk: R0}
+    - {name: couch-to-goal-runner, path: skills/couch-to-goal-runner, risk: R0}
+    - {name: counteroffer-decoder, path: skills/counteroffer-decoder, risk: R0}
+    - {name: country-cv-format, path: skills/country-cv-format, risk: R0}
+    - {name: cover-letter, path: skills/cover-letter, risk: R0}
+    - {name: coverage-gap-analysis, path: skills/coverage-gap-analysis, risk: R0}
+    - {name: creator-brand-kit, path: skills/creator-brand-kit, risk: R0}
+    - {name: creator-deal-decoder, path: skills/creator-deal-decoder, risk: R0}
+    - {name: creator-media-kit, path: skills/creator-media-kit, risk: R0}
+    - {name: credential-recognition, path: skills/credential-recognition, risk: R0}
+    - {name: credit-from-scratch, path: skills/credit-from-scratch, risk: R0}
+    - {name: credit-memo, path: skills/credit-memo, risk: R0}
+    - {name: crm-hygiene-sweep, path: skills/crm-hygiene-sweep, risk: R0}
+    - {name: crop-insurance-claim, path: skills/crop-insurance-claim, risk: R0}
+    - {name: crop-season-plan, path: skills/crop-season-plan, risk: R0}
+    - {name: cross-border-listing, path: skills/cross-border-listing, risk: R0}
+    - {name: cross-examine-me, path: skills/cross-examine-me, risk: R0}
+    - {name: crossborder-platform-playbook, path: skills/crossborder-platform-playbook, risk: R0}
+    - {name: crypto-prices, path: skills/crypto-prices, risk: R0}
+    - {name: cs-escalation-brief, path: skills/cs-escalation-brief, risk: R0}
+    - {name: cs-health-scorecard, path: skills/cs-health-scorecard, risk: R1}
+    - {name: csat-nps-analysis, path: skills/csat-nps-analysis, risk: R1}
+    - {name: currency-rates, path: skills/currency-rates, risk: R0}
+    - {name: customer-advisory-board, path: skills/customer-advisory-board, risk: R0}
+    - {name: customer-incident-update, path: skills/customer-incident-update, risk: R0}
+    - {name: customer-journey-map, path: skills/customer-journey-map, risk: R0}
+    - {name: customer-outage-notice, path: skills/customer-outage-notice, risk: R0}
+    - {name: customer-success-plan, path: skills/customer-success-plan, risk: R0}
+    - {name: cv-docx-export, path: skills/cv-docx-export, risk: R1}
+    - {name: cv-honesty-check, path: skills/cv-honesty-check, risk: R0}
+    - {name: daily-cash-book, path: skills/daily-cash-book, risk: R0}
+    - {name: dashboard-brief, path: skills/dashboard-brief, risk: R0}
+    - {name: data-analysis-standard, path: skills/data-analysis-standard, risk: R0}
+    - {name: data-breach-response, path: skills/data-breach-response, risk: R0}
+    - {name: data-broker-removal, path: skills/data-broker-removal, risk: R0}
+    - {name: data-cleaning-pass, path: skills/data-cleaning-pass, risk: R0}
+    - {name: data-contract, path: skills/data-contract, risk: R0}
+    - {name: data-pipeline-spec, path: skills/data-pipeline-spec, risk: R0}
+    - {name: data-quality-audit, path: skills/data-quality-audit, risk: R0}
+    - {name: data-quality-checks, path: skills/data-quality-checks, risk: R0}
+    - {name: data-retention-policy, path: skills/data-retention-policy, risk: R1}
+    - {name: data-slide-design, path: skills/data-slide-design, risk: R0}
+    - {name: database-migration-plan, path: skills/database-migration-plan, risk: R0}
+    - {name: database-schema-design, path: skills/database-schema-design, risk: R0}
+    - {name: dataset-datasheet, path: skills/dataset-datasheet, risk: R0}
+    - {name: dating-profile-doctor, path: skills/dating-profile-doctor, risk: R0}
+    - {name: daycare-vs-stay-home, path: skills/daycare-vs-stay-home, risk: R1}
+    - {name: dbt-model-spec, path: skills/dbt-model-spec, risk: R0}
+    - {name: de-arbeitszeugnis-decoder, path: skills/de-arbeitszeugnis-decoder, risk: R0}
+    - {name: de-kuendigungsfrist-check, path: skills/de-kuendigungsfrist-check, risk: R0}
+    - {name: de-steuererklaerung-prep, path: skills/de-steuererklaerung-prep, risk: R0}
+    - {name: debt-collector-response, path: skills/debt-collector-response, risk: R0}
+    - {name: debt-collector-scripts, path: skills/debt-collector-scripts, risk: R0}
+    - {name: debt-payoff, path: skills/debt-payoff, risk: R1}
+    - {name: debt-payoff-plan, path: skills/debt-payoff-plan, risk: R0}
+    - {name: debugging-log-analyser, path: skills/debugging-log-analyser, risk: R0}
+    - {name: decision-autopsy, path: skills/decision-autopsy, risk: R0}
+    - {name: decision-forensics, path: skills/decision-forensics, risk: R0}
+    - {name: decision-helper, path: skills/decision-helper, risk: R0}
+    - {name: decision-journal, path: skills/decision-journal, risk: R0}
+    - {name: decision-log-setup, path: skills/decision-log-setup, risk: R0}
+    - {name: decision-meeting-format, path: skills/decision-meeting-format, risk: R0}
+    - {name: decision-memo, path: skills/decision-memo, risk: R0}
+    - {name: decision-panel, path: skills/decision-panel, risk: R0}
+    - {name: decision-tree-solver, path: skills/decision-tree-solver, risk: R1}
+    - {name: decision-when-tired, path: skills/decision-when-tired, risk: R0}
+    - {name: deck-autopsy, path: skills/deck-autopsy, risk: R0}
+    - {name: deck-from-doc, path: skills/deck-from-doc, risk: R0}
+    - {name: deck-narrative-arc, path: skills/deck-narrative-arc, risk: R0}
+    - {name: deck-outline-first, path: skills/deck-outline-first, risk: R0}
+    - {name: deck-review-rubric, path: skills/deck-review-rubric, risk: R0}
+    - {name: declutter-by-room, path: skills/declutter-by-room, risk: R0}
+    - {name: deep-work-blocking, path: skills/deep-work-blocking, risk: R0}
+    - {name: deepfake-drill, path: skills/deepfake-drill, risk: R0}
+    - {name: defamation-response, path: skills/defamation-response, risk: R0}
+    - {name: delay-claim-letter, path: skills/delay-claim-letter, risk: R0}
+    - {name: delegate-to-ai, path: skills/delegate-to-ai, risk: R0}
+    - {name: delegation-brief, path: skills/delegation-brief, risk: R0}
+    - {name: deliberate-practice-plan, path: skills/deliberate-practice-plan, risk: R0}
+    - {name: delta-briefing, path: skills/delta-briefing, risk: R0}
+    - {name: demand-forecast-review, path: skills/demand-forecast-review, risk: R0}
+    - {name: demand-letter, path: skills/demand-letter, risk: R0}
+    - {name: demo-clip-storyboard, path: skills/demo-clip-storyboard, risk: R0}
+    - {name: demo-data-generator, path: skills/demo-data-generator, risk: R1}
+    - {name: demo-script, path: skills/demo-script, risk: R0}
+    - {name: dental-clinical-note, path: skills/dental-clinical-note, risk: R0}
+    - {name: dental-emergency-triage, path: skills/dental-emergency-triage, risk: R0}
+    - {name: dental-insurance-preauth, path: skills/dental-insurance-preauth, risk: R0}
+    - {name: dental-recall-reactivation, path: skills/dental-recall-reactivation, risk: R0}
+    - {name: dental-referral-letter, path: skills/dental-referral-letter, risk: R0}
+    - {name: dependency-audit, path: skills/dependency-audit, risk: R0}
+    - {name: dependency-check, path: skills/dependency-check, risk: R0}
+    - {name: dependency-conflict-resolver, path: skills/dependency-conflict-resolver, risk: R0}
+    - {name: deprecation-comms-plan, path: skills/deprecation-comms-plan, risk: R0}
+    - {name: design-critique, path: skills/design-critique, risk: R0}
+    - {name: design-handoff-brief, path: skills/design-handoff-brief, risk: R0}
+    - {name: design-system-audit, path: skills/design-system-audit, risk: R0}
+    - {name: design-system-generate, path: skills/design-system-generate, risk: R0}
+    - {name: desk-ergonomics-audit, path: skills/desk-ergonomics-audit, risk: R0}
+    - {name: desk-research-sprint, path: skills/desk-research-sprint, risk: R0}
+    - {name: desktop-zero, path: skills/desktop-zero, risk: R0}
+    - {name: developer-onboarding-doc, path: skills/developer-onboarding-doc, risk: R0}
+    - {name: devils-advocate-on-demand, path: skills/devils-advocate-on-demand, risk: R0}
+    - {name: devils-twin, path: skills/devils-twin, risk: R0}
+    - {name: diagnosis-limbo-kit, path: skills/diagnosis-limbo-kit, risk: R0}
+    - {name: dictionary-lookup, path: skills/dictionary-lookup, risk: R0}
+    - {name: difficult-conversation, path: skills/difficult-conversation, risk: R0}
+    - {name: digital-death-plan, path: skills/digital-death-plan, risk: R0}
+    - {name: digital-legacy-planner, path: skills/digital-legacy-planner, risk: R0}
+    - {name: dingtalk-work-log, path: skills/dingtalk-work-log, risk: R0}
+    - {name: disability-benefit-appeal, path: skills/disability-benefit-appeal, risk: R0}
+    - {name: disability-disclosure-decision, path: skills/disability-disclosure-decision, risk: R0}
+    - {name: disability-insurance-decoder, path: skills/disability-insurance-decoder, risk: R0}
+    - {name: disagreeing-experts, path: skills/disagreeing-experts, risk: R0}
+    - {name: disaster-recovery-plan, path: skills/disaster-recovery-plan, risk: R0}
+    - {name: discharge-summary, path: skills/discharge-summary, risk: R0}
+    - {name: discovery-call-prep, path: skills/discovery-call-prep, risk: R0}
+    - {name: discovery-eyes, path: skills/discovery-eyes, risk: R0}
+    - {name: discovery-interview-guide, path: skills/discovery-interview-guide, risk: R0}
+    - {name: dispute-letter, path: skills/dispute-letter, risk: R0}
+    - {name: dnd-campaign-starter, path: skills/dnd-campaign-starter, risk: R0}
+    - {name: dns-lookup, path: skills/dns-lookup, risk: R0}
+    - {name: doc-restructure-live, path: skills/doc-restructure-live, risk: R0}
+    - {name: doc-versioning-discipline, path: skills/doc-versioning-discipline, risk: R0}
+    - {name: docs-quickstart, path: skills/docs-quickstart, risk: R0}
+    - {name: doctor-visit-prep, path: skills/doctor-visit-prep, risk: R0}
+    - {name: document-retention-map, path: skills/document-retention-map, risk: R0}
+    - {name: docx-tracked-changes, path: skills/docx-tracked-changes, risk: R0}
+    - {name: donor-update, path: skills/donor-update, risk: R0}
+    - {name: double-opt-in-intro, path: skills/double-opt-in-intro, risk: R0}
+    - {name: douyin-script, path: skills/douyin-script, risk: R0}
+    - {name: downloads-triage, path: skills/downloads-triage, risk: R0}
+    - {name: doxxing-response, path: skills/doxxing-response, risk: R0}
+    - {name: dpa-review, path: skills/dpa-review, risk: R0}
+    - {name: driver-incident-investigation, path: skills/driver-incident-investigation, risk: R0}
+    - {name: driver-retention-plan, path: skills/driver-retention-plan, risk: R0}
+    - {name: drug-interaction-intervention, path: skills/drug-interaction-intervention, risk: R0}
+    - {name: earthquake-watch, path: skills/earthquake-watch, risk: R0}
+    - {name: elder-scam-briefing, path: skills/elder-scam-briefing, risk: R0}
+    - {name: elected-rep-letter, path: skills/elected-rep-letter, risk: R0}
+    - {name: email-agent-preflight, path: skills/email-agent-preflight, risk: R0}
+    - {name: email-campaign, path: skills/email-campaign, risk: R0}
+    - {name: email-sequence, path: skills/email-sequence, risk: R0}
+    - {name: email-to-tasks, path: skills/email-to-tasks, risk: R0}
+    - {name: email-triage, path: skills/email-triage, risk: R0}
+    - {name: email-triage-system, path: skills/email-triage-system, risk: R0}
+    - {name: emergency-doc-kit, path: skills/emergency-doc-kit, risk: R0}
+    - {name: emergency-fund, path: skills/emergency-fund, risk: R1}
+    - {name: emergency-grant-application, path: skills/emergency-grant-application, risk: R0}
+    - {name: emil-design-eng-pointer, path: skills/emil-design-eng-pointer, risk: R0}
+    - {name: employee-engagement-survey, path: skills/employee-engagement-survey, risk: R0}
+    - {name: empty-state-writer, path: skills/empty-state-writer, risk: R0}
+    - {name: end-of-day-report, path: skills/end-of-day-report, risk: R0}
+    - {name: end-of-life-wishes-conversation, path: skills/end-of-life-wishes-conversation, risk: R0}
+    - {name: energy-scheduling, path: skills/energy-scheduling, risk: R0}
+    - {name: engagement-retro, path: skills/engagement-retro, risk: R0}
+    - {name: engineering-hiring-rubric, path: skills/engineering-hiring-rubric, risk: R0}
+    - {name: engineering-weekly-report, path: skills/engineering-weekly-report, risk: R0}
+    - {name: entity-relationship-diagram, path: skills/entity-relationship-diagram, risk: R0}
+    - {name: epic-progress-report, path: skills/epic-progress-report, risk: R0}
+    - {name: error-decoder, path: skills/error-decoder, risk: R0}
+    - {name: error-message-writer, path: skills/error-message-writer, risk: R0}
+    - {name: escalate-or-hold, path: skills/escalate-or-hold, risk: R0}
+    - {name: escalation-email, path: skills/escalation-email, risk: R0}
+    - {name: escalation-tree, path: skills/escalation-tree, risk: R0}
+    - {name: esg-disclosure-draft, path: skills/esg-disclosure-draft, risk: R0}
+    - {name: estate-planning-kit, path: skills/estate-planning-kit, risk: R0}
+    - {name: estate-settlement-organizer, path: skills/estate-settlement-organizer, risk: R0}
+    - {name: eulogy-and-obituary-writer, path: skills/eulogy-and-obituary-writer, risk: R0}
+    - {name: eulogy-writer, path: skills/eulogy-writer, risk: R0}
+    - {name: euthanasia-conversation, path: skills/euthanasia-conversation, risk: R0}
+    - {name: ev-vs-gas, path: skills/ev-vs-gas, risk: R1}
+    - {name: eval-rubric-designer, path: skills/eval-rubric-designer, risk: R0}
+    - {name: event-budget-plan, path: skills/event-budget-plan, risk: R0}
+    - {name: event-run-of-show, path: skills/event-run-of-show, risk: R0}
+    - {name: event-safety-plan, path: skills/event-safety-plan, risk: R0}
+    - {name: event-vendor-brief, path: skills/event-vendor-brief, risk: R0}
+    - {name: evidence-grading, path: skills/evidence-grading, risk: R0}
+    - {name: evidence-lock, path: skills/evidence-lock, risk: R0}
+    - {name: evt-dvt-pvt-gate-review, path: skills/evt-dvt-pvt-gate-review, risk: R0}
+    - {name: exam-prep-planner, path: skills/exam-prep-planner, risk: R0}
+    - {name: exam-study-plan, path: skills/exam-study-plan, risk: R0}
+    - {name: excel-model, path: skills/excel-model, risk: R1}
+    - {name: exec-vs-working-deck, path: skills/exec-vs-working-deck, risk: R0}
+    - {name: executing-plans, path: skills/executing-plans, risk: R0}
+    - {name: executive-cv, path: skills/executive-cv, risk: R0}
+    - {name: executive-presence, path: skills/executive-presence, risk: R0}
+    - {name: executive-summary, path: skills/executive-summary, risk: R0}
+    - {name: executive-update, path: skills/executive-update, risk: R0}
+    - {name: exit-interview-strategy, path: skills/exit-interview-strategy, risk: R0}
+    - {name: exit-waterfall, path: skills/exit-waterfall, risk: R1}
+    - {name: expense-audit, path: skills/expense-audit, risk: R0}
+    - {name: expense-discipline, path: skills/expense-discipline, risk: R0}
+    - {name: expense-filer, path: skills/expense-filer, risk: R0}
+    - {name: expense-policy, path: skills/expense-policy, risk: R0}
+    - {name: expense-sheet-design, path: skills/expense-sheet-design, risk: R0}
+    - {name: experiment-designer, path: skills/experiment-designer, risk: R0}
+    - {name: experiment-readout, path: skills/experiment-readout, risk: R1}
+    - {name: expert-interview-prep, path: skills/expert-interview-prep, risk: R0}
+    - {name: explain-my-decision-to-me, path: skills/explain-my-decision-to-me, risk: R0}
+    - {name: explain-simply, path: skills/explain-simply, risk: R0}
+    - {name: exploratory-test-charter, path: skills/exploratory-test-charter, risk: R0}
+    - {name: explorer-interface-brief, path: skills/explorer-interface-brief, risk: R0}
+    - {name: explorer-pipeline, path: skills/explorer-pipeline, risk: R0}
+    - {name: explorer-viewer-builder, path: skills/explorer-viewer-builder, risk: R0}
+    - {name: expungement-navigator, path: skills/expungement-navigator, risk: R0}
+    - {name: fact-check-pass, path: skills/fact-check-pass, risk: R0}
+    - {name: factory-acceptance-test, path: skills/factory-acceptance-test, risk: R0}
+    - {name: fair-split, path: skills/fair-split, risk: R1}
+    - {name: faith-transition-companion, path: skills/faith-transition-companion, risk: R0}
+    - {name: family-cookbook-archivist, path: skills/family-cookbook-archivist, risk: R0}
+    - {name: family-emergency-plan, path: skills/family-emergency-plan, risk: R0}
+    - {name: fantasy-league-drafter, path: skills/fantasy-league-drafter, risk: R0}
+    - {name: faq-builder, path: skills/faq-builder, risk: R0}
+    - {name: farm-buyer-contract-check, path: skills/farm-buyer-contract-check, risk: R0}
+    - {name: farm-records-book, path: skills/farm-records-book, risk: R0}
+    - {name: farm-subsidy-application, path: skills/farm-subsidy-application, risk: R0}
+    - {name: feature-flag-guide, path: skills/feature-flag-guide, risk: R0}
+    - {name: feature-prioritisation, path: skills/feature-prioritisation, risk: R1}
+    - {name: feature-sunset-plan, path: skills/feature-sunset-plan, risk: R0}
+    - {name: federal-resume, path: skills/federal-resume, risk: R0}
+    - {name: feishu-doc-writer, path: skills/feishu-doc-writer, risk: R0}
+    - {name: feynman-explainer, path: skills/feynman-explainer, risk: R0}
+    - {name: figma-annotation-guide, path: skills/figma-annotation-guide, risk: R0}
+    - {name: figma-component-audit, path: skills/figma-component-audit, risk: R0}
+    - {name: figma-design-brief, path: skills/figma-design-brief, risk: R0}
+    - {name: figma-design-critique-pm, path: skills/figma-design-critique-pm, risk: R0}
+    - {name: figma-design-qa, path: skills/figma-design-qa, risk: R0}
+    - {name: figma-design-review, path: skills/figma-design-review, risk: R0}
+    - {name: figma-prototype-plan, path: skills/figma-prototype-plan, risk: R0}
+    - {name: figma-spacing-system, path: skills/figma-spacing-system, risk: R0}
+    - {name: figma-user-flow-planner, path: skills/figma-user-flow-planner, risk: R0}
+    - {name: figma-variant-matrix, path: skills/figma-variant-matrix, risk: R0}
+    - {name: file-access-preflight, path: skills/file-access-preflight, risk: R0}
+    - {name: filename-convention, path: skills/filename-convention, risk: R0}
+    - {name: financial-aid-appeal, path: skills/financial-aid-appeal, risk: R0}
+    - {name: financial-checkup, path: skills/financial-checkup, risk: R0}
+    - {name: financial-due-diligence, path: skills/financial-due-diligence, risk: R0}
+    - {name: financial-independence-roadmap, path: skills/financial-independence-roadmap, risk: R0}
+    - {name: financial-model-narrative, path: skills/financial-model-narrative, risk: R0}
+    - {name: financial-statement-explainer, path: skills/financial-statement-explainer, risk: R0}
+    - {name: fine-appeal-letter, path: skills/fine-appeal-letter, risk: R0}
+    - {name: fire-number, path: skills/fire-number, risk: R1}
+    - {name: first-100k-plan, path: skills/first-100k-plan, risk: R0}
+    - {name: first-90-days-out, path: skills/first-90-days-out, risk: R0}
+    - {name: first-client-contract, path: skills/first-client-contract, risk: R0}
+    - {name: first-hire-plan, path: skills/first-hire-plan, risk: R0}
+    - {name: first-issue-designer, path: skills/first-issue-designer, risk: R0}
+    - {name: first-maintainer-month, path: skills/first-maintainer-month, risk: R0}
+    - {name: five-minds, path: skills/five-minds, risk: R0}
+    - {name: flare-day-planner, path: skills/flare-day-planner, risk: R0}
+    - {name: fleet-compliance-audit-prep, path: skills/fleet-compliance-audit-prep, risk: R0}
+    - {name: fleet-maintenance-programme, path: skills/fleet-maintenance-programme, risk: R0}
+    - {name: flight-delay-compensation, path: skills/flight-delay-compensation, risk: R0}
+    - {name: flight-tracker, path: skills/flight-tracker, risk: R0}
+    - {name: flow-metrics-interpreter, path: skills/flow-metrics-interpreter, risk: R0}
+    - {name: flowchart, path: skills/flowchart, risk: R0}
+    - {name: foia-request, path: skills/foia-request, risk: R0}
+    - {name: folder-structure-designer, path: skills/folder-structure-designer, risk: R0}
+    - {name: follow-up-chaser, path: skills/follow-up-chaser, risk: R0}
+    - {name: follow-up-sequence, path: skills/follow-up-sequence, risk: R0}
+    - {name: followup-sweep, path: skills/followup-sweep, risk: R0}
+    - {name: form-explainer, path: skills/form-explainer, risk: R0}
+    - {name: form-filler-operator, path: skills/form-filler-operator, risk: R0}
+    - {name: formula-detangler, path: skills/formula-detangler, risk: R0}
+    - {name: fortnightly-release-planner, path: skills/fortnightly-release-planner, risk: R0}
+    - {name: founder-market-fit, path: skills/founder-market-fit, risk: R0}
+    - {name: franchise-decoder, path: skills/franchise-decoder, risk: R0}
+    - {name: franklin-decision-ledger, path: skills/franklin-decision-ledger, risk: R0}
+    - {name: freelance-rate, path: skills/freelance-rate, risk: R1}
+    - {name: freight-rate-quote, path: skills/freight-rate-quote, risk: R0}
+    - {name: from-first-principles, path: skills/from-first-principles, risk: R0}
+    - {name: frontend-design, path: skills/frontend-design, risk: R0}
+    - {name: frontend-design-pointer, path: skills/frontend-design-pointer, risk: R0}
+    - {name: functional-assessment-prep, path: skills/functional-assessment-prep, risk: R0}
+    - {name: fundraising-faq, path: skills/fundraising-faq, risk: R0}
+    - {name: funeral-pricing-decoder, path: skills/funeral-pricing-decoder, risk: R0}
+    - {name: future-self-interview, path: skills/future-self-interview, risk: R0}
+    - {name: future-selves-council, path: skills/future-selves-council, risk: R0}
+    - {name: game-night-planner, path: skills/game-night-planner, risk: R0}
+    - {name: gantt-roadmap, path: skills/gantt-roadmap, risk: R0}
+    - {name: gdpr-compliance, path: skills/gdpr-compliance, risk: R1}
+    - {name: generate-then-execute, path: skills/generate-then-execute, risk: R0}
+    - {name: get-more-from-ai, path: skills/get-more-from-ai, risk: R0}
+    - {name: gift-card-recovery, path: skills/gift-card-recovery, risk: R0}
+    - {name: gift-finder, path: skills/gift-finder, risk: R0}
+    - {name: git-troubleshooter, path: skills/git-troubleshooter, risk: R0}
+    - {name: github-repo-vitals, path: skills/github-repo-vitals, risk: R0}
+    - {name: give-hard-feedback-kindly, path: skills/give-hard-feedback-kindly, risk: R0}
+    - {name: giving-feedback, path: skills/giving-feedback, risk: R0}
+    - {name: glossary-builder, path: skills/glossary-builder, risk: R0}
+    - {name: go-bag-builder, path: skills/go-bag-builder, risk: R0}
+    - {name: go-to-market, path: skills/go-to-market, risk: R0}
+    - {name: go-to-market-planner, path: skills/go-to-market-planner, risk: R0}
+    - {name: good-enough-detector, path: skills/good-enough-detector, risk: R0}
+    - {name: graduate-cv, path: skills/graduate-cv, risk: R0}
+    - {name: grant-proposal, path: skills/grant-proposal, risk: R0}
+    - {name: gratitude-practice, path: skills/gratitude-practice, risk: R0}
+    - {name: greenwashing-self-audit, path: skills/greenwashing-self-audit, risk: R0}
+    - {name: grief-admin, path: skills/grief-admin, risk: R0}
+    - {name: grieving-at-work, path: skills/grieving-at-work, risk: R0}
+    - {name: grocery-budget-audit, path: skills/grocery-budget-audit, risk: R0}
+    - {name: group-trip-negotiator, path: skills/group-trip-negotiator, risk: R0}
+    - {name: growth-experiment-backlog, path: skills/growth-experiment-backlog, risk: R0}
+    - {name: guest-incident-log, path: skills/guest-incident-log, risk: R0}
+    - {name: gulf-job-offer-check, path: skills/gulf-job-offer-check, risk: R0}
+    - {name: gulf-residence-visa-admin, path: skills/gulf-residence-visa-admin, risk: R0}
+    - {name: habit-builder, path: skills/habit-builder, risk: R0}
+    - {name: handbook-page, path: skills/handbook-page, risk: R0}
+    - {name: hardware-prd, path: skills/hardware-prd, risk: R0}
+    - {name: hazard-risk-map, path: skills/hazard-risk-map, risk: R0}
+    - {name: headline-options, path: skills/headline-options, risk: R0}
+    - {name: health-inspection-prep, path: skills/health-inspection-prep, risk: R0}
+    - {name: healthcare-system-primer, path: skills/healthcare-system-primer, risk: R0}
+    - {name: help-center-article, path: skills/help-center-article, risk: R0}
+    - {name: hidden-fee-auditor, path: skills/hidden-fee-auditor, risk: R0}
+    - {name: hipaa-safeguards, path: skills/hipaa-safeguards, risk: R1}
+    - {name: hire-or-pass, path: skills/hire-or-pass, risk: R0}
+    - {name: hiring-rubric, path: skills/hiring-rubric, risk: R0}
+    - {name: hk-cantonese-copy, path: skills/hk-cantonese-copy, risk: R0}
+    - {name: hk-mpf-explainer, path: skills/hk-mpf-explainer, risk: R1}
+    - {name: hn-digest, path: skills/hn-digest, risk: R0}
+    - {name: hoa-decoder, path: skills/hoa-decoder, risk: R0}
+    - {name: hoa-violation-response, path: skills/hoa-violation-response, risk: R0}
+    - {name: hobby-starter-kit, path: skills/hobby-starter-kit, risk: R0}
+    - {name: home-contractor-quote-decoder, path: skills/home-contractor-quote-decoder, risk: R0}
+    - {name: home-energy-savings, path: skills/home-energy-savings, risk: R0}
+    - {name: home-inspection-decoder, path: skills/home-inspection-decoder, risk: R0}
+    - {name: home-maintenance-calendar, path: skills/home-maintenance-calendar, risk: R0}
+    - {name: home-workout-builder, path: skills/home-workout-builder, risk: R0}
+    - {name: hook-writer, path: skills/hook-writer, risk: R0}
+    - {name: hospital-stay-plan, path: skills/hospital-stay-plan, risk: R0}
+    - {name: hours-of-service-check, path: skills/hours-of-service-check, risk: R0}
+    - {name: house-style-enforcer, path: skills/house-style-enforcer, risk: R0}
+    - {name: household-constitution, path: skills/household-constitution, risk: R0}
+    - {name: houseplant-care, path: skills/houseplant-care, risk: R0}
+    - {name: housing-with-a-record, path: skills/housing-with-a-record, risk: R0}
+    - {name: huawen-business-writing, path: skills/huawen-business-writing, risk: R0}
+    - {name: human-in-the-loop-design, path: skills/human-in-the-loop-design, risk: R0}
+    - {name: hydration-and-energy-plan, path: skills/hydration-and-energy-plan, risk: R0}
+    - {name: hyperfocus-exit, path: skills/hyperfocus-exit, risk: R0}
+    - {name: i18n-readiness-review, path: skills/i18n-readiness-review, risk: R0}
+    - {name: idea-storm, path: skills/idea-storm, risk: R0}
+    - {name: identity-theft-recovery, path: skills/identity-theft-recovery, risk: R0}
+    - {name: iep-504-meeting-kit, path: skills/iep-504-meeting-kit, risk: R0}
+    - {name: iep-goal-support, path: skills/iep-goal-support, risk: R0}
+    - {name: iep-goal-writer, path: skills/iep-goal-writer, risk: R0}
+    - {name: immigration-document-checklist, path: skills/immigration-document-checklist, risk: R0}
+    - {name: impact-report, path: skills/impact-report, risk: R0}
+    - {name: impeccable-pointer, path: skills/impeccable-pointer, risk: R0}
+    - {name: importer-scaffolder, path: skills/importer-scaffolder, risk: R0}
+    - {name: in-epf-withdrawal-guide, path: skills/in-epf-withdrawal-guide, risk: R0}
+    - {name: in-gratuity-calculator, path: skills/in-gratuity-calculator, risk: R0}
+    - {name: in-gst-return-explainer, path: skills/in-gst-return-explainer, risk: R0}
+    - {name: in-income-tax-regime-chooser, path: skills/in-income-tax-regime-chooser, risk: R0}
+    - {name: in-labour-codes-decoder, path: skills/in-labour-codes-decoder, risk: R0}
+    - {name: in-law-boundary-scripts, path: skills/in-law-boundary-scripts, risk: R0}
+    - {name: in-notice-period-fnf-settlement, path: skills/in-notice-period-fnf-settlement, risk: R0}
+    - {name: inbox-triage-live, path: skills/inbox-triage-live, risk: R0}
+    - {name: inbox-unsubscribe-purge, path: skills/inbox-unsubscribe-purge, risk: R0}
+    - {name: inbox-zero-operator, path: skills/inbox-zero-operator, risk: R0}
+    - {name: incident-postmortem, path: skills/incident-postmortem, risk: R0}
+    - {name: incident-public-statement, path: skills/incident-public-statement, risk: R0}
+    - {name: incremental-implementation, path: skills/incremental-implementation, risk: R0}
+    - {name: index-fund-starter, path: skills/index-fund-starter, risk: R0}
+    - {name: influencer-brief, path: skills/influencer-brief, risk: R0}
+    - {name: informational-interview-prep, path: skills/informational-interview-prep, risk: R0}
+    - {name: infra-as-code-review, path: skills/infra-as-code-review, risk: R0}
+    - {name: injection-spotter, path: skills/injection-spotter, risk: R0}
+    - {name: inspection-report-decoder, path: skills/inspection-report-decoder, risk: R0}
+    - {name: instagram-post-downloader, path: skills/instagram-post-downloader, risk: R0}
+    - {name: insurance-claim, path: skills/insurance-claim, risk: R0}
+    - {name: insurance-claim-appeal, path: skills/insurance-claim-appeal, risk: R0}
+    - {name: insurance-policy-decoder, path: skills/insurance-policy-decoder, risk: R0}
+    - {name: interrupt-rules, path: skills/interrupt-rules, risk: R0}
+    - {name: interview-me, path: skills/interview-me, risk: R0}
+    - {name: interview-prep, path: skills/interview-prep, risk: R0}
+    - {name: interview-question-bank, path: skills/interview-question-bank, risk: R0}
+    - {name: interview-synthesis, path: skills/interview-synthesis, risk: R0}
+    - {name: inventory-policy, path: skills/inventory-policy, risk: R0}
+    - {name: inversion-thinking, path: skills/inversion-thinking, risk: R0}
+    - {name: investing-for-beginners, path: skills/investing-for-beginners, risk: R0}
+    - {name: investing-policy-statement, path: skills/investing-policy-statement, risk: R0}
+    - {name: investing-vocabulary-explainer, path: skills/investing-vocabulary-explainer, risk: R0}
+    - {name: investment-account-picker, path: skills/investment-account-picker, risk: R0}
+    - {name: investor-cold-email, path: skills/investor-cold-email, risk: R0}
+    - {name: investor-pitch-deck, path: skills/investor-pitch-deck, risk: R0}
+    - {name: investor-update, path: skills/investor-update, risk: R0}
+    - {name: invoice-generator, path: skills/invoice-generator, risk: R0}
+    - {name: ip-lookup, path: skills/ip-lookup, risk: R0}
+    - {name: is-this-actually-good, path: skills/is-this-actually-good, risk: R0}
+    - {name: iso-27001-isms, path: skills/iso-27001-isms, risk: R1}
+    - {name: iss-tracker, path: skills/iss-tracker, risk: R0}
+    - {name: issue-triage-live, path: skills/issue-triage-live, risk: R0}
+    - {name: jd-decoder, path: skills/jd-decoder, risk: R0}
+    - {name: jd-gap-score, path: skills/jd-gap-score, risk: R1}
+    - {name: job-application, path: skills/job-application, risk: R0}
+    - {name: job-description-writer, path: skills/job-description-writer, risk: R0}
+    - {name: job-search-with-a-record, path: skills/job-search-with-a-record, risk: R0}
+    - {name: job-story-mapper, path: skills/job-story-mapper, risk: R0}
+    - {name: journaling-prompts, path: skills/journaling-prompts, risk: R0}
+    - {name: jp-resignation-procedures, path: skills/jp-resignation-procedures, risk: R0}
+    - {name: jp-ringisho, path: skills/jp-ringisho, risk: R0}
+    - {name: jp-tax-return, path: skills/jp-tax-return, risk: R0}
+    - {name: jp-year-end-adjustment, path: skills/jp-year-end-adjustment, risk: R0}
+    - {name: jury-duty-guide, path: skills/jury-duty-guide, risk: R0}
+    - {name: jury-duty-navigator, path: skills/jury-duty-navigator, risk: R0}
+    - {name: karaoke-song-picker, path: skills/karaoke-song-picker, risk: R0}
+    - {name: kb-audit, path: skills/kb-audit, risk: R0}
+    - {name: ke-mpesa-reversal-dispute, path: skills/ke-mpesa-reversal-dispute, risk: R0}
+    - {name: ke-payslip-decoder, path: skills/ke-payslip-decoder, risk: R0}
+    - {name: kids-online-safety-plan, path: skills/kids-online-safety-plan, risk: R0}
+    - {name: knowledge-gap-map, path: skills/knowledge-gap-map, risk: R0}
+    - {name: knowledge-gardening, path: skills/knowledge-gardening, risk: R0}
+    - {name: kpi-tracker-design, path: skills/kpi-tracker-design, risk: R0}
+    - {name: kr-cover-letter, path: skills/kr-cover-letter, risk: R0}
+    - {name: kr-severance-pay, path: skills/kr-severance-pay, risk: R1}
+    - {name: kr-work-report, path: skills/kr-work-report, risk: R0}
+    - {name: kr-year-end-tax-settlement, path: skills/kr-year-end-tax-settlement, risk: R0}
+    - {name: ksa-labour-contract-decoder, path: skills/ksa-labour-contract-decoder, risk: R0}
+    - {name: kyc-escalation, path: skills/kyc-escalation, risk: R0}
+    - {name: landing-page-copy, path: skills/landing-page-copy, risk: R0}
+    - {name: language-learning-plan, path: skills/language-learning-plan, risk: R0}
+    - {name: last-30-days-research, path: skills/last-30-days-research, risk: R0}
+    - {name: last-two-weeks-handoff, path: skills/last-two-weeks-handoff, risk: R0}
+    - {name: late-invoice-chaser, path: skills/late-invoice-chaser, risk: R0}
+    - {name: late-invoice-escalation, path: skills/late-invoice-escalation, risk: R0}
+    - {name: launch-post, path: skills/launch-post, risk: R0}
+    - {name: launch-readiness, path: skills/launch-readiness, risk: R0}
+    - {name: launch-tiering-framework, path: skills/launch-tiering-framework, risk: R0}
+    - {name: layoff-announcement, path: skills/layoff-announcement, risk: R0}
+    - {name: layoff-communication, path: skills/layoff-communication, risk: R0}
+    - {name: layoff-financial-triage, path: skills/layoff-financial-triage, risk: R0}
+    - {name: layoff-first-72-hours, path: skills/layoff-first-72-hours, risk: R0}
+    - {name: learn-anything-roadmap, path: skills/learn-anything-roadmap, risk: R0}
+    - {name: learn-from-a-project, path: skills/learn-from-a-project, risk: R0}
+    - {name: lease-decoder, path: skills/lease-decoder, risk: R0}
+    - {name: legacy-letter, path: skills/legacy-letter, risk: R0}
+    - {name: legal-brief, path: skills/legal-brief, risk: R0}
+    - {name: lemon-law-check, path: skills/lemon-law-check, risk: R0}
+    - {name: lending-risk-brief, path: skills/lending-risk-brief, risk: R0}
+    - {name: lesson-plan, path: skills/lesson-plan, risk: R0}
+    - {name: lesson-plan-builder, path: skills/lesson-plan-builder, risk: R0}
+    - {name: licence-notice-auditor, path: skills/licence-notice-auditor, risk: R0}
+    - {name: life-premortem, path: skills/life-premortem, risk: R0}
+    - {name: lifecycle-crm-plan, path: skills/lifecycle-crm-plan, risk: R0}
+    - {name: linkedin-profile, path: skills/linkedin-profile, risk: R0}
+    - {name: literature-review, path: skills/literature-review, risk: R0}
+    - {name: literature-review-builder, path: skills/literature-review-builder, risk: R0}
+    - {name: livestream-sales-script, path: skills/livestream-sales-script, risk: R0}
+    - {name: llm-cost-latency-budget, path: skills/llm-cost-latency-budget, risk: R0}
+    - {name: llm-guardrails-spec, path: skills/llm-guardrails-spec, risk: R0}
+    - {name: load-testing-plan, path: skills/load-testing-plan, risk: R0}
+    - {name: loan-covenant-review, path: skills/loan-covenant-review, risk: R0}
+    - {name: loan-decoder, path: skills/loan-decoder, risk: R0}
+    - {name: local-dev-setup, path: skills/local-dev-setup, risk: R0}
+    - {name: localization-brief, path: skills/localization-brief, risk: R0}
+    - {name: logistics-incident-report, path: skills/logistics-incident-report, risk: R0}
+    - {name: long-distance-relationship-plan, path: skills/long-distance-relationship-plan, risk: R0}
+    - {name: long-term-care-options, path: skills/long-term-care-options, risk: R0}
+    - {name: lost-documents-replacement, path: skills/lost-documents-replacement, risk: R0}
+    - {name: love-letter-helper, path: skills/love-letter-helper, risk: R0}
+    - {name: lower-my-bill, path: skills/lower-my-bill, risk: R0}
+    - {name: machiavelli-counsel, path: skills/machiavelli-counsel, risk: R0}
+    - {name: maintainer-triage, path: skills/maintainer-triage, risk: R0}
+    - {name: make-friends-as-an-adult, path: skills/make-friends-as-an-adult, risk: R0}
+    - {name: make-me-a-skill, path: skills/make-me-a-skill, risk: R0}
+    - {name: malaysia-epf-explainer, path: skills/malaysia-epf-explainer, risk: R0}
+    - {name: manager-first-90-days, path: skills/manager-first-90-days, risk: R0}
+    - {name: managing-up, path: skills/managing-up, risk: R0}
+    - {name: market-stall-pricing, path: skills/market-stall-pricing, risk: R0}
+    - {name: marketing-funnel-plan, path: skills/marketing-funnel-plan, risk: R0}
+    - {name: marketing-psychology, path: skills/marketing-psychology, risk: R0}
+    - {name: marketplace-listing-optimizer, path: skills/marketplace-listing-optimizer, risk: R0}
+    - {name: masking-budget, path: skills/masking-budget, risk: R0}
+    - {name: match-review, path: skills/match-review, risk: R0}
+    - {name: mcp-server-spec, path: skills/mcp-server-spec, risk: R0}
+    - {name: meal-prep-os, path: skills/meal-prep-os, risk: R0}
+    - {name: mechanic-quote-decoder, path: skills/mechanic-quote-decoder, risk: R0}
+    - {name: media-pitch, path: skills/media-pitch, risk: R0}
+    - {name: medical-appointment-advocate, path: skills/medical-appointment-advocate, risk: R0}
+    - {name: medical-bill-decoder, path: skills/medical-bill-decoder, risk: R0}
+    - {name: medical-records-request, path: skills/medical-records-request, risk: R0}
+    - {name: medication-management-system, path: skills/medication-management-system, risk: R0}
+    - {name: medication-therapy-review, path: skills/medication-therapy-review, risk: R0}
+    - {name: meeting-action-extractor, path: skills/meeting-action-extractor, risk: R0}
+    - {name: meeting-cost-meter, path: skills/meeting-cost-meter, risk: R0}
+    - {name: meeting-notes, path: skills/meeting-notes, risk: R0}
+    - {name: meeting-prep-live, path: skills/meeting-prep-live, risk: R0}
+    - {name: meeting-prep-pack, path: skills/meeting-prep-pack, risk: R0}
+    - {name: meeting-room-etiquette, path: skills/meeting-room-etiquette, risk: R0}
+    - {name: meltdown-map, path: skills/meltdown-map, risk: R0}
+    - {name: memoir-story-capture, path: skills/memoir-story-capture, risk: R0}
+    - {name: memory-file-maintenance, path: skills/memory-file-maintenance, risk: R0}
+    - {name: menu-cost-engineer, path: skills/menu-cost-engineer, risk: R0}
+    - {name: message-for-the-moment, path: skills/message-for-the-moment, risk: R0}
+    - {name: messaging-framework, path: skills/messaging-framework, risk: R0}
+    - {name: metric-gaslighting-detector, path: skills/metric-gaslighting-detector, risk: R0}
+    - {name: metric-semantic-layer, path: skills/metric-semantic-layer, risk: R0}
+    - {name: metric-tree-builder, path: skills/metric-tree-builder, risk: R0}
+    - {name: metrics-framework, path: skills/metrics-framework, risk: R0}
+    - {name: micro-retirement-planner, path: skills/micro-retirement-planner, risk: R0}
+    - {name: microcopy-writer, path: skills/microcopy-writer, risk: R0}
+    - {name: microloan-comparison, path: skills/microloan-comparison, risk: R0}
+    - {name: microservices-decomposition, path: skills/microservices-decomposition, risk: R0}
+    - {name: migration-day-runbook, path: skills/migration-day-runbook, risk: R0}
+    - {name: mind-map, path: skills/mind-map, risk: R0}
+    - {name: model-card, path: skills/model-card, risk: R0}
+    - {name: model-migration-plan, path: skills/model-migration-plan, risk: R0}
+    - {name: model-prompt-pack, path: skills/model-prompt-pack, risk: R0}
+    - {name: model-selection-advisor, path: skills/model-selection-advisor, risk: R0}
+    - {name: momentum-map, path: skills/momentum-map, risk: R0}
+    - {name: money-mindset-reset, path: skills/money-mindset-reset, risk: R0}
+    - {name: money-priorities-order, path: skills/money-priorities-order, risk: R0}
+    - {name: monitoring-setup-guide, path: skills/monitoring-setup-guide, risk: R0}
+    - {name: morning-brief-designer, path: skills/morning-brief-designer, risk: R0}
+    - {name: morning-intelligence, path: skills/morning-intelligence, risk: R0}
+    - {name: moving-company-estimate-decoder, path: skills/moving-company-estimate-decoder, risk: R0}
+    - {name: moving-house-checklist, path: skills/moving-house-checklist, risk: R0}
+    - {name: moving-quote-decoder, path: skills/moving-quote-decoder, risk: R0}
+    - {name: multi-source-signal-synthesiser, path: skills/multi-source-signal-synthesiser, risk: R0}
+    - {name: mx-declaracion-anual-prep, path: skills/mx-declaracion-anual-prep, risk: R0}
+    - {name: mx-finiquito-liquidacion, path: skills/mx-finiquito-liquidacion, risk: R0}
+    - {name: my-energy-map, path: skills/my-energy-map, risk: R0}
+    - {name: my-failure-museum, path: skills/my-failure-museum, risk: R0}
+    - {name: name-change-navigator, path: skills/name-change-navigator, risk: R0}
+    - {name: name-what-im-feeling, path: skills/name-what-im-feeling, risk: R0}
+    - {name: nda-analyser, path: skills/nda-analyser, risk: R0}
+    - {name: neighbor-dispute-resolver, path: skills/neighbor-dispute-resolver, risk: R0}
+    - {name: net-worth-statement, path: skills/net-worth-statement, risk: R0}
+    - {name: networking-for-introverts, path: skills/networking-for-introverts, risk: R0}
+    - {name: networking-outreach, path: skills/networking-outreach, risk: R0}
+    - {name: new-baby-logistics, path: skills/new-baby-logistics, risk: R0}
+    - {name: new-manager-first-90-days, path: skills/new-manager-first-90-days, risk: R0}
+    - {name: new-parent-logistics, path: skills/new-parent-logistics, risk: R0}
+    - {name: newcomer-school-enrolment, path: skills/newcomer-school-enrolment, risk: R0}
+    - {name: newsletter-digest-brief, path: skills/newsletter-digest-brief, risk: R0}
+    - {name: newsletter-writer, path: skills/newsletter-writer, risk: R0}
+    - {name: ng-payslip-decoder, path: skills/ng-payslip-decoder, risk: R0}
+    - {name: ng-pension-rsa-guide, path: skills/ng-pension-rsa-guide, risk: R0}
+    - {name: note-taking-system, path: skills/note-taking-system, risk: R0}
+    - {name: notebooklm-connector, path: skills/notebooklm-connector, risk: R0}
+    - {name: notes-humanizer, path: skills/notes-humanizer, risk: R0}
+    - {name: notify-everyone-of-a-death, path: skills/notify-everyone-of-a-death, risk: R0}
+    - {name: notion-db-hygiene, path: skills/notion-db-hygiene, risk: R0}
+    - {name: nt-translator, path: skills/nt-translator, risk: R0}
+    - {name: nursing-care-plan, path: skills/nursing-care-plan, risk: R0}
+    - {name: nursing-family-update, path: skills/nursing-family-update, risk: R0}
+    - {name: nursing-incident-report, path: skills/nursing-incident-report, risk: R0}
+    - {name: nursing-shift-handover, path: skills/nursing-shift-handover, risk: R0}
+    - {name: offer-comparison, path: skills/offer-comparison, risk: R1}
+    - {name: offer-letter, path: skills/offer-letter, risk: R0}
+    - {name: office-hours-design, path: skills/office-hours-design, risk: R0}
+    - {name: office-move-runbook, path: skills/office-move-runbook, risk: R0}
+    - {name: offsite-planner, path: skills/offsite-planner, risk: R0}
+    - {name: okr-builder, path: skills/okr-builder, risk: R0}
+    - {name: onboarding-buddy-plan, path: skills/onboarding-buddy-plan, risk: R0}
+    - {name: onboarding-copy, path: skills/onboarding-copy, risk: R0}
+    - {name: onboarding-plan, path: skills/onboarding-plan, risk: R0}
+    - {name: oncall-handoff, path: skills/oncall-handoff, risk: R0}
+    - {name: oncall-runbook, path: skills/oncall-runbook, risk: R0}
+    - {name: one-hard-truth, path: skills/one-hard-truth, risk: R0}
+    - {name: one-on-one-prep, path: skills/one-on-one-prep, risk: R0}
+    - {name: one-pager, path: skills/one-pager, risk: R0}
+    - {name: open-house-plan, path: skills/open-house-plan, risk: R0}
+    - {name: opposing-counsel, path: skills/opposing-counsel, risk: R0}
+    - {name: oral-history-kit, path: skills/oral-history-kit, risk: R0}
+    - {name: org-chart, path: skills/org-chart, risk: R0}
+    - {name: out-of-office-designer, path: skills/out-of-office-designer, risk: R0}
+    - {name: outcome-tracker, path: skills/outcome-tracker, risk: R1}
+    - {name: outline-before-prose, path: skills/outline-before-prose, risk: R0}
+    - {name: outreach-message, path: skills/outreach-message, risk: R0}
+    - {name: oversharing-audit, path: skills/oversharing-audit, risk: R0}
+    - {name: overwhelm-triage, path: skills/overwhelm-triage, risk: R0}
+    - {name: package-health, path: skills/package-health, risk: R0}
+    - {name: paid-acquisition-plan, path: skills/paid-acquisition-plan, risk: R0}
+    - {name: panel-of-experts, path: skills/panel-of-experts, risk: R0}
+    - {name: parent-communication, path: skills/parent-communication, risk: R0}
+    - {name: parent-conference-prep, path: skills/parent-conference-prep, risk: R0}
+    - {name: parent-teacher-conference-prep, path: skills/parent-teacher-conference-prep, risk: R0}
+    - {name: partnership-proposal, path: skills/partnership-proposal, risk: R0}
+    - {name: passive-income-reality-check, path: skills/passive-income-reality-check, risk: R0}
+    - {name: password-and-2fa-setup, path: skills/password-and-2fa-setup, risk: R0}
+    - {name: patient-communication, path: skills/patient-communication, risk: R0}
+    - {name: patient-education-explainer, path: skills/patient-education-explainer, risk: R0}
+    - {name: pay-stub-decoder, path: skills/pay-stub-decoder, risk: R0}
+    - {name: payroll-eve-check, path: skills/payroll-eve-check, risk: R0}
+    - {name: paywall-optimization, path: skills/paywall-optimization, risk: R0}
+    - {name: pentest-report, path: skills/pentest-report, risk: R0}
+    - {name: performance-budget, path: skills/performance-budget, risk: R0}
+    - {name: performance-review, path: skills/performance-review, risk: R0}
+    - {name: perimenopause-navigator, path: skills/perimenopause-navigator, risk: R0}
+    - {name: permit-navigator, path: skills/permit-navigator, risk: R0}
+    - {name: personal-bio, path: skills/personal-bio, risk: R0}
+    - {name: personal-board-of-directors, path: skills/personal-board-of-directors, risk: R0}
+    - {name: personal-operating-manual, path: skills/personal-operating-manual, risk: R0}
+    - {name: personal-statement, path: skills/personal-statement, risk: R0}
+    - {name: personal-wip-limits, path: skills/personal-wip-limits, risk: R0}
+    - {name: persuasion-brief, path: skills/persuasion-brief, risk: R0}
+    - {name: pharmacy-counselling-script, path: skills/pharmacy-counselling-script, risk: R0}
+    - {name: phd-supervisor-update, path: skills/phd-supervisor-update, risk: R0}
+    - {name: phishing-triage, path: skills/phishing-triage, risk: R0}
+    - {name: photo-library-rescue, path: skills/photo-library-rescue, risk: R0}
+    - {name: physio-discharge-summary, path: skills/physio-discharge-summary, risk: R0}
+    - {name: physio-initial-assessment, path: skills/physio-initial-assessment, risk: R0}
+    - {name: physio-progress-note, path: skills/physio-progress-note, risk: R0}
+    - {name: pip-responder, path: skills/pip-responder, risk: R0}
+    - {name: pip-writer, path: skills/pip-writer, risk: R0}
+    - {name: pipl-gdpr-crosswalk, path: skills/pipl-gdpr-crosswalk, risk: R0}
+    - {name: pitch-vs-teach, path: skills/pitch-vs-teach, risk: R0}
+    - {name: pivot-analysis-planner, path: skills/pivot-analysis-planner, risk: R0}
+    - {name: pixel-gif-maker, path: skills/pixel-gif-maker, risk: R1}
+    - {name: plain-language-rewrite, path: skills/plain-language-rewrite, risk: R0}
+    - {name: plan-my-day, path: skills/plan-my-day, risk: R0}
+    - {name: planning-application-statement, path: skills/planning-application-statement, risk: R0}
+    - {name: playwright-cli-pointer, path: skills/playwright-cli-pointer, risk: R0}
+    - {name: pm-weekly-review, path: skills/pm-weekly-review, risk: R0}
+    - {name: poke-holes-in-this, path: skills/poke-holes-in-this, risk: R0}
+    - {name: policy-drafter, path: skills/policy-drafter, risk: R0}
+    - {name: policy-memo, path: skills/policy-memo, risk: R0}
+    - {name: policy-renewal-review, path: skills/policy-renewal-review, risk: R0}
+    - {name: portfolio-page, path: skills/portfolio-page, risk: R0}
+    - {name: post-event-debrief, path: skills/post-event-debrief, risk: R0}
+    - {name: posture-reset-plan, path: skills/posture-reset-plan, risk: R0}
+    - {name: power-of-attorney-explainer, path: skills/power-of-attorney-explainer, risk: R0}
+    - {name: power-outage-plan, path: skills/power-outage-plan, risk: R0}
+    - {name: pptx-slide-auditor, path: skills/pptx-slide-auditor, risk: R0}
+    - {name: pr-crisis-response, path: skills/pr-crisis-response, risk: R0}
+    - {name: pr-description, path: skills/pr-description, risk: R0}
+    - {name: pr-description-live, path: skills/pr-description-live, risk: R0}
+    - {name: pr-description-writer, path: skills/pr-description-writer, risk: R0}
+    - {name: prd-template, path: skills/prd-template, risk: R0}
+    - {name: pre-mortem-panel, path: skills/pre-mortem-panel, risk: R0}
+    - {name: premortem-assassin, path: skills/premortem-assassin, risk: R0}
+    - {name: prepare-for-duet, path: skills/prepare-for-duet, risk: R0}
+    - {name: prescription-cost-navigator, path: skills/prescription-cost-navigator, risk: R0}
+    - {name: prescription-refusal-to-fill, path: skills/prescription-refusal-to-fill, risk: R0}
+    - {name: presenter-notes, path: skills/presenter-notes, risk: R0}
+    - {name: press-kit-epk, path: skills/press-kit-epk, risk: R0}
+    - {name: press-release, path: skills/press-release, risk: R0}
+    - {name: price-increase-announcement, path: skills/price-increase-announcement, risk: R0}
+    - {name: price-match-request, path: skills/price-match-request, risk: R0}
+    - {name: pricing-calculator, path: skills/pricing-calculator, risk: R1}
+    - {name: pricing-page-copy, path: skills/pricing-page-copy, risk: R0}
+    - {name: pricing-sensitivity-model, path: skills/pricing-sensitivity-model, risk: R1}
+    - {name: pricing-strategy, path: skills/pricing-strategy, risk: R0}
+    - {name: pricing-your-services, path: skills/pricing-your-services, risk: R0}
+    - {name: prior-authorization-letter, path: skills/prior-authorization-letter, risk: R0}
+    - {name: privacy-policy-drafter, path: skills/privacy-policy-drafter, risk: R0}
+    - {name: process-documentation, path: skills/process-documentation, risk: R0}
+    - {name: product-description, path: skills/product-description, risk: R0}
+    - {name: product-health-analysis, path: skills/product-health-analysis, risk: R0}
+    - {name: product-launch-checklist, path: skills/product-launch-checklist, risk: R0}
+    - {name: product-naming, path: skills/product-naming, risk: R0}
+    - {name: product-positioning-doc, path: skills/product-positioning-doc, risk: R0}
+    - {name: product-recall-check, path: skills/product-recall-check, risk: R0}
+    - {name: professional-brain, path: skills/professional-brain, risk: R1}
+    - {name: professional-translator, path: skills/professional-translator, risk: R0}
+    - {name: profit-to-cash-walk, path: skills/profit-to-cash-walk, risk: R0}
+    - {name: programmatic-seo, path: skills/programmatic-seo, risk: R0}
+    - {name: project-status-report, path: skills/project-status-report, risk: R0}
+    - {name: promoter-draft, path: skills/promoter-draft, risk: R0}
+    - {name: promoter-publish, path: skills/promoter-publish, risk: R1}
+    - {name: promoter-scan, path: skills/promoter-scan, risk: R1}
+    - {name: promoter-test, path: skills/promoter-test, risk: R1}
+    - {name: promotion-packet, path: skills/promotion-packet, risk: R0}
+    - {name: promotion-plan, path: skills/promotion-plan, risk: R0}
+    - {name: prompt-debugging, path: skills/prompt-debugging, risk: R0}
+    - {name: prompt-library-builder, path: skills/prompt-library-builder, risk: R0}
+    - {name: prompt-optimizer, path: skills/prompt-optimizer, risk: R0}
+    - {name: prompt-regression-suite, path: skills/prompt-regression-suite, risk: R0}
+    - {name: property-investment-analysis, path: skills/property-investment-analysis, risk: R0}
+    - {name: property-listing, path: skills/property-listing, risk: R0}
+    - {name: property-offer-letter, path: skills/property-offer-letter, risk: R0}
+    - {name: property-tax-appeal, path: skills/property-tax-appeal, risk: R0}
+    - {name: proposal-skeleton, path: skills/proposal-skeleton, risk: R0}
+    - {name: proposal-writer, path: skills/proposal-writer, risk: R0}
+    - {name: public-comment, path: skills/public-comment, risk: R0}
+    - {name: public-holidays, path: skills/public-holidays, risk: R0}
+    - {name: public-speaking-prep, path: skills/public-speaking-prep, risk: R0}
+    - {name: punch-list-builder, path: skills/punch-list-builder, risk: R0}
+    - {name: purchase-justification, path: skills/purchase-justification, risk: R0}
+    - {name: qa-handoff-package, path: skills/qa-handoff-package, risk: R0}
+    - {name: qa-release-signoff, path: skills/qa-release-signoff, risk: R0}
+    - {name: qbr-deck, path: skills/qbr-deck, risk: R0}
+    - {name: quarterly-tax-rhythm, path: skills/quarterly-tax-rhythm, risk: R0}
+    - {name: quiz-generator, path: skills/quiz-generator, risk: R0}
+    - {name: quote-card, path: skills/quote-card, risk: R0}
+    - {name: rabbit-hole-rescue, path: skills/rabbit-hole-rescue, risk: R0}
+    - {name: raci-matrix, path: skills/raci-matrix, risk: R0}
+    - {name: rag-architecture-review, path: skills/rag-architecture-review, risk: R0}
+    - {name: rag-design-doc, path: skills/rag-design-doc, risk: R0}
+    - {name: raise-vs-jump, path: skills/raise-vs-jump, risk: R1}
+    - {name: ranked-climb-coach, path: skills/ranked-climb-coach, risk: R0}
+    - {name: ransomware-first-response, path: skills/ransomware-first-response, risk: R0}
+    - {name: rate-card, path: skills/rate-card, risk: R0}
+    - {name: read-the-room, path: skills/read-the-room, risk: R0}
+    - {name: reading-retention-system, path: skills/reading-retention-system, risk: R0}
+    - {name: readme-benefit-writer, path: skills/readme-benefit-writer, risk: R0}
+    - {name: readme-writer, path: skills/readme-writer, risk: R0}
+    - {name: readonly-mcp-wrapper, path: skills/readonly-mcp-wrapper, risk: R1}
+    - {name: receipts-audit, path: skills/receipts-audit, risk: R0}
+    - {name: reconnect-after-time-away, path: skills/reconnect-after-time-away, risk: R0}
+    - {name: reconnect-with-someone, path: skills/reconnect-with-someone, risk: R0}
+    - {name: recovery-day-planner, path: skills/recovery-day-planner, risk: R0}
+    - {name: recruiter-outreach, path: skills/recruiter-outreach, risk: R0}
+    - {name: recruiter-scan-simulator, path: skills/recruiter-scan-simulator, risk: R0}
+    - {name: recurring-meeting-pruner, path: skills/recurring-meeting-pruner, risk: R0}
+    - {name: red-team-my-plan, path: skills/red-team-my-plan, risk: R0}
+    - {name: red-team-review, path: skills/red-team-review, risk: R0}
+    - {name: redundancy-consultation, path: skills/redundancy-consultation, risk: R0}
+    - {name: refactoring-plan, path: skills/refactoring-plan, risk: R0}
+    - {name: reference-check-script, path: skills/reference-check-script, risk: R0}
+    - {name: reference-letter, path: skills/reference-letter, risk: R0}
+    - {name: reference-request-kit, path: skills/reference-request-kit, risk: R0}
+    - {name: referral-program, path: skills/referral-program, risk: R0}
+    - {name: referral-program-design, path: skills/referral-program-design, risk: R0}
+    - {name: referral-request, path: skills/referral-request, risk: R0}
+    - {name: refinance-breakeven, path: skills/refinance-breakeven, risk: R1}
+    - {name: regex-builder, path: skills/regex-builder, risk: R0}
+    - {name: regression-test-plan, path: skills/regression-test-plan, risk: R0}
+    - {name: regret-minimizer, path: skills/regret-minimizer, risk: R0}
+    - {name: regulator-eyes, path: skills/regulator-eyes, risk: R0}
+    - {name: regulatory-impact-analysis, path: skills/regulatory-impact-analysis, risk: R0}
+    - {name: rehab-programme-design, path: skills/rehab-programme-design, risk: R0}
+    - {name: rejection-sensitivity-reframe, path: skills/rejection-sensitivity-reframe, risk: R0}
+    - {name: relationship-check-in, path: skills/relationship-check-in, risk: R0}
+    - {name: release-day-countdown, path: skills/release-day-countdown, risk: R0}
+    - {name: relocation-planner, path: skills/relocation-planner, risk: R0}
+    - {name: renew-or-churn-call, path: skills/renew-or-churn-call, risk: R0}
+    - {name: renewal-playbook, path: skills/renewal-playbook, risk: R0}
+    - {name: renovation-scope-and-budget, path: skills/renovation-scope-and-budget, risk: R0}
+    - {name: rent-increase-response, path: skills/rent-increase-response, risk: R0}
+    - {name: rent-vs-buy, path: skills/rent-vs-buy, risk: R1}
+    - {name: rental-application, path: skills/rental-application, risk: R0}
+    - {name: renting-after-disaster-damage, path: skills/renting-after-disaster-damage, risk: R0}
+    - {name: repair-after-a-fight, path: skills/repair-after-a-fight, risk: R0}
+    - {name: repair-request-escalation, path: skills/repair-request-escalation, risk: R0}
+    - {name: reply-in-their-tone, path: skills/reply-in-their-tone, risk: R0}
+    - {name: repo-map, path: skills/repo-map, risk: R1}
+    - {name: report-a-hazard, path: skills/report-a-hazard, risk: R0}
+    - {name: resale-flip-kit, path: skills/resale-flip-kit, risk: R0}
+    - {name: research-protocol, path: skills/research-protocol, risk: R0}
+    - {name: research-repo-setup, path: skills/research-repo-setup, risk: R0}
+    - {name: resignation-letter, path: skills/resignation-letter, risk: R0}
+    - {name: respite-care-plan, path: skills/respite-care-plan, risk: R0}
+    - {name: resume, path: skills/resume, risk: R0}
+    - {name: retail-shift-handover, path: skills/retail-shift-handover, risk: R0}
+    - {name: retention-analysis, path: skills/retention-analysis, risk: R0}
+    - {name: retention-loop-design, path: skills/retention-loop-design, risk: R0}
+    - {name: retro-analysis, path: skills/retro-analysis, risk: R0}
+    - {name: return-refund-policy, path: skills/return-refund-policy, risk: R0}
+    - {name: return-to-activity-criteria, path: skills/return-to-activity-criteria, risk: R0}
+    - {name: returner-cv, path: skills/returner-cv, risk: R0}
+    - {name: review-comments-resolver, path: skills/review-comments-resolver, risk: R0}
+    - {name: review-response, path: skills/review-response, risk: R0}
+    - {name: reviewer-rebuttal-letter, path: skills/reviewer-rebuttal-letter, risk: R0}
+    - {name: rewards-optimizer, path: skills/rewards-optimizer, risk: R0}
+    - {name: rfc-writer, path: skills/rfc-writer, risk: R0}
+    - {name: rfp-response, path: skills/rfp-response, risk: R0}
+    - {name: rfp-scoring-matrix, path: skills/rfp-scoring-matrix, risk: R0}
+    - {name: rfp-writer, path: skills/rfp-writer, risk: R0}
+    - {name: rice-impact-matrix, path: skills/rice-impact-matrix, risk: R0}
+    - {name: rice-prioritisation, path: skills/rice-prioritisation, risk: R1}
+    - {name: risk-register, path: skills/risk-register, risk: R0}
+    - {name: rma-failure-analysis, path: skills/rma-failure-analysis, risk: R0}
+    - {name: roadmap-narrative, path: skills/roadmap-narrative, risk: R0}
+    - {name: roadmap-presentation, path: skills/roadmap-presentation, risk: R0}
+    - {name: roi-estimator, path: skills/roi-estimator, risk: R1}
+    - {name: role-redesign-for-ai, path: skills/role-redesign-for-ai, risk: R0}
+    - {name: rollback-plan, path: skills/rollback-plan, risk: R0}
+    - {name: roommate-agreement, path: skills/roommate-agreement, risk: R0}
+    - {name: rss-digest, path: skills/rss-digest, risk: R0}
+    - {name: rubric-builder, path: skills/rubric-builder, risk: R0}
+    - {name: rules-lawyer, path: skills/rules-lawyer, risk: R0}
+    - {name: run-an-agent-team, path: skills/run-an-agent-team, risk: R0}
+    - {name: runbook-writer, path: skills/runbook-writer, risk: R0}
+    - {name: runway-calculator, path: skills/runway-calculator, risk: R1}
+    - {name: runway-monte-carlo, path: skills/runway-monte-carlo, risk: R1}
+    - {name: runway-planner, path: skills/runway-planner, risk: R0}
+    - {name: saas-metrics, path: skills/saas-metrics, risk: R1}
+    - {name: safe-online-shopping, path: skills/safe-online-shopping, risk: R0}
+    - {name: salary-benchmarking, path: skills/salary-benchmarking, risk: R0}
+    - {name: salary-negotiation, path: skills/salary-negotiation, risk: R1}
+    - {name: sales-battlecard, path: skills/sales-battlecard, risk: R0}
+    - {name: sales-demo-script, path: skills/sales-demo-script, risk: R0}
+    - {name: sales-enablement-kit, path: skills/sales-enablement-kit, risk: R0}
+    - {name: sales-forecasting-model, path: skills/sales-forecasting-model, risk: R0}
+    - {name: sales-page, path: skills/sales-page, risk: R0}
+    - {name: savings-goal-plan, path: skills/savings-goal-plan, risk: R0}
+    - {name: saying-no, path: skills/saying-no, risk: R0}
+    - {name: saying-no-kindly, path: skills/saying-no-kindly, risk: R0}
+    - {name: scam-message-decoder, path: skills/scam-message-decoder, risk: R0}
+    - {name: schedule-monte-carlo, path: skills/schedule-monte-carlo, risk: R1}
+    - {name: schedule-recipe, path: skills/schedule-recipe, risk: R0}
+    - {name: schema-markup, path: skills/schema-markup, risk: R0}
+    - {name: scholarship-essay, path: skills/scholarship-essay, risk: R0}
+    - {name: school-choice-decision, path: skills/school-choice-decision, risk: R0}
+    - {name: scope-creep-response, path: skills/scope-creep-response, risk: R0}
+    - {name: screen-time-detox, path: skills/screen-time-detox, risk: R0}
+    - {name: screenshot-teardown, path: skills/screenshot-teardown, risk: R0}
+    - {name: second-opinion-request, path: skills/second-opinion-request, risk: R0}
+    - {name: secure-a-lost-phone, path: skills/secure-a-lost-phone, risk: R0}
+    - {name: security-deposit-recovery, path: skills/security-deposit-recovery, risk: R0}
+    - {name: security-incident-response, path: skills/security-incident-response, risk: R0}
+    - {name: security-questionnaire-autofill, path: skills/security-questionnaire-autofill, risk: R0}
+    - {name: security-review, path: skills/security-review, risk: R0}
+    - {name: security-threat-model, path: skills/security-threat-model, risk: R0}
+    - {name: self-host-packager, path: skills/self-host-packager, risk: R0}
+    - {name: self-review, path: skills/self-review, risk: R0}
+    - {name: send-approval-check, path: skills/send-approval-check, risk: R0}
+    - {name: sensory-audit, path: skills/sensory-audit, risk: R0}
+    - {name: seo-content-brief, path: skills/seo-content-brief, risk: R0}
+    - {name: sequence-diagram, path: skills/sequence-diagram, risk: R0}
+    - {name: server-training-guide, path: skills/server-training-guide, risk: R0}
+    - {name: service-catalog-entry, path: skills/service-catalog-entry, risk: R0}
+    - {name: session-handoff, path: skills/session-handoff, risk: R0}
+    - {name: severance-agreement-decoder, path: skills/severance-agreement-decoder, risk: R0}
+    - {name: shared-agent-charter, path: skills/shared-agent-charter, risk: R0}
+    - {name: shared-drive-cleanup, path: skills/shared-drive-cleanup, risk: R0}
+    - {name: shift-schedule-builder, path: skills/shift-schedule-builder, risk: R0}
+    - {name: ship-or-slip, path: skills/ship-or-slip, risk: R0}
+    - {name: shipinhao-script, path: skills/shipinhao-script, risk: R0}
+    - {name: short-form-script, path: skills/short-form-script, risk: R0}
+    - {name: should-i-quit-or-push, path: skills/should-i-quit-or-push, risk: R0}
+    - {name: should-i-send-this, path: skills/should-i-send-this, risk: R0}
+    - {name: shrink-report, path: skills/shrink-report, risk: R0}
+    - {name: shutdown-ritual, path: skills/shutdown-ritual, risk: R0}
+    - {name: sibling-care-summit, path: skills/sibling-care-summit, risk: R0}
+    - {name: side-business-setup, path: skills/side-business-setup, risk: R0}
+    - {name: signature-pipeline-watch, path: skills/signature-pipeline-watch, risk: R0}
+    - {name: singapore-cpf-explainer, path: skills/singapore-cpf-explainer, risk: R0}
+    - {name: singapore-employment-act, path: skills/singapore-employment-act, risk: R0}
+    - {name: site-analysis-report, path: skills/site-analysis-report, risk: R0}
+    - {name: site-check, path: skills/site-check, risk: R0}
+    - {name: site-safety-briefing, path: skills/site-safety-briefing, risk: R0}
+    - {name: skill-fusion, path: skills/skill-fusion, risk: R0}
+    - {name: skill-plateau-breaker, path: skills/skill-plateau-breaker, risk: R0}
+    - {name: skill-security-auditor, path: skills/skill-security-auditor, risk: R0}
+    - {name: skill-vetting, path: skills/skill-vetting, risk: R0}
+    - {name: sleep-reset-plan, path: skills/sleep-reset-plan, risk: R0}
+    - {name: slide-deck, path: skills/slide-deck, risk: R1}
+    - {name: slide-density-rules, path: skills/slide-density-rules, risk: R0}
+    - {name: slo-error-budget, path: skills/slo-error-budget, risk: R0}
+    - {name: small-claims-prep, path: skills/small-claims-prep, risk: R0}
+    - {name: small-talk-survival, path: skills/small-talk-survival, risk: R0}
+    - {name: soap-note, path: skills/soap-note, risk: R0}
+    - {name: soc2-readiness, path: skills/soc2-readiness, risk: R1}
+    - {name: social-ad-campaign, path: skills/social-ad-campaign, risk: R0}
+    - {name: social-media-audit, path: skills/social-media-audit, risk: R0}
+    - {name: social-media-strategy, path: skills/social-media-strategy, risk: R0}
+    - {name: solar-breakeven, path: skills/solar-breakeven, risk: R1}
+    - {name: sop-meeting-prep, path: skills/sop-meeting-prep, risk: R0}
+    - {name: sop-writer, path: skills/sop-writer, risk: R0}
+    - {name: source-interview-prep, path: skills/source-interview-prep, risk: R0}
+    - {name: source-protection-plan, path: skills/source-protection-plan, risk: R0}
+    - {name: source-triangulation, path: skills/source-triangulation, risk: R0}
+    - {name: sourcing-strategy, path: skills/sourcing-strategy, risk: R0}
+    - {name: sourdough-troubleshooter, path: skills/sourdough-troubleshooter, risk: R0}
+    - {name: spaced-repetition-setup, path: skills/spaced-repetition-setup, risk: R0}
+    - {name: speak-at-the-council, path: skills/speak-at-the-council, risk: R0}
+    - {name: spoon-planner, path: skills/spoon-planner, risk: R0}
+    - {name: sports-parent-comms, path: skills/sports-parent-comms, risk: R0}
+    - {name: sports-scores, path: skills/sports-scores, risk: R0}
+    - {name: spot-ai-mistakes, path: skills/spot-ai-mistakes, risk: R0}
+    - {name: spreadsheet-audit, path: skills/spreadsheet-audit, risk: R0}
+    - {name: spreadsheet-audit-live, path: skills/spreadsheet-audit-live, risk: R0}
+    - {name: spreadsheet-handover, path: skills/spreadsheet-handover, risk: R0}
+    - {name: spreadsheet-or-database, path: skills/spreadsheet-or-database, risk: R0}
+    - {name: sprint-brief, path: skills/sprint-brief, risk: R0}
+    - {name: sprint-planning, path: skills/sprint-planning, risk: R1}
+    - {name: sprint-retro-facilitator, path: skills/sprint-retro-facilitator, risk: R0}
+    - {name: sprint-velocity-analysis, path: skills/sprint-velocity-analysis, risk: R0}
+    - {name: sql-optimizer, path: skills/sql-optimizer, risk: R0}
+    - {name: sql-query-explainer, path: skills/sql-query-explainer, risk: R0}
+    - {name: stage-payment-shield, path: skills/stage-payment-shield, risk: R0}
+    - {name: stakeholder-influence-mapper, path: skills/stakeholder-influence-mapper, risk: R0}
+    - {name: stakeholder-update, path: skills/stakeholder-update, risk: R0}
+    - {name: standing-meeting-audit, path: skills/standing-meeting-audit, risk: R0}
+    - {name: standing-orders, path: skills/standing-orders, risk: R0}
+    - {name: stargazing-tonight, path: skills/stargazing-tonight, risk: R0}
+    - {name: startup-idea-validator, path: skills/startup-idea-validator, risk: R0}
+    - {name: statement-coach, path: skills/statement-coach, risk: R0}
+    - {name: statement-of-work, path: skills/statement-of-work, risk: R0}
+    - {name: status-report-pipeline, path: skills/status-report-pipeline, risk: R0}
+    - {name: steelman-the-weird-option, path: skills/steelman-the-weird-option, risk: R0}
+    - {name: stock-snapshot, path: skills/stock-snapshot, risk: R0}
+    - {name: stock-take-plan, path: skills/stock-take-plan, risk: R0}
+    - {name: stoic-setback-debrief, path: skills/stoic-setback-debrief, risk: R0}
+    - {name: stop-overthinking-this, path: skills/stop-overthinking-this, risk: R0}
+    - {name: stop-the-bleed-triage, path: skills/stop-the-bleed-triage, risk: R0}
+    - {name: store-watch, path: skills/store-watch, risk: R0}
+    - {name: story-pitch, path: skills/story-pitch, risk: R0}
+    - {name: strategic-narrative-generator, path: skills/strategic-narrative-generator, risk: R0}
+    - {name: strategy-memo, path: skills/strategy-memo, risk: R0}
+    - {name: stretching-routine, path: skills/stretching-routine, risk: R0}
+    - {name: student-feedback, path: skills/student-feedback, risk: R0}
+    - {name: student-loan-strategy, path: skills/student-loan-strategy, risk: R1}
+    - {name: study-notes-synthesizer, path: skills/study-notes-synthesizer, risk: R0}
+    - {name: style-fingerprint, path: skills/style-fingerprint, risk: R0}
+    - {name: subagent-orchestration, path: skills/subagent-orchestration, risk: R0}
+    - {name: subcontractor-scorecard, path: skills/subcontractor-scorecard, risk: R0}
+    - {name: subscription-audit, path: skills/subscription-audit, risk: R1}
+    - {name: subscription-auditor, path: skills/subscription-auditor, risk: R0}
+    - {name: substack-notes-scraper, path: skills/substack-notes-scraper, risk: R0}
+    - {name: subtitle-caption, path: skills/subtitle-caption, risk: R0}
+    - {name: summarize-anything, path: skills/summarize-anything, risk: R0}
+    - {name: sun-and-moon, path: skills/sun-and-moon, risk: R0}
+    - {name: sun-tzu-strategy-brief, path: skills/sun-tzu-strategy-brief, risk: R0}
+    - {name: supplier-scorecard, path: skills/supplier-scorecard, risk: R0}
+    - {name: support-a-friend-in-crisis, path: skills/support-a-friend-in-crisis, risk: R0}
+    - {name: support-macro, path: skills/support-macro, risk: R0}
+    - {name: support-runbook, path: skills/support-runbook, risk: R0}
+    - {name: support-staffing-model, path: skills/support-staffing-model, risk: R1}
+    - {name: support-the-bereaved, path: skills/support-the-bereaved, risk: R0}
+    - {name: survey-design-basics, path: skills/survey-design-basics, risk: R0}
+    - {name: sycophancy-challenger, path: skills/sycophancy-challenger, risk: R0}
+    - {name: synthetic-user-research, path: skills/synthetic-user-research, risk: R0}
+    - {name: system-design-interview, path: skills/system-design-interview, risk: R0}
+    - {name: tabletop-negotiator, path: skills/tabletop-negotiator, risk: R0}
+    - {name: task-to-first-step, path: skills/task-to-first-step, risk: R0}
+    - {name: task-triage-matrix, path: skills/task-triage-matrix, risk: R0}
+    - {name: tax-deduction-finder, path: skills/tax-deduction-finder, risk: R0}
+    - {name: tax-planning-checklist, path: skills/tax-planning-checklist, risk: R0}
+    - {name: tax-residency-primer, path: skills/tax-residency-primer, risk: R0}
+    - {name: tdd-workflow, path: skills/tdd-workflow, risk: R0}
+    - {name: teach-me-in-layers, path: skills/teach-me-in-layers, risk: R0}
+    - {name: teach-the-game, path: skills/teach-the-game, risk: R0}
+    - {name: teaching-lesson-plan, path: skills/teaching-lesson-plan, risk: R0}
+    - {name: team-budget-tracker, path: skills/team-budget-tracker, risk: R0}
+    - {name: team-health-check, path: skills/team-health-check, risk: R0}
+    - {name: team-offsite-planner, path: skills/team-offsite-planner, risk: R0}
+    - {name: tech-radar, path: skills/tech-radar, risk: R0}
+    - {name: technical-debt-register, path: skills/technical-debt-register, risk: R0}
+    - {name: technical-spec-template, path: skills/technical-spec-template, risk: R0}
+    - {name: template-designer, path: skills/template-designer, risk: R0}
+    - {name: tenant-rights-explainer, path: skills/tenant-rights-explainer, risk: R0}
+    - {name: tenant-screening-guide, path: skills/tenant-screening-guide, risk: R0}
+    - {name: test-case-writer, path: skills/test-case-writer, risk: R0}
+    - {name: test-strategy-doc, path: skills/test-strategy-doc, risk: R0}
+    - {name: testimonial-request, path: skills/testimonial-request, risk: R0}
+    - {name: the-2-minute-launch, path: skills/the-2-minute-launch, risk: R0}
+    - {name: the-boring-answer-detector, path: skills/the-boring-answer-detector, risk: R0}
+    - {name: the-car-dealership, path: skills/the-car-dealership, risk: R0}
+    - {name: the-churning-customer, path: skills/the-churning-customer, risk: R0}
+    - {name: the-due-diligence-call, path: skills/the-due-diligence-call, risk: R0}
+    - {name: the-ethics-board, path: skills/the-ethics-board, risk: R0}
+    - {name: the-ick-decoder, path: skills/the-ick-decoder, risk: R0}
+    - {name: the-insurance-adjuster, path: skills/the-insurance-adjuster, risk: R0}
+    - {name: the-journalist-call, path: skills/the-journalist-call, risk: R0}
+    - {name: the-loan-officer, path: skills/the-loan-officer, risk: R0}
+    - {name: the-maintainers-no, path: skills/the-maintainers-no, risk: R0}
+    - {name: the-one-thing, path: skills/the-one-thing, risk: R0}
+    - {name: the-open-house, path: skills/the-open-house, risk: R0}
+    - {name: the-org-simulator, path: skills/the-org-simulator, risk: R0}
+    - {name: the-planning-committee, path: skills/the-planning-committee, risk: R0}
+    - {name: the-price-pushback, path: skills/the-price-pushback, risk: R0}
+    - {name: the-procurement-gauntlet, path: skills/the-procurement-gauntlet, risk: R0}
+    - {name: the-promotion-committee, path: skills/the-promotion-committee, risk: R0}
+    - {name: the-ruthless-editor, path: skills/the-ruthless-editor, risk: R0}
+    - {name: the-school-appeal, path: skills/the-school-appeal, risk: R0}
+    - {name: the-second-opinion, path: skills/the-second-opinion, risk: R0}
+    - {name: the-skeptic-and-the-believer, path: skills/the-skeptic-and-the-believer, risk: R0}
+    - {name: the-strong-no, path: skills/the-strong-no, risk: R0}
+    - {name: the-thesis-defense, path: skills/the-thesis-defense, risk: R0}
+    - {name: the-third-answer, path: skills/the-third-answer, risk: R0}
+    - {name: the-time-capsule, path: skills/the-time-capsule, risk: R0}
+    - {name: the-understudy, path: skills/the-understudy, risk: R0}
+    - {name: the-union-table, path: skills/the-union-table, risk: R0}
+    - {name: the-vibe-check, path: skills/the-vibe-check, risk: R0}
+    - {name: the-visa-interview, path: skills/the-visa-interview, risk: R0}
+    - {name: the-worry-decompiler, path: skills/the-worry-decompiler, risk: R0}
+    - {name: the-year-of-firsts, path: skills/the-year-of-firsts, risk: R0}
+    - {name: thesis-chapter-plan, path: skills/thesis-chapter-plan, risk: R0}
+    - {name: thesis-outline, path: skills/thesis-outline, risk: R0}
+    - {name: think-from-another-angle, path: skills/think-from-another-angle, risk: R0}
+    - {name: thread-to-decision, path: skills/thread-to-decision, risk: R0}
+    - {name: thread-to-decision-live, path: skills/thread-to-decision-live, risk: R0}
+    - {name: threat-model, path: skills/threat-model, risk: R0}
+    - {name: thumbnail-creator, path: skills/thumbnail-creator, risk: R0}
+    - {name: timeshare-contract-decoder, path: skills/timeshare-contract-decoder, risk: R0}
+    - {name: token-cost, path: skills/token-cost, risk: R1}
+    - {name: token-diet, path: skills/token-diet, risk: R0}
+    - {name: tone-fixer, path: skills/tone-fixer, risk: R0}
+    - {name: tool-permission-review, path: skills/tool-permission-review, risk: R0}
+    - {name: tool-procurement-eval, path: skills/tool-procurement-eval, risk: R0}
+    - {name: tooling-risk-assessment, path: skills/tooling-risk-assessment, risk: R0}
+    - {name: tornado-sensitivity, path: skills/tornado-sensitivity, risk: R1}
+    - {name: tos-decoder, path: skills/tos-decoder, risk: R0}
+    - {name: trade-quote-builder, path: skills/trade-quote-builder, risk: R0}
+    - {name: transcreation, path: skills/transcreation, risk: R0}
+    - {name: travel-brief, path: skills/travel-brief, risk: R0}
+    - {name: treatment-plan-estimate, path: skills/treatment-plan-estimate, risk: R0}
+    - {name: treatment-plan-presentation, path: skills/treatment-plan-presentation, risk: R0}
+    - {name: trip-planner, path: skills/trip-planner, risk: R0}
+    - {name: ttrpg-session-forge, path: skills/ttrpg-session-forge, risk: R0}
+    - {name: tw-labour-standards, path: skills/tw-labour-standards, risk: R1}
+    - {name: two-worlds-translator, path: skills/two-worlds-translator, risk: R0}
+    - {name: uae-gratuity-calculator, path: skills/uae-gratuity-calculator, risk: R0}
+    - {name: ui-design-pipeline, path: skills/ui-design-pipeline, risk: R0}
+    - {name: ui-ux-pro-max-pointer, path: skills/ui-ux-pro-max-pointer, risk: R0}
+    - {name: unblock-protocol, path: skills/unblock-protocol, risk: R0}
+    - {name: unclaimed-money-tracer, path: skills/unclaimed-money-tracer, risk: R0}
+    - {name: underwriting-narrative, path: skills/underwriting-narrative, risk: R0}
+    - {name: unit-economics, path: skills/unit-economics, risk: R1}
+    - {name: usage-based-pricing-model, path: skills/usage-based-pricing-model, risk: R0}
+    - {name: used-car-decoder, path: skills/used-car-decoder, risk: R0}
+    - {name: user-interview-synthesis, path: skills/user-interview-synthesis, risk: R0}
+    - {name: user-journey-map, path: skills/user-journey-map, risk: R0}
+    - {name: user-research-synthesis, path: skills/user-research-synthesis, risk: R0}
+    - {name: user-story-writer, path: skills/user-story-writer, risk: R0}
+    - {name: utility-switch-advisor, path: skills/utility-switch-advisor, risk: R0}
+    - {name: ux-research-plan, path: skills/ux-research-plan, risk: R0}
+    - {name: value-proposition, path: skills/value-proposition, risk: R0}
+    - {name: values-mapped-cv, path: skills/values-mapped-cv, risk: R0}
+    - {name: vc-partner-meeting, path: skills/vc-partner-meeting, risk: R0}
+    - {name: vehicle-maintenance-schedule, path: skills/vehicle-maintenance-schedule, risk: R0}
+    - {name: vendor-breakup-email, path: skills/vendor-breakup-email, risk: R0}
+    - {name: vendor-comparison-matrix, path: skills/vendor-comparison-matrix, risk: R0}
+    - {name: vendor-contract-checklist, path: skills/vendor-contract-checklist, risk: R0}
+    - {name: vendor-evaluation, path: skills/vendor-evaluation, risk: R0}
+    - {name: vendor-security-review, path: skills/vendor-security-review, risk: R1}
+    - {name: venue-access-check, path: skills/venue-access-check, risk: R0}
+    - {name: venue-contract-review, path: skills/venue-contract-review, risk: R0}
+    - {name: verification-before-completion, path: skills/verification-before-completion, risk: R0}
+    - {name: version-chaos-untangler, path: skills/version-chaos-untangler, risk: R0}
+    - {name: vet-estimate-decoder, path: skills/vet-estimate-decoder, risk: R0}
+    - {name: viral-content-framework, path: skills/viral-content-framework, risk: R0}
+    - {name: viva-prep-pack, path: skills/viva-prep-pack, risk: R0}
+    - {name: voice-agent-design, path: skills/voice-agent-design, risk: R0}
+    - {name: voice-of-customer-program, path: skills/voice-of-customer-program, risk: R0}
+    - {name: volunteer-treasurer-basics, path: skills/volunteer-treasurer-basics, risk: R0}
+    - {name: voting-navigator, path: skills/voting-navigator, risk: R0}
+    - {name: vuln-triage, path: skills/vuln-triage, risk: R0}
+    - {name: wage-garnishment-response, path: skills/wage-garnishment-response, risk: R0}
+    - {name: warranty-claim, path: skills/warranty-claim, risk: R0}
+    - {name: weather-now, path: skills/weather-now, risk: R0}
+    - {name: wechat-article, path: skills/wechat-article, risk: R0}
+    - {name: wecom-announcement, path: skills/wecom-announcement, risk: R0}
+    - {name: wedding-budget, path: skills/wedding-budget, risk: R1}
+    - {name: wedding-logistics-planner, path: skills/wedding-logistics-planner, risk: R0}
+    - {name: wedding-speech, path: skills/wedding-speech, risk: R0}
+    - {name: wedding-vendor-contract-decoder, path: skills/wedding-vendor-contract-decoder, risk: R0}
+    - {name: wedding-vows-writer, path: skills/wedding-vows-writer, risk: R0}
+    - {name: weekly-review-ritual, path: skills/weekly-review-ritual, risk: R0}
+    - {name: weekly-rollup, path: skills/weekly-rollup, risk: R0}
+    - {name: weekly-unstuck, path: skills/weekly-unstuck, risk: R0}
+    - {name: wellness-plan, path: skills/wellness-plan, risk: R0}
+    - {name: what-am-i-not-seeing, path: skills/what-am-i-not-seeing, risk: R0}
+    - {name: what-to-ask, path: skills/what-to-ask, risk: R0}
+    - {name: whats-for-dinner, path: skills/whats-for-dinner, risk: R0}
+    - {name: when-someone-dies, path: skills/when-someone-dies, risk: R0}
+    - {name: where-do-i-start, path: skills/where-do-i-start, risk: R0}
+    - {name: which-skill, path: skills/which-skill, risk: R0}
+    - {name: whiteboard-to-spec, path: skills/whiteboard-to-spec, risk: R0}
+    - {name: wiki-summary, path: skills/wiki-summary, risk: R0}
+    - {name: win-loss-analysis, path: skills/win-loss-analysis, risk: R0}
+    - {name: winback-playbook, path: skills/winback-playbook, risk: R0}
+    - {name: windfall-plan, path: skills/windfall-plan, risk: R0}
+    - {name: wine-pairing, path: skills/wine-pairing, risk: R0}
+    - {name: witness-statement-writer, path: skills/witness-statement-writer, risk: R0}
+    - {name: word-document, path: skills/word-document, risk: R1}
+    - {name: working-agreements, path: skills/working-agreements, risk: R0}
+    - {name: workshop-designer, path: skills/workshop-designer, risk: R0}
+    - {name: workshop-facilitation-guide, path: skills/workshop-facilitation-guide, risk: R0}
+    - {name: world-clock, path: skills/world-clock, risk: R0}
+    - {name: writing-great-skills, path: skills/writing-great-skills, risk: R0}
+    - {name: writing-plans, path: skills/writing-plans, risk: R0}
+    - {name: xiaohongshu-note, path: skills/xiaohongshu-note, risk: R0}
+    - {name: xiaoyuzhou-podcast-outline, path: skills/xiaoyuzhou-podcast-outline, risk: R0}
+    - {name: year-in-review, path: skills/year-in-review, risk: R0}
+    - {name: youtube-script, path: skills/youtube-script, risk: R0}
+    - {name: youtube-script-writer, path: skills/youtube-script-writer, risk: R0}
+    - {name: za-retrenchment-package-check, path: skills/za-retrenchment-package-check, risk: R0}
+    - {name: za-uif-claim-guide, path: skills/za-uif-claim-guide, risk: R0}
+    - {name: zhihu-answer, path: skills/zhihu-answer, risk: R0}
+entry_points:
+  - id: work
+    summary: Does what the task asks with the library's skills that fit it, and writes the result in the working copy.
+    # Its host's entry point, run with the pack's skills offered.
+    uses: change
+    inputs:
+      - {name: task, kind: task}
+      # Files from the person's Library, read-only, outside the working copy
+      # (harness.record.library_inputs; harness.entries.run binds them and names
+      # each in the task).
+      - {name: library, kind: files, required: false}
+    outputs:
+      - {name: change, kind: files}
+    timeout_s: 3600
+  # Its plan critique: red-team-review and assumption-audit.
+  - id: critique
+    summary: Red-teams the plan the task gives and audits its assumptions, writing the critique in the working copy.
+    uses: change
+    inputs:
+      - {name: task, kind: task}
+      - {name: library, kind: files, required: false}
+    outputs:
+      - {name: change, kind: files}
+    timeout_s: 3600
+  # Its plain explanations: explain-simply.
+  - id: explain
+    summary: Explains what the task gives in plain words and writes the explanation in the working copy.
+    uses: change
+    inputs:
+      - {name: task, kind: task}
+      - {name: library, kind: files, required: false}
+    outputs:
+      - {name: change, kind: files}
+    timeout_s: 1800
+network:
+  models: proxy-only
+  search: none
+sandbox:
+  workspace: rw
+compute:
+  local: true
+  machine: true
+  gpu: none
+  memory_mb: 2048
+# Delivered by its host's adapter, exactly as the host delivers them (checked by
+# tests/entries/test_skill_packs.py).
+controls:
+  pause: proxy-hold-and-stop
+  resume: restart
+  search: recorded
+  risky_commands: hooks
+  result_checks: by-output-kind
+  approval: settings-mode
+  credit: graph-node
+risk:
+  tier: R1
+  reasons:
+    - "Its skills are instructions, and some bundle a standard-library Python script its host runs in the sandbox; every command is checked first."
+    - "Its MCP server reads the library read-only and reaches no network; its run_skill asks your host's own model."
+    - "Its other skills read the task and your files and write their results in the working copy."
+tests:
+  offline: [tests/entries/test_skill_packs.py, tests/entries/test_pm_claude_skills.py]
+  live: [claude_sub, chatgpt_sub]
+# Model requests measured in Haskap's own tests and live checks, for estimates before you
+# have runs of your own (harness.host.estimate): Plan Critique's, its critique.
+usage:
+  - {entry_point: critique, model: claude-code/claude-haiku-5-5, requests: [4, 4], runs: 1,
+     measured: "Claude Code's own count of its turns: 1 host run (load the skill, red-team a one-line launch plan), 2026-11-15"}
+  - {entry_point: critique, model: chatgpt/gpt-6-luna, requests: [4, 4], runs: 1,
+     measured: "the proxy's log: 1 live check (scripts/live_entry.py), 2026-11-15"}
+# Its own steps: your coding agent picks the skills that fit the task by their descriptions (or
+# finds one through its MCP server's search), and writes what they make in the working copy.
+# critique: from its two skills (skills/red-team-review/SKILL.md: restate, personas, blind spots,
+# a pre-mortem, make it bulletproof, its quality checks; skills/assumption-audit/SKILL.md: find,
+# rank, flip, the riskiest and a cheap test, its quality checks), one model's voices, not
+# separate agents; no rounds. explain: from skills/explain-simply/SKILL.md (the gist first, an
+# everyday comparison and where it breaks, plain words with any needed term defined, why it
+# matters, the corner the simple version cuts, then its quality checks); its questions to you
+# (your level, why you ask, and whether to go a layer deeper) asked on the run page
+# (harness.entries.ask_person, brief.md), the run waiting for your answer.
+graph:
+  rows:
+    - id: read
+      label: Read
+      steps:
+        - id: agent
+          kind: agent
+          label: Your coding agent
+          note: Picks the skills
+          does: Reads the task and your files, and picks the skills that fit it by their descriptions.
+    - id: work
+      label: Work
+      steps:
+        - id: library
+          kind: tool
+          label: Its skill library
+          note: Its MCP server
+          when: When no skill it was given fits, or it needs a workflow recipe.
+          when_tag: If it searches
+          does: Searches the library, pulls the skill or workflow recipe that fits, and checks which of two similar skills to use.
+        - id: write
+          kind: agent
+          label: Writes the result
+          note: In the working copy
+          does: Writes the drafts, reports and files the skill makes in the working copy.
+  edges:
+    - {from: agent, to: [library, write]}
+    - {from: library, to: write}
+  entry_points:
+    critique:
+      rows:
+        - id: choose
+          label: Choose
+          steps:
+            - id: agent
+              kind: agent
+              label: Your coding agent
+              note: Picks the skill
+              does: Reads the plan and picks the red-team review, the assumption audit, or both, by what the task asks.
+        - id: critique
+          label: Critique
+          steps:
+            - id: redteam
+              kind: agent
+              label: Red-team review
+              note: 5 or 6 personas
+              when: When the task asks for a red-team review of the plan.
+              when_tag: If a review is asked for
+              does: >-
+                Restates the plan, critiques it in the voices of 5 or 6 of its 7 personas (a
+                sceptical CFO, a churned customer, a staff engineer, a competitor and more), ranks
+                3 to 5 blind spots, tells how it fails, and says what to do before and after.
+            - id: audit
+              kind: agent
+              label: Assumption audit
+              note: Load-bearing ones
+              when: When the task asks for its assumptions to be audited.
+              when_tag: If an audit is asked for
+              does: >-
+                Lists the plan's assumptions, the unspoken ones too, ranks how much each one
+                carries, flips the critical ones, and names the riskiest with a cheap way to test it.
+        - id: check
+          label: Check
+          steps:
+            - id: quality
+              kind: check
+              label: Quality checks
+              note: Each skill's own list
+              does: Goes through the skill's own quality checks before it writes the critique.
+      edges:
+        - {from: agent, to: [redteam, audit]}
+        - {from: redteam, to: quality}
+        - {from: audit, to: quality}
+    explain:
+      rows:
+        - id: read
+          label: Read
+          steps:
+            - id: agent
+              kind: agent
+              label: Your coding agent
+              note: Following explain-simply
+              does: >-
+                Reads what the task asks to have explained, and asks you who it is for and how much
+                they already know when the task does not say.
+        - id: explain
+          label: Explain
+          steps:
+            - id: plain
+              kind: agent
+              label: Plain explanation
+              note: Simple, not wrong
+              does: >-
+                Writes the gist in one sentence, a plain version with an everyday comparison (and
+                where it breaks), why it matters to the reader, and what the simple version leaves
+                out that could matter.
+        - id: check
+          label: Check
+          steps:
+            - id: quality
+              kind: check
+              label: Quality checks
+              note: The skill's own list
+              does: >-
+                Goes through the skill's own checks before it writes the explanation: the gist is
+                accurate, no jargon is left unexplained, the depth fits the reader.

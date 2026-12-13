@@ -5243,5 +5243,6 @@
  "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "Sesuai jenis pekerjaan setiap agen, pada setiap model yang menerima pengaturan upaya. Model yang tidak menerimanya memakai pengaturan bawaannya sendiri.",
  "Monitor": "Pantau",
  "The run’s workflow, deliverables and activity": "Alur kerja, hasil, dan aktivitas eksekusi",
- "asks you": "bertanya kepada Anda"
+ "asks you": "bertanya kepada Anda",
+ "Includes": "Mencakup"
 }

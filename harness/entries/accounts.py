@@ -479,7 +479,7 @@ ACCOUNTS: dict[str, Account] = {a.id: a for a in (
            ("A science pack runs ESM protein models on EvolutionaryScale's Forge with your "
             "account."),
            (Field("ESM_API_KEY", "Forge API token"),), "https://forge.evolutionaryscale.ai"),
-          # Rowan's own entry (adapters/rowan_adapter): its skill's rowan-python reads it.
+          # Scientific Skills' rowan part (its nonfree_parts): its skill's rowan-python reads it.
           ("rowan", "Rowan",
            ("Rowan runs molecular modelling workflows on Rowan's hosted service with your "
             "account, spending its credits."),
@@ -1118,6 +1118,219 @@ ACCOUNTS.update({a.id: a for a in (
 )})
 
 
+# The connectors of the knowledge-work plugins (anthropics/knowledge-work-plugins: each
+# plugin's .mcp.json) and of Sentry Skills (Sentry's, Linear's and Notion's MCP servers), each the
+# service's own remote MCP server at the address its plugin names, connected once on the entry's
+# Setup and given to its run (manifest pack.remote_mcp). Checked 2026-12-12 against each server's
+# OAuth metadata (RFC 9728 and RFC 8414): those that register a client on the spot sign in in the
+# person's browser as they are (harness.entries.mcp_oauth); those that register none (no
+# registration endpoint) take the person's own OAuth app, its client ID and secret filled in first;
+# Google's take the person's own Google OAuth client, as BigQuery's does; the public ones (their
+# MCP servers answer with no sign-in) are given on every run, a token added only where the person's
+# organisation gives one; Benchling's is the person's tenant's own address and token.
+_MCP_WHAT = ("An agent works with your account through the service's own MCP server, after you "
+             "sign in in your browser.")
+_MCP_PUBLIC_WHAT = ("An agent searches this public MCP server on every run; connect it only if "
+                    "your organisation gives you a token for it.")
+_MCP_OWN_STEPS = (("Register an OAuth app in the service's developer settings, with Haskap's "
+                   "page as its redirect."),
+                  "Enter its client ID and secret here, then press Sign in.")
+_MCP_SIGNIN = (  # (id, name, its MCP server, its page)
+    ("ahrefs-mcp", "Ahrefs", "https://api.ahrefs.com/mcp/mcp",
+     "https://ahrefs.com"),
+    ("airwallex", "Airwallex", "https://mcp.airwallex.com/mcp",
+     "https://www.airwallex.com"),
+    ("apollo-mcp", "Apollo", "https://mcp.apollo.io/mcp",
+     "https://www.apollo.io"),
+    ("atlassian-v2", "Atlassian (Rovo)", "https://mcp.atlassian.com/v2/mcp",
+     "https://www.atlassian.com/platform/remote-mcp-server"),
+    ("biorender", "BioRender", "https://mcp.services.biorender.com/mcp",
+     "https://www.biorender.com"),
+    ("calendly-mcp", "Calendly", "https://mcp.calendly.com/",
+     "https://calendly.com"),
+    ("canva", "Canva", "https://mcp.canva.com/mcp",
+     "https://www.canva.com"),
+    ("clay-mcp", "Clay", "https://api.clay.com/v3/mcp",
+     "https://www.clay.com"),
+    ("clickup", "ClickUp", "https://mcp.clickup.com/mcp",
+     "https://clickup.com"),
+    ("close-mcp", "Close", "https://mcp.close.com/mcp",
+     "https://www.close.com"),
+    ("common-room", "Common Room", "https://mcp.commonroom.io/mcp",
+     "https://www.commonroom.io"),
+    ("consensus", "Consensus", "https://mcp.consensus.app/mcp",
+     "https://consensus.app"),
+    ("datadog", "Datadog", "https://mcp.datadoghq.com/api/unstable/mcp-server/mcp",
+     "https://www.datadoghq.com"),
+    ("egnyte", "Egnyte", "https://mcp-server.egnyte.com/mcp",
+     "https://www.egnyte.com"),
+    ("emergent", "Emergent", "https://mcp.emergent.sh",
+     "https://emergent.sh"),
+    ("expensify", "Expensify", "https://www.expensify.com/mcp",
+     "https://www.expensify.com"),
+    ("figma", "Figma", "https://mcp.figma.com/mcp",
+     "https://www.figma.com"),
+    ("fireflies", "Fireflies.ai", "https://api.fireflies.ai/mcp",
+     "https://fireflies.ai"),
+    ("gong", "Gong", "https://mcp.gong.io/mcp",
+     "https://www.gong.io"),
+    ("granola", "Granola", "https://mcp.granola.ai/mcp",
+     "https://www.granola.ai"),
+    ("guru", "Guru", "https://mcp.api.getguru.com/mcp",
+     "https://www.getguru.com"),
+    ("gusto", "Gusto", "https://mcp.api.gusto.com/anthropic",
+     "https://gusto.com"),
+    ("intercom-mcp", "Intercom", "https://mcp.intercom.com/mcp",
+     "https://www.intercom.com"),
+    ("mailchimp-mcp", "Mailchimp", "https://ai-inc.mailchimp.com/claude/mcp/v2",
+     "https://mailchimp.com"),
+    ("klaviyo-mcp", "Klaviyo", "https://mcp.klaviyo.com/mcp",
+     "https://www.klaviyo.com"),
+    ("linear-mcp", "Linear", "https://mcp.linear.app/mcp",
+     "https://linear.app/docs/mcp"),
+    ("lusha", "Lusha", "https://mcp.lusha.com/mcp/claude",
+     "https://www.lusha.com"),
+    ("microsoft-365", "Microsoft 365", "https://microsoft365.mcp.claude.com/mcp",
+     "https://www.microsoft.com/microsoft-365"),
+    ("monday", "monday.com", "https://mcp.monday.com/mcp",
+     "https://monday.com"),
+    ("notion", "Notion", "https://mcp.notion.com/mcp",
+     "https://developers.notion.com/docs/mcp"),
+    ("otter", "Otter.ai", "https://mcp.otter.ai/mcp",
+     "https://otter.ai"),
+    ("outreach-mcp", "Outreach", "https://api.outreach.io/mcp/",
+     "https://www.outreach.io"),
+    ("paypal", "PayPal", "https://mcp.paypal.com/mcp",
+     "https://developer.paypal.com"),
+    ("pendo-mcp", "Pendo", "https://app.pendo.io/mcp/v0/shttp",
+     "https://www.pendo.io"),
+    ("ramp", "Ramp", "https://mcp.ramp.com/mcp",
+     "https://ramp.com"),
+    ("ringcentral", "RingCentral", "https://mcp.labs.ringcentral.com/ringex/v1.1.0/team-chat",
+     "https://www.ringcentral.com"),
+    ("salesforce", "Salesforce", "https://api.salesforce.com/platform/mcp/v1/platform/headless-360",
+     "https://www.salesforce.com"),
+    ("similarweb-mcp", "Similarweb", "https://mcp.similarweb.com/mcp",
+     "https://www.similarweb.com"),
+    ("square", "Square", "https://mcp.squareup.com/mcp",
+     "https://developer.squareup.com"),
+    ("stripe", "Stripe", "https://mcp.stripe.com",
+     "https://docs.stripe.com/mcp"),
+    ("supermetrics-mcp", "Supermetrics", "https://mcp.supermetrics.com/mcp",
+     "https://supermetrics.com"),
+    ("synapse", "Synapse", "https://mcp.synapse.org/mcp",
+     "https://www.synapse.org"),
+    ("tiktok-ads-mcp", "TikTok Ads", "https://business-api.tiktok.com/open_mcp/tt-ads-mcp-layer-anthropic",
+     "https://ads.tiktok.com"),
+    ("trello", "Trello", "https://mcp.trello.com/v1",
+     "https://trello.com"),
+    ("wiley", "Wiley Scholar Gateway", "https://connector.scholargateway.ai/mcp",
+     "https://www.wiley.com"),
+    ("wix", "Wix", "https://mcp.wix.com/mcp",
+     "https://www.wix.com"),
+    ("zapier-mcp", "Zapier", "https://mcp.zapier.com/api/v1/connect",
+     "https://zapier.com/mcp"),
+    ("zoho-books", "Zoho Books", "https://claude-zohobooks.zohomcp.com/mcp/message",
+     "https://www.zoho.com/books/"),
+    ("zoho-crm", "Zoho CRM", "https://claude-zohocrm.zohomcp.com/mcp/message",
+     "https://www.zoho.com/crm/"),
+    ("zoho-desk", "Zoho Desk", "https://claude-zohodesk.zohomcp.com/mcp/message",
+     "https://www.zoho.com/desk/"),
+    ("zoho-projects", "Zoho Projects", "https://claude-zohoprojects.zohomcp.com/mcp/message",
+     "https://www.zoho.com/projects/"),
+    ("zoominfo-mcp", "ZoomInfo", "https://mcp.zoominfo.com/mcp",
+     "https://www.zoominfo.com"),
+    ("sentry", "Sentry", "https://mcp.sentry.dev/mcp",
+     "https://docs.sentry.io/product/sentry-mcp/"),
+)
+_MCP_OWN_CLIENT = (  # (id, name, its MCP server, its developer page)
+    ("asana-mcp", "Asana", "https://mcp.asana.com/v2/mcp",
+     "https://developers.asana.com"),
+    ("box", "Box", "https://mcp.box.com",
+     "https://developer.box.com"),
+    ("crunchbase", "Crunchbase", "https://mcp.crunchbase.com/",
+     "https://www.crunchbase.com"),
+    ("docusign", "Docusign", "https://mcp.docusign.com/mcp",
+     "https://developers.docusign.com"),
+    ("hubspot", "HubSpot", "https://mcp.hubspot.com/anthropic",
+     "https://developers.hubspot.com"),
+    ("quickbooks", "QuickBooks", "https://ai-inc.quickbooks.intuit.com/v1/mcp",
+     "https://developer.intuit.com"),
+    ("myob", "MYOB", "https://mcp.myob.com/mcp",
+     "https://developer.myob.com"),
+    ("owkin", "Owkin", "https://mcp.k.owkin.com/mcp",
+     "https://www.owkin.com"),
+    ("pagerduty", "PagerDuty", "https://mcp.pagerduty.com/mcp",
+     "https://developer.pagerduty.com"),
+    ("slack-mcp", "Slack", "https://mcp.slack.com/mcp",
+     "https://api.slack.com/apps"),
+    ("xero", "Xero", "https://mcp.xero.com/mcp",
+     "https://developer.xero.com"),
+    ("zoom", "Zoom", "https://mcp.zoom.us/mcp/zoom/streamable",
+     "https://marketplace.zoom.us"),
+)
+_MCP_GOOGLE = (  # (id, name, its MCP server, its page, the scope asked for)
+    ("gmail", "Gmail", "https://gmailmcp.googleapis.com/mcp/v1",
+     "https://developers.google.com/workspace/gmail", 'https://www.googleapis.com/auth/gmail.modify'),
+    ("google-calendar", "Google Calendar", "https://calendarmcp.googleapis.com/mcp/v1",
+     "https://developers.google.com/workspace/calendar", 'https://www.googleapis.com/auth/calendar'),
+    ("google-drive", "Google Drive", "https://drivemcp.googleapis.com/mcp/v1",
+     "https://developers.google.com/workspace/drive", 'https://www.googleapis.com/auth/drive'),
+)
+_MCP_PUBLIC = (  # (id, name, its MCP server, its page)
+    ("biorxiv", "bioRxiv", "https://hcls.mcp.claude.com/biorxiv/mcp",
+     "https://www.biorxiv.org"),
+    ("chembl", "ChEMBL", "https://hcls.mcp.claude.com/chembl/mcp",
+     "https://www.ebi.ac.uk/chembl/"),
+    ("clinical-trials", "ClinicalTrials.gov", "https://hcls.mcp.claude.com/clinical_trials/mcp",
+     "https://clinicaltrials.gov"),
+    ("pubmed", "PubMed", "https://pubmed.mcp.claude.com/mcp",
+     "https://pubmed.ncbi.nlm.nih.gov"),
+    ("open-targets", "Open Targets", "https://mcp.platform.opentargets.org/mcp",
+     "https://platform.opentargets.org"),
+    ("shopify", "Shopify", "https://setup.shopify.com/mcp",
+     "https://www.shopify.com"),
+)
+
+
+# Returns: The token field of MCP account ``i``'s (its variable: BOX_MCP_TOKEN for box).
+def _mcp_env(i: str) -> str:
+    return i.upper().replace("-", "_").removesuffix("_MCP") + "_MCP_TOKEN"
+
+
+ACCOUNTS.update({i: Account(i, name, _MCP_WHAT, (Field(_mcp_env(i), "Signed in"),), site,
+                            oauth=OAuth(resource=url, token_env=_mcp_env(i)))
+                 for i, name, url, site in _MCP_SIGNIN})
+ACCOUNTS.update({i: Account(
+    i, name, _MCP_WHAT,
+    (Field(_mcp_env(i).replace("_TOKEN", "_CLIENT_ID"), "Your OAuth client ID (an app you "
+           "register with the service, with Haskap's page as its redirect)", secret=False),
+     Field(_mcp_env(i).replace("_TOKEN", "_CLIENT_SECRET"), "Its client secret"),
+     Field(_mcp_env(i), "Signed in")), site, _MCP_OWN_STEPS,
+    oauth=OAuth(resource=url, token_env=_mcp_env(i),
+                client_id_env=_mcp_env(i).replace("_TOKEN", "_CLIENT_ID"),
+                client_secret_env=_mcp_env(i).replace("_TOKEN", "_CLIENT_SECRET")))
+    for i, name, url, site in _MCP_OWN_CLIENT})
+ACCOUNTS.update({i: Account(
+    i, name, _MCP_WHAT,
+    (Field(_mcp_env(i).replace("_TOKEN", "_OAUTH_CLIENT_ID"), "Your OAuth client ID (Google "
+           "Cloud, web app, with Haskap's page as its redirect)", secret=False),
+     Field(_mcp_env(i).replace("_TOKEN", "_OAUTH_CLIENT_SECRET"), "Its client secret"),
+     Field(_mcp_env(i), "Signed in")), site,
+    oauth=OAuth(resource=url, token_env=_mcp_env(i), scope=scope,
+                client_id_env=_mcp_env(i).replace("_TOKEN", "_OAUTH_CLIENT_ID"),
+                client_secret_env=_mcp_env(i).replace("_TOKEN", "_OAUTH_CLIENT_SECRET")))
+    for i, name, url, site, scope in _MCP_GOOGLE})
+ACCOUNTS.update({i: Account(i, name, _MCP_PUBLIC_WHAT,
+                            (Field(_mcp_env(i), "Its access token, only if your organisation "
+                                   "gives one"),), site)
+                 for i, name, url, site in _MCP_PUBLIC})
+# Benchling's MCP server is the person's own tenant's.
+ACCOUNTS["benchling-mcp"] = Account(
+    "benchling-mcp", "Benchling", _MCP_WHAT.replace(", after you sign in in your browser", ""),
+    (Field("BENCHLING_MCP_URL", "MCP server URL (https://...)", secret=False),
+     Field("BENCHLING_MCP_TOKEN", "Bearer token")), "https://www.benchling.com")
+
 # The accounts whose services bill the person's own account for what an entry uses with them
 # (pictures, voices, cloud compute, paid searches, lab orders), outside Haskap's spending limit.
 _BILLED = frozenset({
@@ -1159,6 +1372,27 @@ ACCOUNTS.update({a.id: a for a in (
               "account to GitHub), or unpack Epic's Linux build."),
              ("Enter the engine's folder: the one holding Engine/ (Engine/Binaries/Linux/"
               "UnrealEditor-Cmd in it)."))),
+)})
+# The services skill packs' once left-out features use, each on the person's own account,
+# under the variable its tool reads: GitLab for Matt Pocock Skills' issue tracker (glab, which
+# reads GITLAB_TOKEN and GITLAB_HOST), and AskOne's remote MCP server for PM Skills' live polls
+# (its OAuth metadata, checked 2026-12-12, registers a client on the spot: signed in in the
+# person's browser, harness.entries.mcp_oauth; manifest pack.remote_mcp).
+ACCOUNTS.update({a.id: a for a in (
+    Account("gitlab", "GitLab",
+            "A skill pack reads, files and labels issues in your GitLab projects with GitLab's "
+            "own glab.",
+            (Field("GITLAB_TOKEN", "GitLab personal access token"),
+             Field("GITLAB_HOST", "Your GitLab's host name, when it is not gitlab.com",
+                   secret=False, required=False)),
+            "https://gitlab.com/-/user_settings/personal_access_tokens",
+            ("Create a personal access token with the api scope (or read_api to only read).",
+             "Paste it here, with your GitLab's host name if it is your own server.")),
+    Account("askone", "AskOne",
+            "An agent works with your account through the service's own MCP server, after you "
+            "sign in in your browser.",
+            (Field("ASKONE_MCP_TOKEN", "Signed in"),), "https://askone.org",
+            oauth=OAuth(resource="https://askone.org/api/mcp", token_env="ASKONE_MCP_TOKEN")),
 )})
 
 

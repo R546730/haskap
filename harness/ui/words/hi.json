@@ -5243,5 +5243,6 @@
  "What each agent’s kind of work calls for, on each model that takes an effort setting. A model that takes none uses its own default.": "हर एजेंट के काम के हिसाब से जितना ज़रूरी हो, हर उस मॉडल पर जो प्रयास की सेटिंग लेता है। जो मॉडल यह सेटिंग नहीं लेता, वह अपना डिफ़ॉल्ट इस्तेमाल करता है।",
  "Monitor": "निगरानी",
  "The run’s workflow, deliverables and activity": "रन का वर्कफ़्लो, डिलीवरेबल और गतिविधि",
- "asks you": "आपसे पूछता है"
+ "asks you": "आपसे पूछता है",
+ "Includes": "शामिल है"
 }

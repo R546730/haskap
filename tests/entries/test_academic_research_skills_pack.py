@@ -36,6 +36,7 @@ from pathlib import Path
 
 import pytest
 
+from adapters._shared.injail import helper_bin
 from harness.entries import areas, manifest, packs, registry, upstream
 from tests.entries.test_skill_packs import _claude_plan, _ctx, _flag
 
@@ -275,18 +276,25 @@ def test_claude_code_is_given_its_skills_agents_and_hooks_read_only(tmp_path, mo
     assert (hooks / "run_guard.sh").resolve() == src / "hooks" / "run_guard.sh"
     given = json.loads((hooks / "hooks.json").read_text())["hooks"]
     shipped = json.loads((src / "hooks" / "hooks.json").read_text())["hooks"]
+    check = Path(__file__).resolve().parents[2] / "adapters" / "_shared" / "injail" / "hook_check.py"
+    native = helper_bin.binary(check) or "/usr/bin/python3 -I"
     assert sorted(given) == sorted(shipped)
     for event, groups in given.items():
         for i, group in enumerate(groups):
             assert group.get("matcher") == shipped[event][i].get("matcher")
             for j, h in enumerate(group["hooks"]):
                 was = shipped[event][i]["hooks"][j]["command"]
-                assert h["command"].startswith("/usr/bin/python3 -I ") and \
+                # (`/usr/bin/python3 -I`, or the native haskap-helper where one is built and
+                # current: adapters._shared.injail.helper_bin.)
+                assert h["command"].startswith(("/usr/bin/python3 -I ", f"{native} ")) and \
                     "/hook_check.py " in h["command"] and h["command"].endswith(
                         shlex.quote(was)), h["command"]
     for folder in plan.ro:
         assert not any(folder == w or w in folder.parents for w in plan.rw)
-    assert plan.sealed == (plugin,)
+    # (And, where the native helper is used, the tool shell's program written for it:
+    # helper_bin.program.)
+    assert [p for p in plan.sealed if p.name != "tool-shell" or native.startswith("/usr/")] \
+        == [plugin], plan.sealed
     # No key of its own: its cross-model keys are the run's grant tokens, set by the run on
     # its routes (harness.entries.run.route_env), never by the host's runner.
     assert not [k for k in plan.env if k.startswith(("ARS_", "S2_", "OPENAI", "GOOGLE"))]
