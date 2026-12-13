@@ -17,6 +17,9 @@
 #   given an end of input, on which the gate takes its own safe verdict (its reject option).
 #   Everything it writes to the terminal is passed on to this program's own output. Its
 #   record ("record") holds each gate asked and the run's state (its engine's state.json).
+#   On Windows, specify's writes (a temporary file, then os.replace over its place) are given
+#   a few seconds when the virus scanner still holds the file it has just written
+#   (patient_replace).
 # Used by: adapters/spec_kit_adapter/runner.py (the launch it prepares), on the entry's own
 #   venv/bin/python.
 #
@@ -41,6 +44,32 @@ MAX_CHOICES = 8
 MAX_LABEL = 200
 # What is kept of the terminal's output to read a gate from.
 TAIL = 256 * 1024
+
+
+# Windows' sharing violation: another process (the virus scanner reading a file just written)
+# has the file open.
+SHARING_VIOLATION = 32
+
+
+# Returns: A replacement for os.replace (``replace``) that, when Windows refuses with a sharing
+#   violation, tries again for up to ``wait_s`` seconds, as the file's reader lets it go.
+# Errors: The last OSError, once ``wait_s`` has passed or for any other error.
+def patient_replace(replace, wait_s: float = 10.0, sleep=None):
+    import time
+
+    sleep = sleep or time.sleep
+
+    def patient(src, dst, *args, **kwargs):
+        waited = 0.0
+        while True:
+            try:
+                return replace(src, dst, *args, **kwargs)
+            except OSError as exc:
+                if getattr(exc, "winerror", None) != SHARING_VIOLATION or waited >= wait_s:
+                    raise
+            sleep(0.1)
+            waited += 0.1
+    return patient
 
 
 # Returns: specify's exit status for ``args`` (0 when it returned without one).
@@ -319,6 +348,8 @@ def main_workflow(path: str) -> int:
 
 
 if __name__ == "__main__":
+    if sys.platform == "win32":
+        os.replace = patient_replace(os.replace)
     if sys.argv[1:2] == ["--commands"]:
         sys.exit(main_commands(sys.argv[2]))
     if sys.argv[1:2] == ["--workflow"]:

@@ -44,9 +44,10 @@ from __future__ import annotations
 import json
 import re
 import secrets
+import sys
 from pathlib import Path
 
-from adapters._shared import agent_project, host_agents
+from adapters._shared import agent_project, host_agents, jail_path
 from harness.entries.contract import LaunchPlan, Outcome
 
 HERE = Path(__file__).resolve().parent
@@ -337,6 +338,24 @@ def workflow_args(settings: dict, source: str, doc: dict, key: str) -> list[str]
             *(x for n, v in inputs.items() for x in ("-i", f"{n}={v}"))]
 
 
+# Why its workflow entry point does not run on Windows yet: its engine's gates read a terminal,
+# which the shim gives it as a POSIX pseudo-terminal (os.openpty, termios), and Windows' sandbox
+# has none (a ConPTY would be the Windows form); its init runs there.
+WINDOWS_WORKFLOW = ("spec-kit's workflow asks its review gates on a terminal, which Haskap "
+                    "gives it only on Linux and macOS for now; its init runs on Windows")
+
+
+# Returns: Its environment's Python (venv/bin/python; on Windows venv\Scripts\python.exe).
+# Errors: ValueError when its specify program is not in the installation.
+def _python(ctx) -> Path:
+    from harness.entries import install
+
+    venv = Path(ctx.install_dir) / "venv"
+    if not any((install.venv_bin(venv) / name).is_file() for name in ("specify", "specify.exe")):
+        raise ValueError("spec-kit's specify is not in its installation")
+    return install.venv_python(venv)
+
+
 class _Runner:
 
     # Returns: The launch of the entry point ``ctx`` runs (init, or its workflow engine).
@@ -353,16 +372,14 @@ class _Runner:
 
         integration = integration_of(ctx.inputs.get("task"))
         options, further = task_options(ctx.inputs.get("task"))
-        python = ctx.install_dir / "venv" / "bin" / "python"
-        if not (ctx.install_dir / "venv" / "bin" / "specify").is_file():
-            raise ValueError("spec-kit's specify is not in its installation")
+        python = _python(ctx)
         home = ctx.scratch / "home"
         home.mkdir(parents=True, exist_ok=True)
         env = {"HOME": str(home), "TMPDIR": str(ctx.scratch), "LANG": "C.UTF-8",
                "TERM": "dumb", "NO_COLOR": "1", "COLUMNS": "120",
                "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1",
                "XDG_CACHE_HOME": str(ctx.scratch / "cache"),
-               "XDG_CONFIG_HOME": str(home / ".config"), "PATH": "/usr/bin:/bin"}
+               "XDG_CONFIG_HOME": str(home / ".config"), "PATH": jail_path.jail_path()}
         interpreter = install.interpreter_root(ctx.install_dir)
         ro = (ctx.install_dir, SHIM.parent, *((interpreter,) if interpreter else ()))
         argv = init_argv(python, integration, tuple(options))
@@ -389,9 +406,9 @@ class _Runner:
         task = ctx.inputs.get("task")
         if ctx.more:
             raise ValueError("spec-kit's workflow steps run on one connection")
-        python = ctx.install_dir / "venv" / "bin" / "python"
-        if not (ctx.install_dir / "venv" / "bin" / "specify").is_file():
-            raise ValueError("spec-kit's specify is not in its installation")
+        if sys.platform == "win32":
+            raise ValueError(WINDOWS_WORKFLOW)
+        python = _python(ctx)
         settings = workflow_settings(task)
         options, further = task_options(task)
         ws = Path(ctx.workspace)
