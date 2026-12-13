@@ -273,17 +273,18 @@ def release_mark(mark):
 #   the build stops at ProcessInfoPlistFile), dsymutil's (dsymutil-*: GenerateDSYMFile), the
 #   compiler's temporary files as LLVM names them (<name>-<6 random>.<ext>: Xcode 16's driver
 #   writes the manifest's object there), the result caches and bundles, and SwiftPM's lock files
-#   (named after the run's own paths); and clang's module cache in this user's cache folder
-#   (C/clang/ModuleCache), where the compiler Xcode starts for a package manifest keeps the
-#   Swift modules it builds (it takes no CLANG_MODULE_CACHE_PATH from the run: denied, "unable
-#   to load standard library"). Xcode gives the tools it starts that folder as TMPDIR whatever
+#   (named after the run's own paths). Not clang's module cache in this user's cache folder
+#   (C/clang/ModuleCache), which this user's own builds read: the compiler SwiftPM starts for a
+#   package manifest is given a cache in the run's own home instead (SwiftPM's
+#   SWIFTPM_MODULECACHE_OVERRIDE, set by harness.entries.broker._apple_device_launch; it takes
+#   no CLANG_MODULE_CACHE_PATH). Xcode gives the tools it starts that folder as TMPDIR whatever
 #   the run's is (with dirhelper denied, none: "Could not resolve package dependencies:
 #   permissionDenied", "unable to make temporary file"). Nothing else there is readable or
 #   writable: not other programs' temporary files, not xcrun's tool cache (xcrun_db, which this
 #   user's own xcrun trusts: denied outright), not Xcode's own plug-in caches (Xcode keeps them
 #   in memory instead). What remains, and is accepted for this entry point only: a file of one
-#   of those names that this user's own Xcode makes at the same time, and the shared module
-#   cache, which this user's own builds also read, can be reached from the jail.
+#   of those names that this user's own Xcode makes at the same time can be reached from the
+#   jail.
 # * The ports of gstack's daemon (gstack-ios-qa-daemon, loopback 9099: the skill's requests to
 #   it, its listener) and of the app's StateServer on the device (9999), which the daemon
 #   reaches at the tunnel's address (an IPv6 address CoreDevice gives, fd00::/8). Seatbelt names
@@ -315,7 +316,6 @@ APPLE_DEVICES = rf'''
   (regex #"{_FOLDERS}T/ResultBundle_[^/]+(/|$)")
   (regex #"{_FOLDERS}T/[A-Za-z0-9_+]+-{_RANDOM}\.[a-z]+$")
   (regex #"{_FOLDERS}T/_[^/]*\.lock$"))
-(allow file-read* file-write* (regex #"{_FOLDERS}C/clang/ModuleCache(/|$)"))
 (deny file-write* (regex #"{_FOLDERS}T/xcrun_db"))
 (allow network-bind network-inbound (local tcp "localhost:9099"))
 (allow network-outbound (remote tcp "localhost:9099"))

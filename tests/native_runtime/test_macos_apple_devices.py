@@ -196,6 +196,19 @@ class AppleDevicesInTheJail(unittest.TestCase):
                                 cwd=pkg)
         self.assertEqual(code, 0, out)
         self.assertIn("BUILD SUCCEEDED", out)
+        # Its manifest's modules in the run's own cache, never the person's shared one.
+        own = self.home / broker.APPLE_MODULE_CACHE
+        self.assertTrue(own.is_dir() and any(own.rglob("*")), out)
+
+    # The person's shared clang module cache (their own builds read it) is out of the jail's reach.
+    def test_the_shared_module_cache_is_not_writable(self):
+        cache = subprocess.run(["getconf", "DARWIN_USER_CACHE_DIR"], capture_output=True,
+                               text=True).stdout.strip()
+        shared = Path(cache) / "clang" / "ModuleCache"
+        shared.mkdir(parents=True, exist_ok=True)
+        code, out = self.jailed(["/usr/bin/touch", str(shared / "haskap-probe.pcm")], timeout=120)
+        self.assertNotEqual(code, 0, out)
+        self.assertFalse((shared / "haskap-probe.pcm").exists())
 
     @unittest.skipUnless(os.environ.get("HASKAP_CI_KEYCHAIN") == "1",
                          "makes a keychain in the user's search list: CI only")

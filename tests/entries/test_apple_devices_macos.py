@@ -199,12 +199,14 @@ def test_the_grant_is_narrow():
     joined = "\n".join(rules)
     assert "(allow default)" not in joined and "(allow mach-lookup)" not in rules
     assert "process-info" not in joined and "(global-name-prefix" not in joined
-    # Writes only inside this user's temporary and cache folders, to the names Xcode's package
-    # resolution uses there.
+    # Writes only inside this user's temporary folder, to the names Xcode's package resolution
+    # uses there; never clang's shared module cache, which this user's own builds read (a run's
+    # manifests get a cache of its own: broker.MODULE_CACHE_ENV).
     writes = joined[joined.index("(allow file-read* file-write*"):].split("(deny file-write*")[0]
-    assert joined.count("(allow file-read* file-write*") == 2
+    assert joined.count("(allow file-read* file-write*") == 1
     folders = "(regex #\"^/private/var/folders/[^/]+/[^/]+/"
-    assert writes.count("(regex") == writes.count(folders) == 9
+    assert writes.count("(regex") == writes.count(folders) == 8
+    assert "ModuleCache" not in joined
     assert "{" not in joined
     # Never xcrun's tool cache there, which this user's own xcrun trusts.
     assert f'(deny file-write* {folders}T/xcrun_db"))' in rules
@@ -226,3 +228,13 @@ def test_the_planner_is_offered_it_only_on_a_mac(monkeypatch):
     assert "review-change" in [p.id for p in catalog_view.plannable(m)]
     monkeypatch.setattr(sys, "platform", "darwin")
     assert "ios-device" in [p.id for p in catalog_view.plannable(m)]
+
+
+# The compiler SwiftPM starts for a package manifest is given a module cache in the run's own
+# home (SwiftPM's own setting), never the person's shared clang module cache.
+def test_a_runs_manifests_get_a_module_cache_of_its_own(tmp_path):
+    from harness.entries import broker
+
+    _mounts, env = broker._apple_device_launch(tmp_path / "home", tmp_path / "shared")
+    assert env[broker.MODULE_CACHE_ENV] == str(tmp_path / "home" / broker.APPLE_MODULE_CACHE)
+    assert broker.MODULE_CACHE_ENV == "SWIFTPM_MODULECACHE_OVERRIDE"

@@ -300,6 +300,10 @@ def _mac_developer_build_folders() -> list[str]:
 
 # The named Seatbelt grant of a run that drives Apple devices (macos_seatbelt.NAMED_GRANTS).
 APPLE_DEVICES_GRANT = "apple-devices"
+# SwiftPM's setting for the module cache of the compiler it starts for a package manifest, and
+# where such a run keeps that cache: in its own home (_apple_device_launch).
+MODULE_CACHE_ENV = "SWIFTPM_MODULECACHE_OVERRIDE"
+APPLE_MODULE_CACHE = "Library/Caches/org.swift.swiftpm/ModuleCache"
 # What of the person's home such a run reads, each read-only and only where it is there: the
 # provisioning profiles Xcode manages (Xcode 16 and later keep them in UserData, earlier ones in
 # MobileDevice), which a signed build for a device names; the keychains folder holding the
@@ -337,9 +341,10 @@ def _apple_devices_run(req: dict, pack_m, remote: bool) -> bool:
 #   user has, read-only where it is and linked at its place under ``home``, where Xcode and
 #   codesign look (in a jail they find the home by $HOME, the account database not being
 #   reachable there); this user's name as USER and LOGNAME (Xcode names its per-user project
-#   data by it, and without the account database reads it from USER); and Haskap's xcodebuild
-#   (``shared``/xcode, read-only) first on PATH ("PATH" is the folder to put first). Nothing for
-#   a place this user does not have.
+#   data by it, and without the account database reads it from USER); Haskap's xcodebuild
+#   (``shared``/xcode, read-only) first on PATH ("PATH" is the folder to put first); and SwiftPM's
+#   manifest module cache in ``home`` (MODULE_CACHE_ENV). Nothing for a place this user does not
+#   have.
 def _apple_device_launch(home: Path, shared: Path) -> tuple[list[tuple[str, ...]], dict[str, str]]:
     import pwd
 
@@ -352,7 +357,11 @@ def _apple_device_launch(home: Path, shared: Path) -> tuple[list[tuple[str, ...]
             out += [("--ro-bind", str(real), str(real)), ("--symlink", str(real), str(home / rel))]
     xcode = str((shared / "xcode").resolve())
     out.append(("--ro-bind", xcode, xcode))
-    return out, {"USER": me.pw_name, "LOGNAME": me.pw_name, "PATH": xcode}
+    return out, {"USER": me.pw_name, "LOGNAME": me.pw_name, "PATH": xcode,
+                 # The compiler SwiftPM starts for a package manifest keeps its modules in a
+                 # cache of this run's own (SwiftPM's own setting), never in the person's shared
+                 # clang module cache, which their own builds read (macos_seatbelt.APPLE_DEVICES).
+                 MODULE_CACHE_ENV: str(home / APPLE_MODULE_CACHE)}
 
 
 # Returns: The bwrap arguments hiding the computer's own build tools from a jail, after its
