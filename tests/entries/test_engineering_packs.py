@@ -13,9 +13,11 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import tomllib
 from pathlib import Path
@@ -168,10 +170,20 @@ def test_its_quality_gate_runs_on_the_pinned_node(tmp_path):
     bad = tmp_path / "bad.json"
     bad.write_text(json.dumps({"results": [{"extra": {"severity": "ERROR"}}], "errors": [],
                                "paths": {"scanned": ["a.py"]}}), encoding="utf-8")
-    node = _installed_addy() / "node/bin/node"
+    # The node its host is given on this computer (pack.platform_tools: node.exe on Windows),
+    # confined with no network (harness.runtime.confine: an AppContainer on Windows).
+    from harness.runtime import confine
+
+    root, found = packs.tools(e)
+    node = dict(found)["node"]
+    env = {"PATH": "/usr/bin:/bin"}
+    if sys.platform == "win32":
+        env = {"PATH": "", "SystemRoot": os.environ.get("SystemRoot", "C:\\Windows")}
     for report, code in ((ok, 0), (bad, 1)):
-        r = subprocess.run([str(node), str(gate), "semgrep", str(report)], capture_output=True,
-                           text=True, timeout=60, check=False, env={"PATH": "/usr/bin:/bin"})
+        argv = confine.command([str(node), str(gate), "semgrep", str(report)], [tmp_path],
+                               readable=[root, gate.parent])
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=600, check=False,
+                           env=env, stdin=subprocess.DEVNULL)
         assert r.returncode == code, r
 
 
@@ -216,7 +228,10 @@ def _codex_run(tmp_path, pack_id: str, point: str, cmds: list[str], task: str):
     return outcome, outputs, bodies, asked
 
 
-@pytest.mark.skipif(not _codex_ready(), reason="Codex is not installed or listed, or no sandbox")
+@pytest.mark.skipif(not _codex_ready() or install.platform_key() not in
+                    registry.get("codex").manifest.platforms,
+                    reason="Codex is not installed or listed, does not run on this computer, or "
+                    "no sandbox")
 @pytest.mark.parametrize("pack_id,point,skill,flow", [
     (MATT, "plan", "tdd", "skills/engineering/grill-with-docs/SKILL.md"),
     (MATT, "build", "code-review", "skills/engineering/implement/SKILL.md"),
