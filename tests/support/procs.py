@@ -95,6 +95,20 @@ def _zombie(pid: int) -> bool:
 def codex_runtimes() -> dict[int, tuple[int, list[str]]]:
     out = {}
     for pid, argv in started_here().items():
+        if sys.platform == "win32":
+            # Its command line is one string (commands): Codex's program, then app-server; its
+            # creation time (Windows has no /proc).
+            import re
+
+            from harness.runtime import windows_process
+
+            if not re.search(r'(?i)[\\/]codex(?:\.exe)?"?\s+app-server(?:\s|$)', argv[0]):
+                continue
+            got = windows_process.stat(pid)
+            if got is None:
+                continue
+            out[pid] = (int(got["start"]), argv)
+            continue
         if "app-server" not in argv or not any(os.path.basename(a) == "codex" for a in argv):
             continue
         try:

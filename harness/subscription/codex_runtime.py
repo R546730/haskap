@@ -29,6 +29,7 @@ import json
 import os
 import queue
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -75,6 +76,11 @@ _ANSWER_ITEMS = ("userMessage", "agentMessage", "reasoning", "contextCompaction"
 COMPACTION_ITEM = "contextCompaction"
 MCP_SERVER = "haskap"
 BRIDGE = Path(__file__).resolve().with_name("mcp_bridge.py")
+# On Windows, Haskap's tools over MCP's HTTP transport in Codex's sandbox (its stdio servers'
+# named pipes cannot be made in an AppContainer: the file's header says why).
+HTTP_BRIDGE = Path(__file__).resolve().with_name("codex_mcp_http.py")
+# The variable that holds the token Codex sends that bridge (codex_mcp_http.TOKEN_ENV).
+MCP_TOKEN_ENV = "HASKAP_MCP_TOKEN"
 # Files in the runtime's home that would add instructions, hooks, skills,
 # plugins or rules to what Haskap gives it. Removed at every start.
 OWN_FILES_REMOVED = ("AGENTS.md", "AGENTS.override.md", "hooks.json", "hooks", "skills",
@@ -427,8 +433,14 @@ def config_args(*, base_url: str, catalog: Path, mcp: dict | None,
                  f"hooks.PreToolUse=[{{matcher={_toml('^' + GATE_TOOL + '$')}, hooks=[{hook}]}}]"]
     if mcp:
         s = f"mcp_servers.{MCP_SERVER}"
-        over += [f"{s}.command={_toml(mcp['command'])}", f"{s}.args={_toml(mcp.get('args', []))}",
-                 f"{s}.required=true", f'{s}.default_tools_approval_mode="approve"',
+        if mcp.get("url"):
+            # Over HTTP (Windows: codex_mcp_http), with the token in the variable it names.
+            over += [f"{s}.url={_toml(mcp['url'])}",
+                     f"{s}.bearer_token_env_var={_toml(mcp['bearer_token_env_var'])}"]
+        else:
+            over += [f"{s}.command={_toml(mcp['command'])}",
+                     f"{s}.args={_toml(mcp.get('args', []))}"]
+        over += [f"{s}.required=true", f'{s}.default_tools_approval_mode="approve"',
                  f"{s}.startup_timeout_sec=60", f"{s}.tool_timeout_sec={TOOL_TIMEOUT_SECONDS}"]
         if mcp.get("env"):
             over += [f"{s}.env.{k}={_toml(v)}" for k, v in mcp["env"].items()]
@@ -639,6 +651,8 @@ class AppServer:
             else:
                 target.unlink(missing_ok=True)
         mcp = None
+        wrap: list[str] = []
+        mcp_env: dict[str, str] = {}
         if self.tools_socket is not None:
             bridge = self.home / "mcp_bridge.py"
             bridge.write_text(BRIDGE.read_text(encoding="utf-8"), encoding="utf-8")
@@ -648,6 +662,21 @@ class AppServer:
                    "env": {"ACCESS_TOKEN": ""}}
             if native_codex.enabled():
                 mcp = {"command": "/usr/bin/env", "args": ["-i", system_python(), "-I", str(bridge), str(self.tools_socket)]}
+            elif sys.platform == "win32":
+                # Codex's stdio servers cannot start in Windows' sandbox: the tools are served
+                # over HTTP in it, by the program that starts Codex there (codex_mcp_http).
+                import secrets
+
+                from harness.runtime import windows_jail
+
+                http = self.home / HTTP_BRIDGE.name
+                http.write_text(HTTP_BRIDGE.read_text(encoding="utf-8"), encoding="utf-8")
+                port = windows_jail.free_port()
+                mcp = {"url": f"http://127.0.0.1:{port}/mcp",
+                       "bearer_token_env_var": MCP_TOKEN_ENV}
+                mcp_env = {MCP_TOKEN_ENV: secrets.token_hex(32)}
+                wrap = [system_python(), "-I", str(http), str(self.home), str(self.tools_socket),
+                        str(port), "--"]
         gate = ""
         if self.search:
             # Haskap's search hook, in the runtime's home (all it sees of
@@ -673,7 +702,7 @@ class AppServer:
         self.gate = ""
         # The token, in this child's environment and nowhere else.
         exe = binary()
-        argv = self._jail([str(exe), "app-server", "--listen", "stdio://",
+        argv = self._jail([*wrap, str(exe), "app-server", "--listen", "stdio://",
                            *config_args(base_url=self._base_url, catalog=catalog, mcp=mcp,
                                         search=self.search, search_mode=self.search_mode,
                                         gate=gate,
@@ -683,10 +712,12 @@ class AppServer:
                                         provider_name=self.PROVIDER_NAME)],
                           binary_dir=exe.parent)
         # The proxy of its Windows way out, made by ``_jail`` (none elsewhere).
-        env = _base_env(self.home, ACCESS_TOKEN=self._token, **self._way_env())
+        env = _base_env(self.home, ACCESS_TOKEN=self._token, **self._way_env(), **mcp_env)
         self.boundary = {"sandbox": Path(argv[0]).name, "writable": str(self.home),
                          "sockets": [str(self.tools_socket)] if self.tools_socket else [],
-                         "mcp_command": [Path(mcp["command"]).name, *mcp["args"][:2]] if mcp else [],
+                         "mcp_command": ([Path(wrap[0]).name, *wrap[1:3]] if wrap else
+                                         [Path(mcp["command"]).name, *mcp["args"][:2]]
+                                         if mcp else []),
                          # Codex documents no setting for the output limit
                          # (learn.chatgpt.com/docs/config-file/config-reference,
                          # read 2026-10-11): ``HASKAP_MAX_OUTPUT_TOKENS`` is not
@@ -787,7 +818,10 @@ class AppServer:
         if self._way is None or isinstance(self._way, zai_gate.LoopbackRelay):
             return {}
         proxy = f"http://127.0.0.1:{self._way_port}"
-        return {"HTTPS_PROXY": proxy, "HTTP_PROXY": proxy}
+        # Haskap's tools over HTTP in its sandbox (Windows: codex_mcp_http) are on loopback,
+        # never through the gate.
+        local = "127.0.0.1,localhost"
+        return {"HTTPS_PROXY": proxy, "HTTP_PROXY": proxy, "NO_PROXY": local, "no_proxy": local}
 
     # Closes the Windows way out (``_windows_way``), if one was made.
     def _close_way(self) -> None:

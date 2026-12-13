@@ -322,6 +322,10 @@ REVIEWED = {
     # is given) starts the Kimi Code server as its child inside that sandbox, with the relay's
     # own environment: kimi_server._env's literal names, which the jail's plan gives it.
     ("harness/subscription/kimi_relay.py", "main"),
+    # main() of Codex's tool bridge on Windows (standard library only, copied into Codex's home)
+    # starts Codex's app server as its child inside the same sandbox, with the bridge's own
+    # environment: codex_runtime._base_env's literal names, which the jail's plan gives it.
+    ("harness/subscription/codex_mcp_http.py", "main"),
     # main() of the Windows check starts the launcher with only Windows' system names
     # (SystemRoot, windir, LOCALAPPDATA, TEMP, TMP) from the person's own shell.
     ("scripts/windows_check.py", "main"),
