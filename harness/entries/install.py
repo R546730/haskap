@@ -88,6 +88,15 @@ BINARIES = {
 # Each binary's entry in config/toolchains.yaml.
 _DECLARED = {"codex": "codex", "kimi-code": "kimi_code", "claude-code": "claude_code",
              "copilot": "copilot"}
+# What a binary runs with on Windows, pinned beside it and installed with it: GitHub Copilot
+# CLI's shell there, PowerShell 7 (config/toolchains.yaml pwsh; it asks for v6 or higher), and
+# the pinned Node its own package runs on there (its single-executable binary takes no
+# --require, and Node in Haskap's jail needs one: harness/runtime/windows_node_stdio.cjs).
+# The binary's entry is installed there only with each of them.
+WINDOWS_COMPANIONS = {"copilot": ("pwsh", "node")}
+# Where a binary's own package is unpacked on Windows, to run on a companion (GitHub Copilot
+# CLI's, on the pinned Node), in the toolchains' folder (toolchains.install_root()).
+WINDOWS_UNPACKED = {"copilot": "copilot-package"}
 
 
 # Returns: The installed copy of pinned binary ``toolchain`` ({"home", "binary", "version"}), or
@@ -559,6 +568,8 @@ def own_installed(entry: Entry) -> Path | None:
         return entry.source_dir
     if m.method == "binary":
         found = binary_found(m.toolchain)
+        if found and not companions_here(m.toolchain):
+            return None
         return Path(found["home"]) if found else None
     if m.method == "release" and platform_key() not in m.release:
         return None
@@ -1490,7 +1501,28 @@ def _build_node_bin(entry: Entry, work: Path, tmp: Path, toolchain_bin: Path) ->
 
 
 def _binary(entry: Entry, *, index_url: str = "") -> str:
-    return INSTALLERS[entry.manifest.install.toolchain]()
+    toolchain = entry.manifest.install.toolchain
+    said = [INSTALLERS[toolchain]()]
+    if sys.platform == "win32":
+        said += [INSTALLERS[c]() for c in WINDOWS_COMPANIONS.get(toolchain, ())]
+    return "; ".join(said)
+
+
+# Returns: Whether what binary ``toolchain`` runs with here is installed as pinned (on Windows
+#   its WINDOWS_COMPANIONS; elsewhere nothing, so always).
+def companions_here(toolchain: str) -> bool:
+    if sys.platform != "win32":
+        return True
+    return all(companion_folder(c) is not None for c in WINDOWS_COMPANIONS.get(toolchain, ()))
+
+
+# Returns: The folder of companion toolchain ``name`` (WINDOWS_COMPANIONS) installed as pinned,
+#   or None.
+def companion_folder(name: str) -> Path | None:
+    found = getattr(toolchains, name)()
+    if found is None:
+        return None
+    return Path(found["home"]) if isinstance(found, dict) else Path(found).resolve().parent
 
 
 # The largest download a release may have (a vulnerability database snapshot is the
