@@ -319,7 +319,10 @@ def test_codex_is_offered_the_packs_skills_read_only_and_only_them(tmp_path, mon
     assert "skills.bundled.enabled=false" in plan.argv
     # Its folder of links is read-only to it, so it cannot add a skill during the run.
     # (and its login shell's folder: Haskap's confined shell, read-only too)
-    assert plan.sealed == (home / "skills", tmp_path / "scratch" / "confined-shell")
+    # (On Windows no login shell of Haskap's (Codex's shell there is PowerShell), and its agents
+    # folder an empty one, sealed read-only, as a Windows jail cannot show a covered one empty.)
+    assert plan.sealed == ((home / "skills", home / "agents") if sys.platform == "win32" else
+                           (home / "skills", tmp_path / "scratch" / "confined-shell"))
     # Without a pack it has its own bundled skills, put in place as it installs them, and
     # none of the working copy's; its skills folder is read-only to it all the same.
     bare = runner.RUNNER.prepare(RunContext(**{**ctx.__dict__, "skills": (), "pack": ""}))
@@ -327,7 +330,8 @@ def test_codex_is_offered_the_packs_skills_read_only_and_only_them(tmp_path, mon
     assert "project_root_markers=[]" in bare.argv
     assert [p.name for p in (home / "skills").iterdir()] == [".system"]
     assert (home / "skills" / ".system" / "skill-creator" / "SKILL.md").is_file()
-    assert bare.sealed[0] == home / "skills" and bare.sealed[-1].name == "confined-shell"
+    assert bare.sealed[0] == home / "skills" and bare.sealed[-1].name == (
+        "agents" if sys.platform == "win32" else "confined-shell")
     assert set(runner.repo_skill_folders(ctx.workspace)) <= set(bare.hidden)
 
 
