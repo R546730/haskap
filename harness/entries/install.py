@@ -1752,6 +1752,9 @@ def _place(d, got: Path, work: Path) -> None:
                 _extract_tar(tar, target, d.strip, d.only, d.skip, Path(d.url))
         except (tarfile.TarError, OSError) as exc:
             _refuse(f"refused: {Path(d.url).name} could not be unpacked: {exc}")
+    elif d.unpack == "nsis":
+        target.mkdir(parents=True, exist_ok=True)
+        _unnsis(got, d, target)
     elif getattr(d, "debs", False):
         target.mkdir(parents=True, exist_ok=True)
         _untar_debs(got, d, target)
@@ -1763,6 +1766,64 @@ def _place(d, got: Path, work: Path) -> None:
                 _extract_tar(tar, target, d.strip, d.only, d.skip, Path(d.url))
         except (tarfile.TarError, OSError) as exc:
             _refuse(f"refused: {Path(d.url).name} could not be unpacked: {exc}")
+
+
+# Unpacks the checked Windows installer ``got`` (download ``d``, "nsis") into ``target`` without
+#   running it: the pinned 7-Zip (toolchain_install.install_seven_zip, installed first when it
+#   is not) takes its files out in Windows' sandbox, reading a folder holding only a copy of it
+#   and writing only a folder of its own beside ``target``; then each plain file it wrote is
+#   copied into ``target`` as an archive's member is (``d.strip``, ``d.only`` and ``d.skip``
+#   naming the paths the installer gives them; a name that is not a plain path inside it, or a
+#   link, is refused). The folders it used are removed afterwards.
+# Errors: InstallError off Windows, when 7-Zip fails, or for a member refused.
+def _unnsis(got: Path, d, target: Path) -> None:
+    name = Path(d.url).name
+    if sys.platform != "win32":
+        _refuse(f"refused: {name} is a Windows installer, unpacked on Windows only")
+    from harness.runtime import toolchain_install
+
+    seven = toolchain_install.install_seven_zip()
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        given, out = Path(tmp) / "given", Path(tmp) / "out"
+        given.mkdir()
+        out.mkdir()
+        installer = given / "installer.exe"
+        shutil.copyfile(got, installer)
+        toolchain_install.run_confined(
+            [seven, "x", "-y", "-bd", "-snl-", f"-o{out}", str(installer)], [out], [given],
+            f"unpacking {name}")
+        copied = 0
+        for root, dirs, files in os.walk(out):
+            here = Path(root)
+            for n in [*dirs, *files]:
+                if (here / n).is_symlink() or _is_reparse(here / n):
+                    _refuse(f"refused: {name} holds {n!r}, which is a link")
+            for f in files:
+                rel = (here / f).relative_to(out).as_posix()
+                if _not_windows_plain(rel):
+                    _refuse(f"refused: {name} holds {rel!r}, which is not a plain file inside it")
+                if not _wanted(rel, d.only, d.skip):
+                    continue
+                parts = PurePosixPath(rel).parts[d.strip:]
+                if not parts:
+                    continue
+                dest = target.joinpath(*parts)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(here / f, dest)
+                copied += 1
+    if not copied:
+        _refuse(f"refused: {name} holds none of " + (", ".join(d.only) or "its files"))
+
+
+# Returns: Whether ``p`` is a reparse point (a junction or a link Windows made), never followed.
+def _is_reparse(p: Path) -> bool:
+    import stat as _stat
+
+    try:
+        attrs = getattr(os.lstat(p), "st_file_attributes", 0)
+    except OSError:
+        return False
+    return bool(attrs & getattr(_stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400))
 
 
 # Unpacks the archive held at member ``d.member`` of the checked zip ``got`` (a wheel's

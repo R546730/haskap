@@ -194,6 +194,17 @@ minutes more while Zig prepares its C library. An entry's Python environment is 
 installs (its `.pyc` files), because in the sandbox its folder is read-only and Python would
 otherwise compile every module again at each start.
 
+A program that an entry needs and whose project ships it for Windows only as an installer (the
+Tesseract OCR engine OCRmyPDF and Docling use, and Ghostscript for OCRmyPDF) is never run as an
+installer. Haskap downloads it, checks it against its pinned sha256 and takes its files out with
+the pinned 7-Zip (`config/toolchains.yaml` `seven_zip`), which reads installers made with NSIS.
+7-Zip runs in a jail of its own that has no network, reads only the installer and writes only an
+empty folder. Haskap then copies the files it needs into the entry's installation, leaving out
+the installer's own plug-ins and uninstaller. 7-Zip itself is taken out of 7-Zip's installer the
+same way, by its standalone `7zr.exe`. The first such install takes a few minutes more. OCRmyPDF's
+`--clean` and its higher `--optimize` levels need unpaper, jbig2enc and pngquant, which have no
+pinned Windows builds yet: on Windows, OCRmyPDF stops and says which program is missing.
+
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
 

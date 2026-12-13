@@ -357,6 +357,90 @@ def install_entry_python(version: str) -> Path:
     return dest / decl["binary"]
 
 
+# Returns: ``argv`` (a program and what it is given) run in Windows' sandbox, an AppContainer of
+#   its own with no network, reading beneath ``readable`` and writing beneath ``writable``
+#   alone, with no input (harness.runtime.windows_jail.confine_argv).
+# Errors: InstallError when it cannot be confined, does not end within ``timeout`` seconds, or
+#   ends with a status other than 0 (its last lines named).
+def run_confined(argv: list[str], writable: list[Path], readable: list[Path], what: str,
+                 timeout: int = 3600) -> None:
+    from harness.runtime import windows_jail
+
+    try:
+        cmd = windows_jail.confine_argv([str(a) for a in argv], [str(p) for p in writable],
+                                        readable=[str(p) for p in readable])
+    except (ValueError, RuntimeError, windows_jail.Unsupported) as exc:
+        _refuse(f"refused: {what} could not be confined: {exc}")
+    try:
+        proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=timeout, check=False,
+                              env=subprocess_env(harness_tools=False))
+    except subprocess.TimeoutExpired:
+        _refuse(f"refused: {what} did not end within {timeout} seconds")
+    if proc.returncode != 0:
+        tail = (proc.stderr or proc.stdout or "no detail").strip().splitlines()[-4:]
+        _refuse(f"refused: {what} failed (status {proc.returncode}): " + " | ".join(tail)[-600:])
+
+
+# Installs the pinned 7-Zip (config/toolchains.yaml seven_zip) unless it is installed as pinned:
+# its standalone 7zr.exe (bootstrap_url) and its installer, each checked against its sha256,
+# then 7z.exe, 7z.dll and License.txt taken out of the installer (a 7z archive behind a stub)
+# by 7zr.exe in Windows' sandbox (run_confined); the installer itself is never run. Windows only.
+# Returns: Its 7z.exe.
+# Errors: InstallError off Windows, for a download that is not as pinned, or when 7zr.exe fails.
+# Side effects: Downloads into a temporary folder under install_root(), copies the three files
+#   out of the sandbox's folder (a file the sandbox writes carries Windows' low integrity label,
+#   and a program so labelled runs at low integrity, unable to write the folders it is given; a
+#   copy is labelled as its new folder is), writes the marker (the installer's sha256) and
+#   renames that folder into place.
+def install_seven_zip() -> Path:
+    found = toolchains.pinned_tool("seven_zip")
+    if found is not None:
+        return found
+    decl = toolchains.declared().get("seven_zip") or {}
+    _require_pin("7-Zip", decl)
+    if sys.platform != "win32" or not decl.get("bootstrap_url"):
+        _refuse("refused: 7-Zip is pinned for Windows only")
+    dest = toolchains.pinned_tool_home("seven_zip", decl)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        given, unpacked, kept = Path(tmp) / "given", Path(tmp) / "unpacked", Path(tmp) / "kept"
+        for folder in (given, unpacked, kept):
+            folder.mkdir()
+
+        def fetch(url: str, sha256: str, to: Path) -> str:
+            def attempt(u: str) -> None:
+                with urllib.request.urlopen(u, timeout=900) as resp, open(to, "wb") as fh:
+                    shutil.copyfileobj(resp, fh)
+                with to.open("rb") as source:
+                    got = hashlib.file_digest(source, "sha256").hexdigest()
+                if got != sha256:
+                    _refuse(f"refused: {Path(url).name} has sha256 {got}, not the pinned "
+                            f"{sha256}")
+
+            return _original_or_mirror(url, sha256, attempt)
+
+        bootstrap = Path(tmp) / "7zr" / "7zr.exe"
+        bootstrap.parent.mkdir()
+        fetch(decl["bootstrap_url"], decl["bootstrap_sha256"], bootstrap)
+        installer = given / "7-zip-installer.exe"
+        came = fetch(decl["url"], decl["sha256"], installer)
+        run_confined([bootstrap, "x", "-y", "-bd", f"-o{unpacked}", str(installer),
+                      "7z.exe", "7z.dll", "License.txt"], [unpacked], [given],
+                     "taking 7-Zip out of its installer")
+        if not (unpacked / decl["binary"]).is_file() or not (unpacked / "7z.dll").is_file():
+            _refuse("refused: 7-Zip's installer does not hold 7z.exe and 7z.dll; nothing was "
+                    "installed")
+        for name in (decl["binary"], "7z.dll", "License.txt"):
+            if (unpacked / name).is_file():
+                shutil.copyfile(unpacked / name, kept / name)
+        (kept / toolchains.MARKER).write_text(decl["sha256"] + "\n", encoding="utf-8")
+        _note_fetched(kept, decl["url"], came)
+        file_lock.rmtree(dest, ignore_errors=True)
+        kept.rename(dest)
+    return dest / decl["binary"]
+
+
 # Installs pinned tool ``name`` (toolchains.PINNED_TOOLS: config/toolchains.yaml's url, sha256,
 # unpack and binary for this machine) unless pinned_tool() already reports it.
 # Returns: Its program's path.
