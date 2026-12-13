@@ -124,6 +124,9 @@ def test_the_profile_proposal_moves_one_place_with_enough_evidence(tmp_path, mon
     rts = world(monkeypatch, "all")
     before = pd.for_profiles(rts, saved={}, evidence=False)
     assert row(before, "builder")["proposed"][0]["model"] == SONNET
+    # (Counted whole first: the summary counts within a short budget, the rest at the next view,
+    # and a virus scanner's first read of each new file can outlast that budget.)
+    assert model_evidence.scan([tmp_path], budget_s=120)["stopped"] is False
     out = pd.summary(rts, runs_roots=[tmp_path])
     b = row(out["proposal"], "builder")
     # GLM-5.3 moves ahead; the reviewers then begin on Claude, so no writer's position holds it.

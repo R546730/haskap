@@ -231,6 +231,9 @@ def _node() -> str | None:
 
 
 @pytest.mark.skipif(_node() is None, reason="no Node to load the plugin module with")
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="OpenCode is not run on Windows (docs/install/windows.md), and Node there "
+                           "opens a named pipe for a path, never the Unix socket Haskap's check is on")
 def test_its_plugin_fails_closed_without_a_safety_check(tmp_path):
     # The plugin's ask(), loaded as OpenCode loads it (an ES module): no socket configured, a
     # socket nobody answers on, and a refusal, each refuse; an allowance allows.
