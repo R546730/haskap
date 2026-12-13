@@ -882,14 +882,30 @@ class HostsGate(zai_gate.Gate):
     # server's name; refuses (403) any other; recorded either way.
     def _whois_open(self, conn: socket.socket, host: str, rest: bytes) -> None:
         shown = f"{host}:43"
+        at = host
+        if not _address(host) and _whois_name(host):
+            # A WHOIS server by its name (a jail with no resolver of its own: Windows', whose
+            # look-ups its way out carries by name): connected at one of its public addresses,
+            # looked up here as its resolver's RESOLVE would be.
+            from harness.runtime import browser_gate
+
+            addresses, why = browser_gate.vetted(host, 43, local=self.local)
+            v4 = sorted({str(a[0]) for fam, a in addresses if fam == socket.AF_INET})
+            if why or not v4:
+                self._note(shown, False, why or "no address", whois=True)
+                conn.sendall(_FORBIDDEN)
+                return conn.close()
+            with self._web_lock:
+                self.whois_addresses.update(v4)
+            at = v4[0]
         with self._web_lock:
-            known = host in self.whois_addresses
+            known = at in self.whois_addresses
         if not known:
             self._note(shown, False, "not a WHOIS server's address it looked up", whois=True)
             conn.sendall(_FORBIDDEN)
             return conn.close()
         try:
-            up = socket.create_connection((host, 43), timeout=CONNECT_TIMEOUT)
+            up = socket.create_connection((at, 43), timeout=CONNECT_TIMEOUT)
         except OSError as exc:
             self._note(shown, False, f"unreachable: {type(exc).__name__}", whois=True)
             conn.sendall(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
