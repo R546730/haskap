@@ -1,0 +1,124 @@
+# tests/native_runtime/test_windows_grant_guard.py
+# Purpose: The grant guard (adapters/_shared/injail/grant_guard.py) on Windows, where Popen takes
+#   no preexec_fn: a guarded program starts its commands (install() and confine_others()), each
+#   without the grant, and, in a real AppContainer of this PC, no other process of the container
+#   can open the guarded one to read its memory (confine.protect_process), which a process of the
+#   same container can do by default.
+# Used by: pytest (scripts/run_tests.py collects it). The jailed checks run only on a Windows PC
+#   whose sandbox passes its checks.
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+INJAIL = ROOT / "adapters" / "_shared" / "injail"
+
+on_windows = pytest.mark.skipif(sys.platform != "win32", reason="Windows' Popen and sandbox")
+
+
+def _sandbox_problem() -> str:
+    if sys.platform != "win32":
+        return "not Windows"
+    from harness.runtime import windows_jail
+
+    return windows_jail.problem()
+
+
+# What the guarded program runs, holding the grant: the guard installed (or confine_others, with "others"), a
+# child started (it would raise ValueError with a preexec_fn), which reports whether it has the
+# grant and whether it can open its parent to read its memory.
+PROGRAM = r'''
+import ctypes, os, subprocess, sys
+sys.path.insert(0, sys.argv[1])
+import grant_guard
+mode = sys.argv[2]
+if mode != "child":
+    # (Set here: a jail passes its program only the allow-listed part of its environment.)
+    os.environ.update(HX_GRANT="hx-" + "g" * 32, HASKAP_CLIENT_ONLY="HX_GRANT")
+if mode == "child":
+    from ctypes import wintypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    h = k.OpenProcess(0x0010 | 0x0400, False, int(sys.argv[3]))
+    print("grant=" + str("HX_GRANT" in os.environ), "open=" + str(bool(h)))
+    sys.exit(0)
+got = grant_guard.install() if mode == "install" else grant_guard.confine_others()
+env = None if mode == "install" else {k: v for k, v in os.environ.items() if k != "HX_GRANT"}
+p = subprocess.run([sys.executable, "-I", __file__, sys.argv[1], "child", str(os.getpid())],
+                   capture_output=True, text=True, env=env)
+print(p.stdout.strip() or p.stderr[-400:])
+'''
+
+
+@on_windows
+@pytest.mark.parametrize("mode", ["install", "confine_others"])
+def test_a_guarded_program_starts_its_commands_on_windows(tmp_path, mode):
+    prog = tmp_path / "guarded.py"
+    prog.write_text(PROGRAM, encoding="utf-8")
+    env = {**{k: os.environ[k] for k in ("SystemRoot", "PATH") if k in os.environ},
+           "HX_GRANT": "hx-" + "g" * 32, "HASKAP_CLIENT_ONLY": "HX_GRANT"}
+    p = subprocess.run([sys.executable, "-I", str(prog), str(INJAIL), mode],
+                       capture_output=True, text=True, timeout=120, env=env, check=False)
+    assert p.returncode == 0, p.stderr[-1500:]
+    # Outside a container the person's own processes may open it; the grant never reaches the
+    # child.
+    assert "grant=False" in p.stdout, p.stdout
+
+
+@pytest.mark.skipif(bool(_sandbox_problem()), reason="Windows' sandbox does not pass its checks")
+@pytest.mark.parametrize("mode", ["install", "confine_others"])
+def test_no_other_process_of_the_container_can_read_the_guarded_one(tmp_path, mode):
+    from harness.runtime import confine
+
+    prog = tmp_path / "prog" / "guarded.py"
+    prog.parent.mkdir()
+    prog.write_text(PROGRAM, encoding="utf-8")
+    work = tmp_path / "w"
+    work.mkdir()
+    argv = confine.command([sys.executable, "-I", str(prog), str(INJAIL), mode], [str(work)],
+                           readable=[str(prog.parent), str(INJAIL)])
+    env = {**{k: os.environ[k] for k in ("SystemRoot", "LOCALAPPDATA") if k in os.environ},
+           "HX_GRANT": "hx-" + "g" * 32, "HASKAP_CLIENT_ONLY": "HX_GRANT"}
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=300, env=env, cwd=work,
+                       check=False)
+    assert p.returncode == 0, p.stderr[-1500:]
+    assert "grant=False open=False" in p.stdout, (p.stdout, p.stderr[-1500:])
+
+
+# Checks the premise: without the guard, a process of the same container opens another to read
+# its memory (so protect_process is what keeps it out).
+@pytest.mark.skipif(bool(_sandbox_problem()), reason="Windows' sandbox does not pass its checks")
+def test_without_the_guard_a_process_of_the_container_can_read_another(tmp_path):
+    from harness.runtime import confine
+
+    prog = tmp_path / "prog" / "plain.py"
+    prog.parent.mkdir()
+    prog.write_text(PROGRAM.replace("got = grant_guard.install() if mode == \"install\" "
+                                    "else grant_guard.confine_others()", "pass"),
+                    encoding="utf-8")
+    work = tmp_path / "w"
+    work.mkdir()
+    argv = confine.command([sys.executable, "-I", str(prog), str(INJAIL), "install"],
+                           [str(work)], readable=[str(prog.parent), str(INJAIL)])
+    env = {k: os.environ[k] for k in ("SystemRoot", "LOCALAPPDATA") if k in os.environ}
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=300, env=env, cwd=work,
+                       check=False)
+    assert p.returncode == 0, p.stderr[-1500:]
+    assert "open=True" in p.stdout, (p.stdout, p.stderr[-1500:])
+
+
+def test_off_windows_protect_process_does_nothing(monkeypatch):
+    sys.path.insert(0, str(INJAIL))
+    try:
+        import confine
+    finally:
+        sys.path.remove(str(INJAIL))
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert confine.protect_process() is False

@@ -3,7 +3,8 @@
 #   from every program it starts, for an entry whose program Haskap's Python shim runs inside
 #   that process (install(), called first thing by the shim):
 #   * the process is made non-dumpable (confine.not_dumpable), so no other process of the
-#     jail can read its /proc environ or memory;
+#     jail can read its /proc environ or memory; on Windows its access list names no process
+#     of the AppContainer (confine.protect_process), so none can open it to read either;
 #   * the variables HASKAP_CLIENT_ONLY names are taken out of the process environment that
 #     children inherit (unsetenv) yet still read in-process by its model client: os.environ
 #     becomes a mapping that answers them from memory, never lists or copies them, so neither
@@ -47,6 +48,9 @@ _INSTALLED: dict = {}
 # The variables install() holds ({name: value}) and the worker modules hand_on() names.
 _HELD: dict = {}
 _HAND_ON: dict = {}
+# Whether a child can run code before its program (a preexec_fn): not on Windows, where
+# Popen refuses one (protect_process keeps the grant holder unreadable there instead).
+_PREEXEC = sys.platform != "win32"
 GRANT_RUN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "grant_run.py")
 
 
@@ -72,7 +76,8 @@ def install(*, forked: bool = False) -> dict:
     if _INSTALLED:
         return dict(_INSTALLED)
     names = confine.client_only()
-    dumpable_off = confine.not_dumpable()
+    dumpable_off = confine.protect_process() if sys.platform == "win32" \
+        else confine.not_dumpable()
     held = {n: os.environ[n] for n in names if n in os.environ}
     for n in held:
         del os.environ[n]  # unsetenv: no child started with env=None inherits it
@@ -80,7 +85,7 @@ def install(*, forked: bool = False) -> dict:
         guarded = object.__new__(_Held)
         guarded.__dict__.update(os.environ.__dict__)
         guarded.__dict__["_held"] = held
-        os.environ = guarded
+        os.environ = guarded  # noqa: B003 (its variables are unset above, one by one)
     child = confine.prepared()
     _HELD.update(held)
     _patch_popen(child, set(names))
@@ -94,11 +99,10 @@ def install(*, forked: bool = False) -> dict:
 
         if hasattr(os, "register_at_fork"):
             os.register_at_fork(after_in_child=after_fork)
-    elif dumpable_off:
+    elif dumpable_off and hasattr(os, "register_at_fork"):
         # A child made by fork alone is dumpable again (it may exec a program the exec check
         # must read); it is not confined, as it runs this program's own code.
-        if hasattr(os, "register_at_fork"):
-            os.register_at_fork(after_in_child=confine.dumpable_again)
+        os.register_at_fork(after_in_child=confine.dumpable_again)
     version = 0 if getattr(child, "unconfined", False) else confine.abi()
     _INSTALLED.update(dumpable=dumpable_off, held=sorted(held), landlock=version)
     return dict(_INSTALLED)
@@ -119,11 +123,15 @@ def confine_others() -> dict:
     names = frozenset(confine.client_only())
     child = confine.prepared()
     init = subprocess.Popen.__init__
+    if not _PREEXEC and any(n in os.environ for n in names):
+        # Windows: a process of its own holding the grant cannot be opened by any other
+        # process of the AppContainer (confine.protect_process), what the domain below does.
+        confine.protect_process()
 
     def guarded_init(self, *args, **kw):
         env = args[10] if len(args) > 10 else kw.get("env")
         given = os.environ if env is None else env
-        if len(args) < 7 and not any(n in given for n in names):
+        if len(args) < 7 and not any(n in given for n in names) and _PREEXEC:
             own = kw.get("preexec_fn")
             if own is None:
                 kw["preexec_fn"] = child
@@ -239,7 +247,7 @@ def _patch_popen(child, names: set) -> None:
                 kw["args"] = argv
         elif env is not None:
             kw["env"] = {k: v for k, v in dict(env).items() if k not in names}
-        if len(args) < 7:  # preexec_fn given by keyword, or not at all
+        if len(args) < 7 and _PREEXEC:  # preexec_fn given by keyword, or not at all
             own = kw.get("preexec_fn")
             if own is None:
                 kw["preexec_fn"] = child
