@@ -78,16 +78,13 @@ def test_node_packages_are_an_adapter_lock_for_an_environment_or_a_release():
                          node_packages="package-lock.json")
 
 
-@pytest.mark.skipif(sys.platform == "win32",
-                    reason="Node's global folder lib/node is its Linux and macOS layout; "
-                           "the packs that keep Node packages (Anthropic Skills, "
-                           "Scientific Skills) have no Windows build")
 def test_its_node_finds_them_through_its_global_folder(tmp_path, monkeypatch):
     from harness.runtime import toolchains
 
     work = tmp_path / "work"
-    (work / "node" / "bin").mkdir(parents=True)
-    (work / "node" / "bin" / "node").write_text("", encoding="utf-8")
+    # Its own Node where this platform's build keeps it (node/node.exe on Windows).
+    (work / install.PINNED_NODE).parent.mkdir(parents=True)
+    (work / install.PINNED_NODE).write_text("", encoding="utf-8")
     adapter = tmp_path / "adapter"
     adapter.mkdir()
     (adapter / "package.json").write_text("{}", encoding="utf-8")
@@ -118,6 +115,11 @@ def test_its_node_finds_them_through_its_global_folder(tmp_path, monkeypatch):
     install._adapter_node_packages(E, work, tmp_path)
     assert calls == [(work / install.NODE_PACKAGES, True)]
     link = work / install.NODE_GLOBAL
+    if sys.platform == "win32":
+        # Windows makes no link without a privilege: a copy of the packages, in Node's global
+        # folder there too (node.exe's own folder is its prefix).
+        assert not link.is_symlink() and (link / "docx").is_dir()
+        return
     assert link.is_symlink() and (link / "docx").is_dir()
     assert Path(link.readlink()) == Path("..", "..", "node-packages", "node_modules")
 
