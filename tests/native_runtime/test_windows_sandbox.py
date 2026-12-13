@@ -345,3 +345,107 @@ def test_a_folder_every_container_may_only_read_the_attributes_of_is_still_unloo
     subprocess.run(["icacls", str(above), "/grant:r", "*S-1-15-2-1:(RA,S)"], check=True,
                    capture_output=True)
     assert str(above) not in windows_sandbox.unlookable_above(str(above / "inside" / "x"))
+
+
+# A run's display on Windows is a desktop of its launch's own: its access list lets in this
+# user, SYSTEM and the launch's container alone, nothing inherited.
+def test_a_desktop_lets_in_only_the_user_system_and_its_container():
+    sddl = ws.desktop_sddl("S-1-15-2-1-2-3", "S-1-5-21-9")
+    assert sddl == "D:P(A;;GA;;;S-1-5-21-9)(A;;GA;;;SY)(A;;GA;;;S-1-15-2-1-2-3)"
+
+
+# What a program with a window does on its desktop: says which desktop it is on, makes a window
+# with an OpenGL context (as Blender and Godot do), names the renderer, then keeps the window
+# for a few seconds while the test looks for it from this desktop.
+_DESKTOP_PROBE = r'''
+import ctypes, ctypes.wintypes as W, json, sys, time
+u, g, gl, k = (ctypes.WinDLL(n, use_last_error=True) for n in ("user32", "gdi32", "opengl32",
+                                                                "kernel32"))
+P = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, W.HWND, W.UINT, W.WPARAM, W.LPARAM)
+u.DefWindowProcW.restype, u.DefWindowProcW.argtypes = ctypes.c_ssize_t, [W.HWND, W.UINT,
+                                                                        W.WPARAM, W.LPARAM]
+class C(ctypes.Structure):
+    _fields_ = [("s", W.UINT), ("p", P), ("a", ctypes.c_int), ("b", ctypes.c_int),
+                ("i", W.HINSTANCE), ("ic", W.HICON), ("cu", W.HANDLE), ("br", W.HBRUSH),
+                ("m", W.LPCWSTR), ("n", W.LPCWSTR)]
+class F(ctypes.Structure):
+    _fields_ = ([("size", W.WORD), ("ver", W.WORD), ("flags", W.DWORD), ("type", ctypes.c_ubyte),
+                 ("color", ctypes.c_ubyte)] + [(f"r{i}", ctypes.c_ubyte) for i in range(13)]
+                + [("depth", ctypes.c_ubyte), ("x", ctypes.c_ubyte * 5),
+                   ("y", W.DWORD * 3)])
+proc = P(lambda h, m, w, l: u.DefWindowProcW(h, m, w, l))
+inst = k.GetModuleHandleW(None)
+u.RegisterClassW(ctypes.byref(C(p=proc, i=inst, n=sys.argv[1])))
+u.CreateWindowExW.restype = W.HWND
+u.CreateWindowExW.argtypes = [W.DWORD, W.LPCWSTR, W.LPCWSTR, W.DWORD] + [ctypes.c_int] * 4 + [
+    W.HWND, W.HMENU, W.HINSTANCE, W.LPVOID]
+hwnd = u.CreateWindowExW(0, sys.argv[1], sys.argv[1], 0x10CF0000, 0, 0, 320, 240, None, None,
+                         inst, None)
+u.GetDC.restype, u.GetDC.argtypes = W.HDC, [W.HWND]
+dc = u.GetDC(hwnd)
+f = F(size=ctypes.sizeof(F), ver=1, flags=0x25, color=32, depth=24)
+g.ChoosePixelFormat.argtypes = [W.HDC, ctypes.c_void_p]
+g.SetPixelFormat.argtypes = [W.HDC, ctypes.c_int, ctypes.c_void_p]
+g.SetPixelFormat(dc, g.ChoosePixelFormat(dc, ctypes.byref(f)), ctypes.byref(f))
+gl.wglCreateContext.restype, gl.wglCreateContext.argtypes = ctypes.c_void_p, [W.HDC]
+gl.wglMakeCurrent.argtypes = [W.HDC, ctypes.c_void_p]
+made = gl.wglMakeCurrent(dc, gl.wglCreateContext(dc))
+gl.glGetString.restype = ctypes.c_char_p
+renderer = (gl.glGetString(0x1F01) or b"").decode()
+name = ctypes.create_unicode_buffer(256)
+u.GetUserObjectInformationW(u.GetThreadDesktop(k.GetCurrentThreadId()), 2, name, 512, None)
+print(json.dumps({"desktop": name.value, "window": bool(hwnd), "gl": bool(made),
+                  "renderer": renderer}), flush=True)
+time.sleep(8)
+'''
+
+
+# The real thing: a program in an AppContainer started on a desktop of its own runs there,
+# makes its window with an OpenGL context, and that window is not on this (the person's)
+# desktop; the desktop goes with its last handle.
+@pytest.mark.skipif(sys.platform != "win32" or bool(ws.problem()), reason="Windows' sandbox")
+def test_a_program_with_a_window_runs_on_a_desktop_of_its_own(tmp_path):
+    import json
+    import msvcrt
+    import secrets
+    import time
+
+    py = os.path.realpath(sys._base_executable)
+    ws.share_with_containers(os.path.dirname(py))
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "probe.py").write_text(_DESKTOP_PROBE, encoding="utf-8")
+    name = "haskap.jail.test" + secrets.token_hex(6)
+    container = ws.new_container(name)
+    grant = ws.grant(str(work), container.sid, "write")
+    desktop = ws.new_desktop(name, container.sid)
+    out_path = work / "out.txt"
+    cls = "HaskapProbe" + secrets.token_hex(4)
+    try:
+        assert desktop.path == f"{ws.window_station()}\\{name}"
+        with open(out_path, "wb") as out:
+            started = ws.start([py, "-I", str(work / "probe.py"), cls], container=container,
+                               cwd=str(work), env={"LOCALAPPDATA": str(work),
+                                                   "SystemRoot": os.environ["SystemRoot"]},
+                               limits=ws.Limits(), job_name="Local\\" + name,
+                               stdout=msvcrt.get_osfhandle(out.fileno()),
+                               stderr=msvcrt.get_osfhandle(out.fileno()), desktop=desktop.path)
+        try:
+            deadline = time.monotonic() + 120
+            while time.monotonic() < deadline and b"desktop" not in out_path.read_bytes():
+                time.sleep(0.25)
+            said = json.loads(out_path.read_text(encoding="utf-8").splitlines()[-1])
+            # Its window exists, but not on this desktop: nothing here can find it.
+            user32 = ctypes.WinDLL("user32")
+            user32.FindWindowW.restype = ctypes.c_void_p
+            user32.FindWindowW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
+            assert not user32.FindWindowW(cls, None)
+            assert started.wait(60) == 0
+        finally:
+            started.close()
+        assert said["desktop"] == name and said["window"] and said["gl"], said
+        assert said["renderer"], said
+    finally:
+        desktop.close()
+        grant.revoke()
+        container.delete()

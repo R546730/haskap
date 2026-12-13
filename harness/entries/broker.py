@@ -2348,6 +2348,9 @@ class Broker:
             return None
         from harness.runtime import display
 
+        if sys.platform == "win32":
+            # A desktop of its own, made with its AppContainer (display.WindowsDesktop).
+            return display.WindowsDesktop()
         found = display.server()
         if found is None:
             raise Refused(f"{entry.manifest.name} {display.problem()}")

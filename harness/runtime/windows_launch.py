@@ -149,9 +149,14 @@ def run(plan_path: Path) -> int:
     forwarder = None
     started = None
     guard = None
+    desktop = None
     try:
         container = windows_sandbox.new_container(plan["name"])
         ledger.container(container.name)
+        if plan.get("desktop"):
+            # Its display: a desktop of its own that only its container may use
+            # (windows_sandbox.new_desktop), gone with the launch.
+            desktop = windows_sandbox.new_desktop(plan["name"], container.sid)
         # Every grant under one hold of the access-list lock (windows_sandbox.one_change,
         # re-entrant): taken once per launch rather than once per grant, a launch waits
         # its turn once behind the others starting at the same time, not at each grant.
@@ -216,7 +221,8 @@ def run(plan_path: Path) -> int:
             env = {**env, name: value}
         started = windows_sandbox.start(plan["argv"], container=container, cwd=plan["cwd"],
                                         env=env, limits=limits, job_name=job,
-                                        debug=guard is not None)
+                                        debug=guard is not None,
+                                        desktop=desktop.path if desktop else "")
         listed = _list_preview_ports(plan.get("preview"), started)
         try:
             if guard is not None:
@@ -239,6 +245,8 @@ def run(plan_path: Path) -> int:
                     s.kill()
                 with contextlib.suppress(Exception):
                     s.close()
+        if desktop is not None:
+            desktop.close()
         if grants:
             # (All of them under one hold of the lock, as they were made.)
             with contextlib.suppress(Exception), windows_sandbox.one_change():

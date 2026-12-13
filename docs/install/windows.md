@@ -205,13 +205,20 @@ same way, by its standalone `7zr.exe`. The first such install takes a few minute
 `--clean` and its higher `--optimize` levels need unpaper, jbig2enc and pngquant, which have no
 pinned Windows builds yet: on Windows, OCRmyPDF stops and says which program is missing.
 
+An entry that needs a display (on Linux an Xvfb of its own: Blender, Godot, text-to-cad's
+snapshots) is given a desktop of its own on Windows: a new desktop in your sign-in's window
+station that only you, the system and that run's AppContainer may use, made when the run starts
+and closed when it ends. Its windows are never on your screen, it cannot read or send input to
+your windows, and it has your graphics card's OpenGL as any program does. No administrator is
+needed.
+
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
 
 ## What does not work on Windows yet
 
 - Catalog entries without a Windows build (most of the catalog today: each needs a Windows
-  pin), and entries that need system packages, a display, a browser, containers or the GPU.
+  pin), and entries that need system packages, a browser, containers or the GPU.
 - OpenCode: on Linux each command it runs is kept from its connection's grant by a sandbox of
   its own. On Windows a command runs in OpenCode's own AppContainer, which could read
   OpenCode's memory unless OpenCode's process closes itself to the container as Haskap's grant

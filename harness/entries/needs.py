@@ -30,8 +30,9 @@
 # On Windows (``windows_problem``, ``network_problem``): network.hosts go through the way out
 # (its Unix socket, reached from the entry's AppContainer by the in-container forwarder,
 # harness.runtime.windows_jail), and so do the public web and interception (its proxy, the
-# AppContainer having no other network); every other need Windows cannot give is refused, each
-# with its reason (WINDOWS_REFUSALS). Haskap never uses an administrator,
+# AppContainer having no other network); a display is a desktop of the launch's own
+# (harness.runtime.display.WindowsDesktop); every other need Windows cannot give is refused,
+# each with its reason (WINDOWS_REFUSALS). Haskap never uses an administrator,
 # a helper service, Docker, WSL or a virtual machine for an entry on Windows.
 #
 # Each reason is its English, keeping its saying (harness.runtime.language.kept): code that
@@ -216,8 +217,6 @@ def mac_problem(need: str) -> str:
 # Why each need cannot be given on Windows, plainly: what it is built from on Linux and why
 # Windows has no equivalent Haskap can use as an ordinary user, without Docker, WSL or a VM.
 WINDOWS_REFUSALS = {
-    "display": N_("needs a virtual X display, which Windows does not have, and an AppContainer "
-                  "cannot be given a desktop of its own that Haskap could keep apart from yours"),
     "container": N_("needs its pinned Linux container image as its sandbox, and Windows cannot run "
                     "a Linux container without WSL or a virtual machine, which Haskap does not "
                     "use on Windows"),
@@ -238,12 +237,15 @@ WINDOWS_REFUSALS = {
 }
 
 
-# Returns: Why this Windows PC cannot give ``need`` ("" when it can): every need is refused
-#   for now (WINDOWS_REFUSALS).
+# Returns: Why this Windows PC cannot give ``need`` ("" when it can): a display is a desktop
+#   of the launch's own, which the Windows sandbox makes wherever it runs; every other need is
+#   refused for now (WINDOWS_REFUSALS).
 # Errors: ValueError for a need Haskap does not have.
 def windows_problem(need: str) -> str:
     if need not in NEEDS:
         raise ValueError(f"unknown sandbox need {need!r}")
+    if need not in WINDOWS_REFUSALS:
+        return ""
     return kept(known_saying(WINDOWS_REFUSALS[need]))
 
 
@@ -364,7 +366,8 @@ def install_for(entry) -> list[str]:
             out.append(container.pull(container.pin_of(img)))
     mac = sys.platform == "darwin"
     if sys.platform == "win32":
-        # Every need is refused on Windows (windows_problem): nothing to install for one.
+        # A display needs nothing installed (a desktop of the launch's own), and every other
+        # need is refused on Windows (windows_problem): nothing to install for one.
         from harness.runtime import toolchain_install
 
         return [f"{name}: {toolchain_install.install_pinned_tool(name)}"

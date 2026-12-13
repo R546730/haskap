@@ -65,6 +65,9 @@ from pathlib import Path
 from harness.runtime import file_lock
 from harness.runtime.jail import JailSpec
 
+# The mount group that gives a launch a desktop of its own (its display: harness.runtime.display
+# WindowsDesktop.mounts), where a Linux jail is given its X display's socket.
+DESKTOP_MOUNT = "--haskap-desktop"
 # The places a Linux jail makes for itself, mapped to folders of this launch.
 JAIL_ROOTS = ("/run", "/tmp")
 # The loopback port a Linux jail's forwarder listens on (harness.entries.broker.PROXY_PORT):
@@ -459,6 +462,7 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
     aliases: dict[str, str] = {}
     dirs: list[Path] = []
     net = True
+    desktop = False
 
     def mapped(named: str) -> Path:
         for root, private in sorted(roots.items(), key=lambda r: -len(r[0])):
@@ -521,6 +525,9 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
             env[g[1]] = g[2]
         elif op == "--unshare-net" and len(g) == 1:
             net = False
+        elif op == DESKTOP_MOUNT and len(g) == 1:
+            # Its display (harness.runtime.display.WindowsDesktop): a desktop of its own.
+            desktop = True
         else:
             raise Unsupported(f"the jail asks for {' '.join(g[:1])}, which has no Windows "
                               "sandbox form" + (" (a device: the GPU)" if op == "--dev-bind"
@@ -648,6 +655,8 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
         # container once rather than granting at each launch (public_code).
         "public": [p for p, a in grants.items() if a == "read" and public_code(p)],
     }
+    if desktop:
+        plan["desktop"] = True
     from harness.runtime import windows_launch
 
     plan_path = scratch / PLAN_NAME
