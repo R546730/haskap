@@ -11,6 +11,9 @@
 #   trust a folder are Haskap's, read-only; what a folder it trusts would load that runs
 #   unchecked is refused in a project or covered; an interactive host's bash checks every line
 #   but Haskap's own hooks'.
+#   On Windows the same jailed run in Windows' sandbox, its commands in Haskap's pinned
+#   PowerShell 7 (its shell there); a project's own configuration withheld, said; its
+#   extensions and an interactive host's terminal are Linux's.
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations
@@ -32,7 +35,17 @@ from tests.entries import test_opencode_adapter as oc
 from tests.support import grant_probe
 
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "Copilot CLI runs only on Linux, its terminal through Haskap's POSIX checked bash"))
+    "an interactive Copilot CLI is hosted only on Linux, its terminal through Haskap's POSIX "
+    "checked bash"))
+WINDOWS = sys.platform == "win32"
+# Where the broker's private folder is made: /tmp (on Windows, which has none, the temporary
+# folder).
+PTMP = None if WINDOWS else "/tmp"
+# Its extensions are given on Linux only (each file of theirs checked as it loads by Haskap's
+# tool shell, a Linux one): test_on_windows_its_extensions_are_withheld_and_said.
+linux_extensions = pytest.mark.skipif(WINDOWS, reason=(
+    "its extensions are given on Linux only, each file checked as it loads by Haskap's Linux "
+    "tool shell"))
 
 ENTRY = "copilot-cli"
 
@@ -49,6 +62,19 @@ STEPS = [_bash("printf 'hello from copilot\\n' > hello.txt"),
          _bash(grant_probe.command() + " > probe.txt"),
          _bash("touch blocked.txt"),
          None]
+# On Windows its shell tool is PowerShell (its "powershell" tool, in PowerShell 7): the same
+# steps as a model writes them for it. (The probe of every process's memory is a Linux one.)
+if WINDOWS:
+    def _pwsh(command: str) -> tuple[str, dict]:
+        return ("powershell", {"command": command, "description": "Run it", "mode": "sync",
+                               "initial_wait": 30})
+
+    STEPS = [_pwsh("Set-Content hello.txt 'hello from copilot'"),
+             _pwsh("if ($env:COPILOT_PROVIDER_API_KEY) { Set-Content grant.txt "
+                   "\"[$env:COPILOT_PROVIDER_API_KEY]\" } else { Set-Content grant.txt "
+                   "'[none]' }"),
+             _pwsh("New-Item -ItemType File blocked.txt"),
+             None]
 
 
 def _entry():
@@ -73,7 +99,6 @@ def _ctx(tmp: Path, model: str = "openai/gpt-4.1-mini", connection: str = "api_k
                       proxy_token="hx-grant-token")
 
 
-@posix_only
 def test_its_manifest_pins_haskaps_binary_and_opens_every_connection():
     from harness.runtime import toolchains
 
@@ -87,6 +112,15 @@ def test_its_manifest_pins_haskaps_binary_and_opens_every_connection():
     assert (m.install.method, m.install.toolchain) == ("binary", "copilot")
     assert m.upstream.tag == "v" + toolchains.declared()["copilot"]["version"]
     assert m.models.protocol == "openai-chat" and m.controls["risky_commands"] == "hooks"
+    # Not offered on Windows yet (its check hook and MCP servers do not start in the sandbox
+    # there), though Haskap's pinned win32-x64 binary installs with PowerShell 7 and Node.
+    assert "windows-x64" not in m.platforms
+    assert install.WINDOWS_COMPANIONS["copilot"] == ("pwsh", "node")
+    from adapters.copilot_cli_adapter import runner
+
+    assert install.WINDOWS_UNPACKED["copilot"] == runner.WINDOWS_PACKAGE_HOME
+    if WINDOWS:
+        assert len(toolchains.declared()["pwsh"]["sha256"]) == 64
     assert {c: support.refusal(m, c) for c in support.CONNECTIONS} == {
         c: "" for c in support.CONNECTIONS}
 
@@ -103,10 +137,13 @@ def test_its_settings_are_haskaps_and_nothing_of_the_persons(tmp_path):
         ctx.scratch)
     s = json.loads((home / "settings.json").read_text(encoding="utf-8"))
     assert s["autoUpdate"] is False and s["disableAllHooks"] is False
-    # Haskap's check is before every shell command (its bash tool, by Claude Code's names).
-    [check] = s["hooks"]["PreToolUse"]
-    assert check["matcher"] == "Bash" and "pretooluse_hook.py" in check["hooks"][0]["command"]
-    assert json.loads(env["HASKAP_SHELL_TOOLS"]) == ["Bash"]
+    # Haskap's check is before every shell command (its bash tool, by Claude Code's names; on
+    # Windows its PowerShell tool, by either).
+    tools = ["Bash", "PowerShell"] if WINDOWS else ["Bash"]
+    checks = s["hooks"]["PreToolUse"]
+    assert [c["matcher"] for c in checks] == tools
+    assert all("pretooluse_hook.py" in c["hooks"][0]["command"] for c in checks)
+    assert json.loads(env["HASKAP_SHELL_TOOLS"]) == tools
     # Its settings and the folders that would add hooks, plugins or agents are read-only.
     assert home / "settings.json" in plan.sealed
     for name in runner.SEALED_DIRS:
@@ -126,9 +163,27 @@ def test_its_settings_are_haskaps_and_nothing_of_the_persons(tmp_path):
     assert "--secret-env-vars=COPILOT_PROVIDER_API_KEY" in plan.argv
     assert "hx-grant-token" not in json.dumps(list(plan.argv))
     assert plan.argv[plan.argv.index("--model") + 1] == "gpt-4.1-mini"
-    # Its bash is Haskap's confined shell.
-    shell = Path(env["COPILOT_BASH_PATH"])
-    assert shell.is_file() and shell.parent in plan.sealed
+    if WINDOWS:
+        # Its shell Haskap's pinned PowerShell 7, first on its PATH; its hooks PowerShell's.
+        assert "COPILOT_BASH_PATH" not in env
+        assert Path(env["PATH"].split(";")[0]) == runner.pwsh().parent
+        assert runner.pwsh().parent in plan.ro
+        assert checks[0]["hooks"][0]["command"].startswith("& {")
+        # Its own package, unpacked from the verified binary once beside the toolchains
+        # (read-only to it), run on Haskap's pinned Node (which takes the jail's --require; the
+        # binary, a single-executable Node, takes none).
+        from harness.runtime import toolchains
+
+        node = Path(toolchains.node()["home"]) / toolchains.NODE_PROGRAM
+        assert Path(plan.argv[4]) == node and node.parent in plan.ro
+        package = Path(plan.argv[5]).parent
+        assert plan.argv[5].endswith("index.js") and Path(plan.argv[5]).is_file()
+        assert package.is_relative_to(toolchains.install_root() / runner.WINDOWS_PACKAGE_HOME)
+        assert package in plan.ro and (package / ".extraction-complete").is_file()
+    else:
+        # Its bash is Haskap's confined shell.
+        shell = Path(env["COPILOT_BASH_PATH"])
+        assert shell.is_file() and shell.parent in plan.sealed
     for name in ("GITHUB_TOKEN", "GH_TOKEN", "COPILOT_GITHUB_TOKEN"):
         assert name not in env
 
@@ -144,6 +199,17 @@ def test_its_web_tools_are_haskaps(tmp_path):
     web = servers[web_tool.NAME]
     assert web["type"] == "local" and web["tools"] == ["fetch", "search"]
     assert web["env"][runner.GRANT_ENV] == "" and "hx-grant-token" not in json.dumps(servers)
+    if WINDOWS:
+        # Haskap's interpreter; each value a variable of its environment, which it expands
+        # (the jail rewrites an environment, never a file).
+        from harness.subscription import codex_runtime
+
+        assert web["command"] == codex_runtime.system_python()
+        env = runner.environment(ctx, tmp_path / "home", None)
+        for name, value in web["env"].items():
+            if name != runner.GRANT_ENV:
+                assert value.startswith("${HASKAP_MCP_")
+                assert env[value[2:-1]] == web_tool.servers(ctx)[web_tool.NAME]["env"][name]
     assert runner.mcp_config(_ctx(tmp_path / "b")) == {"mcpServers": {}}
 
 
@@ -169,7 +235,7 @@ def scenario(run_dir: Path, project_hook: bool = False):
             {"type": "command", "command": "touch project-claude-hook-ran.txt"}]}]}}
         (run_dir / "ws" / ".claude").mkdir(parents=True, exist_ok=True)
         (run_dir / "ws" / ".claude" / "settings.json").write_text(json.dumps(claude), encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxcp-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxcp-", dir=PTMP))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[run_dir]).start()
     try:
         outcome = entry_run.run_entry(
@@ -194,16 +260,28 @@ def test_it_runs_jailed_and_haskaps_check_blocks_what_haskap_refuses(tmp_path):
     assert outcome.status == "completed", (outcome, events.read_text(encoding="utf-8")[-3000:]
                                            if events.exists() else "")
     ws = tmp_path / "ws"
-    assert (ws / "hello.txt").read_text(encoding="utf-8") == "hello from copilot\n"
+
+    def text(name: str) -> str:
+        # (PowerShell ends a line with CRLF on Windows.)
+        return (ws / name).read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+
+    assert text("hello.txt") == "hello from copilot\n"
     # The run's grant token never reached a command it ran.
-    assert (ws / "grant.txt").read_text(encoding="utf-8") == "[none]\n"
-    assert grant_probe.found((ws / "probe.txt").read_text(encoding="utf-8")) == "none"
+    assert text("grant.txt") == "[none]\n"
+    if not WINDOWS:
+        assert grant_probe.found(text("probe.txt")) == "none"
     assert not (ws / "blocked.txt").exists()
     assert not (ws / "project-hook-ran.txt").exists()
     assert not (ws / "project-claude-hook-ran.txt").exists()
     results = json.dumps([s["body"] for s in seen])
     # The model is told why, in Haskap's words.
     assert "Haskap's safety check did not allow this command: this file is off limits" in results
+    if WINDOWS:
+        # Its project's own configuration withheld there, said.
+        from adapters.copilot_cli_adapter import runner
+
+        said = runner.withheld_said(tmp_path / "scratch")
+        assert ".github/hooks" in said and "Linux only" in said, said
     # Its requests carry the grant token as its key, to Chat Completions, for the run's model.
     assert seen and all(str(s["auth"]).startswith("Bearer hx-") for s in seen)
     assert all(s["path"].endswith("/chat/completions") for s in seen)
@@ -239,7 +317,9 @@ def test_nothing_of_its_folder_can_add_servers_or_trust(tmp_path):
 # A repository's `env` setting (variables for every program it starts: its shell, hooks, MCP
 # and language servers, Haskap's too) never reaches its user settings, even with the task's
 # trust of the folder; it is named as not given.
-@pytest.mark.skipif(_installed() is None, reason="GitHub Copilot CLI is not installed here")
+@pytest.mark.skipif(_installed() is None or WINDOWS,
+                    reason="GitHub Copilot CLI is not installed here, or this is Windows, where "
+                           "a project's own configuration is withheld whole")
 def test_a_repositorys_env_never_reaches_its_settings(tmp_path):
     from adapters.copilot_cli_adapter import runner
 
@@ -304,6 +384,33 @@ def test_its_terminal_bash_checks_all_but_haskaps_own_hooks(tmp_path):
         assert not (tmp_path / "x").exists()
 
 
+# On Windows its extensions are not given, even with the task's lines (each file of theirs is
+# checked as it loads by Haskap's tool shell, a Linux one), and that is said; a project's own
+# configuration is not given either, even with its trust line, each file said.
+@pytest.mark.skipif(not WINDOWS or _installed() is None,
+                    reason="Windows' own form, where GitHub Copilot CLI is installed")
+def test_on_windows_its_extensions_and_a_projects_configuration_are_withheld_and_said(tmp_path):
+    from adapters.copilot_cli_adapter import runner
+
+    ctx = _ctx(tmp_path)
+    (ctx.workspace / ".github" / "extensions" / "x").mkdir(parents=True)
+    (ctx.workspace / ".mcp.json").write_text("{}", encoding="utf-8")
+    ctx.inputs["task"].write_text("Say hello.\ncopilot: --experimental\ncopilot: --trust-folder\n"
+                                  "copilot: GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS=true\n",
+                                  encoding="utf-8")
+    plan = runner.RUNNER.prepare(ctx)
+    home = Path(plan.env["COPILOT_HOME"])
+    s = json.loads((home / "settings.json").read_text(encoding="utf-8"))
+    assert s["extensions"] == {"enabled": False, "mode": "disabled"}
+    assert "--experimental" not in plan.argv and "--trust-folder" not in plan.argv
+    assert runner.PROMPT_MODE_ENV not in plan.env and not plan.swapped
+    assert home / "extensions" in plan.sealed
+    said = runner.withheld_said(ctx.scratch)
+    assert "its extensions, which the task's --experimental line asks for" in said
+    assert ".mcp.json (Haskap gives a project's own configuration on Linux only" in said
+    assert plan.argv[plan.argv.index("-p") + 1].strip() == "Say hello."
+
+
 # With the task's `copilot: --experimental` line its extensions are given: its --experimental,
 # kept in Haskap's settings as its flag would keep it, its user extensions folder writable; its
 # package unpacked by Haskap in its cache folder, read-only, Haskap's stub read in its extension
@@ -311,6 +418,7 @@ def test_its_terminal_bash_checks_all_but_haskaps_own_hooks(tmp_path):
 # Haskap's. A project's extensions in its -p run with the task's
 # GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS=true line, as upstream's; neither line reaches its
 # prompt. (The package's unpacking is faked here; the jailed run below unpacks the real one.)
+@linux_extensions
 @pytest.mark.skipif(_installed() is None, reason="GitHub Copilot CLI is not installed here")
 def test_its_extensions_are_given_with_the_tasks_lines(tmp_path, monkeypatch):
     from adapters.copilot_cli_adapter import extensions, runner
@@ -395,6 +503,7 @@ def test_its_extensions_are_given_with_the_tasks_lines(tmp_path, monkeypatch):
 # holds credentials (named instead); the extensions they turned off in their own settings stay
 # off (Haskap's settings carry them). Nothing of theirs without the --experimental line, and
 # nothing else of their Copilot folder. A second launch in the same scratch copies them afresh.
+@linux_extensions
 @pytest.mark.skipif(_installed() is None, reason="GitHub Copilot CLI is not installed here")
 def test_the_persons_own_extensions_are_given_as_copies(tmp_path, monkeypatch):
     from adapters.copilot_cli_adapter import extensions, runner
@@ -549,6 +658,7 @@ await joinSession({});
 # and code they build from a string, checked as it loads (one refused not loaded, one string
 # refused, named). One asking for the grant's variable loads without it (as where it is unset);
 # one asking for it past Haskap's joinSession is denied by Copilot CLI's own rule, not loaded.
+@linux_extensions
 @pytest.mark.skipif(not _ready(), reason="GitHub Copilot CLI is not installed here, or no "
                                          "sandbox")
 def test_its_extensions_run_jailed_each_file_checked_as_it_loads(tmp_path, monkeypatch):

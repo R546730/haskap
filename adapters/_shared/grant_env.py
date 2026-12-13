@@ -71,7 +71,8 @@ GUARDS: dict[str, tuple[str, str]] = {
                     "it starts, is Haskap's confined shell (in an orchestrator's terminal, "
                     "Haskap's checked shell, which confines each line too, as does its SHELL), "
                     "without COPILOT_PROVIDER_API_KEY (also its own --secret-env-vars); its MCP "
-                    "servers (Haskap's alone) start with the grant's variable emptied")),
+                    "servers (Haskap's alone) start with the grant's variable emptied; on "
+                    "Windows, where it runs commands in PowerShell 7, its own --secret-env-vars")),
     "roo-cli": ("confined-shell", ("its terminal shell (--terminal-shell), which runs every "
                 "command it starts, is Haskap's checked shell, and the git it runs itself is "
                 "Haskap's tool shell first on its PATH: each confined, without ROO_API_KEY; its "
