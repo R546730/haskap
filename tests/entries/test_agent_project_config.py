@@ -45,6 +45,25 @@ def _not_on_windows(agent: str, where: str = "Linux and macOS"):
                               reason=f"{agent}'s entry runs only on {where}")
 
 
+# Skips a test of what Haskap gives of a project's own settings only on Linux and macOS (on
+# Windows the agent runs, its project's settings withheld, said).
+def _withheld_on_windows(agent: str):
+    return pytest.mark.skipif(sys.platform == "win32",
+                              reason=f"Haskap gives {agent} a project's own settings on Linux "
+                                     "and macOS only")
+
+
+# Skips a test of a hosted pi (an orchestrator's): Haskap's agent wrapper that starts it is a
+# POSIX shell script in a Linux or macOS jail (pi itself runs on Windows too).
+HOSTED_PI_POSIX = pytest.mark.skipif(
+    sys.platform == "win32", reason="a hosted pi is started by Haskap's agent wrapper, a POSIX "
+                                    "shell script in a Linux or macOS jail")
+
+
+# A run's private temporary folder's parent: /tmp, or on Windows the system's.
+PTMP = None if sys.platform == "win32" else "/tmp"
+
+
 def _installed(entry: str):
     e = registry.get(entry)
     return install.installed(e) if e is not None else None
@@ -157,7 +176,7 @@ def _gemini_project(ws: Path) -> Path:
     return ws
 
 
-@_not_on_windows("Gemini CLI")
+@_withheld_on_windows("Gemini CLI")
 def test_gemini_is_given_the_projects_servers_and_hooks_through_haskap(tmp_path):
     from adapters.gemini_cli_adapter import runner
 
@@ -241,7 +260,7 @@ def _run(entry: str, ws: Path, tmp_path: Path, handler, provider: str, model: st
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     task = tmp_path / "task.md"
     task.write_text("Probe the project.\n", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxa-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxa-", dir=PTMP))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     _Checker.asked = []
     try:
@@ -259,6 +278,7 @@ def _run(entry: str, ws: Path, tmp_path: Path, handler, provider: str, model: st
 
 @pytest.mark.skipif(_installed("gemini-cli") is None or not _bwrap_works(),
                     reason="Gemini CLI or bubblewrap is missing")
+@_withheld_on_windows("Gemini CLI")
 def test_the_jailed_gemini_runs_the_projects_servers_and_hooks_through_haskap(tmp_path):
     ws = _gemini_project(tmp_path / "ws")
     before = (ws / ".gemini" / "settings.json").read_text(encoding="utf-8")
@@ -1110,7 +1130,7 @@ def _pairs(extra: list[str], root: Path) -> set[tuple[str, str]]:
 
 # A hosted pi's package entry with an include filter is given exactly the files pi's settings
 # would load from it: each by its own option, the kinds the filter says nothing of whole.
-@_not_on_windows("pi")
+@HOSTED_PI_POSIX
 def test_a_hosted_pi_is_given_a_package_with_an_include_filter_file_by_file(tmp_path,
                                                                             monkeypatch):
     import os
@@ -1131,7 +1151,7 @@ def test_a_hosted_pi_is_given_a_package_with_an_include_filter_file_by_file(tmp_
 
 # An exclude filter (!), a force-exclude (-) and an empty list (nothing of that kind), and a
 # package that is a folder with a manifest.
-@_not_on_windows("pi")
+@HOSTED_PI_POSIX
 def test_a_hosted_pi_is_given_a_package_with_an_exclude_filter_file_by_file(tmp_path,
                                                                             monkeypatch):
     pkg = _pi_package(tmp_path / "ws" / ".pi" / "pkg")
@@ -1173,7 +1193,7 @@ def test_a_hosted_pi_names_a_filtered_package_it_cannot_compute(tmp_path, monkey
 
 
 # autoload: false gives only what the patterns name, a later pattern over an earlier one.
-@_not_on_windows("pi")
+@HOSTED_PI_POSIX
 def test_a_hosted_pi_gives_only_what_an_autoload_false_filter_names(tmp_path, monkeypatch):
     pkg = _pi_package(tmp_path / "ws" / ".pi" / "pkg")
     extra, _given, _said = _pi_given(tmp_path, monkeypatch, [
@@ -1198,6 +1218,7 @@ def _pi_command() -> list[str] | None:
 # here names and does not give (a brace, bracket or extglob pattern, an ignore file, a manifest
 # glob) is given exactly as pi loads it, and where both compute it they agree.
 @pytest.mark.skipif(_pi_command() is None, reason="pi is not installed")
+@HOSTED_PI_POSIX
 def test_a_hosted_pi_is_given_by_pis_own_code_what_this_could_not_compute(tmp_path):
     from adapters._shared.injail import pi_filter
 
@@ -1276,7 +1297,7 @@ def test_the_jailed_pi_reads_the_projects_skills_and_templates(tmp_path, approve
 
     ws = _pi_project(tmp_path / "ws", tmp_path, approve, bad)
     srv = oc._serve(["Done."])
-    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir=PTMP))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     try:
         outcome = entry_run.run_entry(
@@ -1346,6 +1367,8 @@ IS_NUMBER_7 = "98e8ff1da1a89f93d1397a24d7413ed15421c139"
                     or _installed("pi") is None
                     or not _bwrap_works(),
                     reason="reaches registry.npmjs.org (HASKAP_NETWORK_ALLOW), or pi is missing")
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="a project's packages are installed by /bin/sh, on Linux and macOS only")
 def test_the_jailed_pi_installs_a_trusted_projects_npm_package(tmp_path, monkeypatch):
     from tests.entries import test_opencode_adapter as oc
 
@@ -1356,7 +1379,7 @@ def test_the_jailed_pi_installs_a_trusted_projects_npm_package(tmp_path, monkeyp
         "npm:is-number@7.0.0", f"git:github.com/jonschlinkert/is-number@{IS_NUMBER_7}"]}), encoding="utf-8")
     (tmp_path / "task.md").write_text("Do it.\npi: --approve\n", encoding="utf-8")
     srv = oc._serve(["Done."])
-    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir=PTMP))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     from harness.entries import run as entry_run
     from harness.runtime import proxy

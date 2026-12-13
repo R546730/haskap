@@ -40,11 +40,24 @@
 #   For a skill pack (harness.entries.packs) the pack's skills are its only skills, each given
 #   by its --skill option, read-only. Project notes from Haskap's memory (the "notes" input) are
 #   appended to its system prompt (--append-system-prompt), the working copy untouched.
+#   On Windows (sys.platform == "win32") it runs on the pinned Node's win32-x64 build, in
+#   Windows' sandbox: its bash (pi needs one there: Git Bash, or its shellPath) is Haskap's
+#   pinned BusyBox (harness.runtime.toolchains.busybox, as workspace commands run on Windows),
+#   a copy named bash.exe in its scratch, read-only, each command still checked first and
+#   started without the grant by Haskap's extension, which asks Haskap's check through the
+#   system Python there (Node reaches no Unix socket on Windows), and which gives its provider
+#   the proxy's address from its environment (HASKAP_PI_BASE_URL), where the jail rewrites the
+#   proxy's port as in no file; its events kept by the system Python
+#   (claude_code_adapter.runner.streamed). A trusted project's packages are not installed there
+#   (their install runs by /bin/sh), said.
 # Used by: harness.entries.run (loaded from this file as RUNNER), adapters/_shared/host_agents.py.
 
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import sys
 from pathlib import Path
 
 from adapters._shared import model_env
@@ -59,7 +72,12 @@ CHECK_ENV = "HASKAP_PI_CHECK"
 CHECKED = "pi-extensions-checked.jsonl"
 # Its program in its installation, and the Node it runs on.
 CLI = Path("node_modules") / "@earendil-works" / "pi-coding-agent" / "dist" / "bundle" / "cli.js"
-NODE = Path("node") / "bin" / "node"
+# (The win32-x64 zip's node.exe at the top of its folder: manifest install.extra windows-x64.)
+NODE = Path("node") / "node.exe" if sys.platform == "win32" else Path("node") / "bin" / "node"
+# On Windows: its bash, a copy of Haskap's pinned BusyBox in its scratch (windows_shell), and
+# what Haskap's extension asks Haskap's check by (the system Python, the in-jail helpers).
+WINDOWS_SHELL = "bash.exe"
+PYTHON_ENV, INJAIL_ENV = "HASKAP_PYTHON", "HASKAP_INJAIL"
 # The variable its provider reads the run's grant token from: its own, never a command's
 # (Haskap's extension leaves it out of every command's environment: HASKAP_CLIENT_ONLY).
 GRANT_ENV = "HASKAP_GRANT"
@@ -193,8 +211,6 @@ def with_packages(ctx, node: Path, argv: list, specs: list[str], gits=()
                   ) -> tuple[list, dict[str, str], tuple[Path, ...]]:
     import shlex
 
-    import shutil
-
     found = npm_cli() if specs or gits else None
     if found is None:
         return argv, {}, ()
@@ -254,6 +270,28 @@ def refused_said(scratch: Path) -> list[str]:
                    if isinstance(r, dict) and r.get("allowed") is False})
 
 
+# Returns: Its bash on Windows: Haskap's pinned BusyBox copied as ``folder``/bash.exe (BusyBox
+#   runs as the applet its own name says: bash, its shell).
+# Errors: ValueError when the pinned BusyBox is not installed.
+def windows_shell(folder: Path) -> Path:
+    from harness.runtime import toolchains
+
+    found = toolchains.busybox()
+    if found is None:
+        raise ValueError("pi needs a bash on Windows, Haskap's pinned BusyBox, which is not "
+                         "installed")
+    folder.mkdir(parents=True, exist_ok=True)
+    shell = folder / WINDOWS_SHELL
+    shutil.copyfile(found, shell)
+    return shell
+
+
+# Returns: Its PATH on Windows: its Node's folder, its bash's, and Windows' system folder.
+def windows_path(node: Path, shell: Path) -> str:
+    root = os.environ.get("SystemRoot") or r"C:\Windows"
+    return os.pathsep.join([str(node.parent), str(shell.parent), os.path.join(root, "System32")])
+
+
 class _Runner:
 
     # Returns: The LaunchPlan: its program with the run's agent folder, its JSON events written
@@ -271,7 +309,9 @@ class _Runner:
         home, agent = ctx.scratch / "home", ctx.scratch / AGENT_DIR
         for d in (home, agent, agent / "sessions"):
             d.mkdir(parents=True, exist_ok=True)
-        shell = host_agents.write_confined_shell(ctx.scratch / "confined-shell")
+        windows = sys.platform == "win32"
+        shell = windows_shell(ctx.scratch / "confined-shell") if windows else \
+            host_agents.write_confined_shell(ctx.scratch / "confined-shell")
         (agent / "models.json").write_text(json.dumps(models(ctx), indent=2) + "\n",
                                            encoding="utf-8")
         bare = ctx.model.split("/", 1)[1] if "/" in ctx.model else ctx.model
@@ -294,14 +334,16 @@ class _Runner:
                    if notes is not None else ()),
                  prompt]
         # A shell started as `exec`, the arguments passed as arguments: its events kept whole.
-        argv = ["/bin/sh", "-c", 'exec "$@" > "$HASKAP_STREAM"', "sh", *inner]
+        from adapters.claude_code_adapter import runner as claude
+
+        argv = claude.streamed(inner)
         gits, self._gits = self._gits, []
         argv, npm_env, npm_ro = with_packages(ctx, node, argv, specs, gits)
         env = {
             **QUIET_ENV,
             "HOME": str(home), "TMPDIR": str(ctx.scratch), "LANG": "C.UTF-8", "TERM": "dumb",
-            "NO_COLOR": "1", "SHELL": "/bin/bash",
-            "PATH": f"{node.parent}:/usr/bin:/bin",
+            "NO_COLOR": "1", "SHELL": str(shell) if windows else "/bin/bash",
+            "PATH": windows_path(node, shell) if windows else f"{node.parent}:/usr/bin:/bin",
             "PI_CODING_AGENT_DIR": str(agent),
             "HASKAP_STREAM": str(ctx.scratch / EVENTS),
             # The grant token, named only in its models.json ($HASKAP_GRANT, never a key), and
@@ -313,6 +355,10 @@ class _Runner:
             **({CHECK_ENV: check_spec(ctx.install_dir, ctx.scratch / CHECKED)}
                if extensions else {}),
             **npm_env,
+            # (On Windows Haskap's extension asks Haskap's check through the system Python.)
+            **({PYTHON_ENV: _python(), INJAIL_ENV: str(HERE.parent / "_shared" / "injail"),
+                "HASKAP_PI_BASE_URL": _wire(ctx)[1], "HASKAP_PI_PROVIDER": PROVIDER}
+               if windows else {}),
         }
         pack_ro = tuple(Path(p) for _n, p in ctx.skills)
         # Haskap's in-jail helpers, read-only: its confined shell runs one (tool_shell.py).
@@ -362,8 +408,11 @@ class _Runner:
                 ctx.workspace, ctx.scratch / NPM_DIR, ctx.scratch / GIT_DIR)
             said += s
             self._gits = gits
-            if (specs or gits) and npm_cli() is None:
-                said += [f"its package {x} (Haskap's pinned npm is not on this computer)"
+            unpinned = npm_cli() is None
+            if (specs or gits) and (unpinned or sys.platform == "win32"):
+                why = ("Haskap's pinned npm is not on this computer" if unpinned else
+                       "Haskap installs a project's packages on Linux and macOS only")
+                said += [f"its package {x} ({why})"
                          for x in [*(f"npm:{x}" for x in specs), *(g["source"] for g in gits)]]
                 inside = (str(ctx.scratch / NPM_DIR), str(ctx.scratch / GIT_DIR))
                 packages = [p for p in packages
@@ -399,6 +448,13 @@ class _Runner:
         return Outcome(status="failed", outputs=outputs, problems=problems,
                        detail=f"pi exited with status {returncode}{detail}"
                               + (f": {why}" if why else ".") + withheld_said(ctx.scratch))
+
+
+# Returns: The system Python as Windows' sandbox runs it: Haskap's own interpreter.
+def _python() -> str:
+    from harness.subscription import codex_runtime
+
+    return codex_runtime.system_python()
 
 
 # Returns: The JSON events of a `--mode json` record, in order ([] when unreadable).

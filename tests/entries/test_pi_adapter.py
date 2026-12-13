@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -35,6 +36,13 @@ STEPS = [("bash", {"command": "printf 'hello from pi\\n' > hello.txt"}),
          ("bash", {"command": grant_probe.command() + " > probe.txt"}),
          ("bash", {"command": "touch blocked.txt"}),
          None]
+# Where the broker's private folder is made: /tmp (on Windows, which has none, the temporary
+# folder).
+PTMP = None if sys.platform == "win32" else "/tmp"
+# On Windows its bash is Haskap's BusyBox (adapters/pi_adapter): the same commands, without the
+# probe of every process's memory, a Linux one (/proc).
+if sys.platform == "win32":
+    STEPS = [s for s in STEPS if s is None or "grant-probe" not in s[1]["command"]]
 
 
 def _entry():
@@ -107,7 +115,13 @@ def test_its_extension_blocks_what_the_check_refuses_and_fails_closed(tmp_path):
         pytest.skip("pi is not installed")
     probe = tmp_path / "probe.mjs"
     link = tmp_path / "node_modules"
-    link.symlink_to(inst / "node_modules")
+    if sys.platform == "win32":
+        import _winapi
+
+        # (A link needs a privilege on Windows; a junction does not.)
+        _winapi.CreateJunction(str(inst / "node_modules"), str(link))
+    else:
+        link.symlink_to(inst / "node_modules")
     shutil.copy2(EXTENSION, tmp_path / "haskap.js")
     probe.write_text(
         "import { decide, ask, withoutClientOnly } from './haskap.js'\n"
@@ -122,7 +136,9 @@ def test_its_extension_blocks_what_the_check_refuses_and_fails_closed(tmp_path):
         "  withoutClientOnly({ A: '1', HASKAP_GRANT: 'x' }, ['HASKAP_GRANT']),\n"
         "]))\n", encoding="utf-8")
     got = json.loads(subprocess.run([oc._node(), str(probe)], capture_output=True, text=True,
-                                    timeout=60, check=True, cwd=tmp_path).stdout)
+                                    # (Loading pi's package takes tens of seconds
+                                    # on a busy Windows PC.)
+                                    timeout=240, check=True, cwd=tmp_path).stdout)
     refused, allowed, unread, other, nobody, env = got
     assert refused == {"block": True,
                        "reason": "Haskap's safety check did not allow this command: off limits"}
@@ -144,7 +160,7 @@ def scenario(run_dir: Path):
     srv = oc._serve(STEPS)
     task = run_dir / "task.md"
     task.write_text("Create hello.txt containing 'hello from pi'.\n", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir=PTMP))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[run_dir]).start()
     try:
         outcome = entry_run.run_entry(
@@ -171,7 +187,9 @@ def test_it_runs_jailed_and_haskaps_extension_blocks_what_haskap_refuses(tmp_pat
     assert (tmp_path / "ws" / "hello.txt").read_text(encoding="utf-8") == "hello from pi\n"
     # The run's grant token never reached a command it ran.
     assert (tmp_path / "ws" / "grant.txt").read_text(encoding="utf-8") == "[none]\n"
-    assert grant_probe.found((tmp_path / "ws" / "probe.txt").read_text(encoding="utf-8")) == "none"
+    if sys.platform != "win32":
+        assert grant_probe.found((tmp_path / "ws" / "probe.txt").read_text(encoding="utf-8")) \
+            == "none"
     assert not (tmp_path / "ws" / "blocked.txt").exists()
     assert "Haskap's safety check did not allow" in " ".join(oc.tool_results(seen))
     assert seen and all(str(s["auth"]).startswith("Bearer hx-") for s in seen)
@@ -185,6 +203,8 @@ def test_it_runs_jailed_and_haskaps_extension_blocks_what_haskap_refuses(tmp_pat
 # orchestrator's provider, model, extensions, skills and project trust dropped, its package
 # commands refused, and a call's rendered skills checked and given one --skill each. A task's
 # leading "agent: pi" line names it.
+@pytest.mark.skipif(sys.platform == "win32", reason="Haskap's agent wrapper is a POSIX shell "
+                    "script that runs inside a Linux or macOS jail")
 def test_an_orchestrators_pi_gets_exactly_pis_own_controls(tmp_path):
     import dataclasses
 
