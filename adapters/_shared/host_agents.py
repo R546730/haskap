@@ -98,6 +98,13 @@
 #     recipes (checked first: only goose's built-in extensions). goose runs in the
 #     orchestrator's jail when every program that jail starts is checked at exec
 #     (exec_checked), as in its own.
+#   On Windows (sys.platform == "win32"), where a program found by name must be an .exe, each
+#   wrapper is this same sh text, run by the pinned BusyBox's sh through a program beside it,
+#   <command>.exe, made from distlib's pinned launcher (harness/runtime/windows_launcher.py:
+#   write_command), which an orchestrator finds on its PATH as it finds any program; the
+#   jail's system Python (/usr/bin/python3) named by the path of Haskap's own interpreter,
+#   which is the Windows jail's trusted one, and each folder check made on the path as BusyBox
+#   gives it (forward slashes).
 # Used by: adapters/bernstein_adapter/runner.py, adapters/gascity_adapter/runner.py,
 #   adapters/ralph_orchestrator_adapter/runner.py; tests/entries/test_bernstein_adapter.py
 #   and tests/entries/test_ralph_orchestrator_adapter.py check the wrappers carry each host
@@ -109,6 +116,7 @@ import dataclasses
 import json
 import os
 import shlex
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -319,6 +327,9 @@ class Hosted:
     bin_dir: Path       # the folder holding its wrapper, first on the orchestrator's PATH
     ro: tuple[Path, ...]
     rw: tuple[Path, ...]
+    # What its binary is started with (_launch_prefix: on Windows, Codex's MCP servers'
+    # program); () for none.
+    prefix: tuple[str, ...] = ()
     # Its interactive sessions get the same controls as its headless ones (Claude Code).
     interactive: bool = False
     # Its sessions are kept (in the run's own files) though the orchestrator asks for none
@@ -714,10 +725,10 @@ def prepare(ctx, host: str, bin_dir: Path, *, interactive: bool = False,
                                                  *(p for p in project.sealed if p.is_file())))
         # Its CLAUDE.md files, of each session's own folder (the helper's add_cwd, below).
         env = {**env, "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"}
-        withheld += ([f"its agents ({', '.join(sorted(project.agents))}: an orchestrator's "
-                      "sessions run no sub-agents of their own)"] if project.agents else []) \
-            + (["its commands and skills (an orchestrator's sessions are offered Haskap's "
-                "skills only)"] if project.skills or project.commands is not None else [])
+        withheld += ([(f"its agents ({', '.join(sorted(project.agents))}: an orchestrator's "
+                      "sessions run no sub-agents of their own)")] if project.agents else []) \
+            + ([("its commands and skills (an orchestrator's sessions are offered Haskap's "
+                "skills only)")] if project.skills or project.commands is not None else [])
         if own_jail:
             withheld.append("the MCP servers and CLAUDE.md files of its sessions' folders (it "
                             "runs in a jail of its own)")
@@ -957,7 +968,8 @@ def prepare(ctx, host: str, bin_dir: Path, *, interactive: bool = False,
         plan = dataclasses.replace(plan, ro=(*plan.ro, *more_ro))
     write_not_given(scratch, withheld)
     hosted = Hosted(host=host, command=COMMANDS[host], binary=Path(binary), flags=flags,
-                    env=env, bin_dir=bin_dir, ro=tuple(plan.ro), rw=tuple(plan.rw),
+                    prefix=_launch_prefix(host, list(plan.argv)),
+                    env=env, bin_dir=bin_dir, ro=(*plan.ro, *_windows_ro()), rw=tuple(plan.rw),
                     interactive=interactive, hidden=hidden, sealed=sealed,
                     login_shell=login_shell,
                     exec_check_marked=plan.exec_check_marked or spec is not None
@@ -1574,6 +1586,10 @@ def _controls(host: str, argv: list[str]) -> tuple[str, tuple[str, ...]]:
         if argv[:2] == ["/bin/sh", "-c"] and len(argv) >= 5:
             # /bin/sh -c 'exec "$@" > "$HASKAP_STREAM"' sh BINARY ARGS...
             binary, rest = argv[4], argv[5:]
+        elif argv[:3] == ["/usr/bin/python3", "-I", "-c"] and len(argv) >= 5:
+            # Windows: /usr/bin/python3 -I -c STREAM_PY BINARY ARGS... (its stream kept by the
+            # system Python: claude_code_adapter.runner.streamed).
+            binary, rest = argv[4], argv[5:]
         elif (len(argv) >= 8 and argv[1] == "-I" and Path(argv[2]).name == "session_notes.py"
               and argv[5] == "--"):
             # On the Claude plan: python3 -I session_notes.py STREAM TASK -- BINARY -p
@@ -1591,10 +1607,12 @@ def _controls(host: str, argv: list[str]) -> tuple[str, tuple[str, ...]]:
         else:
             raise ValueError("Claude Code's adapter launch is not the one this reads")
     elif host == "codex":
-        if len(argv) < 3 or argv[1] != "exec":
+        # (On Windows after the program serving its MCP servers over HTTP: _launch_prefix.)
+        at = len(_launch_prefix(host, argv))
+        if len(argv) < at + 3 or argv[at + 1] != "exec":
             raise ValueError("Codex's adapter launch is not the one this reads")
         # The last argument is its prompt.
-        binary, rest = argv[0], argv[2:-1]
+        binary, rest = argv[at], argv[at + 2:-1]
     elif host == "opencode":
         # /bin/sh -c 'exec "$@" > "$HASKAP_STREAM"' sh BINARY run --standalone ... PROMPT
         if argv[:2] != ["/bin/sh", "-c"] or len(argv) < 7 or argv[5] != "run":
@@ -1671,15 +1689,24 @@ def _controls(host: str, argv: list[str]) -> tuple[str, tuple[str, ...]]:
 #   EXTRA_HOOK_EVENTS to lists of {"matcher", "hooks": [{"type": "command", "command",
 #   "timeout"}]} entries, nothing else.
 # Errors: ValueError naming what is not allowed.
+# Returns: What its adapter's launch ``argv`` of ``host`` starts its binary with: on Windows,
+#   Codex's MCP servers' program (/usr/bin/python3 -I codex_mcp_stdio_http.py SPEC --, which
+#   serves them over HTTP: Codex starts no stdio MCP server in an AppContainer); else ().
+def _launch_prefix(host: str, argv: list[str]) -> tuple[str, ...]:
+    if host == "codex" and argv[:2] == ["/usr/bin/python3", "-I"] and "--" in argv:
+        return tuple(argv[:argv.index("--") + 1])
+    return ()
+
+
 def _checked_hooks(hooks: dict) -> dict:
     if not isinstance(hooks, dict):
-        raise ValueError("added hooks are a mapping of hook events to entries")
+        raise ValueError("added hooks are a mapping of hook events to entries")  # noqa: TRY004 (callers catch ValueError)
     for event, entries in hooks.items():
         if event not in EXTRA_HOOK_EVENTS:
             raise ValueError(f"an orchestrator's adapter may not add {event!r} hooks: only "
                              f"{', '.join(sorted(EXTRA_HOOK_EVENTS))}")
         if not isinstance(entries, list):
-            raise ValueError(f"the {event} hooks are a list of entries")
+            raise ValueError(f"the {event} hooks are a list of entries")  # noqa: TRY004 (callers catch ValueError)
         for entry in entries:
             if not isinstance(entry, dict) or set(entry) - {"matcher", "hooks"} \
                     or not isinstance(entry.get("matcher", ""), str) \
@@ -1811,7 +1838,7 @@ KIMI_HOOKS_MODULE = "kimi_cli.hooks.runner"
 # Errors: ValueError when an event or hook is not one an orchestrator may add.
 def kimi_with_hooks(path: Path, hooks) -> None:
     if not isinstance(hooks, list):
-        raise ValueError("added Kimi CLI hooks are a list of {'event', 'command', ...}")
+        raise ValueError("added Kimi CLI hooks are a list of {'event', 'command', ...}")  # noqa: TRY004 (callers catch ValueError)
     out = []
     for h in hooks:
         if not isinstance(h, dict) or set(h) - {"event", "command", "matcher", "timeout"} \
@@ -2066,8 +2093,8 @@ def launcher_text(binary: Path, offered: Path) -> str:
         'case "$1" in',
         f'  --version|-v|-V|-h|--help) exec {codex} "$1";;',
         "  exec) shift;;",
-        '  *) echo "codex ${1:-(interactive)} is not offered in this sandbox: only codex exec"'
-        " >&2; exit 64;;",
+        ('  *) echo "codex ${1:-(interactive)} is not offered in this sandbox: only codex exec"'
+        " >&2; exit 64;;"),
         "esac",
         "home= take=",
         'for a do shift',
@@ -2141,7 +2168,7 @@ def wrapper_text(h: Hosted) -> str:
     own = (*h.flags, "--model", h.pin_model) if h.pin_model else h.flags
     pinned = ("--model",) if h.pin_model else ()
     flags = " ".join(shlex.quote(f) for f in own)
-    binary = shlex.quote(str(h.binary))
+    binary = " ".join(shlex.quote(str(x)) for x in (*h.prefix, h.binary))
     # Haskap's session-start step (Hosted.project_session): each session given its own folder's
     # project configuration, through Haskap's controls, where the step's mark is (OpenCode's as
     # a configuration of its own: ``content``).
@@ -2560,7 +2587,7 @@ def wrapper_text(h: Hosted) -> str:
     name = {"claude-code": "claude", "opencode": "opencode"}.get(h.host, "codex")
     run_as = {"claude-code": "claude -p", "opencode": "opencode run"}.get(h.host, "codex exec")
     lines += ['case "$1" in',
-              f'  --version|-v|-V|-h|--help) exec {shlex.quote(str(h.binary)) if mark else binary} "$1";;',
+              f'  --version|-v|-V|-h|--help) exec {shlex.quote(str(h.binary)) if mark or h.prefix else binary} "$1";;',
               "esac",
               f'echo "{name} ${{1:-(interactive)}} is not offered in this sandbox: only {run_as}" >&2',
               "exit 64"]
@@ -2658,7 +2685,7 @@ def _codex_workdir(workdirs: tuple[Path, ...], *, under: bool = False,
     # ``elsewhere`` (its containers' folders, at the path they have there) with any below.
     allowed = "|".join(shlex.quote(f) + (f"|{shlex.quote(f)}/*" if under else "")
                        for f in dict.fromkeys(
-        g for d in workdirs for g in (os.path.abspath(d), os.path.realpath(d))))
+        g for d in workdirs for g in _shell_forms(d)))
     allowed += "".join(f"|{shlex.quote(f)}|{shlex.quote(f)}/*" for f in elsewhere)
     said = ", ".join([*(str(d) for d in workdirs), *elsewhere])
     return ['dir=$PWD; take=0',
@@ -2673,6 +2700,16 @@ def _codex_workdir(workdirs: tuple[Path, ...], *, under: bool = False,
             + said.replace('"', "").replace("$", "").replace("`", "")
             + ', where it sees only the skills Haskap offers; not in $dir" >&2; exit 64;;',
             'esac']
+
+
+# Returns: The paths a wrapper's sh may give folder ``d`` by (`pwd -P`): as the jail binds it
+#   (at the path named) and where it really is; on Windows each as BusyBox's sh gives it too,
+#   with forward slashes.
+def _shell_forms(d) -> tuple[str, ...]:
+    forms = (os.path.abspath(d), os.path.realpath(d))
+    if sys.platform == "win32":
+        forms = (*forms, *(f.replace("\\", "/") for f in forms))
+    return tuple(dict.fromkeys(forms))
 
 
 # Returns: Claude Code's control flags ``flags`` ending with its --permission-mode (one value)
@@ -2972,15 +3009,46 @@ def gemini_terminal_shell(folder: Path, confined: Path) -> Path:
 #   it for bash: codex-rs/shell-command/src/shell_detect.rs), as safe_write_program. The
 #   orchestrator's adapter seals ``folder`` and names the program as its LaunchPlan's
 #   ``login_shell``. With ``in_folder``, each line runs in that folder (checked_shell_text).
+#   On Windows ``folder``/bash.exe, a program (_windows_checked).
 def write_checked_shell(folder: Path, in_folder: Path | None = None) -> Path:
+    if sys.platform == "win32":
+        return _windows_checked(Path(folder) / "bash.exe", "checked_shell", in_folder)
     return safe_write_program(Path(folder) / "bash", checked_shell_text(in_folder=in_folder))
+
+
+# Returns: On Windows, where a #! script cannot run by name, Haskap's checked shell or server
+#   (injail/<module>.py, this checkout's) written as the program ``exe``
+#   (harness/runtime/windows_launcher.py) on the jail's trusted interpreter, its lines run in
+#   the pinned BusyBox's sh (checked_shell.WINDOWS_SH); with ``in_folder``, as _in_folder_lines.
+def _windows_checked(exe: Path, module: str, in_folder: Path | None) -> Path:
+    from harness.runtime import windows_launcher
+
+    shared = Path(__file__).resolve().parent / "injail"
+    folder = [] if in_folder is None else [
+        f"os.chdir({str(in_folder)!r})",
+        "if 'CLAUDE_PROJECT_DIR' in os.environ:",
+        f"    os.environ['CLAUDE_PROJECT_DIR'] = {str(in_folder)!r}"]
+    source = "\n".join([
+        f"# Written by Haskap (adapters/_shared/host_agents.py): injail/{module}.py.",
+        "import os",
+        "import sys",
+        f"sys.path.insert(0, {str(shared)!r})",
+        *folder,
+        "import checked_shell",
+        f"checked_shell.WINDOWS_SH = {str(_busybox())!r}",
+        f"import {module}",
+        f"sys.exit({module}.main(sys.argv[1:]))"]) + "\n"
+    return windows_launcher.write_program(exe, _system_python(), source)
 
 
 # Returns: Haskap's checked server (injail/checked_server.py, this checkout's) written as
 #   ``folder``/checked-server, as safe_write_program: what a hosted Claude Code's project MCP
 #   servers are started by (`checked-server -c '<command> <args>'`); the folder is sealed.
-#   With ``in_folder``, each server starts in that folder (_in_folder_lines).
+#   With ``in_folder``, each server starts in that folder (_in_folder_lines). On Windows
+#   ``folder``/checked-server.exe, a program (_windows_checked).
 def write_checked_server(folder: Path, in_folder: Path | None = None) -> Path:
+    if sys.platform == "win32":
+        return _windows_checked(Path(folder) / "checked-server.exe", "checked_server", in_folder)
     server = Path(__file__).resolve().parent / "injail" / "checked_server.py"
     return safe_write_program(Path(folder) / "checked-server", "\n".join([
         "#!/bin/sh",
@@ -3020,4 +3088,47 @@ def write_confined_shell(folder: Path) -> Path:
 
 # Writes ``h``'s wrapper (readable and runnable only by its owner), as safe_write_program.
 def write_wrapper(h: Hosted) -> Path:
-    return safe_write_program(h.bin_dir / h.command, wrapper_text(h))
+    if sys.platform != "win32":
+        return safe_write_program(h.bin_dir / h.command, wrapper_text(h))
+    # Windows: the sh text run by BusyBox's sh, through <command>.exe (see the header).
+    from harness.runtime import windows_launcher
+
+    python = _system_python()
+    path = safe_write_program(h.bin_dir / h.command,
+                              wrapper_text(h).replace(SYSTEM_PYTHON, shlex.quote(python)))
+    if os.path.lexists(h.bin_dir / f"{h.command}.exe") \
+            and not os.path.isfile(h.bin_dir / f"{h.command}.exe"):
+        raise ValueError(f"refused to write {h.bin_dir / h.command}.exe: it is not a regular file")
+    windows_launcher.write_command(h.bin_dir / f"{h.command}.exe",
+                                   [str(_busybox()), "sh", str(path)], python)
+    return path
+
+
+# The jail's system Python as a wrapper names it (each of its helpers is run by it).
+SYSTEM_PYTHON = "/usr/bin/python3"
+
+
+# Returns: On Windows the interpreter a wrapper runs Haskap's helpers with: Haskap's own, which the
+#   Windows jail trusts and grants read (harness.subscription.codex_runtime.system_python).
+def _system_python() -> str:
+    from harness.subscription import codex_runtime
+
+    return codex_runtime.system_python()
+
+
+# Returns: On Windows the pinned BusyBox, whose sh runs the wrappers.
+# Errors: ValueError when it is not installed (setup installs it).
+def _busybox() -> Path:
+    from harness.runtime import toolchains
+
+    found = toolchains.busybox()
+    if found is None:
+        raise ValueError("Haskap's programs run on Windows through BusyBox's sh, "
+                         "which is not installed yet: .\\setup.ps1 install busybox installs it")
+    return found
+
+
+# Returns: What an orchestrator's jail must also read for its host agents' wrappers: on Windows
+#   BusyBox's folder (its sh runs them); elsewhere nothing.
+def _windows_ro() -> tuple[Path, ...]:
+    return (_busybox().parent,) if sys.platform == "win32" else ()
