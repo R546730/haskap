@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -39,8 +40,9 @@ from harness.entries import (
 )
 
 LINUX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "The Unity CLI and Unreal Engine run only on Linux (their manifests name no Windows "
-    "platform), and so do the game-dev packs given them"))
+    "The Unity CLI runs only on Linux (its manifest names no Windows platform), and so do the "
+    "game-dev packs given it; Unreal Engine's Windows engine is checked by the WINDOWS_ONLY tests"))
+WINDOWS_ONLY = pytest.mark.skipif(sys.platform != "win32", reason="an Unreal Engine for Windows")
 
 UNITY, UNREAL = "unity-cli", "unreal-engine"
 UNITY_TERMS = "https://unity.com/legal/terms-of-service"
@@ -549,3 +551,126 @@ def test_a_game_dev_skills_jail_sees_the_persons_own_engines(tmp_path, monkeypat
                  f"stand-in unity build --editor-path {eds}/6000.3.7f1/Editor/Unity",
                  "no-raw-editor"):
         assert said in out, out[-3000:]
+
+
+# A stand-in Unreal Engine for Windows: its editor programs (Windows' cmd.exe under their
+# names, a real program to start) and RunUAT.bat, which echoes what it is asked.
+def _win_engine(root: Path) -> Path:
+    win64 = root / "Engine" / "Binaries" / "Win64"
+    win64.mkdir(parents=True)
+    cmd = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "cmd.exe"
+    for name in ("UnrealEditor-Cmd.exe", "UnrealEditor.exe"):
+        shutil.copy2(cmd, win64 / name)
+    bat = root / "Engine" / "Build" / "BatchFiles" / "RunUAT.bat"
+    bat.parent.mkdir(parents=True)
+    bat.write_text("@echo stand-in RunUAT.bat %*\r\n", encoding="utf-8")
+    (root / "Engine" / "Saved").mkdir()
+    return root
+
+
+# On Windows: the Launcher's or a source build's engine folder (Engine/Binaries/Win64), written
+# as Explorer copies it too; never a drive's root, Windows, Program Files or the Users folder.
+@WINDOWS_ONLY
+def test_a_windows_engine_folder_is_checked(tmp_path):
+    prog = _prog(UNREAL)
+    eng = _win_engine(tmp_path / "UE")
+    assert own_programs.checked(prog, eng) == eng
+    assert own_programs.checked(prog, str(eng) + "\\") == eng
+    assert own_programs.checked(prog, str(eng).replace("\\", "/")) == eng
+    for bad, why in (("UE", "full path"), (rf"{eng}\..\UE", "plain path"),
+                     ("C:\\", "system or home"),
+                     (os.environ.get("SystemRoot", r"C:\Windows"), "system or home"),
+                     (os.environ.get("ProgramFiles", r"C:\Program Files"), "system or home"),
+                     (str(Path.home().parent), "system or home"),
+                     (str(Path.home()), "system or home"),
+                     (str(tmp_path / "missing"), "no folder")):
+        with pytest.raises(own_programs.Refused, match=why):
+            own_programs.checked(prog, bad)
+    linux = _engine(tmp_path / "LinuxUE")
+    assert own_programs.checked(prog, linux) == linux
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(own_programs.Refused, match="does not hold it"):
+        own_programs.checked(prog, empty)
+
+
+# Its folders for the jail on Windows: the engine read-only, its Saved folder writable, and
+# Engine/Binaries/Win64 and Engine/Build/BatchFiles (the folders that are there) on PATH.
+@WINDOWS_ONLY
+def test_a_windows_engine_is_given_with_its_win64_programs(tmp_path, monkeypatch):
+    eng = _win_engine(tmp_path / "UE")
+    _save("unreal-engine-folder", {"UNREAL_ENGINE_FOLDER": str(eng)}, monkeypatch)
+    mounts, env, path = own_programs.mounts(_e(UNREAL))
+    assert mounts == [("--ro-bind", str(eng), str(eng)),
+                      ("--bind", str(eng / "Engine/Saved"), str(eng / "Engine/Saved"))]
+    assert env == {"UNREAL_ENGINE_FOLDER": str(eng)}
+    assert path == [str(eng / "Engine/Binaries/Win64"), str(eng / "Engine/Build/BatchFiles")]
+
+
+UNREAL_CLIENT = r"""
+import os, shutil, subprocess
+eng = os.environ["UNREAL_ENGINE_FOLDER"]
+ed = shutil.which("UnrealEditor-Cmd")
+print("editor-on-path" if ed and os.path.dirname(ed).lower() ==
+      os.path.join(eng, "Engine", "Binaries", "Win64").lower() else f"editor {ed}")
+print(subprocess.run([ed, "/d", "/c", "echo stand-in UnrealEditor-Cmd -run=DataValidation"],
+                     capture_output=True, text=True, check=False).stdout.strip())
+print(subprocess.run(["cmd.exe", "/d", "/c", "RunUAT.bat BuildCookRun"],
+                     capture_output=True, text=True, check=False).stdout.strip())
+try:
+    open(os.path.join(eng, "Engine", "x"), "w").close()
+    print("engine-writable")
+except OSError:
+    print("engine-read-only")
+with open(os.path.join(eng, "Engine", "Saved", "log"), "w") as f:
+    f.write("x")
+print("saved-writable")
+"""
+
+
+def _win_jail_ready() -> bool:
+    from tests.entries.test_run_entry import _bwrap_works
+
+    return sys.platform == "win32" and _bwrap_works()
+
+
+# The real Windows jail of an Unreal Engine run: the person's engine (a stand-in) read-only at
+# its own path, UnrealEditor-Cmd.exe found on PATH and started, RunUAT.bat run through cmd.exe,
+# and only its Saved folder writable.
+@pytest.mark.skipif(not _win_jail_ready(), reason="the Windows sandbox is not available here")
+def test_an_unreal_run_on_windows_uses_the_persons_engine_in_the_jail(tmp_path, monkeypatch,
+                                                                     accepted):
+    import subprocess
+
+    from harness.runtime import winsock_unix
+    from harness.runtime.run_env import subprocess_env
+
+    eng = _win_engine(tmp_path / "UE")
+    _save("unreal-engine-folder", {"UNREAL_ENGINE_FOLDER": str(eng)}, monkeypatch)
+    real = install.installed
+    monkeypatch.setattr(install, "installed",
+                        lambda e: e.source_dir if e.id == UNREAL else real(e))
+    run, ptmp = tmp_path / "run", tmp_path / "ptmp"
+    ws = run / "ws"
+    ws.mkdir(parents=True)
+    ptmp.mkdir()
+    (ws / "client.py").write_text(UNREAL_CLIENT, encoding="utf-8")
+    relay = winsock_unix.unix_bind(str(ptmp / "relay.sock"))
+    b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[run])
+    req = {"entry": "claude-code", "pack": UNREAL, "proxy_socket": "/tmp/relay.sock",
+           "plan": {"argv": ["/usr/bin/python3", "-I", str(ws / "client.py")],
+                    "env": {"HOME": str(ws), "TMPDIR": str(ws)},
+                    "chdir": str(ws), "ro": [], "rw": [str(ws)]}}
+    cmd, env, tok = b.command(req)
+    try:
+        proc = subprocess.run(cmd, env={**subprocess_env(env, harness_tools=False), **tok},
+                              capture_output=True, text=True, timeout=600, check=False)
+    finally:
+        relay.close()
+    out = proc.stdout + proc.stderr
+    assert proc.returncode == 0, out[-3000:]
+    for said in ("editor-on-path", "stand-in UnrealEditor-Cmd -run=DataValidation",
+                 "stand-in RunUAT.bat BuildCookRun", "engine-read-only", "saved-writable"):
+        assert said in out, out[-3000:]
+    assert not (eng / "Engine" / "x").exists()
+    assert (eng / "Engine" / "Saved" / "log").read_text(encoding="utf-8") == "x"
