@@ -40,7 +40,6 @@ from __future__ import annotations
 
 import json
 import re
-import sys
 from pathlib import Path
 
 from adapters._shared import model_env, offline, search_env
@@ -50,16 +49,6 @@ from harness.runtime import file_lock
 HERE = Path(__file__).resolve().parent
 
 
-# Returns: tiktoken's TIKTOKEN_CACHE_DIR on Windows, LiteLLM's bundled tokenizer folder in the
-#   installation's Lib\site-packages (offline.tiktoken_env looks for it where Linux and macOS
-#   put it, lib/python3*/site-packages), or {} when it has none.
-def windows_tiktoken_env(install_dir: Path) -> dict[str, str]:
-    from harness.entries import install
-
-    found = [p / "litellm" / "litellm_core_utils" / "tokenizers"
-             for p in install.venv_site_packages(Path(install_dir) / "venv")]
-    found = [p for p in found if p.is_dir()]
-    return {"TIKTOKEN_CACHE_DIR": str(found[0])} if found else {}
 # The paper types it indexes and reads without extras (its IndexSettings.files_filter and
 # readers; Word, Excel and PowerPoint need its "office" extra, which is not installed).
 # Its index's own default files (its settings' files_filter): with its office extra installed,
@@ -551,7 +540,6 @@ class _Runner:
             "HF_HUB_OFFLINE": "1", "HF_HUB_DISABLE_TELEMETRY": "1", "DO_NOT_TRACK": "1",
             # tiktoken's encodings from LiteLLM's wheel, never downloaded.
             **offline.tiktoken_env(ctx.install_dir),
-            **(windows_tiktoken_env(ctx.install_dir) if sys.platform == "win32" else {}),
             **search_env.for_run(ctx),
         }
         interpreter = install.interpreter_root(ctx.install_dir)
@@ -581,10 +569,10 @@ class _Runner:
             from harness.entries import accounts
 
             saved = accounts.env_for(ctx.entry.manifest)
-            if zotero is not None:
-                if not (ctx.install_dir / install.ENVS / "zotero").is_dir():
-                    raise ValueError("PaperQA's Zotero papers (its zotero extra) are installed "
-                                     "on Linux only")
+            if zotero is not None \
+                    and not (ctx.install_dir / install.ENVS / "zotero").is_dir():
+                raise ValueError("PaperQA's Zotero papers (its zotero extra) are installed "
+                                 "on Linux only")
             if zotero is not None and zotero.get("desktop"):
                 # Zotero desktop's local API (pyzotero's local mode), which answers an
                 # attachment with a file:// link into the person's Zotero data folder: each
@@ -646,8 +634,8 @@ class _Runner:
                 # reader's api_base where the task names none.
                 base = server_url(saved[url_var], "nemotron-parse server")
                 params = {**params, "api_base": base}
-                argv += (f"--setting=parsing.reader_config.api_params.api_base="
-                         f"{json.dumps(base)}",)
+                argv += ("--setting=parsing.reader_config.api_params.api_base="
+                         + json.dumps(base),)
             more, keys = nemotron_hosts(params, saved)
             hosts += more
             secrets.update(keys)
