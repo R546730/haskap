@@ -2480,5 +2480,17 @@
  "It takes no sign-ins from your browser.": "لا يأخذ أي تسجيلات دخول من متصفحك.",
  "That browser profile's cookies could not be read.": "تعذّرت قراءة ملفات تعريف الارتباط لملف تعريف المتصفح هذا.",
  "Choose at least one site.": "اختر موقعًا واحدًا على الأقل.",
- "That browser profile does not have cookies for every site chosen.": "ملف تعريف المتصفح هذا لا يحتوي ملفات تعريف ارتباط لكل المواقع المختارة."
+ "That browser profile does not have cookies for every site chosen.": "ملف تعريف المتصفح هذا لا يحتوي ملفات تعريف ارتباط لكل المواقع المختارة.",
+ "It cannot be upgraded here.": "لا يمكن ترقيته هنا.",
+ "It has no upgrade to install.": "لا توجد ترقية لتثبيتها.",
+ "Its upgrade is being installed; wait until it finishes.": "ترقيته قيد التثبيت؛ انتظر حتى تنتهي.",
+ "gstack {tag} is being installed already; the next runs use it once it is.": "يجري تثبيت gstack {tag} بالفعل؛ ستستخدمه عمليات التشغيل التالية عند اكتماله.",
+ "Haskap could not read gstack's newest release from GitHub ({error}); nothing was changed.": "تعذّر على Haskap قراءة أحدث إصدار من gstack من GitHub ({error})؛ لم يتغير شيء.",
+ "You're on gstack {tag}, its newest release.": "أنت على gstack {tag}، أحدث إصداراته.",
+ "Upgrade gstack from {old} to {new}, its newest release? Haskap fetches that release from GitHub at its exact commit, with what it needs that {old} does not (a newer Bun by the sha256 gstack records, a newer Chrome for its browser, its sha256 recorded when Haskap first fetches it), and builds it on this computer from gstack's own lockfile. This run stays on {old}; the next runs use {new} once it is installed. Skills it adds ask you every time until Haskap reviews them. gstack's Setup can take you back to {shipped}, the version this Haskap ships.": "ترقية gstack من {old} إلى {new}، أحدث إصداراته؟ يجلب Haskap ذلك الإصدار من GitHub عند الالتزام نفسه تمامًا، مع ما يحتاجه ولا يحتاجه {old} (‏Bun أحدث وفق sha256 الذي يسجّله gstack، وChrome أحدث لمتصفحه يسجّل Haskap قيمة sha256 له عند أول جلب)، ويبنيه على هذا الحاسوب من ملف القفل الخاص بـ gstack. يبقى هذا التشغيل على {old}؛ وتستخدم عمليات التشغيل التالية {new} بعد تثبيته. المهارات التي يضيفها تسألك في كل مرة حتى يراجعها Haskap. يمكن لإعداد gstack أن يعيدك إلى {shipped}، الإصدار الذي يأتي مع Haskap هذا.",
+ "Upgrade": "ترقية",
+ "Not now": "ليس الآن",
+ "The person did not approve the upgrade; gstack stays on {tag}.": "لم يوافق الشخص على الترقية؛ يبقى gstack على {tag}.",
+ "The upgrade could not start ({error}); gstack stays on {tag}.": "تعذّر بدء الترقية ({error})؛ يبقى gstack على {tag}.",
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "تمت الموافقة: يثبّت Haskap ‏gstack {new} على هذا الحاسوب. يبقى هذا التشغيل على {old}؛ وتستخدم عمليات التشغيل التالية {new} بعد تثبيته (يوضح إعداد gstack سير العمل)."
 }

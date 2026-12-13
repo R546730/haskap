@@ -5264,5 +5264,11 @@
  "That browser profile’s cookies could not be read.": "Cookie profil browser itu tidak dapat dibaca.",
  "Saved. Haskap read all {n} of their cookies.": "Tersimpan. Haskap membaca semua {n} cookie-nya.",
  "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "Tersimpan, tetapi Haskap hanya membaca {readable} dari {n} cookie-nya: sisanya dikunci oleh keyring sistem Anda, yang tidak dapat dibacanya di sini (di Linux ia membacanya dengan secret-tool, dari libsecret).",
- "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "Tersimpan, tetapi Haskap hanya membaca {readable} dari {n} cookie-nya: sisanya dalam bentuk yang tidak dapat dibacanya."
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "Tersimpan, tetapi Haskap hanya membaca {readable} dari {n} cookie-nya: sisanya dalam bentuk yang tidak dapat dibacanya.",
+ "Version": "Versi",
+ "Go back to {tag}": "Kembali ke {tag}",
+ "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this computer.": "{tag}, versi yang dibawa Haskap. Upgrade yang Anda setujui dalam sebuah run memasang rilis yang lebih baru di komputer ini.",
+ "{new}, upgraded on this computer (Haskap ships {shipped}).": "{new}, di-upgrade di komputer ini (Haskap membawa {shipped}).",
+ "Upgrading to {new} on this computer. Runs use {old} until it is installed.": "Meng-upgrade ke {new} di komputer ini. Run memakai {old} sampai terpasang.",
+ "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "Upgrade ke {new} tidak selesai: {error} Run memakai {shipped}."
 }

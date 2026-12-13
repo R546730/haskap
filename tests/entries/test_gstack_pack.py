@@ -29,7 +29,7 @@ from harness.entries import (
 ID = "gstack"
 COMMIT = "306ff23b9d2bd7951b7f6c408c7376f3237520c9"
 # Every skill of it but the ones left out, each by its SKILL.md name.
-LEFT_OUT = {"captain", "gstack-upgrade", "ios-qa", "ios-fix", "ios-design-review"}
+LEFT_OUT = {"captain", "ios-qa", "ios-fix", "ios-design-review"}
 POINTS = ["review-change", "review-plan", "test-and-fix", "design", "update-docs", "ship"]
 # Bun 1.4.4's zips, by its SHASUMS256.txt.
 BUN = {"linux-x64": "bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c",
@@ -114,7 +114,10 @@ def test_it_is_installed_as_its_setup_builds_it():
                  "gstack/design/dist/design", "gstack-state/config.yaml"):
         assert made in b.makes
     seed = " ".join(b.steps[1])
-    assert "telemetry: off" in seed and "update_check: false" in seed
+    # (Its update check stays on, as upstream's: gstack-upgrade is Haskap's, with approval.)
+    assert "telemetry: off" in seed and "update_check" not in seed
+    assert "raw.githubusercontent.com" in m.network.hosts
+    assert m.pack.tools["gstack-upgrade-request"] == "bin/gstack-upgrade-request"
     assert ".telemetry-prompted" in seed
     # Playwright 1.65.0's own browsers (revision 1254), its FFmpeg, gh and glab, everywhere.
     for plat, downloads in i.extra.items():

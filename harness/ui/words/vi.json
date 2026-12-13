@@ -5264,5 +5264,11 @@
  "That browser profile’s cookies could not be read.": "Không đọc được cookie của hồ sơ trình duyệt đó.",
  "Saved. Haskap read all {n} of their cookies.": "Đã lưu. Haskap đã đọc được cả {n} cookie của chúng.",
  "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "Đã lưu, nhưng Haskap chỉ đọc được {readable} trong {n} cookie của chúng: số còn lại bị khóa bởi chuỗi khóa của hệ thống, mà nó không đọc được ở đây (trên Linux nó đọc bằng secret-tool của libsecret).",
- "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "Đã lưu, nhưng Haskap chỉ đọc được {readable} trong {n} cookie của chúng: số còn lại ở dạng nó không đọc được."
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "Đã lưu, nhưng Haskap chỉ đọc được {readable} trong {n} cookie của chúng: số còn lại ở dạng nó không đọc được.",
+ "Version": "Phiên bản",
+ "Go back to {tag}": "Quay lại {tag}",
+ "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this computer.": "{tag}, phiên bản Haskap đi kèm. Bản nâng cấp bạn duyệt trong một lần chạy sẽ cài bản phát hành mới hơn trên máy tính này.",
+ "{new}, upgraded on this computer (Haskap ships {shipped}).": "{new}, đã nâng cấp trên máy tính này (Haskap đi kèm {shipped}).",
+ "Upgrading to {new} on this computer. Runs use {old} until it is installed.": "Đang nâng cấp lên {new} trên máy tính này. Các lần chạy dùng {old} cho đến khi cài xong.",
+ "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "Việc nâng cấp lên {new} chưa hoàn tất: {error} Các lần chạy dùng {shipped}."
 }

@@ -2480,5 +2480,17 @@
  "It takes no sign-ins from your browser.": "它不从你的浏览器获取登录。",
  "That browser profile's cookies could not be read.": "无法读取该浏览器配置文件的 Cookie。",
  "Choose at least one site.": "请至少选择一个网站。",
- "That browser profile does not have cookies for every site chosen.": "该浏览器配置文件没有所选每个网站的 Cookie。"
+ "That browser profile does not have cookies for every site chosen.": "该浏览器配置文件没有所选每个网站的 Cookie。",
+ "It cannot be upgraded here.": "这里无法升级它。",
+ "It has no upgrade to install.": "没有要安装的升级。",
+ "Its upgrade is being installed; wait until it finishes.": "它的升级正在安装;请等它完成。",
+ "gstack {tag} is being installed already; the next runs use it once it is.": "gstack {tag} 已经在安装;完成后,之后的运行会使用它。",
+ "Haskap could not read gstack's newest release from GitHub ({error}); nothing was changed.": "Haskap 无法从 GitHub 读取 gstack 的最新版本({error});没有做任何更改。",
+ "You're on gstack {tag}, its newest release.": "你用的是 gstack {tag},它的最新版本。",
+ "Upgrade gstack from {old} to {new}, its newest release? Haskap fetches that release from GitHub at its exact commit, with what it needs that {old} does not (a newer Bun by the sha256 gstack records, a newer Chrome for its browser, its sha256 recorded when Haskap first fetches it), and builds it on this computer from gstack's own lockfile. This run stays on {old}; the next runs use {new} once it is installed. Skills it adds ask you every time until Haskap reviews them. gstack's Setup can take you back to {shipped}, the version this Haskap ships.": "要把 gstack 从 {old} 升级到最新版本 {new} 吗?Haskap 会从 GitHub 按确切的 commit 获取该版本,以及它需要而 {old} 没有的东西(按 gstack 记录的 sha256 获取更新的 Bun,为它的浏览器获取更新的 Chrome,其 sha256 由 Haskap 在首次获取时记录),并用 gstack 自己的 lockfile 在这台电脑上构建。本次运行仍用 {old};安装完成后,之后的运行使用 {new}。它新增的 skill 在 Haskap 审查之前每次都会询问你。gstack 的设置可以让你回到 {shipped},即这个 Haskap 自带的版本。",
+ "Upgrade": "升级",
+ "Not now": "暂不",
+ "The person did not approve the upgrade; gstack stays on {tag}.": "对方没有批准升级;gstack 仍为 {tag}。",
+ "The upgrade could not start ({error}); gstack stays on {tag}.": "升级无法开始({error});gstack 仍为 {tag}。",
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "已批准:Haskap 正在这台电脑上安装 gstack {new}。本次运行仍用 {old};安装完成后,之后的运行使用 {new}(gstack 的设置会显示进度)。"
 }

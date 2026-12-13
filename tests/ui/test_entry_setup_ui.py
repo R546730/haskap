@@ -381,3 +381,39 @@ def test_gstack_takes_the_sign_ins_of_the_sites_chosen(journey, tmp_path, monkey
         assert not page.errors, page.errors
     finally:
         page.close()
+
+
+# gstack's Version row (page/entry_setup.js entryVersionRow): the version Haskap ships; an
+# upgrade that did not finish says why with Try again and Go back; Go back drops it.
+def test_gstack_shows_its_version_and_goes_back(journey, tmp_path, monkeypatch):
+    from harness import paths
+    from harness.entries import local_pins
+
+    real = install_queue.state_of
+    monkeypatch.setattr(install_queue, "state_of", lambda e: {**real(e), "installed": True}
+                        if e.id == "gstack" else real(e))
+    monkeypatch.setattr(setup, "_installed", lambda e: e.id == "gstack")
+    monkeypatch.setattr(paths, "data_dir", lambda: tmp_path / "data")
+    page = _page(journey, tmp_path)
+    try:
+        page.js("location.hash = '#catalog/gstack'; return 1")
+        row = page.js("""await until(() => document.querySelector('[data-part=entry-setup-version]'), 20000);
+            const r = document.querySelector('[data-part=entry-setup-version]');
+            return {state: r.dataset.state, text: r.innerText}""")
+        assert row["state"] == "shipped" and "the version Haskap ships" in row["text"], row
+        local_pins.write("gstack", {"entry": "gstack", "tag": "v1.111.1.0", "commit": "2" * 40,
+                                    "from": {"tag": "v1.104.1.0", "commit": "3" * 40},
+                                    "state": "failed", "error": "No network.", "patches": {}})
+        page.js("location.hash = '#catalog'; return 1")
+        page.js("location.hash = '#catalog/gstack'; return 1")
+        row = page.js("""await until(() => document.querySelector('[data-part=entry-setup-version][data-state=failed]'), 20000);
+            const r = document.querySelector('[data-part=entry-setup-version]');
+            return {text: r.innerText, retry: !!r.querySelector('[data-part=entry-version-retry]')}""")
+        assert "did not finish: No network." in row["text"] and row["retry"], row
+        page.js("""document.querySelector('[data-part=entry-version-back]').click();
+            await until(() => document.querySelector('[data-part=entry-setup-version][data-state=shipped]'), 15000);
+            return 1""")
+        assert local_pins.read("gstack") is None
+        assert not page.errors, page.errors
+    finally:
+        page.close()

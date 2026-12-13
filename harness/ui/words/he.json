@@ -5264,5 +5264,11 @@
  "That browser profile’s cookies could not be read.": "לא ניתן היה לקרוא את קובצי ה-Cookie של פרופיל הדפדפן הזה.",
  "Saved. Haskap read all {n} of their cookies.": "נשמר. Haskap קרא את כל {n} קובצי ה-Cookie שלהם.",
  "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "נשמר, אבל Haskap קרא רק {readable} מתוך {n} קובצי ה-Cookie שלהם: השאר נעולים במחזיק המפתחות של המערכת, שלא ניתן היה לקרוא כאן (ב-Linux הוא קורא אותו עם secret-tool מ-libsecret).",
- "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "נשמר, אבל Haskap קרא רק {readable} מתוך {n} קובצי ה-Cookie שלהם: השאר בצורה שהוא לא יודע לקרוא."
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "נשמר, אבל Haskap קרא רק {readable} מתוך {n} קובצי ה-Cookie שלהם: השאר בצורה שהוא לא יודע לקרוא.",
+ "Version": "גרסה",
+ "Go back to {tag}": "חזרה אל {tag}",
+ "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this computer.": "{tag}, הגרסה ש-Haskap מגיע איתה. שדרוג שתאשרו בהרצה מתקין גרסה חדשה יותר במחשב הזה.",
+ "{new}, upgraded on this computer (Haskap ships {shipped}).": "{new}, שודרג במחשב הזה (Haskap מגיע עם {shipped}).",
+ "Upgrading to {new} on this computer. Runs use {old} until it is installed.": "משדרג אל {new} במחשב הזה. ההרצות משתמשות ב-{old} עד שההתקנה תסתיים.",
+ "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "השדרוג אל {new} לא הסתיים: {error} ההרצות משתמשות ב-{shipped}."
 }

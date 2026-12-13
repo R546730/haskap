@@ -5264,5 +5264,11 @@
  "That browser profile’s cookies could not be read.": "Bu tarayıcı profilinin çerezleri okunamadı.",
  "Saved. Haskap read all {n} of their cookies.": "Kaydedildi. Haskap çerezlerinin {n} tanesinin hepsini okudu.",
  "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "Kaydedildi, ancak Haskap {n} çerezden yalnızca {readable} tanesini okuyabildi: diğerleri sisteminizin anahtar zinciriyle kilitli ve burada okunamadı (Linux'ta onu libsecret'in secret-tool aracıyla okur).",
- "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "Kaydedildi, ancak Haskap {n} çerezden yalnızca {readable} tanesini okuyabildi: diğerleri okuyamadığı bir biçimde."
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "Kaydedildi, ancak Haskap {n} çerezden yalnızca {readable} tanesini okuyabildi: diğerleri okuyamadığı bir biçimde.",
+ "Version": "Sürüm",
+ "Go back to {tag}": "{tag} sürümüne dön",
+ "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this computer.": "{tag}, Haskap'ın getirdiği sürüm. Bir çalıştırmada onayladığınız güncelleme, bu bilgisayara daha yeni bir sürüm kurar.",
+ "{new}, upgraded on this computer (Haskap ships {shipped}).": "{new}, bu bilgisayarda güncellendi (Haskap {shipped} getirir).",
+ "Upgrading to {new} on this computer. Runs use {old} until it is installed.": "Bu bilgisayarda {new} sürümüne güncelleniyor. Kurulana kadar çalıştırmalar {old} kullanır.",
+ "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "{new} güncellemesi tamamlanmadı: {error} Çalıştırmalar {shipped} kullanır."
 }

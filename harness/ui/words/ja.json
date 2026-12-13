@@ -5264,5 +5264,11 @@
  "That browser profile’s cookies could not be read.": "そのブラウザのプロファイルの Cookie を読めませんでした。",
  "Saved. Haskap read all {n} of their cookies.": "保存しました。Haskap はその Cookie {n} 件をすべて読みました。",
  "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "保存しましたが、Haskap が読めたのは Cookie {n} 件のうち {readable} 件だけです。残りはシステムのキーリングでロックされており、ここでは読めませんでした(Linux では libsecret の secret-tool で読みます)。",
- "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "保存しましたが、Haskap が読めたのは Cookie {n} 件のうち {readable} 件だけです。残りは読めない形式です。"
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "保存しましたが、Haskap が読めたのは Cookie {n} 件のうち {readable} 件だけです。残りは読めない形式です。",
+ "Version": "バージョン",
+ "Go back to {tag}": "{tag} に戻す",
+ "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this computer.": "{tag}(Haskap に同梱のバージョン)。実行中に承認したアップグレードで、このコンピュータに新しいリリースがインストールされます。",
+ "{new}, upgraded on this computer (Haskap ships {shipped}).": "{new}(このコンピュータでアップグレード済み。Haskap の同梱は {shipped})。",
+ "Upgrading to {new} on this computer. Runs use {old} until it is installed.": "このコンピュータで {new} にアップグレード中です。インストールが終わるまで実行は {old} を使います。",
+ "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "{new} へのアップグレードは完了しませんでした: {error} 実行は {shipped} を使います。"
 }

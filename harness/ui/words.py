@@ -607,15 +607,18 @@ _SAYS_ERRORS = frozenset({"CrewsError", "CrewRefused", "CrewWrong", "NeedsInstal
 
 
 # Returns: (keys, problems): every English text the server gives tr(...), tr_n(...), N_(...)
-#   or saying(...) (harness/**/*.py), and the English of each crews refusal written there; and
+#   or saying(...) (harness/**/*.py and adapters/**/*.py), and the English of each crews refusal
+#   written there; and
 #   where a tr( (tr_n, N_, saying) is not given a plain string literal ("path:line").
 def server_keys_tr(root: Path | None = None) -> tuple[list[str], list[str]]:
     import ast
 
-    root = root or HERE.parent
+    # (Haskap's own code: the harness, and its adapters' code, whose senders ask the person in
+    # their language: adapters/gstack_adapter/sender.py. Never an upstream's.)
+    roots = [root] if root else [HERE.parent, HERE.parent.parent / "adapters"]
     keys: dict[str, None] = {}
     problems = []
-    for f in sorted(root.rglob("*.py")):
+    for f in sorted(f for r in roots for f in r.rglob("*.py")):
         # (This file defines them: tr_known passes on a text that is not a literal here.)
         if f.resolve() == Path(__file__).resolve():
             continue

@@ -1,0 +1,29 @@
+#!/usr/bin/env bun
+// adapters/gstack_adapter/shim/gstack-upgrade-request: gstack-upgrade's upgrade step in a Haskap
+// run (gstack's brief). The run's gstack is Haskap's pinned installation, read-only here, so this
+// asks Haskap, through the run's ask socket (HASKAP_ASK_SOCKET), to upgrade it: Haskap reads
+// gstack's newest release itself, asks the person, and on their yes installs it on this computer
+// for the next runs (adapters/gstack_adapter/sender.py). Prints what Haskap says; exits 0 when
+// the upgrade was started, 1 when it was not, 2 when Haskap could not be asked. On gstack's
+// pinned Bun, on its PATH.
+import { connect } from "node:net";
+
+const path = process.env.HASKAP_ASK_SOCKET || "/run/haskap-ask.sock";
+let got = "";
+const sock = connect(path, () => {
+  sock.write(JSON.stringify({ op: "send", sender: "gstack-upgrade" }) + "\n");
+});
+sock.setEncoding("utf8");
+const answer = () => {
+  let doc = {};
+  try { doc = JSON.parse(got.split("\n")[0] || "{}"); } catch { /* said below */ }
+  console.log(doc.text || doc.why || "Haskap did not answer; nothing was changed.");
+  process.exit(doc.sent ? 0 : 1);
+};
+// (Its one answer is a line; the socket may stay open after it.)
+sock.on("data", (d) => { got += d; if (got.includes("\n")) answer(); });
+sock.on("error", (e) => {
+  console.log(`Haskap could not be asked (${e.message}); nothing was changed.`);
+  process.exit(2);
+});
+sock.on("close", answer);

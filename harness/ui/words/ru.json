@@ -6254,5 +6254,11 @@
  "That browser profile’s cookies could not be read.": "Не удалось прочитать cookie этого профиля браузера.",
  "Saved. Haskap read all {n} of their cookies.": "Сохранено. Haskap прочитал все {n} их cookie.",
  "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "Сохранено, но Haskap прочитал только {readable} из {n} их cookie: остальные заперты связкой ключей вашей системы, которую он не смог здесь прочитать (в Linux он читает её через secret-tool из libsecret).",
- "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "Сохранено, но Haskap прочитал только {readable} из {n} их cookie: остальные в форме, которую он не умеет читать."
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "Сохранено, но Haskap прочитал только {readable} из {n} их cookie: остальные в форме, которую он не умеет читать.",
+ "Version": "Версия",
+ "Go back to {tag}": "Вернуться к {tag}",
+ "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this computer.": "{tag} — версия, которую поставляет Haskap. Обновление, одобренное вами в запуске, устанавливает более новый выпуск на этот компьютер.",
+ "{new}, upgraded on this computer (Haskap ships {shipped}).": "{new}, обновлено на этом компьютере (Haskap поставляет {shipped}).",
+ "Upgrading to {new} on this computer. Runs use {old} until it is installed.": "Обновление до {new} на этом компьютере. Запуски используют {old}, пока оно не установлено.",
+ "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "Обновление до {new} не завершилось: {error} Запуски используют {shipped}."
 }

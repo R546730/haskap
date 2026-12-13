@@ -1394,6 +1394,45 @@ def _fetch(url: str, sha256: str, dest: Path, index_url: str, size_pin: int = 0)
     return which
 
 
+# Returns: (sha256, size) of the file at ``url``, which no pin names yet, recorded on first
+#   fetching it (an entry the person upgraded on this computer: harness.entries.local_pins, for a
+#   download its upstream records no digest of); the file is kept in the data store under its
+#   sha256 (incoming/<sha256>), where installing it with that pin takes it without fetching it
+#   again.
+# Errors: InstallError when it cannot be fetched or is larger than MAX_DOWNLOAD.
+def first_fetch(url: str) -> tuple[str, int]:
+    import secrets
+
+    folder = data_store() / "incoming"
+    if folder.is_symlink():
+        _refuse("refused: the download folder would be saved through a link")
+    folder.mkdir(parents=True, exist_ok=True)
+    part = folder / f".first-{secrets.token_hex(6)}.part"
+    hasher, size = hashlib.sha256(), 0
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        try:
+            resp = urllib.request.urlopen(request, timeout=300)
+        except (urllib.error.URLError, OSError) as exc:
+            _refuse(f"refused: {url} could not be fetched ({exc})")
+        with resp, open(part, "wb") as out:
+            while True:
+                chunk = resp.read(1 << 20)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > MAX_DOWNLOAD:
+                    _refuse(f"refused: {url} is larger than {MAX_DOWNLOAD} bytes")
+                hasher.update(chunk)
+                out.write(chunk)
+        digest = hasher.hexdigest()
+        dest = _incoming(digest)
+        os.replace(part, dest)
+        return digest, size
+    finally:
+        part.unlink(missing_ok=True)
+
+
 # Returns: Where a pinned download is kept while it arrives: the data store's
 #   incoming/<sha256>, which outlives the temporary folder an installation is built in.
 # Errors: InstallError when ``sha256`` is not 64 hex digits or that path is a link.

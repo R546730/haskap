@@ -242,11 +242,16 @@ def load_one(entry_id: str, base: Path | None = None) -> Entry:
     return Entry(manifest=m, adapter_dir=adapter_dir, source_dir=_writable_source(source_dir, m))
 
 
-# Returns: Every listed entry by id, from the checkout (cached) or from ``base``.
+# Returns: Every listed entry by id, from the checkout (cached; an entry the person upgraded on
+#   this computer at its own pin: harness.entries.local_pins) or from ``base`` (as shipped).
 # Errors: ValueError naming the first entry that does not load.
 def entries(base: Path | None = None) -> dict[str, Entry]:
     if base is None:
-        return dict(_checkout_entries())
+        # With an entry upgraded on this computer by the person (harness.entries.local_pins:
+        # gstack's gstack-upgrade), its own pin in place of the shipped one.
+        from harness.entries import local_pins
+
+        return {i: local_pins.applied(e) for i, e in _checkout_entries()}
     return {i: load_one(i, base) for i in listed(base)}
 
 

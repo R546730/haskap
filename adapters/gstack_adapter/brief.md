@@ -37,7 +37,7 @@ You were started as **{entry_point}**:
 
 Any other gstack skill the task names (`learn`, `context-save`, `context-restore`, `retro`,
 `careful`, `freeze`, `guard`, `unfreeze`, `write-skill`, `benchmark-models`, `ubicloud`,
-`open-gstack-browser`, `pair-agent`, `setup-browser-cookies`, `runaway-stopper`,
+`open-gstack-browser`, `pair-agent`, `setup-browser-cookies`, `runaway-stopper`, `gstack-upgrade`,
 `setup-gbrain`, `sync-gbrain`, `ios-clean`, `ios-sync`, or `gstack` to pick one) is
 read and followed the same way.
 
@@ -72,6 +72,13 @@ read and followed the same way.
   open the run's preview on port 7690. `pair-agent`'s remote pairing uses ngrok's library in
   gstack with the person's ngrok account (`NGROK_AUTHTOKEN` is set when it is connected; no
   `ngrok` program is needed); without it, pair agents in this run only.
+- **Upgrading gstack** (`gstack-upgrade`, or a preamble's `UPGRADE_AVAILABLE`): ask the person as
+  the skill says. On "Yes, upgrade now" (or auto-upgrade), its Step 2 finds Haskap's read-only
+  install, which is not upgraded in place: in place of Steps 2 to 4 run `gstack-upgrade-request`
+  (on PATH). Haskap then asks the person itself, and on their yes installs the new release on
+  this computer for the next runs; tell the person what it printed. Do Step 5 as written only
+  when it says the upgrade was approved, and skip Step 6 (the next run, on the new version,
+  shows what is new). Never clone, move or rebuild gstack yourself.
 - **runaway-stopper**: Capy's thread and subagent tools are not here, so, as it says, say so and
   stop; `gstack-runaway scan --dir` (on PATH) reads thread records the person gives you.
 - **Second opinions** (`codex`, `autoplan`, `benchmark-models`, outside voices): `claude` and

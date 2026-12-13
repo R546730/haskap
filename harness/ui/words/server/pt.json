@@ -2480,5 +2480,17 @@
  "It takes no sign-ins from your browser.": "Não recebe sessões do seu navegador.",
  "That browser profile's cookies could not be read.": "Não foi possível ler os cookies desse perfil do navegador.",
  "Choose at least one site.": "Escolha pelo menos um site.",
- "That browser profile does not have cookies for every site chosen.": "Esse perfil do navegador não tem cookies para todos os sites escolhidos."
+ "That browser profile does not have cookies for every site chosen.": "Esse perfil do navegador não tem cookies para todos os sites escolhidos.",
+ "It cannot be upgraded here.": "Não pode ser atualizado aqui.",
+ "It has no upgrade to install.": "Não tem nenhuma atualização para instalar.",
+ "Its upgrade is being installed; wait until it finishes.": "A atualização está a ser instalada; aguarde até terminar.",
+ "gstack {tag} is being installed already; the next runs use it once it is.": "O gstack {tag} já está a ser instalado; as próximas execuções usam-no quando estiver pronto.",
+ "Haskap could not read gstack's newest release from GitHub ({error}); nothing was changed.": "O Haskap não conseguiu ler a versão mais recente do gstack no GitHub ({error}); nada foi alterado.",
+ "You're on gstack {tag}, its newest release.": "Tem o gstack {tag}, a versão mais recente.",
+ "Upgrade gstack from {old} to {new}, its newest release? Haskap fetches that release from GitHub at its exact commit, with what it needs that {old} does not (a newer Bun by the sha256 gstack records, a newer Chrome for its browser, its sha256 recorded when Haskap first fetches it), and builds it on this computer from gstack's own lockfile. This run stays on {old}; the next runs use {new} once it is installed. Skills it adds ask you every time until Haskap reviews them. gstack's Setup can take you back to {shipped}, the version this Haskap ships.": "Atualizar o gstack de {old} para {new}, a versão mais recente? O Haskap obtém essa versão do GitHub no commit exato, com o que precisa e {old} não tem (um Bun mais recente pelo sha256 que o gstack regista, um Chrome mais recente para o navegador, cujo sha256 o Haskap regista ao obtê-lo pela primeira vez), e compila-a neste computador a partir do lockfile do gstack. Esta execução fica em {old}; as próximas usam {new} quando estiver instalada. As skills que acrescentar perguntam-lhe sempre até o Haskap as rever. A configuração do gstack pode levá-lo de volta a {shipped}, a versão que este Haskap traz.",
+ "Upgrade": "Atualizar",
+ "Not now": "Agora não",
+ "The person did not approve the upgrade; gstack stays on {tag}.": "A pessoa não aprovou a atualização; o gstack fica em {tag}.",
+ "The upgrade could not start ({error}); gstack stays on {tag}.": "A atualização não conseguiu começar ({error}); o gstack fica em {tag}.",
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "Aprovado: o Haskap está a instalar o gstack {new} neste computador. Esta execução fica em {old}; as próximas usam {new} quando estiver instalado (a configuração do gstack mostra como está a correr)."
 }

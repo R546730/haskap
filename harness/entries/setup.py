@@ -126,6 +126,20 @@ def listing(entry, home: Path | None) -> dict:
     return out
 
 
+# Returns: Whether entry can be upgraded on this computer (harness.entries.local_pins).
+def _upgradable(entry) -> bool:
+    from harness.entries import local_pins
+
+    return local_pins.upgradable(entry)
+
+
+# Returns: Its version as its Setup shows it (harness.entries.local_pins.view).
+def _version(entry) -> dict:
+    from harness.entries import local_pins
+
+    return local_pins.view(entry)
+
+
 # The sign-ins of sites the person chose from a browser on this computer for a pack that reads
 #   them (manifest pack.browser_signins; its adapter folder's browser_signins.py).
 # Returns: The module of entry's adapter that keeps them.
@@ -185,6 +199,7 @@ def setup_of(entry) -> dict | None:
             **({"optional": optional} if optional else {}),
             **({"browser_signins": browser_signins(entry)}
                if m.pack is not None and m.pack.browser_signins else {}),
+            **({"version": _version(entry)} if _upgradable(entry) else {}),
             "gpu": gpu, "installed": True}
 
 

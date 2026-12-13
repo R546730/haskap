@@ -2480,5 +2480,17 @@
  "It takes no sign-ins from your browser.": "브라우저의 로그인을 받지 않습니다.",
  "That browser profile's cookies could not be read.": "그 브라우저 프로필의 쿠키를 읽을 수 없었습니다.",
  "Choose at least one site.": "사이트를 하나 이상 고르세요.",
- "That browser profile does not have cookies for every site chosen.": "그 브라우저 프로필에는 고른 모든 사이트의 쿠키가 없습니다."
+ "That browser profile does not have cookies for every site chosen.": "그 브라우저 프로필에는 고른 모든 사이트의 쿠키가 없습니다.",
+ "It cannot be upgraded here.": "여기서는 업그레이드할 수 없습니다.",
+ "It has no upgrade to install.": "설치할 업그레이드가 없습니다.",
+ "Its upgrade is being installed; wait until it finishes.": "업그레이드를 설치하는 중입니다. 끝날 때까지 기다리세요.",
+ "gstack {tag} is being installed already; the next runs use it once it is.": "gstack {tag}을(를) 이미 설치하는 중입니다. 완료되면 다음 실행부터 사용합니다.",
+ "Haskap could not read gstack's newest release from GitHub ({error}); nothing was changed.": "Haskap이 GitHub에서 gstack의 최신 릴리스를 읽지 못했습니다({error}). 아무것도 바뀌지 않았습니다.",
+ "You're on gstack {tag}, its newest release.": "gstack {tag}, 최신 릴리스를 쓰고 있습니다.",
+ "Upgrade gstack from {old} to {new}, its newest release? Haskap fetches that release from GitHub at its exact commit, with what it needs that {old} does not (a newer Bun by the sha256 gstack records, a newer Chrome for its browser, its sha256 recorded when Haskap first fetches it), and builds it on this computer from gstack's own lockfile. This run stays on {old}; the next runs use {new} once it is installed. Skills it adds ask you every time until Haskap reviews them. gstack's Setup can take you back to {shipped}, the version this Haskap ships.": "gstack을 {old}에서 최신 릴리스인 {new}(으)로 업그레이드할까요? Haskap은 그 릴리스를 GitHub에서 정확한 커밋으로 가져오고, {old}에 없는 필요한 것(gstack이 기록한 sha256으로 확인하는 새 Bun, 브라우저용 새 Chrome. Chrome의 sha256은 Haskap이 처음 가져올 때 기록합니다)도 함께 가져와 gstack 자체의 lockfile로 이 컴퓨터에서 빌드합니다. 이 실행은 {old}에 머물고, 설치된 뒤의 다음 실행부터 {new}을(를) 사용합니다. 새로 추가된 skill은 Haskap이 검토할 때까지 매번 묻습니다. gstack 설정에서 이 Haskap에 함께 제공되는 {shipped}(으)로 돌아갈 수 있습니다.",
+ "Upgrade": "업그레이드",
+ "Not now": "나중에",
+ "The person did not approve the upgrade; gstack stays on {tag}.": "업그레이드가 승인되지 않았습니다. gstack은 {tag}에 머뭅니다.",
+ "The upgrade could not start ({error}); gstack stays on {tag}.": "업그레이드를 시작하지 못했습니다({error}). gstack은 {tag}에 머뭅니다.",
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "승인됨: Haskap이 이 컴퓨터에 gstack {new}을(를) 설치하고 있습니다. 이 실행은 {old}에 머물고, 설치된 뒤의 다음 실행부터 {new}을(를) 사용합니다(gstack 설정에서 진행 상황을 볼 수 있습니다)."
 }

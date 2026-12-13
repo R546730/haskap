@@ -24911,6 +24911,14 @@
     "People ask for this when they want their logged-in sessions imported so QA can test pages behind a login.",
     "People ask for this when they want cookies for chosen domains copied from Chrome, Brave or Edge into the testing browser."
    ]
+  },
+  "gstack/gstack-upgrade": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want gstack updated to its newest release.",
+    "People ask for this when they ask whether a newer gstack version is out and what changed in it.",
+    "People ask for this when gstack says an upgrade is available and they want to install it."
+   ]
   }
  }
 }

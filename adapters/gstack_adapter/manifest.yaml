@@ -12,9 +12,7 @@
 # connect-chrome being a second folder of open-gstack-browser, and its root `gstack` skill, which
 # picks the skill that fits a request). Left out, each for its reason:
 # captain (it runs a crew of agents from a Capy thread with Capy's own thread tools: upstream
-# installs it only on Capy, CREW_SKILLS); gstack-upgrade (it moves gstack to a newer
-# version from the network; Haskap runs each entry as pinned, a newer gstack being a new pin in
-# a Haskap release); ios-qa, ios-fix and ios-design-review (they drive an iPhone or iPad over
+# installs it only on Capy, CREW_SKILLS); ios-qa, ios-fix and ios-design-review (they drive an iPhone or iPad over
 # USB with Xcode's devicectl, which no sandboxed run reaches; ios-clean and ios-sync, which work
 # on the app's source, are offered).
 # setup-browser-cookies runs on the sign-ins of the sites the person chose in its Setup
@@ -64,16 +62,19 @@
 # there in its host's home (pack.home_links), read-only; on the hosts that read GSTACK_ROOT it
 # is that too. Its state (~/.gstack: learnings, decisions, saved context, retro history, plans,
 # question preferences) is kept across runs in a folder of Haskap's (pack.checkout, its
-# GSTACK_STATE_ROOT), seeded with gstack's own settings for telemetry off, the update check off
-# and the telemetry question already answered.
+# GSTACK_STATE_ROOT), seeded with gstack's own setting for telemetry off and the telemetry
+# question already answered.
 #
 # gstack's own telemetry and update check, read at the pinned commit: a skill's preamble runs
 # gstack-skill-start, which runs gstack-update-check (GitHub's raw files and API, and with
 # telemetry on gstack's Supabase) and asks once whether to send usage telemetry;
 # gstack-skill-end writes the usage record and, with telemetry on, sends it. Haskap sends
-# nothing to gstack: its state is seeded with `telemetry: off` and `update_check: false`
-# (gstack-config's own keys, the most restrictive of every root it reads) and the question's
-# marker, so no telemetry or update check runs and it is never asked; its local records
+# nothing to gstack: its state is seeded with `telemetry: off` (gstack-config's own key, the most
+# restrictive of every root it reads) and the question's marker, so no telemetry runs and it is
+# never asked. Its update check is on, as upstream's is: it reads gstack's newest version from
+# GitHub (raw.githubusercontent.com, and git's list of its tags), and a skill's preamble offers
+# the upgrade as upstream's does; gstack-upgrade's upgrade itself is Haskap's, on this computer
+# with the person's approval (sender.py, upgrade.py, harness.entries.local_pins); its local records
 # (sessions, analytics on disk) stay in its state folder. Its hooks that ./setup writes into
 # ~/.claude/settings.json (its always-on destructive-command check, question tuning) are not
 # registered: Haskap's own command check runs on every command; careful, freeze and guard's
@@ -249,7 +250,7 @@ install:
          size: 22274571, unpack: tar.gz, to: glab}
   # gstack built as its ./setup builds it: `bun run build` (scripts/build.sh) on a copy of the
   # pinned source with its bun.lock's packages; then its state folder's seed (gstack-config's
-  # own keys: telemetry off, the update check off; the telemetry question's marker), copied
+  # own key: telemetry off; the telemetry question's marker), copied
   # into its state on its first run (pack.checkout).
   bun_builds:
     - name: gstack
@@ -258,14 +259,15 @@ install:
       bun: bun/bun
       steps:
         - [bun, run, build]
-        - [bash, "-c", 'mkdir -p "$1" && printf "telemetry: off\nupdate_check: false\n" > "$1/config.yaml" && : > "$1/.telemetry-prompted"',
+        - [bash, "-c", 'mkdir -p "$1" && printf "telemetry: off\n" > "$1/config.yaml" && : > "$1/.telemetry-prompted"',
            seed, "{install}/gstack-state"]
         # Haskap's Chrome for gstack's browser and its live view (shim/chrome, shim/live-view.ts),
         # and the keyring stand-ins its cookie import asks for the run's key of the sign-ins the
         # person chose (shim/secret-tool, shim/security; browser_signins.py).
-        - [bash, "-c", 'mkdir -p "$1/bin" && cp "$2" "$3" "$4" "$5" "$1/bin/" && chmod 755 "$1/bin/chrome" "$1/bin/secret-tool" "$1/bin/security"',
+        - [bash, "-c", 'mkdir -p "$1/bin" && cp "$2" "$3" "$4" "$5" "$6" "$1/bin/" && chmod 755 "$1/bin/chrome" "$1/bin/secret-tool" "$1/bin/security" "$1/bin/gstack-upgrade-request"',
            copy, "{install}", "{adapter}/shim/chrome", "{adapter}/shim/live-view.ts",
-           "{adapter}/shim/secret-tool", "{adapter}/shim/security"]
+           "{adapter}/shim/secret-tool", "{adapter}/shim/security",
+           "{adapter}/shim/gstack-upgrade-request"]
       makes:
         - gstack/browse/dist/browse
         - gstack/browse/dist/find-browse
@@ -282,6 +284,7 @@ install:
         - bin/live-view.ts
         - bin/secret-tool
         - bin/security
+        - bin/gstack-upgrade-request
     # gbrain, as its own install does it (bun install, then it runs from its source with Bun):
     # its packages from its own bun.lock, then its own CLI's version as the check that it runs.
     - name: gbrain
@@ -373,6 +376,8 @@ pack:
     - {name: retro, path: retro, risk: R1,
        note: "retro global reads the transcripts of the agents on your computer, which a run does not see; it reports on this project's history."}
     # iOS apps' source.
+    - {name: gstack-upgrade, path: gstack-upgrade, risk: R1,
+       note: "Haskap installs gstack's newest release on this computer once you approve it; the next runs use it, and its Setup can take you back."}
     - {name: runaway-stopper, path: runaway-stopper, risk: R1,
        note: "Stopping or rotating runaway threads uses Capy's own thread tools, which only a Capy thread has; here it says so and scans the thread records you give it, as upstream does off Capy."}
     - {name: ios-clean, path: ios-clean, risk: R1}
@@ -391,6 +396,8 @@ pack:
     gbrain: gbrain/src/cli.ts
     # runaway-stopper's scan of saved thread records, by the bare name its skill gives.
     gstack-runaway: gstack/bin/gstack-runaway
+    # gstack-upgrade's upgrade step: asks Haskap, which asks the person (sender.py).
+    gstack-upgrade-request: bin/gstack-upgrade-request
   # The keyring stand-ins its cookie import asks (setup-browser-cookies): libsecret's on Linux,
   # the Keychain's on macOS, each answering only the run's key of the sign-ins the person chose
   # in its Setup (browser_signins.py).
@@ -519,8 +526,9 @@ network:
   web: public
   # GitHub's and GitLab's APIs (gh, glab) on your account, Ubicloud's API on yours, and npm's
   # registry for the packages a project's own tests install.
-  hosts: [api.github.com, github.com, uploads.github.com, gitlab.com, api.ubicloud.com,
-          registry.npmjs.org, api.supabase.com, connect.ngrok-agent.com]
+  # Its update check's version file (raw.githubusercontent.com).
+  hosts: [api.github.com, github.com, uploads.github.com, raw.githubusercontent.com, gitlab.com,
+          api.ubicloud.com, registry.npmjs.org, api.supabase.com, connect.ngrok-agent.com]
   # A GitLab of the person's own, by the host its account names; gbrain's Supabase Postgres, by
   # its Session pooler connection string.
   account_ports:
@@ -545,8 +553,9 @@ compute:
   memory_mb: 4096
 notices:
   - >-
-    gstack's telemetry and update check are off, and it is never asked about telemetry: nothing
-    is sent to gstack. Haskap pushes and opens pull requests once you approve a change; its
+    gstack's telemetry is off, and it is never asked about telemetry: nothing is sent to gstack.
+    Its update check reads gstack's newest version from GitHub; gstack-upgrade installs it on this
+    computer once you approve, and gstack's Setup can take you back to the version Haskap ships. Haskap pushes and opens pull requests once you approve a change; its
     browser runs in the run's sandbox.
 # Delivered by its host's adapter, exactly as the host delivers them (checked by
 # tests/entries/test_skill_packs.py).

@@ -2480,5 +2480,17 @@
  "It takes no sign-ins from your browser.": "Tarayıcınızdan oturum almıyor.",
  "That browser profile's cookies could not be read.": "Bu tarayıcı profilinin çerezleri okunamadı.",
  "Choose at least one site.": "En az bir site seçin.",
- "That browser profile does not have cookies for every site chosen.": "Bu tarayıcı profilinde seçilen her site için çerez yok."
+ "That browser profile does not have cookies for every site chosen.": "Bu tarayıcı profilinde seçilen her site için çerez yok.",
+ "It cannot be upgraded here.": "Burada güncellenemez.",
+ "It has no upgrade to install.": "Kurulacak bir güncellemesi yok.",
+ "Its upgrade is being installed; wait until it finishes.": "Güncellemesi kuruluyor; bitmesini bekleyin.",
+ "gstack {tag} is being installed already; the next runs use it once it is.": "gstack {tag} zaten kuruluyor; sonraki çalıştırmalar hazır olunca onu kullanır.",
+ "Haskap could not read gstack's newest release from GitHub ({error}); nothing was changed.": "Haskap gstack'in en yeni sürümünü GitHub'dan okuyamadı ({error}); hiçbir şey değiştirilmedi.",
+ "You're on gstack {tag}, its newest release.": "gstack {tag} sürümündesiniz, en yeni sürüm bu.",
+ "Upgrade gstack from {old} to {new}, its newest release? Haskap fetches that release from GitHub at its exact commit, with what it needs that {old} does not (a newer Bun by the sha256 gstack records, a newer Chrome for its browser, its sha256 recorded when Haskap first fetches it), and builds it on this computer from gstack's own lockfile. This run stays on {old}; the next runs use {new} once it is installed. Skills it adds ask you every time until Haskap reviews them. gstack's Setup can take you back to {shipped}, the version this Haskap ships.": "gstack {old} sürümünden en yeni sürüm olan {new} sürümüne güncellensin mi? Haskap bu sürümü GitHub'dan tam commit'inden, {old} sürümünde olmayan ihtiyaçlarıyla birlikte alır (gstack'in kaydettiği sha256 ile daha yeni bir Bun, tarayıcısı için daha yeni bir Chrome; Chrome'un sha256'sını Haskap ilk indirişte kaydeder) ve gstack'in kendi lockfile'ından bu bilgisayarda derler. Bu çalıştırma {old} sürümünde kalır; sonraki çalıştırmalar kurulduğunda {new} kullanır. Eklediği skill'ler Haskap onları inceleyene kadar her seferinde size sorar. gstack'in Kurulum bölümü sizi bu Haskap'ın getirdiği {shipped} sürümüne geri götürebilir.",
+ "Upgrade": "Güncelle",
+ "Not now": "Şimdi değil",
+ "The person did not approve the upgrade; gstack stays on {tag}.": "Kişi güncellemeyi onaylamadı; gstack {tag} sürümünde kalıyor.",
+ "The upgrade could not start ({error}); gstack stays on {tag}.": "Güncelleme başlatılamadı ({error}); gstack {tag} sürümünde kalıyor.",
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "Onaylandı: Haskap bu bilgisayara gstack {new} kuruyor. Bu çalıştırma {old} sürümünde kalır; sonraki çalıştırmalar kurulduğunda {new} kullanır (gstack'in Kurulum bölümü durumu gösterir)."
 }

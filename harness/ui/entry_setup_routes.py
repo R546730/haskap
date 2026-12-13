@@ -46,6 +46,8 @@
 #      profiles of the browsers here; GET .../browser-signins/sites?browser=&profile= their
 #      sites and cookie counts (never a cookie); POST .../browser-signins {browser, profile,
 #      sites} or {forget: true} keeps or forgets the choice
+# POST /api/entries/<id>/version {back: true} | {retry: true}  goes back to the version Haskap
+#      ships, or installs a failed upgrade again (harness.entries.local_pins)
 # POST /api/entries/<id>/home/delete {confirm: true}       deletes everything its home holds
 # POST /api/entries/<id>/cache/clear {confirm: true}       empties the model cache it keeps
 #      between runs (harness.entries.entry_cache): 200 {"cache": its view after, with "freed"},
@@ -61,7 +63,7 @@ import re
 from harness.ui.words import said_error_text, tr
 
 _ENTRY = re.compile(r"^/api/entries/([a-z0-9][a-z0-9-]{1,62})/(setup|home-file|kept-item|"
-                    r"browser-signins/sites|browser-signins|"
+                    r"browser-signins/sites|browser-signins|version|"
                     r"kept/forget|home/delete|cache/clear|extras|licence/accept|schedule-limit|"
                     r"extras/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})|"
                     r"services/([a-z0-9][a-z0-9-]{0,40})()|"  # (an empty group: keeps the numbers)
@@ -203,6 +205,11 @@ def get(handler, path: str, query: dict) -> bool:
 # Answers the POSTs this module owns (body already parsed). Returns: True when it answered.
 def post(handler, path: str, body: dict) -> bool:
     m = _ENTRY.match(path)
+    if m and m.group(2) == "version":
+        e = _entry(handler, m.group(1), m.group(2))
+        if e is not None:
+            _version_post(handler, e, body if isinstance(body, dict) else {})
+        return True
     if m and m.group(2) == "browser-signins":
         e = _entry(handler, m.group(1), m.group(2))
         if e is not None:
@@ -414,3 +421,32 @@ def _signins_post(handler, e, body: dict) -> None:
     handler._json(200, {"chosen": {k: got[k] for k in ("browser", "profile", "label", "sites")},
                         "readable": got["readable"], "cookies": got["cookies"],
                         "problem": got["problem"]})
+
+
+# POST .../version {back: true}: goes back to the version this Haskap ships (an upgrade the
+# person approved, harness.entries.local_pins, forgotten); {retry: true}: installs a failed or
+# stopped upgrade again. 200 {"version": its view after}; 400/409 {"error"}.
+def _version_post(handler, e, body: dict) -> None:
+    from harness.entries import local_pins, registry
+
+    if not local_pins.upgradable(e):
+        handler._json(400, {"error": tr("It cannot be upgraded here.")})
+        return
+    try:
+        if body.get("back") is True:
+            local_pins.forget(e.id)
+        elif body.get("retry") is True:
+            rec = local_pins.read(e.id)
+            if rec is None or rec.get("state") not in ("approved", "failed", "installing"):
+                handler._json(400, {"error": tr("It has no upgrade to install.")})
+                return
+            if not local_pins._locked(e.id):
+                local_pins.write(e.id, {**rec, "state": "approved", "error": ""})
+                local_pins.start(e.id)
+        else:
+            handler._json(400, {"error": tr("It cannot be upgraded here.")})
+            return
+    except ValueError:
+        handler._json(409, {"error": tr("Its upgrade is being installed; wait until it finishes.")})
+        return
+    handler._json(200, {"version": local_pins.view(registry.get(e.id) or e)})

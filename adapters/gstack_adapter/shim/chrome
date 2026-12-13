@@ -10,15 +10,19 @@
 here=$(dirname "$(readlink -f "$0")")
 root="$here/.."
 case "$(uname -s)-$(uname -m)" in
-  Darwin-arm64) full="chromium-1254/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
-                shell="chromium_headless_shell-1254/chrome-headless-shell-mac-arm64/chrome-headless-shell" ;;
-  Darwin-*) full="chromium-1254/chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
-            shell="chromium_headless_shell-1254/chrome-headless-shell-mac-x64/chrome-headless-shell" ;;
-  *-aarch64) full="chromium-1254/chrome-linux-arm64/chrome"
-             shell="chromium_headless_shell-1254/chrome-headless-shell-linux-arm64/chrome-headless-shell" ;;
-  *) full="chromium-1254/chrome-linux64/chrome"
-     shell="chromium_headless_shell-1254/chrome-headless-shell-linux64/chrome-headless-shell" ;;
+  Darwin-arm64) full="chromium-REV/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+                shell="chromium_headless_shell-REV/chrome-headless-shell-mac-arm64/chrome-headless-shell" ;;
+  Darwin-*) full="chromium-REV/chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+            shell="chromium_headless_shell-REV/chrome-headless-shell-mac-x64/chrome-headless-shell" ;;
+  *-aarch64) full="chromium-REV/chrome-linux-arm64/chrome"
+             shell="chromium_headless_shell-REV/chrome-headless-shell-linux-arm64/chrome-headless-shell" ;;
+  *) full="chromium-REV/chrome-linux64/chrome"
+     shell="chromium_headless_shell-REV/chrome-headless-shell-linux64/chrome-headless-shell" ;;
 esac
+# The revision its Playwright pins (1254 as shipped; another after gstack-upgrade), the one
+# installed: each a folder of its own under browsers/.
+for d in "$root"/browsers/chromium-[0-9]*; do [ -d "$d" ] && full="${d##*/}/${full#*/}"; done
+for d in "$root"/browsers/chromium_headless_shell-[0-9]*; do [ -d "$d" ] && shell="${d##*/}/${shell#*/}"; done
 for a in "$@"; do
   [ "$a" = "--headless" ] && exec "$root/browsers/$shell" --no-sandbox "$@"
 done
