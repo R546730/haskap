@@ -172,6 +172,10 @@ def _installation(root: Path) -> dict:
 #   Claude Code session folder, resolves recorded paths to the new place, hands the pair to
 #   sandboxed commands, and records the move only once.
 def test_a_moved_root_is_found_and_its_git_and_sessions_repaired(tmp_path, monkeypatch):
+    from tests.host.host_world import needs_sandboxed_git
+
+    # (Its copies' git is repaired by Haskap's sandboxed git.)
+    needs_sandboxed_git(tmp_path)
     for name in ("HASKAP_LAYOUT", "HASKAP_DATA_HOME", "HASKAP_SANDBOX", storage.MOVES_ENV):
         monkeypatch.delenv(name, raising=False)
     root = tmp_path / "root"
@@ -220,3 +224,23 @@ def test_ensure_home_makes_the_root_private(tmp_path, monkeypatch):
 
 
 # ------------------------------------------------------------------ the demo
+
+
+# A folder is moved to a new name, never over one that is there (on every platform: Linux's
+# renameat2, Windows' own rename).
+def test_a_rename_never_replaces_what_is_there(tmp_path):
+    import errno
+
+    import pytest
+
+    src, dst = tmp_path / "a", tmp_path / "b"
+    src.mkdir()
+    (src / "f").write_text("1", encoding="utf-8")
+    root_move._rename_noreplace(src, dst)
+    assert not src.exists() and (dst / "f").read_text(encoding="utf-8") == "1"
+    other = tmp_path / "c"
+    other.mkdir()
+    with pytest.raises(OSError) as got:
+        root_move._rename_noreplace(other, dst)
+    assert got.value.errno == errno.EEXIST or isinstance(got.value, FileExistsError)
+    assert other.is_dir() and (dst / "f").exists()

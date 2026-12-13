@@ -86,8 +86,12 @@ def _write_durable(path: Path, data: bytes, mode: int = 0o600) -> None:
 # Errors: OSError (EEXIST when dst exists, or renameat2's errno).
 # Uses renameat2(RENAME_NOREPLACE) through libc, which is atomic. Where libc, the kernel or
 # the filesystem lacks it (ENOSYS, EINVAL) it falls back to an lexists check and os.rename,
-# which is not atomic: a dst created between the two is replaced.
+# which is not atomic: a dst created between the two is replaced. On Windows os.rename is
+# already that, atomically (MoveFileExW without MOVEFILE_REPLACE_EXISTING: FileExistsError).
 def _rename_noreplace(src: Path, dst: Path) -> None:
+    if sys.platform == "win32":
+        os.rename(src, dst)
+        return
     libc = ctypes.CDLL(None, use_errno=True)
     fn = getattr(libc, "renameat2", None)
     if fn is not None:
