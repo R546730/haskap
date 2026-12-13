@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -63,7 +64,10 @@ def test_each_launch_names_its_grants_variables_as_never_a_commands(tmp_path, en
 def test_codex_tells_its_shell_policy_to_leave_its_grant_out():
     from adapters.codex_adapter import runner as codex
 
-    assert codex.command_env_exclude() == f'shell_environment_policy.exclude=["{codex.KEY_ENV}"]'
+    # (On Windows the values its MCP servers are reached by too: adapters/codex_adapter.)
+    extra = ', "HASKAP_MCP_*"' if sys.platform == "win32" else ""
+    assert codex.command_env_exclude() == \
+        f'shell_environment_policy.exclude=["{codex.KEY_ENV}"{extra}]'
     nested = codex.nested_settings("http://127.0.0.1:1", "OPENAI_API_KEY", "hook")["after"]
     assert 'shell_environment_policy.exclude=["OPENAI_API_KEY"]' in nested
 

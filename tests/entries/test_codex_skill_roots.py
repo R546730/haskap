@@ -22,6 +22,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -61,6 +62,10 @@ t("write the workspace", lambda: open("hello.txt", "w").write("hi"))
 t("write the scratch", lambda: open(scratch + "/s.txt", "w").write("hi"))
 print(json.dumps(out))
 '''
+
+# Where the broker's private folder is made: /tmp (on Windows, which has none, the temporary
+# folder).
+PTMP = None if sys.platform == "win32" else "/tmp"
 
 pytestmark = pytest.mark.skipif(not _bwrap_works(),
                                 reason="bubblewrap cannot start a sandbox here")
@@ -221,7 +226,7 @@ def test_a_packs_folder_of_skills_is_read_only_in_the_jail(tmp_path, monkeypatch
     assert plan.sealed, plan
     probe = tmp_path / "run" / "probe.py"
     probe.write_text(PACK_PROBE, encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxs-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxs-", dir=PTMP))
     try:
         (ptmp / "relay.sock").touch()
         b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[tmp_path / "run"])
@@ -252,6 +257,11 @@ def test_a_packs_folder_of_skills_is_read_only_in_the_jail(tmp_path, monkeypatch
 # that release's set and system_skills.fingerprint gave the same. Haskap's copy must carry
 # it, or Codex would try to install them again.
 CODEX_0_171_0_MARKER = "c97ed5ddabec1e4"
+# Its Windows build embeds the same samples with Windows line ends (adapters/codex_adapter
+# /system_skills.py EMBEDDED_CRLF): the marker its win32-x64 0.171.0 binary wrote into an empty
+# $CODEX_HOME on Windows 11, and the one Haskap's copy carries there.
+if sys.platform == "win32":
+    CODEX_0_171_0_MARKER = "97863b75bb2b59ab"
 
 
 def test_the_bundled_skills_are_put_in_place_as_codex_installs_them(tmp_path):
@@ -319,7 +329,7 @@ def _run_codex(tmp_path: Path, steps, **kw):
     stand = Responses(lambda body, n: steps[min(n, len(steps) - 1)])
     task = tmp_path / "task.md"
     task.write_text("Look at the skills you have, then say done.\n", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxk-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxk-", dir=PTMP))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     try:
         outcome = entry_run.run_entry(
@@ -340,6 +350,9 @@ def _run_codex(tmp_path: Path, steps, **kw):
 
 
 @pytest.mark.skipif(not _codex_ready(), reason="Codex is not installed or listed here")
+@pytest.mark.skipif(sys.platform == "win32", reason="its probe is a POSIX shell command naming "
+                    "Linux places (/etc/codex, the jail's root); on Windows Codex's shell is "
+                    "PowerShell and its jail an AppContainer")
 def test_codex_reads_none_of_the_working_copys_skills_and_can_make_none(tmp_path):
     from tests.support.standin_responses import call, text
 

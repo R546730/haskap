@@ -1752,7 +1752,7 @@ def test_the_jailed_codex_runs_a_trusted_projects_server_and_hooks(tmp_path, tru
         return steps[min(n, len(steps) - 1)] if trust else text("Done.")
 
     stand = Responses(script)
-    ptmp = Path(tempfile.mkdtemp(prefix="hxx-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxx-", dir=None if sys.platform == "win32" else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     _Checker.asked = []
     try:
@@ -1769,7 +1769,13 @@ def test_the_jailed_codex_runs_a_trusted_projects_server_and_hooks(tmp_path, tru
         shutil.rmtree(ptmp, ignore_errors=True)
     assert outcome.status == "completed", outcome
     assert not any("codex: --trust" in s for s in seen)
-    if trust:
+    if trust and sys.platform == "win32":
+        # On Windows its .codex/config.toml is not given (Haskap's checked server and shell,
+        # which would start its server and hooks, are Linux ones): said, and nothing of it run.
+        assert "Haskap gives it on Linux only" in outcome.detail, outcome
+        assert not (ws / "prompt-hook.log").exists()
+        assert not any("PONG-MARK" in s for s in seen)
+    elif trust:
         assert any("PONG-MARK" in s for s in seen), seen[-1][-2000:]
         assert any("mcp_server.py" in c for c in _Checker.asked)
         assert "prompt-hook" in (ws / "prompt-hook.log").read_text(encoding="utf-8")
@@ -1782,7 +1788,9 @@ def test_the_jailed_codex_runs_a_trusted_projects_server_and_hooks(tmp_path, tru
         assert not any("<environment_context>" in s for s in seen)
     else:
         assert not (ws / "prompt-hook.log").exists()
-        assert "codex: --trust-project" in outcome.detail
+        # (On Windows the line would not give it either: said so instead.)
+        assert ("Haskap gives it on Linux only" if sys.platform == "win32"
+                else "codex: --trust-project") in outcome.detail
         assert any("<environment_context>" in s for s in seen)
 
 

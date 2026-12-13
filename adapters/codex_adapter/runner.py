@@ -92,6 +92,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 from adapters._shared import model_env, skills
@@ -121,7 +122,9 @@ KEY_ENV = "HASKAP_CODEX_GRANT"
 # The variables no command it runs may see, whatever their names (its shell environment
 # policy's exclude, applied after its default *KEY*/*SECRET*/*TOKEN* one: the grant token is
 # its client's alone, never a command's).
-COMMAND_ENV_EXCLUDE = (KEY_ENV,)
+COMMAND_ENV_EXCLUDE = (KEY_ENV,
+                       # Windows: its MCP servers' variables, held for them (_windows_mcp).
+                       *(("HASKAP_MCP_*",) if sys.platform == "win32" else ()))
 # The folder of its scratch holding its login shell (Haskap's confined shell).
 CONFINED_SHELL_DIR = "confined-shell"
 # The most sub-agents it may run at once (agents.max_threads), one level deep.
@@ -150,6 +153,12 @@ MCP_TOOL_S = 900
 MCP_ENV_PASSED = ("DISPLAY", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy",
                   # The relay browser's address, for a pack's MCP server that drives it.
                   "HASKAP_BROWSER_CDP")
+# Windows: the variable holding the token Codex sends its MCP servers over HTTP in its sandbox
+# (codex_mcp_http.TOKEN_ENV), and the folder of its scratch holding the programs serving them
+# there (_windows_mcp).
+MCP_TOKEN_ENV = "HASKAP_MCP_TOKEN"
+MCP_HTTP_DIR = "mcp-http"
+MCP_HTTP_SHIM = HERE / "shim" / "codex_mcp_stdio_http.py"
 
 
 # Returns: The folders of ``cwd`` the pinned Codex reads repository skills from when it
@@ -205,6 +214,33 @@ def withheld_said(scratch: Path) -> str:
         if said else ""
 
 
+# Returns: (``argv`` started by the program that serves Codex's MCP servers ``http`` over HTTP
+#   in its Windows sandbox (shim/codex_mcp_stdio_http.py, with Haskap's own bridge,
+#   harness.subscription.codex_mcp_http, and mcp_bridge beside it, copied into a folder of its
+#   scratch), the folders to seal), ``env`` given the token Codex sends them and each server's
+#   variables. Codex starts no stdio MCP server in an AppContainer: the named pipes it makes for
+#   one are refused there.
+def _windows_mcp(ctx, http: dict, argv: list[str], env: dict) -> tuple[list[str], tuple[Path, ...]]:
+    import secrets
+    import shutil
+
+    from harness.subscription import codex_mcp_http, mcp_bridge
+
+    folder = ctx.scratch / MCP_HTTP_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    for src in (MCP_HTTP_SHIM, Path(codex_mcp_http.__file__), Path(mcp_bridge.__file__)):
+        shutil.copyfile(src, folder / src.name)
+    for s in http.values():
+        env.update(s.pop("values"))
+    spec = folder / "servers.json"
+    spec.write_text(json.dumps({"servers": http, "drop": [KEY_ENV]}, indent=1),
+                    encoding="utf-8")
+    env[MCP_TOKEN_ENV] = secrets.token_hex(32)
+    # (Started by the system Python as a Linux jail names it: the jail's trusted interpreter.)
+    return (["/usr/bin/python3", "-I", str(folder / MCP_HTTP_SHIM.name), str(spec), "--", *argv],
+            (folder,))
+
+
 # Returns: ``items`` as a TOML array of strings.
 def _toml_list(items) -> str:
     return "[" + ", ".join(_toml(i) for i in items) + "]"
@@ -215,7 +251,7 @@ def _toml_list(items) -> str:
 #   their tools that run code, {hook tool name: the argument holding the code}); ([], [], {})
 #   for a run with none.
 # Errors: ValueError when the pack's server is not installed as pinned.
-def _mcp(ctx, hook: str) -> tuple[list[str], list[str], dict]:
+def _mcp(ctx, hook: str, http: dict | None = None) -> tuple[list[str], list[str], dict]:
     from adapters._shared import ask_tool, web_tool
     from harness.entries import packs, registry
 
@@ -230,10 +266,25 @@ def _mcp(ctx, hook: str) -> tuple[list[str], list[str], dict]:
         if command == "/usr/bin/python3":
             # Haskap's own servers (its web and ask tools): on a Mac, Haskap's interpreter.
             command = helper_python()
-        over += [f"{k}.command={_toml(command)}", f"{k}.args={_toml_list(s['args'])}",
-                 *(f"{k}.env.{e}={_toml(v)}" for e, v in sorted(s["env"].items())),
-                 f"{k}.env_vars={_toml_list((*MCP_ENV_PASSED, *(_pack_env(pack) if name in own else ())))}",
-                 f"{k}.cwd={_toml(ctx.workspace)}", f"{k}.required=true",
+        passed = (*MCP_ENV_PASSED, *(_pack_env(pack) if name in own else ()))
+        if http is not None:
+            # Windows: served over HTTP in its sandbox (_windows_mcp), each value of its
+            # variables in one of Codex's own, so the jail rewrites the places they name.
+            from harness.runtime import windows_jail
+
+            n = len(http)
+            env = {e: f"HASKAP_MCP_{n}_{i}" for i, e in enumerate(sorted(s["env"]))}
+            http[name] = {"port": windows_jail.free_port(), "command": command,
+                          "args": [str(a) for a in s["args"]], "cwd": str(ctx.workspace),
+                          "env": env, "pass": list(passed),
+                          "values": {env[e]: str(v) for e, v in s["env"].items()}}
+            over += [f"{k}.url={_toml(f'http://127.0.0.1:{http[name]["port"]}/mcp')}",
+                     f"{k}.bearer_token_env_var={_toml(MCP_TOKEN_ENV)}"]
+        else:
+            over += [f"{k}.command={_toml(command)}", f"{k}.args={_toml_list(s['args'])}",
+                     *(f"{k}.env.{e}={_toml(v)}" for e, v in sorted(s["env"].items())),
+                     f"{k}.env_vars={_toml_list(passed)}", f"{k}.cwd={_toml(ctx.workspace)}"]
+        over += [f"{k}.required=true",
                  f"{k}.startup_timeout_sec={MCP_STARTUP_S}",
                  # (Haskap's question to the person waits as long as its answer takes.)
                  f"{k}.tool_timeout_sec={max(MCP_TOOL_S, int(s.get('tool_timeout_s') or 0))}",
@@ -330,9 +381,10 @@ def _on_mac() -> bool:
 # Returns: The Python the in-jail helpers (its hook, Haskap's MCP servers) run with: the
 #   system's /usr/bin/python3 on Linux; on a Mac Haskap's own interpreter, which every Seatbelt
 #   policy may read (macos_seatbelt.default_readable), since macOS's /usr/bin/python3 may be
-#   the Command Line Tools' installer stub (as harness.entries.broker._system_python).
+#   the Command Line Tools' installer stub (as harness.entries.broker._system_python); on
+#   Windows the jail's trusted interpreter, Haskap's own (its folder is granted read there).
 def helper_python() -> str:
-    if _on_mac():
+    if _on_mac() or sys.platform == "win32":
         from harness.subscription import codex_runtime
 
         return codex_runtime.system_python()
@@ -353,6 +405,11 @@ def helper_python() -> str:
 #   MCP servers are started by posix_spawn with a new session or group as a flag of the spawn
 #   (codex-rs/utils/pty/src/posix_child.rs), not through that call.
 MAC_SETTINGS = ("allow_login_shell=false", "features.unified_exec_tty=false")
+# On Windows: no login shell either (Codex's shell there is Windows PowerShell, found on the
+# system's own PATH, never a passwd's), so its commands run as `powershell -NoProfile -Command
+# <line>` in the run's AppContainer jail, which keeps the person's files and network from them;
+# its shell environment policy keeps the grant's variable out of every command.
+WINDOWS_SETTINGS = ("allow_login_shell=false",)
 
 
 # Returns: The `-c` setting that keeps COMMAND_ENV_EXCLUDE out of every command's environment
@@ -396,10 +453,20 @@ class _Runner:
         hook = (helper_bin.command(shared / "pretooluse_hook.py", shared)
                 if helper_bin.binary(shared / "pretooluse_hook.py")
                 else f"{helper_python()} -I {shared / 'pretooluse_hook.py'} {shared}")
+        if sys.platform == "win32":
+            # On Windows Codex runs a hook in its session's shell, Windows PowerShell
+            # (`powershell -NoProfile -Command <hook>`): the hook in PowerShell's form, as
+            # Haskap's own Codex sessions give theirs (search_gate_check.hook_command).
+            from harness.subscription import search_gate_check
+
+            hook = search_gate_check.hook_command(
+                (helper_python(), "-I", str(shared / "pretooluse_hook.py"), str(shared)),
+                windows_shell="powershell")
         p = f"model_providers.{PROVIDER}"
         # A pack's MCP servers (MCP for Blender's), only their named tools, each that runs
         # code checked by the same hook first.
-        mcp_over, mcp_hooks, code_tools = _mcp(ctx, hook)
+        http: dict | None = {} if sys.platform == "win32" else None
+        mcp_over, mcp_hooks, code_tools = _mcp(ctx, hook, http)
         bare = ctx.model.split("/", 1)[1] if "/" in ctx.model else ctx.model
         catalogue, others = models_catalogue(ctx.entry.source_dir, bare,
                                              ctx.scratch / CATALOGUE)
@@ -438,6 +505,7 @@ class _Runner:
             *mcp_over,
             *_nested_codex_home(ctx),
             *(MAC_SETTINGS if mac else ()),
+            *(WINDOWS_SETTINGS if sys.platform == "win32" else ()),
         ]
         # The project's own .codex/config.toml, a key Haskap sets kept Haskap's; its PreToolUse
         # hooks after Haskap's own.
@@ -475,9 +543,10 @@ class _Runner:
         # A pack of several Claude Code plugins: their sub-agents as its agent roles, in its
         # agents folder, read-only to it (agent_roles); else that folder is covered, empty.
         roles = agent_roles(ctx, home / "agents")
-        if mac and not roles:
-            # A Mac jail cannot show a covered folder empty (it denies it, and Codex stops
-            # when listing it): an empty one, sealed read-only, says the same.
+        # A Mac or Windows jail cannot show a covered folder empty (it denies it, and Codex
+        # stops when listing it): an empty one, sealed read-only, says the same.
+        cover_empty = mac or sys.platform == "win32"
+        if cover_empty and not roles:
             (home / "agents").mkdir(exist_ok=True)
         # Its login shell (it runs each tool command as `<login shell> -lc <line>`): Haskap's
         # confined shell, so no command can read its start environment or memory through
@@ -485,7 +554,8 @@ class _Runner:
         # On a Mac none (MAC_SETTINGS).
         from adapters._shared import host_agents
 
-        shell = None if mac else host_agents.write_confined_shell(ctx.scratch / CONFINED_SHELL_DIR)
+        shell = None if mac or sys.platform == "win32" \
+            else host_agents.write_confined_shell(ctx.scratch / CONFINED_SHELL_DIR)
         # A sound client a program it runs may start (a browser's) keeps its runtime folder in
         # the scratch, never a link to an absolute path there (which what is brought back
         # from a machine refuses).
@@ -505,6 +575,9 @@ class _Runner:
             # own commands in a home under the temporary folder.
             (ctx.scratch / "tmp").mkdir(exist_ok=True)
             env["TMPDIR"] = str(ctx.scratch / "tmp")
+        served = ()
+        if http:
+            argv, served = _windows_mcp(ctx, http, argv, env)
         return LaunchPlan(argv=tuple(argv), env=env, chdir=ctx.workspace,
                           ro=(ctx.install_dir, shared, *pack_ro),
                           rw=(ctx.workspace, ctx.outputs_dir, ctx.scratch),
@@ -512,11 +585,12 @@ class _Runner:
                                   ctx.scratch / ".agents" / "skills",
                                   # No agent role of its own (one could name another model):
                                   # only a pack plugin's, written by Haskap.
-                                  *(() if roles or mac else (home / "agents",)),
+                                  *(() if roles or cover_empty else (home / "agents",)),
                                   ctx.workspace / ".codex" / "agents"),
-                          sealed=(home / "skills", *((home / "agents",) if roles or mac else ()),
+                          sealed=(home / "skills",
+                                  *((home / "agents",) if roles or cover_empty else ()),
                                   *((shell.parent,) if shell is not None else ()),
-                                  *project_ro),
+                                  *project_ro, *served),
                           # The project's own MCP servers, marked by the checked server: every
                           # program they start checked at exec.
                           exec_check_marked=bool(project_ro),
@@ -538,7 +612,8 @@ class _Runner:
     #   task marks the project trusted (trusts_project, project_config); nothing otherwise, the
     #   file then named for the outcome. Hosted for an orchestrator, none here (each session's
     #   own folder's, as it starts: adapters/_shared/injail/project_session.py); in the native
-    #   Mac app, none.
+    #   Mac app and on Windows, none (Haskap's checked server and shell, which it would start
+    #   them by, are Linux ones), named for the outcome.
     def _project(self, ctx, mac: bool, taken=()) -> tuple[list[str], list[str], tuple[Path, ...]]:
         from adapters._shared import ask_tool, host_agents, web_tool
         from adapters.roo_cli_adapter import runner as roo
@@ -548,7 +623,8 @@ class _Runner:
         said: list[str] = []
         out: tuple[list[str], list[str], tuple[Path, ...]] = ([], [], ())
         present = (Path(ctx.workspace) / PROJECT_CONFIG).exists()
-        if trusts_project(ctx) and not mac:
+        linux_only = mac or sys.platform == "win32"
+        if trusts_project(ctx) and not linux_only:
             folder = ctx.scratch / "codex-project"
             server = roo.write_checked_server(folder / "server", HERE.parent / "_shared" / "injail")
             shell = host_agents.write_checked_shell(folder / "shell")
@@ -560,7 +636,7 @@ class _Runner:
         elif present:
             said = [f"its {PROJECT_CONFIG} (as without Haskap, Codex loads it only in a project "
                     "marked trusted"
-                    + ("; Haskap gives it on Linux only" if mac else
+                    + ("; Haskap gives it on Linux only" if linux_only else
                        f"; a task line `codex: {TRUST}` marks it") + ")"]
         ctx.scratch.mkdir(parents=True, exist_ok=True)
         (ctx.scratch / WITHHELD).write_text(json.dumps(said) + "\n", encoding="utf-8")
@@ -586,8 +662,10 @@ class _WithoutSubagents:
 
         plan = self.inner.prepare(ctx)
         argv = list(plan.argv)
-        flags, env = host_agents.without_subagents("codex", tuple(argv[2:-1]), plan.env)
-        return dataclasses.replace(plan, argv=(argv[0], argv[1], *flags, argv[-1]), env=env,
+        # (After the program serving its MCP servers on Windows, when there is one.)
+        at = argv.index("exec") - 1
+        flags, env = host_agents.without_subagents("codex", tuple(argv[at + 2:-1]), plan.env)
+        return dataclasses.replace(plan, argv=(*argv[:at + 2], *flags, argv[-1]), env=env,
                                    model_names={})
 
     def interpret(self, *a):
