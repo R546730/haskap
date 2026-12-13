@@ -97,13 +97,15 @@ def test_working_with_others_an_agent_asks_another_and_you(tmp_path):
 
 
 # Works with others: two agents go back and forth, each asking the other by name, and one asked
-# again answers again (it spoke already), up to groupchat.TEAM_ASKS in the round.
+# again answers again (it spoke already); then each, having read the others, stays quiet (PASS)
+# and the round ends.
 def test_working_with_others_agents_go_back_and_forth(tmp_path):
     cid, op, made = _world(
         tmp_path,
         [[verdict("concerns", "Streams may drop."), ("text", "@reviewer, does the API retry?")]],
         [[verdict(), ("text", "Twice. @critic, is twice enough?")]],
-        [[verdict(), ("text", "Twice is enough.")]])
+        [[verdict(), ("text", "Twice is enough.")]],
+        [[("text", "PASS")]])
     groupchat.invite(cid, "critic", available=BOTH, root=tmp_path)
     groupchat.invite(cid, "reviewer", available=BOTH, root=tmp_path)
     acting.set_all("team")
@@ -112,6 +114,10 @@ def test_working_with_others_agents_go_back_and_forth(tmp_path):
     said = [t for w, t in _said(tmp_path, cid) if w in ("guest", "planner")]
     assert said[-4:] == ["@reviewer, does the API retry?", "Twice. @critic, is twice enough?",
                          "Twice is enough.", "Noted."]
+    # The Reviewer read the Critic's last word and had nothing to add: nothing of it is shown,
+    # no card is kept, and the Critic (who had read everything) was not asked again.
+    assert "PASS" not in str(planner.get(cid, root=tmp_path)["messages"])
+    assert len(made) == 5
 
 
 # Agents named together write at once (groupchat.PARALLEL as shipped): neither waits for the
@@ -158,3 +164,63 @@ def test_agents_named_together_write_at_once_and_land_as_each_is_done(tmp_path):
                                                  ("planner", "Noted both.")]
     assert {g for _, _, g in said[-3:-1]} == {"critic", "reviewer"}
     assert len(opened) == 2
+
+
+# Works with others, with no @mention at all: two agents answer the person together, then talk it
+# over as a group does. Each reads what the other said; the Critic adds a disagreement, the
+# Reviewer has nothing to add (PASS) and then reads the Critic's new point and again passes; the
+# round ends when no one adds anything, and Haskap replies once.
+def test_working_with_others_agents_talk_it_over_until_no_one_adds_anything(tmp_path):
+    cid, op, made = _world(
+        tmp_path,
+        [[verdict(), ("text", "Retries cover it.")]],
+        [[verdict(), ("text", "The API is idempotent.")]],
+        [[verdict("concerns", "Not on writes."), ("text", "Only for reads: writes are not.")]],
+        [[("text", "PASS")]],
+        [[("text", " pass. ")]])
+    groupchat.invite(cid, "critic", available=BOTH, root=tmp_path)
+    groupchat.invite(cid, "reviewer", available=BOTH, root=tmp_path)
+    acting.set_all("team")
+    _haskap(made, "Noted: writes need a guard.")
+    groupchat.post(cid, "@critic @reviewer is a retry safe?", root=tmp_path, opener=op)
+    said = [(w, t) for w, t in _said(tmp_path, cid) if w in ("guest", "planner")]
+    assert said[-4:] == [("guest", "Retries cover it."), ("guest", "The API is idempotent."),
+                         ("guest", "Only for reads: writes are not."),
+                         ("planner", "Noted: writes need a guard.")]
+    # Each turn in the discussion was given the round so far and told it may stay quiet.
+    critic_floor, reviewer_floor, reviewer_again = (made[i].texts[-1] for i in (3, 4, 5))
+    assert groupchat.DISCUSS_LABEL in critic_floor and "Reviewer: The API is idempotent." in critic_floor
+    assert "You: Retries cover it." in critic_floor
+    assert "Critic: Retries cover it." in reviewer_floor
+    assert "Critic: Only for reads: writes are not." in reviewer_again
+    # The passes left nothing: no message, no card; no one was asked a third time.
+    msgs = planner.get(cid, root=tmp_path)["messages"]
+    assert not [m for m in msgs if "PASS" in str(m.get("text", "")).upper()]
+    assert len(made) == 6
+
+
+# A long discussion pauses past groupchat.DISCUSS_CHECK replies and asks the person, never stops
+# by itself: Let them go on resumes it from where it was, and Haskap replies to those who spoke.
+def test_a_long_discussion_checks_in_and_goes_on_when_the_person_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr(groupchat, "DISCUSS_CHECK", 1)
+    cid, op, made = _world(
+        tmp_path,
+        [[verdict(), ("text", "Retries cover it.")]],
+        [[verdict(), ("text", "The API is idempotent.")]],
+        [[verdict("concerns", "Not on writes."), ("text", "Only for reads.")]],
+        [[("text", "PASS")]],
+        [[verdict(), ("text", "Then guard the writes.")]],
+        [[("text", "PASS")]])
+    groupchat.invite(cid, "critic", available=BOTH, root=tmp_path)
+    groupchat.invite(cid, "reviewer", available=BOTH, root=tmp_path)
+    acting.set_all("team")
+    _haskap(made, "Noted.", "Agreed: guard the writes.")
+    groupchat.post(cid, "@critic @reviewer is a retry safe?", root=tmp_path, opener=op)
+    ask = _asks(tmp_path, cid)[-1]
+    assert (ask["kind"], ask["answer"]) == ("discuss", None)
+    said = [t for w, t in _said(tmp_path, cid) if w == "guest"]
+    assert said[-1] == "Only for reads." and len(made) == 5
+    groupchat.allow(cid, ask["id"], True, root=tmp_path, opener=op)
+    said = [(w, t) for w, t in _said(tmp_path, cid) if w in ("guest", "planner")]
+    assert said[-2:] == [("guest", "Then guard the writes."),
+                         ("planner", "Agreed: guard the writes.")]

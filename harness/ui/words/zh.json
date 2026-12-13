@@ -5236,9 +5236,12 @@
  "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "此聊天中有 {n} 个智能体。数量这么多时，回复可能更慢、花费更多：每一轮都要读取它们所有人说过的话。",
  "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "要主动补充没被问到的内容时，会先问你，由你选择“让它发言”或“暂不”。",
  "They add something unasked when it’s in their area, without asking you.": "话题属于它们的领域时，会不问你就主动补充。",
- "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "它们会主动补充，还会彼此交谈：用 @ 互相提问，需要你做决定时用 @ 提到你。",
+ "They add things unasked and talk it over with each other: each reads what the others said and replies only when it has something to add, until no one does. They @mention one another with questions, and you when you need to decide.": "它们会主动补充，并彼此讨论：每个都会读其他人说的话，只有在有东西可补充时才回复，直到谁都没有可补充的为止。它们用 @ 互相提问，需要你做决定时用 @ 提到你。",
  "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "智能体在群聊中是自己发言、先问你，还是也彼此交谈。你用 @ 提到的智能体总会回答。",
  "Answer it on the call.": "请在通话中回答。",
  "Tried again": "已重试",
- "**Needs your attention.** Above the list are shortcuts to the conversations that wait for you (a question to answer, a run that waits for your decision, or a run paused, for example at its spending limit). A shortcut opens the same conversation as its row in the list, and has the same menu. With more than five waiting, **Show all** lists the rest. When you decide, it leaves this box. A conversation where Haskap or an agent is answering, or a run is running, shows small turning arcs on its row.": "**需要你处理**。列表上方是快捷入口，指向等待你的对话（需要回答的问题、等待你决定的运行，或已暂停的运行，例如达到支出上限）。快捷入口打开的对话与列表中对应的行相同，菜单也相同。等待项超过五个时，**显示全部** 会列出其余的。你做出决定后，它就会离开这个框。Haskap 或某个智能体正在回答、或运行正在进行的对话，会在它的行上显示转动的小圆弧。"
+ "**Needs your attention.** Above the list are shortcuts to the conversations that wait for you (a question to answer, a run that waits for your decision, or a run paused, for example at its spending limit). A shortcut opens the same conversation as its row in the list, and has the same menu. With more than five waiting, **Show all** lists the rest. When you decide, it leaves this box. A conversation where Haskap or an agent is answering, or a run is running, shows small turning arcs on its row.": "**需要你处理**。列表上方是快捷入口，指向等待你的对话（需要回答的问题、等待你决定的运行，或已暂停的运行，例如达到支出上限）。快捷入口打开的对话与列表中对应的行相同，菜单也相同。等待项超过五个时，**显示全部** 会列出其余的。你做出决定后，它就会离开这个框。Haskap 或某个智能体正在回答、或运行正在进行的对话，会在它的行上显示转动的小圆弧。",
+ "The agents are still discussing": "智能体们仍在讨论",
+ "Let them go on": "让它们继续",
+ "That’s enough": "到此为止"
 }

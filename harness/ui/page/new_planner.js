@@ -411,8 +411,11 @@ async function renderNewPlanner(id){
 function npAsk(cid, m, refresh){
   const a = m.asks || {}, d = el('div', 'np-ask'); d.dataset.part = 'np-ask'; d.dataset.ask = a.id || '';
   d.setAttribute('role', 'group');
-  const haskap = a.kind === 'haskap';
+  const haskap = a.kind === 'haskap', talk = a.kind === 'discuss';
+  // (A discussion of agents of Works with others still going after many replies: whether they
+  // go on, groupchat._turns. A check-in, not a limit.)
   const words = haskap ? T('Haskap can reply to {names} and revise the plan', {names: (a.names || []).join(', ')})
+    : talk ? T('The agents are still discussing')
     : T('{name} has something to add', {name: a.name || ''});
   d.setAttribute('aria-label', words);
   d.append(el('span', 'np-ask-words', words));
@@ -423,8 +426,8 @@ function npAsk(cid, m, refresh){
     if (!r.accepted) { for (const b of d.querySelectorAll('button')) b.disabled = false; d.append(el('span', 'np-problem', r.error || T('Not sent.'))); return; }
     refresh();
   };
-  const go = el('button', 'small primary', haskap ? T('Let Haskap reply') : T('Let it speak')); go.type = 'button'; go.dataset.part = 'np-ask-yes'; go.onclick = send(true);
-  const no = el('button', 'small ghost', T('Not now')); no.type = 'button'; no.dataset.part = 'np-ask-no'; no.onclick = send(false);
+  const go = el('button', 'small primary', haskap ? T('Let Haskap reply') : talk ? T('Let them go on') : T('Let it speak')); go.type = 'button'; go.dataset.part = 'np-ask-yes'; go.onclick = send(true);
+  const no = el('button', 'small ghost', talk ? T('That’s enough') : T('Not now')); no.type = 'button'; no.dataset.part = 'np-ask-no'; no.onclick = send(false);
   d.append(go, no);
   return d;
 }

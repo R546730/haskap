@@ -644,7 +644,7 @@ def brief(doc: dict, text: str, gid: str = "", label: str = "", conv=None) -> st
 # Returns: The card, with what it said (``said``, not kept); for a stopped reply
 #   {"guest", "name", "stopped": True, "failed": True}.
 def _speak(conv, row: dict, text: str, opener, *, asked: str = "person", cancelled=None,
-           joined: bool = False, label: str = "") -> dict:
+           joined: bool = False, label: str = "", may_pass: bool = False) -> dict:
     from harness.haskap_agents import activity
 
     # (A saved agent deleted since it joined is said as one that could not answer: _speak_turn.)
@@ -660,7 +660,8 @@ def _speak(conv, row: dict, text: str, opener, *, asked: str = "person", cancell
         draft = drafts.Writer(conv.id, g.id)
         try:
             out = _speak_turn(conv, row, text, opener, asked=asked, cancelled=cancelled,
-                              joined=joined, label=label, draft=draft)
+                              joined=joined, label=label,
+                              draft=_Unpassed(draft) if may_pass else draft, may_pass=may_pass)
         finally:
             draft.close()
         if t:
@@ -669,10 +670,36 @@ def _speak(conv, row: dict, text: str, opener, *, asked: str = "person", cancell
         return out
 
 
+# Returns: Whether an agent's reply ``text`` is PASS: it has nothing to add.
+def _passed(text: str) -> bool:
+    return str(text or "").strip().strip(".*`\"'").upper() == PASS
+
+
+# A turn's draft writer (drafts.Writer) for an agent that may stay quiet: a reply so far that is
+#   PASS, or its start, is not shown, so an agent that says nothing never shows anything.
+class _Unpassed:
+    def __init__(self, writer):
+        self.writer = writer
+
+    def __call__(self, text: str) -> None:
+        said = str(text or "").strip().upper()
+        if said and not PASS.startswith(said) and not _passed(said):
+            self.writer(text)
+
+    def tool(self, name: str) -> None:
+        self.writer.tool(name)
+
+    def reset(self) -> None:
+        self.writer.reset()
+
+    def close(self) -> None:
+        self.writer.close()
+
+
 # One guest's turn (see _speak, which records it as a turn). ``draft`` (a drafts.Writer, or None)
 #   is given its reply as it is written; its message takes the draft's place in one step.
 def _speak_turn(conv, row: dict, text: str, opener, *, asked: str = "person", cancelled=None,
-                joined: bool = False, label: str = "", draft=None) -> dict:
+                joined: bool = False, label: str = "", draft=None, may_pass: bool = False) -> dict:
     from harness.haskap_agents import activity
 
     g = guest_of(row) or Guest(str(row["id"]), str(row.get("name") or row["id"]), "", entry="",
@@ -758,6 +785,10 @@ def _speak_turn(conv, row: dict, text: str, opener, *, asked: str = "person", ca
         return {"guest": g.id, "name": g.name, "stopped": True, "failed": True}
     ok = isinstance(r, dict) and r.get("status") == "completed"
     reply = str(r.get("text") or "").strip() if ok else ""
+    if ok and may_pass and _passed(reply):
+        # It has nothing to add: nothing is said and no card is kept, as a person in a group
+        # who has nothing to add says nothing.
+        return {"guest": g.id, "name": g.name, "passed": True}
     if not ok:
         fail = (r.get("failure") or {}) if isinstance(r, dict) else {}
         fail = fail if isinstance(fail, dict) else {"detail": str(fail)}
@@ -886,13 +917,31 @@ def retry(cid: str, card_id: str, *, root: Path | None = None, opener=None) -> d
 # ----------------------------------------------------------------- the floor's rounds
 
 # What an agent's brief calls the words it answers when the person did not name it.
+# What an agent that may stay quiet answers to say nothing: its turn then leaves no message and
+#   no card (_passed), as a person who has nothing to add says nothing.
+PASS = "PASS"
 JOIN_LABEL = ("You were not asked by name: this is about your topic, so you may join in once. "
-              "Add only what is new for your topic, in a few sentences, or say in one line that "
-              "you have nothing to add:")
+              "Add only what is new for your topic, in a few sentences. If you have nothing worth "
+              f"adding, answer only {PASS}: nothing is shown.")
 CARRIED_LABEL = ("The person spoke while you were answering, so you stopped. Answer their new "
                  "message instead:")
 EVENT_LABEL = ("Something happened in your area. You may join in once: add only what is new for "
-               "your topic, in a few sentences, or say in one line that you have nothing to add:")
+               "your topic, in a few sentences. If you have nothing worth adding, answer only "
+               f"{PASS}: nothing is shown.")
+# What an agent of "Works with others" is told when the others said something since it last
+#   spoke (the discussion, _open_floor): it speaks only when it adds something, as in a real
+#   group, and may stay quiet.
+DISCUSS_LABEL = ("The agents here are talking it over. Below is what was said in this round. "
+                 "Speak only if you add something: you disagree, see a mistake, can answer a "
+                 "question put to you, or can build on a point with something new. Do not repeat "
+                 "a point, agree for its own sake or sum up. Say it in a few sentences, to whoever "
+                 f"it is for (\"@reviewer, ...\"). If you have nothing worth adding, answer only "
+                 f"{PASS}: nothing is shown, and you can still speak later if something new comes "
+                 "up.")
+# Agent replies in one round, past the first ones, after which the discussion pauses and asks the
+#   person whether to go on (an ask line: Let them go on, That's enough). A check-in, never a
+#   limit: they go on for as long as the person lets them.
+DISCUSS_CHECK = 12
 
 
 # Returns: Whether the person's Stop was asked for the turn running in ``cid``
@@ -946,33 +995,53 @@ PARALLEL = 4
 # The agents of ``cid`` take the floor in waves and speak (Haskap's floor control): every agent
 #   queued now writes at once, each from the chat as it stands, and each reply lands as soon as
 #   it is done; what they said may bring others in (their area, or an @ of theirs), who write
-#   together in the next wave, having read the first.
+#   together in the next wave, having read the first. Then the agents of "Works with others"
+#   talk it over (_open_floor): each that has not read the latest replies gets a turn with what
+#   was said in the round, and speaks only when it adds something, else stays quiet (PASS); the
+#   round goes on while anyone speaks and ends when no one has anything to add, as a real group
+#   discussion does. Past DISCUSS_CHECK replies of theirs it pauses and asks the person whether
+#   to go on (never a limit: Let them go on resumes it, allow).
 # Inputs: ``plan`` [(agent id, event key)] in order: the key is "" for an agent the person named
 #   (it answers ``text`` as asked), else the event it joins in on (each agent once per event);
 #   ``events`` {key: (label, words)} what a joining agent is given for its event; ``epoch`` the
 #   person's message this round answers: once they send another, the round gives way (the agents
 #   writing stop, the rest wait to answer the new message); ``more`` the person asked for more
-#   than ``cap`` agent replies. An agent of "Works with others" may ask another by name, who
-#   answers it (again, if it spoke already), up to TEAM_ASKS in the round.
-# Returns: The cards of the agents that spoke, in the order they finished.
+#   than ``cap`` agent replies; ``since`` when the round began (its discussion is what was said
+#   from then; default now). An agent of "Works with others" may ask another by name, who answers
+#   it (again, if it spoke already).
+# Returns: The cards of the agents that spoke, in the order they finished (one that stayed quiet
+#   is not among them).
 # Errors: Busy while someone else speaks.
 def _turns(cid: str, plan: list[tuple[str, str]], text: str, opener, *,
            root: Path | None, epoch: int, more: bool = False, cap: int = floor.REPLY_CAP,
-           events: dict | None = None, asked: str = "person", allowed=()) -> list[dict]:
+           events: dict | None = None, asked: str = "person", allowed=(),
+           since: float | None = None) -> list[dict]:
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
     fl = floor.of(cid)
     events = dict(events or {})
+    since = _now() if since is None else float(since)
     queue = [(a, k) for a, k in plan if a]
     fl.wait([a for a, _ in queue])
     done: list[dict] = []
-    asked_by_agents = 0
+    # The replies agents started in this round (by @mention or in the discussion), for the
+    #   check-in; when each agent last took a turn in it (what it has read).
+    talk = 0
+    last: dict[str, float] = {}
+    check_in = False
     try:
-        while queue:
+        while True:
             if fl.epoch != epoch or _stop_asked(cid):
                 break
+            if not queue:
+                queue = _open_floor(cid, root, since, last, events)
+                if queue and talk >= DISCUSS_CHECK:
+                    check_in, queue = True, []
+                fl.wait([a for a, _ in queue])
+            if not queue:
+                break
             # This wave: every agent queued now, each once, within the cap (an agent another
-            #   asked by name answers past it).
+            #   asked by name, or talking it over, answers past it).
             wave: list[tuple[str, str]] = []
             rest: list[tuple[str, str]] = []
             for aid, key in queue:
@@ -1010,17 +1079,20 @@ def _turns(cid: str, plan: list[tuple[str, str]], text: str, opener, *,
                     label, words = (events.get(key) or ("", text)) if key else ("", text)
                     # (One the person's message stopped answers it as asked, not as joining in.)
                     joined = bool(key) and not key.endswith(":again") and not by_agent
-                    jobs.append((aid, row, words, label, joined))
+                    # (Joining in, or talking it over, it may stay quiet; asked, it answers.)
+                    may_pass = joined or key.startswith(FLOOR_KEY)
+                    jobs.append((aid, row, words, label, joined, may_pass, key))
+                    last[aid] = _now()
                 conv.save()
 
                 def one(job, conv=conv):
-                    aid, row, words, label, joined = job
+                    aid, row, words, label, joined, may_pass, _key = job
                     if fl.epoch != epoch or _stop_asked(cid):
                         return None
                     cancel = fl.begin(aid)
                     try:
                         return _speak(conv, row, words, opener, asked=asked, joined=joined,
-                                      label=label,
+                                      label=label, may_pass=may_pass,
                                       cancelled=lambda: cancel.is_set() or _stop_asked(cid))
                     finally:
                         fl.end(aid)
@@ -1035,11 +1107,11 @@ def _turns(cid: str, plan: list[tuple[str, str]], text: str, opener, *,
                         # (× on a chip while the wave runs: the agent leaves now, here.)
                         _leave_now(conv, cid)
                         for f in finished:
-                            aid, row = futures[f][0], futures[f][1]
+                            aid, row, key = futures[f][0], futures[f][1], futures[f][6]
                             writing.discard(aid)
                             card = f.result()
-                            if card is None:
-                                continue
+                            if card is None or card.get("passed"):
+                                continue                   # it had nothing to add
                             if card.get("stopped"):
                                 if fl.epoch != epoch:
                                     fl.note_stopped(aid)   # said with the person's new message
@@ -1051,6 +1123,8 @@ def _turns(cid: str, plan: list[tuple[str, str]], text: str, opener, *,
                                 conv.save()
                                 continue                   # removed while it spoke: the others go on
                             done.append(card)
+                            if key.startswith("agent:") and not key.startswith("agent:haskap-"):
+                                talk += 1
                             joining: list[tuple[str, str]] = []
                             if not card.get("failed"):
                                 # What it said may be about another agent's topic: that one joins in.
@@ -1075,10 +1149,11 @@ def _turns(cid: str, plan: list[tuple[str, str]], text: str, opener, *,
                                         named = mentioned(conv.doc, reply)
                                     for r in named:
                                         if r["id"] == aid or r["id"] in writing \
-                                                or any(a == r["id"] for a, _ in queue) \
-                                                or asked_by_agents >= TEAM_ASKS:
+                                                or any(a == r["id"] for a, _ in queue):
                                             continue
-                                        asked_by_agents += 1
+                                        if talk >= DISCUSS_CHECK:
+                                            check_in = True        # asked once the person says go on
+                                            continue
                                         ka = f"agent:{card.get('id')}:{r['id']}"
                                         events[ka] = (f"{row['name']} asks you, by name:",
                                                       f"{row['name']} said: {reply[:1500]}")
@@ -1096,6 +1171,10 @@ def _turns(cid: str, plan: list[tuple[str, str]], text: str, opener, *,
                 lock.release()
             if stop_all:
                 break
+        if check_in and fl.epoch == epoch and not _stop_asked(cid):
+            # Still talking past DISCUSS_CHECK replies: the person decides whether they go on.
+            _edit(cid, root, lambda c: _ask(c, {"kind": "discuss", "since": since},
+                                            "The agents are still discussing"))
     finally:
         with fl.mu:
             if fl.epoch == epoch:
@@ -1103,6 +1182,55 @@ def _turns(cid: str, plan: list[tuple[str, str]], text: str, opener, *,
                     if a in fl.queue:
                         fl.queue.remove(a)
     return done
+
+
+# The event key of a turn in the discussion (_open_floor): "agent:floor:<n>:<agent id>", an
+#   agent's own turn (past the cap, never asking the person first), and one it may pass.
+FLOOR_KEY = "agent:floor:"
+# What each agent in the discussion is shown of the round: its latest messages, each cut to this.
+FLOOR_MESSAGES, FLOOR_CHARS = 14, 1500
+
+
+# The next turns of the discussion in ``cid`` (_turns): every agent here of "Works with others"
+#   (the Researcher answers questions only) that has not read a reply another agent gave in the
+#   round since it last took a turn in it (``last``, {agent id: when}; else since it last spoke,
+#   else since the round began, ``since``). Each is given the round so far (DISCUSS_LABEL), put
+#   in ``events`` under its key.
+# Returns: [(agent id, key)], empty when no one has anything new to read: the round is over.
+def _open_floor(cid: str, root: Path | None, since: float, last: dict, events: dict) -> list:
+    conv = _load_conv(Planner, cid, root)
+    with conv.mu:
+        said = [m for m in conv.doc.get("messages") or []
+                if m.get("who") in ("person", "planner", "guest") and not m.get("stop")
+                and str(m.get("text") or "").strip()]
+        # (From the person's message the round answers: the last of theirs before it began.)
+        start = max((float(m.get("at") or 0) for m in said if m.get("who") == "person"
+                     and float(m.get("at") or 0) <= since), default=since)
+        msgs = [m for m in said if float(m.get("at") or 0) >= start]
+        rows = [r for r in conv.doc.get("guests") or [] if isinstance(r, dict) and r.get("id")]
+    if not any(m.get("who") == "guest" and float(m.get("at") or 0) >= since for m in msgs):
+        return []
+    out = []
+    for row in rows:
+        aid = str(row["id"])
+        if not acting.team(aid) or getattr(guest_of(row), "kind", "") == "researcher":
+            continue
+        own = [float(m.get("at") or 0) for m in msgs if m.get("who") == "guest"
+               and m.get("guest") == aid and float(m.get("at") or 0) >= since]
+        seen = last.get(aid, max(own) if own else since)
+        if not any(m.get("who") == "guest" and m.get("guest") != aid
+                   and float(m.get("at") or 0) > max(seen, since) for m in msgs):
+            continue
+        lines = []
+        for m in msgs[-FLOOR_MESSAGES:]:
+            who = ("You" if m.get("guest") == aid else m.get("name") or "An agent") \
+                if m.get("who") == "guest" else "Haskap" if m.get("who") == "planner" \
+                else "The person"
+            lines.append(f"{who}: {str(m.get('text') or '')[:FLOOR_CHARS]}")
+        key = f"{FLOOR_KEY}{secrets.token_hex(4)}:{aid}"
+        events[key] = (DISCUSS_LABEL, "\n\n".join(lines))
+        out.append((aid, key))
+    return out
 
 
 # Agents to remove from a conversation while its agents write ({cid: {agent id: (why, done)}}):
@@ -1223,9 +1351,6 @@ def reply_to_guests(cid: str, names: list[str], *, root: Path | None = None,
         fl.end(floor.HASKAP)
 
 
-# The most answers agents of "Works with others" may ask of each other by name in one round (an
-#   agent may be asked again, so they can go back and forth).
-TEAM_ASKS = 6
 # An agent asking for the person's attention in what it said ("@you").
 _ASKS_YOU = re.compile(r"(?<![\w@])@you(?![\w-])", re.IGNORECASE)
 
@@ -1307,7 +1432,8 @@ def _and(names: list[str]) -> str:
 
 
 # Puts what an agent asks the person to allow (``asks``: kind "guest" with its agent, name and the
-#   event it would join in on, or kind "haskap" with the agents whose points it would answer) in
+#   event it would join in on, kind "haskap" with the agents whose points it would answer, or
+#   kind "discuss" with ``since``, the round whose discussion would go on) in
 #   ``conv``'s chat as a quiet line ``said``, with Let it speak and Not now (allow).
 def _ask(conv, asks: dict, said: str) -> None:
     with conv.mu:
@@ -1338,6 +1464,15 @@ def allow(cid: str, ask_id: str, yes: bool, *, root: Path | None = None, opener=
     if asks["kind"] == "haskap":
         return reply_to_guests(cid, list(asks.get("names") or []), root=root, opener=opener,
                                joined=bool(asks.get("joined")), allowed=True)
+    if asks["kind"] == "discuss":
+        # Let them go on: the discussion of that round goes on (_turns), then Haskap replies to
+        # those who spoke.
+        spoke = _turns(cid, [], "", opener, root=root, epoch=floor.of(cid).epoch,
+                       since=float(asks.get("since") or 0))
+        names = list(dict.fromkeys(c["name"] for c in spoke if not c.get("failed")))
+        if names and not _held_back(cid, floor.of(cid).epoch):
+            return reply_to_guests(cid, names, root=root, opener=opener)
+        return _load_conv(Planner, cid, root).view()
     key, label, words = asks["key"], asks.get("label") or JOIN_LABEL, asks.get("words") or ""
     spoke = _turns(cid, [(asks["agent"], key)], words, opener, root=root,
                    epoch=floor.of(cid).epoch, events={key: (label, words)},

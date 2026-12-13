@@ -5236,9 +5236,12 @@
  "{n} agents are in this chat. With this many, replies can take longer and cost more: each turn reads what they all said.": "このチャットには {n} 個のエージェントがいます。これだけ多いと、返信に時間がかかり費用も増えることがあります。各ターンで全員の発言を読むためです。",
  "To add something unasked, they ask you first, and you choose Let it speak or Not now.": "頼まれていないことを付け加えるときは、先にあなたに確認し、あなたが「話させる」か「今はしない」を選びます。",
  "They add something unasked when it’s in their area, without asking you.": "担当分野の話なら、あなたに確認せずに自分から付け加えます。",
- "They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.": "自分から付け加え、さらにエージェント同士で話します。互いに @ でメンションして質問し、あなたの判断が必要なときはあなたを @ でメンションします。",
+ "They add things unasked and talk it over with each other: each reads what the others said and replies only when it has something to add, until no one does. They @mention one another with questions, and you when you need to decide.": "自分から付け加え、エージェント同士で話し合います。それぞれがほかの発言を読み、付け加えることがあるときだけ返信し、誰も付け加えることがなくなるまで続けます。互いに @ でメンションして質問し、あなたの判断が必要なときはあなたをメンションします。",
  "Whether agents speak up on their own in a group chat, ask you first, or also talk to each other. An agent you @mention always answers.": "グループチャットでエージェントが自分から話すか、先にあなたに確認するか、エージェント同士でも話すか。@ でメンションしたエージェントは必ず答えます。",
  "Answer it on the call.": "通話で答えてください。",
  "Tried again": "やり直しました",
- "**Needs your attention.** Above the list are shortcuts to the conversations that wait for you (a question to answer, a run that waits for your decision, or a run paused, for example at its spending limit). A shortcut opens the same conversation as its row in the list, and has the same menu. With more than five waiting, **Show all** lists the rest. When you decide, it leaves this box. A conversation where Haskap or an agent is answering, or a run is running, shows small turning arcs on its row.": "**要対応**。一覧の上には、あなたを待っている会話（回答すべき質問、あなたの判断を待っている実行、支出上限などで一時停止した実行）へのショートカットがあります。ショートカットは一覧の行と同じ会話を開き、同じメニューを持ちます。待機中が 5 件を超える場合は、**すべて表示** で残りが一覧表示されます。判断すると、このボックスから消えます。Haskap やエージェントが回答中、または実行が進行中の会話には、その行に小さく回る弧が表示されます。"
+ "**Needs your attention.** Above the list are shortcuts to the conversations that wait for you (a question to answer, a run that waits for your decision, or a run paused, for example at its spending limit). A shortcut opens the same conversation as its row in the list, and has the same menu. With more than five waiting, **Show all** lists the rest. When you decide, it leaves this box. A conversation where Haskap or an agent is answering, or a run is running, shows small turning arcs on its row.": "**要対応**。一覧の上には、あなたを待っている会話（回答すべき質問、あなたの判断を待っている実行、支出上限などで一時停止した実行）へのショートカットがあります。ショートカットは一覧の行と同じ会話を開き、同じメニューを持ちます。待機中が 5 件を超える場合は、**すべて表示** で残りが一覧表示されます。判断すると、このボックスから消えます。Haskap やエージェントが回答中、または実行が進行中の会話には、その行に小さく回る弧が表示されます。",
+ "The agents are still discussing": "エージェントたちはまだ話し合っています",
+ "Let them go on": "続けさせる",
+ "That’s enough": "もう十分"
 }

@@ -675,7 +675,7 @@ function awTogether(){
   // (after asking you, or not) and talking to each other.
   const levelLine = {ask: T('To add something unasked, they ask you first, and you choose Let it speak or Not now.'),
     join: T('They add something unasked when it’s in their area, without asking you.'),
-    team: T('They add things unasked, and also talk to each other: they @mention one another with questions, and @mention you when you need to decide.'),
+    team: T('They add things unasked and talk it over with each other: each reads what the others said and replies only when it has something to add, until no one does. They @mention one another with questions, and you when you need to decide.'),
     mixed: T('Mixed: each agent has its own.')};
   const draw = () => {
     if (!panel) return;
