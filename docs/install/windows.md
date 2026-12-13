@@ -221,6 +221,11 @@ it finds in a cache: it removes it as a link, and the folder it led to is left a
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
 
+An install makes its files in a private staging folder (Python's `tempfile.mkdtemp`, whose
+access list passes nothing on). When it moves an installation, a toolchain, or a pinned data
+file of the shared data store into place, Haskap makes it take its access list from the
+folder it now sits in, so the sandbox's grants on that folder reach it.
+
 ## What does not work on Windows yet
 
 - Catalog entries without a Windows build (most of the catalog today: each needs a Windows
@@ -231,6 +236,11 @@ them be moved, so Haskap waits for them (up to a minute for a folder) rather tha
   guard does; that, and a Windows form of its start and its confined shell (POSIX scripts
   today), are not done yet, so it is not run on Windows.
 - Google Chrome must be installed by hand.
+- Roo Code CLI: Roo Code publishes no Windows build (its releases have Linux and macOS
+  tarballs only, and its `install.sh` refuses Windows), and its repository is archived.
+- Running an entry on a saved machine: the machine agent is a Linux program (bubblewrap,
+  Linux's resource limits), and a machine is given this PC's installation of the entry, which
+  is a Windows one, so a Linux machine refuses it.
 - Voice input and voice calls on Windows on ARM (ONNX Runtime 1.23.2, which the voice call's
   end-of-turn model runs on, has no wheel for it), and tool search's model there (PyTorch's
   CPU build is pinned for x64). On x64 all three work.
