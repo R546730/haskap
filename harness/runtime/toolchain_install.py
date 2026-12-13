@@ -95,6 +95,19 @@ def _original_or_mirror(url: str, sha256: str, attempt) -> str:
     return "mirror"
 
 
+# Gives the toolchain folder ``dest``, just moved into place from its staging folder, the access
+#   list of the folder it is now in (on Windows; nothing elsewhere): a staging folder Python
+#   makes there keeps to its owner alone and inherits nothing, and a folder moved keeps the list
+#   it had, so the jail's grants on the toolchains' folder would not reach it
+#   (windows_sandbox.inherit_again, as harness.entries.install does for an installation).
+def _inherit(dest: Path) -> None:
+    if sys.platform != "win32":
+        return
+    from harness.runtime import windows_sandbox
+
+    windows_sandbox.inherit_again(str(dest))
+
+
 # Writes FETCHED_FROM into the new toolchain folder ``folder``.
 def _note_fetched(folder: Path, url: str, source: str) -> None:
     (folder / FETCHED_FROM).write_text(json.dumps({"url": url, "source": source}) + "\n", encoding="utf-8")
@@ -175,6 +188,7 @@ def install_node() -> str:
         _note_fetched(unpacked, node_decl["url"], came)
         file_lock.rmtree(dest, ignore_errors=True)
         unpacked.rename(dest)
+        _inherit(dest)
     return f"Node {node_decl['version']} installed at {dest} (sha256 checked)"
 
 
@@ -220,6 +234,7 @@ def install_uv() -> str:
         _note_fetched(unpacked, decl["url"], came)
         file_lock.rmtree(dest, ignore_errors=True)
         unpacked.rename(dest)
+        _inherit(dest)
     return f"uv {decl['version']} installed at {dest} (sha256 checked)"
 
 
@@ -257,6 +272,7 @@ def install_busybox() -> str:
         _note_fetched(home, decl["url"], came)
         file_lock.rmtree(dest, ignore_errors=True)
         home.rename(dest)
+        _inherit(dest)
     install_windows_launcher()
     return f"BusyBox {decl['version']} installed at {dest} (sha256 checked)"
 
@@ -354,6 +370,7 @@ def install_entry_python(version: str) -> Path:
         _note_fetched(unpacked, decl["url"], came)
         file_lock.rmtree(dest, ignore_errors=True)
         unpacked.rename(dest)
+        _inherit(dest)
     return dest / decl["binary"]
 
 
@@ -516,6 +533,7 @@ def install_pinned_tool(name: str) -> Path:
         _note_fetched(unpacked, decl["url"], came)
         file_lock.rmtree(dest, ignore_errors=True)
         unpacked.rename(dest)
+        _inherit(dest)
     return dest / decl["binary"]
 
 
@@ -697,6 +715,7 @@ def _install_package(decl: dict, dest: Path) -> str:
         _note_fetched(unpacked, decl["url"], came)
         file_lock.rmtree(dest, ignore_errors=True)
         unpacked.rename(dest)
+        _inherit(dest)
     return sha256
 
 
@@ -838,6 +857,7 @@ def install_kimi_code() -> str:
         (work / toolchains.MARKER).write_text(decl["lockfile_sha256"] + "\n", encoding="utf-8")
         file_lock.rmtree(dest, ignore_errors=True)
         work.rename(dest)
+        _inherit(dest)
     return (f"Kimi Code CLI {decl['version']} installed at {dest} (every package checked "
             "against the lockfile's sha512)")
 
@@ -1044,6 +1064,7 @@ def _install_chrome_mac() -> str:
         (staged / toolchains.MARKER).write_text(_chrome_marker(decl) + "\n", encoding="utf-8")
         file_lock.rmtree(dest, ignore_errors=True)
         staged.rename(dest)
+        _inherit(dest)
     return (f"{version.strip()} installed at {dest} (Google's Developer ID signature, team "
             f"{decl['team_id']}, and notarization checked)")
 
@@ -1351,6 +1372,7 @@ def install_ffmpeg() -> str:
         _note_fetched(unpacked, decl["url"], came)
         file_lock.rmtree(dest, ignore_errors=True)
         unpacked.rename(dest)
+        _inherit(dest)
     return (f"FFmpeg {decl['version']} installed at {dest} (the wheel's size and sha256, and "
             "its ffmpeg's sha256, checked)")
 
