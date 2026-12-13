@@ -85,7 +85,10 @@ def _upstream(ws: Path, tmp: Path) -> set[tuple[str, int, str]]:
     shutil.copytree(ws, copy)
     done = subprocess.run([str(inst / mod.NODE), str(inst / mod.CLI), *mod.GLOBS], cwd=copy,
                           capture_output=True, text=True, timeout=120, check=False,
-                          env={"PATH": "/usr/bin:/bin", "HOME": str(tmp)})
+                          env={"PATH": "/usr/bin:/bin", "HOME": str(tmp),
+                               # (Node on Windows cannot start without its system folder.)
+                               **({"SYSTEMROOT": os.environ["SYSTEMROOT"]}
+                                  if os.name == "nt" else {})})
     assert done.returncode in mod.RAN, done.stderr
     return {(m[1], int(m[2]), m[3]) for m in re.finditer(
         r"^(\S+?):(\d+)(?::\d+)? (?:error|warning) ([^/\s]+)", done.stderr, re.MULTILINE)}
