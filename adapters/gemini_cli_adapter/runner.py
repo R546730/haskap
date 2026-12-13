@@ -56,12 +56,23 @@
 #     itself, each hook's entry into its command).
 #   For a skill pack the pack's skills are given in its user skills folder, read-only. Project
 #   notes from Haskap's memory (the "notes" input) are its user GEMINI.md, its global context.
+#   On Windows (sys.platform == "win32") it runs on the pinned Node's win32-x64 build, in
+#   Windows' sandbox, as Gemini CLI runs there: every command and hook in Windows PowerShell
+#   (its getShellConfiguration's choice on Windows; Haskap's check the line PowerShell runs,
+#   search_gate_check.hook_command), the grant kept out of each by its own environment
+#   redaction (above), not by the confined shell, which is a Linux one; its events kept by the
+#   system Python (claude_code_adapter.runner.streamed); Haskap's MCP servers started by
+#   Haskap's own interpreter, their values by variables of their own ("${VAR}" in its settings,
+#   which it expands; the jail rewrites them in its environment, as in no file); a pack's skills
+#   given as junctions to their read-only folders (a link needs a privilege there).
 # Used by: harness.entries.run (loaded from this file as RUNNER).
 
 from __future__ import annotations
 
 import json
+import os
 import re
+import sys
 from pathlib import Path
 
 from adapters._shared import model_env
@@ -69,7 +80,8 @@ from harness.entries.contract import LaunchPlan, Outcome
 
 HERE = Path(__file__).resolve().parent
 CLI = Path("node_modules") / "@google" / "gemini-cli" / "bundle" / "gemini.js"
-NODE = Path("node") / "bin" / "node"
+# (The win32-x64 zip's node.exe at the top of its folder: manifest install.extra windows-x64.)
+NODE = Path("node") / "node.exe" if sys.platform == "win32" else Path("node") / "bin" / "node"
 # Its JSON events, kept whole in its scratch for ``interpret``.
 EVENTS = "gemini-events.jsonl"
 HOME_DIR = "gemini-home"
@@ -91,6 +103,8 @@ PROJECT_SETTINGS = Path(".gemini") / "settings.json"
 PROJECT_DIR = "gemini-project"
 # The hook events whose hooks may decide a tool call: their answers filtered.
 DECIDING = ("BeforeTool",)
+# On Windows: each of Haskap's MCP servers' values by a variable of its own (mcp_servers).
+MCP_VALUE = "HASKAP_MCP_{}_{}"
 
 
 # Returns: (the model name it is given, {that name: the run's bare model} when it is an alias).
@@ -172,12 +186,35 @@ def mcp_servers(ctx) -> dict:
     from adapters._shared import ask_tool, web_tool
 
     own = {**web_tool.servers(ctx), **ask_tool.servers(ctx)}
+    if sys.platform == "win32":
+        # (By Haskap's own interpreter: "/usr/bin/python3" is aliased on a command line, never
+        # in a file. Its values by variables (mcp_values), which it expands in its settings.)
+        from harness.subscription import codex_runtime
+
+        own = {name: {**s, "command": codex_runtime.system_python()
+                      if s["command"] == "/usr/bin/python3" else s["command"],
+                      "env": {k: "${" + MCP_VALUE.format(n, i) + "}"
+                              for i, k in enumerate(s["env"])}}
+               for n, (name, s) in enumerate(own.items())}
     return {name: {"command": s["command"], "args": list(s["args"]),
                    # (It starts a server with its environment redacted, over these: the grant's
                    # variable emptied too, so no server holds the grant token.)
                    "env": {**dict(s["env"]), GRANT_ENV: ""},
                    "includeTools": list(s["tools"]), "trust": True}
             for name, s in own.items()}
+
+
+# Returns: On Windows, {variable: value} of Haskap's MCP servers' values, as mcp_servers names
+#   them: given in its environment, where the jail rewrites what names a place in it (its
+#   sockets, the way out's port); {} elsewhere.
+def mcp_values(ctx) -> dict:
+    if sys.platform != "win32":
+        return {}
+    from adapters._shared import ask_tool, web_tool
+
+    own = {**web_tool.servers(ctx), **ask_tool.servers(ctx)}
+    return {MCP_VALUE.format(n, i): v for n, s in enumerate(own.values())
+            for i, v in enumerate(s["env"].values())}
 
 
 # Returns: Its settings for the run (its user settings); ``disabled`` the hooks turned off by
@@ -230,11 +267,14 @@ class _Runner:
         gemini_dir = home / ".gemini"
         for d in (home, gemini_dir):
             d.mkdir(parents=True, exist_ok=True)
-        shell = host_agents.write_confined_shell(ctx.scratch / "confined-shell")
+        windows = sys.platform == "win32"
+        # (On Windows its commands and hooks run in PowerShell: no confined shell.)
+        shell = None if windows else \
+            host_agents.write_confined_shell(ctx.scratch / "confined-shell")
         shared = HERE.parent / "_shared" / "injail"
-        from adapters._shared.injail import helper_bin
+        from adapters.claude_code_adapter import runner as claude
 
-        hook = helper_bin.command(shared / "pretooluse_hook.py", shared)
+        hook = claude.hook_line(shared / "pretooluse_hook.py", shared)
         settings_file = gemini_dir / "settings.json"
         # Hosted for an orchestrator, its agent may work in other folders than the run's working
         # copy: each session is given its own folder's settings by Haskap's session-start step
@@ -258,7 +298,13 @@ class _Runner:
             skills_dir.mkdir(exist_ok=True)
             for name, path in ctx.skills:
                 link = skills_dir / name
-                if not link.exists():
+                if link.exists():
+                    continue
+                if windows:
+                    import _winapi
+
+                    _winapi.CreateJunction(str(Path(path).resolve()), str(link))
+                else:
                     link.symlink_to(Path(path))
         notes = ctx.inputs.get("notes")
         if notes is not None:
@@ -272,14 +318,20 @@ class _Runner:
                  "--allowed-mcp-server-names",
                  ",".join([*sorted(own), *names] or [NO_MCP])]
         # A shell started as `exec`, the arguments passed as arguments: its events kept whole.
-        argv = ["/bin/sh", "-c", 'exec "$@" > "$HASKAP_STREAM"', "sh", *inner]
+        argv = claude.streamed(inner)
         env = {
             "HOME": str(home), "TMPDIR": str(ctx.scratch), "LANG": "C.UTF-8", "TERM": "dumb",
             "NO_COLOR": "1", "CI": "1",
-            # Its `bash` is Haskap's confined shell: every command and hook it runs.
-            "PATH": f"{shell.parent}:{node.parent}:/usr/bin:/bin",
+            # Its `bash` is Haskap's confined shell: every command and hook it runs. (On Windows
+            # its Node and Windows PowerShell, which it runs them in.)
+            "PATH": _windows_path(node) if windows
+            else f"{shell.parent}:{node.parent}:/usr/bin:/bin",
             "GEMINI_CLI_HOME": str(home),
             "GEMINI_CLI_TRUST_WORKSPACE": "true",
+            # On Windows not started again as a child of its own (its relaunch, for a larger
+            # heap): Node's channel to that child (stdio "ipc") is a named pipe a program in
+            # Windows' sandbox may not make, and Node then tries other names without end.
+            **({"GEMINI_CLI_NO_RELAUNCH": "true"} if windows else {}),
             "GEMINI_TELEMETRY_ENABLED": "false",
             "GOOGLE_GEMINI_BASE_URL": model_env.base_url(ctx),
             "HASKAP_STREAM": str(ctx.scratch / EVENTS),
@@ -291,6 +343,7 @@ class _Runner:
             **({"HASKAP_RISK_SOCKET": ctx.risk_socket} if ctx.risk_socket else {}),
             # What Haskap's tool caller runs a project's tools.callCommand by.
             **project_env,
+            **mcp_values(ctx),
         }
         pack_ro = tuple(Path(p) for _n, p in ctx.skills)
         return LaunchPlan(argv=tuple(argv), env=env, chdir=ctx.workspace,
@@ -299,7 +352,8 @@ class _Runner:
                           rw=(ctx.workspace, ctx.outputs_dir, ctx.scratch),
                           # Its settings and its confined shell are read-only to it, as are
                           # Haskap's copy of the project's settings and what it starts them by.
-                          sealed=(settings_file, shell.parent, *project_ro),
+                          sealed=(settings_file, *((shell.parent,) if shell else ()),
+                                  *project_ro),
                           model_names=aliases,
                           # The project's own MCP servers, marked by the checked server: every
                           # program they start checked at exec.
@@ -317,6 +371,8 @@ class _Runner:
 
         folder = ctx.scratch / PROJECT_DIR
         folder.mkdir(parents=True, exist_ok=True)
+        if sys.platform == "win32":
+            return self._withheld_on_windows(ctx, folder)
         shared = HERE.parent / "_shared" / "injail"
         server = roo.write_checked_server(folder / "server", shared)
         shell = host_agents.write_checked_shell(folder / "shell")
@@ -334,6 +390,27 @@ class _Runner:
         from adapters._shared.injail import project_config
 
         return names, [option], (folder,), project_config.tool_call_env(hooks)
+
+    # Returns: What _project returns on Windows: the project's own .gemini/settings.json read by
+    #   Gemini CLI as an empty copy (none of it given: its servers and hooks would run through
+    #   Haskap's checked server and shell, Linux ones), said for the outcome; nothing for a
+    #   project with no settings file.
+    def _withheld_on_windows(self, ctx, folder: Path
+                             ) -> tuple[list[str], list[str], tuple[Path, ...], dict]:
+        from adapters._shared import agent_project
+
+        present = (Path(ctx.workspace) / PROJECT_SETTINGS).is_file()
+        said = [(f"its {PROJECT_SETTINGS.as_posix()} (Haskap gives a project's own settings on "
+                 "Linux and macOS only, where its servers and hooks run through Haskap's "
+                 "checked server and shell)")] if present else []
+        (folder / "withheld.json").write_text(json.dumps(said) + "\n", encoding="utf-8")
+        if not present:
+            return [], [], (), {}
+        served = folder / "settings.json"
+        served.write_text("{}\n", encoding="utf-8")
+        option = agent_project.swap_option(
+            {Path(ctx.workspace) / PROJECT_SETTINGS: served}, folder / "swap.json")
+        return [], [option], (folder,), {}
 
     # Returns: completed when its result says success; failed otherwise, saying what it
     #   reported.
@@ -354,6 +431,14 @@ class _Runner:
         return Outcome(status="failed", outputs=outputs, problems=problems,
                        detail=f"Gemini CLI exited with status {returncode}{detail}"
                               + (f": {why}" if why else ".") + withheld_said(ctx.scratch))
+
+
+# Returns: Its PATH on Windows: its Node's folder, then Windows' system folder and Windows
+#   PowerShell's (its shell there, found by name), of this PC.
+def _windows_path(node: Path) -> str:
+    root = os.environ.get("SystemRoot") or r"C:\Windows"
+    return os.pathsep.join([str(node.parent), os.path.join(root, "System32"),
+                            os.path.join(root, "System32", "WindowsPowerShell", "v1.0")])
 
 
 # Returns: The JSON events of a stream-json record, in order ([] when unreadable).
