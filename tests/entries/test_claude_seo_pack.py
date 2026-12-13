@@ -160,8 +160,9 @@ def test_both_runners_name_it_for_a_run_that_holds_its_grant(tmp_path, monkeypat
     assert srv["tools"] == ["fetch"] and "HASKAP_SEARCH_URL" not in srv["env"]
     monkeypatch.setattr(install, "installed", lambda entry: tmp_path)
     # Its banana server runs on its own Python, in its installation.
-    (tmp_path / "venv" / "bin").mkdir(parents=True)
-    (tmp_path / "venv" / "bin" / "python").write_text("", encoding="utf-8")
+    py = install.venv_python(tmp_path / "venv")
+    py.parent.mkdir(parents=True)
+    py.write_text("", encoding="utf-8")
     mod = _claude_runner_module()
     settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": []}]}}
     args, code = mod._mcp(_ctx(tmp_path, "claude-seo"), settings, "HOOK")
@@ -170,7 +171,14 @@ def test_both_runners_name_it_for_a_run_that_holds_its_grant(tmp_path, monkeypat
     assert args[2:] == [*(f"mcp__banana__{t}" for t in banana),
                         "mcp__haskap-web__fetch", "mcp__haskap-web__search"] and code == {}
     config = json.loads((tmp_path / "pack-mcp.json").read_text(encoding="utf-8"))
-    assert config["mcpServers"]["haskap-web"]["command"] == "/usr/bin/python3"
+    if sys.platform == "win32":
+        # (On Windows the system Python the jail runs it on, the banana server on the pack's.)
+        from harness.subscription import codex_runtime
+
+        assert config["mcpServers"]["haskap-web"]["command"] == codex_runtime.system_python()
+        assert config["mcpServers"]["banana"]["command"] == str(py)
+    else:
+        assert config["mcpServers"]["haskap-web"]["command"] == "/usr/bin/python3"
     from adapters.codex_adapter import runner as codex
 
     over, hooks, code = codex._mcp(_ctx(tmp_path, "claude-seo", host="codex"), "HOOK")
@@ -222,9 +230,9 @@ def test_its_own_checks_run_on_a_page_saved_through_the_tool(fetching, tmp_path)
     _tools, (saved,) = _mcp(env, ws, [("fetch", {"url": f"{base}/haskap",
                                                   "save_as": "page.html"})])
     assert not saved["isError"]
-    py = install.installed(_entry()) / "venv" / "bin" / "python3"
+    py = install.venv_python(install.installed(_entry()) / "venv")
     scripts = _entry().source_dir / "scripts"
-    run_env = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
+    run_env = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", **WINDOWS_ENV}
     checks = subprocess.run(
         [str(py), str(scripts / "page_checks.py"), "--file", "page.html", "--base-url",
          f"{base}/haskap", "--headers-json", "page.html.headers.json"],
@@ -240,7 +248,6 @@ def test_its_own_checks_run_on_a_page_saved_through_the_tool(fetching, tmp_path)
     assert _entry().source_refusal() == ""
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="claude-seo runs only on Linux and macOS")
 def test_a_run_of_a_pack_that_needs_the_web_holds_its_hosts_search_grant(tmp_path,
                                                                          monkeypatch):
     from harness.entries import run as entry_run
@@ -257,8 +264,10 @@ def test_a_run_of_a_pack_that_needs_the_web_holds_its_hosts_search_grant(tmp_pat
         seen["token"] = ctx.search_token
         raise Stop
 
-    (tmp_path / "venv" / "bin").mkdir(parents=True)
-    (tmp_path / "venv" / "bin" / "python3").touch()
+    py = install.venv_bin(tmp_path / "venv") / ("python.exe" if sys.platform == "win32"
+                                                 else "python3")
+    py.parent.mkdir(parents=True)
+    py.touch()
     monkeypatch.setattr(install, "installed", lambda entry: tmp_path)
     runner = SimpleNamespace(prepare=prepare)
     if sys.platform == "darwin":
@@ -373,6 +382,15 @@ def test_codex_jailed_reads_a_page_through_haskap_and_runs_claude_seos_checks(
              "python3 -c \"import json; print(sorted(f['id'] for f in json.load(open("
              "'checks.json'))['findings']))\"; "
              f"printf '# SEO review\\n\\nNo meta description.\\n' > {out}/report.md")
+    if sys.platform == "win32":
+        # Codex's commands run in Windows PowerShell there: its > writes UTF-16, so the
+        # checks' JSON is written as UTF-8 (with the mark PowerShell 5.1 puts first).
+        check = (f"python3 {scripts.as_posix()}/page_checks.py --file page.html --base-url "
+                 "https://example.com/ --headers-json page.html.headers.json | Out-File "
+                 "-Encoding utf8 checks.json; python3 -c \"import json; print(sorted(f['id'] "
+                 "for f in json.load(open('checks.json', encoding='utf-8-sig'))['findings']))"
+                 f"\"; Set-Content -Encoding utf8 -Path '{out}/report.md' -Value "
+                 "'# SEO review', '', 'No meta description.'")
     steps = [call("fetch", {"url": "https://example.com/", "save_as": "page.html"},
                   namespace="mcp__haskap_web"),
              call("exec_command", {"cmd": check, "yield_time_ms": 60000}),
@@ -383,7 +401,8 @@ def test_codex_jailed_reads_a_page_through_haskap_and_runs_claude_seos_checks(
     monkeypatch.setattr(entry_run, "_search_grant", lambda *a, **kw: ("hx-fetch", "", ""))
     task = tmp_path / "task.md"
     task.write_text("Review https://example.com/.\n", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxc-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxc-", dir=None if sys.platform == "win32"
+                                 else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp,
                       writable=[tmp_path]).start()
     try:
@@ -424,6 +443,9 @@ class _Allow:
 
 
 @pytest.mark.skipif(not _jail_ready(), reason="claude-seo, Codex or bubblewrap is missing")
+@pytest.mark.skipif(sys.platform == "win32", reason=(
+    "a Windows jail's only way out is a proxy at a loopback address, which claude-seo's own "
+    "scripts refuse (url_safety: a proxy must be a public address)"))
 def test_codex_jailed_audit_fetches_through_the_public_web_way_out(tmp_path, monkeypatch):
     import http.server
     import shutil
