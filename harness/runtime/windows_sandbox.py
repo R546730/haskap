@@ -784,6 +784,22 @@ def make_owner_only(path: str) -> None:
         api.LocalFree(sd)
 
 
+# Gives ``path`` back the access list of where it is (as `icacls /reset` does): no entry of its
+#   own, inheriting from its folder, and, for a folder, the same for everything in it whose
+#   entries are inherited. For what was made in a private temporary folder (tempfile.mkdtemp,
+#   whose list since Python 3.12.4 inherits nothing and lets in only this user) and then moved
+#   or renamed into place: Windows moves a file's access list with it, so it would keep the
+#   temporary folder's, and a grant on (or every container's entry inherited from) the folder
+#   it now is in would never reach what a protected folder holds.
+# Errors: WindowsSandboxError when the list cannot be set.
+def inherit_again(path: str) -> None:
+    api = _api()
+    empty = ctypes.create_string_buffer(8)
+    api.InitializeAcl(empty, 8, ACL_REVISION)
+    _set_dacl(os.path.abspath(path), ctypes.addressof(empty),
+              UNPROTECTED_DACL_SECURITY_INFORMATION)
+
+
 # Every AppContainer's SID (ALL APPLICATION PACKAGES), which Windows' own folders (Windows,
 # Program Files) let read and run what they hold.
 ALL_APP_PACKAGES = "S-1-15-2-1"
