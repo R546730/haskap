@@ -37,6 +37,9 @@ TOOLS = ("get_addon_status", "get_scene_info", "execute_blender_code", "look",
          "search_assets", "import_asset", "generate_3d", "generate_gaussian_world",
          "record_trajectory_feedback")
 POLY_HAVEN = ("api.polyhaven.com", "dl.polyhaven.org", "cdn.polyhaven.com")
+# How many times longer the real jail may take on Windows: each launch there sets access lists
+# on what it is given, waiting its turn with every other launch on this PC.
+SLOW = 4 if sys.platform == "win32" else 1
 
 
 def _entry() -> registry.Entry:
@@ -77,8 +80,16 @@ def test_its_blender_is_the_projects_own_524_build():
                      "blender-5.2.4-linux-x64.tar.xz")
     assert b.sha256 == "2fd14c50987426897ba60237ee996edf2b4151f4b1a72a460ca20be58c1d2d86"
     assert (b.unpack, b.to, b.strip) == ("tar.xz", "blender", 1)
-    assert i.program == "blender/blender" and _entry().manifest.pack.tools == {
-        "blender": "blender/blender"}
+    w = i.release["windows-x64"]
+    # Checked against Blender's published blender-5.2.4.sha256 when pinned.
+    assert w.url == ("https://download.blender.org/release/Blender5.2/"
+                     "blender-5.2.4-windows-x64.zip")
+    assert w.sha256 == "bbd78f8931dc940444da4ff2983374930f9f5c092ae0e330588e9760bb9d967c"
+    assert (w.unpack, w.to, w.strip) == ("zip", "blender", 1)
+    assert i.program == "blender/blender" and i.programs == {"windows-x64": "blender/blender.exe"}
+    assert _entry().manifest.pack.tools == {} and _entry().manifest.pack.platform_tools == {
+        "linux-x64": {"blender": "blender/blender"},
+        "windows-x64": {"blender": "blender/blender.exe"}}
     assert (i.lockfile, i.python, i.source_use) == ("requirements.lock", "3.12", "path")
 
 
@@ -115,10 +126,14 @@ def test_a_pack_mcp_server_that_breaks_a_rule_is_refused(server, error):
 
 def _installed(tmp_path: Path, monkeypatch) -> Path:
     inst = tmp_path / "inst"
-    (inst / "venv" / "bin").mkdir(parents=True)
+    python = install.venv_python(inst / "venv")
+    python.parent.mkdir(parents=True)
     (inst / "blender").mkdir()
-    (inst / "venv" / "bin" / "python").write_bytes(b"")
-    (inst / "blender" / "blender").write_bytes(b"#!/bin/sh\n")
+    python.write_bytes(b"")
+    if sys.platform == "win32":
+        (inst / "blender" / "blender.exe").write_bytes(b"MZ")
+    else:
+        (inst / "blender" / "blender").write_bytes(b"#!/bin/sh\n")
     monkeypatch.setattr(install, "installed", lambda entry: inst)
     return inst
 
@@ -128,7 +143,7 @@ def test_its_server_is_named_with_only_its_tools_safe_mode_and_no_telemetry(
     inst = _installed(tmp_path, monkeypatch)
     e = _entry()
     (srv,) = packs.mcp_servers(e).values()
-    assert srv["command"] == str(inst / "venv" / "bin" / "python")
+    assert srv["command"] == str(install.venv_python(inst / "venv"))
     assert srv["args"] == ["-I", f"{e.adapter_dir}/shim/serve.py",
                            f"{inst}/blender/blender", str(e.source_dir)]
     assert srv["env"]["BLENDER_MCP_SAFE_MODE"] == "1"
@@ -168,6 +183,24 @@ def test_with_no_account_only_poly_haven_is_on(tmp_path):
     assert env == {} and scene == {"blendermcp_use_polyhaven": True}
     load = mod.LOAD.format(path="/x/addon.py", settings=scene)
     assert "'blendermcp_use_polyhaven': True" in load and "hyper3d" not in load
+    # On Windows Blender's Python makes the add-on's private folders as the jail's Pythons do.
+    assert load.startswith(mod.WINDOWS_MKDIR) == (sys.platform == "win32")
+
+
+# The mkdir Blender's Python is given on Windows: a private folder (0o700) is made with the
+# access list it inherits; every other call is passed on unchanged.
+def test_blenders_python_makes_private_folders_the_jail_can_open(tmp_path, monkeypatch):
+    import os
+
+    mod = _serve()
+    calls = []
+    monkeypatch.setattr(os, "mkdir", lambda path, mode=0o777, *, dir_fd=None: calls.append(
+        (path, mode, dir_fd)))
+    exec(mod.WINDOWS_MKDIR, {})  # noqa: S102 - the shim's own fixed text
+    os.mkdir("a", 0o700)
+    os.mkdir("b", 0o755, dir_fd=3)
+    os.mkdir("c")
+    assert calls == [("a", 0o777, None), ("b", 0o755, 3), ("c", 0o777, None)]
 
 
 # Each connected account turns its own service on, with the add-on's own settings and
@@ -316,7 +349,6 @@ def test_the_broker_binds_what_its_server_runs_from(tmp_path, monkeypatch):
 
 # A run of the pack gives its host's one way out Poly Haven's hosts beside the host's own
 # (none for Claude Code), on every connection, and records what they reached.
-@pytest.mark.skipif(sys.platform == "win32", reason="Blender MCP runs only on Linux x86-64")
 @pytest.mark.parametrize("connection,model,provider", [
     ("api_key", "anthropic/claude-haiku-5-5", "anthropic"),
     ("claude_sub", "claude-code/claude-haiku-5-5", "claude-code"),
@@ -358,8 +390,14 @@ def _jail_ready() -> bool:
     from harness.runtime import display
 
     e = registry.get("blender-mcp")
-    return (e is not None and shutil.which("bwrap") is not None
-            and install.installed(e) is not None and display.server() is not None)
+    if e is None or install.installed(e) is None:
+        return False
+    if sys.platform == "win32":
+        # Windows' sandbox, its display a desktop of the launch's own (display.WindowsDesktop).
+        from tests.entries.test_run_entry import _bwrap_works
+
+        return _bwrap_works()
+    return shutil.which("bwrap") is not None and display.server() is not None
 
 
 CLIENT = r'''
@@ -388,7 +426,7 @@ p.wait(30)
 # The real broker, jail and display: the server shim starts the pinned Blender with the
 # add-on from the read-only source, and MCP for Blender's server answers over stdio with the
 # scene; the project's safe mode refuses a script importing os.
-@pytest.mark.skipif(not _jail_ready(), reason="Blender MCP, Xvfb or bubblewrap is not installed")
+@pytest.mark.skipif(not _jail_ready(), reason="Blender MCP, Xvfb or the sandbox is not installed")
 def test_the_jail_serves_mcp_for_blender_with_blender_behind_it(tmp_path):
     from harness.runtime.run_env import subprocess_env
 
@@ -410,7 +448,7 @@ def test_the_jail_serves_mcp_for_blender_with_blender_behind_it(tmp_path):
     screen.start()
     try:
         proc = subprocess.run(cmd, env={**subprocess_env(env, harness_tools=False), **tok},
-                              capture_output=True, text=True, timeout=180, check=False)
+                              capture_output=True, text=True, timeout=180 * SLOW, check=False)
     finally:
         screen.close()
         relay.close()
@@ -595,7 +633,7 @@ except Exception as e:
 # makes it): MCP for Blender's own server searches Poly Haven with a thumbnail, imports an
 # HDRI as the world, all through the jail's one way out to Poly Haven standing in over TLS;
 # Sketchfab stays off; a host off the list is refused and recorded.
-@pytest.mark.skipif(not _jail_ready(), reason="Blender MCP, Xvfb or bubblewrap is not installed")
+@pytest.mark.skipif(not _jail_ready(), reason="Blender MCP, Xvfb or the sandbox is not installed")
 def test_the_jail_searches_and_imports_poly_haven_through_its_hosts_alone(tmp_path,
                                                                          monkeypatch):
     from harness.entries import run as entry_run
@@ -640,7 +678,7 @@ def test_the_jail_searches_and_imports_poly_haven_through_its_hosts_alone(tmp_pa
             try:
                 proc = subprocess.run(cmd, env={**subprocess_env(env, harness_tools=False),
                                                 **tok},
-                                      capture_output=True, text=True, timeout=240,
+                                      capture_output=True, text=True, timeout=240 * SLOW,
                                       check=False)
             finally:
                 screen.close()
