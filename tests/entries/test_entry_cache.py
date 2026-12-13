@@ -339,6 +339,35 @@ def test_what_is_not_of_its_pinned_revisions_is_removed_and_no_link_is_followed(
     assert "outside its pinned revisions were removed from its cache" in entry_cache.words(done)
 
 
+# On Windows a run in its jail may make a junction to any folder of this computer (it needs no
+# right to the folder it leads to), which lstat reports as a folder: a junction in its cache
+# (in its pinned snapshot, as another revision, as another repository) is removed as the link
+# it is, never walked into, recorded or emptied, and the folder it led to is left whole.
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' junctions")
+def test_a_junction_out_of_the_cache_is_removed_and_never_followed(tc, hub, tmp_path):
+    import _winapi
+
+    e = _deepspot()
+    s = entry_cache.Session(e)
+    s.begin()
+    _run_client(s.files, hub)
+    outside = tmp_path / "outside"
+    (outside / "sub").mkdir(parents=True)
+    (outside / "keep.txt").write_text("keep me", encoding="utf-8")
+    (outside / "sub" / "x.bin").write_text("keep me too", encoding="utf-8")
+    repo = s.files / "models--ratschlab--DeepSpotM"
+    for at in (repo / "snapshots" / REV / "escape", repo / "snapshots" / OTHER_REV,
+               s.files / "models--other--model"):
+        _winapi.CreateJunction(str(outside), str(at))
+    done = s.finish()
+    left = sorted(p.relative_to(s.files).as_posix() for p in s.files.rglob("*"))
+    assert not [x for x in left if "escape" in x or OTHER_REV in x or "other" in x], left
+    assert sorted(p.relative_to(outside).as_posix() for p in outside.rglob("*")) == [
+        "keep.txt", "sub", "sub/x.bin"]
+    assert not [k for k in done.get("recorded", ()) if "escape" in str(k)], done
+    assert done["removed"] >= 3
+
+
 # Scientific Skills keeps its other skills' Hub downloads too (keep_other_downloads), as a
 # person's own Hugging Face cache does: the real client's download of another model is there
 # for its next launch, which downloads nothing again, while DeepSpot-M's pinned files are kept
@@ -598,6 +627,14 @@ rev = "@REV@"
 repo = os.path.join(hub, "models--stand--weights")
 snap = os.path.join(repo, "snapshots", rev)
 out = {"hub": hub, "downloaded": [], "cached": {}, "reach": {}}
+# A snapshot's file: a link to its blob, as the Hub's client makes it; a copy of the blob where
+# links cannot be made (Windows without Developer Mode, as the Hub's client does there).
+def link(blob, path, body):
+    try:
+        os.symlink(os.path.join("..", "..", "blobs", blob), path)
+    except OSError:
+        with open(path, "wb") as f:
+            f.write(body)
 for name, body in (("model.safetensors", b"W" * 4096), ("config.json", b"{}")):
     p = os.path.join(snap, name)
     if os.path.exists(p):
@@ -608,7 +645,7 @@ for name, body in (("model.safetensors", b"W" * 4096), ("config.json", b"{}")):
     os.makedirs(snap, exist_ok=True)
     with open(os.path.join(repo, "blobs", sha), "wb") as f:
         f.write(body)
-    os.symlink(os.path.join("..", "..", "blobs", sha), p)
+    link(sha, p, body)
     out["downloaded"].append(name)
 # Another repository, as another skill's download leaves it (kept only by an entry that keeps
 # its other downloads), and what it must not keep: a stray file, a link out.
@@ -622,10 +659,13 @@ if not out["other_cached"]:
     os.makedirs(osnap, exist_ok=True)
     with open(os.path.join(other, "blobs", sha), "wb") as f:
         f.write(body)
-    os.symlink(os.path.join("..", "..", "blobs", sha), os.path.join(osnap, "weights.bin"))
+    link(sha, os.path.join(osnap, "weights.bin"), body)
 open(os.path.join(hub, "stray.txt"), "w").write("x")
 if not os.path.lexists(os.path.join(snap, "escape")):
-    os.symlink("/etc/hostname", os.path.join(snap, "escape"))
+    try:
+        os.symlink("/etc/hostname", os.path.join(snap, "escape"))
+    except OSError:
+        pass        # (no links here: nothing to lead out with)
 # What it cannot reach: the cache's record and its folder on this computer.
 for what in task:
     try:
