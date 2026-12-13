@@ -35,7 +35,10 @@ def test_it_is_a_sound_pack_of_the_pinned_cli():
     assert m.upstream.licence == "MIT" and e.source_refusal() == ""
     assert packs.problems(e) == [] and list(m.pack.hosts) == ["claude-code", "codex", "opencode"]
     assert m.install.method == "npm-ci" and m.compute.machine is True
-    assert set(m.pack.tools) == {"marp", "node", "chromium"}
+    assert set(m.pack.tools) == {"marp"}
+    # Its pinned Node and Chrome Headless Shell are each platform's own (Windows' .exe files).
+    assert set(m.pack.platform_tools) == set(m.platforms) and all(
+        {"node", "chromium"} <= set(t) for t in m.pack.platform_tools.values())
     # Only Marp's own switch for Chrome without its own sandbox (the jail confines it).
     assert m.pack.env == {"CHROME_NO_SANDBOX": "1"}
     assert set(m.network.hosts) == {"cdn.jsdelivr.net", "fonts.bunny.net"}
@@ -59,12 +62,20 @@ def test_its_lockfile_pins_only_open_source_packages():
             and not (k.endswith("/argparse") and v.get("license") == "Python-2.0")] == []
 
 
+# Returns: Whether Codex, the host its real run is driven by, runs on this computer (not on
+#   Windows yet: its manifest names no Windows build).
+def _codex_runs_here() -> bool:
+    from harness.entries import support
+
+    return support.refusal(registry.get("codex").manifest, "api_key") == ""
+
+
 def _ready() -> bool:
     from harness.runtime import toolchains
     from tests.entries.test_run_entry import _bwrap_works
 
     return (install.installed(registry.get("marp")) is not None
-            and toolchains.codex() is not None and _bwrap_works())
+            and toolchains.codex() is not None and _codex_runs_here() and _bwrap_works())
 
 
 DECK = ("---\\nmarp: true\\ntheme: default\\npaginate: true\\nmath: mathjax\\n---\\n\\n"
@@ -73,7 +84,7 @@ DECK = ("---\\nmarp: true\\ntheme: default\\npaginate: true\\nmath: mathjax\\n--
         "<!-- Speaker note: mention the cold. -->\\n")
 
 
-@pytest.mark.skipif(not _ready(), reason="Marp, Codex or bubblewrap is missing")
+@pytest.mark.skipif(not _ready(), reason="Marp, Codex (here) or the sandbox is missing")
 def test_codex_converts_a_deck_in_the_jail(tmp_path):
     from harness.documents import decks
     from harness.entries import kinds as artifacts
