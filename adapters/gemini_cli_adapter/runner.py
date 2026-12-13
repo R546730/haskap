@@ -122,7 +122,7 @@ def _context(ctx) -> int:
     route, _, bare = ctx.model.partition("/")
     try:
         c = capabilities.capability(route, bare)
-    except Exception:
+    except Exception:  # noqa: BLE001 - an unreadable catalogue: no context known
         return 0
     return int(getattr(c, "context", 0) or 0) if c is not None else 0
 
@@ -187,21 +187,27 @@ def mcp_servers(ctx) -> dict:
 
     own = {**web_tool.servers(ctx), **ask_tool.servers(ctx)}
     if sys.platform == "win32":
-        # (By Haskap's own interpreter: "/usr/bin/python3" is aliased on a command line, never
-        # in a file. Its values by variables (mcp_values), which it expands in its settings.)
-        from harness.subscription import codex_runtime
-
-        own = {name: {**s, "command": codex_runtime.system_python()
-                      if s["command"] == "/usr/bin/python3" else s["command"],
-                      "env": {k: "${" + MCP_VALUE.format(n, i) + "}"
-                              for i, k in enumerate(s["env"])}}
-               for n, (name, s) in enumerate(own.items())}
+        own = windows_servers(own)
     return {name: {"command": s["command"], "args": list(s["args"]),
                    # (It starts a server with its environment redacted, over these: the grant's
                    # variable emptied too, so no server holds the grant token.)
                    "env": {**dict(s["env"]), GRANT_ENV: ""},
                    "includeTools": list(s["tools"]), "trust": True}
             for name, s in own.items()}
+
+
+# Returns: Haskap's MCP servers ``own`` ({name: web_tool.servers' form}) as given on Windows:
+#   started by Haskap's own interpreter ("/usr/bin/python3" is aliased on a command line, never
+#   in a file), their values by variables (mcp_values), which the agent expands in its settings.
+#   Used by qwen_code_adapter.runner too.
+def windows_servers(own: dict) -> dict:
+    from harness.subscription import codex_runtime
+
+    return {name: {**s, "command": codex_runtime.system_python()
+                   if s["command"] == "/usr/bin/python3" else s["command"],
+                   "env": {k: "${" + MCP_VALUE.format(n, i) + "}"
+                           for i, k in enumerate(s["env"])}}
+            for n, (name, s) in enumerate(own.items())}
 
 
 # Returns: On Windows, {variable: value} of Haskap's MCP servers' values, as mcp_servers names

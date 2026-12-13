@@ -24,10 +24,30 @@
 // and 'disconnect', and this end the ChildProcess's, each message a line of JSON. Not covered:
 // passing a handle (a socket or server) over the channel, the "advanced" serialization, and a
 // child that is not Node.
+//   It also keeps an agent's grant out of every program the agent starts, as Linux's confined
+//   shell does there: the variables HASKAP_CLIENT_ONLY names (comma-separated, any case, as
+//   Windows names variables) are left out of every child's environment, whatever the agent
+//   passes it, by every call above, fork and an IPC channel's child.
 'use strict';
 
 if (process.platform === 'win32') {
   const cp = require('child_process');
+  // The variables only this process may hold (HASKAP_CLIENT_ONLY), left out of each child's
+  // environment ("NAME=value" pairs, as Node hands them to libuv).
+  const clientOnly = new Set(String(process.env.HASKAP_CLIENT_ONLY || '').split(',')
+    .map((n) => n.trim().toUpperCase()).filter(Boolean));
+  const scrub = (options) => {
+    if (clientOnly.size && options && Array.isArray(options.envPairs)) {
+      options.envPairs = options.envPairs.filter(
+        (pair) => !clientOnly.has(String(pair).split('=', 1)[0].toUpperCase()));
+    }
+    return options;
+  };
+  if (clientOnly.size) {
+    const binding = process.binding('spawn_sync');
+    const origSync = binding.spawn;
+    binding.spawn = function spawn(options) { return origSync.call(this, scrub(options)); };
+  }
   const fs = require('fs');
   const net = require('net');
   const os = require('os');
@@ -246,6 +266,7 @@ if (process.platform === 'win32') {
   const origSpawn = cp.ChildProcess.prototype.spawn;
   cp.ChildProcess.prototype.spawn = function spawn(options) {
     if (!options || typeof options !== 'object') return origSpawn.call(this, options);
+    scrub(options);
     const stdio = stdioOf(options.stdio);
     const ipcAt = stdio.indexOf('ipc');
     if (ipcAt !== -1 && (options.serialization || 'json') === 'json'

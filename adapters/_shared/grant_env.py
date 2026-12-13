@@ -64,7 +64,9 @@ GUARDS: dict[str, tuple[str, str]] = {
                    "servers start with the grant's variable emptied and redacted")),
     "qwen-code": ("confined-shell", ("the bash on its PATH, which runs every command and hook "
                   "it starts, is Haskap's confined shell, without OPENAI_API_KEY; its MCP "
-                  "servers (Haskap's alone) start with the grant's variable emptied")),
+                  "servers (Haskap's alone) start with the grant's variable emptied; on "
+                  "Windows, where it runs commands in PowerShell, Haskap's Node preload "
+                  "removes it from every program Node starts")),
     "copilot-cli": ("confined-shell", ("COPILOT_BASH_PATH, which runs every command and hook "
                     "it starts, is Haskap's confined shell (in an orchestrator's terminal, "
                     "Haskap's checked shell, which confines each line too, as does its SHELL), "
