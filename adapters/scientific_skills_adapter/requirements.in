@@ -14,9 +14,25 @@
 #   opentrons' current releases conflict with the rest (numpy 2, PyTorch 2.9); and tellurium,
 #   whose libroadrunner loads libpython3.12 by the system's library path, which the pinned
 #   interpreter's is not (and a pack never sets LD_LIBRARY_PATH).
+#   On Linux arm64 too: compiled again with --python-platform aarch64-manylinux_2_28 and
+#   requirements.lock's own pins as its constraints (-c on each pin a Linux arm64 wheel exists
+#   for), then merged into requirements.lock (Linux x86-64's lock exactly, the other platform's
+#   pins each with its marker):
+#     python scripts/merge_locks.py -o requirements.lock linux-x64=x86_64.lock \
+#       linux-arm64=aarch64.lock
+#   There PyTorch and torchvision are the PyTorch project's aarch64 builds (CPU-only), by their
+#   address; anndata is 0.11.4, spikeinterface 0.102.2, zarr 2.18.6 and numcodecs 0.17.1, as
+#   numcodecs publishes no Linux arm64 wheel from 0.12 to 0.15.2. Linux x86-64's alone (marked
+#   so here), as PyPI has no Linux arm64 wheel of them (or of what they need) at a release of
+#   these years: pyBigWig, primer3-py, pyopenms, hdbscan, scikit-survival, openmm,
+#   geniml and gtars, bioservices (line-profiler 4), pycalphad, pybamm
+#   (pybammsolvers) and neuroconv (hdmf-zarr's numcodecs); the skills that need them are
+#   offered on Linux x86-64 only (the manifest's pack.skills platforms).
 # Used by: maintainers, when the pin moves.
-torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl
-torchvision @ https://download-r2.pytorch.org/whl/cpu/torchvision-0.24.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl
+torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64"
+torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.9.0%2Bcpu-cp312-cp312-manylinux_2_28_aarch64.whl ; sys_platform == "linux" and platform_machine == "aarch64"
+torchvision @ https://download-r2.pytorch.org/whl/cpu/torchvision-0.24.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64"
+torchvision @ https://download-r2.pytorch.org/whl/cpu/torchvision-0.24.0-cp312-cp312-manylinux_2_28_aarch64.whl ; sys_platform == "linux" and platform_machine == "aarch64"
 numpy
 scipy
 pandas
@@ -37,9 +53,9 @@ requests
 pyyaml
 lxml
 biopython
-bioservices
+bioservices ; platform_machine == "x86_64"
 pysam
-pyBigWig
+pyBigWig ; platform_machine == "x86_64"
 anndata>=0.11
 scanpy>=1.11
 harmonypy
@@ -51,9 +67,9 @@ pytximport
 cobra
 arboreto
 scikit-bio
-primer3-py
+primer3-py ; platform_machine == "x86_64"
 matchms
-pyopenms
+pyopenms ; platform_machine == "x86_64"
 nmrglue
 flowio
 neurokit2
@@ -67,8 +83,8 @@ deepchem
 astropy
 pymatgen
 cantera
-pybamm
-pycalphad
+pybamm ; platform_machine == "x86_64"
+pycalphad ; platform_machine == "x86_64"
 qiskit
 qiskit-aer
 cirq-core
@@ -80,8 +96,8 @@ stable-baselines3
 gymnasium
 shap
 umap-learn
-hdbscan
-scikit-survival
+hdbscan ; platform_machine == "x86_64"
+scikit-survival ; platform_machine == "x86_64"
 imbalanced-learn
 pymoo
 optuna
@@ -115,15 +131,15 @@ idc-index
 fluidsim
 polars-bio
 pynwb
-neuroconv>=0.6
+neuroconv>=0.6 ; platform_machine == "x86_64"
 nwbinspector
 spikeinterface>=0.102
 probeinterface
-openmm
+openmm ; platform_machine == "x86_64"
 mdtraj
 liteparse
-geniml>=0.7
-gtars
+geniml>=0.7 ; platform_machine == "x86_64"
+gtars ; platform_machine == "x86_64"
 MDAnalysis
 dnaerys
 fluidfft

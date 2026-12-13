@@ -1,4 +1,3 @@
-# The packages of extras.in that requirements.lock does not pin (compiled against it).
 aiofile==3.12.3 \
     --hash=sha256:5c1bcc9e929c50834608e8cc1a4cc1d7503eb60c15a535b779fd39e2f372c017 \
     --hash=sha256:caa6aa746b5e47e2165f7abd741b6415e49cf4d44fddc0f61844612cc3924d41
@@ -183,7 +182,7 @@ bids-validator-deno==3.0.2 \
     --hash=sha256:2607e11f18c7da5d788771e474a9cf0c95ed044cb6c3824e57faf45a02eeb5cd \
     --hash=sha256:a1580cfa6f3320eff3551cb5af10916f4962a9365e76d39b9155a75470c8a45b
     # via -r extras.in
-bidscoin==4.6.2 \
+bidscoin==4.6.2 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:91c1a48af0ab91953adfc248fc08165925b261d337a96ef4f8fbbeb0b00bdebe \
     --hash=sha256:a51f7dc90715f390f38bc5f35ebab04cadfb6bc3857e299d72e01f145f9a4c6c
     # via -r extras.in
@@ -373,7 +372,7 @@ cirq-ionq==1.6.1 \
 cirq-pasqal==1.6.1 \
     --hash=sha256:4dd32f7f2422cf0d83b0a25ef73f91d6bc6886c5b54913b112d0a6bacbbac392
     # via -r extras.in
-citeproc-py==0.12.1 \
+citeproc-py==0.12.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:41f2b5d58ca65f9184ccb71f0ccd62454a17dc4a94b8a39454f447a2d94d688f \
     --hash=sha256:497c626a79e738cceb06e6144d216d120814649d7d01c157fbdbe837149f4599
     # via duecredit
@@ -385,7 +384,7 @@ clarabel==0.11.1 \
     --hash=sha256:e4837b9d0db01e98239f04b1e3526a6cf568529d3c19a8b3f591befdc467f9bb \
     --hash=sha256:e7c41c47f0e59aeab99aefff9e58af4a8753ee5269bbeecbd5526fc6f41b9598
     # via cvxpy
-colorcet==3.2.1 \
+colorcet==3.2.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:3f6fde13cef2169222dd5fe2a2bf847c02d644470fdf167ed566f6421df470f7 \
     --hash=sha256:48d9a67e6e59dc5c0a965aa1b46fe5d59cdc95cc36a95949f29313f950ac59f7
     # via slidingrp
@@ -528,11 +527,11 @@ docker==7.2.0 \
     --hash=sha256:a3f45fdeb9165e2d25d9a1d02ddf3bc70fb572cf5ebbf9b58558c22caf29b71f \
     --hash=sha256:cebb93773d334f778e023a7ee352a8d6e13ab1bd3b863a4d4a59dec897df43ac
     # via mlflow
-drmaa==0.7.8 \
+drmaa==0.7.8 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:7b2a0cebc8864189c1cf293088a1b0342ff94f95f8160c173675a9af97e67df3 \
     --hash=sha256:9dc05f1e2c7a56dc0be4065642c46d26c334f6c30d63d0fc534defeac502802b
     # via bidscoin
-duecredit==0.11.2 \
+duecredit==0.11.2 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:7b5c1ae10927f9e02cf4d54e2c74a8aa00cd29c38d637defe3c948d3d8e9f33a \
     --hash=sha256:d0a5d67808b2f60c66ecb4b4864cb883efdd3864647aa735971a4dc35ba50afb
     # via bidscoin
@@ -578,11 +577,11 @@ fastjsonschema==2.22.3 \
     --hash=sha256:8330c91b027dcf941efcb7b1f0998515ff95d177ea15bbabdfe8671965620901 \
     --hash=sha256:f670b443830b75aca3f00b75949efa20f4b2a80302ec7a21505c28dd54cffd43
     # via nbformat
-figrid==0.1.7 \
+figrid==0.1.7 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:aec44525dd0e226f82f06a2b6b79ec04a0610bdcb3f3d3bca407e211208fa122 \
     --hash=sha256:db613a90ac0d482902d3e8e069e5ce2ac961e6f7e1e6a13c1a8fe3ae2b86a5e8
     # via ibl-style
-flake8==7.5.0 \
+flake8==7.5.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:0dab7566341aca0d80aa29b5812bdadf256caa6a63e6068e49ac2649918236a4 \
     --hash=sha256:637ea1a443a78ed6ee461725cdf71ca93bc5cde0abf25436dbebdc3880b4e078
     # via ibllib
@@ -636,7 +635,7 @@ gitpython==3.2.1 \
     --hash=sha256:0f1229ec5c057bdabdeeda8bda4f17bda679ab33dbccc00f24e6a480553c8613 \
     --hash=sha256:d66b0832aa8755c1a84892937282df0befb16c97e5a64aeebd68be9c5e323f53
     # via mlflow-skinny
-globus-sdk==4.10.0 \
+globus-sdk==4.10.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:8fd14c6d5a06cfa7a0bbcf94f0a51bac9aa4186bb394ab30863980e1d3a988a9 \
     --hash=sha256:d89b9a46079859c920b7402025ad25a5cbf5115b03b1f91f4d7f7e083cd310b1
     # via ibllib
@@ -654,7 +653,7 @@ graphql-relay==3.2.0 \
     --hash=sha256:1ff1c51298356e481a0be009ccdff249832ce53f30559c1338f22a0e0d17250c \
     --hash=sha256:c9b22bd28b170ba1fe674c74384a8ff30a76c8e26f88ac3aa1584dd3179953e5
     # via graphene
-graphviz==0.21 \
+graphviz==0.21 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:20743e7183be82aaaa8ad6c93f8893c923bd6658a04c32ee115edb3c8a835f78 \
     --hash=sha256:54f33de9f4f911d7e84e4191749cac8cc5653f815b06738c54db9a15ab8b1e42
     # via ibllib
@@ -743,25 +742,25 @@ ibl-neuropixel==1.15.0 \
     # via
     #   -r extras.in
     #   ibllib
-ibl-photometry==0.3.4 \
+ibl-photometry==0.3.4 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:06772df89c1a5aeb124b3dec01a0c5e23582addc24ab44cbf05971c529482766 \
     --hash=sha256:a4f1e59726ae81d81906b3abdd823f502f60c5f1f30a880b3aac08a37c853088
     # via ibllib
-ibl-style==0.1.0 \
+ibl-style==0.1.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:896b79040806e98e1599cebb660ca38a1b2ee3d2f113788f2be6c1d3048d6c7d \
     --hash=sha256:ce2b2ab01ffe213da913db7465be0d9240f49742167886a8527d859b7b513010
     # via ibllib
-iblatlas==1.3.1 \
+iblatlas==1.3.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:65e21bb103d685dbbb674d5ca90ebd203b3cd25ad884a1d3d635c9b75159e4e9 \
     --hash=sha256:b2edc512d51d46f7cfe585d95ba8edc908d8629f2f36d63d58fc2b694b3f7142
     # via ibllib
-ibllib==4.1.1 \
+ibllib==4.1.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:1dcf10e8fdc037a1dee53b32c05e4d4ceaae4a5f875d6c3b6e8c40cfda306e8c \
     --hash=sha256:552fdfdd7175c2e92a1da5eb5ca5e44cf1a01a7908829bedc23d5fedfece7bb6
     # via
     #   -r extras.in
     #   ibl-photometry
-iblqt==0.8.2 \
+iblqt==0.8.2 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:14a9a903ecfd8bf939af08d32a5be8e54224339f6a29fc73a46abc0cb897ecdf \
     --hash=sha256:6e1aceee15361214769a24ff51dd3dccc08d3a85c32a0fee85725c9089c593f3
     # via ibllib
@@ -786,7 +785,7 @@ ibm-quantum-schemas==0.13.20261016 \
     --hash=sha256:1d4481b0723d7b56b87e4ca6a88e47eeaaefa54a5491a1d600e40c767bbbd2e7 \
     --hash=sha256:5d957996e367baac8d74a3885a0bf6c3b0aefa5d943beed173a83db45619cf11
     # via qiskit-ibm-runtime
-imagecodecs==2026.10.10 \
+imagecodecs==2026.10.10 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:1fa03ac2170cce0aecfb06a5deae4a2796960f13e4104cf4c311d482d15f98f2 \
     --hash=sha256:250af78a96689ea9a23345dd9a7ef6579b7439887d7fe9fe76db5f97a5bbf8da \
     --hash=sha256:337eaa67d444e7c94aae9ecd8e3f1121b7815273fe39333feafbe0dd011fb0cf \
@@ -992,7 +991,7 @@ markitdown-mcp==0.0.1a4 \
     --hash=sha256:309c94dc883311e6909d849382a6c7bc402dfb2692dab448c136c6864c6bf49e \
     --hash=sha256:7fb06fff7d722ec108d08752704dc8f313f7fd267e00dff546131ec229645230
     # via -r extras.in
-mccabe==0.7.0 \
+mccabe==0.7.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:348e0240c33b60bbdf4e523192ef919f28cb2c3d7d5c7794f74009290f236325 \
     --hash=sha256:6c2d30ab6be0e4a46919781807b4f0d834ebdd6c6e3dca0bda5a15f863427b6e
     # via flake8
@@ -1094,7 +1093,7 @@ mtscomp==1.0.2 \
     #   ibl-neuropixel
     #   ibllib
     #   phylib
-multiecho==0.31 \
+multiecho==0.31 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:0c853ddd8aaff8137410077e24d03cd63dade70c0b4c9da122fc573c415af28d \
     --hash=sha256:82effc2ed25a6e2e81807ecbeca14499de1e137c3214fd4ca261bca1b5bcce32
     # via bidscoin
@@ -1133,7 +1132,7 @@ notebook-shim==0.2.4 \
     # via
     #   jupyterlab
     #   notebook
-nptdms==1.13.0 \
+nptdms==1.13.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:b1001d832d18612c208177d1a76d4e63337444d0bbd4f4f3f5a096acc5b3b7d9 \
     --hash=sha256:d9209da06c21edc28c9a8620cf78466ace80d2e1d8a23cfea534b0938ed310cc
     # via ibllib
@@ -1164,7 +1163,7 @@ one-api==3.6.2 \
     #   iblatlas
     #   ibllib
     #   iblqt
-opencv-python-headless==5.0.0.93 \
+opencv-python-headless==5.0.0.93 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:030ca5e0837a2963ab36ef896baa9767eb8d2b83353fb28af5a521e40dd8756f \
     --hash=sha256:09a872a157c1376ab922a69bbf22f9a95bcc7b658a9d8b436a60212b02b2eeb4 \
     --hash=sha256:10818d91510e05c04568ae12b5cd120779c70c01bf897b001a6221fe430df80f \
@@ -1203,6 +1202,49 @@ optimistix==0.1.0 \
     --hash=sha256:c8edda7bf7fe48839c93fcd72bce750c950ed9f7033158303150b7ab395add81 \
     --hash=sha256:f05c9104748e87e1dc10a0b4a2be94e427f98c3eab0b1d41ea24a593d76be03d
     # via diffrax
+osqp==1.1.3 ; platform_machine == 'aarch64' and sys_platform == 'linux' \
+    --hash=sha256:0a168153f6058075d017e713d20eb4214c5daeb957b497c3c31340d0e63e1288 \
+    --hash=sha256:0f30aee462d990a29ae9718e6b967db0c6527e0570b3d92db6b46fc6632d0c16 \
+    --hash=sha256:1547e515c16feb1ab2889b64bcd4eecbbc59c40af4faf67258047a199780b98a \
+    --hash=sha256:18aff2450a88e2b4deccd21ba02560eed4131d27ed308e8e293abf6c9b07953b \
+    --hash=sha256:2b59e8094fe29d928d568cad0156a42daa44257ce142fb7808400016a62dc28c \
+    --hash=sha256:2d3ee63e8c65ef89fce979c068d05bfc3ed92b1bbc4246fbacc663f86cbe02b2 \
+    --hash=sha256:32c0a2325ec1b3bc56c79ca7aa2011dd492fadff4c72b10dfdebea1356e9bd67 \
+    --hash=sha256:3efaf5fa72b45bec9b67dcaf5ae58a4e2d1bd5d8053b249c0ecd5b8b60c1bc0e \
+    --hash=sha256:3fefecf59a4d84a63ff6fb34e24987f12d61c740e78cf7fb7864f427a3d1c74e \
+    --hash=sha256:41234c3c842a1bdad65a15c3160834527e1238bcde8b50a69a235f6da59ae99d \
+    --hash=sha256:48f53ef5ec89e6ce99ffa955bc6ea0cf2eec09ea3d40905f0c9fadc939609907 \
+    --hash=sha256:4bdcbe47c2c37bf7296971a40811a883e793923699394a73a9d677ab7a9093e8 \
+    --hash=sha256:6b804957493c70bc6bc5508b59c9f1cab0db6de42e21df9b70b82ee83711159a \
+    --hash=sha256:6ceef7fb4f332892b6e0bbc17323d5c9e028c3f9db726b62a15d876d0f81cc06 \
+    --hash=sha256:78ce2e56ab87aa41ceedcb8e1ed3f02af197d693b0996c1768075b3f183bbcd5 \
+    --hash=sha256:7f4ca31c0aa1714580b91404b8dfefef1bf9f4f346b2fa16a455f4ea25f1b631 \
+    --hash=sha256:97df452d5e3b000b075fcce1c9f628289411501a2c0ea9a94acea281ed57bbd3 \
+    --hash=sha256:98e606622d677221d4c31f71804546a5ed561192e60753b434caa6c6a8828f56 \
+    --hash=sha256:9b9fe3daa15313d281233babeb102007062933241a855f6b399becd03ec5f1e3 \
+    --hash=sha256:9f48db2468efe5deeaf6433645ea0cadc46c591a3c82301d38cbfe5c8a8599e0 \
+    --hash=sha256:a8ae5b09be77b987421216dae535b4c007a14f6c034a844ad6eb4244289a881d \
+    --hash=sha256:a9c46b4adf2b1f76a40ef8f72426be5aa014c94efca20ac5acf8afa52e352afa \
+    --hash=sha256:b2b12ea5bdcf3750703c1fc1ea5d678f3f0fdddc6513c9352439f8075ca07bf4 \
+    --hash=sha256:b9ad65d8948b7309911adf8bc4db156fbf462cca45a802eb7e95214efbed5c21 \
+    --hash=sha256:bcca27693d0506c6816f989cf38e6352ed74ac8eaada9babc5487456d0cb0bf8 \
+    --hash=sha256:c2b79b59039f0659ce60282ffe41b6e6d58dbee61ab8cf5c25cad3b386e85bf8 \
+    --hash=sha256:c941ec3f055ee93a7bb6051ea84001d384c6b7f636eb5b34d9611cedb7ac60e9 \
+    --hash=sha256:cb3372ed1d6fb225e1e9957836c93941042aa0c81eee7b2c4ec1b0853922ac6a \
+    --hash=sha256:d6f47334756a0c0b4b6d9d8f48e18e30422a7cfc1a71030c66c82adb34a8c606 \
+    --hash=sha256:e1d6cf30cdccf07baecb7232dc5fe22a1421ea3278a88a40580df3563a419d64 \
+    --hash=sha256:e44ad08234cfbd6d9f2a823118547e683b038676887e096533935b9fcc15fd3c \
+    --hash=sha256:e5620abbdb259190da6f0e5421b9fdfd9386b46690210ce82aea6102cc85c67f \
+    --hash=sha256:e63289c5c82e19accf0d492302ad16b251373fc959e24568903849b84578be5f \
+    --hash=sha256:e730047c4cba86ad97ca73c03ea4c3cca765b22fa79c3fbefff11b3cce317742 \
+    --hash=sha256:e7e9bd3939e47e726673218a7b04b9784ecbf9ef0b8bc69107d20cc659836ac1 \
+    --hash=sha256:e80447b95d7b7dec3d13cc9e5a67ef4c5eaac3affee60fd83d1ce461e9270816 \
+    --hash=sha256:f5d66a344ff483eeb5a9213521b91427d2d898885d7e2db0712f648664482264 \
+    --hash=sha256:f5eade025877e5d2fb61efdd91337cc6f259335b2783ca59bce10e7be61c1d12 \
+    --hash=sha256:f6e6b384c356681b93c8698304b8910bd4a198e95664ab533cf5a422c126cd40 \
+    --hash=sha256:fb3734923e7606d8a5c14e41e1e710352aa6696e9f3f94e770def85d4633abf4 \
+    --hash=sha256:ff6cf15a5404b28a4d9aaada72ae73c6b179120892321ec9b70f52ecb7f34261
+    # via cvxpy
 overrides==7.7.0 \
     --hash=sha256:55158fa3d93b98cc75299b1e67078ad9003ca27945c76162c1c0766d6f91820a \
     --hash=sha256:c7ed9d062f78b8e4c1a7b70bd8796b35ead4d9f510227ef9c5dc7626c60d7e49
@@ -1211,7 +1253,7 @@ pandas-flavor==0.8.1 \
     --hash=sha256:255fa5851833ee0132c4fdd6c1565ec1e938a8c2671c37e408006da6b2bdc366 \
     --hash=sha256:6a74c48a7014e27117a164b687c23ca9f7da46c5b198a516ab4ebaa22435292b
     # via pingouin
-pandera==0.35.0 \
+pandera==0.35.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:ce5cab5e882480d07575361899a4140585b80c489410cf97b7ef6e8aa90de3b6 \
     --hash=sha256:d2d11bbf9b4dd19c227caf31ac57ac28a679bbe18577f9496dcf809143232389
     # via ibl-photometry
@@ -1219,7 +1261,7 @@ pandocfilters==1.5.1 \
     --hash=sha256:002b4a555ee4ebc03f8b66307e287fa492e4a77b4ea14d3f934328297bb4939e \
     --hash=sha256:93be382804a9cdb0a7267585f157e5d1731bbe5545a85b268d6f5fe6232de2bc
     # via nbconvert
-phylib==2.7.1 \
+phylib==2.7.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:4007d35e43189495c460ba6c342ea84f9ef3632cf27384f56c2ae29f7b649721 \
     --hash=sha256:a9c58f5785f2370fcedd2f4850f6576595fba8817649a6e24e6b07287f8fa421
     # via ibllib
@@ -1267,7 +1309,7 @@ prov==3.2.3 \
     --hash=sha256:b2ebcf3fa05c035933d9b11a277576ba87d09ef0cff3fd00230e3686b46fb9b0 \
     --hash=sha256:bc392921d2cc7e02e03312b2d00da6c7cfdaaee261f76a56f7c57d01f988164e
     # via nipype
-psychofit==1.0.0.post0 \
+psychofit==1.0.0.post0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:567885ea3ba9c07c672ed95b2ce6d6fb5e7647b8db7790d5431d6c6a54be509a \
     --hash=sha256:d91782b87aa52e4d80dc7eecbb22c58f8feac1528a220ced30a4eebc3fdec1bb
     # via ibllib
@@ -1516,7 +1558,7 @@ pydub==0.25.1 \
     --hash=sha256:65617e33033874b59d87db603aa1ed450633288aefead953b30bded59cb599a6 \
     --hash=sha256:980a33ce9949cab2a569606b65674d748ecbca4f0796887fd6f46173a7b0d30f
     # via markitdown
-pyflakes==4.1.0 \
+pyflakes==4.1.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:592beb57058eb82eb190fb7514f2081c555c51000b029ff71286a681e6cf2f83 \
     --hash=sha256:b2e05e6bac8e49b67be2a6ffa63422c60f7193fc72e8180255907b41ec997dc1
     # via flake8
@@ -1596,13 +1638,13 @@ pymatgen-io-validation==0.1.4 \
     --hash=sha256:8a428ee4090cae8f2956ca0690ebe98e810f985c768db8ce22cc17db4a8e6823 \
     --hash=sha256:b3f29de9ac30a8d12afba8d9b8882a6bbbaa21175a93644afb4c55a303b17369
     # via emmet-core
-pynrrd==1.1.3 \
+pynrrd==1.1.3 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:21f7e370045e7ef8a86841965b2ff3a18937efbb4e2078e346168463f8f34b7e \
     --hash=sha256:a331263bc9f05c3168182e61d6098e256a34e0fadbb7427a1d086d8942fbcbe0
     # via
     #   iblatlas
     #   ibllib
-pyqt5==5.15.11 \
+pyqt5==5.15.11 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:6cd75628f6e732b1ffcfe709ab833a0716c0445d7aec8046a48d5843352becb6 \
     --hash=sha256:76be0322ceda5deecd1708a8d628e698089a1cea80d1a49d242a6d579a40babd \
     --hash=sha256:bdde598a3bb95022131a5c9ea62e0a96bd6fb28932cc1619fd7ba211531b7517 \
@@ -1610,12 +1652,12 @@ pyqt5==5.15.11 \
     --hash=sha256:cd672a6738d1ae33ef7d9efa8e6cb0a1525ecf53ec86da80a9e1b6ec38c8d0f1 \
     --hash=sha256:fda45743ebb4a27b4b1a51c6d8ef455c4c1b5d610c90d2934c7802b5c1557c52
     # via ibllib
-pyqt5-qt5==5.15.19 \
+pyqt5-qt5==5.15.19 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:31421d9c31fb29a8faee4b8b3c32658fb51a9e8c4c708075121162fa44faf80e \
     --hash=sha256:66fa299dcdea1f430edbd6f6ca3dcb20430f19c508d13e3aa851d19034b7be7e \
     --hash=sha256:cac6b78e4805848c25979a0622660251070781b6b4f810688a960cb44d1ae5a2
     # via pyqt5
-pyqt5-sip==12.20.0 \
+pyqt5-sip==12.20.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:02a25f6bf431b60234a70782054bdeaaddcedb0a4b56eb2bb029958727ee158b \
     --hash=sha256:17af170daf9cfc5d475df60bc1157c70fc8fdfc8068af5af32226ee2fc2642ce \
     --hash=sha256:194ec42291089077c3290ad02c74a4b4922eb0f6608dd0bb133fbca60b985acd \
@@ -1642,7 +1684,7 @@ pyqt5-sip==12.20.0 \
     --hash=sha256:f36c3b02b4f76a8e923d1a11855b521225d6c6dca6d18b0ed2152c81d4d78419 \
     --hash=sha256:fa04a9cb010a7827289b10fe0d21a2685207875d5e3495534342fb270b5a6d8e
     # via pyqt5
-pyqt6==6.9.1 \
+pyqt6==6.9.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:055870b703c1a49ca621f8a89e2ec4d848e6c739d39367eb9687af3b056d9aa3 \
     --hash=sha256:08792c72d130a02e3248a120f0b9bbb4bf4319095f92865bc5b365b00518f53d \
     --hash=sha256:15b95bd273bb6288b070ed7a9503d5ff377aa4882dd6d175f07cad28cdb21da0 \
@@ -1650,7 +1692,7 @@ pyqt6==6.9.1 \
     --hash=sha256:37884df27f774e2e1c0c96fa41e817a222329b80ffc6241725b0dc8c110acb35 \
     --hash=sha256:50642be03fb40f1c2111a09a1f5a0f79813e039c15e78267e6faaf8a96c1c3a6
     # via bidscoin
-pyqt6-qt6==6.9.2 \
+pyqt6-qt6==6.9.2 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:183b62be49216da80c7df1931d74885610a88f74812489d29610d13b7c215a1c \
     --hash=sha256:7897fb74ee21bdc87b5ccf84e94f4a551377e792fd180a9211c17eb41c3338a3 \
     --hash=sha256:8f82944ef68c8f8c78aa8eca4832c7bc05116c6de00a3bad8af5a0d63d1caafb \
@@ -1658,7 +1700,7 @@ pyqt6-qt6==6.9.2 \
     --hash=sha256:9abfc0ee4a8293a6442128ae3f87f68e82e2a949d7b9caabd98c86ba5679ab48 \
     --hash=sha256:f9289768039bef4a63e5949b7f8cfbbddc3b6d24bd58c21ba0f2921bed8d1c08
     # via pyqt6
-pyqt6-sip==13.13.0 \
+pyqt6-sip==13.13.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:0f4329bcf7c4bbfd1f34b51f9fe417f839b18ae5035b6e9de1c7718b821f45aa \
     --hash=sha256:10ed8841786fe1a26c72cef8de070a56a495388ab2938b8cffff87ac1a104044 \
     --hash=sha256:19044f546ca397ed315e59077b0761e86c5129a23ac95d39166a46b740a6065e \
@@ -1690,7 +1732,7 @@ pyqt6-sip==13.13.0 \
     --hash=sha256:fe966368ecd09319d7b6df31cb3dc484128e2b36177fb814faa5b8b7e6525b37 \
     --hash=sha256:ff5d5bd3920d1e2bc251a931233c7909df08fa12786c2ddbcef935b6105bfb0c
     # via pyqt6
-pyqtgraph==0.14.0 \
+pyqtgraph==0.14.0 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:7abb7c3e17362add64f8711b474dffac5e7b0e9245abdf992e9a44119b7aa4f5
     # via iblqt
 pyscf==2.15.0 \
@@ -2110,7 +2152,7 @@ qsharp-core==0.28.302812 \
     # via
     #   qsharp
     #   qsharp-chemistry
-qtpy==2.4.3 \
+qtpy==2.4.3 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:72095afe13673e017946cc258b8d5da43314197b741ed2890e563cf384b51aa1 \
     --hash=sha256:db744f7832e6d3da90568ba6ccbca3ee2b3b4a890c3d6fbbc63142f6e4cdf5bb
     # via iblqt
@@ -2250,7 +2292,7 @@ requests-ntlm==1.3.0 \
     --hash=sha256:4c7534a7d0e482bb0928531d621be4b2c74ace437e88c5a357ceb7452d25a510 \
     --hash=sha256:b29cc2462623dffdf9b88c43e180ccb735b4007228a542220e882c58ae56c668
     # via qiskit-ibm-runtime
-responses==0.26.3 \
+responses==0.26.3 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:74474f799334ac4f37d93b6437ecc3bb1bb5c77a8d31780a338643be2dce0af8 \
     --hash=sha256:b0c11ca8131b8b227b8d5108e6ed39772222bd5aab030ed430e8f99057c4c409
     # via phylib
@@ -2469,7 +2511,7 @@ skops==0.16.0 \
     # via
     #   -r extras.in
     #   mlflow
-slidingrp==1.1.1 \
+slidingrp==1.1.1 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:3da89aeabb18966b2d2125c3b0aaa8c697a1411a37d0963f6749992f04f01d8a \
     --hash=sha256:89bba7d1ba74c74b5e188268cb86d4c512e0fcf217a9ad251b7c27c4f06bcc45
     # via ibllib
@@ -2481,7 +2523,7 @@ smmap==5.0.3 \
     --hash=sha256:4d9debb8b99007ae47165abc08670bd74cb74b5227dda7f643eccc4e9eb5642c \
     --hash=sha256:c106e05d5a61449cf6ba9a1e650227ecfb141590d2a98412103ff35d89fc7b2f
     # via gitdb
-sparse==0.19.3 \
+sparse==0.19.3 ; platform_machine == 'x86_64' and sys_platform == 'linux' \
     --hash=sha256:0159d6c8c6c99a63ea6ce441044d472b3f1215f89af0e4ed4c6428d5fb17bebb \
     --hash=sha256:789516f55278b15d27c502e3f16b0d2d35a541af58567c34be54f00c48207288
     # via ibllib

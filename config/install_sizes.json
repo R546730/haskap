@@ -498,8 +498,8 @@
   "full": {
    "name": "Full",
    "default": false,
-   "bytes": 168723300556,
-   "needs_bytes": 179328561356,
+   "bytes": 171816874188,
+   "needs_bytes": 182422134988,
    "unknown_entries": 5,
    "parts": [
     {
@@ -530,7 +530,7 @@
     {
      "id": "entries",
      "name": "Catalog entries (111)",
-     "bytes": 164469501952
+     "bytes": 167563075584
     }
    ],
    "components": [

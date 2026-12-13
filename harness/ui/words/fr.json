@@ -5244,5 +5244,9 @@
  "Monitor": "Suivre",
  "The run’s workflow, deliverables and activity": "Le workflow, les livrables et l’activité de l’exécution",
  "asks you": "vous demande",
- "Includes": "Comprend"
+ "Includes": "Comprend",
+ "Only on {platforms}: {count} of its {total} skills": "Uniquement sur {platforms} : {count} de ses {total} compétences",
+ "Which ones": "Lesquelles",
+ "Not offered on this computer.": "Non proposées sur cet ordinateur.",
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "Ses autres téléchargements Hugging Face : {size}, conservés tels qu’ils ont été téléchargés."
 }

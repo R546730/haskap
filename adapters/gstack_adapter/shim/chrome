@@ -1,0 +1,33 @@
+#!/bin/sh
+# adapters/gstack_adapter/shim/chrome: the Chrome gstack's browser starts (GSTACK_CHROMIUM_PATH),
+# copied into its installation at install (bin/chrome). Playwright's headless launches
+# (--headless) run the pinned Chrome Headless Shell, as Playwright itself would; every other
+# launch (gstack's headed browser, its sidebar extension's) runs the pinned Chrome without a
+# window (--headless=new: the run's sandbox has no screen), with its DevTools on this jail's
+# loopback (port 9222), and starts gstack's live view of it (live-view.ts, on port 7690), which
+# the person opens from the run's page as its preview, to watch it and use it. Each without
+# Chrome's own sandbox, which cannot start inside Haskap's jail (the jail is its sandbox).
+here=$(dirname "$(readlink -f "$0")")
+root="$here/.."
+case "$(uname -s)-$(uname -m)" in
+  Darwin-arm64) full="chromium-1254/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+                shell="chromium_headless_shell-1254/chrome-headless-shell-mac-arm64/chrome-headless-shell" ;;
+  Darwin-*) full="chromium-1254/chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+            shell="chromium_headless_shell-1254/chrome-headless-shell-mac-x64/chrome-headless-shell" ;;
+  *-aarch64) full="chromium-1254/chrome-linux-arm64/chrome"
+             shell="chromium_headless_shell-1254/chrome-headless-shell-linux-arm64/chrome-headless-shell" ;;
+  *) full="chromium-1254/chrome-linux64/chrome"
+     shell="chromium_headless_shell-1254/chrome-headless-shell-linux64/chrome-headless-shell" ;;
+esac
+for a in "$@"; do
+  [ "$a" = "--headless" ] && exec "$root/browsers/$shell" --no-sandbox "$@"
+done
+windowless=--headless=new
+for a in "$@"; do
+  case "$a" in --headless=*) windowless= ;; esac
+done
+port="${GSTACK_LIVE_VIEW_PORT:-7690}"
+cdp="${GSTACK_LIVE_VIEW_CDP_PORT:-9222}"
+"$root/bun/bun" "$here/live-view.ts" "$port" "$cdp" </dev/null >/dev/null 2>&1 &
+exec "$root/browsers/$full" --no-sandbox $windowless --remote-debugging-address=127.0.0.1 \
+  --remote-debugging-port="$cdp" "$@"

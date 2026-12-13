@@ -13,8 +13,10 @@
 # An installation lives in toolchains.install_root()/entries/<id>/<commit12>-<lock12>/
 # with a marker naming exactly what it holds; it is never updated in place. A different
 # pin is a different folder. Nothing here runs an install script: pip installs wheels
-# only (--only-binary :all:, --require-hashes, --no-deps), npm ci runs with
-# --ignore-scripts, and a release is only downloaded, checked and unpacked, never run.
+# only (--only-binary :all:, --require-hashes, --no-deps), npm ci and bun install run with
+# --ignore-scripts, and a release is only downloaded, checked and unpacked, never run (a
+# project's own documented build steps, npm's or Bun's, run offline on a copy of its pinned
+# source: install.build, node_builds, bun_builds).
 # Pinned data files (a model's weights, fonts, a rule set) are fetched the same way for
 # every method: by URL from a pinned revision, checked against their sha256 (and size)
 # before they are placed, and part of the pin (lock_sha256), so a changed one is another
@@ -196,6 +198,16 @@ def lock_sha256(entry: Entry) -> str:
             pinned["node_packages_sha256"] = _node_packages_sha256(entry)
         if m.environments or m.source_builds:
             pinned["environments"] = _environments_pin(entry)
+        if m.bun_builds:
+            # Its Bun builds: what each runs (the source commit pins its folder and its
+            # bun.lock, which pins every package).
+            pinned["bun_builds"] = [b.model_dump() for b in m.bun_builds]
+            # And the adapter's own files its steps copy in ("{adapter}/..."), by content.
+            pinned["bun_adapter_files"] = {
+                a: hashlib.sha256((entry.adapter_dir / a.removeprefix("{adapter}/"))
+                                  .read_bytes()).hexdigest()
+                for b in m.bun_builds for st in b.steps for a in st
+                if a.startswith("{adapter}/")}
         return hashlib.sha256(json.dumps(_by_content(pinned), sort_keys=True).encode()).hexdigest()
     if not m.lockfile:
         return ""
@@ -2382,6 +2394,9 @@ def _release(entry: Entry, *, index_url: str = "") -> str:
 
             _say(said_kept(saying("Building {name} from its source", name=b.name)))
             source_build.build(entry, b, work, dest, Path(tmp))
+        if m.bun_builds:
+            # Its Bun projects (install.bun_builds), on its own pinned Bun.
+            _bun_builds(entry, work, Path(tmp))
         prog = program(entry, work)
         if not prog.is_file() or prog.is_symlink():
             _refuse(f"refused: {entry.manifest.name}'s download holds no "
@@ -2533,6 +2548,87 @@ def _node_builds(entry: Entry, work: Path, tmp: Path) -> None:
         if missing:
             _refuse(f"refused: building {b.source} did not make {missing}")
         file_lock.rmtree(dest / "node_modules", ignore_errors=True)
+
+
+# Returns: The environment a Bun step of ``entry``'s build runs in, with ``bun`` the pinned
+#   Bun and ``scratch`` its home, temporary files and package cache: PATH the pinned Bun's folder
+#   then the system's, no settings of the computer's own (an empty home, an empty
+#   XDG_CONFIG_HOME, so no ~/.bunfig.toml or ~/.npmrc is read), no telemetry, credentials and
+#   keys removed (run_env.subprocess_env); with ``online`` (bun install) npm's registry and the
+#   computer's TLS and proxy settings, without it (a build step) no proxy at all.
+def _bun_env(bun: Path, scratch: Path, online: bool) -> dict[str, str]:
+    from harness.runtime.toolchain_install import REGISTRY
+
+    for d in ("home", "tmp", "config", "cache"):
+        (scratch / d).mkdir(parents=True, exist_ok=True)
+    env = {"PATH": f"{bun.parent}:/usr/bin:/bin", "HOME": str(scratch / "home"),
+           "TMPDIR": str(scratch / "tmp"), "XDG_CONFIG_HOME": str(scratch / "config"),
+           "BUN_INSTALL_CACHE_DIR": str(scratch / "cache"), "DO_NOT_TRACK": "1",
+           "NO_UPDATE_NOTIFIER": "1", "CI": "1", "LANG": os.environ.get("LANG", "C.UTF-8")}
+    if online:
+        env["BUN_CONFIG_REGISTRY"] = REGISTRY
+        for name in ("SSL_CERT_FILE", "SSL_CERT_DIR", "HTTPS_PROXY", "https_proxy",
+                     "NO_PROXY", "no_proxy"):
+            if os.environ.get(name):
+                env[name] = os.environ[name]
+    return subprocess_env(env, harness_tools=False)
+
+
+# Builds ``entry``'s Bun projects (install.bun_builds) into ``work``, the installation being
+# made (its downloads placed, its pinned Bun among them): each folder of its pinned source
+# (checked unchanged first) copied to its ``to`` (without .git or node_modules); its packages
+# installed by that Bun from the project's own bun.lock (bun install --frozen-lockfile
+# --ignore-scripts --production: every package checked against the lock's integrity hash, the
+# lock's patches applied, no install script run, its own test tools left out); then each
+# step run in the copy, offline (_bun_env); then what it must make checked. Upstream stays byte
+# for byte: only the copy is built, and its node_modules stays, as the project runs from it.
+# Errors: InstallError when its source changed, its Bun is missing, or the install or a step
+#   fails or makes less than it names.
+def _bun_builds(entry: Entry, work: Path, tmp: Path) -> None:
+    if entry.source_dir is None or entry.source_refusal():
+        _refuse(f"refused: {entry.manifest.name}'s pinned source is not as imported "
+                "(scripts/upstream_restore.py fetches it)")
+    root = entry.source_dir.resolve()
+    for b in entry.manifest.install.bun_builds:
+        bun = work / b.bun
+        if not bun.is_file() or bun.is_symlink():
+            _refuse(f"refused: {entry.manifest.name}'s downloads hold no {b.bun}")
+        _chmod_inside(work, bun, 0o755)
+        dest = work / b.to
+        if b.installed:
+            # A download of the installation (checked by its sha256), built where it is.
+            if not dest.is_dir() or dest.is_symlink():
+                _refuse(f"refused: {entry.manifest.name}'s downloads hold no {b.source}")
+        else:
+            src = (root / b.source).resolve()
+            if not src.is_dir() or not (src == root or src.is_relative_to(root)):
+                _refuse(f"refused: {entry.manifest.name}'s source has no folder {b.source}")
+            shutil.copytree(src, dest, symlinks=True,
+                            ignore=shutil.ignore_patterns(".git", "node_modules"))
+        scratch = tmp / ("bun-" + re.sub(r"[^a-z0-9]+", "-", b.to.lower()).strip("-"))
+        _say(N_("Installing its Node packages"))
+        proc = subprocess.run([str(bun), "install", "--frozen-lockfile", "--ignore-scripts",
+                               "--production", "--no-progress"],
+                              cwd=dest, env=_bun_env(bun, scratch, online=True),
+                              capture_output=True, text=True, timeout=1800, check=False)
+        if proc.returncode != 0:
+            _refuse(f"refused: bun install did not install {b.name}'s packages: "
+                    + ((proc.stderr or proc.stdout).strip().splitlines() or ["no detail"])[-1]
+                    [:300])
+        _say(said_kept(saying("Building {name} from its source", name=b.name)))
+        offline = _bun_env(bun, scratch, online=False)
+        for step in b.steps:
+            args = [a.replace("{install}", str(work)).replace("{adapter}", str(entry.adapter_dir))
+                    for a in step]
+            proc = subprocess.run(args, cwd=dest, env=offline, capture_output=True, text=True,
+                                  timeout=1800, check=False)
+            if proc.returncode != 0:
+                _refuse(f"refused: building {b.name} ({' '.join(step)}) failed: "
+                        + ((proc.stderr or proc.stdout).strip().splitlines()
+                           or ["no detail"])[-1][:300])
+        missing = [p for p in b.makes if not (work / p).exists()]
+        if missing:
+            _refuse(f"refused: building {b.name} did not make {missing}")
 
 
 # ------------------------------------------------------------------ macOS

@@ -7,7 +7,8 @@ Used by: harness.entries.packs.brief (manifest pack.brief). -->
 # Scientific Skills here
 
 The Scientific Skills pack's skills are offered to you; pick the ones that fit the task by
-their descriptions.
+their descriptions. On Linux arm64 the few that need what is published for Linux x86-64 alone
+are not offered, and the rows below for them do not apply.
 
 - **Its scientific Python is the `python3` on your PATH** (NumPy, pandas, SciPy, RDKit, scanpy,
   Biopython, PyTorch on the CPU and some 450 more), read-only. Its TeX (`pdflatex`,
@@ -79,7 +80,7 @@ their descriptions.
   available here, so say which and carry on without it.
 - **Containers**: `docker` on your PATH talks to a real container daemon (rootless Podman) for
   the skills that run their project's image: Nextflow's and pacsomatic's `-profile docker`,
-  qiime2-amplicon (`quay.io/qiime2/qiime2:2026.7@sha256:ffde217254fe71bc3ace7f17d4ee5efebbad4f81dab52b6af8aee124ebc713c8`),
+  qiime2-amplicon (`quay.io/qiime2/qiime2:2026.7@sha256:de709e34b67aac3da63b253365eb6c08b5c0228c62fcdf51718d171ef938ea67`),
   cellprofiler (`cellprofiler/cellprofiler:4.2.8`), tiledbvcf's local work and
   `latch register --no-remote`. Images are pulled through the run's way out. A container sees
   only the run's writable folders (the working copy and `{outputs}`): copy a skill's own files

@@ -13,6 +13,15 @@
 #   the cache's own variables pointed at it; after the jail exits, what is not of the pinned
 #   revisions is removed again, a file changed during the run is deleted, and each new file's
 #   sha256 is recorded. What it found and did is said in the run's record (words).
+#   One that also keeps its other downloads (cache keep_other_downloads: Scientific Skills,
+#   whose other skills download models and datasets from the Hub as they work) keeps them as a
+#   person's own Hugging Face cache keeps them between sessions, in a folder of their own
+#   beside the pinned files (HUB): that folder is bound at INSIDE and each pinned repository's
+#   folder of the checked files over its place in it, so the pinned revisions are kept and
+#   checked as above while every other repository the run's Hub client downloads stays for
+#   later runs; nothing of those can be checked against a record (none can be made), so only
+#   the Hub's own layout is kept: no link leading out of its repository's folder, no partial
+#   download, no hard link, FIFO or device.
 # Used by: harness.entries.broker (Session, keeper, env), harness.entries.run (words, for the
 #   run's record), harness.entries.setup and harness.ui.entry_setup_routes (view, clear, on the
 #   entry's Setup), tests/entries/test_entry_cache.py.
@@ -45,6 +54,8 @@ from harness.runtime import file_lock
 # what Haskap computed, and the lock one launch holds.
 FOLDER = "cache"
 FILES = "files"
+# The folder of its other Hub downloads (cache keep_other_downloads), beside FILES.
+HUB = "hub"
 RECORD = "record.json"
 LOCK = ".lock"
 # Where the cache is bound in the jail, the same for every entry.
@@ -58,6 +69,8 @@ _CHUNK = 1 << 20
 _DEPTH = 32
 # What the Hugging Face Hub client writes at the top of its cache on every download.
 _HOUSEKEEPING = frozenset({".locks", "CACHEDIR.TAG"})
+# A repository's folder in the Hub's cache ("models--org--name", a dataset's or a Space's).
+_REPO = re.compile(r"^(models|datasets|spaces)--[A-Za-z0-9._-]+$")
 
 
 # (Kept as its saying: str() its English, the Setup page shows it in the person's language.)
@@ -266,6 +279,81 @@ def _blob_of(link: Path, blobs: Path) -> Path | None:
     return lands if stat.S_ISREG(st.st_mode) and st.st_nlink == 1 else None
 
 
+# Keeps in folder ``hub`` of other Hub downloads only the Hub's own layout: each repository's
+#   folder (_REPO) with its folders, regular files with one link (never a partial download)
+#   and links that lead, by their own text, to such a file inside the same repository's folder;
+#   the place of each pinned repository (``pinned``, its folder names) an empty folder, the
+#   mount point its checked files are bound over. Everything else is removed (the Hub client's
+#   own locks and cache tag without being counted); no link is followed.
+# Returns: How many things were removed.
+def _tidy(hub: Path, pinned: set[str]) -> int:
+    removed = 0
+    for e in _entries(hub):
+        p = Path(e.path)
+        if e.name in _HOUSEKEEPING:
+            _remove(p)
+            continue
+        if e.name in pinned and _is_dir(p):
+            for inner in _entries(p):
+                _remove(Path(inner.path))
+                removed += 1
+            continue
+        if e.name in pinned or not _REPO.match(e.name) or not _is_dir(p):
+            _remove(p)
+            removed += 1
+            continue
+        removed += _tidy_repo(p, p, 0)
+    for name in pinned:
+        (hub / name).mkdir(exist_ok=True)
+    return removed
+
+
+# Keeps under folder ``d`` of repository folder ``top`` its folders, its regular files with one
+#   link (not a partial download) and its links to such a file inside ``top``; removes the rest.
+# Returns: How many things were removed.
+def _tidy_repo(d: Path, top: Path, depth: int) -> int:
+    removed = 0
+    for e in _entries(d):
+        p = Path(e.path)
+        try:
+            st = p.lstat()
+        except OSError:
+            continue
+        if stat.S_ISDIR(st.st_mode) and depth < _DEPTH:
+            removed += _tidy_repo(p, top, depth + 1)
+            continue
+        if stat.S_ISREG(st.st_mode) and st.st_nlink == 1 and not e.name.endswith(".incomplete"):
+            continue
+        if stat.S_ISLNK(st.st_mode) and _inside_link(p, top):
+            continue
+        _remove(p)
+        removed += 1
+    return removed
+
+
+# Returns: Whether link ``link`` leads, by its own text (relative, never followed), to a regular
+#   file with one link inside folder ``top``.
+def _inside_link(link: Path, top: Path) -> bool:
+    try:
+        target = os.readlink(link)
+    except OSError:
+        return False
+    if os.path.isabs(target):
+        return False
+    lands = Path(os.path.normpath(os.path.join(os.path.dirname(link), target)))
+    if top not in lands.parents:
+        return False
+    # Every folder on its way is a folder, not a link (which would lead elsewhere).
+    for part in reversed(lands.parents):
+        if top in part.parents and not _is_dir(part):
+            return False
+    try:
+        st = lands.lstat()
+    except OSError:
+        return False
+    return stat.S_ISREG(st.st_mode) and st.st_nlink == 1
+
+
 # Returns: The record of entry folder ``where`` ({"files": {key: {"sha256", "size",
 #   "recorded_at", "stat"}}}); an empty one when there is none or it cannot be read.
 def _load(where: Path) -> dict:
@@ -329,8 +417,37 @@ class Session:
         self.cache = entry.manifest.cache
         self.where = folder(entry.id)
         self.files = self.where / FILES
+        # Its other Hub downloads' folder (cache keep_other_downloads), or None.
+        self.hub = self.where / HUB if getattr(self.cache, "keep_other_downloads", False) \
+            else None
         self._fd: int | None = None
         self._record: dict = {}
+
+    # Returns: The binds of this launch's jail ("--bind", here, in the jail), in order: its
+    #   checked files' folder at INSIDE; or, keeping its other downloads, their folder at
+    #   INSIDE and each pinned repository's folder of checked files over its place in it.
+    def binds(self) -> list[tuple[str, str, str]]:
+        if self.hub is None:
+            return [("--bind", str(self.files.resolve()), INSIDE)]
+        out = [("--bind", str(self.hub.resolve()), INSIDE)]
+        for name in sorted({_repo_folder(r) for r in self.cache.revisions}):
+            out.append(("--bind", str((self.files / name).resolve()), f"{INSIDE}/{name}"))
+        return out
+
+    # Prepares its other downloads' folder (when it keeps them) for a launch, or after one:
+    #   tidied (_tidy), each pinned repository's folder of checked files there to be bound.
+    # Returns: How many things were removed from it.
+    def _others(self) -> int:
+        if self.hub is None:
+            return 0
+        if self.hub.is_symlink() or (self.hub.exists() and not _is_dir(self.hub)):
+            _remove(self.hub)
+        self.hub.mkdir(exist_ok=True)
+        os.chmod(self.hub, 0o700)
+        pinned = {_repo_folder(r) for r in self.cache.revisions}
+        for name in pinned:
+            (self.files / name).mkdir(exist_ok=True)
+        return _tidy(self.hub, pinned)
 
     # Takes the cache for this launch: removes what is not of its pinned revisions, checks
     #   every file against the sha256 recorded for it, and deletes one that changed or was never
@@ -387,9 +504,12 @@ class Session:
         missing.sort()
         _save(self.where, self.cache.holds, recorded)
         self._record = recorded
+        others = self._others()
         return {"phase": "checked", "what": self.cache.what, "checked": len(kept),
                 "unchanged": unchanged, "replaced": replaced, "unrecorded": unrecorded,
-                "missing": missing, "removed": removed, "bytes": _bytes(self.files)}
+                "missing": missing, "removed": removed, "bytes": _bytes(self.files),
+                **({"others_removed": others, "others_bytes": _bytes(self.hub)}
+                   if self.hub is not None else {})}
 
     # Ends this launch's hold (once; later calls answer None): removes what is not of its
     #   pinned revisions, deletes a file that changed during the run, records each new file's
@@ -451,9 +571,12 @@ class Session:
                 if blob != snap:
                     _remove(blob)
         _save(self.where, self.cache.holds, recorded)
+        others = self._others()
         return {"phase": "recorded", "what": self.cache.what, "recorded": new,
                 "changed": changed, "removed": removed, "files": len(recorded),
-                "bytes": _bytes(self.files)}
+                "bytes": _bytes(self.files),
+                **({"others_removed": others, "others_bytes": _bytes(self.hub)}
+                   if self.hub is not None else {})}
 
     # Lets the cache go without recording anything (a launch refused before its jail started).
     def release(self) -> None:
@@ -533,12 +656,22 @@ def words(report: dict) -> str:
         n = int(report["removed"])
         out.append(f"{n} thing{'s' if n != 1 else ''} outside its pinned revisions "
                    f"{'were' if n != 1 else 'was'} removed from its cache.")
+    if phase == "recorded" and report.get("others_bytes"):
+        out.append("Its other Hugging Face downloads are kept for later runs "
+                   f"({_size(report['others_bytes'])}).")
+    if report.get("others_removed"):
+        n = int(report["others_removed"])
+        out.append(f"{n} thing{'s' if n != 1 else ''} among its other downloads that the Hub's "
+                   "own layout does not hold (a link leading out of its repository, a partial "
+                   f"download, a stray file) {'were' if n != 1 else 'was'} removed.")
     return " ".join(out)
 
 
 # Returns: What entry ``entry``'s cache holds, for its Setup ({"what", "bytes", "size_words"
-#   ("about 5.4 GB", "" when empty), "files" (recorded), "recorded_at", "revisions": [{"repo",
-#   "revision"}], "in_use"}); None for an entry that keeps none. Never a path.
+#   ("about 5.4 GB", "" when empty; all it holds), "pinned_bytes" and "pinned_words" (its
+#   checked files'), "others_bytes" and "others_words" (its other downloads'), "files"
+#   (recorded), "recorded_at", "revisions": [{"repo", "revision"}], "in_use"}); None for an
+#   entry that keeps none. Never a path.
 def view(entry) -> dict | None:
     c = getattr(entry.manifest, "cache", None)
     if c is None:
@@ -547,8 +680,12 @@ def view(entry) -> dict | None:
 
     where = folder(entry.id)
     rec = _load(where)["files"]
-    held = _bytes(where / FILES)
+    pinned, others = _bytes(where / FILES), _bytes(where / HUB)
+    held = pinned + others
     return {"what": c.what, "bytes": held, "size_words": sizes.words(held) if held else "",
+            # Its checked files' share, and its other downloads' (keep_other_downloads).
+            "pinned_bytes": pinned, "pinned_words": sizes.words(pinned) if pinned else "",
+            "others_bytes": others, "others_words": sizes.words(others) if others else "",
             "files": len(rec),
             "recorded_at": max((float(v.get("recorded_at") or 0) for v in rec.values()),
                                default=0.0),
@@ -585,8 +722,9 @@ def clear(entry) -> int:
         raise Busy("a run of it is using its model cache now: clear it once that run "
                    "ends") from None
     try:
-        freed = _bytes(where / FILES)
+        freed = _bytes(where / FILES) + _bytes(where / HUB)
         _remove(where / FILES)
+        _remove(where / HUB)
         with contextlib.suppress(OSError):
             (where / RECORD).unlink()
         _make(where)

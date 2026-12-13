@@ -343,6 +343,12 @@ def card(e) -> dict:
             # Its parts under licences that are not free (manifest nonfree_parts), each with its
             # own licence beside the entry's (areas.part_facts); [] for none.
             "nonfree_parts": areas.part_facts(m),
+            # Its skills offered on some platforms only (manifest pack.skills platforms), each
+            # group's platforms in the person's words and whether this computer offers them
+            # (packs.platform_skills); [] when every skill runs wherever it does.
+            "platform_skills": [{**g, "platforms": [PLATFORM_WORDS.get(p, p)
+                                                    for p in g["platforms"]]}
+                                for g in packs.platform_skills(m)],
             # One "Works best with" line: a GPU it uses when there is one, a companion entry
             # (linked), the person's own programs it uses where installed.
             "works_best": works_best(m),

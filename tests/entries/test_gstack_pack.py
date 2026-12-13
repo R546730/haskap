@@ -1,34 +1,42 @@
 # tests/entries/test_gstack_pack.py
-# Purpose: Checks the gstack entry (Garry Tan's review and planning skills), offline: its pin
-#   (the commit the v1.104.1.0 tag points to) and licence files, that its pinned copy is only
-#   the Markdown the nine offered skills read (no gstack bin/ programs, no browser, no
-#   telemetry or update code, no binary), that every skill offered is one of the Markdown
-#   skills that need no browser, device or deploy, that none of the skills left out is offered,
-#   that its brief tells the host gstack's helper programs are not here (so no telemetry,
-#   update check or skill start runs) and where to ask the person, and that its three entry
-#   points are the ones the brief names.
+# Purpose: Checks the gstack entry (Garry Tan's software factory of skills), offline: its pin
+#   (the commit the v1.104.1.0 tag points to), that its pinned copy is the whole repository,
+#   that every skill of it is offered but the seven left out for their reasons (Capy-only, its
+#   self-update, an iOS device over USB, the person's browser cookies), that it is installed as
+#   its ./setup builds it (Bun 1.4.4 by Bun's published checksums, `bun run build` on a copy of
+#   its source from its own bun.lock, Playwright 1.65.0's own browsers, FFmpeg, gh, glab, gbrain
+#   pinned, Haskap's Chrome with its live view), that its skills find their install where they
+#   name it and its state is kept with telemetry and the update check off, that its second
+#   opinions are Haskap's pinned clients (Claude Code, Codex, Gemini CLI), that its Supabase and
+#   ngrok accounts are the person's own, that pushing and pull requests are Haskap's, and that
+#   its entry points are the ones the brief names.
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations
 
 import re
 
-from harness.entries import areas, manifest, packs, registry, support, upstream
+from harness.entries import (
+    accounts,
+    areas,
+    manifest,
+    packs,
+    registry,
+    support,
+    upstream,
+)
 
 ID = "gstack"
 COMMIT = "306ff23b9d2bd7951b7f6c408c7376f3237520c9"
-OFFERED = ["review", "test-audit", "plan-eng-review", "plan-ceo-review", "plan-design-review",
-           "plan-devex-review", "office-hours", "spec", "document-release"]
-# Skills of gstack that need its compiled browser, Aside or Chrome, an iOS device, Ubicloud,
-# gbrain or Supabase, a deploy or a push, its upgrade, or its bun-built or metrics programs.
-LEFT_OUT = ["browse", "scrape", "skillify", "qa", "qa-only", "design-review", "design-html",
-            "design-shotgun", "design-consultation", "design-motion", "benchmark", "canary",
-            "connect-chrome", "open-gstack-browser", "setup-browser-cookies", "pair-agent",
-            "devex-review", "ios-qa", "ios-fix", "ios-design-review", "ios-clean", "ios-sync",
-            "ubicloud", "setup-gbrain", "sync-gbrain", "gstack-ship", "ship",
-            "land-and-deploy", "setup-deploy", "landing-report", "gstack-upgrade", "health",
-            "build-check", "retro", "careful", "freeze", "guard", "unfreeze", "autoplan",
-            "codex"]
+# Every skill of it but the ones left out, each by its SKILL.md name.
+LEFT_OUT = {"captain", "runaway-stopper", "gstack-upgrade", "ios-qa", "ios-fix",
+            "ios-design-review", "setup-browser-cookies"}
+POINTS = ["review-change", "review-plan", "test-and-fix", "design", "update-docs", "ship"]
+# Bun 1.4.4's zips, by its SHASUMS256.txt.
+BUN = {"linux-x64": "bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c",
+       "linux-arm64": "baa6bb36f51d6e58561e02bbea825038a9df454f673d6d776e8bbf86f8c7850e",
+       "darwin-arm64": "c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510",
+       "darwin-x64": "50a3491f73abc2fe81673171a85762d3bc2cc1680ccecadd983de99adf77977e"}
 
 
 def _entry() -> registry.Entry:
@@ -37,7 +45,16 @@ def _entry() -> registry.Entry:
     return e
 
 
-def test_its_pin_its_licence_and_its_shelf():
+def _its_skills(root) -> dict[str, str]:
+    # {SKILL.md name: folder} of every skill folder at its top, and its root skill.
+    out = {packs.frontmatter(root / "SKILL.md")["name"]: "."}
+    for f in sorted(root.glob("*/SKILL.md")):
+        name = packs.frontmatter(f).get("name")
+        out.setdefault(name, f.parent.name)
+    return out
+
+
+def test_its_pin_its_licence_and_its_whole_source():
     e = _entry()
     m = e.manifest
     assert ID in registry.listed()
@@ -46,86 +63,177 @@ def test_its_pin_its_licence_and_its_shelf():
         "https://github.com/garrytan/gstack", COMMIT, "v1.104.1.0", "MIT")
     assert areas.is_free(m.upstream.licence) and areas.area(m) == areas.MAIN
     assert m.kind == "skill-pack" and (m.shelf, m.group) == ("software", "skills")
-    assert m.install.method == "none" and m.pack.hosts[0] == "claude-code"
-    assert m.network.models == "proxy-only" and m.network.search == "none"
     assert "Copyright (c) 2026 Garry Tan" in (e.source_dir / "LICENSE").read_text(encoding="utf-8")
     for f in m.upstream.licence_files:
         assert (e.source_dir / f).is_file(), f
-    # Its NOTICE says which files carry material derived from others' works: it and the
-    # licence texts it names are kept with the skills.
-    assert (e.source_dir / "licenses").is_dir()
     record = upstream.read_record(e.source_dir)
-    assert record["commit"] == COMMIT and len(record["tree_sha256"]) == 64
+    # Imported whole: no --keep paths, its programs, browser and lockfile among it.
+    assert record["commit"] == COMMIT and "paths" not in record
     assert upstream.tree_sha256(e.source_dir) == record["tree_sha256"]
+    for part in ("bin/gstack-skill-start", "browse/src/cli.ts", "bun.lock", "package.json",
+                 "scripts/build.sh", "setup"):
+        assert (e.source_dir / part).is_file(), part
 
 
-def test_it_offers_only_skills_that_need_no_browser_device_or_deploy():
+def test_it_offers_every_skill_but_the_ones_left_out_for_their_reasons():
     e = _entry()
-    names = [s.name for s in e.manifest.pack.skills]
-    assert names == OFFERED
-    assert not set(names) & set(LEFT_OUT)
-    # Each offered skill is a folder of the pinned copy with its SKILL.md named as offered.
-    for name in names:
-        assert packs.frontmatter(e.source_dir / name / "SKILL.md").get("name") == name
+    offered = {s.name: s.path for s in e.manifest.pack.skills}
+    its = _its_skills(e.source_dir)
+    assert set(offered) == set(its) - LEFT_OUT and LEFT_OUT <= set(its)
+    # Each offered under its SKILL.md's own name, from its own folder (connect-chrome is a second
+    # folder of open-gstack-browser, offered once).
+    for name, path in offered.items():
+        assert packs.frontmatter(e.source_dir / path / "SKILL.md").get("name") == name
+    assert offered["gstack-ship"] == "ship" and offered["gstack"] == "."
+    assert "connect-chrome" not in offered.values()
+    # Why each is left out is said where it is decided.
+    text = (e.adapter_dir / "manifest.yaml").read_text(encoding="utf-8")
+    for name in LEFT_OUT:
+        assert name in text.split("schema: 1")[0], name
 
 
-def test_its_pinned_copy_is_markdown_with_no_gstack_programs_telemetry_or_binary():
-    e = _entry()
-    root = e.source_dir
-    # No gstack bin/ at its top (the helper programs every preamble calls: skill start and end,
-    # config, telemetry, the update check), and none of the code that sends anything.
-    for gone in ("bin", "browse", "design", "supabase", "scripts", "lib", "extension",
-                 "gstack-upgrade", "setup", "hosts"):
-        assert not (root / gone).exists(), gone
-    for f in root.rglob("*"):
-        if not f.is_file():
-            continue
-        head = f.read_bytes()[:4]
-        assert head != b"\x7fELF" and head[:2] != b"MZ" and head not in (
-            b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"), f"{f} is a program binary"
-        assert f.suffix not in (".sh", ".py", ".js", ".mjs", ".cjs"), f
-        if f.suffix == ".ts":
-            # The one hook shim a skill ships (plan-ceo-review's) is kept as pinned; it runs
-            # only from an install of gstack under ~/.claude/skills, which is not here.
-            assert f.relative_to(root).as_posix() == "plan-ceo-review/bin/mode-handoff-hook.ts"
-    # Only its own skills' folders are in it.
-    top = sorted(p.name for p in root.iterdir() if p.is_dir() and not p.name.startswith("."))
-    assert top == sorted([*OFFERED, "docs", "licenses"])
+def test_it_is_installed_as_its_setup_builds_it():
+    m = _entry().manifest
+    i = m.install
+    assert i.method == "release" and i.program == "bun/bun"
+    assert {p: d.sha256 for p, d in i.release.items()} == BUN
+    for d in i.release.values():
+        assert d.url.startswith("https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/")
+    b, gbrain = i.bun_builds
+    assert (b.source, b.to, b.bun) == (".", "gstack", "bun/bun")
+    # gbrain at the release current at gstack's pin, from its archive, built where it is.
+    (src,) = i.data
+    assert src.url.endswith("/garrytan/gbrain/tar.gz/3a360389f152e62ccb627ab96eccfad8a9204e75")
+    assert (src.to, gbrain.source, gbrain.installed) == ("gbrain", "gbrain", True)
+    assert m.pack.tools["gbrain"] == "gbrain/src/cli.ts"
+    # Haskap's Chrome and live view, copied in from the adapter and named to gstack.
+    assert {"bin/chrome", "bin/live-view.ts"} <= set(b.makes)
+    assert m.pack.env["GSTACK_CHROMIUM_PATH"] == "{install}/bin/chrome" and m.sandbox.preview
+    # Its own build, unmodified, then the seed of its state.
+    assert b.steps[0] == ("bun", "run", "build")
+    for made in ("gstack/browse/dist/browse", "gstack/make-pdf/dist/pdf",
+                 "gstack/design/dist/design", "gstack-state/config.yaml"):
+        assert made in b.makes
+    seed = " ".join(b.steps[1])
+    assert "telemetry: off" in seed and "update_check: false" in seed
+    assert ".telemetry-prompted" in seed
+    # Playwright 1.65.0's own browsers (revision 1254), its FFmpeg, gh and glab, everywhere.
+    for plat, downloads in i.extra.items():
+        where = {d.to for d in downloads}
+        assert {"browsers/chromium-1254", "browsers/chromium_headless_shell-1254",
+                "ffmpeg/bin", "gh", "glab"} <= where, plat
+        for d in downloads:
+            if d.to.startswith("browsers/"):
+                assert "/builds/cft/158.0.8127.18/" in d.url and d.size
+    assert set(i.extra) == set(i.release) == set(BUN)
+    # The browsers its pinned playwright-core asks for (bun.lock: playwright-core@1.65.0).
+    assert '"playwright-core@1.65.0"' in (_entry().source_dir / "bun.lock").read_text()
+    assert m.pack.env["PLAYWRIGHT_BROWSERS_PATH"] == "{install}/browsers"
+    assert m.pack.env["GSTACK_CHROMIUM_NO_SANDBOX"] == "1"
 
 
-def test_its_brief_says_gstacks_programs_are_not_here_and_asks_the_person(tmp_path):
-    e = _entry()
-    raw = (e.adapter_dir / e.manifest.pack.brief).read_text(encoding="utf-8")
-    assert "mcp__haskap-ask__ask_person" in raw
-    text = packs.brief(e, tmp_path / "out", point=e.manifest.entry_points[0])
-    assert str(e.source_dir) in text and "{source}" not in text
-    lowered = text.lower()
-    assert "helper programs are not here" in lowered
-    assert "gstack-skill-start" in text and "degraded mode" in lowered
-    assert "nothing is sent anywhere" in lowered and "do not run `gstack-upgrade`" in lowered
-    for word in ("pushing", "gh", "no browser"):
-        assert word in lowered, word
-    # Every entry point starts a skill the brief names.
-    for point in e.manifest.entry_points:
-        assert f"`{point.id}`" in raw, point.id
-    for name in OFFERED:
-        assert f"{name}" in raw, name
+def test_its_skills_find_their_install_and_its_state_is_kept():
+    p = _entry().manifest.pack
+    assert p.home_links == {".claude/skills/gstack": "gstack"}
+    assert p.env["GSTACK_ROOT"] == "{install}/gstack"
+    assert (p.checkout.source, p.checkout.env) == ("gstack-state", "GSTACK_STATE_ROOT")
+    assert p.checkout.env_also == ("GBRAIN_HOME",)
+    assert p.tools["bun"] == p.tools["bunx"] == "bun/bun"
+    assert {"browse", "make-pdf", "ffmpeg", "gh", "glab"} <= set(p.tools)
 
 
-def test_it_has_no_telemetry_or_update_code_in_its_manifest_notes_only():
-    # The manifest says what was found; nothing in it turns telemetry on or points at gstack's
-    # services as a way out.
+def test_its_second_opinions_are_the_pinned_clients_on_the_run_s_grant():
+    m = _entry().manifest
+    assert set(m.pack.clients) == {"claude-code", "codex", "gemini-cli"}
+    assert {r.provider for r in m.pack.tool_routes} == {"anthropic", "openai", "gemini"}
+    assert m.network.models == "proxy-only"
+
+
+def test_nothing_is_sent_to_gstack():
     e = _entry()
     text = (e.adapter_dir / "manifest.yaml").read_text(encoding="utf-8")
     assert "telemetry" in text and "update check" in text
-    assert e.manifest.network.models == "proxy-only"
-    assert not e.manifest.pack.env and not e.manifest.pack.mcp and not e.manifest.pack.tools
-    assert not re.search(r"supabase\.co|GSTACK_TELEMETRY", text)
+    # (gstack's telemetry is a supabase.co project; the person's Supabase account is
+    # api.supabase.com, for gbrain.)
+    assert not re.search(r"supabase\.co(?!m)|GSTACK_TELEMETRY", text)
+    assert not any(h.endswith(".supabase.co") or "gstack" in h for h in e.manifest.network.hosts)
+
+
+def test_its_accounts_are_the_person_s_own_and_optional():
+    m = _entry().manifest
+    assert set(m.accounts) == {"github", "gitlab", "ubicloud", "supabase", "ngrok"}
+    assert all(not u.required for u in m.account_use.values())
+    ubi = accounts.ACCOUNTS["ubicloud"]
+    assert [f.env for f in ubi.fields] == ["UBICLOUD_API_KEY"] and ubi.billed
+    assert {"api.ubicloud.com", "api.supabase.com", "connect.ngrok-agent.com"} <= set(
+        m.network.hosts)
+    assert [f.env for f in accounts.ACCOUNTS["ngrok"].fields] == ["NGROK_AUTHTOKEN"]
+    assert [f.env for f in accounts.ACCOUNTS["supabase"].fields] == [
+        "SUPABASE_ACCESS_TOKEN", "GBRAIN_POOLER_URL"]
+    assert m.network.account_ports["GBRAIN_POOLER_URL"] == (5432, 6543)
+
+
+def test_its_brief_says_how_it_runs_here(tmp_path, monkeypatch):
+    e = _entry()
+    raw = (e.adapter_dir / e.manifest.pack.brief).read_text(encoding="utf-8")
+    assert "mcp__haskap-ask__ask_person" in raw
+    monkeypatch.setattr(packs, "tools", lambda pack: (tmp_path / "inst", ()))
+    text = packs.brief(e, tmp_path / "out", point=e.manifest.entry_points[0])
+    assert str(e.source_dir) in text and "{source}" not in text and "{install}" not in text
+    assert f"{tmp_path / 'inst'}/gstack/.agents/skills/gstack-claude-code/SKILL.md" in text
+    lowered = text.lower()
+    assert "~/.claude/skills/gstack" in text and "never push" in lowered
+    assert "pull request" in lowered and "gstack-claude-code" in text
+    for point in e.manifest.entry_points:
+        assert f"`{point.id}`" in raw, point.id
+    for name in ("gstack-ship", "qa", "design-shotgun", "document-generate", "ubicloud"):
+        assert f"`{name}`" in raw, name
 
 
 def test_it_works_on_every_connection_with_one_graph_per_entry_point():
     m = registry.load_one(ID).manifest
     refused = {c: support.adapter_refusal(m, c, "local") for c in manifest.CONNECTIONS}
     assert len(refused) == 8 and {c: w for c, w in refused.items() if w} == {}
-    assert [p.id for p in m.entry_points] == ["review-change", "review-plan", "update-docs"]
+    assert [p.id for p in m.entry_points] == POINTS
     assert set(m.graph.entry_points) == {p.id for p in m.entry_points}
+
+
+def test_its_chrome_runs_the_pinned_builds_and_a_live_view_beside_a_headed_one(tmp_path):
+    import platform
+    import shutil
+    import subprocess
+
+    if platform.system() != "Linux":
+        return
+    shim = _entry().adapter_dir / "shim"
+    root = tmp_path / "inst"
+    (root / "bin").mkdir(parents=True)
+    shutil.copy(shim / "chrome", root / "bin" / "chrome")
+    arch = "linux-arm64" if platform.machine() == "aarch64" else "linux64"
+    say = "#!/bin/sh\necho {name} \"$@\"\n"
+    for rel, name in ((f"chromium-1254/chrome-{arch}/chrome", "full"),
+                      ((f"chromium_headless_shell-1254/chrome-headless-shell-{arch}/"
+                       "chrome-headless-shell"), "shell")):
+        f = root / "browsers" / rel
+        f.parent.mkdir(parents=True)
+        f.write_text(say.format(name=name))
+        f.chmod(0o755)
+    (root / "bun").mkdir()
+    (root / "bun" / "bun").write_text("#!/bin/sh\necho \"$@\" > \"$0.called\"\n")
+    (root / "bun" / "bun").chmod(0o755)
+    chrome = str(root / "bin" / "chrome")
+    out = subprocess.run([chrome, "--headless", "about:blank"], capture_output=True, text=True,
+                         check=True).stdout.split()
+    assert out[:2] == ["shell", "--no-sandbox"] and not (root / "bun" / "bun.called").exists()
+    out = subprocess.run([chrome, "--load-extension=x"], capture_output=True, text=True,
+                         check=True).stdout.split()
+    assert out[0] == "full" and "--headless=new" in out
+    assert "--remote-debugging-port=9222" in out and "--remote-debugging-address=127.0.0.1" in out
+    import time
+
+    for _ in range(50):
+        if (root / "bun" / "bun.called").exists():
+            break
+        time.sleep(0.05)
+    assert (root / "bun" / "bun.called").read_text().split() == [
+        str(root / "bin" / "live-view.ts"), "7690", "9222"]

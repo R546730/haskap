@@ -9,6 +9,14 @@
 #     uv pip compile --python-version 3.12 --python-platform x86_64-manylinux_2_28 \
 #       --only-binary :all: --generate-hashes --no-header --exclude-newer 2026-11-06 \
 #       -c ../requirements.lock --override extras-overrides.txt extras.in -o extras.lock
+#   On Linux arm64 too: compiled again with --python-platform aarch64-manylinux_2_28 and that
+#   platform's main lock as its constraints (-c on its pins, and on these pins where it can),
+#   its main-lock packages removed, then merged into extras.lock (Linux x86-64's lock exactly,
+#   the other platform's pins each with its marker):
+#     python scripts/merge_locks.py -o extras.lock linux-x64=x86_64.lock linux-arm64=aarch64.lock
+#   bidscoin (bids) and ibllib (neuropixels-analysis) are Linux x86-64's alone: bidscoin 4.6.2
+#   pins PyQt6 6.9.1 and ibllib 4.1.1 needs PyQt5's Qt 5.15, neither published for Linux arm64
+#   (there the resolver would fall back to their releases of years ago).
 # Used by: maintainers, when a pin moves.
 # qiskit
 qiskit-ibm-runtime
@@ -43,7 +51,7 @@ bbknn>=1.6
 # (annoy, which bbknn needs, is built from source: extras.builds)
 tiledbsoma-ml
 # bids
-bidscoin
+bidscoin ; platform_machine == "x86_64"
 dcm2bids
 heudiconv
 bids-validator-deno
@@ -51,7 +59,7 @@ bids-validator-deno
 kilosort
 mountainsort5
 # (isosplit6, which mountainsort5 needs, is built from source: extras.builds)
-ibllib
+ibllib ; platform_machine == "x86_64"
 ibl-neuropixel
 bombcell
 skops

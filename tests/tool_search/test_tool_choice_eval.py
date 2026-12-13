@@ -180,7 +180,8 @@ def test_model_search_need_by_need_covers_jobs(tmp_path, capsys):
     assert got["split"]["completeness"] >= got["whole"]["completeness"]
 
 
-# What keyword search reached need by need (0.857 and 0.686 on 2026-12-13, with PM Claude Skills'
-# 1,386 skills in the library): a floor that catches a change that makes it worse (raise it when
-# search or the labels get better).
-KEYWORD_FLOOR = {"completeness": 0.84, "ndcg@10": 0.67}
+# What keyword search reached need by need (0.950 and 0.741 on 2026-12-13, once the labels were
+# read again against each need's top 8 with PM Claude Skills' 1,386 skills and Knowledge Work's
+# finance plugin in the library; 0.857 and 0.686 before): a floor that catches a change that
+# makes it worse (raise it when search or the labels get better).
+KEYWORD_FLOOR = {"completeness": 0.94, "ndcg@10": 0.74}

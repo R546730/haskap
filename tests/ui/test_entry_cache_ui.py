@@ -3,7 +3,8 @@
 #   page's Setup (page/entry_setup.js entryCacheGroup; DeepSpot-M's weights): what it holds and
 #   its size in one line, and one button that says its state in words: "Clear <size>" while it
 #   holds files (asking once more, then emptying it: the files are gone on disk and the button
-#   says "Empty"), "In use by a run" while a launch holds it (disabled, nothing cleared). No
+#   says "Empty"), "In use by a run" while a launch holds it (disabled, nothing cleared); its
+#   other Hugging Face downloads said after its checked weights and cleared with them. No
 #   button on the page starts a run. The files are stand-ins written here; nothing is downloaded.
 # Used by: pytest (scripts/run_tests.py collects it). A browser test: run this file alone.
 
@@ -96,6 +97,40 @@ def test_its_setup_shows_the_cache_and_clear_empties_it(journey, tmp_path, monke
                        "sum": "DeepSpot-M's weights: none yet. Its next run downloads them once, "
                               "and Haskap keeps them here for later runs."}, got
         assert list(files.iterdir()) == []
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+
+
+# Its other skills' Hugging Face downloads, kept too (keep_other_downloads): said after its
+# checked weights in the same line, as kept as downloaded (never checked), and cleared with them.
+def test_its_other_downloads_are_said_beside_its_checked_weights_and_cleared_with_them(
+        journey, tmp_path, monkeypatch):
+    files = _installed(monkeypatch, tmp_path)
+    hub = files.parent / entry_cache.HUB
+    repo = hub / "models--stand--other"
+    body = b"O" * (2 * 1024 * 1024)
+    sha = hashlib.sha256(body).hexdigest()
+    (repo / "blobs").mkdir(parents=True)
+    (repo / "snapshots" / ("2" * 40)).mkdir(parents=True)
+    (repo / "blobs" / sha).write_bytes(body)
+    os.symlink(f"../../blobs/{sha}", repo / "snapshots" / ("2" * 40) / "weights.bin")
+    page = _page(journey, tmp_path)
+    try:
+        _open(page)
+        got = page.js(f"""const g = {CACHE};
+            const b = g.querySelector('[data-part=entry-cache-clear]');
+            return {{sum: g.querySelector('[data-part=entry-cache-summary]').textContent,
+                    button: b.textContent}}""")
+        assert got["sum"] == ("DeepSpot-M's weights: 3 MB, each file checked against the sha256 "
+                              "Haskap recorded before every run. Its other Hugging Face "
+                              "downloads: 2 MB, kept as downloaded."), got
+        assert got["button"] == "Clear 5 MB", got
+        page.js(f"""{CACHE}.querySelector('[data-part=entry-cache-clear]').click();
+            {CACHE}.querySelector('[data-part=entry-cache-clear]').click();
+            await until(() => {{ const b = {CACHE} && {CACHE}.querySelector('[data-part=entry-cache-clear]');
+                                 return b && b.dataset.state === 'empty'; }}, 15000); return 1""")
+        assert not hub.exists() and list(files.iterdir()) == []
         assert not page.errors, page.errors
     finally:
         page.close()

@@ -97,8 +97,22 @@
 #   its tiling on the histolab environment above, its gated weights downloaded with the
 #   person's Hugging Face token at the pinned revision and kept in this entry's model cache
 #   (cache), each file checked against the sha256 recorded after the first download.
-# Rowan's client publishes wheels for Linux and Apple silicon and DeepSpot-M's for Linux; as
-# features of this entry they run where it is installed (Linux x86-64: its release).
+# Where it runs: Linux x86-64 and Linux arm64 (and so a Mac's Linux VM, harness.machines
+# .local_vm: its public-web way out, interception and browser are the VM's on a Mac). Its main
+# environment and the other environments are locked for both (scripts/merge_locks.py: Linux
+# x86-64's pins exactly, each Linux arm64 pin that differs with its marker; requirements.in and
+# envs/<name>.in say what and why), TinyTeX, pdftoppm, uv, the JDK, GNU Make, pz and Node are
+# each platform's own build, and bcftools is built on both. What PyPI, a vendor or an image
+# publishes for Linux x86-64 alone stays there, never trimmed from it: the skills that need it
+# name Linux x86-64 as their platform (pack.skills platforms), are offered only there and are
+# listed so on its page: twelve main-environment packages with no Linux arm64 wheel (see
+# requirements.in), the environments of diffdock, esm, phylogenetics, pytdc, tellurium,
+# torchdrug (their pinned PyTorch, PyG, biotite, PyQt5, tiledbsoma or libroadrunner builds),
+# omero-integration (Glencoe's IcePy wheel) and pufferlib (its Box2D archive and libstdc++
+# headers), bidscoin and ibllib of the extras, RELION's build, and the images of
+# qiime2-amplicon, cellprofiler, tiledbvcf and pacsomatic (amd64 only). Rowan, What-If Oracle
+# and DeepSpot-M run on both, as they did as entries of their own (Rowan on a Mac now in its
+# Linux VM, with the rest of the entry).
 schema: 1
 id: scientific-skills
 name: Scientific Skills
@@ -121,10 +135,9 @@ source:
 install:
   # TinyTeX v2026.11 (rstudio/tinytex-releases, its own published sha256), unpacked rootless.
   method: release
-  # Linux only so far: TinyTeX publishes a macOS universal build of this release
-  # (TinyTeX-v2026.11.tgz, its programs under bin/universal-darwin), but every TeX program is
-  # named here under bin/x86_64-linux and pdftoppm comes from Ubuntu's poppler, which publishes
-  # no macOS build, so a Mac needs per-platform tool paths and another pdftoppm.
+  # Linux's builds (x86-64 and arm64, GitHub's sha256 of each release asset); a Mac runs it in
+  # its Linux VM (see above): its public-web way out and interception are the VM's, and
+  # pdftoppm comes from Ubuntu's poppler, which publishes no macOS build.
   release:
     linux-x64:
       url: https://github.com/rstudio/tinytex-releases/releases/download/v2026.11/TinyTeX-linux-x86_64-v2026.11.tar.xz
@@ -133,6 +146,16 @@ install:
       unpack: tar.xz
       to: tex
       strip: 1
+    linux-arm64:
+      url: https://github.com/rstudio/tinytex-releases/releases/download/v2026.11/TinyTeX-linux-arm64-v2026.11.tar.xz
+      sha256: a493b548ba82aafd715f297397de959bc8131c16a9be9e4b90fa6454e5d57fb1
+      size: 158464028
+      unpack: tar.xz
+      to: tex
+      strip: 1
+  # Its TeX programs are under bin/aarch64-linux on Linux arm64 (pack.platform_tools).
+  programs:
+    linux-arm64: tex/bin/aarch64-linux/pdftex
   # timesfm-forecasting's checkpoints, from Google's own Hugging Face repositories at the
   # revisions its SKILL.md names (TimesFM 2.5 200M at 1d952420, the one its code loads; TimesFM
   # 3.0 at 43046b85, whose card it names), each file by its sha256 (the weights' Git LFS
@@ -213,35 +236,37 @@ install:
       size: 90868376
       unpack: file
       to: models/all-MiniLM-L6-v2/model.safetensors
-    # diffdock: DiffDock v1.1.3's source (its tag's commit, 9a22cbcb, as its SKILL.md names it;
-    # the tag has no release asset, and this archive is the tag's tree byte for byte), run from
-    # the read-only installation (PYTHONPATH), never changed; its released DiffDock-L models
-    # (score and confidence, its v1.1 release asset) laid out as its default_inference_args.yaml
-    # names them; and the ESM2 650M weights fair-esm loads its receptors' embeddings with (Meta's
-    # own files, from TORCH_HOME), so nothing is downloaded while it docks.
-    - url: https://github.com/gcorso/DiffDock/archive/9a22cbcbc7612c7565c80e8399d9be298971f156.tar.gz
-      sha256: de0f6913c0192a0282ac6b735a92f1a65f45de4ffcee027127e5c7a26a9d9b7c
-      size: 1244964
-      unpack: tar.gz
-      to: diffdock
-      strip: 1
-    - url: https://github.com/gcorso/DiffDock/releases/download/v1.1/diffdock_models.zip
-      sha256: 5a95b6a1555be47ab1d6f0a8ffd25152f7fe32f5956005bb821e13e7a37d4a3d
-      size: 129825226
-      unpack: zip
-      to: models/diffdock/v1.1
-    - url: https://dl.fbaipublicfiles.com/fair-esm/models/esm2_t33_650M_UR50D.pt
-      sha256: ea9d0522b335a8778dea6535a65301f10208dece28cd5865482b0b1fc446168c
-      size: 2604537549
-      unpack: file
-      to: models/torch/hub/checkpoints/esm2_t33_650M_UR50D.pt
-    - url: https://dl.fbaipublicfiles.com/fair-esm/regression/esm2_t33_650M_UR50D-contact-regression.pt
-      sha256: 8ffe6edbd4173dc8d45c2cd5cb27d43aad77ec26b4c768200c58ae1f96693575
-      size: 3687
-      unpack: file
-      to: models/torch/hub/checkpoints/esm2_t33_650M_UR50D-contact-regression.pt
   extra:
     linux-x64:
+      # diffdock: DiffDock v1.1.3's source (its tag's commit, 9a22cbcb, as its SKILL.md names it;
+      # the tag has no release asset, and this archive is the tag's tree byte for byte), run from
+      # the read-only installation (PYTHONPATH), never changed; its released DiffDock-L models
+      # (score and confidence, its v1.1 release asset) laid out as its default_inference_args.yaml
+      # names them; and the ESM2 650M weights fair-esm loads its receptors' embeddings with (Meta's
+      # own files, from TORCH_HOME), so nothing is downloaded while it docks. Linux x86-64's
+      # alone, as diffdock's environment is (its pinned PyTorch 1.13.1 and PyG builds are
+      # published for it alone).
+      - url: https://github.com/gcorso/DiffDock/archive/9a22cbcbc7612c7565c80e8399d9be298971f156.tar.gz
+        sha256: de0f6913c0192a0282ac6b735a92f1a65f45de4ffcee027127e5c7a26a9d9b7c
+        size: 1244964
+        unpack: tar.gz
+        to: diffdock
+        strip: 1
+      - url: https://github.com/gcorso/DiffDock/releases/download/v1.1/diffdock_models.zip
+        sha256: 5a95b6a1555be47ab1d6f0a8ffd25152f7fe32f5956005bb821e13e7a37d4a3d
+        size: 129825226
+        unpack: zip
+        to: models/diffdock/v1.1
+      - url: https://dl.fbaipublicfiles.com/fair-esm/models/esm2_t33_650M_UR50D.pt
+        sha256: ea9d0522b335a8778dea6535a65301f10208dece28cd5865482b0b1fc446168c
+        size: 2604537549
+        unpack: file
+        to: models/torch/hub/checkpoints/esm2_t33_650M_UR50D.pt
+      - url: https://dl.fbaipublicfiles.com/fair-esm/regression/esm2_t33_650M_UR50D-contact-regression.pt
+        sha256: 8ffe6edbd4173dc8d45c2cd5cb27d43aad77ec26b4c768200c58ae1f96693575
+        size: 3687
+        unpack: file
+        to: models/torch/hub/checkpoints/esm2_t33_650M_UR50D-contact-regression.pt
       # The poster and slide packages TinyTeX lacks, from TeX Live 2025's frozen final archive
       # (each by sha256), into a TeX tree of its own (TEXMFHOME).
       - url: https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tikzposter.tar.xz
@@ -418,6 +443,110 @@ install:
         unpack: tar.gz
         to: relion-src/mpich
         strip: 1
+    linux-arm64:
+      # The poster and slide packages TinyTeX lacks, from TeX Live 2025's frozen final archive
+      # (each by sha256), into a TeX tree of its own (TEXMFHOME).
+      - url: https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tikzposter.tar.xz
+        sha256: 279e1236324cf2093c82ecd3fae685f2ad2fb914713f582c75c98bb25d0fbae7
+        size: 11280
+        unpack: tar.xz
+        to: texmf-extra
+      - url: https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/beamerposter.tar.xz
+        sha256: d1a478f9d6625b9f5886d1b914d00e4bc465cafb72a1e90a0269dcf9dce3a97a
+        size: 7468
+        unpack: tar.xz
+        to: texmf-extra
+      - url: https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/pgfplots.tar.xz
+        sha256: a2ee56ad9544e0bea4de064a77381ae78dcb7b9931ee16203589c68bfc7b11ee
+        size: 531076
+        unpack: tar.xz
+        to: texmf-extra
+      - url: https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/qrcode.tar.xz
+        sha256: e08376a81013459b1f5a604bd0a638c779741e412c696582c71ba25766a28dd7
+        size: 19632
+        unpack: tar.xz
+        to: texmf-extra
+      - url: https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/sfmath.tar.xz
+        sha256: 5504834aa461b470af7456df293e976f37474fd6ddd77f3ad8c6d4b5d996f100
+        size: 4456
+        unpack: tar.xz
+        to: texmf-extra
+      - url: https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/a0poster.tar.xz
+        sha256: 57d3720551d8e8028e4d7f7cd3398dd6437f663c789a4beb78202777e44e70a8
+        size: 3308
+        unpack: tar.xz
+        to: texmf-extra
+      - url: https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/type1cm.tar.xz
+        sha256: d5524dc314b611761d634fef5c9daa47c2a27fc26f8bfe5b65c136c59aa54b4b
+        size: 2052
+        unpack: tar.xz
+        to: texmf-extra
+      - url: https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/xurl.tar.xz
+        sha256: 6f5ab54b384710ed7a9c1f43cb6f4fbb8e7f8564a545ec16c565375ceb4dd95e
+        size: 1612
+        unpack: tar.xz
+        to: texmf-extra
+      # pdftoppm: Ubuntu 26.04's poppler-utils for arm64 (by the sha256 Launchpad publishes for
+      # it), on the system's libpoppler156 of the same version.
+      - url: https://launchpadlibrarian.net/881308637/poppler-utils_26.01.0-2ubuntu0.3_arm64.deb
+        sha256: 54d3e1d37061ccc781601ecfc70f0589f4dcf56f8952f2623dca4eb848dd38e1
+        size: 216776
+        unpack: deb
+        to: poppler
+      # uv 0.12.23 (Haskap's own pin), GitHub's sha256 of the release asset.
+      - url: https://github.com/astral-sh/uv/releases/download/0.12.23/uv-aarch64-unknown-linux-gnu.tar.gz
+        sha256: 6524bd338177ed50d035d39354e12545e993bbeba2ecbddf0480c5b3a81d313f
+        size: 18965616
+        unpack: tar.gz
+        to: uv
+        strip: 1
+      # Eclipse Temurin JDK 17.0.21.1+2 for arm64 (the Android SDK's and Knowledge Work's pin), by
+      # GitHub's sha256 of the release asset.
+      - url: https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_linux_hotspot_17.0.21.1_2.tar.gz
+        sha256: 1d808f4b558e9de63d8ba3ead21ffc8b9de204894eff3c19d52c1480aa17cc58
+        size: 192348076
+        unpack: tar.gz
+        to: jdk
+        strip: 1
+      # GNU Make 4.4.1, Ubuntu 26.04's arm64 package (Trail of Bits Skills' pin).
+      - url: https://launchpadlibrarian.net/830476825/make_4.4.1-3_arm64.deb
+        sha256: f6221e4b7865332ef903bbfb5763c8e2c0aa98ecf2ee78cc73ba59ad6504d077
+        size: 194068
+        unpack: deb
+        to: make
+      # nextflow: Nextflow 26.04.6 (the release its SKILL.md names), its self-contained
+      # launcher, by GitHub's sha256; nf-test 0.9.5 (its launcher and jar), by GitHub's sha256.
+      - url: https://github.com/nextflow-io/nextflow/releases/download/v26.04.6/nextflow-26.04.6-dist
+        sha256: 182a63c74074e2dc7956ffa3c8cd59de952ed2c44394e21faf5e1736b945444c
+        size: 42355106
+        unpack: file
+        to: nextflow/nextflow
+      - url: https://github.com/askimed/nf-test/releases/download/v0.9.5/nf-test-0.9.5.tar.gz
+        sha256: b7679eb90cdc9642bfa89e9634db02ce6e699de53ad35ef0e2f4847634fc1641
+        size: 16757768
+        unpack: tar.gz
+        to: nf-test
+      # paperzilla: pz 0.7.1 for arm64, by GitHub's sha256 (its checksums file agrees).
+      - url: https://github.com/paperzilla-ai/pz/releases/download/v0.7.1/pz_linux_arm64.tar.gz
+        sha256: 51ffbcee040473390ca125207c9958a1f43b7a2f9f46d424da2755485fc710d9
+        size: 2443979
+        unpack: tar.gz
+        to: pz
+      # pi-agent: Node 24.21.0 for arm64, by its SHASUMS256's sha256.
+      - url: https://nodejs.org/dist/v24.21.0/node-v24.21.0-linux-arm64.tar.xz
+        sha256: 6ad1325edbdb5649c379b75a237147a666c95d4f9ae8d340fef2d1575d289ad2
+        size: 30843004
+        unpack: tar.xz
+        to: node
+        strip: 1
+      # tiledbvcf: bcftools 1.24 with its bundled htslib 1.24, the samtools project's own
+      # release archive by its sha256, built below (install.builds).
+      - url: https://github.com/samtools/bcftools/releases/download/1.24/bcftools-1.24.tar.bz2
+        sha256: 8caddc22610ee2851666047c859bb91da0c1e32d0c2ec553db6f153ad130e46f
+        size: 8272861
+        unpack: tar.bz2
+        to: bcftools-src
+        strip: 1
   # bcftools 1.24 from its release archive, in a sandbox with no network on the pinned Zig and
   # Make (CRAM's bz2, lzma and libcurl paths off: its VCF and BCF work needs none of them).
   builds:
@@ -557,6 +686,21 @@ install:
           - [rm, -rf, "{install}/relion-src"]
         makes: [relion/bin/relion_refine_mpi, relion/bin/relion_postprocess,
                 relion/bin/relion_image_handler]
+    # bcftools on Linux arm64 too (relion's build is Linux x86-64's alone: its FFTW is built
+    # with SSE and AVX, and its skill is offered there alone).
+    linux-arm64:
+      - name: bcftools 1.24
+        source: bcftools-src
+        path: [make/usr/bin]
+        toolchains: [zig]
+        steps:
+          - [sh, ./configure, "--prefix={install}/bcftools", --disable-bz2, --disable-lzma,
+             --disable-libcurl, --without-curses]
+          - [make, -j4]
+          - [make, install, "prefix={install}/bcftools"]
+          - [make, -C, htslib-1.24, install, "prefix={install}/bcftools"]
+          - [rm, -rf, "{install}/bcftools-src"]
+        makes: [bcftools/bin/bcftools, bcftools/bin/bgzip, bcftools/bin/tabix]
   # pi-agent's Pi and the packages its SKILL.md names (node-packages/package.json), by npm ci
   # on the pinned Node, every package by its integrity hash.
   node_packages: node-packages/package-lock.json
@@ -569,7 +713,12 @@ install:
   # as its skill makes one (envs/<name>.in says what and why), at envs/<name>/ of the
   # installation: every wheel by its hash, a package published only as source (dxpy, Adaptyv
   # Bio's SDK) built in the install's jail on the pinned Zig, paperclip's wheel by its sha256.
-  # Nothing is installed from PyPI while it runs.
+  # Nothing is installed from PyPI while it runs. Each is locked for Linux x86-64 and Linux
+  # arm64 (most locks are the same on both; envs/<name>.in says where they differ), but for
+  # those that name Linux x86-64 alone (platforms): what they pin is published for it alone
+  # (diffdock's and torchdrug's PyTorch and PyG builds, esm's biotite, phylo's PyQt5, pytdc's
+  # tiledbsoma, tellurium's libroadrunner, deeptools' pyBigWig, omero's IcePy wheel, pufferlib's
+  # Box2D archive), so their skills are offered there alone (pack.skills platforms).
   environments:
     adaptyv: {lockfile: envs/adaptyv.lock, builds: envs/adaptyv.builds,
               build_requirements: envs/hatchling-build.lock}
@@ -578,7 +727,7 @@ install:
     cirq-google: {lockfile: envs/cirq-google.lock}
     dnanexus: {lockfile: envs/dnanexus.lock, builds: envs/dnanexus.builds,
                build_requirements: envs/setuptools-build.lock}
-    esm: {lockfile: envs/esm.lock}
+    esm: {lockfile: envs/esm.lock, platforms: [linux-x64]}
     exa: {lockfile: envs/exa.lock}
     # The optional plugins and companions its skills add beside the scientific Python
     # (Qiskit's add-ons, PennyLane's and Cirq's device plugins, the spike sorters, the BIDS
@@ -599,7 +748,7 @@ install:
     # PyTorch or Python than the main environment's: each skill's own pinned environment, as
     # its SKILL.md makes one, built from source in the install's jail where it must be.
     deeptools: {lockfile: envs/deeptools.lock, builds: envs/deeptools.builds,
-                build_requirements: envs/deeptools-build.lock}
+                build_requirements: envs/deeptools-build.lock, platforms: [linux-x64]}
     ete: {lockfile: envs/ete.lock, builds: envs/ete.builds,
           build_requirements: envs/ete-build.lock}
     flowkit: {lockfile: envs/flowkit.lock, builds: envs/flowkit.builds,
@@ -610,14 +759,15 @@ install:
     mfa: {lockfile: envs/mfa.lock, builds: envs/mfa.builds, build_requirements: envs/mfa-build.lock}
     opentrons: {lockfile: envs/opentrons.lock}
     phylo: {lockfile: envs/phylo.lock, builds: envs/phylo.builds,
-            build_requirements: envs/phylo-build.lock}
+            build_requirements: envs/phylo-build.lock, platforms: [linux-x64]}
     pyhealth: {lockfile: envs/pyhealth.lock}
     pytdc: {lockfile: envs/pytdc.lock, python: "3.11", builds: envs/pytdc.builds,
-            build_requirements: envs/pytdc-build.lock}
+            build_requirements: envs/pytdc-build.lock, platforms: [linux-x64]}
     scvi: {lockfile: envs/scvi.lock, builds: envs/scvi.builds,
            build_requirements: envs/scvi-build.lock}
-    tellurium: {lockfile: envs/tellurium.lock, preload: ["{prefix}/lib/libpython3.12.so.1.0"]}
-    torchdrug: {lockfile: envs/torchdrug.lock, python: "3.10"}
+    tellurium: {lockfile: envs/tellurium.lock, preload: ["{prefix}/lib/libpython3.12.so.1.0"],
+                platforms: [linux-x64]}
+    torchdrug: {lockfile: envs/torchdrug.lock, python: "3.10", platforms: [linux-x64]}
     vaex: {lockfile: envs/vaex.lock, builds: envs/vaex.builds,
            build_requirements: envs/vaex-build.lock}
     velocity: {lockfile: envs/velocity.lock, builds: envs/velocity.builds,
@@ -636,11 +786,11 @@ install:
              build_requirements: envs/pathml-build.lock, build_path: [jdk/bin],
              preload: ["{site}/openslide_bin/libopenslide.so.1"]}
     pufferlib: {lockfile: envs/pufferlib.lock, python: "3.11", builds: envs/pufferlib.builds,
-                build_requirements: envs/pufferlib-build.lock}
-    omero: {lockfile: envs/omero.lock, builds: envs/omero.builds}
+                build_requirements: envs/pufferlib-build.lock, platforms: [linux-x64]}
+    omero: {lockfile: envs/omero.lock, builds: envs/omero.builds, platforms: [linux-x64]}
     tiledb: {lockfile: envs/tiledb.lock}
     diffdock: {lockfile: envs/diffdock.lock, python: "3.10", builds: envs/diffdock.builds,
-               build_requirements: envs/diffdock-build.lock}
+               build_requirements: envs/diffdock-build.lock, platforms: [linux-x64]}
     # DiffDock's ESMFold path (--protein_sequence), on an NVIDIA GPU: its whole environment.yml
     # stack on CUDA 11.7 (PyTorch 1.13.1+cu117, PyG's cu117 builds, fair-esm[esmfold],
     # DeepSpeed 0.5.9, DLLogger, OpenFold @4b410596 with its CUDA extension compiled by the
@@ -660,7 +810,7 @@ install:
     # ESMFold v1 (esmfold_3B_v1: its folding trunk and structure module) and the ESM-2 3B
     # model it embeds a sequence with (esm2_t36_3B_UR50D, its contact regression beside it),
     # Meta's own files at fair-esm's own addresses (MIT), each by its sha256; with the ESM-2
-    # 650M files DiffDock embeds receptors with (the same files install.data holds, taken
+    # 650M files DiffDock embeds receptors with (the same files its install.extra holds, taken
     # from Haskap's data store, not downloaded again), laid out as TORCH_HOME's
     # hub/checkpoints, where fair-esm loads them from. Fetched before a run on an NVIDIA GPU,
     # once the person says yes (8.4 GB), then kept; named to the host by
@@ -719,6 +869,8 @@ pack:
               browser_type, browser_select, browser_press_key, browser_javascript,
               browser_upload, browser_screenshot, browser_tabs, browser_wait, browser_dialog,
               browser_handover]
+  # A skill naming Linux x86-64 as its platform (platforms) needs what is published or built
+  # for it alone (see the top of this file); it is offered there alone, and its page says so.
   skills:
     - name: bgpt-paper-search
       path: skills/bgpt-paper-search
@@ -729,9 +881,9 @@ pack:
     - {name: anndata, path: skills/anndata, risk: R0}
     - {name: arboreto, path: skills/arboreto, risk: R1}
     - {name: astropy, path: skills/astropy, risk: R0}
-    - {name: bids, path: skills/bids, risk: R1}
+    - {name: bids, path: skills/bids, risk: R1, platforms: [linux-x64]}
     - {name: biopython, path: skills/biopython, risk: R0}
-    - {name: bioservices, path: skills/bioservices, risk: R1}
+    - {name: bioservices, path: skills/bioservices, risk: R1, platforms: [linux-x64]}
     - {name: bulk-rnaseq, path: skills/bulk-rnaseq, risk: R1}
     - {name: cantera, path: skills/cantera, risk: R1}
     - {name: cellxgene-census, path: skills/cellxgene-census, risk: R0}
@@ -752,14 +904,14 @@ pack:
     - {name: flowio, path: skills/flowio, risk: R1}
     - {name: fluidsim, path: skills/fluidsim, risk: R1}
     - {name: folklore-variant-evidence, path: skills/folklore-variant-evidence, risk: R0}
-    - {name: geniml, path: skills/geniml, risk: R1}
+    - {name: geniml, path: skills/geniml, risk: R1, platforms: [linux-x64]}
     - {name: genomic-coordinates, path: skills/genomic-coordinates, risk: R1}
     - {name: geomaster, path: skills/geomaster, risk: R1}
     - {name: geopandas, path: skills/geopandas, risk: R1}
     - {name: get-available-resources, path: skills/get-available-resources, risk: R1}
     - {name: gget, path: skills/gget, risk: R1}
     - {name: glycoengineering, path: skills/glycoengineering, risk: R1}
-    - {name: gtars, path: skills/gtars, risk: R1}
+    - {name: gtars, path: skills/gtars, risk: R1, platforms: [linux-x64]}
     - {name: hypothesis-generation, path: skills/hypothesis-generation, risk: R1}
     - {name: imaging-data-commons, path: skills/imaging-data-commons, risk: R1}
     - {name: iso-standards-readiness, path: skills/iso-standards-readiness, risk: R1}
@@ -774,14 +926,15 @@ pack:
     - {name: matchms, path: skills/matchms, risk: R1}
     - {name: matplotlib, path: skills/matplotlib, risk: R1}
     - {name: medchem, path: skills/medchem, risk: R1}
-    - {name: molecular-dynamics, path: skills/molecular-dynamics, risk: R0}
+    - {name: molecular-dynamics, path: skills/molecular-dynamics, risk: R0, platforms: [linux-x64]}
     - {name: molfeat, path: skills/molfeat, risk: R0}
     - {name: ncats-arax, path: skills/ncats-arax, risk: R1}
     - {name: networkx, path: skills/networkx, risk: R0}
     - {name: neurokit2, path: skills/neurokit2, risk: R1}
-    - {name: neuropixels-analysis, path: skills/neuropixels-analysis, risk: R1}
+    - {name: neuropixels-analysis, path: skills/neuropixels-analysis, risk: R1,
+       platforms: [linux-x64]}
     - {name: nmrglue, path: skills/nmrglue, risk: R1}
-    - {name: nwb-conversion, path: skills/nwb-conversion, risk: R1}
+    - {name: nwb-conversion, path: skills/nwb-conversion, risk: R1, platforms: [linux-x64]}
     - {name: onekgpd, path: skills/onekgpd, risk: R1}
     - {name: ontology-term-resolution, path: skills/ontology-term-resolution, risk: R1}
     - {name: openpiv, path: skills/openpiv, risk: R1}
@@ -794,17 +947,17 @@ pack:
     - {name: polars, path: skills/polars, risk: R0}
     - {name: polars-bio, path: skills/polars-bio, risk: R0}
     - {name: pptx-posters, path: skills/pptx-posters, risk: R1}
-    - {name: primekg, path: skills/primekg, risk: R1}
-    - {name: primer-design, path: skills/primer-design, risk: R1}
-    - {name: pybamm, path: skills/pybamm, risk: R1}
-    - {name: pycalphad, path: skills/pycalphad, risk: R1}
+    - {name: primekg, path: skills/primekg, risk: R1, platforms: [linux-x64]}
+    - {name: primer-design, path: skills/primer-design, risk: R1, platforms: [linux-x64]}
+    - {name: pybamm, path: skills/pybamm, risk: R1, platforms: [linux-x64]}
+    - {name: pycalphad, path: skills/pycalphad, risk: R1, platforms: [linux-x64]}
     - {name: pydeseq2, path: skills/pydeseq2, risk: R1}
     - {name: pydicom, path: skills/pydicom, risk: R1}
     - {name: pylabrobot, path: skills/pylabrobot, risk: R1}
     - {name: pymatgen, path: skills/pymatgen, risk: R1}
     - {name: pymc, path: skills/pymc, risk: R1}
     - {name: pymoo, path: skills/pymoo, risk: R1}
-    - {name: pyopenms, path: skills/pyopenms, risk: R1}
+    - {name: pyopenms, path: skills/pyopenms, risk: R1, platforms: [linux-x64]}
     - {name: pysam, path: skills/pysam, risk: R1}
     - {name: pytorch-lightning, path: skills/pytorch-lightning, risk: R1}
     - {name: qiskit, path: skills/qiskit, risk: R1}
@@ -822,7 +975,7 @@ pack:
     - {name: scientific-writing, path: skills/scientific-writing, risk: R1}
     - {name: scikit-bio, path: skills/scikit-bio, risk: R0}
     - {name: scikit-learn, path: skills/scikit-learn, risk: R1}
-    - {name: scikit-survival, path: skills/scikit-survival, risk: R1}
+    - {name: scikit-survival, path: skills/scikit-survival, risk: R1, platforms: [linux-x64]}
     - {name: seaborn, path: skills/seaborn, risk: R0}
     - {name: shap, path: skills/shap, risk: R1}
     - {name: simpy, path: skills/simpy, risk: R1}
@@ -833,14 +986,14 @@ pack:
     - {name: sympy, path: skills/sympy, risk: R0}
     - {name: torch-geometric, path: skills/torch-geometric, risk: R0}
     - {name: treatment-plans, path: skills/treatment-plans, risk: R1}
-    - {name: umap-learn, path: skills/umap-learn, risk: R0}
+    - {name: umap-learn, path: skills/umap-learn, risk: R0, platforms: [linux-x64]}
     - {name: uncertainty-and-units, path: skills/uncertainty-and-units, risk: R1}
     - {name: usfiscaldata, path: skills/usfiscaldata, risk: R0}
     - {name: venue-templates, path: skills/venue-templates, risk: R1}
     - {name: zarr-python, path: skills/zarr-python, risk: R0}
     # Each on its own pinned environment (install.environments; the brief names it).
     - {name: 13c-metabolic-flux, path: skills/13c-metabolic-flux, risk: R1}
-    - {name: deeptools, path: skills/deeptools, risk: R1}
+    - {name: deeptools, path: skills/deeptools, risk: R1, platforms: [linux-x64]}
     - {name: etetoolkit, path: skills/etetoolkit, risk: R1}
     - {name: flowkit, path: skills/flowkit, risk: R1}
     - {name: histolab, path: skills/histolab, risk: R1}
@@ -856,13 +1009,13 @@ pack:
       risk: R1
       note: >-
         It writes and simulates Opentrons protocols; it reaches no robot from here.
-    - {name: phylogenetics, path: skills/phylogenetics, risk: R1}
+    - {name: phylogenetics, path: skills/phylogenetics, risk: R1, platforms: [linux-x64]}
     - {name: pyhealth, path: skills/pyhealth, risk: R1}
-    - {name: pytdc, path: skills/pytdc, risk: R1}
+    - {name: pytdc, path: skills/pytdc, risk: R1, platforms: [linux-x64]}
     - {name: scvelo, path: skills/scvelo, risk: R1}
     - {name: scvi-tools, path: skills/scvi-tools, risk: R1}
-    - {name: tellurium, path: skills/tellurium, risk: R1}
-    - {name: torchdrug, path: skills/torchdrug, risk: R1}
+    - {name: tellurium, path: skills/tellurium, risk: R1, platforms: [linux-x64]}
+    - {name: torchdrug, path: skills/torchdrug, risk: R1, platforms: [linux-x64]}
     - {name: vaex, path: skills/vaex, risk: R1}
     - name: datalad
       path: skills/datalad
@@ -877,12 +1030,14 @@ pack:
     - {name: mageck, path: skills/mageck, risk: R1}
     - {name: pathml, path: skills/pathml, risk: R1}
     - name: pufferlib
+      platforms: [linux-x64]
       path: skills/pufferlib
       risk: R1
       note: >-
         PufferLib 3.0.0 with its Ocean environments and PuffeRL trainer is installed with this
         entry; it trains on the CPU here (its CUDA kernel needs NVIDIA's compiler).
     - name: relion
+      platforms: [linux-x64]
       path: skills/relion
       risk: R1
       note: >-
@@ -890,6 +1045,7 @@ pack:
         entry; its refinement runs with MPI on this computer, and its Python tools (Blush,
         ModelAngelo, DynaMight) and GPU builds are not installed.
     - name: diffdock
+      platforms: [linux-x64]
       path: skills/diffdock
       risk: R1
       note: >-
@@ -898,6 +1054,7 @@ pack:
         NVIDIA GPU, as upstream's code does, with its CUDA environment (OpenFold built for it)
         and the ESMFold weights (8.4 GB, fetched once you say yes on the first such run).
     - name: tiledbvcf
+      platforms: [linux-x64]
       path: skills/tiledbvcf
       risk: R2
       note: >-
@@ -913,6 +1070,7 @@ pack:
         plugins and images come from where they are published, and -profile docker runs on
         Haskap's container daemon. Seqera Platform reporting uses your token once connected.
     - name: pacsomatic
+      platforms: [linux-x64]
       path: skills/pacsomatic
       risk: R1
       note: >-
@@ -920,11 +1078,13 @@ pack:
         computer with its local executor (no cluster scheduler is here), within the run's
         memory limit.
     - name: qiime2-amplicon
+      platforms: [linux-x64]
       path: skills/qiime2-amplicon
       risk: R1
       note: >-
         QIIME 2 2026.7 runs in its official image on Haskap's container daemon (Linux).
     - name: cellprofiler
+      platforms: [linux-x64]
       path: skills/cellprofiler
       risk: R1
       note: >-
@@ -971,6 +1131,7 @@ pack:
         It runs jobs on your DNAnexus account (billed to it) once you connect it in this entry's
         Setup; its dx tools are installed with this entry.
     - name: esm
+      platforms: [linux-x64]
       path: skills/esm
       risk: R2
       note: >-
@@ -1061,6 +1222,7 @@ pack:
         It downloads its models from Hugging Face when it runs; its packages
         are installed with this entry.
     - name: omero-integration
+      platforms: [linux-x64]
       path: skills/omero-integration
       risk: R2
       note: >-
@@ -1128,165 +1290,201 @@ pack:
       risk: R2
       note: "Run it with {install}/envs/deepspot/bin/python and tile slides with {install}/envs/histolab/bin/python; its gated weights need your Hugging Face token and access."
   tools:
-    pdftex: tex/bin/x86_64-linux/pdftex
-    pdflatex: tex/bin/x86_64-linux/pdflatex
-    xetex: tex/bin/x86_64-linux/xetex
-    xelatex: tex/bin/x86_64-linux/xelatex
-    luatex: tex/bin/x86_64-linux/luatex
-    luahbtex: tex/bin/x86_64-linux/luahbtex
-    lualatex: tex/bin/x86_64-linux/lualatex
-    latexmk: tex/bin/x86_64-linux/latexmk
-    bibtex: tex/bin/x86_64-linux/bibtex
-    biber: tex/bin/x86_64-linux/biber
-    makeindex: tex/bin/x86_64-linux/makeindex
-    texcount: tex/bin/x86_64-linux/texcount
-    dvipdfmx: tex/bin/x86_64-linux/dvipdfmx
-    dvips: tex/bin/x86_64-linux/dvips
-    extractbb: tex/bin/x86_64-linux/extractbb
-    epstopdf: tex/bin/x86_64-linux/epstopdf
-    kpsewhich: tex/bin/x86_64-linux/kpsewhich
-    kpseaccess: tex/bin/x86_64-linux/kpseaccess
-    kpsestat: tex/bin/x86_64-linux/kpsestat
-    kpsereadlink: tex/bin/x86_64-linux/kpsereadlink
-    mktexpk: tex/bin/x86_64-linux/mktexpk
-    mktextfm: tex/bin/x86_64-linux/mktextfm
-    mktexmf: tex/bin/x86_64-linux/mktexmf
-    mktexfmt: tex/bin/x86_64-linux/mktexfmt
-    mktexlsr: tex/bin/x86_64-linux/mktexlsr
-    mf: tex/bin/x86_64-linux/mf
-    mf-nowin: tex/bin/x86_64-linux/mf-nowin
-    gftopk: tex/bin/x86_64-linux/gftopk
-    luaotfload-tool: tex/bin/x86_64-linux/luaotfload-tool
     pdftoppm: poppler/usr/bin/pdftoppm
     uv: uv/uv
     uvx: uv/uvx
     # The JDK (pathml, Nextflow, OMERO's importer), Nextflow and nf-test (whose launcher looks
-    # for its jar beside the name it was started by), pz, bcftools with htslib's bgzip and
-    # tabix, and Node for Pi.
+    # for its jar beside the name it was started by), pz and Node for Pi.
     java: jdk/bin/java
     nextflow: nextflow/nextflow
     nf-test: nf-test/nf-test
     nf-test.jar: nf-test/nf-test.jar
     pz: pz/pz
-    bcftools: bcftools/bin/bcftools
-    bgzip: bcftools/bin/bgzip
-    tabix: bcftools/bin/tabix
     node: node/bin/node
     npm: node/lib/node_modules/npm/bin/npm-cli.js
     npx: node/lib/node_modules/npm/bin/npx-cli.js
     pi: node-packages/node_modules/@earendil-works/pi-coding-agent/dist/cli.js
-    # relion: MPICH's launcher (Hydra finds its proxy beside the name it was started by) and
-    # RELION's programs.
-    mpirun: relion-deps/bin/mpirun
-    mpiexec: relion-deps/bin/mpiexec
-    hydra_pmi_proxy: relion-deps/bin/hydra_pmi_proxy
-    relion_align_symmetry: relion/bin/relion_align_symmetry
-    relion_align_tiltseries: relion/bin/relion_align_tiltseries
-    relion_align_tiltseries_mpi: relion/bin/relion_align_tiltseries_mpi
-    relion_autopick: relion/bin/relion_autopick
-    relion_autopick_mpi: relion/bin/relion_autopick_mpi
-    relion_backproject_2d: relion/bin/relion_backproject_2d
-    relion_batchrun: relion/bin/relion_batchrun
-    relion_batchrun_mpi: relion/bin/relion_batchrun_mpi
-    relion_class_ranker: relion/bin/relion_class_ranker
-    relion_convert_star: relion/bin/relion_convert_star
-    relion_convert_to_tiff: relion/bin/relion_convert_to_tiff
-    relion_convert_to_tiff_mpi: relion/bin/relion_convert_to_tiff_mpi
-    relion_ctf_mask_test: relion/bin/relion_ctf_mask_test
-    relion_ctf_refine: relion/bin/relion_ctf_refine
-    relion_ctf_refine_mpi: relion/bin/relion_ctf_refine_mpi
-    relion_ctf_toolbox: relion/bin/relion_ctf_toolbox
-    relion_delete_blobs_2d: relion/bin/relion_delete_blobs_2d
-    relion_demodulate: relion/bin/relion_demodulate
-    relion_estimate_gain: relion/bin/relion_estimate_gain
-    relion_external_reconstruct: relion/bin/relion_external_reconstruct
-    relion_filament_selection: relion/bin/relion_filament_selection
-    relion_find_tiltpairs: relion/bin/relion_find_tiltpairs
-    relion_flex_analyse: relion/bin/relion_flex_analyse
-    relion_flex_analyse_mpi: relion/bin/relion_flex_analyse_mpi
-    relion_helix_inimodel2d: relion/bin/relion_helix_inimodel2d
-    relion_helix_toolbox: relion/bin/relion_helix_toolbox
-    relion_helix_vote_classes: relion/bin/relion_helix_vote_classes
-    relion_image_handler: relion/bin/relion_image_handler
-    relion_import: relion/bin/relion_import
-    relion_localsym: relion/bin/relion_localsym
-    relion_localsym_mpi: relion/bin/relion_localsym_mpi
-    relion_mask_create: relion/bin/relion_mask_create
-    relion_merge_particles: relion/bin/relion_merge_particles
-    relion_motion_refine: relion/bin/relion_motion_refine
-    relion_motion_refine_mpi: relion/bin/relion_motion_refine_mpi
-    relion_movie_reconstruct: relion/bin/relion_movie_reconstruct
-    relion_mrc2vtk: relion/bin/relion_mrc2vtk
-    relion_particle_reposition: relion/bin/relion_particle_reposition
-    relion_particle_select: relion/bin/relion_particle_select
-    relion_particle_subtract: relion/bin/relion_particle_subtract
-    relion_particle_subtract_mpi: relion/bin/relion_particle_subtract_mpi
-    relion_particle_symmetry_expand: relion/bin/relion_particle_symmetry_expand
-    relion_pipeliner: relion/bin/relion_pipeliner
-    relion_plot_delocalisation: relion/bin/relion_plot_delocalisation
-    relion_postprocess: relion/bin/relion_postprocess
-    relion_postprocess_mpi: relion/bin/relion_postprocess_mpi
-    relion_prepare_subtomo: relion/bin/relion_prepare_subtomo
-    relion_preprocess: relion/bin/relion_preprocess
-    relion_preprocess_mpi: relion/bin/relion_preprocess_mpi
-    relion_project: relion/bin/relion_project
-    relion_pseudotomo_expansion: relion/bin/relion_pseudotomo_expansion
-    relion_reconstruct: relion/bin/relion_reconstruct
-    relion_reconstruct_mpi: relion/bin/relion_reconstruct_mpi
-    relion_refine: relion/bin/relion_refine
-    relion_refine_mpi: relion/bin/relion_refine_mpi
-    relion_run_align_tiltseries: relion/bin/relion_run_align_tiltseries
-    relion_run_align_tiltseries_mpi: relion/bin/relion_run_align_tiltseries_mpi
-    relion_run_ctffind: relion/bin/relion_run_ctffind
-    relion_run_ctffind_mpi: relion/bin/relion_run_ctffind_mpi
-    relion_run_motioncorr: relion/bin/relion_run_motioncorr
-    relion_run_motioncorr_mpi: relion/bin/relion_run_motioncorr_mpi
-    relion_schemer: relion/bin/relion_schemer
-    relion_stack_create: relion/bin/relion_stack_create
-    relion_star_datablock_ctfdat: relion/bin/relion_star_datablock_ctfdat
-    relion_star_datablock_singlefiles: relion/bin/relion_star_datablock_singlefiles
-    relion_star_datablock_stack: relion/bin/relion_star_datablock_stack
-    relion_star_handler: relion/bin/relion_star_handler
-    relion_star_loopheader: relion/bin/relion_star_loopheader
-    relion_star_plottable: relion/bin/relion_star_plottable
-    relion_star_printtable: relion/bin/relion_star_printtable
-    relion_suggest_tvalue: relion/bin/relion_suggest_tvalue
-    relion_tiltpair_plot: relion/bin/relion_tiltpair_plot
-    relion_tomo_Wiener_divide: relion/bin/relion_tomo_Wiener_divide
-    relion_tomo_add_spheres: relion/bin/relion_tomo_add_spheres
-    relion_tomo_align: relion/bin/relion_tomo_align
-    relion_tomo_align_mpi: relion/bin/relion_tomo_align_mpi
-    relion_tomo_bin_stack: relion/bin/relion_tomo_bin_stack
-    relion_tomo_catalogue_tomos: relion/bin/relion_tomo_catalogue_tomos
-    relion_tomo_compute_FCC: relion/bin/relion_tomo_compute_FCC
-    relion_tomo_convert_projections: relion/bin/relion_tomo_convert_projections
-    relion_tomo_dark_erase: relion/bin/relion_tomo_dark_erase
-    relion_tomo_delete_blobs: relion/bin/relion_tomo_delete_blobs
-    relion_tomo_discover_motif: relion/bin/relion_tomo_discover_motif
-    relion_tomo_find_fiducials: relion/bin/relion_tomo_find_fiducials
-    relion_tomo_find_lattice: relion/bin/relion_tomo_find_lattice
-    relion_tomo_fit_bfactors: relion/bin/relion_tomo_fit_bfactors
-    relion_tomo_fit_blobs_3d: relion/bin/relion_tomo_fit_blobs_3d
-    relion_tomo_import_coordinates: relion/bin/relion_tomo_import_coordinates
-    relion_tomo_local_particle_refine: relion/bin/relion_tomo_local_particle_refine
-    relion_tomo_make_optimisation_set: relion/bin/relion_tomo_make_optimisation_set
-    relion_tomo_powspec: relion/bin/relion_tomo_powspec
-    relion_tomo_predict_tilt_series: relion/bin/relion_tomo_predict_tilt_series
-    relion_tomo_reconstruct_particle: relion/bin/relion_tomo_reconstruct_particle
-    relion_tomo_reconstruct_particle_mpi: relion/bin/relion_tomo_reconstruct_particle_mpi
-    relion_tomo_reconstruct_tomogram: relion/bin/relion_tomo_reconstruct_tomogram
-    relion_tomo_reconstruct_tomogram_mpi: relion/bin/relion_tomo_reconstruct_tomogram_mpi
-    relion_tomo_refine_ctf: relion/bin/relion_tomo_refine_ctf
-    relion_tomo_refine_ctf_mpi: relion/bin/relion_tomo_refine_ctf_mpi
-    relion_tomo_refine_mag: relion/bin/relion_tomo_refine_mag
-    relion_tomo_sample_manifold: relion/bin/relion_tomo_sample_manifold
-    relion_tomo_split_optics: relion/bin/relion_tomo_split_optics
-    relion_tomo_subtomo: relion/bin/relion_tomo_subtomo
-    relion_tomo_subtomo_mpi: relion/bin/relion_tomo_subtomo_mpi
-    relion_tomo_taper: relion/bin/relion_tomo_taper
-    relion_tomo_template_pick: relion/bin/relion_tomo_template_pick
-    relion_tomo_test: relion/bin/relion_tomo_test
-    relion_tomo_tomo_ctf: relion/bin/relion_tomo_tomo_ctf
+  # Its programs of each platform's own build: TeX's under its platform's bin folder;
+  # bcftools with htslib's bgzip and tabix (built on both); relion's, built on Linux x86-64
+  # alone: MPICH's launcher (Hydra finds its proxy beside the name it was started by) and
+  # RELION's programs.
+  platform_tools:
+    linux-x64:
+        pdftex: tex/bin/x86_64-linux/pdftex
+        pdflatex: tex/bin/x86_64-linux/pdflatex
+        xetex: tex/bin/x86_64-linux/xetex
+        xelatex: tex/bin/x86_64-linux/xelatex
+        luatex: tex/bin/x86_64-linux/luatex
+        luahbtex: tex/bin/x86_64-linux/luahbtex
+        lualatex: tex/bin/x86_64-linux/lualatex
+        latexmk: tex/bin/x86_64-linux/latexmk
+        bibtex: tex/bin/x86_64-linux/bibtex
+        biber: tex/bin/x86_64-linux/biber
+        makeindex: tex/bin/x86_64-linux/makeindex
+        texcount: tex/bin/x86_64-linux/texcount
+        dvipdfmx: tex/bin/x86_64-linux/dvipdfmx
+        dvips: tex/bin/x86_64-linux/dvips
+        extractbb: tex/bin/x86_64-linux/extractbb
+        epstopdf: tex/bin/x86_64-linux/epstopdf
+        kpsewhich: tex/bin/x86_64-linux/kpsewhich
+        kpseaccess: tex/bin/x86_64-linux/kpseaccess
+        kpsestat: tex/bin/x86_64-linux/kpsestat
+        kpsereadlink: tex/bin/x86_64-linux/kpsereadlink
+        mktexpk: tex/bin/x86_64-linux/mktexpk
+        mktextfm: tex/bin/x86_64-linux/mktextfm
+        mktexmf: tex/bin/x86_64-linux/mktexmf
+        mktexfmt: tex/bin/x86_64-linux/mktexfmt
+        mktexlsr: tex/bin/x86_64-linux/mktexlsr
+        mf: tex/bin/x86_64-linux/mf
+        mf-nowin: tex/bin/x86_64-linux/mf-nowin
+        gftopk: tex/bin/x86_64-linux/gftopk
+        luaotfload-tool: tex/bin/x86_64-linux/luaotfload-tool
+        bcftools: bcftools/bin/bcftools
+        bgzip: bcftools/bin/bgzip
+        tabix: bcftools/bin/tabix
+        mpirun: relion-deps/bin/mpirun
+        mpiexec: relion-deps/bin/mpiexec
+        hydra_pmi_proxy: relion-deps/bin/hydra_pmi_proxy
+        relion_align_symmetry: relion/bin/relion_align_symmetry
+        relion_align_tiltseries: relion/bin/relion_align_tiltseries
+        relion_align_tiltseries_mpi: relion/bin/relion_align_tiltseries_mpi
+        relion_autopick: relion/bin/relion_autopick
+        relion_autopick_mpi: relion/bin/relion_autopick_mpi
+        relion_backproject_2d: relion/bin/relion_backproject_2d
+        relion_batchrun: relion/bin/relion_batchrun
+        relion_batchrun_mpi: relion/bin/relion_batchrun_mpi
+        relion_class_ranker: relion/bin/relion_class_ranker
+        relion_convert_star: relion/bin/relion_convert_star
+        relion_convert_to_tiff: relion/bin/relion_convert_to_tiff
+        relion_convert_to_tiff_mpi: relion/bin/relion_convert_to_tiff_mpi
+        relion_ctf_mask_test: relion/bin/relion_ctf_mask_test
+        relion_ctf_refine: relion/bin/relion_ctf_refine
+        relion_ctf_refine_mpi: relion/bin/relion_ctf_refine_mpi
+        relion_ctf_toolbox: relion/bin/relion_ctf_toolbox
+        relion_delete_blobs_2d: relion/bin/relion_delete_blobs_2d
+        relion_demodulate: relion/bin/relion_demodulate
+        relion_estimate_gain: relion/bin/relion_estimate_gain
+        relion_external_reconstruct: relion/bin/relion_external_reconstruct
+        relion_filament_selection: relion/bin/relion_filament_selection
+        relion_find_tiltpairs: relion/bin/relion_find_tiltpairs
+        relion_flex_analyse: relion/bin/relion_flex_analyse
+        relion_flex_analyse_mpi: relion/bin/relion_flex_analyse_mpi
+        relion_helix_inimodel2d: relion/bin/relion_helix_inimodel2d
+        relion_helix_toolbox: relion/bin/relion_helix_toolbox
+        relion_helix_vote_classes: relion/bin/relion_helix_vote_classes
+        relion_image_handler: relion/bin/relion_image_handler
+        relion_import: relion/bin/relion_import
+        relion_localsym: relion/bin/relion_localsym
+        relion_localsym_mpi: relion/bin/relion_localsym_mpi
+        relion_mask_create: relion/bin/relion_mask_create
+        relion_merge_particles: relion/bin/relion_merge_particles
+        relion_motion_refine: relion/bin/relion_motion_refine
+        relion_motion_refine_mpi: relion/bin/relion_motion_refine_mpi
+        relion_movie_reconstruct: relion/bin/relion_movie_reconstruct
+        relion_mrc2vtk: relion/bin/relion_mrc2vtk
+        relion_particle_reposition: relion/bin/relion_particle_reposition
+        relion_particle_select: relion/bin/relion_particle_select
+        relion_particle_subtract: relion/bin/relion_particle_subtract
+        relion_particle_subtract_mpi: relion/bin/relion_particle_subtract_mpi
+        relion_particle_symmetry_expand: relion/bin/relion_particle_symmetry_expand
+        relion_pipeliner: relion/bin/relion_pipeliner
+        relion_plot_delocalisation: relion/bin/relion_plot_delocalisation
+        relion_postprocess: relion/bin/relion_postprocess
+        relion_postprocess_mpi: relion/bin/relion_postprocess_mpi
+        relion_prepare_subtomo: relion/bin/relion_prepare_subtomo
+        relion_preprocess: relion/bin/relion_preprocess
+        relion_preprocess_mpi: relion/bin/relion_preprocess_mpi
+        relion_project: relion/bin/relion_project
+        relion_pseudotomo_expansion: relion/bin/relion_pseudotomo_expansion
+        relion_reconstruct: relion/bin/relion_reconstruct
+        relion_reconstruct_mpi: relion/bin/relion_reconstruct_mpi
+        relion_refine: relion/bin/relion_refine
+        relion_refine_mpi: relion/bin/relion_refine_mpi
+        relion_run_align_tiltseries: relion/bin/relion_run_align_tiltseries
+        relion_run_align_tiltseries_mpi: relion/bin/relion_run_align_tiltseries_mpi
+        relion_run_ctffind: relion/bin/relion_run_ctffind
+        relion_run_ctffind_mpi: relion/bin/relion_run_ctffind_mpi
+        relion_run_motioncorr: relion/bin/relion_run_motioncorr
+        relion_run_motioncorr_mpi: relion/bin/relion_run_motioncorr_mpi
+        relion_schemer: relion/bin/relion_schemer
+        relion_stack_create: relion/bin/relion_stack_create
+        relion_star_datablock_ctfdat: relion/bin/relion_star_datablock_ctfdat
+        relion_star_datablock_singlefiles: relion/bin/relion_star_datablock_singlefiles
+        relion_star_datablock_stack: relion/bin/relion_star_datablock_stack
+        relion_star_handler: relion/bin/relion_star_handler
+        relion_star_loopheader: relion/bin/relion_star_loopheader
+        relion_star_plottable: relion/bin/relion_star_plottable
+        relion_star_printtable: relion/bin/relion_star_printtable
+        relion_suggest_tvalue: relion/bin/relion_suggest_tvalue
+        relion_tiltpair_plot: relion/bin/relion_tiltpair_plot
+        relion_tomo_Wiener_divide: relion/bin/relion_tomo_Wiener_divide
+        relion_tomo_add_spheres: relion/bin/relion_tomo_add_spheres
+        relion_tomo_align: relion/bin/relion_tomo_align
+        relion_tomo_align_mpi: relion/bin/relion_tomo_align_mpi
+        relion_tomo_bin_stack: relion/bin/relion_tomo_bin_stack
+        relion_tomo_catalogue_tomos: relion/bin/relion_tomo_catalogue_tomos
+        relion_tomo_compute_FCC: relion/bin/relion_tomo_compute_FCC
+        relion_tomo_convert_projections: relion/bin/relion_tomo_convert_projections
+        relion_tomo_dark_erase: relion/bin/relion_tomo_dark_erase
+        relion_tomo_delete_blobs: relion/bin/relion_tomo_delete_blobs
+        relion_tomo_discover_motif: relion/bin/relion_tomo_discover_motif
+        relion_tomo_find_fiducials: relion/bin/relion_tomo_find_fiducials
+        relion_tomo_find_lattice: relion/bin/relion_tomo_find_lattice
+        relion_tomo_fit_bfactors: relion/bin/relion_tomo_fit_bfactors
+        relion_tomo_fit_blobs_3d: relion/bin/relion_tomo_fit_blobs_3d
+        relion_tomo_import_coordinates: relion/bin/relion_tomo_import_coordinates
+        relion_tomo_local_particle_refine: relion/bin/relion_tomo_local_particle_refine
+        relion_tomo_make_optimisation_set: relion/bin/relion_tomo_make_optimisation_set
+        relion_tomo_powspec: relion/bin/relion_tomo_powspec
+        relion_tomo_predict_tilt_series: relion/bin/relion_tomo_predict_tilt_series
+        relion_tomo_reconstruct_particle: relion/bin/relion_tomo_reconstruct_particle
+        relion_tomo_reconstruct_particle_mpi: relion/bin/relion_tomo_reconstruct_particle_mpi
+        relion_tomo_reconstruct_tomogram: relion/bin/relion_tomo_reconstruct_tomogram
+        relion_tomo_reconstruct_tomogram_mpi: relion/bin/relion_tomo_reconstruct_tomogram_mpi
+        relion_tomo_refine_ctf: relion/bin/relion_tomo_refine_ctf
+        relion_tomo_refine_ctf_mpi: relion/bin/relion_tomo_refine_ctf_mpi
+        relion_tomo_refine_mag: relion/bin/relion_tomo_refine_mag
+        relion_tomo_sample_manifold: relion/bin/relion_tomo_sample_manifold
+        relion_tomo_split_optics: relion/bin/relion_tomo_split_optics
+        relion_tomo_subtomo: relion/bin/relion_tomo_subtomo
+        relion_tomo_subtomo_mpi: relion/bin/relion_tomo_subtomo_mpi
+        relion_tomo_taper: relion/bin/relion_tomo_taper
+        relion_tomo_template_pick: relion/bin/relion_tomo_template_pick
+        relion_tomo_test: relion/bin/relion_tomo_test
+        relion_tomo_tomo_ctf: relion/bin/relion_tomo_tomo_ctf
+    linux-arm64:
+        pdftex: tex/bin/aarch64-linux/pdftex
+        pdflatex: tex/bin/aarch64-linux/pdflatex
+        xetex: tex/bin/aarch64-linux/xetex
+        xelatex: tex/bin/aarch64-linux/xelatex
+        luatex: tex/bin/aarch64-linux/luatex
+        luahbtex: tex/bin/aarch64-linux/luahbtex
+        lualatex: tex/bin/aarch64-linux/lualatex
+        latexmk: tex/bin/aarch64-linux/latexmk
+        bibtex: tex/bin/aarch64-linux/bibtex
+        biber: tex/bin/aarch64-linux/biber
+        makeindex: tex/bin/aarch64-linux/makeindex
+        texcount: tex/bin/aarch64-linux/texcount
+        dvipdfmx: tex/bin/aarch64-linux/dvipdfmx
+        dvips: tex/bin/aarch64-linux/dvips
+        extractbb: tex/bin/aarch64-linux/extractbb
+        epstopdf: tex/bin/aarch64-linux/epstopdf
+        kpsewhich: tex/bin/aarch64-linux/kpsewhich
+        kpseaccess: tex/bin/aarch64-linux/kpseaccess
+        kpsestat: tex/bin/aarch64-linux/kpsestat
+        kpsereadlink: tex/bin/aarch64-linux/kpsereadlink
+        mktexpk: tex/bin/aarch64-linux/mktexpk
+        mktextfm: tex/bin/aarch64-linux/mktextfm
+        mktexmf: tex/bin/aarch64-linux/mktexmf
+        mktexfmt: tex/bin/aarch64-linux/mktexfmt
+        mktexlsr: tex/bin/aarch64-linux/mktexlsr
+        mf: tex/bin/aarch64-linux/mf
+        mf-nowin: tex/bin/aarch64-linux/mf-nowin
+        gftopk: tex/bin/aarch64-linux/gftopk
+        luaotfload-tool: tex/bin/aarch64-linux/luaotfload-tool
+        bcftools: bcftools/bin/bcftools
+        bgzip: bcftools/bin/bgzip
+        tabix: bcftools/bin/tabix
   python: venv
   brief: brief.md
   # Its scripts' OpenRouter requests: openrouter.ai is written into them, so Haskap stands in
@@ -1450,10 +1648,15 @@ sandbox:
   # to sign in or type a card themselves.
   preview: true
 # DeepSpot-M's gated weights (its deepspot-m part), kept between its runs at their pinned
-# revision (harness.entries.entry_cache).
+# revision and checked against the sha256 recorded after their first download
+# (harness.entries.entry_cache); and what its other skills' Hugging Face clients download
+# (transformers', hugging-science's, esm's models and datasets...), kept between its runs as a
+# person's own Hugging Face cache keeps them (keep_other_downloads), so none is downloaded on
+# every run.
 cache:
   holds: huggingface-hub
   what: DeepSpot-M's weights
+  keep_other_downloads: true
   revisions:
     - {repo: ratschlab/DeepSpotM, revision: 48be27af436a50e5c74175680ac2b7b2596a506b}
 compute:

@@ -5244,5 +5244,9 @@
  "Monitor": "מעקב",
  "The run’s workflow, deliverables and activity": "תהליך העבודה, התוצרים והפעילות של ההרצה",
  "asks you": "פונה אליך",
- "Includes": "כולל"
+ "Includes": "כולל",
+ "Only on {platforms}: {count} of its {total} skills": "רק ב-{platforms}: {count} מתוך {total} המיומנויות שלו",
+ "Which ones": "אילו",
+ "Not offered on this computer.": "לא מוצעות במחשב הזה.",
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "ההורדות האחרות שלו מ-Hugging Face: {size}, נשמרות כפי שהורדו."
 }

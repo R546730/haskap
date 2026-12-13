@@ -5244,5 +5244,9 @@
  "Monitor": "İzle",
  "The run’s workflow, deliverables and activity": "Çalıştırmanın iş akışı, çıktıları ve etkinliği",
  "asks you": "size soruyor",
- "Includes": "İçerir"
+ "Includes": "İçerir",
+ "Only on {platforms}: {count} of its {total} skills": "Yalnızca {platforms} üzerinde: {total} becerisinden {count} tanesi",
+ "Which ones": "Hangileri",
+ "Not offered on this computer.": "Bu bilgisayarda sunulmuyor.",
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "Diğer Hugging Face indirmeleri: {size}, indirildiği gibi saklanır."
 }

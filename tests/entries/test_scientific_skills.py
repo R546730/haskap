@@ -87,6 +87,34 @@ EXTRAS = ("qiskit_ibm_runtime", "qiskit_algorithms", "qiskit_machine_learning", 
           "mlflow", "sb3_contrib", "mp_api", "invoke")
 
 
+# The packages of its main environment on Linux x86-64 alone (requirements.in: no Linux arm64
+# wheel of them, or of what they need).
+X64_ONLY_PACKAGES = {"pybigwig", "primer3-py", "pyopenms", "hdbscan", "scikit-survival", "openmm",
+                     "geniml", "gtars", "bioservices", "pycalphad", "pybamm", "neuroconv"}
+
+
+# Returns: {package: its pin line} of hash-locked lockfile ``text`` on ``platform`` (its markers
+#   evaluated as on that platform's Python 3.12); a package pinned twice there fails.
+def _pins_for(text: str, platform: str) -> dict[str, str]:
+    from packaging.markers import Marker
+
+    env = {"sys_platform": platform.split("-")[0],
+           "platform_machine": {"x64": "x86_64", "arm64": "aarch64"}[platform.split("-")[1]],
+           "python_version": "3.12", "python_full_version": "3.12.0",
+           "platform_system": "Linux", "implementation_name": "cpython", "os_name": "posix"}
+    out: dict[str, str] = {}
+    for ln in text.splitlines():
+        if not ln or ln[0].isspace() or ln[0] == "#":
+            continue
+        head, _, mark = ln.rstrip(" \\").partition(" ; ")
+        if mark and not Marker(mark).evaluate(env):
+            continue
+        name = re.split(r"==| @ ", head)[0].lower()
+        assert name not in out, (platform, name)
+        out[name] = head
+    return out
+
+
 def _entry() -> registry.Entry:
     e = registry.get("scientific-skills")
     assert e is not None
@@ -144,15 +172,22 @@ def test_every_account_free_skill_is_offered_and_each_left_out_says_why():
 def test_its_environment_is_hash_locked_wheels_with_cpu_torch():
     lock = (_entry().adapter_dir / "requirements.lock").read_text(encoding="utf-8")
     pins = [ln for ln in lock.splitlines() if ln and not ln[0].isspace() and ln[0] != "#"]
-    names = {re.split(r"==| @ ", ln)[0].lower() for ln in pins}
-    assert len(names) == len(pins) > 400
     assert all(("==" in ln or " @ https://download-r2.pytorch.org/whl/cpu/" in ln)
                and ln.rstrip().endswith("\\") for ln in pins)
-    assert not any(n.startswith(("nvidia-", "triton", "jax-cuda")) for n in names), names
-    for need in ("rdkit", "scanpy", "astropy", "biopython", "pymatgen", "qiskit", "pymc",
-                 "torch", "torch-geometric", "cantera", "pyopenms", "openmm"):
-        assert need in names, need
-    assert not names & NOT_INSTALLED
+    # Each platform's pins, a package once each (scripts/merge_locks.py's markers).
+    x64, arm = _pins_for(lock, "linux-x64"), _pins_for(lock, "linux-arm64")
+    assert len(x64) > 400 and len(arm) > 350
+    for names in (x64, arm):
+        assert not any(n.startswith(("nvidia-", "triton", "jax-cuda")) for n in names), names
+        for need in ("rdkit", "scanpy", "astropy", "biopython", "pymatgen", "qiskit", "pymc",
+                     "torch", "torch-geometric", "cantera"):
+            assert need in names, need
+        assert not set(names) & NOT_INSTALLED
+    assert {"pyopenms", "openmm"} <= set(x64)
+    # PyTorch is each platform's own CPU build; what has no Linux arm64 wheel is Linux
+    # x86-64's alone (requirements.in), and the skills that need it are offered there alone.
+    assert "x86_64" in x64["torch"] and "aarch64" in arm["torch"] and "aarch64" in arm["torchvision"]
+    assert X64_ONLY_PACKAGES <= set(x64) and not X64_ONLY_PACKAGES & set(arm)
 
 
 # Each service SDK a skill installs is in a hash-locked environment of its own, at its
@@ -474,7 +509,9 @@ def test_the_programs_its_later_skills_run_are_pinned():
     assert '"node_modules/@earendil-works/pi-coding-agent"' in lock and '"integrity"' in lock
     t = m.pack.tools
     assert t["java"] == "jdk/bin/java" and t["nextflow"] == "nextflow/nextflow"
-    assert t["pz"] == "pz/pz" and t["bcftools"] == "bcftools/bin/bcftools"
+    assert t["pz"] == "pz/pz"
+    for plat in ("linux-x64", "linux-arm64"):
+        assert m.pack.platform_tools[plat]["bcftools"] == "bcftools/bin/bcftools", plat
     assert t["pi"].startswith("node-packages/node_modules/@earendil-works/pi-coding-agent/")
     assert m.pack.env["JAVA_HOME"] == "{install}/jdk"
     envs = m.install.environments
@@ -486,9 +523,103 @@ def test_the_programs_its_later_skills_run_are_pinned():
     brief = (_entry().adapter_dir / m.pack.brief).read_text(encoding="utf-8")
     assert "quay.io/qiime2/qiime2:2026.7@sha256:" in brief and "cellprofiler/cellprofiler:4.2.8" \
         in brief and "tiledbvcf-py:0.40.3@sha256:" in brief
-    data = {d.to for d in m.install.data}
+    # DiffDock's source and weights are Linux x86-64's, as its environment is.
     assert {"diffdock", "models/diffdock/v1.1",
-            "models/torch/hub/checkpoints/esm2_t33_650M_UR50D.pt"} <= data
+            "models/torch/hub/checkpoints/esm2_t33_650M_UR50D.pt"} <= set(extra)
+    assert not {"diffdock", "models/diffdock/v1.1"} & {d.to for d in m.install.data}
+
+
+# The skills that need what is published or built for Linux x86-64 alone
+# (manifest pack.skills platforms; the top of its manifest says why for each).
+X64_ONLY_SKILLS = {"deeptools", "geniml", "gtars", "primer-design", "pyopenms", "scikit-survival",
+                   "molecular-dynamics", "bioservices", "pycalphad", "pybamm", "nwb-conversion",
+                   "umap-learn", "primekg", "diffdock", "esm", "phylogenetics", "pytdc",
+                   "tellurium", "torchdrug", "omero-integration", "pufferlib", "bids",
+                   "neuropixels-analysis", "relion", "tiledbvcf", "qiime2-amplicon",
+                   "cellprofiler", "pacsomatic"}
+
+
+# Linux arm64 as well as Linux x86-64 (and so a Mac's Linux VM): TinyTeX, its tools and its
+# environments for both, but what is published for Linux x86-64 alone, which stays there; the
+# skills that need that name Linux x86-64, are offered only there and are listed so on its
+# page. Its non-free parts (Rowan, What-If Oracle, DeepSpot-M) run on both, as they did as
+# entries of their own.
+def test_it_runs_on_linux_arm64_with_the_skills_that_work_there(monkeypatch):
+    e = _entry()
+    m = e.manifest
+    assert m.platforms == ("linux-x64", "linux-arm64")
+    assert m.install.programs == {"linux-arm64": "tex/bin/aarch64-linux/pdftex"}
+    assert "TinyTeX-linux-arm64-" in m.install.release["linux-arm64"].url
+    arm = {d.to: d for d in m.install.extra["linux-arm64"]}
+    x64 = {d.to: d for d in m.install.extra["linux-x64"]}
+    # The same tools on both, each the platform's own build by its own sha256.
+    for to in ("poppler", "uv", "jdk", "make", "pz", "node"):
+        assert arm[to].sha256 != x64[to].sha256 and re.search(r"arm64|aarch64", arm[to].url), to
+    for to in ("nextflow/nextflow", "nf-test", "bcftools-src"):
+        assert arm[to] == x64[to], to
+
+    def texmf(plat):
+        return sorted(d.sha256 for d in m.install.extra[plat] if d.to == "texmf-extra")
+
+    assert texmf("linux-arm64") == texmf("linux-x64") and len(texmf("linux-x64")) == 8
+    assert [b.name for b in m.install.builds["linux-arm64"]] == ["bcftools 1.24"]
+    tools = m.pack.platform_tools
+    tex = {k: v for k, v in tools["linux-x64"].items() if v.startswith("tex/")}
+    assert len(tex) == 29 and {k: v.replace("x86_64-linux", "aarch64-linux")
+                               for k, v in tex.items()} == {
+        k: v for k, v in tools["linux-arm64"].items() if v.startswith("tex/")}
+    assert "relion_refine_mpi" in tools["linux-x64"] and "mpirun" not in tools["linux-arm64"]
+    assert not any("x86_64" in v for v in m.pack.tools.values())
+    # Each environment locked for both (Linux arm64's own PyTorch), but those for Linux x86-64
+    # alone.
+    envs = m.install.environments
+    x64_envs = {n for n, env in envs.items() if env.platforms == ("linux-x64",)}
+    assert x64_envs == {"deeptools", "diffdock", "diffdock-cuda", "esm", "phylo", "pytdc",
+                        "tellurium", "torchdrug", "omero", "pufferlib"}
+    assert all(not env.platforms for n, env in envs.items() if n not in x64_envs)
+    for name, env in envs.items():
+        if name in x64_envs:
+            continue
+        text = (e.adapter_dir / env.lockfile).read_text()
+        pins = _pins_for(text, "linux-arm64")
+        assert pins and not any("x86_64" in v for v in pins.values()), name
+        if "torch" in _pins_for(text, "linux-x64"):
+            assert "aarch64" in pins["torch"], name
+    extras = _pins_for((e.adapter_dir / envs["extras"].lockfile).read_text(), "linux-arm64")
+    assert not {"bidscoin", "ibllib"} & set(extras)
+    # The skills that need what is Linux x86-64's alone name it; the rest name nothing.
+    only = {s.name for s in m.pack.skills if s.platforms}
+    assert only == X64_ONLY_SKILLS
+    assert all(s.platforms == ("linux-x64",) for s in m.pack.skills if s.platforms)
+    for skill, (env, _mod) in SERVICE_ENVS.items():
+        assert skill in only or env not in x64_envs, skill
+    assert not only & {s.name for s in m.pack.skills if s.part}
+    # Offered: every skill on Linux x86-64; on Linux arm64 and in a Mac's Linux VM, all but those.
+    for plat, everything in (("linux-x64", True), ("linux-arm64", False),
+                             ("darwin-arm64", False)):
+        monkeypatch.setattr(install, "platform_key", lambda p=plat: p)
+        assert {s.name for s in m.pack.skills if not packs.offered_here(m, s)} == (
+            set() if everything else only), plat
+        assert packs.platform_skills(m) == [{"platforms": ["linux-x64"], "here": everything,
+                                             "skills": [s.name for s in m.pack.skills
+                                                        if s.platforms]}], plat
+
+
+# A skill's platforms are some of its entry's: one naming a platform its entry does not run on,
+# or every one it does, is refused.
+def test_a_skills_platforms_are_some_of_its_entrys():
+    import yaml
+
+    from harness.entries.manifest import EntryManifest
+
+    data = yaml.safe_load((_entry().adapter_dir / "manifest.yaml").read_text())
+    skill = next(s for s in data["pack"]["skills"] if s["name"] == "relion")
+    for bad in (["darwin-arm64"], ["linux-x64", "linux-arm64"], ["linux-x64", "linux-x64"]):
+        skill["platforms"] = bad
+        with pytest.raises(ValueError, match="platforms"):
+            EntryManifest.model_validate(data)
+    skill["platforms"] = ["linux-x64"]
+    assert EntryManifest.model_validate(data).pack.skills
 
 
 # The real jail, offline: the programs the later skills run start from its host's PATH (the

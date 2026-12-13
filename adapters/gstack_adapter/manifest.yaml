@@ -1,65 +1,117 @@
 # adapters/gstack_adapter/manifest.yaml
-# gstack: Garry Tan's gstack skill pack (review, plan reviews, office hours, spec, test audit,
-# release docs), run on a host agent.
-# A skill pack (harness.entries.packs): its skills, unmodified at the pinned commit in
-# catalog_upstream/gstack, are offered read-only to a host agent entry, which does the work
-# under the host's adapter and Haskap's controls. It installs nothing; its connections are its
-# hosts'.
+# Purpose: gstack: Garry Tan's software factory of agent skills (garrytan/gstack), unmodified at
+#   its v1.104.1.0 release in catalog_upstream/gstack, run on a host agent with its own programs:
+#   its helper programs, its compiled browser, PDF and design tools, its state and its second
+#   opinions, as its ./setup installs them.
+# Used by: harness.entries.registry (listed in adapters/index.yaml), harness.entries.packs,
+#   harness.entries.run, tests/entries/test_gstack_pack.py.
 #
-# Imported in part (scripts/upstream_import.py --keep): the nine skill folders offered, their
-# own sections and checklists, ETHOS.md and the three docs the skills read, and LICENSE,
-# NOTICE.md and licenses/ (NOTICE.md says which files carry material derived from Apache-2.0 and
-# MIT works, and licenses/ holds those texts). Everything else of the repository is not in the
-# pinned copy: its bin/ (the helper programs every skill's preamble calls), its compiled browser
-# (browse/), design tool (design/), its install, update and hook scripts, its other skills and
-# its Supabase and telemetry code. A repository this size (about 480 MB with its dependencies)
-# is not imported whole for nine folders of Markdown.
+# A skill pack (harness.entries.packs): its skills are offered read-only to a host agent entry,
+# which does the work under the host's adapter and Haskap's controls. Imported whole (its
+# repository at the pinned commit). Offered: 55 of its 62 skills (its 61 skill folders' skills,
+# connect-chrome being a second folder of open-gstack-browser, and its root `gstack` skill, which
+# picks the skill that fits a request). Left out, each for its reason:
+# captain and runaway-stopper (they run a crew of agents on a Capy machine and read Capy's own
+# thread data: upstream loads them only on Capy); gstack-upgrade (it moves gstack to a newer
+# version from the network; Haskap runs each entry as pinned, a newer gstack being a new pin in
+# a Haskap release); ios-qa, ios-fix and ios-design-review (they drive an iPhone or iPad over
+# USB with Xcode's devicectl, which no sandboxed run reaches; ios-clean and ios-sync, which work
+# on the app's source, are offered); setup-browser-cookies (it decrypts the cookies of the
+# browsers on the person's computer with the system's keychain, which no run reads).
+# setup-gbrain and sync-gbrain run on gbrain pinned in the installation (below): on PATH, so
+# setup-gbrain's own installer, which would clone gbrain's latest commit, is skipped, as it is
+# for anyone who has gbrain already; its brain and config kept with gstack's state (GBRAIN_HOME).
+# Its other harnesses' skills (Capy's, OpenClaw's, QM's) are for those harnesses, and
+# claude-code (a second opinion from Claude Code) is rendered only for the harnesses that are
+# not Claude Code: on Codex and OpenCode the brief names its render in the installation.
 #
-# Offered, because they are Markdown that works on the files of the working copy and needs no
-# program of gstack's: review, plan-eng-review, plan-ceo-review, plan-design-review,
-# plan-devex-review, office-hours, spec, document-release and test-audit.
-# Left out, each with its reason:
-#   * browse, scrape, skillify, qa, qa-only, design-review, design-html, design-shotgun,
-#     design-consultation, design-motion, benchmark, connect-chrome,
-#     open-gstack-browser, setup-browser-cookies, pair-agent, devex-review: they drive gstack's
-#     compiled browser, the Aside browser or Chrome.
-#   * ios-qa, ios-fix, ios-design-review, ios-clean, ios-sync: an iOS device or simulator.
-#   * ubicloud: an Ubicloud VM and the person's account there.
-#   * setup-gbrain, sync-gbrain: gbrain with a local database or the person's Supabase.
-#   * gstack-ship, land-and-deploy, setup-deploy, landing-report, canary: they merge, push, open
-#     pull requests and deploy.
-#   * gstack-upgrade: it upgrades gstack from the network (an install this pack does not have).
-#   * health, build-check: they run gstack's bun-built `gstack-checks`; retro: its metrics come
-#     from `gstack-retro-metrics` and `gstack-global-discover`, which the skill says not to
-#     replace with guesses; careful, freeze, guard, unfreeze: their hooks run programs under
-#     ~/.claude/skills/gstack, which are not here (Haskap checks every command itself).
-#   * autoplan, codex, benchmark-models: they run other models' CLIs through gstack's programs.
-#   * the rest of its skills (context-save, context-restore, learn, plan-tune, write-skill,
-#     document-generate, diagram, make-pdf, runaway-stopper, eval-plan, deslop-shared-libs and
-#     others): not a review or plan of the project, or they keep their state in gstack's own
-#     programs. Not read one by one; they can be added with their own check later.
+# Installed as its ./setup installs it (setup's build, scripts/build.sh, run unmodified), with
+# what setup would download pinned instead:
+#   * Bun 1.4.4 (MIT): gstack's verified default (bin/gstack-bun-version.sh GSTACK_BUN_DEFAULT,
+#     above its tested minimum 1.4.2, one of its CI jobs on it) and the least gbrain takes
+#     (engines.bun), each platform's zip by the sha256 of Bun's own SHASUMS256.txt for that
+#     release (the same as GitHub's digest for each asset, and as gstack's own record of the
+#     Linux ones);
+#   * gbrain 0.60.776.0 (MIT), the release current at gstack's pin, from GitHub's archive of
+#     its commit by sha256 and size, its packages installed by that Bun from its own bun.lock
+#     the same way (install.bun_builds, installed: built where it is), run from its source as
+#     its own install runs it (bun link's `gbrain` is src/cli.ts on Bun);
+#   * gstack itself built from a copy of its pinned source (install.bun_builds): its packages
+#     installed by that Bun from gstack's own bun.lock (--frozen-lockfile: every package by
+#     its integrity hash, its playwright-core patch applied; --ignore-scripts; --production,
+#     its own test tools left out), then `bun run build` offline: its browser (browse,
+#     find-browse), design tool, PDF tool and gstack-global-discover compiled, its Node server
+#     bundle, the sidebar's xterm and its skills rendered for every host. The copy keeps its
+#     node_modules, as gstack runs from its checkout;
+#   * the browsers its Playwright 1.65.0 starts (playwright-core's browsers.json: revision 1254,
+#     Chrome for Testing 158.0.8127.18), Chrome and Chrome Headless Shell, each platform's zip
+#     from Playwright's CDN by its sha256 (the Linux x64 and macOS files are Google's Chrome for
+#     Testing files: their md5 and size match what Google's storage records; Linux arm64 is
+#     Playwright's own build), unpacked where Playwright looks (PLAYWRIGHT_BROWSERS_PATH), and
+#     started without Chrome's own sandbox, which cannot start inside Haskap's jail
+#     (GSTACK_CHROMIUM_NO_SANDBOX, gstack's own switch: the jail is its sandbox). Not the
+#     156.0.8078.4 other entries pin: Playwright 1.65.0 drives its own revision;
+#   * FFmpeg 9.0.2 for design-motion's checks and exports (the PyPI wheel portable-ffmpeg-full
+#     0.5.0 Haskap pins for its own FFmpeg and HyperFrames uses, by PyPI's sha256; its macOS
+#     Intel wheel too), and GitHub's gh 2.105.0 and GitLab's glab 1.138.0 (Matt Pocock Skills'
+#     pins) for reading pull requests, their checks and review comments.
+# Its skills name their install as ~/.claude/skills/gstack: the installation's copy is linked
+# there in its host's home (pack.home_links), read-only; on the hosts that read GSTACK_ROOT it
+# is that too. Its state (~/.gstack: learnings, decisions, saved context, retro history, plans,
+# question preferences) is kept across runs in a folder of Haskap's (pack.checkout, its
+# GSTACK_STATE_ROOT), seeded with gstack's own settings for telemetry off, the update check off
+# and the telemetry question already answered.
 #
-# gstack's own telemetry and update check. Read at the pinned commit: a skill's preamble runs
-# `gstack-skill-start`, which runs `gstack-update-check` (it fetches the latest version from
-# raw.githubusercontent.com and GitHub's API, and pings gstack's Supabase with a tier and a
-# version) and asks, once, whether to send usage telemetry; `gstack-skill-end` writes the usage
-# record (and sends it when the person chose to) and drains gstack's optional artifacts and
-# gbrain sync. All of it is in gstack's bin/ programs, which are not in this pack, and the run's
-# only way out is its model connection (network.models: proxy-only), so none of it runs. The
-# skills handle the missing programs themselves (their "degraded mode": no telemetry, no
-# onboarding, safe defaults), and brief.md tells the host not to look for or recreate them.
-# plan-ceo-review's own PostToolUse hook runs a program only if it exists under
-# ~/.claude/skills/gstack, which it does not here, so it does nothing; every command a hook or
-# the host runs is checked by Haskap first in any case.
+# gstack's own telemetry and update check, read at the pinned commit: a skill's preamble runs
+# gstack-skill-start, which runs gstack-update-check (GitHub's raw files and API, and with
+# telemetry on gstack's Supabase) and asks once whether to send usage telemetry;
+# gstack-skill-end writes the usage record and, with telemetry on, sends it. Haskap sends
+# nothing to gstack: its state is seeded with `telemetry: off` and `update_check: false`
+# (gstack-config's own keys, the most restrictive of every root it reads) and the question's
+# marker, so no telemetry or update check runs and it is never asked; its local records
+# (sessions, analytics on disk) stay in its state folder. Its hooks that ./setup writes into
+# ~/.claude/settings.json (its always-on destructive-command check, question tuning) are not
+# registered: Haskap's own command check runs on every command; careful, freeze and guard's
+# own skill hooks run as Claude Code runs a skill's hooks, each command checked by Haskap first.
+#
+# Its second opinions and its models: `claude` and `codex` are the pinned Claude Code and Codex
+# under Haskap's controls (pack.clients) on the run's grant (tool routes, on the Claude and
+# ChatGPT plans answered by the plan's own client): codex, autoplan, benchmark-models, spec's
+# and review's outside voices. Its design tool's images (design-shotgun, design-consultation,
+# design-html, design-review's mockups) are OpenAI's image tool through Haskap's proxy on the
+# OpenAI route (OPENAI_BASE_URL, which its design tool reads). `gemini` is the gemini-cli
+# entry's pinned Gemini CLI under Haskap's controls (pack.clients gemini-cli:
+# adapters/_shared/injail/nested_gemini.py) on the gemini tool route, the person's Gemini API key,
+# where that entry is installed (benchmark-models' Gemini rows); gbrain's embeddings go through
+# the OpenAI route too (network.embeddings).
+#
+# Pushing, pull requests and merges are Haskap's: a run's commits are published by its approval
+# and pull-request flow on the run page. gstack-ship does everything up to the push (tests,
+# review, coverage, version and changelog, docs, the commit) and writes the pull request's text
+# for it in the run's outputs (pull-request.md), with which Haskap opens the pull request
+# (harness.host.publish.run_pr_text); land-and-deploy's merge is the person's, on the run page, after which its deploy
+# checks and canary run on the live site. modernize rebases in the working copy. Its browser
+# skills reach the person's sites on the public web and the project's own servers in the jail;
+# its Chrome is Haskap's wrapper of the pinned builds (shim/chrome, GSTACK_CHROMIUM_PATH):
+# Playwright's headless launches run Chrome Headless Shell; a headed one (open-gstack-browser,
+# pair-agent's window, the sidebar extension) runs Chrome windowless (--headless=new: the jail
+# has no screen) with its DevTools on the jail's loopback, and beside it gstack's live view
+# (shim/live-view.ts on Bun, port 7690: its tab's screencast and the person's clicks and keys),
+# which the person opens from the run's page (sandbox.preview); the sidebar panel itself is not
+# part of the page, so it is not shown. pair-agent's remote agents come through ngrok's own
+# agent library in gstack's packages (@ngrok/ngrok, pinned by bun.lock) on the person's ngrok
+# account (NGROK_AUTHTOKEN), its tunnel to connect.ngrok-agent.com on 443 through the one way
+# out. ubicloud reaches Ubicloud's API with the person's account;
+# its VMs are reached over SSH, which a run's one way out does not carry: list, usage, records,
+# reap and down work, and up, run and verify stop before they make a VM (brief.md).
 schema: 1
 id: gstack
 name: gstack
 summary: >-
-  Garry Tan's review and planning skills: an engineering, product, design and developer
-  experience review of a plan, office hours on a new idea, a spec written from a vague one, a
-  review of your diff before it lands, an audit of the tests, and the docs brought up to date
-  with a release.
-outcome: Review my change or my plan
+  Garry Tan's software factory: office hours and plan reviews, a staff engineer's review of your
+  diff, QA in a real browser that finds and fixes bugs, design systems and mockups, docs brought
+  up to date, and a release engineer that readies the pull request.
+outcome: Plan, review, test and ship a change
 kind: skill-pack
 shelf: software
 group: skills
@@ -74,25 +126,305 @@ upstream:
 source:
   path: catalog_upstream/gstack
 install:
-  method: none
+  method: release
+  # Bun 1.4.4 (MIT), by Bun's SHASUMS256.txt for bun-v1.4.4 (gstack's own record of its verified
+  # archives too: bin/gstack-bun-version.sh, GSTACK_BUN_DEFAULT; gbrain asks for Bun 1.4.4 or newer).
+  release:
+    linux-x64:
+      url: https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64.zip
+      sha256: bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c
+      size: 51794595
+      unpack: zip
+      to: bun
+      strip: 1
+    linux-arm64:
+      url: https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-aarch64.zip
+      sha256: baa6bb36f51d6e58561e02bbea825038a9df454f673d6d776e8bbf86f8c7850e
+      size: 51644673
+      unpack: zip
+      to: bun
+      strip: 1
+    darwin-arm64:
+      url: https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-darwin-aarch64.zip
+      sha256: c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510
+      size: 40323673
+      unpack: zip
+      to: bun
+      strip: 1
+    darwin-x64:
+      url: https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-darwin-x64.zip
+      sha256: 50a3491f73abc2fe81673171a85762d3bc2cc1680ccecadd983de99adf77977e
+      size: 43442571
+      unpack: zip
+      to: bun
+      strip: 1
+  program: bun/bun
+  # gbrain 0.60.776.0 (MIT, garrytan/gbrain, the release current at gstack's pin: tag
+  # v0.60.776.0, commit 3a360389f152), GitHub's archive of that commit by its sha256 and size,
+  # for setup-gbrain and sync-gbrain (built below).
+  data:
+    - url: https://codeload.github.com/garrytan/gbrain/tar.gz/3a360389f152e62ccb627ab96eccfad8a9204e75
+      sha256: d53ecda11bbfe0bcb979c0901b451744bcc1ce7ac8abb20cfb8725d5e92d42bc
+      size: 65950043
+      unpack: tar.gz
+      to: gbrain
+      strip: 1
+  # Playwright 1.65.0's Chrome and Chrome Headless Shell (revision 1254, Chrome for Testing
+  # 158.0.8127.18) where it looks for them; FFmpeg 9.0.2 (portable-ffmpeg-full 0.5.0, by PyPI's
+  # sha256); gh 2.105.0 by GitHub's gh_2.105.0_checksums.txt and glab 1.138.0 by GitLab's
+  # checksums.txt for that release.
+  extra:
+    linux-x64:
+      - {url: https://cdn.playwright.dev/builds/cft/158.0.8127.18/linux64/chrome-linux64.zip,
+         sha256: c6cb06e1574ac2f6c5c38e31551157fbcaa67e6366c89974084553c5a5772592,
+         size: 207460506, unpack: zip, to: browsers/chromium-1254}
+      - {url: https://cdn.playwright.dev/builds/cft/158.0.8127.18/linux64/chrome-headless-shell-linux64.zip,
+         sha256: 18352d22cb0cdf520cbff2ad8c41391f0e02a72886cb53b0fde4bdfc4bd075d6,
+         size: 131998580, unpack: zip, to: browsers/chromium_headless_shell-1254}
+      - {url: https://files.pythonhosted.org/packages/83/a6/791a4c00de84ecfe09c1361894d766750948c098551535c70c430ed7f188/portable_ffmpeg_full-0.5.0-py3-none-manylinux_2_28_x86_64.whl,
+         sha256: 8c5372652d49153687dd3276d8750527cf10dc5088c17122ab755db96c1c728a,
+         size: 66335849, unpack: zip, member: portable_ffmpeg_full/ffmpeg.tar.xz, to: ffmpeg/bin,
+         only: [ffmpeg, ffprobe, FFmpeg-GPL-3.0.txt, SOURCE.txt]}
+      - {url: https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_linux_amd64.tar.gz,
+         sha256: 79e7ab5db738c48777b696e374f8b428f0647debfb424f44d2f426370407fe2f,
+         size: 15050573, unpack: tar.gz, to: gh, strip: 1}
+      - {url: "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E138%2E0/glab_1%2E138%2E0_linux_amd64%2Etar%2Egz",
+         sha256: e05114f037d4d93a80003c410473c271421808c2939163d490fc30d4107d9971,
+         size: 21494921, unpack: tar.gz, to: glab}
+    linux-arm64:
+      - {url: https://cdn.playwright.dev/builds/cft/158.0.8127.18/linux-arm64/chrome-linux-arm64.zip,
+         sha256: bca07f65a24f7cab8758c18f41b8561a40a2a1e98aa01f01e471399179bb6c61,
+         size: 205182092, unpack: zip, to: browsers/chromium-1254}
+      - {url: https://cdn.playwright.dev/builds/cft/158.0.8127.18/linux-arm64/chrome-headless-shell-linux-arm64.zip,
+         sha256: b136462898353d94c7fab50f9cdaa6d8f0d4c190153916936aa0a03353a26bf2,
+         size: 129936972, unpack: zip, to: browsers/chromium_headless_shell-1254}
+      - {url: https://files.pythonhosted.org/packages/f2/22/19c9cc6cb788cf0af23d31a62e47b899ebe340d58d9c1c6a0a1f093407af/portable_ffmpeg_full-0.5.0-py3-none-manylinux_2_28_aarch64.whl,
+         sha256: 52b3eb145eb259a9a5115860c478a8149cd889dd92e659cb4f0def673c53e7dd,
+         size: 58327661, unpack: zip, member: portable_ffmpeg_full/ffmpeg.tar.xz, to: ffmpeg/bin,
+         only: [ffmpeg, ffprobe, FFmpeg-GPL-3.0.txt, SOURCE.txt]}
+      - {url: https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_linux_arm64.tar.gz,
+         sha256: b1278c75107423d818f1937fd92cafc9e5e9b606631568f68d7fb816f5885a02,
+         size: 13684308, unpack: tar.gz, to: gh, strip: 1}
+      - {url: "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E138%2E0/glab_1%2E138%2E0_linux_arm64%2Etar%2Egz",
+         sha256: 568c4b073c3d5c3740e03652e54fdd879424108571c5d4b91313ad1ca2143f93,
+         size: 19658002, unpack: tar.gz, to: glab}
+    darwin-arm64:
+      - {url: https://cdn.playwright.dev/builds/cft/158.0.8127.18/mac-arm64/chrome-mac-arm64.zip,
+         sha256: 15d54783d40732983653ebc2171af38c6b5b5ab055a9afbf48d47c2b57836da9,
+         size: 199683801, unpack: zip, to: browsers/chromium-1254}
+      - {url: https://cdn.playwright.dev/builds/cft/158.0.8127.18/mac-arm64/chrome-headless-shell-mac-arm64.zip,
+         sha256: f34261d2aad94fb71b336597acabf20166ee5a2f14926c731f33d04c5da6cd3f,
+         size: 104957869, unpack: zip, to: browsers/chromium_headless_shell-1254}
+      - {url: https://files.pythonhosted.org/packages/07/19/473fcb9720e08de2f18b3a4d4d50d4b048ff0d00fed978f7c1b30def70e0/portable_ffmpeg_full-0.5.0-py3-none-macosx_12_0_arm64.whl,
+         sha256: c146f8c37e25f964c1333a65e27c42068e2b33b727a0ad67df8b7f523329e3b6,
+         size: 23900365, unpack: zip, member: portable_ffmpeg_full/ffmpeg.tar.xz, to: ffmpeg/bin,
+         only: [ffmpeg, ffprobe, FFmpeg-GPL-3.0.txt, SOURCE.txt]}
+      - {url: https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_macOS_arm64.zip,
+         sha256: 2a5d03103ae444927383b93d9ffd65579a26e2eb900ce1cf11f55258d5319ded,
+         size: 14135394, unpack: zip, to: gh, strip: 1}
+      - {url: "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E138%2E0/glab_1%2E138%2E0_darwin_arm64%2Etar%2Egz",
+         sha256: cb55e007079663a9a5ecb76dc18e546b8c516d187c2d05db500ab5cae9135c18,
+         size: 20417729, unpack: tar.gz, to: glab}
+    darwin-x64:
+      - {url: https://cdn.playwright.dev/builds/cft/158.0.8127.18/mac-x64/chrome-mac-x64.zip,
+         sha256: 8208cc4d3c9a06fb893e028180fac019eac7092814aaac8b0fd9a8d82fb1d168,
+         size: 212863194, unpack: zip, to: browsers/chromium-1254}
+      - {url: https://cdn.playwright.dev/builds/cft/158.0.8127.18/mac-x64/chrome-headless-shell-mac-x64.zip,
+         sha256: 81d6496c4e9b7c6a9f8d9cb18beef47d7da8eb235d1d5089f7385d19c1e378be,
+         size: 112215846, unpack: zip, to: browsers/chromium_headless_shell-1254}
+      - {url: https://files.pythonhosted.org/packages/02/92/c30de4e25eb917575ba85adbe3ca2245d5813a76d93156b8f68046668724/portable_ffmpeg_full-0.5.0-py3-none-macosx_12_0_x86_64.whl,
+         sha256: ee690f9165fe20e7ddea36c0c7f7697494c8f62d36419f7eaf3a6243b07d9485,
+         size: 29741493, unpack: zip, member: portable_ffmpeg_full/ffmpeg.tar.xz, to: ffmpeg/bin,
+         only: [ffmpeg, ffprobe, FFmpeg-GPL-3.0.txt, SOURCE.txt]}
+      - {url: https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_macOS_amd64.zip,
+         sha256: 23602cbccbbdc6285a8520745b714cb927ce2ca621779373c2a20cd8e33fda66,
+         size: 15734736, unpack: zip, to: gh, strip: 1}
+      - {url: "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E138%2E0/glab_1%2E138%2E0_darwin_amd64%2Etar%2Egz",
+         sha256: 2b24e47d386bfe955bf943f70bcca9e30f76d45d8da1d21fbc6829d20760bf2d,
+         size: 22274571, unpack: tar.gz, to: glab}
+  # gstack built as its ./setup builds it: `bun run build` (scripts/build.sh) on a copy of the
+  # pinned source with its bun.lock's packages; then its state folder's seed (gstack-config's
+  # own keys: telemetry off, the update check off; the telemetry question's marker), copied
+  # into its state on its first run (pack.checkout).
+  bun_builds:
+    - name: gstack
+      source: "."
+      to: gstack
+      bun: bun/bun
+      steps:
+        - [bun, run, build]
+        - [bash, "-c", 'mkdir -p "$1" && printf "telemetry: off\nupdate_check: false\n" > "$1/config.yaml" && : > "$1/.telemetry-prompted"',
+           seed, "{install}/gstack-state"]
+        # Haskap's Chrome for gstack's browser and its live view (shim/chrome, shim/live-view.ts).
+        - [bash, "-c", 'mkdir -p "$1/bin" && cp "$2" "$3" "$1/bin/" && chmod 755 "$1/bin/chrome"',
+           copy, "{install}", "{adapter}/shim/chrome", "{adapter}/shim/live-view.ts"]
+      makes:
+        - gstack/browse/dist/browse
+        - gstack/browse/dist/find-browse
+        - gstack/browse/dist/server-node.mjs
+        - gstack/design/dist/design
+        - gstack/make-pdf/dist/pdf
+        - gstack/bin/gstack-global-discover
+        - gstack/extension/lib/xterm.js
+        - gstack/node_modules/playwright-core/package.json
+        - gstack/.agents/skills/gstack-claude-code/SKILL.md
+        - gstack-state/config.yaml
+        - gstack-state/.telemetry-prompted
+        - bin/chrome
+        - bin/live-view.ts
+    # gbrain, as its own install does it (bun install, then it runs from its source with Bun):
+    # its packages from its own bun.lock, then its own CLI's version as the check that it runs.
+    - name: gbrain
+      source: gbrain
+      to: gbrain
+      installed: true
+      bun: bun/bun
+      steps:
+        - [bun, src/cli.ts, --version]
+      makes:
+        - gbrain/node_modules/@electric-sql/pglite/package.json
 pack:
   # Claude Code first: it is the Claude plan's own client; Codex is the ChatGPT plan's.
   hosts: [claude-code, codex, opencode]
   # One brief for every entry point, naming the skills each starts ({entry_point}).
   brief: brief.md
   skills:
+    # Its root skill: picks the skill that fits a request.
+    - {name: gstack, path: ".", risk: R1}
+    # Think and plan.
+    - {name: office-hours, path: office-hours, risk: R1}
+    - {name: plan-ceo-review, path: plan-ceo-review, risk: R1}
+    - {name: plan-eng-review, path: plan-eng-review, risk: R1}
+    - {name: plan-design-review, path: plan-design-review, risk: R1}
+    - {name: plan-devex-review, path: plan-devex-review, risk: R1}
+    - {name: autoplan, path: autoplan, risk: R1}
+    - {name: spec, path: spec, risk: R1}
+    - {name: plan-tune, path: plan-tune, risk: R1}
+    - {name: eval-plan, path: eval-plan, risk: R1}
+    # Review and build.
     - {name: review, path: review, risk: R1}
     - {name: test-audit, path: test-audit, risk: R1}
-    - {name: plan-eng-review, path: plan-eng-review, risk: R0}
-    - {name: plan-ceo-review, path: plan-ceo-review, risk: R0}
-    - {name: plan-design-review, path: plan-design-review, risk: R0}
-    - {name: plan-devex-review, path: plan-devex-review, risk: R0}
-    - {name: office-hours, path: office-hours, risk: R0}
-    - {name: spec, path: spec, risk: R0}
+    - {name: deslop-shared-libs, path: deslop-shared-libs, risk: R1}
+    - {name: build-check, path: build-check, risk: R1}
+    - {name: health, path: health, risk: R1}
+    - {name: codex, path: codex, risk: R1}
+    - {name: benchmark-models, path: benchmark-models, risk: R1,
+       note: "Claude and Codex run on the run's models; Gemini CLI, when installed, on your Gemini API key."}
+    - {name: write-skill, path: write-skill, risk: R1}
+    # Test in a real browser.
+    - {name: qa, path: qa, risk: R1}
+    - {name: qa-only, path: qa-only, risk: R1}
+    - {name: browse, path: browse, risk: R1,
+       note: "It drives gstack's own Chromium; the Aside browser is macOS's and the person's own, never in a run."}
+    - {name: scrape, path: scrape, risk: R1}
+    - {name: skillify, path: skillify, risk: R1}
+    - {name: benchmark, path: benchmark, risk: R1}
+    - {name: devex-review, path: devex-review, risk: R1}
+    - {name: open-gstack-browser, path: open-gstack-browser, risk: R1,
+       note: "You watch and use its browser in its live view, opened from the run's page; its sidebar panel is not part of the page and is not shown there."}
+    - {name: pair-agent, path: pair-agent, risk: R2,
+       note: "Remote agents reach it through an ngrok tunnel on your ngrok account, connected in its Setup."}
+    # Design.
+    - {name: design-consultation, path: design-consultation, risk: R1}
+    - {name: design-shotgun, path: design-shotgun, risk: R1}
+    - {name: design-html, path: design-html, risk: R1}
+    - {name: design-review, path: design-review, risk: R1}
+    - {name: design-motion, path: design-motion, risk: R1}
+    - {name: diagram, path: diagram, risk: R1}
+    - {name: make-pdf, path: make-pdf, risk: R1}
+    # Docs.
     - {name: document-release, path: document-release, risk: R1}
+    - {name: document-generate, path: document-generate, risk: R1}
+    # Ship.
+    - {name: gstack-ship, path: ship, risk: R1,
+       note: "It readies the change and writes the pull request's text; Haskap pushes it and opens the pull request once you approve it on the run page."}
+    - {name: land-and-deploy, path: land-and-deploy, risk: R2,
+       note: "You merge the pull request on the run page; it then waits for the deploy and checks production."}
+    - {name: setup-deploy, path: setup-deploy, risk: R1}
+    - {name: landing-report, path: landing-report, risk: R2}
+    - {name: modernize, path: modernize, risk: R2,
+       note: "It rebases in the working copy; Haskap pushes the result once you approve it."}
+    - {name: canary, path: canary, risk: R1}
+    - {name: setup-gbrain, path: setup-gbrain, risk: R3,
+       note: "gbrain is pinned in the installation; a new Supabase project's pooler is reached once you save its connection string in the Supabase account."}
+    - {name: sync-gbrain, path: sync-gbrain, risk: R2}
+    - {name: ubicloud, path: ubicloud, risk: R3,
+       note: "Its VMs are reached over SSH, which a run's one way out does not carry: it lists, cleans up and removes VMs in your Ubicloud project, and does not start one."}
+    # Safety, memory and reflection.
+    - {name: careful, path: careful, risk: R1}
+    - {name: freeze, path: freeze, risk: R1}
+    - {name: guard, path: guard, risk: R1}
+    - {name: unfreeze, path: unfreeze, risk: R1}
+    - {name: learn, path: learn, risk: R1}
+    - {name: context-save, path: context-save, risk: R1}
+    - {name: context-restore, path: context-restore, risk: R1}
+    - {name: retro, path: retro, risk: R1,
+       note: "retro global reads the transcripts of the agents on your computer, which a run does not see; it reports on this project's history."}
+    # iOS apps' source.
+    - {name: ios-clean, path: ios-clean, risk: R1}
+    - {name: ios-sync, path: ios-sync, risk: R1}
+  # Its programs, first on its host's PATH: Bun (its helper programs run on it), its compiled
+  # browser and PDF tool (package.json's bin), FFmpeg, gh and glab.
+  tools:
+    bun: bun/bun
+    bunx: bun/bun
+    browse: gstack/browse/dist/browse
+    make-pdf: gstack/make-pdf/dist/pdf
+    ffmpeg: ffmpeg/bin/ffmpeg
+    ffprobe: ffmpeg/bin/ffprobe
+    gh: gh/bin/gh
+    glab: glab/bin/glab
+    gbrain: gbrain/src/cli.ts
+  # Its install, where its skills name it.
+  home_links:
+    .claude/skills/gstack: gstack
+  # Its state kept across runs (gstack's GSTACK_STATE_ROOT), seeded at install.
+  checkout:
+    name: state
+    source: gstack-state
+    env: GSTACK_STATE_ROOT
+    # gbrain's own brain and config (GBRAIN_HOME/.gbrain), kept with it.
+    env_also: [GBRAIN_HOME]
+  env:
+    # Its install on the hosts whose renders read it (GSTACK_ROOT, with bin/ and lib/).
+    GSTACK_ROOT: "{install}/gstack"
+    # Playwright's pinned browsers, in the installation, without Chrome's own sandbox.
+    PLAYWRIGHT_BROWSERS_PATH: "{install}/browsers"
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+    # Haskap's Chrome for it (bin/chrome: Playwright's pinned builds, a live view beside a
+    # browser that is not headless-only).
+    GSTACK_CHROMIUM_PATH: "{install}/bin/chrome"
+    GSTACK_CHROMIUM_NO_SANDBOX: "1"
+    # Its design-motion's FFmpeg (gstack's own switch).
+    GSTACK_FFMPEG: "{install}/ffmpeg/bin/ffmpeg"
+    # Bun's and gh's and glab's own switches: no telemetry, update checks, notices or prompts.
+    DO_NOT_TRACK: "1"
+    GH_NO_UPDATE_NOTIFIER: "1"
+    GH_NO_EXTENSION_UPDATE_NOTIFIER: "1"
+    GH_PROMPT_DISABLED: "1"
+    GH_TELEMETRY: "false"
+    GLAB_CHECK_UPDATE: "false"
+    GLAB_SEND_TELEMETRY: "false"
+    GLAB_NO_PROMPT: "true"
+    GLAB_SHOW_WHATS_NEW: "false"
+    GLAB_NOTIFY_SKILL_UPDATES: "false"
+    GLAB_DUO_CLI_AUTO_DOWNLOAD: "false"
+    GLAB_ORBIT_CLI_AUTO_DOWNLOAD: "false"
+    GLAB_MINDER_CLI_AUTO_DOWNLOAD: "false"
+  # Its second opinions' models (the header says how), on the run's grant; on the Claude and
+  # ChatGPT plans through the plan's own client. OPENAI_BASE_URL is also its design tool's.
+  tool_routes:
+    - {provider: anthropic, base_url_env: GSTACK_ANTHROPIC_BASE_URL,
+       key_env: GSTACK_ANTHROPIC_API_KEY, plan: true}
+    - {provider: openai, base_url_env: OPENAI_BASE_URL, key_env: OPENAI_API_KEY, plan: true}
+    # Gemini CLI's (benchmark-models, outside voices), on the person's Gemini API key.
+    - {provider: gemini, base_url_env: GOOGLE_GEMINI_BASE_URL, key_env: GEMINI_API_KEY}
+  # Its `claude`, `codex` and `gemini`: the pinned Claude Code, Codex and Gemini CLI (when that
+  # entry is installed), under Haskap's controls.
+  clients: [claude-code, codex, gemini-cli]
 entry_points:
   - id: review-change
-    summary: Reviews the change the task names (your diff or a branch) for bugs, risk and gaps, or audits the tests, and writes what it found in the working copy.
+    summary: Reviews the change the task names (your diff or a branch) for bugs, risk and gaps, audits the tests or the shared code, or runs the checks until they pass, and writes what it found in the working copy.
     uses: change
     inputs:
       - {name: task, kind: task}
@@ -104,7 +436,25 @@ entry_points:
       - {name: change, kind: files}
     timeout_s: 3600
   - id: review-plan
-    summary: Reviews a plan from the engineering, product, design or developer experience side, runs office hours on an idea, or turns it into a spec, written as files in the working copy.
+    summary: Reviews a plan from the engineering, product, design or developer experience side, or all of them, runs office hours on an idea, or turns it into a spec, written as files in the working copy.
+    uses: change
+    inputs:
+      - {name: task, kind: task}
+      - {name: library, kind: files, required: false}
+    outputs:
+      - {name: change, kind: files}
+    timeout_s: 3600
+  - id: test-and-fix
+    summary: Tests your site, API or command-line tool in a real browser or by calling it, finds the bugs, writes a failing test for each and fixes the cause, or only reports them.
+    uses: change
+    inputs:
+      - {name: task, kind: task}
+      - {name: library, kind: files, required: false}
+    outputs:
+      - {name: change, kind: files}
+    timeout_s: 3600
+  - id: design
+    summary: Builds a design system, explores mockup variants, turns the chosen one into working HTML, audits and fixes the live design, or makes a diagram or a PDF, in the working copy.
     uses: change
     inputs:
       - {name: task, kind: task}
@@ -113,7 +463,16 @@ entry_points:
       - {name: change, kind: files}
     timeout_s: 3600
   - id: update-docs
-    summary: Checks the project's docs against what changed and brings them up to date in the working copy.
+    summary: Checks the project's docs against what changed and brings them up to date, or writes the docs that are missing, in the working copy.
+    uses: change
+    inputs:
+      - {name: task, kind: task}
+      - {name: library, kind: files, required: false}
+    outputs:
+      - {name: change, kind: files}
+    timeout_s: 3600
+  - id: ship
+    summary: Readies the change for its pull request (merges the base, runs the tests, reviews the diff, checks coverage and docs, bumps the version and changelog, commits) and writes the pull request's text; you publish it from the run page.
     uses: change
     inputs:
       - {name: task, kind: task}
@@ -123,20 +482,45 @@ entry_points:
     timeout_s: 3600
 network:
   models: proxy-only
-  search: none
+  # Its skills research the landscape and look things up (office hours, design consultation,
+  # review's search before building).
+  search: haskap
+  # Gemini CLI's model calls on the person's Gemini key; gbrain's embeddings.
+  gemini: true
+  embeddings: true
+  # Its browser skills' sites (your staging and production pages, the pages a scrape names).
+  web: public
+  # GitHub's and GitLab's APIs (gh, glab) on your account, Ubicloud's API on yours, and npm's
+  # registry for the packages a project's own tests install.
+  hosts: [api.github.com, github.com, uploads.github.com, gitlab.com, api.ubicloud.com,
+          registry.npmjs.org, api.supabase.com, connect.ngrok-agent.com]
+  # A GitLab of the person's own, by the host its account names; gbrain's Supabase Postgres, by
+  # its Session pooler connection string.
+  account_ports:
+    GITLAB_HOST: [443]
+    GBRAIN_POOLER_URL: [5432, 6543]
+# Each optional (connected in its Setup).
+accounts: [github, gitlab, ubicloud, supabase, ngrok]
+account_use:
+  github: {why: "Reading your pull requests, their checks and review comments with GitHub's gh (review, land-and-deploy, landing-report, modernize)."}
+  gitlab: {why: "Reading your merge requests and their pipelines with GitLab's glab, for a project on GitLab."}
+  ubicloud: {why: "The ubicloud skill's VMs in your Ubicloud project: it lists, cleans up and removes them."}
+  supabase: {why: "gbrain's knowledge base in your Supabase project's Postgres, or a new project made for it (setup-gbrain, sync-gbrain)."}
+  ngrok: {why: "pair-agent's tunnel, so an agent on another machine can use the run's browser."}
 sandbox:
   workspace: rw
+  # gstack's live view of its browser (bin/live-view.ts on port 7690), opened from the run's page.
+  preview: true
 compute:
   local: true
   machine: true
   gpu: none
-  memory_mb: 2048
-  platforms: [linux-x64, linux-arm64, darwin-x64, darwin-arm64, windows-x64]
+  memory_mb: 4096
 notices:
   - >-
-    gstack's own programs (its telemetry, update check and helper scripts) are not part of this
-    entry and do not run: nothing is sent to gstack. Pull requests, pushing, shipping and its
-    browser skills are not offered.
+    gstack's telemetry and update check are off, and it is never asked about telemetry: nothing
+    is sent to gstack. Haskap pushes and opens pull requests once you approve a change; its
+    browser runs in the run's sandbox.
 # Delivered by its host's adapter, exactly as the host delivers them (checked by
 # tests/entries/test_skill_packs.py).
 controls:
@@ -148,16 +532,18 @@ controls:
   approval: settings-mode
   credit: graph-node
 risk:
-  tier: R1
+  tier: R3
   reasons:
-    - review, test-audit and document-release read your project and may run its tests and git commands, and may edit and commit in the working copy (git), which you can undo; each command is checked first.
-    - Pushing, pull requests and deploys need your own sign-in, which a run does not have, so they stop there and say so.
+    - Its skills run gstack's programs, your project's tests and its compiled browser in the sandbox, and edit and commit in the working copy (git), which you can undo; each command is checked first.
+    - Its browser skills open the pages you name on the public web; each connection is recorded.
+    - "With your GitHub or GitLab account connected it reads your pull requests and their checks; Haskap publishes a change only after you approve it on the run page."
+    - "With your Ubicloud account connected, the ubicloud skill removes VMs in your project, billed to your account."
+    - "With your Supabase account connected, setup-gbrain can make a Supabase project for gbrain, billed to your account; with ngrok connected, pair-agent opens a tunnel that an agent elsewhere can use."
 tests:
   offline: [tests/entries/test_skill_packs.py, tests/entries/test_gstack_pack.py]
-# Its own steps, from its skills (catalog_upstream/gstack/review/SKILL.md, plan-eng-review,
-# plan-ceo-review, plan-design-review, plan-devex-review, office-hours, spec, document-release
-# and test-audit): each is one agent following one skill's sections, asking you where the
-# skill asks (harness.entries.ask_person, brief.md), with no rounds of its own.
+# Its own steps, from its skills: each run is one agent following the skill the task needs,
+# asking you where the skill asks (harness.entries.ask_person, brief.md), with the sub-agents
+# the skill starts.
 graph:
   rows:
     - id: read
@@ -199,14 +585,18 @@ graph:
           steps:
             - {id: checklist, kind: agent, label: "Review", note: "review", does: "Goes through the review checklist and the specialist reviews (security, performance, data migration, API contract and others) the change calls for."}
             - {id: tests, kind: agent, label: "Test audit", note: "test-audit", when: "When the task asks about the tests.", when_tag: "If the tests", does: "Finds low-value or duplicate tests and the test-only code they keep alive."}
+            - {id: checks, kind: agent, label: "Checks until green", note: "build-check", when: "When the task asks to make the checks pass.", when_tag: "If asked", does: "Runs the project's typecheck, lint, build and the tests the change touches, and fixes what breaks until they pass."}
+            - {id: outside, kind: agent, label: "Second opinion", note: "codex", when: "When the task asks for another model's view.", when_tag: "If asked", does: "Has another model review or challenge the change on its own."}
         - id: write
           label: Write up
           steps:
             - {id: report, kind: agent, label: "Findings", note: "In the working copy", does: "Lists what it found by severity, with the fix, and what it could not check."}
       edges:
-        - {from: reader, to: [checklist, tests]}
+        - {from: reader, to: [checklist, tests, checks, outside]}
         - {from: checklist, to: report}
         - {from: tests, to: report}
+        - {from: checks, to: report}
+        - {from: outside, to: report}
     review-plan:
       rows:
         - id: read
@@ -220,6 +610,7 @@ graph:
             - {id: ceo, kind: agent, label: "Product and scope", note: "plan-ceo-review", when: "When the task asks for a product or strategy review.", when_tag: "If asked", does: "Challenges the premise and the scope and looks for the bigger version."}
             - {id: design, kind: agent, label: "Design", note: "plan-design-review", when: "When the task asks for a design review of the plan.", when_tag: "If asked", does: "Rates each design dimension and says what would make it a 10."}
             - {id: devex, kind: agent, label: "Developer experience", note: "plan-devex-review", when: "When the task asks for a developer experience review.", when_tag: "If asked", does: "Reviews the plan from a developer's first run to their daily use."}
+            - {id: all, kind: agent, label: "Every review", note: "autoplan", when: "When the task asks for every review.", when_tag: "If asked", does: "Runs the product, design, developer experience and engineering reviews in order and asks you only the matters of taste."}
             - {id: office, kind: agent, label: "Office hours", note: "office-hours", when: "When the task is a new idea.", when_tag: "If an idea", does: "Questions whether the idea is worth building and shapes it."}
             - {id: spec, kind: agent, label: "Spec", note: "spec", when: "When the task asks for a spec.", when_tag: "If asked", does: "Turns a vague intent into a precise spec in five phases."}
         - id: write
@@ -227,13 +618,58 @@ graph:
           steps:
             - {id: report, kind: agent, label: "Review or spec", note: "In the working copy", does: "Writes the review, decisions and open questions, or the spec, as a file."}
       edges:
-        - {from: reader, to: [eng, ceo, design, devex, office, spec]}
+        - {from: reader, to: [eng, ceo, design, devex, all, office, spec]}
         - {from: eng, to: report}
         - {from: ceo, to: report}
         - {from: design, to: report}
         - {from: devex, to: report}
+        - {from: all, to: report}
         - {from: office, to: report}
         - {from: spec, to: report}
+    test-and-fix:
+      rows:
+        - id: read
+          label: Read
+          steps:
+            - {id: reader, kind: agent, label: "Reads the target", note: "A page, an API or a tool", does: "Works out what to test from the task, the diff and the plan's test plan, and starts the project's own server when it is local."}
+        - id: test
+          label: Test
+          steps:
+            - {id: explore, kind: agent, label: "Explores it", note: "gstack's browser", does: "Clicks through the flows in its own Chromium, or calls the API or the tool, and records what breaks with screenshots and steps."}
+        - id: fix
+          label: Fix
+          steps:
+            - {id: fixer, kind: agent, label: "Fixes each bug", note: "qa", when: "Unless the task asks for a report only.", when_tag: "Unless report only", does: "Writes a failing test for each bug, fixes its cause and checks it again, one commit each."}
+            - {id: report, kind: agent, label: "Report", note: "In the working copy", does: "Writes the bugs found, with their evidence, what was fixed and what is left."}
+      edges:
+        - {from: reader, to: explore}
+        - {from: explore, to: [fixer, report]}
+        - {from: fixer, to: report}
+    design:
+      rows:
+        - id: read
+          label: Read
+          steps:
+            - {id: reader, kind: agent, label: "Reads the product", note: "And its design files", does: "Reads the product, its DESIGN.md and the pages the task names."}
+        - id: make
+          label: Design
+          steps:
+            - {id: system, kind: agent, label: "Design system", note: "design-consultation", when: "When the task asks for a design system.", when_tag: "If asked", does: "Proposes a whole design system with previews and writes DESIGN.md."}
+            - {id: variants, kind: agent, label: "Mockup variants", note: "design-shotgun", when: "When the task asks for options.", when_tag: "If asked", does: "Makes several mockups with an image model and asks you which way to go."}
+            - {id: html, kind: agent, label: "Working HTML", note: "design-html", when: "When the task asks to build a mockup.", when_tag: "If asked", does: "Turns the chosen mockup into production HTML and CSS."}
+            - {id: audit, kind: agent, label: "Design audit", note: "design-review", when: "When the task asks to check the live design.", when_tag: "If asked", does: "Finds visual and interaction problems in the running app and fixes them, with before and after screenshots."}
+            - {id: docs, kind: agent, label: "Diagram or PDF", note: "diagram, make-pdf", when: "When the task asks for a diagram or a PDF.", when_tag: "If asked", does: "Draws an editable diagram, or renders Markdown as a PDF, HTML or Word file."}
+        - id: write
+          label: Write up
+          steps:
+            - {id: report, kind: agent, label: "Design files", note: "In the working copy", does: "Leaves the design files, pages and screenshots it made, and says what is left."}
+      edges:
+        - {from: reader, to: [system, variants, html, audit, docs]}
+        - {from: system, to: report}
+        - {from: variants, to: report}
+        - {from: html, to: report}
+        - {from: audit, to: report}
+        - {from: docs, to: report}
     update-docs:
       rows:
         - id: read
@@ -244,7 +680,26 @@ graph:
           label: Docs
           steps:
             - {id: audit, kind: agent, label: "Audits the docs", note: "document-release", does: "Checks each doc against the change and cross-references them."}
+            - {id: generate, kind: agent, label: "Writes missing docs", note: "document-generate", when: "When docs are missing.", when_tag: "If missing", does: "Researches the code and writes the reference, how-to, tutorial or explanation it lacks."}
             - {id: update, kind: agent, label: "Updates them", note: "In the working copy", does: "Edits the docs the change made wrong, and asks you before a risky or subjective change."}
       edges:
         - {from: reader, to: audit}
-        - {from: audit, to: update}
+        - {from: audit, to: [generate, update]}
+        - {from: generate, to: update}
+    ship:
+      rows:
+        - id: read
+          label: Read
+          steps:
+            - {id: reader, kind: agent, label: "Reads the branch", note: "And its base", does: "Brings in the base branch and reads what the change does."}
+        - id: check
+          label: Check
+          steps:
+            - {id: tests, kind: agent, label: "Tests and review", note: "gstack-ship", does: "Runs the tests, reviews the diff, audits coverage and the docs, and fixes what blocks the release."}
+        - id: ready
+          label: Ready
+          steps:
+            - {id: commit, kind: agent, label: "Version and commit", note: "In the working copy", does: "Bumps the version and changelog, commits, and writes the pull request's text for you to publish from the run page."}
+      edges:
+        - {from: reader, to: tests}
+        - {from: tests, to: commit}

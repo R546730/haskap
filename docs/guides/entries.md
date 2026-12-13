@@ -88,7 +88,7 @@ test_manifest_and_registry.py` checks no other is kept). The catalog puts each o
 | [UI/UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) v2.15.0 (skill pack, part) | Make my app look professional: its design rules and its offline search of styles, palettes, font pairings and UX guidelines | MIT | Yes |
 | [Impeccable](https://github.com/pbakaus/impeccable) skill-v4.10.0 (skill pack, part) | Design or polish my app's interface: its design director's playbooks (shape, critique, audit, polish, bolder, quieter, typography, layout, colour, motion, UX copy, responsive, hardening) and its craft floor, with its whole engine (installed from its release, pinned by sha256): live mode, variants, its detector, screenshots, saved reports, direction roll, image generation and the comp-led build. Risk: High (it reaches Impeccable's service, Google Fonts and public pages) | Apache-2.0 (its engine Apache-2.0; Chrome Headless Shell BSD-3-Clause) | Yes |
 | [Marketing Skills](https://github.com/coreyhaines31/marketingskills) v2.14.12 (skill pack) | Write marketing copy; fix my landing page; research competitors and growth (53 skills, web research through Haskap) | MIT | Yes |
-| [Scientific Skills](https://github.com/K-Dense-AI/scientific-agent-skills) 2d2065f (skill pack, its account-free part) | 155 scientific skills: writing and review, public databases, and scientific Python (single-cell, chemistry, materials, astronomy, quantum, statistics, machine learning on the CPU); with its three non-free parts, each kept apart under its own licence and asked about before a plan uses it: what-if-oracle (CC BY-NC-SA 4.0), deepspot-m (PolyForm Noncommercial 1.0.0; its gated weights on your Hugging Face token) and rowan (Rowan's terms; on your Rowan account) | MIT | Yes (Linux x86-64) |
+| [Scientific Skills](https://github.com/K-Dense-AI/scientific-agent-skills) 2d2065f (skill pack, its account-free part) | 155 scientific skills: writing and review, public databases, and scientific Python (single-cell, chemistry, materials, astronomy, quantum, statistics, machine learning on the CPU); with its three non-free parts, each kept apart under its own licence and asked about before a plan uses it: what-if-oracle (CC BY-NC-SA 4.0), deepspot-m (PolyForm Noncommercial 1.0.0; its gated weights on your Hugging Face token) and rowan (Rowan's terms; on your Rowan account) | MIT | Yes (Linux x86-64 and arm64; 28 skills on Linux x86-64 only) |
 | [Scientific Writer](https://github.com/K-Dense-AI/claude-scientific-writer) v2.9.1 (skill pack, its account-free part) | Write a paper, a grant proposal or a literature review, with LaTeX posters and slides, citation lookups, document conversion and clinical writing (19 skills, with paper-2-web where Paper2All is installed) | MIT (TinyTeX: TeX Live's free licences) | Yes (Linux x86-64) |
 | [Paper2All](https://github.com/YuhangChen1/Paper2All) 0639654 (skill pack) | Turn a paper into a website or a poster: Scientific Writer's paper-2-web with Paper2All itself, fetched at install from its own repository once you accept that it has no licence: Paper2Web's project website from the paper's PDF (and its refiner), Paper2Poster's poster as PowerPoint and PNG at any size, AutoPR's posts for X and Xiaohongshu; docling, EasyOCR and Chromium pinned and offline; its models on your OpenRouter or OpenAI connection through Haskap. on an NVIDIA GPU also Paper2Video's narrated presentation video from the paper's LaTeX (its own environment and speech models, ElevenLabs on your account; not yet its talking head) | No licence · non-free (fetched, never carried; Paper2Poster's utils MIT) | Yes (Linux x86-64) |
 | [Academic Research Skills](https://github.com/Imbad0202/academic-research-skills) v3.24.3 (skill pack) | Research, write and review an academic paper: its research team, paper team and five-reviewer panel, the whole pipeline with a checkpoint at each stage and integrity checks before and after review, and screening for a systematic review (5 skills; on Claude Code also its plugin agents and hooks) | CC BY-NC 4.0 · non-free (free for non-commercial use only; kept in `nonfree_upstream/`) | Yes |
@@ -101,7 +101,7 @@ test_manifest_and_registry.py` checks no other is kept). The catalog puts each o
 | [Matt Pocock Skills](https://github.com/mattpocock/skills) v1.3.2 (skill pack) | Sharpen my plan, then build it test-first: all 38 of its skills, the 27 its plugin ships and the 11 of its misc and in-progress buckets (an interview about the plan, specs and tickets as files or as issues on your connected GitHub or GitLab, test-first building, bug diagnosis, two-axis review, writing, a chief of staff, a handoff to a fresh agent, TypeScript set-ups on its pinned Node and pnpm), each flow its own entry point | MIT (Node.js, pnpm, GitHub CLI and GitLab CLI MIT) | Yes |
 | [Sentry Skills](https://github.com/getsentry/skills) c6bfe45 (skill pack) | Review my change the way Sentry's engineers do: all 32 of its skills (code review, find bugs, security and GitHub Actions reviews, pull requests, iterate a PR until CI passes, docs, prompts, skills, and Sentry's own triage and SRED work) and its two sub-agents on Claude Code, with uv, gh, Node and a headless Chrome through Chrome DevTools MCP (pr-screenshots, browse-local-sentry's full devserver), and GitHub, Sentry, Linear and Notion on your own accounts; not browse-local-sentry's dev-ui mode, which needs your own signed-in Chrome | Apache-2.0 (security-review's references CC BY-SA 4.0, run unmodified) | Yes |
 | [Claude Skills](https://github.com/jeffallan/claude-skills) v0.5.4 (skill pack, part) | Review my code and design my API like a senior engineer: its plugin whole (fullstack-dev-skills): all 72 of its skills (code and security review, architecture and API design, tests, docs, the-fool, language and framework experts), its sub-agents, its spec and ticket workflow's 13 slash commands (commands in sub-folders, as Claude Code reads them) and its ticket-guard hooks on the pinned uv and Python; GitHub (gh), Jira, Confluence and Linear on your own accounts | MIT | Yes |
-| [gstack](https://github.com/garrytan/gstack) v1.104.1.0 (skill pack, part) | Review my change or my plan: Garry Tan's review of a diff, engineering, product, design and developer experience plan reviews, office hours, spec writing, a test audit and release docs (9 of its skills; its browser, ship, deploy and telemetry parts are not offered) | MIT | Yes |
+| [gstack](https://github.com/garrytan/gstack) v1.104.1.0 (skill pack) | Plan, review, test and ship a change: 55 of its 62 skills on its own programs as its setup builds them (office hours and plan reviews, a staff engineer's review, QA and design reviews in its compiled browser on the pinned Bun and Playwright's Chrome, with a live view of its headed browser you open from the run's page, design systems and mockups through OpenAI's image tool, docs, a release engineer whose pull request text Haskap opens the pull request with once you approve it, gbrain pinned for its knowledge base, its state kept across runs), Claude Code, Codex and Gemini CLI as its second opinions, and GitHub, GitLab, Ubicloud, Supabase and ngrok on your own accounts; not its Capy-only crew skills, its self-update, its iOS device skills or its import of your browser's cookies | MIT (Bun MIT, gbrain MIT, Playwright Apache-2.0, FFmpeg GPL-3.0-or-later, GitHub CLI and GitLab CLI MIT; Chrome for Testing runs unmodified) | Yes |
 | [Agent Skills by Addy Osmani](https://github.com/addyosmani/agent-skills) 0.6.18 (skill pack) | Build a change with a senior engineer's discipline: its 26 skills and 5 specialist agents on every host, from the specification to a go or no-go for shipping; its accessibility audit runs the pinned axe and pa11y, and its browser testing drives the pinned Chrome through Google's Chrome DevTools MCP server, on the project's own pages in the sandbox | MIT (axe MPL-2.0, pa11y LGPL-3.0, Chrome DevTools MCP Apache-2.0; Chrome Headless Shell and ChromeDriver run unmodified) | Yes |
 | [Anthropic Skills](https://github.com/anthropics/skills) e4bb5d9 (skill pack, part) | Design a page or a poster; write an internal update; work with Word, PowerPoint, Excel and PDF files: its 18 skills (frontend-design, canvas-design (PDF or PNG, on its own Python with Pillow and reportlab), algorithmic-art, theme-factory, internal-comms, docx, pptx, xlsx, pdf and the rest), with the LibreOffice, pandoc and Node packages they need pinned | Apache-2.0 (each skill's own LICENSE.txt) | Yes |
 | [PM Skills](https://github.com/phuryn/pm-skills) v2.3.0 (skill pack, part) | Write a PRD; plan my product: 69 product management skills (discovery, strategy, PRDs and stories, OKRs, research, analytics, go-to-market). Its live polls and live Q&A run the room on the author's hosted service (AskOne) through its own MCP server once you sign in to your AskOne account in its Setup, and otherwise prepare the poll for you to run | MIT | Yes |
@@ -315,6 +315,10 @@ Some refusals are not a cell, and each is declared and shown on the entry page t
 * **Platforms:** promptfoo runs only on Linux x86-64 (its pinned Node, libsql and esbuild are
   Linux x86-64 builds), as do the release entries built for it alone. axe-core and Lighthouse CI
   pin Linux arm64 builds of their Node and Chrome Headless Shell too. On another computer the matrix says so.
+  A pack skill that needs what is published or built for some of its entry's platforms alone
+  names them (`platforms` in `pack.skills`: Scientific Skills' 28 Linux x86-64 skills): it is
+  offered only there, and the entry's page lists such skills by platform, saying when this
+  computer does not offer them.
 
 What this computer lacks is never counted as an adapter's gap: no machine set up here,
 no Xvfb, a kernel without seccomp user notification. The matrix names it, and
@@ -1415,7 +1419,24 @@ repository, unmodified at a pinned commit.
   engine up differently (godogen's targets);
 * Haskap's own shims in its adapter folder as commands (`pack.adapter_tools`), for a pack with
   MCP servers, whose adapter folder its host's jail reads: browser-use's agent mode's `browser-use`,
-  browser-use's own CLI on its pinned environment at the relay's browser.
+  browser-use's own CLI on its pinned environment at the relay's browser;
+* its install where its skills name it (`pack.home_links`): a link under its host's jail home to
+  a folder of its read-only installation (gstack's skills run `~/.claude/skills/gstack/bin/...`),
+  never a home's own settings or keys;
+* a project of its pinned source built at install on its own pinned Bun (`install.bun_builds`):
+  a copy of the source, its packages from the project's own `bun.lock` (`bun install
+  --frozen-lockfile --ignore-scripts --production`, each package by its integrity hash), then
+  the project's own build steps offline (gstack's `bun run build`: its compiled browser, PDF and
+  design tools), the source itself left byte for byte; or a project fetched as a pinned
+  download (`installed: true`: gstack's gbrain, from its source archive by sha256), built where
+  it is; a step may copy in a file of its adapter (`{adapter}/<file>`, part of the pin);
+* more variables naming its kept checkout (`pack.checkout.env_also`: gbrain's `GBRAIN_HOME`
+  beside gstack's `GSTACK_STATE_ROOT`);
+* Gemini CLI as a client of its scripts (`pack.clients: [gemini-cli]`): the gemini-cli entry's
+  pinned Gemini CLI as `gemini` under Haskap's controls, on the pack's `gemini` tool route (the
+  person's Gemini API key), where that entry is installed; and a run's own pull request text
+  (`pull-request.md` in a step's outputs: its first heading the title, the rest the body), which
+  Haskap opens the pull request with (`harness/host/publish.py`).
 
 godogen, Blender MCP, Godot AI, text-to-cad, ppt-master, claude-seo and Excalidraw work
 this way, on Claude Code or Codex.
@@ -1573,11 +1594,26 @@ entry ("scientific-skills/<part>"; a "no" keeps the plan from using the entry). 
 its own environment (deepspotm 1.0.0 on PyTorch on the CPU) and the histolab one for slide
 tiling; its weights are gated by their authors, so a run downloads them with your own approved
 Hugging Face token (connected in the Setup) at the revision its skill pins, kept in the entry's
-model cache. **rowan** (Rowan's own terms) runs on its own environment (rowan-python 3.2.0) and
+model cache and checked before each run against the sha256 recorded after the first download.
+What its other skills download from the Hugging Face Hub (transformers', hugging-science's,
+esm's models and datasets) is kept there too, between runs, as your own Hugging Face cache keeps
+it (`cache: keep_other_downloads`), shown and cleared with it in its Setup. **rowan** (Rowan's own terms) runs on its own environment (rowan-python 3.2.0) and
 drives Rowan's hosted service with your own Rowan API key, connected in the Setup; its
 workflows spend your Rowan credits, billed to your account, outside your spending limit. Its
 skill is never carried or mirrored: each install fetches it from K-Dense's repository at the
-pinned commit. They run where the entry is installed (Linux x86-64).
+pinned commit. They run where the entry is installed: Linux x86-64 and Linux arm64 (and so a
+Mac's Linux VM), as they did as entries of their own.
+
+**Linux arm64 too.** Its main environment and the others are locked for both Linux platforms
+(`scripts/merge_locks.py`: Linux x86-64's pins exactly, each Linux arm64 pin that differs with
+its marker), with each platform's own TinyTeX, pdftoppm, uv, JDK, GNU Make, pz and Node, and
+bcftools built on both. What is published or built for Linux x86-64 alone stays there and is
+never trimmed from it: the 28 skills that need it (twelve main-environment packages with no
+Linux arm64 wheel, the environments of diffdock, esm, phylogenetics, pytdc, tellurium,
+torchdrug, omero-integration and pufferlib, bids' bidscoin and neuropixels-analysis' ibllib,
+RELION's build, and the amd64-only images of qiime2-amplicon, cellprofiler, tiledbvcf and
+pacsomatic) name Linux x86-64 as their platform (a pack skill's `platforms`), are offered only
+there, and the entry's page says how many and which.
 
 **Blender MCP's Poly Haven library.** Its tools `search_assets` and `import_asset` with
 `source: "polyhaven"` find and import Poly Haven's free CC0 HDRIs, PBR textures and models.

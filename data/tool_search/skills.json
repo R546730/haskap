@@ -1267,14 +1267,224 @@
    "area": "main",
    "skills": [
     {
+     "name": "gstack",
+     "description": "Picks the gstack skill that fits a request: planning, review, QA, shipping, docs, security or design. Use for: gstack, which gstack skill, route this with gstack. (gstack)",
+     "path": "catalog_upstream/gstack/SKILL.md"
+    },
+    {
+     "name": "autoplan",
+     "description": "Auto-review pipeline — runs the CEO, design, eng and DX reviews in order (lean run: one reviewer), auto-deciding. Use for: run all reviews, automatic review pipeline. (gstack)",
+     "path": "catalog_upstream/gstack/autoplan/SKILL.md"
+    },
+    {
+     "name": "benchmark",
+     "description": "Web performance regression detection. Use for: web performance benchmark, check page speed. (gstack)",
+     "path": "catalog_upstream/gstack/benchmark/SKILL.md"
+    },
+    {
+     "name": "benchmark-models",
+     "description": "Cross-model benchmark for gstack skills. Use for: cross model benchmark, compare claude gpt gemini. (gstack)",
+     "path": "catalog_upstream/gstack/benchmark-models/SKILL.md"
+    },
+    {
+     "name": "browse",
+     "description": "Drive a real browser through Aside: open a page, read it, click through a flow, take screenshots, check console errors. Use for: browse a page, open this url, take page screenshot. (gstack)",
+     "path": "catalog_upstream/gstack/browse/SKILL.md"
+    },
+    {
+     "name": "hackernews-frontpage",
+     "description": "Scrape the Hacker News front page (titles, points, comment counts).",
+     "path": "catalog_upstream/gstack/browser-skills/hackernews-frontpage/SKILL.md"
+    },
+    {
+     "name": "build-check",
+     "description": "Use when coding: run the checks and tests /gstack-ship picks until green. Use for: run the checks, make the tests pass, make it green. (gstack)",
+     "path": "catalog_upstream/gstack/build-check/SKILL.md"
+    },
+    {
+     "name": "canary",
+     "description": "Post-deploy canary monitoring. Use for: monitor after deploy, canary check. (gstack)",
+     "path": "catalog_upstream/gstack/canary/SKILL.md"
+    },
+    {
+     "name": "captain",
+     "description": "Run a crew of coding agents from one controller (also /crew): lanes send READY blocks and never merge; the controller merges through trains, keeps the digest, relays approvals, fixes flakes daily. Use for: captain, crew. (gstack)",
+     "path": "catalog_upstream/gstack/captain/SKILL.md"
+    },
+    {
+     "name": "careful",
+     "description": "Safety guardrails for destructive commands. Use for: be careful, warn before destructive, safety mode. (gstack)",
+     "path": "catalog_upstream/gstack/careful/SKILL.md"
+    },
+    {
+     "name": "codex",
+     "description": "OpenAI Codex CLI wrapper — three modes. Use for: codex review, second opinion, outside voice challenge. (gstack)",
+     "path": "catalog_upstream/gstack/codex/SKILL.md"
+    },
+    {
+     "name": "context-restore",
+     "description": "Restore working context saved earlier by /context-save. Use for: resume where i left off, restore context, where was i. (gstack)",
+     "path": "catalog_upstream/gstack/context-restore/SKILL.md"
+    },
+    {
+     "name": "context-save",
+     "description": "Save working context. Use for: save progress, save state, save my work, context save. (gstack)",
+     "path": "catalog_upstream/gstack/context-save/SKILL.md"
+    },
+    {
+     "name": "design-consultation",
+     "description": "Design consultation: understands your product, researches the landscape, proposes a complete design system (aesthetic, typography, color, layout, spacing, motion), and generates font+color preview... (gstack)",
+     "path": "catalog_upstream/gstack/design-consultation/SKILL.md"
+    },
+    {
+     "name": "design-html",
+     "description": "Design finalization: generates production-quality Pretext-native HTML/CSS. Use for: build the design, code the mockup, make design real. (gstack)",
+     "path": "catalog_upstream/gstack/design-html/SKILL.md"
+    },
+    {
+     "name": "design-motion",
+     "description": "Design motion: animate an approved design into a seamless MP4 and GIF loop. Use for: animate this design, make a showcase loop. (gstack)",
+     "path": "catalog_upstream/gstack/design-motion/SKILL.md"
+    },
+    {
+     "name": "design-review",
+     "description": "Designer's eye QA: finds visual inconsistency, spacing issues, hierarchy problems, AI slop patterns, and slow interactions — then fixes them; --build checks UI while you build it. Use for: visual design audit, design qa. (gstack)",
+     "path": "catalog_upstream/gstack/design-review/SKILL.md"
+    },
+    {
+     "name": "design-shotgun",
+     "description": "Design shotgun: generate multiple AI design variants, open a comparison board, collect structured feedback, and iterate. Use for: explore design variants, show me design options. (gstack)",
+     "path": "catalog_upstream/gstack/design-shotgun/SKILL.md"
+    },
+    {
+     "name": "deslop-shared-libs",
+     "description": "Find worthwhile shared-code extractions in recent work. Use for: find code worth sharing. (gstack)",
+     "path": "catalog_upstream/gstack/deslop-shared-libs/SKILL.md"
+    },
+    {
+     "name": "devex-review",
+     "description": "Live developer experience audit. Use for: live dx audit, test developer experience. (gstack)",
+     "path": "catalog_upstream/gstack/devex-review/SKILL.md"
+    },
+    {
+     "name": "diagram",
+     "description": "Turn an English description (or mermaid source) into a diagram triplet: the source, an editable .excalidraw file you can open on excalidraw.com, and rendered SVG + PNG. Use for: make a diagram, draw a diagram. (gstack)",
+     "path": "catalog_upstream/gstack/diagram/SKILL.md"
+    },
+    {
+     "name": "document-generate",
+     "description": "Generate missing documentation from scratch for a feature, module, or entire project. Use for: write docs for this, generate documentation. (gstack)",
+     "path": "catalog_upstream/gstack/document-generate/SKILL.md"
+    },
+    {
      "name": "document-release",
      "description": "Release documentation audit. Use for: update docs after ship, document what changed. (gstack)",
      "path": "catalog_upstream/gstack/document-release/SKILL.md"
     },
     {
+     "name": "eval-plan",
+     "description": "Preregister a paid eval (bars, arms, decoys, stop rules), dry-run it at zero cost, then run a three-item priced pilot whose spend table gates approval. (gstack)",
+     "path": "catalog_upstream/gstack/eval-plan/SKILL.md"
+    },
+    {
+     "name": "freeze",
+     "description": "Restrict file edits to a specific directory for the session. Use for: freeze edits to directory, lock editing scope. (gstack)",
+     "path": "catalog_upstream/gstack/freeze/SKILL.md"
+    },
+    {
+     "name": "gstack-upgrade",
+     "description": "Upgrade gstack to the latest version. Use for: upgrade gstack, update gstack version.",
+     "path": "catalog_upstream/gstack/gstack-upgrade/SKILL.md"
+    },
+    {
+     "name": "guard",
+     "description": "Full safety mode: destructive command warnings + directory-scoped edits. Use for: full safety mode, guard against mistakes. (gstack)",
+     "path": "catalog_upstream/gstack/guard/SKILL.md"
+    },
+    {
+     "name": "health",
+     "description": "Code quality dashboard. Use for: code health check, quality dashboard. (gstack)",
+     "path": "catalog_upstream/gstack/health/SKILL.md"
+    },
+    {
+     "name": "ios-clean",
+     "description": "Remove the DebugBridge SPM package and all #if DEBUG wiring from an iOS app. Use for: clean the ios debug bridge, remove debugbridge. (gstack)",
+     "path": "catalog_upstream/gstack/ios-clean/SKILL.md"
+    },
+    {
+     "name": "ios-design-review",
+     "description": "Visual design audit for iOS apps on real hardware. Use for: review the ios design, audit the iphone app visuals. (gstack)",
+     "path": "catalog_upstream/gstack/ios-design-review/SKILL.md"
+    },
+    {
+     "name": "ios-fix",
+     "description": "Autonomous iOS bug fixer. Use for: fix this ios bug, patch the iphone app. (gstack)",
+     "path": "catalog_upstream/gstack/ios-fix/SKILL.md"
+    },
+    {
+     "name": "ios-qa",
+     "description": "Live-device iOS QA for SwiftUI apps. Use for: ios qa, test the iphone app, test the ipad app. (gstack)",
+     "path": "catalog_upstream/gstack/ios-qa/SKILL.md"
+    },
+    {
+     "name": "ios-sync",
+     "description": "Regenerate the iOS debug bridge against the latest upstream gstack templates. Use for: resync the ios debug bridge, regenerate ios accessors. (gstack)",
+     "path": "catalog_upstream/gstack/ios-sync/SKILL.md"
+    },
+    {
+     "name": "land-and-deploy",
+     "description": "Land and deploy workflow. Use for: merge and deploy, land the pr, ship to production. (gstack)",
+     "path": "catalog_upstream/gstack/land-and-deploy/SKILL.md"
+    },
+    {
+     "name": "landing-report",
+     "description": "Read-only queue dashboard for workspace-aware ship. Use for: landing report, version queue, ship queue. (gstack)",
+     "path": "catalog_upstream/gstack/landing-report/SKILL.md"
+    },
+    {
+     "name": "learn",
+     "description": "Manage project learnings. Use for: show learnings, what have we learned.",
+     "path": "catalog_upstream/gstack/learn/SKILL.md"
+    },
+    {
+     "name": "make-pdf",
+     "description": "Turn any markdown file into a publication-quality PDF. Use for: markdown to pdf, generate pdf, make pdf, export pdf. (gstack)",
+     "path": "catalog_upstream/gstack/make-pdf/SKILL.md"
+    },
+    {
+     "name": "modernize",
+     "description": "Bring an aging PR onto its current base and decide: MODERNIZE, REWORK or CLOSE. Use for: modernize this pr, rebase this old pr. (gstack)",
+     "path": "catalog_upstream/gstack/modernize/SKILL.md"
+    },
+    {
      "name": "office-hours",
      "description": "YC Office Hours — two modes. Use for: brainstorm this, is this worth building. (gstack)",
      "path": "catalog_upstream/gstack/office-hours/SKILL.md"
+    },
+    {
+     "name": "open-gstack-browser",
+     "description": "Launch GStack Browser — AI-controlled Chromium with the sidebar extension baked in. Use for: open gstack browser, launch chromium.",
+     "path": "catalog_upstream/gstack/open-gstack-browser/SKILL.md"
+    },
+    {
+     "name": "gstack-openclaw-ceo-review",
+     "description": "Use when asked to review a plan, challenge a proposal, run a CEO review, poke holes in an approach, think bigger about scope, or decide whether to expand or reduce the plan.",
+     "path": "catalog_upstream/gstack/openclaw/skills/gstack-openclaw-ceo-review/SKILL.md"
+    },
+    {
+     "name": "gstack-openclaw-office-hours",
+     "description": "Use when asked to brainstorm, evaluate whether an idea is worth building, run office hours, or think through a new product idea or design direction before any code is written.",
+     "path": "catalog_upstream/gstack/openclaw/skills/gstack-openclaw-office-hours/SKILL.md"
+    },
+    {
+     "name": "gstack-openclaw-retro",
+     "description": "Weekly engineering retrospective. Analyzes commit history, work patterns, and code quality metrics with persistent history and trend tracking. Team-aware with per-person contributions, praise, and growth areas. Use when asked for weekly retro, what shipped this week, or engineering retrospective.",
+     "path": "catalog_upstream/gstack/openclaw/skills/gstack-openclaw-retro/SKILL.md"
+    },
+    {
+     "name": "pair-agent",
+     "description": "Pair a remote AI agent with your browser. Use for: pair with agent, connect remote agent. (gstack)",
+     "path": "catalog_upstream/gstack/pair-agent/SKILL.md"
     },
     {
      "name": "plan-ceo-review",
@@ -1297,9 +1507,69 @@
      "path": "catalog_upstream/gstack/plan-eng-review/SKILL.md"
     },
     {
+     "name": "plan-tune",
+     "description": "Self-tuning question sensitivity + developer psychographic for gstack (v1: observational). Use for: tune questions, stop asking me that. (gstack)",
+     "path": "catalog_upstream/gstack/plan-tune/SKILL.md"
+    },
+    {
+     "name": "qa",
+     "description": "Use when you test the site, API or CLI and fix bugs. Use for: qa test this, find bugs on site, test the site. (gstack)",
+     "path": "catalog_upstream/gstack/qa/SKILL.md"
+    },
+    {
+     "name": "qa-only",
+     "description": "Report browser/API/CLI/job/worker/webhook bugs. Use for: qa report only, just report bugs, test but dont fix. (gstack)",
+     "path": "catalog_upstream/gstack/qa-only/SKILL.md"
+    },
+    {
+     "name": "gstack-plan",
+     "description": "Use before building a feature: challenge the scope, then review architecture, code quality, tests and performance, and end with a plan to build. (gstack)",
+     "path": "catalog_upstream/gstack/qm/sandbox/skills/gstack-plan/SKILL.md"
+    },
+    {
+     "name": "retro",
+     "description": "Weekly engineering retrospective. Use for: weekly retro, what did we ship. (gstack)",
+     "path": "catalog_upstream/gstack/retro/SKILL.md"
+    },
+    {
      "name": "review",
      "description": "Use when you review a diff before it lands: local changes, a branch or a PR. Use for: review my changes, look over my diff, review this pr. (gstack)",
      "path": "catalog_upstream/gstack/review/SKILL.md"
+    },
+    {
+     "name": "runaway-stopper",
+     "description": "Find runaway Capy threads and subagents, stop or rotate them safely, and prevent repeats. Use for: find runaway threads, stop runaway jobs. (gstack)",
+     "path": "catalog_upstream/gstack/runaway-stopper/SKILL.md"
+    },
+    {
+     "name": "scrape",
+     "description": "Pull data from a web page through the Aside browser — your real, already signed-in sessions. Use for: scrape this page, get data from, pull from. (gstack)",
+     "path": "catalog_upstream/gstack/scrape/SKILL.md"
+    },
+    {
+     "name": "setup-browser-cookies",
+     "description": "Import cookies from your real Chromium browser into the headless browse session. Use for: import browser cookies, login to test site. (gstack)",
+     "path": "catalog_upstream/gstack/setup-browser-cookies/SKILL.md"
+    },
+    {
+     "name": "setup-deploy",
+     "description": "Configure deployment settings for /land-and-deploy. Use for: configure deploy, setup deployment.",
+     "path": "catalog_upstream/gstack/setup-deploy/SKILL.md"
+    },
+    {
+     "name": "setup-gbrain",
+     "description": "Set up gbrain for this coding agent: install the CLI, initialize a local PGLite or Supabase brain, register MCP, capture per-remote trust policy. Use for: setup gbrain, install gbrain, connect gbrain. (gstack)",
+     "path": "catalog_upstream/gstack/setup-gbrain/SKILL.md"
+    },
+    {
+     "name": "gstack-ship",
+     "description": "Ship it: merge the base, run tests, review the diff, bump VERSION and CHANGELOG, push and create a PR. Use for: ship it, create a pr, push to main. (gstack)",
+     "path": "catalog_upstream/gstack/ship/SKILL.md"
+    },
+    {
+     "name": "skillify",
+     "description": "Codify the most recent successful /scrape flow into a permanent browser-skill on disk. Use for: skillify, codify this scrape, save this scrape. (gstack)",
+     "path": "catalog_upstream/gstack/skillify/SKILL.md"
     },
     {
      "name": "spec",
@@ -1307,9 +1577,39 @@
      "path": "catalog_upstream/gstack/spec/SKILL.md"
     },
     {
+     "name": "sync-gbrain",
+     "description": "Keep gbrain current with this repo's code and refresh agent search guidance in CLAUDE.md. Use for: sync gbrain, refresh gbrain, reindex repo. (gstack)",
+     "path": "catalog_upstream/gstack/sync-gbrain/SKILL.md"
+    },
+    {
+     "name": "alpha",
+     "description": "Fixture dispatcher with a mode table and forced-read references.",
+     "path": "catalog_upstream/gstack/test/fixtures/context-bill/tree-a/alpha/SKILL.md"
+    },
+    {
+     "name": "beta",
+     "description": "Clean fixture tool skill with no forced reads and no mode table.",
+     "path": "catalog_upstream/gstack/test/fixtures/context-bill/tree-a/beta/SKILL.md"
+    },
+    {
      "name": "test-audit",
      "description": "Find low-value or duplicate tests and the test-only code they keep alive. Use for: audit the test suite, find low-value tests. (gstack)",
      "path": "catalog_upstream/gstack/test-audit/SKILL.md"
+    },
+    {
+     "name": "ubicloud",
+     "description": "Run a heavy suite, build or eval on an ephemeral 16-vCPU Ubicloud VM: TTL-named VMs, a reaper, quota preflight and a hang watchdog. Use for: run on ubicloud, ubicloud vm, remote test run. (gstack)",
+     "path": "catalog_upstream/gstack/ubicloud/SKILL.md"
+    },
+    {
+     "name": "unfreeze",
+     "description": "Clear the freeze boundary set by /freeze, allowing edits to all directories again. Use for: unfreeze edits, unlock all directories. (gstack)",
+     "path": "catalog_upstream/gstack/unfreeze/SKILL.md"
+    },
+    {
+     "name": "write-skill",
+     "description": "Write a new agent skill or improve one without bloat: the edit ladder, levels, drift and size checks, full diets. Use for: write a skill, improve this skill. (gstack)",
+     "path": "catalog_upstream/gstack/write-skill/SKILL.md"
     }
    ]
   },

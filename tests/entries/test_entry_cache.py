@@ -10,7 +10,11 @@
 #   the broker binding it at its one fixed place only for an entry that keeps one (never for
 #   another entry, never on a machine, never as a place the run names); and a stand-in agent run
 #   for real in its bubblewrap jail through the broker twice, its download counted once, then
-#   again after its file was changed, every step said in the run's record.
+#   again after its file was changed, every step said in the run's record. An entry that keeps
+#   its other downloads too (keep_other_downloads: Scientific Skills) keeps another model the
+#   real client downloaded for its next launch, as the Hub lays it out and nothing else, beside
+#   its checked files, its Setup counting and Clear emptying both; and for real in its jail, the
+#   other repository is there for its next run.
 # Used by: pytest (scripts/run_tests.py collects it). Nothing reaches Hugging Face: the hub is a
 #   stand-in on this computer, its token a stand-in. The jailed check is skipped where bubblewrap
 #   cannot start a sandbox here.
@@ -42,6 +46,9 @@ OTHER_REV = "0" * 40
 FILES = {"config.json": b'{"model": "stand-in"}', "model.safetensors": b"W" * 300_000,
          "tokens.csv": b"gene\nA\nB\n"}
 SNAP = Path("models--ratschlab--DeepSpotM") / "snapshots" / REV
+# Another skill's model on the Hub, downloaded as it works (cache keep_other_downloads).
+OTHER = "stand/other-model"
+OTHER_FILES = {"weights.bin": b"O" * 50_000, "config.json": b'{"other": true}'}
 
 
 @pytest.fixture
@@ -149,13 +156,16 @@ class _Hub(BaseHTTPRequestHandler):
 
     def _answer(self, body_too: bool) -> None:
         name = self.path.split("?")[0].rsplit("/", 1)[-1]
-        if f"/{REPO}/resolve/{REV}/" not in self.path or name not in _Hub.files:
+        pinned = f"/{REPO}/resolve/{REV}/" in self.path
+        other = f"/{OTHER}/resolve/{OTHER_REV}/" in self.path
+        files = _Hub.files if pinned else OTHER_FILES if other else {}
+        if name not in files:
             self.send_response(404)
             self.end_headers()
             return
-        body = _Hub.files[name]
+        body = files[name]
         self.send_response(200)
-        self.send_header("X-Repo-Commit", REV)
+        self.send_header("X-Repo-Commit", REV if pinned else OTHER_REV)
         self.send_header("ETag", f'"{hashlib.sha256(body).hexdigest()}"')
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -191,6 +201,15 @@ def _run_client(files: Path, endpoint: str) -> None:
     for name in FILES:
         hf_hub_download(REPO, name, revision=REV, cache_dir=str(files), endpoint=endpoint,
                         token="hf_stand_in_0000")
+
+
+# Another skill's download as the run's client makes it, into its other downloads' folder.
+def _other_client(hub_dir: Path, endpoint: str) -> None:
+    from huggingface_hub import hf_hub_download
+
+    for name in OTHER_FILES:
+        hf_hub_download(OTHER, name, revision=OTHER_REV, cache_dir=str(hub_dir),
+                        endpoint=endpoint, token="hf_stand_in_0000")
 
 
 def test_the_real_hub_client_downloads_each_file_once_across_two_launches(tc, hub):
@@ -318,6 +337,61 @@ def test_what_is_not_of_its_pinned_revisions_is_removed_and_no_link_is_followed(
     assert outside.read_text(encoding="utf-8") == "keep me" and os.stat(outside).st_nlink == 1
     assert done["removed"] >= 9
     assert "outside its pinned revisions were removed from its cache" in entry_cache.words(done)
+
+
+# Scientific Skills keeps its other skills' Hub downloads too (keep_other_downloads), as a
+# person's own Hugging Face cache does: the real client's download of another model is there
+# for its next launch, which downloads nothing again, while DeepSpot-M's pinned files are kept
+# and checked as ever; of the other downloads only the Hub's own layout is kept (no link out of
+# its repository, no partial download, hard link or stray file, nothing at the pinned
+# repository's place, which its checked files are bound over), no link followed; its Setup
+# counts them and Clear empties them too.
+def test_its_other_hub_downloads_are_kept_between_launches_beside_its_checked_files(
+        tc, hub, tmp_path):
+    e = _deepspot()
+    assert e.manifest.cache.keep_other_downloads
+    s = entry_cache.Session(e)
+    got = s.begin()
+    assert got["others_removed"] == 0 and got["others_bytes"] == 0
+    assert s.binds() == [("--bind", str(s.hub.resolve()), entry_cache.INSIDE),
+                         ("--bind", str((s.files / "models--ratschlab--DeepSpotM").resolve()),
+                          f"{entry_cache.INSIDE}/models--ratschlab--DeepSpotM")]
+    # (In its jail the pinned repository's folder of checked files is bound at its place in
+    # the other downloads' folder; here the client is given each folder as its cache.)
+    _run_client(s.files, hub)
+    _other_client(s.hub, hub)
+    outside = tmp_path / "outside.txt"
+    outside.write_text("keep me")
+    repo = s.hub / "models--stand--other-model"
+    snap = repo / "snapshots" / OTHER_REV
+    (repo / "blobs" / "half.incomplete").write_bytes(b"half")
+    (snap / "escape").symlink_to(outside)
+    (snap / "climb").symlink_to("../../../models--x--y/blobs/z")
+    os.link(outside, snap / "hard")
+    (s.hub / "stray.txt").write_text("x")
+    (s.hub / "models--ratschlab--DeepSpotM" / "planted").write_text("x")
+    done = s.finish()
+    assert len(done["recorded"]) == 3 and done["others_removed"] == 6, done
+    words = entry_cache.words(done)
+    assert "Its other Hugging Face downloads are kept for later runs (under 1 MB)." in words
+    assert "6 things among its other downloads that the Hub's own layout does not hold" in words
+    assert outside.read_text() == "keep me" and os.stat(outside).st_nlink == 1
+    assert sorted(p.name for p in snap.iterdir()) == sorted(OTHER_FILES)
+    assert not list((s.hub / "models--ratschlab--DeepSpotM").iterdir())
+    # Its next launch: DeepSpot-M's files checked and unchanged, the other model still there,
+    # and nothing downloaded again.
+    s = entry_cache.Session(e)
+    got = s.begin()
+    assert (got["checked"], got["unchanged"], got["others_removed"]) == (3, 3, 0)
+    assert got["others_bytes"] > 50_000
+    _run_client(s.files, hub)
+    _other_client(s.hub, hub)
+    assert sorted(_Hub.gets) == sorted([*FILES, *OTHER_FILES]), "downloaded again"
+    s.finish()
+    view = entry_cache.view(e)
+    assert view["bytes"] > 350_000 and view["files"] == 3
+    assert entry_cache.clear(e) == view["bytes"]
+    assert not s.hub.exists() and entry_cache.view(e)["bytes"] == 0
 
 
 def test_a_file_changed_during_a_run_is_deleted(tc, hub):
@@ -464,16 +538,22 @@ def test_the_broker_binds_it_at_its_one_place_only_for_an_entry_that_keeps_one(t
     got = b._launch(req)
     try:
         cmd = got.cmd()
-        files = str(entry_cache.files_dir("scientific-skills").resolve())
-        # Bound read-write at its one fixed place, its variables over the run's own.
-        assert (files, entry_cache.INSIDE) in _binds(cmd)
-        assert [d for _s, d in _binds(cmd) if d == entry_cache.INSIDE] == [entry_cache.INSIDE]
+        where = entry_cache.folder("scientific-skills").resolve()
+        files = str(where / entry_cache.FILES)
+        hub = str(where / entry_cache.HUB)
+        repo = "models--ratschlab--DeepSpotM"
+        # Bound read-write at its one fixed place, its variables over the run's own: its other
+        # downloads' folder there, and DeepSpot-M's checked files over their place in it.
+        binds = _binds(cmd)
+        mine = [b for b in binds if b[1].startswith(entry_cache.INSIDE)]
+        assert mine == [(hub, entry_cache.INSIDE),
+                        (f"{files}/{repo}", f"{entry_cache.INSIDE}/{repo}")], mine
         assert got.env["HF_HUB_CACHE"] == got.env["HUGGINGFACE_HUB_CACHE"] == entry_cache.INSIDE
         assert "HF_HOME" not in got.env
         assert got.cache_report["phase"] == "checked" and entry_cache.in_use("scientific-skills")
         # Its folder is the only place added: the run's writable places are as they were.
         added = {s for s, _d in _binds(cmd)} - {str((tmp_path / "run" / "ws").resolve())}
-        assert files in added
+        assert {hub, f"{files}/{repo}"} <= added
         assert not any(Path(s) == entry_cache.folder("scientific-skills").resolve() for s in added)
         # A second launch of it meanwhile is not given it, and says so.
         other = b._launch(req)
@@ -530,8 +610,19 @@ for name, body in (("model.safetensors", b"W" * 4096), ("config.json", b"{}")):
         f.write(body)
     os.symlink(os.path.join("..", "..", "blobs", sha), p)
     out["downloaded"].append(name)
-# What it must not keep: another repository, a stray file, a link out.
-os.makedirs(os.path.join(hub, "models--other--thing"), exist_ok=True)
+# Another repository, as another skill's download leaves it (kept only by an entry that keeps
+# its other downloads), and what it must not keep: a stray file, a link out.
+other = os.path.join(hub, "models--other--thing")
+osnap = os.path.join(other, "snapshots", "2" * 40)
+out["other_cached"] = os.path.exists(os.path.join(osnap, "weights.bin"))
+if not out["other_cached"]:
+    body = b"O" * 1024
+    sha = hashlib.sha256(body).hexdigest()
+    os.makedirs(os.path.join(other, "blobs"), exist_ok=True)
+    os.makedirs(osnap, exist_ok=True)
+    with open(os.path.join(other, "blobs", sha), "wb") as f:
+        f.write(body)
+    os.symlink(os.path.join("..", "..", "blobs", sha), os.path.join(osnap, "weights.bin"))
 open(os.path.join(hub, "stray.txt"), "w").write("x")
 if not os.path.lexists(os.path.join(snap, "escape")):
     os.symlink("/etc/hostname", os.path.join(snap, "escape"))
@@ -580,18 +671,20 @@ def jail(tmp_path, monkeypatch, tc):
     from harness.runtime import proxy
 
     co = tmp_path / "co"
-    ids = ["weights-agent", "echo-agent"]
+    ids = ["weights-agent", "echo-agent", "hub-agent"]
     shutil.copytree(harness_root() / "adapters" / "_shared", co / "adapters" / "_shared")
     (co / "adapters" / "index.yaml").write_text(yaml.safe_dump({"entries": ids}), encoding="utf-8")
     for i in ids:
         ad = co / "adapters" / (i.replace("-", "_") + "_adapter")
         ad.mkdir(parents=True)
         data = _m(id=i, name=i.replace("-", " ").capitalize(),
-                  source={"path": f"catalog_upstream/{i}"})
-        if i == "weights-agent":
+                  source={"path": f"catalog_upstream/{i}"},
+                  compute={"local": True, "platforms": list(manifest.PLATFORMS)})
+        if i in ("weights-agent", "hub-agent"):
             data["network"] = {"models": "proxy-only", "hosts": ["huggingface.co"]}
             data["cache"] = {"holds": "huggingface-hub", "what": "Its stand-in weights",
-                             "revisions": [{"repo": "stand/weights", "revision": STAND_REV}]}
+                             "revisions": [{"repo": "stand/weights", "revision": STAND_REV}],
+                             **({"keep_other_downloads": True} if i == "hub-agent" else {})}
         (ad / "manifest.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
         (ad / "runner.py").write_text(RUNNER, encoding="utf-8")
         (ad / "requirements.lock").write_text("x==1 --hash=sha256:" + "0" * 64 + "\n", encoding="utf-8")
@@ -625,7 +718,7 @@ def _jailed(w, entry_id: str, n: int) -> tuple[dict, list[dict]]:
     (d / "ws").mkdir(parents=True)
     task = d / "inputs" / "task.md"
     task.parent.mkdir()
-    where = entry_cache.folder("weights-agent")
+    where = entry_cache.folder(entry_id if entry_id != "echo-agent" else "weights-agent")
     task.write_text(f"{where / entry_cache.RECORD} {where / entry_cache.FILES}/stray.txt", encoding="utf-8")
     events: list[dict] = []
     outcome = entry_run.run_entry(
@@ -672,3 +765,33 @@ def test_a_jailed_agent_downloads_once_keeps_it_and_downloads_a_changed_file_aga
     # Another entry's run gets no cache at all.
     got, said = _jailed(w, "echo-agent", 4)
     assert got["hub"] == "" and said == []
+
+
+# For real, in its jail, an entry that keeps its other downloads too (Scientific Skills'
+# kind): the other repository its run's client downloaded is there for its next run, its pinned
+# files downloaded once and checked as ever, and only the Hub's own layout kept; the cache's
+# record and folders are still not in its jail.
+def test_a_jailed_agent_keeps_its_other_downloads_for_its_next_run(jail):
+    w = jail
+    where = entry_cache.folder("hub-agent")
+    got, said = _jailed(w, "hub-agent", 1)
+    assert got["hub"] == entry_cache.INSIDE and not got["other_cached"]
+    assert got["downloaded"] == ["model.safetensors", "config.json"]
+    assert set(got["reach"].values()) == {"FileNotFoundError"}, got["reach"]
+    assert said[1]["reason"] == (
+        "Haskap recorded the sha256 of 2 files it downloaded into its model cache (config.json "
+        "and model.safetensors, under 1 MB), checked before each later run. 1 thing outside its "
+        "pinned revisions was removed from its cache. Its other Hugging Face downloads are kept "
+        "for later runs (under 1 MB). 1 thing among its other downloads that the Hub's own "
+        "layout does not hold (a link leading out of its repository, a partial download, a "
+        "stray file) was removed."), said
+    # The pinned files went to the checked folder, the other repository to its own.
+    files, hub = where / entry_cache.FILES, where / entry_cache.HUB
+    assert sorted(p.name for p in files.iterdir()) == ["models--stand--weights"]
+    assert sorted(p.name for p in hub.iterdir()) == ["models--other--thing",
+                                                     "models--stand--weights"]
+    assert not list((hub / "models--stand--weights").iterdir())
+    # Its second run: the other repository read from the cache, the pinned files checked first.
+    got, said = _jailed(w, "hub-agent", 2)
+    assert got["other_cached"] and got["downloaded"] == []
+    assert "2 files checked against the sha256 Haskap recorded, unchanged" in said[0]["reason"]

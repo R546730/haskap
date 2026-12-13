@@ -5244,5 +5244,9 @@
  "Monitor": "Theo dõi",
  "The run’s workflow, deliverables and activity": "Quy trình, sản phẩm và hoạt động của lượt chạy",
  "asks you": "hỏi bạn",
- "Includes": "Bao gồm"
+ "Includes": "Bao gồm",
+ "Only on {platforms}: {count} of its {total} skills": "Chỉ trên {platforms}: {count} trong {total} skill của nó",
+ "Which ones": "Những skill nào",
+ "Not offered on this computer.": "Không có trên máy tính này.",
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "Các tệp tải khác từ Hugging Face: {size}, được giữ nguyên như khi tải về."
 }

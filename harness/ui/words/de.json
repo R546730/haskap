@@ -5244,5 +5244,9 @@
  "Monitor": "Überwachen",
  "The run’s workflow, deliverables and activity": "Workflow, Ergebnisse und Aktivität des Laufs",
  "asks you": "fragt dich",
- "Includes": "Enthält"
+ "Includes": "Enthält",
+ "Only on {platforms}: {count} of its {total} skills": "Nur auf {platforms}: {count} seiner {total} Skills",
+ "Which ones": "Welche",
+ "Not offered on this computer.": "Auf diesem Computer nicht angeboten.",
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "Seine anderen Hugging-Face-Downloads: {size}, so behalten, wie sie heruntergeladen wurden."
 }

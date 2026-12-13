@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from types import SimpleNamespace
 
@@ -228,6 +229,37 @@ def test_the_description_leaves_no_mention_or_reference_live(tmp_path, monkeypat
     assert "@octocat" not in d["body"] and "@\u200boctocat" in d["body"]
     assert "````text\n" in d["body"]          # a fence longer than the task's own
     assert "@octocat" not in d["title"] and "of a $2.00 spending limit" in d["body"]
+
+
+def test_a_steps_own_pull_request_text_is_the_title_and_opens_the_body(tmp_path, monkeypatch):
+    w, _g = _world(tmp_path, monkeypatch)
+    plain = publish.draft(w.run_dir)
+    assert publish.run_pr_text(w.run_dir) is None
+    nodes = w.run_dir / "host" / "nodes"
+    older = nodes / "build-1" / "outputs" / publish.PR_TEXT
+    older.parent.mkdir(parents=True)
+    older.write_text("# An older draft\n\nNot this one.\n")
+    newer = nodes / "ship-1" / "outputs" / publish.PR_TEXT
+    newer.parent.mkdir(parents=True)
+    newer.write_text("Notes before it\n## Add  rate limits to the API\n\nWhy: @octocat asked.\n"
+                     "- 42 tests\n")
+    os.utime(older, (1, 1))
+    assert publish.run_pr_text(w.run_dir) == (
+        "Add rate limits to the API", "Notes before it\n\nWhy: @octocat asked.\n- 42 tests")
+    d = publish.draft(w.run_dir)
+    assert d["title"] == "Add rate limits to the API"
+    assert d["body"].startswith("Notes before it") and "@\u200boctocat" in d["body"]
+    # Haskap's record of the run follows it: who did the work, its checks, its cost.
+    assert "## Who did the work" in d["body"] and "## Cost" in d["body"]
+    assert "## What was asked" not in d["body"]
+    assert d["commit_message"] == plain["commit_message"]
+    # A link where the file should be is not followed; a file with no title is not used.
+    newer.unlink()
+    newer.symlink_to(older)
+    os.utime(older, (1, 1))
+    assert publish.run_pr_text(w.run_dir) == ("An older draft", "Not this one.")
+    older.write_text("\n\n")
+    assert publish.run_pr_text(w.run_dir) is None
 
 
 @pytest.mark.parametrize("mode", ["auto_checks", "full_auto"])

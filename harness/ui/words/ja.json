@@ -5244,5 +5244,9 @@
  "Monitor": "モニター",
  "The run’s workflow, deliverables and activity": "実行のワークフロー、成果物、アクティビティ",
  "asks you": "あなたに質問",
- "Includes": "含まれるもの"
+ "Includes": "含まれるもの",
+ "Only on {platforms}: {count} of its {total} skills": "{platforms} のみ: 全 {total} 個のスキルのうち {count} 個",
+ "Which ones": "どれか",
+ "Not offered on this computer.": "このコンピューターでは使えません。",
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "そのほかの Hugging Face のダウンロード: {size}、ダウンロードしたまま保持。"
 }
