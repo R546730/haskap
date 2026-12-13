@@ -130,6 +130,24 @@ def test_an_other_environment_is_installed_and_part_of_the_pin(entry_with_index)
     assert install.install_dir(entry) != moved
 
 
+# The interpreter a jail is given is the one the environment runs on: its prefix (bin/'s parent
+# on Linux and macOS; on Windows the folder python.exe is in, never the folder of every Python
+# installed beside it, which each launch would otherwise be granted file by file).
+def test_an_environments_interpreter_is_its_own_prefix(tmp_path):
+    prefix = tmp_path / "Python" / "pythoncore-3.12-64"
+    home = prefix if sys.platform == "win32" else prefix / "bin"
+    home.mkdir(parents=True)
+    (home / ("python.exe" if sys.platform == "win32" else "python3")).write_bytes(b"")
+    (tmp_path / "Python" / "pythoncore-3.14-64").mkdir()
+    inst = tmp_path / "inst"
+    (inst / "venv").mkdir(parents=True)
+    (inst / "venv" / "pyvenv.cfg").write_text(f"home = {home}\nversion = 3.12\n",
+                                              encoding="utf-8")
+    assert install.interpreter_root(inst) == prefix
+    (inst / "venv" / "pyvenv.cfg").write_text("version = 3.12\n", encoding="utf-8")
+    assert install.interpreter_root(inst) is None
+
+
 def _real_tool_homes() -> dict | None:
     root = os.environ.get("HASKAP_TEST_ISOLATED_TOOLCHAINS") or ""
     if not root:
