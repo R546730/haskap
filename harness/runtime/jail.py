@@ -228,6 +228,12 @@ class JailSpec:
     # () for none. ``emulate_python`` is the system Python that launcher is run by.
     emulate: tuple[tuple[str, str], ...] = ()
     emulate_python: str = "/usr/bin/python3"
+    # Windows only: ports of this computer's loopback its programs name (a target app's, a
+    # service on this computer), which its in-jail forwarder serves. A container shares this
+    # computer's ports, so each is served on a free port of its own instead, and every
+    # "127.0.0.1:PORT" and "localhost:PORT" it is given is rewritten to that one
+    # (harness.runtime.windows_jail); a Linux jail's own network has the port itself.
+    loopback_ports: tuple[int, ...] = ()
 
 
 # Where env_exec is bound in a jail without a way out (JailSpec.env_fd).

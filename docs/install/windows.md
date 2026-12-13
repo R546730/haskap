@@ -120,6 +120,13 @@ all go through it: for those, the forwarder stands in for the host with a certif
 run's own authority, trusted only inside the jail, and sends the request to Haskap's proxy on
 the run's grant. A program that ignores its proxy variables reaches nothing at all.
 
+An AppContainer shares the PC's TCP ports. A server the person runs on this PC (a Qdrant
+server, a model server on `localhost`, a target app) already holds its own port, so the forwarder
+in the jail listens on a free port instead. Every `localhost:PORT` and `127.0.0.1:PORT` in the
+program's arguments and environment is rewritten to that port, and the forwarder carries each
+connection to the real server through the way out. A port named only in a file the program reads
+is not rewritten.
+
 An entry's installation, a pinned toolchain's folder and a pinned upstream source hold only
 public code. The first jail that reads one makes it readable by every AppContainer, as Program
 Files is, once. Later launches then add and remove no access-list entries on their thousands of

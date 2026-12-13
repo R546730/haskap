@@ -13,7 +13,9 @@
 #   installed, which fails in an AppContainer (com_error: the path is not found): in a jail it
 #   reads those folders from APPDATA, LOCALAPPDATA and PROGRAMDATA, which the jail names (its
 #   own home's, harness.runtime.windows_jail.rewrite_env), a program's own data folder from
-#   XDG_DATA_HOME when Haskap names one. Then the next sitecustomize on sys.path, if any, runs.
+#   XDG_DATA_HOME when Haskap names one. And a connection to this computer's loopback on a
+#   port the jail serves on another (HASKAP_LOOPBACK_PORTS) goes to that one. Then the next
+#   sitecustomize on sys.path, if any, runs.
 # Used by: every Python program the Windows jail starts without -I or -E
 #   (windows_jail.with_helpers puts this folder first on PYTHONPATH), and
 #   tests/native_runtime/test_windows_jail.py.
@@ -114,6 +116,40 @@ def _appdirs_from_environment() -> None:
     sys.meta_path.insert(0, _Finder())
 
 
+# Sends each connection to a port of this computer's loopback that the jail serves on another
+#   (HASKAP_LOOPBACK_PORTS: "PORT=SERVED,...", windows_jail: a server the person runs here
+#   holds its own port, and a container shares this computer's ports) to the port it is served
+#   on: for an address the jail could not rewrite where it is named (a file the program
+#   reads, such as an entry's accounts file).
+def _loopback_ports() -> None:
+    import socket
+
+    try:
+        served = {int(a): int(b) for a, _, b in (
+            x.partition("=") for x in os.environ.get("HASKAP_LOOPBACK_PORTS", "").split(",") if x)}
+    except ValueError:
+        return
+    if not served:
+        return
+    real_connect, real_connect_ex = socket.socket.connect, socket.socket.connect_ex
+
+    def moved(sock, address):
+        if (sock.family == socket.AF_INET and isinstance(address, tuple) and len(address) == 2
+                and isinstance(address[0], str)
+                and address[0].lower() in ("127.0.0.1", "localhost")
+                and isinstance(address[1], int) and address[1] in served):
+            return ("127.0.0.1", served[address[1]])
+        return address
+
+    def connect(self, address):
+        return real_connect(self, moved(self, address))
+
+    def connect_ex(self, address):
+        return real_connect_ex(self, moved(self, address))
+
+    socket.socket.connect, socket.socket.connect_ex = connect, connect_ex
+
+
 # Runs the sitecustomize this one stands in front of, as site would have.
 def _next_sitecustomize() -> None:
     import importlib.machinery
@@ -138,4 +174,5 @@ if sys.platform == "win32":
     if inside:
         _private_folders_inherit()
         _appdirs_from_environment()
+        _loopback_ports()
 _next_sitecustomize()

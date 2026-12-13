@@ -886,10 +886,14 @@ def test_its_qdrant_vector_store_is_on_the_persons_own_server(tmp_path, monkeypa
     script.parent.mkdir()
     script.write_text(QDRANT_STANDIN, encoding="utf-8")
     log = tmp_path / "qdrant.jsonl"
-    python = _installed() / "venv" / "bin" / "python"
+    python = install.venv_python(_installed() / "venv")
+    # (Windows' Python needs SYSTEMROOT for its sockets.)
+    env = {"HOME": str(tmp_path), "PATH": os.environ.get("PATH", "") if sys.platform == "win32"
+           else "/usr/bin:/bin", **({"SYSTEMROOT": os.environ.get("SYSTEMROOT", r"C:\Windows")}
+                                   if sys.platform == "win32" else {})}
     proc = subprocess.Popen([str(python), "-I", str(script), str(port), str(log)],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                            cwd=tmp_path, env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"})
+                            cwd=tmp_path, env=env)
     try:
         assert proc.stdout.readline().strip() == "ready", proc.stdout.read()
         monkeypatch.setattr(accounts, "env_for", lambda _m: {
