@@ -19,6 +19,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -119,8 +120,8 @@ def test_its_tool_is_exactly_the_one_upstream_registers():
 
 def _installed(tmp_path: Path, monkeypatch) -> Path:
     inst = tmp_path / "inst"
-    (inst / "venv" / "bin").mkdir(parents=True)
-    (inst / "venv" / "bin" / "python").write_bytes(b"#!/bin/sh\n")
+    install.venv_bin(inst / "venv").mkdir(parents=True)
+    install.venv_python(inst / "venv").write_bytes(b"#!/bin/sh\n")
     monkeypatch.setattr(install, "installed", lambda entry: inst)
     return inst
 
@@ -129,7 +130,7 @@ def test_its_server_is_the_shim_on_its_source_and_installation(tmp_path, monkeyp
     inst = _installed(tmp_path, monkeypatch)
     e = _entry()
     assert packs.mcp_servers(e) == {"pdf2zh": {
-        "command": str(inst / "venv" / "bin" / "python"),
+        "command": str(install.venv_python(inst / "venv")),
         "args": ["-I", f"{e.adapter_dir}/shim/haskap_pdf2zh_mcp.py", str(e.source_dir),
                  str(inst)],
         "env": {"HF_HUB_OFFLINE": "1", "HF_HUB_DISABLE_TELEMETRY": "1", "DO_NOT_TRACK": "1"},
@@ -284,7 +285,8 @@ def test_the_jail_translates_a_pdf_with_its_tool_through_the_way_out(tmp_path, m
     (ws / "notes.pdf").write_bytes(tiny_pdf())
     (ws / "ca.pem").write_bytes(ca)
     (ws / "client.py").write_text(CLIENT, encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxm-", dir="/tmp"))
+    # (A short folder: a Unix socket's path is at most 107 bytes.)
+    ptmp = Path(tempfile.mkdtemp(prefix="hxm-", dir=None if sys.platform == "win32" else "/tmp"))
     gates = []
     real_gate = way_out.HostsGate
 
