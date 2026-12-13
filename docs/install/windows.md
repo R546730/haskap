@@ -147,8 +147,10 @@ them be moved, so Haskap waits for them (up to a minute for a folder) rather tha
 - Catalog entries without a Windows build (most of the catalog today: each needs a Windows
   pin), and entries that need system packages, a display, a browser, containers or the GPU.
 - OpenCode: on Linux each command it runs is kept from its connection's grant by a sandbox of
-  its own; inside one AppContainer a command could read OpenCode's memory, and a program in an
-  AppContainer cannot make another, so it is not run on Windows yet.
+  its own. On Windows a command runs in OpenCode's own AppContainer, which could read
+  OpenCode's memory unless OpenCode's process closes itself to the container as Haskap's grant
+  guard does; that, and a Windows form of its start and its confined shell (POSIX scripts
+  today), are not done yet, so it is not run on Windows.
 - Google Chrome must be installed by hand.
 - Voice input and voice calls on Windows on ARM (ONNX Runtime 1.23.2, which the voice call's
   end-of-turn model runs on, has no wheel for it), and tool search's model there (PyTorch's
