@@ -284,14 +284,18 @@ def test_support_reports_a_sandbox_need_this_computer_cannot_give(monkeypatch):
         assert support.refusal(m, "api_key") == ""
         return
     if sys.platform == "win32":
-        # Windows gives no display at all (needs.WINDOWS_REFUSALS), asked of a stand-in for a
-        # PC this entry has a build for and whose sandbox works.
+        # Windows gives a display (a desktop of the launch's own, display.WindowsDesktop) and
+        # no GPU (needs.WINDOWS_REFUSALS), asked of a stand-in for a PC this entry has a build
+        # for and whose sandbox works.
         from harness.entries import install, needs
         from harness.runtime import windows_jail
 
         monkeypatch.setattr(install, "platform_key", lambda: "linux-x64")
         monkeypatch.setattr(windows_jail, "problem", lambda: "")
-        assert needs.windows_problem("display") in support.refusal(m, "api_key")
+        assert needs.windows_problem("display") == ""
+        assert support.refusal(m, "api_key") == ""
+        gpu = manifest.EntryManifest.model_validate(_m(sandbox={"needs": ["gpu"]}))
+        assert needs.windows_problem("gpu") in support.refusal(gpu, "api_key")
         return
     monkeypatch.setattr(display, "problem", lambda: "needs Xvfb, which is not installed")
     assert "Xvfb" in support.refusal(m, "api_key")

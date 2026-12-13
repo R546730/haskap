@@ -303,6 +303,12 @@ _BINDINGS = [
     ("advapi32", "GetSecurityDescriptorDacl", BOOL,
      [LPVOID, ctypes.POINTER(BOOL), ctypes.POINTER(PACL), ctypes.POINTER(BOOL)], "bool"),
     ("advapi32", "FreeSid", LPVOID, [PSID], None),
+    ("user32", "CreateDesktopW", HANDLE, [LPCWSTR, LPCWSTR, LPVOID, DWORD, DWORD, LPVOID],
+     "handle"),
+    ("user32", "CloseDesktop", BOOL, [HANDLE], "bool"),
+    ("user32", "GetProcessWindowStation", HANDLE, [], "handle"),
+    ("user32", "GetUserObjectInformationW", BOOL,
+     [HANDLE, ctypes.c_int, LPVOID, DWORD, ctypes.POINTER(DWORD)], "bool"),
     ("userenv", "CreateAppContainerProfile", HRESULT,
      [LPCWSTR, LPCWSTR, LPCWSTR, LPVOID, DWORD, ctypes.POINTER(PSID)], None),
     ("userenv", "DeleteAppContainerProfile", HRESULT, [LPCWSTR], None),
@@ -1209,11 +1215,12 @@ def _inheritable_copy(handle) -> int | None:
 #   (ERROR_ENVVAR_NOT_FOUND) and gives the program <LOCALAPPDATA>\Packages\<container>\AC.
 #   With ``debug`` the calling thread is the debugger of the program and of every process it
 #   starts (DEBUG_PROCESS): that thread must then take their debug events
-#   (harness.runtime.windows_exec_guard), or they wait for ever.
+#   (harness.runtime.windows_exec_guard), or they wait for ever. With ``desktop`` (a
+#   Desktop's path) it starts on that desktop, and what it starts with it (``new_desktop``).
 # Errors: WindowsSandboxError (nothing is left running); ValueError for a bad argv or env.
 def start(argv: list[str], *, container: Container, cwd: str, env: dict[str, str],
           limits: Limits, job_name: str, stdin=None, stdout=None, stderr=None,
-          inherit: tuple[int, ...] = (), debug: bool = False) -> Started:
+          inherit: tuple[int, ...] = (), debug: bool = False, desktop: str = "") -> Started:
     if not job_name:
         raise ValueError("a job name is needed")
     if not any(k.upper() == "LOCALAPPDATA" for k in env):
@@ -1253,6 +1260,8 @@ def start(argv: list[str], *, container: Container, cwd: str, env: dict[str, str
             si = STARTUPINFOEXW()
             si.StartupInfo.cb = ctypes.sizeof(STARTUPINFOEXW)
             si.StartupInfo.dwFlags = STARTF_USESTDHANDLES
+            if desktop:
+                si.StartupInfo.lpDesktop = desktop
             si.StartupInfo.hStdInput, si.StartupInfo.hStdOutput, si.StartupInfo.hStdError = (
                 copies)
             si.lpAttributeList = ctypes.addressof(buf)
@@ -1283,6 +1292,69 @@ def start(argv: list[str], *, container: Container, cwd: str, env: dict[str, str
                 with contextlib.suppress(OSError):
                     api.CloseHandle(c)
     return Started(pid=int(pi.dwProcessId), process_handle=pi.hProcess, job_handle=job)
+
+
+# ---- A desktop of its own (a run's display) ----
+# A program with a window (Blender, Godot's editor) is started on a desktop made for its
+# launch alone, in this session's window station, as a Linux jail is given an X display of its
+# own: its windows are never shown on the person's desktop, nothing typed or clicked there
+# reaches them, and a window on one desktop cannot see, hook or send input to a window on
+# another. Its access list lets in this user, SYSTEM and the launch's AppContainer only. It
+# goes when its last handle is closed and no program is left on it. The job's UI limits stay
+# (JOB_OBJECT_UILIMIT_DESKTOP: a program in it cannot make or switch to another desktop).
+DESKTOP_ALL_ACCESS = 0x000F01FF          # every DESKTOP_* right with STANDARD_RIGHTS_REQUIRED
+UOI_NAME = 2
+
+
+class SECURITY_ATTRIBUTES(ctypes.Structure):
+    _fields_ = [("nLength", DWORD), ("lpSecurityDescriptor", LPVOID), ("bInheritHandle", BOOL)]
+
+
+@dataclass
+class Desktop:
+    # Its name as a program is started on it ("WinSta0\\haskap.jail.<id>").
+    path: str
+    handle: int
+
+    # Closes the launcher's handle (the desktop goes once no program is left on it). Safe to
+    #   call twice.
+    def close(self) -> None:
+        if self.handle:
+            h, self.handle = self.handle, 0
+            with contextlib.suppress(OSError):
+                _api().CloseDesktop(h)
+
+
+# Returns: The name of this process's window station ("WinSta0" in a signed-in session).
+def window_station() -> str:
+    api = _api()
+    buf = ctypes.create_unicode_buffer(256)
+    need = DWORD()
+    api.GetUserObjectInformationW(api.GetProcessWindowStation(), UOI_NAME, buf,
+                                  ctypes.sizeof(buf), ctypes.byref(need))
+    return buf.value
+
+
+# Returns: The SDDL of the access list a desktop for the container ``sid`` is made with: this
+#   user, SYSTEM and that container, each with every right; nothing inherited, nobody else.
+def desktop_sddl(sid: str, user: str) -> str:
+    return f"D:P(A;;GA;;;{user})(A;;GA;;;SY)(A;;GA;;;{sid})"
+
+
+# Returns: A new desktop named ``name`` in this process's window station that only this user,
+#   SYSTEM and the AppContainer ``sid`` may use (``desktop_sddl``).
+# Errors: WindowsSandboxError when Windows refuses.
+def new_desktop(name: str, sid: str) -> Desktop:
+    api = _api()
+    psd = LPVOID()
+    api.ConvertStringSecurityDescriptorToSecurityDescriptorW(desktop_sddl(sid, user_sid()), 1,
+                                                             ctypes.byref(psd), None)
+    try:
+        sa = SECURITY_ATTRIBUTES(ctypes.sizeof(SECURITY_ATTRIBUTES), psd, False)
+        handle = api.CreateDesktopW(name, None, None, 0, DESKTOP_ALL_ACCESS, ctypes.byref(sa))
+    finally:
+        api.LocalFree(psd)
+    return Desktop(path=f"{window_station()}\\{name}", handle=int(handle))
 
 
 # ---- The readiness probe ----

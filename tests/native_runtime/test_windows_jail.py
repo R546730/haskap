@@ -155,6 +155,22 @@ def test_what_has_no_windows_form_is_refused(place, group, words):
         build(place, layout)
 
 
+# A display is one mount group (display.WindowsDesktop.mounts): the plan asks the launcher
+# for a desktop of the launch's own, and nothing is granted for it; without it, no desktop.
+def test_a_display_asks_the_launcher_for_a_desktop_of_its_own(place):
+    from harness.runtime import display
+
+    screen = display.WindowsDesktop()
+    assert screen.start() is screen and screen.env() == {}
+    layout = jail.JailSpec(chdir=place.work, mounts=(jail.rw(place.work), *screen.mounts()))
+    made = build(place, layout)
+    plain = build(place, jail.JailSpec(chdir=place.work, mounts=(jail.rw(place.work),)))
+    assert made.plan["desktop"] is True and "desktop" not in plain.plan
+    # (Each launch has its own folders: the same grants, under other names.)
+    assert len(made.plan["grants"]) == len(plain.plan["grants"])
+    screen.close()
+
+
 def test_a_container_root_and_a_transparent_way_out_are_refused(place):
     root = jail.Root(rootfs=place.inst, loader="/lib/ld.so", libdirs=())
     with pytest.raises(windows_jail.Unsupported, match="container"):
@@ -313,7 +329,7 @@ def test_an_entry_on_every_default_platform_declares_no_platform_limit():
     assert limited(one)
 
 
-def test_every_need_is_refused_on_windows_with_its_reason(monkeypatch):
+def test_every_need_but_a_display_is_refused_on_windows_with_its_reason(monkeypatch):
     import sys
 
     from harness.entries import needs
@@ -321,6 +337,10 @@ def test_every_need_is_refused_on_windows_with_its_reason(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     for need in needs.NEEDS:
         why = needs.problem(need)
+        if need == "display":
+            # A desktop of the launch's own (display.WindowsDesktop): nothing to refuse.
+            assert why == ""
+            continue
         assert why and ("Windows" in why or "AppContainer" in why), need
     # The public web and interception are given, through the jail's one way out (its proxy).
     m = types.SimpleNamespace(network=types.SimpleNamespace(web="public"),

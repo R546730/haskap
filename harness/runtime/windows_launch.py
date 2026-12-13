@@ -147,9 +147,14 @@ def run(plan_path: Path) -> int:
     forwarder = None
     started = None
     guard = None
+    desktop = None
     try:
         container = windows_sandbox.new_container(plan["name"])
         ledger.container(container.name)
+        if plan.get("desktop"):
+            # Its display: a desktop of its own that only its container may use
+            # (windows_sandbox.new_desktop), gone with the launch.
+            desktop = windows_sandbox.new_desktop(plan["name"], container.sid)
         for path, access in plan.get("grants") or []:
             if access == "read":
                 if any(os.path.isfile(os.path.join(path, n)) for n in ("python.exe", "pyvenv.cfg")):
@@ -205,7 +210,8 @@ def run(plan_path: Path) -> int:
             env = {**env, name: value}
         started = windows_sandbox.start(plan["argv"], container=container, cwd=plan["cwd"],
                                         env=env, limits=limits, job_name=job,
-                                        debug=guard is not None)
+                                        debug=guard is not None,
+                                        desktop=desktop.path if desktop else "")
         listed = _list_preview_ports(plan.get("preview"), started)
         try:
             if guard is not None:
@@ -228,6 +234,8 @@ def run(plan_path: Path) -> int:
                     s.kill()
                 with contextlib.suppress(Exception):
                     s.close()
+        if desktop is not None:
+            desktop.close()
         for g in reversed(grants):
             with contextlib.suppress(Exception):
                 g.revoke()

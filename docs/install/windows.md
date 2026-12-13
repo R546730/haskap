@@ -120,13 +120,20 @@ all go through it: for those, the forwarder stands in for the host with a certif
 run's own authority, trusted only inside the jail, and sends the request to Haskap's proxy on
 the run's grant. A program that ignores its proxy variables reaches nothing at all.
 
+An entry that needs a display (on Linux an Xvfb of its own: Blender, Godot, text-to-cad's
+snapshots) is given a desktop of its own on Windows: a new desktop in your sign-in's window
+station that only you, the system and that run's AppContainer may use, made when the run starts
+and closed when it ends. Its windows are never on your screen, it cannot read or send input to
+your windows, and it has your graphics card's OpenGL as any program does. No administrator is
+needed.
+
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
 
 ## What does not work on Windows yet
 
 - Catalog entries without a Windows build (most of the catalog today: each needs a Windows
-  pin), and entries that need system packages, a display, a browser, containers or the GPU.
+  pin), and entries that need system packages, a browser, containers or the GPU.
 - OpenCode: on Linux each command it runs is kept from its connection's grant by a sandbox of
   its own; inside one AppContainer a command could read OpenCode's memory, and a program in an
   AppContainer cannot make another, so it is not run on Windows yet.
