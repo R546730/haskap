@@ -197,12 +197,20 @@ def plain_name(name: str) -> str:
 
 
 # Returns: The script a Windows shell runs as ``argv`` (cmd's /c, /k or /r; PowerShell's
-#   -Command or -EncodedCommand), or None. ``name`` is its plain name.
+#   -Command or -EncodedCommand), or None. ``name`` is its plain name. cmd reads its switches
+#   as written, however they are run together: "/c", "/C", "/d/s/c" and "/cdel x" (the
+#   command glued to the switch) all start the command after it, so each is read so here too
+#   (a switch read only as a word of its own would let "cmd /cdel x" past the check).
 def windows_script(name: str, argv: list[str]) -> str | None:
     if name == "cmd":
         for i, a in enumerate(argv[1:], 1):
-            if a.lower() in ("/c", "/k", "/r"):
-                return " ".join(argv[i + 1:])
+            if not a.startswith("/"):
+                continue
+            parts = a.split("/")[1:]
+            for k, part in enumerate(parts):
+                if part[:1].lower() in ("c", "k", "r"):
+                    glued = "/".join([part[1:], *parts[k + 1:]])
+                    return " ".join(x for x in (glued, *argv[i + 1:]) if x)
         return None
     if name in ("powershell", "pwsh"):
         for i, a in enumerate(argv[1:], 1):
