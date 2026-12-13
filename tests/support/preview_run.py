@@ -2,7 +2,9 @@
 # Purpose: Runs an entry point that serves a page for the person (manifest sandbox.preview) in
 #   its real jail, waits for its page's port in its preview bridge's list, and lets a test ask
 #   it through the bridge as Haskap's previews do (harness.ui.previews), then stops the run as
-#   the person would (Controls.stop).
+#   the person would (Controls.stop). On Windows the bridge's socket is reached as
+#   harness.ui.previews reaches it there (winsock_unix), and the broker's folder is made in the
+#   system's temporary folder (there is no /tmp).
 # Used by: tests/entries/test_videolingo_adapter.py, tests/entries/test_promptfoo_adapter.py,
 #   tests/entries/test_shinka_evolve_adapter.py, tests/entries/test_bambooai_adapter.py.
 
@@ -12,6 +14,7 @@ import json
 import os
 import shutil
 import socket
+import sys
 import tempfile
 import threading
 import time
@@ -51,13 +54,18 @@ class Served:
     #   the bridge refuses the port); with ``body`` (JSON), to a POST of it; ``cookie`` sent
     #   with either.
     def get(self, port: int, path: str, body: dict | None = None, cookie: str = "") -> bytes:
-        s = socket.socket(socket.AF_UNIX)
-        here = Path.cwd()
-        os.chdir(self.where)        # its socket's path, relative: a short one
-        try:
-            s.connect("bridge.sock")
-        finally:
-            os.chdir(here)
+        if sys.platform == "win32":
+            from harness.ui import previews
+
+            s = previews.connect(self.where)
+        else:
+            s = socket.socket(socket.AF_UNIX)
+            here = Path.cwd()
+            os.chdir(self.where)        # its socket's path, relative: a short one
+            try:
+                s.connect("bridge.sock")
+            finally:
+                os.chdir(here)
         s.settimeout(20)
         data = json.dumps(body).encode() if body is not None else b""
         s.sendall(f"{port}\n{'POST' if body is not None else 'GET'} {path} HTTP/1.1\r\n"
@@ -89,7 +97,7 @@ def serving(entry_id: str, point: str, tmp_path: Path, task_text: str, port: int
     task.write_text(task_text, encoding="utf-8")
     srv = ThreadingHTTPServer(("127.0.0.1", 0), _NoModel)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir=None if sys.platform == "win32" else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp,
                       writable=[tmp_path]).start()
     controls = entry_run.Controls()
