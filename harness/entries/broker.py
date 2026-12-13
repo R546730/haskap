@@ -1127,6 +1127,20 @@ class Broker:
             from harness.runtime import toolchains
 
             readable.append(toolchains.pinned_tool_home(name).resolve())
+        binary_tool = getattr(getattr(entry.manifest, "install", None), "toolchain", "")
+        if sys.platform == "win32" and binary_tool in install.WINDOWS_COMPANIONS:
+            # What its pinned binary runs with on Windows, installed with it (GitHub Copilot
+            # CLI's PowerShell 7 and Node: install.WINDOWS_COMPANIONS), read-only.
+            for name in install.WINDOWS_COMPANIONS[binary_tool]:
+                found = install.companion_folder(name)
+                if found is not None:
+                    readable.append(found.resolve())
+            if binary_tool in install.WINDOWS_UNPACKED:
+                # Its own package, unpacked by Haskap, which it runs there.
+                from harness.runtime import toolchains
+
+                readable.append((toolchains.install_root()
+                                 / install.WINDOWS_UNPACKED[binary_tool]).resolve())
         if getattr(getattr(entry.manifest, "install", None), "toolchain", "") == "claude-code":
             # On a Mac the pinned Claude Code is the native one (harness.subscription.
             # native_claude: Haskap's own copy, or the official install), read-only: the

@@ -253,6 +253,12 @@ run says so: on Linux they run through Haskap's checked shell and server.
 - Running an entry on a saved machine: the machine agent is a Linux program (bubblewrap,
   Linux's resource limits), and a machine is given this PC's installation of the entry, which
   is a Windows one, so a Linux machine refuses it.
+- GitHub Copilot CLI: Haskap pins its Windows build, the portable PowerShell 7 it runs its
+  commands in (`pwsh` in `config/toolchains.yaml`, by sha256) and the Node its own package runs
+  on (its single-executable binary ignores `NODE_OPTIONS`, so it cannot load the preload Node
+  needs in the sandbox; Haskap unpacks the package once per version beside the toolchains, in
+  `copilot-package`). In the sandbox its check hook and its MCP servers do not start yet, so
+  it is not offered on Windows.
 - Voice input and voice calls on Windows on ARM (ONNX Runtime 1.23.2, which the voice call's
   end-of-turn model runs on, has no wheel for it), and tool search's model there (PyTorch's
   CPU build is pinned for x64). On x64 all three work.
