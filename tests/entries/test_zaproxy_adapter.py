@@ -19,10 +19,34 @@ from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from harness.runtime import winsock_unix
 
-# OWASP ZAP runs only on Linux (its manifest names Linux alone), on Haskap's container engine.
-pytestmark = pytest.mark.skipif(sys.platform == "win32",
-                                reason="OWASP ZAP runs only on Linux, on Haskap's container "
-                                       "engine (its manifest names no Windows build)")
+# OWASP ZAP runs on Haskap's container engine on Linux, and natively in its own jail on Windows
+# x64 (its own release on its pinned Java). The tests of its Linux form set the runner's WINDOWS
+# off (``linux_form``), so they run on every computer; those of its Windows form set it on.
+
+
+@pytest.fixture
+def linux_form(monkeypatch):
+    from adapters.zaproxy_adapter import runner
+
+    monkeypatch.setattr(runner, "WINDOWS", False)
+
+
+@pytest.fixture
+def windows_form(monkeypatch):
+    from adapters.zaproxy_adapter import runner
+
+    monkeypatch.setattr(runner, "WINDOWS", True)
+
+
+# Returns: Its manifest as it is read on ``platform`` (its platform_needs applied there).
+def _manifest_on(platform: str, monkeypatch):
+    import yaml
+
+    from harness.entries import manifest
+
+    monkeypatch.setattr(manifest, "_platform_key", lambda: platform)
+    doc = yaml.safe_load((_entry().adapter_dir / "manifest.yaml").read_text(encoding="utf-8"))
+    return manifest.EntryManifest.model_validate(doc)
 
 
 def _entry():
@@ -33,9 +57,8 @@ def _entry():
 
 # ------------------------------------------------------------------ manifest
 
-def test_its_manifest_is_a_no_model_container_engine_scanner():
-    e = _entry()
-    m = e.manifest
+def test_its_manifest_is_a_no_model_container_engine_scanner(monkeypatch):
+    m = _manifest_on("linux-x64", monkeypatch)
     assert m.kind == "own-client" and m.outcome == "Check my web app for vulnerabilities"
     assert m.models.protocol == "none"
     assert m.controls["risky_commands"] == "no-commands"
@@ -81,7 +104,7 @@ def test_its_lockfile_is_hash_locked():
 
 # ------------------------------------------------------------------ runner
 
-def test_its_runner_builds_a_plan_with_the_docker_socket(tmp_path):
+def test_its_runner_builds_a_plan_with_the_docker_socket(tmp_path, linux_form):
     from adapters.zaproxy_adapter import runner
 
     e = _entry()
@@ -155,7 +178,8 @@ def test_zap_to_sarif_handles_an_empty_report():
 
 # Its other scans: full (active), API (a definition file), its Automation Framework on a plan;
 # its own options from zap: lines, a file they name copied into its container.
-def test_its_full_api_and_automation_scans_take_their_plans_from_the_task(tmp_path):
+def test_its_full_api_and_automation_scans_take_their_plans_from_the_task(tmp_path,
+                                                                          linux_form):
 
     from adapters.zaproxy_adapter import runner
 
@@ -226,7 +250,7 @@ def test_every_scan_reaches_the_app_through_the_containers_way_out():
 
 # Its daemon and GUI: preview entry points, an API key the run makes (unless the task gives
 # one), the port its daemon's -port names, the files their options name copied in.
-def test_its_daemon_and_gui_are_preview_servers_with_their_own_plans(tmp_path):
+def test_its_daemon_and_gui_are_preview_servers_with_their_own_plans(tmp_path, linux_form):
     from adapters.zaproxy_adapter import runner
 
     e = _entry()
@@ -271,7 +295,9 @@ def test_its_daemon_and_gui_are_preview_servers_with_their_own_plans(tmp_path):
 
 
 # Its relay: a connection's bytes reach the server through the drop folder, and what the
-# server sends comes back in whole-block records the shim reads.
+# server sends comes back in whole-block records the shim reads. (It runs in ZAP's Linux
+# container alone, with Linux's Unix sockets: Windows runs ZAP without it.)
+@pytest.mark.skipif(sys.platform == "win32", reason="relay.py runs in ZAP's Linux container only")
 def test_its_relay_carries_a_connection_both_ways(tmp_path):
     import socket
     import subprocess
@@ -327,7 +353,7 @@ def test_its_relay_carries_a_connection_both_ways(tmp_path):
 # the app) and exposes ZAP's proxy port to this computer for the run: its daemon's port, or
 # with "view: gui" the GUI's ZAP behind Webswing (8090, or its -port); the plan's
 # LaunchPlan.exposed_port is that port.
-def test_its_proxy_exposes_zaps_proxy_port_and_reads_the_public_web(tmp_path):
+def test_its_proxy_exposes_zaps_proxy_port_and_reads_the_public_web(tmp_path, linux_form):
     from adapters.zaproxy_adapter import runner
 
     e = _entry()
@@ -381,7 +407,8 @@ def test_its_proxy_exposes_zaps_proxy_port_and_reads_the_public_web(tmp_path):
 # ZAP loads it (-certload); one about to expire or unreadable, a new one; a task that loads its
 # own (-certload) is left to it. The shim keeps only one whose certificate is the one ZAP's API
 # serves, readable by its owner alone.
-def test_its_proxys_root_certificate_is_made_once_and_kept(tmp_path, monkeypatch):
+def test_its_proxys_root_certificate_is_made_once_and_kept(tmp_path, monkeypatch,
+                                                           linux_form):
     import datetime as dt
 
     from cryptography import x509
@@ -529,7 +556,8 @@ def test_an_exposed_port_is_carried_through_the_preview_bridge(tmp_path):
         want = free.getsockname()[1]
         free.close()
         srv = inbound.exposed(want)
-        assert srv.getsockname()[1] == want
+        # (On Windows the jail's port is this PC's, its program's to listen on: another.)
+        assert (srv.getsockname()[1] == want) != (sys.platform == "win32")
         srv.close()
     finally:
         taken.close()
@@ -552,14 +580,11 @@ def test_its_proxy_serves_your_browser_live(tmp_path, monkeypatch):
     import time
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-    from harness.runtime import browser_gate, container
+    from harness.runtime import browser_gate
     from tests.entries.test_codex_security_adapter import _certs
     from tests.support import preview_run
 
-    img = _entry().manifest.sandbox.engine_images[0]
-    if container.problem() or container.installed(
-            container.Pin(ref=img.ref, digest=img.digest)) is None:
-        pytest.skip("ZAP's pinned image or the container engine is missing")
+    _live_or_skip()
     site = "shop.example.test"
     seen: list = []
 
@@ -668,14 +693,11 @@ def test_its_proxys_root_certificate_is_the_same_on_its_next_run_live(tmp_path, 
 
     from adapters.zaproxy_adapter import runner
     from harness.entries import homes
-    from harness.runtime import browser_gate, container
+    from harness.runtime import browser_gate
     from tests.entries.test_codex_security_adapter import _certs
     from tests.support import preview_run
 
-    img = _entry().manifest.sandbox.engine_images[0]
-    if container.problem() or container.installed(
-            container.Pin(ref=img.ref, digest=img.digest)) is None:
-        pytest.skip("ZAP's pinned image or the container engine is missing")
+    _live_or_skip()
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setattr(homes, "home", lambda entry_id: home.resolve())
@@ -745,7 +767,9 @@ def test_its_proxys_root_certificate_is_the_same_on_its_next_run_live(tmp_path, 
             assert (os.stat(kept).st_mode & 0o777) == 0o600
         data = kept.read_bytes()
         assert b"PRIVATE KEY-----" in data
-        assert "Root CA certificate written to /tmp/haskap-ca/" in said["log"]
+        # (Natively on Windows, ZAP writes it in the run's scratch folder.)
+        assert ("Root CA certificate written to "
+                + ("" if sys.platform == "win32" else "/tmp/haskap-ca/")) in said["log"]
         pem = (first / "zap-root-ca.pem").read_bytes()
         from cryptography import x509
 
@@ -754,8 +778,217 @@ def test_its_proxys_root_certificate_is_the_same_on_its_next_run_live(tmp_path, 
         assert said.get("https") == (200, b"Haskap berries, again"), said["log"][-2000:]
         assert (second / "zap-root-ca.pem").read_bytes() == pem
         # (ZAP's own -certload: the one kept, in place of the one it makes as it starts.)
-        assert "Root CA certificate loaded from /tmp/haskap-ca/" in said["log"], \
+        assert ("Root CA certificate loaded from "
+                + ("" if sys.platform == "win32" else "/tmp/haskap-ca/")) in said["log"], \
             said["log"][-2000:]
         assert kept.read_bytes() == data
     finally:
         secure.shutdown()
+
+
+# Returns nothing when ZAP can run live here (installed, a sandbox, and on Linux its pinned image
+# on the container engine); else skips, saying what is missing.
+def _live_or_skip() -> None:
+    from tests.entries.test_scanner_entries import _ready
+
+    if not _ready("zaproxy"):
+        pytest.skip("ZAP is not installed here, or no sandbox")
+    if sys.platform == "win32":
+        return      # its own release on its pinned Java, in its installation
+    from harness.runtime import container
+
+    img = _entry().manifest.sandbox.engine_images[0]
+    if container.problem() or container.installed(
+            container.Pin(ref=img.ref, digest=img.digest)) is None:
+        pytest.skip("ZAP's pinned image or the container engine is missing")
+
+
+# ------------------------------------------------------------------ Windows: ZAP natively
+
+# On Windows x64 it needs no container: its own release and its pinned Java (each by sha256,
+# extracted into zap/ and jre/ of its installation), its needs there none; elsewhere its
+# container engine and image, as before.
+def test_on_windows_it_runs_natively_on_its_pinned_release_and_java(monkeypatch):
+    m = _manifest_on("windows-x64", monkeypatch)
+    assert m.sandbox.needs == () and m.sandbox.engine_images == ()
+    assert "windows-x64" in m.compute.platforms
+    zap, jre = m.install.extra["windows-x64"]
+    assert zap.url.endswith("/v2.17.0/ZAP_2.17.0_Crossplatform.zip") and zap.to == "zap"
+    assert jre.url.endswith("OpenJDK21U-jre_x64_windows_hotspot_21.0.13.1_2.zip") \
+        and jre.to == "jre"
+    assert all(len(d.sha256) == 64 for d in (zap, jre))
+    for platform in ("linux-x64", "linux-arm64"):
+        m = _manifest_on(platform, monkeypatch)
+        assert m.sandbox.needs == ("container-engine",) and m.sandbox.engine_images
+        assert platform not in m.install.extra
+
+
+# A platform_needs entry names known platforms only.
+def test_platform_needs_names_known_platforms(monkeypatch):
+    import yaml
+
+    from harness.entries import manifest
+
+    doc = yaml.safe_load((_entry().adapter_dir / "manifest.yaml").read_text(encoding="utf-8"))
+    doc["sandbox"]["platform_needs"] = {"plan9-x64": []}
+    with pytest.raises(ValueError, match="unknown platforms"):
+        manifest.EntryManifest.model_validate(doc)
+
+
+# Its Windows plan: its own Java and ZAP release (never a batch file), its upstream proxy named by
+# the jail's way-out port (the Windows jail rewrites it), no Docker socket; the scan options its
+# Automation Framework plan takes, the others refused, its GUI refused; an API definition file
+# scanned at the task's url:.
+def test_its_windows_plan_runs_its_own_java_and_takes_what_its_plan_can(tmp_path, windows_form):
+    from adapters.zaproxy_adapter import runner
+
+    e = _entry()
+    points = {p.id: p for p in e.manifest.entry_points}
+    ws, scratch = tmp_path / "ws", tmp_path / "s"
+    ws.mkdir()
+    (ws / "openapi.yaml").write_text("openapi: 3.0.0\n", encoding="utf-8")
+    target = tmp_path / "target.md"
+
+    def plan(point: str, text: str):
+        target.write_text(text, encoding="utf-8")
+        ctx = RunContext(entry=e, entry_point=points[point], install_dir=tmp_path / "i",
+                         workspace=ws, outputs_dir=tmp_path / "o", scratch=scratch,
+                         inputs={"target": target}, connection="api_key", model="",
+                         proxy_port=broker.PROXY_PORT, proxy_token="")
+        lp = runner.RUNNER.prepare(ctx)
+        return lp, json.loads((scratch / "zap-plan.json").read_text(encoding="utf-8"))
+
+    lp, p = plan("scan", "url: http://localhost:3000/\nzap: -m 2 -T 3 -z \"-config a=b\" -I\n")
+    assert "DOCKER_HOST" not in lp.env
+    assert lp.env["HASKAP_ZAP_JAVA"] == str(tmp_path / "i" / "jre" / "bin" / "java.exe")
+    assert lp.env["HASKAP_ZAP_JAR"] == str(tmp_path / "i" / "zap" / "zap-2.17.0.jar")
+    assert lp.env["HASKAP_ZAP_WAY_OUT"] == f"127.0.0.1:{broker.PROXY_PORT}"
+    assert p["options"] == ["-m", "2", "-T", "3", "-z", "-config a=b", "-I"]
+    assert not any(str(a).lower().endswith((".bat", ".cmd")) for a in lp.argv)
+    for bad in ("-j", "-n ctx.context", "-c rules.conf", "-m soon"):
+        with pytest.raises(ValueError, match="Windows|minutes"):
+            plan("scan", f"url: http://localhost:3000/\nzap: {bad}\n")
+    _lp, p = plan("api", "definition: openapi.yaml\nurl: http://localhost:3000/api\n")
+    assert p["definition"] == "openapi.yaml" and p["target"] == "http://localhost:3000/api"
+    with pytest.raises(ValueError, match="target URL"):
+        plan("api", "definition: openapi.yaml\n")
+    with pytest.raises(ValueError, match="Webswing"):
+        plan("gui", "url: http://localhost:3000/\n")
+    with pytest.raises(ValueError, match="Webswing"):
+        plan("proxy", "url: http://localhost:3000/\nview: gui\n")
+    _lp, p = plan("proxy", "url: http://localhost:3000/\n")
+    assert p["serve"] == "daemon" and p["proxy_port"] == 8080
+
+
+# Its Automation Framework plans, as its scan scripts scan: baseline (spider, passive rules, no
+# attack), full (and its active scan), API (the definition imported, then attacked), each with
+# the four reports its scripts write, in its wrk folder; ZAP started by its pinned Java's jar
+# with its home in the run's scratch folder and the jail's way out as its upstream proxy.
+def test_its_windows_scans_are_automation_framework_plans(tmp_path, monkeypatch):
+    mod = _shim()
+    wrk = tmp_path / "wrk"
+    base = mod.af_plan({"mode": "scan", "target": "http://app/", "options": ["-m", "2"]}, wrk)
+    jobs = [j["type"] for j in base["jobs"]]
+    assert jobs[:3] == ["passiveScan-config", "spider", "passiveScan-wait"]
+    assert "activeScan" not in jobs and base["jobs"][1]["parameters"]["maxDuration"] == 2
+    assert base["env"]["contexts"][0]["urls"] == ["http://app/"]
+    reports = [j["parameters"] for j in base["jobs"] if j["type"] == "report"]
+    assert [r["reportFile"] for r in reports] == ["report.json", "report.html", "report.md",
+                                                 "report.xml"]
+    assert {r["reportDir"] for r in reports} == {wrk.as_posix()}
+    full = mod.af_plan({"mode": "full", "target": "http://app/", "options": []}, wrk)
+    assert "activeScan" in [j["type"] for j in full["jobs"]]
+    api = mod.af_plan({"mode": "api", "target": "http://app/api", "format": "openapi",
+                       "definition": "openapi.yaml", "options": []}, wrk)
+    assert api["jobs"][1] == {"type": "openapi", "parameters": {
+        "apiFile": (wrk / "openapi.yaml").as_posix(), "targetUrl": "http://app/api"}}
+    gql = mod.af_plan({"mode": "api", "target": "http://app/graphql", "format": "graphql",
+                       "options": []}, wrk)
+    assert gql["jobs"][1]["parameters"] == {"schemaUrl": "http://app/graphql",
+                                            "endpoint": "http://app/graphql"}
+    monkeypatch.setenv("HASKAP_ZAP_WAY_OUT", "127.0.0.1:50123")
+    monkeypatch.setenv("HASKAP_ZAP_JAVA", r"C:\i\jre\bin\java.exe")
+    monkeypatch.setenv("HASKAP_ZAP_JAR", r"C:\i\zap\zap-2.17.0.jar")
+    opts = mod.native_options()
+    assert opts[0] == "-silent" and "network.connection.httpProxy.port=50123" in opts
+    cmd = mod.java_command(tmp_path / "home", ["-cmd"])
+    assert cmd[0] == r"C:\i\jre\bin\java.exe" and cmd[cmd.index("-jar") + 1].endswith(".jar")
+    assert cmd[cmd.index("-dir") + 1] == str(tmp_path / "home" / "zap") and cmd[-1] == "-cmd"
+    assert mod.native_values(["-m", "4", "-z", "-config a=b -config c=d"]) == {
+        "-m": 4, "-z": ["-config", "a=b", "-config", "c=d"]}
+
+
+# On Windows a confirmed target app on this PC's loopback is reached through the way out's
+# proxy, never by a listener on its port in the jail (the port is the target's on this PC).
+def test_on_windows_a_loopback_target_is_reached_through_the_way_outs_proxy():
+    import inspect
+
+    src = inspect.getsource(broker.Broker._launch)
+    assert 'by_proxy_target = sys.platform == "win32" and not remote' in src
+
+
+# ZAP itself, jailed, live: its baseline scan of a stand-in app on this computer's loopback (the
+# run's confirmed target, reached only through its way out), its spider finding the page the
+# first links to and its passive rules reporting the security headers the app leaves out, in
+# its JSON report and as SARIF findings.
+@pytest.mark.skipif(not __import__("tests.entries.test_scanner_entries", fromlist=["x"])
+                    ._ready("zaproxy"), reason="ZAP is not installed here, or no sandbox")
+def test_its_baseline_scan_reports_what_your_app_leaves_out_live(tmp_path):
+    import shutil
+    import tempfile
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from harness.entries import run as entry_run
+    from harness.runtime import proxy
+    from tests.support.preview_run import _Checker
+
+    _live_or_skip()
+    seen: list = []
+
+    class App(BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append(self.path)
+            body = (b"<html><body><a href='/about'>About</a></body></html>" if self.path == "/"
+                    else b"<html><body>About Haskap berries</body></html>")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    app = ThreadingHTTPServer(("127.0.0.1", 0), App)
+    threading.Thread(target=app.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{app.server_address[1]}/"
+    target = tmp_path / "target.md"
+    target.write_text(url + "\n", encoding="utf-8")
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    ptmp = Path(tempfile.mkdtemp(prefix="hxz-", dir="/tmp"))
+    b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
+    out = tmp_path / "out"
+    try:
+        outcome = entry_run.run_entry(
+            "zaproxy", "scan", proxy_state=proxy.ProxyState({}, generations={}),
+            proxy_port=0, provider="", workspace=ws, outputs_dir=out,
+            scratch=tmp_path / "scratch", inputs={"target": target}, connection="api_key",
+            model="", checker=_Checker(), broker_path=str(ptmp / broker.SOCKET_NAME), tmp=ptmp)
+    finally:
+        b.stop()
+        app.shutdown()
+        shutil.rmtree(ptmp, ignore_errors=True)
+    log = (out / "zap-output.txt").read_text(errors="replace", encoding="utf-8")[-3000:] \
+        if (out / "zap-output.txt").is_file() else ""
+    assert outcome.status == "completed", (outcome, log)
+    assert "/" in seen and "/about" in seen, (seen, log)
+    report = json.loads((out / "zap-report.json").read_text(encoding="utf-8"))
+    names = {a["name"] for s in report["site"] for a in s["alerts"]}
+    assert any("Content Security Policy" in n or "X-Content-Type-Options" in n
+               for n in names), names
+    sarif = json.loads((out / "findings.sarif.json").read_text(encoding="utf-8"))
+    assert sarif["runs"][0]["results"]
+    for kind in ("html", "md", "xml"):
+        assert (out / f"zap-report.{kind}").is_file()
