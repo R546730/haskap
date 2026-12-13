@@ -143,6 +143,22 @@ on Windows, not hard links. A hard link would share one access list across every
 that holds the file, so one jail's grant and revoke would reach another's. The copies use more
 disk space.
 
+Some skill packs name Windows x64 with each program as its project builds it for Windows,
+and leave out what has no Windows build they can use:
+
+- Spec Kit sets up a working copy (`specify init`); its workflows' gates ask on a terminal
+  through a POSIX pseudo-terminal, which Windows does not have, so a workflow run is refused
+  there, saying so.
+- Knowledge Work runs its Python (scvi-tools' layer included, on PyTorch's CPU build), Java 17
+  (Temurin's Windows build) and its PDF viewer's Node; not Nextflow, whose launcher is a bash
+  script and which needs WSL on Windows.
+- PM Claude Skills runs its skills' scripts on Node's Windows build.
+- Anthropic Skills runs Node (with its packages, which `require()` finds from any script:
+  on Windows a copy of them is in Node's global folder, where Linux has a link), pandoc,
+  qpdf's MinGW build, poppler-windows and Playwright's headless Chrome; not LibreOffice or
+  Tesseract, which publish Windows builds only as installers, so those steps say they are not
+  there, as on a Mac.
+
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
 
