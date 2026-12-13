@@ -41,7 +41,14 @@ def test_a_place_held_by_a_killed_process_is_free_at_once():
         assert p.stdout.readline().strip() == "held"
         assert account_slots.try_local("claude-code", 1) is None
         assert account_slots.holders("claude-code", 1) == ["run-crashed"]
-        os.kill(p.pid, SIGKILL)
+        if sys.platform == "win32":
+            # (A virtual environment's python.exe there is a launcher that runs the interpreter
+            # as its child, which holds the lock: the holder's whole tree is ended at once.)
+            from harness.runtime import windows_process
+
+            windows_process.end_tree(int(p._handle))
+        else:
+            os.kill(p.pid, SIGKILL)
         p.wait(timeout=10)
     finally:
         if p.poll() is None:

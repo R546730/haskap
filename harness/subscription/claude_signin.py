@@ -22,6 +22,7 @@
 from __future__ import annotations
 
 import contextlib
+import itertools
 import json
 import os
 import re
@@ -81,10 +82,20 @@ def _plain(text: str) -> str:
 _lock = threading.Lock()
 _attempt: dict = {}
 # When the reading of Claude Code's sign-in that the account record holds
-# began (time.monotonic()). Readings overlap (each drawing of the card asks,
-# and a sign-out asks), and a slow one begun before a change must not save
-# what Claude Code said before it over what it says after.
-_read_began = 0.0
+# began, as its place in the order readings begin (_begin_reading: a clock
+# would not do, Windows' monotonic clock moves only every 15.6 ms or so).
+# Readings overlap (each drawing of the card asks, and a sign-out asks), and a
+# slow one begun before a change must not save what Claude Code said before it
+# over what it says after.
+_read_began = 0
+_readings = itertools.count(1)
+
+
+# Returns: The place of a reading begun now in the order readings begin (one more than the
+#   last one's).
+def _begin_reading() -> int:
+    with _lock:
+        return next(_readings)
 _proc: subprocess.Popen | None = None
 _out: list[str] = []
 
@@ -496,7 +507,7 @@ def cancel(expired: bool = False) -> dict:
 #   sign-in (connect) clears the route's disconnection marker.
 def _record_status(*, signed_in: bool = False, connect: bool = False) -> dict:
     global _read_began
-    began = time.monotonic()
+    began = _begin_reading()
     st = cc.auth_status()
     with _lock:
         prior = account() or {}
@@ -583,7 +594,7 @@ def disconnect() -> dict:
     except (cc.Unavailable, subprocess.TimeoutExpired) as exc:
         error = str(exc) or "Claude Code did not sign out in time"
     global _read_began
-    began = time.monotonic()
+    began = _begin_reading()
     try:
         st = cc.auth_status()
     except cc.Unavailable:
