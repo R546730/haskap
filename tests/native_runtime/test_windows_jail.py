@@ -570,6 +570,62 @@ def test_python_makes_private_folders_in_the_jail_and_keeps_its_own_pythonpath(t
     assert p.returncode == 0 and p.stdout.split() == ["1", "True"], (p.stdout, p.stderr[-1500:])
 
 
+# Checks, in a real AppContainer of this PC, that a Python program's own connection to a port
+# its jail carries by name (HASKAP_TUNNEL_PORTS: WHOIS's 43), which it could not make (no
+# network), is made through the way out at HASKAP_TUNNEL_WAY_OUT as a CONNECT to the host and
+# port it asked for, a client that resolves the name first included; a refusal is a refused
+# connection; its own loopback is not carried.
+@pytest.mark.skipif(sys.platform != "win32" or bool(windows_jail.problem()),
+                    reason="Windows' sandbox")
+def test_python_reaches_a_carried_port_through_the_way_out_by_name(tmp_path, monkeypatch):
+    import subprocess
+
+    work = tmp_path / "w"
+    work.mkdir()
+    port = windows_jail.free_port()
+    # A stand-in way out in the same container (its loopback is the container's own): it
+    # answers a CONNECT to whois.example.org:43 and says what it was asked; refuses any other.
+    code = (
+        "import socket, threading\n"
+        "srv = socket.socket(); srv.bind(('127.0.0.1', PORT)); srv.listen(4)\n"
+        "asked = []\n"
+        "def serve():\n"
+        "    while True:\n"
+        "        c, _ = srv.accept(); head = b''\n"
+        "        while b'\\r\\n\\r\\n' not in head: head += c.recv(1)\n"
+        "        line = head.split(b'\\r\\n')[0].decode(); asked.append(line)\n"
+        "        if line.startswith('CONNECT whois.example.org:43 '):\n"
+        "            c.sendall(b'HTTP/1.1 200 Connection established\\r\\n\\r\\n')\n"
+        "            c.sendall(b'answer to ' + c.recv(100))\n"
+        "        else:\n"
+        "            c.sendall(b'HTTP/1.1 403 Forbidden\\r\\n\\r\\n')\n"
+        "        c.close()\n"
+        "threading.Thread(target=serve, daemon=True).start()\n"
+        "s = socket.socket(); s.settimeout(10); s.connect(('whois.example.org', 43))\n"
+        "s.sendall(b'example.org'); print(s.recv(100).decode())\n"
+        "s = socket.create_connection(('whois.example.org', 43), timeout=10)\n"
+        "s.sendall(b'again'); print(s.recv(100).decode())\n"
+        "try:\n"
+        "    socket.create_connection(('whois.other.org', 43), timeout=10)\n"
+        "except ConnectionRefusedError:\n"
+        "    print('refused')\n"
+        "try:\n"
+        "    socket.create_connection(('127.0.0.1', 43), timeout=5)\n"
+        "except OSError:\n"
+        "    print('not carried')\n"
+        "print(len(asked))\n").replace("PORT", str(port))
+    layout = jail.JailSpec(chdir=work, mounts=(
+        jail.rw(work), ("--unshare-net",), ("--setenv", "HASKAP_TUNNEL_PORTS", "43"),
+        ("--setenv", "HASKAP_TUNNEL_WAY_OUT", f"127.0.0.1:{port}")))
+    argv = jail.argv(layout, ["/usr/bin/python3", "-c", code], missing=RuntimeError("no sandbox"))
+    env = {k: os.environ[k] for k in ("SystemRoot", "LOCALAPPDATA") if k in os.environ}
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=300, env=env, cwd=work,
+                       check=False)
+    assert p.returncode == 0, (p.stdout, p.stderr[-1500:])
+    assert p.stdout.split("\n")[:5] == ["answer to example.org", "answer to again", "refused",
+                                        "not carried", "3"], (p.stdout, p.stderr[-1500:])
+
+
 # Checks, in a real AppContainer of this PC, that appdirs (whose Windows lookup asks the shell
 # through pywin32 and fails there) finds its data folders in the jail's own environment.
 @pytest.mark.skipif(sys.platform != "win32" or bool(windows_jail.problem()),

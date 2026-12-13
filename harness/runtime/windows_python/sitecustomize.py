@@ -13,9 +13,15 @@
 #   installed, which fails in an AppContainer (com_error: the path is not found): in a jail it
 #   reads those folders from APPDATA, LOCALAPPDATA and PROGRAMDATA, which the jail names (its
 #   own home's, harness.runtime.windows_jail.rewrite_env), a program's own data folder from
-#   XDG_DATA_HOME when Haskap names one. And a connection to this computer's loopback on a
-#   port the jail serves on another (HASKAP_LOOPBACK_PORTS) goes to that one. Then the next
-#   sitecustomize on sys.path, if any, runs.
+#   XDG_DATA_HOME when Haskap names one. And a connection to a port its jail carries for it by
+#   name (HASKAP_TUNNEL_PORTS: WHOIS's 43, the ports of the person's own service hosts), which
+#   it has no network to make itself (an AppContainer with no network, and no transparent way
+#   out on Windows), is made through the jail's way out instead (HASKAP_TUNNEL_WAY_OUT, its
+#   forwarder's host:port), as a CONNECT to the host and port it asked for, which Haskap's gate
+#   allows or refuses as on Linux: python-whois's own socket, a client that ignores its proxy
+#   variables. A connection to this computer's loopback on a port the jail serves on another
+#   (HASKAP_LOOPBACK_PORTS) goes to that one. Then the next sitecustomize on sys.path, if any,
+#   runs.
 # Used by: every Python program the Windows jail starts without -I or -E
 #   (windows_jail.with_helpers puts this folder first on PYTHONPATH), and
 #   tests/native_runtime/test_windows_jail.py.
@@ -116,6 +122,97 @@ def _appdirs_from_environment() -> None:
     sys.meta_path.insert(0, _Finder())
 
 
+# The names a connection to this computer's own loopback is made to (never carried out).
+_LOOPBACK = ("localhost", "127.0.0.1", "::1", "0.0.0.0", "")
+
+
+# Returns: Whether a connection to ``host`` on ``port`` goes through the way out (``ports``).
+def _carried(host, port, ports) -> bool:
+    try:
+        port = int(port)
+    except (TypeError, ValueError):
+        return False
+    if not isinstance(host, str) or port not in ports:
+        return False
+    host = host.strip("[]").lower()
+    return host not in _LOOPBACK and not host.startswith("127.")
+
+
+# Makes ``sock`` (an IPv4 stream socket) a connection to ``host``:``port`` through the way out
+#   at ``way_out`` (host, port): a CONNECT, its answer read up to its blank line and no further,
+#   in the socket's own timeout (a non-blocking socket's made blocking meanwhile).
+# Errors: ConnectionRefusedError when the way out refuses it (its status line said); OSError.
+def _connect_through(sock, connect, way_out, host, port) -> None:
+    timeout = sock.gettimeout()
+    if timeout == 0.0:
+        sock.settimeout(None)
+    try:
+        connect(sock, way_out)
+        target = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+        sock.sendall(f"CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n".encode())
+        head = b""
+        while not head.endswith(b"\r\n\r\n"):
+            byte = sock.recv(1)
+            if not byte or len(head) > 65536:
+                raise ConnectionResetError(f"Haskap's way out closed the connection to {target}")
+            head += byte
+        status = head.split(b"\r\n", 1)[0].decode("latin-1", "replace")
+        if status.split(" ")[1:2] != ["200"]:
+            raise ConnectionRefusedError(f"Haskap's way out refused {target}: {status}")
+    finally:
+        if timeout == 0.0:
+            sock.settimeout(0.0)
+
+
+# Carries each connection to a port of HASKAP_TUNNEL_PORTS (not to loopback) through the way out
+#   HASKAP_TUNNEL_WAY_OUT names: socket.connect (and connect_ex) of an IPv4 stream socket, and
+#   socket.getaddrinfo, which answers such a name with itself (the gate looks it up, as it
+#   does for a proxy's CONNECT), so a client that resolves first still connects by name.
+def _tunnel_ports() -> None:
+    import socket
+
+    try:
+        ports = {int(p) for p in os.environ.get("HASKAP_TUNNEL_PORTS", "").split(",") if p}
+        host, _, port = os.environ.get("HASKAP_TUNNEL_WAY_OUT", "").rpartition(":")
+        way_out = (host, int(port))
+    except ValueError:
+        return
+    if not ports or not host:
+        return
+    real_connect, real_connect_ex = socket.socket.connect, socket.socket.connect_ex
+    real_getaddrinfo = socket.getaddrinfo
+
+    def ours(sock, address) -> bool:
+        return (sock.family == socket.AF_INET and sock.type == socket.SOCK_STREAM
+                and isinstance(address, tuple) and len(address) == 2
+                and _carried(address[0], address[1], ports))
+
+    def connect(self, address):
+        if not ours(self, address):
+            return real_connect(self, address)
+        _connect_through(self, real_connect, way_out, str(address[0]), int(address[1]))
+        return None
+
+    def connect_ex(self, address):
+        if not ours(self, address):
+            return real_connect_ex(self, address)
+        try:
+            _connect_through(self, real_connect, way_out, str(address[0]), int(address[1]))
+        except OSError as exc:
+            return exc.errno or 10061        # WSAECONNREFUSED
+        return 0
+
+    def getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
+        if family in (0, socket.AF_INET) and type in (0, socket.SOCK_STREAM) \
+                and _carried(host, port, ports):
+            return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "",
+                     (host, int(port)))]
+        return real_getaddrinfo(host, port, family, type, proto, flags)
+
+    socket.socket.connect, socket.socket.connect_ex = connect, connect_ex
+    socket.getaddrinfo = getaddrinfo
+
+
 # Sends each connection to a port of this computer's loopback that the jail serves on another
 #   (HASKAP_LOOPBACK_PORTS: "PORT=SERVED,...", windows_jail: a server the person runs here
 #   holds its own port, and a container shares this computer's ports) to the port it is served
@@ -183,5 +280,6 @@ if sys.platform == "win32":
     if inside:
         _private_folders_inherit()
         _appdirs_from_environment()
+        _tunnel_ports()
         _loopback_ports()
 _next_sitecustomize()

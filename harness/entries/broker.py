@@ -1640,6 +1640,25 @@ class Broker:
                for p in asked):
             raise Refused("its service hosts' ports are not TCP ports")
         service_ports = tuple(sorted({*asked, *((25,) if mail else ())}))
+        if sys.platform == "win32" and not remote and proxy_sock is not None \
+                and (whois or asked) and not mail:
+            # Windows has no transparent way out: its WHOIS look-ups and its service hosts'
+            # ports are carried by name instead. A client that honours the proxy variables
+            # CONNECTs through the way out to the host and port (the gate allows a service host
+            # on its own ports, and a WHOIS server by its name on 43); a Python program's own
+            # socket to one of those ports is made the same way by the jail's sitecustomize
+            # (harness/runtime/windows_python: HASKAP_TUNNEL_PORTS, through its forwarder at
+            # HASKAP_TUNNEL_WAY_OUT, rewritten by the jail to where it listens).
+            # (Mail checks look mail servers up by their MX records, which needs the jail's own
+            # resolver: still refused there, by the transparent way out they ask for.)
+            for name in ("HTTPS_PROXY", "https_proxy"):
+                env.setdefault(name, f"http://127.0.0.1:{PROXY_PORT}")
+            for name in ("NO_PROXY", "no_proxy"):
+                env.setdefault(name, "127.0.0.1,localhost")
+            env["HASKAP_TUNNEL_PORTS"] = ",".join(
+                str(p) for p in sorted({*asked, *((43,) if whois else ())}))
+            env["HASKAP_TUNNEL_WAY_OUT"] = f"127.0.0.1:{PROXY_PORT}"
+            whois, service_ports = False, ()
         transparent = ((reads_web and not web_by_proxy) or whois or bool(service_ports)
                        or (intercept_dir is not None and not intercept_by_proxy))
         forward = None if proxy_sock is None else jail.Forward(

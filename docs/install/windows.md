@@ -120,6 +120,16 @@ all go through it: for those, the forwarder stands in for the host with a certif
 run's own authority, trusted only inside the jail, and sends the request to Haskap's proxy on
 the run's grant. A program that ignores its proxy variables reaches nothing at all.
 
+WHOIS look-ups (GuardDog's) and the person's own service hosts that an entry's accounts name
+(a GitHub Enterprise Server, an S3-compatible server) go through the same way out, by name.
+There is no transparent way out, so nothing redirects their ports. A client that honours
+`HTTPS_PROXY` asks the gate for the host and port, and the gate allows a service host on its own
+ports and a WHOIS server, by its name, on port 43. A Python program's own socket to one of those
+ports (python-whois opens one itself) is carried the same way by the jail's `sitecustomize`
+(`HASKAP_TUNNEL_PORTS`); an asyncio client's own socket to such a port is not carried yet.
+Mail address checks (lychee's `--include-mail`) still need the jail's own resolver for MX
+look-ups, so they are not offered on Windows yet.
+
 An AppContainer shares the PC's TCP ports. A server the person runs on this PC (a Qdrant
 server, a model server on `localhost`, a target app) already holds its own port, so the forwarder
 in the jail listens on a free port instead. Every `localhost:PORT` and `127.0.0.1:PORT` in the
