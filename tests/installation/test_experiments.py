@@ -30,7 +30,7 @@ def fake_downloads(monkeypatch):
                         lambda: have.update(voice=True) or "voice input installed")
     monkeypatch.setattr(speech, "find", lambda: object() if have["speech"] else None)
     monkeypatch.setattr(stage, "find", lambda: object() if have["stage"] else None)
-    monkeypatch.setattr(speech, "wanted", lambda decl=None: [("m", "a", "u", 200_000_000, "s")])
+    monkeypatch.setattr(speech, "wanted", lambda decl=None, where=None: [("m", "a", "u", 200_000_000, "s")])
     monkeypatch.setattr(stage, "declared", lambda: {"packages": {"x": {"size": 38_000_000}}})
 
     def put_speech(progress=None):

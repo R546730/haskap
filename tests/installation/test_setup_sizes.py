@@ -43,6 +43,24 @@ def test_install_sizes_json_matches_what_haskap_computes_now():
         "config/install_sizes.json is out of date: run python scripts/install_sizes.py"
 
 
+# The file counts the Experiments' voice wheels of one computer (setup_sizes.REFERENCE), whichever
+# computer writes it: each computer's wheels differ in size, and some have none pinned.
+def test_the_experiments_size_written_is_the_same_on_every_computer(monkeypatch):
+    from harness.voice import speech
+
+    def on(plat, machine):
+        monkeypatch.setattr(speech.sys, "platform", plat)
+        monkeypatch.setattr(speech.platform, "machine", lambda: machine)
+
+    on("linux", "x86_64")
+    want = setup_sizes.experiments_part()
+    for plat, machine in (("darwin", "arm64"), ("win32", "AMD64"), ("linux", "riscv64")):
+        on(plat, machine)
+        assert setup_sizes.experiments_part(setup_sizes.REFERENCE) == want
+    on("darwin", "arm64")
+    assert setup_sizes.experiments_part()["bytes"] != want["bytes"]
+
+
 # Checks which entries each size installs: Light and Medium the ones hand-picked for the tier
 # (config/install-tiers.yaml) together with what Haskap's own agents need, Full every entry; each
 # size only adds to the one before, the default is Medium, and each says which entries it has only

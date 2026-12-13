@@ -69,12 +69,13 @@ def download_bytes() -> int:
 
 
 # Returns: What they download in all, whatever is on this computer (for the install-size step).
-def total_bytes() -> int:
+#   ``where``: the computer whose voice wheels are counted (harness.voice.speech.here(), default).
+def total_bytes(where: str | None = None) -> int:
     from harness.voice import speech, stage
 
     total = 0
     with contextlib.suppress(Exception):
-        total += sum(f[3] for f in speech.wanted(speech.declared()))
+        total += sum(f[3] for f in speech.wanted(speech.declared(), where))
     with contextlib.suppress(Exception):
         total += sum(int(p.get("size") or 0)
                      for p in (stage.declared().get("packages") or {}).values())
