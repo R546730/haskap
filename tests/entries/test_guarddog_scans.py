@@ -14,7 +14,9 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -97,8 +99,54 @@ def _encrypted(ws: Path, password: str) -> None:
     (src / "sneaky" / "__init__.py").write_text(
         "import base64\n" + "ex" + "ec(base64.b64decode('cHJpbnQoMSk='))\n", encoding="utf-8")
     ws.mkdir()
+    if shutil.which("zip") is None:
+        # (No zip program, as on Windows: the same archive, written here.)
+        _zipcrypto(ws / "sneaky-1.0.zip", src, password)
+        return
     subprocess.run(["zip", "-q", "-r", "-P", password, str(ws / "sneaky-1.0.zip"), "sneaky"],
                    cwd=src, check=True)
+
+
+# Writes ``dest``: an archive of each file below ``src`` (by its path from ``src``), stored and
+#   encrypted with ``password`` in PKWARE's traditional encryption, as `zip -P` writes it.
+def _zipcrypto(dest: Path, src: Path, password: str) -> None:
+    import secrets
+    import struct
+    import zlib
+
+    def crc(k: int, b: int) -> int:
+        return ~zlib.crc32(bytes([b]), ~k & 0xFFFFFFFF) & 0xFFFFFFFF
+
+    def encrypt(data: bytes) -> bytes:
+        keys = [0x12345678, 0x23456789, 0x34567890]
+
+        def update(b: int) -> None:
+            keys[0] = crc(keys[0], b)
+            keys[1] = ((keys[1] + (keys[0] & 0xFF)) * 134775813 + 1) & 0xFFFFFFFF
+            keys[2] = crc(keys[2], keys[1] >> 24)
+
+        for b in password.encode():
+            update(b)
+        out = bytearray()
+        for b in data:
+            t = keys[2] | 2
+            out.append(b ^ (((t * (t ^ 1)) >> 8) & 0xFF))
+            update(b)
+        return bytes(out)
+
+    local, central = bytearray(), bytearray()
+    for f in sorted(p for p in src.rglob("*") if p.is_file()):
+        name, data = f.relative_to(src).as_posix().encode(), f.read_bytes()
+        check = zlib.crc32(data)
+        body = encrypt(secrets.token_bytes(11) + bytes([check >> 24]) + data)
+        head = struct.pack("<HHHHHIIIHH", 20, 1, 0, 0, 0x21, check, len(body), len(data),
+                           len(name), 0)
+        central += b"PK\x01\x02" + struct.pack("<H", 20) + head + struct.pack(
+            "<HHHII", 0, 0, 0, 0, len(local)) + name
+        local += b"PK\x03\x04" + head + name + body
+    n = central.count(b"PK\x01\x02")
+    dest.write_bytes(bytes(local + central) + b"PK\x05\x06" + struct.pack(
+        "<HHHHIIH", 0, 0, n, n, len(central), len(local), 0))
 
 
 @jailed
@@ -417,7 +465,7 @@ def _s3_scan(tmp_path, monkeypatch, saved: dict, server, names, bundle):
         async def check(self, action, **kw):
             raise AssertionError("GuardDog runs no command to check")
 
-    ptmp = Path(tempfile.mkdtemp(prefix="hxs3-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxs3-", dir=None if sys.platform == "win32" else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp,
                       writable=[tmp_path]).start()
     try:
