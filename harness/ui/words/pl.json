@@ -4540,8 +4540,6 @@
  "In this chat": "W tym czacie",
  "Remove {name} from this chat": "Usuń {name} z tego czatu",
  "Not removed: {error}": "Nie usunięto: {error}",
- "You haven’t used {name} in a while. Keeping it up to date uses your plan’s usage. Remove it?": "Dawno nie używasz {name}. Utrzymywanie go w aktualnym stanie zużywa wykorzystanie twojego planu. Usunąć?",
- "Keep": "Zachowaj",
  "Billed to the connection’s key: {used} of its {limit} spending limit used.": "Rozliczane z klucza połączenia: wykorzystano {used} z limitu wydatków {limit}.",
  "Starts from your workflow {name}.": "Zaczyna od twojego workflowu {name}.",
  "The last turn failed: {error}": "Ostatnia tura nie powiodła się: {error}",

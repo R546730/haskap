@@ -61,8 +61,6 @@
 # POST /api/agents/c/<id>/invite {guest, connection}             invite a guest (200 view)
 # POST /api/agents/c/<id>/dismiss {guest}                        × on an agent's chip: it leaves
 #                                           (one speaking is stopped first; 200 view)
-# POST /api/agents/c/<id>/idle {guest, op: shown|keep|remove}    the corner notification about an
-#                                           idle agent (nothing goes into the chat; 200 view)
 # POST /api/agents/c/<id>/retry                                  retry the stopped turn (202)
 # POST /api/agents/c/<id>/approve-more                           the larger request budget,
 #                                           then the stopped turn retried (202)
@@ -904,7 +902,7 @@ def post(handler, path: str, body: dict) -> bool:
                             "follows_default": spread.follows_default(m.group(1))})
         return True
     m = re.match(r"^/api/agents/c/([^/]+)/(say|answer|invite|dismiss|retry|approve-more|stop|"
-                 r"retry-guest|save-agent|survey|survey-reject|idle|library-remove|allow)$", path)
+                 r"retry-guest|save-agent|survey|survey-reject|library-remove|allow)$", path)
     if not m:
         return False
     cid, action = m.groups()
@@ -934,15 +932,11 @@ def post(handler, path: str, body: dict) -> bool:
             return True
         handler._json(202, {"stopping": True})
         return True
-    if action in ("dismiss", "idle"):
-        # × on an agent's chip, or the corner notification about an idle agent: taken while
-        # agents speak (one speaking is stopped first, then it leaves), never in the chat but
-        # for the quiet line of a leave.
+    if action == "dismiss":
+        # × on an agent's chip: taken while agents speak (one speaking is stopped first, then it
+        # leaves), never in the chat but for the quiet line of a leave.
         try:
-            if action == "dismiss":
-                groupchat.dismiss_now(cid, text("guest"), why="removed")
-            else:
-                groupchat.idle_answer(cid, text("guest"), text("op"))
+            groupchat.dismiss_now(cid, text("guest"), why="removed")
         except Exception as exc:  # noqa: BLE001 - mapped by _error, re-raised when not ours
             handler._json(*_error(exc))
             return True

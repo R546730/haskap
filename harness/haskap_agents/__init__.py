@@ -22,12 +22,12 @@
 #   planner.py       Haskap's API: start (create, first_turn), say, answer, get, listing,
 #                    close, record_run; plan_to_workflow and checked (no model)
 #   groupchat.py     guests: roster, invite, dismiss, dismiss_now, mention, post (the chat box),
-#                    on_event and watch_run (joining in), here and idle_answer (the strip)
+#                    on_event and watch_run (joining in), here (the strip)
 #   plan_versions.py  the earlier versions of a conversation's plan, kept for their cards
 #   workflow_recipes.py  reusable workflows: propose (propose_reusable_workflow), save, find and
 #                    use one on a task (propose_task's from_workflow); a plan saved as one
 #   floor.py         the group chat's floor: who speaks in what order, the two-reply cap, the
-#                    person going first, claimed topics (on the ledger), leaving, idle agents
+#                    person going first, claimed topics (on the ledger), leaving
 #
 # Python API contract (every call returns a conversation "view" dict; errors are
 # AgentError, Busy (someone is speaking: HTTP 409) or hosting.HostUnavailable):
@@ -43,7 +43,7 @@
 #           alternatives: [{summary, tradeoff, plan[]}],
 #           suggestions: [{guest, name, why, at}],
 #           guests: [{id, name, invited_at, connection, family, cross_family,
-#                     note, active_at, idle_shown_at?}],
+#                     note}],
 #           (messages of an agent also carry topic and joined_in; a system line of a leave
 #            carries left, one of an agent stopped for the person floor: stopped)
 #           floor: {joined: {agent: [event keys]}, steps_seen: [event keys]},

@@ -3608,8 +3608,6 @@
  "In this chat": "في هذه الدردشة",
  "Remove {name} from this chat": "إزالة {name} من هذه الدردشة",
  "Not removed: {error}": "لم تتم الإزالة: {error}",
- "You haven’t used {name} in a while. Keeping it up to date uses your plan’s usage. Remove it?": "لم تستخدم {name} منذ مدة. إبقاؤه محدّثًا يستهلك من استخدام خطتك. هل تريد إزالته؟",
- "Keep": "إبقاء",
  "Billed to the connection’s key: {used} of its {limit} spending limit used.": "يُحتسب على مفتاح الاتصال: استُخدم {used} من حد الإنفاق البالغ {limit}.",
  "Starts from your workflow {name}.": "يبدأ من سير العمل {name} الخاص بك.",
  "The last turn failed: {error}": "فشل الدور الأخير: {error}",

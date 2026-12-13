@@ -3608,8 +3608,6 @@
  "In this chat": "在此聊天中",
  "Remove {name} from this chat": "把 {name} 移出此聊天",
  "Not removed: {error}": "未移除：{error}",
- "You haven’t used {name} in a while. Keeping it up to date uses your plan’s usage. Remove it?": "你有一段时间没有使用 {name} 了。让它保持同步会消耗你套餐的用量。要移除它吗？",
- "Keep": "保留",
  "Billed to the connection’s key: {used} of its {limit} spending limit used.": "计费到该连接的密钥：已用 {used}，支出上限为 {limit}。",
  "Starts from your workflow {name}.": "从你的工作流 {name} 开始。",
  "The last turn failed: {error}": "上一个回合失败：{error}",

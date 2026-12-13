@@ -4315,8 +4315,6 @@
  "In this chat": "В этом чате",
  "Remove {name} from this chat": "Убрать {name} из этого чата",
  "Not removed: {error}": "Не убрано: {error}",
- "You haven’t used {name} in a while. Keeping it up to date uses your plan’s usage. Remove it?": "Вы давно не пользовались {name}. Поддержание актуальности расходует лимит вашего тарифа. Удалить?",
- "Keep": "Оставить",
  "Billed to the connection’s key: {used} of its {limit} spending limit used.": "Оплачивается ключом подключения: использовано {used} из лимита расходов {limit}.",
  "Starts from your workflow {name}.": "Начинается с вашего воркфлоу {name}.",
  "The last turn failed: {error}": "Последний ход завершился ошибкой: {error}",

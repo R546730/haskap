@@ -3608,8 +3608,6 @@
  "In this chat": "이 채팅에서",
  "Remove {name} from this chat": "이 채팅에서 {name} 제거",
  "Not removed: {error}": "제거되지 않음: {error}",
- "You haven’t used {name} in a while. Keeping it up to date uses your plan’s usage. Remove it?": "한동안 {name}을(를) 사용하지 않았습니다. 최신 상태로 유지하면 플랜 사용량이 소모됩니다. 제거할까요?",
- "Keep": "유지",
  "Billed to the connection’s key: {used} of its {limit} spending limit used.": "연결의 키에 청구됨: 지출 한도 {limit} 중 {used} 사용.",
  "Starts from your workflow {name}.": "내 워크플로 {name}에서 시작합니다.",
  "The last turn failed: {error}": "마지막 턴이 실패했습니다: {error}",

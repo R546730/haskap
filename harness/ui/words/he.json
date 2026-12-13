@@ -3608,8 +3608,6 @@
  "In this chat": "בצ׳אט הזה",
  "Remove {name} from this chat": "הסרת {name} מהצ׳אט הזה",
  "Not removed: {error}": "לא הוסר: {error}",
- "You haven’t used {name} in a while. Keeping it up to date uses your plan’s usage. Remove it?": "לא השתמשת ב-{name} כבר זמן מה. שמירה על העדכניות שלו צורכת מהשימוש של התוכנית שלך. להסיר אותו?",
- "Keep": "השארה",
  "Billed to the connection’s key: {used} of its {limit} spending limit used.": "מחויב למפתח של החיבור: נוצלו {used} מתוך מגבלת ההוצאות שלו, {limit}.",
  "Starts from your workflow {name}.": "מתחיל מתהליך העבודה שלך {name}.",
  "The last turn failed: {error}": "התור האחרון נכשל: {error}",

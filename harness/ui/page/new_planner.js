@@ -14,9 +14,7 @@
 //   for this run and Start run), agents brought in by @mention or Haskap and their replies (they
 //   stay: the "In this chat" strip at the top has a chip for Haskap and each agent with its model
 //   and ×, npHere; an agent's words say the topic it
-//   takes or that it joined in; quiet lines say when one stopped to let you speak or left; one not
-//   used in a while is asked about in a quiet line in the conversation, with Remove and Keep,
-//   npIdleLines), a chat box that takes voice (with Stop
+//   takes or that it joined in; quiet lines say when one stopped to let you speak or left), a chat box that takes voice (with Stop
 //   while a turn runs), a turn that did not finish said plainly with its retry (a plan's usage
 //   limit and when it resets, the conversation's model requests or spending limit, your Stop), a
 //   guest that could not answer with its own retry (at a plan's limit: when it resets, in your
@@ -120,9 +118,6 @@ const NEWPLAN_CSS = `
 /* The quiet line about an agent not used in a while: its words, then Remove and Keep. Not a
    message: nothing in it is told to Haskap or the agents. */
 /* An agent not used for a while: asked as every ask in the chat is (.np-ask). */
-.np-idle-line{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 10px;margin:4px 0;font-size:13px;color:var(--ink);text-align:center;line-height:1.4}
-.np-idle-text{min-width:0;overflow-wrap:anywhere;font-weight:600}
-.np-idle-actions{display:flex;gap:8px;flex:none}
 /* Haskap's questions, above the box: the question in the display face, numbered rows with a line
    between them, Other as a row of its own. */
 .np-survey{border:1px solid var(--line);border-radius:min(14px,var(--r-cap));background:var(--raised);box-shadow:var(--shadow-md);padding:10px;margin-bottom:8px;display:grid;gap:2px}
@@ -233,7 +228,7 @@ button.np-tl-head:hover{background:var(--accent-soft);color:var(--ink)}
 // How often a running turn is followed, in milliseconds; and a conversation with agents in it
 // while nothing runs.
 const NP_POLL_MS = 2000;
-const NP_IDLE_POLL_MS = 30000;
+const NP_AGENTS_POLL_MS = 30000;
 // How often while a reply is being written (v.drafts), so it reads as it is written.
 const NP_DRAFT_POLL_MS = 700;
 // A crew's conversation, read again this often (teammates' messages, page/crews.js).
@@ -1347,39 +1342,6 @@ function npHere(cid, v, refresh){
   return bar;
 }
 
-// The idle agents already noted shown on this page (conversation:agent), and those the person
-// answered here (their line goes at once, before the conversation is read again).
-const npIdleAsked = new Set(), npIdleAnswered = new Set();
-// The quiet lines in the conversation for each agent of view v not used in a while (v.here.idle:
-// twenty minutes with nothing in its area and no @ to it): "You haven't used Critic in a while.
-// Keeping it up to date uses your plan's usage. Remove it?" with Remove and Keep. Not a message and
-// not a card: nothing in it is told to Haskap or the agents. Until it is answered or the agent is
-// active again (the server notes it shown: POST /api/agents/c/<id>/idle {op: shown}); Remove makes
-// it leave as × on its chip does; Keep keeps it. Nothing is removed without the person.
-// Returns: a box with the lines, or null when there is none.
-function npIdleLines(cid, v, refresh){
-  const all = (v.here || {}).idle || [];
-  // One no longer idle can be asked about again when it is idle again.
-  for (const k of [...npIdleAnswered]) if (k.startsWith(cid + ':') && !all.some(a => cid + ':' + a.id === k)) npIdleAnswered.delete(k);
-  const idle = all.filter(a => !npIdleAnswered.has(cid + ':' + a.id));
-  if (!idle.length) return null;
-  const box = el('div', 'np-idle-lines'); box.dataset.part = 'np-idle-lines';
-  for (const a of idle) {
-    const k = cid + ':' + a.id;
-    const say = op => post('/api/agents/c/' + cid + '/idle', {guest: a.id, op}).catch(() => ({}));
-    if (!npIdleAsked.has(k)) { npIdleAsked.add(k); say('shown'); }
-    const line = el('div', 'np-idle-line'); line.setAttribute('role', 'status'); line.dataset.part = 'np-idle-line'; line.dataset.agent = a.id;
-    const words = T('You haven’t used {name} in a while. Keeping it up to date uses your plan’s usage. Remove it?', {name: a.name});
-    line.append(el('span', 'np-idle-text', words));
-    const row = el('div', 'np-idle-actions');
-    const rm = el('button', 'small primary', T('Remove')); rm.type = 'button'; rm.dataset.part = 'np-idle-remove';
-    const keep = el('button', 'ghost small', T('Keep')); keep.type = 'button'; keep.dataset.part = 'np-idle-keep';
-    rm.onclick = async () => { npIdleAnswered.add(k); line.remove(); await say('remove'); refresh(); };
-    keep.onclick = async () => { npIdleAnswered.add(k); line.remove(); await say('keep'); refresh(); };
-    row.append(rm, keep); line.append(row); box.append(line);
-  }
-  return box;
-}
 // While an agent of the group chat speaks, the chat box sends again as soon as something is typed:
 // the person goes first (index.html updateComposer).
 document.addEventListener('input', e => {
@@ -1429,8 +1391,8 @@ async function renderAgentConversation(cid){
     // A crew: teammates speak, and Haskap answers them: read again every few seconds.
     else if (typeof crewPolls === 'function' && crewPolls(v)) follow(NP_CREW_POLL_MS);
     // Agents in the chat: read again now and then, for an agent joining in on a step that
-    // finished and for one not used in a while (its quiet line, npIdleLines).
-    else if (((v.here || {}).agents || []).length) follow(NP_IDLE_POLL_MS);
+    // finished.
+    else if (((v.here || {}).agents || []).length) follow(NP_AGENTS_POLL_MS);
     // An answer drawn here has been seen: no card says it a moment later (page/notifications.js).
     if (!v.speaking && typeof notifSeen === 'function') notifSeen(cid);
   };
@@ -1559,8 +1521,6 @@ async function renderAgentConversation(cid){
           if (!r.accepted) body.append(el('p', 'np-problem', r.error || T('Not sent.'))); setTimeout(refresh, 200); }});
       planLast = hostPlanPlace(v, planRows, msgs);
     }
-    // An agent not used in a while: a quiet line here, with Remove and Keep (npIdleLines).
-    const idle = npIdleLines(cid, v, refresh); if (idle) body.append(idle);
     // Working, before its turn has begun (the running turn's own bubble says it after).
     if (v.speaking && !running.length) { const w = uiWorkingLine('p', T('Working…')); w.dataset.part = 'np-working'; body.append(w); }
     // A turn that did not finish (a plan's limit, the request allowance, your Stop, a failure):

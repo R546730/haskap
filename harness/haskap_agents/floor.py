@@ -9,12 +9,12 @@
 #   every agent the current ones in its brief, so another picks something else or adds to that
 #   agent's point instead of repeating it. An agent joins in at most once per new event in its
 #   area (a step finishing, a change in its claimed topic, a message mentioning its topic). An
-#   agent with nothing in its area for IDLE_SECONDS is offered for removal in the page's corner
-#   notification only: never a chat message, never in Haskap's context. On a voice call the same
+#   agent that is quiet costs nothing (each of its turns starts afresh), so none is ever offered
+#   for removal; × on its chip removes it. On a voice call the same
 #   order holds; agents raise a hand instead of speaking, and the person's voice cuts anyone off.
 #   The person's words that ask for more replies or let agents go, and the small words a topic
 #   leaves out, are read in English and in each language Haskap's page is translated into.
-# Used by: harness.haskap_agents.groupchat (rounds, claims, leaving, idle), harness.voice.call
+# Used by: harness.haskap_agents.groupchat (rounds, claims, leaving), harness.voice.call
 #   (raised hands, barge-in), harness.ui.agents_routes (the view's "here" strip and "floor"),
 #   tests/haskap_agents/test_group_floor.py, tests/voice/test_voice_call.py.
 #
@@ -25,9 +25,8 @@
 # its "claim" event), read and written here only through _chat and _put_claim; an agent that
 # left keeps its row there with its topic, which is what it knew when it comes back. Haskap's own
 # bookkeeping of the floor is in the conversation's record: the events each agent already joined
-# in on (``doc["floor"]["joined"]``), the run steps already seen (``doc["floor"]["steps_seen"]``),
-# and on each guest's row when it was last active (``active_at``) and when its idle notification
-# was shown (``idle_shown_at``); none of it is in the chat or in Haskap's context.
+# in on (``doc["floor"]["joined"]``) and the run steps already seen (``doc["floor"]["steps_seen"]``);
+# none of it is in the chat or in Haskap's context.
 
 from __future__ import annotations
 
@@ -42,9 +41,6 @@ from harness.runtime import text_words
 HASKAP = "haskap"
 # The most agent replies one message of the person's gets, unless they ask for more.
 REPLY_CAP = 2
-# How long an agent may have nothing in its area, and no @, before the person is asked whether
-#   to keep it (seconds).
-IDLE_SECONDS = 20 * 60
 # How long the person's message waits for an agent reply it stopped to end (seconds).
 STOP_WAIT = 12.0
 # The events kept per agent for "at most once per event", and the characters of a topic.
@@ -608,42 +604,6 @@ def area(conv, text: str, key: str, but=(), *, embed="model") -> list[str]:
     if extra:
         chosen |= extra
     return [c["id"] for c in cands if c["id"] in chosen]
-
-
-# Marks agent ``aid`` active now (something landed in its area, or the person @ed it): its idle
-#   time starts again (the caller holds the record's lock).
-def touch(doc: dict, aid: str, at: float | None = None) -> None:
-    for g in doc.get("guests") or []:
-        if g.get("id") == aid:
-            g["active_at"] = at if at is not None else _now()
-
-
-# ----------------------------------------------------------------- idle agents
-
-# Returns: The agents of record ``doc`` idle at ``now`` whose notification has not been shown
-#   since they were last active: [{"id", "name"}]. Nothing about them goes into the chat.
-def idle(doc: dict, now: float | None = None) -> list[dict]:
-    now = time.time() if now is None else now
-    out = []
-    for g in doc.get("guests") or []:
-        since = max(float(g.get("active_at") or 0), float(g.get("invited_at") or 0))
-        if not since or now - since < IDLE_SECONDS:
-            continue
-        shown = g.get("idle_shown_at")
-        if isinstance(shown, int | float) and shown >= since:
-            continue
-        out.append({"id": str(g.get("id")), "name": str(g.get("name") or g.get("id"))})
-    return out
-
-
-# Notes that agent ``aid``'s idle notification was shown (once until it is active again; the
-#   caller holds the record's lock). Returns: whether it is here.
-def idle_shown(doc: dict, aid: str, at: float | None = None) -> bool:
-    for g in doc.get("guests") or []:
-        if g.get("id") == aid:
-            g["idle_shown_at"] = at if at is not None else _now()
-            return True
-    return False
 
 
 # ----------------------------------------------------------------- leaving

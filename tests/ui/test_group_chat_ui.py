@@ -5,17 +5,13 @@
 #   and ×) and the "who's on what" line from their claimed topics; a message sent while an agent
 #   is still answering stops it (Send works while it speaks) and a quiet line says "Critic stopped
 #   to let you speak"; × on a chip makes the agent leave with the quiet line "Reviewer left · you
-#   removed it"; an agent not used in a while is asked about only in the corner notification,
-#   with Remove and Keep, never in the chat. At 1280 and 390 wide, light and dark, with no
-#   sideways scroll. Screenshots of the strip, the quiet lines and the notification
-#   (HASKAP_TEST_SHOTS, group-chat).
+#   removed it". At 1280 and 390 wide, light and dark, with no sideways scroll. Screenshots of
+#   the strip and the quiet lines (HASKAP_TEST_SHOTS, group-chat).
 # Used by: pytest browser runs, one file at a time; no model or provider is contacted (Haskap's
 #   and the agents' sessions are the planner stand-in: tests/support/planner_standin.py; the
 #   connections are tests/ui/test_model_picker.py's six).
 
 from __future__ import annotations
-
-import time
 
 import pytest
 
@@ -230,70 +226,4 @@ def test_a_raised_hand_shows_on_the_agents_tile_on_a_call(chat, tmp_path, monkey
         for x in list(call.CALLS.values()):
             x.ended = True
         call.CALLS.clear()
-        page.close()
-
-
-TOAST = """if (typeof npRefresh === 'function') npRefresh();
-await until(() => document.querySelector('[data-part=np-idle-line][data-agent=%s]'), 20000);
-const t = document.querySelector('[data-part=np-idle-line][data-agent=%s]');
-const r = t.getBoundingClientRect();
-return {text: t.querySelector('.np-idle-text').innerText,
-  buttons: [...t.querySelectorAll('.np-idle-actions button')].map(b => b.innerText),
-  inside: r.left >= 0 && r.right <= innerWidth + 1, role: t.getAttribute('role'),
-  side: document.documentElement.scrollWidth > innerWidth + 1,
-  inChat: !!t.closest('[data-part=agent-conversation]'), card: !!t.closest('#toasts')}
-"""
-
-
-def _idle(cid, gid):
-    conv = _conv(cid)
-    old = time.time() - floor.IDLE_SECONDS - 60
-    with conv.mu:
-        for g in conv.doc["guests"]:
-            if g["id"] == gid:
-                g.update(invited_at=old, active_at=old)
-    conv.save()
-
-
-# An agent not used in 20 minutes: a quiet line in the conversation asks, in plain words, with
-# Remove and Keep (not a card, not a message); Keep keeps it and the line does not come back; Remove
-# makes it leave with the quiet line, as × does. Nothing about it goes into the chat's messages.
-@pytest.mark.parametrize("width,height", SIZES)
-def test_an_idle_agent_is_asked_about_in_a_quiet_line_with_remove_and_keep(chat, tmp_path,
-                                                                          width, height):
-    page = Page(tmp_path / f"chrome-{width}", width=width, height=height)
-    try:
-        cid = _open(page, chat)
-        groupchat.invite(cid, "critic", available=BOTH)
-        groupchat.invite(cid, "reviewer", available=BOTH)
-        before = len(planner.get(cid)["messages"])
-        _idle(cid, "critic")
-        got = page.js(TOAST % ("critic", "critic"))
-        assert got["text"] == ("You haven’t used Critic in a while. Keeping it up to date uses "
-                               "your plan’s usage. Remove it?"), got
-        assert got["buttons"] == ["Remove", "Keep"] and got["role"] == "status", got
-        assert got["inside"] and not got["side"] and got["inChat"] and not got["card"], got
-        _shots(page, "idle-line", width)
-        page.click("[data-part=np-idle-line][data-agent=critic] [data-part=np-idle-keep]")
-        page.js("await until(() => !document.querySelector('[data-part=np-idle-line]'), 10000); return 1")
-        page.js("await until(async () => !(await api('/api/agents/c/" + cid + "')).here.idle.length, 10000); return 1")
-        # Kept: still here, nothing said in the chat, and not asked again on a fresh page.
-        v = planner.get(cid)
-        assert [g["id"] for g in v["guests"]] == ["critic", "reviewer"]
-        assert len(v["messages"]) == before
-        page.reload()
-        page.js("await until(() => document.querySelector('[data-part=np-here]'), 30000);"
-                " await new Promise(r => setTimeout(r, 800)); return 1")
-        assert not page.js("return !!document.querySelector('[data-part=np-idle-line]')")
-        # Remove: it leaves with the quiet line.
-        _idle(cid, "reviewer")
-        page.js(TOAST % ("reviewer", "reviewer"))
-        page.click("[data-part=np-idle-line][data-agent=reviewer] [data-part=np-idle-remove]")
-        notices = page.js(NOTICES % "Reviewer left · you removed it")
-        assert ["Reviewer left · you removed it", "np-quiet", "status"] in notices, notices
-        v = planner.get(cid)
-        assert [g["id"] for g in v["guests"]] == ["critic"]
-        assert [m["text"] for m in v["messages"][before:]] == ["Reviewer left · you removed it"]
-        assert not page.errors, page.errors
-    finally:
         page.close()

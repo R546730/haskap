@@ -3608,8 +3608,6 @@
  "In this chat": "इस चैट में",
  "Remove {name} from this chat": "{name} को इस चैट से हटाएँ",
  "Not removed: {error}": "हटाया नहीं गया: {error}",
- "You haven’t used {name} in a while. Keeping it up to date uses your plan’s usage. Remove it?": "आपने कुछ समय से {name} का उपयोग नहीं किया है। इसे अप-टू-डेट रखने में आपके प्लान का उपयोग खर्च होता है। इसे हटाएँ?",
- "Keep": "रखें",
  "Billed to the connection’s key: {used} of its {limit} spending limit used.": "कनेक्शन की कुंजी में बिल होता है: इसकी {limit} की खर्च सीमा में से {used} उपयोग हुआ।",
  "Starts from your workflow {name}.": "आपके वर्कफ़्लो {name} से शुरू होता है।",
  "The last turn failed: {error}": "पिछली बारी विफल रही: {error}",

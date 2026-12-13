@@ -3630,8 +3630,6 @@
  "In this chat": "Trong chat này",
  "Remove {name} from this chat": "Gỡ {name} khỏi chat này",
  "Not removed: {error}": "Chưa gỡ được: {error}",
- "You haven’t used {name} in a while. Keeping it up to date uses your plan’s usage. Remove it?": "Đã lâu bạn không dùng {name}. Giữ nó luôn cập nhật sẽ tốn mức dùng của gói. Gỡ nó?",
- "Keep": "Giữ",
  "Billed to the connection’s key: {used} of its {limit} spending limit used.": "Tính phí vào khóa của kết nối: đã dùng {used} trên giới hạn chi tiêu {limit} của nó.",
  "Starts from your workflow {name}.": "Bắt đầu từ workflow {name} của bạn.",
  "The last turn failed: {error}": "Lượt cuối thất bại: {error}",

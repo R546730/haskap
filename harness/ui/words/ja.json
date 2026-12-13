@@ -3608,8 +3608,6 @@
  "In this chat": "このチャット内",
  "Remove {name} from this chat": "{name} をこのチャットから削除",
  "Not removed: {error}": "削除されていません: {error}",
- "You haven’t used {name} in a while. Keeping it up to date uses your plan’s usage. Remove it?": "しばらく {name} を使っていません。最新の状態に保つにはプランの使用量を消費します。削除しますか？",
- "Keep": "残す",
  "Billed to the connection’s key: {used} of its {limit} spending limit used.": "接続のキーに課金: 支出上限 {limit} のうち {used} を使用。",
  "Starts from your workflow {name}.": "あなたのワークフロー {name} から開始します。",
  "The last turn failed: {error}": "前回のターンが失敗しました: {error}",

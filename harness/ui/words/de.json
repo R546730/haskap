@@ -3608,8 +3608,6 @@
  "In this chat": "In diesem Chat",
  "Remove {name} from this chat": "{name} aus diesem Chat entfernen",
  "Not removed: {error}": "Nicht entfernt: {error}",
- "You haven’t used {name} in a while. Keeping it up to date uses your plan’s usage. Remove it?": "Du hast {name} eine Weile nicht genutzt. Ihn auf dem neuesten Stand zu halten, verbraucht Nutzung deines Abos. Entfernen?",
- "Keep": "Behalten",
  "Billed to the connection’s key: {used} of its {limit} spending limit used.": "Über den Schlüssel der Verbindung abgerechnet: {used} von ihrem Ausgabenlimit von {limit} verbraucht.",
  "Starts from your workflow {name}.": "Beginnt mit deinem Workflow {name}.",
  "The last turn failed: {error}": "Die letzte Runde ist fehlgeschlagen: {error}",

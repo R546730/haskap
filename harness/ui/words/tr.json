@@ -3638,8 +3638,6 @@
  "In this chat": "Bu sohbette",
  "Remove {name} from this chat": "{name} öğesini bu sohbetten çıkar",
  "Not removed: {error}": "Çıkarılmadı: {error}",
- "You haven’t used {name} in a while. Keeping it up to date uses your plan’s usage. Remove it?": "{name} bir süredir kullanılmadı. Onu güncel tutmak planınızın kullanımını harcar. Çıkarılsın mı?",
- "Keep": "Tut",
  "Billed to the connection’s key: {used} of its {limit} spending limit used.": "Bağlantının anahtarına faturalanır: {limit} harcama sınırından {used} kullanıldı.",
  "Starts from your workflow {name}.": "{name} iş akışınızdan başlar.",
  "The last turn failed: {error}": "Son tur başarısız oldu: {error}",

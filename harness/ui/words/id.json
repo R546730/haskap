@@ -3608,8 +3608,6 @@
  "In this chat": "Di chat ini",
  "Remove {name} from this chat": "Keluarkan {name} dari chat ini",
  "Not removed: {error}": "Tidak dikeluarkan: {error}",
- "You haven’t used {name} in a while. Keeping it up to date uses your plan’s usage. Remove it?": "Anda sudah lama tidak memakai {name}. Menjaganya tetap terbaru memakai kuota paket Anda. Keluarkan?",
- "Keep": "Pertahankan",
  "Billed to the connection’s key: {used} of its {limit} spending limit used.": "Ditagih ke kunci koneksi: {used} dari batas pengeluaran {limit}-nya terpakai.",
  "Starts from your workflow {name}.": "Dimulai dari alur kerja Anda {name}.",
  "The last turn failed: {error}": "Giliran terakhir gagal: {error}",

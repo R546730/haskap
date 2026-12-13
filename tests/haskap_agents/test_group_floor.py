@@ -7,8 +7,7 @@
 #   instead; a claimed topic is in every other agent's brief and another agent cannot claim it
 #   again; an agent joins in at most once per event; leaving by × on the chip, by "@critic you
 #   can go" and by "everyone can go", each a quiet line; @critic brings it back with what it
-#   knew; and an idle agent only raises the corner notification, never a chat message nor
-#   anything in Haskap's context. Asking for more replies, letting agents go and a topic's
+#   knew. Asking for more replies, letting agents go and a topic's
 #   words are read in the person's language too.
 # Used by: pytest (scripts/run_tests.py collects it). Stand-ins only: Haskap's and the agents'
 #   sessions are tests.haskap_agents' fake host sessions (their tools called over the real MCP
@@ -352,43 +351,6 @@ def test_at_critic_brings_it_back_with_what_it_knew(tmp_path):
     assert 'Your topic: "failure modes".' in brief
     assert "What you knew from earlier in this conversation:" in brief
     assert "You said (concerns): Callers that seek break." in brief
-
-
-# ----------------------------------------------------------------- idle agents
-
-def test_an_idle_agent_raises_the_notification_and_never_a_chat_message(tmp_path):
-    cid, op, made = _world(tmp_path)
-    groupchat.invite(cid, "critic", available=BOTH, root=tmp_path)
-    conv = _conv(tmp_path, cid)
-    assert floor.idle(conv.doc) == []
-    old = time.time() - floor.IDLE_SECONDS - 60
-    with conv.mu:
-        conv.doc["guests"][0].update(invited_at=old, active_at=old)
-    conv.save()
-    before = _said(tmp_path, cid)
-    v = planner.get(cid, root=tmp_path)
-    assert groupchat.here(v, root=tmp_path)["idle"] == [{"id": "critic", "name": "Critic"}]
-    # Shown once: not again until it is active again.
-    groupchat.idle_answer(cid, "critic", "shown", root=tmp_path)
-    assert groupchat.here(planner.get(cid, root=tmp_path), root=tmp_path)["idle"] == []
-    groupchat.idle_answer(cid, "critic", "keep", root=tmp_path)
-    assert _said(tmp_path, cid) == before                       # never a chat message
-    # Haskap's next turn is told nothing of it.
-    _haskap(made, "Sure.")
-    planner.say(cid, "What next?", root=tmp_path, opener=op)
-    told = made[0].texts[-1]
-    assert "in a while" not in told and "idle" not in told.lower()
-    # Active again, then idle again: asked again.
-    conv = _conv(tmp_path, cid)
-    with conv.mu:
-        floor.touch(conv.doc, "critic", at=time.time())
-    conv.save()
-    assert floor.idle(conv.doc) == []
-    assert floor.idle(conv.doc, now=time.time() + floor.IDLE_SECONDS + 1) == [
-        {"id": "critic", "name": "Critic"}]
-    # Remove: it leaves with the quiet line, as × on its chip does.
-    v = groupchat.idle_answer(cid, "critic", "remove", root=tmp_path)
-    assert v["guests"] == [] and v["messages"][-1]["text"] == "Critic left · you removed it"
 
 
 # ----------------------------------------------------------------- the person's saved agents

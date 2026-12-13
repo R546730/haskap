@@ -13,8 +13,7 @@
 #   agent claims a topic (its claim_topic tool); every agent's brief shows the claims, so another
 #   picks something else or adds to that point. Haskap replies to the agents' points before it
 #   revises the plan (reply_to_guests); agents only suggest: Haskap proposes a change as a card
-#   and the person applies it. An agent with nothing in its area for twenty minutes is offered
-#   for removal in the page's corner notification only (``idle_answer``), never in the chat. A
+#   and the person applies it. A
 #   guest is a host agent given a skill from the catalog (the Critic: the Premortem pack's
 #   premortem skill; the Red team and the Assumption auditor: the Plan Critique pack's
 #   red-team-review and assumption-audit; the Explainer: the Explain Simply pack's
@@ -30,7 +29,7 @@
 #   claim its topic and give one verdict card (agree, concerns or disagree, a summary, points);
 #   it cannot edit the task or start runs. Only the card reaches the planner, on its next turn.
 #   One speaker at a time: a guest's turn holds the conversation's lock as the planner's does.
-# Used by: harness.ui.agents_routes (the chat box, the chips strip, the idle notification),
+# Used by: harness.ui.agents_routes (the chat box, the chips strip),
 #   harness.voice.call, harness.ui.host_runs (a step finishing), tests/haskap_agents,
 #   scripts/live_haskap_agents.py.
 #
@@ -447,7 +446,7 @@ def invite(cid: str, name: str, *, connection: str = "", available: list[str] | 
         now = _now()
         # (A saved agent's row also keeps its kind and the @ handle it answers to.)
         mine = {"kind": AGENT_KIND, "handle": agent_handle(g.name)} if g.kind == AGENT_KIND else {}
-        guests.append({"id": g.id, "name": g.name, "invited_at": now, "active_at": now, **mine,
+        guests.append({"id": g.id, "name": g.name, "invited_at": now, **mine,
                        **pick})
         crowd = len(guests) if len(guests) > CROWD and not conv.doc.get("crowd_noted") else 0
         if crowd:
@@ -704,8 +703,6 @@ def _speak_turn(conv, row: dict, text: str, opener, *, asked: str = "person", ca
 
     g = guest_of(row) or Guest(str(row["id"]), str(row.get("name") or row["id"]), "", entry="",
                                 skill="", kind=AGENT_KIND)
-    with conv.mu:
-        floor.touch(conv.doc, g.id)
     if g.kind == "researcher":
         from harness.haskap_agents import researcher
 
@@ -1136,8 +1133,6 @@ def _turns(cid: str, plan: list[tuple[str, str]], text: str, opener, *,
                                     | writing | {aid}
                                 with conv.mu:
                                     ids = floor.area(conv, said, k, but=taken)
-                                    for a in ids:
-                                        floor.touch(conv.doc, a)
                                 events[k] = (JOIN_LABEL, f"{row['name']} said: {said[:1500]}")
                                 joining = [(a, k) for a in ids]
                                 if acting.team(aid):
@@ -1288,9 +1283,6 @@ def mention(cid: str, text: str, *, root: Path | None = None, opener=None,
         key = f"msg:{msg.get('at')}"
         back = [a for a in carried if a not in named and _row(conv.doc, a)]
         near = floor.area(conv, text, key, but=[*named, *back])
-        with conv.mu:
-            for a in [*named, *back, *near]:
-                floor.touch(conv.doc, a)
         conv.save()
     finally:
         lock.release()
@@ -1638,7 +1630,6 @@ def _join_in(cid: str, text: str, said_at, before: tuple, carried, epoch: int, *
             add(floor.area(conv, changed, vkey, but=taken), vkey)
     if not plan:
         return conv.view()
-    _edit(cid, root, lambda c: [floor.touch(c.doc, a) for a, _ in plan])
     more = floor.asks_for_more(text)
     keep = floor.order([], [a for a, _ in plan], more=more)
     spoke = _turns(cid, [(a, k) for a, k in plan if a in keep], text, opener, root=root,
@@ -1742,7 +1733,6 @@ def on_event(cid: str, key: str, text: str, *, root: Path | None = None,
     ids = floor.area(conv, text, key)
     if not ids:
         return None
-    _edit(cid, root, lambda c: [floor.touch(c.doc, a) for a in ids])
     fl = floor.of(cid)
     if not fl.wait_calm(TURN_SECONDS):
         return None
@@ -1835,12 +1825,11 @@ def _entry_name(eid: str) -> str:
     return e.manifest.name if e is not None else (eid or "A step")
 
 
-# ----------------------------------------------------------------- who's here, idle agents
+# ----------------------------------------------------------------- who's here
 
 # Returns: The chips strip of conversation view ``v``: {"haskap": {"name", "model"}, "agents":
 #   [{"id", "name", "model" (its model's name, "Opus 5.5"), "connection", "topic", "kind"}] in
-#   the order they joined, "idle" (the agents to ask about in the corner notification:
-#   floor.idle)}. (Each agent's topic is said on its own messages: "Critic · takes ...".)
+#   the order they joined}. (Each agent's topic is said on its own messages: "Critic · takes ...".)
 def here(v: dict, *, root: Path | None = None) -> dict:
     from types import SimpleNamespace
 
@@ -1865,31 +1854,6 @@ def here(v: dict, *, root: Path | None = None) -> dict:
     said = sorted(a for a in {str(m.get("guest") or "") for m in v.get("messages") or []}
                   | {a["id"] for a in agents} if a)
     return {"haskap": {"name": "Haskap", "model": spread.name_of(conn) if conn else ""},
-            "agents": agents, "idle": floor.idle(v),
+            "agents": agents,
             "colors": {a: palette.get(a, colors.PALETTE[0]) for a in said},
             "avatars": avatars.versions(said)}
-
-
-# The person's answer to the corner notification about idle agent ``gid`` of ``cid``: "shown" (it
-#   was shown: not again until the agent is active again), "keep", or "remove" (it leaves, said as
-#   a quiet line "Critic left · you removed it"). Nothing else goes into the chat, and nothing
-#   into Haskap's context.
-# Returns: The view.  Errors: AgentError for another answer or an agent not here.
-def idle_answer(cid: str, gid: str, op: str, *, root: Path | None = None) -> dict:
-    g = find(gid)
-    # (A saved agent of the person's: the row here it is.)
-    row = None if g is not None else _here_row(
-        _load_conv(Planner, cid, root).doc.get("guests") or [], gid)
-    if g is None and row is None:
-        raise AgentError(f"{gid!r} is not a guest here")
-    aid, name = (g.id, g.name) if g is not None else (str(row["id"]), str(row.get("name")))
-    if op == "remove":
-        return dismiss_now(cid, aid, why="removed", root=root)
-    if op not in ("shown", "keep"):
-        raise AgentError("answer shown, keep or remove")
-    found = []
-    _edit(cid, root, lambda c: found.append(floor.idle_shown(c.doc, aid)), wait=2.0)
-    conv = _load_conv(Planner, cid, root)
-    if not found and _row(conv.doc, aid) is None:
-        raise AgentError(f"{name} is not here")
-    return conv.view()
