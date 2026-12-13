@@ -50,6 +50,17 @@ await run('unread_output_still_closes', done => {
 await run('missing_program', done => {
   const p = spawn('C:\\nonexistent\\x.exe', []); p.on('error', e => done(e.code));
 });
+// A pipe past the first three carries both ways (Chrome's DevTools pipe: commands on fd 3,
+// answers on fd 4), written to before the child has connected.
+await run('extra_pipes_both_ways', done => {
+  const CHILD = "const fs=require('fs');const b=Buffer.alloc(64);" +
+    "const n=fs.readSync(3,b,0,64,null);fs.writeSync(4,'pong '+b.subarray(0,n));";
+  const p = spawn(process.execPath, ['-e', CHILD], {stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe']});
+  let got = '';
+  p.stdio[4].on('data', d => got += d);
+  p.stdio[3].write('ping');
+  p.on('close', code => done({code, got}));
+});
 await run('exec', done => exec('echo exec-ok', (e, so) => done(so.trim())));
 await run('execFile_exit', done => execFile(PY, ['-c', 'import sys; sys.exit(3)'], e => done(e && e.code)));
 const r = spawnSync(PY, ['-c', ECHO], {input: 'abc', encoding: 'utf8'});
@@ -63,7 +74,8 @@ console.log(JSON.stringify(out));
 
 
 # Checks that every way Node starts a program works in the jail: input to its end, output
-# of any size, 'close' after unread output, a missing program's error, exec and execFile,
+# of any size, 'close' after unread output, a missing program's error, pipes past the first
+# three both ways, exec and execFile,
 # and the synchronous calls with their input, output and failures.
 def test_node_starts_programs_with_pipes_inside_the_jail(tmp_path):
     node = toolchains.node()
@@ -87,6 +99,7 @@ def test_node_starts_programs_with_pipes_inside_the_jail(tmp_path):
         "large_output": {"code": 0, "n": 3000000},
         "unread_output_still_closes": 0,
         "missing_program": "ENOENT",
+        "extra_pipes_both_ways": {"code": 0, "got": "pong ping"},
         "exec": "exec-ok",
         "execFile_exit": 3,
         "spawnSync": {"s": 0, "o": "ABC", "e": "E3"},

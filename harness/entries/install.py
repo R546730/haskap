@@ -752,6 +752,32 @@ def venv_bin(where: Path) -> Path:
 
 # Returns: The site-packages folders of the virtual environment ``where`` (lib/python3.*/
 #   site-packages, on Windows Lib\site-packages), sorted.
+# The file a Python environment's site reads at every start, -I or not (a .pth whose line
+# starts with "import" is run): on Windows, in Haskap's jail alone (an AppContainer of its own,
+# whose LOCALAPPDATA Windows names "...\Packages\haskap.jail.<id>\AC"), os.mkdir makes a
+# private folder (mode 0o700) with the access list it inherits, as the jail's sitecustomize
+# does (harness/runtime/windows_python/sitecustomize.py) for a Python started without -I. Since
+# 3.12.4 such a folder is made with an access list of its own, which an AppContainer may not
+# give, and tempfile.mkdtemp takes the refusal for a name in use and retries about 2**31
+# times: an MCP server or shim started with -I would never return from it.
+JAIL_HOOK = "_haskap_jail.pth"
+JAIL_HOOK_LINE = (
+    "import os, sys; exec(\"def _haskap_mkdir(path, mode=0o777, *, dir_fd=None, "
+    "_real=os.mkdir):\\n    mode = 0o777 if mode == 0o700 else mode\\n"
+    "    return _real(path, mode) if dir_fd is None else _real(path, mode, dir_fd=dir_fd)"
+    "\\nos.mkdir = _haskap_mkdir\") if sys.platform == 'win32' and "
+    "'\\\\Packages\\\\haskap.jail.' in os.environ.get('LOCALAPPDATA', '') else None\n")
+
+
+# Writes JAIL_HOOK into the Python environment at ``where`` (on Windows only; nothing
+# elsewhere).
+def jail_hook(where: Path) -> None:
+    if sys.platform != "win32":
+        return
+    for site in venv_site_packages(where)[:1]:
+        (site / JAIL_HOOK).write_text(JAIL_HOOK_LINE, encoding="utf-8")
+
+
 def venv_site_packages(where: Path) -> list[Path]:
     if sys.platform == "win32":
         return sorted(Path(where).glob("Lib/site-packages"))
@@ -864,6 +890,7 @@ def _venv_into(entry: Entry, uv, work: Path, tmp: Path, index_url: str = "") -> 
     # temporary folder's python.
     uv_run("venv", "--quiet", "--relocatable", "--python", python_for(m.python),
            str(work / "venv"))
+    jail_hook(work / "venv")
     py = str(venv_python(work / "venv"))
     index = ["--index-url", index_url] if index_url else []
     uv_run("pip", "install", "--quiet", "--python", py, "--require-hashes", "--no-deps",
@@ -911,6 +938,7 @@ def _environments_into(entry: Entry, uv, work: Path, tmp: Path, index_url: str =
 
     def venv(name: str, where: Path, python: str, *locks: Path, layered: bool = False) -> None:
         uv_run(name, "venv", "--quiet", "--relocatable", "--python", python, str(where))
+        jail_hook(where)
         if layered:
             _layer_over(where, work / "venv")
         for lock in locks:
@@ -1347,7 +1375,10 @@ def _npm_build_into(entry: Entry, work: Path, tmp: Path, toolchain_bin: Path,
 
 # Returns: The folder of programs (node, npm) an npm-ci build runs with: the toolchain's,
 #   or, when ``work`` holds its own pinned Node (PINNED_NODE), a folder in ``tmp`` with that
-#   Node as ``node`` and the toolchain's pinned npm as ``npm`` (npm finds node on PATH).
+#   Node as ``node`` and the toolchain's pinned npm as ``npm`` (npm finds node on PATH). On
+#   Windows, which makes a link only for an administrator or in Developer Mode, the Node is
+#   copied in as node.exe and the toolchain's node_modules (npm's own) joined to it by a
+#   junction, as toolchains.npm_argv runs it.
 # Errors: InstallError when the pinned Node is not install.node's version.
 def _build_node_bin(entry: Entry, work: Path, tmp: Path, toolchain_bin: Path) -> Path:
     pinned = work / PINNED_NODE
@@ -1362,6 +1393,13 @@ def _build_node_bin(entry: Entry, work: Path, tmp: Path, toolchain_bin: Path) ->
                 f"not {want}")
     bin_dir = tmp / "build-node-bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        import _winapi
+
+        shutil.copy2(pinned, bin_dir / "node.exe")
+        _winapi.CreateJunction(str((toolchain_bin / "node_modules").resolve()),
+                               str(bin_dir / "node_modules"))
+        return bin_dir
     (bin_dir / "node").symlink_to(pinned)
     (bin_dir / "npm").symlink_to((toolchain_bin / "npm").resolve())
     return bin_dir

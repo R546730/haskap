@@ -232,3 +232,28 @@ def test_its_lockfile_is_in_the_upstream_source():
     assert lock.is_file(), "package-lock.json missing from upstream source"
     data = json.loads(lock.read_text(encoding="utf-8"))
     assert "lockfileVersion" in data
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' own build folder")
+def test_on_windows_the_build_runs_its_pinned_node_exe_with_the_toolchains_npm(tmp_path,
+                                                                                monkeypatch):
+    import subprocess
+
+    e = _entry()
+    work, toolchain = tmp_path / "env", tmp_path / "toolchain"
+    (work / "node").mkdir(parents=True)
+    (work / install.PINNED_NODE).write_bytes(b"MZ pinned")
+    (toolchain / "node_modules" / "npm" / "bin").mkdir(parents=True)
+    (toolchain / "node_modules" / "npm" / "bin" / "npm-cli.js").write_text("//", "utf-8")
+    want = f"v{e.manifest.install.node}"
+    monkeypatch.setattr(install.subprocess, "run",
+                        lambda *a, **k: subprocess.CompletedProcess(a, 0, want + "\n", ""))
+    # No link (Windows makes one only for an administrator or in Developer Mode): the Node
+    # copied in as node.exe, npm's own folder joined by a junction, as npm_argv runs them.
+    got = install._build_node_bin(e, work, tmp_path / "tmp", toolchain)
+    assert (got / "node.exe").read_bytes() == b"MZ pinned"
+    assert (got / "node_modules" / "npm" / "bin" / "npm-cli.js").is_file()
+    from harness.runtime import toolchains
+
+    assert toolchains.npm_argv(got) == [str(got / "node.exe"),
+                                        str(got / "node_modules" / "npm" / "bin" / "npm-cli.js")]

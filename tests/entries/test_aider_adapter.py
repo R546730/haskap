@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -26,9 +27,6 @@ from harness.entries.contract import RunContext
 from harness.runtime import proxy
 from tests.entries import test_opencode_adapter as oc
 from tests.support import grant_probe
-
-posix_only = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "Aider runs only on Linux and macOS"))
 
 ENTRY = "aider"
 
@@ -58,7 +56,6 @@ def _ctx(tmp: Path, model: str = "openai/gpt-4.1-mini", connection: str = "api_k
 TOKEN = "hx-" + "g" * 32
 
 
-@posix_only
 def test_its_manifest_pins_its_release_and_opens_every_connection():
     m = _entry().manifest
     assert (m.upstream.tag, m.upstream.licence) == ("v0.86.2", "Apache-2.0")
@@ -100,7 +97,6 @@ def test_its_launch_is_headless_and_its_model_keeps_aiders_own_settings(tmp_path
     assert Path(argv[1]).name == "grant_run.py"
 
 
-@posix_only
 def test_its_options_come_from_the_tasks_aider_lines_and_a_control_is_refused(tmp_path):
     from adapters.aider_adapter import runner
 
@@ -163,10 +159,9 @@ class Checker:
 
 
 def _ready() -> bool:
-    from harness.runtime.confine_check import notify_available
-    from tests.entries.test_run_entry import _bwrap_works
+    from tests.entries.test_run_entry import _bwrap_works, _exec_check_works
 
-    return _installed() is not None and _bwrap_works() and notify_available()
+    return _installed() is not None and _bwrap_works() and _exec_check_works()
 
 
 @pytest.mark.skipif(not _ready(), reason="Aider, bubblewrap or the exec check is missing")
@@ -234,10 +229,11 @@ def test_its_help_extra_and_its_scrapers_browser_and_pandoc_are_pinned():
     assert set(inst.extra) == set(e.manifest.platforms)
     for platform, downloads in inst.extra.items():
         tos = {d.to for d in downloads}
-        assert tos == {"browsers/chromium_headless_shell-1208", "pandoc"}, platform
+        # (pandoc's Windows zip holds pandoc.exe at its top: laid out in pandoc/bin.)
+        pandoc = "pandoc/bin" if platform.startswith("windows") else "pandoc"
+        assert tos == {"browsers/chromium_headless_shell-1208", pandoc}, platform
 
 
-@posix_only
 def test_a_help_question_reads_its_pinned_embedding_model_offline(tmp_path, monkeypatch):
     from adapters.aider_adapter import runner
     from harness.entries import install as entry_install
@@ -257,9 +253,11 @@ def test_a_help_question_reads_its_pinned_embedding_model_offline(tmp_path, monk
     assert model in plan.ro
     # The index it builds is kept in its home, where Aider keeps it.
     caches = Path(env["HOME"]) / ".aider" / "caches"
-    assert caches.is_symlink() and caches.resolve() in {Path(p).resolve() for p in plan.rw}
-    assert env["PLAYWRIGHT_BROWSERS_PATH"].endswith("/browsers")
-    assert env["PATH"].split(":")[0].endswith("/pandoc/bin")
+    # (A symbolic link; on Windows a junction, which needs no privilege.)
+    assert caches.is_symlink() or (sys.platform == "win32" and caches.is_junction())
+    assert caches.resolve() in {Path(p).resolve() for p in plan.rw}
+    assert Path(env["PLAYWRIGHT_BROWSERS_PATH"]).name == "browsers"
+    assert Path(env["PATH"].split(os.pathsep)[0]).parts[-2:] == ("pandoc", "bin")
     # A task that asks no help question fetches nothing.
     monkeypatch.setattr(entry_install, "optional_ready", lambda e, n: pytest.fail(n))
     (tmp_path / "task.md").write_text("Fix the help text of --verbose.\n", encoding="utf-8")

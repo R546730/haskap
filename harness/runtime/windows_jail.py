@@ -341,8 +341,9 @@ def build(layout: JailSpec, inner: Sequence[str], *, home: str | None = None,
           listable: Sequence[str] = ()) -> WinJail:
     if layout.root is not None:
         raise Unsupported("a container's image as the jail's root has no Windows sandbox yet")
-    if layout.forward is not None and (layout.forward.transparent
-                                       or layout.forward.intercept is not None):
+    if layout.forward is not None and layout.forward.transparent:
+        # (The public web and interception go through its forwarder, as a proxy: the broker
+        # asks for no transparent way out on Windows.)
         raise Unsupported("reaching the public web through the jail's own network needs a "
                           "network namespace, which Windows does not give a program without "
                           "an administrator")
@@ -503,6 +504,13 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
         grant(os.path.dirname(script), "read")
         port = free_port()
         forward = {"port": port, "socket": sock, "script": script}
+        if layout.forward.intercept is not None:
+            # The hosts its tools hard-code, stood in for by the forwarder (their routes and
+            # certificates, read only), named where a Linux jail binds them.
+            where = os.path.realpath(layout.forward.intercept)
+            grant(where, "read")
+            forward["intercept"] = where
+            aliases[layout.forward.intercept_inside] = where
         aliases[_named(layout.forward.inside)] = sock
         for host in ("127.0.0.1", "localhost"):
             aliases[f"{host}:{layout.forward.port}"] = f"{host}:{port}"

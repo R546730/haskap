@@ -7,7 +7,9 @@
 //   first spawn with a pipe (a hook, an MCP server, a tool's shell) never returns and the whole
 //   program stops. Here each such pipe is made under "\\.\pipe\LOCAL\" instead: a server end
 //   this process reads and writes as a stream, and a plain client handle the child inherits
-//   (as an fd entry of ``stdio``, which libuv passes on as it is).
+//   (as an fd entry of ``stdio``, which libuv passes on as it is). A pipe past the first three
+//   (fd 3 and on: Chrome's DevTools pipe, --remote-debugging-pipe, takes commands on fd 3 and
+//   answers on fd 4) carries both ways, as Node's own does.
 // Used by: every Node program the Windows jail starts (windows_jail.WinJail.rewrite_env puts
 //   it in NODE_OPTIONS as a --require), and tests/native_runtime/test_windows_node_stdio.py.
 //
@@ -22,7 +24,7 @@ if (process.platform === 'win32') {
   const net = require('net');
   const os = require('os');
   const path = require('path');
-  const { PassThrough } = require('stream');
+  const { Duplex, PassThrough } = require('stream');
 
   let seq = 0;
   const pipeName = () => `\\\\.\\pipe\\LOCAL\\haskap-node-${process.pid}-${++seq}-${Date.now()}`;
@@ -45,6 +47,21 @@ if (process.platform === 'win32') {
     server.listen(name);   // bound synchronously: its first instance exists from here
     const fd = fs.openSync(name, 'r+');
     return { server, fd };
+  };
+
+  // A two-way stream for a pipe past the first three, usable before its child connects: what
+  // is written waits in ``out`` until then, and what the child sends comes through ``in``.
+  const lateDuplex = () => {
+    const inbound = new PassThrough();
+    const out = new PassThrough();
+    const stream = new Duplex({
+      write(chunk, encoding, done) { out.write(chunk, encoding, done); },
+      final(done) { out.end(); done(); },
+      read() { inbound.resume(); },
+    });
+    inbound.on('data', (chunk) => { if (!stream.push(chunk)) inbound.pause(); });
+    inbound.on('end', () => stream.push(null));
+    return { stream, inbound, out };
   };
 
   const origSpawn = cp.ChildProcess.prototype.spawn;
@@ -72,6 +89,19 @@ if (process.platform === 'win32') {
     if (!Array.isArray(child.stdio)) child.stdio = [];
     const readers = [];
     for (const m of made) {
+      if (m.i > 2) {
+        const both = lateDuplex();
+        m.server.once('connection', (sock) => {
+          m.server.close();
+          both.out.pipe(sock);
+          sock.pipe(both.inbound);
+          sock.on('error', () => both.inbound.end());
+          sock.on('close', () => { both.inbound.end(); both.stream.destroy(); });
+        });
+        child.stdio[m.i] = both.stream;
+        readers.push(both.stream);
+        continue;
+      }
       const stream = new PassThrough();
       m.server.once('connection', (sock) => {
         m.server.close();

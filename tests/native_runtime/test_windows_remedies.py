@@ -23,8 +23,7 @@ def test_a_switched_off_sandbox_points_to_the_container_backend():
     assert r.action == "use_container_backend" and r.kind == "setting"
 
 
-@pytest.mark.parametrize("why", [*needs.WINDOWS_REFUSALS.values(),
-                                 *needs.WINDOWS_NETWORK.values(), support.WINDOWS_EXEC_CHECK])
+@pytest.mark.parametrize("why", [*needs.WINDOWS_REFUSALS.values(), support.WINDOWS_EXEC_CHECK])
 def test_every_windows_refusal_has_the_container_backend_as_its_fix(why):
     r = wr.diagnose(f"browser-agent {why}")
     assert r.cause == "refused_on_windows" and r.action == "use_container_backend"

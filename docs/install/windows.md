@@ -111,6 +111,15 @@ before it runs; its exit code is 126, and a line on its standard error says why.
 switches off the debugger's hold on its own children ends the whole jail. Every start is written
 to the run's exec record.
 
+An entry's jail has no network of its own (its AppContainer is given no internet capability):
+its one way out is a forwarder inside the jail to Haskap's gate, which its proxy variables
+(`HTTPS_PROXY`, and `HTTP_PROXY` for an entry that reads the public web) name, with
+`NODE_USE_ENV_PROXY=1` for Node. Its own hosts, the public web pages it reads (ports 80 and 443
+only, checked and recorded by the same gate as on Linux) and the model hosts its tools hard-code
+all go through it: for those, the forwarder stands in for the host with a certificate from the
+run's own authority, trusted only inside the jail, and sends the request to Haskap's proxy on
+the run's grant. A program that ignores its proxy variables reaches nothing at all.
+
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
 
@@ -118,7 +127,6 @@ them be moved, so Haskap waits for them (up to a minute for a folder) rather tha
 
 - Catalog entries without a Windows build (most of the catalog today: each needs a Windows
   pin), and entries that need system packages, a display, a browser, containers or the GPU.
-- Entries that read the public web themselves.
 - OpenCode: on Linux each command it runs is kept from its connection's grant by a sandbox of
   its own; inside one AppContainer a command could read OpenCode's memory, and a program in an
   AppContainer cannot make another, so it is not run on Windows yet.

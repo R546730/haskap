@@ -29,8 +29,9 @@
 #
 # On Windows (``windows_problem``, ``network_problem``): network.hosts go through the way out
 # (its Unix socket, reached from the entry's AppContainer by the in-container forwarder,
-# harness.runtime.windows_jail); every other need, the public web and interception are refused,
-# each with its reason (WINDOWS_REFUSALS, WINDOWS_NETWORK). Haskap never uses an administrator,
+# harness.runtime.windows_jail), and so do the public web and interception (its proxy, the
+# AppContainer having no other network); every other need Windows cannot give is refused, each
+# with its reason (WINDOWS_REFUSALS). Haskap never uses an administrator,
 # a helper service, Docker, WSL or a virtual machine for an entry on Windows.
 #
 # Each reason is its English, keeping its saying (harness.runtime.language.kept): code that
@@ -246,20 +247,6 @@ def windows_problem(need: str) -> str:
     return kept(known_saying(WINDOWS_REFUSALS[need]))
 
 
-# Why a Windows PC cannot give what an entry's network needs beyond the allow-list way out: an
-# AppContainer is either given no network at all or the whole network (its internetClient
-# capability), and only an administrator can send a program's connections through Haskap's
-# checks whatever it does (a Windows Filtering Platform driver or firewall rules). So, as on a
-# Mac, its only way out is the proxy its proxy variables name, which a program may ignore.
-WINDOWS_NETWORK = {
-    "web": N_("reads public web pages itself, which needs every connection its tools make sent "
-              "through Haskap's checks; on Windows only an administrator can do that, and a way "
-              "out its tools could go around is not given"),
-    "intercept": N_("has Haskap stand in for model hosts its tools hard-code, which needs their "
-                    "connections sent to Haskap; on Windows only an administrator can do that"),
-}
-
-
 # Why a Mac cannot give what an entry's network needs beyond the allow-list way out: on Linux
 # its jail's network namespace sends every connection to Haskap's gate whatever the program
 # does; macOS has no network namespace, so a Mac jail's only way out is the proxy its proxy
@@ -277,15 +264,16 @@ MAC_NETWORK = {
 # Returns: Why this computer cannot give ``m``'s network what it declares ("" when it can):
 #   on macOS, public web pages (network.web: public) and interception (models.intercept or
 #   pack.intercept) are refused (MAC_NETWORK); its own hosts (network.hosts) and a confirmed
-#   target app go through the way out's proxy, which it is given. Nothing on Linux. Its
-#   English, keeping its saying.
+#   target app go through the way out's proxy, which it is given. Nothing on Linux, nor on
+#   Windows: an AppContainer is given no network of its own (no internetClient capability),
+#   so its one way out is the forwarder to Haskap's gate, which its proxy variables name, and a
+#   program that ignores them reaches nothing at all; the public web goes through it, checked
+#   by the same gate as on Linux, and so do the model hosts its tools hard-code, stood in for
+#   by the forwarder (harness.runtime.windows_forward). Its English, keeping its saying.
 def network_problem(m: EntryManifest) -> str:
-    if sys.platform == "darwin":
-        words = MAC_NETWORK
-    elif sys.platform == "win32":
-        words = WINDOWS_NETWORK
-    else:
+    if sys.platform != "darwin":
         return ""
+    words = MAC_NETWORK
     if getattr(getattr(m, "network", None), "web", "none") == "public":
         return kept(known_saying(words["web"]))
     if (tuple(getattr(getattr(m, "models", None), "intercept", ()) or ())

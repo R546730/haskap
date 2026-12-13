@@ -87,10 +87,14 @@ def test_it_is_the_osv_scanner_entrys_pin_and_release():
         s.upstream.repo, s.upstream.commit, s.upstream.tag, s.upstream.licence)
     assert m.upstream.commit == "bfe2f84abd2f09fe0b83ba7f6dad40d296762f40"
     assert m.install.method == "release" and m.install.program == "osv-scanner"
-    # The same project builds, by the same sha256, on every platform its hosts run on.
-    assert set(m.install.release) == {"linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"}
+    # The same project builds, by the same sha256, on every platform its hosts run on (on
+    # Windows osv-scanner.exe).
+    assert set(m.install.release) == {"linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64",
+                                      "windows-x64", "windows-arm64"}
     for plat, d in m.install.release.items():
         assert d.model_dump() == s.install.release[plat].model_dump(), plat
+    assert m.install.programs == s.install.programs == {"windows-x64": "osv-scanner.exe",
+                                                        "windows-arm64": "osv-scanner.exe"}
     assert m.install.data == ()
     # And the osv-scanner entry's pinned Go, for its Go call analysis (Linux).
     assert set(m.install.extra) == {"linux-x64", "linux-arm64"}
@@ -233,8 +237,9 @@ def test_opencode_is_given_the_server_and_only_its_tools(tmp_path, monkeypatch):
     ("claude_sub", "claude-code/claude-haiku-5-5", "claude-code"),
     ("chatgpt_sub", "chatgpt/gpt-6-luna", "chatgpt")])
 @pytest.mark.skipif(sys.platform == "win32",
-                    reason="OSV-Scanner MCP runs only on Linux and macOS (its pack has no "
-                           "Windows build), so a run of it is refused before its way out")
+                    reason="no host agent of it runs on Windows yet (Claude Code and Codex name "
+                           "no Windows platform; OpenCode's runner starts /bin/sh), so a run "
+                           "of it is refused before its way out")
 def test_a_run_gives_its_hosts_way_out_osv_scanners_hosts(tmp_path, monkeypatch, connection,
                                                           model, provider):
     from harness.entries import run as entry_run
@@ -275,6 +280,58 @@ def _jail_ready() -> bool:
 
     e = registry.get("osv-scanner-mcp")
     return e is not None and install.installed(e) is not None and _bwrap_works()
+
+
+def _installed_ready() -> bool:
+    from tests.entries.test_run_entry import _bwrap_works
+
+    e = registry.get("osv-scanner-mcp")
+    return e is not None and install.installed(e) is not None and _bwrap_works()
+
+
+# The pinned server itself (this computer's build: osv-scanner.exe on Windows), confined with no
+# network (harness.runtime.confine: an AppContainer on Windows) as its host's jail starts it
+# over stdio: OSV-Scanner's own handshake and exactly its three tools.
+@pytest.mark.skipif(not _installed_ready(), reason="OSV-Scanner MCP is not installed, or no "
+                    "sandbox")
+def test_its_pinned_server_answers_over_stdio_confined_offline(tmp_path):
+    from harness.runtime import confine
+
+    root = install.installed(_entry()).resolve()
+    m = _entry().manifest
+    program = root / m.install.programs.get(install.platform_key(), m.install.program)
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    msgs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+                "protocolVersion": "2025-06-18", "capabilities": {},
+                "clientInfo": {"name": "test", "version": "0"}}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}]
+    proc = subprocess.Popen(confine.command([str(program), "experimental-mcp"], [ws],
+                                            readable=[root]),
+                            cwd=ws, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, encoding="utf-8")
+    answers: dict = {}
+    try:
+        for msg in msgs:
+            proc.stdin.write(json.dumps(msg) + "\n")
+            proc.stdin.flush()
+            want = msg.get("id")
+            while want is not None and want not in answers:
+                line = proc.stdout.readline()
+                assert line, proc.stderr.read()[-2000:]
+                got = json.loads(line)
+                answers[got.get("id")] = got
+    finally:
+        proc.stdin.close()
+        try:
+            proc.wait(60)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+    assert answers[1]["result"]["serverInfo"] == {"name": "OSV-Scanner", "version": "2.7.0"}
+    assert {t["name"]: set(t["inputSchema"].get("properties") or {})
+            for t in answers[2]["result"]["tools"]} == TOOL_ARGS
 
 
 # An MCP client, run in the host's jail as its host runs the server: the handshake, its tools,

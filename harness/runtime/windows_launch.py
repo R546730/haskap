@@ -184,8 +184,9 @@ def run(plan_path: Path) -> int:
             r, w = os.pipe()
             import msvcrt
 
+            more = ["--intercept", fwd["intercept"]] if fwd.get("intercept") else []
             forwarder = windows_sandbox.start(
-                [plan["python"], "-I", fwd["script"], str(fwd["port"]), fwd["socket"]],
+                [plan["python"], "-I", fwd["script"], str(fwd["port"]), fwd["socket"], *more],
                 container=container, cwd=os.path.dirname(fwd["script"]),
                 env=_base_env(env), limits=limits, job_name=job,
                 stdout=msvcrt.get_osfhandle(w))
@@ -205,10 +206,14 @@ def run(plan_path: Path) -> int:
         started = windows_sandbox.start(plan["argv"], container=container, cwd=plan["cwd"],
                                         env=env, limits=limits, job_name=job,
                                         debug=guard is not None)
-        if guard is not None:
-            code = guard.run(started, exempt=forwarder.pids() if forwarder else ())
-        else:
-            code = started.wait()
+        listed = _list_preview_ports(plan.get("preview"), started)
+        try:
+            if guard is not None:
+                code = guard.run(started, exempt=forwarder.pids() if forwarder else ())
+            else:
+                code = started.wait()
+        finally:
+            listed.set()
         return int(code if code is not None else 1)
     except Exception as exc:  # noqa: BLE001 - nothing of the entry runs on a failed setup
         print(f"haskap: the Windows sandbox could not be made: {exc}", file=sys.stderr)
@@ -257,6 +262,39 @@ def merged_env(base: dict[str, str], over: dict[str, str]) -> dict[str, str]:
     out = {k.upper(): (k, v) for k, v in base.items()}
     out.update({k.upper(): (k, v) for k, v in over.items()})
     return dict(out.values())
+
+
+# Lists the loopback ports the programs of ``started``'s job listen on in the preview folder
+# ``preview["dir"]`` (its ports.json, as the preview bridge writes it on Linux, those in
+# ``preview["exclude"]`` left out) every second, on a thread, until the returned event is set:
+# an AppContainer may not read Windows' table of listeners, and this launcher, outside it, may.
+# The bridge in the jail serves them (adapters/_shared/injail/preview_bridge.py, whose
+# write_ports this is). Nothing for no preview.
+def _list_preview_ports(preview, started):
+    import importlib.util
+    import threading
+
+    done = threading.Event()
+    if not preview:
+        return done
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(here, "..", "..", "adapters", "_shared", "injail", "preview_bridge.py")
+    spec = importlib.util.spec_from_file_location("haskap_preview_bridge",
+                                                  os.path.normpath(path))
+    bridge = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bridge)
+    exclude = {int(p) for p in preview.get("exclude") or ()}
+
+    def ports():
+        try:
+            return bridge._windows_listening(exclude, set(started.pids()))
+        except OSError:
+            return []
+
+    threading.Thread(target=bridge.write_ports,
+                     args=(preview["dir"], ports, lambda: not done.is_set()),
+                     daemon=True).start()
+    return done
 
 
 # Returns: The environment the forwarder starts with: only what Windows needs to start a

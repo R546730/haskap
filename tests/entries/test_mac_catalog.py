@@ -83,8 +83,9 @@ def test_hosts_are_given_and_the_public_web_and_interception_are_refused(on_a_ma
     assert "hard-code" in needs.network_problem(_m("ui-ux-pro-max"))    # pack.intercept
 
 
-def test_linux_gives_the_network_as_before(monkeypatch):
-    monkeypatch.setattr(needs.sys, "platform", "linux")
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+def test_linux_and_windows_give_the_network(monkeypatch, platform):
+    monkeypatch.setattr(needs.sys, "platform", platform)
     for eid in ("lychee", "bambooai", "osv-scanner"):
         assert needs.network_problem(_m(eid)) == ""
 

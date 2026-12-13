@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import contextlib
 import re
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -846,7 +847,8 @@ def tools(pack: registry.Entry) -> tuple[Path | None, tuple[tuple[str, Path], ..
             raise ValueError(f"{m.name}: tool {name} ({rel}) is not a program in its "
                              "installation")
         out.append((name, real))
-    if m.pack.python and not (root / m.pack.python / "bin" / "python3").exists():
+    if m.pack.python and not (install.venv_bin(root / m.pack.python)
+                              / ("python.exe" if sys.platform == "win32" else "python3")).exists():
         raise ValueError(f"{m.name}: its Python environment ({m.pack.python}) is not in its "
                          "installation")
     return root, tuple(out)
@@ -902,7 +904,9 @@ def python_bin(pack: registry.Entry, root: Path | None) -> str | None:
     m = pack.manifest
     if m.pack is None or not m.pack.python or root is None:
         return None
-    return str(Path(root).resolve() / m.pack.python / "bin")
+    from harness.entries import install
+
+    return str(install.venv_bin(Path(root).resolve() / m.pack.python))
 
 
 # Makes ``pack``'s working copy (manifest pack.workdir) in ``scratch``: its pinned source,
@@ -1319,6 +1323,13 @@ def mcp_servers(pack: registry.Entry) -> dict[str, dict]:
                      and all(saved.get(f.env) for f in acc.fields if f.required)}
     for name, server in sorted(m.pack.mcp.items()):
         command = Path(found) / server.command
+        if sys.platform == "win32" and command.parent.name == "bin" \
+                and command.name.startswith("python"):
+            command = install.venv_python(command.parent.parent)
+        if sys.platform == "win32" and not command.exists() and command.suffix != ".exe" \
+                and command.with_name(command.name + ".exe").is_file():
+            # (A release's Windows build of the same program: its name with .exe.)
+            command = command.with_name(command.name + ".exe")
         if not command.exists():
             raise ValueError(f"{m.name}: MCP server {name}'s {server.command} is not in its "
                              "installation")

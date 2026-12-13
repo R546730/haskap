@@ -322,9 +322,11 @@ def test_every_need_is_refused_on_windows_with_its_reason(monkeypatch):
     for need in needs.NEEDS:
         why = needs.problem(need)
         assert why and ("Windows" in why or "AppContainer" in why), need
+    # The public web and interception are given, through the jail's one way out (its proxy).
     m = types.SimpleNamespace(network=types.SimpleNamespace(web="public"),
-                              models=None, pack=None)
-    assert "administrator" in needs.network_problem(m)
+                              models=types.SimpleNamespace(intercept=("api.openai.com",)),
+                              pack=None)
+    assert needs.network_problem(m) == ""
 
 
 def test_on_windows_an_entry_is_refused_until_the_sandbox_checks_pass(monkeypatch):
@@ -536,3 +538,77 @@ def test_python_makes_private_folders_in_the_jail_and_keeps_its_own_pythonpath(t
     p = subprocess.run(argv, capture_output=True, text=True, timeout=120, env=env, cwd=work,
                        check=False)
     assert p.returncode == 0 and p.stdout.split() == ["1", "True"], (p.stdout, p.stderr[-1500:])
+
+
+# Checks, in a real AppContainer of this PC, that appdirs (whose Windows lookup asks the shell
+# through pywin32 and fails there) finds its data folders in the jail's own environment.
+@pytest.mark.skipif(sys.platform != "win32" or bool(windows_jail.problem()),
+                    reason="Windows' sandbox")
+def test_appdirs_finds_the_jails_own_folders(tmp_path, monkeypatch):
+    import subprocess
+
+    from harness.runtime import confine
+
+    work = tmp_path / "w"
+    (work / "lib").mkdir(parents=True)
+    # appdirs as it is, its shell lookup failing as pywin32's does in an AppContainer.
+    (work / "lib" / "appdirs.py").write_text(
+        "import os\n"
+        "def _get_win_folder(csidl_name):\n"
+        "    raise OSError('com_error: the system cannot find the path specified')\n"
+        "def user_data_dir(app):\n"
+        "    return os.path.join(_get_win_folder('CSIDL_LOCAL_APPDATA'), app)\n",
+        encoding="utf-8")
+    code = ("import appdirs, os\nprint(appdirs.user_data_dir('crewai'))\n"
+            "print(os.path.join(os.environ['LOCALAPPDATA'], 'crewai'))\n")
+    monkeypatch.setenv("PYTHONPATH", str(work / "lib"))
+    argv = confine.command([sys.executable, "-c", code], [str(work)])
+    env = {k: os.environ[k] for k in ("SystemRoot", "PYTHONPATH") if k in os.environ}
+    env["LOCALAPPDATA"] = str(work / "appdata")
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=120, env=env, cwd=work,
+                       check=False)
+    assert p.returncode == 0, p.stderr[-1500:]
+    # (Windows names an AppContainer's own LOCALAPPDATA: its folder under the one given.)
+    got, want = p.stdout.split()
+    assert got == want
+    # A data folder Haskap names (an entry's storage kept across its runs) is its data folder.
+    env["XDG_DATA_HOME"] = str(work / "data")
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=120, env=env, cwd=work,
+                       check=False)
+    assert p.returncode == 0, p.stderr[-1500:]
+    assert p.stdout.split()[0] == str(work / "data" / "crewai")
+
+
+# A Python environment Haskap installs makes its private folders in the jail even when started
+# with -I (an MCP server's, a shim's), which skips the jail's sitecustomize: its site runs the
+# installation's jail hook (install.JAIL_HOOK), which acts only in Haskap's AppContainer.
+def test_an_installed_environments_python_with_dash_i_makes_private_folders_in_the_jail(
+        tmp_path):
+    import subprocess
+
+    from harness.entries import install
+    from harness.runtime import confine
+
+    venv = tmp_path / "venv"
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv)], check=True,
+                   timeout=120)
+    install.jail_hook(venv)
+    hook = install.venv_site_packages(venv)[0] / install.JAIL_HOOK
+    assert hook.is_file()
+    python = install.venv_python(venv)
+    # Outside a jail it changes nothing.
+    ask = "import os; print(os.mkdir.__name__)"
+    out = subprocess.run([str(python), "-I", "-c", ask], capture_output=True, text=True,
+                         timeout=60, check=True).stdout.strip()
+    assert out == "mkdir"
+    work = tmp_path / "w"
+    work.mkdir()
+    base = os.path.dirname(os.path.realpath(sys._base_executable))
+    argv = confine.command([str(python), "-I", "-c",
+                            "import tempfile; print(tempfile.mkdtemp())"], [str(work)],
+                           readable=[str(venv), base])
+    env = {k: os.environ[k] for k in ("SystemRoot",) if k in os.environ}
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=240, env=env, cwd=work,
+                       check=False)
+    assert p.returncode == 0, p.stderr[-1500:]
+    assert os.path.isabs(p.stdout.strip())

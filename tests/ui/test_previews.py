@@ -30,12 +30,21 @@ from harness.ui import previews
 
 BRIDGE = Path(__file__).resolve().parents[2] / "adapters" / "_shared" / "injail" / \
     "preview_bridge.py"
-# The bridge and the broker's command that starts it are a Linux jail's (bubblewrap, a machine's,
-# the Mac's Linux VM): the bridge reads /proc/net/tcp, and Windows' broker refuses a live preview
-# (harness.runtime.windows_jail). Serving a preview here is checked on Windows too.
+# The broker's command line that starts the bridge is a Linux jail's (bubblewrap, a machine's,
+# the Mac's Linux VM); on Windows the bridge runs in the AppContainer's job, checked below.
 LINUX_JAIL = pytest.mark.skipif(sys.platform == "win32",
-                                reason="the preview bridge runs in a Linux jail (it reads "
-                                       "/proc/net/tcp); Windows' broker refuses live previews")
+                                reason="a bubblewrap command line; Windows' jail is checked by "
+                                       "test_on_windows_the_bridge_serves_a_page_from_its_jail")
+
+
+# Returns: The bridge's own options this platform needs (on Windows the module that makes its
+#   Unix socket: its Python has no socket.AF_UNIX).
+def _bridge_opts() -> list[str]:
+    if sys.platform != "win32":
+        return []
+    from harness.runtime import winsock_unix
+
+    return ["--unix-module", str(Path(winsock_unix.__file__).resolve())]
 
 
 def _free_port() -> int:
@@ -56,7 +65,6 @@ def _until(cond, timeout=10.0):
     raise AssertionError("timed out")
 
 
-@LINUX_JAIL
 def test_the_bridge_lists_ports_and_joins_a_connection_to_the_one_named(tmp_path):
     port, other = _free_port(), _free_port()
     site = tmp_path / "site"
@@ -65,7 +73,8 @@ def test_the_bridge_lists_ports_and_joins_a_connection_to_the_one_named(tmp_path
     where = tmp_path / "preview"
     where.mkdir()
     proc = subprocess.Popen(
-        [sys.executable, "-I", str(BRIDGE), str(where), "--exclude", str(other), "--",
+        [sys.executable, "-I", str(BRIDGE), str(where), "--exclude", str(other),
+         *_bridge_opts(), "--",
          sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1",
          "--directory", str(site)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -88,7 +97,6 @@ def test_the_bridge_lists_ports_and_joins_a_connection_to_the_one_named(tmp_path
 
 # A server listening on [::1] alone (a "localhost" that resolved to IPv6 only, as DuckDB's UI
 # does) is listed and reached too.
-@LINUX_JAIL
 def test_the_bridge_reaches_a_server_on_ipv6_loopback(tmp_path):
     try:
         probe = socket.socket(socket.AF_INET6)
@@ -103,8 +111,8 @@ def test_the_bridge_reaches_a_server_on_ipv6_loopback(tmp_path):
     where = tmp_path / "preview"
     where.mkdir()
     proc = subprocess.Popen(
-        [sys.executable, "-I", str(BRIDGE), str(where), "--", sys.executable, "-m",
-         "http.server", str(port), "--bind", "::1", "--directory", str(site)],
+        [sys.executable, "-I", str(BRIDGE), str(where), *_bridge_opts(), "--", sys.executable,
+         "-m", "http.server", str(port), "--bind", "::1", "--directory", str(site)],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         _until(lambda: port in previews.ports_in(where))
@@ -117,6 +125,52 @@ def test_the_bridge_reaches_a_server_on_ipv6_loopback(tmp_path):
     finally:
         proc.terminate()
         proc.wait(timeout=10)
+
+
+# On Windows the bridge runs in the entry's AppContainer (whose loopback only its own processes
+# reach) beside the server it reaches; its launcher, outside the container, lists the ports the
+# jail's job listens on (the plan's preview, as the broker gives it); Haskap reaches the page
+# from outside through the bridge's Unix socket.
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' jail")
+def test_on_windows_the_bridge_serves_a_page_from_its_jail(tmp_path):
+    from harness.runtime import jail, windows_jail, winsock_unix
+
+    if windows_jail.problem():
+        pytest.skip(windows_jail.problem())
+    port = _free_port()
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "index.html").write_text("hello from the container\n", encoding="utf-8")
+    where = tmp_path / "preview"
+    where.mkdir()
+    unix_py = str(Path(winsock_unix.__file__).resolve())
+    layout = jail.JailSpec(chdir=site, mounts=(jail.ro(site), jail.rw(where), jail.ro(BRIDGE),
+                                               jail.ro(Path(unix_py))))
+    made = windows_jail.build(layout, [sys.executable, "-I", str(BRIDGE), str(where),
+                                       "--unix-module", unix_py, "--", sys.executable, "-m",
+                                       "http.server", str(port), "--bind", "127.0.0.1",
+                                       "--directory", str(site)])
+    made.plan.update(inherit_env=True, aliases=[list(a) for a in made.aliases],
+                     preview={"dir": str(where), "exclude": [18080]})
+    made.write_plan(None)
+    env = {k: os.environ[k] for k in ("SystemRoot",) if k in os.environ}
+    proc = subprocess.Popen(made.argv, env=env, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+    try:
+        _until(lambda: port in previews.ports_in(where), timeout=240)
+        c = previews.connect(where)
+        c.sendall(f"{port}\nGET /index.html HTTP/1.0\r\nHost: x\r\n\r\n".encode())
+        got = b""
+        while chunk := c.recv(65536):
+            got += chunk
+        assert b"200" in got.split(b"\r\n", 1)[0] and b"hello from the container" in got
+        # From outside the container the page itself is not reached: only through the bridge.
+        with pytest.raises(OSError):
+            socket.create_connection(("127.0.0.1", port), timeout=3).close()
+    finally:
+        proc.kill()
+        proc.wait(timeout=30)
+        made.close()
 
 
 # Returns: Where the bridge's command starts in the jail's command line ``cmd`` (after its own

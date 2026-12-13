@@ -1,0 +1,39 @@
+# adapters/_shared/jail_path.py
+# Purpose: The PATH an entry's jail gives its program, on each platform: the entry's own folders
+#   first, then the system's (/usr/bin and /bin on Linux and macOS; on Windows System32, where
+#   cmd.exe and Windows' own programs are, and, when asked, the folder of this PC's git).
+# Used by: adapters' runners (aider, crewai, mutmut, pynguin, spec-kit, ...);
+#   tests/entries/test_jail_path.py.
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+
+# Returns: ``folders`` (str or Path), then the system's, joined with this platform's separator.
+#   ``git``: on Windows, this PC's git's folder too (elsewhere git is in /usr/bin).
+def jail_path(*folders, git: bool = False) -> str:
+    return os.pathsep.join([*(str(f) for f in folders), *system_folders(git=git)])
+
+
+# Returns: The system's program folders a jail's PATH ends with.
+def system_folders(*, git: bool = False) -> list[str]:
+    if sys.platform != "win32":
+        return ["/usr/bin", "/bin"]
+    root = os.environ.get("SystemRoot", r"C:\Windows")
+    return [*(str(p) for p in (git_folder() if git else [])), os.path.join(root, "System32")]
+
+
+# Returns: On Windows the folder of this PC's git (harness.runtime.host_git), which a jail that
+#   runs git must also be able to read; elsewhere nothing (git is the system's, in /usr/bin).
+def git_folder() -> list[Path]:
+    if sys.platform != "win32":
+        return []
+    from harness.runtime import host_git
+
+    try:
+        return [Path(host_git.git_binary()).parent]
+    except (OSError, RuntimeError, ValueError):
+        return []

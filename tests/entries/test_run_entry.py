@@ -97,6 +97,19 @@ def _bwrap_works() -> bool:
         return False
 
 
+# Returns: Whether this computer can check every command an entry's jail starts before it runs:
+#   seccomp user notification on Linux (harness.runtime.execve_guard), the launcher's debugger
+#   hold on Windows (harness.runtime.windows_exec_guard).
+def _exec_check_works() -> bool:
+    if sys.platform == "win32":
+        from harness.runtime import windows_exec_guard
+
+        return windows_exec_guard.problem() == ""
+    from harness.runtime.confine_check import notify_available
+
+    return bool(notify_available())
+
+
 pytestmark = pytest.mark.skipif(not _bwrap_works(),
                                 reason="bubblewrap cannot start a sandbox here")
 

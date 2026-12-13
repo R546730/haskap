@@ -270,6 +270,20 @@ if sys.platform == "win32":
     def tmp_path(tmp_path_factory):
         return tmp_path_factory.mktemp("t")
 
+    # A test's folder for a broker's sockets is made under /tmp or /var/tmp, short paths on
+    #   Linux and macOS; Windows has neither (C:\tmp is not made), and its temporary folder is
+    #   short enough for those sockets: tempfile.mkdtemp(dir="/tmp") is made there.
+    import tempfile as _tempfile
+
+    _mkdtemp = _tempfile.mkdtemp
+
+    def _mkdtemp_windows(suffix=None, prefix=None, dir=None):
+        if dir in ("/tmp", "/tmp/", "/var/tmp", "/var/tmp/"):
+            dir = None
+        return _mkdtemp(suffix, prefix, dir)
+
+    _tempfile.mkdtemp = _mkdtemp_windows
+
 
 # Autouse, per test: points XDG_STATE_HOME (publication records) and XDG_CONFIG_HOME (the
 #   GitHub token) at fresh temporary directories.

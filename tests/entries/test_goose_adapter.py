@@ -126,11 +126,10 @@ class Checker:
 
 
 def _ready() -> bool:
-    from harness.runtime.confine_check import notify_available
-    from tests.entries.test_run_entry import _bwrap_works
+    from tests.entries.test_run_entry import _bwrap_works, _exec_check_works
 
     return (install.installed(registry.get("goose")) is not None and _bwrap_works()
-            and notify_available())
+            and _exec_check_works())
 
 
 @pytest.mark.skipif(not _ready(), reason="goose, bubblewrap or the exec check is missing")

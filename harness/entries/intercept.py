@@ -21,7 +21,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePath
 
 from adapters._shared.injail import unix_client
 from harness.runtime import file_lock, winsock_unix
@@ -80,7 +80,7 @@ def prepare(where: Path, hosts, tokens: dict[str, str]) -> Path:
     del ca_key            # never written; nothing more is signed with it
     ca_pem = ca.public_bytes(serialization.Encoding.PEM)
     _write(where / CA_FILE, ca_pem)
-    system = next((Path(p).read_bytes() for p in SYSTEM_BUNDLES if Path(p).is_file()), b"")
+    system = _system_bundle()
     _write(where / BUNDLE, system + (b"\n" if system and not system.endswith(b"\n") else b"")
            + ca_pem)
     _write(where / ROUTES, json.dumps(routes).encode())
@@ -154,9 +154,28 @@ def _write(path: Path, data: bytes) -> None:
 
 # Returns: The variables that make the jail's TLS clients trust the run's authority (beside the
 #   computer's own) for the folder ``where`` as the jail sees it.
+#   (A PurePosixPath keeps a Linux jail's name of it on any computer: a Windows jail shows that
+#   name at the folder's own place, harness.runtime.windows_jail.)
 def ca_env(where: Path) -> dict[str, str]:
-    bundle = str(Path(where) / BUNDLE)
-    return {**{v: bundle for v in CA_VARIABLES}, NODE_VARIABLE: str(Path(where) / CA_FILE)}
+    where = where if isinstance(where, PurePath) else Path(where)
+    bundle = str(where / BUNDLE)
+    return {**{v: bundle for v in CA_VARIABLES}, NODE_VARIABLE: str(where / CA_FILE)}
+
+
+# Returns: The computer's own trusted authorities as PEM: its system's bundle file, or on
+#   Windows its certificate stores' root and intermediate authorities.
+def _system_bundle() -> bytes:
+    found = next((Path(p).read_bytes() for p in SYSTEM_BUNDLES if Path(p).is_file()), b"")
+    if found or sys.platform != "win32":
+        return found
+    import ssl
+
+    pems = []
+    for store in ("ROOT", "CA"):
+        for der, encoding, trust in ssl.enum_certificates(store):
+            if encoding == "x509_asn" and (trust is True or "1.3.6.1.5.5.7.3.1" in trust):
+                pems.append(ssl.DER_cert_to_PEM_cert(der))
+    return "".join(dict.fromkeys(pems)).encode("ascii")
 
 
 # Returns: The hosts the routes in folder ``where`` name (none when it has none).
@@ -1012,7 +1031,7 @@ class KeyGate:
         where = Path(where)
         where.mkdir(parents=True, exist_ok=True)
         os.chmod(where, 0o755)
-        system = next((Path(p).read_bytes() for p in SYSTEM_BUNDLES if Path(p).is_file()), b"")
+        system = _system_bundle()
         bundle = system + (b"\n" if system and not system.endswith(b"\n") else b"") + self.ca_pem
         for name, data in ((CA_FILE, self.ca_pem), (BUNDLE, bundle),
                            (JAVA_STORE, _java_store(bundle))):

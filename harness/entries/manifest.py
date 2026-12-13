@@ -2888,7 +2888,11 @@ class EntryManifest(_Strict):
             for plat, prog in ({"": self.install.program, **self.install.programs}.items()
                                if self.install.method == "release" else ()):
                 # Its program on each platform is one of its tools there.
-                given = (*self.pack.tools.values(), *(s.command for s in self.pack.mcp.values()),
+                # (An MCP server's command on Windows is its Windows build: the name with .exe.)
+                mcp = [s.command for s in self.pack.mcp.values()]
+                if plat.startswith("windows"):
+                    mcp += [c + ".exe" for c in mcp]
+                given = (*self.pack.tools.values(), *mcp,
                          *(self.pack.platform_tools.get(plat, {}).values() if plat else
                            (v for named in self.pack.platform_tools.values()
                             for v in named.values())))

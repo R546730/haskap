@@ -47,8 +47,8 @@ def _entry(entry_id: str):
         return None
 
 
-# Returns: What every connection of ``m`` is refused with here: nothing on Linux; on macOS and
-#   Windows, which cannot send every connection its tools make through Haskap's checks, its
+# Returns: What every connection of ``m`` is refused with here: nothing on Linux or Windows; on
+#   macOS, which cannot send every connection its tools make through Haskap's checks, its
 #   reading the public web itself (needs.network_problem).
 def _web_refusal(m) -> str:
     why = needs.network_problem(m)

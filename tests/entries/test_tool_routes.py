@@ -117,9 +117,6 @@ def test_the_runs_authority_signs_each_host_and_its_key_is_never_written(tmp_pat
 
 # ------------------------------------------------------------------ the forwarder
 
-@pytest.mark.skipif(sys.platform == "win32",
-                    reason="the forwarder stands in for intercepted hosts inside the jail, "
-                           "and Windows refuses interception (needs.WINDOWS_NETWORK)")
 def test_the_forwarder_answers_and_rewrites_an_intercepted_host(tmp_path):
     nf = _forwarder()
     where = intercept.prepare(tmp_path / "ic", ["openrouter.ai"], {"openrouter": "hx-grant"})
@@ -143,6 +140,8 @@ def test_the_forwarder_answers_and_rewrites_an_intercepted_host(tmp_path):
                        transparent=True, intercept=where)
     argv = fwd.wrap(["tool"])
     assert argv[argv.index("--intercept") + 1] == jail.Forward.intercept_inside
+    if sys.platform == "win32":
+        return      # (no bind mounts: harness.runtime.windows_jail names it there instead)
     m = fwd.mounts()
     assert m[m.index(str(where)) + 1] == jail.Forward.intercept_inside
 
@@ -163,13 +162,12 @@ def _req(tmp_path, monkeypatch, hosts):
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[tmp_path / "run"])
     return b, {"op": "launch", "entry": "claude-code", "pack": "impeccable",
                "proxy_socket": "/tmp/relay.sock", "intercept_dir": "/tmp/ic",
-               "plan": {"argv": ["/bin/true"], "env": {}, "chdir": str(ws), "ro": [],
+               "plan": {"argv": [str(ws / "tool.exe") if sys.platform == "win32"
+                                 else "/bin/true"],
+                        "env": {}, "chdir": str(ws), "ro": [],
                         "rw": [str(ws)]}}
 
 
-@pytest.mark.skipif(sys.platform == "win32",
-                    reason="Windows refuses interception before a launch "
-                           "(needs.WINDOWS_NETWORK), so its broker stands in for no host")
 def test_the_broker_stands_in_only_for_hosts_the_manifest_names(tmp_path, monkeypatch):
     from harness.entries import registry
 
@@ -191,8 +189,19 @@ def test_the_broker_stands_in_only_for_hosts_the_manifest_names(tmp_path, monkey
                         lambda i, base=None: fake if i == "impeccable" else get(i, base))
     b, req = _req(tmp_path, monkeypatch, ["openrouter.ai"])
     cmd, env, _tok = b.command(req)
-    assert env["SSL_CERT_FILE"] == f"{jail.Forward.intercept_inside}/bundle.pem"
-    assert "--intercept" in cmd and str((tmp_path / "ptmp" / "ic").resolve()) in cmd
+    if sys.platform == "win32":
+        # An AppContainer has no network of its own: a client CONNECTs through its proxy, and
+        # its forwarder stands in for the host (the folder read only, its program told where
+        # it is); the host is not left out of the proxy.
+        where = str((tmp_path / "ptmp" / "ic").resolve())
+        assert env["SSL_CERT_FILE"] == str(Path(where) / "bundle.pem")
+        plan = json.loads(Path(cmd[-1]).read_text(encoding="utf-8"))
+        assert plan["forward"]["intercept"] == where
+        assert env["HTTPS_PROXY"] == f"http://127.0.0.1:{plan['forward']['port']}"
+        assert "openrouter.ai" not in env["NO_PROXY"]
+    else:
+        assert env["SSL_CERT_FILE"] == f"{jail.Forward.intercept_inside}/bundle.pem"
+        assert "--intercept" in cmd and str((tmp_path / "ptmp" / "ic").resolve()) in cmd
     # A host the manifest does not name is refused.
     b2, req2 = _req(tmp_path / "two", monkeypatch, ["openrouter.ai", "api.openai.com"])
     with pytest.raises(broker.Refused, match="may not stand in"):
@@ -305,9 +314,19 @@ def _netjail_ready() -> bool:
     return ready()
 
 
-@pytest.mark.skipif(not _netjail_ready(), reason="no sandbox, or ip and nft are missing")
+def _jail_ready() -> bool:
+    if sys.platform == "win32":
+        from harness.runtime import windows_jail
+
+        return not windows_jail.problem()
+    return _netjail_ready()
+
+
+@pytest.mark.skipif(not _jail_ready(), reason="no sandbox, or ip and nft are missing")
 def test_a_tool_with_a_hard_coded_openrouter_address_reaches_the_proxy_in_its_jail(
         tmp_path, monkeypatch):
+    from pathlib import PurePosixPath
+
     from harness.runtime import netjail_forward
 
     up = _OpenRouter()
@@ -316,13 +335,23 @@ def test_a_tool_with_a_hard_coded_openrouter_address_reaches_the_proxy_in_its_ja
     where = intercept.prepare(tmp_path / "ic", ["openrouter.ai"], {"openrouter": token})
     tool = tmp_path / "tool.py"
     tool.write_text(TOOL, encoding="utf-8")
+    env = {"PATH": "/usr/bin:/bin",
+           **intercept.ca_env(PurePosixPath(jail.Forward.intercept_inside))}
+    if sys.platform == "win32":
+        # An AppContainer has no network of its own: the tool's client CONNECTs through its
+        # proxy (its forwarder, the jail's one way out), which stands in for the host.
+        python = sys.executable
+        transparent = False
+        env.update({"SYSTEMROOT": os.environ["SYSTEMROOT"],
+                    "HTTPS_PROXY": "http://127.0.0.1:18080"})
+    else:
+        python, transparent = "/usr/bin/python3", True
     fwd = jail.Forward(socket=tmp_path / "way.sock", forwarder=Path(netjail_forward.__file__),
-                       port=18080, python="/usr/bin/python3", transparent=True,
-                       intercept=where)
-    spec = jail.JailSpec(chdir=tmp_path, mounts=(jail.ro(tool),), forward=fwd)
-    argv = jail.argv(spec, ["/usr/bin/python3", "-I", str(tool), MODEL],
-                     missing=RuntimeError())
-    env = {"PATH": "/usr/bin:/bin", **intercept.ca_env(Path(jail.Forward.intercept_inside))}
+                       port=18080, python=python, transparent=transparent, intercept=where)
+    # (A Windows jail starts only in a folder it is given.)
+    mounts = (jail.ro(tmp_path),) if sys.platform == "win32" else (jail.ro(tool),)
+    spec = jail.JailSpec(chdir=tmp_path, mounts=mounts, forward=fwd)
+    argv = jail.argv(spec, [python, "-I", str(tool), MODEL], missing=RuntimeError())
     try:
         got = subprocess.run(argv, capture_output=True, text=True, timeout=120, check=False,
                              env=env)
