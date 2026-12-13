@@ -1080,11 +1080,13 @@ class Broker:
         if remote and "container" in sandbox_needs:
             raise Refused(f"{entry.manifest.name} needs {_NEED_WORDS['container']}, which "
                           "Haskap gives only on this computer so far")
-        if sys.platform in ("darwin", "win32"):
+        if sys.platform in ("darwin", "win32") and not remote:
             # On a Mac (and on Windows) every need is given only where this computer can give it
             # (harness.entries.needs.problem, "" when it can): a browser is (the verified
             # Chrome under Seatbelt's Chrome policy), and a need that gets a macOS form later
-            # passes here and is then given below exactly as on Linux. Nothing is left out.
+            # passes here and is then given below exactly as on Linux. Nothing is left out. A
+            # launch on a machine is given its needs there (support._machine_gap said which a
+            # machine gives), not this computer's.
             from harness.entries import needs as mac_needs
 
             for need in (*sandbox_needs, *(("gpu",) if mac_needs.gpu_mode(entry.manifest)

@@ -258,9 +258,12 @@ def test_running_claude_code_without_proc(monkeypatch, tmp_path):
     _as(monkeypatch, "arm64", "Darwin")
     real_is_dir = Path.is_dir
     monkeypatch.setattr(Path, "is_dir", lambda self: False if str(self) == "/proc" else real_is_dir(self))
-    listing = (f"  101 {tmp_path}/claude-code-2.1.290-darwin-arm64/package/claude --print\n"
+    # (A Mac's: its process list from ps, its paths with "/", on any computer.)
+    monkeypatch.setattr(toolchains.sys, "platform", "darwin")
+    root = tmp_path.as_posix()
+    listing = (f"  101 {root}/claude-code-2.1.290-darwin-arm64/package/claude --print\n"
                f"  102 /opt/homebrew/bin/claude-code-2.1.290-darwin-arm64/claude\n"
-               f"  {os.getpid()} {tmp_path}/claude-code-2.1.291-darwin-arm64/package/claude\n")
+               f"  {os.getpid()} {root}/claude-code-2.1.291-darwin-arm64/package/claude\n")
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, listing, ""))
     assert toolchains.running_claude_code() == [{"pid": 101, "version": "2.1.290"}]
 

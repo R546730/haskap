@@ -20,6 +20,7 @@ import copy
 import importlib.util
 import json
 import shutil
+import sys
 from collections import Counter
 
 import pytest
@@ -263,6 +264,9 @@ def test_branch_arms_are_read_from_traffic(doc):
     assert set(meta["retry"]["errors"]) >= {"http", "failed", "incomplete", "closed_early"}
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="the extracted agent runs commands through bash, as Codex's unified exec "
+                           "does on Linux and macOS, where the Codex entry it comes from runs")
 def test_the_extracted_turn_outside_a_jail(doc, tmp_path):
     ws = tmp_path / "ws"
     ws.mkdir()

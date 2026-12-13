@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import tempfile
 import threading
 import time
@@ -465,6 +466,9 @@ class _StandinVm:
         raise ValueError("stopped here by the test")
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="the Linux VM is the Mac app's; Windows runs no Linux VM (no WSL or "
+                           "virtual machine), so Claude Code's entry is never relayed into one there")
 def test_in_the_macs_linux_vm_claude_code_is_relayed_as_on_a_machine(tmp_path, monkeypatch):
     from harness.entries import install
     from harness.entries import run as entry_run
