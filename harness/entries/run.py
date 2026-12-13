@@ -795,7 +795,9 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
             if not getattr(point, "exposes", False) or not m.sandbox.preview:
                 raise EntryRefused("{name}'s {point} exposes no port to this computer",
                                    name=m.name, point=point.id)
-            if not machine and _vm is None and not sys.platform.startswith("linux"):
+            # (Windows carries it in through its preview's bridge as Linux does; a Mac's jail
+            # has no bridge it could carry it through.)
+            if not machine and _vm is None and not sys.platform.startswith(("linux", "win32")):
                 raise EntryRefused("{name}'s {point} serves this computer from a jail on "
                                    "Linux: on this computer, on a machine or in this Mac's "
                                    "Linux VM", name=m.name, point=point.id)
