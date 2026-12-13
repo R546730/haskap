@@ -767,8 +767,12 @@ def _speak_turn(conv, row: dict, text: str, opener, *, asked: str = "person", ca
                                                                       conv=conv)
             if draft is not None:
                 draft.reset()      # (a backup model writes its reply from the start)
+            # (Its effort, as set in its View agent: harness.haskap_agents.effort.)
+            from harness.haskap_agents import effort
+
             r = {"status": "interrupted"} if stop() else session.turn(
                 text=told, images=[], output_schema=None, cancelled=stop, on_text=draft,
+                effort=effort.for_turn(g.id, connection),
                 **{"timeout": TURN_SECONDS, **bound})
         except Exception as exc:  # noqa: BLE001 - a guest's failure is said, never hidden
             r = {"status": "failed", "failure": {"detail": f"{type(exc).__name__}: {exc}"}}

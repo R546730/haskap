@@ -2475,5 +2475,6 @@
  "The Experiments are not on this computer yet: install them.": "प्रयोग अभी इस कंप्यूटर पर नहीं हैं: इन्हें इंस्टॉल करें।",
  "The picture could not be read.": "तस्वीर पढ़ी नहीं जा सकी।",
  "The picture was not kept: {why}.": "तस्वीर नहीं रखी गई: {why}।",
- "This agent has no picture.": "इस एजेंट की कोई तस्वीर नहीं है।"
+ "This agent has no picture.": "इस एजेंट की कोई तस्वीर नहीं है।",
+ "Say how much effort this agent uses.": "बताइए कि यह एजेंट कितना प्रयास इस्तेमाल करे।"
 }

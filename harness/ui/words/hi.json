@@ -5222,5 +5222,14 @@
  "**Needs your attention.** Above the list are shortcuts to the conversations that wait for you (a question to answer, a run that waits for your decision, or a run paused, for example at its spending limit). A shortcut opens the same conversation as its row in the list, and has the same menu. With more than five waiting, **Show all** lists the rest. When you decide, it leaves this box. A conversation where Haskap or an agent is answering, or a run is running, shows small turning arcs on its row.": "**आपका ध्यान चाहिए**। सूची के ऊपर उन बातचीत के शॉर्टकट होते हैं जो आपका इंतज़ार करती हैं (जवाब देने के लिए एक सवाल, आपके फ़ैसले का इंतज़ार करता रन, या रुका हुआ रन, उदाहरण के लिए अपनी खर्च सीमा पर)। शॉर्टकट वही बातचीत खोलता है जो सूची में उसकी पंक्ति, और उसका मेनू भी वही होता है। पाँच से ज़्यादा इंतज़ार में हों तो **सभी दिखाएँ** बाकी की सूची दिखाता है। आपके फ़ैसला करने पर, वह इस बॉक्स से हट जाती है। जिस बातचीत में Haskap या कोई एजेंट जवाब दे रहा हो, या कोई रन चल रहा हो, उसकी पंक्ति पर छोटे घूमते चाप दिखते हैं।",
  "The agents are still discussing": "एजेंट अभी भी चर्चा कर रहे हैं",
  "Let them go on": "उन्हें जारी रखने दें",
- "That’s enough": "बस, काफ़ी है"
+ "That’s enough": "बस, काफ़ी है",
+ "Low{#effort}": "कम",
+ "Medium{#effort}": "मध्यम",
+ "High{#effort}": "ज़्यादा",
+ "Effort in conversations": "बातचीत में प्रयास",
+ "Haskap picks it for this agent’s kind of work, on each model that takes an effort setting. A model that takes none uses its own default.": "Haskap इसे इस एजेंट के काम के हिसाब से चुनता है, हर उस मॉडल पर जो प्रयास की सेटिंग लेता है। जो मॉडल यह सेटिंग नहीं लेता, वह अपना डिफ़ॉल्ट इस्तेमाल करता है।",
+ "Quicker and lighter: it thinks less before it answers.": "तेज़ और हल्का: जवाब देने से पहले कम सोचता है।",
+ "A balance of depth and speed.": "गहराई और गति के बीच संतुलन।",
+ "It thinks longest before it answers: slower, and it uses more of your plan.": "जवाब देने से पहले सबसे ज़्यादा सोचता है: धीमा, और आपके प्लान का ज़्यादा इस्तेमाल करता है।",
+ "{name}’s effort: {level}.": "{name} का प्रयास: {level}।"
 }

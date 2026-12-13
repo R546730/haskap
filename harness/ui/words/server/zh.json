@@ -2475,5 +2475,6 @@
  "The Experiments are not on this computer yet: install them.": "这台电脑上还没有实验功能：请安装。",
  "The picture could not be read.": "无法读取图片。",
  "The picture was not kept: {why}.": "图片未保存：{why}。",
- "This agent has no picture.": "这个智能体没有图片。"
+ "This agent has no picture.": "这个智能体没有图片。",
+ "Say how much effort this agent uses.": "请说明这个智能体使用多大的推理强度。"
 }

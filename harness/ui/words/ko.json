@@ -5222,5 +5222,14 @@
  "**Needs your attention.** Above the list are shortcuts to the conversations that wait for you (a question to answer, a run that waits for your decision, or a run paused, for example at its spending limit). A shortcut opens the same conversation as its row in the list, and has the same menu. With more than five waiting, **Show all** lists the rest. When you decide, it leaves this box. A conversation where Haskap or an agent is answering, or a run is running, shows small turning arcs on its row.": "**확인 필요**. 목록 위에는 사용자를 기다리는 대화(답해야 할 질문, 결정을 기다리는 실행, 지출 한도 등으로 일시 중지된 실행)로 가는 바로 가기가 있습니다. 바로 가기는 목록의 행과 같은 대화를 열며 같은 메뉴를 가집니다. 대기 중인 항목이 다섯 개보다 많으면 **모두 보기**로 나머지를 볼 수 있습니다. 결정하면 이 상자에서 사라집니다. Haskap이나 에이전트가 답하고 있거나 실행이 진행 중인 대화는 해당 행에 작게 도는 호가 표시됩니다.",
  "The agents are still discussing": "에이전트들이 아직 의논 중입니다",
  "Let them go on": "계속하게 하기",
- "That’s enough": "그만하기"
+ "That’s enough": "그만하기",
+ "Low{#effort}": "낮음",
+ "Medium{#effort}": "보통",
+ "High{#effort}": "높음",
+ "Effort in conversations": "대화에서의 추론 수준",
+ "Haskap picks it for this agent’s kind of work, on each model that takes an effort setting. A model that takes none uses its own default.": "Haskap이 이 에이전트의 작업 종류에 맞게, 추론 수준 설정을 받는 모델마다 정합니다. 설정을 받지 않는 모델은 자체 기본값을 사용합니다.",
+ "Quicker and lighter: it thinks less before it answers.": "더 빠르고 가볍게: 답하기 전에 덜 생각합니다.",
+ "A balance of depth and speed.": "깊이와 속도의 균형을 맞춥니다.",
+ "It thinks longest before it answers: slower, and it uses more of your plan.": "답하기 전에 가장 오래 생각합니다. 더 느리고, 플랜 사용량도 더 많습니다.",
+ "{name}’s effort: {level}.": "{name}의 추론 수준: {level}."
 }

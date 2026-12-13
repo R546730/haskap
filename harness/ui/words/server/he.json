@@ -2475,5 +2475,6 @@
  "The Experiments are not on this computer yet: install them.": "הניסויים עוד לא נמצאים במחשב הזה: התקינו אותם.",
  "The picture could not be read.": "לא ניתן היה לקרוא את התמונה.",
  "The picture was not kept: {why}.": "התמונה לא נשמרה: {why}.",
- "This agent has no picture.": "לסוכן הזה אין תמונה."
+ "This agent has no picture.": "לסוכן הזה אין תמונה.",
+ "Say how much effort this agent uses.": "יש לציין כמה מאמץ הסוכן הזה משתמש."
 }

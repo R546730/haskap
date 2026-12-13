@@ -6482,5 +6482,14 @@
  "**Needs your attention.** Above the list are shortcuts to the conversations that wait for you (a question to answer, a run that waits for your decision, or a run paused, for example at its spending limit). A shortcut opens the same conversation as its row in the list, and has the same menu. With more than five waiting, **Show all** lists the rest. When you decide, it leaves this box. A conversation where Haskap or an agent is answering, or a run is running, shows small turning arcs on its row.": "**Wymaga twojej uwagi**. Nad listą są skróty do rozmów, które czekają na ciebie (pytanie do odpowiedzi, przebieg czekający na twoją decyzję albo wstrzymany przebieg, na przykład na limicie wydatków). Skrót otwiera tę samą rozmowę co jej wiersz na liście i ma to samo menu. Gdy czeka więcej niż pięć, **Pokaż wszystkie** wyświetla resztę. Gdy zdecydujesz, znika z tego pola. Rozmowa, w której odpowiada Haskap lub agent albo działa przebieg, pokazuje w swoim wierszu małe obracające się łuki.",
  "The agents are still discussing": "Agenci wciąż dyskutują",
  "Let them go on": "Niech mówią dalej",
- "That’s enough": "Wystarczy"
+ "That’s enough": "Wystarczy",
+ "Low{#effort}": "Niski",
+ "Medium{#effort}": "Średni",
+ "High{#effort}": "Wysoki",
+ "Effort in conversations": "Wysiłek w rozmowach",
+ "Haskap picks it for this agent’s kind of work, on each model that takes an effort setting. A model that takes none uses its own default.": "Haskap dobiera go do rodzaju pracy tego agenta, w każdym modelu, który przyjmuje ustawienie wysiłku. Model, który go nie przyjmuje, używa własnego ustawienia domyślnego.",
+ "Quicker and lighter: it thinks less before it answers.": "Szybciej i lżej: agent myśli krócej, zanim odpowie.",
+ "A balance of depth and speed.": "Równowaga między głębią a szybkością.",
+ "It thinks longest before it answers: slower, and it uses more of your plan.": "Agent myśli najdłużej, zanim odpowie: wolniej i zużywa więcej twojego planu.",
+ "{name}’s effort: {level}.": "Wysiłek agenta {name}: {level}."
 }

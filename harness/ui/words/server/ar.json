@@ -2475,5 +2475,6 @@
  "The Experiments are not on this computer yet: install them.": "التجارب ليست على هذا الكمبيوتر بعد: ثبّتها.",
  "The picture could not be read.": "تعذّرت قراءة الصورة.",
  "The picture was not kept: {why}.": "لم تُحفظ الصورة: {why}.",
- "This agent has no picture.": "ليست لهذا الوكيل صورة."
+ "This agent has no picture.": "ليست لهذا الوكيل صورة.",
+ "Say how much effort this agent uses.": "حدّد مقدار الجهد الذي يستخدمه هذا الوكيل."
 }

@@ -186,6 +186,14 @@ def _acting(aid: str) -> str:
     return acting.level(aid)
 
 
+# Returns: Agent ``aid``'s effort in conversations (harness.haskap_agents.effort.level: auto, low,
+#   medium or high; auto when it cannot be read).
+def _effort(aid: str) -> str:
+    from harness.haskap_agents import effort
+
+    return effort.level(aid)
+
+
 # Returns: Agent ``aid``'s own Spread pill (spread.takes_part; on when it cannot be read).
 def _pill(aid: str) -> bool:
     from harness.haskap_agents import spread
@@ -340,7 +348,7 @@ def library(state) -> dict:
             "model": _guest_model(rows, default, api_only), "runs": _guest_runs(g),
             "joins": True, "handle": handle_of(g), "profile": "", "own": False,
             "deletable": True, "roster": rows, "follows_default": default, "api_only": api_only,
-            "spread": _pill(g.id), "acting": _acting(g.id), "color": palette.get(g.id, ""),
+            "spread": _pill(g.id), "acting": _acting(g.id), "effort": _effort(g.id), "color": palette.get(g.id, ""),
             "avatar": avatars.version(g.id),
             "feature_needs": _guest_feature_needs(g, ways["plans"], ways)})
     you = YOU
@@ -357,7 +365,7 @@ def library(state) -> dict:
             "runs": _custom_runs(a), "skills": _custom_skills(a),
             "joins": False, "handle": "", "profile": a.id, "own": True,
             "deletable": True, "roster": _roster(a.id), "follows_default": False,
-            "spread": _pill(a.id), "acting": _acting(a.id), "color": palette.get(a.id, ""),
+            "spread": _pill(a.id), "acting": _acting(a.id), "effort": _effort(a.id), "color": palette.get(a.id, ""),
             "avatar": avatars.version(a.id),
             **_mention_of(a),
             # The saved workflows with a step it does: its Delete names them first.

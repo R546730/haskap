@@ -772,9 +772,12 @@ def speak(conv, row: dict, text: str, opener, *, asked: str = "person", cancelle
                 told = call_tools.note(conv.id, NAME) + brief(conv.doc, question, asked)
             if draft is not None:
                 draft.reset()      # (a backup model writes from the start)
+            from harness.haskap_agents import effort
+
+            # (Its effort, as set in its View agent: harness.haskap_agents.effort.)
             r = {"status": "interrupted"} if stop() else session.turn(
                 text=told, images=[], output_schema=None, timeout=TURN_SECONDS, cancelled=stop,
-                on_text=draft)
+                on_text=draft, effort=effort.for_turn(ID, connection))
         except Exception as exc:  # noqa: BLE001 - a guest's failure is said, never hidden
             r = {"status": "failed", "failure": {"detail": f"{type(exc).__name__}: {exc}"}}
         finally:

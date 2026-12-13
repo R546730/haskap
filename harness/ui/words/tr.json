@@ -5222,5 +5222,14 @@
  "**Needs your attention.** Above the list are shortcuts to the conversations that wait for you (a question to answer, a run that waits for your decision, or a run paused, for example at its spending limit). A shortcut opens the same conversation as its row in the list, and has the same menu. With more than five waiting, **Show all** lists the rest. When you decide, it leaves this box. A conversation where Haskap or an agent is answering, or a run is running, shows small turning arcs on its row.": "**İlginiz gerekiyor**. Listenin üstünde, sizi bekleyen konuşmalara (yanıtlanacak bir soru, kararınızı bekleyen bir çalıştırma veya örneğin harcama sınırında duraklatılmış bir çalıştırma) kısayollar bulunur. Bir kısayol, listedeki satırıyla aynı konuşmayı açar ve aynı menüye sahiptir. Beşten fazla bekleyen varsa **Tümünü göster** gerisini listeler. Karar verdiğinizde bu kutudan ayrılır. Haskap'ın ya da bir ajanın yanıt verdiği veya bir çalıştırmanın çalıştığı konuşmanın satırında küçük dönen yaylar görünür.",
  "The agents are still discussing": "Ajanlar hâlâ tartışıyor",
  "Let them go on": "Devam etsinler",
- "That’s enough": "Bu kadar yeter"
+ "That’s enough": "Bu kadar yeter",
+ "Low{#effort}": "Düşük",
+ "Medium{#effort}": "Orta",
+ "High{#effort}": "Yüksek",
+ "Effort in conversations": "Konuşmalarda çaba",
+ "Haskap picks it for this agent’s kind of work, on each model that takes an effort setting. A model that takes none uses its own default.": "Haskap bunu bu ajanın iş türüne göre, çaba ayarı alan her modelde seçer. Bu ayarı almayan bir model kendi varsayılanını kullanır.",
+ "Quicker and lighter: it thinks less before it answers.": "Daha hızlı ve hafif: yanıt vermeden önce daha az düşünür.",
+ "A balance of depth and speed.": "Derinlik ile hız arasında bir denge.",
+ "It thinks longest before it answers: slower, and it uses more of your plan.": "Yanıt vermeden önce en uzun süre düşünür: daha yavaştır ve planınızdan daha fazla kullanır.",
+ "{name}’s effort: {level}.": "{name} çabası: {level}."
 }

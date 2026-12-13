@@ -53,3 +53,35 @@ return {logo: !!s.querySelector('.aw-mark-logo'), controls: s.querySelectorAll('
         assert not page.errors, page.errors
     finally:
         page.close()
+
+
+# An agent's effort in conversations, in its View agent: Auto by default with what it does, four
+# choices; High is saved at once (the Saved line says so) and kept; Haskap's View agent has none
+# (its effort is the chat box's).
+def test_an_agents_effort_is_chosen_in_its_view_agent(journey, tmp_path):
+    from harness.haskap_agents import effort
+
+    page = _page(journey, tmp_path)
+    try:
+        page.size(1280, 900)
+        page.js(OPEN.replace("{id}", "critic"))
+        got = page.js("""const s = document.querySelector('.modal.aw-doc [data-part=agent-effort]');
+            s.scrollIntoView({block: 'center'});
+            return {head: s.querySelector('h4').textContent, names: [...s.querySelectorAll('[role=radio]')].map(b => b.textContent),
+              on: s.querySelector('[aria-checked=true]').dataset.level, said: s.querySelector('[data-part=agent-effort-said]').textContent}""")
+        assert got["head"] == "Effort in conversations" and got["on"] == "auto", got
+        assert got["names"] == ["Auto", "Low", "Medium", "High"], got
+        assert got["said"].startswith("Haskap picks it for this agent’s kind of work"), got
+        page.js("document.querySelector('[data-part=agent-effort-high]').click();"
+                " await until(() => document.querySelector('[data-part=custom-note]'), 10000); return 1")
+        note = page.js("return document.querySelector('[data-part=custom-note] .saved-words').textContent")
+        assert note == "Critic’s effort: High.", note
+        assert effort.level("critic") == "high"
+        assert page.js("return document.querySelector('[data-part=agent-effort] [aria-checked=true]').dataset.level") == "high"
+        page.shot(str(tmp_path / "effort.png"))
+        page.js("document.querySelector('.modal.aw-doc').remove(); return 1")
+        page.js(OPEN.replace("{id}", "haskap").replace("[data-part=agent-color]", "[data-part=agent-acting]"))
+        assert not page.js("return !!document.querySelector('.modal.aw-doc [data-part=agent-effort]')")
+        assert not page.errors, page.errors
+    finally:
+        page.close()

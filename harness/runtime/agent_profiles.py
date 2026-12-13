@@ -365,8 +365,8 @@ def _write(profiles: dict, settings: dict | None = None) -> None:
 
 # Returns the person's global agent-profile settings object ({} when none). Holds
 # spread_reviewers (see spread_reviewers()), each agent's Spread pill (spread_agents,
-# spread_agent()), each agent's group-chat level (acting_agents()) and the built-in guests'
-# rosters (guest_roster()).
+# spread_agent()), each agent's group-chat level (acting_agents()), each agent's effort
+# (effort_agents()) and the built-in guests' rosters (guest_roster()).
 def settings() -> dict:
     s = _read().get("settings")
     return dict(s) if isinstance(s, dict) else {}
@@ -443,6 +443,28 @@ def set_agent_color(agent_id: str, color: str) -> None:
         saved = dict(s["agent_colors"]) if isinstance(s.get("agent_colors"), dict) else {}
         saved[str(agent_id)] = str(color)
         s["agent_colors"] = saved
+        _write(profiles_raw(), s)
+
+
+# Returns {agent id: its reasoning effort in conversations} for every agent whose effort was set
+#   ("auto", "low", "medium" or "high"; the others are "auto"), kept under "effort_agents"
+#   (harness.haskap_agents.effort).
+def effort_agents() -> dict[str, str]:
+    raw = settings().get("effort_agents")
+    return {str(k): v for k, v in raw.items() if isinstance(v, str)} if isinstance(raw, dict) \
+        else {}
+
+
+# Saves agents' efforts ({agent id: level}, merged into the saved ones); every profile and other
+# setting kept.
+# Errors: OSError through _keep_damaged and _write.
+def set_effort_agents(levels: dict) -> None:
+    with _locked():
+        _keep_damaged()
+        s = settings()
+        saved = dict(s["effort_agents"]) if isinstance(s.get("effort_agents"), dict) else {}
+        saved.update({str(k): str(v) for k, v in levels.items()})
+        s["effort_agents"] = saved
         _write(profiles_raw(), s)
 
 

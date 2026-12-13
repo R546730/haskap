@@ -2765,5 +2765,6 @@
  "The Experiments are not on this computer yet: install them.": "Экспериментальных функций ещё нет на этом компьютере: установите их.",
  "The picture could not be read.": "Не удалось прочитать изображение.",
  "The picture was not kept: {why}.": "Изображение не сохранено: {why}.",
- "This agent has no picture.": "У этого агента нет изображения."
+ "This agent has no picture.": "У этого агента нет изображения.",
+ "Say how much effort this agent uses.": "Укажите, какое усилие использует этот агент."
 }

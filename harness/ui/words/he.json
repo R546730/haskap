@@ -5222,5 +5222,14 @@
  "**Needs your attention.** Above the list are shortcuts to the conversations that wait for you (a question to answer, a run that waits for your decision, or a run paused, for example at its spending limit). A shortcut opens the same conversation as its row in the list, and has the same menu. With more than five waiting, **Show all** lists the rest. When you decide, it leaves this box. A conversation where Haskap or an agent is answering, or a run is running, shows small turning arcs on its row.": "**נדרשת תשומת לבך**. מעל הרשימה יש קיצורי דרך לשיחות שממתינות לך (שאלה לענות עליה, הרצה שממתינה להחלטה שלך, או הרצה מושהית, למשל במגבלת ההוצאות שלה). קיצור דרך פותח את אותה שיחה כמו השורה שלה ברשימה, ויש לו אותו תפריט. כשיותר מחמש ממתינות, **הצגת הכול** מציג את השאר. כשמחליטים, היא יוצאת מהתיבה הזו. בשיחה שבה Haskap או סוכן עונים, או שהרצה פועלת, מופיעות קשתות קטנות מסתובבות בשורה שלה.",
  "The agents are still discussing": "הסוכנים עדיין דנים",
  "Let them go on": "לתת להם להמשיך",
- "That’s enough": "זה מספיק"
+ "That’s enough": "זה מספיק",
+ "Low{#effort}": "נמוך",
+ "Medium{#effort}": "בינוני",
+ "High{#effort}": "גבוה",
+ "Effort in conversations": "מאמץ בשיחות",
+ "Haskap picks it for this agent’s kind of work, on each model that takes an effort setting. A model that takes none uses its own default.": "Haskap בוחר אותו לפי סוג העבודה של הסוכן הזה, בכל מודל שמקבל הגדרת מאמץ. מודל שלא מקבל אותה משתמש בברירת המחדל שלו.",
+ "Quicker and lighter: it thinks less before it answers.": "מהיר וקל יותר: הוא חושב פחות לפני שהוא עונה.",
+ "A balance of depth and speed.": "איזון בין עומק למהירות.",
+ "It thinks longest before it answers: slower, and it uses more of your plan.": "הוא חושב הכי הרבה זמן לפני שהוא עונה: איטי יותר, ומשתמש ביותר מהתוכנית שלך.",
+ "{name}’s effort: {level}.": "המאמץ של {name}: {level}."
 }

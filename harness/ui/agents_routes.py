@@ -86,6 +86,9 @@
 #                                           agent): ask (the default), join or team
 #                                           (harness.haskap_agents.acting); 200 {ok, level, acting}
 # POST /api/agents/acting {level}           the control for all; 200 {ok, acting: {agents}}
+# POST /api/agents/<agent id>/effort {level}  how hard an agent thinks in conversations (its View
+#                                           agent): auto (the default), low, medium or high
+#                                           (harness.haskap_agents.effort); 200 {ok, level}
 # POST /api/agents/<agent id>/color {color}  an agent's color (its mark in group chats;
 #                                           harness.haskap_agents.colors): a palette name or
 #                                           "#rrggbb"; 200 {ok, color}
@@ -850,6 +853,21 @@ def post(handler, path: str, body: dict) -> bool:
             handler._json(500, {"ok": False, "error": tr("Your settings could not be saved.")})
             return True
         handler._json(200, {"ok": True, "color": colors.color_of(m.group(1))})
+        return True
+    m = re.match(r"^/api/agents/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})/effort$", path)
+    if m:
+        # How hard an agent thinks in conversations, in its View agent: {"level": auto|low|...}.
+        from harness.haskap_agents import effort
+
+        try:
+            effort.set_level(m.group(1), str(body.get("level") or ""))
+        except ValueError:
+            handler._json(400, {"ok": False, "error": tr("Say how much effort this agent uses.")})
+            return True
+        except OSError:
+            handler._json(500, {"ok": False, "error": tr("Your settings could not be saved.")})
+            return True
+        handler._json(200, {"ok": True, "level": effort.level(m.group(1))})
         return True
     m = re.match(r"^/api/agents/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})/acting$", path)
     if m:

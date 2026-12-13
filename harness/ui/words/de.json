@@ -5222,5 +5222,14 @@
  "**Needs your attention.** Above the list are shortcuts to the conversations that wait for you (a question to answer, a run that waits for your decision, or a run paused, for example at its spending limit). A shortcut opens the same conversation as its row in the list, and has the same menu. With more than five waiting, **Show all** lists the rest. When you decide, it leaves this box. A conversation where Haskap or an agent is answering, or a run is running, shows small turning arcs on its row.": "**Braucht deine Aufmerksamkeit**. Über der Liste stehen Verknüpfungen zu den Unterhaltungen, die auf dich warten (eine Frage, die du beantworten sollst, ein Lauf, der auf deine Entscheidung wartet, oder ein pausierter Lauf, zum Beispiel an seinem Ausgabenlimit). Eine Verknüpfung öffnet dieselbe Unterhaltung wie ihre Zeile in der Liste und hat dasselbe Menü. Wenn mehr als fünf warten, listet **Alle anzeigen** den Rest. Wenn du entschieden hast, verschwindet sie aus diesem Feld. Eine Unterhaltung, in der Haskap oder ein Agent antwortet oder ein Lauf läuft, zeigt kleine kreisende Bögen in ihrer Zeile.",
  "The agents are still discussing": "Die Agenten diskutieren noch",
  "Let them go on": "Weiterreden lassen",
- "That’s enough": "Das reicht"
+ "That’s enough": "Das reicht",
+ "Low{#effort}": "Niedrig",
+ "Medium{#effort}": "Mittel",
+ "High{#effort}": "Hoch",
+ "Effort in conversations": "Aufwand in Unterhaltungen",
+ "Haskap picks it for this agent’s kind of work, on each model that takes an effort setting. A model that takes none uses its own default.": "Haskap wählt ihn passend zur Arbeit dieses Agenten, bei jedem Modell, das eine Aufwandseinstellung annimmt. Ein Modell ohne diese Einstellung nutzt seine eigene Voreinstellung.",
+ "Quicker and lighter: it thinks less before it answers.": "Schneller und leichter: Er denkt weniger nach, bevor er antwortet.",
+ "A balance of depth and speed.": "Ein Gleichgewicht aus Tiefe und Tempo.",
+ "It thinks longest before it answers: slower, and it uses more of your plan.": "Er denkt am längsten nach, bevor er antwortet: langsamer, und er verbraucht mehr von deinem Plan.",
+ "{name}’s effort: {level}.": "Aufwand von {name}: {level}."
 }

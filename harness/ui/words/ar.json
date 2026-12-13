@@ -5222,5 +5222,14 @@
  "**Needs your attention.** Above the list are shortcuts to the conversations that wait for you (a question to answer, a run that waits for your decision, or a run paused, for example at its spending limit). A shortcut opens the same conversation as its row in the list, and has the same menu. With more than five waiting, **Show all** lists the rest. When you decide, it leaves this box. A conversation where Haskap or an agent is answering, or a run is running, shows small turning arcs on its row.": "**يحتاج إلى انتباهك**. فوق القائمة اختصارات إلى المحادثات التي تنتظرك (سؤال يجب الإجابة عنه، أو تشغيل ينتظر قرارك، أو تشغيل متوقف مؤقتًا، مثلًا عند حد إنفاقه). يفتح الاختصار المحادثة نفسها التي يفتحها صفها في القائمة، وله القائمة نفسها. إذا كان هناك أكثر من خمسة في الانتظار، يُدرج **إظهار الكل** البقية. عندما تتّخذ قرارك، يغادر هذا المربع. المحادثة التي يجيب فيها Haskap أو أحد الوكلاء، أو يجري فيها تشغيل، تُظهر أقواسًا صغيرة دوّارة على صفها.",
  "The agents are still discussing": "لا يزال الوكلاء يتناقشون",
  "Let them go on": "دعهم يواصلون",
- "That’s enough": "هذا يكفي"
+ "That’s enough": "هذا يكفي",
+ "Low{#effort}": "منخفض",
+ "Medium{#effort}": "متوسط",
+ "High{#effort}": "عالٍ",
+ "Effort in conversations": "الجهد في المحادثات",
+ "Haskap picks it for this agent’s kind of work, on each model that takes an effort setting. A model that takes none uses its own default.": "يختاره Haskap بحسب نوع عمل هذا الوكيل، على كل نموذج يقبل إعداد الجهد. النموذج الذي لا يقبله يستخدم إعداده الافتراضي.",
+ "Quicker and lighter: it thinks less before it answers.": "أسرع وأخف: يفكر أقل قبل أن يجيب.",
+ "A balance of depth and speed.": "توازن بين العمق والسرعة.",
+ "It thinks longest before it answers: slower, and it uses more of your plan.": "يفكر أطول وقت قبل أن يجيب: أبطأ، ويستهلك أكثر من خطتك.",
+ "{name}’s effort: {level}.": "جهد {name}: {level}."
 }

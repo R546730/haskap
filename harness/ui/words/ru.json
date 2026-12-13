@@ -6212,5 +6212,14 @@
  "**Needs your attention.** Above the list are shortcuts to the conversations that wait for you (a question to answer, a run that waits for your decision, or a run paused, for example at its spending limit). A shortcut opens the same conversation as its row in the list, and has the same menu. With more than five waiting, **Show all** lists the rest. When you decide, it leaves this box. A conversation where Haskap or an agent is answering, or a run is running, shows small turning arcs on its row.": "**Требует вашего внимания**. Над списком есть ярлыки к беседам, которые ждут вас (вопрос, на который нужно ответить, запуск, ждущий вашего решения, или запуск на паузе, например на лимите расходов). Ярлык открывает ту же беседу, что и её строка в списке, и у него то же меню. Если ждущих больше пяти, **Показать все** выводит остальные. Когда вы примете решение, беседа уходит из этого блока. У беседы, где отвечает Haskap или агент либо идёт запуск, в строке видны маленькие вращающиеся дуги.",
  "The agents are still discussing": "Агенты ещё обсуждают",
  "Let them go on": "Пусть продолжают",
- "That’s enough": "Хватит"
+ "That’s enough": "Хватит",
+ "Low{#effort}": "Низкое",
+ "Medium{#effort}": "Среднее",
+ "High{#effort}": "Высокое",
+ "Effort in conversations": "Усилие в разговорах",
+ "Haskap picks it for this agent’s kind of work, on each model that takes an effort setting. A model that takes none uses its own default.": "Haskap выбирает его под вид работы этого агента — для каждой модели, которая принимает настройку усилия. Модель без такой настройки использует своё значение по умолчанию.",
+ "Quicker and lighter: it thinks less before it answers.": "Быстрее и легче: агент меньше думает перед ответом.",
+ "A balance of depth and speed.": "Баланс глубины и скорости.",
+ "It thinks longest before it answers: slower, and it uses more of your plan.": "Агент думает дольше всего перед ответом: медленнее, и расходует больше вашего плана.",
+ "{name}’s effort: {level}.": "Усилие агента {name}: {level}."
 }

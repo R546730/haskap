@@ -2475,5 +2475,6 @@
  "The Experiments are not on this computer yet: install them.": "Die Experimente sind noch nicht auf diesem Computer: Installiere sie.",
  "The picture could not be read.": "Das Bild konnte nicht gelesen werden.",
  "The picture was not kept: {why}.": "Das Bild wurde nicht übernommen: {why}.",
- "This agent has no picture.": "Dieser Agent hat kein Bild."
+ "This agent has no picture.": "Dieser Agent hat kein Bild.",
+ "Say how much effort this agent uses.": "Sag, wie viel Aufwand dieser Agent nutzt."
 }

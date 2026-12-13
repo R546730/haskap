@@ -5222,5 +5222,14 @@
  "**Needs your attention.** Above the list are shortcuts to the conversations that wait for you (a question to answer, a run that waits for your decision, or a run paused, for example at its spending limit). A shortcut opens the same conversation as its row in the list, and has the same menu. With more than five waiting, **Show all** lists the rest. When you decide, it leaves this box. A conversation where Haskap or an agent is answering, or a run is running, shows small turning arcs on its row.": "**需要你处理**。列表上方是快捷入口，指向等待你的对话（需要回答的问题、等待你决定的运行，或已暂停的运行，例如达到支出上限）。快捷入口打开的对话与列表中对应的行相同，菜单也相同。等待项超过五个时，**显示全部** 会列出其余的。你做出决定后，它就会离开这个框。Haskap 或某个智能体正在回答、或运行正在进行的对话，会在它的行上显示转动的小圆弧。",
  "The agents are still discussing": "智能体们仍在讨论",
  "Let them go on": "让它们继续",
- "That’s enough": "到此为止"
+ "That’s enough": "到此为止",
+ "Low{#effort}": "低",
+ "Medium{#effort}": "中",
+ "High{#effort}": "高",
+ "Effort in conversations": "对话中的推理强度",
+ "Haskap picks it for this agent’s kind of work, on each model that takes an effort setting. A model that takes none uses its own default.": "Haskap 会根据这个智能体的工作类型，在每个支持推理强度设置的模型上自动选择。不支持该设置的模型使用它自己的默认值。",
+ "Quicker and lighter: it thinks less before it answers.": "更快更轻：回答前思考得更少。",
+ "A balance of depth and speed.": "在深度和速度之间取得平衡。",
+ "It thinks longest before it answers: slower, and it uses more of your plan.": "回答前思考最久：更慢，也会消耗更多套餐用量。",
+ "{name}’s effort: {level}.": "{name} 的推理强度：{level}。"
 }

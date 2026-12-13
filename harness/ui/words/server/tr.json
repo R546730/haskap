@@ -2475,5 +2475,6 @@
  "The Experiments are not on this computer yet: install them.": "Deneyler henüz bu bilgisayarda değil: kurun.",
  "The picture could not be read.": "Resim okunamadı.",
  "The picture was not kept: {why}.": "Resim kaydedilmedi: {why}.",
- "This agent has no picture.": "Bu ajanın resmi yok."
+ "This agent has no picture.": "Bu ajanın resmi yok.",
+ "Say how much effort this agent uses.": "Bu ajanın ne kadar çaba kullanacağını belirtin."
 }

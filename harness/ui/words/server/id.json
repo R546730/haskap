@@ -2475,5 +2475,6 @@
  "The Experiments are not on this computer yet: install them.": "Eksperimen belum ada di komputer ini: pasang dulu.",
  "The picture could not be read.": "Gambar tidak bisa dibaca.",
  "The picture was not kept: {why}.": "Gambar tidak disimpan: {why}.",
- "This agent has no picture.": "Agen ini tidak punya gambar."
+ "This agent has no picture.": "Agen ini tidak punya gambar.",
+ "Say how much effort this agent uses.": "Sebutkan seberapa besar upaya yang digunakan agen ini."
 }

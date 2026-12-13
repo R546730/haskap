@@ -5222,5 +5222,14 @@
  "**Needs your attention.** Above the list are shortcuts to the conversations that wait for you (a question to answer, a run that waits for your decision, or a run paused, for example at its spending limit). A shortcut opens the same conversation as its row in the list, and has the same menu. With more than five waiting, **Show all** lists the rest. When you decide, it leaves this box. A conversation where Haskap or an agent is answering, or a run is running, shows small turning arcs on its row.": "**Precisa da sua atenção**. Acima da lista ficam atalhos para as conversas que esperam por você (uma pergunta a responder, uma execução que espera sua decisão ou uma execução pausada, por exemplo no limite de gastos). Um atalho abre a mesma conversa que a linha dela na lista e tem o mesmo menu. Com mais de cinco esperando, **Mostrar todos** lista o restante. Quando você decide, ela sai desta caixa. Uma conversa em que o Haskap ou um agente está respondendo, ou uma execução está rodando, mostra pequenos arcos girando na linha dela.",
  "The agents are still discussing": "Os agentes ainda estão discutindo",
  "Let them go on": "Deixar continuar",
- "That’s enough": "Já chega"
+ "That’s enough": "Já chega",
+ "Low{#effort}": "Baixo",
+ "Medium{#effort}": "Médio",
+ "High{#effort}": "Alto",
+ "Effort in conversations": "Esforço nas conversas",
+ "Haskap picks it for this agent’s kind of work, on each model that takes an effort setting. A model that takes none uses its own default.": "O Haskap escolhe conforme o tipo de trabalho deste agente, em cada modelo que aceita uma configuração de esforço. Um modelo que não aceita usa o próprio padrão.",
+ "Quicker and lighter: it thinks less before it answers.": "Mais rápido e leve: pensa menos antes de responder.",
+ "A balance of depth and speed.": "Um equilíbrio entre profundidade e rapidez.",
+ "It thinks longest before it answers: slower, and it uses more of your plan.": "Pensa por mais tempo antes de responder: mais lento, e usa mais do seu plano.",
+ "{name}’s effort: {level}.": "Esforço de {name}: {level}."
 }

@@ -5222,5 +5222,14 @@
  "**Needs your attention.** Above the list are shortcuts to the conversations that wait for you (a question to answer, a run that waits for your decision, or a run paused, for example at its spending limit). A shortcut opens the same conversation as its row in the list, and has the same menu. With more than five waiting, **Show all** lists the rest. When you decide, it leaves this box. A conversation where Haskap or an agent is answering, or a run is running, shows small turning arcs on its row.": "**Perlu perhatian Anda**. Di atas daftar ada pintasan ke percakapan yang menunggu Anda (pertanyaan yang perlu dijawab, eksekusi yang menunggu keputusan Anda, atau eksekusi yang dijeda, misalnya pada batas pengeluarannya). Pintasan membuka percakapan yang sama dengan barisnya di daftar, dan memiliki menu yang sama. Jika lebih dari lima yang menunggu, **Tampilkan semua** mencantumkan sisanya. Setelah Anda memutuskan, item itu keluar dari kotak ini. Percakapan tempat Haskap atau agen sedang menjawab, atau eksekusi sedang berjalan, menampilkan busur kecil yang berputar di barisnya.",
  "The agents are still discussing": "Para agen masih berdiskusi",
  "Let them go on": "Biarkan mereka lanjut",
- "That’s enough": "Sudah cukup"
+ "That’s enough": "Sudah cukup",
+ "Low{#effort}": "Rendah",
+ "Medium{#effort}": "Sedang",
+ "High{#effort}": "Tinggi",
+ "Effort in conversations": "Upaya dalam percakapan",
+ "Haskap picks it for this agent’s kind of work, on each model that takes an effort setting. A model that takes none uses its own default.": "Haskap memilihnya sesuai jenis pekerjaan agen ini, pada setiap model yang menerima pengaturan upaya. Model yang tidak menerimanya memakai pengaturan bawaannya sendiri.",
+ "Quicker and lighter: it thinks less before it answers.": "Lebih cepat dan ringan: agen berpikir lebih sedikit sebelum menjawab.",
+ "A balance of depth and speed.": "Keseimbangan antara kedalaman dan kecepatan.",
+ "It thinks longest before it answers: slower, and it uses more of your plan.": "Agen berpikir paling lama sebelum menjawab: lebih lambat, dan memakai lebih banyak kuota paket Anda.",
+ "{name}’s effort: {level}.": "Upaya {name}: {level}."
 }

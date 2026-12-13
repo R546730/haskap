@@ -5222,5 +5222,14 @@
  "**Needs your attention.** Above the list are shortcuts to the conversations that wait for you (a question to answer, a run that waits for your decision, or a run paused, for example at its spending limit). A shortcut opens the same conversation as its row in the list, and has the same menu. With more than five waiting, **Show all** lists the rest. When you decide, it leaves this box. A conversation where Haskap or an agent is answering, or a run is running, shows small turning arcs on its row.": "**Cần bạn xử lý**. Phía trên danh sách là lối tắt tới các cuộc trò chuyện đang chờ bạn (một câu hỏi cần trả lời, một lượt chạy chờ quyết định của bạn, hoặc một lượt chạy đã tạm dừng, ví dụ khi chạm giới hạn chi tiêu). Lối tắt mở cùng cuộc trò chuyện như dòng của nó trong danh sách, và có cùng menu. Khi có hơn năm mục đang chờ, **Hiện tất cả** liệt kê phần còn lại. Khi bạn quyết định, mục đó rời khỏi ô này. Cuộc trò chuyện mà Haskap hoặc một agent đang trả lời, hoặc có lượt chạy đang chạy, hiển thị các cung nhỏ đang xoay trên dòng của nó.",
  "The agents are still discussing": "Các agent vẫn đang thảo luận",
  "Let them go on": "Để chúng tiếp tục",
- "That’s enough": "Đủ rồi"
+ "That’s enough": "Đủ rồi",
+ "Low{#effort}": "Thấp",
+ "Medium{#effort}": "Trung bình",
+ "High{#effort}": "Cao",
+ "Effort in conversations": "Mức nỗ lực trong trò chuyện",
+ "Haskap picks it for this agent’s kind of work, on each model that takes an effort setting. A model that takes none uses its own default.": "Haskap chọn mức này theo loại công việc của agent, trên mỗi model nhận cài đặt mức nỗ lực. Model không nhận cài đặt này dùng mặc định của riêng nó.",
+ "Quicker and lighter: it thinks less before it answers.": "Nhanh và nhẹ hơn: agent suy nghĩ ít hơn trước khi trả lời.",
+ "A balance of depth and speed.": "Cân bằng giữa độ sâu và tốc độ.",
+ "It thinks longest before it answers: slower, and it uses more of your plan.": "Agent suy nghĩ lâu nhất trước khi trả lời: chậm hơn và dùng nhiều hạn mức gói của bạn hơn.",
+ "{name}’s effort: {level}.": "Mức nỗ lực của {name}: {level}."
 }

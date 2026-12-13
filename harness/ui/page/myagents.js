@@ -648,6 +648,54 @@ function awActing(a){
   return sec;
 }
 
+// An agent's efforts in conversations (harness.haskap_agents.effort), in order: [level, name, what
+// it does].
+function awEffortLevels(){
+  return [
+    ['auto', T('Auto'), T('Haskap picks it for this agent’s kind of work, on each model that takes an effort setting. A model that takes none uses its own default.')],
+    ['low', T('Low{#effort}'), T('Quicker and lighter: it thinks less before it answers.')],
+    ['medium', T('Medium{#effort}'), T('A balance of depth and speed.')],
+    ['high', T('High{#effort}'), T('It thinks longest before it answers: slower, and it uses more of your plan.')]];
+}
+
+// Agent a's "Effort" row of its View agent (not Haskap's: its effort is the chat box's): how hard
+// it thinks in conversations, a four-way control and what the chosen one does; saved at once and
+// said in the Saved line. Runs are not changed by it. Returns the section.
+function awEffort(a){
+  const sec = el('section', 'aw-acting'); sec.dataset.part = 'agent-effort';
+  const head = el('h4', null, T('Effort in conversations')); head.id = 'agent-effort-head-' + a.id;
+  const seg = el('div', 'aw-seg'); seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-labelledby', head.id);
+  const said = el('p', 'aw-acting-said dim'); said.dataset.part = 'agent-effort-said';
+  const levels = awEffortLevels();
+  let busy = false;
+  const draw = () => {
+    const now = a.effort || 'auto';
+    for (const b of seg.children) { const on = b.dataset.level === now; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
+    said.textContent = (levels.find(l => l[0] === now) || levels[0])[2];
+  };
+  for (const [lv, name] of levels) {
+    const b = el('button', null, name); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.level = lv; b.dataset.part = 'agent-effort-' + lv;
+    b.onclick = async () => {
+      if (busy || (a.effort || 'auto') === lv) return;
+      busy = true;
+      const r = await customSend('/api/agents/' + encodeURIComponent(a.id) + '/effort', 'POST', {level: lv});
+      busy = false;
+      if (!r || !r.ok) { customNote(T('Not changed: {error}', {error: customWhy(r) || T('try again.')})); return; }
+      a.effort = r.level; draw();
+      customNote(T('{name}’s effort: {level}.', {name: a.name, level: name}));
+    };
+    b.onkeydown = e => {
+      const i = levels.findIndex(l => l[0] === lv), d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+      if (!d) return; e.preventDefault();
+      const next = seg.children[(i + d + levels.length) % levels.length]; next.focus(); next.click();
+    };
+    seg.append(b);
+  }
+  sec.append(head, seg, said);
+  draw();
+  return sec;
+}
+
 // The toolbar's "How agents work together ▾": one button opening a panel of what every agent does
 // in a conversation, each set for all at once (each agent's own is in its View agent):
 //   Spread models   a switch, on when every agent spreads ("On for all", "Off for all", "On for 3
@@ -867,8 +915,11 @@ function awViewAgent(a, opts){
       const card = document.querySelector('#agent-card-' + CSS.escape(a.id) + ' .aw-model'); if (card) card.textContent = x.model;
     });
     s.body.append(roster.el);
-    // How it takes part in group chats (asks first, joins in, works with others), and its color.
+    // How it takes part in group chats (asks first, joins in, works with others), its effort, and
+    // its color.
     s.body.append(awActing(a));
+    // How hard it thinks (Haskap's is the chat box's effort).
+    if (a.id !== 'haskap') s.body.append(awEffort(a));
     if (a.id === 'haskap') s.body.append(awHaskapLook());
     else if (a.color) s.body.append(awColor(a));
   }

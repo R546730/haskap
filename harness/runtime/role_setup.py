@@ -1,15 +1,19 @@
 # harness/runtime/role_setup.py
 # Purpose: Each agent profile's model demand (light, standard, deep) and the reasoning setting sent for its role, with sources.
-# Used by: harness.providers.model_evidence, harness.runtime.profile_defaults.
+# Used by: harness.providers.model_evidence, harness.runtime.profile_defaults,
+#   harness.haskap_agents.effort.
 # The recommended setup (harness.runtime.profile_defaults) gives each agent profile a model by
 # its demand: light (scoped work: a summary, a safety check;
 # the most quota-efficient eligible model), standard (ordinary
 # implementation, tests, substantial documentation, browser checks; a capable balanced
 # model) or deep (difficult planning, architecture, diagnosis and demanding evaluation; the
 # strongest eligible model). Each role also gets a reasoning setting proportionate to that
-# work, sent only on routes whose pinned runtime takes one (ROUTE_EFFORT, from the capability
-# registry: the ChatGPT plan through Codex turn/start effort, the Claude subscription through
-# Claude Code --effort). Kimi Code and the GLM Coding Plan get none (NO_EFFORT). The setting
+# work, for routes whose pinned runtime takes one (ROUTE_EFFORT, from the capability registry:
+# the ChatGPT plan through Codex turn/start effort, the Claude subscription through Claude Code
+# --effort). Kimi Code and the GLM Coding Plan get none (NO_EFFORT). It is shown with the
+# recommended setup (harness.runtime.profile_defaults) and sent as an agent's Auto effort in a
+# conversation (harness.haskap_agents.effort); a run's steps are not sent it: each step's tool
+# sends its own settings, as it does without Haskap. The setting
 # depends on the profile, the route and the model's family, not on which model was saved for
 # the profile. Nothing here changes which work a run asks for, its checks or its review, and
 # availability fallback is not decided here. Every entry names its sources (SOURCES).
