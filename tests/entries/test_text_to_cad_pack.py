@@ -28,6 +28,9 @@ from harness.runtime import winsock_unix
 
 HERE = Path(__file__).resolve().parents[2]
 VIEWER_TOOLS = ("cad_show", "cad_view", "cad_screenshot")
+# How many times longer the real jail may take on Windows: each launch there sets access lists
+# on what it is given, waiting its turn with every other launch on this PC.
+SLOW = 4 if sys.platform == "win32" else 1
 SWITCHES = {"CAD_TELEMETRY": "0", "DO_NOT_TRACK": "1", "CAD_UPDATE_CHECK": "0"}
 # Each wheel's packages, and where each is in the pinned source.
 PACKAGES = {"cad": "packages/cad/src/cad", "cadgen": "packages/cad/src/cadgen",
@@ -79,16 +82,21 @@ def test_it_offers_every_skill_with_what_each_needs():
     found = {p.parent.name for p in (e.source_dir / "skills").glob("*/SKILL.md")}
     assert {s.name for s in m.pack.skills} == found and len(found) == 8
     assert {s.path for s in m.pack.skills} == {f"skills/{n}" for n in found}
-    text = (e.adapter_dir / "requirements.lock").read_text()
+    text = (e.adapter_dir / "requirements.lock").read_text(encoding="utf-8")
     for pin in ("netgen-mesher==", "cad-ccx==", "trimesh==", "mujoco-core==", "mujoco-studio==",
                 "coacd==", "kicode==", "kicode-pcb=="):
         assert f"\n{pin}" in text, pin
     (orca,) = m.install.extra["linux-x64"]
     assert orca.url.endswith("/v2.5.3/OrcaSlicer_Linux_AppImage_Ubuntu2404_V2.5.3.AppImage")
-    assert m.pack.platform_tools == {"linux-x64": {"orca-slicer": orca.to}}
+    assert m.pack.platform_tools == {
+        "linux-x64": {"cad": "venv/bin/cad", "orca-slicer": orca.to},
+        "darwin-x64": {"cad": "venv/bin/cad"}, "darwin-arm64": {"cad": "venv/bin/cad"},
+        "windows-x64": {"cad": "venv/Scripts/cad.exe"}}
+    assert m.pack.tools == {} and "windows-x64" in m.compute.platforms
     assert m.pack.env["APPIMAGE_EXTRACT_AND_RUN"] == "1" and m.pack.python == "venv"
     assert m.network.hosts == ("pypi.org", "files.pythonhosted.org", "cdn.sendcutsend.com")
-    sources = (e.source_dir / "skills/sendcutsend/references/official-sources.md").read_text()
+    sources = (e.source_dir / "skills/sendcutsend/references/official-sources.md").read_text(
+        encoding="utf-8")
     assert "https://cdn.sendcutsend.com/specs/" in sources
 
 
@@ -112,7 +120,7 @@ def _site() -> Path | None:
     found = install.installed(_entry())
     if found is None:
         return None
-    (site,) = (found / "venv" / "lib").glob("python3*/site-packages")
+    (site,) = install.venv_site_packages(found / "venv")
     return site
 
 
@@ -148,6 +156,10 @@ def test_the_wheels_python_and_skills_are_the_pinned_sources():
 def test_its_programs_run_from_wherever_the_installation_is():
     found = install.installed(_entry())
     for program in ("cad", "cad-mcp"):
+        if sys.platform == "win32":
+            # uv's launcher, which runs the python.exe beside it.
+            assert (found / "venv" / "Scripts" / f"{program}.exe").is_file(), program
+            continue
         head = (found / "venv" / "bin" / program).read_text(encoding="utf-8").splitlines()[:3]
         # A relocatable environment's scripts find their python beside them, never at the
         # temporary folder it was built in.
@@ -185,6 +197,11 @@ def _installed(tmp_path: Path, monkeypatch) -> Path:
     (inst / "venv" / "bin").mkdir(parents=True)
     for program in ("python", "python3", "cad", "cad-mcp"):
         (inst / "venv" / "bin" / program).write_bytes(b"#!/bin/sh\n")
+    if sys.platform == "win32":
+        (inst / "venv" / "pyvenv.cfg").write_text("home = x\n", encoding="utf-8")
+        (inst / "venv" / "Scripts").mkdir()
+        for program in ("python", "cad", "cad-mcp"):
+            (inst / "venv" / "Scripts" / f"{program}.exe").write_bytes(b"MZ")
     (inst / "orca").mkdir()
     (inst / "orca" / "OrcaSlicer.AppImage").write_bytes(b"\x7fELF")
     monkeypatch.setattr(install, "installed", lambda entry: inst)
@@ -194,13 +211,15 @@ def _installed(tmp_path: Path, monkeypatch) -> Path:
 def test_its_server_has_only_viewer_tools_and_its_switches_off(tmp_path, monkeypatch):
     inst = _installed(tmp_path, monkeypatch)
     (srv,) = packs.mcp_servers(_entry()).values()
-    assert srv["command"] == str(inst / "venv" / "bin" / "cad-mcp") and srv["args"] == []
+    scripts = install.venv_bin(inst / "venv")
+    exe = ".exe" if sys.platform == "win32" else ""
+    assert srv["command"] == str(scripts / f"cad-mcp{exe}") and srv["args"] == []
     assert srv["env"] == {**SWITCHES, "CAD_MCP_PRESENTATION": "text"}
     assert tuple(srv["tools"]) == VIEWER_TOOLS and srv["code_tools"] == {}
     _root, tools = packs.tools(_entry())
     orca = (("orca-slicer", (inst / "orca" / "OrcaSlicer.AppImage").resolve()),) \
         if install.platform_key() == "linux-x64" else ()
-    assert tools == (("cad", (inst / "venv" / "bin" / "cad").resolve()), *orca)
+    assert tools == (("cad", (scripts / f"cad{exe}").resolve()), *orca)
 
 
 def test_the_brief_says_how_to_build_and_deliver_offline(tmp_path, monkeypatch):
@@ -263,7 +282,17 @@ def _ready() -> bool:
     from tests.entries.test_run_entry import _bwrap_works
 
     return (_site() is not None and toolchains.codex() is not None
-            and display.server() is not None and _bwrap_works())
+            and (sys.platform == "win32" or display.server() is not None) and _bwrap_works())
+
+
+# Without Codex: text-to-cad installed, a display (on Windows a desktop of the run's own) and
+# the sandbox.
+def _jail_ready() -> bool:
+    from harness.runtime import display
+    from tests.entries.test_run_entry import _bwrap_works
+
+    return (_site() is not None and (sys.platform == "win32" or display.server() is not None)
+            and _bwrap_works())
 
 
 # Haskap's check, standing in: allows everything, keeping what it was shown.
@@ -314,12 +343,12 @@ def test_codex_jailed_designs_a_bracket_with_text_to_cad(tmp_path):
     out, ws = tmp_path / "out", tmp_path / "ws"
     ws.mkdir()
     (ws / "bracket.py").write_text(BRACKET, encoding="utf-8")
-    steps = [call("exec_command", {"cmd": BUILD.format(out=out), "yield_time_ms": 300000}),
+    steps = [call("exec_command", {"cmd": BUILD.format(out=out.as_posix()), "yield_time_ms": 300000}),
              text("Done: the bracket is in part.step, part.glb and part.stl.")]
     stand = Responses(lambda body, n: steps[min(n, len(steps) - 1)])
     task = tmp_path / "task.md"
     task.write_text("Design a 40 x 20 x 6 mm bracket with an 8 mm hole.\n", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxc-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxc-", dir=None if sys.platform == "win32" else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp,
                       writable=[tmp_path]).start()
     Checker.asked = []
@@ -390,7 +419,7 @@ CAD_MCP_TOOLS = {
 # presentation, its switches off), lists exactly the tools above, none of which runs code: its
 # model scripts run only through the `cad` command, each call checked (the Codex test above).
 # The viewer page's own tools refuse the agent (they need the page's capability).
-@pytest.mark.skipif(not _ready(), reason="text-to-cad, Xvfb or bubblewrap is missing")
+@pytest.mark.skipif(not _jail_ready(), reason="text-to-cad, a display or the sandbox is missing")
 def test_its_mcp_server_in_the_jail_has_no_tool_that_runs_code(tmp_path):
     import json
     import subprocess
@@ -415,7 +444,7 @@ def test_its_mcp_server_in_the_jail_has_no_tool_that_runs_code(tmp_path):
     screen.start()
     try:
         proc = subprocess.run(cmd, env={**subprocess_env(env, harness_tools=False), **tok},
-                              capture_output=True, text=True, timeout=240, check=False)
+                              capture_output=True, text=True, timeout=240 * SLOW, check=False)
     finally:
         screen.close()
         relay.close()

@@ -1467,6 +1467,10 @@ def mcp_servers(pack: registry.Entry) -> dict[str, dict]:
         if sys.platform == "win32" and command.parent.name == "bin" \
                 and command.name.startswith("python"):
             command = install.venv_python(command.parent.parent)
+        elif sys.platform == "win32" and command.parent.name == "bin" \
+                and (command.parent.parent / "pyvenv.cfg").is_file():
+            # (A Python environment's console script: Scripts\<name>.exe on Windows.)
+            command = install.venv_bin(command.parent.parent) / (command.name + ".exe")
         if sys.platform == "win32" and not command.exists() and command.suffix != ".exe" \
                 and command.with_name(command.name + ".exe").is_file():
             # (A release's Windows build of the same program: its name with .exe.)
