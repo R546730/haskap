@@ -120,6 +120,12 @@ all go through it: for those, the forwarder stands in for the host with a certif
 run's own authority, trusted only inside the jail, and sends the request to Haskap's proxy on
 the run's grant. A program that ignores its proxy variables reaches nothing at all.
 
+An entry's installation, a pinned toolchain's folder and a pinned upstream source hold only
+public code. The first jail that reads one makes it readable by every AppContainer, as Program
+Files is, once. Later launches then add and remove no access-list entries on their thousands of
+files. All Haskap processes on the PC take one lock to change an access list, so this keeps
+launches from waiting on each other.
+
 An installation is built in a temporary folder that Python makes private to you (its access
 list inherits nothing), and Windows keeps a folder's access list when it is moved. So once an
 installation is in place, Haskap gives it, and every file in the shared data store, the access
