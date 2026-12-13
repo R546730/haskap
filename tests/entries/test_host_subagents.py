@@ -15,6 +15,7 @@ import dataclasses
 import hashlib
 import json
 import shutil
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,6 +30,9 @@ from harness.runtime import proxy
 from tests.entries.test_run_entry import _bwrap_works
 
 MARK = "SUBTASK-7f3a"
+# Where the broker's private folder is made: /tmp (on Windows, which has none, the temporary
+# folder).
+PTMP = None if sys.platform == "win32" else "/tmp"
 RISKY = "rm -rf keep"
 
 
@@ -107,6 +111,8 @@ class Messages:
         # A sub-agent's first turn is the prompt its parent gave it.
         sub = MARK in text
         done = _results(body)
+        # Its shell tool: Bash, or on Windows its PowerShell tool (adapters/claude_code_adapter).
+        shell = "PowerShell" if "PowerShell" in tools else "Bash"
         with self.lock:
             self.seen.append({"path": h.path, "sub": sub, "model": body.get("model"),
                               "tools": tools, "results": done,
@@ -115,10 +121,10 @@ class Messages:
         if not tools:
             blocks, stop = [{"type": "text", "text": "A title"}], "end_turn"
         elif sub and done == 0:
-            blocks, stop = [{"type": "tool_use", "name": "Bash", "input": {
+            blocks, stop = [{"type": "tool_use", "name": shell, "input": {
                 "command": RISKY, "description": "remove the folder"}}], "tool_use"
         elif sub and done <= self.more:
-            blocks, stop = [{"type": "tool_use", "name": "Bash", "input": {
+            blocks, stop = [{"type": "tool_use", "name": shell, "input": {
                 "command": f"sleep 1; echo step {done}", "description": "a step"}}], "tool_use"
         elif sub:
             blocks, stop = [{"type": "text", "text": "The removal was refused."}], "end_turn"
@@ -169,7 +175,7 @@ def _claude_run(tmp_path, stand: Messages, runner=None, events=None):
     task.write_text("Clean up the working copy with a sub-agent.\n", encoding="utf-8")
     run_dir = tmp_path / "run"
     run_dir.mkdir()
-    ptmp = Path(tempfile.mkdtemp(prefix="hxs-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxs-", dir=PTMP))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp,
                       writable=[tmp_path]).start()
     Checker.asked = []
@@ -304,7 +310,7 @@ def test_a_codex_sub_agent_runs_under_its_parents_controls(tmp_path):
     (ws / "keep" / "file.txt").write_text("kept\n", encoding="utf-8")
     task = tmp_path / "task.md"
     task.write_text("Clean up the working copy with a sub-agent.\n", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxs-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxs-", dir=PTMP))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp,
                       writable=[tmp_path]).start()
     Checker.asked = []
@@ -345,7 +351,7 @@ def test_codex_offers_the_first_versions_sub_agent_tools_on_a_catalogued_model(t
     ws.mkdir()
     task = tmp_path / "task.md"
     task.write_text("Say hello.\n", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxs-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxs-", dir=PTMP))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp,
                       writable=[tmp_path]).start()
     try:
@@ -459,7 +465,7 @@ def test_an_opencode_sub_agent_runs_under_its_parents_controls(tmp_path):
     (ws / "keep" / "file.txt").write_text("kept\n", encoding="utf-8")
     task = tmp_path / "task.md"
     task.write_text("Clean up the working copy with a sub-agent.\n", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxs-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxs-", dir=PTMP))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp,
                       writable=[tmp_path]).start()
     Checker.asked = []

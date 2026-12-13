@@ -36,6 +36,14 @@ from tests.entries.test_run_entry import _bwrap_works
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason=(
     "Claude Code's entry runs only on Linux and macOS, a project's hooks there through "
     "Haskap's POSIX checked shell"))
+# A project's hooks and MCP servers are run by Haskap's checked shell and server, POSIX shell
+# scripts (adapters/_shared/host_agents): on Windows its own configuration is not run yet.
+project_hooks_posix = pytest.mark.skipif(sys.platform == "win32", reason=(
+    "a project's hooks and MCP servers run through Haskap's checked shell and server, POSIX "
+    "shell scripts (adapters/_shared/host_agents), not on Windows yet"))
+# Where the broker's private folder is made: /tmp (on Windows, which has none, the temporary
+# folder).
+PTMP = None if sys.platform == "win32" else "/tmp"
 
 SETTINGS = {
     "permissions": {"deny": ["Bash(rm:*)"], "allow": ["Bash(echo:*)", "WebFetch"],
@@ -282,6 +290,8 @@ def test_a_headless_session_approves_every_server_not_disabled(tmp_path):
     assert not given and any("not approved by the project's settings" in s for s in said)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="an orchestrator's agents run in a Linux or "
+                    "macOS jail (Haskap's agent wrapper is a POSIX shell script)")
 def test_a_hosted_claude_code_gets_each_sessions_own_folders_settings(tmp_path):
     from harness.entries import install, registry
     from tests.entries.test_bernstein_adapter import _fake_ctx
@@ -495,6 +505,7 @@ def _ready() -> bool:
 
 
 @pytest.mark.skipif(not _ready(), reason="the pinned Claude Code or bubblewrap is missing")
+@project_hooks_posix
 def test_the_jailed_claude_code_is_given_its_projects_configuration(tmp_path, monkeypatch):
     import dataclasses
 
@@ -537,7 +548,7 @@ def test_the_jailed_claude_code_is_given_its_projects_configuration(tmp_path, mo
     ws = _project(tmp_path / "ws")
     task = tmp_path / "task.md"
     task.write_text("Probe the project.\n", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir=PTMP))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     _Checker.asked = []
     try:
@@ -675,7 +686,7 @@ def _jailed_run(tmp_path: Path, ws: Path, runner) -> tuple:
     stand = _SealedMessages(ws / "sub")
     task = tmp_path / "task.md"
     task.write_text("Probe the project.\n", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxr-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxr-", dir=PTMP))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     _Checker.asked = []
     try:
@@ -907,7 +918,7 @@ def test_the_jailed_codex_reads_the_working_copys_agents_md(tmp_path):
     (ws / "AGENTS.md").write_text("CODEX-AGENTS-MARK: run the tests with make check.\n", encoding="utf-8")
     task = tmp_path / "task.md"
     task.write_text("Say hello.\n", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxs-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxs-", dir=PTMP))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     try:
         outcome = entry_run.run_entry(

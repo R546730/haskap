@@ -334,7 +334,11 @@ def test_its_machine_launch_holds_the_grant_as_its_oauth_token(tmp_path, monkeyp
     # Its grant kept from every command it runs (its tool shell drops these).
     assert set(env["HASKAP_CLIENT_ONLY"].split(",")) == {"ANTHROPIC_AUTH_TOKEN",
                                                          "CLAUDE_CODE_OAUTH_TOKEN"}
-    assert env["CLAUDE_CODE_SHELL_PREFIX"].endswith("tool_shell.py")
+    if sys.platform == "win32":
+        # (On Windows by its own documented scrub of its credentials: adapters/claude_code_adapter.)
+        assert env["CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"] == "1"
+    else:
+        assert env["CLAUDE_CODE_SHELL_PREFIX"].endswith("tool_shell.py")
     # No sign-in of this computer's, and no gate: its own configuration folder in the scratch.
     assert env["CLAUDE_CONFIG_DIR"] == str(tmp_path / "scratch" / "config")
     assert "HTTPS_PROXY" not in env and "ANTHROPIC_AUTH_TOKEN" not in env
@@ -372,7 +376,7 @@ def run_on_machine(tmp_path: Path, monkeypatch, transport, remote_root: str) -> 
         "loggedIn": True, "authMethod": cc.SUBSCRIPTION_METHOD, "apiKeySource": None})
     config = _signed_in(monkeypatch, tmp_path)
     (config / "settings.json").write_text('{"marker": "this-computers-own-config"}', encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxcc-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxcc-", dir=None if sys.platform == "win32" else "/tmp"))
     ws, out, scratch = tmp_path / "ws", tmp_path / "out", tmp_path / "scratch"
     ws.mkdir()
     (ws / "README.md").write_text("A project.\n", encoding="utf-8")
@@ -432,11 +436,13 @@ def check_machine_run(got: dict, sent: bytes) -> None:
 
 @pytest.mark.skipif(not _ready(), reason="the pinned Claude Code is not installed here, or no "
                                          "sandbox")
+@pytest.mark.skipif(sys.platform == "win32", reason="this Windows PC reaches no machine yet: the "
+                    "local stand-in's tunnel cannot start here (WinError 2)")
 def test_claude_code_runs_on_a_machine_on_the_claude_plan(anthropic, tmp_path, monkeypatch):
     from tests.entries.test_remote_entry import _Recording
 
     t = _Recording()
-    rroot = Path(tempfile.mkdtemp(prefix="hxr-", dir="/tmp"))
+    rroot = Path(tempfile.mkdtemp(prefix="hxr-", dir=None if sys.platform == "win32" else "/tmp"))
     try:
         got = run_on_machine(tmp_path, monkeypatch, t, str(rroot))
     finally:
@@ -484,7 +490,7 @@ def test_in_the_macs_linux_vm_claude_code_is_relayed_as_on_a_machine(tmp_path, m
     ws.mkdir()
     task = tmp_path / "task.md"
     task.write_text("Say done.", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxvm-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxvm-", dir=None if sys.platform == "win32" else "/tmp"))
     vm = _StandinVm()
     try:
         with proxy.Proxy({}, generations={}) as p:

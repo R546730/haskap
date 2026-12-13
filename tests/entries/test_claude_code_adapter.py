@@ -34,6 +34,8 @@ def test_it_is_listed_without_a_source_copy_and_pinned_by_its_binary():
     assert e.source_dir is None and e.manifest.source is None
     assert e.manifest.upstream.commit == "" and e.manifest.pin == e.manifest.upstream.tag
     assert e.source_refusal() == ""
+    # Its pinned Windows x64 build runs in Windows' sandbox too.
+    assert "windows-x64" in e.manifest.platforms
 
 
 def test_its_version_must_be_the_pinned_binarys(monkeypatch):
@@ -123,6 +125,13 @@ def test_the_meter_hook_survives_a_folder_with_a_space(tmp_path):
     for entries in hooks.values():
         for e in entries:
             for h in e["hooks"]:
+                if sys.platform == "win32":
+                    # PowerShell's line: the script one quoted argument, then the socket the
+                    # jail shows, by its variable.
+                    assert h["shell"] == "powershell"
+                    assert f"'{shared / runner.METER_HOOK}' $env:{runner.METER_SOCKET_ENV};" \
+                        in h["command"]
+                    continue
                 argv = shlex.split(h["command"])
                 assert argv[:2] == ["/usr/bin/python3", "-I"]
                 assert argv[2] == str(shared / runner.METER_HOOK)

@@ -228,6 +228,9 @@ class _Allow:
 
 
 @pytest.mark.skipif(_claude_binary() is None, reason="the pinned Claude Code is not installed")
+@pytest.mark.skipif(sys.platform == "win32", reason="Haskap's tool shell, which gives a pack's "
+                    "routes to its commands, is a Linux one; on Windows Claude Code's own scrub "
+                    "keeps every Anthropic key out of its commands")
 def test_the_pinned_claude_code_uses_its_grant_and_its_commands_get_the_routes(tmp_path,
                                                                               monkeypatch):
     from harness.entries.risk_service import RiskService
