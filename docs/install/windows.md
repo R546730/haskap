@@ -61,9 +61,11 @@ repository before it writes, and the GitHub Copilot CLI's module loader looks at
 above its files, the drive's root too. Windows lets no sandboxed program see `C:\Users` or
 `C:\` themselves. `.\setup.ps1 check` says so under "Sandboxed git". An administrator can
 allow it once (each folder's name and dates only, nothing in it), in an administrator
-PowerShell: `icacls "C:\" /grant *S-1-15-2-1:(RA)` and
-`icacls "C:\Users" /grant *S-1-15-2-1:(RA)`. A target's tests, Haskap's checks and the
-catalog entries do not need it.
+PowerShell: `icacls "C:\" /inheritance:d /grant:r *S-1-15-2-1:(RA,S)` and
+`icacls "C:\Users" /inheritance:d /grant:r *S-1-15-2-1:(RA,S)`. Keep `/inheritance:d`: on an
+install whose `C:\` entries are marked inherited, writing the root's list without it removes
+every entry, and then no one can list `C:\`. A target's tests, Haskap's checks and the catalog
+entries do not need it.
 
 Codex on the ChatGPT plan, Claude Code on the Claude plan, GitHub Copilot, and the GLM and Kimi
 Code plans run in the sandbox too. Each reaches only its own provider's hosts, through a gate Haskap runs

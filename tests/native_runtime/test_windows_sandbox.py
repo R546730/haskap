@@ -286,7 +286,7 @@ def test_only_the_folders_a_jail_cannot_be_let_look_at_are_named(tmp_path, monke
     monkeypatch.setattr(windows_sandbox, "_may_change", lambda p: p != foreign)
     monkeypatch.setattr(windows_sandbox, "readable_by_every_container", lambda p, need=0: False)
     assert windows_sandbox.unlookable_above(str(deep / "not-made" / "x")) == [foreign]
-    assert windows_sandbox.look_command(r"C:\Users") == r'icacls "C:\Users" /grant *S-1-15-2-1:(RA)'
+    assert windows_sandbox.look_command(r"C:\Users") == r'icacls "C:\Users" /inheritance:d /grant:r *S-1-15-2-1:(RA,S)'
     # With root, the drive's root too (what Node's module loader looks at), when it is not let.
     drive = os.path.splitdrive(str(tmp_path))[0] + "\\"
     monkeypatch.setattr(windows_sandbox, "_may_change", lambda p: p not in (foreign, drive))
@@ -324,3 +324,24 @@ def test_grants_and_revokes_at_once_on_one_folder_keep_every_entry(tmp_path):
         assert [s for s in sids if s in listed] == (sids if work is give else [])
     with ws.one_change(), ws.one_change():
         pass
+
+
+# The grant look_command gives (RA and S) lets a jail open the folder; RA alone does not, because
+# CreateFileW asks for SYNCHRONIZE with every open. The check asks for both, so a folder an
+# administrator gave only RA is still named, and the grant the command makes counts.
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' access lists")
+def test_a_folder_every_container_may_only_read_the_attributes_of_is_still_unlookable(
+        tmp_path, monkeypatch):
+    import subprocess
+
+    from harness.runtime import windows_sandbox
+
+    above = tmp_path / "above"
+    (above / "inside").mkdir(parents=True)
+    monkeypatch.setattr(windows_sandbox, "_may_change", lambda p: False)
+    subprocess.run(["icacls", str(above), "/grant:r", "*S-1-15-2-1:(RA)"], check=True,
+                   capture_output=True)
+    assert str(above) in windows_sandbox.unlookable_above(str(above / "inside" / "x"))
+    subprocess.run(["icacls", str(above), "/grant:r", "*S-1-15-2-1:(RA,S)"], check=True,
+                   capture_output=True)
+    assert str(above) not in windows_sandbox.unlookable_above(str(above / "inside" / "x"))

@@ -463,7 +463,7 @@ def test_on_windows_a_folder_its_sandbox_cannot_see_is_said_with_the_fix(monkeyp
     monkeypatch.setattr(windows_sandbox, "unlookable_above",
                         lambda p, root=False: ["C:\\Users", "C:\\"] if root else ["C:\\Users"])
     why = copilot_cli._windows_view(Path("x"))
-    assert "C:\\Users" in why and 'icacls "C:\\" /grant *S-1-15-2-1:(RA)' in why
+    assert "C:\\Users" in why and 'icacls "C:\\" /inheritance:d /grant:r *S-1-15-2-1:(RA,S)' in why
     monkeypatch.setattr(windows_sandbox, "unlookable_above", lambda p, root=False: [])
     assert copilot_cli._windows_view(Path("x")) == ""
 

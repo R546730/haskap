@@ -817,10 +817,14 @@ def readable_by_every_container(path: str, need: int = FILE_GENERIC_READ | FILE_
 
 
 # The command an administrator runs once so that every AppContainer may look at the folder
-#   ``path`` itself (its attributes: ALL_APP_PACKAGES's RA, on that folder alone), for a folder
-#   above Haskap's places that this user may not change (C:\Users).
+#   ``path`` itself (its attributes: ALL_APP_PACKAGES's RA and S, on that folder alone), for a
+#   folder above Haskap's places that this user may not change (C:\Users). S (SYNCHRONIZE) too:
+#   CreateFileW asks for it with every open, so RA alone opens nothing. /inheritance:d first keeps
+#   every entry the folder has as its own and protects its list: a drive's root whose entries are
+#   marked inherited (some installs) would otherwise lose them all when its list is written back,
+#   as a root has nothing to inherit from.
 def look_command(path: str) -> str:
-    return f'icacls "{path}" /grant *{ALL_APP_PACKAGES}:(RA)'
+    return f'icacls "{path}" /inheritance:d /grant:r *{ALL_APP_PACKAGES}:(RA,S)'
 
 
 # Returns: The folders above ``path`` (the drive's root left out unless ``root``: git and Python
@@ -833,7 +837,7 @@ def unlookable_above(path: str, root: bool = False) -> list[str]:
     out = []
     up = os.path.dirname(os.path.abspath(path))
     while up and (root or os.path.dirname(up) != up):
-        if (os.path.isdir(up) and not readable_by_every_container(up, FILE_READ_ATTRIBUTES)
+        if (os.path.isdir(up) and not readable_by_every_container(up, FILE_READ_ATTRIBUTES | SYNCHRONIZE)
                 and not _may_change(up)):
             out.append(up)
         if os.path.dirname(up) == up:
