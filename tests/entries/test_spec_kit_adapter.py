@@ -34,20 +34,19 @@ from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from harness.runtime import execve_guard, risk_checker
-from tests.entries.test_run_entry import _bwrap_works
+from tests.entries.test_run_entry import _bwrap_works, _exec_check_works
 
-NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "spec-kit runs only on Linux and macOS (its manifest names no Windows platform); its "
+# Its workflow entry point does not run on Windows yet (runner.WINDOWS_WORKFLOW: its gates
+# read a POSIX pseudo-terminal); its init does.
+WORKFLOW_HERE = sys.platform != "win32"
+NOT_WINDOWS = pytest.mark.skipif(not WORKFLOW_HERE, reason=(
+    "its workflow does not run on Windows yet (its gates read a POSIX pseudo-terminal); its "
     "shim finds agents on a POSIX PATH inside their jail"))
-# Spec Kit checks every program before it runs (pack.exec_check): Windows refuses it on every
-# connection (support.refusal: a job object reports a program only after it starts).
-NOT_WINDOWS_EXEC = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "spec-kit runs only on Linux and macOS, and its exec check is refused on Windows"))
 # Haskap's project-commands helper (host_agents.PROJECT_COMMANDS_HELPER) runs in an
 # orchestrator's Linux or macOS jail, by /usr/bin/python3, from its agents' wrappers.
-IN_JAIL = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "the project-commands helper runs by /usr/bin/python3 inside an orchestrator's Linux or "
-    "macOS jail (spec-kit names no Windows platform)"))
+IN_JAIL = pytest.mark.skipif(not WORKFLOW_HERE, reason=(
+    "the project-commands helper runs by /usr/bin/python3 inside its workflow's Linux or "
+    "macOS jail (its workflow does not run on Windows yet)"))
 
 ENTRY = "spec-kit"
 COMMANDS = ("analyze", "checklist", "clarify", "constitution", "converge", "implement", "plan",
@@ -77,7 +76,7 @@ def _runner_module():
 def _ready() -> bool:
     e = _entry()
     return (e is not None and install.installed(e) is not None and _bwrap_works()
-            and support._exec_check_here())
+            and _exec_check_works())
 
 
 needs_spec_kit = pytest.mark.skipif(
@@ -157,7 +156,6 @@ def test_its_lockfile_is_hash_pinned_and_holds_its_declared_dependencies_and_bui
     assert 'build-backend = "hatchling.build"' in pyproject
 
 
-@NOT_WINDOWS_EXEC
 def test_it_works_on_every_connection():
     m = _entry().manifest
     wanted = [c for c in CONNECTIONS if c != "local"]
@@ -199,8 +197,10 @@ def test_every_integration_of_spec_kits_is_offered():
 
 def test_init_options_and_further_commands_come_from_the_task(tmp_path):
     installed = tmp_path / "install"
-    (installed / "venv" / "bin").mkdir(parents=True)
-    (installed / "venv" / "bin" / "specify").write_text("", encoding="utf-8")
+    venv_bin = install.venv_bin(installed / "venv")
+    venv_bin.mkdir(parents=True)
+    (venv_bin / ("specify.exe" if sys.platform == "win32" else "specify")).write_text(
+        "", encoding="utf-8")
     ctx = _ctx(tmp_path, "integration: codex\nintegration-options: --skills\npreset: lean\n"
                          "extension: git\nextension: https://example.org/x.zip\n"
                          "trust-extension-urls: yes\nspecify: extension add jira\n"
@@ -221,14 +221,18 @@ def test_init_options_and_further_commands_come_from_the_task(tmp_path):
 
 
 def test_its_launch_is_specify_init_with_its_documented_options_only(tmp_path):
+    from adapters._shared import jail_path
+
     installed = tmp_path / "install"
-    (installed / "venv" / "bin").mkdir(parents=True)
-    (installed / "venv" / "bin" / "specify").write_text("", encoding="utf-8")
+    venv_bin = install.venv_bin(installed / "venv")
+    venv_bin.mkdir(parents=True)
+    (venv_bin / ("specify.exe" if sys.platform == "win32" else "specify")).write_text(
+        "", encoding="utf-8")
     ctx = _ctx(tmp_path, "integration: codex", installed)
     plan = _runner().prepare(ctx)
     shim = _entry().adapter_dir / "shim" / "haskap_specify.py"
     assert list(plan.argv) == [
-        str(installed / "venv" / "bin" / "python"), "-I", str(shim), "init", "--here",
+        str(install.venv_python(installed / "venv")), "-I", str(shim), "init", "--here",
         "--integration", "codex", "--script", "sh", "--non-interactive", "--force",
         "--ignore-agent-tools"]
     assert plan.chdir == ctx.workspace
@@ -236,7 +240,7 @@ def test_its_launch_is_specify_init_with_its_documented_options_only(tmp_path):
     # Nothing that could hold a token or point it elsewhere: no GitHub token, no catalogue
     # address of the person's.
     assert not [k for k in plan.env if "TOKEN" in k or k.startswith(("SPECKIT", "SPECIFY"))]
-    assert plan.env["PATH"] == "/usr/bin:/bin"
+    assert plan.env["PATH"] == jail_path.jail_path()
 
 
 # ------------------------------------------------------------------ jailed runs
@@ -299,6 +303,13 @@ def test_it_sets_up_the_working_copy_for_spec_driven_development(tmp_path, integ
     # It started no program of its own: the exec record holds only Haskap's launch, and the
     # safety check was asked nothing.
     rows = execve_guard.read_record(tmp_path / execve_guard.RECORD_NAME)
+    if sys.platform == "win32":
+        # A Windows virtual environment's python.exe is a redirector that starts its base
+        # interpreter with the same arguments: that one is Haskap's launch too.
+        launched = [r for r in rows if r["via"] == "launch"]
+        rows = [r for r in rows if not any(
+            r["argv"][1:] == x["argv"][1:] and Path(x["program"]).name == "python.exe"
+            == Path(r["program"]).name for x in launched)] + launched
     assert rows and {r["via"] for r in rows} == {"launch"}
     assert checker.asked == []
 
@@ -449,8 +460,9 @@ def test_only_its_agents_wrappers_are_started_with_the_grant(tmp_path):
 
 
 needs_workflow = pytest.mark.skipif(
-    not _ready() or install.installed(registry.get("claude-code")) is None,
-    reason="spec-kit or Claude Code is not installed here, no sandbox, or no exec check")
+    not WORKFLOW_HERE or not _ready() or install.installed(registry.get("claude-code")) is None,
+    reason="spec-kit or Claude Code is not installed here, no sandbox, or no exec check (or "
+           "Windows, where its workflow does not run yet)")
 
 
 @needs_workflow
@@ -702,8 +714,14 @@ steps:
 
 
 needs_codex = pytest.mark.skipif(
-    not _ready() or install.installed(registry.get("codex")) is None,
-    reason="spec-kit or Codex is not installed here, no sandbox, or no exec check")
+    not WORKFLOW_HERE or not _ready() or install.installed(registry.get("codex")) is None,
+    reason="spec-kit or Codex is not installed here, no sandbox, or no exec check (or "
+           "Windows, where its workflow does not run yet)")
+# A workflow run on any host (its workflow does not run on Windows yet).
+needs_workflow_run = pytest.mark.skipif(
+    not WORKFLOW_HERE or not _ready(),
+    reason="spec-kit is not installed here, no sandbox, or no exec check (or Windows, where "
+           "its workflow does not run yet)")
 
 
 # Runs CODEX_FLOW on Codex (a Responses stand-in: the prompt step's request gets its command
@@ -891,7 +909,7 @@ def _done_gemini():
 # Each host's command step runs spec-kit's own command as that host runs it (its
 # /speckit.constitution, /skill:speckit-constitution, --recipe ...), so the model is given the
 # command's text with its arguments, as without Haskap.
-@needs_spec_kit
+@needs_workflow_run
 @pytest.mark.parametrize("key", sorted(COMMAND_HOSTS))
 def test_each_hosts_command_step_is_given_spec_kits_command(tmp_path, key):
     outcome, record, bodies = _run_host_flow(tmp_path, key)
@@ -1015,7 +1033,7 @@ def test_its_hosts_are_given_spec_kits_commands_their_own_way(tmp_path):
 # An OpenCode command's shell interpolation (!`command`) runs as OpenCode runs it, but through
 # Haskap's checked shell: the command checked by Haskap first, run without the grant, its
 # output put in the command's text.
-@needs_spec_kit
+@needs_workflow_run
 def test_an_opencode_commands_shell_interpolation_is_checked_and_runs_without_the_grant(
         tmp_path):
     from tests.entries import test_opencode_adapter as oc
@@ -1045,3 +1063,32 @@ def test_an_opencode_commands_shell_interpolation_is_checked_and_runs_without_th
     assert "Probe Keep it small A tidy one.: shell-said-42" in sent, sent[:2000]
     assert "grant 0" in sent
     assert any("echo shell-said-$((6*7))" in c for c in checker.asked), checker.asked
+
+
+# On Windows its writes wait out the virus scanner holding a file just written (a sharing
+# violation), and fail at once for anything else or once the wait is over.
+def test_its_writes_wait_out_a_file_held_for_a_moment():
+    shim = _shim_module()
+    calls = []
+
+    def held(times, winerror=shim.SHARING_VIOLATION):
+        def replace(src, dst):
+            calls.append((src, dst))
+            if len(calls) <= times:
+                err = OSError(13, "held")
+                err.winerror = winerror
+                raise err
+            return "done"
+        return replace
+
+    slept = []
+    assert shim.patient_replace(held(3), sleep=slept.append)("a", "b") == "done"
+    assert len(calls) == 4 and len(slept) == 3
+    calls.clear()
+    with pytest.raises(OSError):
+        shim.patient_replace(held(1, winerror=5), sleep=slept.append)("a", "b")
+    assert len(calls) == 1
+    calls.clear()
+    with pytest.raises(OSError):
+        shim.patient_replace(held(1000), wait_s=0.5, sleep=lambda s: None)("a", "b")
+    assert 5 <= len(calls) <= 7
