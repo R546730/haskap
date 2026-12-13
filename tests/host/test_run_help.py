@@ -7,7 +7,7 @@
 #   run waiting for the person, one paused at its limit, failing tests named, reviewers who
 #   disagree, a refused risky command, a failed step, a result not reviewed, none for a run
 #   that finished as asked. "Explain this": one request on the run's connection, through its
-#   proxy on its own grant and its budget, told the Explainer's catalog skill (explain-simply)
+#   proxy on its own grant and its budget, told the catalog's Explain Simply skill (explain-simply)
 #   with the level as its input, kept and recorded, and plain failures. The
 #   Settings (harness.runtime.run_help_settings) and the UI's side (harness.ui.run_help).
 # Used by: pytest (scripts/run_tests.py collects it).
@@ -264,7 +264,7 @@ def test_explain_asks_once_on_the_runs_connection_and_keeps_the_answer(tmp_path)
     asked = sent[0]["messages"][1]["content"]
     assert asked.startswith("The thing: ") and "Your level: Total beginner." in asked
     assert "Haskap's summary:" in asked
-    # It is told the catalog's explain-simply skill, the group chat's Explainer's, unmodified.
+    # It is told the catalog's explain-simply skill, unmodified.
     told = sent[0]["messages"][0]["content"]
     assert told == needs_you.instructions() and told.startswith(needs_you.EXPLAIN)
     assert "--- Skill from the catalog: explain-simply, from Explain Simply" in told
@@ -290,15 +290,17 @@ def test_explain_fails_plainly(tmp_path):
     assert needs_you.explainer() is needs_you._skill
 
 
-def test_explain_this_runs_the_explainers_catalog_skill():
+def test_explain_this_runs_the_explain_simply_catalog_skill():
     from harness.entries import registry
-    from harness.haskap_agents import groupchat
+    from harness.haskap_agents import agent_entries
 
-    g = groupchat.GUESTS["explainer"]
+    g = needs_you.skill_guest()
     assert (g.entry, g.skill) == ("explain-simply", "explain-simply")
     e = registry.get("explain-simply")
     skill = (e.source_dir / "skills" / "explain-simply" / "SKILL.md").read_text(encoding="utf-8")
     assert needs_you.instructions().endswith(skill) and "Your level" in skill
+    # Its pack is installed with every size, for this, though no guest uses it.
+    assert agent_entries.users("explain-simply") == [agent_entries.EXPLAIN_THIS]
     # Each level is said as the skill's "Your level" input.
     for level in ("short", "detailed", "beginner"):
         assert f"Your level: {needs_you.LEVELS[level]}" in needs_you.request("x", level)
@@ -309,8 +311,8 @@ def test_explain_fails_plainly_when_the_skill_cannot_be_used(tmp_path, monkeypat
 
     d = _run(tmp_path, {"status": "waiting"})
     proxy, post, _m, sent = _proxy()
-    monkeypatch.setitem(groupchat.GUESTS, "explainer", groupchat.Guest(
-        "explainer", "Explainer", "x", entry="no-such-entry", skill="explain-simply"))
+    monkeypatch.setattr(needs_you, "SKILL", groupchat.Guest(
+        "explain-simply", "Explain Simply", "x", entry="no-such-entry", skill="explain-simply"))
     got = needs_you.explain(d, "short", proxy=proxy, model=MODEL, record=lambda e: None,
                             run_id="r", post=post)
     assert got["status"] == "failed" and "explainer's skill cannot be used" in got["why"]

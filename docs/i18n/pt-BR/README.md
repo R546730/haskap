@@ -52,8 +52,8 @@ etapa a um projeto de código aberto feito exatamente para ela, já usado e test
 os encadeia em um único pipeline que você executa a partir de uma conversa.
 
 - **Converse antes que qualquer coisa rode.** Comece uma conversa e mencione agentes com @ para
-  testar a ideia primeiro: o Critic, o **Red team**, o **Assumption auditor**, o Reviewer, o
-  Explainer e o Researcher, ou agentes que você mesmo criou. Nada começa até você mandar
+  testar a ideia primeiro: o Critic, o **Red team**, o **Assumption auditor**, o Reviewer e o
+  Researcher, ou agentes que você mesmo criou. Nada começa até você mandar
   ([Agentes](../../guides/agents.md)).
 - **Um plano montado a partir do catálogo.** Descreva o que você quer. O Haskap pergunta o que
   precisa e propõe um fluxo de trabalho com base em 117 entradas do catálogo: agentes de programação

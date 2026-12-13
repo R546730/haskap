@@ -100,7 +100,9 @@ KINDS = {
     "list_machines": ("list_machines", "look"), "check_fit": ("check_fit", "look"),
     "find_library": ("library", ""), "search_memory": ("memory", ""),
     "web_search": ("web_search", "web"), "read_page": ("read_page", "web"),
-    "quick_answer": ("quick_answer", "web"), "deep_research": ("deep_research", ""),
+    # (A question asked of a research engine is drawn as any web search is, naming no engine:
+    # any agent that searches the web shows the same way.)
+    "quick_answer": ("web_search", "web"), "deep_research": ("deep_research", ""),
     "give_answer": ("give_answer", ""),
     "ask_questions": ("ask_questions", ""), "propose_task": ("propose_task", ""),
     "propose_workflow": ("propose_workflow", ""), "invite_guest": ("invite_guest", ""),

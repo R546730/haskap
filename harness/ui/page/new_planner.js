@@ -450,7 +450,7 @@ function npMessage(m){
   // Haskap's work in its own workspace: a quiet line (page/workspace_panel.js).
   if (m.who === 'system' && m.workspace && typeof wsNote === 'function') return wsNote(m);
   // An agent coming, going or changing model: one quiet line, its model's reason a tip on it
-  // ("Explainer joined · GPT-6.1-Sol").
+  // ("Critic joined · GPT-6.1-Sol").
   if (m.who === 'system' && m.guest && !m.search) {
     const n = el('div', 'np-quiet'); n.setAttribute('role', 'status'); n.dataset.part = 'np-notice';
     const words = m.join && m.name ? T('{name} joined', {name: m.name}) : (m.text || '');
@@ -557,7 +557,7 @@ const NP_TL_WORDS = {
   library: [T('Looking in your Library for {what}'), T('Looked in your Library for {what}'), T('Could not look in your Library for {what}'), T('Looking in your Library for'), T('Looked in your Library for'), T('Could not look in your Library for'), T('look in your Library for {what}'), T('look in your Library for')],
   memory: [T('Searching the conversation for {what}'), T('Searched the conversation for {what}'), T('Could not search the conversation for {what}'), T('Searching the conversation for'), T('Searched the conversation for'), T('Could not search the conversation for'), T('search the conversation for {what}'), T('search the conversation for')],
   web_search: [T('Searching the web for {what}'), T('Searched the web for {what}'), T('Could not search the web for {what}'), T('Searching the web for'), T('Searched the web for'), T('Could not search the web for'), T('search the web for {what}'), T('search the web for')], read_page: [T('Reading {what}'), T('Read {what}'), T('Could not read {what}'), T('Reading'), T('Read'), T('Could not read'), T('read {what}'), T('read')],
-  quick_answer: [T('Asking GPT Researcher {what}'), T('Asked GPT Researcher {what}'), T('Could not ask GPT Researcher {what}'), T('Asking GPT Researcher'), T('Asked GPT Researcher'), T('Could not ask GPT Researcher'), T('ask GPT Researcher {what}'), T('ask GPT Researcher')], deep_research: [T('Starting research on {what}'), T('Started research on {what}'), T('Could not start research on {what}'), T('Starting research on'), T('Started research on'), T('Could not start research on'), T('start research on {what}'), T('start research on')],
+  deep_research: [T('Starting research on {what}'), T('Started research on {what}'), T('Could not start research on {what}'), T('Starting research on'), T('Started research on'), T('Could not start research on'), T('start research on {what}'), T('start research on')],
   give_answer: [T('Checking its answer {what}'), T('Checked its answer {what}'), T('Could not keep its answer {what}'), T('Checking its answer'), T('Checked its answer'), T('Could not keep its answer'), T('keep its answer {what}'), T('keep its answer')],
   ask_questions: [T('Asking you {what}'), T('Asked you {what}'), T('Could not ask you {what}'), T('Asking you'), T('Asked you'), T('Could not ask you'), T('ask you {what}'), T('ask you')], propose_task: [T('Proposing the plan {what}'), T('Proposed the plan {what}'), T('Could not propose the plan {what}'), T('Proposing the plan'), T('Proposed the plan'), T('Could not propose the plan'), T('propose the plan {what}'), T('propose the plan')],
   propose_workflow: [T('Proposing a workflow {what}'), T('Proposed a workflow {what}'), T('Could not propose a workflow {what}'), T('Proposing a workflow'), T('Proposed a workflow'), T('Could not propose a workflow'), T('propose a workflow {what}'), T('propose a workflow')], invite_guest: [T('Inviting {what}'), T('Invited {what}'), T('Could not invite {what}'), T('Inviting'), T('Invited'), T('Could not invite'), T('invite {what}'), T('invite')],
@@ -611,7 +611,7 @@ const NP_TL_SUM = {read: n => plural(n, T('read {n} file', {n}), T('read {n} fil
 const NP_TL_OWN = {ask_questions: T('asked you questions'), propose_task: T('proposed a plan'), propose_workflow: T('proposed a workflow'),
   invite_guest: T('invited a guest'), ask_researcher: T('asked the Researcher'), propose_agent: T('proposed an agent'),
   remember: T('remembered what you asked'), claim_topic: T('claimed its topic'), give_verdict: T('gave its verdict'),
-  give_answer: T('checked its answer'), quick_answer: T('asked GPT Researcher'), deep_research: T('started research'), standing: T('updated your standing requests'),
+  give_answer: T('checked its answer'), deep_research: T('started research'), standing: T('updated your standing requests'),
   show_deliverable: T('showed a deliverable'), propose_change: T('proposed a change'), tell_step: T('passed on your note'),
   ask_yes: T('asked for your yes'), wait_install: T('waited for an install')};
 const NP_TL_LOOK = new Set(['list_entries', 'read_entry', 'search_tools', 'list_agents', 'list_machines', 'check_fit']);

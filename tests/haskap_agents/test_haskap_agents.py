@@ -5,8 +5,7 @@
 #   recommended first, the person's own answer always possible; answering posts the answers as
 #   the person's message and sets up the run, rejecting leaves a system line), at most sixteen; its task carries kill criteria and numbered assumptions and its plan names
 #   only catalog entries (with credit); a new session gets the conversation as a transcript;
-#   one speaker at a time; the group chat's guests (each running a catalog skill; the
-#   Explainer the Explain Simply pack's explain-simply) come in by @mention or Haskap's invitation, each said as a system line, run
+#   one speaker at a time; the group chat's guests (each running a catalog skill) come in by @mention or Haskap's invitation, each said as a system line, run
 #   cold on another model family where one is available, cannot change the task, stay after
 #   their verdict (tests/haskap_agents/test_group_floor.py: the floor, claims, leaving), and
 #   only their verdict card reaches Haskap, which replies to it; every plan comes with the haskap-host/1
@@ -637,19 +636,20 @@ def test_a_mention_is_a_cold_start_and_only_the_card_reaches_the_planner(tmp_pat
     assert "reply to the critique" in text and "LONG GUEST REPLY" not in text
 
 
-def test_the_explainer_runs_the_catalogs_explain_simply_skill(tmp_path):
+def test_the_reviewer_runs_the_catalogs_scientific_critical_thinking_skill(tmp_path):
     cid, op, made = _proposed(tmp_path, [[("call", "give_verdict", {
-        "verdict": "agree", "summary": "Clear."}), ("text", "ok")]])
-    groupchat.invite(cid, "explainer", available=[CLAUDE], root=tmp_path)
+        "verdict": "agree", "summary": "Sound."}), ("text", "ok")]])
+    groupchat.invite(cid, "reviewer", available=[CLAUDE], root=tmp_path)
     roster = {r["id"]: r for r in groupchat.roster(cid, root=tmp_path)}
-    assert roster["explainer"]["invited"]
-    assert roster["explainer"]["source"]["entry"] == "explain-simply"
-    assert roster["explainer"]["source"]["repo"] == "https://github.com/mohitagw15856/pm-claude-skills"
+    assert roster["reviewer"]["invited"]
+    assert roster["reviewer"]["source"]["entry"] == "scientific-skills"
     assert roster["critic"]["source"]["entry"] == "premortem"
-    groupchat.mention(cid, "@Explainer explain step 2", root=tmp_path, opener=op)
+    # (Explain Simply is a catalog pack, not one of Haskap's guests: Haskap gives no pack a role
+    # of its own making.)
+    assert "explainer" not in roster
+    groupchat.mention(cid, "@Reviewer check step 2", root=tmp_path, opener=op)
     told = made[1].kw["instructions"]
-    assert "--- Skill from the catalog: explain-simply, from Explain Simply" in told
-    assert "# Explain Simply" in told and "Simple, Not Wrong" in told
+    assert "--- Skill from the catalog: scientific-critical-thinking, from" in told
     # Every guest runs a catalog skill: Haskap keeps no skill of its own for one.
     # Every guest comes from a catalog entry; each carries that entry's skill, except the
     # Researcher, which runs its entry (GPT Researcher) itself rather than a skill.

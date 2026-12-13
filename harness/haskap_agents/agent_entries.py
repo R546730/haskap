@@ -25,6 +25,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 HOST, RUN, SKILL = "host", "run", "skill"
+# Who uses the skill of a run's "Explain this", as users() names it.
+EXPLAIN_THIS = "Explain this (a run's help)"
 
 
 # One entry Haskap's agents need: its id, how it is used (HOST, RUN or SKILL) and the names of
@@ -47,14 +49,17 @@ def hosts() -> list[str]:
 
 
 # Returns: Every entry Haskap's own agents need, each use of it once: the hosts, then each guest's
-#   in their order.
+#   in their order, then the skill a run's "Explain this" is given (harness.host.needs_you).
 def needs() -> list[Need]:
     from harness.haskap_agents import groupchat
+    from harness.host import needs_you
 
     out: dict[tuple[str, str], list[str]] = {(e, HOST): ["Haskap's agents"] for e in hosts()}
     for g in groupchat.GUESTS.values():
         for entry, use in g.needs():
             out.setdefault((entry, use), []).append(g.name)
+    for entry, use in needs_you.skill_guest().needs():
+        out.setdefault((entry, use), []).append(EXPLAIN_THIS)
     return [Need(e, use, tuple(names)) for (e, use), names in out.items()]
 
 

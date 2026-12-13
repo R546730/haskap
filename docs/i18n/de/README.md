@@ -54,7 +54,7 @@ starten.
 
 - **Erst besprechen, dann ausführen.** Starten Sie eine Unterhaltung und erwähnen Sie Agenten per @,
   um die Idee zuerst auf die Probe zu stellen: den Critic, das **Red team**, den
-  **Assumption auditor**, den Reviewer, den Explainer und den Researcher oder Agenten, die Sie
+  **Assumption auditor**, den Reviewer und den Researcher oder Agenten, die Sie
   selbst erstellt haben. Nichts startet, bevor Sie es sagen ([Agenten](../../guides/agents.md)).
 - **Ein Plan aus dem Katalog.** Beschreiben Sie, was Sie wollen. Haskap fragt nach, was es braucht,
   und schlägt einen Workflow aus 117 Katalogeinträgen vor: Coding-Agenten (OpenCode, Codex,

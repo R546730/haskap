@@ -5,7 +5,7 @@
 #   waits for their decision, a check did not pass, a limit was reached, reviewers disagree,
 #   a command was refused as risky, a step failed, or its result was not reviewed. And
 #   "Explain this": a deeper explanation at a chosen level, by the catalog's explain-simply
-#   skill (Explain Simply, the group chat's Explainer's skill), unmodified at its pin, given as
+#   skill (Explain Simply, SKILL), unmodified at its pin, given as
 #   the instructions of one request to the light model of the run's own connection, on its
 #   budget, through its proxy on a grant of its own, failing plainly. The level goes to the
 #   skill as the reader's level it asks for. It is one request, not a host agent's session:
@@ -329,21 +329,38 @@ def packet(folder: Path, c: dict) -> str:
     return text[:MAX_RECORDS]
 
 
-# Returns: The function that explains a run: the Explainer's catalog skill on the light model
+# The catalog skill that explains a run (Explain Simply's explain-simply), read as a group chat
+#   guest's skill is (harness.haskap_agents.groupchat.source_of and skill_text). None until
+#   first used: groupchat is imported then.
+SKILL = None
+
+
+# Returns: The skill that explains a run (SKILL).
+def skill_guest():
+    global SKILL
+    if SKILL is None:
+        from harness.haskap_agents import groupchat
+
+        SKILL = groupchat.Guest("explain-simply", "Explain Simply", "", entry="explain-simply",
+                                skill="explain-simply")
+    return SKILL
+
+
+# Returns: The function that explains a run: the explain-simply catalog skill on the light model
 #   of the run's own connection (_skill).
 def explainer():
     return _skill
 
 
-# Returns: What the explainer is told: Haskap's frame (EXPLAIN), then the skill the group
-#   chat's Explainer runs (harness.haskap_agents.groupchat.GUESTS["explainer"]: Explain
-#   Simply's explain-simply), its SKILL.md unmodified at its pinned commit, with its credit.
+# Returns: What the explainer is told: Haskap's frame (EXPLAIN), then Explain Simply's
+#   explain-simply skill (skill_guest), its SKILL.md unmodified at its pinned commit, with its
+#   credit.
 # Errors: harness.haskap_agents.conversation.AgentError when the skill cannot be used (its
 #   entry not listed, its source not the pinned commit).
 def instructions() -> str:
     from harness.haskap_agents import groupchat
 
-    g = groupchat.GUESTS["explainer"]
+    g = skill_guest()
     src = groupchat.source_of(g)
     return (EXPLAIN + f"\n\n--- Skill from the catalog: {g.skill}, from {src.get('name')} "
             f"({src.get('repo')}, {src.get('licence')}, pinned {src.get('version')}) ---\n\n"

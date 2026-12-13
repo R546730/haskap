@@ -452,7 +452,7 @@ def test_a_saved_agent_with_mention_off_is_refused_and_a_crowd_is_noted_once(tmp
     assert [g["id"] for g in v["guests"]] == [a.id]
     # No limit on guests: past CROWD, one quiet note, said once.
     monkeypatch.setattr(groupchat, "CROWD", 1)
-    for name in ("critic", "reviewer", "explainer"):
+    for name in ("critic", "reviewer", "red-team"):
         groupchat.invite(cid, name, available=BOTH, root=tmp_path)
     v = planner.get(cid, root=tmp_path)
     assert len(v["guests"]) == 3

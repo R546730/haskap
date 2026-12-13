@@ -70,7 +70,7 @@ function hostSourcesCard(c, opts) {
   const srcs = (c.sources || []).filter(s => s && /^https?:\/\//i.test(s.url || ''));
   const byN = {}; srcs.forEach(s => { byN[s.n] = s; });
   if (c.status === 'researching') {
-    const p = el('p', 'src-answer', T('Researching this in depth with {engine}. Its cited report comes here when its run ends.', {engine: (c.engine || {}).name || 'GPT Researcher'}));
+    const p = el('p', 'src-answer', T('Researching this in depth online. Its cited report comes here when its run ends.'));
     card.append(p);
   } else if (c.status === 'failed') {
     card.append(el('p', 'src-answer', c.why ? T('The Researcher could not answer: {why}', {why: c.why}) : T('The Researcher could not answer.')));

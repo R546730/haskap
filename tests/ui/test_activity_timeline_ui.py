@@ -304,7 +304,8 @@ def test_a_guests_turn_is_in_the_activity_tab_not_the_chat(journey, tmp_path,
             return {turns: [...s.querySelectorAll('[data-part=ws-turn]')].map(t => t.innerText.toLowerCase()),
                     kinds: [...s.querySelectorAll('[data-part=np-step]')].map(x => x.dataset.kind)}""")
         assert [t.split(" · ")[0] for t in act["turns"]] == ["haskap", "researcher"], act
-        assert act["kinds"] == ["write", "quick_answer", "give_answer"], act
+        # (The question asked of its engine is drawn as any web search is, naming no engine.)
+        assert act["kinds"] == ["write", "web_search", "give_answer"], act
         for scheme in ("light", "dark"):
             _media(page, scheme)
             for w, h in SIZES:

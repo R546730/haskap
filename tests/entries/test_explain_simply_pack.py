@@ -1,7 +1,8 @@
 # tests/entries/test_explain_simply_pack.py
 # Purpose: Checks the Explain Simply pack (pm-claude-skills' explain-simply, in part): its pin,
 #   the one skill it offers, its shelf, that it works on every kind of connection, that it is
-#   the skill the group chat's Explainer and a run's "Explain this" run, and a run of the real,
+#   the skill a run's "Explain this" runs (no guest of the group chat: Haskap gives no pack a
+#   role of its own making), and a run of the real,
 #   pinned Codex jailed by the broker as any pack run is, against the Responses stand-in: it
 #   reads the skill, writes its explanation in the working copy, and cannot change the skill.
 # Used by: pytest (scripts/run_tests.py collects it).
@@ -47,12 +48,13 @@ def test_it_works_on_every_connection():
     assert not m.exceptions
 
 
-def test_it_is_the_explainers_skill_and_explain_this_s():
+def test_it_is_explain_this_s_skill_and_no_guest():
     from harness.haskap_agents import groupchat
     from harness.host import needs_you
 
-    g = groupchat.find("@Explainer")
-    assert g is not None and (g.entry, g.skill) == ("explain-simply", "explain-simply")
+    assert groupchat.find("@Explainer") is None
+    g = needs_you.skill_guest()
+    assert (g.entry, g.skill) == ("explain-simply", "explain-simply")
     assert groupchat.skill_text(g).startswith("---\nname: explain-simply\n")
     assert groupchat.source_of(g)["licence"] == "MIT"
     assert groupchat.skill_text(g) in needs_you.instructions()

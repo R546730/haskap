@@ -52,7 +52,7 @@ Haskap powierza każdy krok projektowi open source zbudowanemu dokładnie do teg
 i sprawdzonemu przez wiele osób, i łączy je w jeden pipeline, który uruchamiasz z rozmowy.
 
 - **Najpierw rozmowa, potem uruchamianie.** Zacznij rozmowę i @wspomnij agentów, żeby najpierw
-  sprawdzili pomysł: Critic, **Red team**, **Assumption auditor**, Reviewer, Explainer i Researcher
+  sprawdzili pomysł: Critic, **Red team**, **Assumption auditor**, Reviewer i Researcher
   albo twoi własni agenci. Nic nie rusza, dopóki tego nie powiesz
   ([Agenci](../../guides/agents.md)).
 - **Plan zbudowany z katalogu.** Opisz, czego chcesz. Haskap zapyta o to, czego potrzebuje, i

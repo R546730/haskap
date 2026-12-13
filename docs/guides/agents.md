@@ -7,7 +7,7 @@ are three kinds:
   task with catalog entries and makes the workflow that runs it
   ([entries.md](entries.md#haskaps-own-agents)).
 * **Built-in guests**, which join a conversation when you @mention them: the Critic, the Red
-  team, the Assumption auditor, the Reviewer, the Explainer and the Researcher.
+  team, the Assumption auditor, the Reviewer and the Researcher.
 * **Your own agents** ([Custom agents](#custom-agents)), made in a conversation with Haskap.
 
 Every agent and every saved workflow is a card on **Agents & workflows** in the sidebar. Each
@@ -23,7 +23,7 @@ so does the chat as it joins. Every install size installs the entries the guests
 
 A guest is a host agent given one skill from the catalog: the Critic runs Premortem's
 premortem skill, the Red team and the Assumption auditor run Plan Critique's red-team-review
-and assumption-audit, the Explainer runs Explain Simply's explain-simply
+and assumption-audit, the Reviewer runs Scientific Skills' scientific-critical-thinking
 (`harness/haskap_agents/groupchat.py`). A guest comes in when you @mention it (or type
 `/invite Critic`) or when Haskap invites it, and stays until it leaves: × on its chip,
 "@critic you can go" or "everyone can go".

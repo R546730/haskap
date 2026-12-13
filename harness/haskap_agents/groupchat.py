@@ -16,8 +16,7 @@
 #   and the person applies it. A
 #   guest is a host agent given a skill from the catalog (the Critic: the Premortem pack's
 #   premortem skill; the Red team and the Assumption auditor: the Plan Critique pack's
-#   red-team-review and assumption-audit; the Explainer: the Explain Simply pack's
-#   explain-simply), run on the first available model of its roster, or with its own Spread
+#   red-team-review and assumption-audit), run on the first available model of its roster, or with its own Spread
 #   models pill on (its View agent on Agents & workflows), of a model family no other agent
 #   here uses (harness.haskap_agents.spread;
 #   with no roster, on a connection of another model family than the planner's where one is
@@ -44,7 +43,7 @@
 # saved agents" below); one with the switch off is refused, said plainly (unmentionable_in).
 #
 # Who may be invited (GUESTS) is fixed here. Every critic guest runs a skill from a catalog
-# entry; Haskap writes none of its own (the Explainer: the Explain Simply pack's explain-simply).
+# entry; Haskap writes none of its own.
 # The Researcher is the one guest of another kind (kind "researcher", harness.haskap_agents
 # .researcher): it answers questions from the web through a catalog entry (GPT Researcher: its
 # quick answer and its report), its know-how Haskap's own skill file (skills/researcher.md); it may be asked
@@ -117,10 +116,6 @@ GUESTS: dict[str, Guest] = {g.id: g for g in (
     Guest("reviewer", "Reviewer", "Checks the plan's claims, evidence and method the way a "
           "careful scientific reviewer would.", entry="scientific-skills",
           skill="scientific-critical-thinking"),
-    Guest("explainer", "Explainer", "Explains the task and its plan in plain words: the gist "
-          "in one sentence, a plain version with an everyday comparison, why it matters to "
-          "you, and what the simple version leaves out.", entry="explain-simply",
-          skill="explain-simply"),
     Guest("researcher", "Researcher", "Answers questions from the web like Perplexity: a short "
           "answer with numbered citations and its sources; on request it researches in depth "
           "and writes a cited report.", entry="gpt-researcher", skill="",
@@ -929,12 +924,20 @@ EVENT_LABEL = ("Something happened in your area. You may join in once: add only 
 #   spoke (the discussion, _open_floor): it speaks only when it adds something, as in a real
 #   group, and may stay quiet.
 DISCUSS_LABEL = ("The agents here are talking it over. Below is what was said in this round. "
-                 "Speak only if you add something: you disagree, see a mistake, can answer a "
-                 "question put to you, or can build on a point with something new. Do not repeat "
-                 "a point, agree for its own sake or sum up. Say it in a few sentences, to whoever "
-                 f"it is for (\"@reviewer, ...\"). If you have nothing worth adding, answer only "
-                 f"{PASS}: nothing is shown, and you can still speak later if something new comes "
-                 "up.")
+                 "Speak only if you add something from your own role and skill: you disagree, see "
+                 "a mistake, can answer a question put to you, or can build on a point with "
+                 "something new. Leave what is outside your role to the agent whose it is. Do not "
+                 "repeat a point someone already made, agree for its own sake or sum up. When "
+                 "what you would say rests on a fact you are not sure of (a law, a standard, how "
+                 "a browser, library or service behaves today), do not guess: ask @researcher to "
+                 "check it if it is here, else say plainly that it is unchecked. Say it in a few "
+                 f"sentences, to whoever it is for (\"@reviewer, ...\"). If you have nothing worth "
+                 f"adding, answer only {PASS}: nothing is shown, and you can still speak later if "
+                 "something new comes up.")
+# What an agent asked by another agent is told before what that one said: it may stay quiet when
+#   it has nothing to add (a point it accepts needs no reply).
+ASKED_LABEL = ("{name} asks you, by name. Answer if you have something to add from your role; if "
+               f"you only agree, or have nothing to add, answer only {PASS}:")
 # Agent replies in one round, past the first ones, after which the discussion pauses and asks the
 #   person whether to go on (an ask line: Let them go on, That's enough). A check-in, never a
 #   limit: they go on for as long as the person lets them.
@@ -1076,8 +1079,10 @@ def _turns(cid: str, plan: list[tuple[str, str]], text: str, opener, *,
                     label, words = (events.get(key) or ("", text)) if key else ("", text)
                     # (One the person's message stopped answers it as asked, not as joining in.)
                     joined = bool(key) and not key.endswith(":again") and not by_agent
-                    # (Joining in, or talking it over, it may stay quiet; asked, it answers.)
-                    may_pass = joined or key.startswith(FLOOR_KEY)
+                    # (Joining in, talking it over or asked by another agent, it may stay quiet;
+                    # asked by the person or by Haskap, it answers.)
+                    may_pass = joined or key.startswith(FLOOR_KEY) \
+                        or (by_agent and not key.startswith("agent:haskap-"))
                     jobs.append((aid, row, words, label, joined, may_pass, key))
                     last[aid] = _now()
                 conv.save()
@@ -1150,7 +1155,7 @@ def _turns(cid: str, plan: list[tuple[str, str]], text: str, opener, *,
                                             check_in = True        # asked once the person says go on
                                             continue
                                         ka = f"agent:{card.get('id')}:{r['id']}"
-                                        events[ka] = (f"{row['name']} asks you, by name:",
+                                        events[ka] = (ASKED_LABEL.format(name=row["name"]),
                                                       f"{row['name']} said: {reply[:1500]}")
                                         joining = [(a, x) for a, x in joining if a != r["id"]]
                                         joining.insert(0, (r["id"], ka))
@@ -1186,14 +1191,9 @@ FLOOR_KEY = "agent:floor:"
 FLOOR_MESSAGES, FLOOR_CHARS = 14, 1500
 
 
-# The next turns of the discussion in ``cid`` (_turns): every agent here of "Works with others"
-#   (the Researcher answers questions only) that has not read a reply another agent gave in the
-#   round since it last took a turn in it (``last``, {agent id: when}; else since it last spoke,
-#   else since the round began, ``since``). Each is given the round so far (DISCUSS_LABEL), put
-#   in ``events`` under its key.
-# Returns: [(agent id, key)], empty when no one has anything new to read: the round is over.
-def _open_floor(cid: str, root: Path | None, since: float, last: dict, events: dict) -> list:
-    conv = _load_conv(Planner, cid, root)
+# Returns: (the round's messages in ``conv`` that count, from the person's message it answers:
+#   the person's, Haskap's and the agents' words; the agents here).
+def _round(conv, since: float) -> tuple[list[dict], list[dict]]:
     with conv.mu:
         said = [m for m in conv.doc.get("messages") or []
                 if m.get("who") in ("person", "planner", "guest") and not m.get("stop")
@@ -1201,29 +1201,60 @@ def _open_floor(cid: str, root: Path | None, since: float, last: dict, events: d
         # (From the person's message the round answers: the last of theirs before it began.)
         start = max((float(m.get("at") or 0) for m in said if m.get("who") == "person"
                      and float(m.get("at") or 0) <= since), default=since)
-        msgs = [m for m in said if float(m.get("at") or 0) >= start]
         rows = [r for r in conv.doc.get("guests") or [] if isinstance(r, dict) and r.get("id")]
-    if not any(m.get("who") == "guest" and float(m.get("at") or 0) >= since for m in msgs):
+    return [m for m in said if float(m.get("at") or 0) >= start], rows
+
+
+# Returns: The round ``msgs`` as agent ``aid`` reads it: its latest FLOOR_MESSAGES, each "Name:
+#   words" (its own as "You").
+def _round_text(msgs: list[dict], aid: str) -> str:
+    lines = []
+    for m in msgs[-FLOOR_MESSAGES:]:
+        who = ("You" if m.get("guest") == aid else m.get("name") or "An agent") \
+            if m.get("who") == "guest" else "Haskap" if m.get("who") == "planner" \
+            else "The person"
+        lines.append(f"{who}: {str(m.get('text') or '')[:FLOOR_CHARS]}")
+    return "\n\n".join(lines)
+
+
+# The next turns of the discussion in ``cid`` (_turns), all at once as the first answers are (a
+#   group talking, not people waiting their turn): of the agents here of "Works with others"
+#   (not the Researcher, which answers questions), each that
+#   has not read a reply another agent gave in the round since it last took a turn in it
+#   (``last``, {agent id: when}; else since it last spoke, else since the round began, ``since``).
+#   Each is given the round so far (DISCUSS_LABEL) and who else replies at the same time, with
+#   their topics, so a point is left to the agent whose area it is instead of several making it
+#   at once; put in ``events`` under its key.
+# Returns: [(agent id, key)], empty when no one has anything new to read: the round is over.
+def _open_floor(cid: str, root: Path | None, since: float, last: dict, events: dict) -> list:
+    conv = _load_conv(Planner, cid, root)
+    msgs, rows = _round(conv, since)
+    said = [m for m in msgs if m.get("who") == "guest"]
+    if not any(float(m.get("at") or 0) >= since for m in said):
         return []
-    out = []
+    going = []
     for row in rows:
         aid = str(row["id"])
         if not acting.team(aid) or getattr(guest_of(row), "kind", "") == "researcher":
             continue
-        own = [float(m.get("at") or 0) for m in msgs if m.get("who") == "guest"
-               and m.get("guest") == aid and float(m.get("at") or 0) >= since]
+        own = [float(m.get("at") or 0) for m in said
+               if m.get("guest") == aid and float(m.get("at") or 0) >= since]
         seen = last.get(aid, max(own) if own else since)
-        if not any(m.get("who") == "guest" and m.get("guest") != aid
-                   and float(m.get("at") or 0) > max(seen, since) for m in msgs):
-            continue
-        lines = []
-        for m in msgs[-FLOOR_MESSAGES:]:
-            who = ("You" if m.get("guest") == aid else m.get("name") or "An agent") \
-                if m.get("who") == "guest" else "Haskap" if m.get("who") == "planner" \
-                else "The person"
-            lines.append(f"{who}: {str(m.get('text') or '')[:FLOOR_CHARS]}")
+        if any(m.get("guest") != aid and float(m.get("at") or 0) > max(seen, since)
+               for m in said):
+            going.append(row)
+    out = []
+    for row in going:
+        aid = str(row["id"])
+        others = [f"{r.get('name') or r['id']}"
+                  + (f" (on {floor.topic_of(conv, str(r['id']))})"
+                     if floor.topic_of(conv, str(r["id"])) else "")
+                  for r in going if r is not row]
+        also = ("\n\nAlso reading this and replying at the same time as you: "
+                + ", ".join(others) + ". Make a point only when it is in your area more than "
+                "theirs; one in theirs is theirs to make." if others else "")
         key = f"{FLOOR_KEY}{secrets.token_hex(4)}:{aid}"
-        events[key] = (DISCUSS_LABEL, "\n\n".join(lines))
+        events[key] = (DISCUSS_LABEL, _round_text(msgs, aid) + also)
         out.append((aid, key))
     return out
 

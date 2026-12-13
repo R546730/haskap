@@ -46,7 +46,7 @@ OFF_FOR_AGENT = "Spread off for this agent"
 # runs as one of Haskap's agents.
 GUEST_WORK = {"critic": "evaluator", "red-team": "reviewer-security",
               "assumptions": "reviewer-architecture", "reviewer": "evaluator",
-              "explainer": "documentation", "researcher": "research"}
+              "researcher": "research"}
 
 
 # A roster that cannot be saved (said in plain words).

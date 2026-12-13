@@ -118,6 +118,10 @@ def test_working_with_others_agents_go_back_and_forth(tmp_path):
     # no card is kept, and the Critic (who had read everything) was not asked again.
     assert "PASS" not in str(planner.get(cid, root=tmp_path)["messages"])
     assert len(made) == 5
+    # Asked by another agent, an agent may stay quiet: it is told so (asked by the person, it
+    # answers).
+    assert "Critic asks you, by name." in made[2].texts[-1] and "PASS" in made[2].texts[-1]
+    assert "PASS" not in made[1].texts[-1].split("The person asks you:")[-1]
 
 
 # Agents named together write at once (groupchat.PARALLEL as shipped): neither waits for the
@@ -191,6 +195,10 @@ def test_working_with_others_agents_talk_it_over_until_no_one_adds_anything(tmp_
     critic_floor, reviewer_floor, reviewer_again = (made[i].texts[-1] for i in (3, 4, 5))
     assert groupchat.DISCUSS_LABEL in critic_floor and "Reviewer: The API is idempotent." in critic_floor
     assert "You: Retries cover it." in critic_floor
+    # They reply at the same time, each told who else does, so a point is left to the one whose
+    # area it is rather than made by both.
+    assert "replying at the same time as you: Reviewer" in critic_floor
+    assert "replying at the same time as you: Critic" in reviewer_floor
     assert "Critic: Retries cover it." in reviewer_floor
     assert "Critic: Only for reads: writes are not." in reviewer_again
     # The passes left nothing: no message, no card; no one was asked a third time.
