@@ -50,6 +50,8 @@ def _sarif(rows: list[dict], descriptions: dict[str, str]) -> dict:
                 rule) or f"GuardDog rule: {rule}"}, "defaultConfiguration": {"level": level}})
             for f in found:
                 where, _, line = str(f.get("location") or "").rpartition(":")
+                if sys.platform == "win32":
+                    where = where.replace("\\", "/")     # (a SARIF uri's separator)
                 # (A Go module that is the working copy itself has the uri ".".)
                 base = row["uri"] if row["uri"] != "." else ""
                 uri = (base + "/" + where).lstrip("/") if where and not row.get("archive") \
