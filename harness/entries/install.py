@@ -831,6 +831,15 @@ def python_for(version: str) -> str:
     return version
 
 
+# Returns: The uv pip install options that compile an environment's modules as they are installed:
+#   on Windows ["--compile-bytecode"], else none. An installation is read-only in Windows' jail,
+#   so a module Python compiles there is never written (__pycache__), and each launch would
+#   compile every module it imports again (seconds for PyTorch or LiteLLM); compiled once here,
+#   each launch reads the .pyc files. Linux and macOS are as before.
+def compile_bytecode() -> list[str]:
+    return ["--compile-bytecode"] if sys.platform == "win32" else []
+
+
 # Returns: toolchains.uv(); on Windows, where no setup.sh installs it, the pinned uv is installed
 #   first when it is missing (checked by its sha256: toolchain_install.install_uv).
 def _pinned_uv() -> Path | None:
@@ -915,14 +924,14 @@ def _venv_into(entry: Entry, uv, work: Path, tmp: Path, index_url: str = "") -> 
     py = str(venv_python(work / "venv"))
     index = ["--index-url", index_url] if index_url else []
     uv_run("pip", "install", "--quiet", "--python", py, "--require-hashes", "--no-deps",
-           "--only-binary", ":all:", *index, "-r", str(lock))
+           "--only-binary", ":all:", *compile_bytecode(), *index, "-r", str(lock))
     if m.source_use == "package":
         # Built from a copy: a build writes into the tree it builds (build/,
         # *.egg-info), and the upstream copy must stay byte for byte as imported.
         built = tmp / "source"
         shutil.copytree(entry.source_dir, built, symlinks=True)
         uv_run("pip", "install", "--quiet", "--python", py, "--no-deps",
-               "--no-build-isolation", "--no-index", str(built))
+               "--no-build-isolation", "--no-index", *compile_bytecode(), str(built))
         if entry.source_refusal():
             _refuse(f"refused: installing changed {entry.source_dir}")
     elif m.source_use == "path" and m.record_source:
@@ -964,8 +973,8 @@ def _environments_into(entry: Entry, uv, work: Path, tmp: Path, index_url: str =
             _layer_over(where, work / "venv")
         for lock in locks:
             uv_run(name, "pip", "install", "--quiet", "--python", str(venv_python(where)),
-                   "--require-hashes", "--no-deps", "--only-binary", ":all:", *index,
-                   "-r", str(lock))
+                   "--require-hashes", "--no-deps", "--only-binary", ":all:",
+                   *compile_bytecode(), *index, "-r", str(lock))
 
     # Its main environment's own source builds (install.source_builds) first, into the main
     # environment already made; then each other environment, made here.
@@ -1048,7 +1057,7 @@ def _environments_into(entry: Entry, uv, work: Path, tmp: Path, index_url: str =
         except (py_source_build.BuildError, OSError, subprocess.TimeoutExpired) as exc:
             _refuse(f"refused: {entry.manifest.name}'s {name} environment: {exc}")
         uv_run(name, "pip", "install", "--quiet", "--python", str(venv_python(dest)),
-               "--no-deps", "--no-index", "--offline", *map(str, wheels))
+               "--no-deps", "--no-index", "--offline", *compile_bytecode(), *map(str, wheels))
         _future_safe_scripts(dest)
 
 
