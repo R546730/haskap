@@ -690,6 +690,33 @@ def test_appdirs_finds_the_jails_own_folders(tmp_path, monkeypatch):
     assert p.stdout.split()[0] == str(work / "data" / "crewai")
 
 
+# Checks, in a real AppContainer of this PC, that asyncio starts a program with pipes there (as
+# an MCP client starts its servers): its pipes are named where an AppContainer may make them.
+@pytest.mark.skipif(sys.platform != "win32" or bool(windows_jail.problem()),
+                    reason="Windows' sandbox")
+def test_asyncio_starts_a_program_with_pipes_in_the_jail(tmp_path):
+    import subprocess
+
+    from harness.runtime import confine
+
+    work = tmp_path / "w"
+    work.mkdir()
+    code = ("import asyncio, sys\n"
+            "async def main():\n"
+            "    p = await asyncio.create_subprocess_exec(\n"
+            "        sys.executable, '-I', '-c', 'print(input()[::-1])',\n"
+            "        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)\n"
+            "    out, _ = await p.communicate(b'olleh\\n')\n"
+            "    print(out.decode().strip(), p.returncode)\n"
+            "asyncio.run(main())\n")
+    argv = confine.command([sys.executable, "-c", code], [str(work)])
+    env = {k: os.environ[k] for k in ("SystemRoot",) if k in os.environ}
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=240, env=env, cwd=work,
+                       check=False)
+    assert p.returncode == 0, p.stderr[-1500:]
+    assert p.stdout.split() == ["hello", "0"]
+
+
 # A Python environment Haskap installs makes its private folders in the jail even when started
 # with -I (an MCP server's, a shim's), which skips the jail's sitecustomize: its site runs the
 # installation's jail hook (install.JAIL_HOOK), which acts only in Haskap's AppContainer.
