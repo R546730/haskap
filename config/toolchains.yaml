@@ -103,6 +103,27 @@ windows_launcher:
     binary_sha256: ebc4c06b7d95e74e315419ee7e88e1d0f71e9e9477538c00a93a9ff8c66a6cfc
     binary_size: 182784
     unavailable: ""
+# PowerShell 7 (MIT): the shell GitHub Copilot CLI (the copilot-cli entry) runs its commands and
+# hooks in on Windows, as its README asks there ("PowerShell v6 or higher"; without one it falls
+# back to Windows PowerShell 5.1). PowerShell's own portable zip from its GitHub release, by the
+# sha256 its release lists, unpacked whole and run unmodified in the entry's sandbox. Linux and
+# macOS: Copilot runs its commands in bash there.
+pwsh:
+  version: "7.6.11"             # LTS, released 2026-12-08
+  licence: MIT
+  source: https://github.com/PowerShell/PowerShell
+  binary: pwsh.exe
+  unavailable: "GitHub Copilot CLI runs its commands in bash on Linux and macOS"
+  win32-x64:
+    url: https://github.com/PowerShell/PowerShell/releases/download/v7.6.11/PowerShell-7.6.11-win-x64.zip
+    sha256: 6be9b24d7675e053209e4c7a388f01524d95c8eb083523b45ee40523d91a463a
+    unavailable: ""
+    checked: "2026-12-13"        # against the release's hashes.sha256 and its notes' SHA256 list
+  win32-arm64:
+    url: https://github.com/PowerShell/PowerShell/releases/download/v7.6.11/PowerShell-7.6.11-win-arm64.zip
+    sha256: ae726960c8259f5423cae95a2043c45550320077f4f24df5d75affc5f4d1e268
+    unavailable: ""
+    checked: "2026-12-13"        # as above
 uv:
   version: "0.13.9"             # released 2026-11-17
   url: https://github.com/astral-sh/uv/releases/download/0.13.9/uv-x86_64-unknown-linux-gnu.tar.gz

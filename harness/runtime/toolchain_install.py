@@ -320,7 +320,49 @@ def install_windows_launcher() -> str:
         (home / toolchains.MARKER).write_text(want + "\n", encoding="utf-8")
         file_lock.rmtree(dest, ignore_errors=True)
         home.rename(dest)
+        _inherit(dest)
     return f"The Windows launcher {decl['version']} installed at {dest} (sha256 checked)"
+
+
+# Installs the pinned PowerShell 7 (Windows: GitHub Copilot CLI's shell) unless toolchains.pwsh()
+# already reports it: its portable zip, checked against its pinned sha256, unpacked whole (the
+# data filter's rules: no member outside its folder, no link).
+# Returns: A line for the person.
+# Errors: InstallError where it is not pinned (Linux and macOS), the download is not the pinned
+# file or it does not hold its program (nothing installed); network and OSError errors propagate.
+def install_pwsh() -> str:
+    decl = toolchains.declared().get("pwsh") or {}
+    _require_pin("PowerShell 7", decl)
+    found = toolchains.pwsh()
+    if found is not None:
+        return f"PowerShell {decl['version']} is installed at {found.parent}"
+    dest = toolchains.pwsh_home_dir(decl)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        archive = Path(tmp) / Path(decl["url"]).name
+
+        def attempt(url: str) -> None:
+            with urllib.request.urlopen(url, timeout=300) as resp, open(archive, "wb") as fh:
+                shutil.copyfileobj(resp, fh)
+            with archive.open("rb") as source:
+                got = hashlib.file_digest(source, "sha256").hexdigest()
+            if got != decl["sha256"]:
+                _refuse(f"refused: {archive.name} has sha256 {got}, not the pinned "
+                        f"{decl['sha256']}")
+
+        came = _original_or_mirror(decl["url"], decl["sha256"], attempt)
+        home = Path(tmp) / "home"
+        home.mkdir()
+        _unzip(archive, home)
+        if not (home / str(decl.get("binary") or "pwsh.exe")).is_file():
+            _refuse(f"refused: {archive.name} does not hold {decl.get('binary')}; nothing was "
+                    "installed")
+        (home / toolchains.MARKER).write_text(decl["sha256"] + "\n", encoding="utf-8")
+        _note_fetched(home, decl["url"], came)
+        file_lock.rmtree(dest, ignore_errors=True)
+        home.rename(dest)
+        _inherit(dest)
+    return f"PowerShell {decl['version']} installed at {dest} (sha256 checked)"
 
 
 # Installs the pinned Python ``version`` a catalog entry's environment is built from
@@ -455,6 +497,7 @@ def install_seven_zip() -> Path:
         _note_fetched(kept, decl["url"], came)
         file_lock.rmtree(dest, ignore_errors=True)
         kept.rename(dest)
+        _inherit(dest)
     return dest / decl["binary"]
 
 
@@ -1404,4 +1447,5 @@ INSTALLERS = {"uv": install_uv, "node": install_node, "codex": install_codex, "k
               "git": install_git, "voice": install_voice, "ffmpeg": install_ffmpeg,
               "incus": install_incus, "ansible": install_ansible,
               "tool-search": install_tool_search, "copilot": install_copilot,
-              "experiments": install_experiments, "busybox": install_busybox}
+              "experiments": install_experiments, "busybox": install_busybox,
+              "pwsh": install_pwsh}

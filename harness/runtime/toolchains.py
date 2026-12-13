@@ -399,6 +399,24 @@ def windows_launcher() -> Path | None:
             return exe
     except OSError:
         pass
+
+
+# Returns the folder of the pinned PowerShell 7 (Windows only: GitHub Copilot CLI's shell there).
+def pwsh_home_dir(decl: dict | None = None) -> Path:
+    decl = decl if decl is not None else (declared().get("pwsh") or {})
+    return install_root() / f"pwsh-{decl.get('version', '')}-{platform_tag()}"
+
+
+# Returns the pinned PowerShell 7's program (pwsh.exe) when it is installed and its marker is
+# the pinned sha256, else None (and always None where it is not pinned: Linux and macOS).
+def pwsh() -> Path | None:
+    decl = declared().get("pwsh") or {}
+    if not decl.get("version") or unavailable(decl):
+        return None
+    home = pwsh_home_dir(decl)
+    exe = home / str(decl.get("binary") or "pwsh.exe")
+    if exe.is_file() and _marker(home) == decl.get("sha256", ""):
+        return exe
     return None
 
 
