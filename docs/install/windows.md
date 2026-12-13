@@ -287,12 +287,30 @@ Linux (PDFMathTranslate's pinned fonts, layout model and Argos packages) are cop
 link needs Developer Mode; PDFMathTranslate's API runs its Celery worker with Celery's solo
 pool, since its default pool does not run on Windows.
 
+Skill packs whose tools have Windows builds name Windows too: Claude SEO, Claude Skills,
+Cloudflare Security Audit, Modern Web Guidance, Sentry Skills, UI/UX Pro Max, PPT Master and
+Claude Code Game Studios, beside the Markdown-only packs. Their hosts run commands in Windows
+PowerShell, so a pack's tool is its Windows build (`node.exe`, `uv.exe`, `gh.exe`, Chrome
+Headless Shell's win64 build, each pinned by sha256), or a `.cmd` launcher for a Node script:
+Node's own `npm.cmd` and `npx.cmd`, and Modern Web Guidance's `npx.cmd`, written at install,
+which turns its documented `npx -y modern-web-guidance@latest ...` into the pinned CLI with no
+network. A pack's MCP server starts the same builds. A pack's Python environment has
+`python3.exe` beside `python.exe`, the name its scripts are run by, and its Python writes UTF-8
+(`PYTHONUTF8=1`), as in a Linux jail. Claude Code Game Studios' scripts are bash scripts: it is
+given the pinned BusyBox as `bash.exe`, which runs them (and a `#!` script they start) as its
+POSIX shell. A pack's plugin hooks, which are POSIX shell, do not run on Windows yet. A build an
+install runs from source (Modern Web Guidance's launchers) runs in Windows' sandbox too, with no
+network.
+
+Claude SEO's own scripts refuse a proxy at a loopback address, and a proxy is a Windows
+jail's only way out, so its site audit's own crawler fetches nothing there; its one-page review,
+which reads the page through Haskap's fetch tool, works.
+
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
 
-<<<<<<< HEAD
 Qwen Code and Kimi CLI run on Windows in the same sandbox, each with Haskap's check before every
-=======
+
 An install makes its files in a private staging folder (Python's `tempfile.mkdtemp`, whose
 access list passes nothing on). When it moves an installation, a toolchain, or a pinned data
 file of the shared data store into place, Haskap makes it take its access list from the
@@ -311,7 +329,6 @@ installed, as on Linux arm64. Its SWE-bench entry points need Haskap's container
 Windows does not have without WSL.
 
 Qwen Code runs on Windows in the same sandbox, each with Haskap's check before every
->>>>>>> be4c7bdf (mini-swe-agent runs on Windows x64: its commands run in the pinned BusyBox's sh, its prompts work without a console, and its inspector is served by ttyd's Windows build, whose terminal pipes a run's copy names under \\.\pipe\LOCAL\ where a jail may make them.)
 command and its connection's grant kept from every program it starts:
 
 - Qwen Code runs on its pinned Windows Node. Haskap starts its bundled CLI directly, as its
