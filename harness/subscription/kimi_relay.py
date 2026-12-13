@@ -57,6 +57,8 @@ def main(argv: list[str]) -> int:
     sys.path.insert(0, folder)
     import winsock_unix
 
+    # The server is given this relay's own environment: kimi_server._env's names, from the
+    # jail's plan (tests/installation/test_run_env.py REVIEWED).
     child = subprocess.Popen(command)
     srv = winsock_unix.unix_listen(path, 16)
 

@@ -318,6 +318,10 @@ REVIEWED = {
     # only Windows' system names (SystemRoot, windir, SystemDrive, LOCALAPPDATA, TEMP, TMP) and a
     # PATH of Haskap's interpreter folder and System32; the program's environment goes by handle.
     ("harness/runtime/windows_jail.py", "popen"),
+    # main() of the Kimi relay (standard library only, copied into the folder its Windows sandbox
+    # is given) starts the Kimi Code server as its child inside that sandbox, with the relay's
+    # own environment: kimi_server._env's literal names, which the jail's plan gives it.
+    ("harness/subscription/kimi_relay.py", "main"),
     # main() of the Windows check starts the launcher with only Windows' system names
     # (SystemRoot, windir, LOCALAPPDATA, TEMP, TMP) from the person's own shell.
     ("scripts/windows_check.py", "main"),
