@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -42,6 +43,22 @@ def _ready() -> bool:
     return install.installed(_entry()) is not None and _bwrap_works()
 
 
+# Returns: The POSIX shell a host runs a command line with: the jail's /bin/sh; on Windows the
+#   pinned BusyBox's sh (harness.runtime.toolchains.busybox), copied into ``into`` (a folder
+#   the jail may use: a host is given no other on Windows).
+def _shell(into: Path) -> list[str]:
+    if sys.platform != "win32":
+        return ["/bin/sh", "-c"]
+    import shutil
+
+    from harness.runtime import toolchains
+
+    busybox = toolchains.busybox()
+    if busybox is None:
+        pytest.skip("BusyBox, the shell of commands on Windows, is not installed")
+    return [shutil.copy2(busybox, into / busybox.name), "sh", "-c"]
+
+
 @pytest.mark.skipif(not _ready(), reason="Frontend Slides is not installed, or no sandbox")
 def test_jailed_its_extract_script_reads_a_deck(tmp_path):
     from harness.runtime.run_env import subprocess_env
@@ -54,13 +71,14 @@ def test_jailed_its_extract_script_reads_a_deck(tmp_path):
     make = ("from pptx import Presentation; p = Presentation(); "
             "s = p.slides.add_slide(p.slide_layouts[1]); s.shapes.title.text = 'Haskap'; "
             "p.save('in.pptx')")
-    cmd_line = f"python -c \"{make}\" && python {script} in.pptx out && echo made"
+    cmd_line = f"python -c \"{make}\" && python {script.as_posix()} in.pptx out && echo made"
+    shell = _shell(run)
     relay = winsock_unix.unix_bind(str(ptmp / "relay.sock"))
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[run])
     req = {"entry": "claude-code", "pack": ID, "proxy_socket": "/tmp/relay.sock",
-           "plan": {"argv": ["/bin/sh", "-c", cmd_line],
+           "plan": {"argv": [*shell, cmd_line],
                     "env": {"HOME": str(ws), "TMPDIR": str(ws)},
-                    "chdir": str(ws), "ro": [], "rw": [str(ws)]}}
+                    "chdir": str(ws), "ro": [], "rw": [str(run)]}}
     cmd, env, tok = b.command(req)
     try:
         proc = subprocess.run(cmd, env={**subprocess_env(env, harness_tools=False), **tok},
