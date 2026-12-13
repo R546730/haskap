@@ -329,6 +329,17 @@ BUILD = ("cad doctor >/dev/null 2>&1; cad run bracket.py > built.txt 2>&1; "
          "&& cad model snapshot \"$ID\" {out}/preview.png; "
          "echo \"rc=$? id=$ID tel=$CAD_TELEMETRY upd=$CAD_UPDATE_CHECK dnt=$DO_NOT_TRACK\"; "
          "cad stop >/dev/null 2>&1")
+# On Windows Codex's shell is Windows PowerShell (its default there): the same steps as a model
+# writes them for it.
+if sys.platform == "win32":
+    BUILD = ("cad doctor *> $null; cad run bracket.py *> built.txt; "
+             "$ID = (Select-String -Path built.txt -Pattern '^ *id: ([0-9a-f-]+)' | "
+             "Select-Object -First 1).Matches[0].Groups[1].Value; "
+             "cad model export $ID {out}/part.step {out}/part.glb {out}/part.stl; "
+             "if ($?) {{ cad model snapshot $ID {out}/preview.png }}; "
+             "$rc = if ($?) {{ 0 }} else {{ 1 }}; "
+             "\"rc=$rc id=$ID tel=$env:CAD_TELEMETRY upd=$env:CAD_UPDATE_CHECK "
+             "dnt=$env:DO_NOT_TRACK\"; cad stop *> $null")
 
 
 # The real broker, jail and display, the pinned Codex against the Responses stand-in: its
@@ -338,14 +349,16 @@ BUILD = ("cad doctor >/dev/null 2>&1; cad run bracket.py > built.txt 2>&1; "
 def test_codex_jailed_designs_a_bracket_with_text_to_cad(tmp_path):
     from harness.entries import run as entry_run
     from harness.runtime import proxy
-    from tests.support.standin_responses import Responses, call, text
+    from tests.support.standin_responses import Responses, call, text, waiting
 
     out, ws = tmp_path / "out", tmp_path / "ws"
     ws.mkdir()
     (ws / "bracket.py").write_text(BRACKET, encoding="utf-8")
     steps = [call("exec_command", {"cmd": BUILD.format(out=out.as_posix()), "yield_time_ms": 300000}),
              text("Done: the bracket is in part.step, part.glb and part.stl.")]
-    stand = Responses(lambda body, n: steps[min(n, len(steps) - 1)])
+    # (Its output asked for until the build has ended: a slow computer's takes over the 30
+    # seconds Codex waits for a command.)
+    stand = Responses(waiting(steps))
     task = tmp_path / "task.md"
     task.write_text("Design a 40 x 20 x 6 mm bracket with an 8 mm hole.\n", encoding="utf-8")
     ptmp = Path(tempfile.mkdtemp(prefix="hxc-", dir=None if sys.platform == "win32" else "/tmp"))
