@@ -25,10 +25,11 @@ from harness.entries import run as entry_run
 from harness.paths import harness_root
 
 WRAPPER = harness_root() / "adapters" / "_shared" / "injail" / "nested_claude.py"
-# skill-creator's `claude` runs in Anthropic Skills' jail, which is Linux's or macOS's alone.
+# skill-creator's `claude` runs in Anthropic Skills' jail on Linux and macOS alone (on Windows
+# skill-creator is not offered: its manifest's platforms).
 in_its_jail = pytest.mark.skipif(
-    sys.platform == "win32", reason="Anthropic Skills runs only on Linux and macOS, and its "
-    "nested claude only inside their jails")
+    sys.platform == "win32", reason="skill-creator's nested claude runs only inside Linux's "
+    "and macOS's jails; Anthropic Skills offers skill-creator there alone")
 
 
 def test_its_route_and_client_are_declared():
@@ -144,6 +145,7 @@ def test_nested_claude_refuses_arguments_skill_creator_does_not_pass(tmp_path, a
 
 # Matt Pocock Skills' claude-handoff: `claude --bg --name NAME -- PROMPT` runs the fresh agent
 # headless here, to the end of its work, under the same controls; its name is said, not passed.
+@in_its_jail
 def test_nested_claude_runs_a_handoff_agent_here(tmp_path):
     r = _wrap(tmp_path, ["--bg", "--name", "Fix login bug", "--", "# Handoff\n$HOME `x`"],
               tmp_path)

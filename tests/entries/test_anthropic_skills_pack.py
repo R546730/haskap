@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 
 import pytest
 
@@ -41,6 +42,12 @@ with sync_playwright() as p:
     print('browser', page.inner_text('#t'))
     b.close()
 """
+# A PDF its pdf skill's reportlab writes, where Windows has no LibreOffice to make one.
+PDF_PY = """
+from reportlab.pdfgen import canvas
+c = canvas.Canvas('berry.pdf'); c.setFont('Helvetica-Bold', 40)
+c.drawString(72, 700, 'HASKAP BERRIES'); c.save()
+"""
 
 
 def _ready() -> bool:
@@ -48,11 +55,26 @@ def _ready() -> bool:
 
     e = registry.get("anthropic-skills")
     return e is not None and install.installed(e) is not None and _bwrap_works() \
-        and install.platform_key() == "linux-x64"
+        and install.platform_key() in ("linux-x64", "windows-x64")
 
 
-@pytest.mark.skipif(not _ready(), reason="Anthropic Skills is not installed here (64-bit Linux), "
-                                         "or no sandbox")
+# Returns: The shell a pack's command runs in: /bin/sh, or on Windows the pinned BusyBox's sh
+#   (a copy in ``into``, which the jail may read).
+def _shell(into) -> list[str]:
+    import shutil
+
+    if sys.platform != "win32":
+        return ["/bin/sh", "-c"]
+    from harness.runtime import toolchains
+
+    busybox = toolchains.busybox()
+    if busybox is None:
+        pytest.skip("BusyBox, the shell of commands on Windows, is not installed")
+    return [shutil.copy2(busybox, into / busybox.name), "sh", "-c"]
+
+
+@pytest.mark.skipif(not _ready(), reason="Anthropic Skills is not installed here (64-bit Linux "
+                                         "or Windows), or no sandbox")
 def test_its_programs_and_packages_do_the_skills_work_in_the_jail(tmp_path):
     from harness.runtime.run_env import subprocess_env
 
@@ -75,10 +97,20 @@ def test_its_programs_and_packages_do_the_skills_work_in_the_jail(tmp_path):
         "pdftoppm -png -r 200 -singlefile berry.pdf big && tesseract big.png - 2>/dev/null",
         f"python3 make_xlsx.py && python3 {skills / 'xlsx' / 'scripts' / 'recalc.py'} sum.xlsx",
         "python3 browser.py"])
+    windows = sys.platform == "win32"
+    if windows:
+        # Windows x64: no LibreOffice or Tesseract (they publish only installers), so the PDF
+        # is reportlab's, and the rest of the programs read it as on Linux.
+        (ws / "make_pdf.py").write_text(PDF_PY, encoding="utf-8")
+        # (Its Python as python: this bare jail has no workspace shell's python3 beside it.)
+        cmd = ("node make.js; python make_pdf.py; echo lo=$?; "
+               "pdftoppm -png -r 60 berry.pdf page; echo ppm=$?; pandoc -t plain berry.docx; "
+               "qpdf --check berry.pdf > /dev/null; echo qpdf=$?; "
+               "pdftotext berry.pdf -; python browser.py 2>&1; echo browser=$?")
     relay = winsock_unix.unix_bind(str(ptmp / "relay.sock"))
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[run])
     req = {"entry": "codex", "pack": "anthropic-skills", "proxy_socket": "/tmp/relay.sock",
-           "plan": {"argv": ["/bin/sh", "-c", cmd], "env": {"HOME": str(ws), "TMPDIR": str(ws)},
+           "plan": {"argv": [*_shell(ws), cmd], "env": {"HOME": str(ws), "TMPDIR": str(ws)},
                     "chdir": str(ws), "ro": [str(skills / "docx"), str(skills / "xlsx")],
                     "rw": [str(ws)]}}
     argv, env, tok = b.command(req)
@@ -94,6 +126,9 @@ def test_its_programs_and_packages_do_the_skills_work_in_the_jail(tmp_path):
     assert (ws / "berry.pdf").read_bytes()[:5] == b"%PDF-" and list(ws.glob("page*.png")), why
     assert "HASKAP BERRIES" in out and "qpdf=0" in out, why
     assert "HASKAP" in out.split("qpdf=0", 1)[1], why             # Tesseract read it back
+    if windows:
+        assert "browser jailed" in out and e.source_refusal() == "", why
+        return
     recalc, _end = json.JSONDecoder().raw_decode(out, out.index("{"))
     assert recalc.get("status") == "success", (recalc, why)
     assert "browser jailed" in out, why
@@ -111,8 +146,28 @@ def test_its_node_packages_are_locked_and_found_from_anywhere():
     assert all(v.get("integrity", "").startswith("sha512-")
                for k, v in lock["packages"].items() if k and not v.get("link"))
     found = install.installed(e)
-    if found is not None and (found / "node" / "bin" / "node").is_file():
+    if found is not None and (found / install.PINNED_NODE).is_file() and sys.platform == "win32":
+        # Windows makes no link: a copy of them in Node's global folder there.
+        assert (found / install.NODE_GLOBAL / "docx" / "package.json").is_file()
+    elif found is not None and (found / "node" / "bin" / "node").is_file():
         # Node's own global folder ($PREFIX/lib/node) leads to them, inside the installation.
         link = found / install.NODE_GLOBAL
         assert link.is_symlink() and found.resolve() in link.resolve().parents
         assert (link / "docx" / "package.json").is_file()
+
+
+# Windows x64: each program's own Windows build (named .exe there), the same names as on Linux
+# but LibreOffice's and Tesseract's (installers only), and skill-creator not offered (its nested
+# claude is no command a Windows jail can name).
+def test_its_windows_builds_and_what_windows_leaves_out():
+    m = registry.get("anthropic-skills").manifest
+    assert "windows-x64" in m.compute.platforms
+    lin, win = m.pack.platform_tools["linux-x64"], m.pack.platform_tools["windows-x64"]
+    assert set(lin) - set(win) == {"soffice", "tesseract"}
+    assert all(v.endswith(".exe") for k, v in win.items() if k not in ("npm", "npx"))
+    urls = [d.url for d in m.install.extra["windows-x64"]]
+    assert any("win-x64.zip" in u for u in urls) and any("mingw64.zip" in u for u in urls)
+    assert any("chrome-headless-shell-win64.zip" in u for u in urls)
+    creator = next(s for s in m.pack.skills if s.name == "skill-creator")
+    assert "windows-x64" not in creator.platforms
+    assert all(not s.platforms for s in m.pack.skills if s.name != "skill-creator")
