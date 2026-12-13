@@ -63,6 +63,30 @@ folder's name and dates only, nothing in it), in an administrator PowerShell:
 `icacls "C:\Users" /grant *S-1-15-2-1:(RA)`. A target's tests, Haskap's checks and the
 catalog entries do not need it.
 
+Codex on the ChatGPT plan, Claude Code on the Claude plan, and the GLM and Kimi Code plans run
+in the sandbox too. Each reaches only its own provider's hosts, through a gate Haskap runs
+outside the sandbox. Kimi Code's server is reached through a relay inside its sandbox, because
+Windows lets nothing outside an AppContainer connect to a program inside one.
+
+Three things work differently for a program in Windows' sandbox, and Haskap allows for each:
+
+- Node: a program in an AppContainer may make a named pipe only under its own
+  `\\.\pipe\LOCAL\`, and Node's own pipes for a child's input and output are named
+  elsewhere, so Node would stop for good at the first program it starts with pipes (a hook, an
+  MCP server). Haskap's sandbox gives every Node program a small preload, in `NODE_OPTIONS`
+  after any options of its own, that makes those pipes where Windows allows them.
+- Python 3.12.4 and later make a private folder (`tempfile.mkdtemp`, pytest's cache and
+  `tmp_path`) with an access list of its own, which a program in an AppContainer may not set, and
+  Python then tries again without end. Haskap's sandbox puts a `sitecustomize` first on
+  `PYTHONPATH` that makes such folders with the access list they inherit, which in the sandbox
+  is already private to you and the sandbox. A project's own `sitecustomize` still runs after
+  it. A Python program started with `-I` or `-E` does not get it.
+- `cmd.exe` in the sandbox cannot start a program named by its full path (it says "Access is
+  denied"), but starts one it finds on `PATH`. Haskap's hooks are written that way.
+
+ShellCheck's "fix" applies its changes with git: install Git for Windows in Program Files,
+where every sandboxed program may run it.
+
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
 
@@ -75,11 +99,6 @@ them be moved, so Haskap waits for them (up to a minute for a folder) rather tha
 - OpenCode: on Linux each command it runs is kept from its connection's grant by a sandbox of
   its own; inside one AppContainer a command could read OpenCode's memory, and a program in an
   AppContainer cannot make another, so it is not run on Windows yet.
-- Codex on the ChatGPT plan and Claude Code on the Claude plan: on Linux and macOS they reach
-  their providers through the host's network, but a program in Windows' sandbox has no network
-  unless Haskap gives it a way out, and only the GLM plan's (its allow-list gate) is built yet.
-- The Kimi Code plan: its server runs in Haskap's sandbox, and Windows lets nothing outside an
-  AppContainer connect to it; the way in and its way out to Kimi's hosts are being built.
 - Running a command in Haskap's workspace: commands run in a POSIX shell, which Haskap's command
   check reads, and none starts inside Windows' sandbox (Git's ends at once there). Reading,
   writing, searching and extracting files in the workspace work.
