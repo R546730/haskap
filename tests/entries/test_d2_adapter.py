@@ -23,16 +23,13 @@ from pathlib import Path
 import pytest
 
 from adapters._shared import outputs as collect_outputs
-from harness.entries import broker, install, registry, support
+from harness.entries import broker, install, needs, registry, support
 from harness.entries import kinds as artifacts
 from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from harness.runtime import winsock_unix
 from tests.entries.test_run_entry import _bwrap_works
-
-posix_only = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "D2 runs only on Linux and macOS"))
 
 GOOD = ("vars: {d2-config: {layout-engine: elk}}\n"
         "user -> api: request\napi -> db: query\ndb: {shape: cylinder}\n")
@@ -51,10 +48,14 @@ def _entry():
 
 def _ready() -> bool:
     e = _entry()
-    return e is not None and install.installed(e) is not None and _bwrap_works()
+    return (e is not None and install.installed(e) is not None and _bwrap_works()
+            # Its jail reads the public web (network web: public), which this computer's
+            # sandbox may refuse (on Windows: harness.entries.needs.WINDOWS_NETWORK).
+            and not needs.network_problem(e.manifest))
 
 
-needs_d2 = pytest.mark.skipif(not _ready(), reason="D2 is not installed here, or no sandbox")
+needs_d2 = pytest.mark.skipif(not _ready(), reason=(
+    "D2 is not installed here, no sandbox, or this computer's sandbox refuses the public web"))
 
 
 class _NoGrant:
@@ -89,7 +90,7 @@ def render(workspace: Path, run_dir: Path, inputs: dict[str, Path] | None = None
     ctx = _ctx(workspace, run_dir, dict(inputs or {}), point=point)
     runner = entry_run.load_runner(entry)
     plan = runner.prepare(ctx)
-    ptmp = Path(tempfile.mkdtemp(prefix="hxd2-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxd2-", dir="/tmp" if os.name != "nt" else None))
     # Without a gate (``make_gate(ptmp)``, a way_out.HostsGate) its one way out is a socket
     # nothing answers: it reaches nothing.
     gate = make_gate(ptmp) if make_gate else None
@@ -142,7 +143,8 @@ def test_its_manifest_calls_no_model_and_draws_typed_pictures():
     assert m.sandbox.workspace == "ro"
     assert m.install.method == "release" and m.install.program == "bin/d2"
     assert sorted(m.install.release) == ["darwin-arm64", "darwin-x64", "linux-arm64",
-                                         "linux-x64"]
+                                         "linux-x64", "windows-arm64", "windows-x64"]
+    assert {m.install.programs[p] for p in ("windows-x64", "windows-arm64")} == {"bin/d2.exe"}
     assert all("/v0.9.0/" in d.url for d in m.install.release.values())
     point, fmt, validate = m.entry_points
     assert (fmt.id, fmt.workspace, [o.kind for o in fmt.outputs]) == ("fmt", "rw", ["files"])
@@ -156,16 +158,21 @@ def test_its_manifest_calls_no_model_and_draws_typed_pictures():
     assert "png" in artifacts.get("image").formats
 
 
-@posix_only
 def test_it_works_on_every_connection_because_it_calls_no_model():
     m = _entry().manifest
+    if sys.platform == "win32":
+        # The images its diagrams name on the web (network web: public) need a way out
+        # Windows' sandbox does not give (harness.entries.needs.WINDOWS_NETWORK), so there
+        # every connection is refused for that alone.
+        whys = [support.refusal(m, c) for c in CONNECTIONS if c != "local"]
+        assert whys and all("public web pages" in w for w in whys), whys
+        return
     assert {c: support.refusal(m, c) for c in CONNECTIONS if c != "local"} == dict.fromkeys(
         [c for c in CONNECTIONS if c != "local"], "")
 
 
 # ------------------------------------------------------------------ what it draws
 
-@posix_only
 def test_it_draws_the_sources_folder_else_the_workspace_else_the_task(tmp_path):
     ws, src = tmp_path / "ws", tmp_path / "src"
     ws.mkdir()
