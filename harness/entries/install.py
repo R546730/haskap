@@ -416,6 +416,38 @@ def _replace(entry: Entry, work: Path, dest: Path) -> None:
             return
         file_lock.rmtree(dest, ignore_errors=True)
         move_dir(work, dest)
+        _inherit_here(dest)
+
+
+# On Windows: gives ``path`` (and, for a folder, all it holds) the access list of the folder it
+# is now in (windows_sandbox.inherit_again). Python 3.12's mkdtemp makes the staging folder
+# with a list of its own that inherits nothing, and a rename keeps it: what was installed
+# there would keep it, and neither a jail's grant on the folders around it nor every
+# container's entry they hold would ever reach it (an entry's model files unreadable in its
+# jail: errno 13). Nothing elsewhere: a file's mode is its folder's business there.
+# Errors: OSError (WindowsSandboxError) when the list cannot be set.
+def _inherit_here(path: Path) -> None:
+    if sys.platform != "win32":
+        return
+    from harness.runtime import windows_sandbox
+
+    windows_sandbox.inherit_again(str(path))
+
+
+# Places the store's checked file ``kept`` at ``target``, read-only: a hard link where the disk
+# allows it, so a large file is not copied, else a copy. On Windows always a copy, inheriting
+# its new folder's access list: hard links share one access list, so a jail's grant on one
+# installation (written into every file below it) would be every installation's and the
+# store's, and its revoke would take another running jail's away.
+def _place_file(kept: Path, target: Path) -> None:
+    if sys.platform != "win32":
+        try:
+            os.link(kept, target)
+            return
+        except OSError:
+            pass
+    shutil.copyfile(kept, target)
+    target.chmod(0o444)
 
 
 # Holds ``entry``'s installation lock: an flock on .lock-<id> in the entries folder, beside
@@ -1914,11 +1946,7 @@ def fetch_optional(entry: Entry, name: str, data_url: str = "") -> Path:
                 shutil.copyfile(kept, target)
                 target.chmod(0o555)
                 continue
-            try:
-                os.link(kept, target)
-            except OSError:
-                shutil.copyfile(kept, target)
-                target.chmod(0o444)
+            _place_file(kept, target)
     if d.account:
         # What each gated file was found to be, checked against its pin: kept with the set.
         (where / GATED_RECORD).write_text(json.dumps(
@@ -2035,6 +2063,7 @@ def _stored_gated(d, f, gated: dict[str, str], tmp: Path) -> Path:
     got.chmod(0o444)
     kept = store / sha
     got.replace(kept)
+    _inherit_here(kept)
     return kept
 
 
@@ -2059,6 +2088,7 @@ def _stored(d, tmp: Path, data_url: str, fetched: dict[str, str] | None = None) 
         fetched[d.sha256] = source
     got.chmod(0o444)
     got.replace(kept)
+    _inherit_here(kept)
     return kept
 
 
@@ -2074,7 +2104,8 @@ def _sha256_of(path: Path) -> str:
 # Fetches an environment's (pip-venv, npm-ci) pinned data files into its new installation
 # ``work`` before it is marked: each taken from the shared data store or downloaded into it
 # (_stored: checked against its pinned sha256 and size), then placed: a plain file as a
-# hard link to the store's read-only copy (a copy where a link cannot be made), an archive
+# hard link to the store's read-only copy (a copy where a link cannot be made, and on
+# Windows: _place_file), an archive
 # unpacked (_place). An installation is never changed afterwards, so a shared file is never
 # written through it.
 # Errors: InstallError on the first that cannot be fetched, is not the pinned file, or
@@ -2091,11 +2122,7 @@ def _fetch_data(entry: Entry, work: Path, tmp: Path, data_url: str = "",
             continue
         target = work / d.to
         target.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            os.link(kept, target)
-        except OSError:
-            shutil.copyfile(kept, target)
-            target.chmod(0o444)
+        _place_file(kept, target)
 
 
 # Unpacks the checked zip ``archive`` into ``dest``, its first ``strip`` folders left out:
