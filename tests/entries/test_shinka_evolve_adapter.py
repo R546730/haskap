@@ -23,7 +23,7 @@ from typing import ClassVar
 
 import pytest
 
-from harness.entries import broker, install, registry, support
+from harness.entries import broker, install, registry
 from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.runtime import risk_checker
@@ -74,11 +74,11 @@ def _runner():
 
 
 def _ready() -> bool:
-    from tests.entries.test_run_entry import _bwrap_works
+    from tests.entries.test_run_entry import _bwrap_works, _exec_check_works
 
     e = _entry()
     return (e is not None and install.installed(e) is not None and _bwrap_works()
-            and support._exec_check_here())
+            and _exec_check_works())
 
 
 def test_its_manifest_checks_every_program_it_runs():
