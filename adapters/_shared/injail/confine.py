@@ -13,6 +13,8 @@
 #   * not_dumpable(): marks the calling process non-dumpable, so no other process of the same
 #     user can read its /proc environ or memory: for Haskap's own code running inside the
 #     agent's process (a Python shim, the extracted agents' executor);
+#   * protect_process(): its Windows form, an access list no other process of the AppContainer
+#     may open the process by;
 #   * without_client_only(): an environment without the variables HASKAP_CLIENT_ONLY names
 #     (the variable the agent's model client reads the grant token from).
 #   Run as a program, ``confine.py --probe`` prints the Landlock ABI the kernel offers.
@@ -171,6 +173,46 @@ def not_dumpable() -> bool:
         return False
     try:
         return _libc().prctl(_PR_SET_DUMPABLE, 0, 0, 0, 0) == 0
+    except (OSError, AttributeError):
+        return False
+
+
+# The access list protect_process() gives: SYSTEM and the process's owner, nothing else.
+_PRIVATE_PROCESS_SDDL = "D:P(A;;GA;;;SY)(A;;GA;;;OW)"
+
+
+# Windows: gives the calling process an access list that names only SYSTEM and its owner, so no
+# other process of its AppContainer (each of which has the same user, and the container's SID that
+# a process's default access list grants everything) can open it to read its memory or its
+# environment (PROCESS_VM_READ), the form not_dumpable() has there. Programs it starts get their
+# own default access list, so each still reads (and the exec check still holds) its own children.
+# Returns: whether it now is (False off Windows, or when Windows refuses).
+def protect_process() -> bool:
+    if sys.platform != "win32":
+        return False
+    try:
+        from ctypes import wintypes
+
+        advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        sd = ctypes.c_void_p()
+        if not advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                _PRIVATE_PROCESS_SDDL, 1, ctypes.byref(sd), None):
+            return False
+        try:
+            dacl, present, defaulted = ctypes.c_void_p(), wintypes.BOOL(), wintypes.BOOL()
+            if not advapi.GetSecurityDescriptorDacl(sd, ctypes.byref(present), ctypes.byref(dacl),
+                                                    ctypes.byref(defaulted)):
+                return False
+            advapi.SetSecurityInfo.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.DWORD,
+                                               ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                                               ctypes.c_void_p]
+            kernel.GetCurrentProcess.restype = wintypes.HANDLE
+            # SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION.
+            return advapi.SetSecurityInfo(kernel.GetCurrentProcess(), 6, 0x4 | 0x80000000,
+                                          None, None, dacl, None) == 0
+        finally:
+            kernel.LocalFree(sd)
     except (OSError, AttributeError):
         return False
 
