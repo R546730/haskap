@@ -3,8 +3,8 @@
 #   labelled requests of tests/fixtures/tool_search/plans.json, and checks it does not get worse:
 #   each request's separate needs, each with its best skills (grade 2), acceptable ones (grade
 #   1) and near-identical "siblings" that are wrong for it. It compares searching the whole
-#   request as one query with searching each need on its own (tool_search.search_needs, what
-#   search_tools does with `needs`).
+#   request as one query with searching each need on its own, ranked in the light of the whole
+#   request (tool_search.search_needs, what search_tools does with `needs` and `request`).
 # Used by: pytest (scripts/run_tests.py collects it). The keyword test runs everywhere (fast, no
 #   model); the model test only where the search model is installed (slow; ./setup.sh install
 #   tool-search). Nothing here asks a language model: the planner's own choice among the results
@@ -87,7 +87,8 @@ def measure(plans: list[dict], search_fn, needs_fn) -> dict:
                 rows = list(search_fn(p["request"], WHOLE_K))
                 per = [rows for _ in needs]
             else:
-                per = [g["results"] for g in needs_fn([n["need"] for n in needs], NEED_K)]
+                per = [g["results"] for g in needs_fn([n["need"] for n in needs], NEED_K,
+                                                      p["request"])]
             complete += all(any(_grade(r, n) for r in rows) for rows, n in zip(per, needs))
             for rows, n in zip(per, needs):
                 needs_n += 1
@@ -145,7 +146,8 @@ def test_keyword_search_need_by_need_covers_jobs(capsys):
     skills = ts.library_skills()
     plans = _library_plans(skills)
     got = measure(plans, lambda q, k: ts.search(q, k, embed=None, skills=skills),
-                  lambda needs, k: ts.search_needs(needs, k, embed=None, skills=skills))
+                  lambda needs, k, req: ts.search_needs(needs, k, embed=None, skills=skills,
+                                                        request=req))
     with capsys.disabled():
         print(f"\ntool choice, keyword search, {got['requests']} requests: "
               f"whole {got['whole']}, per need {got['split']}")
@@ -170,8 +172,8 @@ def test_model_search_need_by_need_covers_jobs(tmp_path, capsys):
     try:
         ts.refresh(skills, embed, path=where)
         got = measure(plans, lambda q, k: ts.search(q, k, embed=embed, skills=skills, index=where),
-                      lambda needs, k: ts.search_needs(needs, k, embed=embed, skills=skills,
-                                                       index=where))
+                      lambda needs, k, req: ts.search_needs(needs, k, embed=embed, skills=skills,
+                                                            index=where, request=req))
     finally:
         worker.close_all()
     with capsys.disabled():
@@ -180,8 +182,8 @@ def test_model_search_need_by_need_covers_jobs(tmp_path, capsys):
     assert got["split"]["completeness"] >= got["whole"]["completeness"]
 
 
-# What keyword search reached need by need (0.950 and 0.741 on 2026-12-13, once the labels were
-# read again against each need's top 8 with PM Claude Skills' 1,386 skills and Knowledge Work's
-# finance plugin in the library; 0.857 and 0.686 before): a floor that catches a change that
-# makes it worse (raise it when search or the labels get better).
-KEYWORD_FLOOR = {"completeness": 0.94, "ndcg@10": 0.74}
+# What keyword search reached need by need (0.950 and 0.768, best@1 0.735, on 2026-12-13 once
+# each need was ranked in the light of the whole request; 0.950 and 0.741, best@1 0.678, before;
+# 0.857 and 0.686 before the labels were read again for PM Claude Skills' 1,386 skills): a floor
+# that catches a change that makes it worse (raise it when search or the labels get better).
+KEYWORD_FLOOR = {"completeness": 0.94, "ndcg@10": 0.76}

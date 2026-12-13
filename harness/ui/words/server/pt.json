@@ -2474,5 +2474,9 @@
  "The picture was not kept: {why}.": "A imagem não foi salva: {why}.",
  "This agent has no picture.": "Este agente não tem imagem.",
  "Say how much effort this agent uses.": "Diga quanto esforço este agente usa.",
- "Windows does not let sandboxed programs see the folder {folder}, which the GitHub Copilot CLI looks at. An administrator can allow it once, in an administrator PowerShell: {command}": "O Windows não deixa programas isolados verem a pasta {folder}, que a CLI do GitHub Copilot consulta. Um administrador pode permitir isso uma vez, num PowerShell de administrador: {command}"
+ "Windows does not let sandboxed programs see the folder {folder}, which the GitHub Copilot CLI looks at. An administrator can allow it once, in an administrator PowerShell: {command}": "O Windows não deixa programas isolados verem a pasta {folder}, que a CLI do GitHub Copilot consulta. Um administrador pode permitir isso uma vez, num PowerShell de administrador: {command}",
+ "It takes no sign-ins from your browser.": "Não recebe sessões do seu navegador.",
+ "That browser profile's cookies could not be read.": "Não foi possível ler os cookies desse perfil do navegador.",
+ "Choose at least one site.": "Escolha pelo menos um site.",
+ "That browser profile does not have cookies for every site chosen.": "Esse perfil do navegador não tem cookies para todos os sites escolhidos."
 }

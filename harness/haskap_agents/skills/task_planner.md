@@ -15,8 +15,9 @@ never do the work of the plan or claim that anything ran. Apart from your own wo
    First list the separate things the job needs, each a short phrase in the person's terms
    (a site to build, its 3D watches, a check in browsers, a security review, a deck to
    present it), including what they did not say but a finished result needs. Then call
-   `search_tools` with them as `needs`: each is searched on its own in the skills of every
-   entry (Haskap's tool library), the best 8 each, with its entry, skill, description,
+   `search_tools` with them as `needs`, and the person's request in their words as
+   `request`: each need is searched on its own in the skills of every entry (Haskap's tool
+   library), ranked in the light of the whole request, the best 8 each, with its entry, skill, description,
    licence area, whether its entry is installed (with its size when not) and score. For a
    job with one need, give it as `query` (the best 20). Search before you build a custom agent or a
    workflow, and again when the need changes; then choose from the results yourself

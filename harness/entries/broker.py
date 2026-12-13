@@ -65,6 +65,7 @@ import dataclasses
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import stat
@@ -753,6 +754,9 @@ class Broker:
         # The launches command() built for a caller that runs the jail itself (tests, checks):
         # what they started (a container daemon, a stack) is torn down by stop().
         self._commanded: list = []
+        # Folders made for this run's entries that hold the person's data (the chosen sites'
+        # sign-ins: _browser_signins), removed by stop().
+        self._scrub: list[Path] = []
         self._lock = threading.Lock()
 
     # Listens on the broker's socket (owner-only), made in a private 0700 folder beside it
@@ -795,8 +799,36 @@ class Broker:
             built, self._commanded = self._commanded, []
         for launch in built:
             launch.unmake()
+        with self._lock:
+            scrub, self._scrub = self._scrub, []
+        for d in scrub:
+            shutil.rmtree(d, ignore_errors=True)
         with contextlib.suppress(FileNotFoundError):
             self.path.unlink()
+
+    # Returns: (the jail arguments, the environment) giving pack ``pack`` the sign-ins the person
+    #   chose for it (its adapter folder's browser_signins.prepare), made in a private folder
+    #   beside the run's /tmp that stop() removes; ([], {}) when none were chosen or they cannot
+    #   be read now.
+    def _browser_signins(self, pack, home: Path) -> tuple[list[tuple[str, ...]], dict[str, str]]:
+        import importlib
+        import secrets
+        import sqlite3
+
+        mod = importlib.import_module(f"adapters.{pack.adapter_dir.name}.browser_signins")
+        if mod.chosen(pack.id) is None:
+            return [], {}
+        out = self.private_tmp.with_name(
+            f"{self.private_tmp.name}.browser-signins-{secrets.token_hex(4)}")
+        with self._lock:
+            self._scrub.append(out)
+        try:
+            return mod.prepare(pack.id, out, home)
+        except (OSError, ValueError, sqlite3.Error):
+            # (The run goes on without them, as on a computer without that browser: its import
+            # says it finds none. Its Setup says why when the person looks: choose() checks.)
+            shutil.rmtree(out, ignore_errors=True)
+            return [], {}
 
     # Stops display ``d`` and forgets it.
     def _close_display(self, d) -> None:
@@ -1208,6 +1240,14 @@ class Broker:
                     env.setdefault(k, v)
             if own_path:
                 env["PATH"] = os.pathsep.join([*dict.fromkeys(own_path), env["PATH"]])
+            if pack_m.pack.browser_signins and not remote:
+                # The sign-ins of the sites the person chose from a browser on this computer, as
+                # its cookie import reads them (its adapter's browser_signins.py): a copy of
+                # those cookies alone under the run's own key, read-only at that browser's place
+                # under the home, removed when the run ends. A machine's run has none.
+                more, signin_env = self._browser_signins(pack_entry, jail_home)
+                pack_mounts = [*pack_mounts, *more]
+                env.update(signin_env)
             if pack_m.pack.account is not None and not remote:
                 # Its own account with its vendor (harness.entries.vendor_signins): Haskap's folder
                 # for it, read-write in the jail at its own path, its tools pointed at it by

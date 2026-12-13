@@ -8,16 +8,21 @@
 #
 # A skill pack (harness.entries.packs): its skills are offered read-only to a host agent entry,
 # which does the work under the host's adapter and Haskap's controls. Imported whole (its
-# repository at the pinned commit). Offered: 55 of its 62 skills (its 61 skill folders' skills,
+# repository at the pinned commit). Offered: 57 of its 62 skills (its 61 skill folders' skills,
 # connect-chrome being a second folder of open-gstack-browser, and its root `gstack` skill, which
 # picks the skill that fits a request). Left out, each for its reason:
-# captain and runaway-stopper (they run a crew of agents on a Capy machine and read Capy's own
-# thread data: upstream loads them only on Capy); gstack-upgrade (it moves gstack to a newer
+# captain (it runs a crew of agents from a Capy thread with Capy's own thread tools: upstream
+# installs it only on Capy, CREW_SKILLS); gstack-upgrade (it moves gstack to a newer
 # version from the network; Haskap runs each entry as pinned, a newer gstack being a new pin in
 # a Haskap release); ios-qa, ios-fix and ios-design-review (they drive an iPhone or iPad over
 # USB with Xcode's devicectl, which no sandboxed run reaches; ios-clean and ios-sync, which work
-# on the app's source, are offered); setup-browser-cookies (it decrypts the cookies of the
-# browsers on the person's computer with the system's keychain, which no run reads).
+# on the app's source, are offered).
+# setup-browser-cookies runs on the sign-ins of the sites the person chose in its Setup
+# (browser_signins.py, pack.browser_signins): gstack reads a browser's cookie database under the
+# home and its key from the keyring (secret-tool, security), which a jail has neither of, so
+# before a run Haskap copies the chosen sites' cookies alone from that browser's profile, each
+# encrypted again with a key of the run's own, to the place gstack reads, and its keyring
+# stand-ins (shim/secret-tool, shim/security) answer that key; gstack's import runs unmodified.
 # setup-gbrain and sync-gbrain run on gbrain pinned in the installation (below): on PATH, so
 # setup-gbrain's own installer, which would clone gbrain's latest commit, is skipped, as it is
 # for anyone who has gbrain already; its brain and config kept with gstack's state (GBRAIN_HOME).
@@ -255,9 +260,12 @@ install:
         - [bun, run, build]
         - [bash, "-c", 'mkdir -p "$1" && printf "telemetry: off\nupdate_check: false\n" > "$1/config.yaml" && : > "$1/.telemetry-prompted"',
            seed, "{install}/gstack-state"]
-        # Haskap's Chrome for gstack's browser and its live view (shim/chrome, shim/live-view.ts).
-        - [bash, "-c", 'mkdir -p "$1/bin" && cp "$2" "$3" "$1/bin/" && chmod 755 "$1/bin/chrome"',
-           copy, "{install}", "{adapter}/shim/chrome", "{adapter}/shim/live-view.ts"]
+        # Haskap's Chrome for gstack's browser and its live view (shim/chrome, shim/live-view.ts),
+        # and the keyring stand-ins its cookie import asks for the run's key of the sign-ins the
+        # person chose (shim/secret-tool, shim/security; browser_signins.py).
+        - [bash, "-c", 'mkdir -p "$1/bin" && cp "$2" "$3" "$4" "$5" "$1/bin/" && chmod 755 "$1/bin/chrome" "$1/bin/secret-tool" "$1/bin/security"',
+           copy, "{install}", "{adapter}/shim/chrome", "{adapter}/shim/live-view.ts",
+           "{adapter}/shim/secret-tool", "{adapter}/shim/security"]
       makes:
         - gstack/browse/dist/browse
         - gstack/browse/dist/find-browse
@@ -272,6 +280,8 @@ install:
         - gstack-state/.telemetry-prompted
         - bin/chrome
         - bin/live-view.ts
+        - bin/secret-tool
+        - bin/security
     # gbrain, as its own install does it (bun install, then it runs from its source with Bun):
     # its packages from its own bun.lock, then its own CLI's version as the check that it runs.
     - name: gbrain
@@ -322,6 +332,8 @@ pack:
     - {name: devex-review, path: devex-review, risk: R1}
     - {name: open-gstack-browser, path: open-gstack-browser, risk: R1,
        note: "You watch and use its browser in its live view, opened from the run's page; its sidebar panel is not part of the page and is not shown there."}
+    - {name: setup-browser-cookies, path: setup-browser-cookies, risk: R2,
+       note: "It imports the sign-ins of the sites you chose in its Setup, from your browser on this computer; a run is given those sites' cookies alone, never your keyring's password."}
     - {name: pair-agent, path: pair-agent, risk: R2,
        note: "Remote agents reach it through an ngrok tunnel on your ngrok account, connected in its Setup."}
     # Design.
@@ -361,6 +373,8 @@ pack:
     - {name: retro, path: retro, risk: R1,
        note: "retro global reads the transcripts of the agents on your computer, which a run does not see; it reports on this project's history."}
     # iOS apps' source.
+    - {name: runaway-stopper, path: runaway-stopper, risk: R1,
+       note: "Stopping or rotating runaway threads uses Capy's own thread tools, which only a Capy thread has; here it says so and scans the thread records you give it, as upstream does off Capy."}
     - {name: ios-clean, path: ios-clean, risk: R1}
     - {name: ios-sync, path: ios-sync, risk: R1}
   # Its programs, first on its host's PATH: Bun (its helper programs run on it), its compiled
@@ -375,6 +389,19 @@ pack:
     gh: gh/bin/gh
     glab: glab/bin/glab
     gbrain: gbrain/src/cli.ts
+    # runaway-stopper's scan of saved thread records, by the bare name its skill gives.
+    gstack-runaway: gstack/bin/gstack-runaway
+  # The keyring stand-ins its cookie import asks (setup-browser-cookies): libsecret's on Linux,
+  # the Keychain's on macOS, each answering only the run's key of the sign-ins the person chose
+  # in its Setup (browser_signins.py).
+  platform_tools:
+    linux-x64: {secret-tool: bin/secret-tool}
+    linux-arm64: {secret-tool: bin/secret-tool}
+    darwin-x64: {security: bin/security}
+    darwin-arm64: {security: bin/security}
+  # The sign-ins of the sites the person chose from a browser on this computer, given to each
+  # run on this computer as gstack's cookie import reads them (browser_signins.py).
+  browser_signins: true
   # Its install, where its skills name it.
   home_links:
     .claude/skills/gstack: gstack

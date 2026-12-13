@@ -82,13 +82,11 @@ function helpChatStart(){
   if (helpChat.fab) return;
   const fab = el('button', 'help-fab'); fab.type = 'button'; fab.id = 'help-fab';
   fab.setAttribute('aria-label', T('Ask for help')); fab.title = T('Ask for help'); fab.setAttribute('aria-expanded', 'false');
-  // A speech bubble with a question mark.
+  // A question mark.
   const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
-  for (const [tag, at] of [['path', {d: 'M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4h0A2.5 2.5 0 0 1 4 13.5z',
-      fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linejoin': 'round'}],
-    ['path', {d: 'M10 7.6a2.1 2.1 0 1 1 2.9 1.9c-.6.3-.9.7-.9 1.3v.4', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round'}],
-    ['circle', {cx: '12', cy: '13.3', r: '.95', fill: 'currentColor'}]]) {
+  for (const [tag, at] of [['path', {d: 'M8.6 8.4a3.5 3.5 0 1 1 4.9 3.2c-.95.42-1.5 1.15-1.5 2.15v.85', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}],
+    ['circle', {cx: '12', cy: '18.6', r: '1.25', fill: 'currentColor'}]]) {
     const e = document.createElementNS(ns, tag); for (const k in at) e.setAttribute(k, at[k]); svg.append(e); }
   fab.append(svg);
   fab.onclick = () => helpChatToggle();

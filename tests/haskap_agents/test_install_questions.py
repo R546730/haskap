@@ -53,7 +53,7 @@ def test_haskap_knows_what_is_installed_and_how_large_the_rest_is(tmp_path, monk
     InstallStandIn(monkeypatch, tmp_path, ["godogen"])
     from harness.haskap_agents import tool_search
 
-    monkeypatch.setattr(tool_search, "search", lambda q, k=20: tool_search.Results(
+    monkeypatch.setattr(tool_search, "search", lambda q, k=20, request="": tool_search.Results(
         [{"entry": "godogen", "skill": "godogen", "description": "games", "area": "main",
           "score": 0.9},
          {"entry": "typst", "skill": "typst", "description": "type", "area": "main",

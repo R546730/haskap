@@ -242,15 +242,15 @@ def test_search_tools_is_one_of_the_planners_tools(monkeypatch):
     assert spec.schema["required"] == [] and spec.schema["properties"]["needs"]["maxItems"] == 8
     seen = {}
 
-    def fake(query, k=20):
-        seen.update(query=query, k=k)
+    def fake(query, k=20, request=""):
+        seen.update(query=query, k=k, request=request)
         return ts.Results([ts.row(LIB[3], 0.5), ts.row(LIB[0], 0.2)], ts.KEYWORD,
                           "Search is in its simpler mode (keyword matching): x.")
 
     monkeypatch.setattr(ts, "search", fake)
     text, error = spec.handler({"query": "review my paper", "k": 5})
     out = json.loads(text)
-    assert not error and seen == {"query": "review my paper", "k": 5}
+    assert not error and seen == {"query": "review my paper", "k": 5, "request": ""}
     assert out["mode"] == "keyword" and out["note"].startswith("Search is in its simpler mode")
     assert [r["skill"] for r in out["results"]] == ["paper-review", "tower-defense"]
     assert "ask_questions (sets: licence" in out["licence"]
@@ -279,6 +279,41 @@ def test_a_job_is_searched_need_by_need(monkeypatch):
     assert "Pick one skill or entry for each need" in out["choose"]
 
 
+# A need's words can have several meanings; the person's whole request settles them: "a
+# voiceover" in a video job finds the video's voice track before screen-reader testing, and a
+# skill that does not fit the need stays out however well it fits the request (by keywords here;
+# by the model the request is embedded with the need, and test_tool_choice_eval measures both).
+# search_tools passes the request on.
+def test_a_need_is_ranked_in_the_light_of_the_request(tmp_path, monkeypatch):
+    lib = LIB + [
+        skill("a11y/screen-reader-testing",
+              "Tests a site with VoiceOver, the screen reader a blind user hears."),
+        skill("video/media-use", "Adds a voiceover, music and captions to an animated video.",
+              ["People ask for this when their explainer video needs a voice and sound."]),
+        skill("video/editing", "Cuts and edits an animated explainer video.")]
+    need = "a voiceover"
+    request = ("Make a two-minute explainer video about our API, animated, with a voiceover and "
+               "captions")
+    alone = ts.search(need, 5, embed=None, skills=lib)
+    assert [r["skill"] for r in alone] == ["screen-reader-testing", "media-use"]
+    got = ts.search(need, 5, embed=None, skills=lib, request=request)
+    assert [r["skill"] for r in got] == ["media-use", "screen-reader-testing"]
+    e = StandIn()
+    ts.search(need, 5, embed=e, skills=lib, index=tmp_path / "i.json", request=request)
+    assert e.queries == [need, request]
+    seen = []
+    real = ts.search_needs
+
+    def spy(needs, k, **kw):
+        seen.append(kw.get("request"))
+        return real(needs, k, embed=None, skills=lib, request=kw.get("request", ""))
+
+    monkeypatch.setattr(ts, "search_needs", spy)
+    out = json.loads(tools.search_tool().handler(
+        {"needs": [need, "edit the video"], "request": request})[0])
+    assert seen == [request] and out["needs"][0]["results"][0]["skill"] == "media-use"
+
+
 # The planner's instructions tell it to search before it builds an agent or a workflow, and to
 # choose from the results itself.
 def test_the_planner_is_told_to_search_first():
@@ -287,6 +322,7 @@ def test_the_planner_is_told_to_search_first():
     text = (harness_root() / "harness/haskap_agents/skills/task_planner.md").read_text(encoding="utf-8")
     assert re.search(r"Search before you build a custom agent or a\s+workflow", text)
     assert "First list the separate things the job needs" in text
+    assert re.search(r"the person's request in their words as\s+`request`", text)
     assert re.search(r"which need nothing in the catalog\s+covers", text)
     assert "choose from the results yourself" in text
     assert "`search_tools` for the skills that already do that job" in text

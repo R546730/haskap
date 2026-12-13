@@ -6238,5 +6238,21 @@
  "Only on {platforms}: {count} of its {total} skills": "Только на {platforms}: {count} из {total} навыков",
  "Which ones": "Какие",
  "Not offered on this computer.": "На этом компьютере недоступны.",
- "Its other Hugging Face downloads: {size}, kept as downloaded.": "Другие загрузки из Hugging Face: {size}, хранятся в том виде, в каком загружены."
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "Другие загрузки из Hugging Face: {size}, хранятся в том виде, в каком загружены.",
+ "{browser} · {profile}: {sites}": "{browser} · {profile}: {sites}",
+ "None chosen": "Ничего не выбрано",
+ "Choose sites": "Выбрать сайты",
+ "Stop sharing": "Больше не передавать",
+ "Sign-ins from your browser": "Входы из вашего браузера",
+ "Its setup-browser-cookies imports your sign-ins to the sites you choose here, from your browser on this computer. A run is given those sites’ cookies alone, under a key of its own: never your keyring’s password or any other site’s.": "Его setup-browser-cookies переносит ваши входы на выбранные здесь сайты из вашего браузера на этом компьютере. Запуск получает только cookie этих сайтов, под собственным ключом: никогда пароль вашей связки ключей и никогда cookie других сайтов.",
+ "No browser with cookies was found on this computer. gstack reads Chrome, Chromium, Brave and Edge, and on a Mac Arc and Comet too.": "На этом компьютере не найден браузер с cookie. gstack читает Chrome, Chromium, Brave и Edge, а на Mac также Arc и Comet.",
+ "Browser profile": "Профиль браузера",
+ "Search sites": "Искать сайты",
+ "Sites": "Сайты",
+ "Cookies: {n}": "Cookie: {n}",
+ "Showing the first {n}; search for the others.": "Показаны первые {n}; остальные найдите поиском.",
+ "That browser profile’s cookies could not be read.": "Не удалось прочитать cookie этого профиля браузера.",
+ "Saved. Haskap read all {n} of their cookies.": "Сохранено. Haskap прочитал все {n} их cookie.",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "Сохранено, но Haskap прочитал только {readable} из {n} их cookie: остальные заперты связкой ключей вашей системы, которую он не смог здесь прочитать (в Linux он читает её через secret-tool из libsecret).",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "Сохранено, но Haskap прочитал только {readable} из {n} их cookie: остальные в форме, которую он не умеет читать."
 }

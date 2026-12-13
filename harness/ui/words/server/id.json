@@ -2474,5 +2474,9 @@
  "The picture was not kept: {why}.": "Gambar tidak disimpan: {why}.",
  "This agent has no picture.": "Agen ini tidak punya gambar.",
  "Say how much effort this agent uses.": "Sebutkan seberapa besar upaya yang digunakan agen ini.",
- "Windows does not let sandboxed programs see the folder {folder}, which the GitHub Copilot CLI looks at. An administrator can allow it once, in an administrator PowerShell: {command}": "Windows tidak mengizinkan program dalam sandbox melihat folder {folder}, yang dilihat oleh GitHub Copilot CLI. Administrator dapat mengizinkannya sekali, di PowerShell administrator: {command}"
+ "Windows does not let sandboxed programs see the folder {folder}, which the GitHub Copilot CLI looks at. An administrator can allow it once, in an administrator PowerShell: {command}": "Windows tidak mengizinkan program dalam sandbox melihat folder {folder}, yang dilihat oleh GitHub Copilot CLI. Administrator dapat mengizinkannya sekali, di PowerShell administrator: {command}",
+ "It takes no sign-ins from your browser.": "Ini tidak mengambil info masuk dari browser Anda.",
+ "That browser profile's cookies could not be read.": "Cookie profil browser itu tidak dapat dibaca.",
+ "Choose at least one site.": "Pilih setidaknya satu situs.",
+ "That browser profile does not have cookies for every site chosen.": "Profil browser itu tidak memiliki cookie untuk setiap situs yang dipilih."
 }

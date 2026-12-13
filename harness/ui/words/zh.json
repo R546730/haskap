@@ -5248,5 +5248,21 @@
  "Only on {platforms}: {count} of its {total} skills": "仅限 {platforms}：其 {total} 个技能中的 {count} 个",
  "Which ones": "是哪些",
  "Not offered on this computer.": "此电脑上不提供。",
- "Its other Hugging Face downloads: {size}, kept as downloaded.": "其他 Hugging Face 下载：{size}，按下载时的样子保留。"
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "其他 Hugging Face 下载：{size}，按下载时的样子保留。",
+ "{browser} · {profile}: {sites}": "{browser} · {profile}:{sites}",
+ "None chosen": "未选择",
+ "Choose sites": "选择网站",
+ "Stop sharing": "停止共享",
+ "Sign-ins from your browser": "来自浏览器的登录",
+ "Its setup-browser-cookies imports your sign-ins to the sites you choose here, from your browser on this computer. A run is given those sites’ cookies alone, under a key of its own: never your keyring’s password or any other site’s.": "它的 setup-browser-cookies 会从这台电脑上的浏览器导入你在此选择的网站的登录。一次运行只会得到这些网站的 Cookie,并用它自己的密钥加密:绝不会得到你的密钥环密码或其他网站的 Cookie。",
+ "No browser with cookies was found on this computer. gstack reads Chrome, Chromium, Brave and Edge, and on a Mac Arc and Comet too.": "在这台电脑上没有找到带 Cookie 的浏览器。gstack 读取 Chrome、Chromium、Brave 和 Edge,在 Mac 上还有 Arc 和 Comet。",
+ "Browser profile": "浏览器配置文件",
+ "Search sites": "搜索网站",
+ "Sites": "网站",
+ "Cookies: {n}": "Cookie:{n}",
+ "Showing the first {n}; search for the others.": "显示前 {n} 个;搜索可找到其他的。",
+ "That browser profile’s cookies could not be read.": "无法读取该浏览器配置文件的 Cookie。",
+ "Saved. Haskap read all {n} of their cookies.": "已保存。Haskap 读取了它们全部 {n} 个 Cookie。",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "已保存,但 Haskap 只读取了它们 {n} 个 Cookie 中的 {readable} 个:其余的被你系统的密钥环锁住,这里无法读取(在 Linux 上它用 libsecret 的 secret-tool 读取)。",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "已保存,但 Haskap 只读取了它们 {n} 个 Cookie 中的 {readable} 个:其余的格式它无法读取。"
 }

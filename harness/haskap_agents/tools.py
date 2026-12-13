@@ -242,6 +242,11 @@ SEARCH_SCHEMA = _obj({
                              "\"review it for security\"): each is searched on its own"},
     "query": {**_STR, "description": "One need in the person's words, when the job needs only "
               "one thing: the situation or the job, not an entry's name"},
+    "request": {**_STR, "maxLength": 2000,
+                "description": "The person's whole request, in their words, when the needs are "
+                               "parts of it: each need is ranked in its light (\"add a "
+                               "voiceover\" in a video job finds a video's voice track, not "
+                               "screen-reader testing)"},
     "k": {"type": "integer", "minimum": 1, "maximum": 50,
           "description": "How many skills to return for each need (default 20 for one need, 8 "
                          "each for several)"}}, [])
@@ -255,6 +260,7 @@ def search_tool() -> Spec:
         from harness.haskap_agents import tool_search
 
         query = str(a.get("query") or "").strip()
+        request = str(a.get("request") or "").strip()
         needs = [str(n) for n in a.get("needs") or [] if str(n or "").strip()]
         if not needs and not query:
             return ("List what the job needs (needs), or give one need in the person's words "
@@ -266,7 +272,7 @@ def search_tool() -> Spec:
         except (TypeError, ValueError):
             k = 0
         if len(needs) > 1:
-            found = tool_search.search_needs(needs, k or tool_search.K_PER_NEED)
+            found = tool_search.search_needs(needs, k or tool_search.K_PER_NEED, request=request)
             groups = [{"need": g["need"], "results": _with_install(g["results"])}
                       for g in found]
             out = {"mode": found.mode, "needs": groups}
@@ -276,7 +282,7 @@ def search_tool() -> Spec:
                              "use it once for all of them, not twice.")
         else:
             found = tool_search.search(needs[0] if needs else query,
-                                       k or tool_search.DEFAULT_K)
+                                       k or tool_search.DEFAULT_K, request=request)
             out = {"mode": found.mode, "results": _with_install(list(found))}
             flat = out["results"]
         if found.note:
@@ -295,7 +301,8 @@ def search_tool() -> Spec:
                 "entries, for the ones that fit what the person needs. First list the separate "
                 "things the job needs (a site to build, a check in browsers, a security review) "
                 "and give them as needs: each is searched on its own, the best 8 each (or k), "
-                "so no part of the job is missed; for one need, give query (the best 20). Each "
+                "so no part of the job is missed; for one need, give query (the best 20). Give "
+                "request too, the person's whole request: each need is ranked in its light. Each "
                 "result has its entry, skill, description, licence area, whether its entry is "
                 "installed here (with its size when not) and score. Search before you build an "
                 "agent or a workflow, then choose from the results yourself, reading the entries "

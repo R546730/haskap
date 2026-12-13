@@ -5248,5 +5248,21 @@
  "Only on {platforms}: {count} of its {total} skills": "רק ב-{platforms}: {count} מתוך {total} המיומנויות שלו",
  "Which ones": "אילו",
  "Not offered on this computer.": "לא מוצעות במחשב הזה.",
- "Its other Hugging Face downloads: {size}, kept as downloaded.": "ההורדות האחרות שלו מ-Hugging Face: {size}, נשמרות כפי שהורדו."
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "ההורדות האחרות שלו מ-Hugging Face: {size}, נשמרות כפי שהורדו.",
+ "{browser} · {profile}: {sites}": "{browser} · {profile}: {sites}",
+ "None chosen": "לא נבחר דבר",
+ "Choose sites": "בחירת אתרים",
+ "Stop sharing": "הפסקת השיתוף",
+ "Sign-ins from your browser": "כניסות מהדפדפן שלך",
+ "Its setup-browser-cookies imports your sign-ins to the sites you choose here, from your browser on this computer. A run is given those sites’ cookies alone, under a key of its own: never your keyring’s password or any other site’s.": "ה-setup-browser-cookies שלו מייבא את הכניסות שלך לאתרים שבוחרים כאן, מהדפדפן שלך במחשב הזה. הרצה מקבלת רק את קובצי ה-Cookie של האתרים האלה, תחת מפתח משלה: לעולם לא את הסיסמה של מחזיק המפתחות שלך ולא של אתר אחר.",
+ "No browser with cookies was found on this computer. gstack reads Chrome, Chromium, Brave and Edge, and on a Mac Arc and Comet too.": "לא נמצא במחשב הזה דפדפן עם קובצי Cookie. ‏gstack קורא את Chrome,‏ Chromium,‏ Brave ו-Edge, וב-Mac גם את Arc ו-Comet.",
+ "Browser profile": "פרופיל דפדפן",
+ "Search sites": "חיפוש אתרים",
+ "Sites": "אתרים",
+ "Cookies: {n}": "קובצי Cookie: ‏{n}",
+ "Showing the first {n}; search for the others.": "מוצגים {n} הראשונים; אפשר לחפש את האחרים.",
+ "That browser profile’s cookies could not be read.": "לא ניתן היה לקרוא את קובצי ה-Cookie של פרופיל הדפדפן הזה.",
+ "Saved. Haskap read all {n} of their cookies.": "נשמר. Haskap קרא את כל {n} קובצי ה-Cookie שלהם.",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "נשמר, אבל Haskap קרא רק {readable} מתוך {n} קובצי ה-Cookie שלהם: השאר נעולים במחזיק המפתחות של המערכת, שלא ניתן היה לקרוא כאן (ב-Linux הוא קורא אותו עם secret-tool מ-libsecret).",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "נשמר, אבל Haskap קרא רק {readable} מתוך {n} קובצי ה-Cookie שלהם: השאר בצורה שהוא לא יודע לקרוא."
 }

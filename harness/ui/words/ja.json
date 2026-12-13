@@ -5248,5 +5248,21 @@
  "Only on {platforms}: {count} of its {total} skills": "{platforms} のみ: 全 {total} 個のスキルのうち {count} 個",
  "Which ones": "どれか",
  "Not offered on this computer.": "このコンピューターでは使えません。",
- "Its other Hugging Face downloads: {size}, kept as downloaded.": "そのほかの Hugging Face のダウンロード: {size}、ダウンロードしたまま保持。"
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "そのほかの Hugging Face のダウンロード: {size}、ダウンロードしたまま保持。",
+ "{browser} · {profile}: {sites}": "{browser} · {profile}: {sites}",
+ "None chosen": "未選択",
+ "Choose sites": "サイトを選ぶ",
+ "Stop sharing": "共有をやめる",
+ "Sign-ins from your browser": "ブラウザのサインイン",
+ "Its setup-browser-cookies imports your sign-ins to the sites you choose here, from your browser on this computer. A run is given those sites’ cookies alone, under a key of its own: never your keyring’s password or any other site’s.": "その setup-browser-cookies は、ここで選んだサイトへのサインインを、このコンピュータのブラウザから取り込みます。実行に渡されるのはそのサイトの Cookie だけで、実行専用の鍵で暗号化されます。キーリングのパスワードや他のサイトの Cookie は渡されません。",
+ "No browser with cookies was found on this computer. gstack reads Chrome, Chromium, Brave and Edge, and on a Mac Arc and Comet too.": "このコンピュータに Cookie のあるブラウザが見つかりませんでした。gstack が読むのは Chrome、Chromium、Brave、Edge と、Mac では Arc と Comet です。",
+ "Browser profile": "ブラウザのプロファイル",
+ "Search sites": "サイトを検索",
+ "Sites": "サイト",
+ "Cookies: {n}": "Cookie: {n}",
+ "Showing the first {n}; search for the others.": "最初の {n} 件を表示しています。ほかは検索してください。",
+ "That browser profile’s cookies could not be read.": "そのブラウザのプロファイルの Cookie を読めませんでした。",
+ "Saved. Haskap read all {n} of their cookies.": "保存しました。Haskap はその Cookie {n} 件をすべて読みました。",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "保存しましたが、Haskap が読めたのは Cookie {n} 件のうち {readable} 件だけです。残りはシステムのキーリングでロックされており、ここでは読めませんでした(Linux では libsecret の secret-tool で読みます)。",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "保存しましたが、Haskap が読めたのは Cookie {n} 件のうち {readable} 件だけです。残りは読めない形式です。"
 }

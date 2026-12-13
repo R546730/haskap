@@ -6508,5 +6508,21 @@
  "Only on {platforms}: {count} of its {total} skills": "Tylko na {platforms}: {count} z {total} umiejętności",
  "Which ones": "Które",
  "Not offered on this computer.": "Niedostępne na tym komputerze.",
- "Its other Hugging Face downloads: {size}, kept as downloaded.": "Inne pobrania z Hugging Face: {size}, zachowane tak, jak zostały pobrane."
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "Inne pobrania z Hugging Face: {size}, zachowane tak, jak zostały pobrane.",
+ "{browser} · {profile}: {sites}": "{browser} · {profile}: {sites}",
+ "None chosen": "Nic nie wybrano",
+ "Choose sites": "Wybierz witryny",
+ "Stop sharing": "Przestań udostępniać",
+ "Sign-ins from your browser": "Logowania z Twojej przeglądarki",
+ "Its setup-browser-cookies imports your sign-ins to the sites you choose here, from your browser on this computer. A run is given those sites’ cookies alone, under a key of its own: never your keyring’s password or any other site’s.": "Jego setup-browser-cookies importuje Twoje logowania do wybranych tu witryn z Twojej przeglądarki na tym komputerze. Uruchomienie dostaje tylko pliki cookie tych witryn, pod własnym kluczem: nigdy hasła Twojego pęku kluczy ani plików innych witryn.",
+ "No browser with cookies was found on this computer. gstack reads Chrome, Chromium, Brave and Edge, and on a Mac Arc and Comet too.": "Na tym komputerze nie znaleziono przeglądarki z plikami cookie. gstack czyta Chrome, Chromium, Brave i Edge, a na Macu także Arc i Comet.",
+ "Browser profile": "Profil przeglądarki",
+ "Search sites": "Szukaj witryn",
+ "Sites": "Witryny",
+ "Cookies: {n}": "Pliki cookie: {n}",
+ "Showing the first {n}; search for the others.": "Pokazano pierwsze {n}; wyszukaj pozostałe.",
+ "That browser profile’s cookies could not be read.": "Nie udało się odczytać plików cookie tego profilu przeglądarki.",
+ "Saved. Haskap read all {n} of their cookies.": "Zapisano. Haskap odczytał wszystkie {n} ich plików cookie.",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "Zapisano, ale Haskap odczytał tylko {readable} z {n} ich plików cookie: pozostałe blokuje pęk kluczy Twojego systemu, którego nie mógł tu odczytać (w Linuksie czyta go za pomocą secret-tool z libsecret).",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "Zapisano, ale Haskap odczytał tylko {readable} z {n} ich plików cookie: pozostałe są w formie, której nie umie odczytać."
 }

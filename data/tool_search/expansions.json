@@ -24895,6 +24895,22 @@
     "People ask for this when the agent's search guidance about the codebase is stale and they want it refreshed.",
     "People ask for this when they ask to sync or refresh gbrain."
    ]
+  },
+  "gstack/runaway-stopper": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when agent threads or subagents are burning tokens and they want the runaway ones found.",
+    "People ask for this when they want long-running agent jobs stopped or rotated safely with a handoff.",
+    "People ask for this when they want a token sweep of a crew of agents and rules so it does not happen again."
+   ]
+  },
+  "gstack/setup-browser-cookies": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when the agent's browser needs to be signed in to a site they already use in Chrome.",
+    "People ask for this when they want their logged-in sessions imported so QA can test pages behind a login.",
+    "People ask for this when they want cookies for chosen domains copied from Chrome, Brave or Edge into the testing browser."
+   ]
   }
  }
 }

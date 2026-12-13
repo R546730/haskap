@@ -37,8 +37,8 @@ You were started as **{entry_point}**:
 
 Any other gstack skill the task names (`learn`, `context-save`, `context-restore`, `retro`,
 `careful`, `freeze`, `guard`, `unfreeze`, `write-skill`, `benchmark-models`, `ubicloud`,
-`open-gstack-browser`, `pair-agent`, `setup-gbrain`, `sync-gbrain`, `ios-clean`, `ios-sync`, or
-`gstack` to pick one) is
+`open-gstack-browser`, `pair-agent`, `setup-browser-cookies`, `runaway-stopper`,
+`setup-gbrain`, `sync-gbrain`, `ios-clean`, `ios-sync`, or `gstack` to pick one) is
 read and followed the same way.
 
 ## Here
@@ -62,12 +62,18 @@ read and followed the same way.
   for a token yourself.
 - **Its browser** is gstack's own Chromium (Playwright's, pinned), headless in the run's
   sandbox, on the person's sites on the public web and the project's own servers started here.
-  The Aside browser and the person's own browsers and cookies are not here: take gstack's
-  bundled-browser path. A headed browser (`open-gstack-browser`, `pair-agent`, the sidebar)
+  The Aside browser and the person's own browsers are not here: take gstack's bundled-browser
+  path. The sign-ins of the sites the person chose in gstack's Setup (Sign-ins from your
+  browser) are: `setup-browser-cookies` imports them with `$B cookie-import-browser` as it says,
+  from that browser and profile, the only ones here, holding those sites alone. When it finds no
+  browser, none were chosen: tell the person to choose the sites in gstack's Setup and run again.
+  A headed browser (`open-gstack-browser`, `pair-agent`, the sidebar)
   runs without a window, and the person watches and uses it in its live view: tell them to
   open the run's preview on port 7690. `pair-agent`'s remote pairing uses ngrok's library in
   gstack with the person's ngrok account (`NGROK_AUTHTOKEN` is set when it is connected; no
   `ngrok` program is needed); without it, pair agents in this run only.
+- **runaway-stopper**: Capy's thread and subagent tools are not here, so, as it says, say so and
+  stop; `gstack-runaway scan --dir` (on PATH) reads thread records the person gives you.
 - **Second opinions** (`codex`, `autoplan`, `benchmark-models`, outside voices): `claude` and
   `codex` are here, under the run's controls, on the run's models; `gemini` too when the
   Gemini CLI entry is installed and a Gemini API key is connected (`GEMINI_API_KEY` set).

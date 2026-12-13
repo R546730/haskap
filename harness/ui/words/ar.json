@@ -5248,5 +5248,21 @@
  "Only on {platforms}: {count} of its {total} skills": "فقط على {platforms}: {count} من مهاراته البالغ عددها {total}",
  "Which ones": "أيّها",
  "Not offered on this computer.": "غير متاحة على هذا الكمبيوتر.",
- "Its other Hugging Face downloads: {size}, kept as downloaded.": "تنزيلاته الأخرى من Hugging Face: {size}، محفوظة كما نُزّلت."
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "تنزيلاته الأخرى من Hugging Face: {size}، محفوظة كما نُزّلت.",
+ "{browser} · {profile}: {sites}": "{browser} · {profile}: {sites}",
+ "None chosen": "لم يُختر شيء",
+ "Choose sites": "اختر المواقع",
+ "Stop sharing": "إيقاف المشاركة",
+ "Sign-ins from your browser": "تسجيلات الدخول من متصفحك",
+ "Its setup-browser-cookies imports your sign-ins to the sites you choose here, from your browser on this computer. A run is given those sites’ cookies alone, under a key of its own: never your keyring’s password or any other site’s.": "يستورد setup-browser-cookies الخاص به تسجيلات دخولك إلى المواقع التي تختارها هنا، من متصفحك على هذا الحاسوب. لا يُعطى التشغيل إلا ملفات تعريف الارتباط لهذه المواقع، بمفتاح خاص به: لا كلمة مرور سلسلة مفاتيحك أبدًا ولا ملفات أي موقع آخر.",
+ "No browser with cookies was found on this computer. gstack reads Chrome, Chromium, Brave and Edge, and on a Mac Arc and Comet too.": "لم يُعثر على متصفح فيه ملفات تعريف ارتباط على هذا الحاسوب. يقرأ gstack متصفحات Chrome وChromium وBrave وEdge، وعلى جهاز Mac أيضًا Arc وComet.",
+ "Browser profile": "ملف تعريف المتصفح",
+ "Search sites": "ابحث في المواقع",
+ "Sites": "المواقع",
+ "Cookies: {n}": "ملفات تعريف الارتباط: {n}",
+ "Showing the first {n}; search for the others.": "تظهر أول {n}؛ ابحث عن البقية.",
+ "That browser profile’s cookies could not be read.": "تعذّرت قراءة ملفات تعريف الارتباط لملف تعريف المتصفح هذا.",
+ "Saved. Haskap read all {n} of their cookies.": "حُفظ. قرأ Haskap جميع ملفات تعريف الارتباط الخاصة بها وعددها {n}.",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "حُفظ، لكن Haskap لم يقرأ إلا {readable} من {n} من ملفات تعريف الارتباط الخاصة بها: البقية مقفلة بسلسلة مفاتيح نظامك، التي تعذّرت عليه قراءتها هنا (على Linux يقرؤها بأداة secret-tool من libsecret).",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "حُفظ، لكن Haskap لم يقرأ إلا {readable} من {n} من ملفات تعريف الارتباط الخاصة بها: البقية بصيغة لا يستطيع قراءتها."
 }

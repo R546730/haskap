@@ -126,6 +126,22 @@ def listing(entry, home: Path | None) -> dict:
     return out
 
 
+# The sign-ins of sites the person chose from a browser on this computer for a pack that reads
+#   them (manifest pack.browser_signins; its adapter folder's browser_signins.py).
+# Returns: The module of entry's adapter that keeps them.
+def signins_module(entry):
+    import importlib
+
+    return importlib.import_module(f"adapters.{entry.adapter_dir.name}.browser_signins")
+
+
+# Returns: What entry's Setup shows of them: {"chosen": {"browser", "profile", "label", "sites"}
+#   or None, "here": whether this computer has a browser it reads}.
+def browser_signins(entry) -> dict:
+    mod = signins_module(entry)
+    return {"chosen": mod.chosen(entry.id), "here": bool(mod.platform())}
+
+
 # Returns: Entry ``entry``'s Setup (every entry has one: its page shows its size in it):
 #   {"accounts": [status with "required" and "why": harness.entries.accounts.uses, its words in
 #   the person's language: accounts.shown], "services": [{"id", "summary"}], "home": bool (it keeps one),
@@ -167,6 +183,8 @@ def setup_of(entry) -> dict | None:
             **({"licence": licence} if licence else {}),
             **({"cache": entry_cache.view(entry)} if m.cache is not None else {}),
             **({"optional": optional} if optional else {}),
+            **({"browser_signins": browser_signins(entry)}
+               if m.pack is not None and m.pack.browser_signins else {}),
             "gpu": gpu, "installed": True}
 
 

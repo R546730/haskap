@@ -2474,5 +2474,9 @@
  "The picture was not kept: {why}.": "画像は保存されませんでした: {why}。",
  "This agent has no picture.": "このエージェントには画像がありません。",
  "Say how much effort this agent uses.": "このエージェントの推論の強さを指定してください。",
- "Windows does not let sandboxed programs see the folder {folder}, which the GitHub Copilot CLI looks at. An administrator can allow it once, in an administrator PowerShell: {command}": "Windows はサンドボックス内のプログラムにフォルダー {folder} を見せません。GitHub Copilot CLI はこのフォルダーを参照します。管理者が一度だけ、管理者の PowerShell で許可できます: {command}"
+ "Windows does not let sandboxed programs see the folder {folder}, which the GitHub Copilot CLI looks at. An administrator can allow it once, in an administrator PowerShell: {command}": "Windows はサンドボックス内のプログラムにフォルダー {folder} を見せません。GitHub Copilot CLI はこのフォルダーを参照します。管理者が一度だけ、管理者の PowerShell で許可できます: {command}",
+ "It takes no sign-ins from your browser.": "ブラウザのサインインは使いません。",
+ "That browser profile's cookies could not be read.": "そのブラウザのプロファイルの Cookie を読めませんでした。",
+ "Choose at least one site.": "サイトを 1 つ以上選んでください。",
+ "That browser profile does not have cookies for every site chosen.": "そのブラウザのプロファイルには、選んだすべてのサイトの Cookie がありません。"
 }

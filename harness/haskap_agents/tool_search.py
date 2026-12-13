@@ -21,6 +21,10 @@
 # rebuilt in the background while this search uses keywords). Nothing is downloaded or
 # written at run time beyond the index.
 #
+# A need searched as part of a request (search_tools' request, search_needs) is ranked in the
+# light of the whole request: a short need's words have several meanings ("model the
+# enclosure", "add a voiceover"), which the request settles (CONTEXT_WEIGHT, REQUEST_SIMILARITY).
+#
 # Keyword mode: BM25 (k1 1.5, b 0.75) over the same text, lightly stemmed, used when the model
 # is not installed or cannot run here; the answer says that search is in its simpler mode. Its
 # words are of any script (Chinese, Japanese and Korean as pairs of characters); a word in
@@ -53,6 +57,15 @@ SEMANTIC, KEYWORD = "semantic", "keyword"
 # each (the keyword one only where it matched a word), the semantic one weighted.
 RRF_K = 60
 SEMANTIC_WEIGHT = 2.0
+# How much the whole request weighs on the ranking of one of its needs. By keywords (in_context):
+# a skill that fits the request as well as the best one does scores (1 + CONTEXT_WEIGHT) times
+# its score for the need. By the model (semantic_scores): the similarity ranked is the need's
+# plus REQUEST_SIMILARITY times the request's (weighing the fused score instead lowered best@1).
+# Both chosen on the labelled requests' dev split and checked on the held-out one
+# (tests/tool_search/test_tool_choice_eval.py): per need, keywords 0.741 -> 0.768 nDCG@10 and
+# 0.678 -> 0.735 best@1; the model 0.776 -> 0.796 and 0.713 -> 0.748, completeness 0.933 -> 0.950.
+CONTEXT_WEIGHT = 1.0
+REQUEST_SIMILARITY = 0.5
 
 # An embedder: texts -> unit vectors (array('f') each); query=True for a request. Its
 # ``name`` says which model and revision made them (the index is rebuilt when it changes).
@@ -380,16 +393,67 @@ def _dot(a, b) -> float:
     return sum(map(operator.mul, a, b))
 
 
+# Returns: Each skill's score for text by keywords (BM25), by index in skills.
+def keyword_scores(skills: Sequence[library.Skill], text: str) -> list[float]:
+    return bm25_of(skills).scores(tokens(text))
+
+
+# Returns: Each skill's score for text by the search model, by index in skills (0.0 for a skill
+#   not in the index): its rank by cosine similarity fused with its keyword rank (reciprocal rank
+#   fusion, the semantic ranking weighted SEMANTIC_WEIGHT), and each skill's cosine similarity.
+#   With request (the whole request text is one need of), the similarity ranked is the need's plus
+#   REQUEST_SIMILARITY times the request's, and the keyword scores are weighed by the request's
+#   (in_context).
+def semantic_scores(skills: Sequence[library.Skill], text: str, embed: Embedder, idx: dict,
+                    request: str = "") -> tuple[list[float], list[float]]:
+    vecs = embed([text, request] if request else [text], query=True)
+    rows = idx["rows"]
+    cos = [_dot(vecs[0], rows[s.id]["vector"]) if s.id in rows else 0.0 for s in skills]
+    sim = cos
+    if request:
+        sim = [c + REQUEST_SIMILARITY * (_dot(vecs[1], rows[s.id]["vector"]) if s.id in rows
+                                         else 0.0) for c, s in zip(cos, skills)]
+    order = sorted((i for i, s in enumerate(skills) if s.id in rows), key=lambda i: -sim[i])
+    kw = keyword_scores(skills, text)
+    if request:
+        kw = in_context(kw, keyword_scores(skills, request))
+    kw_order = sorted((i for i in range(len(skills)) if kw[i] > 0), key=lambda i: -kw[i])
+    fused = [0.0] * len(skills)
+    for r, i in enumerate(order):
+        fused[i] += SEMANTIC_WEIGHT / (RRF_K + r)
+    for r, i in enumerate(kw_order):
+        if skills[i].id in rows:
+            fused[i] += 1 / (RRF_K + r)
+    return fused, cos
+
+
+# Returns: scores weighed by how well each skill fits the whole request: each times
+#   (1 + CONTEXT_WEIGHT x its share of the best context score), so of the skills that fit a
+#   need, the one that fits the job it is part of comes first ("add a voiceover" in a video job
+#   is a video's voice track, not screen-reader testing). A skill that does not fit the need
+#   (score 0) stays out however well it fits the request.
+def in_context(scores: list[float], context: list[float]) -> list[float]:
+    top = max(context, default=0.0)
+    if top <= 0:
+        return scores
+    return [s * (1 + CONTEXT_WEIGHT * max(c, 0.0) / top) for s, c in zip(scores, context)]
+
+
 # Returns: The k skills that best fit query, best first (Results, with its mode and note):
 #   by the search model when it is installed and runs, else by keywords.
 # Inputs: embed: the embedder (the installed model's by default; tests pass a stand-in, or
 #   None to force keyword search); skills: the library (the checkout's by default); index:
-#   where the index is kept (index_path() by default).
+#   where the index is kept (index_path() by default); request: the whole request query is one
+#   need of, when it is one, so that the skills that fit it in that job come first (in_context).
 def search(query: str, k: int = DEFAULT_K, *, embed: Embedder | None | str = "model",
-           skills: Sequence[library.Skill] | None = None, index: Path | None = None) -> Results:
+           skills: Sequence[library.Skill] | None = None, index: Path | None = None,
+           request: str = "") -> Results:
     k = max(1, min(int(k or DEFAULT_K), MAX_K))
     skills = library_skills() if skills is None else list(skills)
     query = " ".join(str(query or "").split())
+    request = " ".join(str(request or "").split())
+    if request == query:
+        request = ""
     if not query or not skills:
         return Results([], KEYWORD if embed is None else SEMANTIC,
                        "" if query else "Give a request to search for.")
@@ -404,26 +468,15 @@ def search(query: str, k: int = DEFAULT_K, *, embed: Embedder | None | str = "mo
                 why = ("the search model's index is being rebuilt for the catalog's current "
                        "skills")
             else:
-                q = embed([query], query=True)[0]
-                rows = idx["rows"]
-                scored = sorted(((_dot(q, rows[s.id]["vector"]), i, s)
-                                 for i, s in enumerate(skills) if s.id in rows),
-                                key=lambda t: -t[0])
-                kw = bm25_of(skills).scores(tokens(query))
-                kw_rank = {i: r for r, i in enumerate(
-                    sorted((i for i in range(len(skills)) if kw[i] > 0), key=lambda i: -kw[i]))}
-
-                def fused(t, r):
-                    _sc, i, _s = t
-                    return SEMANTIC_WEIGHT / (RRF_K + r) + (
-                        1 / (RRF_K + kw_rank[i]) if i in kw_rank else 0.0)
-
-                order = sorted(((fused(t, r), t) for r, t in enumerate(scored)),
-                               key=lambda x: -x[0])
-                return Results([row(s, sc) for _f, (sc, _i, s) in order[:k]], SEMANTIC)
+                fused, cos = semantic_scores(skills, query, embed, idx, request)
+                order = sorted((i for i, s in enumerate(skills) if s.id in idx["rows"]),
+                               key=lambda i: -fused[i])
+                return Results([row(skills[i], cos[i]) for i in order[:k]], SEMANTIC)
         except Exception as exc:  # noqa: BLE001 - search goes on with keywords
             why = f"the search model could not run here ({str(exc)[:200]})"
-    scores = bm25_of(skills).scores(tokens(query))
+    scores = keyword_scores(skills, query)
+    if request:
+        scores = in_context(scores, keyword_scores(skills, request))
     best = sorted(range(len(skills)), key=lambda i: -scores[i])[:k]
     note = ("Search is in its simpler mode (keyword matching): "
             + (why.rstrip(".") or "the search model is not installed") + ". "
@@ -442,10 +495,13 @@ K_PER_NEED = 8
 #   needs it came up for ("shared"), so the planner sees overlaps. A request that needs several
 #   tools is found far more completely searched per need than as one query (Re-Invoke: +39%
 #   relative on multi-tool requests; Arcade: most misses were a need never searched for).
+#   Each need is ranked in the light of request, the person's whole request, when it is given
+#   (in_context): a short need alone ("model the enclosure", "add a voiceover") has words of
+#   several meanings, which the request settles.
 # Inputs: as search; k: skills per need (K_PER_NEED by default).
 def search_needs(needs: Sequence[str], k: int = K_PER_NEED, *, embed: Embedder | None | str = "model",
                  skills: Sequence[library.Skill] | None = None,
-                 index: Path | None = None) -> Results:
+                 index: Path | None = None, request: str = "") -> Results:
     wanted = [" ".join(str(n or "").split()) for n in needs][:MAX_NEEDS]
     wanted = [n for n in dict.fromkeys(wanted) if n]
     if not wanted:
@@ -453,7 +509,7 @@ def search_needs(needs: Sequence[str], k: int = K_PER_NEED, *, embed: Embedder |
     skills = library_skills() if skills is None else list(skills)
     out, mode, note = [], SEMANTIC, ""
     for n in wanted:
-        got = search(n, k, embed=embed, skills=skills, index=index)
+        got = search(n, k, embed=embed, skills=skills, index=index, request=request)
         if got.mode == KEYWORD:
             mode, note = KEYWORD, got.note or note
         out.append({"need": n, "results": list(got)})

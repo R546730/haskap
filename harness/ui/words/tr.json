@@ -5248,5 +5248,21 @@
  "Only on {platforms}: {count} of its {total} skills": "Yalnızca {platforms} üzerinde: {total} becerisinden {count} tanesi",
  "Which ones": "Hangileri",
  "Not offered on this computer.": "Bu bilgisayarda sunulmuyor.",
- "Its other Hugging Face downloads: {size}, kept as downloaded.": "Diğer Hugging Face indirmeleri: {size}, indirildiği gibi saklanır."
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "Diğer Hugging Face indirmeleri: {size}, indirildiği gibi saklanır.",
+ "{browser} · {profile}: {sites}": "{browser} · {profile}: {sites}",
+ "None chosen": "Seçilmedi",
+ "Choose sites": "Siteleri seç",
+ "Stop sharing": "Paylaşmayı durdur",
+ "Sign-ins from your browser": "Tarayıcınızdaki oturumlar",
+ "Its setup-browser-cookies imports your sign-ins to the sites you choose here, from your browser on this computer. A run is given those sites’ cookies alone, under a key of its own: never your keyring’s password or any other site’s.": "setup-browser-cookies'i, burada seçtiğiniz sitelerdeki oturumlarınızı bu bilgisayardaki tarayıcınızdan aktarır. Bir çalıştırmaya yalnızca bu sitelerin çerezleri, kendine ait bir anahtarla verilir: anahtar zincirinizin parolası ya da başka bir sitenin çerezleri asla verilmez.",
+ "No browser with cookies was found on this computer. gstack reads Chrome, Chromium, Brave and Edge, and on a Mac Arc and Comet too.": "Bu bilgisayarda çerezleri olan bir tarayıcı bulunamadı. gstack Chrome, Chromium, Brave ve Edge'i, Mac'te ayrıca Arc ve Comet'i okur.",
+ "Browser profile": "Tarayıcı profili",
+ "Search sites": "Site ara",
+ "Sites": "Siteler",
+ "Cookies: {n}": "Çerezler: {n}",
+ "Showing the first {n}; search for the others.": "İlk {n} tanesi gösteriliyor; diğerleri için arama yapın.",
+ "That browser profile’s cookies could not be read.": "Bu tarayıcı profilinin çerezleri okunamadı.",
+ "Saved. Haskap read all {n} of their cookies.": "Kaydedildi. Haskap çerezlerinin {n} tanesinin hepsini okudu.",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "Kaydedildi, ancak Haskap {n} çerezden yalnızca {readable} tanesini okuyabildi: diğerleri sisteminizin anahtar zinciriyle kilitli ve burada okunamadı (Linux'ta onu libsecret'in secret-tool aracıyla okur).",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "Kaydedildi, ancak Haskap {n} çerezden yalnızca {readable} tanesini okuyabildi: diğerleri okuyamadığı bir biçimde."
 }

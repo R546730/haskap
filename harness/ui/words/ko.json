@@ -5248,5 +5248,21 @@
  "Only on {platforms}: {count} of its {total} skills": "{platforms}에서만: 스킬 {total}개 중 {count}개",
  "Which ones": "어떤 것",
  "Not offered on this computer.": "이 컴퓨터에서는 제공되지 않습니다.",
- "Its other Hugging Face downloads: {size}, kept as downloaded.": "그 밖의 Hugging Face 다운로드: {size}, 받은 그대로 보관됩니다."
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "그 밖의 Hugging Face 다운로드: {size}, 받은 그대로 보관됩니다.",
+ "{browser} · {profile}: {sites}": "{browser} · {profile}: {sites}",
+ "None chosen": "선택 안 함",
+ "Choose sites": "사이트 선택",
+ "Stop sharing": "공유 중지",
+ "Sign-ins from your browser": "브라우저의 로그인",
+ "Its setup-browser-cookies imports your sign-ins to the sites you choose here, from your browser on this computer. A run is given those sites’ cookies alone, under a key of its own: never your keyring’s password or any other site’s.": "이 항목의 setup-browser-cookies는 여기서 고른 사이트의 로그인을 이 컴퓨터의 브라우저에서 가져옵니다. 실행에는 그 사이트들의 쿠키만, 실행 전용 키로 암호화되어 전달됩니다. 키링 암호나 다른 사이트의 쿠키는 절대 전달되지 않습니다.",
+ "No browser with cookies was found on this computer. gstack reads Chrome, Chromium, Brave and Edge, and on a Mac Arc and Comet too.": "이 컴퓨터에서 쿠키가 있는 브라우저를 찾지 못했습니다. gstack은 Chrome, Chromium, Brave, Edge를 읽고, Mac에서는 Arc와 Comet도 읽습니다.",
+ "Browser profile": "브라우저 프로필",
+ "Search sites": "사이트 검색",
+ "Sites": "사이트",
+ "Cookies: {n}": "쿠키: {n}",
+ "Showing the first {n}; search for the others.": "처음 {n}개를 표시합니다. 나머지는 검색하세요.",
+ "That browser profile’s cookies could not be read.": "그 브라우저 프로필의 쿠키를 읽을 수 없었습니다.",
+ "Saved. Haskap read all {n} of their cookies.": "저장했습니다. Haskap이 쿠키 {n}개를 모두 읽었습니다.",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "저장했지만 Haskap은 쿠키 {n}개 중 {readable}개만 읽었습니다. 나머지는 시스템 키링으로 잠겨 있어 여기서 읽을 수 없었습니다(Linux에서는 libsecret의 secret-tool로 읽습니다).",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "저장했지만 Haskap은 쿠키 {n}개 중 {readable}개만 읽었습니다. 나머지는 읽을 수 없는 형식입니다."
 }
