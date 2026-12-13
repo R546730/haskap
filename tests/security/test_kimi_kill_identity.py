@@ -24,6 +24,13 @@ from harness.subscription import kimi_runtime
 from harness.subscription import kimi_server as ks
 
 SIGKILL = getattr(signal, "SIGKILL", signal.SIGTERM)   # Windows has none: its SIGTERM ends a process at once
+# The exit code of a process ended by SIGKILL: -SIGKILL; on Windows 128 + the signal, as
+# harness.runtime.windows_process ends one (TerminateProcess) and a shell reports it.
+KILLED = -SIGKILL if sys.platform != "win32" else 128 + SIGKILL
+# The interpreter the stand-ins run on (they use the standard library alone): on Windows the base
+# one, since a virtual environment's python.exe there is a launcher that starts the interpreter as
+# a child of its own, a level of the tree the test does not mean.
+PYTHON = getattr(sys, "_base_executable", sys.executable) if sys.platform == "win32" else sys.executable
 
 # A process of the tree: ignores SIGTERM when argv[1] is "1"; when argv[2] is "1" it leaves
 # its parent's process group and session (Windows has neither: it stays its parent's
@@ -69,7 +76,7 @@ time.sleep(120)
 # Starts LEADER in a session and process group of its own.
 # Returns: (its Popen, the pids below it), once all of them run.
 def _leader(*, ignore=False, group=1, away=0, leave=False) -> tuple[subprocess.Popen, list[int]]:
-    p = subprocess.Popen([sys.executable, "-c", LEADER, KID, "1" if ignore else "0", str(group),
+    p = subprocess.Popen([PYTHON, "-c", LEADER, KID, "1" if ignore else "0", str(group),
                           str(away), "1" if leave else "0"],
                          start_new_session=True, stdout=subprocess.PIPE, text=True)
     kids = [int(x) for x in p.stdout.readline().split()]
@@ -281,7 +288,7 @@ def test_a_turned_off_kimi_session_ends_its_own_process_only(mine, bare):
     mine.own(leader, kids)
     rt.proc, rt._ident = leader, run_control.identify(leader.pid)
     rt.cut()
-    assert leader.returncode == -SIGKILL
+    assert leader.returncode == KILLED
     deadline = time.monotonic() + 5
     while any(_runs(k) for k in kids) and time.monotonic() < deadline:
         time.sleep(0.02)

@@ -242,12 +242,17 @@ def _table() -> dict[int, dict]:
 #   "session"): then every session a process of the run is in was made by a process of the run.
 class Tree:
     # Starts an empty member set for root.
+    # ``pinned``: the caller holds the root open (end_group's pin) all through, so on Windows,
+    # where an ended process holds no place in the process table but its number is no other's
+    # while a handle to it is open, and nothing is given another parent when its parent ends,
+    # the ended root's children are still known by it (Linux finds them by their session).
     def __init__(self, root: Identity, seed: dict[int, str] | None = None, *,
-                 leader: bool = False) -> None:
+                 leader: bool = False, pinned: bool = False) -> None:
         self.root = root
         self.members: dict[int, str] = {}
         self.seed = {int(p): str(s) for p, s in (seed or {}).items()}
         self.leader = leader
+        self.pinned = pinned
         # Members known only by the token they carry: they prove no session and no descendant.
         self._by_token: set[int] = set()
 
@@ -281,6 +286,12 @@ class Tree:
             kids.setdefault(st["ppid"], []).append(pid)
         todo = [(p, s) for p, s in shown.items()
                 if (root_alive if p == self.root.pid else alive(Identity(p, s, self.root.boot)))]
+        if self.pinned and not root_alive and sys.platform == "win32":
+            # (The ended root, held open by the caller: its number is its own, so a process
+            # that names it as its parent and started after it is its child.)
+            st = proc_stat(self.root.pid)
+            if st is not None and st.get("start") == self.root.start:
+                todo.append((self.root.pid, self.root.start))
         done: set[int] = set()
         while todo:
             p, s = todo.pop()
@@ -589,7 +600,7 @@ def end_group(root: Identity, *, grace: float, term: bool = True, poll: float = 
     if fd is None:
         return False
     try:
-        tree = Tree(root)
+        tree = Tree(root, pinned=True)
         tree.gather()
         if term:
             signal_group(fd, root.pid, signal.SIGTERM)
