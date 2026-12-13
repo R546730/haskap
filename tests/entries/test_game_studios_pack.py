@@ -66,11 +66,27 @@ def test_its_pin_licence_shelf_and_skills():
     assert m.network.hosts == ("registry.npmjs.org", "itch.io", "api.itch.io",
                                "storage.googleapis.com") and m.network.web == "public"
     assert m.pack.companions == ("gamedev-skills", "steamcmd", "unity-cli", "unreal-engine")
-    assert m.pack.tools["butler"] == "butler/butler" and m.accounts == ("itch-io",)
+    assert m.accounts == ("itch-io",)
+    for plat, tools in m.pack.platform_tools.items():
+        win = plat == "windows-x64"
+        assert tools["butler"] == ("butler/butler.exe" if win else "butler/butler")
+        assert tools["node"] == ("node/node.exe" if win else "node/bin/node")
+        assert tools["npm"] == ("node/npm.cmd" if win else "node/bin/npm")
+        # On Windows its scripts' POSIX shell: the pinned BusyBox (Haskap's own pin) as bash.
+        assert tools.get("bash") == ("shell/bash.exe" if win else None)
+    shell = [d for d in m.install.extra["windows-x64"] if d.to == "shell/bash.exe"]
+    import yaml
+
+    from harness.paths import harness_root
+
+    pins = yaml.safe_load((harness_root() / "config" / "toolchains.yaml").read_text("utf-8"))
+    assert [(d.url, d.sha256) for d in shell] == [
+        (pins["busybox"]["win32-x64"]["url"], pins["busybox"]["win32-x64"]["sha256"])]
     assert {k: [d.url for d in v if "butler" in d.url] for k, v in m.install.extra.items()} == {
         p: [f"https://broth.itch.zone/butler/{b}/15.32.0/archive/default"]
         for p, b in (("linux-x64", "linux-amd64"), ("linux-arm64", "linux-arm64"),
-                     ("darwin-x64", "darwin-amd64"), ("darwin-arm64", "darwin-arm64"))}
+                     ("darwin-x64", "darwin-amd64"), ("darwin-arm64", "darwin-arm64"),
+                     ("windows-x64", "windows-amd64"))}
     assert [p.id for p in m.entry_points] == ["make-game", "change-game", "studio"]
 
 
@@ -213,7 +229,39 @@ def test_opening_the_studio_refuses_a_linked_folder(tmp_path, monkeypatch):
     assert r.returncode != 0 and "link" in r.stderr and not any(out.iterdir())
 
 
+# In its host's real jail (offline), as its host's shell starts them (on Windows from
+# PowerShell, its scripts on the pinned BusyBox it is given as bash): the studio opened, a
+# prototype made from its starter and pictured in the pinned headless browser, and npm there.
+def test_its_scripts_open_the_studio_make_and_picture_a_game_jailed(tmp_path):
+    from tests.support import pack_jail
+
+    _need_installed()
+    if not pack_jail.jail_works():
+        pytest.skip("no sandbox starts here")
+    studio = packs.prepare_workdir(_entry(), tmp_path / "run" / "scratch").as_posix()
+    steps = [f"bash {studio}/haskap-open.sh", "bash -c 'echo bash-ok; node --version'",
+             "bash .claude/scripts/one-shot-new.sh snail-post --question 'Is it fun?'",
+             "bash .claude/scripts/page-shot.sh prototypes/snail-post/index.html shot.png",
+             "npm --version"]
+    names = ["open", "bash", "new", "shot", "npm"]
+    proc, ws = pack_jail.run(
+        tmp_path, ID, "; ".join(f"{c}; echo {n}=$?" for c, n in zip(steps, names)),
+        windows="; ".join(f"{c}; echo {n}=$LASTEXITCODE" for c, n in zip(steps, names)),
+        timeout=1800)
+    out = proc.stdout
+    print(out, proc.stderr[-3000:])  # (shown when it fails)
+    for n in names:
+        assert f"{n}=0" in out, (n, out[-3000:], proc.stderr[-2000:])
+    assert "bash-ok" in out and "v24.21.0" in out
+    assert (ws / "prototypes/snail-post/index.html").is_file()
+    assert (ws / "shot.png").read_bytes().startswith(b"\x89PNG")
+    assert (ws / ".claude/.gitignore").read_text(encoding="utf-8") == "*\n"
+
+
 @pytest.mark.skipif(not _codex_ready(), reason="Codex is not installed or listed, or no sandbox")
+@pytest.mark.skipif(sys.platform == "win32", reason=(
+    "its commands are POSIX shell and curl, which Codex's Windows PowerShell does not run; the "
+    "jailed test above runs its scripts there"))
 def test_codex_jailed_makes_plays_and_shares_a_game(tmp_path):
     _need_installed()
     from tests.entries.test_engineering_packs import _codex_run
