@@ -2,11 +2,12 @@
 # Purpose: Checks the HyperFrames entry ("Make a video from HTML"): a pack giving its host
 #   HyperFrames 0.9.85 (Apache-2.0) at its release tag, installed by npm ci from its lockfile
 #   (every package by its integrity hash), with the pinned Chrome Headless Shell, Node and FFmpeg
-#   for each platform it runs on (Linux x86-64 and arm64, a Mac with Apple silicon), no setting
-#   of Haskap's; its upstream copy pinned; its brief; and, where it is installed and
-#   bubblewrap can start a sandbox, the real jail rendering a small composition with the
+#   for each platform it runs on (Linux x86-64 and arm64, a Mac with Apple silicon, Windows
+#   x64), no setting of Haskap's; its upstream copy pinned; its brief; and, where it is installed
+#   and this computer's sandbox can start, the real jail rendering a small composition with the
 #   brief's own commands (pointed at the pinned Chrome and FFmpeg through HyperFrames's
-#   documented variables), with no network, to an MP4.
+#   documented variables), with no network, to an MP4 (not yet on Windows, where Chrome's
+#   DevTools pipe does not connect in the sandbox).
 # Used by: pytest (scripts/run_tests.py collects it). A jailed render is skipped where the
 #   entry is not installed (`harness entries install hyperframes`) or no sandbox can start.
 
@@ -15,6 +16,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -26,7 +28,6 @@ from harness.entries.manifest import CONNECTIONS
 from harness.runtime import winsock_unix
 from tests.entries.test_mac_catalog import on_a_mac  # noqa: F401 (a fixture)
 from tests.entries.test_run_entry import _bwrap_works
-from tests.support import no_windows_build
 
 ROOT = Path(__file__).resolve().parents[2]
 COMMIT = "a4d96cdb312ee2c5647ad3ecc2bd7b6cdb49aeb5"
@@ -47,8 +48,11 @@ def test_it_is_a_sound_pack_of_the_pinned_release():
     assert m.upstream.licence == "Apache-2.0" and e.source_refusal() == ""
     assert packs.problems(e) == [] and list(m.pack.hosts) == ["claude-code", "codex", "opencode"]
     assert m.install.method == "npm-ci" and m.compute.machine is True
-    assert m.platforms == ("linux-x64", "linux-arm64", "darwin-arm64") and m.risk.tier == "R1"
-    assert set(m.pack.tools) == {"node", "hyperframes", "chromium", "ffmpeg", "ffprobe"}
+    assert m.platforms == PLATFORMS and m.risk.tier == "R1"
+    # Its pinned programs are tools of each platform's own (Windows' named .exe).
+    assert set(m.pack.tools) == {"hyperframes"} and set(m.pack.platform_tools) == set(PLATFORMS)
+    assert all(set(t) == {"node", "chromium", "ffmpeg", "ffprobe"}
+               for t in m.pack.platform_tools.values())
     assert (m.shelf, m.group) == ("content", "video")
     assert [(o.kind, o.glob) for o in m.entry_points[0].outputs] == [
         ("video", "*.mp4"), ("image", "still.png")]
@@ -57,6 +61,10 @@ def test_it_is_a_sound_pack_of_the_pinned_release():
     assert m.pack.env == {"HYPERFRAMES_NO_TELEMETRY": "1", "HYPERFRAMES_NO_UPDATE_CHECK": "1",
                           "HYPERFRAMES_NO_AUTO_INSTALL": "1",
                           "HYPERFRAMES_NO_OPTIONAL_INSTALL": "1"}
+
+
+# The platforms it runs on.
+PLATFORMS = ("linux-x64", "linux-arm64", "darwin-arm64", "windows-x64")
 
 
 def test_its_upstream_record_is_pinned_and_its_licence_is_apache_2_0():
@@ -72,14 +80,13 @@ def test_its_upstream_record_is_pinned_and_its_licence_is_apache_2_0():
 
 def test_an_entry_that_calls_no_model_works_on_every_connection():
     m = _entry().manifest
-    assert {c: support.refusal(m, c) for c in CONNECTIONS}["claude_sub"] == \
-        no_windows_build.refusal(m)
+    assert {c: support.refusal(m, c) for c in CONNECTIONS}["claude_sub"] == ""
 
 
 def test_its_downloads_are_pinned_by_hash_and_its_lockfile_by_integrity():
     e = _entry()
     m = e.manifest.install
-    assert not m.data and set(m.extra) == {"linux-x64", "linux-arm64", "darwin-arm64"}
+    assert not m.data and set(m.extra) == set(PLATFORMS)
     for downloads in m.extra.values():
         assert [d.to for d in downloads] == ["browser", "node", "ffmpeg/bin"]
         for d in downloads:
@@ -94,12 +101,14 @@ def test_its_downloads_are_pinned_by_hash_and_its_lockfile_by_integrity():
     # takes for the computer it installs on (install.optional_packages); none runs a script.
     assert m.optional_packages is True
     assert set(lock["packages"][""]["dependencies"]) == {"hyperframes"}
-    for platform in ("linux-x64", "linux-arm64", "darwin-arm64"):
-        for name in (f"@esbuild/{platform}", f"@img/sharp-{platform}",
-                     f"@img/sharp-libvips-{platform}"):
+    for platform in PLATFORMS:
+        # (npm names Windows win32; sharp's Windows build carries its libvips itself.)
+        npm = platform.replace("windows", "win32")
+        for name in (f"@esbuild/{npm}", f"@img/sharp-{npm}",
+                     *((f"@img/sharp-libvips-{npm}",) if npm == platform else ())):
             pkg = pkgs[f"node_modules/{name}"]
-            assert pkg["optional"] is True and pkg["os"] == [platform.split("-")[0]]
-            assert pkg["cpu"] == [platform.split("-")[1]] and not pkg.get("hasInstallScript")
+            assert pkg["optional"] is True and pkg["os"] == [npm.split("-")[0]]
+            assert pkg["cpu"] == [npm.split("-")[1]] and not pkg.get("hasInstallScript")
     assert pkgs["node_modules/@esbuild/linux-x64"]["version"] == "0.28.2"
     assert pkgs["node_modules/sharp"]["version"] == "0.35.5"
 
@@ -129,6 +138,13 @@ PINS = {
          "6239d4cf92d864487ec8cd3615038f7b67e7f58b77b21cd2f09ea9fbd68065fe"),
         ("portable_ffmpeg_full-0.5.0-py3-none-macosx_12_0_arm64.whl",
          "c146f8c37e25f964c1333a65e27c42068e2b33b727a0ad67df8b7f523329e3b6")),
+    "windows-x64": (
+        ("win64/chrome-headless-shell-win64.zip",
+         "5af4c82cf4b351ec4bad4c71dcf938af14fccea8a0eb0d5c2a7b49ccc922698c"),
+        ("node-v24.21.0-win-x64.zip",
+         "158f7685b44de51f6c0df1d153526cbcd3e1bc739a8dfc607721cef75de9e541"),
+        ("portable_ffmpeg_full-0.5.0-py3-none-win_amd64.whl",
+         "cfeb70fbde4582cef12b930ba5fa6cba10657c3bf23a1b36f0baeee089fc0c64")),
 }
 
 
@@ -145,12 +161,21 @@ def test_each_platform_has_its_own_browser_node_and_ffmpeg_laid_out_the_same():
         assert browser.url.startswith("https://cdn.playwright.dev/builds/cft/156.0.8078.4/")
         assert (browser.unpack, browser.strip) == ("zip", 1)
         assert node.url.startswith("https://nodejs.org/dist/v24.21.0/")
-        top = names[1].removesuffix(".tar.xz")
-        assert (node.unpack, node.strip, node.only) == ("tar.xz", 1, (f"{top}/bin/node",
-                                                                       f"{top}/LICENSE"))
+        # (Windows' Node is a zip with node.exe at its top; its programs are .exe files.)
+        exe = ".exe" if platform.startswith("windows") else ""
+        top = names[1].removesuffix(".zip" if exe else ".tar.xz")
+        assert (node.unpack, node.strip, node.only) == (
+            "zip" if exe else "tar.xz", 1,
+            (f"{top}/node.exe" if exe else f"{top}/bin/node", f"{top}/LICENSE"))
         assert ffmpeg.url.startswith("https://files.pythonhosted.org/packages/")
         assert (ffmpeg.unpack, ffmpeg.member) == ("zip", "portable_ffmpeg_full/ffmpeg.tar.xz")
-        assert ffmpeg.only == ("ffmpeg", "ffprobe", "FFmpeg-GPL-3.0.txt", "SOURCE.txt")
+        assert ffmpeg.only == (f"ffmpeg{exe}", f"ffprobe{exe}", "FFmpeg-GPL-3.0.txt",
+                               "SOURCE.txt")
+        # Its tools are at the same paths on every platform.
+        tools = _entry().manifest.pack.platform_tools[platform]
+        assert tools == {"node": f"node/node{exe}" if exe else "node/bin/node",
+                         "chromium": f"browser/chrome-headless-shell{exe}",
+                         "ffmpeg": f"ffmpeg/bin/ffmpeg{exe}", "ffprobe": f"ffmpeg/bin/ffprobe{exe}"}
         # Every pin added for another platform also carries the size its publisher gives.
         assert platform == "linux-x64" or all(d.size for d in (browser, node, ffmpeg))
     # The same FFmpeg wheels Haskap pins for its own use, where it pins them.
@@ -160,15 +185,14 @@ def test_each_platform_has_its_own_browser_node_and_ffmpeg_laid_out_the_same():
     assert (arm64.url, arm64.sha256, arm64.size) == (pinned["aarch64"]["url"],
                                                      pinned["aarch64"]["sha256"],
                                                      pinned["aarch64"]["size"])
-    # Its tools are at the same paths on every platform.
-    assert _entry().manifest.pack.tools["chromium"] == "browser/chrome-headless-shell"
 
 
 def test_its_brief_points_hyperframes_at_the_pinned_programs_and_forbids_the_network():
     from harness.entries import packs
 
     e = _entry()
-    text = packs.brief(e, Path("/out")) if install.installed(e) else \
+    out = Path("/out")   # (on Windows \out)
+    text = packs.brief(e, out) if install.installed(e) else \
         (e.adapter_dir / "brief.md").read_text(encoding="utf-8")
     for name in ("HYPERFRAMES_BROWSER_PATH", "HYPERFRAMES_FFMPEG_PATH",
                  "HYPERFRAMES_FFPROBE_PATH"):
@@ -176,7 +200,7 @@ def test_its_brief_points_hyperframes_at_the_pinned_programs_and_forbids_the_net
     assert "API key" in text and "npm or npx" in text
     assert "hyperframes lint" in text and "hyperframes snapshot" in text
     if install.installed(e):
-        assert "/out/video.mp4" in text and "/out/still.png" in text
+        assert f"{out}/video.mp4" in text and f"{out}/still.png" in text
         assert f"{e.source_dir}/skills/hyperframes/SKILL.md" in text
 
 
@@ -202,6 +226,12 @@ def _ready() -> bool:
 
 
 @pytest.mark.skipif(not _ready(), reason="HyperFrames is not installed here, or no sandbox")
+# (On Windows HyperFrames installs, and its lint runs in the sandbox, but its render drives
+# Chrome over Chrome's DevTools pipe (Puppeteer's pipe: true), which does not connect inside an
+# AppContainer yet: the browser in Windows' sandbox is still being built.)
+@pytest.mark.skipif(sys.platform == "win32", reason=(
+    "its render drives Chrome over its DevTools pipe, which does not connect in Windows' "
+    "sandbox yet"))
 def test_the_jail_renders_a_composition_to_an_mp4_with_no_network(tmp_path):
     e = _entry()
     inst = install.installed(e)
