@@ -13,7 +13,10 @@
 #   installed, which fails in an AppContainer (com_error: the path is not found): in a jail it
 #   reads those folders from APPDATA, LOCALAPPDATA and PROGRAMDATA, which the jail names (its
 #   own home's, harness.runtime.windows_jail.rewrite_env), a program's own data folder from
-#   XDG_DATA_HOME when Haskap names one. Then the next sitecustomize on sys.path, if any, runs.
+#   XDG_DATA_HOME when Haskap names one. And multiprocessing's pipes (its Queue and Pipe, which
+#   a spawned worker talks over: AIDE's interpreter, a Pool) are named under \\.\pipe\LOCAL\,
+#   the only place a program in an AppContainer may make a named pipe (anywhere else Windows
+#   refuses it, and every Queue fails). Then the next sitecustomize on sys.path, if any, runs.
 # Used by: every Python program the Windows jail starts without -I or -E
 #   (windows_jail.with_helpers puts this folder first on PYTHONPATH), and
 #   tests/native_runtime/test_windows_jail.py.
@@ -83,15 +86,49 @@ def _folder_from_env(csidl_name: str, fallback):
     return value if value else fallback(csidl_name)
 
 
-# Makes appdirs, once a program imports it, read its known folders from the environment.
-def _appdirs_from_environment() -> None:
+# Makes appdirs read its known folders from the environment (once a program imports it).
+def _appdirs_patch(module) -> None:
+    found = getattr(module, "_get_win_folder", None)
+    if callable(found):
+        module._get_win_folder = lambda c: _folder_from_env(c, found)
+
+
+# The start of a named pipe's name, and of one a program in an AppContainer may make.
+_PIPES = "\\\\.\\pipe\\"
+_LOCAL_PIPES = _PIPES + "LOCAL\\"
+
+
+# Makes multiprocessing.connection name its pipes under \\.\pipe\LOCAL\ (once a program
+# imports it): its arbitrary_address("AF_PIPE"), which its Pipe and Listener name theirs by.
+def _multiprocessing_patch(module) -> None:
+    real = getattr(module, "arbitrary_address", None)
+    if not callable(real):
+        return
+
+    def arbitrary_address(family):
+        address = real(family)
+        if family == "AF_PIPE" and isinstance(address, str) \
+                and address.startswith(_PIPES) and not address.startswith(_LOCAL_PIPES):
+            address = _LOCAL_PIPES + address[len(_PIPES):]
+        return address
+
+    module.arbitrary_address = arbitrary_address
+
+
+# Each module patched as a program imports it, by name.
+_PATCHES = {"appdirs": _appdirs_patch, "multiprocessing.connection": _multiprocessing_patch}
+
+
+# Patches each module of _PATCHES once a program imports it.
+def _patch_on_import() -> None:
     import importlib.abc
     import importlib.util
 
     class _Finder(importlib.abc.MetaPathFinder):
 
         def find_spec(self, name, path=None, target=None):
-            if name != "appdirs":
+            patch = _PATCHES.get(name)
+            if patch is None:
                 return None
             sys.meta_path.remove(self)
             try:
@@ -104,9 +141,7 @@ def _appdirs_from_environment() -> None:
 
             def exec_module(module):
                 run(module)
-                found = getattr(module, "_get_win_folder", None)
-                if callable(found):
-                    module._get_win_folder = lambda c: _folder_from_env(c, found)
+                patch(module)
 
             spec.loader.exec_module = exec_module
             return spec
@@ -137,5 +172,5 @@ if sys.platform == "win32":
         inside = False
     if inside:
         _private_folders_inherit()
-        _appdirs_from_environment()
+        _patch_on_import()
 _next_sitecustomize()

@@ -584,6 +584,39 @@ def test_appdirs_finds_the_jails_own_folders(tmp_path, monkeypatch):
     assert p.stdout.split()[0] == str(work / "data" / "crewai")
 
 
+# Checks, in a real AppContainer of this PC, that multiprocessing works there: a spawned worker
+# talks over a Queue (AIDE runs each script so), whose pipes may be made only under
+# \\.\pipe\LOCAL\ in an AppContainer.
+@pytest.mark.skipif(sys.platform != "win32" or bool(windows_jail.problem()),
+                    reason="Windows' sandbox")
+def test_a_spawned_worker_talks_over_a_queue_in_the_jail(tmp_path):
+    import subprocess
+
+    from harness.runtime import confine
+
+    work = tmp_path / "w"
+    work.mkdir()
+    (work / "mp.py").write_text(
+        "import multiprocessing as mp\n"
+        "from multiprocessing import connection\n"
+        "def work(q):\n"
+        "    q.put(6 * 7)\n"
+        "if __name__ == '__main__':\n"
+        "    q = mp.Queue()\n"
+        "    p = mp.Process(target=work, args=(q,))\n"
+        "    p.start()\n"
+        "    print(q.get(timeout=60))\n"
+        "    p.join(60)\n"
+        "    print(connection.arbitrary_address('AF_PIPE').startswith('\\\\\\\\.\\\\pipe\\\\LOCAL\\\\'))\n",
+        encoding="utf-8")
+    argv = confine.command([sys.executable, str(work / "mp.py")], [str(work)])
+    env = {k: os.environ[k] for k in ("SystemRoot",) if k in os.environ}
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=180, env=env, cwd=work,
+                       check=False)
+    assert p.returncode == 0, p.stderr[-1500:]
+    assert p.stdout.split() == ["42", "True"], (p.stdout, p.stderr[-1500:])
+
+
 # A Python environment Haskap installs makes its private folders in the jail even when started
 # with -I (an MCP server's, a shim's), which skips the jail's sitecustomize: its site runs the
 # installation's jail hook (install.JAIL_HOOK), which acts only in Haskap's AppContainer.

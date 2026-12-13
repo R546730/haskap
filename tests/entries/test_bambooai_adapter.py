@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -28,9 +29,6 @@ from harness.entries import broker, install, registry, search_service, support
 from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker
 from tests.support import grant_probe
-
-linux_only = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "BambooAI runs only on Linux x86-64"))
 
 NOTE = ("###NOTE###\n- Question as understood: the mean of y\n- Best estimate so far: none yet\n"
         "- Held fixed: nothing yet\n- Open doubts: none\n- Plan: search, compute, report\n"
@@ -136,7 +134,6 @@ class Checker:
         return risk_checker.Decision(True, "fine")
 
 
-@linux_only
 def test_its_manifest_upstream_copy_and_lockfile():
     e = registry.entries()["bambooai"]
     assert e.source_refusal() == ""
@@ -258,11 +255,13 @@ def test_its_installed_anthropic_client_reads_the_proxy_address():
 
     inst = install.installed(registry.entries()["bambooai"])
     out = subprocess.run(
-        [str(inst / "venv" / "bin" / "python"), "-I", "-c",
+        [str(install.venv_python(inst / "venv")), "-I", "-c",
          ("import anthropic; c = anthropic.Client(api_key='hx-grant'); "
           "print(anthropic.__version__, c.base_url)")],
         capture_output=True, text=True, timeout=60, check=False,
-        env={"ANTHROPIC_BASE_URL": "http://127.0.0.1:9", "PATH": "/usr/bin:/bin"})
+        env={"ANTHROPIC_BASE_URL": "http://127.0.0.1:9",
+             **({"SystemRoot": os.environ.get("SystemRoot", "")} if sys.platform == "win32"
+                else {"PATH": "/usr/bin:/bin"})})
     assert out.returncode == 0, out.stderr
     assert out.stdout.split() == ["2.8.0", "http://127.0.0.1:9"]
 
@@ -334,7 +333,9 @@ def test_it_runs_jailed_searches_through_haskap_and_draws_its_figure(tmp_path, m
     rows = [json.loads(ln) for ln in (tmp_path / "record" / "execve-audit.jsonl")
             .read_text(encoding="utf-8").splitlines() if ln.strip()]
     assert rows and all(r.get("decision") == "allow" for r in rows), rows
-    shown = [(str(r.get("via")), " ".join(r.get("argv") or [])) for r in rows]
+    # (Its paths with forward slashes and without Windows' .exe, to compare on every platform.)
+    shown = [(str(r.get("via")), " ".join(r.get("argv") or []).replace("\\", "/")
+              .replace(".exe", "")) for r in rows]
     assert any(v == "classify" and " -u " in a and "/python" in a for v, a in shown), shown
     browser = [(v, a) for v, a in shown
                if a.split(" ", 1)[0].endswith(("kaleido/executable/kaleido", "bin/kaleido"))]

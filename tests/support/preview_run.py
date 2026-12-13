@@ -11,6 +11,7 @@ import json
 import os
 import shutil
 import socket
+import sys
 import tempfile
 import threading
 import time
@@ -38,6 +39,27 @@ class _Checker:
         return risk_checker.Decision(True, "fine")
 
 
+# Returns: A connection to the preview bridge in folder ``where`` (its bridge.sock), by a short
+#   relative path; on Windows, where Python names no AF_UNIX, as Haskap's previews reach it
+#   (harness.ui.previews.connect: Winsock's).
+def connect(where: Path) -> socket.socket:
+    if sys.platform == "win32":
+        from harness.ui import previews
+
+        return previews.connect(where)
+    s = socket.socket(socket.AF_UNIX)
+    here = Path.cwd()
+    os.chdir(where)        # its socket's path, relative: a short one
+    try:
+        s.connect("bridge.sock")
+    except OSError:
+        s.close()
+        raise
+    finally:
+        os.chdir(here)
+    return s
+
+
 # The page being served: its bridge's port list, a GET through the bridge, and, once the
 # block ends, the run's outcome.
 class Served:
@@ -49,13 +71,7 @@ class Served:
     # Returns: The raw HTTP answer to GET ``path`` on loopback ``port`` in the jail (b"" when
     #   the bridge refuses the port); with ``body`` (JSON), to a POST of it.
     def get(self, port: int, path: str, body: dict | None = None) -> bytes:
-        s = socket.socket(socket.AF_UNIX)
-        here = Path.cwd()
-        os.chdir(self.where)        # its socket's path, relative: a short one
-        try:
-            s.connect("bridge.sock")
-        finally:
-            os.chdir(here)
+        s = connect(self.where)
         s.settimeout(20)
         data = json.dumps(body).encode() if body is not None else b""
         s.sendall(f"{port}\n{'POST' if body is not None else 'GET'} {path} HTTP/1.1\r\n"
