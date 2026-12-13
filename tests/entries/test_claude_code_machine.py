@@ -436,8 +436,10 @@ def check_machine_run(got: dict, sent: bytes) -> None:
 
 @pytest.mark.skipif(not _ready(), reason="the pinned Claude Code is not installed here, or no "
                                          "sandbox")
-@pytest.mark.skipif(sys.platform == "win32", reason="this Windows PC reaches no machine yet: the "
-                    "local stand-in's tunnel cannot start here (WinError 2)")
+@pytest.mark.skipif(sys.platform == "win32", reason="a machine runs Haskap's Linux machine agent "
+                    "(remote_agent.py: bubblewrap, Linux's resource limits), so this Windows PC "
+                    "cannot stand in for one, and a Linux machine is refused an installation "
+                    "made here for windows-x64 (remote.Machine's platform check)")
 def test_claude_code_runs_on_a_machine_on_the_claude_plan(anthropic, tmp_path, monkeypatch):
     from tests.entries.test_remote_entry import _Recording
 

@@ -73,6 +73,7 @@ import shutil
 import socket
 import stat
 import subprocess
+import sys
 import tarfile
 import tempfile
 import threading
@@ -155,10 +156,20 @@ class RemoteRefused(ValueError):
     pass
 
 
-# Returns: The shell command running the agent with ``args`` on the machine.
+# Returns: The shell command running the agent with ``args`` on the machine. From Windows,
+#   whose command lines hold at most 32767 characters (the agent's source is longer: WinError
+#   206 for the ssh or sh started with it), the same source compressed (zlib, then base64) and
+#   run by a line that unpacks it there, as the same `-c` program with the same arguments.
 def agent_command(*args: str) -> str:
-    return shlex.join([REMOTE_PYTHON, "-I", "-c", AGENT.read_text(encoding="utf-8"),
-                       *[str(a) for a in args]])
+    source = AGENT.read_text(encoding="utf-8")
+    if sys.platform == "win32":
+        import base64
+        import zlib
+
+        packed = base64.b64encode(zlib.compress(source.encode("utf-8"), 9)).decode("ascii")
+        source = ("import base64, zlib; exec(compile(zlib.decompress(base64.b64decode("
+                  f"'{packed}')).decode('utf-8'), '<haskap-agent>', 'exec'))")
+    return shlex.join([REMOTE_PYTHON, "-I", "-c", source, *[str(a) for a in args]])
 
 
 # ---------------------------------------------------------------------------------------
@@ -166,7 +177,8 @@ def agent_command(*args: str) -> str:
 
 
 # A stand-in that runs the machine's commands on this computer (sh -c) and makes each
-# reverse tunnel with a relay from a Unix socket at the machine's path to the one here.
+# reverse tunnel with a relay from a Unix socket at the machine's path to the one here. On
+# Windows, which has no /bin/sh, its sh is Haskap's pinned BusyBox's (local_shell).
 class LocalTransport:
 
     def __init__(self) -> None:
@@ -175,19 +187,17 @@ class LocalTransport:
     def run(self, command: str, *, stdin=None, stdout=None, timeout: float = COMMAND_TIMEOUT
             ) -> subprocess.CompletedProcess:
         kw = {"input": stdin} if isinstance(stdin, bytes) or stdin is None else {"stdin": stdin}
-        from harness.runtime.run_env import subprocess_env
-
-        return subprocess.run(["/bin/sh", "-c", command], **_outs(stdout),
-                              timeout=timeout, check=False, env=subprocess_env(), **kw)
+        return subprocess.run([*local_shell(), "-c", command], **_outs(stdout),
+                              timeout=timeout, check=False, env=_local_env(), **kw)
 
     def session(self, command: str, forwards: list[tuple[str, str]]) -> subprocess.Popen:
         for there, here in forwards:
             self._relays.append(_Relay(there, here).start())
-        from harness.runtime.run_env import subprocess_env
-
-        proc = subprocess.Popen(["/bin/sh", "-c", command], stdin=subprocess.PIPE,
+        proc = subprocess.Popen([*local_shell(), "-c", command], stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                env=subprocess_env(), preexec_fn=no_core.off)  # noqa: PLW1509 - see no_core
+                                env=_local_env(),
+                                # (Windows has no preexec_fn, nor core dumps to turn off.)
+                                preexec_fn=None if sys.platform == "win32" else no_core.off)  # noqa: PLW1509 - see no_core
         threading.Thread(target=self._close_after, args=(proc,), daemon=True).start()
         return proc
 
@@ -195,6 +205,35 @@ class LocalTransport:
         proc.wait()
         for r in self._relays:
             r.close()
+
+
+# Returns: The sh LocalTransport runs a command line with: /bin/sh; on Windows Haskap's pinned
+#   BusyBox's sh (harness.runtime.toolchains.busybox, Windows' workspace shell).
+# Errors: OSError (ENOENT, as a missing /bin/sh would be) when BusyBox is not installed there.
+def local_shell() -> list[str]:
+    if sys.platform != "win32":
+        return ["/bin/sh"]
+    import errno
+
+    from harness.runtime import toolchains
+
+    found = toolchains.busybox()
+    if found is None:
+        raise OSError(errno.ENOENT, "the pinned BusyBox, the sh a machine stand-in runs its "
+                                    "commands with on Windows, is not installed")
+    return [str(found), "sh"]
+
+
+# Returns: The environment LocalTransport's commands run with (subprocess_env); on Windows with
+#   BusyBox's folder first on its PATH, where its python3 is (toolchains.PYTHON3_SHIM).
+def _local_env() -> dict[str, str]:
+    from harness.runtime.run_env import subprocess_env
+
+    env = subprocess_env()
+    if sys.platform == "win32":
+        env["PATH"] = os.pathsep.join([str(Path(local_shell()[0]).parent),
+                                       *(env.get("PATH") or "").split(os.pathsep)])
+    return env
 
 
 # A Unix socket at ``there`` relaying each connection to the Unix socket ``here``.

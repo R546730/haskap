@@ -1106,6 +1106,43 @@ def test_the_support_matrix_names_the_missing_machine(world, monkeypatch):
     assert support.refusal(m, "api_key", "machine") == ""
 
 
+# The machine stand-in runs a command line with this computer's sh: /bin/sh, or on Windows,
+# which has none, Haskap's pinned BusyBox's sh (a missing /bin/sh was WinError 2 there).
+def test_the_machine_stand_in_runs_its_commands_with_this_computers_sh():
+    import sys
+
+    from harness.runtime import toolchains
+
+    if sys.platform == "win32" and toolchains.busybox() is None:
+        pytest.skip("the pinned BusyBox is not installed here")
+    p = remote.LocalTransport().run('echo "$((1 + 2))"')
+    assert (p.returncode, p.stdout.strip()) == (0, b"3"), p.stderr
+    assert remote.local_shell()[-1] == "sh"
+
+
+# From Windows, whose command lines hold at most 32767 characters (the agent's source alone is
+# longer: WinError 206 for the ssh started with it), the agent is sent compressed in a line that
+# unpacks it there: the same source, run as the same -c program with the same arguments.
+def test_from_windows_the_agent_is_sent_in_a_line_windows_can_start(monkeypatch):
+    import base64
+    import re
+    import shlex
+    import zlib
+
+    assert len(remote.AGENT.read_text(encoding="utf-8")) > 32767
+    monkeypatch.setattr(remote.sys, "platform", "linux")
+    plain = remote.agent_command("probe", "/r")
+    monkeypatch.setattr(remote.sys, "platform", "win32")
+    line = remote.agent_command("probe", "/r")
+    assert len(line) < 32767 < len(plain)
+    argv = shlex.split(line)
+    assert argv[:3] == [remote.REMOTE_PYTHON, "-I", "-c"] and argv[4:] == ["probe", "/r"]
+    packed = re.search(r"b64decode\('([A-Za-z0-9+/=]+)'\)", argv[3]).group(1)
+    assert zlib.decompress(base64.b64decode(packed)).decode("utf-8") == \
+        remote.AGENT.read_text(encoding="utf-8")
+    compile(argv[3], "<line>", "exec")
+
+
 # ---------------------------------------------------------------------------------------
 # The machine's side: shipping and bringing back
 
