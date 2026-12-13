@@ -16,6 +16,7 @@ import json
 import os
 import re
 import shlex
+import sys
 from pathlib import Path
 
 import pytest
@@ -690,19 +691,22 @@ def _run_entry(entry_id: str, point: str, ws: Path, run_dir: Path, inputs=None,
     return outcome, run_dir / "out", checker
 
 
+# A program the sample's tests start, checked before it runs: /bin/true, on Windows Python
+# itself (the jail's interpreter, which a test finds as sys.executable).
+TOOL = "[sys.executable, '-c', 'pass']" if sys.platform == "win32" else "['/bin/true']"
 PROJECT = {
     "src/calc.py": ("def add(a, b):\n    return a + b\n\n\n"
                     "def is_adult(age):\n    return age >= 18\n"),
     # Its tests check add well but is_adult only far from the boundary: a mutant of >= to >
     # survives.
-    "tests/test_calc.py": ("import subprocess\n\nfrom calc import add, is_adult\n\n\n"
+    "tests/test_calc.py": ("import subprocess\nimport sys\n\nfrom calc import add, is_adult\n\n\n"
                            "def test_add():\n    assert add(2, 3) == 5\n"
                            "    assert add(-1, 1) == 0\n\n\n"
                            "def test_is_adult():\n    assert is_adult(40)\n"
                            "    assert not is_adult(3)\n\n\n"
                            # A program its tests start, checked before it runs.
                            "def test_a_tool_runs():\n"
-                           "    assert subprocess.run(['/bin/true']).returncode == 0\n"),
+                           f"    assert subprocess.run({TOOL}).returncode == 0\n"),
     "pyproject.toml": ("[tool.mutmut]\nsource_paths = [\"src/\"]\n"
                        "pytest_add_cli_args_test_selection = [\"tests/\"]\n\n"
                        "[tool.pytest.ini_options]\npythonpath = [\"src\"]\n"),
@@ -726,7 +730,9 @@ def test_mutmut_scores_the_tests_and_shows_the_mutant_they_miss(tmp_path):
     from harness.runtime import execve_guard
 
     rows = execve_guard.read_record(tmp_path / execve_guard.RECORD_NAME)
-    assert any(r["argv"][:1] == ["/bin/true"] and r["via"] != "launch"
+    tool = (lambda a: a[1:2] == ["-c"] and a[0].lower().endswith("python.exe")) \
+        if sys.platform == "win32" else (lambda a: a[:1] == ["/bin/true"])
+    assert any(tool(r["argv"]) and r["via"] != "launch"
                and r["decision"] == "allow" for r in rows), rows
     assert {r["via"] for r in rows} >= {"launch"}, rows
 

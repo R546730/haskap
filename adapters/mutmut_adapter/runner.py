@@ -29,9 +29,11 @@ import hashlib
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 from adapters._shared import project_deps, source_metadata
+from adapters._shared.jail_path import jail_path
 from adapters._shared.project_copy import copy_project
 from harness.entries.contract import LaunchPlan, Outcome
 
@@ -122,7 +124,9 @@ class _Runner:
             browse = {"ttyd": str(runnable_ttyd(ctx)), "port": BROWSE_PORT}
         cache.mkdir(parents=True, exist_ok=True)
         project = copy_project(ctx.workspace, ctx.scratch / "project")
-        python = ctx.install_dir / "venv" / "bin" / "python"
+        from harness.entries import install
+
+        python = install.venv_python(ctx.install_dir / "venv")
         # The project's own dependencies, for mutmut's Python and the tests it runs.
         deps = project_deps.install(ctx, python, project)
         if deps.note:
@@ -131,26 +135,30 @@ class _Runner:
         # It reads its own version from its package metadata, made here (it is not installed).
         meta = source_metadata.dist_info(ctx.scratch, "mutmut", ctx.entry.manifest.upstream.tag)
         paths = [str(SHIM), str(ctx.entry.source_dir / "src"), str(meta)]
-        own = next(iter(sorted((ctx.workspace / ".venv" / "lib").glob(
-            "python3.12/site-packages"))), None) if (ctx.workspace / ".venv").is_dir() else None
+        # (A project's own environment keeps its packages in Lib\site-packages on Windows.)
+        own = next(iter(sorted((ctx.workspace / ".venv").glob(
+            "Lib/site-packages" if sys.platform == "win32" else "lib/python3.12/site-packages"
+        ))), None) if (ctx.workspace / ".venv").is_dir() else None
         if own is not None and not own.is_symlink():
             paths.append(str(own))
         home = ctx.scratch / "home"
         home.mkdir(parents=True, exist_ok=True)
         env = {"HOME": str(home), "TMPDIR": str(ctx.scratch), "LANG": "C.UTF-8",
-               "NO_COLOR": "1", "TERM": "dumb", "PYTHONPATH": ":".join(paths),
-               "PYTHONDONTWRITEBYTECODE": "1", "PATH": f"{python.parent}:/usr/bin:/bin",
+               "NO_COLOR": "1", "TERM": "dumb", "PYTHONPATH": os.pathsep.join(paths),
+               "PYTHONDONTWRITEBYTECODE": "1", "PATH": jail_path(python.parent),
                "HASKAP_MUTMUT": json.dumps({**settings, "cache": str(cache),
                                             "apply_to": str(ctx.workspace)
                                             if point in (APPLY, BROWSE) else "",
                                             "browse": browse})}
+        if sys.platform == "win32":
+            # Its progress and report are UTF-8 (its spinner, its emoji), not the console's
+            # code page Windows would give a pipe.
+            env["PYTHONUTF8"] = "1"
         if point == BROWSE:
             # A real terminal (ttyd gives its program TERM=xterm-256color as well).
             env.update({"TERM": "xterm-256color", "COLORTERM": "truecolor"})
             env.pop("NO_COLOR", None)
         env.update(project_deps.env(deps, env["PYTHONPATH"]))
-        from harness.entries import install
-
         root = install.interpreter_root(ctx.install_dir)
         argv = [str(python), "-m", "haskap_mutmut", str(project), str(ctx.outputs_dir)]
         writes = (ctx.workspace,) if point in (APPLY, BROWSE) else ()
