@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -130,8 +131,10 @@ def test_its_route_account_and_hosts_are_gpt_researchers_defaults():
 
 def _installed(tmp_path: Path, monkeypatch) -> Path:
     inst = tmp_path / "inst"
-    (inst / "venv" / "bin").mkdir(parents=True)
-    (inst / "venv" / "bin" / "python").write_bytes(b"#!/bin/sh\n")
+    # Its environment's interpreter where the platform puts it (Scripts\python.exe on Windows).
+    py = install.venv_python(inst / "venv")
+    py.parent.mkdir(parents=True)
+    py.write_bytes(b"#!/bin/sh\n")
     monkeypatch.setattr(install, "installed", lambda entry: inst)
     return inst
 
@@ -140,7 +143,7 @@ def test_its_server_is_the_shim_on_its_source(tmp_path, monkeypatch):
     inst = _installed(tmp_path, monkeypatch)
     e = _entry()
     (srv,) = packs.mcp_servers(e).values()
-    assert srv["command"] == str(inst / "venv" / "bin" / "python")
+    assert srv["command"] == str(install.venv_python(inst / "venv"))
     assert srv["args"] == ["-I", f"{e.adapter_dir}/shim/haskap_gptr_mcp.py", str(e.source_dir)]
     assert srv["env"]["TIKTOKEN_CACHE_DIR"].startswith(f"{inst}/venv/lib/")
     assert srv["tools"] == list(TOOLS) and srv["code_tools"] == {}
@@ -150,9 +153,6 @@ def test_its_server_is_the_shim_on_its_source(tmp_path, monkeypatch):
 # server.py imported and its FastMCP server run; its routes under their own names, its host's
 # own grant removed; what it prints goes to stderr, its stdout (the buffer mcp's stdio transport
 # writes to) the protocol's alone.
-@pytest.mark.skipif(sys.platform == "win32",
-                    reason="its shim runs in its Linux jail on the system python3 "
-                           "(/usr/bin/python3); GPT Researcher MCP runs only on Linux")
 def test_its_shim_gives_its_routes_and_none_of_its_hosts_grant(tmp_path):
     src = tmp_path / "src"
     src.mkdir()
@@ -166,9 +166,14 @@ def test_its_shim_gives_its_routes_and_none_of_its_hosts_grant(tmp_path):
         " 'nltk': os.environ.get('NLTK_DATA')}).encode())\n        sys.stdout.flush()\n"
         "mcp = M()\n", encoding="utf-8")
     shim = _entry().adapter_dir / "shim" / "haskap_gptr_mcp.py"
+    # The system python3 on Linux; on Windows this Python's own interpreter (a venv's
+    # python.exe only starts it), with where Windows is.
+    python = getattr(sys, "_base_executable", sys.executable) if sys.platform == "win32" \
+        else "/usr/bin/python3"
+    windows = {k: v for k, v in os.environ.items() if k.upper() in ("SYSTEMROOT", "WINDIR")}
     proc = subprocess.run(
-        ["/usr/bin/python3", "-I", str(shim), str(src)], capture_output=True, text=True,
-        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path),
+        [python, "-I", str(shim), str(src)], capture_output=True, text=True,
+        env={**windows, "PATH": "/usr/bin:/bin", "HOME": str(tmp_path),
              "HASKAP_TOOL__OPENAI_BASE_URL": "http://127.0.0.1:1",
              "HASKAP_TOOL__OPENAI_API_KEY": "hx-tool", "OPENAI_API_KEY": "hx-host",
              "ANTHROPIC_AUTH_TOKEN": "hx-host",
@@ -178,7 +183,29 @@ def test_its_shim_gives_its_routes_and_none_of_its_hosts_grant(tmp_path):
     assert "a report streamed" in proc.stderr
     assert json.loads(proc.stdout) == {"where": "its own folder", "base": "http://127.0.0.1:1",
                                        "key": "hx-tool", "own": None, "left": [],
-                                       "nltk": f"{tmp_path}/.cache/nltk_data"}
+                                       "nltk": str(tmp_path / ".cache" / "nltk_data")}
+
+
+# Its shim names tiktoken's encodings in LiteLLM's wheel where its environment has them when
+# the folder its manifest names is not there (Windows keeps site-packages in Lib\site-packages),
+# and leaves a folder that is there as it is.
+def test_its_shim_finds_the_bundled_tiktoken_encodings(tmp_path, monkeypatch):
+    shim = _entry().adapter_dir / "shim" / "haskap_gptr_mcp.py"
+    spec = importlib.util.spec_from_file_location("haskap_gptr_mcp_t", shim)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    pkg = tmp_path / "site" / "litellm"
+    (pkg / "litellm_core_utils" / "tokenizers").mkdir(parents=True)
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    monkeypatch.syspath_prepend(str(tmp_path / "site"))
+    monkeypatch.setenv("TIKTOKEN_CACHE_DIR", str(tmp_path / "venv" / "lib" / "python3.12"))
+    mod.tiktoken_cache()
+    assert os.environ["TIKTOKEN_CACHE_DIR"] == str(pkg / "litellm_core_utils" / "tokenizers")
+    there = tmp_path / "there"
+    there.mkdir()
+    monkeypatch.setenv("TIKTOKEN_CACHE_DIR", str(there))
+    mod.tiktoken_cache()
+    assert os.environ["TIKTOKEN_CACHE_DIR"] == str(there)
 
 
 def test_its_brief_says_how_to_research_and_where_the_report_goes(tmp_path):
