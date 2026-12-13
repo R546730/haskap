@@ -192,6 +192,10 @@ def test_ordinary_environment_still_reaches_the_suite(target,
     os.environ["HASKAP_NOT_A_SECRET"] = "stray"
     # (A variable set for one command: POSIX sh's prefix; cmd.exe's `set`, on Windows.)
     setting = "SUITE_SETTING=keep-me " if sys.platform != "win32" else "set SUITE_SETTING=keep-me&& "
+    if sys.platform == "win32":
+        # (cmd.exe in Windows' sandbox starts a program by its name on PATH, never by a full
+        # path: a command of cmd.exe's own names it so, and Haskap's interpreter is on PATH.)
+        command = f'python "{repo / "dump_env.py"}"'
     run_tests(command=f"{setting}{command}", cwd=repo, timeout=120)
     dumped = _dumped(env_file)
     assert "SUITE_SETTING=keep-me" in dumped

@@ -82,7 +82,10 @@ Three things work differently for a program in Windows' sandbox, and Haskap allo
   is already private to you and the sandbox. A project's own `sitecustomize` still runs after
   it. A Python program started with `-I` or `-E` does not get it.
 - `cmd.exe` in the sandbox cannot start a program named by its full path (it says "Access is
-  denied"), but starts one it finds on `PATH`. Haskap's hooks are written that way.
+  denied"), but starts one it finds on `PATH`. Haskap's hooks are written that way. A test
+  command that is only a program named by its full path and its arguments is started directly,
+  without `cmd.exe`; one that uses `cmd.exe` itself (`&&`, `>`, `set`, `%VAR%`) must name its
+  programs as `PATH` finds them (`python -m pytest`, not `C:\...\python.exe -m pytest`).
 
 ShellCheck's "fix" applies its changes with git: install Git for Windows in Program Files,
 where every sandboxed program may run it.

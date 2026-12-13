@@ -64,13 +64,39 @@ NETWORK = {TESTS: confine.REGISTRIES, INSTALLS: confine.REGISTRIES, PROBES: conf
 # Returns: The argv that runs the person's command line ``command`` in this computer's shell:
 #   /bin/sh -c; on Windows cmd.exe /d /s /c (as subprocess's shell=True there), since a
 #   person's command on Windows is written for it, and no POSIX shell starts in Windows'
-#   sandbox.
+#   sandbox. On Windows a command that is only a program named by its full path and its
+#   arguments (nothing cmd.exe itself would read: no & | < > ^ % or parentheses, and not a
+#   batch file) is that program and those arguments, started directly: cmd.exe in Windows'
+#   sandbox starts no program named by a full path ("Access is denied": it looks the path up
+#   from the drive's root, which a program in an AppContainer may not list), and would only
+#   have started it as it is.
 def shell_argv(command: str) -> list[str]:
     if sys.platform != "win32":
         return ["/bin/sh", "-c", command]
+    direct = _program_and_arguments(command)
+    if direct:
+        return direct
     cmd = os.environ.get("ComSpec") or os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
                                                     "System32", "cmd.exe")
     return [cmd, "/d", "/s", "/c", command]     # (quoted whole as one argument; /s strips it)
+
+
+# Returns: Windows command line ``command`` as its program and arguments when it is only a
+#   program named by its full path (an existing file, not a batch file) and its arguments,
+#   with nothing in it cmd.exe would read itself; [] otherwise.
+def _program_and_arguments(command: str) -> list[str]:
+    if any(c in command for c in "&|<>^%()\r\n"):
+        return []
+    from harness.runtime import windows_process
+
+    parts = windows_process.split(command.strip())
+    if not parts:
+        return []
+    program = parts[0]
+    if (not os.path.isabs(program) or not os.path.isfile(program)
+            or program.lower().endswith((".bat", ".cmd"))):
+        return []
+    return parts
 
 
 # Runs command confined in cwd with the fixed network of its kind.
