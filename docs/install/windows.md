@@ -226,6 +226,18 @@ access list passes nothing on). When it moves an installation, a toolchain, or a
 file of the shared data store into place, Haskap makes it take its access list from the
 folder it now sits in, so the sandbox's grants on that folder reach it.
 
+Qwen Code runs on Windows in the same sandbox, each with Haskap's check before every
+command and its connection's grant kept from every program it starts:
+
+- Qwen Code runs on its pinned Windows Node. Haskap starts its bundled CLI directly, as its
+  launcher would, because the launcher would start it as a second program. Its commands run
+  in Windows PowerShell (its own choice when `ComSpec` names PowerShell). Haskap's Node preload
+  also removes the variables `HASKAP_CLIENT_ONLY` names from every program Node starts,
+  because Qwen Code does not remove its key from its commands itself.
+
+A project's own settings, servers and hooks for it are not given on Windows, and the
+run says so: on Linux they run through Haskap's checked shell and server.
+
 ## What does not work on Windows yet
 
 - Catalog entries without a Windows build (most of the catalog today: each needs a Windows

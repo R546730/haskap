@@ -165,6 +165,57 @@ def test_fork_talks_with_its_child_inside_the_jail(tmp_path):
     }
 
 
+# Each way Node starts a program, with what the program (see.py, beside it) sees of
+# HASKAP_GRANT_T (none, when HASKAP_CLIENT_ONLY names it) and of HASKAP_KEEP_T (kept), the
+# agent's own environment passed whole or not at all.
+SCRUB_SCRIPT = r"""
+import { spawn, exec, execFile, spawnSync, execSync, execFileSync } from 'node:child_process';
+const [PY, SEE] = process.argv.slice(2);
+const out = {self: process.env.HASKAP_GRANT_T};
+const env = {...process.env};
+const run = (name, fn) => new Promise(res => fn(v => { out[name] = String(v).trim(); res(); }));
+const read = (p, done) => { let o = ''; p.stdout.on('data', d => o += d); p.on('close', () => done(o)); };
+await run('spawn', done => read(spawn(PY, [SEE]), done));
+await run('spawn_env', done => read(spawn(PY, [SEE], {env}), done));
+await run('execFile', done => execFile(PY, [SEE], {env}, (e, so) => done(e ? e.message : so)));
+await run('exec', done => exec(`"${PY}" "${SEE}"`, (e, so) => done(e ? e.message : so)));
+out.spawnSync = spawnSync(PY, [SEE], {env, encoding: 'utf8'}).stdout.trim();
+out.execSync = execSync(`"${PY}" "${SEE}"`, {encoding: 'utf8'}).trim();
+out.execFileSync = execFileSync(PY, [SEE]).toString().trim();
+console.log(JSON.stringify(out));
+"""
+
+
+# Checks that the variables HASKAP_CLIENT_ONLY names stay with the agent's own Node and reach
+# none of the programs it starts, by any of Node's ways, whatever environment it passes (any
+# case of the name, as Windows names variables), and that every other variable reaches them.
+def test_a_client_only_variable_reaches_no_program_node_starts_in_the_jail(tmp_path):
+    node = toolchains.node()
+    if node is None:
+        pytest.skip("the pinned Node is not installed")
+    program = Path(node["bin"]) / "node.exe"
+    work = tmp_path / "w"
+    work.mkdir()
+    (work / "t.mjs").write_text(SCRUB_SCRIPT, encoding="utf-8")
+    (work / "see.py").write_text(
+        "import os\nprint(os.environ.get('HASKAP_GRANT_T', 'none') + '/'"
+        " + os.environ.get('haskap_keep_t', 'none'))\n", encoding="utf-8")
+    layout = jail.JailSpec(chdir=work, mounts=(jail.ro(program.parent), jail.rw(work),
+                                               ("--unshare-net",)))
+    argv = jail.argv(layout, [str(program), str(work / "t.mjs"), sys.executable,
+                              str(work / "see.py")], missing=RuntimeError("no sandbox"))
+    env = {k: os.environ[k] for k in ("SystemRoot", "LOCALAPPDATA") if k in os.environ}
+    env.update({"HASKAP_GRANT_T": "hx-secret", "HASKAP_KEEP_T": "kept",
+                "HASKAP_CLIENT_ONLY": "OTHER_T, haskap_grant_t"})
+    p = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", timeout=180,
+                       env=env, cwd=work, check=False)
+    assert p.returncode == 0, p.stderr[-2000:]
+    got = json.loads(p.stdout.strip().splitlines()[-1])
+    seen = "none/kept"
+    assert got == {"self": "hx-secret", "spawn": seen, "spawn_env": seen, "execFile": seen,
+                   "exec": seen, "spawnSync": seen, "execSync": seen, "execFileSync": seen}
+
+
 # Checks that every jailed program is given Node's stdio help and the flags Node needs there,
 # once, after any NODE_OPTIONS of its own, and that the help is readable in the jail.
 def test_every_jailed_program_gets_nodes_stdio_help_and_may_read_it(tmp_path):
