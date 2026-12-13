@@ -105,6 +105,10 @@ const ENTRY_SETUP_CSS = `
 .es-cert{display:grid;gap:8px;min-width:0}
 .es-who{font-size:12.5px;color:var(--dim);display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap}
 .es-job{display:grid;gap:3px;padding:8px 0;border-top:1px solid var(--line-soft);min-width:0}
+.es-sites{display:grid;gap:2px;max-height:min(46vh,360px);overflow:auto;margin:8px 0;padding:4px 0;border-block:1px solid var(--line-soft)}
+.es-site{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;min-height:32px;padding:0 4px;overflow-wrap:anywhere}
+[data-part=entry-signins-dialog] select,[data-part=entry-signins-dialog] input[type=search]{width:100%;margin-top:4px}
+[data-part=entry-signins-dialog] label:not(.es-site){display:block;margin-bottom:8px}
 .es-job:first-of-type{border-top:0}
 /* What an entry keeps (entryKeptBlock): one row, Show opens the list by kind. */
 .kp{display:grid;gap:10px;min-width:0}
@@ -1057,6 +1061,7 @@ async function drawEntrySetup(box, e){
     if (signin) { g.append(signin); signin = null; }
   }
   const ex = entryExtrasGroup(e, s, redraw); if (ex) G.optional.append(ex);
+  if (s.browser_signins) G.optional.append(entryBrowserSigninsRow(e, s.browser_signins, redraw));
   // Runs by itself.
   for (const sv of d.services || []) {
     const g = block(G.own, T('Its {name}', {name: sv.service_name}), 'entry-setup-services');
@@ -1097,6 +1102,97 @@ async function drawEntrySetup(box, e){
   };
   for (const [k] of ES_GROUPS) if (k === 'storage' || G[k].children.length > 1) sec.append(fold(G[k], e.id + '|' + k));
   box.replaceChildren(sec);
+}
+
+// The sign-ins of sites the person chose from a browser on this computer, for an entry whose own
+// cookie import reads them (gstack's setup-browser-cookies: GET/POST
+// /api/entries/<id>/browser-signins): one row saying what is shared, with Choose sites (or
+// Change) and Stop sharing. Returns the row.
+function entryBrowserSigninsRow(e, v, redraw){
+  const c = v.chosen;
+  const few = s => s.length <= 4 ? s.join(', ') : T('{names} and {n} more', {names: s.slice(0, 3).join(', '), n: s.length - 3});
+  const state = c ? T('{browser} · {profile}: {sites}', {browser: c.browser, profile: c.label || c.profile, sites: few(c.sites)}) : T('None chosen');
+  const pick = esButton(c ? T('Change') : T('Choose sites'), 'small', 'entry-signins-choose');
+  pick.setAttribute('aria-haspopup', 'dialog');
+  pick.onclick = () => entryBrowserSigninsDialog(e, c, redraw);
+  const acts = [pick];
+  if (c) {
+    const stop = esButton(T('Stop sharing'), 'small', 'entry-signins-forget');
+    stop.onclick = async () => { stop.disabled = true;
+      const r = await post('/api/entries/' + encodeURIComponent(e.id) + '/browser-signins', {forget: true}).catch(() => ({}));
+      stop.disabled = false; if (r && 'chosen' in r) redraw(); };
+    acts.push(stop);
+  }
+  const r = esItem('entry-setup-browser-signins', T('Sign-ins from your browser'),
+    T('Its setup-browser-cookies imports your sign-ins to the sites you choose here, from your browser on this computer. A run is given those sites’ cookies alone, under a key of its own: never your keyring’s password or any other site’s.'),
+    state, acts);
+  r.dataset.chosen = c ? '1' : '0';
+  return r;
+}
+
+// The dialog choosing them: a browser profile of this computer, then its sites (each with how
+// many cookies it has), searchable, the ones chosen before ticked; Save keeps them and says how
+// many of their cookies Haskap could read.
+async function entryBrowserSigninsDialog(e, was, redraw){
+  const url = '/api/entries/' + encodeURIComponent(e.id) + '/browser-signins';
+  const {body, foot, close} = sheet(T('Sign-ins from your browser'));
+  body.dataset.part = 'entry-signins-dialog';
+  let d; try { d = await api(url); } catch (err) { body.append(el('p', 'problem', String(err))); return; }
+  const profiles = d.profiles || [];
+  const cancel = el('button', null, T('Cancel')); cancel.type = 'button'; cancel.onclick = close;
+  if (!profiles.length) {
+    body.append(el('p', null, T('No browser with cookies was found on this computer. gstack reads Chrome, Chromium, Brave and Edge, and on a Mac Arc and Comet too.')));
+    foot.append(cancel); return;
+  }
+  const chosen = new Set((was && was.sites) || []);
+  const lab = el('label', null, T('Browser profile')); const sel = el('select'); sel.dataset.part = 'entry-signins-profile';
+  profiles.forEach((p, i) => { const o = el('option', null, p.browser + ' · ' + p.label); o.value = String(i);
+    if (was && was.browser === p.browser && was.profile === p.profile) o.selected = true; sel.append(o); });
+  lab.append(sel);
+  const find = el('input'); find.type = 'search'; find.placeholder = T('Search sites'); find.setAttribute('aria-label', T('Search sites'));
+  find.dataset.part = 'entry-signins-search';
+  const list = el('div', 'es-sites'); list.dataset.part = 'entry-signins-sites'; list.setAttribute('role', 'group'); list.setAttribute('aria-label', T('Sites'));
+  const said = el('p', 'dim'); said.setAttribute('role', 'status'); said.dataset.part = 'entry-signins-said';
+  body.append(lab, find, list, said);
+  let sites = [];
+  const SHOWN = 100;
+  const draw = () => {
+    const q = find.value.trim().toLowerCase();
+    const match = sites.filter(s => !q || s.site.includes(q));
+    // The chosen ones first, then the rest by how many cookies they have.
+    match.sort((a, b) => (chosen.has(b.site) - chosen.has(a.site)) || (b.cookies - a.cookies));
+    list.replaceChildren(...match.slice(0, SHOWN).map(s => {
+      const row = el('label', 'es-site'); const box = el('input'); box.type = 'checkbox'; box.checked = chosen.has(s.site);
+      box.dataset.site = s.site;
+      box.onchange = () => { if (box.checked) chosen.add(s.site); else chosen.delete(s.site); save.disabled = !chosen.size; };
+      row.append(box, el('span', null, s.site), el('span', 'dim', T('Cookies: {n}', {n: s.cookies})));
+      return row; }));
+    if (match.length > SHOWN) list.append(el('p', 'dim', T('Showing the first {n}; search for the others.', {n: SHOWN})));
+  };
+  const load = async () => {
+    const p = profiles[Number(sel.value)]; said.textContent = '';
+    if (!was || was.browser !== p.browser || was.profile !== p.profile) chosen.clear();
+    try { sites = (await api(url + '/sites?browser=' + encodeURIComponent(p.browser) + '&profile=' + encodeURIComponent(p.profile))).sites || []; }
+    catch (err) { sites = []; said.textContent = T('That browser profile’s cookies could not be read.'); }
+    draw(); save.disabled = !chosen.size;
+  };
+  find.oninput = draw;
+  const save = el('button', 'primary', T('Save')); save.type = 'button'; save.dataset.part = 'entry-signins-save';
+  save.onclick = async () => {
+    const p = profiles[Number(sel.value)]; save.disabled = true;
+    const r = await post(url, {browser: p.browser, profile: p.profile, sites: [...chosen]}).catch(err => ({error: String(err)}));
+    save.disabled = false;
+    if (!r || r.error || !r.chosen) { said.textContent = (r && r.error) || T('Not saved: try again.'); return; }
+    const all = r.readable === r.cookies;
+    said.textContent = all ? T('Saved. Haskap read all {n} of their cookies.', {n: r.cookies})
+      : r.problem === 'keyring' ? T('Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).', {readable: r.readable, n: r.cookies})
+      : T('Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.', {readable: r.readable, n: r.cookies});
+    redraw();
+    if (all) close();
+  };
+  sel.onchange = load;
+  foot.append(cancel, save);
+  await load();
 }
 
 // Settings: one row of the installed entries with something to set up, each a link to its

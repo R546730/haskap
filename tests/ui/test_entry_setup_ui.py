@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -323,6 +324,60 @@ def test_a_licence_is_read_and_accepted_before_install(journey, tmp_path, monkey
         assert who.startswith("Accepted by ") and " on " in who, who
         assert licence_accept.accepted(registry.get("android-skills"))
         assert licence_accept.accepted(registry.requirement("android-sdk"))
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+
+
+# gstack's Sign-ins from your browser (page/entry_setup.js entryBrowserSigninsRow): None chosen;
+# Choose sites lists this computer's browser profiles by their own names and the chosen one's
+# sites with their cookie counts (never a cookie), searchable; Save keeps the ticked ones and
+# says Haskap read all their cookies; the row then says the browser, profile and sites, and Stop
+# sharing forgets them. A stand-in Chrome profile and keyring.
+def test_gstack_takes_the_sign_ins_of_the_sites_chosen(journey, tmp_path, monkeypatch):
+    from adapters.gstack_adapter import browser_signins as bs
+    from harness import paths
+    from tests.entries.test_gstack_browser_signins import KEYRING, _profile
+
+    real = install_queue.state_of
+    monkeypatch.setattr(install_queue, "state_of", lambda e: {**real(e), "installed": True}
+                        if e.id == "gstack" else real(e))
+    monkeypatch.setattr(setup, "_installed", lambda e: e.id == "gstack")
+    monkeypatch.setattr(paths, "data_dir", lambda: tmp_path / "data")
+    home = tmp_path / "home"
+    _profile(home)
+    monkeypatch.setattr(bs, "_home", lambda h=None: Path(h or home))
+    monkeypatch.setattr(bs, "keyring_password", lambda b: KEYRING)
+    page = _page(journey, tmp_path)
+    try:
+        page.js("location.hash = '#catalog/gstack'; return 1")
+        row = page.js("""await until(() => document.querySelector('[data-part=entry-setup-browser-signins]'), 20000);
+            const r = document.querySelector('[data-part=entry-setup-browser-signins]');
+            return {chosen: r.dataset.chosen, text: r.innerText}""")
+        assert row["chosen"] == "0" and "None chosen" in row["text"], row
+        assert "never your keyring’s password" in row["text"], row
+        got = page.js("""document.querySelector('[data-part=entry-signins-choose]').click();
+            await until(() => document.querySelectorAll('[data-part=entry-signins-sites] input').length === 3, 15000);
+            const d = document.querySelector('[data-part=entry-signins-dialog]');
+            return {profile: d.querySelector('[data-part=entry-signins-profile]').selectedOptions[0].textContent,
+                    sites: [...d.querySelectorAll('.es-site')].map(s => [...s.querySelectorAll('span')].map(x => x.textContent).join(' ')),
+                    save: document.querySelector('[data-part=entry-signins-save]').disabled}""")
+        assert got == {"profile": "Chrome · Work", "save": True, "sites": [
+            "github.com Cookies: 3", "bank.test Cookies: 1", "example.org Cookies: 1"]}, got
+        got = page.js("""const f = document.querySelector('[data-part=entry-signins-search]');
+            f.value = 'git'; f.dispatchEvent(new Event('input'));
+            const shown = [...document.querySelectorAll('[data-part=entry-signins-sites] input')].map(b => b.dataset.site);
+            document.querySelector('[data-part=entry-signins-sites] input[data-site="github.com"]').click();
+            document.querySelector('[data-part=entry-signins-save]').click();
+            await until(() => !document.querySelector('[data-part=entry-signins-dialog]'), 15000);
+            await until(() => document.querySelector('[data-part=entry-setup-browser-signins][data-chosen="1"]'), 15000);
+            return {shown, row: document.querySelector('[data-part=entry-setup-browser-signins]').innerText}""")
+        assert got["shown"] == ["github.com"] and "Chrome · Work: github.com" in got["row"], got
+        assert bs.chosen("gstack")["sites"] == ["github.com"]
+        page.js("""document.querySelector('[data-part=entry-signins-forget]').click();
+            await until(() => document.querySelector('[data-part=entry-setup-browser-signins][data-chosen="0"]'), 15000);
+            return 1""")
+        assert bs.chosen("gstack") is None
         assert not page.errors, page.errors
     finally:
         page.close()

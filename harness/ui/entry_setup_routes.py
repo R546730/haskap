@@ -41,6 +41,11 @@
 #      waits for the person's yes (its terms or its size, for the text the Setup showed, by its
 #      sha256): 200 {"optional": its downloads after}, or 400 {"error"}
 #      (harness.entries.optional_terms)
+# GET  /api/entries/<id>/browser-signins  {"chosen", "profiles"}: the sign-ins chosen from a
+#      browser on this computer for an entry that reads them (pack.browser_signins), and the
+#      profiles of the browsers here; GET .../browser-signins/sites?browser=&profile= their
+#      sites and cookie counts (never a cookie); POST .../browser-signins {browser, profile,
+#      sites} or {forget: true} keeps or forgets the choice
 # POST /api/entries/<id>/home/delete {confirm: true}       deletes everything its home holds
 # POST /api/entries/<id>/cache/clear {confirm: true}       empties the model cache it keeps
 #      between runs (harness.entries.entry_cache): 200 {"cache": its view after, with "freed"},
@@ -56,6 +61,7 @@ import re
 from harness.ui.words import said_error_text, tr
 
 _ENTRY = re.compile(r"^/api/entries/([a-z0-9][a-z0-9-]{1,62})/(setup|home-file|kept-item|"
+                    r"browser-signins/sites|browser-signins|"
                     r"kept/forget|home/delete|cache/clear|extras|licence/accept|schedule-limit|"
                     r"extras/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})|"
                     r"services/([a-z0-9][a-z0-9-]{0,40})()|"  # (an empty group: keeps the numbers)
@@ -63,7 +69,7 @@ _ENTRY = re.compile(r"^/api/entries/([a-z0-9][a-z0-9-]{1,62})/(setup|home-file|k
                     r"optional/([a-z0-9][a-z0-9_-]{0,63}))$")
 # What an entry's Setup serves before it is installed: the licence it asks to be accepted first.
 _BEFORE_INSTALL = ("setup", "licence/accept")
-_GETS = ("setup", "home-file", "kept-item")
+_GETS = ("setup", "home-file", "kept-item", "browser-signins", "browser-signins/sites")
 
 
 def _entry(handler, entry_id: str, part: str = ""):
@@ -169,6 +175,8 @@ def get(handler, path: str, query: dict) -> bool:
                 out["jobs"] = schedules.jobs_view(handler.state, e)
         handler._json(200, out)
         return True
+    if part.startswith("browser-signins"):
+        return _signins_get(handler, e, part, query)
     if part == "kept-item":
         item = (query.get("item") or [""])[0]
         try:
@@ -195,6 +203,11 @@ def get(handler, path: str, query: dict) -> bool:
 # Answers the POSTs this module owns (body already parsed). Returns: True when it answered.
 def post(handler, path: str, body: dict) -> bool:
     m = _ENTRY.match(path)
+    if m and m.group(2) == "browser-signins":
+        e = _entry(handler, m.group(1), m.group(2))
+        if e is not None:
+            _signins_post(handler, e, body if isinstance(body, dict) else {})
+        return True
     if not m or m.group(2) in _GETS or m.group(3):
         return False
     if m.group(6) is not None or m.group(2) == "schedule-limit":
@@ -345,3 +358,59 @@ def _any_running(state, entry_id: str) -> bool:
                 Path(r["folder"]) / "host" / "workflow.json")).get("entry") == entry_id:
             return True
     return False
+
+
+# The sign-ins of sites the person chooses from a browser on this computer, for an entry that
+# reads them (manifest pack.browser_signins: gstack's setup-browser-cookies; its adapter's
+# browser_signins.py). Nothing of a cookie but its site and their count is ever sent to the page.
+def _signins_of(handler, e):
+    from harness.entries import setup
+
+    if e.manifest.pack is None or not e.manifest.pack.browser_signins:
+        handler._json(404, {"error": tr("It takes no sign-ins from your browser.")})
+        return None
+    return setup.signins_module(e)
+
+
+# GET .../browser-signins: {"chosen", "profiles": [{"browser", "profile", "label"}]};
+# GET .../browser-signins/sites?browser=&profile=: {"sites": [{"site", "cookies"}]}.
+def _signins_get(handler, e, part: str, query: dict) -> bool:
+    mod = _signins_of(handler, e)
+    if mod is None:
+        return True
+    if part == "browser-signins":
+        handler._json(200, {"chosen": mod.chosen(e.id), "profiles": mod.profiles()})
+        return True
+    try:
+        got = mod.sites((query.get("browser") or [""])[0], (query.get("profile") or [""])[0])
+    except ValueError:
+        handler._json(404, {"error": tr("That browser profile's cookies could not be read.")})
+        return True
+    handler._json(200, {"sites": got})
+    return True
+
+
+# POST .../browser-signins {browser, profile, sites}: keeps the choice, 200 {"chosen",
+# "readable", "cookies", "problem"}; {forget: true}: 200 {"chosen": null}; 400 {"error"}.
+def _signins_post(handler, e, body: dict) -> None:
+    mod = _signins_of(handler, e)
+    if mod is None:
+        return
+    if body.get("forget") is True:
+        mod.forget(e.id)
+        handler._json(200, {"chosen": None})
+        return
+    picked = body.get("sites")
+    if not isinstance(picked, list) or not picked:
+        handler._json(400, {"error": tr("Choose at least one site.")})
+        return
+    try:
+        got = mod.choose(e.id, str(body.get("browser") or ""), str(body.get("profile") or ""),
+                         [str(s) for s in picked])
+    except ValueError:
+        handler._json(400, {"error": tr("That browser profile does not have cookies for every "
+                                        "site chosen.")})
+        return
+    handler._json(200, {"chosen": {k: got[k] for k in ("browser", "profile", "label", "sites")},
+                        "readable": got["readable"], "cookies": got["cookies"],
+                        "problem": got["problem"]})

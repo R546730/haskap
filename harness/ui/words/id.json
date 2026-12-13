@@ -5248,5 +5248,21 @@
  "Only on {platforms}: {count} of its {total} skills": "Hanya di {platforms}: {count} dari {total} skill-nya",
  "Which ones": "Yang mana",
  "Not offered on this computer.": "Tidak ditawarkan di komputer ini.",
- "Its other Hugging Face downloads: {size}, kept as downloaded.": "Unduhan Hugging Face lainnya: {size}, disimpan seperti saat diunduh."
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "Unduhan Hugging Face lainnya: {size}, disimpan seperti saat diunduh.",
+ "{browser} · {profile}: {sites}": "{browser} · {profile}: {sites}",
+ "None chosen": "Belum dipilih",
+ "Choose sites": "Pilih situs",
+ "Stop sharing": "Berhenti berbagi",
+ "Sign-ins from your browser": "Info masuk dari browser Anda",
+ "Its setup-browser-cookies imports your sign-ins to the sites you choose here, from your browser on this computer. A run is given those sites’ cookies alone, under a key of its own: never your keyring’s password or any other site’s.": "setup-browser-cookies-nya mengimpor info masuk Anda ke situs yang Anda pilih di sini, dari browser Anda di komputer ini. Sebuah run hanya diberi cookie situs-situs itu, dengan kunci miliknya sendiri: tidak pernah kata sandi keyring Anda atau cookie situs lain.",
+ "No browser with cookies was found on this computer. gstack reads Chrome, Chromium, Brave and Edge, and on a Mac Arc and Comet too.": "Tidak ditemukan browser dengan cookie di komputer ini. gstack membaca Chrome, Chromium, Brave, dan Edge, dan di Mac juga Arc dan Comet.",
+ "Browser profile": "Profil browser",
+ "Search sites": "Cari situs",
+ "Sites": "Situs",
+ "Cookies: {n}": "Cookie: {n}",
+ "Showing the first {n}; search for the others.": "Menampilkan {n} yang pertama; cari untuk yang lain.",
+ "That browser profile’s cookies could not be read.": "Cookie profil browser itu tidak dapat dibaca.",
+ "Saved. Haskap read all {n} of their cookies.": "Tersimpan. Haskap membaca semua {n} cookie-nya.",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "Tersimpan, tetapi Haskap hanya membaca {readable} dari {n} cookie-nya: sisanya dikunci oleh keyring sistem Anda, yang tidak dapat dibacanya di sini (di Linux ia membacanya dengan secret-tool, dari libsecret).",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "Tersimpan, tetapi Haskap hanya membaca {readable} dari {n} cookie-nya: sisanya dalam bentuk yang tidak dapat dibacanya."
 }

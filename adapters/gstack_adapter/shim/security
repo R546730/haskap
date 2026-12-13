@@ -1,0 +1,14 @@
+#!/bin/sh
+# adapters/gstack_adapter/shim/security: macOS's security as gstack's cookie import asks it in a
+# run (browse/src/cookie-import-browser.ts: `security find-generic-password -s "<browser> Safe
+# Storage" -w`): that browser's lookup alone is answered with the run's own key
+# (browser_signins.py prepare: $HASKAP_BROWSER_SIGNINS/key, made only when the person chose sites
+# in gstack's Setup); every other use is the system's own security. Only shell built-ins.
+dir="${HASKAP_BROWSER_SIGNINS:-}"
+if [ "$#" = 4 ] && [ "$1" = find-generic-password ] && [ "$2" = -s ] && [ "$4" = -w ] \
+    && [ -n "$dir" ] && [ -r "$dir/key" ]; then
+  { IFS= read -r service; IFS= read -r app; IFS= read -r pass; } < "$dir/key"
+  if [ "$3" = "$service" ]; then printf '%s\n' "$pass"; exit 0; fi
+fi
+[ -x /usr/bin/security ] && exec /usr/bin/security "$@"
+exit 1

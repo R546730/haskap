@@ -5248,5 +5248,21 @@
  "Only on {platforms}: {count} of its {total} skills": "केवल {platforms} पर: इसकी {total} में से {count} स्किल",
  "Which ones": "कौन-सी",
  "Not offered on this computer.": "इस कंप्यूटर पर उपलब्ध नहीं।",
- "Its other Hugging Face downloads: {size}, kept as downloaded.": "इसके अन्य Hugging Face डाउनलोड: {size}, जैसे डाउनलोड हुए वैसे ही रखे गए।"
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "इसके अन्य Hugging Face डाउनलोड: {size}, जैसे डाउनलोड हुए वैसे ही रखे गए।",
+ "{browser} · {profile}: {sites}": "{browser} · {profile}: {sites}",
+ "None chosen": "कुछ नहीं चुना",
+ "Choose sites": "साइटें चुनें",
+ "Stop sharing": "साझा करना बंद करें",
+ "Sign-ins from your browser": "आपके ब्राउज़र से साइन-इन",
+ "Its setup-browser-cookies imports your sign-ins to the sites you choose here, from your browser on this computer. A run is given those sites’ cookies alone, under a key of its own: never your keyring’s password or any other site’s.": "इसका setup-browser-cookies यहाँ चुनी गई साइटों पर आपके साइन-इन इस कंप्यूटर पर आपके ब्राउज़र से लाता है। किसी रन को केवल उन साइटों की कुकी मिलती हैं, उसकी अपनी कुंजी के साथ: आपके कीरिंग का पासवर्ड या किसी दूसरी साइट की कुकी कभी नहीं।",
+ "No browser with cookies was found on this computer. gstack reads Chrome, Chromium, Brave and Edge, and on a Mac Arc and Comet too.": "इस कंप्यूटर पर कुकी वाला कोई ब्राउज़र नहीं मिला। gstack Chrome, Chromium, Brave और Edge पढ़ता है, और Mac पर Arc और Comet भी।",
+ "Browser profile": "ब्राउज़र प्रोफ़ाइल",
+ "Search sites": "साइटें खोजें",
+ "Sites": "साइटें",
+ "Cookies: {n}": "कुकी: {n}",
+ "Showing the first {n}; search for the others.": "पहली {n} दिखाई जा रही हैं; बाकी के लिए खोजें।",
+ "That browser profile’s cookies could not be read.": "उस ब्राउज़र प्रोफ़ाइल की कुकी पढ़ी नहीं जा सकीं।",
+ "Saved. Haskap read all {n} of their cookies.": "सहेजा गया। Haskap ने उनकी सभी {n} कुकी पढ़ लीं।",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "सहेजा गया, लेकिन Haskap उनकी {n} कुकी में से केवल {readable} पढ़ सका: बाकी आपके सिस्टम के कीरिंग से बंद हैं, जिसे वह यहाँ नहीं पढ़ सका (Linux पर वह इसे libsecret के secret-tool से पढ़ता है)।",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "सहेजा गया, लेकिन Haskap उनकी {n} कुकी में से केवल {readable} पढ़ सका: बाकी ऐसे रूप में हैं जिसे वह नहीं पढ़ सकता।"
 }

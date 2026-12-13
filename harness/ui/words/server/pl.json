@@ -2826,5 +2826,9 @@
  "The picture could not be read.": "Nie udało się odczytać obrazu.",
  "The picture was not kept: {why}.": "Obraz nie został zachowany: {why}.",
  "This agent has no picture.": "Ten agent nie ma obrazu.",
- "Say how much effort this agent uses.": "Podaj, jaki wysiłek ma stosować ten agent."
+ "Say how much effort this agent uses.": "Podaj, jaki wysiłek ma stosować ten agent.",
+ "It takes no sign-ins from your browser.": "Nie przyjmuje logowań z Twojej przeglądarki.",
+ "That browser profile's cookies could not be read.": "Nie udało się odczytać plików cookie tego profilu przeglądarki.",
+ "Choose at least one site.": "Wybierz co najmniej jedną witrynę.",
+ "That browser profile does not have cookies for every site chosen.": "Ten profil przeglądarki nie ma plików cookie dla każdej wybranej witryny."
 }

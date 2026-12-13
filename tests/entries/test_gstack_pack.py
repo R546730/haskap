@@ -29,8 +29,7 @@ from harness.entries import (
 ID = "gstack"
 COMMIT = "306ff23b9d2bd7951b7f6c408c7376f3237520c9"
 # Every skill of it but the ones left out, each by its SKILL.md name.
-LEFT_OUT = {"captain", "runaway-stopper", "gstack-upgrade", "ios-qa", "ios-fix",
-            "ios-design-review", "setup-browser-cookies"}
+LEFT_OUT = {"captain", "gstack-upgrade", "ios-qa", "ios-fix", "ios-design-review"}
 POINTS = ["review-change", "review-plan", "test-and-fix", "design", "update-docs", "ship"]
 # Bun 1.4.4's zips, by its SHASUMS256.txt.
 BUN = {"linux-x64": "bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c",
@@ -139,7 +138,7 @@ def test_its_skills_find_their_install_and_its_state_is_kept():
     assert (p.checkout.source, p.checkout.env) == ("gstack-state", "GSTACK_STATE_ROOT")
     assert p.checkout.env_also == ("GBRAIN_HOME",)
     assert p.tools["bun"] == p.tools["bunx"] == "bun/bun"
-    assert {"browse", "make-pdf", "ffmpeg", "gh", "glab"} <= set(p.tools)
+    assert {"browse", "make-pdf", "ffmpeg", "gh", "glab", "gstack-runaway"} <= set(p.tools)
 
 
 def test_its_second_opinions_are_the_pinned_clients_on_the_run_s_grant():

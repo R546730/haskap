@@ -2476,5 +2476,9 @@
  "The picture could not be read.": "Không đọc được ảnh.",
  "The picture was not kept: {why}.": "Ảnh không được lưu: {why}.",
  "This agent has no picture.": "Agent này không có ảnh.",
- "Say how much effort this agent uses.": "Hãy cho biết agent này dùng mức nỗ lực nào."
+ "Say how much effort this agent uses.": "Hãy cho biết agent này dùng mức nỗ lực nào.",
+ "It takes no sign-ins from your browser.": "Nó không nhận đăng nhập từ trình duyệt của bạn.",
+ "That browser profile's cookies could not be read.": "Không đọc được cookie của hồ sơ trình duyệt đó.",
+ "Choose at least one site.": "Hãy chọn ít nhất một trang web.",
+ "That browser profile does not have cookies for every site chosen.": "Hồ sơ trình duyệt đó không có cookie cho mọi trang đã chọn."
 }

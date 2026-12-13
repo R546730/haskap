@@ -2476,5 +2476,9 @@
  "The picture could not be read.": "无法读取图片。",
  "The picture was not kept: {why}.": "图片未保存：{why}。",
  "This agent has no picture.": "这个智能体没有图片。",
- "Say how much effort this agent uses.": "请说明这个智能体使用多大的推理强度。"
+ "Say how much effort this agent uses.": "请说明这个智能体使用多大的推理强度。",
+ "It takes no sign-ins from your browser.": "它不从你的浏览器获取登录。",
+ "That browser profile's cookies could not be read.": "无法读取该浏览器配置文件的 Cookie。",
+ "Choose at least one site.": "请至少选择一个网站。",
+ "That browser profile does not have cookies for every site chosen.": "该浏览器配置文件没有所选每个网站的 Cookie。"
 }

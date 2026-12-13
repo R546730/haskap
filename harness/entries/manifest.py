@@ -2333,6 +2333,13 @@ class Pack(_Strict):
     #   relay browser), for a pack with MCP servers, whose adapter folder its host's jail reads:
     #   each a link first on its host's PATH beside ``tools`` (harness.entries.packs.tools).
     adapter_tools: dict[str, str] = Field(default_factory=dict)
+    # The sign-ins of sites the person chooses from a browser on this computer, which the pack's
+    #   own cookie import reads from that browser's folder and keyring (gstack's
+    #   setup-browser-cookies): its adapter folder's browser_signins.py lists the browsers'
+    #   profiles and sites for its Setup, keeps the choice and, before each run on this computer,
+    #   makes the jail's copy of the chosen sites' cookies alone under a key of the run's own
+    #   (harness.entries.broker, harness.ui.entries_routes).
+    browser_signins: bool = False
     # A file in the pack's adapter folder whose text its host is given before the task: how
     #   the pack is used in Haskap's sandbox and where its outputs go. In it, "{outputs}" is
     #   the run's outputs folder and "{install}" the pack's installation

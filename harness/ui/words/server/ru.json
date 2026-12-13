@@ -2766,5 +2766,9 @@
  "The picture could not be read.": "Не удалось прочитать изображение.",
  "The picture was not kept: {why}.": "Изображение не сохранено: {why}.",
  "This agent has no picture.": "У этого агента нет изображения.",
- "Say how much effort this agent uses.": "Укажите, какое усилие использует этот агент."
+ "Say how much effort this agent uses.": "Укажите, какое усилие использует этот агент.",
+ "It takes no sign-ins from your browser.": "Он не берёт входы из вашего браузера.",
+ "That browser profile's cookies could not be read.": "Не удалось прочитать cookie этого профиля браузера.",
+ "Choose at least one site.": "Выберите хотя бы один сайт.",
+ "That browser profile does not have cookies for every site chosen.": "В этом профиле браузера нет cookie для каждого выбранного сайта."
 }

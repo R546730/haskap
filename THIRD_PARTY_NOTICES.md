@@ -1179,7 +1179,7 @@ LangSmith tracing is never turned on.
   catalog_upstream/cloudflare-security-audit. Its scripts run on Node 26.13.1 (MIT, from
   nodejs.org by sha256).
 * **gstack** v1.104.1.0 (gstack; https://github.com/garrytan/gstack, commit
-  306ff23b9d2bd7951b7f6c408c7376f3237520c9; kept whole, 55 of its 62 skills offered): MIT,
+  306ff23b9d2bd7951b7f6c408c7376f3237520c9; kept whole, 57 of its 62 skills offered): MIT,
   Copyright (c) 2026 Garry Tan. Its NOTICE.md is kept in `catalog_upstream/gstack/NOTICE.md`
   with the licence texts it names in `catalog_upstream/gstack/licenses/`: some files of gstack
   carry material derived from Apache-2.0 and MIT works (impeccable, Pbakaus, Apache-2.0;

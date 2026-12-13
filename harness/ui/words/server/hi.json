@@ -2476,5 +2476,9 @@
  "The picture could not be read.": "तस्वीर पढ़ी नहीं जा सकी।",
  "The picture was not kept: {why}.": "तस्वीर नहीं रखी गई: {why}।",
  "This agent has no picture.": "इस एजेंट की कोई तस्वीर नहीं है।",
- "Say how much effort this agent uses.": "बताइए कि यह एजेंट कितना प्रयास इस्तेमाल करे।"
+ "Say how much effort this agent uses.": "बताइए कि यह एजेंट कितना प्रयास इस्तेमाल करे।",
+ "It takes no sign-ins from your browser.": "यह आपके ब्राउज़र से कोई साइन-इन नहीं लेता।",
+ "That browser profile's cookies could not be read.": "उस ब्राउज़र प्रोफ़ाइल की कुकी पढ़ी नहीं जा सकीं।",
+ "Choose at least one site.": "कम से कम एक साइट चुनें।",
+ "That browser profile does not have cookies for every site chosen.": "उस ब्राउज़र प्रोफ़ाइल में हर चुनी गई साइट की कुकी नहीं हैं।"
 }

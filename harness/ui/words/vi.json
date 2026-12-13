@@ -5248,5 +5248,21 @@
  "Only on {platforms}: {count} of its {total} skills": "Chỉ trên {platforms}: {count} trong {total} skill của nó",
  "Which ones": "Những skill nào",
  "Not offered on this computer.": "Không có trên máy tính này.",
- "Its other Hugging Face downloads: {size}, kept as downloaded.": "Các tệp tải khác từ Hugging Face: {size}, được giữ nguyên như khi tải về."
+ "Its other Hugging Face downloads: {size}, kept as downloaded.": "Các tệp tải khác từ Hugging Face: {size}, được giữ nguyên như khi tải về.",
+ "{browser} · {profile}: {sites}": "{browser} · {profile}: {sites}",
+ "None chosen": "Chưa chọn",
+ "Choose sites": "Chọn trang web",
+ "Stop sharing": "Ngừng chia sẻ",
+ "Sign-ins from your browser": "Đăng nhập từ trình duyệt của bạn",
+ "Its setup-browser-cookies imports your sign-ins to the sites you choose here, from your browser on this computer. A run is given those sites’ cookies alone, under a key of its own: never your keyring’s password or any other site’s.": "setup-browser-cookies của nó nhập các lần đăng nhập của bạn vào những trang bạn chọn ở đây, từ trình duyệt trên máy tính này. Một lần chạy chỉ nhận cookie của những trang đó, dưới khóa riêng của nó: không bao giờ nhận mật khẩu chuỗi khóa của bạn hay cookie của trang khác.",
+ "No browser with cookies was found on this computer. gstack reads Chrome, Chromium, Brave and Edge, and on a Mac Arc and Comet too.": "Không tìm thấy trình duyệt nào có cookie trên máy tính này. gstack đọc Chrome, Chromium, Brave và Edge, trên Mac còn có Arc và Comet.",
+ "Browser profile": "Hồ sơ trình duyệt",
+ "Search sites": "Tìm trang web",
+ "Sites": "Trang web",
+ "Cookies: {n}": "Cookie: {n}",
+ "Showing the first {n}; search for the others.": "Đang hiện {n} trang đầu; hãy tìm để thấy các trang khác.",
+ "That browser profile’s cookies could not be read.": "Không đọc được cookie của hồ sơ trình duyệt đó.",
+ "Saved. Haskap read all {n} of their cookies.": "Đã lưu. Haskap đã đọc được cả {n} cookie của chúng.",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "Đã lưu, nhưng Haskap chỉ đọc được {readable} trong {n} cookie của chúng: số còn lại bị khóa bởi chuỗi khóa của hệ thống, mà nó không đọc được ở đây (trên Linux nó đọc bằng secret-tool của libsecret).",
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "Đã lưu, nhưng Haskap chỉ đọc được {readable} trong {n} cookie của chúng: số còn lại ở dạng nó không đọc được."
 }
