@@ -419,11 +419,14 @@ def test_the_pinned_claude_code_discovers_exactly_the_packs_skills(tmp_path, mon
     assert any(p["name"] == "marketing-skills" for p in init["plugins"])
 
 
+# Whether the pinned Codex can run jailed here: installed, supported on this computer (its
+#   manifest's platforms: on Windows only once it names one) and a sandbox that starts.
 def _codex_ready() -> bool:
     from tests.entries.test_run_entry import _bwrap_works
 
     e = registry.get("codex")
-    return e is not None and install.installed(e) is not None and _bwrap_works()
+    return (e is not None and install.installed(e) is not None
+            and not support.refusal(e.manifest, "api_key") and _bwrap_works())
 
 
 # The real, pinned Codex, jailed by the broker as any pack run is, against the Responses
