@@ -12,9 +12,11 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -38,11 +40,17 @@ def test_it_is_a_sound_pack_of_the_pinned_release():
     assert m.upstream.licence == "MIT" and e.source_refusal() == ""
     assert packs.problems(e) == [] and list(m.pack.hosts) == ["claude-code", "codex", "opencode"]
     assert m.install.method == "npm-ci" and m.compute.machine is True
-    assert set(m.pack.tools) == {"node", "vite", "tsc", "chromium"}
-    # Its FFmpeg is its platform's build (@ffmpeg-installer, one package per platform).
+    assert set(m.pack.tools) == {"vite", "tsc"}
+    # Its Node, Chrome and FFmpeg are its platform's builds (@ffmpeg-installer, one package per
+    # platform; Windows' named as Windows runs them).
+    exe = {"windows-x64": ".exe"}
     assert {p: dict(t) for p, t in m.pack.platform_tools.items()} == {
-        p: {"ffmpeg": f"node_modules/@ffmpeg-installer/{p}/ffmpeg"}
-        for p in ("linux-x64", "darwin-x64", "darwin-arm64")}
+        p: {"ffmpeg": f"node_modules/@ffmpeg-installer/{p.replace('windows', 'win32')}/ffmpeg"
+                      + exe.get(p, ""),
+            "node": "node/node.exe" if p in exe else "node/bin/node",
+            "chromium": "browser/chrome-headless-shell" + exe.get(p, "")}
+        for p in ("linux-x64", "darwin-x64", "darwin-arm64", "windows-x64")}
+    assert set(m.platforms) == set(m.pack.platform_tools) and m.install.optional_packages
     assert m.pack.env == {}
     assert (m.shelf, m.group) == ("content", "video")
     assert [(o.kind, o.glob) for o in m.entry_points[0].outputs] == [
@@ -55,9 +63,15 @@ def test_its_brief_says_how_to_render_offline():
     assert "API key" in text and "Google Fonts" in text and "npm or npx" in text
     assert "?render" in text and "@motion-canvas/ffmpeg" in text
     if install.installed(_entry()):
-        assert "motionCanvas({output: '/out'})" in text
-        assert "/out/project.mp4" in text and "/out/still.png" in text
+        out = str(Path("/out"))
+        assert f"motionCanvas({{output: '{Path('/out').as_posix()}'}})" in text
+        assert f"{out}/project.mp4" in text and f"{out}/still.png" in text
         assert f"{install.installed(_entry())}/node_modules" in text
+        # Its render script names the pinned Chrome and Vite by their paths, written with /.
+        posix = install.installed(_entry()).resolve().as_posix()
+        exe = ".exe" if sys.platform == "win32" else ""
+        assert f"'{posix}/browser/chrome-headless-shell{exe}'" in text
+        assert f"'{posix}/node_modules/vite/bin/vite.js'" in text
 
 
 def test_its_lockfile_pins_only_open_source_packages():
@@ -74,9 +88,13 @@ def test_its_lockfile_pins_only_open_source_packages():
                if not v.get("optional") and not OPEN.search(v.get("license", ""))]
     assert unnamed == ["node_modules/async"]
     assert pkgs["node_modules/async"]["version"] == "0.2.10"
-    # The native builds npm would leave out as optional are named, so they are installed.
-    assert not pkgs["node_modules/@esbuild/linux-x64"].get("optional")
-    assert not pkgs["node_modules/@ffmpeg-installer/linux-x64"].get("optional")
+    # The native builds are optional packages npm ci takes for the computer it installs on
+    # (install.optional_packages), Linux x86-64's and Windows x64's among them.
+    for name in ("@esbuild/{}", "@ffmpeg-installer/{}", "@ffprobe-installer/{}"):
+        for plat in ("linux-x64", "win32-x64"):
+            pkg = pkgs[f"node_modules/{name.format(plat)}"]
+            assert pkg["optional"] is True and not pkg.get("hasInstallScript")
+    assert not any("-x64" in d for d in lock["packages"][""]["dependencies"])
 
 
 # Returns: The brief's fenced blocks of ``lang``, in order.
@@ -105,7 +123,7 @@ export default makeScene2D(function* (view) {
 """
 
 
-@pytest.mark.skipif(not _ready(), reason="Motion Canvas, Codex or bubblewrap is missing")
+@pytest.mark.skipif(not _ready(), reason="Motion Canvas, Codex or the sandbox is missing")
 def test_codex_renders_a_video_in_the_jail_as_the_brief_says(tmp_path):
     from harness.entries import kinds as artifacts
     from harness.entries import run as entry_run
@@ -126,12 +144,27 @@ def test_codex_renders_a_video_in_the_jail_as_the_brief_says(tmp_path):
              "motion/src/project.ts": ("import {makeProject} from '@motion-canvas/core';\n"
                                        "import berry from './scenes/berry?scene';\n"
                                        "export default makeProject({scenes: [berry]});\n")}
-    write = "".join(f"cat > {p} <<'HASKAP_EOF'\n{body}\nHASKAP_EOF\n" for p, body in
-                    files.items())
     modules = install.installed(_entry()) / "node_modules"
-    cmd = (f"set -e\nmkdir -p motion/src/scenes\nln -s {modules} motion/node_modules\n{write}"
-           f"cd motion && node render.mjs && ffmpeg -loglevel error -y -ss 1 -i "
-           f"{out}/project.mp4 -frames:v 1 {out}/still.png && echo ok")
+    if sys.platform == "win32":
+        # Codex's shell is PowerShell on Windows: the link is a junction, each file written
+        # from base64 (its text as it is).
+        write = "".join(
+            f"[IO.File]::WriteAllBytes(\"$PWD\\{p}\", [Convert]::FromBase64String("
+            f"'{base64.b64encode((body + chr(10)).encode()).decode()}')); "
+            for p, body in files.items())
+        cmd = ("$ErrorActionPreference = 'Stop'; "
+               "New-Item -ItemType Directory -Force motion\\src\\scenes | Out-Null; "
+               f"New-Item -ItemType Junction -Path motion\\node_modules -Target '{modules}' "
+               f"| Out-Null; {write}Set-Location motion; node render.mjs; "
+               "if ($LASTEXITCODE) { exit $LASTEXITCODE }; "
+               f"ffmpeg -loglevel error -y -ss 1 -i '{out}\\project.mp4' -frames:v 1 "
+               f"'{out}\\still.png'; if ($LASTEXITCODE) {{ exit $LASTEXITCODE }}; 'ok'")
+    else:
+        write = "".join(f"cat > {p} <<'HASKAP_EOF'\n{body}\nHASKAP_EOF\n" for p, body in
+                        files.items())
+        cmd = (f"set -e\nmkdir -p motion/src/scenes\nln -s {modules} motion/node_modules\n"
+               f"{write}cd motion && node render.mjs && ffmpeg -loglevel error -y -ss 1 -i "
+               f"{out}/project.mp4 -frames:v 1 {out}/still.png && echo ok")
     steps = [call("exec_command", {"cmd": cmd}), text("Done: a two-second berry title.")]
     stand = Responses(lambda body, n: steps[min(n, len(steps) - 1)])
     task = tmp_path / "task.md"
