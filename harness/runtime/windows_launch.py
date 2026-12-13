@@ -110,9 +110,11 @@ def undo_ledger(path: Path, *, only_dead: bool = False) -> bool:
     pid = int(data.get("pid") or 0)
     if only_dead and pid and _alive(pid):
         return False
-    for p, sid, access, before in reversed(data.get("grants") or []):
-        with contextlib.suppress(Exception):
-            windows_sandbox.Grant(path=p, sid=sid, access=access, before=before).revoke()
+    if data.get("grants"):
+        with contextlib.suppress(Exception), windows_sandbox.one_change():
+            for p, sid, access, before in reversed(data.get("grants") or []):
+                with contextlib.suppress(Exception):
+                    windows_sandbox.Grant(path=p, sid=sid, access=access, before=before).revoke()
     name = str(data.get("container") or "")
     if name:
         with contextlib.suppress(Exception):
@@ -155,28 +157,37 @@ def run(plan_path: Path) -> int:
             # Its display: a desktop of its own that only its container may use
             # (windows_sandbox.new_desktop), gone with the launch.
             desktop = windows_sandbox.new_desktop(plan["name"], container.sid)
-        for path, access in plan.get("grants") or []:
-            if access == "read":
-                if any(os.path.isfile(os.path.join(path, n)) for n in ("python.exe", "pyvenv.cfg")):
-                    # An interpreter's folder or a Python environment's (public, read-only code
-                    # every jail reads): every container may read it, set once, so no launch
-                    # rewrites its thousands of files' access lists twice, at the grant and
-                    # again at the revoke (windows_sandbox.share_with_containers).
-                    windows_sandbox.share_with_containers(path)
-                if windows_sandbox.readable_by_every_container(path):
-                    continue        # Program Files, Windows, a shared interpreter: nothing to add
-            before = windows_sandbox.restore_point(path, access)
-            ledger.grant(path, container.sid, access, before)
-            try:
-                grants.append(windows_sandbox.grant(path, container.sid, access, before=before))
-            except windows_sandbox.WindowsSandboxError as exc:
-                # A system folder (Program Files): its list is the administrator's to change,
-                # and it already lets every container read and run what it holds.
-                if exc.winerror == windows_sandbox.ERROR_ACCESS_DENIED and access in ("attrs", "list"):
-                    continue        # a folder that is not this user's (C:\Users): left as it is
-                if not (access == "read" and exc.winerror == windows_sandbox.ERROR_ACCESS_DENIED
-                        and windows_sandbox.readable_by_every_container(path)):
-                    raise
+        # Every grant under one hold of the access-list lock (windows_sandbox.one_change,
+        # re-entrant): taken once per launch rather than once per grant, a launch waits
+        # its turn once behind the others starting at the same time, not at each grant.
+        with windows_sandbox.one_change():
+            public = set(plan.get("public") or ())
+            for path, access in plan.get("grants") or []:
+                if access == "read":
+                    if path in public or any(os.path.isfile(os.path.join(path, n))
+                                             for n in ("python.exe", "pyvenv.cfg")):
+                        # An interpreter's folder, a Python environment's, or one the plan names as
+                        # public, read-only code (windows_jail.public_code: an entry's finished
+                        # installation, a pinned toolchain's folder, a pinned upstream source):
+                        # every container may read it, set once, so no launch rewrites its
+                        # thousands of files' access lists twice, at the grant and again at the
+                        # revoke, holding every other launch's ACL lock meanwhile
+                        # (windows_sandbox.share_with_containers).
+                        windows_sandbox.share_with_containers(path)
+                    if windows_sandbox.readable_by_every_container(path):
+                        continue        # Program Files, Windows, a shared interpreter: nothing to add
+                before = windows_sandbox.restore_point(path, access)
+                ledger.grant(path, container.sid, access, before)
+                try:
+                    grants.append(windows_sandbox.grant(path, container.sid, access, before=before))
+                except windows_sandbox.WindowsSandboxError as exc:
+                    # A system folder (Program Files): its list is the administrator's to change,
+                    # and it already lets every container read and run what it holds.
+                    if exc.winerror == windows_sandbox.ERROR_ACCESS_DENIED and access in ("attrs", "list"):
+                        continue        # a folder that is not this user's (C:\Users): left as it is
+                    if not (access == "read" and exc.winerror == windows_sandbox.ERROR_ACCESS_DENIED
+                            and windows_sandbox.readable_by_every_container(path)):
+                        raise
         limits = windows_sandbox.Limits(**(plan.get("limits") or {}))
         # Windows names an AppContainer program's TMP and TEMP <LOCALAPPDATA>\Packages\<its
         # container>\AC\Temp, from the LOCALAPPDATA it is given (its own, inside the jail's
@@ -236,9 +247,12 @@ def run(plan_path: Path) -> int:
                     s.close()
         if desktop is not None:
             desktop.close()
-        for g in reversed(grants):
-            with contextlib.suppress(Exception):
-                g.revoke()
+        if grants:
+            # (All of them under one hold of the lock, as they were made.)
+            with contextlib.suppress(Exception), windows_sandbox.one_change():
+                for g in reversed(grants):
+                    with contextlib.suppress(Exception):
+                        g.revoke()
         if container is not None:
             with contextlib.suppress(Exception):
                 container.delete()

@@ -127,6 +127,20 @@ and closed when it ends. Its windows are never on your screen, it cannot read or
 your windows, and it has your graphics card's OpenGL as any program does. No administrator is
 needed.
 
+An entry's installation, a pinned toolchain's folder and a pinned upstream source hold only
+public code. The first jail that reads one makes it readable by every AppContainer, as Program
+Files is, once. Later launches then add and remove no access-list entries on their thousands of
+files. All Haskap processes on the PC take one lock to change an access list, so this keeps
+launches from waiting on each other.
+
+An installation is built in a temporary folder that Python makes private to you (its access
+list inherits nothing), and Windows keeps a folder's access list when it is moved. So once an
+installation is in place, Haskap gives it, and every file in the shared data store, the access
+list of the folder it is now in. An entry's data files (model weights) are copies of the store's
+on Windows, not hard links. A hard link would share one access list across every installation
+that holds the file, so one jail's grant and revoke would reach another's. The copies use more
+disk space.
+
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
 

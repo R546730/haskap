@@ -454,6 +454,36 @@ def test_a_helper_on_the_system_python_runs_in_the_jail(tmp_path):
     assert p.returncode == 0 and p.stdout.strip() == "1", p.stderr[-1500:]
 
 
+# An entry's finished installation and a pinned toolchain under Haskap's toolchains, given to
+# read, are public code its launcher shares with every container once (no launch rewrites
+# their files' access lists, holding the ACL lock); a gated model set fetched on the person's
+# account, a folder that is none of these, and a folder elsewhere holding the same marker (a
+# person's workspace) are granted per launch; the check refuses a plan sharing anything else.
+def test_installations_and_toolchains_it_reads_are_public_code(place, monkeypatch):
+    from harness.runtime import confine_check, toolchains
+
+    tools = place.tmp / "toolchains"
+    inst, node, gated = (tools / "entries" / "e" / "pin", tools / "node-v1",
+                         tools / "entries" / ".data" / "optional" / "e-gated-1")
+    for d, mark in ((inst, ".haskap-entry.json"), (node, ".haskap-sha256"),
+                    (gated, ".haskap-optional"), (place.work, ".haskap-entry.json")):
+        d.mkdir(parents=True, exist_ok=True)
+        (d / mark).write_text("{}", encoding="utf-8")
+    (gated / ".haskap-hub-sha256.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(toolchains, "install_root", lambda: tools)
+    layout = jail.JailSpec(chdir=place.work, mounts=tuple(
+        jail.ro(d) for d in (inst, node, gated, place.work)))
+    made = build(place, layout)
+    try:
+        assert sorted(map(os.path.realpath, made.plan["public"])) == sorted(
+            os.path.realpath(d) for d in (inst, node))
+        made.plan["public"].append(str(place.work))
+        with pytest.raises(confine_check.ConfinementRefused, match="share"):
+            windows_jail.checked(made.argv, made.plan, place.home, made.scratch)
+    finally:
+        made.close()
+
+
 # Checks that a listing-only folder (confine.LIST_ONLY) is granted "list" (its names, never what
 # they hold), that a place given more keeps what it was given, and that it is not a working
 # directory the jail may use.

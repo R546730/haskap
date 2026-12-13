@@ -325,11 +325,53 @@ def checked(argv: list[str], plan: dict, home: str, scratch: Path) -> list[str]:
         found.append("it could change its own launch plan")
     if plan.get("capabilities"):
         found.append("its container would be given capabilities (a network, a device)")
+    reads = {_norm(p) for p, a in grants if a == "read"}
+    for path in plan.get("public") or ():
+        if _norm(path) not in reads or not public_code(path):
+            found.append(f"it would share {path} with every container, which is not public code "
+                         "it reads")
     if found:
         from harness.runtime.confine_check import ConfinementRefused
 
         raise ConfinementRefused("runtime", found)
     return argv
+
+
+# The files that make a folder under Haskap's toolchains public, read-only code (public_code):
+# a finished catalog entry installation's (harness.entries.install.MARKER), a pinned
+# toolchain's (harness.runtime.toolchains.MARKER) and an optional data set's
+# (install.OPTIONAL_MARK); and a pinned upstream source's record in the checkout
+# (harness.entries.upstream.RECORD, under catalog_upstream/).
+TOOLCHAIN_MARKS = (".haskap-entry.json", ".haskap-sha256", ".haskap-optional")
+UPSTREAM_MARK = ".haskap-upstream.json"
+# What such a folder may hold that is not for every container: a gated model set fetched with
+# the person's account (install.GATED_RECORD), whose licence they accepted for themselves.
+NOT_PUBLIC_MARKS = (".haskap-hub-sha256.json",)
+
+
+# Returns: Whether the folder ``path`` holds only public, read-only code that every container
+#   may read for good, as Program Files: a folder directly holding one of TOOLCHAIN_MARKS under
+#   Haskap's toolchains (an entry's installation, a pinned toolchain), or UPSTREAM_MARK under the
+#   checkout's catalog_upstream/ (a pinned source), and none of NOT_PUBLIC_MARKS. Shared once
+#   (windows_launch), no launch rewrites its files' access lists at its grant and its revoke.
+#   A folder elsewhere (a person's workspace) is never public, whatever it holds.
+def public_code(path: str) -> bool:
+    from harness.paths import harness_root
+    from harness.runtime import toolchains
+
+    if not os.path.isdir(path) or any(os.path.lexists(os.path.join(path, n))
+                                      for n in NOT_PUBLIC_MARKS):
+        return False
+    try:
+        tools = os.path.realpath(toolchains.install_root())
+        upstream = os.path.realpath(harness_root() / "catalog_upstream")
+    except OSError:
+        return False
+    if _within(path, tools) and _norm(path) != _norm(tools):
+        return any(os.path.isfile(os.path.join(path, n)) for n in TOOLCHAIN_MARKS)
+    if _within(path, upstream) and _norm(path) != _norm(upstream):
+        return os.path.isfile(os.path.join(path, UPSTREAM_MARK))
+    return False
 
 
 # Returns: The jail ``layout`` describes for ``inner`` on this PC (WinJail): its plan, its
@@ -592,6 +634,9 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
         "ledger": str(scratch / LEDGER_NAME),
         "env": {k: _rewrite(v, ordered) for k, v in env.items()},
         "capabilities": [],
+        # Its read grants on public, read-only code, which its launcher shares with every
+        # container once rather than granting at each launch (public_code).
+        "public": [p for p, a in grants.items() if a == "read" and public_code(p)],
     }
     if desktop:
         plan["desktop"] = True
