@@ -1,0 +1,6 @@
+#!/bin/sh
+# adapters/gstack_adapter/shim/gbrain: gbrain on Windows, copied into gstack's installation at
+# install (bin/gbrain): gbrain's command runs from its source on the pinned Bun (bun link's
+# `gbrain` is src/cli.ts, a #! script, which Windows runs by no name), so a command of the run,
+# run by BusyBox's sh there, finds `gbrain` and runs it as everywhere else.
+exec "$(dirname "$0")/../bun/bun.exe" "$(dirname "$0")/../gbrain/src/cli.ts" "$@"

@@ -102,6 +102,18 @@ Setup installs it; `.\setup.ps1 install busybox` installs it on its own. Its fol
 commands are refused, saying why, and reading, writing, searching and extracting files in the
 workspace still work.
 
+gstack installs on Windows x64 from Bun's Windows build of its pinned Bun and the Windows files
+of the Chrome, FFmpeg, gh and glab it pins, each by its sha256. Its build is gstack's own bash
+script, which Haskap runs, as gstack's setup does on Windows, in Git for Windows' bash (it needs
+that Git's `bash` and `perl`). Its browser's server runs on the pinned Node there, as gstack
+does on Windows (Bun cannot drive Playwright's Chrome on Windows). Because Windows runs no `#!`
+script by its name, Haskap's Chrome wrapper is compiled into `bin\chrome.exe` by the pinned Bun,
+and `gbrain` is a short script that BusyBox's shell runs. Every browser gstack starts on Windows
+is Chrome Headless Shell (the same Chrome for Testing build): full Chrome cannot start inside the
+jail, because its crash reporter needs a named pipe that an AppContainer may not create. So a
+headed browser runs without a window and without gstack's sidebar extension, and its live view on
+port 7690 is the run's preview, as on Linux.
+
 Entries that check every command before it runs (on Linux, seccomp stops each exec and asks
 Haskap) are checked on Windows too: the jail's launcher starts the entry as the debugger of its
 whole process tree, a right Windows gives you over the programs you start, with no
