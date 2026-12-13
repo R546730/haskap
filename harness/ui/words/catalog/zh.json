@@ -3599,5 +3599,11 @@
  "Your project's Session pooler connection string, when it already has one": "你的项目的 Session pooler 连接字符串（如已有）",
  "gbrain's knowledge base in your Supabase project's Postgres, or a new project made for it (setup-gbrain, sync-gbrain).": "gbrain 的知识库，位于你的 Supabase 项目的 Postgres 中，或为它新建的项目中（setup-gbrain、sync-gbrain）。",
  "ngrok authtoken": "ngrok authtoken",
- "pair-agent's tunnel, so an agent on another machine can use the run's browser.": "pair-agent 的隧道，让另一台机器上的代理可以使用运行的浏览器。"
+ "pair-agent's tunnel, so an agent on another machine can use the run's browser.": "pair-agent 的隧道，让另一台机器上的代理可以使用运行的浏览器。",
+ "A skill pack starts, briefs, reads and archives Capy cloud agent threads in your Capy organization with Capy's API.": "一个技能包通过 Capy 的 API 在你的 Capy 组织中启动、布置任务给、读取并归档 Capy 云端代理线程。",
+ "Capy API key": "Capy API 密钥",
+ "In Capy, open Settings, then API, and create an API key (a service user's key with read and write access to the project is the safest choice).": "在 Capy 中打开 Settings，再打开 API，创建一个 API 密钥（对项目有读写权限的服务用户的密钥是最安全的选择）。",
+ "Copy the key, which Capy shows only once, and paste it here.": "复制密钥（Capy 只显示一次），并粘贴到这里。",
+ "captain's crew of Capy threads, which it starts, briefs, reads and archives, and runaway-stopper's scan of them.": "captain 的 Capy 线程团队（由它启动、布置任务、读取和归档），以及 runaway-stopper 对这些线程的扫描。",
+ "With your Capy account connected, captain starts Capy threads billed to your Capy organization and merges their pull requests; each merge, push and workflow run waits for your yes on the run page.": "连接你的 Capy 账户后，captain 会启动计费到你的 Capy 组织的 Capy 线程，并合并它们的拉取请求；每次合并、推送和工作流运行都会等待你在运行页面同意。"
 }

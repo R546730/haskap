@@ -1433,6 +1433,20 @@ ACCOUNTS.update({a.id: a for a in (
             (Field("NGROK_AUTHTOKEN", "ngrok authtoken"),),
             "https://dashboard.ngrok.com/get-started/your-authtoken",
             ("Sign in to ngrok and open Your Authtoken.", "Copy it and paste it here.")),
+    # gstack's captain and runaway-stopper: Capy's public API (api.capy.ai/api/v1, docs.capy.ai's
+    # API reference, read 2026-12-13) takes an organization API key as a Bearer token, minted only
+    # in Capy under Settings, API (capy_ and 43 characters, shown once), acting as the person or a
+    # service user of theirs; Haskap's bridge (adapters/gstack_adapter/shim/capy.ts) reads it as
+    # CAPY_API_KEY. The threads a crew starts bill the organization's Capy credits.
+    Account("capy", "Capy",
+            "A skill pack starts, briefs, reads and archives Capy cloud agent threads in your Capy "
+            "organization with Capy's API.",
+            (Field("CAPY_API_KEY", "Capy API key"),),
+            "https://capy.ai",
+            (("In Capy, open Settings, then API, and create an API key (a service user's key with "
+              "read and write access to the project is the safest choice)."),
+             "Copy the key, which Capy shows only once, and paste it here."),
+            billed=True),
 )})
 
 

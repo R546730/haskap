@@ -1,0 +1,93 @@
+#!/bin/bash
+# adapters/gstack_adapter/shim/git: git in a gstack run (copied into its installation at install,
+# bin/git, first on PATH as `git`; the jail's own git runs every command). A push to a repository
+# on a server (GitHub, or any host) runs only while the person has allowed writes to that
+# repository on the run page (the allow_github_writes tool of gstack's MCP server,
+# shim/gstack-mcp.ts, records each yes as ${TMPDIR:-/tmp}/haskap-github-writes/<until>-<id>, its
+# first line the repository, owner/name); otherwise it is refused, saying so. Pushes to a folder
+# on this machine (a project's own tests' bare repositories) and dry runs go on as they are. So
+# captain's train branches, stamps and notes pushed by gstack-ship-queue go through the person's
+# approval, as its merges do (shim/gh).
+# Used by: the agent of a gstack run and gstack's programs (pack.tools git),
+#   tests/entries/test_gstack_capy.py. bash 3.2 or newer.
+# The jail's own git: the first on PATH that is not this one (-ef: the same file, through links).
+real=""
+IFS=: read -r -a dirs <<< "$PATH"
+for d in "${dirs[@]}"; do
+  c="$d/git"
+  [ -x "$c" ] && [ ! -d "$c" ] || continue
+  [ "$c" -ef "$0" ] && continue
+  real=$c; break
+done
+[ -n "$real" ] || real=/usr/bin/git
+
+# Most commands are not pushes: those go on at once.
+case " $* " in *" push "*|*" push") ;; *) exec "$real" "$@" ;; esac
+
+# The global options before the command, kept for the lookups below, and the command.
+globals=()
+args=("$@")
+i=0; n=${#args[@]}; sub=""
+while [ "$i" -lt "$n" ]; do
+  a=${args[$i]}
+  case "$a" in
+    -C|-c|--git-dir|--work-tree|--namespace|--config-env|--super-prefix)
+      globals+=("$a" "${args[$((i + 1))]}"); i=$((i + 2)) ;;
+    -*) globals+=("$a"); i=$((i + 1)) ;;
+    *) sub=$a; i=$((i + 1)); break ;;
+  esac
+done
+[ "$sub" = push ] || exec "$real" "$@"
+
+# The push's repository argument (or --repo=), and whether it is a dry run.
+target=""
+while [ "$i" -lt "$n" ]; do
+  a=${args[$i]}
+  case "$a" in
+    -n|--dry-run) exec "$real" "$@" ;;
+    --repo=*) target=${a#--repo=} ;;
+    -o|--push-option|--receive-pack|--exec) i=$((i + 1)) ;;
+    --) ;;
+    -*) ;;
+    *) [ -z "$target" ] && target=$a ;;
+  esac
+  i=$((i + 1))
+done
+g() { "$real" "${globals[@]}" "$@" 2>/dev/null; }
+if [ -z "$target" ]; then
+  branch=$(g symbolic-ref -q --short HEAD)
+  target=$( { [ -n "$branch" ] && g config "branch.$branch.pushRemote"; } || g config remote.pushDefault \
+    || { [ -n "$branch" ] && g config "branch.$branch.remote"; } || echo origin)
+fi
+url=$(g remote get-url --push "$target") || url=$target
+
+# The repository on a server that URL $url names (owner/name, lowercase), or nothing for a
+# folder on this machine.
+repo=""
+case "$url" in
+  file://*|/*|./*|../*|~*) ;;
+  *://*) rest=${url#*://}; rest=${rest#*@}; repo=${rest#*/} ;;
+  *:*) case "${url%%:*}" in */*) ;; *) repo=${url#*:} ;; esac ;;
+esac
+[ -n "$repo" ] || exec "$real" "$@"
+repo=${repo%/}; repo=${repo%.git}; repo=${repo#/}
+repo=$(printf '%s' "$repo" | tr 'A-Z' 'a-z')
+
+# Whether the person allowed writes to repository $1 and that window is still open.
+granted() {
+  local dir="${TMPDIR:-/tmp}/haskap-github-writes" now f until r
+  now=$(date +%s)
+  for f in "$dir"/*; do
+    [ -f "$f" ] && [ -O "$f" ] || continue
+    until=${f##*/}; until=${until%%-*}
+    case "$until" in ''|*[!0-9]*) continue ;; esac
+    [ "$until" -gt "$now" ] || continue
+    r=; IFS= read -r r < "$f"
+    [ "$r" = "$1" ] && return 0
+  done
+  return 1
+}
+granted "$repo" && exec "$real" "$@"
+printf 'Haskap held this push: `git %s` changes %s, which in a Haskap run needs the person'"'"'s approval first. Ask with the allow_github_writes tool (gstack'"'"'s MCP server), naming %s and the commands; once they allow it, run it again. (This run'"'"'s own change is published by Haskap from the run page: never push it.)\n' \
+  "$*" "$repo" "$repo" >&2
+exit 1

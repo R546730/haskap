@@ -8,13 +8,38 @@
 #
 # A skill pack (harness.entries.packs): its skills are offered read-only to a host agent entry,
 # which does the work under the host's adapter and Haskap's controls. Imported whole (its
-# repository at the pinned commit). Offered: 57 of its 62 skills (its 61 skill folders' skills,
+# repository at the pinned commit). Offered: 59 of its 62 skills (its 61 skill folders' skills,
 # connect-chrome being a second folder of open-gstack-browser, and its root `gstack` skill, which
-# picks the skill that fits a request). Left out, each for its reason:
-# captain (it runs a crew of agents from a Capy thread with Capy's own thread tools: upstream
-# installs it only on Capy, CREW_SKILLS); ios-qa, ios-fix and ios-design-review (they drive an iPhone or iPad over
-# USB with Xcode's devicectl, which no sandboxed run reaches; ios-clean and ios-sync, which work
-# on the app's source, are offered).
+# picks the skill that fits a request). Left out, each for its reason: ios-qa, ios-fix and
+# ios-design-review (they drive an iPhone or iPad over USB with Xcode's devicectl, which no
+# sandboxed run reaches; ios-clean and ios-sync, which work on the app's source, are offered).
+# captain (also /crew) runs a crew of agents on the person's Capy account (CAPY_API_KEY, their
+# organization's API key from Capy's Settings, API): upstream installs it only on a Capy machine
+# (CREW_SKILLS, GSTACK_CREW_SKILLS) because its controller works through Capy's in-thread tools,
+# which exist only inside a Capy thread. Here the run's agent is the controller and its lanes are
+# Capy threads, driven through Capy's public REST API (api.capy.ai/api/v1, docs.capy.ai's API
+# reference) by Haskap's bridge (shim/capy.ts): the same tools by Capy's own names, as gstack's
+# MCP server's tools (shim/gstack-mcp.ts, pack.mcp: thread list, get, create, message, interrupt
+# and archive, subagent list, get and stop, Captain list, get, crew and digest, crew add and
+# remove, automations, projects; only with the Capy account connected) and as the `tools` of
+# Capy's execute programs, which `capy-run` (shim/capy-run.ts, on the pinned Bun) runs unmodified
+# with `sleep` and `now`, tools.capy.bash, write, read and edit acting on the run's own jail as
+# Capy's act on the thread's machine (a Capy machine's /home/user is the jail's home, and gstack's
+# checkout there, ~/.local/share/gstack, is its installation here, $GSTACK_ROOT). The
+# controller's Drive (CREW.md, DIGEST.md, NOTES.md, reports, handoffs, plans) is gstack's kept
+# state ($GSTACK_STATE_ROOT/captain), Capy's API exposing no Drive, so lanes are given CREW.md in
+# their brief and report in their thread, which the controller reads. Its merges, its trains'
+# pushes and its gate's workflow runs (gstack-ship-queue's own gh and git calls among them) go
+# through the person's approval on the run page: gh and git are Haskap's gates (shim/gh,
+# shim/git), which let a write to a repository on a server through only while the person has
+# allowed writes to that repository for a while (the MCP server's allow_github_writes, asked on
+# the run page with the run held), and refuse it otherwise; reads, local commits and pushes to a
+# folder on this machine go on as they are. What Capy's API cannot give is said in brief.md: a
+# thread's code (its id is its code here), its pull requests (so `gstack-archive-check thread`,
+# which needs both, cannot run: the controller checks a lane's PRs with gh before archiving it), a
+# subagent's tokens (credits only: runaway-stopper's own figure is an upper bound and its 50M
+# subagent line reads credits) and a subagent stop (asked of its thread, as runaway-stopper says
+# for a crew thread's subagent).
 # setup-browser-cookies runs on the sign-ins of the sites the person chose in its Setup
 # (browser_signins.py, pack.browser_signins): gstack reads a browser's cookie database under the
 # home and its key from the keyring (secret-tool, security), which a jail has neither of, so
@@ -96,9 +121,11 @@
 # review, coverage, version and changelog, docs, the commit) and writes the pull request's text
 # for it in the run's outputs (pull-request.md), with which Haskap opens the pull request
 # (harness.host.publish.run_pr_text); land-and-deploy's merge is the person's, on the run page, after which its deploy
-# checks and canary run on the live site. modernize rebases in the working copy. Its browser
-# skills reach the person's sites on the public web and the project's own servers in the jail;
-# its Chrome is Haskap's wrapper of the pinned builds (shim/chrome, GSTACK_CHROMIUM_PATH):
+# checks and canary run on the live site. modernize rebases in the working copy. captain's
+# merges of its lanes' pull requests, its trains' pushes and its gate's workflow runs are the
+# person's too, each window of them allowed on the run page (the gh and git gates, above). Its
+# browser skills reach the person's sites on the public web and the project's own servers in the
+# jail; its Chrome is Haskap's wrapper of the pinned builds (shim/chrome, GSTACK_CHROMIUM_PATH):
 # Playwright's headless launches run Chrome Headless Shell; a headed one (open-gstack-browser,
 # pair-agent's window, the sidebar extension) runs Chrome windowless (--headless=new: the jail
 # has no screen) with its DevTools on the jail's loopback, and beside it gstack's live view
@@ -107,7 +134,8 @@
 # part of the page, so it is not shown. pair-agent's remote agents come through ngrok's own
 # agent library in gstack's packages (@ngrok/ngrok, pinned by bun.lock) on the person's ngrok
 # account (NGROK_AUTHTOKEN), its tunnel to connect.ngrok-agent.com on 443 through the one way
-# out. ubicloud reaches Ubicloud's API with the person's account;
+# out. Capy's API (api.capy.ai) is reached with the person's Capy account, for captain and
+# runaway-stopper (above). ubicloud reaches Ubicloud's API with the person's account;
 # its VMs are reached over SSH, which a run's one way out does not carry: list, usage, records,
 # reap and down work, and up, run and verify stop before they make a VM (brief.md).
 schema: 1
@@ -268,6 +296,12 @@ install:
            copy, "{install}", "{adapter}/shim/chrome", "{adapter}/shim/live-view.ts",
            "{adapter}/shim/secret-tool", "{adapter}/shim/security",
            "{adapter}/shim/gstack-upgrade-request"]
+        # Haskap's Capy bridge for captain and runaway-stopper (shim/capy.ts, its execute-program
+        # runner shim/capy-run.ts, gstack's MCP server shim/gstack-mcp.ts) and the gh and git
+        # gates its merges and pushes go through (shim/gh, shim/git).
+        - [bash, "-c", 'cp "$2" "$3" "$4" "$5" "$6" "$1/bin/" && chmod 755 "$1/bin/capy-run.ts" "$1/bin/gh" "$1/bin/git"',
+           copy, "{install}", "{adapter}/shim/capy.ts", "{adapter}/shim/capy-run.ts",
+           "{adapter}/shim/gstack-mcp.ts", "{adapter}/shim/gh", "{adapter}/shim/git"]
       makes:
         - gstack/browse/dist/browse
         - gstack/browse/dist/find-browse
@@ -285,6 +319,11 @@ install:
         - bin/secret-tool
         - bin/security
         - bin/gstack-upgrade-request
+        - bin/capy.ts
+        - bin/capy-run.ts
+        - bin/gstack-mcp.ts
+        - bin/gh
+        - bin/git
     # gbrain, as its own install does it (bun install, then it runs from its source with Bun):
     # its packages from its own bun.lock, then its own CLI's version as the check that it runs.
     - name: gbrain
@@ -378,12 +417,18 @@ pack:
     # iOS apps' source.
     - {name: gstack-upgrade, path: gstack-upgrade, risk: R1,
        note: "Haskap installs gstack's newest release on this computer once you approve it; the next runs use it, and its Setup can take you back."}
+    # A crew of agents on Capy.
+    - {name: captain, path: captain, risk: R3,
+       note: "It runs a crew of Capy threads on your Capy account and merges their pull requests through merge trains; each merge, push and workflow run waits for your yes on the run page."}
     - {name: runaway-stopper, path: runaway-stopper, risk: R1,
-       note: "Stopping or rotating runaway threads uses Capy's own thread tools, which only a Capy thread has; here it says so and scans the thread records you give it, as upstream does off Capy."}
+       note: "With your Capy account connected it scans the crew's Capy threads; a subagent is stopped by asking its thread, which is how Capy's API drives one."}
+    # iOS apps' source.
     - {name: ios-clean, path: ios-clean, risk: R1}
     - {name: ios-sync, path: ios-sync, risk: R1}
   # Its programs, first on its host's PATH: Bun (its helper programs run on it), its compiled
   # browser and PDF tool (package.json's bin), FFmpeg, gh and glab.
+  # gh and git are Haskap's gates in front of the pinned gh (gh/bin/gh) and the jail's git: a
+  # merge, push or workflow run on a server waits for the person's yes (shim/gh, shim/git).
   tools:
     bun: bun/bun
     bunx: bun/bun
@@ -391,8 +436,11 @@ pack:
     make-pdf: gstack/make-pdf/dist/pdf
     ffmpeg: ffmpeg/bin/ffmpeg
     ffprobe: ffmpeg/bin/ffprobe
-    gh: gh/bin/gh
+    gh: bin/gh
+    git: bin/git
     glab: glab/bin/glab
+    # Capy's execute programs (captain's, runaway-stopper's), run unmodified on Capy's API.
+    capy-run: bin/capy-run.ts
     gbrain: gbrain/src/cli.ts
     # runaway-stopper's scan of saved thread records, by the bare name its skill gives.
     gstack-runaway: gstack/bin/gstack-runaway
@@ -456,6 +504,23 @@ pack:
   # Its `claude`, `codex` and `gemini`: the pinned Claude Code, Codex and Gemini CLI (when that
   # entry is installed), under Haskap's controls.
   clients: [claude-code, codex, gemini-cli]
+  # gstack's MCP server in a Haskap run (shim/gstack-mcp.ts, on the pinned Bun): the person's
+  # approval of GitHub writes (allow_github_writes, asked on the run page), and Capy's tools on the
+  # person's Capy account for captain and runaway-stopper (only with that account connected).
+  mcp:
+    gstack:
+      command: bun/bun
+      args: ["--no-env-file", "--config=/dev/null", "{install}/bin/gstack-mcp.ts"]
+      tools: [allow_github_writes]
+      # allow_github_writes waits for the person's answer.
+      asks: true
+      by_account:
+        capy:
+          tools: [thread_list, thread_get, thread_create, thread_message, thread_interrupt,
+                  thread_archive, subagent_list, subagent_get, subagent_stop, captain_list,
+                  captain_get, captain_crew, captain_digest, crew_add, crew_remove,
+                  automation_list, automation_get, automation_create, automation_trigger,
+                  automation_enable, automation_disable, automation_runs, project_list]
 entry_points:
   - id: review-change
     summary: Reviews the change the task names (your diff or a branch) for bugs, risk and gaps, audits the tests or the shared code, or runs the checks until they pass, and writes what it found in the working copy.
@@ -524,24 +589,26 @@ network:
   embeddings: true
   # Its browser skills' sites (your staging and production pages, the pages a scrape names).
   web: public
-  # GitHub's and GitLab's APIs (gh, glab) on your account, Ubicloud's API on yours, and npm's
-  # registry for the packages a project's own tests install.
-  # Its update check's version file (raw.githubusercontent.com).
+  # GitHub's and GitLab's APIs (gh, glab) on your account, Ubicloud's and Capy's APIs on yours,
+  # and npm's registry for the packages a project's own tests install; its update check's version
+  # file (raw.githubusercontent.com).
   hosts: [api.github.com, github.com, uploads.github.com, raw.githubusercontent.com, gitlab.com,
-          api.ubicloud.com, registry.npmjs.org, api.supabase.com, connect.ngrok-agent.com]
+          api.ubicloud.com, registry.npmjs.org, api.supabase.com, connect.ngrok-agent.com,
+          api.capy.ai]
   # A GitLab of the person's own, by the host its account names; gbrain's Supabase Postgres, by
   # its Session pooler connection string.
   account_ports:
     GITLAB_HOST: [443]
     GBRAIN_POOLER_URL: [5432, 6543]
 # Each optional (connected in its Setup).
-accounts: [github, gitlab, ubicloud, supabase, ngrok]
+accounts: [github, gitlab, ubicloud, supabase, ngrok, capy]
 account_use:
   github: {why: "Reading your pull requests, their checks and review comments with GitHub's gh (review, land-and-deploy, landing-report, modernize)."}
   gitlab: {why: "Reading your merge requests and their pipelines with GitLab's glab, for a project on GitLab."}
   ubicloud: {why: "The ubicloud skill's VMs in your Ubicloud project: it lists, cleans up and removes them."}
   supabase: {why: "gbrain's knowledge base in your Supabase project's Postgres, or a new project made for it (setup-gbrain, sync-gbrain)."}
   ngrok: {why: "pair-agent's tunnel, so an agent on another machine can use the run's browser."}
+  capy: {why: "captain's crew of Capy threads, which it starts, briefs, reads and archives, and runaway-stopper's scan of them."}
 sandbox:
   workspace: rw
   # gstack's live view of its browser (bin/live-view.ts on port 7690), opened from the run's page.
@@ -575,6 +642,7 @@ risk:
     - "With your GitHub or GitLab account connected it reads your pull requests and their checks; Haskap publishes a change only after you approve it on the run page."
     - "With your Ubicloud account connected, the ubicloud skill removes VMs in your project, billed to your account."
     - "With your Supabase account connected, setup-gbrain can make a Supabase project for gbrain, billed to your account; with ngrok connected, pair-agent opens a tunnel that an agent elsewhere can use."
+    - "With your Capy account connected, captain starts Capy threads billed to your Capy organization and merges their pull requests; each merge, push and workflow run waits for your yes on the run page."
 tests:
   offline: [tests/entries/test_skill_packs.py, tests/entries/test_gstack_pack.py]
 # Its own steps, from its skills: each run is one agent following the skill the task needs,

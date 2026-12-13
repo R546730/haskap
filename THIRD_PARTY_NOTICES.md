@@ -1179,7 +1179,7 @@ LangSmith tracing is never turned on.
   catalog_upstream/cloudflare-security-audit. Its scripts run on Node 26.13.1 (MIT, from
   nodejs.org by sha256).
 * **gstack** v1.104.1.0 (gstack; https://github.com/garrytan/gstack, commit
-  306ff23b9d2bd7951b7f6c408c7376f3237520c9; kept whole, 57 of its 62 skills offered): MIT,
+  306ff23b9d2bd7951b7f6c408c7376f3237520c9; kept whole, 59 of its 62 skills offered): MIT,
   Copyright (c) 2026 Garry Tan. Its NOTICE.md is kept in `catalog_upstream/gstack/NOTICE.md`
   with the licence texts it names in `catalog_upstream/gstack/licenses/`: some files of gstack
   carry material derived from Apache-2.0 and MIT works (impeccable, Pbakaus, Apache-2.0;
@@ -1201,8 +1201,8 @@ LangSmith tracing is never turned on.
   https://github.com/garrytan/gbrain, commit 3a360389f152e62ccb627ab96eccfad8a9204e75, GitHub's
   archive of that commit by its sha256, unmodified) with the packages of its own bun.lock
   (among them PGLite, Apache-2.0, ElectricSQL; the Vercel AI SDK, Apache-2.0; the AWS SDK,
-  Apache-2.0). Haskap's own wrapper of its Chrome and its live view
-  (adapters/gstack_adapter/shim/) are Haskap's code. Its telemetry and update check are turned
+  Apache-2.0). Haskap's own wrapper of its Chrome and its live view, its bridge to Capy's API
+  and the gh and git gates (adapters/gstack_adapter/shim/) are Haskap's code. Its telemetry and update check are turned
   off by its own settings and never run.
 * **Agent Skills by Addy Osmani** 0.6.18 (agent-skills; https://github.com/addyosmani/agent-skills,
   commit e997ac5b9a74eab332d5e9793bb38a38c8cfdd74; kept whole, its 26 skills and 5 agents offered):

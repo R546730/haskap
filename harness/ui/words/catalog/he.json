@@ -3599,5 +3599,11 @@
  "Your project's Session pooler connection string, when it already has one": "מחרוזת החיבור של ה-Session pooler של הפרויקט שלך, אם כבר יש לו אחת",
  "gbrain's knowledge base in your Supabase project's Postgres, or a new project made for it (setup-gbrain, sync-gbrain).": "בסיס הידע של gbrain ב-Postgres של פרויקט ה-Supabase שלך, או בפרויקט חדש שנוצר בשבילו (setup-gbrain, sync-gbrain).",
  "ngrok authtoken": "authtoken של ngrok",
- "pair-agent's tunnel, so an agent on another machine can use the run's browser.": "המנהרה של pair-agent, כדי שסוכן במחשב אחר יוכל להשתמש בדפדפן של ההרצה."
+ "pair-agent's tunnel, so an agent on another machine can use the run's browser.": "המנהרה של pair-agent, כדי שסוכן במחשב אחר יוכל להשתמש בדפדפן של ההרצה.",
+ "A skill pack starts, briefs, reads and archives Capy cloud agent threads in your Capy organization with Capy's API.": "חבילת סקילים מפעילה, מתדרכת, קוראת ומעבירה לארכיון שרשורים של סוכני הענן של Capy בארגון ה-Capy שלך באמצעות ה-API של Capy.",
+ "Capy API key": "מפתח API של Capy",
+ "In Capy, open Settings, then API, and create an API key (a service user's key with read and write access to the project is the safest choice).": "ב-Capy, פתח את Settings ואז את API, וצור מפתח API (מפתח של משתמש שירות עם הרשאות קריאה וכתיבה לפרויקט הוא הבחירה הבטוחה ביותר).",
+ "Copy the key, which Capy shows only once, and paste it here.": "העתק את המפתח, ש-Capy מציג פעם אחת בלבד, והדבק אותו כאן.",
+ "captain's crew of Capy threads, which it starts, briefs, reads and archives, and runaway-stopper's scan of them.": "הצוות של captain משרשורי Capy, שאותם הוא מפעיל, מתדרך, קורא ומעביר לארכיון, והסריקה של runaway-stopper עליהם.",
+ "With your Capy account connected, captain starts Capy threads billed to your Capy organization and merges their pull requests; each merge, push and workflow run waits for your yes on the run page.": "כשחשבון ה-Capy שלך מחובר, captain מפעיל שרשורי Capy שמחויבים לארגון ה-Capy שלך וממזג את ה-pull requests שלהם; כל מיזוג, push והרצת workflow ממתינים לאישור שלך בדף ההרצה."
 }
