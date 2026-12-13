@@ -1442,7 +1442,9 @@ def _copy_into(src: Path, d: int, skip: tuple[str, ...]) -> None:
 
 # Returns: The text of ``pack``'s brief (manifest pack.brief, a file in its adapter folder;
 #   entry point ``point``'s own brief instead, when it names one) with "{outputs}" made ``outputs_dir``, "{workdir}" its working copy (``workdir``,
-#   prepare_workdir), "{install}" its installation, "{source}" its
+#   prepare_workdir), "{install}" its installation ("{install_posix}" written with /),
+#   "{exe}" what a program's name ends with here (".exe" on Windows), "{outputs_posix}" its
+#   outputs folder written with /, "{source}" its
 #   pinned source (bound read-only into its host's jail by the broker, so the host runs the
 #   pack's own programs, unmodified), "{<id>}" the installation of a vendor program it needs
 #   (pack.requires) and "{entry_point}" the id of the entry point it runs
@@ -1459,9 +1461,14 @@ def brief(pack: registry.Entry, outputs_dir: Path, workdir: Path | None = None,
     if text.startswith("<!--"):
         # Its file's own header comment is for maintainers, not the host.
         text = text.split("-->", 1)[-1]
-    if "{install}" in text:
+    if "{install}" in text or "{install_posix}" in text:
         root, _found = tools(pack)
+        # (Its installation with / between its folders, for a path written in code: a
+        # JavaScript string, where Windows' \\ would be an escape.)
+        text = text.replace("{install_posix}", root.as_posix())
         text = text.replace("{install}", str(root))
+    # What a program's file name ends with on this computer (.exe on Windows).
+    text = text.replace("{exe}", ".exe" if sys.platform == "win32" else "")
     from harness.entries import install
 
     for need in install.requirements(pack):
@@ -1476,6 +1483,7 @@ def brief(pack: registry.Entry, outputs_dir: Path, workdir: Path | None = None,
     text = text.replace("{entry_point}", str(getattr(point, "id", "") or ""))
     if workdir is not None:
         text = text.replace("{workdir}", str(workdir))
+    text = text.replace("{outputs_posix}", Path(outputs_dir).as_posix())
     return text.replace("{outputs}", str(outputs_dir)).strip() + "\n"
 
 
@@ -1537,7 +1545,9 @@ def mcp_servers(pack: registry.Entry) -> dict[str, dict]:
         connected = {a for a in m.accounts if (acc := accounts.ACCOUNTS.get(a)) is not None
                      and all(saved.get(f.env) for f in acc.fields if f.required)}
     for name, server in sorted(m.pack.mcp.items()):
-        command = Path(found) / server.command
+        # Its program on this platform (its platform_commands', else its command).
+        command = Path(found) / server.platform_commands.get(install.platform_key(),
+                                                             server.command)
         if sys.platform == "win32" and command.parent.name == "bin" \
                 and command.name.startswith("python"):
             command = install.venv_python(command.parent.parent)
