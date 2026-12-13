@@ -30,7 +30,7 @@ import pytest
 
 from adapters._shared import outputs as collect_outputs
 from adapters._shared import scanner
-from harness.entries import broker, install, registry, support
+from harness.entries import broker, install, needs, registry, support
 from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
@@ -183,8 +183,14 @@ def test_an_entry_that_calls_no_model_works_on_every_connection(entry_id):
     if e is None:
         pytest.skip(f"{entry_id} is not listed in this checkout")
     _built_here(e)
-    assert {c: support.refusal(e.manifest, c) for c in CONNECTIONS} == dict.fromkeys(
-        CONNECTIONS, "")
+    # Only what this computer's sandbox cannot give its network (lychee's public web, on
+    # Windows: harness.entries.needs.WINDOWS_NETWORK) refuses it, the same on each.
+    why = needs.network_problem(e.manifest)
+    got = {c: support.refusal(e.manifest, c) for c in CONNECTIONS}
+    if why:
+        assert all(why in w for w in got.values()), got
+        return
+    assert got == dict.fromkeys(CONNECTIONS, "")
 
 
 # ------------------------------------------------------------------ gitleaks
@@ -730,7 +736,11 @@ def test_osv_scanner_makes_its_other_reports_from_the_same_answers(tmp_path):
 
 # ------------------------------------------------------------------ lychee
 
-@pytest.mark.skipif(not _ready("lychee"), reason="lychee is not installed here, or no sandbox")
+# (Its jail reads the public web, network web: public, which this computer's sandbox may refuse:
+# on Windows, harness.entries.needs.WINDOWS_NETWORK.)
+@pytest.mark.skipif(not _ready("lychee") or bool(_entry("lychee") and needs.network_problem(
+    _entry("lychee").manifest)), reason="lychee is not installed here, no sandbox, or this "
+                                        "computer's sandbox refuses the public web")
 def test_lychee_finds_the_broken_links_offline_whatever_the_repository_says(tmp_path):
     ws = tmp_path / "ws"
     (ws / "docs").mkdir(parents=True)
