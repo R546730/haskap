@@ -2376,13 +2376,14 @@ def _node_builds(entry: Entry, work: Path, tmp: Path) -> None:
         shutil.rmtree(dest / "node_modules", ignore_errors=True)
 
 
-# Returns: The environment a Bun step of ``entry``'s build runs in, with ``bun`` the pinned
+# Returns: The variables a Bun step of ``entry``'s build runs with (each caller passes them through
+#   run_env.subprocess_env, which removes credentials and keys), with ``bun`` the pinned
 #   Bun and ``scratch`` its home, temporary files and package cache: PATH the pinned Bun's folder
 #   then the system's, no settings of the computer's own (an empty home, an empty
 #   XDG_CONFIG_HOME, so no ~/.bunfig.toml or ~/.npmrc is read), no telemetry, credentials and
-#   keys removed (run_env.subprocess_env); with ``online`` (bun install) npm's registry and the
+#   keys removed by the caller; with ``online`` (bun install) npm's registry and the
 #   computer's TLS and proxy settings, without it (a build step) no proxy at all.
-def _bun_env(bun: Path, scratch: Path, online: bool) -> dict[str, str]:
+def _bun_vars(bun: Path, scratch: Path, online: bool) -> dict[str, str]:
     from harness.runtime.toolchain_install import REGISTRY
 
     for d in ("home", "tmp", "config", "cache"):
@@ -2397,7 +2398,7 @@ def _bun_env(bun: Path, scratch: Path, online: bool) -> dict[str, str]:
                      "NO_PROXY", "no_proxy"):
             if os.environ.get(name):
                 env[name] = os.environ[name]
-    return subprocess_env(env, harness_tools=False)
+    return env
 
 
 # Builds ``entry``'s Bun projects (install.bun_builds) into ``work``, the installation being
@@ -2406,7 +2407,7 @@ def _bun_env(bun: Path, scratch: Path, online: bool) -> dict[str, str]:
 # installed by that Bun from the project's own bun.lock (bun install --frozen-lockfile
 # --ignore-scripts --production: every package checked against the lock's integrity hash, the
 # lock's patches applied, no install script run, its own test tools left out); then each
-# step run in the copy, offline (_bun_env); then what it must make checked. Upstream stays byte
+# step run in the copy, offline (_bun_vars); then what it must make checked. Upstream stays byte
 # for byte: only the copy is built, and its node_modules stays, as the project runs from it.
 # Errors: InstallError when its source changed, its Bun is missing, or the install or a step
 #   fails or makes less than it names.
@@ -2435,14 +2436,16 @@ def _bun_builds(entry: Entry, work: Path, tmp: Path) -> None:
         _say(N_("Installing its Node packages"))
         proc = subprocess.run([str(bun), "install", "--frozen-lockfile", "--ignore-scripts",
                                "--production", "--no-progress"],
-                              cwd=dest, env=_bun_env(bun, scratch, online=True),
+                              cwd=dest, env=subprocess_env(_bun_vars(bun, scratch, online=True),
+                                                    harness_tools=False),
                               capture_output=True, text=True, timeout=1800, check=False)
         if proc.returncode != 0:
             _refuse(f"refused: bun install did not install {b.name}'s packages: "
                     + ((proc.stderr or proc.stdout).strip().splitlines() or ["no detail"])[-1]
                     [:300])
         _say(said_kept(saying("Building {name} from its source", name=b.name)))
-        offline = _bun_env(bun, scratch, online=False)
+        offline = subprocess_env(_bun_vars(bun, scratch, online=False),
+                                 harness_tools=False)
         for step in b.steps:
             args = [a.replace("{install}", str(work)).replace("{adapter}", str(entry.adapter_dir))
                     for a in step]
