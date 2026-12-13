@@ -609,3 +609,16 @@ def test_semantic_threshold_separates_the_labelled_set_with_the_real_model():
         assert cos(utt, topic) >= floor.AREA_THRESHOLD, (utt, topic, cos(utt, topic))
     for utt, topic in _SHOULD_NOT_MATCH:
         assert cos(utt, topic) < floor.AREA_THRESHOLD, (utt, topic, cos(utt, topic))
+
+
+# A guest that gives its verdict and writes nothing after it (a runtime keeps only what comes after
+# the last tool call) still says something: its card's words, as its message, so the person and
+# the other agents read them.
+def test_a_verdict_with_no_words_after_it_is_said_as_its_message(tmp_path):
+    cid, op, made = _world(tmp_path, [[("call", "give_verdict", {
+        "verdict": "concerns", "summary": "No approval step.", "points": ["Ask first."]}),
+        ("text", "")]])
+    groupchat.invite(cid, "critic", available=BOTH, root=tmp_path)
+    _haskap(made, "Noted.")
+    groupchat.post(cid, "@critic anything missing?", root=tmp_path, opener=op)
+    assert ("guest", "No approval step.\n- Ask first.") in _said(tmp_path, cid)

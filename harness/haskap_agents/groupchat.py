@@ -818,6 +818,11 @@ def _speak_turn(conv, row: dict, text: str, opener, *, asked: str = "person", ca
                "summary": f"The {g.name} answered but gave no verdict.", "points": []}
     else:
         out = {"guest": g.id, "name": g.name, "at": _now(), **card}
+        if not reply:
+            # A runtime keeps only what it wrote after its last tool call (Codex's last agent
+            # message): one that wrote nothing after its verdict still says its card's words, so
+            # the person and the other agents (who read the agents' words, _open_floor) have them.
+            reply = "\n".join([card["summary"], *(f"- {p}" for p in card.get("points") or [])])
     out.update(id=secrets.token_hex(6), connection=row["connection"],
                family=row.get("family", ""),
                cross_family=bool(row.get("cross_family")),
