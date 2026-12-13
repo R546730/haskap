@@ -102,6 +102,15 @@ Setup installs it; `.\setup.ps1 install busybox` installs it on its own. Its fol
 commands are refused, saying why, and reading, writing, searching and extracting files in the
 workspace still work.
 
+Entries that check every command before it runs (on Linux, seccomp stops each exec and asks
+Haskap) are checked on Windows too: the jail's launcher starts the entry as the debugger of its
+whole process tree, a right Windows gives you over the programs you start, with no
+administrator. Each new process waits before its first instruction while Haskap reads its
+program and command line and asks the same safety check as on Linux. A refused program is ended
+before it runs; its exit code is 126, and a line on its standard error says why. A process that
+switches off the debugger's hold on its own children ends the whole jail. Every start is written
+to the run's exec record.
+
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
 
@@ -109,8 +118,7 @@ them be moved, so Haskap waits for them (up to a minute for a folder) rather tha
 
 - Catalog entries without a Windows build (most of the catalog today: each needs a Windows
   pin), and entries that need system packages, a display, a browser, containers or the GPU.
-- Entries that check every command before it runs (Linux's seccomp), and those that read the
-  public web themselves.
+- Entries that read the public web themselves.
 - OpenCode: on Linux each command it runs is kept from its connection's grant by a sandbox of
   its own; inside one AppContainer a command could read OpenCode's memory, and a program in an
   AppContainer cannot make another, so it is not run on Windows yet.

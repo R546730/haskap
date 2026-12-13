@@ -146,6 +146,7 @@ def run(plan_path: Path) -> int:
     grants: list = []
     forwarder = None
     started = None
+    guard = None
     try:
         container = windows_sandbox.new_container(plan["name"])
         ledger.container(container.name)
@@ -192,14 +193,30 @@ def run(plan_path: Path) -> int:
             if not _ready(r, FORWARD_WAIT):
                 print("haskap: the jail's way out did not start", file=sys.stderr)
                 return SETUP_FAILED
+        check = plan.get("exec_check")
+        if check:
+            # Every program the jail starts is checked before it runs: this thread is the
+            # debugger of the whole tree (harness.runtime.windows_exec_guard).
+            from harness.runtime import windows_exec_guard
+
+            guard = windows_exec_guard.WindowsExecGuard.from_plan(check, trusted=[plan["argv"]])
+            name, value = windows_exec_guard.NO_DEBUG_HEAP
+            env = {**env, name: value}
         started = windows_sandbox.start(plan["argv"], container=container, cwd=plan["cwd"],
-                                        env=env, limits=limits, job_name=job)
-        code = started.wait()
+                                        env=env, limits=limits, job_name=job,
+                                        debug=guard is not None)
+        if guard is not None:
+            code = guard.run(started, exempt=forwarder.pids() if forwarder else ())
+        else:
+            code = started.wait()
         return int(code if code is not None else 1)
     except Exception as exc:  # noqa: BLE001 - nothing of the entry runs on a failed setup
         print(f"haskap: the Windows sandbox could not be made: {exc}", file=sys.stderr)
         return SETUP_FAILED
     finally:
+        if guard is not None:
+            with contextlib.suppress(Exception):
+                guard.close()
         for s in (started, forwarder):
             if s is not None:
                 with contextlib.suppress(Exception):

@@ -115,6 +115,7 @@ JOB_OBJECT_SET_ATTRIBUTES = 0x0002
 JOB_OBJECT_QUERY = 0x0004
 JOB_OBJECT_TERMINATE = 0x0008
 JOB_OBJECT_ALL_ACCESS = 0x1F001F
+DEBUG_PROCESS = 0x00000001
 CREATE_SUSPENDED = 0x00000004
 CREATE_UNICODE_ENVIRONMENT = 0x00000400
 EXTENDED_STARTUPINFO_PRESENT = 0x00080000
@@ -1206,10 +1207,13 @@ def _inheritable_copy(handle) -> int | None:
 #   own) and the handles in ``inherit`` (made inheritable here; the child sees the same values).
 #   ``env`` must name LOCALAPPDATA: Windows refuses to start an AppContainer program without it
 #   (ERROR_ENVVAR_NOT_FOUND) and gives the program <LOCALAPPDATA>\Packages\<container>\AC.
+#   With ``debug`` the calling thread is the debugger of the program and of every process it
+#   starts (DEBUG_PROCESS): that thread must then take their debug events
+#   (harness.runtime.windows_exec_guard), or they wait for ever.
 # Errors: WindowsSandboxError (nothing is left running); ValueError for a bad argv or env.
 def start(argv: list[str], *, container: Container, cwd: str, env: dict[str, str],
           limits: Limits, job_name: str, stdin=None, stdout=None, stderr=None,
-          inherit: tuple[int, ...] = ()) -> Started:
+          inherit: tuple[int, ...] = (), debug: bool = False) -> Started:
     if not job_name:
         raise ValueError("a job name is needed")
     if not any(k.upper() == "LOCALAPPDATA" for k in env):
@@ -1255,7 +1259,7 @@ def start(argv: list[str], *, container: Container, cwd: str, env: dict[str, str
             pi = PROCESS_INFORMATION()
             app = argv[0] if os.path.isabs(argv[0]) and os.path.isfile(argv[0]) else None
             flags = (CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT
-                     | CREATE_NO_WINDOW)
+                     | CREATE_NO_WINDOW | (DEBUG_PROCESS if debug else 0))
             api.CreateProcessW(app, line, None, None, bool(handles), flags, block, cwd,
                                ctypes.byref(si), ctypes.byref(pi))
         try:

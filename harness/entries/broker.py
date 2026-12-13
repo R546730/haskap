@@ -393,9 +393,13 @@ def _protections() -> dict:
                 "exec_record": False}
     if sys.platform == "win32":
         # Its whole jail is one AppContainer and job: a command it starts is in both; its
-        # environment reaches it through an inherited handle only. Landlock is Linux's.
+        # environment reaches it through an inherited handle only. Landlock is Linux's. Its
+        # launcher records (and checks) every program the jail starts where it can
+        # (harness.runtime.windows_exec_guard).
+        from harness.runtime import windows_exec_guard
+
         return {"start_env": "descriptor", "landlock": 0, "jail": "appcontainer",
-                "exec_record": False}
+                "exec_record": not windows_exec_guard.problem()}
     from adapters._shared.injail import confine
 
     v = confine.abi()
@@ -1826,7 +1830,9 @@ class Broker:
     #   (support.MAC_EXEC_CHECK: there is no unprivileged equivalent of seccomp user
     #   notification); a launch that only asked for a record of its execs runs without one,
     #   which the run is told ("exec_record" of _protections), as it is a record and not a
-    #   protection. A launch whose plan has exec_check_marked (its processes marked for the
+    #   protection. On Windows the jail's launcher is its check (harness.runtime.
+    #   windows_exec_guard, asked for in its plan: "exec_check"), and None is returned. A
+    #   launch whose plan has exec_check_marked (its processes marked for the
     #   check are checked at exec: a Roo Code project's MCP servers) has a guard that enforces
     #   for them alone, where the kernel can (execve_guard's marked), its risk service their
     #   check; where it cannot, they run confined only, as the plan's adapter says.
@@ -1842,10 +1848,24 @@ class Broker:
                 raise Refused(f"{got.entry.manifest.name} {support.MAC_EXEC_CHECK}")
             return None
         if sys.platform == "win32":
+            # Windows: the jail's launcher checks every program of the tree before it runs, as
+            # its debugger (harness.runtime.windows_exec_guard), with this run's risk service
+            # and record, named in its plan. A launch that only marks processes for the check
+            # (exec_check_marked) runs them confined only, as its plan's adapter says.
             from harness.entries import support
+            from harness.runtime import windows_exec_guard
 
-            if enforce:
-                raise Refused(f"{got.entry.manifest.name} {support.WINDOWS_EXEC_CHECK}")
+            win = getattr(got, "win", None)
+            if not enforce and record is None:
+                return None
+            if win is None or windows_exec_guard.problem():
+                if enforce:
+                    raise Refused(f"{got.entry.manifest.name} {support.WINDOWS_EXEC_CHECK}")
+                return None
+            win.plan["exec_check"] = {"enforce": enforce,
+                                      "record": str(record) if record is not None else "",
+                                      "risk": str(got.risk) if got.risk else "",
+                                      "agent": got.entry.id}
             return None
         try:
             guard = execve_guard.ExecGuard(

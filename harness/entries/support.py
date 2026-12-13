@@ -340,8 +340,11 @@ def here_refusal(m: EntryManifest, connection: str, compute: str = "local") -> s
         if sys.platform == "darwin":
             return _of(m.name, known_saying(MAC_EXEC_CHECK))
         if sys.platform == "win32":
-            return _of(m.name, known_saying(WINDOWS_EXEC_CHECK))
-        if not _exec_check_here():
+            from harness.runtime import windows_exec_guard
+
+            if windows_exec_guard.problem():
+                return _of(m.name, known_saying(WINDOWS_EXEC_CHECK))
+        elif not _exec_check_here():
             return kept(saying("{name} checks every command at exec, which needs Linux seccomp "
                                "user notification, and this computer's kernel does not offer it",
                                name=m.name))
@@ -356,14 +359,13 @@ def here_refusal(m: EntryManifest, connection: str, compute: str = "local") -> s
     return ""
 
 
-# Why an entry whose commands are each checked at exec stays refused on Windows: there is no
-# way for an ordinary user's program to stop each process creation of another and ask about it
-# first (a kernel driver's process-creation callback needs an administrator and a signed
-# driver; a job object reports a new process only after it started).
-WINDOWS_EXEC_CHECK = N_("checks every command before it runs, which needs Linux seccomp user "
-                        "notification; Windows has no equivalent Haskap can use without an "
-                        "administrator (only a signed kernel driver can stop a program before it "
-                        "starts, and a job object reports it after)")
+# Why an entry whose commands are each checked at exec is refused on a Windows PC that cannot
+# run the check (harness.runtime.windows_exec_guard.problem): it holds each new process of the
+# jail before it runs through the debugging interface Windows gives a program over the
+# processes it starts, read at its 64-bit places, and compares debug objects
+# (NtCompareObjects, Windows 10 1607).
+WINDOWS_EXEC_CHECK = N_("checks every command before it runs, which needs a 64-bit Haskap on "
+                        "Windows 10 (version 1607) or later")
 
 
 # Returns: Why catalog entries do not run on this Windows PC now ("" when they do): the native
