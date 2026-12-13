@@ -1995,6 +1995,9 @@ class PackMcpAccount(_Strict):
 class PackMcp(_Strict):
     # The program, a path in the pack's installation ("venv/bin/python").
     command: str
+    # Its program on a platform where it is elsewhere in the installation, by platform
+    #   ({windows-x64: node/node.exe}: nodejs.org's Windows zips keep node.exe at the top).
+    platform_commands: dict[str, str] = Field(default_factory=dict)
     args: tuple[str, ...] = ()
     env: dict[str, str] = Field(default_factory=dict)
     # The only tools of it the host may call (each allowed by name; the rest are refused).
@@ -2024,6 +2027,10 @@ class PackMcp(_Strict):
     @model_validator(mode="after")
     def _sound(self) -> PackMcp:
         _inside(self.command, "pack.mcp command")
+        for plat, command in self.platform_commands.items():
+            if plat not in PLATFORMS:
+                raise ValueError(f"pack.mcp platform_commands names {plat!r}, not a platform")
+            _inside(command, f"pack.mcp platform_commands {plat}")
         if not self.tools or len(set(self.tools)) != len(self.tools):
             raise ValueError("pack.mcp names the tools its host may call, each once")
         more = [t for a in self.by_account.values() for t in a.tools]
@@ -3181,7 +3188,8 @@ class EntryManifest(_Strict):
                 # Its program on each platform is one of its tools there (an own client's is
                 # its own program, run by its own entry points). (An MCP server's command on
                 # Windows is its Windows build: the name with .exe.)
-                mcp = [s.command for s in self.pack.mcp.values()]
+                mcp = [s.platform_commands.get(plat, s.command) if plat else s.command
+                       for s in self.pack.mcp.values()]
                 if plat.startswith("windows"):
                     mcp += [c + ".exe" for c in mcp]
                 given = (*self.pack.tools.values(), *mcp,
