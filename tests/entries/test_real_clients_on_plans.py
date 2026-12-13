@@ -82,7 +82,7 @@ def chatgpt_plan(tmp_path, monkeypatch):
 def test_the_real_client_runs_rehosted_on_a_plan(request, tmp_path, monkeypatch, risk, entry_id,
                                                  plan_id):
     if not _real._installed(entry_id):
-        pytest.skip(f"the pinned {entry_id} is not installed here")
+        pytest.skip(f"the pinned {entry_id} is not installed here, or does not run here")
     tool, args = CALLS[entry_id]
     connection, route, model = PLANS[plan_id]
     script = ""

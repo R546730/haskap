@@ -210,8 +210,16 @@ class GatewayRuntime(crt.ClaudeRuntime):
         return {"version": found["version"]}
 
     # Haskap's MCP server entry, started with an empty environment: Claude Code gives a server
-    # it starts its own whole environment, which here holds the grant token.
+    # it starts its own whole environment, which here holds the grant token. Windows has no
+    # ``env -i``: there the bridge replaces its environment itself at start.
     def _haskap_server(self, args: list[str]) -> dict:
+        import sys
+
+        if sys.platform == "win32":
+            from harness.subscription import mcp_bridge
+
+            return {crt.MCP_SERVER: {"type": "stdio", "command": cc.system_python(),
+                                     "args": [*args[:2], mcp_bridge.FORGET, *args[2:]]}}
         return {crt.MCP_SERVER: {"type": "stdio", "command": "/usr/bin/env",
                                  "args": ["-i", cc.system_python(), *args]}}
 

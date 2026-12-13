@@ -42,9 +42,13 @@ CELLS = [(client, provider, model)
              "local": "local/qwen3-coder:30b"}[p]) for p in providers_)]
 
 
+# Returns: Whether the pinned client is installed and runs on this computer: Haskap refuses an
+#   entry whose manifest does not name this platform (support.here_refusal), as Claude Code's
+#   and Codex's do not name Windows, where their programs are installed for the plans alone.
 def _installed(entry_id: str) -> bool:
     e = registry.entries().get(entry_id)
-    return e is not None and install.installed(e) is not None
+    return (e is not None and install.platform_key() in e.manifest.platforms
+            and install.installed(e) is not None)
 
 
 # Haskap's risk-check service, stood in: allows every command and keeps what it was asked.
@@ -75,7 +79,7 @@ def risk():
 @pytest.mark.parametrize("entry_id,provider,model", CELLS)
 def test_the_real_client_runs_translated(tmp_path, monkeypatch, risk, entry_id, provider, model):
     if not _installed(entry_id):
-        pytest.skip(f"the pinned {entry_id} is not installed here")
+        pytest.skip(f"the pinned {entry_id} is not installed here, or does not run here")
     from harness import providers
 
     # Each provider's own output-limit field, as Haskap's provider table documents it (Z.ai,
