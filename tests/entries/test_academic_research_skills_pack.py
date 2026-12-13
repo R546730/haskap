@@ -41,9 +41,12 @@ from harness.entries import areas, manifest, packs, registry, upstream
 from harness.runtime import winsock_unix
 from tests.entries.test_skill_packs import _claude_plan, _ctx, _flag
 
-no_windows_build = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "Academic Research Skills has no Windows build of its Pandoc and Tectonic, so it is "
-    "never installed on Windows and a plan may not use it"))
+# Windows gives a jail no stand-in for model hosts a pack's tools hard-code (its cross-model calls'
+# api.openai.com and Gemini's) without an administrator, so a run of it there is refused.
+INTERCEPT_ON_WINDOWS = ("Windows sends no jail's connections to Haskap's stand-in for the model "
+                        "hosts its tools hard-code without an administrator, so a run of it is "
+                        "refused there")
+no_windows_build = pytest.mark.skipif(sys.platform == "win32", reason=INTERCEPT_ON_WINDOWS)
 
 ID = "academic-research-skills"
 COMMIT = "36b22af2ff7b463e5f616f1d616a8f0cb7f43c35"
@@ -336,8 +339,17 @@ def test_the_brief_names_the_skill_the_checkpoints_and_what_is_off(tmp_path, poi
     assert "`ARS_CROSS_MODEL` is set" in text and "consent" in text
     assert "gemini-4-argon" in text and "`pandoc` (3.13) and `tectonic` (0.17.0)" in text
     m = _entry().manifest
-    assert (m.install.method, m.pack.tools) == (
-        "release", {"pandoc": "pandoc/bin/pandoc", "tectonic": "tectonic/tectonic"})
+    # Its two programs on its host's PATH, each a .exe on Windows (x64 alone: Pandoc publishes
+    # no Windows Arm64 build).
+    assert m.install.method == "release" and m.pack.tools == {}
+    assert set(m.pack.platform_tools) == set(m.install.release) == {
+        "linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "windows-x64"}
+    for plat, tools in m.pack.platform_tools.items():
+        exe = ".exe" if plat.startswith("windows-") else ""
+        assert tools == ({"pandoc": f"pandoc/pandoc{exe}", "tectonic": f"tectonic/tectonic{exe}"}
+                         if exe else {"pandoc": "pandoc/bin/pandoc",
+                                      "tectonic": "tectonic/tectonic"})
+        assert m.install.programs.get(plat, m.install.program) == tools["pandoc"]
     assert not text.startswith("<!--")
 
 
@@ -506,6 +518,7 @@ def _jail_ready() -> bool:
 
 
 @pytest.mark.skipif(not _jail_ready(), reason="Claude Code or bubblewrap is missing")
+@pytest.mark.skipif(sys.platform == "win32", reason=INTERCEPT_ON_WINDOWS)
 def test_jailed_its_synthesis_agent_keeps_to_its_tools_and_its_guard(tmp_path, monkeypatch):
     from harness.entries import broker
     from harness.entries import run as entry_run
@@ -557,9 +570,36 @@ def _tools_ready() -> bool:
     return install.installed(_entry()) is not None and _bwrap_works()
 
 
+# Each program its host is given on this computer (pandoc.exe and tectonic.exe on Windows), run
+# confined with no network (harness.runtime.confine: an AppContainer on Windows): Pandoc makes
+# the Word copy of a Markdown paper, as ARS's DOCX output does.
+@pytest.mark.skipif(not _tools_ready(), reason="its tools are not installed, or no sandbox")
+def test_its_pinned_pandoc_and_tectonic_run_confined_offline(tmp_path):
+    import zipfile
+
+    from harness.runtime import confine
+
+    root, found = packs.tools(_entry())
+    tools = dict(found)
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "paper.md").write_text("# Haskap\n\nA berry of the far north.\n", encoding="utf-8")
+    said = ""
+    for args in ([str(tools["tectonic"]), "--version"],
+                 [str(tools["pandoc"]), "paper.md", "-o", "paper.docx"]):
+        r = subprocess.run(confine.command(args, [ws], readable=[root]), cwd=ws,
+                           capture_output=True, text=True, timeout=600, check=False,
+                           stdin=subprocess.DEVNULL)
+        assert r.returncode == 0, (r.stdout[-2000:], r.stderr[-2000:])
+        said += r.stdout
+    assert "Tectonic 0.17.0" in said
+    assert "word/document.xml" in zipfile.ZipFile(ws / "paper.docx").namelist()
+
+
 # The real jail, offline: its host finds Pandoc and Tectonic first on its PATH, and Pandoc makes
 # the Word copy of a Markdown paper there, as ARS's DOCX output does.
 @pytest.mark.skipif(not _tools_ready(), reason="its tools are not installed, or no sandbox")
+@pytest.mark.skipif(sys.platform == "win32", reason=INTERCEPT_ON_WINDOWS)
 def test_jailed_pandoc_makes_its_docx_and_tectonic_is_on_its_path(tmp_path):
     import zipfile
 
@@ -629,6 +669,7 @@ def _codex_jail_ready() -> bool:
 # (scripts/cross_model_codex_transport.py detect: the pinned Codex's version, its placeholder
 # sign-in and `codex login status`) finds it available, unmodified.
 @pytest.mark.skipif(not _codex_jail_ready(), reason="the pinned Codex or bubblewrap is missing")
+@pytest.mark.skipif(sys.platform == "win32", reason=INTERCEPT_ON_WINDOWS)
 def test_jailed_its_own_detection_finds_the_codex_transport(tmp_path):
 
     from harness.entries import broker
