@@ -314,3 +314,37 @@ def test_the_round_keeps_the_latest_in_full_and_the_earlier_in_short():
     assert "You: Point 11. More words that only the full text has." in full
     short = groupchat._round_text(msgs[-3:], "reviewer")
     assert "Earlier" not in short and short.startswith("Critic: Point 9.")
+
+
+# An agent asks the person with its ask_you tool, not by writing @you: the question is kept with
+# its options (for the question panel, tagged with its name) and raises a "needs you"
+# notification; the person's answer is said in the chat to that agent, which answers it, and the
+# notification is done.
+def test_an_agent_asks_you_a_question_and_your_answer_goes_back_to_it(tmp_path):
+    from harness.runtime import notifications
+
+    cid, op, made = _world(
+        tmp_path,
+        [[("call", "ask_you", {"question": "Build on your pages or replace them?",
+                               "options": [{"label": "Build on them", "detail": "Keep them"},
+                                           {"label": "Replace them"}]}),
+          verdict(), ("text", "I asked you above.")]],
+        [[verdict(), ("text", "Then I will keep your pages.")]])
+    groupchat.invite(cid, "critic", available=BOTH, root=tmp_path)
+    _haskap(made, "Noted.", "Noted again.")
+    groupchat.post(cid, "@critic what about my pages?", root=tmp_path, opener=op)
+    v = planner.get(cid, root=tmp_path)
+    [q] = v["agent_questions"]
+    assert (q["agent"], q["name"], q["question"], q["answer"]) == (
+        "critic", "Critic", "Build on your pages or replace them?", None)
+    assert [o["label"] for o in q["options"]] == ["Build on them", "Replace them"]
+    need = [i for i in notifications.view()["items"] if i.get("title") == "Critic needs you"]
+    assert need and not need[-1].get("done")
+    groupchat.answer_agent(cid, q["id"], 0, "", root=tmp_path, opener=op)
+    said = [(w, t) for w, t in _said(tmp_path, cid) if w in ("person", "guest")]
+    assert ("person", "@critic, on “Build on your pages or replace them?”: Build on them") in said
+    assert said[-1] == ("guest", "Then I will keep your pages.")
+    assert planner.get(cid, root=tmp_path)["agent_questions"][0]["answer"] == "Build on them"
+    assert [i for i in notifications.view()["items"] if i.get("title") == "Critic needs you"][-1]["done"]
+    with pytest.raises(conversation.AgentError, match="answered already"):
+        groupchat.answer_agent(cid, q["id"], 1, "", root=tmp_path, opener=op)
