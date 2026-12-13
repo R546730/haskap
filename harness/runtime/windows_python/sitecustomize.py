@@ -20,8 +20,11 @@
 #   forwarder's host:port), as a CONNECT to the host and port it asked for, which Haskap's gate
 #   allows or refuses as on Linux: python-whois's own socket, a client that ignores its proxy
 #   variables. A connection to this computer's loopback on a port the jail serves on another
-#   (HASKAP_LOOPBACK_PORTS) goes to that one. Then the next sitecustomize on sys.path, if any,
-#   runs.
+#   (HASKAP_LOOPBACK_PORTS) goes to that one. And asyncio names the pipes it starts a program
+#   with "\\.\pipe\python-pipe-...", which an AppContainer may not make (ERROR_ACCESS_DENIED:
+#   no asyncio subprocess with a pipe, so no MCP server a Python agent starts): in a jail they
+#   are named under the container's own "\\.\pipe\LOCAL\". Then the next sitecustomize on
+#   sys.path, if any, runs.
 # Used by: every Python program the Windows jail starts without -I or -E
 #   (windows_jail.with_helpers puts this folder first on PYTHONPATH), and
 #   tests/native_runtime/test_windows_jail.py.
@@ -91,19 +94,19 @@ def _folder_from_env(csidl_name: str, fallback):
     return value if value else fallback(csidl_name)
 
 
-# Makes appdirs, once a program imports it, read its known folders from the environment.
-def _appdirs_from_environment() -> None:
+# Has ``fix`` change module ``name`` once a program imports it, after its own code has run.
+def _after_import(name: str, fix) -> None:
     import importlib.abc
     import importlib.util
 
     class _Finder(importlib.abc.MetaPathFinder):
 
-        def find_spec(self, name, path=None, target=None):
-            if name != "appdirs":
+        def find_spec(self, wanted, path=None, target=None):
+            if wanted != name:
                 return None
             sys.meta_path.remove(self)
             try:
-                spec = importlib.util.find_spec(name)
+                spec = importlib.util.find_spec(wanted)
             finally:
                 sys.meta_path.insert(0, self)
             if spec is None or spec.loader is None:
@@ -112,9 +115,7 @@ def _appdirs_from_environment() -> None:
 
             def exec_module(module):
                 run(module)
-                found = getattr(module, "_get_win_folder", None)
-                if callable(found):
-                    module._get_win_folder = lambda c: _folder_from_env(c, found)
+                fix(module)
 
             spec.loader.exec_module = exec_module
             return spec
@@ -256,6 +257,47 @@ def _loopback_ports() -> None:
         cls.sock_connect = sock_connect
 
 
+# Makes appdirs, once a program imports it, read its known folders from the environment.
+def _appdirs_from_environment() -> None:
+    def fix(module):
+        found = getattr(module, "_get_win_folder", None)
+        if callable(found):
+            module._get_win_folder = lambda c: _folder_from_env(c, found)
+
+    _after_import("appdirs", fix)
+
+
+# Where Windows keeps named pipes, and the part of it an AppContainer may make them in.
+_PIPES, _LOCAL_PIPES = "\\\\.\\pipe\\", "\\\\.\\pipe\\LOCAL\\"
+
+
+# What asyncio's windows_utils is given as its tempfile module: the same, but a pipe's name it
+#   makes is one under the AppContainer's own "\\.\pipe\LOCAL\".
+class _LocalPipeNames:
+
+    def __init__(self, real) -> None:
+        self._real = real
+
+    def mktemp(self, suffix="", prefix="tmp", dir=None):
+        if prefix.startswith(_PIPES):
+            prefix = _LOCAL_PIPES + prefix[len(_PIPES):]
+        return self._real.mktemp(suffix, prefix, dir)
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+
+# Makes asyncio, once a program imports it, start a program with pipes: its pipes are named
+#   under "\\.\pipe\LOCAL\" (windows_utils.pipe names them "\\.\pipe\python-pipe-...",
+#   which an AppContainer may not make: ERROR_ACCESS_DENIED, [WinError 5], at every
+#   asyncio.create_subprocess_exec with a pipe, and so at every MCP server a Python agent starts).
+def _asyncio_pipes_local() -> None:
+    def fix(module):
+        module.tempfile = _LocalPipeNames(module.tempfile)
+
+    _after_import("asyncio.windows_utils", fix)
+
+
 # Runs the sitecustomize this one stands in front of, as site would have.
 def _next_sitecustomize() -> None:
     import importlib.machinery
@@ -282,4 +324,5 @@ if sys.platform == "win32":
         _appdirs_from_environment()
         _tunnel_ports()
         _loopback_ports()
+        _asyncio_pipes_local()
 _next_sitecustomize()
