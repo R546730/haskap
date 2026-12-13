@@ -26,6 +26,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -90,7 +91,7 @@ def test_its_lock_is_its_own_projects():
 @pytest.mark.skipif(install.installed(registry.get("pr-agent")) is None,
                     reason="pr-agent is not installed here")
 def test_every_installed_package_is_open_source():
-    site = next((install.installed(_entry()) / "venv" / "lib").glob("python3*/site-packages"))
+    site = install.venv_site_packages(install.installed(_entry()) / "venv")[0]
     closed = []
     for info in site.glob("*.dist-info"):
         meta = (info / "METADATA").read_text(encoding="utf-8", errors="replace")
@@ -184,7 +185,7 @@ def test_the_jail_reviews_the_working_copys_change_and_publishes_nothing(tmp_pat
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     ws, out = tmp_path / "ws", tmp_path / "out"
     _repo(ws)
-    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir=None if sys.platform == "win32" else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     try:
         outcome = entry_run.run_entry(
@@ -223,7 +224,7 @@ def test_the_jail_answers_a_question_about_the_change(tmp_path):
     _repo(ws)
     task = tmp_path / "task.md"
     task.write_text("Does this change keep what add() does?\n", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir=None if sys.platform == "win32" else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     try:
         outcome = entry_run.run_entry(
@@ -267,7 +268,7 @@ def test_the_jail_reviews_a_branch_against_its_base_with_the_tasks_settings(tmp_
     task = tmp_path / "task.md"
     task.write_text("Look at the arithmetic.\nbase: main\n"
                     "pr-agent: --pr_reviewer.num_max_findings=2\n", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir=None if sys.platform == "win32" else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     try:
         outcome = entry_run.run_entry(
@@ -364,7 +365,7 @@ def _run_local(tmp_path: Path, point: str, task: str = ""):
     if task:
         (tmp_path / f"{point}.md").write_text(task, encoding="utf-8")
         inputs["task"] = tmp_path / f"{point}.md"
-    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir=None if sys.platform == "win32" else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     try:
         return entry_run.run_entry(
@@ -912,7 +913,7 @@ def _run_github(tmp_path: Path, monkeypatch, task: str, choice: int = 1, *,
     srv = ThreadingHTTPServer(("127.0.0.1", 0), GitHubModel)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     (tmp_path / "task.md").write_text(task, encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxg-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxg-", dir=None if sys.platform == "win32" else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     try:
         outcome = entry_run.run_entry(
@@ -1443,7 +1444,7 @@ def test_its_github_mode_reaches_github_through_its_way_out(tmp_path, monkeypatc
         "command: --pr_url=https://github.com/octocat/Hello-World/pull/1 review\npost: no\n", encoding="utf-8")
     srv = ThreadingHTTPServer(("127.0.0.1", 0), GitHubModel)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    ptmp = Path(tempfile.mkdtemp(prefix="hxg-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxg-", dir=None if sys.platform == "win32" else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     try:
         outcome = entry_run.run_entry(
