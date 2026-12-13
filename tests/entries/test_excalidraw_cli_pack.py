@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 import shutil
-import sys
 import tempfile
 from pathlib import Path
 
@@ -21,10 +20,6 @@ import pytest
 from harness.entries import broker, install, packs, registry
 from tests.entries.test_pr_agent_adapter import OPEN
 
-posix_only = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "Excalidraw's CLI runs only on Linux x86-64 and macOS, so its tools are never "
-    "installed on Windows"))
-
 
 def _entry() -> registry.Entry:
     e = registry.get("excalidraw-cli")
@@ -32,7 +27,6 @@ def _entry() -> registry.Entry:
     return e
 
 
-@posix_only
 def test_it_is_a_sound_pack_of_the_pinned_cli():
     e = _entry()
     m = e.manifest
@@ -40,11 +34,15 @@ def test_it_is_a_sound_pack_of_the_pinned_cli():
     assert m.upstream.licence == "MIT" and e.source_refusal() == ""
     assert packs.problems(e) == [] and list(m.pack.hosts) == ["claude-code", "codex", "opencode"]
     assert m.install.method == "npm-ci" and m.compute.machine is True
-    assert set(m.pack.tools) == {"excalidraw", "node", "chromium"}
+    assert set(m.pack.tools) == {"excalidraw"}
+    # Its pinned Node and Chrome Headless Shell are each platform's own (Windows' .exe files).
+    assert set(m.pack.platform_tools) == set(m.platforms) and all(
+        {"node", "chromium"} <= set(t) for t in m.pack.platform_tools.values())
     assert set(m.pack.env) == {"EXCALIDRAW_NO_UPDATE_NOTIFIER", "NO_UPDATE_NOTIFIER"}
-    text = packs.brief(e, Path("/out"))
+    out = Path("/out")   # (on Windows \out)
+    text = packs.brief(e, out)
     fonts = install.installed(e) / "excalidraw-fonts" if install.installed(e) else None
-    assert "/out/diagram.excalidraw" in text and "--fonts-url " in text
+    assert f"{out}/diagram.excalidraw" in text and "--fonts-url " in text
     assert "excalidraw-fonts/" in text
     if fonts is not None:
         assert len(list((fonts / "fonts" / "Xiaolai").glob("*.woff2"))) > 100
@@ -62,15 +60,23 @@ def test_its_lockfile_pins_only_open_source_packages():
     assert [k for k, v in pkgs.items() if not OPEN.search(v.get("license", ""))] == []
 
 
+# Returns: Whether Codex, the host its real run is driven by, runs on this computer (not on
+#   Windows yet: its manifest names no Windows build).
+def _codex_runs_here() -> bool:
+    from harness.entries import support
+
+    return support.refusal(registry.get("codex").manifest, "api_key") == ""
+
+
 def _ready() -> bool:
     from harness.runtime import toolchains
     from tests.entries.test_run_entry import _bwrap_works
 
     return (install.installed(registry.get("excalidraw-cli")) is not None
-            and toolchains.codex() is not None and _bwrap_works())
+            and toolchains.codex() is not None and _codex_runs_here() and _bwrap_works())
 
 
-@pytest.mark.skipif(not _ready(), reason="Excalidraw, Codex or bubblewrap is missing")
+@pytest.mark.skipif(not _ready(), reason="Excalidraw, Codex (here) or the sandbox is missing")
 def test_codex_draws_an_editable_diagram_in_the_jail(tmp_path):
     from harness.entries import kinds as artifacts
     from harness.entries import run as entry_run
