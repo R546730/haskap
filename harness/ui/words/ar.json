@@ -3903,6 +3903,7 @@
  "Delete this project?": "هل تريد حذف هذا المشروع؟",
  "Its conversation moves to Ungrouped. No conversation is deleted.": "تنتقل محادثته إلى «غير مجمّعة». لا تُحذف أي محادثة.",
  "Its {n} conversations move to Ungrouped. No conversation is deleted.": "تنتقل محادثاته ({n}) إلى «غير مجمّعة». لا تُحذف أي محادثة.",
+ "New conversations of {repo} stay Ungrouped too, until you move one of them into a project.": "تبقى المحادثات الجديدة لـ {repo} أيضًا في «غير مجمّعة»، إلى أن تنقل إحداها إلى مشروع.",
  "It has no conversations.": "لا يحتوي على محادثات.",
  "Project deleted. Its conversations are in Ungrouped.": "تم حذف المشروع. محادثاته في «غير مجمّعة».",
  "The project was not deleted.": "لم يُحذف المشروع.",

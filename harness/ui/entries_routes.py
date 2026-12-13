@@ -108,14 +108,19 @@ RISK_SENTENCES, RISK_CHARS, RISK_LONG = 3, 340, 180
 # Returns: What View workflow says under its Risk row's word: tier ``tier``'s sentence without
 #   its leading word ("It works only in its sandbox on your files."), then ``reasons`` (the
 #   manifest's risk.reasons) as plain sentences, trimmed (RISK_SENTENCES, RISK_CHARS,
-#   RISK_LONG) and without their asides (_ASIDE).
+#   RISK_LONG) and without their asides (_ASIDE). Low's sentence is left out when the first
+#   reason already says the sandbox it works in.
 def risk_about(tier: str, reasons) -> str:
     # (In the person's language: the tier's sentence, and each reason from the catalog's own
     # words, harness.ui.words.catalog_text.)
     said = re.split(r"[:：]", tr_known(RISK_WORDS.get(tier, RISK_WORDS["R3"])), maxsplit=1)[-1]
     said = said.strip()
-    out = [said[:1].upper() + said[1:]]
-    for r in reasons or ():
+    reasons = list(reasons or ())
+    # (Low's sentence is that it works only in its sandbox: a first reason that says so already,
+    # more exactly, "Works in its sandbox on a copy of your project: ...", leaves it out.)
+    first = re.split(r"[:;]", str(reasons[0]), maxsplit=1)[0].lower() if reasons else ""
+    out = [] if tier == "R0" and "sandbox" in first else [said[:1].upper() + said[1:]]
+    for r in reasons:
         text, was = catalog_text(r), None
         while text != was:     # an aside inside an aside: "(AIDE exec()s each script ...)"
             text, was = _ASIDE.sub("", text), text

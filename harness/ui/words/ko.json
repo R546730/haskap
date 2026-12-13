@@ -3903,6 +3903,7 @@
  "Delete this project?": "이 프로젝트를 삭제할까요?",
  "Its conversation moves to Ungrouped. No conversation is deleted.": "대화 1개가 그룹 없음으로 이동합니다. 대화는 삭제되지 않습니다.",
  "Its {n} conversations move to Ungrouped. No conversation is deleted.": "대화 {n}개가 그룹 없음으로 이동합니다. 대화는 삭제되지 않습니다.",
+ "New conversations of {repo} stay Ungrouped too, until you move one of them into a project.": "{repo}의 새 대화도 그중 하나를 프로젝트로 옮길 때까지 그룹 없음에 남습니다.",
  "It has no conversations.": "대화가 없습니다.",
  "Project deleted. Its conversations are in Ungrouped.": "프로젝트를 삭제했습니다. 대화는 그룹 없음에 있습니다.",
  "The project was not deleted.": "프로젝트를 삭제하지 못했습니다.",

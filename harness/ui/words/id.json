@@ -3903,6 +3903,7 @@
  "Delete this project?": "Hapus proyek ini?",
  "Its conversation moves to Ungrouped. No conversation is deleted.": "Percakapannya dipindahkan ke Tanpa grup. Tidak ada percakapan yang dihapus.",
  "Its {n} conversations move to Ungrouped. No conversation is deleted.": "{n} percakapannya dipindahkan ke Tanpa grup. Tidak ada percakapan yang dihapus.",
+ "New conversations of {repo} stay Ungrouped too, until you move one of them into a project.": "Percakapan baru dari {repo} juga tetap di Tanpa grup, sampai Anda memindahkan salah satunya ke sebuah proyek.",
  "It has no conversations.": "Proyek ini tidak memiliki percakapan.",
  "Project deleted. Its conversations are in Ungrouped.": "Proyek dihapus. Percakapannya ada di Tanpa grup.",
  "The project was not deleted.": "Proyek tidak dihapus.",

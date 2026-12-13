@@ -189,7 +189,7 @@ def test_a_manual_choice_survives_new_automatic_signals(state, tmp_path):
 # Deleting an automatic project is the person's decision: a later conversation of that
 # repository stays Ungrouped and no project is made for it again, also after a restart. Moving one
 # of its conversations into a project the person made gives that project the repository, and the
-# next conversation of it is grouped there.
+# next conversation of it is grouped there, with those made in the meantime.
 def test_a_deleted_automatic_project_is_not_made_again(state, tmp_path):
     repo = _checkout(tmp_path / "repo", "https://github.com/octo/notes.git")
     a = _planner(state, "planner-del-a", "Add tags", repo)
@@ -198,9 +198,11 @@ def test_a_deleted_automatic_project_is_not_made_again(state, tmp_path):
     assert projects[pid]["repo"] == "octo/notes"
     conv.delete_project(state.tickets_root, pid)
     b = _planner(state, "planner-del-b", "Add search", repo)
+    d = _planner(state, "planner-del-d", "Add sorting", repo)
     for _ in range(2):
         rows, projects = _listing(state)
     assert projects == {} and rows[b]["project_id"] == "" and rows[b]["project_source"] == ""
+    assert rows[d]["project_id"] == ""
     assert conv.read_all(state.tickets_root)["declined"] == ["repo:octo/notes"]
     mine = conv.create_project(state.tickets_root, "Notes app")["id"]
     conv.set_project(state.tickets_root, b, mine)
@@ -208,6 +210,9 @@ def test_a_deleted_automatic_project_is_not_made_again(state, tmp_path):
     rows, projects = _listing(state)
     assert list(projects) == [mine] and projects[mine]["repo"] == "octo/notes"
     assert rows[c]["project_id"] == mine and rows[c]["project_source"] == "auto"
+    # One made while it was declined and never placed goes there too; the deleted project's own
+    # conversation stays where its deletion put it.
+    assert rows[d]["project_id"] == mine and rows[d]["project_source"] == "auto"
     assert rows[a]["project_id"] == "" and conv.read_all(state.tickets_root)["declined"] == []
 
 

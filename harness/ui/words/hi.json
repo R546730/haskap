@@ -3903,6 +3903,7 @@
  "Delete this project?": "यह प्रोजेक्ट हटाएँ?",
  "Its conversation moves to Ungrouped. No conversation is deleted.": "इसकी बातचीत बिना समूह में चली जाती है। कोई बातचीत नहीं हटाई जाती।",
  "Its {n} conversations move to Ungrouped. No conversation is deleted.": "इसकी {n} बातचीत बिना समूह में चली जाती हैं। कोई बातचीत नहीं हटाई जाती।",
+ "New conversations of {repo} stay Ungrouped too, until you move one of them into a project.": "{repo} की नई बातचीत भी बिना समूह में ही रहेंगी, जब तक आप उनमें से किसी एक को किसी प्रोजेक्ट में नहीं ले जाते।",
  "It has no conversations.": "इसमें कोई बातचीत नहीं है।",
  "Project deleted. Its conversations are in Ungrouped.": "प्रोजेक्ट हटा दिया गया। इसकी बातचीत बिना समूह में हैं।",
  "The project was not deleted.": "प्रोजेक्ट नहीं हटाया गया।",

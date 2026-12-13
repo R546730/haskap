@@ -682,7 +682,10 @@ def group(tickets_root: Path | str, found: list[dict]) -> list[str]:
             return bool((convs.get(f["origin"]) or {}).get("project_id")) \
                 or f["origin"] in placing or (bool(of) and not known)
         sig = signal_of(f.get("repo"), f.get("workspace"))
-        return bool(sig) and rec.get("signal") != sig
+        # (One never placed whose key is no longer declined is open again: a person accepted
+        # the repository back by moving another of its conversations into a project.)
+        return bool(sig) and (rec.get("signal") != sig or (
+            not rec.get("project_id") and sig not in cur["declined"]))
     usable = [f for f in found if _ID.match(str(f.get("id") or ""))]
     placing = {f["id"] for f in usable if not f.get("origin") and open_(f)}
     # A chain (a resumed run of a revision of a run) is followed to its end.

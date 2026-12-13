@@ -3903,6 +3903,7 @@
  "Delete this project?": "このプロジェクトを削除しますか？",
  "Its conversation moves to Ungrouped. No conversation is deleted.": "会話は「未分類」に移動します。会話は削除されません。",
  "Its {n} conversations move to Ungrouped. No conversation is deleted.": "{n} 件の会話は「未分類」に移動します。会話は削除されません。",
+ "New conversations of {repo} stay Ungrouped too, until you move one of them into a project.": "{repo} の新しい会話も、そのうち 1 つをプロジェクトに移動するまで「未分類」のままになります。",
  "It has no conversations.": "会話はありません。",
  "Project deleted. Its conversations are in Ungrouped.": "プロジェクトを削除しました。会話は「未分類」にあります。",
  "The project was not deleted.": "プロジェクトは削除されませんでした。",

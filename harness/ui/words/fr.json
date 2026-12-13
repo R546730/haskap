@@ -3903,6 +3903,7 @@
  "Delete this project?": "Supprimer ce projet ?",
  "Its conversation moves to Ungrouped. No conversation is deleted.": "Sa conversation passe dans Non classées. Aucune conversation n’est supprimée.",
  "Its {n} conversations move to Ungrouped. No conversation is deleted.": "Ses {n} conversations passent dans Non classées. Aucune conversation n’est supprimée.",
+ "New conversations of {repo} stay Ungrouped too, until you move one of them into a project.": "Les nouvelles conversations de {repo} restent aussi dans Non classées, jusqu’à ce que vous en déplaciez une dans un projet.",
  "It has no conversations.": "Il n’a pas de conversations.",
  "Project deleted. Its conversations are in Ungrouped.": "Projet supprimé. Ses conversations sont dans Non classées.",
  "The project was not deleted.": "Le projet n’a pas été supprimé.",

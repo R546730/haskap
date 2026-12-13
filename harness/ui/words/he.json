@@ -3903,6 +3903,7 @@
  "Delete this project?": "למחוק את הפרויקט הזה?",
  "Its conversation moves to Ungrouped. No conversation is deleted.": "השיחה שלו עוברת ל“ללא קבוצה”. אף שיחה לא נמחקת.",
  "Its {n} conversations move to Ungrouped. No conversation is deleted.": "{n} השיחות שלו עוברות ל“ללא קבוצה”. אף שיחה לא נמחקת.",
+ "New conversations of {repo} stay Ungrouped too, until you move one of them into a project.": "גם שיחות חדשות של {repo} יישארו ב“ללא קבוצה”, עד שתעביר אחת מהן לפרויקט.",
  "It has no conversations.": "אין בו שיחות.",
  "Project deleted. Its conversations are in Ungrouped.": "הפרויקט נמחק. השיחות שלו נמצאות ב“ללא קבוצה”.",
  "The project was not deleted.": "הפרויקט לא נמחק.",

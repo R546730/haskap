@@ -95,6 +95,7 @@ def test_an_uninstalled_entry_shows_what_it_can_and_settings_no_row(journey, tmp
             return {installed: st.dataset.installed,
                     top: [...st.querySelectorAll(':scope > details > summary > h5')].map(h => h.textContent),
                     limit: !!st.querySelector('[data-part=entry-setup-billing] [data-part=catalog-request-limit]'),
+                    billing: st.querySelector('[data-part=entry-setup-billing]').textContent,
                     accounts: st.querySelectorAll('[data-part=entry-account]').length,
                     facts: [...s.querySelectorAll('[data-part=catalog-credit] dt')].map(d => d.textContent),
                     text: s.innerText}""")
@@ -102,6 +103,8 @@ def test_an_uninstalled_entry_shows_what_it_can_and_settings_no_row(journey, tmp
         # requests per run and who pays, and Storage; nothing to connect yet.
         assert got["installed"] == "0" and got["top"] == ["Usage and billing", "Storage"], got
         assert got["limit"] and got["accounts"] == 0, got
+        # Requests per run says what its choice does, in words (never an element's name).
+        assert "A run of Hermes Agent" in got["billing"] and "[object" not in got["billing"], got
         assert got["facts"] == ["Pinned version", "Licence", "Made by", "Risk", "Optional",
                                 "Accounts"], got
         # Its accounts are named before it is installed: its gateway's bots in the Optional row

@@ -120,7 +120,8 @@ async function requestLimitRow(){
 function requestLimitSetupRow(e){
   const r = el('div', 'es-acc'); const top = el('div', 'es-row'), g = el('div', 'es-grow');
   const line = requestLimitSays(e);
-  g.append(el('b', null, T('Requests per run')), el('div', 'dim', line));
+  const says = el('div', 'dim'); says.append(line);
+  g.append(el('b', null, T('Requests per run')), says);
   const dd = el('div', 'es-grow'); requestLimitInto(dd, e, line);
   top.append(g); r.append(top, dd); return r;
 }

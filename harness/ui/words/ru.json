@@ -4684,6 +4684,7 @@
   "many": "Его {n} бесед переместятся в «Без проекта». Ни одна беседа не удаляется.",
   "other": "Его {n} беседы переместятся в «Без проекта». Ни одна беседа не удаляется."
  },
+ "New conversations of {repo} stay Ungrouped too, until you move one of them into a project.": "Новые беседы по {repo} тоже останутся в «Без проекта», пока вы не перенесёте одну из них в проект.",
  "It has no conversations.": "В нём нет бесед.",
  "Project deleted. Its conversations are in Ungrouped.": "Проект удалён. Его беседы — в «Без проекта».",
  "The project was not deleted.": "Проект не удалён.",
