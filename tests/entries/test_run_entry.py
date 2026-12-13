@@ -15,6 +15,7 @@ import dataclasses
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -79,7 +80,13 @@ RUNNER = _Runner()
 '''
 
 
+# Whether this computer's sandbox for entries starts: bubblewrap on Linux, the AppContainer jail
+#   on Windows (its readiness checks, harness.runtime.windows_jail.problem).
 def _bwrap_works() -> bool:
+    if sys.platform == "win32":
+        from harness.runtime import windows_jail
+
+        return windows_jail.problem() == ""
     bw = shutil.which("bwrap")
     if not bw:
         return False

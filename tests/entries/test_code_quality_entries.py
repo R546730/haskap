@@ -16,7 +16,6 @@ import json
 import os
 import re
 import shlex
-import sys
 from pathlib import Path
 
 import pytest
@@ -40,10 +39,11 @@ def _entry(entry_id: str) -> registry.Entry:
     return e
 
 
-# Each, skipped on Windows unless it runs there (Vale alone does).
+# Each, skipped on a computer it does not run on (its manifest's platforms).
 @pytest.mark.parametrize("entry_id", [
-    e if e == "vale" else pytest.param(e, marks=pytest.mark.skipif(
-        sys.platform == "win32", reason=f"{e} runs only on Linux and macOS"))
+    pytest.param(e, marks=pytest.mark.skipif(
+        install.platform_key() not in registry.get(e).manifest.platforms,
+        reason=f"{e} does not run on {install.platform_key()}"))
     for e in ENTRIES])
 def test_its_manifest_calls_no_model_and_works_on_every_connection(entry_id):
     e = _entry(entry_id)
@@ -74,7 +74,7 @@ def test_every_installed_python_package_is_open_source(entry_id):
     inst = install.installed(_entry(entry_id))
     if inst is None:
         pytest.skip(f"{entry_id} is not installed here")
-    site = next((inst / "venv" / "lib").glob("python3*/site-packages"))
+    site = install.venv_site_packages(inst / "venv")[0]
     closed = [info.name for info in site.glob("*.dist-info")
               if not OPEN.search(" ".join(re.findall(
                   r"^(?:License-Expression|License|Classifier: License ::.*?)[: ]+(.*)$",
@@ -208,7 +208,7 @@ def test_bandit_writes_the_reports_the_task_asks_for_beside_its_findings(tmp_pat
     assert "<html" in (rep / "bandit.html").read_text(encoding="utf-8")
     assert "B602" in (rep / "bandit.txt").read_text(encoding="utf-8")
     assert "B602" in (rep / "bandit.screen.txt").read_text(encoding="utf-8")
-    assert re.search(r"app/run\.py:\d+ B602", (rep / "bandit.custom.txt").read_text(encoding="utf-8"))
+    assert re.search(r"app[/\\]run\.py:\d+ B602", (rep / "bandit.custom.txt").read_text(encoding="utf-8"))
     task.write_text("formats: pdf\n", encoding="utf-8")
     with pytest.raises(ValueError, match="writes no report pdf"):
         scan("bandit", ws, tmp_path, inputs={"task": task})
