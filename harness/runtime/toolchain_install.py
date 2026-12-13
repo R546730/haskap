@@ -233,6 +233,7 @@ def install_busybox() -> str:
     _require_pin("busybox", decl)
     found = toolchains.busybox()
     if found is not None:
+        install_windows_launcher()
         return f"BusyBox {decl['version']} is installed at {found.parent}"
     dest = toolchains.busybox_home_dir(decl)
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -256,7 +257,54 @@ def install_busybox() -> str:
         _note_fetched(home, decl["url"], came)
         file_lock.rmtree(dest, ignore_errors=True)
         home.rename(dest)
+    install_windows_launcher()
     return f"BusyBox {decl['version']} installed at {dest} (sha256 checked)"
+
+
+# Installs the pinned Windows launcher (distlib's t64.exe, config/toolchains.yaml windows_launcher)
+# unless toolchains.windows_launcher() already reports it: pip's own copy in Haskap's environment
+# when it is the pinned file (pip vendors distlib), else the pinned wheel, checked against its
+# sha256 and size, and the launcher in it against its own.
+# Returns: A line for the person.
+# Errors: InstallError where it is not pinned or a file is not the pinned one (nothing installed);
+#   network and OSError errors propagate.
+def install_windows_launcher() -> str:
+    import io
+
+    decl = toolchains.declared().get("windows_launcher") or {}
+    _require_pin("windows_launcher", decl)
+    found = toolchains.windows_launcher()
+    if found is not None:
+        return f"The Windows launcher {decl['version']} is installed at {found.parent}"
+    want = decl["binary_sha256"]
+    data = b""
+    try:
+        import pip
+
+        vendored = Path(pip.__file__).parent / "_vendor" / decl["binary"]
+        data = vendored.read_bytes()
+    except (ImportError, OSError):
+        data = b""
+    if hashlib.sha256(data).hexdigest() != want:
+        with urllib.request.urlopen(decl["url"], timeout=300) as resp:
+            wheel = resp.read(int(decl["size"]) + 1)
+        got = hashlib.sha256(wheel).hexdigest()
+        if got != decl["sha256"] or len(wheel) != int(decl["size"]):
+            _refuse(f"refused: {Path(decl['url']).name} has sha256 {got}, not the pinned "
+                    f"{decl['sha256']}")
+        data = zipfile.ZipFile(io.BytesIO(wheel)).read(decl["binary"])
+        if hashlib.sha256(data).hexdigest() != want:
+            _refuse(f"refused: {decl['binary']} in the pinned wheel is not the pinned launcher")
+    dest = toolchains.windows_launcher_home_dir(decl)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        home = Path(tmp) / "home"
+        home.mkdir()
+        (home / "launcher.exe").write_bytes(data)
+        (home / toolchains.MARKER).write_text(want + "\n", encoding="utf-8")
+        file_lock.rmtree(dest, ignore_errors=True)
+        home.rename(dest)
+    return f"The Windows launcher {decl['version']} installed at {dest} (sha256 checked)"
 
 
 # Installs the pinned Python ``version`` a catalog entry's environment is built from

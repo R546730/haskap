@@ -76,6 +76,33 @@ busybox:
     sha256: ef426a4967f0a4657343242e85c290a8fb3272c6145c230439c587a0a97f9969
     unavailable: ""
     checked: "2026-12-12"        # as above
+# distlib's Windows launcher (t64.exe; t64-arm.exe on ARM64), from distlib's release wheel on PyPI
+# (PSF-2.0; Vinay Sajip, the Python Packaging Authority): what pip itself makes a console script's
+# .exe from. On Windows a program found by name must be an .exe (a #! script is not one, and a batch
+# file is never a jail's program), so the commands Haskap writes for a run (an orchestrator's host
+# agents, Codex Security's Codex) are each this launcher with a #! line naming Haskap's Python and a
+# zip archive holding what that Python runs (harness/runtime/windows_launcher.py). Installed with
+# BusyBox; the launcher is checked against its own sha256 too, and taken from pip's own copy in
+# Haskap's environment when that copy is the same file. Linux and macOS run a #! script by name.
+windows_launcher:
+  version: "0.4.5"
+  licence: PSF-2.0
+  source: https://github.com/pypa/distlib
+  url: https://files.pythonhosted.org/packages/1d/d5/c1a09b870fda9602ec8fd697dbf9db64c326221326739df18e40dc3c8e25/distlib-0.4.5-py2.py3-none-any.whl
+  sha256: 5ecb9de421959c555a9c322614685c4584c5875030047663ae54042ffca80a61
+  size: 474094
+  checked: "2026-12-13"          # PyPI's own sha256 for distlib-0.4.5-py2.py3-none-any.whl
+  unavailable: "Linux and macOS run a #! script by name"
+  win32-x64:
+    binary: distlib/t64.exe
+    binary_sha256: 81a618f21cb87db9076134e70388b6e9cb7c2106739011b6a51772d22cae06b7
+    binary_size: 108032
+    unavailable: ""
+  win32-arm64:
+    binary: distlib/t64-arm.exe
+    binary_sha256: ebc4c06b7d95e74e315419ee7e88e1d0f71e9e9477538c00a93a9ff8c66a6cfc
+    binary_size: 182784
+    unavailable: ""
 uv:
   version: "0.13.9"             # released 2026-11-17
   url: https://github.com/astral-sh/uv/releases/download/0.13.9/uv-x86_64-unknown-linux-gnu.tar.gz

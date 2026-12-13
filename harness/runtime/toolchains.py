@@ -381,6 +381,27 @@ def busybox() -> Path | None:
     return None
 
 
+# Returns the folder of the pinned Windows launcher (config/toolchains.yaml windows_launcher).
+def windows_launcher_home_dir(decl: dict | None = None) -> Path:
+    decl = decl if decl is not None else (declared().get("windows_launcher") or {})
+    return install_root() / f"windows-launcher-{decl.get('version', '')}-{platform_tag()}"
+
+
+# Returns the pinned Windows launcher (distlib's t64.exe) when it is installed and its own sha256
+# is the pinned one, else None (always None where it is not pinned: Linux and macOS).
+def windows_launcher() -> Path | None:
+    decl = declared().get("windows_launcher") or {}
+    if not decl.get("version") or unavailable(decl) or not decl.get("binary_sha256"):
+        return None
+    exe = windows_launcher_home_dir(decl) / "launcher.exe"
+    try:
+        if exe.is_file() and file_sha256(exe) == decl["binary_sha256"]:
+            return exe
+    except OSError:
+        pass
+    return None
+
+
 # What `python3` runs in a workspace command on Windows, where Python has no python3.exe: the
 # `python` first on the command's PATH (Haskap's own). BusyBox's sh runs a file with a #! line.
 PYTHON3_SHIM = '#!/bin/sh\nexec python "$@"\n'
