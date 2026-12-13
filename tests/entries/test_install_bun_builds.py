@@ -41,9 +41,39 @@ def _entry(tmp_path: Path, steps, makes) -> SimpleNamespace:
                            adapter_dir=tmp_path / "adapter")
 
 
+# The same stand-in on Windows, which runs no #! script: a program of Haskap's launcher
+# (harness.runtime.windows_launcher) running this on Haskap's Python, as bun.exe.
+FAKE_BUN_PY = r"""
+import os, sys
+args = sys.argv[1:]
+with open(".bun-calls", "a") as f:
+    f.write(" ".join(args) + "\n")
+with open(".bun-env-" + args[0], "w") as f:
+    f.write("".join(f"{k}={v}\n" for k, v in os.environ.items()))
+if args[0] == "install":
+    os.makedirs(os.path.join("node_modules", "pkg"), exist_ok=True)
+elif args[0] == "run":
+    if args[1] == "fail":
+        sys.stderr.write("it broke\n")
+        sys.exit(3)
+    os.makedirs("dist", exist_ok=True)
+    with open(os.path.join("dist", "tool"), "w") as f:
+        f.write("built\n")
+"""
+
+
 def _work(tmp_path: Path) -> Path:
+    import sys
+
     work = tmp_path / "work"
     (work / "bun").mkdir(parents=True)
+    if sys.platform == "win32":
+        from harness.runtime import toolchains, windows_launcher
+
+        if toolchains.windows_launcher() is None:
+            pytest.skip("Haskap's Windows launcher (a stand-in bun.exe is one) is not installed")
+        windows_launcher.write_program(work / "bun" / "bun.exe", sys.executable, FAKE_BUN_PY)
+        return work
     (work / "bun" / "bun").write_text(FAKE_BUN)
     return work
 

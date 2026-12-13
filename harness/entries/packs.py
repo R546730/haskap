@@ -976,6 +976,10 @@ def tools(pack: registry.Entry) -> tuple[Path | None, tuple[tuple[str, Path], ..
     here = {**m.pack.tools, **m.pack.platform_tools.get(install.platform_key(), {})}
     for name, rel in sorted(here.items()):
         real = (root / rel).resolve()
+        if sys.platform == "win32" and not real.exists() \
+                and real.with_name(real.name + ".exe").is_file():
+            # Its Windows build, named as on Linux and macOS with .exe (bun/bun is bun.exe).
+            real = real.with_name(real.name + ".exe")
         if root not in real.parents or not real.is_file():
             raise ValueError(f"{m.name}: tool {name} ({rel}) is not a program in its "
                              "installation")
@@ -1003,6 +1007,7 @@ def tools(pack: registry.Entry) -> tuple[Path | None, tuple[tuple[str, Path], ..
 #     else Haskap's own interpreter, which the Windows jail trusts;
 #   * sh, bash, dash (.sh): the pinned BusyBox's sh;
 #   * node (.js, .mjs, .cjs): the pack's own Node (its tool "node"), else Haskap's pinned Node;
+#   * bun: the pack's own Bun (its tool "bun"), /dev/null in its options named NUL;
 #   the #! line's own options kept. ``found``: the pack's tools, (name, program).
 # Errors: ValueError for a script whose interpreter has no Windows form here.
 def windows_command(pack: registry.Entry, root: Path | None, program: Path,
@@ -1044,6 +1049,13 @@ def windows_command(pack: registry.Entry, root: Path | None, program: Path,
                              "install busybox)")
         return [str(busybox), "sh", *[o for o in options if o != "-e"], *(
             ["-e"] if "-e" in options else []), str(program)]
+    if name == "bun":
+        # The pack's own Bun (its tool "bun"); /dev/null in its options is Windows' NUL.
+        bun = dict(found).get("bun")
+        if bun is None:
+            raise ValueError(f"{pack.manifest.name}: tool {program.name} runs on Bun, which the "
+                             "pack does not give")
+        return [str(bun), *[o.replace("/dev/null", "NUL") for o in options], str(program)]
     if name == "node":
         node = dict(found).get("node")
         if node is None:

@@ -126,6 +126,18 @@ it (its access list names only you and SYSTEM; a process of the same AppContaine
 otherwise read its memory). A process of one run cannot open another run's at all: each run is
 an AppContainer of its own.
 
+gstack installs on Windows x64 from Bun's Windows build of its pinned Bun and the Windows files
+of the Chrome, FFmpeg, gh and glab it pins, each by its sha256. Its build is gstack's own bash
+script, which Haskap runs, as gstack's setup does on Windows, in Git for Windows' bash (it needs
+that Git's `bash` and `perl`). Its browser's server runs on the pinned Node there, as gstack
+does on Windows (Bun cannot drive Playwright's Chrome on Windows). Because Windows runs no `#!`
+script by its name, Haskap's Chrome wrapper is compiled into `bin\chrome.exe` by the pinned Bun,
+and `gbrain` is a short script that BusyBox's shell runs. Every browser gstack starts on Windows
+is Chrome Headless Shell (the same Chrome for Testing build): full Chrome cannot start inside the
+jail, because its crash reporter needs a named pipe that an AppContainer may not create. So a
+headed browser runs without a window and without gstack's sidebar extension, and its live view on
+port 7690 is the run's preview, as on Linux.
+
 Entries that check every command before it runs (on Linux, seccomp stops each exec and asks
 Haskap) are checked on Windows too: the jail's launcher starts the entry as the debugger of its
 whole process tree, a right Windows gives you over the programs you start, with no
@@ -217,6 +229,33 @@ and closed when it ends. Its windows are never on your screen, it cannot read or
 your windows, and it has your graphics card's OpenGL as any program does. No administrator is
 needed.
 
+An entry that needs a browser (on Linux a browser in a bubblewrap jail of its own behind Haskap's
+browser relay: browser-use, OpenHands, Hermes Agent) is given the same relay on Windows. Its
+browser is Chrome Headless Shell, Chrome for Testing's Windows build (pinned by its sha256 in
+`config/toolchains.yaml` as `relay_browser`), started by Haskap's Windows launcher in an
+AppContainer and job of its own, separate from the entry's:
+
+- It has no network capability. Its only way out is its gate's forwarder in the same
+  container, which lets it reach public addresses on ports 80 and 443 and nothing else.
+- It may read only its own folder and the folders you gave the run for uploads, and write only
+  its private folders, the run's downloads folder and a profile Haskap keeps for the entry.
+- Its job is held to 3 GB of memory and 512 processes, and every Chrome process ends with it.
+- Its control channel is a pair of pipes Haskap makes and hands to Chrome by handle
+  (`--remote-debugging-io-pipes`), so no debugging port is open anywhere. The entry reaches the
+  relay, which checks every navigation, login, payment, download and command as on Linux,
+  through a Unix socket served on its own loopback by a forwarder in its own container, at a
+  port Windows picks.
+
+Chrome's own sandbox cannot run in an AppContainer: it makes restricted tokens and
+AppContainers of its own for its renderers, which a program inside one may not do. So Chrome
+runs with `--no-sandbox` (its network service's sandbox off too), as it does inside bubblewrap
+on Linux. Its renderers are then not sandboxed apart from the browser process, but every Chrome
+process, renderers included, is inside the browser's AppContainer, which is the sandbox: a page
+that took over a renderer could reach no file, no network and no program of yours that the
+browser process itself could not, and the entry's own jail sees none of it. The full Chrome is
+not used on Windows, because it stops in an AppContainer: its crash reporter makes a named pipe
+outside `\\.\pipe\LOCAL\`, which an AppContainer may not do.
+
 An entry's model cache is shown to its run at the cache folder's own place. Windows' Hugging
 Face client keeps copies, not links, in it. For an entry that keeps its other downloads too,
 each pinned repository's place among them is a junction to its checked files during the run,
@@ -246,7 +285,7 @@ run says so: on Linux they run through Haskap's checked shell and server.
 ## What does not work on Windows yet
 
 - Catalog entries without a Windows build (most of the catalog today: each needs a Windows
-  pin), and entries that need system packages, a browser, containers or the GPU.
+  pin), and entries that need system packages, containers or the GPU.
 - OpenCode: on Linux each command it runs is kept from its connection's grant by a sandbox of
   its own. On Windows a command runs in OpenCode's own AppContainer, which could read
   OpenCode's memory unless OpenCode's process closes itself to the container as Haskap's grant

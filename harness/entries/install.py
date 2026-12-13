@@ -2875,14 +2875,15 @@ def _release(entry: Entry, *, index_url: str = "") -> str:
 #   (godot.exe beside Godot_v4.7.2-stable_win64.exe, with the DLLs it loads from there). On
 #   Linux and macOS the jail links the command name to the program (packs.TOOLS_INSIDE); a
 #   Windows jail makes no link, and puts the program's own folder on its PATH instead
-#   (broker._tools_path), where a command is found by its file's name. A copy, not a hard link:
+#   (broker._tools_path), where a command is found by its file's name (a tool named as on Linux
+#   is its .exe: bun/bun is bun.exe, its bunx a copy bunx.exe). A copy, not a hard link:
 #   a hard link's one access list is changed by every launch that is given either name.
 def _windows_command_names(entry: Entry, work: Path, here: str) -> None:
     pack = entry.manifest.pack
     if pack is None:
         return
     for name, rel in {**pack.tools, **pack.platform_tools.get(here, {})}.items():
-        tool = work / rel
+        tool = _exe_here(work / rel)
         alias = tool.with_name(name + ".exe")
         if tool.suffix.lower() == ".exe" and tool.is_file() and not alias.exists():
             shutil.copy2(tool, alias)
