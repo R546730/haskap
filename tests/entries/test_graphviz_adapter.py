@@ -40,7 +40,6 @@ from harness.entries.manifest import CONNECTIONS, Download
 from harness.runtime import winsock_unix
 from harness.runtime.toolchain_install import InstallError
 from tests.entries.test_run_entry import _bwrap_works
-from tests.support import no_windows_build
 
 ENTRY = "graphviz"
 GOOD = ('digraph G {\n  rankdir=LR;\n  user -> api [label="request"];\n  api -> db;\n'
@@ -97,7 +96,7 @@ def render(workspace: Path, run_dir: Path, inputs: dict[str, Path] | None = None
     ctx = _ctx(workspace, run_dir, dict(inputs or {}), installed)
     runner = entry_run.load_runner(entry)
     plan = runner.prepare(ctx)
-    ptmp = Path(tempfile.mkdtemp(prefix="hxgv-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxgv-", dir="/tmp" if os.name != "nt" else None))
     dead = winsock_unix.unix_bind(str(ptmp / "relay.sock"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[run_dir]).start()
     try:
@@ -137,12 +136,6 @@ def _module(name: str):
     return module
 
 
-# Its shim runs in its Linux or macOS jail and imports resource, which Windows has not.
-NO_SHIM_HERE = pytest.mark.skipif(sys.platform == "win32",
-                                  reason="the shim runs in Graphviz's Linux or macOS jail and "
-                                         "imports resource (Graphviz has no Windows build)")
-
-
 # ------------------------------------------------------------------ manifest and source
 
 def test_its_manifest_calls_no_model_and_draws_typed_pictures():
@@ -158,7 +151,7 @@ def test_its_manifest_calls_no_model_and_draws_typed_pictures():
     assert m.controls["search"] == "blocked" and m.network.hosts == ()
     assert m.sandbox.workspace == "ro"
     assert m.install.method == "release" and m.install.program == "bin/dot"
-    assert m.install.programs == {}
+    assert m.install.programs == {"windows-x64": "bin/dot.exe"}
     (point,) = m.entry_points
     assert [(o.name, o.kind) for o in point.outputs] == [
         ("svg", "image"), ("png", "image"), ("pdf", "pdf"), ("more", "data"),
@@ -168,8 +161,7 @@ def test_its_manifest_calls_no_model_and_draws_typed_pictures():
 def test_it_works_on_every_connection_because_it_calls_no_model():
     m = _entry().manifest
     wanted = [c for c in CONNECTIONS if c != "local"]
-    assert {c: support.refusal(m, c) for c in wanted} == dict.fromkeys(
-        wanted, no_windows_build.refusal(m))
+    assert {c: support.refusal(m, c) for c in wanted} == dict.fromkeys(wanted, "")
 
 
 def test_its_licence_files_are_the_eclipse_public_license_2():
@@ -180,9 +172,6 @@ def test_its_licence_files_are_the_eclipse_public_license_2():
 
 # ------------------------------------------------------------------ what it draws
 
-@pytest.mark.skipif(sys.platform == "win32",
-                    reason="Graphviz has no Windows build, so no installation for "
-                           "its runner to find")
 def test_it_draws_the_sources_folder_else_the_workspace_else_the_task(tmp_path):
     ws, src = tmp_path / "ws", tmp_path / "src"
     ws.mkdir()
@@ -220,7 +209,6 @@ def test_with_nothing_to_draw_it_does_not_start(tmp_path):
         runner.prepare(_ctx(ws, tmp_path / "r", {"sources": task}))
 
 
-@NO_SHIM_HERE
 def test_the_shim_finds_dot_blocks_by_the_runners_rule():
     shim, runner = _module("shim/haskap_graphviz_render.py"), _module("runner.py")
     text = ("x\n```dot\ndigraph{a}\n```\n\n``` graphviz\ngraph{b}\n```\n```gv\n\n```\n"
@@ -251,9 +239,9 @@ DEBIAN_EXTRAS = ("graphviz-tools", "libcdt6", "libcgraph10", "libpathplan4", "li
 GTS = "https://launchpad.net/ubuntu/+archive/primary/+files/libgts-0.7-5t64_0.7.6+darcs121130-5.2build2_{}.deb"
 
 
-def test_its_builds_are_pinned_for_linux_x64_linux_arm64_and_macos():
+def test_its_builds_are_pinned_for_linux_x64_linux_arm64_macos_and_windows_x64():
     i = _entry().manifest.install
-    assert sorted(i.release) == ["darwin-arm64", "linux-arm64", "linux-x64"]
+    assert sorted(i.release) == ["darwin-arm64", "linux-arm64", "linux-x64", "windows-x64"]
     assert sorted(i.extra) == ["linux-arm64", "linux-x64"]
     every = [*i.release.values(), *(d for ds in i.extra.values() for d in ds)]
     assert all(len(d.sha256) == 64 and d.size for d in every)
@@ -290,6 +278,14 @@ def test_its_builds_are_pinned_for_linux_x64_linux_arm64_and_macos():
         "901d6f7517d5c46c6855adb2574cc63e86a7e6537254ff82b4aba5adb4c10d8b", 2641828)
     assert mac.unpack == "zip" and mac.strip == 1
     assert mac.only == ("Graphviz-16.1.1-Darwin/bin", "Graphviz-16.1.1-Darwin/lib")
+    # Windows x64: the project's own build, its bin/ alone (its libraries, plugins and their
+    # configuration are all there).
+    win = i.release["windows-x64"]
+    assert win.url == REGISTRY + "windows_10_cmake_Release_Graphviz-16.1.1-win64.zip"
+    assert (win.sha256, win.size) == (
+        "72b1f3a9a1fd3f6e726478c1e044a95483a8fbddec13ba2fb395438d75d001b4", 9765989)
+    assert win.unpack == "zip" and win.strip == 1
+    assert win.only == ("Graphviz-16.1.1-win64/bin",)
 
 
 # Returns: A .deb whose data archive holds ``files`` and ``links`` (paths under ./).
@@ -336,7 +332,8 @@ def test_debians_arm64_packages_unpack_as_the_x64_build_is_laid_out(tmp_path):
                 assert (work / link).read_bytes() == (work / link).with_name(to).read_bytes()
         want = dict.fromkeys(want, "")
     assert got == want
-    assert install.program(_entry(), work) == work / "bin" / "dot"
+    # (The program this computer's build names: dot.exe on Windows.)
+    assert install.program(_entry(), work) == work / "bin" / f"dot{EXE}"
 
 
 def test_the_macos_zip_unpacks_its_bin_and_lib_with_their_links(tmp_path):
@@ -365,13 +362,17 @@ def test_the_macos_zip_unpacks_its_bin_and_lib_with_their_links(tmp_path):
         assert (work / "bin" / "dot").stat().st_mode & 0o111
 
 
+# Each program's name in a build for this computer (dot.exe on Windows).
+EXE = ".exe" if sys.platform == "win32" else ""
+
+
 # Returns: A stand-in installation under ``root``: bin/dot and ``tools`` beside it, and a
 #   lib/graphviz/config8 when ``configured`` (as the project's own builds carry one).
 def _fake_install(root: Path, configured: bool, tools=("tred",)) -> Path:
     (root / "bin").mkdir(parents=True)
     (root / "lib" / "graphviz").mkdir(parents=True)
     for name in ("dot", *tools):
-        (root / "bin" / name).write_bytes(b"\x7fELF")
+        (root / "bin" / (name + EXE)).write_bytes(b"\x7fELF")
     if configured:
         (root / "lib" / "graphviz" / "config8").write_text("# dot -c\n", encoding="utf-8")
     return root
@@ -384,7 +385,7 @@ def test_a_build_with_no_plugin_configuration_is_given_its_libraries(tmp_path):
     runner = entry_run.load_runner(registry.entries()[ENTRY])
     own = _fake_install(tmp_path / "own", configured=True)
     argv = list(runner.prepare(_ctx(ws, tmp_path / "r1", {}, own)).argv)
-    assert "--libs" not in argv and argv[argv.index("--dot") + 1] == str(own / "bin" / "dot")
+    assert "--libs" not in argv and argv[argv.index("--dot") + 1] == str(own / "bin" / f"dot{EXE}")
     debian = _fake_install(tmp_path / "debian", configured=False)
     argv = list(runner.prepare(_ctx(ws, tmp_path / "r2", {}, debian)).argv)
     assert argv[argv.index("--libs") + 1] == str(debian / "lib")
@@ -435,7 +436,6 @@ def test_on_a_mac_a_missing_homebrew_library_is_named_before_it_starts(tmp_path,
     assert "--libs" not in argv
 
 
-@NO_SHIM_HERE
 def test_on_a_mac_dot_is_held_to_its_time_but_not_an_address_space_limit(monkeypatch):
     from types import SimpleNamespace
 
@@ -443,14 +443,18 @@ def test_on_a_mac_dot_is_held_to_its_time_but_not_an_address_space_limit(monkeyp
     calls = []
     fake = SimpleNamespace(RLIMIT_AS=9, RLIMIT_CPU=0,
                            setrlimit=lambda which, value: calls.append((which, value)))
-    monkeypatch.setattr(shim, "resource", fake)
+    # (Windows has no resource module: the shim imports it only elsewhere.)
+    monkeypatch.setattr(shim, "resource", fake, raising=False)
     monkeypatch.setattr(shim, "sys", SimpleNamespace(platform="darwin"))
-    shim._limits(64, 5)()
+    shim._limits(64, 5)["preexec_fn"]()
     assert calls == [(0, (5, 10))]
     monkeypatch.setattr(shim, "sys", SimpleNamespace(platform="linux"))
     calls.clear()
-    shim._limits(64, 5)()
+    shim._limits(64, 5)["preexec_fn"]()
     assert calls == [(9, (64 << 20, 64 << 20)), (0, (5, 10))]
+    # On Windows no function runs in a new process: its jail's job holds the memory.
+    monkeypatch.setattr(shim, "sys", SimpleNamespace(platform="win32"))
+    assert shim._limits(64, 5) == {}
 
 
 # ------------------------------------------------------------------ Debian packages
@@ -540,6 +544,9 @@ def test_a_debian_package_leading_out_or_without_data_is_refused(tmp_path):
 
 @pytest.mark.skipif(_entry() is None or install.installed(_entry()) is None,
                     reason="Graphviz is not installed here")
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="Windows has no address-space limit for one process: there its "
+                           "jail's job object holds every process to the entry's memory")
 def test_each_dot_is_held_to_its_memory_limit(tmp_path):
     src = tmp_path / "src"
     src.mkdir()
@@ -650,7 +657,9 @@ def test_it_reads_nothing_of_the_computer_outside_its_jail(tmp_path):
     svg = (out / "graphs" / "peek.svg").read_text(encoding="utf-8")
     assert "TOPSECRET" not in svg and str(secret) not in svg
     row = _summary(out)["graphs"][0]
-    assert "No such file" in row["warnings"] or "not found" in row["warnings"].lower()
+    # (Not there, in a Linux or macOS jail; there but not its to open, in Windows' AppContainer.)
+    assert any(w in row["warnings"].lower()
+               for w in ("no such file", "not found", "permission denied"))
 
 
 @needs_graphviz
@@ -722,6 +731,9 @@ def test_tred_removes_a_redundant_edge_in_its_jail(tmp_path):
 # run"), and in its jail the shim gives each program its libraries and a configuration of the
 # run's own, so every layout and tool still works.
 @pytest.mark.skipif(not _ready(), reason="Graphviz is not installed here, or no sandbox")
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="Debian's layout (shared objects found through LD_LIBRARY_PATH) is "
+                           "Linux arm64's; the Windows build carries its DLLs beside dot")
 def test_a_build_laid_out_as_debians_draws_in_its_jail(tmp_path):
     own = install.installed(_entry())
     # Inside the run's own folder, which its jail may read.
