@@ -481,7 +481,8 @@ def _registry() -> Path:
 def _own_dir(reg: Path) -> None:
     import stat
 
-    reg.mkdir(mode=0o700, exist_ok=True)
+    from harness.runtime import file_lock
+    file_lock.mkdir_private(reg, exist_ok=True)
     st = os.lstat(reg)
     if sys.platform == "win32":
         # No owner number or mode bits: a folder (never a link) in this user's own temporary

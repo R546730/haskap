@@ -176,7 +176,7 @@ def ensure_home() -> Path | None:
     if paths.layout() == "xdg" or _sandboxed():
         return None
     home = paths.haskap_home()
-    home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    file_lock.mkdir_private(home, parents=True, exist_ok=True)
     with contextlib.suppress(OSError):
         os.chmod(home, 0o700)
     if sys.platform == "win32":
@@ -186,7 +186,7 @@ def ensure_home() -> Path | None:
 
         windows_sandbox.make_owner_only(str(home))
     for d in (paths.config_dir(), paths.state_dir()):
-        d.mkdir(mode=0o700, parents=True, exist_ok=True)
+        file_lock.mkdir_private(d, parents=True, exist_ok=True)
         with contextlib.suppress(OSError):
             os.chmod(d, 0o700)
     note_location()

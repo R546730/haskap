@@ -347,7 +347,7 @@ def _locked():
     from harness.runtime import file_lock
 
     folder = _root() / FOLDER
-    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    file_lock.mkdir_private(folder, parents=True, exist_ok=True)
     fd = os.open(folder / "lock", os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o600)
     try:
         file_lock.flock(fd, file_lock.LOCK_EX)
@@ -379,7 +379,7 @@ def _unfit(obj: os.stat_result, st: os.stat_result) -> str:
 # without clones nothing is kept: a file there is never a link to the store's.
 # Returns: "cloned", "linked", or why nothing was kept.
 def _adopt(path: str, obj: Path, st: os.stat_result, clones: dict) -> str:
-    obj.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    file_lock.mkdir_private(obj.parent, parents=True, exist_ok=True)
     if clones.get(st.st_dev, True):
         tmp = obj.parent / (TEMP_PREFIX + os.urandom(6).hex())
         try:
@@ -565,7 +565,7 @@ def _record_uses(place: Path, used: set[str], *, whole: bool) -> None:
     if not whole:
         with contextlib.suppress(OSError, ValueError, TypeError):
             have = set(json.loads(f.read_text(encoding="utf-8"))["objects"])
-    f.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    file_lock.mkdir_private(f.parent, parents=True, exist_ok=True)
     tmp = f.with_name(f"{f.name}.{os.getpid()}")
     tmp.write_text(json.dumps({"place": str(place), "objects": sorted(have | used)}) + "\n",
                    encoding="utf-8")

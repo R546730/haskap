@@ -238,7 +238,7 @@ class Index:
     # Errors: _Damaged for a file that does not read as this version's index; OSError for a
     #   folder that cannot be made.
     def _connect(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        file_lock.mkdir_private(self.path.parent, parents=True, exist_ok=True)
         with contextlib.suppress(OSError):
             os.chmod(self.path.parent, 0o700)
         fd = os.open(self.path, os.O_RDWR | os.O_CREAT | file_lock.NOFOLLOW | file_lock.CLOEXEC, 0o600)

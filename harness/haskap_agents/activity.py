@@ -759,7 +759,8 @@ def keep_diff(cid: str, root: Path | None, aid: str, text: str) -> bool:
         return False
     folder = _folder(cid, root) / DIFFS
     try:
-        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        from harness.runtime import file_lock
+        file_lock.mkdir_private(folder, parents=True, exist_ok=True)
         p = folder / f"{aid}.diff"
         fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_BINARY", 0), 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:

@@ -66,7 +66,8 @@ class Gate:
         # (``socket_path``, its folder the gate's own).
         if socket_path is not None:
             self._dir = Path(socket_path).parent
-            self._dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+            from harness.runtime import file_lock
+            file_lock.mkdir_private(self._dir, parents=True, exist_ok=True)
             self.path = Path(socket_path)
         else:
             self._dir = Path(tempfile.mkdtemp(prefix="hsg-", dir=socket_dir))

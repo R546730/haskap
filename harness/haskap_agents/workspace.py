@@ -215,7 +215,7 @@ class Workspace:
     def ensure(self) -> Path:
         if self.dir.is_symlink():
             raise WorkspaceError("The workspace folder is not a plain folder; nothing was done.")
-        self.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        file_lock.mkdir_private(self.dir, parents=True, exist_ok=True)
         return self.dir
 
     # Returns: ``raw`` (with or without PREFIX, relative to the workspace or absolute in it) as
@@ -515,7 +515,7 @@ class Workspace:
             try:
                 st = os.lstat(cur)
             except FileNotFoundError:
-                os.mkdir(cur, 0o700)
+                file_lock.mkdir_private(cur)
                 continue
             if not stat.S_ISDIR(st.st_mode):
                 raise WorkspaceError(f"{cur.relative_to(self.dir).as_posix()} is not a folder.")

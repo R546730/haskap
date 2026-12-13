@@ -1492,7 +1492,7 @@ def _write_account_files(m, plan, scratch: Path) -> dict[str, Path]:
     if not files:
         return {}
     folder = Path(scratch).resolve() / "account-files"
-    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    file_lock.mkdir_private(folder, parents=True, exist_ok=True)
     out: dict[str, Path] = {}
     for name, content in files.items():
         # (A certificate and its key, PEM, as .pem; a service account's JSON as .json.)
@@ -1521,7 +1521,7 @@ def _write_accounts_env(m, plan, scratch: Path) -> Path | None:
     if any("\n" in v or "\r" in v for v in keys.values()):
         raise EntryRefused("a saved key of {name}'s accounts is not one line; connect it "
                            "again on its page", name=m.name)
-    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    file_lock.mkdir_private(target.parent, parents=True, exist_ok=True)
     fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | file_lock.NOFOLLOW, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write("".join(f"{k}={v}\n" for k, v in sorted(keys.items())))

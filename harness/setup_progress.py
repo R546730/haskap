@@ -157,7 +157,7 @@ class Progress:
         with self._lock:
             data = self.view()
         try:
-            self.where.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            file_lock.mkdir_private(self.where.parent, parents=True, exist_ok=True)
             tmp = self.where.with_name(f".{self.where.name}.{os.getpid()}")
             tmp.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
             file_lock.replace(tmp, self.where)

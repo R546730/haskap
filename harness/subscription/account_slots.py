@@ -81,7 +81,7 @@ def _folder() -> Path:
     from harness.paths import state_dir
 
     d = state_dir() / DIR
-    d.mkdir(parents=True, exist_ok=True, mode=0o700)
+    file_lock.mkdir_private(d, parents=True, exist_ok=True)
     return d
 
 

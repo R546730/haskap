@@ -2289,7 +2289,7 @@ class Broker:
                     raw.resolve() in homes_of or not _within(raw.resolve(), homes_of):
                 raise Refused("its browser's profile must be a folder of the home Haskap "
                               f"keeps for it: {asked['profile']}")
-            raw.mkdir(mode=0o700, parents=True, exist_ok=True)
+            file_lock.mkdir_private(raw, parents=True, exist_ok=True)
             profile = raw.resolve()
         try:
             pages = int(asked.get("max_pages", browser_relay.PAGE_LIMIT))
@@ -3205,7 +3205,7 @@ def _codex_client_mounts(pack, base: Path | None, env: dict,
     hook = helper_bin.command(shared / "pretooluse_hook.py", shared)
     account = "chatgpt" if env.get("HASKAP_NESTED_CODEX_ACCOUNT") == "chatgpt" else "apikey"
     try:
-        home.mkdir(mode=0o700)
+        file_lock.mkdir_private(home)
         fd = os.open(home / "auth.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL | file_lock.NOFOLLOW,
                      0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
