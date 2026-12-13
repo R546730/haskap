@@ -1506,6 +1506,21 @@ def _checked_tools(server) -> dict:
     return out
 
 
+# Returns: Argument ``arg`` of an MCP server of the installation at ``root``; on Windows, where
+#   it names a program of that installation (itself, or an option's value "--name=<path>") that
+#   has no file by that name, its Windows build there: the name with .exe (as a program its
+#   pack.env names, broker._windows_build).
+def _windows_arg(arg: str, root: str) -> str:
+    if sys.platform != "win32":
+        return arg
+    option, eq, value = arg.partition("=")
+    head, path = ("", arg) if arg.startswith(root) else (option + eq, value)
+    if (eq or head == "") and path.startswith(root) and not os.path.exists(path) \
+            and os.path.isfile(path + ".exe"):
+        return f"{head}{path}.exe"
+    return arg
+
+
 # Returns: The MCP servers ``pack`` gives its host, by name, each as {"command", "args",
 #   "env", "tools", "code_tools"} with its folders filled in ("{install}", "{source}",
 #   "{adapter}"); {} for a pack without any. "code_tools" holds what the host's pre-tool check
@@ -1569,7 +1584,8 @@ def mcp_servers(pack: registry.Entry) -> dict[str, dict]:
                              "installation")
         mine = [a for n, a in sorted(server.by_account.items()) if n in connected]
         unset = {v for a in mine for v in a.unset}
-        out[name] = {"command": str(command), "args": [fill(a) for a in server.args],
+        out[name] = {"command": str(command),
+                     "args": [_windows_arg(fill(a), str(found)) for a in server.args],
                      "env": {k: fill(v) for k, v in server.env.items() if k not in unset},
                      "tools": [*server.tools, *(t for a in mine for t in a.tools)],
                      "code_tools": _checked_tools(server)}
