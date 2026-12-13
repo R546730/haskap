@@ -229,8 +229,9 @@ def lock_sha256(entry: Entry) -> str:
             pinned["bun_adapter_files"] = {
                 a: hashlib.sha256((entry.adapter_dir / a.removeprefix("{adapter}/"))
                                   .read_bytes()).hexdigest()
-                for b in m.bun_builds for st in b.steps for a in st
-                if a.startswith("{adapter}/")}
+                for b in m.bun_builds
+                for st in (*b.steps, *(s for v in b.platform_steps.values() for s in v))
+                for a in st if a.startswith("{adapter}/")}
         return hashlib.sha256(json.dumps(_by_content(pinned), sort_keys=True).encode()).hexdigest()
     if not m.lockfile:
         return ""
@@ -3027,10 +3028,14 @@ def _bun_vars(bun: Path, scratch: Path, online: bool) -> dict[str, str]:
 
     for d in ("home", "tmp", "config", "cache"):
         (scratch / d).mkdir(parents=True, exist_ok=True)
-    env = {"PATH": f"{bun.parent}:/usr/bin:/bin", "HOME": str(scratch / "home"),
+    system = (_windows_build_shell() if sys.platform == "win32" else ["/usr/bin", "/bin"])
+    env = {"PATH": os.pathsep.join([str(bun.parent), *system]), "HOME": str(scratch / "home"),
            "TMPDIR": str(scratch / "tmp"), "XDG_CONFIG_HOME": str(scratch / "config"),
            "BUN_INSTALL_CACHE_DIR": str(scratch / "cache"), "DO_NOT_TRACK": "1",
            "NO_UPDATE_NOTIFIER": "1", "CI": "1", "LANG": os.environ.get("LANG", "C.UTF-8")}
+    if sys.platform == "win32":
+        # Where a Windows program writes its temporary files.
+        env["TEMP"] = env["TMP"] = env["TMPDIR"]
     if online:
         env["BUN_CONFIG_REGISTRY"] = REGISTRY
         for name in ("SSL_CERT_FILE", "SSL_CERT_DIR", "HTTPS_PROXY", "https_proxy",
@@ -3038,6 +3043,35 @@ def _bun_vars(bun: Path, scratch: Path, online: bool) -> dict[str, str]:
             if os.environ.get(name):
                 env[name] = os.environ[name]
     return env
+
+
+# Returns: On Windows, the folders a Bun build's steps find their programs in after the pinned
+#   Bun's: Git for Windows' own (its bash, perl and core tools: the shell a project's build
+#   scripts are written for on Windows, as gstack's ./setup asks for), then System32. Git for
+#   Windows is the git Haskap runs on this PC (harness.runtime.host_git).
+# Errors: InstallError when this PC's git is not Git for Windows with its bash.
+def _windows_build_shell() -> list[str]:
+    from harness.runtime import host_git
+
+    system32 = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+    try:
+        at = Path(host_git.git_binary()).resolve().parent
+    except (OSError, RuntimeError, ValueError) as exc:
+        _refuse(f"refused: a Bun build's scripts run in Git for Windows' bash, and git is not "
+                f"usable here ({exc})")
+    for up in (at, *at.parents):
+        if (up / "usr" / "bin" / "bash.exe").is_file():
+            return [str(up / "usr" / "bin"), system32]
+    _refuse("refused: a Bun build's scripts run in Git for Windows' bash, and this PC's git has "
+            "no bash beside it (install Git for Windows)")
+
+
+# Returns: ``path``, or on Windows the same path with .exe where only that is there (a program
+#   Bun compiled, a Windows download's program named as on Linux).
+def _exe_here(path: Path) -> Path:
+    if sys.platform == "win32" and not path.exists() and path.with_name(path.name + ".exe").exists():
+        return path.with_name(path.name + ".exe")
+    return path
 
 
 # Builds ``entry``'s Bun projects (install.bun_builds) into ``work``, the installation being
@@ -3056,7 +3090,7 @@ def _bun_builds(entry: Entry, work: Path, tmp: Path) -> None:
                 "(scripts/upstream_restore.py fetches it)")
     root = entry.source_dir.resolve()
     for b in entry.manifest.install.bun_builds:
-        bun = work / b.bun
+        bun = _exe_here(work / b.bun)
         if not bun.is_file() or bun.is_symlink():
             _refuse(f"refused: {entry.manifest.name}'s downloads hold no {b.bun}")
         _chmod_inside(work, bun, 0o755)
@@ -3077,7 +3111,8 @@ def _bun_builds(entry: Entry, work: Path, tmp: Path) -> None:
                                "--production", "--no-progress"],
                               cwd=dest, env=subprocess_env(_bun_vars(bun, scratch, online=True),
                                                     harness_tools=False),
-                              capture_output=True, text=True, timeout=1800, check=False)
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=1800, check=False)
         if proc.returncode != 0:
             _refuse(f"refused: bun install did not install {b.name}'s packages: "
                     + ((proc.stderr or proc.stdout).strip().splitlines() or ["no detail"])[-1]
@@ -3085,16 +3120,19 @@ def _bun_builds(entry: Entry, work: Path, tmp: Path) -> None:
         _say(said_kept(saying("Building {name} from its source", name=b.name)))
         offline = subprocess_env(_bun_vars(bun, scratch, online=False),
                                  harness_tools=False)
-        for step in b.steps:
+        for step in (*b.steps, *b.platform_steps.get(platform_key(), ())):
             args = [a.replace("{install}", str(work)).replace("{adapter}", str(entry.adapter_dir))
                     for a in step]
+            if sys.platform == "win32":
+                # Windows finds a program by this process's PATH, not the step's: by its own.
+                args[0] = shutil.which(args[0], path=offline["PATH"]) or args[0]
             proc = subprocess.run(args, cwd=dest, env=offline, capture_output=True, text=True,
-                                  timeout=1800, check=False)
+                                  encoding="utf-8", errors="replace", timeout=1800, check=False)
             if proc.returncode != 0:
                 _refuse(f"refused: building {b.name} ({' '.join(step)}) failed: "
                         + ((proc.stderr or proc.stdout).strip().splitlines()
                            or ["no detail"])[-1][:300])
-        missing = [p for p in b.makes if not (work / p).exists()]
+        missing = [p for p in b.makes if not _exe_here(work / p).exists()]
         if missing:
             _refuse(f"refused: building {b.name} did not make {missing}")
 

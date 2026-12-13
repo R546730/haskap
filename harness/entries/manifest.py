@@ -541,7 +541,12 @@ class BunBuild(_Strict):
     #   being made, "{adapter}/<file>" a file of its adapter folder (Haskap's own shims it
     #   copies in), whose content is part of the pin.
     steps: tuple[tuple[str, ...], ...]
-    # What it must have made, paths in the installation, checked once it is built.
+    # The commands run after ``steps`` on one platform alone, by its platform_key (on Windows:
+    #   gstack's Chrome wrapper compiled to a program, since Windows runs no #! script by its
+    #   name); the same rules as ``steps``.
+    platform_steps: dict[str, tuple[tuple[str, ...], ...]] = Field(default_factory=dict)
+    # What it must have made, paths in the installation, checked once it is built (on Windows a
+    #   program Bun compiled is found with its .exe: harness.entries.install._bun_builds).
     makes: tuple[str, ...]
     # Whether ``source`` is a folder of the installation itself (a pinned download's ``to``: a
     #   project of another repository, fetched by the sha256 of its source archive, such as
@@ -559,13 +564,17 @@ class BunBuild(_Strict):
         if Path(self.source).is_absolute() or ".." in Path(self.source).parts:
             raise ValueError(f"install.bun_builds source must be inside the source: "
                              f"{self.source!r}")
-        if not self.steps or any(not s or "/" in s[0] for s in self.steps):
+        unknown = [p for p in self.platform_steps if p not in PLATFORMS]
+        if unknown:
+            raise ValueError(f"unknown install.bun_builds platform_steps platforms {unknown}")
+        extra = [s for steps in self.platform_steps.values() for s in steps]
+        if not self.steps or any(not s or "/" in s[0] for s in (*self.steps, *extra)):
             raise ValueError("install.bun_builds steps are commands found on its PATH, by name")
         if not self.makes:
             raise ValueError("install.bun_builds names what it makes")
         for m in self.makes:
             _inside(m, "install.bun_builds makes")
-        for a in (a for st in self.steps for a in st if "{adapter}" in a):
+        for a in (a for st in (*self.steps, *extra) for a in st if "{adapter}" in a):
             if not a.startswith("{adapter}/"):
                 raise ValueError("install.bun_builds names an adapter file as {adapter}/<file>")
             _inside(a.removeprefix("{adapter}/"), "install.bun_builds adapter file")
@@ -2634,7 +2643,7 @@ class Pack(_Strict):
                     or len(Path(where).parts) < 2:
                 raise ValueError(f"pack.home_links {where!r} is a folder of its own under a "
                                  "home, never a home's own settings or keys")
-            if not self.tools:
+            if not (self.tools or self.platform_tools):
                 raise ValueError("pack.home_links are folders of its installation, which its "
                                  "host reads with its tools: name them")
         if self.python:
