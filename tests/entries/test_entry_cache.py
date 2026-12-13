@@ -435,6 +435,7 @@ def _binds(cmd: list[str]) -> list[tuple[str, str]]:
     return [(cmd[i + 1], cmd[i + 2]) for i, a in enumerate(cmd) if a == "--bind"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="runs /bin/true in a Linux jail")
 def test_the_broker_binds_it_at_its_one_place_only_for_an_entry_that_keeps_one(tc, tmp_path,
                                                                               monkeypatch):
     if _deepspot().source_refusal():
