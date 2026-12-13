@@ -430,3 +430,52 @@ def test_a_helper_on_the_system_python_runs_in_the_jail(tmp_path):
     p = subprocess.run(argv, capture_output=True, text=True, timeout=120, env=env, cwd=work,
                        check=False)
     assert p.returncode == 0 and p.stdout.strip() == "1", p.stderr[-1500:]
+
+
+# Checks that a listing-only folder (confine.LIST_ONLY) is granted "list" (its names, never what
+# they hold), that a place given more keeps what it was given, and that it is not a working
+# directory the jail may use.
+def test_a_listable_folder_is_listed_only(place):
+    pkg = place.inst / "pkg"
+    pkg.mkdir()
+    layout = jail.JailSpec(chdir=place.work, mounts=(jail.rw(place.work), jail.ro(pkg)))
+    made = build(place, layout, listable=[str(place.inst), str(place.work),
+                                          str(place.tmp / "missing")])
+    try:
+        g = grants(made)
+        assert g[os.path.realpath(place.inst)] == "list"
+        assert g[os.path.realpath(pkg)] == "read"
+        assert g[os.path.realpath(place.work)] == "write"
+        assert os.path.realpath(place.tmp / "missing") not in g
+    finally:
+        made.close()
+    with pytest.raises(windows_jail.Unsupported, match="working directory"):
+        build(place, jail.JailSpec(chdir=place.inst, mounts=(jail.ro(pkg),)),
+              listable=[str(place.inst)])
+
+
+# Checks, in a real AppContainer of this PC, that a package given read inside a folder that is
+# only listable imports (Python lists the folder to find it), and that the folder's other files
+# still cannot be read: how the attachment reader imports harness (untrusted.read_scope).
+@pytest.mark.skipif(sys.platform != "win32" or bool(windows_jail.problem()),
+                    reason="Windows' sandbox")
+def test_a_package_in_a_listable_folder_imports_and_its_neighbours_stay_unread(tmp_path):
+    import subprocess
+
+    from harness.runtime import confine
+
+    top = tmp_path / "top"
+    (top / "pkgx").mkdir(parents=True)
+    (top / "pkgx" / "__init__.py").write_text("VALUE = 7\n", encoding="utf-8")
+    (top / "secret.txt").write_text("hidden", encoding="utf-8")
+    work = tmp_path / "w"
+    work.mkdir()
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); import pkgx; print(pkgx.VALUE)\n"
+            "try:\n    open(sys.argv[1] + '/secret.txt').read(); print('read')\n"
+            "except OSError:\n    print('unread')\n")
+    argv = confine.command([sys.executable, "-I", "-c", code, str(top)], [str(work)],
+                           readable=[str(top / "pkgx"), confine.LIST_ONLY + str(top)])
+    env = {k: os.environ[k] for k in ("SystemRoot", "LOCALAPPDATA") if k in os.environ}
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=120, env=env, cwd=work,
+                       check=False)
+    assert p.returncode == 0 and p.stdout.split() == ["7", "unread"], (p.stdout, p.stderr[-1500:])

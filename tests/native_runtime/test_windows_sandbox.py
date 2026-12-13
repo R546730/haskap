@@ -55,6 +55,10 @@ def test_ace_plan_read_write_use():
     assert use.mask & ws.FILE_GENERIC_WRITE == ws.FILE_GENERIC_WRITE
     assert not use.mask & (ws.DELETE | ws.FILE_DELETE_CHILD)
     assert ws.ace_plan("read", False).inheritance == ws.NO_INHERITANCE
+    # A listing-only folder: its names and attributes, nothing it holds, this folder alone.
+    listed = ws.ace_plan("list", True)
+    assert listed.mask == ws.FILE_LIST_DIRECTORY | ws.FILE_READ_ATTRIBUTES | ws.SYNCHRONIZE
+    assert listed.inheritance == ws.NO_INHERITANCE
     for plan in (read, write, use):                   # never unmapped GENERIC_* bits
         assert plan.mask & 0xF0000000 == 0
     # Taking access away is never a deny entry: Windows does not apply one naming an

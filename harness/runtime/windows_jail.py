@@ -311,7 +311,8 @@ def checked(argv: list[str], plan: dict, home: str, scratch: Path) -> list[str]:
 # Errors: Unsupported for what Windows cannot give (nothing is left made).
 def build(layout: JailSpec, inner: Sequence[str], *, home: str | None = None,
           scratch_parent: str | None = None, python: str | None = None,
-          memory_mb: int | None = None, max_processes: int | None = None) -> WinJail:
+          memory_mb: int | None = None, max_processes: int | None = None,
+          listable: Sequence[str] = ()) -> WinJail:
     if layout.root is not None:
         raise Unsupported("a container's image as the jail's root has no Windows sandbox yet")
     if layout.forward is not None and (layout.forward.transparent
@@ -330,7 +331,7 @@ def build(layout: JailSpec, inner: Sequence[str], *, home: str | None = None,
     scratch = Path(tempfile.mkdtemp(prefix="w", dir=str(parent))).resolve()
     try:
         return _build(layout, inner, home, scratch, name, python or sys.executable,
-                      memory_mb, max_processes)
+                      memory_mb, max_processes, listable)
     except BaseException:
         file_lock.rmtree(scratch, ignore_errors=True)
         raise
@@ -344,7 +345,8 @@ def free_port() -> int:
 
 
 def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, name: str,
-           python: str, memory_mb: int | None, max_processes: int | None) -> WinJail:
+           python: str, memory_mb: int | None, max_processes: int | None,
+           listable: Sequence[str] = ()) -> WinJail:
     roots = {"/run": scratch / "run", "/tmp": scratch / "tmp", home: scratch / "home"}
     for d in roots.values():
         d.mkdir()
@@ -494,6 +496,12 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
         cfg = os.path.join(sys.prefix, "pyvenv.cfg")
         if sys.prefix != sys.base_prefix and os.path.isfile(cfg):
             grant(cfg, "read")
+    # A folder whose names alone may be listed (confine.LIST_ONLY, as Landlock's listing-only
+    # grant: Python finds a package given read in it), unless it is given more already.
+    for p in listable:
+        if os.path.isdir(p):
+            grants.setdefault(os.path.realpath(p), "list")
+            shown.setdefault(os.path.realpath(p), p)
     # A hidden place is denied only where the jail could otherwise read it: inside a place it is
     # given, or one every container may read. Anywhere else an AppContainer reads nothing
     # already, and a deny would only rewrite the place's access list for nothing; for a large
@@ -522,7 +530,7 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
     raw = _named(layout.chdir)
     made_here = any(_under(raw, r) and not os.path.isdir(r) for r in JAIL_ROOTS)
     chdir = raw if os.path.isdir(raw) and not made_here else _rewrite(raw, ordered)
-    if not any(_within(chdir, p) for p, a in grants.items() if a not in ("deny", "attrs")):
+    if not any(_within(chdir, p) for p, a in grants.items() if a not in ("deny", "attrs", "list")):
         raise Unsupported(f"its working directory {layout.chdir} is not one it may use")
     run = [_rewrite(_named(a) if isinstance(a, os.PathLike) else str(a), ordered) for a in inner]
     if not run:
@@ -582,7 +590,8 @@ def argv(layout: JailSpec, inner: Sequence[str], *, missing: Exception) -> list[
 # Returns: confine.command's argv on Windows: ``argv`` in a jail of its own (an AppContainer and
 #   job, as an entry's), where it may write beneath ``writable``, read beneath ``readable`` and
 #   its own program's folder (Windows denies every other read: the deny-by-default read scope
-#   macOS's Seatbelt has too), never read a ``hidden`` path inside one of those, and reach no
+#   macOS's Seatbelt has too), list the names in a ``listable`` folder (confine.LIST_ONLY:
+#   never what they hold), never read a ``hidden`` path inside one of those, and reach no
 #   network (``net`` "none"), or only loopback ports its own processes listen on ("loopback":
 #   the AppContainer reaches none of this PC's other programs there). It is given the
 #   allow-listed part of the environment it is started with (the caller's: what confine.py
@@ -595,7 +604,7 @@ def argv(layout: JailSpec, inner: Sequence[str], *, missing: Exception) -> list[
 #   this PC cannot sandbox.
 def confine_argv(argv: Sequence[str], writable: Sequence[str], *, net: str = "none",
                  hidden: Sequence[str] = (), readable: Sequence[str] = (), proxy: str = "",
-                 indexes: Sequence[str] = ()) -> list[str]:
+                 indexes: Sequence[str] = (), listable: Sequence[str] = ()) -> list[str]:
     if net not in ("none", "loopback", "registries"):
         raise ValueError(f"a confined process with the {net!r} network has no Windows form yet")
     if net == "registries" and indexes:
@@ -634,7 +643,7 @@ def confine_argv(argv: Sequence[str], writable: Sequence[str], *, net: str = "no
             mounts.append(jail.setenv(name, "localhost,127.0.0.1,::1"))
     layout = JailSpec(chdir=Path(here[0]) if here else Path("/tmp"), mounts=tuple(mounts),
                       forward=forward)
-    return argv_inheriting(layout, list(argv))
+    return argv_inheriting(layout, list(argv), listable=list(listable))
 
 
 # The port a registry-only process is told its proxy is on (rewritten to its forwarder's own).
@@ -700,10 +709,11 @@ def _registry_way(proxy: str) -> str:
 #   its launcher is started with (the jail's own places, from rewrite_env, over it), as
 #   confine.py's command is (windows_launch.allowed_env).
 # Errors: as argv, with RuntimeError when this PC cannot sandbox.
-def argv_inheriting(layout: JailSpec, inner: Sequence[str]) -> list[str]:
+def argv_inheriting(layout: JailSpec, inner: Sequence[str],
+                    listable: Sequence[str] = ()) -> list[str]:
     if problem():
         raise RuntimeError(f"the Windows sandbox cannot be used here: {problem()}")
-    made = build(layout, inner)
+    made = build(layout, inner, listable=listable)
     made.plan["inherit_env"] = True
     made.plan["allowed_env"] = True
     made.plan["aliases"] = [list(a) for a in made.aliases]

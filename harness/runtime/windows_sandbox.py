@@ -128,6 +128,7 @@ PROCESS_SUSPEND_RESUME = 0x0800
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 SYNCHRONIZE = 0x00100000
 FILE_READ_ATTRIBUTES = 0x0080
+FILE_LIST_DIRECTORY = 0x0001
 DUPLICATE_SAME_ACCESS = 0x2
 HANDLE_FLAG_INHERIT = 0x1
 STD_HANDLES = (-10, -11, -12)                # STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR
@@ -512,12 +513,17 @@ def ace_plan(access: str, folder: bool) -> AcePlan:
         # at every folder above where they run), never what is in it. This folder alone.
         return AcePlan(GRANT_ACCESS, ACCESS_ALLOWED_ACE_TYPE, FILE_READ_ATTRIBUTES | SYNCHRONIZE,
                        NO_INHERITANCE)
+    if access == "list":
+        # A folder whose names may be listed (Landlock's listing-only grant, confine.LIST_ONLY):
+        # its entries and attributes, never what any of them holds. This folder alone.
+        return AcePlan(GRANT_ACCESS, ACCESS_ALLOWED_ACE_TYPE,
+                       FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | SYNCHRONIZE, NO_INHERITANCE)
     if access == "use":
         # A single file used in place (the way out's socket): read and write it, never delete
         # or rename it, so it cannot be swapped for another.
         return AcePlan(GRANT_ACCESS, ACCESS_ALLOWED_ACE_TYPE, read | FILE_GENERIC_WRITE,
                        NO_INHERITANCE)
-    raise ValueError(f"unknown access {access!r} (read, write, use, attrs, deny, seal or pin)")
+    raise ValueError(f"unknown access {access!r} (read, write, use, attrs, list, deny, seal or pin)")
 
 
 # Returns: The allow entries, as (mask, ACE flags), the container keeps on a path given
@@ -713,7 +719,7 @@ class Grant:
             api.InitializeAcl(new, size, revision)
             for ace, n in kept:
                 api.AddAce(new, revision, 0xFFFFFFFF, ace, n)
-            _set_dacl(self.path, ctypes.addressof(new), keep, here=self.access == "attrs")
+            _set_dacl(self.path, ctypes.addressof(new), keep, here=self.access in ("attrs", "list"))
 
 
 # Puts ``sddl`` (dacl_sddl) back as ``path``'s access list: inheriting again unless it was
@@ -930,7 +936,7 @@ def _grant(path: str, sid: str, access: str, before: str) -> Grant:
         new = PACL()
         api.SetEntriesInAclW(1, ctypes.byref(entry), dacl, ctypes.byref(new))
         try:
-            _set_dacl(path, new, keep, here=access == "attrs")
+            _set_dacl(path, new, keep, here=access in ("attrs", "list"))
         finally:
             api.LocalFree(new)
     return Grant(path=path, sid=sid, access=access)

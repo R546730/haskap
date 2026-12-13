@@ -166,7 +166,7 @@ def run(plan_path: Path) -> int:
             except windows_sandbox.WindowsSandboxError as exc:
                 # A system folder (Program Files): its list is the administrator's to change,
                 # and it already lets every container read and run what it holds.
-                if exc.winerror == windows_sandbox.ERROR_ACCESS_DENIED and access == "attrs":
+                if exc.winerror == windows_sandbox.ERROR_ACCESS_DENIED and access in ("attrs", "list"):
                     continue        # a folder that is not this user's (C:\Users): left as it is
                 if not (access == "read" and exc.winerror == windows_sandbox.ERROR_ACCESS_DENIED
                         and windows_sandbox.readable_by_every_container(path)):

@@ -426,10 +426,11 @@ def command(argv: list[str], writable: list[Path | str], *, net: str = NONE,
         # Its job ends every process of it; ``parent`` is not watched there yet.
         from harness.runtime import windows_jail
 
+        listable = [str(p)[len(LIST_ONLY):] for p in readable if str(p).startswith(LIST_ONLY)]
         readable = [str(p) for p in readable if not str(p).startswith(LIST_ONLY)]
         return windows_jail.confine_argv(argv, [str(p) for p in writable], net=net,
                                          hidden=[str(p) for p in hidden], readable=readable,
-                                         proxy=proxy, indexes=indexes)
+                                         proxy=proxy, indexes=indexes, listable=listable)
     out = [sys.executable, *PYTHON_FLAGS, str(CONFINE_PY)]
     if parent:
         out += ["--parent", str(int(parent))]
