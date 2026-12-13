@@ -651,11 +651,14 @@ def test_an_installed_environments_python_with_dash_i_makes_private_folders_in_t
 
 # The jail's sitecustomize, its parts called here (outside a container): a connection to this
 # computer's loopback on a port the jail serves on another (HASKAP_LOOPBACK_PORTS, a server the
-# person runs here) goes to that one, wherever the program read the address; any other
+# person runs here) goes to that one, wherever the program read the address, from a socket
+# or an asyncio loop; any other
 # loopback port is left as it is. And the jail names those ports for it.
 def test_python_reaches_a_served_loopback_port_where_the_jail_serves_it(place, monkeypatch):
+    import asyncio
     import importlib.util
     import socket
+    from asyncio import proactor_events, selector_events
 
     spec = importlib.util.spec_from_file_location("haskap_test_site",
                                                   windows_jail.PYTHON_SITE / "sitecustomize.py")
@@ -665,17 +668,27 @@ def test_python_reaches_a_served_loopback_port_where_the_jail_serves_it(place, m
     monkeypatch.undo()
     srv = socket.socket()
     srv.bind(("127.0.0.1", 0))
-    srv.listen(2)
+    srv.listen(8)
     served = srv.getsockname()[1]
     monkeypatch.setenv("HASKAP_LOOPBACK_PORTS", f"6333={served}")
     monkeypatch.setattr(socket.socket, "connect", socket.socket.connect)
     monkeypatch.setattr(socket.socket, "connect_ex", socket.socket.connect_ex)
+    for cls in (selector_events.BaseSelectorEventLoop, proactor_events.BaseProactorEventLoop):
+        monkeypatch.setattr(cls, "sock_connect", cls.sock_connect)
     site._loopback_ports()
     with socket.create_connection(("127.0.0.1", 6333), timeout=5) as c:
         assert c.getpeername()[1] == served
     s = socket.socket()
     assert s.connect_ex(("localhost", 6333)) == 0 and s.getpeername()[1] == served
     s.close()
+
+    async def reach():           # an async client's (httpx's through anyio), on its own loop
+        _r, w = await asyncio.open_connection("127.0.0.1", 6333)
+        try:
+            return w.get_extra_info("peername")[1]
+        finally:
+            w.close()
+    assert asyncio.run(reach()) == served
     srv.close()
     layout = jail.JailSpec(chdir=place.work, mounts=(jail.rw(place.work),),
                            forward=jail.Forward(socket=place.tmp / "w.sock",

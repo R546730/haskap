@@ -148,6 +148,15 @@ def _loopback_ports() -> None:
         return real_connect_ex(self, moved(self, address))
 
     socket.socket.connect, socket.socket.connect_ex = connect, connect_ex
+    # asyncio's event loops connect without socket.connect (Windows' proactor by ConnectEx),
+    # an address it never looked up for a numeric host: an async client (httpx's, through
+    # anyio) connects through its loop's sock_connect, given the same address.
+    from asyncio import proactor_events, selector_events
+
+    for cls in (selector_events.BaseSelectorEventLoop, proactor_events.BaseProactorEventLoop):
+        def sock_connect(self, sock, address, _real=cls.sock_connect):
+            return _real(self, sock, moved(sock, address))
+        cls.sock_connect = sock_connect
 
 
 # Runs the sitecustomize this one stands in front of, as site would have.
