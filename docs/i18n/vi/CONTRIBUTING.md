@@ -125,6 +125,42 @@ xem một adapter có sẵn cho loại dự án tương tự trước khi bắt 
 **Tính năng.** Với bất cứ thứ gì lớn hơn một bản sửa, hãy mở issue trước, để chúng ta bàn xem nó
 hợp thế nào trước khi bạn bỏ thời gian vào.
 
+## Một dự án vào danh mục như thế nào
+
+Thêm một dự án mã nguồn mở, hay chuyển nó lên một bản phát hành mới hơn, đều đi qua cùng các bước:
+
+1. **Đọc hết.** README, tài liệu, cấu hình, các tùy chọn dòng lệnh, plugin, connector và các phần
+   bổ sung tùy chọn của nó, để bạn biết mọi thứ nó làm được.
+2. **Kiểm tra giấy phép.** Một giấy phép tự do thì vào danh mục chính. Một giấy phép không tự do
+   nhưng vẫn cho phép phân phối lại thì vào khu vực non-free, như Debian vẫn làm. Những điều khoản
+   cấm phân phối lại, hoặc cấm dùng chung với các công cụ khác, khiến nó không được đưa vào.
+3. **Ghim nó, không sửa đổi.** Nhập nó tại một commit được ghim bằng `scripts/upstream_import.py`
+   (một tag phát hành nếu có). Chỉ bản ghi của nó, kèm hash của cây, được commit. Mọi thứ nó cài
+   cũng được ghim bằng hash, với tính năng tự cập nhật và telemetry bị tắt.
+4. **Làm cho mọi tính năng chạy được.** Cài những gì mỗi tính năng cần. Mỗi dịch vụ nó có thể dùng
+   (đăng nhập GitHub, Sentry, Notion, một nhà cung cấp hình ảnh hay giọng nói) có một tài khoản
+   trong `harness/entries/accounts.py`, được liệt kê dưới `accounts:` của manifest kèm mục đích
+   dùng. Người dùng kết nối nó một lần trong phần Thiết lập của mục, và các lượt chạy dùng nó từ đó
+   về sau. Các connector được host sẵn được khai báo trong `pack.remote_mcp`, với OAuth trong trình
+   duyệt của người dùng nếu dịch vụ dùng OAuth. Hermes Agent và Knowledge Work Data là những ví dụ
+   tốt. Đừng bao giờ đánh dấu một tính năng là không khả dụng chỉ vì nó cần tài khoản. Chỉ một trở
+   ngại thật sự, như điều khoản của nhà cung cấp cấm việc đó, mới trở thành một thông báo trong
+   danh mục, kèm lý do.
+5. **Áp các bộ kiểm soát của Haskap.** Nó chạy trong sandbox với cùng các giới hạn, bước kiểm tra
+   lệnh, bước kiểm tra kết quả và bước duyệt như mọi mục khác. Ở chỗ nào Haskap tự làm một việc
+   (mở pull request sau khi bạn duyệt, bản phát hành mới hơn dưới dạng một bản ghim mới), thì việc
+   đó thay cho cách làm riêng của mục.
+6. **Làm cho nó dễ tìm.** Thêm dòng của nó vào hướng dẫn danh mục, các skill và các dòng
+   "People ask for this when" (người ta yêu cầu điều này khi) của nó vào phần tìm công cụ
+   (`scripts/tool_search_skills.py`, `scripts/tool_search_lines.py`), số sao, kích thước và thông
+   báo bên thứ ba của nó, cùng các đoạn chữ trong danh mục của nó ở cả 15 ngôn ngữ.
+7. **Kiểm thử nó.** Thêm các test offline cho nó, và chạy thật (`scripts/live_entry.py`) ở chỗ nó
+   dùng model, ghi lại trong manifest của nó số yêu cầu mà việc đó tốn.
+
+[Đầy đủ chức năng](../../guides/entries.md#full-functionality)
+và [Một mục được xây dựng thế nào](../../guides/entries.md#how-an-entry-is-built)
+đi sâu vào từng phần.
+
 ## Viết thay đổi
 
 - Thêm hoặc cập nhật test cho những gì bạn thay đổi.

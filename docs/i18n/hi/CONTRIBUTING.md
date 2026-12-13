@@ -121,6 +121,43 @@ Tests `scripts/run_tests.py` से चलते हैं। आपने ज�
 **Features।** किसी fix से बड़ी किसी भी चीज़ के लिए, कृपया पहले एक issue खोलिए, ताकि आपके समय लगाने से
 पहले हम बात कर सकें कि वह कैसे फ़िट होती है।
 
+## कोई project catalog में कैसे आता है
+
+कोई open-source project जोड़ना, या उसे नए release पर ले जाना, हमेशा इन्हीं steps से होकर जाता है:
+
+1. **सब कुछ पढ़िए।** उसका README, docs, configuration, command-line options, plugins, connectors और
+   optional extras, ताकि आपको पता हो कि वह क्या-क्या कर सकता है।
+2. **उसका licence जाँचिए।** Free licence वाला project मुख्य catalog में जाता है। जो licence free नहीं
+   है, लेकिन फिर भी उसे आगे बाँटने की इजाज़त देता है, वह non-free हिस्से में जाता है, जैसा Debian
+   करता है। जो शर्तें उसे आगे बाँटने से, या दूसरे tools के साथ इस्तेमाल करने से रोकती हैं, वे उसे
+   बाहर रखती हैं।
+3. **उसे बिना बदले pin कीजिए।** उसे `scripts/upstream_import.py` से एक pinned commit पर import
+   कीजिए (जहाँ release tag हो, वहाँ वही)। सिर्फ़ उसका record, tree के hash के साथ, commit होता है। वह
+   जो कुछ install करता है, वह भी hash से pinned होता है, और self-updates और telemetry बंद रहते हैं।
+4. **हर feature को काम करवाइए।** हर feature को जो चाहिए, वह install कीजिए। हर service जिसे वह
+   इस्तेमाल कर सकता है (GitHub sign-in, Sentry, Notion, कोई image या speech provider) को
+   `harness/entries/accounts.py` में एक account मिलता है, जो manifest के `accounts:` में इस बात के साथ
+   लिखा जाता है कि वह किस लिए है। व्यक्ति उसे entry के सेटअप में एक बार connect करता है, और उसके बाद
+   से रन उसे इस्तेमाल करते हैं। Hosted connectors `pack.remote_mcp` में declare किए जाते हैं, और जहाँ
+   service OAuth इस्तेमाल करती है, वहाँ OAuth व्यक्ति के browser में होता है। Hermes Agent और
+   Knowledge Work Data अच्छे उदाहरण हैं। किसी feature को कभी इसलिए unavailable mark न करें कि उसे
+   account चाहिए। सिर्फ़ कोई असली रुकावट, जैसे किसी vendor की शर्तें जो इसकी मनाही करती हों, catalog
+   में वजह के साथ एक notice बनती है।
+5. **उसे Haskap के नियंत्रण दीजिए।** वह sandbox में बाक़ी हर entry जैसी सीमाओं, command जाँच, नतीजों
+   की जाँच और मंज़ूरी के साथ चलता है। जहाँ Haskap कोई काम ख़ुद करता है (आपकी मंज़ूरी के बाद pull
+   request खोलना, नया release एक नए pin के रूप में), वहाँ वह entry के अपने तरीक़े की जगह लेता है।
+6. **उसे ढूँढने लायक बनाइए।** Catalog guide में उसकी row जोड़िए, tool search में उसकी skills और
+   "People ask for this when" (लोग इसे तब माँगते हैं जब) lines (`scripts/tool_search_skills.py`,
+   `scripts/tool_search_lines.py`), उसके stars, sizes और third-party notice, और सभी 15 भाषाओं में
+   उसके catalog texts।
+7. **उसे test कीजिए।** उसके लिए offline tests जोड़िए, और जहाँ वह किसी model का इस्तेमाल करता है वहाँ
+   उसे live चलाइए (`scripts/live_entry.py`), और उसमें जितनी requests लगीं, उन्हें उसके manifest में
+   दर्ज कीजिए।
+
+[पूरी functionality](../../guides/entries.md#full-functionality)
+और [एक entry कैसे बनती है](../../guides/entries.md#how-an-entry-is-built)
+हर हिस्से को विस्तार से समझाते हैं।
+
 ## बदलाव लिखना
 
 - आप जो बदलें, उसके लिए tests जोड़िए या update कीजिए।

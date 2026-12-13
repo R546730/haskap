@@ -126,6 +126,44 @@ nuevo. Una entrada nueva va en la instalación Full; el equipo de Haskap revisa 
 **Funciones nuevas.** Para cualquier cosa más grande que una corrección, abre primero una issue,
 para que podamos hablar de cómo encaja antes de que le dediques tiempo.
 
+## Cómo entra un proyecto en el catálogo
+
+Añadir un proyecto de código abierto, o pasarlo a una versión más nueva, sigue siempre los mismos
+pasos:
+
+1. **Léetelo todo.** Su README, su documentación, su configuración, sus opciones de línea de
+   comandos, sus plugins, sus conectores y sus extras opcionales, para saber todo lo que sabe hacer.
+2. **Revisa su licencia.** Una licencia libre va en el catálogo principal. Una licencia que no es
+   libre, pero que aun así permite redistribuirlo, va en el área no libre, como hace Debian. Unas
+   condiciones que prohíben redistribuirlo, o usarlo junto con otras herramientas, lo dejan fuera.
+3. **Fíjalo, sin cambios.** Impórtalo en un commit fijado con `scripts/upstream_import.py` (una
+   etiqueta de versión, si la hay). Solo se hace commit de su registro, con el hash del árbol. Todo
+   lo que instala también se fija por hash, con las autoactualizaciones y la telemetría
+   desactivadas.
+4. **Haz que funcione cada función.** Instala lo que necesita cada función. Cada servicio que puede
+   usar (un inicio de sesión de GitHub, Sentry, Notion, un proveedor de imagen o de voz) tiene una
+   cuenta en `harness/entries/accounts.py`, listada en el `accounts:` del manifiesto con para qué
+   sirve. La persona la conecta una vez en la Configuración de la entrada, y las ejecuciones la usan
+   a partir de entonces. Los conectores alojados se declaran en `pack.remote_mcp`, con OAuth en el
+   navegador de la persona cuando el servicio lo usa. Hermes Agent y Knowledge Work Data son buenos
+   ejemplos. Nunca marques una función como no disponible porque necesite una cuenta. Solo un
+   bloqueo real, como unas condiciones del proveedor que lo prohíban, se convierte en un aviso en el
+   catálogo, con el motivo.
+5. **Dale los controles de Haskap.** Se ejecuta en el sandbox con los mismos límites, comprobaciones
+   de comandos, comprobaciones de resultados y aprobación que cualquier otra entrada. Donde Haskap
+   hace algo por sí mismo (abrir una pull request después de tu aprobación, una versión más nueva
+   como un nuevo pin), eso sustituye la forma propia que tiene la entrada de hacerlo.
+6. **Haz que se pueda encontrar.** Añade su fila a la guía del catálogo, sus skills y sus líneas
+   "People ask for this when" (la gente lo pide cuando) a la búsqueda de herramientas
+   (`scripts/tool_search_skills.py`, `scripts/tool_search_lines.py`), sus estrellas, sus tamaños y
+   su aviso de terceros, y sus textos del catálogo en los 15 idiomas.
+7. **Pruébalo.** Añade pruebas sin conexión para él y ejecútalo en vivo (`scripts/live_entry.py`)
+   cuando use un modelo, apuntando en su manifiesto las solicitudes que hizo.
+
+[Funcionalidad completa](../../guides/entries.md#full-functionality)
+y [Cómo se construye una entrada](../../guides/entries.md#how-an-entry-is-built)
+explican cada parte en detalle.
+
 ## Escribir el cambio
 
 - Añade o actualiza pruebas para lo que cambies.

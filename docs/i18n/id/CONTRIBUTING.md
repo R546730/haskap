@@ -128,6 +128,45 @@ Anda memulai yang baru. Entri baru masuk ke instalasi Full; tim Haskap meninjau 
 **Fitur.** Untuk apa pun yang lebih besar dari sebuah perbaikan, tolong buka issue dulu, supaya
 kita bisa membahas bagaimana hal itu cocok sebelum Anda menghabiskan waktu untuknya.
 
+## Bagaimana sebuah proyek masuk ke katalog
+
+Menambahkan proyek open source, atau memindahkannya ke rilis yang lebih baru, selalu melewati
+langkah yang sama:
+
+1. **Baca semuanya.** README, dokumentasi, konfigurasi, opsi baris perintah, plugin, konektor, dan
+   tambahan opsionalnya, supaya Anda tahu semua yang bisa dilakukannya.
+2. **Periksa lisensinya.** Lisensi bebas masuk ke katalog utama. Lisensi yang tidak bebas, tetapi
+   tetap mengizinkan proyek itu disebarkan ulang, masuk ke area non-free, seperti yang dilakukan
+   Debian. Ketentuan yang melarang penyebaran ulang, atau pemakaian bersama alat lain, membuatnya
+   tidak bisa masuk.
+3. **Pin tanpa diubah.** Impor proyek itu pada commit yang di-pin dengan
+   `scripts/upstream_import.py` (tag rilis kalau ada). Hanya catatannya, beserta hash pohonnya,
+   yang di-commit. Semua yang dipasangnya juga di-pin lewat hash, dengan pembaruan otomatis dan
+   telemetri dimatikan.
+4. **Buat setiap fitur berfungsi.** Pasang apa yang dibutuhkan setiap fitur. Setiap layanan yang
+   bisa dipakainya (login GitHub, Sentry, Notion, penyedia gambar atau suara) mendapat akun di
+   `harness/entries/accounts.py`, dicantumkan di bawah `accounts:` pada manifes beserta
+   kegunaannya. Orang itu menghubungkannya sekali di Penyiapan entri, dan eksekusi memakainya sejak
+   itu. Konektor yang di-hosting dideklarasikan di `pack.remote_mcp`, dengan OAuth di browser orang
+   itu kalau layanannya memakai OAuth. Hermes Agent dan Knowledge Work Data adalah contoh yang
+   bagus. Jangan pernah menandai fitur sebagai tidak tersedia karena butuh akun. Hanya hambatan
+   nyata, misalnya ketentuan vendor yang melarangnya, yang menjadi pemberitahuan di katalog, beserta
+   alasannya.
+5. **Beri kontrol Haskap.** Proyek itu berjalan di sandbox dengan batas, pemeriksaan perintah,
+   pemeriksaan hasil, dan persetujuan yang sama seperti entri lain. Di tempat Haskap mengerjakan
+   sesuatu sendiri (membuka pull request setelah Anda setujui, rilis yang lebih baru sebagai pin
+   baru), itu menggantikan cara entri itu sendiri melakukannya.
+6. **Buat mudah ditemukan.** Tambahkan barisnya ke panduan katalog, skill dan baris
+   "People ask for this when" (orang memintanya ketika) miliknya ke pencarian alat
+   (`scripts/tool_search_skills.py`, `scripts/tool_search_lines.py`), bintang, ukuran, dan
+   pemberitahuan pihak ketiganya, serta teks katalognya dalam ke-15 bahasa.
+7. **Uji.** Tambahkan tes offline untuknya, dan jalankan secara langsung (`scripts/live_entry.py`)
+   kalau proyek itu memakai model, sambil mencatat jumlah permintaan yang dipakainya di manifesnya.
+
+[Fungsi lengkap](../../guides/entries.md#full-functionality)
+dan [Bagaimana sebuah entri dibangun](../../guides/entries.md#how-an-entry-is-built)
+membahas setiap bagiannya secara rinci.
+
 ## Menulis perubahan
 
 - Tambahkan atau perbarui tes untuk apa yang Anda ubah.
