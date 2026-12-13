@@ -1390,6 +1390,11 @@ class Broker:
             pybin = python_bin(pack_entry, install.installed(pack_entry))
             if pybin is not None:
                 env["PATH"] = os.pathsep.join([pybin, env["PATH"]])
+                if sys.platform == "win32" and not remote:
+                    # Its scripts' output in UTF-8, as in a Linux jail's C.UTF-8 locale: on
+                    # Windows Python would write a pipe in the ANSI code page and stop at the
+                    # first character it has not (a check mark, a CJK title).
+                    env.setdefault("PYTHONUTF8", "1")
                 # On this computer's NVIDIA GPU, when its manifest takes the GPU: each GPU
                 # environment of its own (install.environments with gpu) installed on this
                 # first run given the GPU when it is not yet, each layer of them (layered)

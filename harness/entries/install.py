@@ -845,12 +845,20 @@ JAIL_HOOK_LINE = (
 
 
 # Writes JAIL_HOOK into the Python environment at ``where`` (on Windows only; nothing
-# elsewhere).
+# elsewhere), and gives its interpreter the name python3 too (Scripts\python3.exe, a copy of
+# its python.exe, which finds the environment by its own folder as python.exe does): the name a
+# skill's or a script's own commands run Python by (`python3 <script>`), which a Windows
+# environment does not have and a Linux or macOS one does.
 def jail_hook(where: Path) -> None:
     if sys.platform != "win32":
         return
     for site in venv_site_packages(where)[:1]:
         (site / JAIL_HOOK).write_text(JAIL_HOOK_LINE, encoding="utf-8")
+    import shutil
+
+    py = venv_python(where)
+    if py.is_file() and not py.with_name("python3.exe").exists():
+        shutil.copy2(py, py.with_name("python3.exe"))
 
 
 def venv_site_packages(where: Path) -> list[Path]:
