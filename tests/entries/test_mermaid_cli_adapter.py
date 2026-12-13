@@ -19,19 +19,19 @@ import importlib.util
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 import pytest
 
 from adapters._shared import outputs as collect_outputs
-from harness.entries import broker, install, registry, support
+from harness.entries import broker, install, needs, registry, support
 from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from harness.runtime import winsock_unix
 from tests.entries.test_run_entry import _bwrap_works
-from tests.support import no_windows_build
 
 ENTRY = "mermaid-cli"
 GOOD = "flowchart LR\n  user[User] -->|request| api[API]\n  api --> db[(Database)]\n"
@@ -51,11 +51,15 @@ def _entry():
 
 def _ready() -> bool:
     e = _entry()
-    return e is not None and install.installed(e) is not None and _bwrap_works()
+    return (e is not None and install.installed(e) is not None and _bwrap_works()
+            # Its jail reads the public web (network web: public), which this computer's
+            # sandbox may refuse (on Windows: harness.entries.needs.WINDOWS_NETWORK).
+            and not needs.network_problem(e.manifest))
 
 
-needs_mermaid = pytest.mark.skipif(not _ready(),
-                                   reason="Mermaid is not installed here, or no sandbox")
+needs_mermaid = pytest.mark.skipif(not _ready(), reason=(
+    "Mermaid is not installed here, no sandbox, or this computer's sandbox refuses the public "
+    "web"))
 
 
 class _NoGrant:
@@ -81,6 +85,14 @@ def _ctx(workspace: Path, run_dir: Path, inputs: dict[str, Path],
 
 # Returns: The pids of pinned Chrome Headless Shell processes running now.
 def _browsers() -> set[str]:
+    if sys.platform == "win32":
+        done = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+             ("Get-CimInstance Win32_Process -Filter \"Name='chrome-headless-shell.exe'\" | "
+             "Where-Object { $_.ExecutablePath -like '*\\entries\\mermaid-cli\\*' } | "
+             "ForEach-Object { $_.ProcessId }")],
+            capture_output=True, text=True, check=False)
+        return set(done.stdout.split())
     done = subprocess.run(["pgrep", "-f", "entries/mermaid-cli/.*/chrome-headless-shell"],
                           capture_output=True, text=True, check=False)
     return set(done.stdout.split())
@@ -95,7 +107,7 @@ def render(workspace: Path, run_dir: Path, inputs: dict[str, Path] | None = None
     ctx = _ctx(workspace, run_dir, dict(inputs or {}))
     runner = entry_run.load_runner(entry)
     plan = runner.prepare(ctx)
-    ptmp = Path(tempfile.mkdtemp(prefix="hxmm-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxmm-", dir="/tmp" if sys.platform != "win32" else None))
     dead = winsock_unix.unix_bind(str(ptmp / "relay.sock"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[run_dir]).start()
     try:
@@ -158,13 +170,23 @@ def test_its_manifest_calls_no_model_and_draws_typed_pictures():
 
 def test_it_pins_the_same_chrome_and_node_as_playwright_test():
     mine, theirs = _entry().manifest.install, registry.entries()["playwright-test"].manifest.install
-    # On every platform: Chrome Headless Shell and Node for each.
+    # On every platform: Chrome Headless Shell and Node for each (on Windows x64, which the
+    # playwright-test entry does not pin, the same builds for win64, as its CDN and nodejs.org
+    # publish them).
     every = ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64"]
-    assert sorted(mine.release) == every and sorted(mine.extra) == every
+    assert sorted(mine.release) == sorted(mine.extra) == [*every, "windows-x64"]
     for p in every:
         assert mine.release[p] == theirs.release[p] and mine.extra[p] == theirs.extra[p], p
+    win = mine.release["windows-x64"]
+    assert win.url == ("https://cdn.playwright.dev/builds/cft/156.0.8078.4/win64/"
+                       "chrome-headless-shell-win64.zip")
+    assert win.sha256 == "5af4c82cf4b351ec4bad4c71dcf938af14fccea8a0eb0d5c2a7b49ccc922698c"
+    (node,) = mine.extra["windows-x64"]
+    assert node.url == "https://nodejs.org/dist/v24.21.0/node-v24.21.0-win-x64.zip"
+    assert node.sha256 == "158f7685b44de51f6c0df1d153526cbcd3e1bc739a8dfc607721cef75de9e541"
+    assert node.only == ("node-v24.21.0-win-x64/node.exe", "node-v24.21.0-win-x64/LICENSE")
     assert _entry().manifest.platforms == ("linux-x64", "linux-arm64", "darwin-x64",
-                                           "darwin-arm64")
+                                           "darwin-arm64", "windows-x64")
 
 
 def test_every_package_of_its_lockfile_is_pinned_where_npm_places_it():
@@ -187,8 +209,14 @@ def test_every_package_of_its_lockfile_is_pinned_where_npm_places_it():
 def test_it_works_on_every_connection_because_it_calls_no_model():
     m = _entry().manifest
     wanted = [c for c in CONNECTIONS if c != "local"]
-    assert {c: support.refusal(m, c) for c in wanted} == dict.fromkeys(
-        wanted, no_windows_build.refusal(m))
+    got = {c: support.refusal(m, c) for c in wanted}
+    # Only what this computer's sandbox cannot give its network (the public web, on Windows:
+    # harness.entries.needs.WINDOWS_NETWORK) refuses it, the same on each.
+    why = needs.network_problem(m)
+    if why:
+        assert all(why in w for w in got.values()), got
+    else:
+        assert got == dict.fromkeys(wanted, "")
 
 
 # ------------------------------------------------------------------ what it draws
@@ -202,8 +230,9 @@ def test_it_draws_the_sources_folder_else_the_workspace_else_the_task(tmp_path):
     task = tmp_path / "task.md"
     task.write_text("Draw it.\n\n```mermaid\ngraph TD; a-->b\n```\n", encoding="utf-8")
     installed = tmp_path / "install"
-    for rel in ("packages/node_modules/@mermaid-js/mermaid-cli/src/cli.js", "node/bin/node",
-                "browser/chrome-headless-shell"):
+    mod = _module("runner.py")
+    for rel in ("packages/node_modules/@mermaid-js/mermaid-cli/src/cli.js", mod.NODE,
+                mod.BROWSER):
         (installed / rel).parent.mkdir(parents=True, exist_ok=True)
         (installed / rel).write_text("", encoding="utf-8")
     runner = entry_run.load_runner(registry.entries()[ENTRY])
@@ -211,12 +240,13 @@ def test_it_draws_the_sources_folder_else_the_workspace_else_the_task(tmp_path):
     plan = runner.prepare(ctx)
     assert plan.argv[plan.argv.index("--task") + 1] == str(task)
     assert str(task) in map(str, plan.ro)
-    assert plan.argv[plan.argv.index("--node") + 1] == str(installed / "node/bin/node")
-    # Puppeteer is given the pinned browser, a pipe, and no other option.
+    assert plan.argv[plan.argv.index("--node") + 1] == str(installed / mod.NODE)
+    # Puppeteer is given the pinned browser, a pipe (on Windows its debugging port: Chrome
+    # never answers on the pipe in Windows' sandbox), and no other option.
     config = Path(plan.argv[plan.argv.index("--puppeteer") + 1])
     assert config.parent == ctx.scratch
     assert json.loads(config.read_text(encoding="utf-8")) == {
-        "executablePath": str(installed / "browser/chrome-headless-shell"), "pipe": True,
+        "executablePath": str(installed / mod.BROWSER), "pipe": sys.platform != "win32",
         "args": ["--no-sandbox"]}
     (ws / "a.mermaid").write_text(GOOD, encoding="utf-8")
     plan = runner.prepare(_ctx(ws, tmp_path / "r2", {"task": task}, installed))
