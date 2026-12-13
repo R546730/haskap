@@ -601,6 +601,11 @@ def test_an_installed_environments_python_with_dash_i_makes_private_folders_in_t
     hook = install.venv_site_packages(venv)[0] / install.JAIL_HOOK
     assert hook.is_file()
     python = install.venv_python(venv)
+    # Its interpreter by the name scripts run Python by (python3), in the same environment.
+    py3 = python.with_name("python3.exe")
+    out = subprocess.run([str(py3), "-c", "import sys; print(sys.prefix)"],
+                         capture_output=True, text=True, timeout=60, check=True).stdout
+    assert os.path.samefile(out.strip(), venv)
     # Outside a jail it changes nothing.
     ask = "import os; print(os.mkdir.__name__)"
     out = subprocess.run([str(python), "-I", "-c", ask], capture_output=True, text=True,
