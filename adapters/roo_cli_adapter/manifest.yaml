@@ -128,7 +128,9 @@ sandbox:
 compute:
   local: true
   machine: true
-  # The platforms Roo Code publishes the CLI for.
+  # The platforms Roo Code publishes the CLI for. No Windows build: every cli-v* release has
+  # Linux and macOS tarballs only (its release workflow's matrix: darwin-arm64, linux-x64,
+  # linux-arm64), its install.sh refuses Windows ("use WSL"), and the repository is archived.
   platforms: [linux-x64, linux-arm64, darwin-arm64]
   gpu: none
   memory_mb: 2048

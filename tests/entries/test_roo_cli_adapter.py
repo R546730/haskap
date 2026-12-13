@@ -109,6 +109,17 @@ def test_its_manifest_pins_its_release_and_opens_every_connection(monkeypatch):
         assert f"roo-cli-{plat}/node_modules/@vscode/ripgrep/bin/rg" in roo.only
     assert m.models.protocol == "openai-chat"
     assert m.controls["risky_commands"] == "environment-shim"
+    # Roo Code publishes no Windows build (its release workflow builds none), so Windows is
+    # refused for that alone.
+    import re
+
+    source = ADAPTER.parents[1] / m.source.path
+    workflow = (source / ".github" / "workflows" / "cli-release.yml").read_text(encoding="utf-8")
+    assert re.findall(r"platform: (\S+)", workflow) == ["darwin-arm64", "linux-x64",
+                                                        "linux-arm64"]
+    assert not any(p.startswith("windows") for p in m.platforms)
+    assert "Windows is not supported" in (source / "apps" / "cli" / "install.sh").read_text(
+        encoding="utf-8")
     # (It runs on Linux and macOS: on one of them, every connection is open.)
     monkeypatch.setattr(install, "platform_key", lambda: "linux-x64")
     assert {c: support.refusal(m, c) for c in support.CONNECTIONS} == {
