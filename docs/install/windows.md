@@ -295,7 +295,7 @@ access list passes nothing on). When it moves an installation, a toolchain, or a
 file of the shared data store into place, Haskap makes it take its access list from the
 folder it now sits in, so the sandbox's grants on that folder reach it.
 
-Qwen Code runs on Windows in the same sandbox, each with Haskap's check before every
+Qwen Code and Kimi CLI run on Windows in the same sandbox, each with Haskap's check before every
 command and its connection's grant kept from every program it starts:
 
 - Qwen Code runs on its pinned Windows Node. Haskap starts its bundled CLI directly, as its
@@ -303,8 +303,15 @@ command and its connection's grant kept from every program it starts:
   in Windows PowerShell (its own choice when `ComSpec` names PowerShell). Haskap's Node preload
   also removes the variables `HASKAP_CLIENT_ONLY` names from every program Node starts,
   because Qwen Code does not remove its key from its commands itself.
+- Kimi CLI runs on its own Python environment. Packages without a Windows wheel are built
+  from source in the sandbox with no network. Its shell, which needs Git Bash on Windows, is
+  Haskap's BusyBox, named as `bash.exe` in its `KIMI_CLI_GIT_BASH_PATH`. Its hooks run in
+  `cmd.exe`. Haskap's grant guard gives its MCP servers their values from its environment,
+  because the sandbox rewrites the places an environment names but never a file. Python's
+  asyncio names its pipes where the sandbox does not let a program make one, so in the sandbox
+  Haskap has it name them under the sandbox's own `\\.\pipe\LOCAL\`.
 
-A project's own settings, servers and hooks for it are not given on Windows, and the
+A project's own settings, servers and hooks for these are not given on Windows, and the
 run says so: on Linux they run through Haskap's checked shell and server.
 
 ## What does not work on Windows yet

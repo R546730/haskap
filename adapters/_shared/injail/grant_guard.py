@@ -17,6 +17,13 @@
 #   * with ``forked=True``, a child made by fork alone (multiprocessing's fork start method,
 #     os.fork) that runs code of the model's is confined the same way and forgets them.
 #   install() returns what applied, for the shim's record.
+#   On Windows (sys.platform == "win32"), where the jail is Windows' sandbox (an AppContainer)
+#   and neither Landlock nor /proc exists: the grant is still read in-process only and kept from
+#   every program it starts, but no program is given a preexec_fn (Windows' Popen refuses one);
+#   and an environment it gives a program has each value that is exactly ${HASKAP_MCP_<n>_<i>}
+#   filled from its own (windows_values: Haskap's MCP servers' values, which the jail rewrites
+#   in an environment but never in a file, as gemini_cli_adapter.runner.windows_servers names
+#   them; Kimi CLI's MCP servers on Windows).
 #   check_shell_lines(), for a program whose own shell mode runs a typed line with no hook
 #   (an interactive Kimi CLI): its asyncio shell lines through Haskap's checked shell.
 #   hand_on(), for a program whose own worker processes need the grant (Kimi CLI's web server,
@@ -35,6 +42,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 
@@ -52,6 +60,8 @@ _HAND_ON: dict = {}
 # Popen refuses one (protect_process keeps the grant holder unreadable there instead).
 _PREEXEC = sys.platform != "win32"
 GRANT_RUN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "grant_run.py")
+# Windows: a value of a program's environment filled from this process's (windows_values).
+_MCP_VALUE = re.compile(r"\$\{(HASKAP_MCP_[0-9]+_[0-9]+)\}")
 
 
 class _Held(type(os.environ)):
@@ -224,6 +234,18 @@ def _handed_on(argv, env):
     return ([a[0], GRANT_RUN, _HAND_ON[a[2]], *a[3:]], {**given, **_HELD})
 
 
+# Returns: ``env``, on Windows with each value that is exactly ${HASKAP_MCP_<n>_<i>} filled from
+#   this process's environment (left as it is when that names none); ``env`` itself elsewhere.
+def windows_values(env: dict) -> dict:
+    if sys.platform != "win32":
+        return env
+    out = {}
+    for k, v in env.items():
+        m = _MCP_VALUE.fullmatch(str(v))
+        out[k] = os.environ.get(m.group(1), v) if m else v
+    return out
+
+
 # os.system as subprocess runs a shell (so its command is started as every other one is),
 # returning the wait status os.system gives.
 def _patch_system() -> None:
@@ -249,7 +271,7 @@ def _patch_popen(child, names: set) -> None:
             if not args:
                 kw["args"] = argv
         elif env is not None:
-            kw["env"] = {k: v for k, v in dict(env).items() if k not in names}
+            kw["env"] = windows_values({k: v for k, v in dict(env).items() if k not in names})
         if len(args) < 7 and _PREEXEC:  # preexec_fn given by keyword, or not at all
             own = kw.get("preexec_fn")
             if own is None:
