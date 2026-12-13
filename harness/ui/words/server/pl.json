@@ -2842,5 +2842,7 @@
  "Not now": "Nie teraz",
  "The person did not approve the upgrade; gstack stays on {tag}.": "Osoba nie zatwierdziła aktualizacji; gstack zostaje przy {tag}.",
  "The upgrade could not start ({error}); gstack stays on {tag}.": "Aktualizacja nie mogła się rozpocząć ({error}); gstack zostaje przy {tag}.",
- "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "Zatwierdzono: Haskap instaluje gstack {new} na tym komputerze. To uruchomienie zostaje przy {old}; kolejne użyją {new}, gdy zostanie zainstalowany (ustawienia gstack pokazują postęp)."
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "Zatwierdzono: Haskap instaluje gstack {new} na tym komputerze. To uruchomienie zostaje przy {old}; kolejne użyją {new}, gdy zostanie zainstalowany (ustawienia gstack pokazują postęp).",
+ "{name}'s {point} {why}": "{point} z {name} {why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "wymaga Maca z Xcode i podłączonego iPhone'a lub iPada: buduje twoją aplikację w Xcode i instaluje ją na urządzeniu"
 }

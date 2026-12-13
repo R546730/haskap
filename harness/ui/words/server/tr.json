@@ -2492,5 +2492,7 @@
  "Not now": "Şimdi değil",
  "The person did not approve the upgrade; gstack stays on {tag}.": "Kişi güncellemeyi onaylamadı; gstack {tag} sürümünde kalıyor.",
  "The upgrade could not start ({error}); gstack stays on {tag}.": "Güncelleme başlatılamadı ({error}); gstack {tag} sürümünde kalıyor.",
- "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "Onaylandı: Haskap bu bilgisayara gstack {new} kuruyor. Bu çalıştırma {old} sürümünde kalır; sonraki çalıştırmalar kurulduğunda {new} kullanır (gstack'in Kurulum bölümü durumu gösterir)."
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "Onaylandı: Haskap bu bilgisayara gstack {new} kuruyor. Bu çalıştırma {old} sürümünde kalır; sonraki çalıştırmalar kurulduğunda {new} kullanır (gstack'in Kurulum bölümü durumu gösterir).",
+ "{name}'s {point} {why}": "{name} içindeki {point} {why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "Xcode yüklü bir Mac ve takılı iPhone'unuz veya iPad'iniz gerektirir: uygulamanızı Xcode ile derleyip cihaza yükler"
 }

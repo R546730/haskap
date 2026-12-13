@@ -2492,5 +2492,7 @@
  "Not now": "अभी नहीं",
  "The person did not approve the upgrade; gstack stays on {tag}.": "व्यक्ति ने अपग्रेड मंज़ूर नहीं किया; gstack {tag} पर रहता है।",
  "The upgrade could not start ({error}); gstack stays on {tag}.": "अपग्रेड शुरू नहीं हो सका ({error}); gstack {tag} पर रहता है।",
- "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "मंज़ूर: Haskap इस कंप्यूटर पर gstack {new} इंस्टॉल कर रहा है। यह रन {old} पर रहता है; अगले रन इंस्टॉल होने पर {new} का उपयोग करेंगे (gstack का सेटअप प्रगति बताता है)।"
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "मंज़ूर: Haskap इस कंप्यूटर पर gstack {new} इंस्टॉल कर रहा है। यह रन {old} पर रहता है; अगले रन इंस्टॉल होने पर {new} का उपयोग करेंगे (gstack का सेटअप प्रगति बताता है)।",
+ "{name}'s {point} {why}": "{name} के {point} {why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "को Xcode वाला Mac और जुड़ा हुआ आपका iPhone या iPad चाहिए: यह Xcode से आपका ऐप बनाकर उसे डिवाइस पर इंस्टॉल करता है"
 }

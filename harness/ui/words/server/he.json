@@ -2492,5 +2492,7 @@
  "Not now": "לא עכשיו",
  "The person did not approve the upgrade; gstack stays on {tag}.": "האדם לא אישר את השדרוג; gstack נשאר ב-{tag}.",
  "The upgrade could not start ({error}); gstack stays on {tag}.": "השדרוג לא הצליח להתחיל ({error}); gstack נשאר ב-{tag}.",
- "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "אושר: Haskap מתקין את gstack {new} במחשב הזה. ההרצה הזו נשארת ב-{old}; ההרצות הבאות ישתמשו ב-{new} אחרי שיותקן (ההגדרה של gstack מראה את ההתקדמות)."
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "אושר: Haskap מתקין את gstack {new} במחשב הזה. ההרצה הזו נשארת ב-{old}; ההרצות הבאות ישתמשו ב-{new} אחרי שיותקן (ההגדרה של gstack מראה את ההתקדמות).",
+ "{name}'s {point} {why}": "{point} של {name} {why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "צריך Mac עם Xcode ואת ה-iPhone או ה-iPad שלך מחובר: הוא בונה את האפליקציה שלך עם Xcode ומתקין אותה במכשיר"
 }

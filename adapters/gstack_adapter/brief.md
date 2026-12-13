@@ -15,8 +15,9 @@ gstack is installed as its `./setup` installs it: its skills are in `{source}/<s
 compiled browser (`$B`, `browse`), design tool (`$D`) and PDF tool (`$P`), and Bun, FFmpeg, `gh`
 and `glab` on your PATH. Follow each skill as written, its preamble included: its programs are
 here. Its state (`~/.gstack`, as `$GSTACK_STATE_ROOT`) is kept across runs: learnings, saved
-context, decisions, plans and retro history. Its telemetry and update check are off and its
-telemetry question is answered: never turn them on, and do not run or offer `/gstack-upgrade`.
+context, decisions, plans and retro history. Its telemetry is off and its telemetry question is
+answered: never turn it on. Its update check is on, as upstream's: an upgrade it offers goes
+through Haskap (Upgrading gstack, below).
 
 You were started as **{entry_point}**:
 
@@ -37,6 +38,9 @@ You were started as **{entry_point}**:
 - `ship`: `ship/SKILL.md` (`/gstack-ship`); `land-and-deploy`, `setup-deploy`,
   `landing-report` and `modernize` where the task names them, and `captain` (also `/crew`)
   when the task is to run a crew of agents, merge its trains or write its digest.
+- `ios-device`: `ios-qa` (`ios-qa/SKILL.md`) to test the iOS app on the person's iPhone or
+  iPad, `ios-fix` for a bug the task names (or one `ios-qa` found), `ios-design-review` when the
+  task asks for a design review; `ios-sync` and `ios-clean` where the task names them.
 
 Any other gstack skill the task names (`learn`, `context-save`, `context-restore`, `retro`,
 `careful`, `freeze`, `guard`, `unfreeze`, `write-skill`, `benchmark-models`, `ubicloud`,
@@ -133,6 +137,19 @@ read and followed the same way.
     credits, not tokens, and a subagent is driven only through its thread: `subagent_stop` asks
     its thread to stop it (`Stop Subagent <path>: <reason>.`), as runaway-stopper says for a
     crew thread's subagent.
+- **Your iPhone or iPad** (`ios-device`): this run is on the person's Mac, with its Xcode,
+  and the device is the one plugged in (`xcrun devicectl list devices`). Follow `ios-qa`,
+  `ios-fix` and `ios-design-review` as written: `gstack-ios-qa-regen`, `xcodebuild` for the
+  device, `xcrun devicectl` and `gstack-ios-qa-daemon` (on `127.0.0.1:9099`) work here. Xcode's
+  DerivedData is kept in this run's home; the person's signing identity and Xcode's
+  provisioning profiles are read-only: signing uses the identity and profiles they already
+  have, so when a build needs a new profile or a team, stop and tell them to open the project
+  in Xcode once. If `devicectl` finds no device, ask the person to plug it in, unlock it and
+  trust this Mac, then try again. SwiftPM's own sandbox cannot start inside this run's:
+  `xcodebuild` here already leaves Swift packages to the run's sandbox, and `swift build`,
+  `swift test` or `swift run` take `--disable-sandbox`. The daemon's remote mode (`--tailnet`)
+  is not available in a run: never start it, and say so where the skill offers it. gstack's
+  browser and the public web are not in this run.
 - **runaway-stopper**: run its Detect program as it is printed with `capy-run --timeout 900`. A
   thread's `own` is then an upper bound when it has subagents (`(upper)`: Capy's API gives their
   spend in credits only, in `thread_get`'s `subagents`), so its 50M subagent line cannot fire:

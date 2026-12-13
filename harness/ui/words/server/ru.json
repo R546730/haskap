@@ -2782,5 +2782,7 @@
  "Not now": "Не сейчас",
  "The person did not approve the upgrade; gstack stays on {tag}.": "Человек не одобрил обновление; gstack остаётся на {tag}.",
  "The upgrade could not start ({error}); gstack stays on {tag}.": "Обновление не удалось начать ({error}); gstack остаётся на {tag}.",
- "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "Одобрено: Haskap устанавливает gstack {new} на этот компьютер. Этот запуск остаётся на {old}; следующие будут использовать {new}, когда он установится (настройка gstack показывает ход)."
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "Одобрено: Haskap устанавливает gstack {new} на этот компьютер. Этот запуск остаётся на {old}; следующие будут использовать {new}, когда он установится (настройка gstack показывает ход).",
+ "{name}'s {point} {why}": "{point} из {name} {why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "нужен Mac с Xcode и подключённый iPhone или iPad: он собирает ваше приложение в Xcode и устанавливает его на устройство"
 }

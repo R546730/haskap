@@ -2492,5 +2492,7 @@
  "Not now": "Để sau",
  "The person did not approve the upgrade; gstack stays on {tag}.": "Người dùng không duyệt bản nâng cấp; gstack vẫn ở {tag}.",
  "The upgrade could not start ({error}); gstack stays on {tag}.": "Không thể bắt đầu nâng cấp ({error}); gstack vẫn ở {tag}.",
- "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "Đã duyệt: Haskap đang cài gstack {new} trên máy tính này. Lần chạy này vẫn dùng {old}; các lần chạy sau dùng {new} khi cài xong (phần Thiết lập của gstack cho biết tiến độ)."
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "Đã duyệt: Haskap đang cài gstack {new} trên máy tính này. Lần chạy này vẫn dùng {old}; các lần chạy sau dùng {new} khi cài xong (phần Thiết lập của gstack cho biết tiến độ).",
+ "{name}'s {point} {why}": "{point} của {name} {why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "cần một máy Mac có Xcode và iPhone hoặc iPad của bạn được cắm vào: nó dựng ứng dụng của bạn bằng Xcode và cài đặt lên thiết bị"
 }

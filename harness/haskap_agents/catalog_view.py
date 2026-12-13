@@ -26,11 +26,14 @@ def _port(p) -> str:
 
 # Returns: The entry points of manifest ``m`` a plan may use as steps: never its long-lived
 #   service, its scheduled entry point or its setup step, which only Haskap starts, in the
-#   background (harness.entries.setup.background_point).
+#   background (harness.entries.setup.background_point), nor one this computer cannot run
+#   whatever is connected (support.point_refusal: an entry point that drives an iPhone or iPad
+#   with Xcode, off a Mac).
 def plannable(m) -> list:
     from harness.entries import setup
 
-    return [ep for ep in m.entry_points if not setup.background_point(ep)]
+    return [ep for ep in m.entry_points
+            if not setup.background_point(ep) and not support.point_refusal(m, ep.id)]
 
 
 # Returns: The entry points of manifest ``m`` a plan may use, as plain data.

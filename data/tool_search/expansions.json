@@ -24736,6 +24736,32 @@
     "People ask for this when they ask to update the gstack iOS instrumentation in their app."
    ]
   },
+  "gstack/ios-qa": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want their iPhone or iPad app tested on a real device, not a simulator.",
+    "People ask for this when they want an agent to tap through their SwiftUI app on a plugged-in iPhone and find the bugs.",
+    "People ask for this when they ask to QA their iOS app on the device with screenshots of what broke.",
+    "People ask for this when they want a debug bridge installed in their iOS app so an agent can read its state and drive its screens."
+   ]
+  },
+  "gstack/ios-fix": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when a bug shows up in their iOS app on a real iPhone or iPad and they want it fixed and verified on the device.",
+    "People ask for this when they want an iOS bug reproduced from a saved app state, fixed at its root cause and covered by a regression test.",
+    "People ask for this when they ask to fix the bugs an iOS QA pass found on the device."
+   ]
+  },
+  "gstack/ios-design-review": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want their iOS app's screens reviewed for design quality on a real device.",
+    "People ask for this when they want each screen of their iPhone app scored on typography, spacing, color, touch targets and accessibility.",
+    "People ask for this when they ask whether their SwiftUI app follows Apple's Human Interface Guidelines.",
+    "People ask for this when they want a design audit of the iPad or iPhone app they are building, with the biggest fix for each problem."
+   ]
+  },
   "gstack/land-and-deploy": {
    "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
    "lines": [

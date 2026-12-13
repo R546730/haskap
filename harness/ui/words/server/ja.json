@@ -2492,5 +2492,7 @@
  "Not now": "今はしない",
  "The person did not approve the upgrade; gstack stays on {tag}.": "アップグレードは承認されませんでした。gstack は {tag} のままです。",
  "The upgrade could not start ({error}); gstack stays on {tag}.": "アップグレードを開始できませんでした({error})。gstack は {tag} のままです。",
- "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "承認されました。Haskap はこのコンピュータに gstack {new} をインストールしています。この実行は {old} のままで、インストール後の次の実行から {new} を使います(進み具合は gstack の設定に表示されます)。"
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "承認されました。Haskap はこのコンピュータに gstack {new} をインストールしています。この実行は {old} のままで、インストール後の次の実行から {new} を使います(進み具合は gstack の設定に表示されます)。",
+ "{name}'s {point} {why}": "{name} の {point} は{why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "Xcode のある Mac と、つないだ iPhone または iPad が必要です。Xcode でアプリをビルドしてデバイスにインストールします"
 }

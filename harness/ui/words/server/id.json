@@ -2492,5 +2492,7 @@
  "Not now": "Nanti saja",
  "The person did not approve the upgrade; gstack stays on {tag}.": "Orang itu tidak menyetujui upgrade; gstack tetap di {tag}.",
  "The upgrade could not start ({error}); gstack stays on {tag}.": "Upgrade tidak dapat dimulai ({error}); gstack tetap di {tag}.",
- "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "Disetujui: Haskap sedang memasang gstack {new} di komputer ini. Run ini tetap di {old}; run berikutnya memakai {new} setelah terpasang (Penyiapan gstack menunjukkan perkembangannya)."
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "Disetujui: Haskap sedang memasang gstack {new} di komputer ini. Run ini tetap di {old}; run berikutnya memakai {new} setelah terpasang (Penyiapan gstack menunjukkan perkembangannya).",
+ "{name}'s {point} {why}": "{point} dari {name} {why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "memerlukan Mac dengan Xcode dan iPhone atau iPad Anda yang tersambung: ia membangun aplikasi Anda dengan Xcode dan memasangnya di perangkat"
 }

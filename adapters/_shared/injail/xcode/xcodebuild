@@ -1,0 +1,12 @@
+#!/bin/sh
+# adapters/_shared/injail/xcode/xcodebuild: Xcode's own xcodebuild, first on the PATH of a run
+# that builds an app for the person's iPhone or iPad (EntryPoint.apple_devices,
+# harness.entries.broker._apple_device_launch), told not to wrap Swift package manifests and
+# package plug-ins in a sandbox of SwiftPM's own: SwiftPM starts each under /usr/bin/sandbox-exec,
+# which macOS refuses inside Haskap's Seatbelt jail ("sandbox_apply: Operation not permitted":
+# Seatbelt does not nest), so no Swift package would resolve. The jail confines them instead.
+# The two settings are Xcode's own user defaults (SwiftPM.framework reads
+# IDEPackageSupportDisableManifestSandbox), given as xcodebuild takes a default on its command
+# line; every argument is passed on as it is. Only shell built-ins.
+exec /usr/bin/xcodebuild -IDEPackageSupportDisableManifestSandbox=YES \
+  -IDEPackageSupportDisablePluginExecutionSandbox=YES "$@"

@@ -1,9 +1,10 @@
 # tests/entries/test_gstack_pack.py
 # Purpose: Checks the gstack entry (Garry Tan's software factory of skills), offline: its pin
 #   (the commit the v1.104.1.0 tag points to), that its pinned copy is the whole repository,
-#   that every skill of it is offered but the four left out for their reasons (its self-update,
-#   an iOS device over USB), captain on the person's Capy account through Haskap's Capy bridge
-#   and its merges through the person's approval, that it is installed as
+#   that every skill of it is offered, captain on the person's Capy account through Haskap's
+#   Capy bridge and its merges through the person's approval, its iOS device skills on macOS
+#   only, on an entry point of their own that runs natively on a Mac with Haskap's Apple device
+#   grants, that it is installed as
 #   its ./setup builds it (Bun 1.4.4 by Bun's published checksums, `bun run build` on a copy of
 #   its source from its own bun.lock, Playwright 1.65.0's own browsers, FFmpeg, gh, glab, gbrain
 #   pinned, Haskap's Chrome with its live view), that its skills find their install where they
@@ -31,8 +32,11 @@ from harness.entries import (
 ID = "gstack"
 COMMIT = "306ff23b9d2bd7951b7f6c408c7376f3237520c9"
 # Every skill of it but the ones left out, each by its SKILL.md name.
-LEFT_OUT = {"ios-qa", "ios-fix", "ios-design-review"}
-POINTS = ["review-change", "review-plan", "test-and-fix", "design", "update-docs", "ship"]
+LEFT_OUT: set[str] = set()
+POINTS = ["review-change", "review-plan", "test-and-fix", "design", "update-docs", "ship",
+          "ios-device"]
+# Its skills that drive an iPhone or iPad over USB with Xcode: on a Mac only.
+IOS_DEVICE = {"ios-qa", "ios-fix", "ios-design-review"}
 # Bun 1.4.4's zips, by its SHASUMS256.txt.
 BUN = {"linux-x64": "bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c",
        "linux-arm64": "baa6bb36f51d6e58561e02bbea825038a9df454f673d6d776e8bbf86f8c7850e",
@@ -91,6 +95,33 @@ def test_it_offers_every_skill_but_the_ones_left_out_for_their_reasons():
     text = (e.adapter_dir / "manifest.yaml").read_text(encoding="utf-8")
     for name in LEFT_OUT:
         assert name in text.split("schema: 1")[0], name
+
+
+def test_its_ios_device_skills_run_on_a_mac_on_their_own_entry_point(monkeypatch):
+    m = _entry().manifest
+    skills = {s.name: s for s in m.pack.skills}
+    for name in IOS_DEVICE:
+        s = skills[name]
+        assert set(s.platforms) == {"darwin-arm64", "darwin-x64"} and s.risk == "R2", name
+        assert "Mac with Xcode" in s.note and "iPhone or iPad" in s.note, name
+    # ios-clean and ios-sync work on the source: everywhere.
+    assert not skills["ios-clean"].platforms and not skills["ios-sync"].platforms
+    point = next(p for p in m.entry_points if p.id == "ios-device")
+    assert point.apple_devices and point.uses == "change"
+    assert [p.id for p in m.entry_points if p.apple_devices] == ["ios-device"]
+    # Refused off a Mac and on a machine; on a Mac it runs natively, without the public web
+    # (no Linux VM is asked for), while the pack's other entry points still go to the VM.
+    monkeypatch.setattr(support.sys, "platform", "linux")
+    assert "Mac with Xcode" in support.point_refusal(m, "ios-device")
+    assert support.point_refusal(m, "review-change") == ""
+    monkeypatch.setattr(support.sys, "platform", "darwin")
+    assert support.point_refusal(m, "ios-device") == ""
+    assert "Mac with Xcode" in support.point_refusal(m, "ios-device", "machine")
+    assert support.apple_point(m, "ios-device") and not support.apple_point(m, "ship")
+    # Its page says where it runs.
+    assert {"what": "ios-device: where it runs",
+            "why": "Only on a Mac with Xcode, with your iPhone or iPad plugged in"} in \
+        support.declared(m)
 
 
 def test_it_is_installed_as_its_setup_builds_it():
@@ -230,7 +261,8 @@ def test_its_brief_says_how_it_runs_here(tmp_path, monkeypatch):
     for point in e.manifest.entry_points:
         assert f"`{point.id}`" in raw, point.id
     for name in ("gstack-ship", "qa", "design-shotgun", "document-generate", "ubicloud",
-                 "captain", "runaway-stopper", "capy-run", "allow_github_writes"):
+                 "captain", "runaway-stopper", "capy-run", "allow_github_writes",
+                 *sorted(IOS_DEVICE)):
         assert f"`{name}`" in raw, name
 
 

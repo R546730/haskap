@@ -2492,5 +2492,7 @@
  "Not now": "暂不",
  "The person did not approve the upgrade; gstack stays on {tag}.": "对方没有批准升级;gstack 仍为 {tag}。",
  "The upgrade could not start ({error}); gstack stays on {tag}.": "升级无法开始({error});gstack 仍为 {tag}。",
- "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "已批准:Haskap 正在这台电脑上安装 gstack {new}。本次运行仍用 {old};安装完成后,之后的运行使用 {new}(gstack 的设置会显示进度)。"
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "已批准:Haskap 正在这台电脑上安装 gstack {new}。本次运行仍用 {old};安装完成后,之后的运行使用 {new}(gstack 的设置会显示进度)。",
+ "{name}'s {point} {why}": "{name} 的 {point}{why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "需要一台装有 Xcode 的 Mac 并连接你的 iPhone 或 iPad：它用 Xcode 构建你的应用并安装到设备上"
 }

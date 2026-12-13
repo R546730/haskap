@@ -3605,5 +3605,6 @@
  "In Capy, open Settings, then API, and create an API key (a service user's key with read and write access to the project is the safest choice).": "Capy で Settings、続いて API を開き、API キーを作成します（プロジェクトへの読み書き権限を持つサービスユーザーのキーがもっとも安全です）。",
  "Copy the key, which Capy shows only once, and paste it here.": "Capy が一度だけ表示するキーをコピーして、ここに貼り付けます。",
  "captain's crew of Capy threads, which it starts, briefs, reads and archives, and runaway-stopper's scan of them.": "captain が開始し、指示を与え、読み、アーカイブする Capy スレッドのクルーと、runaway-stopper によるそれらのスキャン。",
- "With your Capy account connected, captain starts Capy threads billed to your Capy organization and merges their pull requests; each merge, push and workflow run waits for your yes on the run page.": "Capy のアカウントが接続されていれば、captain はあなたの Capy 組織に課金される Capy スレッドを開始し、そのプルリクエストをマージします。マージ、プッシュ、ワークフローの実行はそれぞれ、実行のページであなたが承認するまで待ちます。"
+ "With your Capy account connected, captain starts Capy threads billed to your Capy organization and merges their pull requests; each merge, push and workflow run waits for your yes on the run page.": "Capy のアカウントが接続されていれば、captain はあなたの Capy 組織に課金される Capy スレッドを開始し、そのプルリクエストをマージします。マージ、プッシュ、ワークフローの実行はそれぞれ、実行のページであなたが承認するまで待ちます。",
+ "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "Xcode のある Mac に iPhone または iPad をつないだ状態で、iOS アプリをデバイス上でテストし、見つけたバグをそれぞれ回帰テスト付きで直すか、デザインを画面ごとにレビューします。"
 }

@@ -2492,5 +2492,7 @@
  "Not now": "ليس الآن",
  "The person did not approve the upgrade; gstack stays on {tag}.": "لم يوافق الشخص على الترقية؛ يبقى gstack على {tag}.",
  "The upgrade could not start ({error}); gstack stays on {tag}.": "تعذّر بدء الترقية ({error})؛ يبقى gstack على {tag}.",
- "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "تمت الموافقة: يثبّت Haskap ‏gstack {new} على هذا الحاسوب. يبقى هذا التشغيل على {old}؛ وتستخدم عمليات التشغيل التالية {new} بعد تثبيته (يوضح إعداد gstack سير العمل)."
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "تمت الموافقة: يثبّت Haskap ‏gstack {new} على هذا الحاسوب. يبقى هذا التشغيل على {old}؛ وتستخدم عمليات التشغيل التالية {new} بعد تثبيته (يوضح إعداد gstack سير العمل).",
+ "{name}'s {point} {why}": "{point} من {name} {why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "يحتاج إلى جهاز Mac مع Xcode وجهاز iPhone أو iPad موصول به: فهو يبني تطبيقك باستخدام Xcode ويثبّته على الجهاز"
 }

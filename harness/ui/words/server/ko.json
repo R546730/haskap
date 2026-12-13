@@ -2492,5 +2492,7 @@
  "Not now": "나중에",
  "The person did not approve the upgrade; gstack stays on {tag}.": "업그레이드가 승인되지 않았습니다. gstack은 {tag}에 머뭅니다.",
  "The upgrade could not start ({error}); gstack stays on {tag}.": "업그레이드를 시작하지 못했습니다({error}). gstack은 {tag}에 머뭅니다.",
- "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "승인됨: Haskap이 이 컴퓨터에 gstack {new}을(를) 설치하고 있습니다. 이 실행은 {old}에 머물고, 설치된 뒤의 다음 실행부터 {new}을(를) 사용합니다(gstack 설정에서 진행 상황을 볼 수 있습니다)."
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "승인됨: Haskap이 이 컴퓨터에 gstack {new}을(를) 설치하고 있습니다. 이 실행은 {old}에 머물고, 설치된 뒤의 다음 실행부터 {new}을(를) 사용합니다(gstack 설정에서 진행 상황을 볼 수 있습니다).",
+ "{name}'s {point} {why}": "{name}의 {point}은(는) {why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "Xcode가 있는 Mac과 연결된 iPhone 또는 iPad가 필요합니다. Xcode로 앱을 빌드해 기기에 설치합니다"
 }
