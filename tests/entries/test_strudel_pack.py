@@ -14,10 +14,10 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import struct
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
@@ -26,10 +26,6 @@ import pytest
 from harness.entries import broker, install, packs, registry
 from tests.entries.test_pr_agent_adapter import OPEN
 
-NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "Strudel runs only on Linux and macOS (its manifest names no Windows platform), so "
-    "its brief names their paths"))
-
 
 def _entry() -> registry.Entry:
     e = registry.get("strudel")
@@ -37,7 +33,6 @@ def _entry() -> registry.Entry:
     return e
 
 
-@NOT_WINDOWS
 def test_it_is_a_sound_pack_of_the_pinned_packages():
     e = _entry()
     m = e.manifest
@@ -48,15 +43,19 @@ def test_it_is_a_sound_pack_of_the_pinned_packages():
         "GNU AFFERO GENERAL PUBLIC LICENSE")
     assert packs.problems(e) == [] and list(m.pack.hosts) == ["claude-code", "codex", "opencode"]
     assert m.install.method == "npm-ci" and m.compute.machine is True
-    assert set(m.pack.tools) == {"node", "chromium"} and m.pack.env == {}
+    assert not m.pack.tools and m.pack.env == {}
+    # Its pinned Node and Chrome Headless Shell are each platform's own (Windows' .exe files).
+    assert set(m.pack.platform_tools) == set(m.platforms) and all(
+        set(t) == {"node", "chromium"} for t in m.pack.platform_tools.values())
     assert m.pack.workdir.links == {"node_modules": "node_modules"}
     assert m.pack.workdir.files == {"haskap-render.mjs": "render.mjs"}
     assert set(m.network.hosts) == {"raw.githubusercontent.com", "felixroos.github.io"}
     point = m.entry_points[0]
     assert {(o.kind, o.glob, o.required) for o in point.outputs} >= {("audio", "*.wav", True)}
-    text = packs.brief(e, Path("/out"), Path("/w/strudel"))
-    assert "node /w/strudel/haskap-render.mjs pattern.js --out /out/music.wav" in text
-    assert "/w/strudel/website/src/pages" in text and "API key" in text
+    out, work = Path("/out"), Path("/w/strudel")   # (on Windows \out and \w\strudel)
+    text = packs.brief(e, out, work)
+    assert f"node {work}/haskap-render.mjs pattern.js --out {out}/music.wav" in text
+    assert f"{work}/website/src/pages" in text and "API key" in text
 
 
 def test_its_lockfile_pins_only_open_source_packages():
@@ -80,7 +79,8 @@ def test_its_lockfile_pins_only_open_source_packages():
 
 def _node() -> Path | None:
     root = install.installed(_entry())
-    return root / "node" / "bin" / "node" if root is not None else None
+    return root / _entry().manifest.pack.platform_tools[install.platform_key()]["node"] \
+        if root is not None else None
 
 
 def _run_render(tmp: Path, *argv: str) -> subprocess.CompletedProcess:
@@ -90,7 +90,13 @@ def _run_render(tmp: Path, *argv: str) -> subprocess.CompletedProcess:
     shutil.copyfile(_entry().adapter_dir / "render.mjs", work / "haskap-render.mjs")
     link = work / "node_modules"
     if not link.exists():
-        link.symlink_to(install.installed(_entry()) / "node_modules")
+        if os.name == "nt":
+            # (Windows makes a folder link without Developer Mode only as a junction.)
+            import _winapi
+
+            _winapi.CreateJunction(str(install.installed(_entry()) / "node_modules"), str(link))
+        else:
+            link.symlink_to(install.installed(_entry()) / "node_modules")
     return subprocess.run([str(_node()), str(work / "haskap-render.mjs"), *argv], cwd=tmp,
                           capture_output=True, text=True, timeout=120, check=False)
 
@@ -116,12 +122,20 @@ def test_its_import_map_shares_one_strudel_build():
     assert '"@strudel/repl/prebake.mjs"' in text and "renderPatternAudio" in text
 
 
+# Returns: Whether Codex, the host its real run is driven by, runs on this computer (not on
+#   Windows yet: its manifest names no Windows build).
+def _codex_runs_here() -> bool:
+    from harness.entries import support
+
+    return support.refusal(registry.get("codex").manifest, "api_key") == ""
+
+
 def _ready() -> bool:
     from harness.runtime import toolchains
     from tests.entries.test_run_entry import _bwrap_works
 
     return (install.installed(registry.get("strudel")) is not None
-            and toolchains.codex() is not None and _bwrap_works())
+            and toolchains.codex() is not None and _codex_runs_here() and _bwrap_works())
 
 
 # Strudel's own synths only: nothing to fetch for the sound itself.
@@ -130,7 +144,7 @@ PATTERN = ("setcpm(120/4)\\n"
            " note(\\\"<c2 g1>\\\").s('square').gain(0.5))\\n")
 
 
-@pytest.mark.skipif(not _ready(), reason="Strudel, Codex or bubblewrap is missing")
+@pytest.mark.skipif(not _ready(), reason="Strudel, Codex (here) or the sandbox is missing")
 def test_codex_renders_a_pattern_in_the_jail(tmp_path):
     from harness.entries import kinds as artifacts
     from harness.entries import run as entry_run
