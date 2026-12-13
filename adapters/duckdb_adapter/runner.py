@@ -21,13 +21,17 @@
 #   its iceberg extension attaches Iceberg REST catalogs and its unity_catalog
 #   extension Unity Catalog ones on the hosts the SQL names (ATTACH ... (TYPE iceberg) or
 #   (TYPE uc_catalog)) the same way; a CREATE SECRET in the SQL gives them the person's own
-#   credentials.
+#   credentials. On Windows, which has no /bin/sh to start it and where a link needs a
+#   privilege a person may not have, it is started by itself in its folder and finds the data
+#   folder's files by their own names through its file_search_path setting instead (fixed with
+#   the rest); its web UI is kept running by a small Python program holding its input open.
 # Used by: harness.entries.run (loaded from this file as RUNNER),
 #   adapters/motherduck_adapter/runner.py (the same runner, on DuckDB 1.5.6 with MotherDuck's
 #   extension).
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from adapters._shared import scanner
@@ -42,6 +46,8 @@ LINKED = ('d="$1"; shift; for f in "$d"/* "$d"/.[!.]*; do n="${f##*/}"; '
           '"$@"; rc=$?; for f in ./* ./.[!.]*; do [ -L "$f" ] && rm -f "$f"; done; exit $rc')
 # Where its pinned extensions are, in its installation (manifest install.extra).
 EXTENSIONS = "extensions"
+# The system's python3 (in a Windows jail, the trusted interpreter it is built with).
+PYTHON = "/usr/bin/python3"
 
 
 # Returns: The settings run before the SQL, its extensions in ``install_dir``.
@@ -55,8 +61,27 @@ def settings(install_dir: Path) -> tuple[str, ...]:
             "SET lock_configuration = true;")
 
 
+# Returns: The settings that find the data folder's files by their own names when no link to
+#   them is made in its folder (on Windows): DuckDB's file_search_path at ``folder``, set before
+#   the configuration is locked; () elsewhere.
+def search_settings(folder: Path) -> tuple[str, ...]:
+    if sys.platform != "win32":
+        return ()
+    return ("SET file_search_path = '" + str(folder).replace("'", "''") + "';",)
+
+
+# Returns: ``settings(install_dir)`` with ``extra`` before its last (the lock).
+def _locked_after(install_dir: Path, extra: tuple[str, ...]) -> tuple[str, ...]:
+    fixed = settings(install_dir)
+    return (*fixed[:-1], *extra, fixed[-1])
+
+
 # Its local web UI's port (its ui extension's ui_local_port default).
 UI_PORT = 4213
+# On Windows: the program that starts its command line (the rest of its own) with its input a
+# pipe held open, so it stays up until the run is stopped, and ends with its status.
+KEEP_OPEN = ("import subprocess, sys; "
+             "sys.exit(subprocess.Popen(sys.argv[1:], stdin=subprocess.PIPE).wait())")
 
 
 class _Runner:
@@ -95,10 +120,14 @@ class _Runner:
             database = str(homes.home(ctx.entry.id) / f"{m.group(1)}.duckdb")
         work = ctx.scratch / WORK
         work.mkdir(parents=True, exist_ok=True)
-        init = " ".join([*settings(ctx.install_dir)[:-1], "CALL start_ui_server();",
-                         settings(ctx.install_dir)[-1]])
-        argv = ["/bin/sh", "-c", 'tail -f /dev/null | sh -c "$0" "$@"', LINKED, "duckdb",
-                str(folder), scanner.program(ctx), *self.FLAGS, "-cmd", init, database]
+        init = " ".join(_locked_after(ctx.install_dir, (*search_settings(folder),
+                                                        "CALL start_ui_server();")))
+        if sys.platform == "win32":
+            argv = [PYTHON, "-I", "-c", KEEP_OPEN, scanner.program(ctx), *self.FLAGS,
+                    "-cmd", init, database]
+        else:
+            argv = ["/bin/sh", "-c", 'tail -f /dev/null | sh -c "$0" "$@"', LINKED, "duckdb",
+                    str(folder), scanner.program(ctx), *self.FLAGS, "-cmd", init, database]
         ro = [folder] if not folder.is_relative_to(ctx.workspace) else []
         # Its own folder for its notebooks (~/.duckdb/extension_data/ui, which it makes only
         # below an existing ~/.duckdb), in its home so they are kept across runs.
@@ -130,7 +159,10 @@ class _Runner:
         if folder.is_file():
             folder = folder.parent
         script = ctx.scratch / "query.sql"
-        script.write_text("\n".join([*settings(ctx.install_dir), ".mode csv", f".output {ctx.outputs_dir / OUTPUT}",
+        script.write_text("\n".join([*_locked_after(ctx.install_dir, search_settings(folder)),
+                                     # (By / alone: its command line reads a \ in a dot
+                                     # command as an escape, as on Windows.)
+                                     ".mode csv", f".output {(ctx.outputs_dir / OUTPUT).as_posix()}",
                                      sql, ""]), encoding="utf-8")
         database, kept = ":memory:", ()
         if m:
@@ -143,8 +175,10 @@ class _Runner:
         # name the data where it is there (on a machine too) and none is left behind.
         work = ctx.scratch / WORK
         work.mkdir(parents=True, exist_ok=True)
-        argv = ["/bin/sh", "-c", LINKED, "duckdb", str(folder), scanner.program(ctx),
-                *self.FLAGS, "-batch", "-bail", "-f", str(script), database]
+        argv = [scanner.program(ctx), *self.FLAGS, "-batch", "-bail", "-f", str(script),
+                database]
+        if sys.platform != "win32":
+            argv = ["/bin/sh", "-c", LINKED, "duckdb", str(folder), *argv]
         ro = [folder] if not folder.is_relative_to(ctx.workspace) else []
         plan = scanner.plan(ctx, argv, self.environment(ctx), ro=ro, chdir=work)
         import dataclasses

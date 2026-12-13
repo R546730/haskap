@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from harness.entries import broker, install, registry, support
+from harness.entries import broker, install, needs, registry, support
 
 
 def _entry() -> registry.Entry:
@@ -35,7 +35,6 @@ def _entry() -> registry.Entry:
     return e
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="DuckDB runs only on Linux and macOS")
 def test_its_manifest_and_pin():
     e = _entry()
     m = e.manifest
@@ -46,7 +45,11 @@ def test_its_manifest_and_pin():
         "c6507206baf7793c6013dbd82368469a45f20dc0e17a6f92f204602f652ed2bc")
     assert m.models.protocol == "none" and m.controls["risky_commands"] == "no-commands"
     assert m.sandbox.workspace == "ro" and m.network.hosts == ()
-    assert support.refusal(m, "api_key") == "" and m.compute.machine is True
+    # (Only what this computer's sandbox cannot give its network refuses it: its public web,
+    # on Windows, harness.entries.needs.WINDOWS_NETWORK.)
+    why = needs.network_problem(m)
+    assert (why in support.refusal(m, "api_key")) if why else support.refusal(m, "api_key") == ""
+    assert m.compute.machine is True
 
 
 # The extensions it pins, each for every platform its build is pinned for.
@@ -56,7 +59,13 @@ EXTENSIONS = ("httpfs", "aws", "azure", "postgres_scanner", "mysql_scanner", "un
               "avro", "delta", "ducklake", "encodings", "excel", "fts", "iceberg", "inet",
               "lance", "spatial", "sqlite_scanner", "tpcds", "tpch", "vortex", "vss")
 PLATFORMS = {"linux-x64": "linux_amd64", "linux-arm64": "linux_arm64",
-             "darwin-arm64": "osx_arm64"}
+             "darwin-arm64": "osx_arm64", "windows-x64": "windows_amd64"}
+
+
+# Returns: The extensions pinned for platform ``key``: all of EXTENSIONS, but vortex on Windows
+#   (DuckDB publishes no Windows build of it).
+def _extensions(key: str) -> tuple[str, ...]:
+    return tuple(e for e in EXTENSIONS if not (key.startswith("windows-") and e == "vortex"))
 
 
 def test_its_extensions_are_pinned_for_each_platform_and_decompressed_into_it():
@@ -66,10 +75,10 @@ def test_its_extensions_are_pinned_for_each_platform_and_decompressed_into_it():
         got = m.install.extra[key]
         assert [d.url for d in got] == [
             f"https://extensions.duckdb.org/v2.0.0/{plat}/{e}.duckdb_extension.gz"
-            for e in EXTENSIONS]
+            for e in _extensions(key)]
         assert all(d.unpack == "gz" and d.size and len(d.sha256) == 64 for d in got)
         assert [d.to for d in got] == [f"extensions/v2.0.0/{plat}/{e}.duckdb_extension"
-                                       for e in EXTENSIONS]
+                                       for e in _extensions(key)]
 
 
 def test_its_settings_load_extensions_only_from_its_installation(tmp_path):
@@ -131,7 +140,7 @@ def _run(tmp_path: Path, sql: str, entry_id: str = "duckdb", checker=None):
     task = tmp_path / "task.sql"
     task.write_text(sql, encoding="utf-8")
     out = tmp_path / "out"
-    ptmp = Path(tempfile.mkdtemp(prefix="hxd-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxd-", dir="/tmp" if sys.platform != "win32" else None))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     try:
         outcome = entry_run.run_entry(
@@ -149,10 +158,17 @@ def _run(tmp_path: Path, sql: str, entry_id: str = "duckdb", checker=None):
 def _ready() -> bool:
     from tests.entries.test_run_entry import _bwrap_works
 
-    return install.installed(registry.get("duckdb")) is not None and _bwrap_works()
+    e = registry.get("duckdb")
+    # (Its jail reads the public web, which this computer's sandbox may refuse: on Windows,
+    # harness.entries.needs.WINDOWS_NETWORK.)
+    return (install.installed(e) is not None and _bwrap_works()
+            and not needs.network_problem(e.manifest))
 
 
-@pytest.mark.skipif(not _ready(), reason="DuckDB or bubblewrap is missing")
+NOT_READY = "DuckDB is not installed here, no sandbox, or this computer's sandbox refuses the public web"
+
+
+@pytest.mark.skipif(not _ready(), reason=NOT_READY)
 def test_the_jail_runs_sql_over_csv_and_json(tmp_path):
     outcome, out = _run(tmp_path, "SELECT s.region, sum(amount) AS total, p.lead "
                                   "FROM 'sales.csv' s JOIN 'people.json' p USING (region) "
@@ -162,7 +178,7 @@ def test_the_jail_runs_sql_over_csv_and_json(tmp_path):
                                                              "north,17,Ann"]
 
 
-@pytest.mark.skipif(not _ready(), reason="DuckDB or bubblewrap is missing")
+@pytest.mark.skipif(not _ready(), reason=NOT_READY)
 @pytest.mark.parametrize("sql", ["SET autoinstall_known_extensions = true; SELECT 1;",
                                  "INSTALL motherduck; SELECT 1;",
                                  "COPY (SELECT 1) TO '/etc/x.csv';"])
@@ -171,7 +187,7 @@ def test_sql_that_would_change_its_settings_or_reach_out_fails(tmp_path, sql):
     assert outcome.status == "failed", outcome
 
 
-@pytest.mark.skipif(not _ready(), reason="DuckDB or bubblewrap is missing")
+@pytest.mark.skipif(not _ready(), reason=NOT_READY)
 def test_the_jail_uses_its_pinned_extensions_offline(tmp_path):
     outcome, out = _run(tmp_path, """
 LOAD excel;
@@ -204,7 +220,7 @@ SELECT (SELECT sum(total) FROM read_xlsx('{out}/sheet.xlsx')) AS from_sheet,
                                                               "south,5.0"]
 
 
-@pytest.mark.skipif(not _ready(), reason="DuckDB or bubblewrap is missing")
+@pytest.mark.skipif(not _ready(), reason=NOT_READY)
 def test_an_extension_it_does_not_pin_is_never_installed(tmp_path):
     outcome, _out = _run(tmp_path, "LOAD motherduck; SELECT 1;")
     assert outcome.status == "failed", outcome
@@ -212,7 +228,7 @@ def test_an_extension_it_does_not_pin_is_never_installed(tmp_path):
 
 # What its SQL writes where it runs is kept (files/); a database: line keeps a database across
 # runs in its home; its remote-data extensions load from its installation.
-@pytest.mark.skipif(not _ready(), reason="DuckDB or bubblewrap is missing")
+@pytest.mark.skipif(not _ready(), reason=NOT_READY)
 def test_the_jail_keeps_what_its_sql_writes_and_a_named_database(tmp_path, monkeypatch):
     from harness.entries import homes
 
@@ -252,7 +268,7 @@ def _ui_online() -> bool:
 # page reached through Haskap's preview (on [::1], where it listens), and its SQL run there;
 # MotherDuck's entry's too (DuckDB 1.5.6's ui extension).
 @pytest.mark.skipif(not _ready() or not _ui_online(),
-                    reason="DuckDB, bubblewrap or ui.duckdb.org is missing")
+                    reason=f"{NOT_READY}, or ui.duckdb.org is unreachable")
 @pytest.mark.parametrize("entry_id", ["duckdb", "motherduck"])
 def test_its_web_ui_is_served_through_the_preview(tmp_path, monkeypatch, entry_id):
     from harness.entries import homes, licence_accept
@@ -297,7 +313,7 @@ def _catalog_online() -> bool:
 # answers it as it answers anyone without the catalog's token (401), so the run fails with
 # the catalog's own words rather than a connection error.
 @pytest.mark.skipif(not _ready() or not _catalog_online(),
-                    reason="DuckDB, bubblewrap or catalog.cloudflarestorage.com is missing")
+                    reason=f"{NOT_READY}, or catalog.cloudflarestorage.com is unreachable")
 def test_an_iceberg_rest_catalog_is_reached_through_the_way_out(tmp_path, monkeypatch):
     monkeypatch.setattr("harness.paths.local_only", lambda: False)
     account = "0123456789abcdef0123456789abcdef"
@@ -430,7 +446,7 @@ def _mysql_stand_in(sock, seen: dict) -> None:
 # Jailed: DuckDB's postgres and mysql extensions, on the person's accounts (their host and
 # port on this computer's loopback), reach the server through the run's way out with the
 # account's login, and fail with the server's own refusal.
-@pytest.mark.skipif(not _ready(), reason="DuckDB or bubblewrap is missing")
+@pytest.mark.skipif(not _ready(), reason=NOT_READY)
 @pytest.mark.parametrize("kind", ["postgres", "mysql"])
 def test_the_jail_reaches_the_persons_own_database_server(tmp_path, monkeypatch, kind):
     import threading
@@ -508,7 +524,8 @@ def test_motherduck_pins_duckdb_1_5_6_its_extensions_and_motherducks_build():
     assert set(m.install.extra) == set(m.install.release) == set(PLATFORMS)
     assert m.install.release["linux-x64"].sha256 == (
         "6e89deac1ebbc36eed0291caf8b567b030c7b86ac35998f71854e22b3c5d5e2f")
-    cli = {"linux-x64": "linux-amd64", "linux-arm64": "linux-arm64", "darwin-arm64": "osx-arm64"}
+    cli = {"linux-x64": "linux-amd64", "linux-arm64": "linux-arm64", "darwin-arm64": "osx-arm64",
+           "windows-x64": "windows-amd64"}
     for key, plat in PLATFORMS.items():
         assert m.install.release[key].url == (
             f"https://github.com/duckdb/duckdb/releases/download/{MD_VERSION}/duckdb_cli-"
@@ -516,7 +533,7 @@ def test_motherduck_pins_duckdb_1_5_6_its_extensions_and_motherducks_build():
         got = m.install.extra[key]
         assert [d.url for d in got] == [
             *(f"https://extensions.duckdb.org/{MD_VERSION}/{plat}/{e}.duckdb_extension.gz"
-              for e in (*EXTENSIONS, "motherduck")),
+              for e in (*_extensions(key), "motherduck")),
             (f"https://ext.motherduck.com/{MD_VERSION}/{plat}/motherduck_impl.{MD_IMPL}"
              ".duckdb_extension.gz")]
         assert all(d.unpack == "gz" and d.size and len(d.sha256) == 64 for d in got)
@@ -537,7 +554,13 @@ class _RunDir(_Checker):
 def _md_ready() -> bool:
     from tests.entries.test_run_entry import _bwrap_works
 
-    return install.installed(registry.get("motherduck")) is not None and _bwrap_works()
+    e = registry.get("motherduck")
+    return (install.installed(e) is not None and _bwrap_works()
+            and not needs.network_problem(e.manifest))
+
+
+MD_NOT_READY = ("MotherDuck's entry is not installed here, no sandbox, or this computer's sandbox "
+                "refuses the public web")
 
 
 # Its acceptance, as the person's Setup records it, for this test alone.
@@ -554,7 +577,7 @@ def md_accepted(monkeypatch):
 # Jailed, offline: MotherDuck's loader loads the pinned build of its code from the
 # installation (never asking MotherDuck which one, never downloading it), with the other
 # extensions as the DuckDB entry's.
-@pytest.mark.skipif(not _md_ready(), reason="MotherDuck's entry or bubblewrap is missing")
+@pytest.mark.skipif(not _md_ready(), reason=MD_NOT_READY)
 def test_motherduck_loads_in_the_jail_offline_from_its_pinned_files(tmp_path, md_accepted):
     outcome, out = _run(tmp_path, "LOAD motherduck; LOAD httpfs; LOAD excel;\n"
                                   "SELECT extension_name, extension_version, "
@@ -585,7 +608,7 @@ def _motherduck_online() -> bool:
 # answered by MotherDuck's own service, its own words, through the run's way out, which
 # reached MotherDuck's hosts alone.
 @pytest.mark.skipif(not _md_ready() or not _motherduck_online(),
-                    reason="MotherDuck's entry, bubblewrap or api.motherduck.com is missing")
+                    reason=f"{MD_NOT_READY}, or api.motherduck.com is unreachable")
 def test_motherduck_is_reached_through_the_way_out(tmp_path, monkeypatch, md_accepted):
     import json
     import socket
