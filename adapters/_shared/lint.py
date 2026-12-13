@@ -26,15 +26,18 @@ SKIPPED = frozenset({".git", "node_modules", ".venv", "venv", "site-packages", "
 
 # Returns: ``argv`` run so that its standard output is written to ``dest`` (the program is
 #   started by exec, so its exit status is the program's own). Windows has no /bin/sh and no
-#   exec: there Haskap's own interpreter (the one the broker lets a jail start, as it starts
-#   the forwarder) runs it with its output to the file and exits with its status.
+#   exec: there the system Python (SYSTEM_PYTHON, which Windows' jail runs as its trusted
+#   interpreter) runs it with its output to the file and exits with its status.
 def to_file(dest: Path, argv: Iterable[object]) -> list[str]:
     if sys.platform == "win32":
-        return [sys.executable, "-I", "-c", TO_FILE_PY, str(dest), *(str(a) for a in argv)]
+        return [SYSTEM_PYTHON, "-I", "-c", TO_FILE_PY, str(dest), *(str(a) for a in argv)]
     return ["/bin/sh", "-c", 'out=$1; shift; exec "$@" > "$out"', "sh", str(dest),
             *(str(a) for a in argv)]
 
 
+# The system Python a jail's helpers name: on Windows the jail's trusted interpreter stands for
+# it (harness.runtime.windows_jail.SYSTEM_PYTHON).
+SYSTEM_PYTHON = "/usr/bin/python3"
 # What to_file runs on Windows: argv[2:] with its standard output written to argv[1].
 TO_FILE_PY = ("import subprocess, sys\n"
               "with open(sys.argv[1], 'wb') as out:\n"

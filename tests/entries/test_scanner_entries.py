@@ -80,7 +80,9 @@ def scan(entry_id: str, workspace: Path, run_dir: Path, *, make_gate=None,
                      proxy_token="", as_check=as_check)
     plan = entry_run.load_runner(entry).prepare(ctx)
     assert not any(v.startswith("hx-") for v in plan.env.values())
-    ptmp = Path(tempfile.mkdtemp(prefix="hxs-", dir="/tmp"))
+    # (On Windows, where there is no /tmp, the system's temporary folder: the jail shows its own
+    # /tmp there all the same.)
+    ptmp = Path(tempfile.mkdtemp(prefix="hxs-", dir="/tmp" if os.name != "nt" else None))
     # Without a gate the jail's one way out is a socket nothing answers: it reaches nothing.
     gate = make_gate(ptmp) if make_gate else None
     dead = None

@@ -30,6 +30,7 @@ from harness.entries import install, registry, shelves, support
 from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
+from harness.runtime import windows_jail
 from tests.entries.test_run_entry import _bwrap_works
 from tests.entries.test_scanner_entries import _results, _tree, _where, scan
 
@@ -210,6 +211,10 @@ def test_standard_output_is_sent_to_a_file_through_exec_so_the_exit_status_is_th
     prog = (["/bin/sh", "-c", "echo hello; exit 3"] if sys.platform != "win32"
             else [sys.executable, "-c", "print('hello'); raise SystemExit(3)"])
     argv = lint.to_file(out, prog)
+    if sys.platform == "win32":
+        # The system Python it names is the jail's trusted interpreter: this one, run directly.
+        assert argv[0] == windows_jail.SYSTEM_PYTHON
+        argv[0] = sys.executable
     assert subprocess.run(argv, check=False).returncode == 3
     assert out.read_text(encoding="utf-8") == "hello\n"
 
@@ -246,10 +251,10 @@ def test_shellcheck_is_given_the_shell_scripts_by_name_and_shebang_only(tmp_path
 
 # The program _fake_ctx gives every linter, as its argv names it (on Windows \x\prog).
 PROG = str(Path("/x/prog"))
-# What lint.to_file puts before the report's path: /bin/sh's exec, on Windows Haskap's own
-# interpreter.
+# What lint.to_file puts before the report's path: /bin/sh's exec, on Windows the system Python
+# (the jail's trusted interpreter there).
 TO_FILE = (["/bin/sh", "-c", 'out=$1; shift; exec "$@" > "$out"', "sh"] if sys.platform != "win32"
-           else [sys.executable, "-I", "-c", lint.TO_FILE_PY])
+           else [lint.SYSTEM_PYTHON, "-I", "-c", lint.TO_FILE_PY])
 
 
 def _fake_ctx(tmp_path: Path, monkeypatch) -> types.SimpleNamespace:
@@ -318,7 +323,8 @@ def test_a_report_the_linter_did_not_write_is_a_failed_run(tmp_path):
 # ------------------------------------------------------------------ real runs
 
 # Runs ``entry_id``'s check of ``workspace`` the way ``mode`` says: "direct" starts the
-# adapter's command itself (no jail), "jail" through the broker in a bubblewrap jail.
+# adapter's command itself (no jail), "jail" through the broker in its jail (bubblewrap, or
+# Windows' own sandbox).
 # Returns: (the Outcome, the outputs folder).
 def _check(mode: str, entry_id: str, workspace: Path, run_dir: Path, as_check: bool = True,
            point: str | None = None, task: str | None = None):
@@ -342,7 +348,12 @@ def _check(mode: str, entry_id: str, workspace: Path, run_dir: Path, as_check: b
                      model="", proxy_port=0, proxy_token="", as_check=as_check)
     runner = entry_run.load_runner(entry)
     plan = runner.prepare(ctx)
-    done = subprocess.run(plan.argv, env=plan.env, cwd=plan.chdir, capture_output=True,
+    argv = list(plan.argv)
+    if sys.platform == "win32" and argv and argv[0] == windows_jail.SYSTEM_PYTHON:
+        # The system Python a jail's helper names is the jail's trusted interpreter on Windows
+        # (windows_jail.SYSTEM_PYTHON), which runs it there: this one, run directly.
+        argv[0] = sys.executable
+    done = subprocess.run(argv, env=plan.env, cwd=plan.chdir, capture_output=True,
                           timeout=120, check=False)
     found, problems = collect_outputs.collect(ctx)
     return runner.interpret(ctx, done.returncode, found, problems), out
@@ -353,8 +364,15 @@ def _modes(entry_id: str):
         pytest.param("direct", marks=pytest.mark.skipif(
             not _installed(entry_id), reason=f"{entry_id} is not installed here")),
         pytest.param("jail", marks=pytest.mark.skipif(
-            not (_installed(entry_id) and _bwrap_works()),
+            not (_installed(entry_id) and _sandbox_works()),
             reason=f"{entry_id} is not installed here, or no sandbox"))])
+
+
+# Returns: Whether an entry's jail can be made here: bubblewrap, or on Windows its own sandbox.
+def _sandbox_works() -> bool:
+    if sys.platform == "win32":
+        return not windows_jail.problem()
+    return _bwrap_works()
 
 
 def _tags(out: Path) -> dict[tuple[str, int], set[str]]:
