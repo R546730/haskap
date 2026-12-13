@@ -2480,5 +2480,7 @@
  "It takes no sign-ins from your browser.": "Es übernimmt keine Anmeldungen aus deinem Browser.",
  "That browser profile's cookies could not be read.": "Die Cookies dieses Browserprofils konnten nicht gelesen werden.",
  "Choose at least one site.": "Wähle mindestens eine Website.",
- "That browser profile does not have cookies for every site chosen.": "Dieses Browserprofil hat nicht für jede gewählte Website Cookies."
+ "That browser profile does not have cookies for every site chosen.": "Dieses Browserprofil hat nicht für jede gewählte Website Cookies.",
+ "{name}'s {point} {why}": "{point} von {name} {why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "braucht einen Mac mit Xcode und dein angeschlossenes iPhone oder iPad: Es baut deine App mit Xcode und installiert sie auf dem Gerät"
 }

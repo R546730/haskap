@@ -2480,5 +2480,7 @@
  "It takes no sign-ins from your browser.": "브라우저의 로그인을 받지 않습니다.",
  "That browser profile's cookies could not be read.": "그 브라우저 프로필의 쿠키를 읽을 수 없었습니다.",
  "Choose at least one site.": "사이트를 하나 이상 고르세요.",
- "That browser profile does not have cookies for every site chosen.": "그 브라우저 프로필에는 고른 모든 사이트의 쿠키가 없습니다."
+ "That browser profile does not have cookies for every site chosen.": "그 브라우저 프로필에는 고른 모든 사이트의 쿠키가 없습니다.",
+ "{name}'s {point} {why}": "{name}의 {point}은(는) {why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "Xcode가 있는 Mac과 연결된 iPhone 또는 iPad가 필요합니다. Xcode로 앱을 빌드해 기기에 설치합니다"
 }

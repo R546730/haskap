@@ -934,6 +934,14 @@ class EntryPoint(_Strict):
     # documents, sources, media, data: what it converts, renders, reads or analyses), as well
     # as its "library" input (harness.entries.run). "": the Library is only named in its task.
     library_as: str = ""
+    # Whether it builds an app with this Mac's Xcode and installs and drives it on the person's
+    # iPhone or iPad plugged in (gstack's ios-qa, ios-fix and ios-design-review): a skill pack's
+    # entry point that runs only on a Mac, natively (never in the Mac's Linux VM, which has no
+    # Xcode and no USB device), its jail given Haskap's Apple device grants
+    # (harness.runtime.macos_seatbelt.APPLE_DEVICES, harness.entries.broker._apple_device_mounts)
+    # and not the public web its entry reads elsewhere (a Mac jail cannot be given that).
+    # Refused anywhere else and on a machine (harness.entries.support.point_refusal).
+    apple_devices: bool = False
 
     @model_validator(mode="after")
     def _library_as(self) -> EntryPoint:
@@ -949,6 +957,9 @@ class EntryPoint(_Strict):
         if sum(map(bool, (self.argv, self.shim, self.uses))) != 1:
             raise ValueError(f"entry point {self.id!r} needs exactly one of argv or shim "
                              "(or, for a skill pack, uses)")
+        if self.apple_devices and not self.uses:
+            raise ValueError(f"entry point {self.id!r}: only a skill pack's entry point drives "
+                             "Apple devices (apple_devices)")
         if self.brief:
             if not self.uses:
                 raise ValueError(f"entry point {self.id!r}: only a skill pack's entry point "

@@ -105,7 +105,7 @@ jobs:
             return 1
           }
           restore ai-scientist-v3 blender-mcp browser-use claude-seo gamedev-skills godogen \
-            godot-ai impeccable mlt ppt-master premortem text-to-cad videolingo
+            godot-ai gstack impeccable mlt ppt-master premortem text-to-cad videolingo
           restore --non-free android-sdk unity-cli unreal-engine
       # Plain pytest, not scripts/run_tests.py: its workers' read guard and pidfd-checked
       # cleanup are Linux-only. tests/conftest.py still gives this run its own root, scratch
@@ -127,10 +127,13 @@ jobs:
             sleep 20
           done
           exit 1
-      # Verbose, so each skipped test shows with its reason.
+      # Verbose, so each skipped test shows with its reason. HASKAP_CI_KEYCHAIN lets the Apple
+      # device test (test_macos_apple_devices.py) make a keychain of its own in this runner's
+      # search list, for codesign in the jail; it removes it again.
       - name: Native runtime tests
         env:
           HASKAP_TOOLCHAINS: ${{ runner.temp }}/haskap-chrome
+          HASKAP_CI_KEYCHAIN: "1"
         run: python3 -m unittest discover -s tests/native_runtime -v
       # When a step fails: what the Seatbelt sandbox denied in the last half hour, so a grant a
       # policy lacks (on one architecture only, say) shows by name.

@@ -3599,5 +3599,6 @@
  "Your project's Session pooler connection string, when it already has one": "프로젝트의 Session pooler 연결 문자열(이미 있는 경우)",
  "gbrain's knowledge base in your Supabase project's Postgres, or a new project made for it (setup-gbrain, sync-gbrain).": "Supabase 프로젝트의 Postgres 또는 이를 위해 만든 새 프로젝트에 있는 gbrain의 지식 베이스(setup-gbrain, sync-gbrain).",
  "ngrok authtoken": "ngrok authtoken",
- "pair-agent's tunnel, so an agent on another machine can use the run's browser.": "pair-agent의 터널: 다른 머신의 에이전트가 실행의 브라우저를 쓸 수 있게 합니다."
+ "pair-agent's tunnel, so an agent on another machine can use the run's browser.": "pair-agent의 터널: 다른 머신의 에이전트가 실행의 브라우저를 쓸 수 있게 합니다.",
+ "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "Xcode가 있는 Mac에 iPhone 또는 iPad를 연결한 상태에서, iOS 앱을 기기에서 테스트하고, 찾은 버그를 각각 회귀 테스트와 함께 고치거나, 디자인을 화면별로 검토합니다."
 }

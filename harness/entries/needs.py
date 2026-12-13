@@ -279,14 +279,16 @@ MAC_NETWORK = {
 #   pack.intercept) are refused (MAC_NETWORK); its own hosts (network.hosts) and a confirmed
 #   target app go through the way out's proxy, which it is given. Nothing on Linux. Its
 #   English, keeping its saying.
-def network_problem(m: EntryManifest) -> str:
+#   ``web`` False leaves its public web out of the question: a run that is not given it (an
+#   entry point that drives Apple devices on a Mac, EntryPoint.apple_devices).
+def network_problem(m: EntryManifest, web: bool = True) -> str:
     if sys.platform == "darwin":
         words = MAC_NETWORK
     elif sys.platform == "win32":
         words = WINDOWS_NETWORK
     else:
         return ""
-    if getattr(getattr(m, "network", None), "web", "none") == "public":
+    if web and getattr(getattr(m, "network", None), "web", "none") == "public":
         return kept(known_saying(words["web"]))
     if (tuple(getattr(getattr(m, "models", None), "intercept", ()) or ())
             or tuple(getattr(getattr(m, "pack", None), "intercept", ()) or ())):

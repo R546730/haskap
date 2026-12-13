@@ -351,7 +351,7 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
         # A saved agent's capabilities narrow a host agent's own tools, and nothing else's.
         raise EntryRefused("{name} is not a host agent, so a saved agent cannot run on it",
                            name=m.name)
-    why = support.refusal(m, connection, "machine" if machine else "local")
+    why = support.refusal(m, connection, "machine" if machine else "local", entry_point_id)
     if why:
         raise refused_as(why)
     point = next((p for p in m.entry_points if p.id == entry_point_id), None)
@@ -1008,9 +1008,14 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
                    if hosts_of and tool_tokens else {}),
                 # Its live preview's folder (manifest sandbox.preview, its own or its pack's):
                 # the bridge's socket and the ports listening in its jail (harness.ui.previews).
+                # (Not for an entry point that drives Apple devices, which runs on a Mac,
+                # where a preview's page could not be kept to its jail.)
                 **({"preview_dir": str(scratch / PREVIEW_DIR)}
-                   if m.sandbox.preview or (pack is not None and pack.manifest.sandbox.preview)
-                   else {}),
+                   if (m.sandbox.preview or (pack is not None and pack.manifest.sandbox.preview))
+                   and not point.apple_devices else {}),
+                # The entry point it starts: the broker gives one that drives Apple devices
+                # its grants from the manifest (EntryPoint.apple_devices).
+                **({"entry_point": point.id} if point.apple_devices else {}),
                 # On a machine, the socket its preview's bridge there opens home through its
                 # tunnel (inbound.serve_machine_bridge's).
                 **({"preview_socket": _as_tmp(Path(preview_dial.getsockname()), tmp)}
@@ -1199,6 +1204,10 @@ def _in_mac_vm(asked: dict) -> Outcome | None:
 
     entry = registry.get(asked["entry_id"], asked.get("base"))
     if entry is None:
+        return None
+    if support.apple_point(entry.manifest, asked.get("entry_point_id") or ""):
+        # An entry point that drives the person's iPhone or iPad with this Mac's Xcode
+        # (EntryPoint.apple_devices) runs here: the VM has neither.
         return None
     why = vm_session.wanted(entry.manifest)
     if not why and on_host(entry.manifest, asked.get("entry_point_id")):

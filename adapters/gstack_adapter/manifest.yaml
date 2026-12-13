@@ -8,15 +8,31 @@
 #
 # A skill pack (harness.entries.packs): its skills are offered read-only to a host agent entry,
 # which does the work under the host's adapter and Haskap's controls. Imported whole (its
-# repository at the pinned commit). Offered: 57 of its 62 skills (its 61 skill folders' skills,
+# repository at the pinned commit). Offered: 60 of its 62 skills (its 61 skill folders' skills,
 # connect-chrome being a second folder of open-gstack-browser, and its root `gstack` skill, which
 # picks the skill that fits a request). Left out, each for its reason:
 # captain (it runs a crew of agents from a Capy thread with Capy's own thread tools: upstream
 # installs it only on Capy, CREW_SKILLS); gstack-upgrade (it moves gstack to a newer
 # version from the network; Haskap runs each entry as pinned, a newer gstack being a new pin in
-# a Haskap release); ios-qa, ios-fix and ios-design-review (they drive an iPhone or iPad over
-# USB with Xcode's devicectl, which no sandboxed run reaches; ios-clean and ios-sync, which work
-# on the app's source, are offered).
+# a Haskap release).
+# ios-qa, ios-fix and ios-design-review drive the person's iPhone or iPad over USB, as upstream
+# has them only on macOS with Xcode (no simulator path): gstack-ios-qa-regen writes its
+# DebugBridge Swift package into the app, xcodebuild builds the app for the device with the
+# person's signing identity and provisioning profiles, `xcrun devicectl` lists the devices,
+# launches the app and copies its boot token through CoreDevice's service, and its daemon
+# (gstack-ios-qa-daemon on Bun, loopback port 9099) talks to the app's StateServer (port 9999)
+# over the device's CoreDevice tunnel. So they run on their own entry point, ios-device
+# (apple_devices): on a Mac natively, never in the Mac's Linux VM (which has neither Xcode nor
+# the device), with Haskap's Apple device grants (harness.runtime.macos_seatbelt.APPLE_DEVICES
+# and harness.entries.broker._apple_device_launch: Xcode's frameworks and device support,
+# CoreDevice's service, the Security server for codesign with the person's identity, the
+# person's provisioning profiles and keychains read-only, the temporary files Xcode's package
+# resolution makes, the daemon's port and the StateServer's; DerivedData in the run's own home),
+# and without the public web gstack's other entry points read (a Mac jail cannot be given
+# that); offered only on macOS (platforms). Their remote mode
+# over Tailscale (--tailnet) is not given: the daemon's tailnet listener takes a port the system
+# picks on every interface, which would open the jail to connections from elsewhere.
+# ios-clean and ios-sync, which work on the app's source, are offered everywhere.
 # setup-browser-cookies runs on the sign-ins of the sites the person chose in its Setup
 # (browser_signins.py, pack.browser_signins): gstack reads a browser's cookie database under the
 # home and its key from the keyring (secret-tool, security), which a jail has neither of, so
@@ -372,11 +388,17 @@ pack:
     - {name: context-restore, path: context-restore, risk: R1}
     - {name: retro, path: retro, risk: R1,
        note: "retro global reads the transcripts of the agents on your computer, which a run does not see; it reports on this project's history."}
-    # iOS apps' source.
     - {name: runaway-stopper, path: runaway-stopper, risk: R1,
        note: "Stopping or rotating runaway threads uses Capy's own thread tools, which only a Capy thread has; here it says so and scans the thread records you give it, as upstream does off Capy."}
+    # iOS apps: their source everywhere, and on your iPhone or iPad from a Mac (ios-device).
     - {name: ios-clean, path: ios-clean, risk: R1}
     - {name: ios-sync, path: ios-sync, risk: R1}
+    - {name: ios-qa, path: ios-qa, risk: R2, platforms: [darwin-arm64, darwin-x64],
+       note: "On a Mac with Xcode and your iPhone or iPad plugged in (ios-device): it builds your app, installs it on the device and tests it there. Its remote mode over Tailscale is not given."}
+    - {name: ios-fix, path: ios-fix, risk: R2, platforms: [darwin-arm64, darwin-x64],
+       note: "On a Mac with Xcode and your iPhone or iPad plugged in (ios-device): it fixes a bug found on the device and installs the fixed build there."}
+    - {name: ios-design-review, path: ios-design-review, risk: R2, platforms: [darwin-arm64, darwin-x64],
+       note: "On a Mac with Xcode and your iPhone or iPad plugged in (ios-device): it reviews your app's screens on the device."}
   # Its programs, first on its host's PATH: Bun (its helper programs run on it), its compiled
   # browser and PDF tool (package.json's bin), FFmpeg, gh and glab.
   tools:
@@ -501,6 +523,18 @@ entry_points:
   - id: ship
     summary: Readies the change for its pull request (merges the base, runs the tests, reviews the diff, checks coverage and docs, bumps the version and changelog, commits) and writes the pull request's text; you publish it from the run page.
     uses: change
+    inputs:
+      - {name: task, kind: task}
+      - {name: library, kind: files, required: false}
+    outputs:
+      - {name: change, kind: files}
+    timeout_s: 3600
+  # Its iOS device skills, on a Mac with Xcode and the person's iPhone or iPad plugged in
+  # (apple_devices: natively on a Mac, with Haskap's Apple device grants).
+  - id: ios-device
+    summary: On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.
+    uses: change
+    apple_devices: true
     inputs:
       - {name: task, kind: task}
       - {name: library, kind: files, required: false}
@@ -730,3 +764,26 @@ graph:
       edges:
         - {from: reader, to: tests}
         - {from: tests, to: commit}
+    ios-device:
+      rows:
+        - id: read
+          label: Read
+          steps:
+            - {id: reader, kind: agent, label: "Reads the app", note: "Its Swift source", does: "Reads the app's Swift source and its observable state, and finds your iPhone or iPad with Xcode's devicectl."}
+        - id: device
+          label: On the device
+          steps:
+            - {id: bridge, kind: agent, label: "Installs the bridge", note: "ios-qa", does: "Generates gstack's debug bridge into the app, builds it with Xcode, installs it on the device and starts gstack's daemon beside it."}
+            - {id: test, kind: agent, label: "Tests on the device", note: "ios-qa", when: "When the task asks to test the app, or names nothing else.", when_tag: "Default", does: "Looks at each screen, taps, types and swipes through the flows, and records what breaks with screenshots."}
+            - {id: fix, kind: agent, label: "Fixes a bug", note: "ios-fix", when: "When the task names a bug to fix.", when_tag: "If a bug", does: "Captures the state that shows the bug, fixes its cause, installs the fixed build and adds a regression test."}
+            - {id: design, kind: agent, label: "Design review", note: "ios-design-review", when: "When the task asks for a design review.", when_tag: "If asked", does: "Scores each screen on typography, spacing, color, touch targets, accessibility and iOS idioms."}
+        - id: write
+          label: Write up
+          steps:
+            - {id: report, kind: agent, label: "Report", note: "In the working copy", does: "Writes what it found, with screenshots, what was fixed and what is left."}
+      edges:
+        - {from: reader, to: bridge}
+        - {from: bridge, to: [test, fix, design]}
+        - {from: test, to: report}
+        - {from: fix, to: report}
+        - {from: design, to: report}

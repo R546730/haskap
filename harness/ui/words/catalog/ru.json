@@ -3599,5 +3599,6 @@
  "Your project's Session pooler connection string, when it already has one": "Строка подключения Session pooler вашего проекта, если она у него уже есть",
  "gbrain's knowledge base in your Supabase project's Postgres, or a new project made for it (setup-gbrain, sync-gbrain).": "База знаний gbrain в базе данных Postgres вашего проекта Supabase или в новом проекте, созданном для неё (setup-gbrain, sync-gbrain).",
  "ngrok authtoken": "Authtoken ngrok",
- "pair-agent's tunnel, so an agent on another machine can use the run's browser.": "Туннель pair-agent, чтобы агент на другой машине мог пользоваться браузером запуска."
+ "pair-agent's tunnel, so an agent on another machine can use the run's browser.": "Туннель pair-agent, чтобы агент на другой машине мог пользоваться браузером запуска.",
+ "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "На Mac с Xcode и подключённым iPhone или iPad тестирует ваше iOS-приложение на устройстве, исправляет найденные ошибки с регрессионным тестом для каждой или проверяет его дизайн экран за экраном."
 }

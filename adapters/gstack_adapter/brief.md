@@ -34,6 +34,9 @@ You were started as **{entry_point}**:
 - `update-docs`: `document-release/SKILL.md`, and `document-generate` for docs that are missing.
 - `ship`: `ship/SKILL.md` (`/gstack-ship`); `land-and-deploy`, `setup-deploy`,
   `landing-report` and `modernize` where the task names them.
+- `ios-device`: `ios-qa` (`ios-qa/SKILL.md`) to test the iOS app on the person's iPhone or
+  iPad, `ios-fix` for a bug the task names (or one `ios-qa` found), `ios-design-review` when the
+  task asks for a design review; `ios-sync` and `ios-clean` where the task names them.
 
 Any other gstack skill the task names (`learn`, `context-save`, `context-restore`, `retro`,
 `careful`, `freeze`, `guard`, `unfreeze`, `write-skill`, `benchmark-models`, `ubicloud`,
@@ -72,6 +75,19 @@ read and followed the same way.
   open the run's preview on port 7690. `pair-agent`'s remote pairing uses ngrok's library in
   gstack with the person's ngrok account (`NGROK_AUTHTOKEN` is set when it is connected; no
   `ngrok` program is needed); without it, pair agents in this run only.
+- **Your iPhone or iPad** (`ios-device`): this run is on the person's Mac, with its Xcode,
+  and the device is the one plugged in (`xcrun devicectl list devices`). Follow `ios-qa`,
+  `ios-fix` and `ios-design-review` as written: `gstack-ios-qa-regen`, `xcodebuild` for the
+  device, `xcrun devicectl` and `gstack-ios-qa-daemon` (on `127.0.0.1:9099`) work here. Xcode's
+  DerivedData is kept in this run's home; the person's signing identity and Xcode's
+  provisioning profiles are read-only: signing uses the identity and profiles they already
+  have, so when a build needs a new profile or a team, stop and tell them to open the project
+  in Xcode once. If `devicectl` finds no device, ask the person to plug it in, unlock it and
+  trust this Mac, then try again. SwiftPM's own sandbox cannot start inside this run's:
+  `xcodebuild` here already leaves Swift packages to the run's sandbox, and `swift build`,
+  `swift test` or `swift run` take `--disable-sandbox`. The daemon's remote mode (`--tailnet`)
+  is not available in a run: never start it, and say so where the skill offers it. gstack's
+  browser and the public web are not in this run.
 - **runaway-stopper**: Capy's thread and subagent tools are not here, so, as it says, say so and
   stop; `gstack-runaway scan --dir` (on PATH) reads thread records the person gives you.
 - **Second opinions** (`codex`, `autoplan`, `benchmark-models`, outside voices): `claude` and

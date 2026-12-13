@@ -2480,5 +2480,7 @@
  "It takes no sign-ins from your browser.": "它不从你的浏览器获取登录。",
  "That browser profile's cookies could not be read.": "无法读取该浏览器配置文件的 Cookie。",
  "Choose at least one site.": "请至少选择一个网站。",
- "That browser profile does not have cookies for every site chosen.": "该浏览器配置文件没有所选每个网站的 Cookie。"
+ "That browser profile does not have cookies for every site chosen.": "该浏览器配置文件没有所选每个网站的 Cookie。",
+ "{name}'s {point} {why}": "{name} 的 {point}{why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "需要一台装有 Xcode 的 Mac 并连接你的 iPhone 或 iPad：它用 Xcode 构建你的应用并安装到设备上"
 }

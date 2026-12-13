@@ -2480,5 +2480,7 @@
  "It takes no sign-ins from your browser.": "لا يأخذ أي تسجيلات دخول من متصفحك.",
  "That browser profile's cookies could not be read.": "تعذّرت قراءة ملفات تعريف الارتباط لملف تعريف المتصفح هذا.",
  "Choose at least one site.": "اختر موقعًا واحدًا على الأقل.",
- "That browser profile does not have cookies for every site chosen.": "ملف تعريف المتصفح هذا لا يحتوي ملفات تعريف ارتباط لكل المواقع المختارة."
+ "That browser profile does not have cookies for every site chosen.": "ملف تعريف المتصفح هذا لا يحتوي ملفات تعريف ارتباط لكل المواقع المختارة.",
+ "{name}'s {point} {why}": "{point} من {name} {why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "يحتاج إلى جهاز Mac مع Xcode وجهاز iPhone أو iPad موصول به: فهو يبني تطبيقك باستخدام Xcode ويثبّته على الجهاز"
 }

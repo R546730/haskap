@@ -2480,5 +2480,7 @@
  "It takes no sign-ins from your browser.": "Tarayıcınızdan oturum almıyor.",
  "That browser profile's cookies could not be read.": "Bu tarayıcı profilinin çerezleri okunamadı.",
  "Choose at least one site.": "En az bir site seçin.",
- "That browser profile does not have cookies for every site chosen.": "Bu tarayıcı profilinde seçilen her site için çerez yok."
+ "That browser profile does not have cookies for every site chosen.": "Bu tarayıcı profilinde seçilen her site için çerez yok.",
+ "{name}'s {point} {why}": "{name} içindeki {point} {why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "Xcode yüklü bir Mac ve takılı iPhone'unuz veya iPad'iniz gerektirir: uygulamanızı Xcode ile derleyip cihaza yükler"
 }
