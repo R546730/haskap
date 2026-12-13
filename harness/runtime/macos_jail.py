@@ -643,9 +643,17 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, rel
             # crypto/x509 asks the trust daemons and reads no CA bundle on macOS.
             grants.append("tls-trust")
         for name in grants:
-            grant = macos_seatbelt.NAMED_GRANTS.get(name)
-            if grant is None:
+            base, _, suffix = name.partition(":")
+            grant = macos_seatbelt.NAMED_GRANTS.get(base)
+            if grant is None or (suffix and base != "apple-devices"):
                 raise Unsupported(f"macOS has no grant named {name!r}")
+            if base == "apple-devices":
+                # Its own temporary and cache folders, named after the colon
+                # ("apple-devices:<suffix>", the run's macos_seatbelt.RUN_DIRS_ENV).
+                try:
+                    grant = macos_seatbelt.apple_devices_grant(suffix)
+                except ValueError as exc:
+                    raise Unsupported(str(exc)) from exc
             policy += "\n" + grant.strip()
         if no_exec:
             policy += "\n" + "\n".join(

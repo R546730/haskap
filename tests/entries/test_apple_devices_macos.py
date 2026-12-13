@@ -116,8 +116,11 @@ def test_ios_device_on_a_mac_is_given_the_apple_device_grants(mac):
         got.cmd()
         policy = got.mac.policy
         lines = policy.splitlines()
-        assert GRANT.strip() in policy
         env = got.program_env(got.env)
+        # Its grant, with its own temporary and cache folders, named in its environment.
+        suffix = env[macos_seatbelt.RUN_DIRS_ENV]
+        assert macos_seatbelt.apple_devices_grant(suffix).strip() in policy
+        assert f"[TC]/{suffix}(/|$)" in policy and "@RUN_DIRS@" not in policy
         # The person's profiles, keychains and search list: read-only where they are, linked
         # where Xcode and codesign look under the jail's home, never writable.
         for rel in ("Library/MobileDevice/Provisioning Profiles",
@@ -199,23 +202,29 @@ def test_the_grant_is_narrow():
     joined = "\n".join(rules)
     assert "(allow default)" not in joined and "(allow mach-lookup)" not in rules
     assert "process-info" not in joined and "(global-name-prefix" not in joined
-    # Writes only inside this user's temporary folder, to the names Xcode's package resolution
-    # uses there; never clang's shared module cache, which this user's own builds read (a run's
-    # manifests get a cache of its own: broker.MODULE_CACHE_ENV).
-    writes = joined[joined.index("(allow file-read* file-write*"):].split("(deny file-write*")[0]
-    assert joined.count("(allow file-read* file-write*") == 1
+    # Writes inside the run's own temporary and cache folders (T/<suffix>, C/<suffix>), and beside
+    # this user's own files there only SwiftPM's manifest-compile folders: not their other
+    # temporary files, not xcrun's tool cache, not clang's shared module cache.
+    assert joined.count("(allow file-read* file-write*") == 2
     folders = "(regex #\"^/private/var/folders/[^/]+/[^/]+/"
-    assert writes.count("(regex") == writes.count(folders) == 8
-    assert "ModuleCache" not in joined
+    assert f'(allow file-read* file-write* {folders}[TC]/@RUN_DIRS@(/|$)"))' in rules
+    # (And the two names SwiftPM's manifest compile inside xcodebuild uses there.)
+    assert f'(allow file-read* file-write* {folders}T/TemporaryDirectory\\.[^/]+(/|$)")' in rules
+    assert any(r.startswith(f'{folders}T/[A-Za-z0-9_+]+-[A-Za-z0-9]') for r in rules)
+    assert "ModuleCache" not in joined and "xcrun_db" not in joined and "NSIRD" not in joined
     assert "{" not in joined
-    # Never xcrun's tool cache there, which this user's own xcrun trusts.
-    assert f'(deny file-write* {folders}T/xcrun_db"))' in rules
+    # The run's own name is put in; nothing else is accepted as one.
+    mine = macos_seatbelt.apple_devices_grant("haskap-0123456789ab")
+    assert "[TC]/haskap-0123456789ab(/|$)" in mine and "@RUN_DIRS@" not in mine
+    for bad in ("", "../x", "haskap-0123", "haskap-0123456789ab/..", "T"):
+        with pytest.raises(ValueError):
+            macos_seatbelt.apple_devices_grant(bad)
     for rule in rules:
         if rule.startswith("(allow network"):
             assert '"localhost:9099"' in rule or '"*:9999"' in rule, rule
     layout = jail.JailSpec(chdir=Path("/"), mounts=(("--unshare-net",),),
-                           mac_grants=(broker.APPLE_DEVICES_GRANT,))
-    assert layout.mac_grants == ("apple-devices",)
+                           mac_grants=(f"{broker.APPLE_DEVICES_GRANT}:haskap-0123456789ab",))
+    assert layout.mac_grants == ("apple-devices:haskap-0123456789ab",)
 
 
 # The planner is offered it only where it can run: on a Mac.
@@ -237,4 +246,9 @@ def test_a_runs_manifests_get_a_module_cache_of_its_own(tmp_path):
 
     _mounts, env = broker._apple_device_launch(tmp_path / "home", tmp_path / "shared")
     assert env[broker.MODULE_CACHE_ENV] == str(tmp_path / "home" / broker.APPLE_MODULE_CACHE)
+    # And temporary and cache folders of its own, named for it alone.
+    suffix = env[macos_seatbelt.RUN_DIRS_ENV]
+    assert macos_seatbelt.RUN_DIRS.fullmatch(suffix)
+    _m, again = broker._apple_device_launch(tmp_path / "home", tmp_path / "shared")
+    assert again[macos_seatbelt.RUN_DIRS_ENV] != suffix
     assert broker.MODULE_CACHE_ENV == "SWIFTPM_MODULECACHE_OVERRIDE"

@@ -120,6 +120,10 @@ class AppleDevicesInTheJail(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(cls.base, ignore_errors=True)
+        # Each jail's own temporary and cache folders, as the broker removes them.
+        for suffix in getattr(cls, "suffixes", []):
+            for d in broker.apple_run_dirs(suffix):
+                shutil.rmtree(d, ignore_errors=True)
 
     # Returns: (exit status, output) of ``argv`` in a jail as the broker builds one for a run that
     #   drives Apple devices (``grant`` False: the same jail without the Apple device grants).
@@ -129,12 +133,15 @@ class AppleDevicesInTheJail(unittest.TestCase):
                "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}
         if grant:
             more, given = broker._apple_device_launch(self.home, SHARED)
+            type(self).suffixes = [*getattr(type(self), "suffixes", []),
+                                   given[macos_seatbelt.RUN_DIRS_ENV]]
             mounts += more
             for k, v in given.items():
                 env[k] = f"{v}:{env['PATH']}" if k == "PATH" else v
         mounts += [("--setenv", k, v) for k, v in env.items()]
         layout = jail.JailSpec(chdir=Path(cwd or self.work), mounts=tuple(mounts),
-                               mac_grants=(broker.APPLE_DEVICES_GRANT,) if grant else ())
+                               mac_grants=(f"{broker.APPLE_DEVICES_GRANT}:{env[macos_seatbelt.RUN_DIRS_ENV]}",)
+                               if grant else ())
         made = macos_jail.build(layout, argv)
         try:
             got = subprocess.run(made.argv, env=made.setenv, capture_output=True, text=True,
@@ -199,6 +206,30 @@ class AppleDevicesInTheJail(unittest.TestCase):
         # Its manifest's modules in the run's own cache, never the person's shared one.
         own = self.home / broker.APPLE_MODULE_CACHE
         self.assertTrue(own.is_dir() and any(own.rglob("*")), out)
+
+    # Its tools' temporary and cache folders are its own (T/<suffix>, C/<suffix> inside this
+    # user's), and the names Xcode's tools used to write beside the person's own files there are
+    # out of its reach.
+    def test_its_temporary_and_cache_folders_are_its_own(self):
+        from harness.runtime import macos_seatbelt
+
+        code, out = self.jailed(["/bin/sh", "-c", "getconf DARWIN_USER_TEMP_DIR; "
+                                 "getconf DARWIN_USER_CACHE_DIR"], timeout=120)
+        self.assertEqual(code, 0, out)
+        temp, cache = self.stdout.split()[:2]
+        self.assertRegex(temp, r"/T/haskap-[0-9a-f]{12}/$")
+        self.assertRegex(cache, r"/C/haskap-[0-9a-f]{12}/$")
+        mine = subprocess.run(["getconf", "DARWIN_USER_TEMP_DIR"], capture_output=True,
+                              text=True).stdout.strip()
+        for name in ("swbuild.tmp.haskapprobe", "TemporaryItems/NSIRD_haskapprobe",
+                     "dsymutil-haskapprobe", "xcrun_db"):
+            at = Path(mine) / name
+            # (xcrun's own tool cache may be there already, made by this user's xcrun.)
+            before = at.stat().st_mtime_ns if at.exists() else None
+            code, out = self.jailed(["/usr/bin/touch", str(at)], timeout=120)
+            self.assertNotEqual(code, 0, name)
+            self.assertEqual(at.stat().st_mtime_ns if at.exists() else None, before, name)
+        self.assertTrue(macos_seatbelt.RUN_DIRS.fullmatch(Path(temp).name), temp)
 
     # The person's shared clang module cache (their own builds read it) is out of the jail's reach.
     def test_the_shared_module_cache_is_not_writable(self):

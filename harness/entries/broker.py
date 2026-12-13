@@ -298,7 +298,8 @@ def _mac_developer_build_folders() -> list[str]:
     return out
 
 
-# The named Seatbelt grant of a run that drives Apple devices (macos_seatbelt.NAMED_GRANTS).
+# The named Seatbelt grant of a run that drives Apple devices (macos_seatbelt.NAMED_GRANTS),
+# given as "apple-devices:<its own folders' suffix>" (macos_seatbelt.apple_devices_grant).
 APPLE_DEVICES_GRANT = "apple-devices"
 # SwiftPM's setting for the module cache of the compiler it starts for a package manifest, and
 # where such a run keeps that cache: in its own home (_apple_device_launch).
@@ -355,13 +356,40 @@ def _apple_device_launch(home: Path, shared: Path) -> tuple[list[tuple[str, ...]
         real = real_home / rel
         if real.exists() and not real.is_symlink():
             out += [("--ro-bind", str(real), str(real)), ("--symlink", str(real), str(home / rel))]
+    import secrets
+
+    from harness.runtime import macos_seatbelt
+
     xcode = str((shared / "xcode").resolve())
     out.append(("--ro-bind", xcode, xcode))
     return out, {"USER": me.pw_name, "LOGNAME": me.pw_name, "PATH": xcode,
+                 # Temporary and cache folders of its own, inside this user's (libSystem's own
+                 # setting): its tools' temporary files, never beside the person's own
+                 # (macos_seatbelt.APPLE_DEVICES; removed when the run ends: apple_run_dirs).
+                 macos_seatbelt.RUN_DIRS_ENV: f"haskap-{secrets.token_hex(6)}",
                  # The compiler SwiftPM starts for a package manifest keeps its modules in a
                  # cache of this run's own (SwiftPM's own setting), never in the person's shared
                  # clang module cache, which their own builds read (macos_seatbelt.APPLE_DEVICES).
                  MODULE_CACHE_ENV: str(home / APPLE_MODULE_CACHE)}
+
+
+# Returns: The temporary and cache folders on this Mac of a run that drives Apple devices whose
+#   folders are named ``suffix`` (macos_seatbelt.RUN_DIRS_ENV): T/<suffix> and C/<suffix> in this
+#   user's own, which libSystem makes when the run's tools first ask; [] off a Mac.
+def apple_run_dirs(suffix: str) -> list[Path]:
+    out = []
+    if sys.platform != "darwin":
+        return out
+    for name in ("DARWIN_USER_TEMP_DIR", "DARWIN_USER_CACHE_DIR"):
+        # (Python's os.confstr does not know these names: getconf does.)
+        try:
+            base = subprocess.run(["/usr/bin/getconf", name], capture_output=True, text=True,
+                                  timeout=10, env={"PATH": "/usr/bin:/bin"}).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if base.startswith("/"):
+            out.append(Path(base) / suffix)
+    return out
 
 
 # Returns: The bwrap arguments hiding the computer's own build tools from a jail, after its
@@ -1767,7 +1795,13 @@ class Broker:
             mounts += more
             for k, v in given.items():
                 env[k] = f"{v}:{env['PATH']}" if k == "PATH" else env.get(k) or v
-            mac_grants.append(APPLE_DEVICES_GRANT)
+            from harness.runtime import macos_seatbelt
+
+            # (Its own temporary and cache folders named in its grant, and gone when it ends.)
+            suffix = env[macos_seatbelt.RUN_DIRS_ENV]
+            mac_grants.append(f"{APPLE_DEVICES_GRANT}:{suffix}")
+            with self._lock:
+                self._scrub += apple_run_dirs(suffix)
         mounts += covers
         layout = jail.JailSpec(chdir=chdir, mounts=tuple(mounts), forward=forward, root=root,
                                root_ro=bool(plan.get("hidden")),
