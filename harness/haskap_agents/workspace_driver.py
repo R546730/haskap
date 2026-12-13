@@ -299,6 +299,22 @@ def _head(path: str) -> tuple[str, int]:
     return data.decode("utf-8", "replace"), size
 
 
+# Ends the command's process group. Windows has none: the shell itself is ended, and what it
+#   started ends with this driver's jail, whose job ends every process in it when the driver does.
+def _end_group(proc) -> None:
+    if sys.platform == "win32":
+        if proc.poll() is None:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except OSError:
+        pass
+
+
 def run(req: dict) -> dict:
     here = os.path.dirname(os.path.abspath(__file__))
     out_path, err_path = os.path.join(here, "stdout.txt"), os.path.join(here, "stderr.txt")
@@ -308,23 +324,19 @@ def run(req: dict) -> dict:
     started = time.monotonic()
     timed_out = False
     with open(out_path, "wb") as o, open(err_path, "wb") as e:
-        proc = subprocess.Popen(["/bin/sh", "-c", str(req["command"])], cwd=str(req["cwd"]),
+        # (/bin/sh; on Windows BusyBox's sh, which the request names.)
+        shell = [str(a) for a in (req.get("shell") or ["/bin/sh", "-c"])]
+        proc = subprocess.Popen([*shell, str(req["command"])], cwd=str(req["cwd"]),
                                 stdin=subprocess.DEVNULL, stdout=o, stderr=e, env=env,
                                 start_new_session=True)
         try:
             proc.wait(timeout=seconds)
         except subprocess.TimeoutExpired:
             timed_out = True
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except OSError:
-                pass
+            _end_group(proc)
             proc.wait()
     # Whatever it left running in its group goes too.
-    try:
-        os.killpg(proc.pid, signal.SIGKILL)
-    except OSError:
-        pass
+    _end_group(proc)
     stdout, out_bytes = _head(out_path)
     stderr, err_bytes = _head(err_path)
     saved = ""

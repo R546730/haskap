@@ -223,6 +223,42 @@ def install_uv() -> str:
     return f"uv {decl['version']} installed at {dest} (sha256 checked)"
 
 
+# Installs the pinned BusyBox (Windows: the shell of workspace commands) unless toolchains.busybox()
+# already reports it: its one program, checked against its pinned sha256.
+# Returns: A line for the person.
+# Errors: InstallError where it is not pinned (Linux and macOS) or the download is not the pinned
+# file (nothing installed); network and OSError errors propagate.
+def install_busybox() -> str:
+    decl = toolchains.declared().get("busybox") or {}
+    _require_pin("busybox", decl)
+    found = toolchains.busybox()
+    if found is not None:
+        return f"BusyBox {decl['version']} is installed at {found.parent}"
+    dest = toolchains.busybox_home_dir(decl)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        home = Path(tmp) / "home"
+        home.mkdir()
+        exe = home / "busybox.exe"
+
+        def attempt(url: str) -> None:
+            with urllib.request.urlopen(url, timeout=300) as resp, open(exe, "wb") as fh:
+                shutil.copyfileobj(resp, fh)
+            with exe.open("rb") as source:
+                got = hashlib.file_digest(source, "sha256").hexdigest()
+            if got != decl["sha256"]:
+                _refuse(f"refused: {Path(decl['url']).name} has sha256 {got}, not the pinned "
+                        f"{decl['sha256']}")
+
+        came = _original_or_mirror(decl["url"], decl["sha256"], attempt)
+        (home / "python3").write_bytes(toolchains.PYTHON3_SHIM.encode("ascii"))
+        (home / toolchains.MARKER).write_text(decl["sha256"] + "\n", encoding="utf-8")
+        _note_fetched(home, decl["url"], came)
+        file_lock.rmtree(dest, ignore_errors=True)
+        home.rename(dest)
+    return f"BusyBox {decl['version']} installed at {dest} (sha256 checked)"
+
+
 # Installs the pinned Python ``version`` a catalog entry's environment is built from
 # (config/toolchains.yaml entry_python_<major>_<minor>: python-build-standalone's relocatable
 # CPython) unless entry_python() already reports it.
@@ -1214,4 +1250,4 @@ INSTALLERS = {"uv": install_uv, "node": install_node, "codex": install_codex, "k
               "git": install_git, "voice": install_voice, "ffmpeg": install_ffmpeg,
               "incus": install_incus, "ansible": install_ansible,
               "tool-search": install_tool_search, "copilot": install_copilot,
-              "experiments": install_experiments}
+              "experiments": install_experiments, "busybox": install_busybox}

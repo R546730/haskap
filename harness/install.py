@@ -57,7 +57,7 @@ TOOLCHAINS = ("node", "codex", "kimi-code", "claude-code", "copilot")
 # ("experiments" is installed only when asked for, by name: never by a plain setup run, so it is
 # not one of components().)
 INSTALLABLE = (*TOOLCHAINS, "chrome", "documents", "git", "voice", "ffmpeg", "incus", "ansible",
-               "tool-search", "experiments")
+               "tool-search", "experiments", "busybox")
 
 
 # One setup component's status as setup, the CLI and the page show it.
@@ -470,12 +470,31 @@ def _voice() -> Component:
                      version=f"{pre['engine']}, {pre['model']}" if state == "ready" else "")
 
 
+# Returns: Windows: the BusyBox component, the POSIX shell that commands in Haskap's workspace run
+#   in there (harness.runtime.toolchain_install.install_busybox).
+def _busybox() -> Component:
+    from harness.runtime import toolchains
+
+    decl = toolchains.declared().get("busybox") or {}
+    version = str(decl.get("version") or "")
+    found = toolchains.busybox()
+    why = toolchains.unavailable(decl)
+    if why and not found:
+        return Component("busybox", f"BusyBox {version}".strip(), False,
+                         "Running commands in Haskap's workspace", "unavailable",
+                         f"Not available on this computer: {why}.", version=version)
+    return Component("busybox", f"BusyBox {version}".strip(), False,
+                     "Running commands in Haskap's workspace", "ready" if found else "missing",
+                     "" if found else "Not installed yet: setup installs it.", installable=True,
+                     version=version)
+
+
 # Returns: Every component, required ones first.
 def components() -> list[Component]:
     return [_platform(), _git(), _sandbox(), _landlock(),
             *([_windows_git_view()] if sys.platform == "win32" else []),
             *(_toolchain(c) for c in TOOLCHAINS), _chrome(), _documents(), _tool_search(),
-            _voice()]
+            _voice(), *([_busybox()] if sys.platform == "win32" else [])]
 
 
 # Returns: The required components that are not ready (from found, or from a

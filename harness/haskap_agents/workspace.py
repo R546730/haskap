@@ -86,11 +86,12 @@ class WorkspaceRefused(WorkspaceError):
 
 
 # Why a command is not run in the workspace on Windows: it runs in a POSIX shell, which the
-# risky-command check reads, and no POSIX shell starts in Windows' sandbox (Git for Windows' sh
-# ends at once in an AppContainer); a command in another shell would not be the one checked.
-NO_SHELL_HERE = ("The command was not run: commands run in Haskap's workspace through a POSIX "
-                 "shell, and on Windows none runs inside Haskap's sandbox. Reading, writing, "
-                 "searching and extracting files in the workspace still work.")
+# risky-command check reads, and there that is BusyBox's (Git for Windows' sh ends at once in an
+# AppContainer; a command in another shell would not be the one checked), which is not installed.
+NO_SHELL_HERE = ("The command was not run: on Windows, commands in Haskap's workspace run in "
+                 "BusyBox's POSIX shell, which is not installed yet; .\\setup.ps1 install "
+                 "busybox installs it. Reading, writing, searching and extracting files in the "
+                 "workspace still work.")
 
 
 def _lock(cid: str) -> threading.RLock:
@@ -654,12 +655,13 @@ class Workspace:
             python=Path(sys.executable), flags=("-I", "-S", "-B"), shown=(),
             mark="HASKAP_WS_RESULT ", name="workspace")
 
-    def _confined(self, req: dict, limits, started=None) -> dict:
+    def _confined(self, req: dict, limits, started=None, readable: list[Path] = ()) -> dict:
         from harness.runtime import confined_driver
 
         try:
             return confined_driver.request(req, cwd=self.dir, writable=[self.dir],
-                                           limits=limits, driver=self._driver(), on_start=started)
+                                           readable=list(readable), limits=limits,
+                                           driver=self._driver(), on_start=started)
         except confined_driver.Unavailable as exc:
             return {"ok": False, "refused": f"it cannot run confined here ({exc}), so nothing "
                                             "ran"}
@@ -743,8 +745,15 @@ class Workspace:
         command = str(command or "").strip()
         if not command:
             raise WorkspaceError("Give the command to run.")
+        shell, readable = ["/bin/sh", "-c"], []
         if sys.platform == "win32":
-            raise WorkspaceRefused(NO_SHELL_HERE)
+            # BusyBox's sh: the POSIX shell that runs in Windows' sandbox.
+            from harness.runtime import toolchains
+
+            busybox = toolchains.busybox()
+            if busybox is None:
+                raise WorkspaceRefused(NO_SHELL_HERE)
+            shell, readable = [str(busybox), "sh", "-c"], [busybox.parent]
         seconds = min(max(float(seconds or COMMAND_SECONDS), 1.0), float(COMMAND_MAX))
         decision = download_scope.check_command(command, "haskap")
         if not decision.allowed:
@@ -761,14 +770,18 @@ class Workspace:
             # (Its folder is made by the command's worker, only when the output is long.)
             save_to = self.path(OUTPUTS) / f"command-{n}.txt"
         python_bin = str(Path(sys.executable).parent)
+        path_env = f"{python_bin}:/usr/local/bin:/usr/bin:/bin"
+        if sys.platform == "win32":
+            system = os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32")
+            path_env = os.pathsep.join([python_bin, str(readable[0]), system])
         file_mb = max(1, min(512, self.room() // (1024 * 1024) + 1))
         limits = confined_driver.Limits(cpu_seconds=int(seconds) * 2 + 10, memory_mb=2048,
                                         wall_seconds=seconds + 20, output_bytes=600_000,
                                         file_mb=file_mb)
         res = self._confined({"op": "run", "command": command, "cwd": str(self.dir),
                               "seconds": seconds, "save_to": str(save_to), "inline": INLINE,
-                              "path_env": f"{python_bin}:/usr/local/bin:/usr/bin:/bin"}, limits,
-                              started=live)
+                              "path_env": path_env, "shell": shell}, limits, started=live,
+                              readable=readable)
         if not res.get("ok"):
             why = res.get("refused") or res.get("error") or "it gave no answer"
             raise (WorkspaceRefused if res.get("refused") else WorkspaceError)(

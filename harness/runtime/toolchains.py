@@ -362,6 +362,30 @@ def copilot_home_dir(decl: dict | None = None) -> Path:
     return _home(_copilot_name(decl), _VALID["copilot"](decl))
 
 
+# Returns the folder of the pinned BusyBox (Windows only: the shell of workspace commands).
+def busybox_home_dir(decl: dict | None = None) -> Path:
+    decl = decl if decl is not None else (declared().get("busybox") or {})
+    return install_root() / f"busybox-{decl.get('version', '')}-{platform_tag()}"
+
+
+# Returns the pinned BusyBox's program when it is installed (with its python3, PYTHON3_SHIM) and
+# its marker is the pinned sha256, else None (and always None where it is not pinned: Linux and macOS).
+def busybox() -> Path | None:
+    decl = declared().get("busybox") or {}
+    if not decl.get("version") or unavailable(decl):
+        return None
+    home = busybox_home_dir(decl)
+    exe = home / "busybox.exe"
+    if exe.is_file() and (home / "python3").is_file() and _marker(home) == decl.get("sha256", ""):
+        return exe
+    return None
+
+
+# What `python3` runs in a workspace command on Windows, where Python has no python3.exe: the
+# `python` first on the command's PATH (Haskap's own). BusyBox's sh runs a file with a #! line.
+PYTHON3_SHIM = '#!/bin/sh\nexec python "$@"\n'
+
+
 # Returns the declared GitHub Copilot CLI when its binary is present and its marker equals the
 # pin (package_marker): {version, home, binary}; None otherwise (also where this platform has no
 # pin). It runs in its own sandbox (harness.subscription.copilot_cli), not in an agent's.

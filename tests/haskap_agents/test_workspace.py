@@ -32,9 +32,14 @@ import pytest
 from harness.haskap_agents import ledger, planner
 from harness.haskap_agents import workspace as ws_mod
 from harness.record import library_inputs
+from harness.runtime import toolchains
 from tests.haskap_agents.test_haskap_agents import CLAUDE, opener
 
 CID = "planner-0123456789abcdef"
+# Commands run in a POSIX shell: on Windows BusyBox's, which Haskap installs (setup.ps1 install
+# busybox); without it they are refused (test_a_command_is_refused_on_windows_without_busybox).
+NEEDS_SHELL = pytest.mark.skipif(sys.platform == "win32" and toolchains.busybox() is None,
+                                 reason="BusyBox, Windows' workspace shell, is not installed")
 
 
 @pytest.fixture
@@ -173,7 +178,7 @@ def test_a_zip_bomb_too_many_files_or_too_many_bytes_are_refused_with_nothing_ke
 
 # ----------------------------------------------------------------- running a command
 
-@pytest.mark.skipif(sys.platform == "win32", reason="no POSIX shell runs in Windows' sandbox: a workspace command is refused there (test_a_command_is_refused_on_windows)")
+@NEEDS_SHELL
 def test_a_command_runs_confined_after_the_risky_command_check_with_no_network(space,
                                                                             monkeypatch):
     from harness.runtime import confined_driver, download_scope
@@ -209,7 +214,7 @@ def test_a_command_runs_confined_after_the_risky_command_check_with_no_network(s
     assert not (space.dir / "never.txt").exists()
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="no POSIX shell runs in Windows' sandbox: a workspace command is refused there (test_a_command_is_refused_on_windows)")
+@NEEDS_SHELL
 def test_a_command_is_stopped_at_its_time_limit_and_a_long_output_is_kept_in_a_file(space):
     space.ensure()
     r = space.run("sleep 30", seconds=1)
@@ -219,12 +224,14 @@ def test_a_command_is_stopped_at_its_time_limit_and_a_long_output_is_kept_in_a_f
     assert (space.dir / r["saved"]).stat().st_size >= 20000
 
 
-# On Windows a workspace command is refused, said in words, and nothing runs: no POSIX shell
-# starts in its sandbox, and the risky-command check reads POSIX shell.
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows' refusal")
-def test_a_command_is_refused_on_windows(space):
+# On Windows without BusyBox a workspace command is refused, said in words, and nothing runs.
+def test_a_command_is_refused_on_windows_without_busybox(space, monkeypatch):
+    from harness.runtime import toolchains
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(toolchains, "busybox", lambda: None)
     space.ensure()
-    with pytest.raises(ws_mod.WorkspaceRefused, match="POSIX shell"):
+    with pytest.raises(ws_mod.WorkspaceRefused, match="BusyBox"):
         space.run("touch never.txt")
     assert not (space.dir / "never.txt").exists()
 

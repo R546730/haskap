@@ -92,6 +92,14 @@ Three things work differently for a program in Windows' sandbox, and Haskap allo
 ShellCheck's "fix" applies its changes with git: install Git for Windows in Program Files,
 where every sandboxed program may run it.
 
+Commands an agent runs in Haskap's workspace run in BusyBox's POSIX shell (busybox-w32, pinned
+by sha256 in `config/toolchains.yaml`), confined like the rest, with no network: Git for
+Windows' sh ends at once inside an AppContainer, and Haskap's command check reads POSIX shell.
+Setup installs it; `.\setup.ps1 install busybox` installs it on its own. Its folder also holds a
+`python3` that runs Haskap's Python, which has no `python3.exe` on Windows. Without it, workspace
+commands are refused, saying why, and reading, writing, searching and extracting files in the
+workspace still work.
+
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
 
@@ -104,9 +112,6 @@ them be moved, so Haskap waits for them (up to a minute for a folder) rather tha
 - OpenCode: on Linux each command it runs is kept from its connection's grant by a sandbox of
   its own; inside one AppContainer a command could read OpenCode's memory, and a program in an
   AppContainer cannot make another, so it is not run on Windows yet.
-- Running a command in Haskap's workspace: commands run in a POSIX shell, which Haskap's command
-  check reads, and none starts inside Windows' sandbox (Git's ends at once there). Reading,
-  writing, searching and extracting files in the workspace work.
 - Google Chrome must be installed by hand.
 - Voice input and voice calls on Windows on ARM (ONNX Runtime 1.23.2, which the voice call's
   end-of-turn model runs on, has no wheel for it), and tool search's model there (PyTorch's

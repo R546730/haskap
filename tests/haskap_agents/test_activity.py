@@ -24,14 +24,16 @@ import pytest
 from harness.haskap_agents import activity, conversation, planner, tools
 from harness.haskap_agents import workspace as ws_mod
 from harness.record import library_inputs
+from harness.runtime import toolchains
 from tests.haskap_agents.test_haskap_agents import CLAUDE, opener
 
-# Commands in the workspace run through a POSIX shell, which does not start in Windows' sandbox:
-# Haskap refuses them there (workspace.NO_SHELL_HERE, checked in
-# test_refusals_say_why_and_failures_are_kept_apart).
-POSIX_SHELL = pytest.mark.skipif(sys.platform == "win32",
-                                 reason="workspace commands are refused on Windows: no POSIX shell "
-                                        "starts in its sandbox (workspace.NO_SHELL_HERE)")
+# Commands in the workspace run through a POSIX shell: on Windows BusyBox's, which Haskap installs
+# (.\setup.ps1 install busybox). Without it Haskap refuses them there (workspace.NO_SHELL_HERE,
+# checked in test_refusals_say_why_and_failures_are_kept_apart).
+NO_SHELL = sys.platform == "win32" and toolchains.busybox() is None
+POSIX_SHELL = pytest.mark.skipif(NO_SHELL, reason="BusyBox, Windows' workspace shell, is not "
+                                                  "installed (setup.ps1 install busybox)")
+
 
 SECRET = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
 
@@ -164,7 +166,7 @@ def test_refusals_say_why_and_failures_are_kept_apart(home, monkeypatch):
     view = planner.first_turn(planner.create("Plot it", CLAUDE, root=root), op)
     run, out, missing, unknown = _acts(view)
     assert run["state"] == "refused"
-    if sys.platform == "win32":
+    if NO_SHELL:
         assert run["why"] == ws_mod.NO_SHELL_HERE           # no command runs there at all
     else:
         assert run["why"] == "The command was not run: it installs packages from the internet"
