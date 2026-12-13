@@ -44,6 +44,7 @@ import os
 import re
 import shutil
 import stat
+import sys
 import time
 from pathlib import Path
 
@@ -460,7 +461,23 @@ class Session:
         pinned = {_repo_folder(r) for r in self.cache.revisions}
         for name in pinned:
             (self.files / name).mkdir(exist_ok=True)
+            if sys.platform == "win32" and os.path.isjunction(self.hub / name):
+                os.rmdir(self.hub / name)       # (the link alone, _link_pinned's: not counted)
         return _tidy(self.hub, pinned)
+
+    # Windows: its jail cannot show a folder over a place in another it shows (bwrap's bind
+    #   over a bind, binds), so for a launch each pinned repository's place in its other
+    #   downloads' folder is a junction to its folder of checked files instead (removed again,
+    #   never followed, by _others; Haskap's walks take a junction for a link, _own_dir).
+    def _link_pinned(self) -> None:
+        if sys.platform != "win32" or self.hub is None:
+            return
+        import _winapi
+
+        for name in sorted({_repo_folder(r) for r in self.cache.revisions}):
+            place = self.hub / name
+            os.rmdir(place)                     # (_tidy left it empty)
+            _winapi.CreateJunction(str((self.files / name).resolve()), str(place))
 
     # Takes the cache for this launch: removes what is not of its pinned revisions, checks
     #   every file against the sha256 recorded for it, and deletes one that changed or was never
@@ -518,11 +535,13 @@ class Session:
         _save(self.where, self.cache.holds, recorded)
         self._record = recorded
         others = self._others()
-        return {"phase": "checked", "what": self.cache.what, "checked": len(kept),
-                "unchanged": unchanged, "replaced": replaced, "unrecorded": unrecorded,
-                "missing": missing, "removed": removed, "bytes": _bytes(self.files),
-                **({"others_removed": others, "others_bytes": _bytes(self.hub)}
-                   if self.hub is not None else {})}
+        found = {"phase": "checked", "what": self.cache.what, "checked": len(kept),
+                 "unchanged": unchanged, "replaced": replaced, "unrecorded": unrecorded,
+                 "missing": missing, "removed": removed, "bytes": _bytes(self.files),
+                 **({"others_removed": others, "others_bytes": _bytes(self.hub)}
+                    if self.hub is not None else {})}
+        self._link_pinned()
+        return found
 
     # Ends this launch's hold (once; later calls answer None): removes what is not of its
     #   pinned revisions, deletes a file that changed during the run, records each new file's

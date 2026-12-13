@@ -368,6 +368,26 @@ def test_a_junction_out_of_the_cache_is_removed_and_never_followed(tc, hub, tmp_
     assert done["removed"] >= 3
 
 
+# On Windows, whose jail cannot show a folder over a place in another it shows, an entry that
+# keeps its other downloads has, for its launch, a junction at its pinned repository's place in
+# them to its folder of checked files: what the Hub's client downloads there through the one
+# cache it is given lands with the checked files, and is recorded; after the launch the place
+# is an empty folder again, the junction removed as a link (not counted, nothing followed).
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' junctions")
+def test_its_pinned_repository_is_reached_through_its_other_downloads_on_windows(tc, hub):
+    e = _deepspot()
+    s = entry_cache.Session(e)
+    s.begin()
+    place = s.hub / "models--ratschlab--DeepSpotM"
+    assert os.path.isjunction(place)
+    assert os.path.samefile(place, s.files / "models--ratschlab--DeepSpotM")
+    _run_client(s.hub, hub)
+    done = s.finish()
+    assert len(done["recorded"]) == 3 and done["others_removed"] == 0, done
+    assert not os.path.isjunction(place) and place.is_dir() and not list(place.iterdir())
+    assert sorted(p.name for p in (s.files / "models--ratschlab--DeepSpotM").iterdir())
+
+
 # Scientific Skills keeps its other skills' Hub downloads too (keep_other_downloads), as a
 # person's own Hugging Face cache does: the real client's download of another model is there
 # for its next launch, which downloads nothing again, while DeepSpot-M's pinned files are kept
@@ -627,14 +647,14 @@ rev = "@REV@"
 repo = os.path.join(hub, "models--stand--weights")
 snap = os.path.join(repo, "snapshots", rev)
 out = {"hub": hub, "downloaded": [], "cached": {}, "reach": {}}
-# A snapshot's file: a link to its blob, as the Hub's client makes it; a copy of the blob where
-# links cannot be made (Windows without Developer Mode, as the Hub's client does there).
+# A snapshot's file: a link to its blob, as the Hub's client makes it; the blob itself moved
+# there where links cannot be made (Windows without Developer Mode, as the Hub's client does).
 def link(blob, path, body):
     try:
         os.symlink(os.path.join("..", "..", "blobs", blob), path)
     except OSError:
-        with open(path, "wb") as f:
-            f.write(body)
+        repo = os.path.dirname(os.path.dirname(os.path.dirname(path)))
+        os.replace(os.path.join(repo, "blobs", blob), path)
 for name, body in (("model.safetensors", b"W" * 4096), ("config.json", b"{}")):
     p = os.path.join(snap, name)
     if os.path.exists(p):
@@ -665,7 +685,10 @@ if not os.path.lexists(os.path.join(snap, "escape")):
     try:
         os.symlink("/etc/hostname", os.path.join(snap, "escape"))
     except OSError:
-        pass        # (no links here: nothing to lead out with)
+        # (Windows without the right to make links: a junction, which needs none, out to its
+        # outputs folder, which must come through whole.)
+        import _winapi
+        _winapi.CreateJunction(os.environ["OUT"], os.path.join(snap, "escape"))
 # What it cannot reach: the cache's record and its folder on this computer.
 for what in task:
     try:
@@ -750,6 +773,26 @@ def jail(tmp_path, monkeypatch, tc):
     shutil.rmtree(ptmp, ignore_errors=True)
 
 
+# Where its run is told its model cache is: the place its jail shows it at; on Windows, whose
+# jail shows a folder at its own place (harness.runtime.windows_jail), the folder itself (its
+# ``kept`` folder: the checked files, or the Hub's whole cache for one that keeps the rest).
+def _inside(entry_id: str, kept: str = entry_cache.FILES) -> str:
+    if sys.platform == "win32":
+        return os.path.realpath(entry_cache.folder(entry_id) / kept)
+    return entry_cache.INSIDE
+
+
+# Checks that its run reached neither the cache's record nor its folder on this computer (on
+# Windows, where its folder is the very one its run is given, at its own place, only the
+# record: refused).
+def _reached_none(reach: dict) -> None:
+    if sys.platform == "win32":
+        assert [v for k, v in reach.items() if k.endswith(entry_cache.RECORD)] == [
+            "PermissionError"], reach
+        return
+    assert set(reach.values()) == {"FileNotFoundError"}, reach
+
+
 def _jailed(w, entry_id: str, n: int) -> tuple[dict, list[dict]]:
     from harness.entries import run as entry_run
     from tests.entries.test_run_entry import _Checker
@@ -776,10 +819,10 @@ def test_a_jailed_agent_downloads_once_keeps_it_and_downloads_a_changed_file_aga
     w = jail
     files = entry_cache.files_dir("weights-agent")
     got, said = _jailed(w, "weights-agent", 1)
-    assert got["hub"] == entry_cache.INSIDE
+    assert got["hub"] == _inside("weights-agent")
     assert got["downloaded"] == ["model.safetensors", "config.json"] and got["cached"] == {}
     # Its cache's record and folder on this computer are not in its jail.
-    assert set(got["reach"].values()) == {"FileNotFoundError"}, got["reach"]
+    _reached_none(got["reach"])
     assert [e["reason"] for e in said] == [
         ("Its model cache (Its stand-in weights) is empty: this run downloads them, and Haskap "
          "keeps them for later runs."),
@@ -815,9 +858,9 @@ def test_a_jailed_agent_keeps_its_other_downloads_for_its_next_run(jail):
     w = jail
     where = entry_cache.folder("hub-agent")
     got, said = _jailed(w, "hub-agent", 1)
-    assert got["hub"] == entry_cache.INSIDE and not got["other_cached"]
+    assert got["hub"] == _inside("hub-agent", entry_cache.HUB) and not got["other_cached"]
     assert got["downloaded"] == ["model.safetensors", "config.json"]
-    assert set(got["reach"].values()) == {"FileNotFoundError"}, got["reach"]
+    _reached_none(got["reach"])
     assert said[1]["reason"] == (
         "Haskap recorded the sha256 of 2 files it downloaded into its model cache (config.json "
         "and model.safetensors, under 1 MB), checked before each later run. 1 thing outside its "

@@ -212,6 +212,12 @@ and closed when it ends. Its windows are never on your screen, it cannot read or
 your windows, and it has your graphics card's OpenGL as any program does. No administrator is
 needed.
 
+An entry's model cache is shown to its run at the cache folder's own place. Windows' Hugging
+Face client keeps copies, not links, in it. For an entry that keeps its other downloads too,
+each pinned repository's place among them is a junction to its checked files during the run,
+since the jail cannot show one folder over a place in another. Haskap never follows a junction
+it finds in a cache: it removes it as a link, and the folder it led to is left alone.
+
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
 
