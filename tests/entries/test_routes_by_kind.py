@@ -652,7 +652,7 @@ def test_a_client_is_told_a_window_it_does_not_know(stand_in, tmp_path, monkeypa
                             ("claude-code", "anthropic/claude-haiku-4-5"),
                             ("codex", "openai/gpt-5.5")):
         connection = "local" if model.startswith("local/") else "api_key"
-        own = tmp_path / f"{entry_id}-{model.replace('/', '_')}"
+        own = tmp_path / f"{entry_id}-{model.replace('/', '_').replace(':', '_')}"
         own.mkdir()
         entry, ctx = _context(entry_id, connection, model, own, "grant-token")
         plan = entry_run.load_runner(entry).prepare(ctx)

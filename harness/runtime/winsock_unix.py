@@ -9,7 +9,11 @@
 #   tests/native_runtime/test_winsock_unix.py.
 #
 # The paths are UTF-8 in struct sockaddr_un (sun_path is 108 bytes, so at most 107 bytes of
-# path and a closing NUL): a longer one is refused with a message naming the limit, never cut.
+# path and a closing NUL). A longer one is bound or connected through a short name for its
+# folder made for that call alone (a junction in a fresh folder of the temporary folder, removed
+# once the call returns: the socket file is in the folder itself), as Linux reaches one through
+# /proc/self/fd; where even that is too long, or no junction can be made, it is refused with a
+# message naming the limit, never cut.
 # ``accept()`` on the listener returns a usable Python socket: CPython wraps the accepted
 # handle with the listener's family and type and hands back the raw address bytes.
 #
@@ -18,6 +22,7 @@
 # adapters/_shared/injail/unix_client.py connects the same way, for the in-jail clients.
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import os
 import select
@@ -122,6 +127,49 @@ def _sockaddr(path: str) -> SockaddrUn:
     return addr
 
 
+# Yields: ``path`` itself when it fits in a sockaddr_un, else the same socket file named through
+#   a junction to its folder, in a fresh folder (a random name, made with the folder's inherited
+#   access) of the temporary folder; both are removed when the block ends (removing a junction
+#   leaves its target and what is in it). The original path when no shorter name can be made, so
+#   the call refuses it with the limit named.
+@contextlib.contextmanager
+def _short(path: str):
+    path = os.fspath(path)
+    if len(path.encode("utf-8")) <= MAX_PATH_BYTES:
+        yield path
+        return
+    import secrets
+    import tempfile
+
+    folder, name = os.path.split(os.path.abspath(path))
+    alias = os.path.join(tempfile.gettempdir(), "hx" + secrets.token_hex(6))
+    link = os.path.join(alias, "d")
+    short = os.path.join(link, name)
+    if len(short.encode("utf-8")) > MAX_PATH_BYTES:
+        yield path
+        return
+    try:
+        import _winapi
+
+        os.mkdir(alias)
+    except OSError:
+        yield path
+        return
+    try:
+        try:
+            _winapi.CreateJunction(folder, link)
+        except OSError:
+            yield path
+            return
+        yield short
+    finally:
+        for p in (link, alias):
+            try:
+                os.rmdir(p)
+            except OSError:
+                pass
+
+
 # Returns: a new overlapped, non-inheritable AF_UNIX stream SOCKET handle (an int).
 # Errors: OSError from WSASocketW (e.g. this Windows has no AF_UNIX).
 def _new_handle(lib) -> int:
@@ -185,7 +233,6 @@ class UnixSocket(socket.socket):
 def listen(path: str, backlog: int | None = 64) -> socket.socket:
     if not _IS_WINDOWS:
         raise NotImplementedError("winsock_unix.listen is for Windows; use unix_listen")
-    addr = _sockaddr(path)
     lib = _ws2()
     if os.path.lexists(path):
         if not _is_socket_file(path):
@@ -193,8 +240,10 @@ def listen(path: str, backlog: int | None = 64) -> socket.socket:
         os.unlink(path)
     handle = _new_handle(lib)
     try:
-        if lib.bind(handle, ctypes.byref(addr), ctypes.sizeof(addr)) != 0:
-            raise ctypes.WinError(ctypes.get_last_error())
+        with _short(path) as named:
+            addr = _sockaddr(named)
+            if lib.bind(handle, ctypes.byref(addr), ctypes.sizeof(addr)) != 0:
+                raise ctypes.WinError(ctypes.get_last_error())
         if backlog is not None and lib.listen(handle, backlog) != 0:
             raise ctypes.WinError(ctypes.get_last_error())
         return UnixSocket(family=AF_UNIX, type=socket.SOCK_STREAM, proto=0, fileno=handle)
@@ -210,24 +259,27 @@ def listen(path: str, backlog: int | None = 64) -> socket.socket:
 def connect(path: str, timeout: float | None = None) -> socket.socket:
     if not _IS_WINDOWS:
         raise NotImplementedError("winsock_unix.connect is for Windows; use unix_connect")
-    addr = _sockaddr(path)
     lib = _ws2()
     handle = _new_handle(lib)
     try:
         flag = ctypes.c_ulong(1 if timeout is not None else 0)
         lib.ioctlsocket(handle, _FIONBIO, ctypes.byref(flag))
-        if lib.connect(handle, ctypes.byref(addr), ctypes.sizeof(addr)) != 0:
-            code = ctypes.get_last_error()
-            if code != _WSAEWOULDBLOCK:
-                raise ctypes.WinError(code)
-            _, writable, failed = select.select([], [handle], [handle], timeout)
-            if not writable and not failed:
-                raise TimeoutError(f"connecting to {path} timed out after {timeout}s")
-            err = ctypes.c_int(0)
-            size = ctypes.c_int(ctypes.sizeof(err))
-            lib.getsockopt(handle, _SOL_SOCKET, _SO_ERROR, ctypes.byref(err), ctypes.byref(size))
-            if err.value != 0:
-                raise OSError(err.value, f"could not connect to {path}")
+        # (The short name kept until the connect has completed.)
+        with _short(path) as named:
+            addr = _sockaddr(named)
+            if lib.connect(handle, ctypes.byref(addr), ctypes.sizeof(addr)) != 0:
+                code = ctypes.get_last_error()
+                if code != _WSAEWOULDBLOCK:
+                    raise ctypes.WinError(code)
+                _, writable, failed = select.select([], [handle], [handle], timeout)
+                if not writable and not failed:
+                    raise TimeoutError(f"connecting to {path} timed out after {timeout}s")
+                err = ctypes.c_int(0)
+                size = ctypes.c_int(ctypes.sizeof(err))
+                lib.getsockopt(handle, _SOL_SOCKET, _SO_ERROR, ctypes.byref(err),
+                               ctypes.byref(size))
+                if err.value != 0:
+                    raise OSError(err.value, f"could not connect to {path}")
         flag = ctypes.c_ulong(0)
         lib.ioctlsocket(handle, _FIONBIO, ctypes.byref(flag))
         sock = socket.socket(family=AF_UNIX, type=socket.SOCK_STREAM, proto=0, fileno=handle)

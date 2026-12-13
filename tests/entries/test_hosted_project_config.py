@@ -61,7 +61,13 @@ TRUST = {"copilot-cli": "copilot: --trust-folder", "pi": "pi: --approve",
          "codex": "codex: --trust-project"}
 
 
+# Returns: Whether ``host`` is installed and its entry runs on this computer (Haskap refuses
+#   one whose manifest does not name this platform; Codex's is installed on Windows for the
+#   ChatGPT plan alone).
 def _installed(host: str) -> bool:
+    e = registry.get(host)
+    if e is not None and install.platform_key() not in e.manifest.platforms:
+        return False
     if host == "copilot-cli":
         from adapters.copilot_cli_adapter import runner
 

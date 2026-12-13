@@ -104,3 +104,37 @@ def test_a_windows_listener_accepts_and_carries_bytes_both_ways(tmp_path):
             srv.accept()
     finally:
         srv.close()
+
+# A socket whose path is longer than sockaddr_un holds is bound and reached at that path (through
+# a short name for its folder made for the call alone), and nothing of that name is left behind.
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' Winsock AF_UNIX")
+def test_a_path_longer_than_the_limit_is_bound_and_reached(tmp_path, monkeypatch):
+    import os
+    import tempfile
+
+    scratch = tmp_path / "t"
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+    deep = tmp_path.joinpath(*(["abcdefghij"] * 8))
+    deep.mkdir(parents=True)
+    path = str(deep / "bridge.sock")
+    assert len(path.encode()) > wu.MAX_PATH_BYTES
+    server = wu.unix_listen(path, 4)
+
+    def serve():
+        conn, _ = server.accept()
+        with conn:
+            conn.sendall(b"hi")
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    try:
+        assert os.listdir(deep) == ["bridge.sock"] and wu._is_socket_file(path)
+        client = wu.unix_connect(path, timeout=5)
+        assert client.recv(2) == b"hi"
+        client.close()
+        thread.join(5)
+    finally:
+        server.close()
+    assert os.listdir(scratch) == []
+    assert os.listdir(deep) == ["bridge.sock"]
