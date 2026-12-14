@@ -192,6 +192,39 @@ def test_the_watcher_says_each_change_once(monkeypatch):
     assert next(i for i in store.view()["items"] if i["title"] == "A question for you")["done"]
 
 
+# The first scan should show a blocker, but not announce a past success.
+def test_the_first_scan_only_announces_pull_requests_needing_attention(monkeypatch):
+    runs = {phase: _run("ended", pr={"number": n, "phase": phase})
+            for n, phase in enumerate(("failed", "changes", "conflict", "ready", "merged"), 1)}
+    got = _scan(monkeypatch, {}, runs)
+    assert [i["run"] for i in got] == ["failed", "changes", "conflict"]
+    assert store.view()["needs"] == 3
+    assert _scan(monkeypatch, {}, runs) == []
+
+
+# The same check failing after a retry is a new failure, even if nobody opened the first.
+def test_pull_request_alerts_follow_the_current_blocker(monkeypatch):
+    # Scan the same run as its pull request moves through review.
+    def phase(value):
+        pr = {"number": 42, "phase": value}
+        return _scan(monkeypatch, {}, {"r1": _run("ended", pr=pr)})
+
+    assert phase("pending") == []
+    first, = phase("failed")
+    assert phase("failed") == [] and store.view()["needs"] == 1
+    assert phase("pending") == []
+    assert store.view()["needs"] == 0 and store.view()["items"][0]["done"]
+    again, = phase("failed")
+    assert again["id"] != first["id"]
+    for blocker in ("changes", "conflict"):
+        alert, = phase(blocker)
+        assert alert["event"] == "failed" and store.view()["needs"] == 1
+    assert phase("ready")[0]["title"] == "#42 is ready to merge"
+    assert store.view()["needs"] == 0
+    phase("changes")
+    assert phase("closed") == [] and store.view()["needs"] == 0
+
+
 def test_what_happened_while_haskap_was_closed_is_said_on_the_next_read(monkeypatch):
     _scan(monkeypatch, {}, {"r1": _run("running")})
     # (A restart: the watcher's own memory is gone; what it saw is kept with the list.)
