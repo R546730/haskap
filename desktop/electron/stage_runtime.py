@@ -71,6 +71,43 @@ SKIP_PARTS = {'.git', '.venv', 'venv', 'node_modules', '__pycache__', '.pytest_c
               '.ruff_cache', '.mypy_cache', '.DS_Store', 'dist', 'outputs', 'haskap-data',
               '.dev-state', '.demo', '.scratch', '.ssh', '.aws', '.azure', '.kube', '.gnupg'}
 SHIPPED_TESTS = {'tests/system/check_installation.py'}
+# Of scripts/ only these ship: Settings' installation check runs run_tests.py
+# (harness.runtime.system_checks, with its timings seed), and install refusals name
+# upstream_restore.py as the way to fetch a pinned source. The rest are maintainer
+# tools (mirror, sizes, snapshots, live probes) nothing in the app invokes.
+SHIPPED_SCRIPTS = {'scripts/run_tests.py', 'scripts/test_timings_seed.json',
+                   'scripts/upstream_restore.py'}
+# Files the app never reads, left out of every package (about 3.4 MB of the 78 MB
+# staged): the translated and test-suite docs (the help agent reads English docs/
+# only, harness.haskap_agents.helper LEFT_OUT); an extraction's build inputs (the
+# runtime reads only its *.agentspec.json and fidelity-report.json,
+# harness.host.extracted); the README's logo PNG (icons render from the SVG,
+# harness.ui.brand); Electron's own tests and lockfile (packaging runs from the
+# checkout, the staged copy is never npm-installed); adapters' *.in compile inputs
+# (installs use the hashed *.lock beside them); and repository furniture
+# (.github/, TO-DO, agent instructions, the suite's conftest).
+NOT_SHIPPED = {'assets/haskap-oss.png', 'desktop/electron/package-lock.json',
+               'TO-DO.md', 'conftest.py', 'AGENTS.md', 'CLAUDE.md'}
+
+
+def _not_shipped(relative: Path) -> bool:
+    """Whether ``relative`` is tracked source the staged app never reads (above)."""
+    posix = relative.as_posix()
+    parts = relative.parts
+    if posix in NOT_SHIPPED or parts[0] == '.github':
+        return True
+    if parts[:2] in (('docs', 'i18n'), ('docs', 'testing')):
+        return True
+    if parts[:3] == ('desktop', 'electron', 'test'):
+        return True
+    if parts[0] == 'scripts':
+        return posix not in SHIPPED_SCRIPTS
+    if parts[0] == 'adapters' and relative.suffix == '.in':
+        return True
+    if len(parts) > 3 and parts[0] == 'adapters' and parts[2] == 'extraction':
+        return not (relative.name.endswith('.agentspec.json')
+                    or relative.name == 'fidelity-report.json')
+    return False
 PRIVATE = ('.env', '.env.*', '*.key', '*.pem', '*.p12', '*.pfx', '*id_rsa*', '*id_ed25519*',
            '.netrc', '.npmrc', '.pypirc', '.git-credentials', 'credentials.json', 'secrets.yaml')
 
@@ -90,6 +127,8 @@ def source_files(root: Path = ROOT) -> list[Path]:
         if relative.parts and relative.parts[0] == 'dev':
             continue
         if relative.parts and relative.parts[0] == 'tests' and relative.as_posix() not in SHIPPED_TESTS:
+            continue
+        if _not_shipped(relative):
             continue
         if relative.is_absolute() or '..' in relative.parts:
             raise ValueError('Source path leaves checkout: ' + name)
