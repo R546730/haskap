@@ -517,12 +517,6 @@ def imported_cards(you: str = "@you") -> list[dict]:
     return [card_of(r, you) for r in saved_workflows.every() if r["kind"] == "imported"]
 
 
-# Returns: The documents of the workflows the Workflows tab lists: the saved ones, newest
-#   first, then the imported ones.
-def _listed_docs(state) -> list[dict]:
-    return [r["workflow"] for r in _listed()]
-
-
 # Returns: The workflows the Workflows tab lists (harness.record.saved_workflows.every); none
 #   when the store cannot be read.
 def _listed() -> list[dict]:
@@ -541,17 +535,16 @@ def _listed() -> list[dict]:
 def export_workflows(state) -> dict:
     from harness.catalog import custom
 
-    docs, said = [], []
-    for doc in _listed_docs(state):
+    # Read the list once. Another window can change it between reads, and names can repeat.
+    docs, asks, said = [], [], []
+    for row in _listed():
+        doc = row["workflow"]
         clean, gone = strip_run_only(doc)
         docs.append(clean)
+        asks.append(list(row.get("inputs") or []))
         said += [f"{doc.get('name')}, {x}" for x in gone]
     file = {"format": WORKFLOWS_FORMAT, "version": WORKFLOWS_VERSION, "workflows": docs}
-    rows = _listed()
-    asks = [list(r.get("inputs") or []) for r in rows]
-    if len(rows) == len(docs) and any(asks) \
-            and all(r["workflow"].get("name") == d.get("name") for r, d in zip(rows, docs,
-                                                                                strict=True)):
+    if any(asks):
         file["inputs"] = asks
     return {"name": custom.file_name("workflows", "workflows"), "file": file, "left_out": said}
 
