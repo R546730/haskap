@@ -192,8 +192,8 @@ def copilot(spec: dict, folder: Path, command: list[str]):
                  "CLI reads it at that path alone; its lsp tool is off)")] if lsp else []
     lsp_said += _copilot_extensions_said(spec, folder, command)
     if not spec.get("trust"):
-        said = [f"its MCP servers ({present[0]}: as without Haskap, a headless run starts them "
-                "only in a folder it trusts; a task line `copilot: --trust-folder` trusts it)"
+        said = [(f"its MCP servers ({present[0]}: as without Haskap, a headless run starts them "
+                "only in a folder it trusts; a task line `copilot: --trust-folder` trusts it)")
                 ] if present else []
         return off, command, [], [*said, *lsp_said]
     servers, said = project_config.copilot_servers(
@@ -507,8 +507,8 @@ def codex_folder(command: list[str], cwd: str) -> Path:
 def codex(spec: dict, folder: Path, command: list[str]):
     present = (folder / project_config.CODEX_CONFIG).exists()
     if not spec.get("trust"):
-        said = [f"its {project_config.CODEX_CONFIG} (as without Haskap, Codex loads it only in a "
-                "project marked trusted; a task line `codex: --trust-project` marks it)"
+        said = [(f"its {project_config.CODEX_CONFIG} (as without Haskap, Codex loads it only in a "
+                "project marked trusted; a task line `codex: --trust-project` marks it)")
                 ] if present else []
         return [], command, [], said
     over, pre, _started, said = project_config.codex_config(
@@ -709,6 +709,17 @@ def main(argv: list[str]) -> int:
         return REFUSED
     at = command.index(MARK)
     out = [*command[:at], *extra, *command[at + 1:]]
+    if sys.platform == "win32":
+        # Windows has no exec: os.execv starts another process with its arguments joined
+        # unquoted (an empty one, or one with spaces, lost) and ends this one at once, so its
+        # caller would not wait for it. The agent is started and waited for instead.
+        import subprocess
+
+        try:
+            return subprocess.call(out)
+        except OSError as exc:
+            sys.stderr.write(f"Haskap could not start the agent: {exc}\n")
+            return REFUSED
     os.execv(out[0], out)
     return REFUSED  # not reached
 
