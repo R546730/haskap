@@ -22,7 +22,7 @@ import pytest
 
 from harness.documents import attachments
 from harness.record import library, same_name
-from harness.ui import uploads
+from harness.ui import library_view, uploads
 
 
 @pytest.fixture
@@ -51,6 +51,40 @@ def test_the_same_bytes_are_the_same_file_and_nothing_is_copied(state):
     assert code == 200 and again["same"] and again["message"] == "That file is already in your Library."
     assert again["attachment"]["id"] == rec["id"] and again["item"]["name"] == "notes.md"
     assert len(list(attachments.root_of(state.tickets_root).iterdir())) == 1
+
+
+# An upload can bring the same bytes back immediately, even under another name.
+def test_upload_after_deletion_is_available_in_the_library_again(state, monkeypatch):
+    monkeypatch.setattr(library, "_tickets_root", lambda: state.tickets_root)
+    monkeypatch.setattr(attachments, "start", attachments.create)
+    _, old = _up(state, "notes.md", b"notes")
+    _, other = _up(state, "other.md", b"other")
+    library_view.delete(state, {"ids": [old["sha256"], other["sha256"]]})
+    assert not library_view.answer(state)["items"]
+
+    code, new = _up(state, "again.md", b"notes")
+    assert code == 202 and new["id"] != old["id"]
+    [item] = library_view.answer(state)["items"]
+    assert item["name"] == "again.md" and not item["deleted"]
+    assert [row["sha256"] for row in library.tombstones()] == [other["sha256"]]
+    _, same = _up(state, "copy.md", b"notes")
+    assert same["attachment"]["id"] == new["id"]
+    library_view.delete(state, {"ids": [new["sha256"]]})
+    assert {row["sha256"] for row in library.tombstones()} == {old["sha256"], other["sha256"]}
+
+
+# When two records still share a hash, only the record with a file can be reused.
+def test_upload_reuses_the_surviving_copy_after_deletion(state, monkeypatch):
+    monkeypatch.setattr(library, "_tickets_root", lambda: state.tickets_root)
+    for name in ("first.md", "second.md"):
+        rec = attachments.create(state.tickets_root, name, b"notes", attachments.Limits())
+    library_view.delete(state, {"ids": [rec["sha256"]]})
+    [item] = library_view.answer(state)["items"]
+    assert item["deleted"]
+    code, same = _up(state, "copy.md", b"notes")
+    assert code == 200 and same["same"]
+    assert (attachments.root_of(state.tickets_root) / same["attachment"]["id"] / "original").is_file()
+    assert not library_view.answer(state)["items"][0]["deleted"]
 
 
 def test_a_same_named_file_is_asked_about_then_kept_both_or_replaced(state):
