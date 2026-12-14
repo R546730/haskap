@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 import threading
 import urllib.error
 import urllib.request
@@ -171,6 +172,9 @@ def test_the_built_page_is_cached_until_one_of_its_files_changes(tmp_path, monke
 
     french = server.page_bytes(lang="fr")
     assert b"un" in french
-    (catalogues / "fr.json").write_text(json.dumps({"one": "une, plus long"}))
-    words._CACHE.clear()                          # the catalogue cache's own stamp
+    # Even when a copy preserves the timestamp, both caches must see the size change.
+    path = catalogues / "fr.json"
+    before = path.stat()
+    path.write_text(json.dumps({"one": "une, plus long"}))
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
     assert b"une, plus long" in server.page_bytes(lang="fr")

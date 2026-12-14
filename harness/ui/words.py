@@ -24,7 +24,8 @@ SOURCES = (HERE / "index.html", HERE / "page")
 # The languages written right to left: a page translated into one of them runs right to left.
 RTL = frozenset({"ar", "he", "fa", "ur"})
 
-_CACHE: dict[str, tuple[float, dict[str, str]]] = {}
+_CatalogueCache = dict[str, tuple[tuple[Path, int, int], dict[str, str]]]
+_CACHE: _CatalogueCache = {}
 _LOCK = threading.Lock()
 
 
@@ -76,28 +77,37 @@ def pick_form(v, code: str, n=None) -> str:
     return v.get(plural_category(code, n), v["other"]) if n is not None else v["other"]
 
 
-# Returns: The catalogue of code ({} for English, an unknown code, or one with no file or a file
-#   that is not a JSON object of strings), read again when its file changes.
-def catalogue(code: str) -> dict[str, str]:
+# Returns: The translations for code, or {} for English or an unreadable catalogue. Match
+#   the page cache's file stamp so rebuilding the page also picks up the new words.
+def _read_catalogue(folder: Path, code: str, cache: _CatalogueCache, *,
+                    plurals: bool) -> dict[str, str]:
     if not code or code == "en" or not re.fullmatch(r"[A-Za-z0-9-]+", code):
         return {}
-    path = WORDS / f"{code}.json"
+    path = folder / f"{code}.json"
     try:
-        stamp = path.stat().st_mtime
+        st = path.stat()
     except OSError:
         return {}
+    stamp = (path, st.st_size, st.st_mtime_ns)
     with _LOCK:
-        hit = _CACHE.get(code)
+        hit = cache.get(code)
         if hit is not None and hit[0] == stamp:
             return hit[1]
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         raw = {}
-    got = {str(k): v for k, v in raw.items() if _usable(v)} if isinstance(raw, dict) else {}
+    if not isinstance(raw, dict):
+        raw = {}
+    got = {k: v for k, v in raw.items() if (plurals or isinstance(v, str)) and _usable(v)}
     with _LOCK:
-        _CACHE[code] = (stamp, got)
+        cache[code] = (stamp, got)
     return got
+
+
+# Returns: The page catalogue of code, read again when its file changes.
+def catalogue(code: str) -> dict[str, str]:
+    return _read_catalogue(WORDS, code, _CACHE, plurals=True)
 
 
 # Returns: The languages whose page is translated (a catalogue with words), by code.
@@ -318,31 +328,13 @@ def all_keys() -> list[str]:
 # first argument is a literal string, so tests/ui/test_server_words.py finds every one
 # (server_keys_tr). Text given to a model, written to a log or kept as a code is never tr()'s.
 SERVER = WORDS / "server"
-_SERVER_CACHE: dict[str, tuple[float, dict[str, str]]] = {}
+_SERVER_CACHE: _CatalogueCache = {}
 _HINT = re.compile(r"\{#[^}]*\}$")
 
 
 # Returns: The server catalogue of code ({} for English or none), read again when it changes.
 def server_catalogue(code: str) -> dict[str, str]:
-    if not code or code == "en" or not re.fullmatch(r"[A-Za-z0-9-]+", code):
-        return {}
-    path = SERVER / f"{code}.json"
-    try:
-        stamp = path.stat().st_mtime
-    except OSError:
-        return {}
-    with _LOCK:
-        hit = _SERVER_CACHE.get(code)
-        if hit is not None and hit[0] == stamp:
-            return hit[1]
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        raw = {}
-    got = {str(k): v for k, v in raw.items() if _usable(v)} if isinstance(raw, dict) else {}
-    with _LOCK:
-        _SERVER_CACHE[code] = (stamp, got)
-    return got
+    return _read_catalogue(SERVER, code, _SERVER_CACHE, plurals=True)
 
 
 # Set inside in_english(): tr() gives the English, for words another Haskap or a model reads.
@@ -448,31 +440,12 @@ def translator():
 #   its manifest): harness/ui/words/catalog/<code>.json, {English: translation}, the English with
 #   its spaces as one ("summary" folded). Not literals in Haskap's code, so not tr()'s.
 CATALOG = WORDS / "catalog"
-_CATALOG_CACHE: dict[str, tuple[float, dict[str, str]]] = {}
+_CATALOG_CACHE: _CatalogueCache = {}
 
 
 # Returns: The catalog catalogue of code ({} for English or none), read again when it changes.
 def catalog_catalogue(code: str) -> dict[str, str]:
-    if not code or code == "en" or not re.fullmatch(r"[A-Za-z0-9-]+", code):
-        return {}
-    path = CATALOG / f"{code}.json"
-    try:
-        stamp = path.stat().st_mtime
-    except OSError:
-        return {}
-    with _LOCK:
-        hit = _CATALOG_CACHE.get(code)
-        if hit is not None and hit[0] == stamp:
-            return hit[1]
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        raw = {}
-    got = {str(k): v for k, v in raw.items() if isinstance(v, str) and v} \
-        if isinstance(raw, dict) else {}
-    with _LOCK:
-        _CATALOG_CACHE[code] = (stamp, got)
-    return got
+    return _read_catalogue(CATALOG, code, _CATALOG_CACHE, plurals=False)
 
 
 # Returns: A catalog entry's text (from its manifest) in the language in force: its translation
