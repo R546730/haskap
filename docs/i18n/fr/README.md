@@ -59,7 +59,7 @@ conversation.
   créés vous-même. Rien ne démarre tant que vous ne l'avez pas dit
   ([Agents](../../guides/agents.md)).
 - **Un plan construit à partir du catalogue.** Décrivez ce que vous voulez. Haskap demande ce dont
-  il a besoin et propose un workflow à partir de 117 entrées du catalogue : agents de code (Claude
+  il a besoin et propose un workflow à partir de 111 entrées du catalogue : agents de code (Claude
   Code, Codex, OpenHands, Aider et d'autres), scanners de sécurité (Trivy, Gitleaks, OSV-Scanner,
   Opengrep), outils de recherche, de documentation et de médias, et packs de skills. Chacune est
   épinglée à une version et exécutée exactement comme ses auteurs l'ont conçue ([Entrées du
@@ -127,7 +127,7 @@ cd haskap
 `setup.sh` installe ce qui manque, vérifie chaque téléchargement par rapport à son hash épinglé, et
 ouvre Haskap dans votre navigateur. Relancez-le à tout moment pour reprendre ou réparer une
 installation. `./setup.sh --required-only` ignore les entrées du catalogue, et
-`./setup.sh check` affiche ce qui est installé. Détails : [Premiers pas](../../install/getting-started.md).
+`./setup.sh status` affiche ce qui est installé. Détails : [Premiers pas](../../install/getting-started.md).
 
 ## Premier démarrage
 

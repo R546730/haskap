@@ -57,7 +57,7 @@ starten.
   **Assumption auditor**, den Reviewer und den Researcher oder Agenten, die Sie
   selbst erstellt haben. Nichts startet, bevor Sie es sagen ([Agenten](../../guides/agents.md)).
 - **Ein Plan aus dem Katalog.** Beschreiben Sie, was Sie wollen. Haskap fragt nach, was es braucht,
-  und schlägt einen Workflow aus 117 Katalogeinträgen vor: Coding-Agenten (OpenCode, Codex,
+  und schlägt einen Workflow aus 111 Katalogeinträgen vor: Coding-Agenten (OpenCode, Codex,
   OpenHands, Aider und mehr), Sicherheitsscanner (Trivy, Gitleaks, OSV-Scanner, Opengrep),
   Recherche-, Dokumentations- und Medienwerkzeuge sowie Skill-Pakete. Jeder Eintrag ist auf eine
   Version festgelegt und wird genau so ausgeführt, wie seine Autoren ihn gebaut haben
@@ -125,7 +125,7 @@ cd haskap
 `setup.sh` installiert, was fehlt, prüft jeden Download gegen seinen festgelegten Hash und
 öffnet Haskap in Ihrem Browser. Führen Sie es jederzeit erneut aus, um eine Installation fortzusetzen
 oder zu reparieren. `./setup.sh --required-only` überspringt die Katalogeinträge, und
-`./setup.sh check` zeigt, was installiert ist. Details: [Erste Schritte](../../install/getting-started.md).
+`./setup.sh status` zeigt, was installiert ist. Details: [Erste Schritte](../../install/getting-started.md).
 
 ## Erster Start
 

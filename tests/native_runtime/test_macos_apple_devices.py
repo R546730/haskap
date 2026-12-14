@@ -31,8 +31,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from harness.entries import broker  # noqa: E402
-from harness.runtime import jail, macos_jail, macos_seatbelt  # noqa: E402
+from harness.entries import broker
+from harness.runtime import jail, macos_jail, macos_seatbelt
 
 TEMPLATES = ROOT / "catalog_upstream" / "gstack" / "ios-qa" / "templates"
 SHARED = ROOT / "adapters" / "_shared" / "injail"
@@ -43,7 +43,7 @@ def _xcode() -> str:
         return ""
     try:
         got = subprocess.run(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"],
-                             capture_output=True, text=True, timeout=120)
+                             check=False, capture_output=True, text=True, timeout=120)
     except (OSError, subprocess.TimeoutExpired):
         return ""
     return got.stdout.strip() if got.returncode == 0 else ""
@@ -144,7 +144,7 @@ class AppleDevicesInTheJail(unittest.TestCase):
                                if grant else ())
         made = macos_jail.build(layout, argv)
         try:
-            got = subprocess.run(made.argv, env=made.setenv, capture_output=True, text=True,
+            got = subprocess.run(made.argv, check=False, env=made.setenv, capture_output=True, text=True,
                                  timeout=timeout, cwd=self.work)
         finally:
             made.close()
@@ -213,13 +213,13 @@ class AppleDevicesInTheJail(unittest.TestCase):
     def test_its_temporary_and_cache_folders_are_its_own(self):
         from harness.runtime import macos_seatbelt
 
-        code, out = self.jailed(["/bin/sh", "-c", "getconf DARWIN_USER_TEMP_DIR; "
-                                 "getconf DARWIN_USER_CACHE_DIR"], timeout=120)
+        code, out = self.jailed(["/bin/sh", "-c", ("getconf DARWIN_USER_TEMP_DIR; "
+                                 "getconf DARWIN_USER_CACHE_DIR")], timeout=120)
         self.assertEqual(code, 0, out)
         temp, cache = self.stdout.split()[:2]
         self.assertRegex(temp, r"/T/haskap-[0-9a-f]{12}/$")
         self.assertRegex(cache, r"/C/haskap-[0-9a-f]{12}/$")
-        mine = subprocess.run(["getconf", "DARWIN_USER_TEMP_DIR"], capture_output=True,
+        mine = subprocess.run(["getconf", "DARWIN_USER_TEMP_DIR"], check=False, capture_output=True,
                               text=True).stdout.strip()
         for name in ("swbuild.tmp.haskapprobe", "TemporaryItems/NSIRD_haskapprobe",
                      "dsymutil-haskapprobe", "xcrun_db"):
@@ -233,7 +233,7 @@ class AppleDevicesInTheJail(unittest.TestCase):
 
     # The person's shared clang module cache (their own builds read it) is out of the jail's reach.
     def test_the_shared_module_cache_is_not_writable(self):
-        cache = subprocess.run(["getconf", "DARWIN_USER_CACHE_DIR"], capture_output=True,
+        cache = subprocess.run(["getconf", "DARWIN_USER_CACHE_DIR"], check=False, capture_output=True,
                                text=True).stdout.strip()
         shared = Path(cache) / "clang" / "ModuleCache"
         shared.mkdir(parents=True, exist_ok=True)
@@ -274,7 +274,7 @@ class AppleDevicesInTheJail(unittest.TestCase):
             shutil.copyfile("/bin/ls", target)
             code, out = self.jailed(["codesign", "-f", "-s", "Haskap Apple Test", str(target)])
             self.assertEqual(code, 0, out)
-            check = subprocess.run(["codesign", "-dvv", str(target)], capture_output=True,
+            check = subprocess.run(["codesign", "-dvv", str(target)], check=False, capture_output=True,
                                    text=True)
             self.assertIn("Authority=Haskap Apple Test", check.stderr)
             # Without the grant the identity is not reachable.
@@ -283,8 +283,8 @@ class AppleDevicesInTheJail(unittest.TestCase):
             self.assertNotEqual(code, 0, out)
         finally:
             subprocess.run(["security", "list-keychains", "-d", "user", "-s", *before],
-                           capture_output=True)
-            subprocess.run(["security", "delete-keychain", kc], capture_output=True)
+                           check=False, capture_output=True)
+            subprocess.run(["security", "delete-keychain", kc], check=False, capture_output=True)
 
     # gstack's daemon listens on loopback 9099 and reaches the app's StateServer on port 9999 at
     # the device tunnel's address (here a listener of the test's own on ::1 stands for it); any

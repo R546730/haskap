@@ -19,18 +19,18 @@ from harness.entries import install, local_pins, registry, upstream
 
 NEW = {"tag": "v1.111.1.0", "commit": "2f2e799f262306c130b2c251f99dbd0311b74cbe"}
 BUN = """GSTACK_BUN_DEFAULT="1.4.5"
-gstack_bun_archive_sha256() {
-  case "${2:-$GSTACK_BUN_TESTED}" in
+gstack_bun_archive_sha256() {{
+  case "${{2:-$GSTACK_BUN_TESTED}}" in
     1.4.5) case "$1" in
-      darwin-aarch64) echo %s ;;
-      darwin-x64) echo %s ;;
-      linux-x64) echo %s ;;
-      linux-aarch64) echo %s ;;
+      darwin-aarch64) echo {} ;;
+      darwin-x64) echo {} ;;
+      linux-x64) echo {} ;;
+      linux-aarch64) echo {} ;;
       *) return 1 ;;
     esac ;;
   esac
-}
-""" % ("a" * 64, "b" * 64, "c" * 64, "d" * 64)
+}}
+""".format("a" * 64, "b" * 64, "c" * 64, "d" * 64)
 LOCK = """{
   "packages": {
     "playwright-core": ["playwright-core@1.65.2", "", { "bin": { "playwright-core": "cli.js" } }, "sha512-AAAA"],

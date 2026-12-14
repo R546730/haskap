@@ -52,7 +52,7 @@ into one pipeline that you run from a conversation.
   and the Researcher, or agents you made yourself. Nothing starts until you say so
   ([Agents](docs/guides/agents.md)).
 - **A plan built from the catalog.** Describe what you want. Haskap asks what it needs and
-  proposes a workflow from 117 catalog entries: coding agents (OpenCode, Codex, OpenHands,
+  proposes a workflow from 111 catalog entries: coding agents (OpenCode, Codex, OpenHands,
   Aider and more), security scanners (Trivy, Gitleaks, OSV-Scanner, Opengrep), research,
   documentation and media tools, and skill packs. Each one is pinned to a version and run
   exactly as its authors made it ([Catalog entries](docs/guides/entries.md)).
@@ -116,8 +116,10 @@ cd haskap
 
 `setup.sh` installs what is missing, checks every download against its pinned hash, and
 opens Haskap in your browser. Run it again at any time to continue or repair an
-installation. `./setup.sh --required-only` skips the catalog entries, and
-`./setup.sh check` shows what is installed. Details: [Getting started](docs/install/getting-started.md).
+installation. `./setup.sh --required-only` skips the catalog entries,
+`./setup.sh check` only checks this computer (the sandbox, system packages, memory and
+free disk space) and installs nothing, and `./setup.sh status` shows what is installed
+and whether Haskap is running. Details: [Getting started](docs/install/getting-started.md).
 
 ## First start
 

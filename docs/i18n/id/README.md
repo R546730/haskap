@@ -58,7 +58,7 @@ dari sebuah percakapan.
   Researcher, atau agen yang Anda buat sendiri. Tidak ada yang dimulai sampai Anda memintanya
   ([Agen](../../guides/agents.md)).
 - **Rencana yang disusun dari katalog.** Jelaskan apa yang Anda inginkan. Haskap menanyakan apa yang
-  dibutuhkannya dan mengajukan alur kerja dari 117 entri katalog: agen coding (OpenCode, Codex,
+  dibutuhkannya dan mengajukan alur kerja dari 111 entri katalog: agen coding (OpenCode, Codex,
   OpenHands, Aider, dan lainnya), pemindai keamanan (Trivy, Gitleaks, OSV-Scanner, Opengrep), alat
   riset, dokumentasi, dan media, serta paket skill. Masing-masing ditetapkan ke satu versi dan
   dijalankan persis seperti yang dibuat penulisnya ([Entri katalog](../../guides/entries.md)).
@@ -122,7 +122,7 @@ cd haskap
 `setup.sh` menginstal apa yang belum ada, memeriksa setiap unduhan terhadap hash yang ditetapkan, dan
 membuka Haskap di browser Anda. Jalankan lagi kapan saja untuk melanjutkan atau memperbaiki
 instalasi. `./setup.sh --required-only` melewati entri katalog, dan
-`./setup.sh check` menampilkan apa yang sudah terinstal. Detail: [Memulai](../../install/getting-started.md).
+`./setup.sh status` menampilkan apa yang sudah terinstal. Detail: [Memulai](../../install/getting-started.md).
 
 ## Mulai pertama
 

@@ -146,7 +146,7 @@ def test_a_run_gets_the_chosen_sites_alone_under_its_own_key(tmp_path, keyring):
         bs.decrypt(bs.derive(KEYRING, 1), evs[0][3:])
     # The shim, as gstack calls it (by name, with the run's folder in its environment).
     shim = ADAPTER / "shim" / "secret-tool"
-    run = lambda *a: subprocess.run([str(shim), *a], capture_output=True, text=True,  # noqa: E731
+    run = lambda *a: subprocess.run([str(shim), *a], check=False, capture_output=True, text=True,
                                     env={"PATH": "/usr/bin:/bin", bs.KEY_ENV: str(out / "key")})
     assert run("lookup", "Title", "Chrome Safe Storage").stdout.strip() == password
     assert run("lookup", "xdg:schema", "chrome_libsecret_os_crypt_password_v2", "application",

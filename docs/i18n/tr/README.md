@@ -57,7 +57,7 @@ konuşmadan çalıştırdığınız tek bir işlem hattında birbirine bağlar.
   ya da kendi yaptığınız ajanlar. Siz söyleyene kadar hiçbir şey başlamaz
   ([Ajanlar](../../guides/agents.md)).
 - **Katalogdan kurulan bir plan.** Ne istediğinizi anlatın. Haskap neye ihtiyacı olduğunu sorar ve
-  117 katalog öğesinden bir iş akışı önerir: kodlama ajanları (OpenCode, Codex, OpenHands, Aider
+  111 katalog öğesinden bir iş akışı önerir: kodlama ajanları (OpenCode, Codex, OpenHands, Aider
   ve daha fazlası), güvenlik tarayıcıları (Trivy, Gitleaks, OSV-Scanner, Opengrep), araştırma,
   belgeleme ve medya araçları ile beceri paketleri. Her biri bir sürüme sabitlenir ve yazarlarının
   yaptığı haliyle çalıştırılır ([Katalog öğeleri](../../guides/entries.md)).
@@ -121,7 +121,7 @@ cd haskap
 `setup.sh` eksik olanları yükler, her indirmeyi sabitlenmiş karma değerine göre kontrol eder ve
 Haskap'ı tarayıcınızda açar. Bir kurulumu sürdürmek veya onarmak için istediğiniz zaman yeniden
 çalıştırın. `./setup.sh --required-only` katalog öğelerini atlar,
-`./setup.sh check` neyin yüklü olduğunu gösterir. Ayrıntılar: [Başlarken](../../install/getting-started.md).
+`./setup.sh status` neyin yüklü olduğunu gösterir. Ayrıntılar: [Başlarken](../../install/getting-started.md).
 
 ## İlk başlatma
 
