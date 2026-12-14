@@ -460,10 +460,8 @@ def host_say(cid: str, text: str) -> dict | None:
     doc = node.place.crew_doc(doc["id"]) or doc
     me = node.place.my_id()
     names = [m["name"] for m in doc.get("members") or [] if m["id"] != me]
-    agents = [str(g.get("name") or g.get("id") or "") for g in conv.get("guests") or []
-              if isinstance(g, dict)]
     return {"crew": doc["id"], "brought": brought, "problems": problems,
-            "only_people": chat.only_for_people(text, names, agents)}
+            "only_people": chat.only_for_people(text, names, chat.agent_names(conv))}
 
 
 # Says ``text`` (yours) in your crew conversation ``cid`` with no turn of Haskap's: a message

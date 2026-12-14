@@ -196,6 +196,36 @@ def test_haskap_answers_a_teammate_unless_it_is_only_for_people(haskaps, monkeyp
     assert texts[-3:] == ["@Alex can you review?", "Can we use Postgres instead?", "On it."]
 
 
+# The host and a teammate can each address an invited agent alongside a person,
+# using any of the names the group chat accepts.
+def test_mentioning_a_person_and_an_invited_agent(haskaps, monkeypatch):
+    from harness.crews import node
+    from harness.haskap_agents import groupchat
+    from harness.haskap_agents.planner import Planner
+    from harness.ui import crews_routes
+
+    ray, sam, _alex, cid, crew_id = _crew_of_three(haskaps)
+    monkeypatch.setattr(node, "current", lambda: ray.node)
+    guest = {"name": "Code Reviewer", "handle": "code-reviewer", "id": "reviewer-2"}
+    chat.edit(ray.conversations, cid, lambda c: c.update(guests=[guest]))
+    turns = []
+    monkeypatch.setattr(Planner, "run", lambda self, text: turns.append(text))
+    for i, name in enumerate(("Code Reviewer", "code-reviewer", "reviewer-2", "code-reviewer-2")):
+        text = f"@Alex and @{name} please review"
+        invited = bool(groupchat.mentioned({"guests": [guest]}, text))
+        assert crews_routes.host_say(cid, text)["only_people"] == (not invited)
+        hooks.teammate_says(ray.node, ray.crew(crew_id), sam.id, "Sam", text, f"{i:016x}")
+        assert turns == ([text.replace("@Alex", "Alex")] if invited else [])
+        turns.clear()
+
+
+# A person's name alone must not start a model turn if it matches an agent's id.
+def test_a_person_can_share_an_agents_id():
+    agents = chat.agent_names({"guests": [{"name": "Code Reviewer", "id": "alex"}]})
+    assert chat.only_for_people("@Alex please review", ["Alex"], agents)
+    assert not chat.only_for_people("@Alex and @Haskap please review", ["Alex"], agents)
+
+
 def test_a_gap_or_a_long_absence_is_filled_by_a_snapshot(haskaps):
     ray, sam, _alex, cid, crew_id = _crew_of_three(haskaps)
     sam.node.stop()

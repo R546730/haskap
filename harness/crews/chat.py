@@ -169,12 +169,22 @@ def mentioned(text: str, people: list[dict]) -> list[dict]:
     return [p for i, p in enumerate(people) if i in found]
 
 
+# Returns: The names, handles and ids an invited agent answers to in the group chat.
+def agent_names(doc: dict) -> list[str]:
+    return [name for g in doc.get("guests") or [] if isinstance(g, dict)
+            for name in (g.get("name"), g.get("handle"), g.get("id"))
+            if isinstance(name, str) and name.strip()]
+
+
 # Returns: Whether ``text`` is only for people: it @mentions at least one of ``people`` (their
 #   names) and no agent of the conversation (``agents``, their names) and not Haskap.
 def only_for_people(text: str, people: list[str], agents: list[str]) -> bool:
-    if not mentioned(text, [{"name": n} for n in people]):
+    if not mentioned(text, [{"name": n} for n in people]) or _says(text, "Haskap"):
         return False
-    return not any(_says(text, a) for a in [*agents, "Haskap"] if a and a.strip())
+    # A person's mention can also match an agent's handle. Only count mentions that
+    # will reach the group chat after the people's @ signs are removed.
+    rest = without_people(text, people)
+    return not any(_says(rest, a) for a in agents if a and a.strip())
 
 
 # Returns: ``text`` with the @ taken off mentions of ``people`` (so the group chat does not
