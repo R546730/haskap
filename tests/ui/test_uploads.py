@@ -101,6 +101,27 @@ def test_a_same_named_file_is_asked_about_then_kept_both_or_replaced(state):
     assert _names(state) == ["Budget (1).md", "budget (2).md", "budget.md"]
 
 
+# The displayed and saved names must fit the attachment limit, including the copy number.
+@pytest.mark.parametrize(("suffix", "prefix", "length"), [
+    (".md", b"", 150), (".csv", b"", 120), (".tar.gz", b"\x1f\x8b", 150),
+])
+def test_long_uploads_keep_the_extension_and_copy_number(state, monkeypatch, suffix, prefix, length):
+    monkeypatch.setattr(attachments, "start", attachments.create)
+    name = "a" * (length - len(suffix)) + suffix
+    clean = "a" * (120 - len(suffix)) + suffix
+    stem = "a" * (116 - len(suffix))
+    code, original = _up(state, name, prefix + b"first")
+    assert code == 202 and original["name"] == clean
+    code, asked = _up(state, name, prefix + b"second")
+    assert code == 409 and asked["keep_both_name"] == stem + " (1)" + suffix
+    code, kept = _up(state, name, prefix + b"second", "keep_both")
+    assert code == 202 and kept["name"] == kept["renamed"]["to"] == asked["keep_both_name"]
+    same_name.set_ask_on_upload(False)
+    code, auto = _up(state, name, prefix + b"third")
+    assert code == 202 and auto["name"] == stem + " (2)" + suffix
+    assert _names(state) == sorted([clean, kept["name"], auto["name"]])
+
+
 # Keep both must accept the name it offered, including files recognized by their full name.
 @pytest.mark.parametrize(("name", "numbered"), [
     ("README", "README (1)"), ("Makefile", "Makefile (1)"),

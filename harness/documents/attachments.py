@@ -50,6 +50,7 @@ from harness.record import same_name
 from harness.runtime import tool_paths
 
 ID = re.compile(r"att-[0-9a-f]{16}")
+NAME_MAX = 120
 # Plain text: prose, data and configuration formats, logs, and source code.
 TEXT_SUFFIXES = (
     ".txt", ".text", ".md", ".markdown", ".rst", ".adoc", ".log", ".csv", ".tsv", ".tab",
@@ -284,7 +285,7 @@ def file_type(name: str, data: bytes) -> dict[str, str]:
 def _clean_name(name: str) -> str:
     base = Path(str(name or "")).name.strip() or "attachment"
     base = re.sub(r"[\x00-\x1f\x7f]", "", base)
-    return base[:120]
+    return same_name.fit(base, NAME_MAX)
 
 
 # Returns: An attachment's record.
