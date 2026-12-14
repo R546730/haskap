@@ -15,7 +15,7 @@
 from __future__ import annotations
 
 from harness.record.saved_workflows import strip_run_only
-from harness.ui.words import tr, tr_n
+from harness.ui.words import tr, tr_known, tr_n
 
 # Haskap's own agents are made by Haskap OSS; a person's are by their GitHub user.
 MAKER = "@haskap-oss"
@@ -44,7 +44,7 @@ def joiners(saved: bool = False) -> dict:
     for g in agent_trash.guests():
         line = paid_search.search_line(g)
         out.append({"id": g.id, "name": g.name, "handle": handle_of(g), "by": MAKER,
-                    "does": g.does, **({"search": line} if line else {})})
+                    "does": tr_known(g.does), **({"search": line} if line else {})})
     if saved:
         out += _saved_joiners({x["handle"] for x in out} | {x["id"] for x in out})
     return {"agents": out}
@@ -344,7 +344,7 @@ def library(state) -> dict:
     for g in agent_trash.guests():
         rows, default = _roster(g.id, options), _follows(g.id)
         agents.append({
-            "id": g.id, "name": g.name, "by": MAKER, "version": 0, "does": g.does,
+            "id": g.id, "name": g.name, "by": MAKER, "version": 0, "does": tr_known(g.does),
             "model": _guest_model(rows, default, api_only), "runs": _guest_runs(g),
             "joins": True, "handle": handle_of(g), "profile": "", "own": False,
             "deletable": True, "roster": rows, "follows_default": default, "api_only": api_only,

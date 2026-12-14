@@ -425,7 +425,7 @@ def run_pr_text(run_dir: Path) -> tuple[str, str] | None:
     if not found:
         return None
     try:
-        fd = os.open(max(found)[1], os.O_RDONLY | os.O_NOFOLLOW)
+        fd = os.open(max(found)[1], os.O_RDONLY | file_lock.NOFOLLOW)
         with os.fdopen(fd, "rb") as fh:
             text = fh.read(MAX_BODY * 2).decode("utf-8", errors="replace")
     except OSError:

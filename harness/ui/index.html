@@ -814,7 +814,10 @@ button.small{font-size:13px;padding:3px 10px}
   padding:12px 14px;background:var(--raised)}
 .step .n{width:24px;height:24px;border-radius:min(50%,var(--r-cap));display:grid;place-items:center;flex:none;
   font-size:13px;font-weight:600;border:1px solid var(--line);color:var(--dim)}
-.step.done .n{background:var(--st-completed);border-color:var(--st-completed);color:var(--bg)}
+/* A done step: a light green ring holding a single-stroke check (doneCheck, inline SVG), not a
+   filled disc — lighter against the page, and the ring keeps the circular rhythm of the number. */
+.step.done .n{background:transparent;border-color:var(--st-completed);color:var(--st-completed)}
+.step.done .n svg{width:15px;height:15px}
 /* The step to take now is outlined; a later one is quieter until then. */
 .step.now{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .step.now .n{border-color:var(--accent);color:var(--ink)}
@@ -1130,7 +1133,8 @@ body:has(.modal) .skip-link{display:none}
 .empty .step .step-title{font-size:13px;font-weight:650;line-height:1.6}
 .empty .step .what .dim{font-size:12px;line-height:1.55;margin-top:5px}
 .empty .step > button{grid-column:2;justify-self:start;min-height:30px;font-size:12px;padding:0 11px;margin:2px 0 0}
-.empty .step.done .n{background:var(--sage);color:var(--st-completed);border-color:transparent}
+.empty .step.done .n{background:transparent;color:var(--st-completed);border-color:var(--st-completed)}
+.empty .step.done .n svg{width:13px;height:13px}
 .prompt-ideas{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 0}
 .prompt-ideas button{background:transparent;border-color:var(--line);min-height:38px;border-radius:min(999px,var(--r-cap));
   padding:0 14px;font-size:13px;color:var(--dim);gap:10px}
@@ -5216,7 +5220,7 @@ const HELP = [
     T('Your approval mode is not in Settings: choose it from the chip by the send button (see Your approval mode). Long parts open from a chevron. Addresses from earlier versions open the new section: Approval and Execution open Models, Running opens Machines, Appearance opens Voice & look.')],
    links: [[T('Models'), 'settings', 'models'], [T('Machines & keys'), 'settings', 'machines'],
      [T('System'), 'settings', 'system']]},
-  {id: 'crews', sub: true, q: T('Crews'), a: [
+  {id: 'crews', sub: true, exp: true, q: T('Crews'), a: [
     T('**An experiment.** Crews and voice calls are Haskap’s **Experiments**, still being shaped: they show only once they are installed, from the install-size step of the first start or from **Settings, System, Experiments**, which also turns them off.'),
     T('A **crew** is a conversation with Haskap that people you trust share, each person on their own Haskap. Crews is off unless you turn it on in **Settings, Crews**: turning it on asks for your Haskap password and a code Haskap emails you, and the name your teammates see. Haskap then makes a key that stays on this computer.'),
     T('**Your people.** Only people you add can reach your Haskap. **Add a person** makes a link: send it in any chat you already use. It works once and stops working in 10 minutes. They choose **Open a link** in their Settings, Crews and paste it. You both then see six emoji: check together, in person or on a call, that they are the same six in the same order, and choose **They match**. Not by text message: someone in between could change both.'),
@@ -5226,6 +5230,10 @@ const HELP = [
     T('**A step someone’s Haskap can’t run yet.** Nobody waits for an install: a step given to someone whose Haskap doesn’t have its catalog entry uses one like it that theirs has (a coding agent for a coding agent), or else runs on a Haskap that has it, the host’s first. The plan card says so, and on their copy offers the install for next time. A crew can choose **Ask them to install it** instead (the rule “When someone doesn’t have the agent a step needs”): then the step stays theirs, their yes says **Yes, and install**, the step offered to them says **Install and run**, and it waits for them as the crew’s rule says. Nothing installs without their click, unless they turn on **Install what this crew’s steps need** in Crew settings. The host’s plan card says who still needs what, with **Run it here instead** and **Give it to** someone who has it.'),
     T('Haskaps reach each other end to end encrypted (Iroh), directly or through a public relay that sees only ciphertext.')],
    links: [[T('Crews'), 'settings', 'crews']]},
+  {id: 'voice-calls', sub: true, exp: true, q: T('Voice calls'), a: [
+    T('**An experiment.** Voice calls and Crews are Haskap’s **Experiments**, still being shaped: they show only once they are installed, from the install-size step of the first start or from **Settings, System, Experiments**, which also turns them off.'),
+    T('**Start a voice call**, by the message box, starts a call in the conversation. Haskap and its guests speak with voices made on this computer, so a call sends no audio anywhere. The call has **Mute**, **Captions**, **People**, **Chat**, **Invite** and **Leave**, and your voice cuts anyone off.')],
+   links: [[T('Voice & look'), 'settings', 'look']]},
   {id: 'notifications', sub: true, q: T('Notifications'), a: [
     T('Haskap says what happened in one place: the **bell** in the sidebar’s foot. Its count is amber while something needs you. Haskap records each event where it happens, so what happened while Haskap was closed is listed when you come back, and every tab and device shows the same list, with the same items read or dismissed. The list keeps the last 50.'),
     T('- **Needs you** (the amber “!”): an approval is waiting, Haskap or a run has a question for you, or something failed (a pull request’s check, a run, a service or a scheduled job). Its card stays until you act on it or close it with ×; the item stays in the list until it is done or dismissed.\n- **Done**: Haskap answered, a run finished, a pull request was merged, a sign-in finished. Its card goes after 20 seconds; a pointer on it holds it.\n- **Saved**: a confirmation, or Moved to Trash with **Undo**, is a short line above the message box. It is never a card and never in the list.'),
@@ -5235,8 +5243,7 @@ const HELP = [
   {id: 'voice', sub: true, q: T('Voice'), a: [
     T('**Voice input.** While the message box is empty, its round button listens: what you say is typed into the box at the cursor, on this computer, and is never sent by itself. Choose the speech model in Settings, Voice & look, on the Voice card: each model shows **Download**, its progress with **Cancel**, or **✓ Downloaded**, and the one in use is marked. **Delete** removes a downloaded model that is not in use.'),
     T('**Cleaning it up.** **Clean up background noise first** removes noise before the speech model hears it, with a choice of noise-removal models. Two filters change what gets typed: **Leave out sounds that aren’t words** and **Leave out lines the model makes up in silence**. Each switch says On or Off.'),
-    T('**Test your setup**, at the bottom of the Voice card: choose **Record**, speak, then **Stop**. Haskap shows what would be typed with every setting above, and what the model wrote when a filter changed it. The recording goes only to Haskap on this computer and is not kept.'),
-    T('**Voice calls.** **Start a voice call**, by the message box, starts a call in the conversation. Haskap and its guests speak with voices made on this computer. The call has **Mute**, **Captions**, **People**, **Chat**, **Invite** and **Leave**, and your voice cuts anyone off.')],
+    T('**Test your setup**, at the bottom of the Voice card: choose **Record**, speak, then **Stop**. Haskap shows what would be typed with every setting above, and what the model wrote when a filter changed it. The recording goes only to Haskap on this computer and is not kept.')],
    links: [[T('Voice & look'), 'settings', 'look']]},
   {id: 'terms', sub: true, q: T('Tools, agents, steps, workflows and deliverables'), a: [
     T('**Catalog entry**: an open-source project that Haskap runs exactly as its makers published it, at a pinned version. The Catalog lists them.'),
@@ -5468,9 +5475,22 @@ function renderHelp(topic){
   const page = el('div', 'page helppage'); page.id = 'help-page';
   const h = el('h2', null, T('Help')); h.id = 'help-heading'; h.tabIndex = -1;
   page.append(h);
-  // The topics (a topic and the questions under it): one topic is shown at a time.
+  // The topics (a topic and the questions under it): one topic is shown at a time. The Experiment
+  // features (Crews, voice calls: marked exp) are their own Experiments section at the end, shown
+  // only while the Experiments are on; Help never lists or opens one of them while they are off.
+  const expOn = typeof experimentsOn === 'function' && experimentsOn();
   const groups = [];
-  for (const x of HELP) if (!x.sub || !groups.length) groups.push([x]); else groups[groups.length - 1].push(x);
+  for (const x of HELP) {
+    if (x.exp) continue;
+    if (!x.sub || !groups.length) groups.push([x]); else groups[groups.length - 1].push(x);
+  }
+  if (expOn) {
+    const exp = HELP.filter(x => x.exp);
+    if (exp.length) groups.push([{id: 'experiments', q: T('Experiments'), a: [
+      T('**Experiments** are features Haskap is still shaping — **Crews** and **voice calls**. They stay hidden until you install them, from the install-size step of the first start or from **Settings, System, Experiments**, which also turns them off. While they are off, the rest of Haskap shows nothing of them.')],
+      links: [[T('Experiments'), 'settings', 'system']]},
+      ...exp.map(x => ({...x, sub: true}))]);
+  }
   const at = Math.max(0, groups.findIndex(g => g.some(x => x.id === topic)));
   const shown = groups[at];
   // A link that opens Help at question x (its topic shown, the question's heading focused).
@@ -5881,11 +5901,24 @@ function renderWelcome(){
 }
 // Paints one start-page step: done (a check), the one to take now, or later; its detail; and its one
 // action button, or none (removed from the page, not hidden).
+// A completed step's mark: a single-stroke check with rounded ends, drawn as inline SVG (crisp at
+// any size, taking the step's colour) in place of the number, inside its green ring. Returns it.
+function doneCheck(){
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(ns, 'path'); p.setAttribute('d', 'M4.5 12.9L9.7 18 19.6 6.2');
+  p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor');
+  p.setAttribute('stroke-width', '2.4'); p.setAttribute('stroke-linecap', 'round');
+  p.setAttribute('stroke-linejoin', 'round');
+  svg.append(p); return svg;
+}
 function paintStep(li, s){
   li.className = 'step' + (s.done ? ' done' : s.now ? ' now' : '');
   li.dataset.state = s.done ? 'done' : s.now ? 'current' : 'later';
   if (s.now) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
-  li.querySelector('.n').textContent = s.done ? '✓' : li.dataset.key;
+  const nEl = li.querySelector('.n');
+  if (s.done) nEl.replaceChildren(doneCheck()); else nEl.textContent = li.dataset.key;
   li.querySelector('.step-title').textContent = s.title;
   const d = li.querySelector('.what .dim'); d.textContent = s.detail || ''; d.hidden = !s.detail;
   let b = li.querySelector(':scope > button');

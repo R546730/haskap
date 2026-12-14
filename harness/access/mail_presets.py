@@ -27,50 +27,59 @@
 
 from __future__ import annotations
 
+from harness.ui.words import N_, tr_known
+
 PRESETS: list[dict] = [
-    {"id": "gmail", "name": "Gmail or Google Workspace",
+    {"id": "gmail", "name": N_("Gmail or Google Workspace"),
      "host": "smtp.gmail.com", "port": 465, "security": "tls", "username": "address",
-     "password_label": "Gmail app password",
-     "password_help": "Google creates this separate password so Haskap can connect to Gmail "
-                      "and send your sign-in codes. It is different from your Haskap password "
-                      "and your normal Google password. Turn on Google 2-Step Verification, "
-                      "create an app password named Haskap at myaccount.google.com/apppasswords, "
-                      "then paste it here.",
+     "password_label": N_("Gmail app password"),
+     "password_help": N_("Google creates this separate password so Haskap can connect to Gmail "
+                         "and send your sign-in codes. It is different from your Haskap password "
+                         "and your normal Google password. Turn on Google 2-Step Verification, "
+                         "create an app password named Haskap at myaccount.google.com/apppasswords, "
+                         "then paste it here."),
      "help_url": "https://myaccount.google.com/apppasswords"},
-    {"id": "microsoft365", "name": "Outlook / Microsoft 365 (work or school)",
+    {"id": "microsoft365", "name": N_("Outlook / Microsoft 365 (work or school)"),
      "host": "smtp.office365.com", "port": 587, "security": "starttls", "username": "address",
-     "password_label": "Password",
-     "password_help": "The mailbox's password; an administrator must allow SMTP AUTH for this "
-                      "mailbox (personal Outlook.com accounts cannot send this way).",
+     "password_label": N_("Password"),
+     "password_help": N_("The mailbox's password; an administrator must allow SMTP AUTH for this "
+                         "mailbox (personal Outlook.com accounts cannot send this way)."),
      "help_url": "https://learn.microsoft.com/en-us/exchange/mail-flow-best-practices/"
                  "how-to-set-up-a-multifunction-device-or-application-to-send-email-using-"
                  "microsoft-365-or-office-365"},
     {"id": "icloud", "name": "iCloud Mail",
      "host": "smtp.mail.me.com", "port": 587, "security": "starttls", "username": "address",
-     "password_label": "App-specific password",
-     "password_help": "Make an app-specific password at account.apple.com under Sign-In and "
-                      "Security (the Apple Account needs two-factor authentication).",
+     "password_label": N_("App-specific password"),
+     "password_help": N_("Make an app-specific password at account.apple.com under Sign-In and "
+                         "Security (the Apple Account needs two-factor authentication)."),
      "help_url": "https://support.apple.com/en-us/102654"},
     {"id": "fastmail", "name": "Fastmail",
      "host": "smtp.fastmail.com", "port": 465, "security": "tls", "username": "address",
-     "password_label": "App password",
-     "password_help": "Make an app password under Settings, Privacy & Security, Manage app "
-                      "passwords; your normal Fastmail password does not work here.",
+     "password_label": N_("App password"),
+     "password_help": N_("Make an app password under Settings, Privacy & Security, Manage app "
+                         "passwords; your normal Fastmail password does not work here."),
      "help_url": "https://www.fastmail.help/hc/en-us/articles/360058752854-App-passwords"},
     {"id": "zoho", "name": "Zoho Mail",
      "host": "smtp.zoho.com", "port": 465, "security": "tls", "username": "address",
-     "password_label": "Application-specific password",
-     "password_help": "Make an application-specific password in Zoho's account security "
-                      "settings (paid domain plans use smtppro.zoho.com; other regions use "
-                      "their own server, such as smtp.zoho.eu).",
+     "password_label": N_("Application-specific password"),
+     "password_help": N_("Make an application-specific password in Zoho's account security "
+                         "settings (paid domain plans use smtppro.zoho.com; other regions use "
+                         "their own server, such as smtp.zoho.eu)."),
      "help_url": "https://www.zoho.com/mail/help/zoho-smtp.html"},
-    {"id": "other", "name": "Another mail server",
+    {"id": "other", "name": N_("Another mail server"),
      "host": "", "port": 587, "security": "starttls", "username": "",
-     "password_label": "Password",
-     "password_help": "The password the server takes for sending; where the service offers app "
-                      "passwords, make one for Haskap instead of using your main password.",
+     "password_label": N_("Password"),
+     "password_help": N_("The password the server takes for sending; where the service offers app "
+                         "passwords, make one for Haskap instead of using your main password."),
      "help_url": ""},
 ]
+
+
+# Returns: Preset ``p`` as a page shows it: its name and password's words in the person's
+#   language (tr_known), the rest as it is.
+def shown(p: dict) -> dict:
+    return {**p, **{k: tr_known(p[k]) for k in ("name", "password_label", "password_help")
+                    if p.get(k)}}
 
 
 # Returns: The preset with this id, or None.

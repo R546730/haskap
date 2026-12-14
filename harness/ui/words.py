@@ -463,12 +463,25 @@ def catalog_text(text) -> str:
     return catalog_catalogue(code).get(english) or english
 
 
+# Returns: The summaries of the voice models and noise filters Settings, Voice input offers
+#   (harness.voice.choices and harness.voice.denoise, from config/toolchains.yaml), each once.
+def voice_texts() -> list[str]:
+    from harness.voice import choices, denoise
+
+    out: dict[str, None] = {}
+    for x in (*choices.catalogue(), *denoise.catalogue()):
+        t = " ".join(str(x.summary or "").split())
+        if t:
+            out.setdefault(t, None)
+    return list(out)
+
+
 # Returns: Every text of the catalog's entries that catalog_text translates (summaries, outcomes,
 #   ways of working, risk reasons, the reasons of what they don't support, what each account it
 #   declares is used for, their graphs' words and where you can step in), the names of the kinds
 #   entries take and make, from the entries in the checkout, and the texts of the third-party
 #   accounts they use (harness.entries.accounts.person_texts: names that are words, what each
-#   does, field labels, setup steps), each once.
+#   does, field labels, setup steps), and the voice models' summaries (voice_texts), each once.
 def catalog_keys() -> list[str]:
     from harness.entries import accounts, entry_graph, injection, kinds, registry
 
@@ -482,6 +495,8 @@ def catalog_keys() -> list[str]:
         inj = injection.of(m)
         marks = [b.label for b in inj.between] + [p.label for p in inj.inside]
         for t in [m.summary, getattr(m, "outcome", ""), *(p.summary for p in m.entry_points),
+                  *(getattr(p, k, "") for p in m.entry_points
+                    for k in ("service_name", "service_does")),
                   *m.risk.reasons, *(x.reason for x in m.exceptions),
                   *(u.why for u in (getattr(m, "account_use", None) or {}).values()),
                   *graph, *marks]:
@@ -489,6 +504,10 @@ def catalog_keys() -> list[str]:
             if t:
                 out.setdefault(t, None)
     for t in accounts.person_texts():
+        out.setdefault(t, None)
+    # (What each voice model and noise filter is, as Settings, Voice input lists them: the
+    # descriptions config/toolchains.yaml pins beside them.)
+    for t in voice_texts():
         out.setdefault(t, None)
     # (The names of what entries take and make, on their graphs and in Deliverables.)
     for k in kinds.kinds().values():

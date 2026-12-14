@@ -27,6 +27,7 @@ import time
 
 from harness.memory.store import FACT_KINDS, KINDS
 from harness.runtime import private_json
+from harness.ui.words import tr
 
 NAME = "memory-settings.json"
 LOCK = "memory-settings.lock"
@@ -134,11 +135,11 @@ def share_choice(now: dict | None = None) -> str:
 # Returns: {"ok": True, "settings": current()} or {"ok": False, "error"} with nothing written.
 def save(*, on=None, project: str = "", left_out=None, kinds=None, share=None) -> dict:
     if on is not None and not isinstance(on, bool):
-        return {"ok": False, "error": "Say whether Haskap remembers between runs."}
+        return {"ok": False, "error": tr("Say whether Haskap remembers between runs.")}
     if project and not isinstance(left_out, bool):
-        return {"ok": False, "error": "Say whether the project is left out."}
+        return {"ok": False, "error": tr("Say whether the project is left out.")}
     if project == EVERYWHERE:
-        return {"ok": False, "error": "Notes for every project cannot be left out."}
+        return {"ok": False, "error": tr("Notes for every project cannot be left out.")}
     for what, value, why in ((kinds, kinds, "Choose which kinds Haskap keeps."),
                              (share, share, "Choose which kinds agents you invite get.")):
         if what is not None and (not isinstance(value, dict) or any(
@@ -150,8 +151,9 @@ def save(*, on=None, project: str = "", left_out=None, kinds=None, share=None) -
         if share is not None:
             refused = [KINDS[k][0].lower() for k, v in share.items() if v and not kept[k]]
             if refused:
-                return {"ok": False, "error": "Haskap doesn’t keep " + ", ".join(refused)
-                        + ", so agents you invite can’t be given it."}
+                return {"ok": False, "error": tr(
+                    "Haskap doesn’t keep {kinds}, so agents you invite can’t be given it.",
+                    kinds=", ".join(refused))}
         out = {**now, "kinds": kept}
         if on is not None:
             out["on"] = on
