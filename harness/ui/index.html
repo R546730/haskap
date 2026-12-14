@@ -5216,7 +5216,7 @@ const HELP = [
     T('Your approval mode is not in Settings: choose it from the chip by the send button (see Your approval mode). Long parts open from a chevron. Addresses from earlier versions open the new section: Approval and Execution open Models, Running opens Machines, Appearance opens Voice & look.')],
    links: [[T('Models'), 'settings', 'models'], [T('Machines & keys'), 'settings', 'machines'],
      [T('System'), 'settings', 'system']]},
-  {id: 'crews', sub: true, q: T('Crews'), a: [
+  {id: 'crews', sub: true, exp: true, q: T('Crews'), a: [
     T('**An experiment.** Crews and voice calls are Haskap’s **Experiments**, still being shaped: they show only once they are installed, from the install-size step of the first start or from **Settings, System, Experiments**, which also turns them off.'),
     T('A **crew** is a conversation with Haskap that people you trust share, each person on their own Haskap. Crews is off unless you turn it on in **Settings, Crews**: turning it on asks for your Haskap password and a code Haskap emails you, and the name your teammates see. Haskap then makes a key that stays on this computer.'),
     T('**Your people.** Only people you add can reach your Haskap. **Add a person** makes a link: send it in any chat you already use. It works once and stops working in 10 minutes. They choose **Open a link** in their Settings, Crews and paste it. You both then see six emoji: check together, in person or on a call, that they are the same six in the same order, and choose **They match**. Not by text message: someone in between could change both.'),
@@ -5226,6 +5226,10 @@ const HELP = [
     T('**A step someone’s Haskap can’t run yet.** Nobody waits for an install: a step given to someone whose Haskap doesn’t have its catalog entry uses one like it that theirs has (a coding agent for a coding agent), or else runs on a Haskap that has it, the host’s first. The plan card says so, and on their copy offers the install for next time. A crew can choose **Ask them to install it** instead (the rule “When someone doesn’t have the agent a step needs”): then the step stays theirs, their yes says **Yes, and install**, the step offered to them says **Install and run**, and it waits for them as the crew’s rule says. Nothing installs without their click, unless they turn on **Install what this crew’s steps need** in Crew settings. The host’s plan card says who still needs what, with **Run it here instead** and **Give it to** someone who has it.'),
     T('Haskaps reach each other end to end encrypted (Iroh), directly or through a public relay that sees only ciphertext.')],
    links: [[T('Crews'), 'settings', 'crews']]},
+  {id: 'voice-calls', sub: true, exp: true, q: T('Voice calls'), a: [
+    T('**An experiment.** Voice calls and Crews are Haskap’s **Experiments**, still being shaped: they show only once they are installed, from the install-size step of the first start or from **Settings, System, Experiments**, which also turns them off.'),
+    T('**Start a voice call**, by the message box, starts a call in the conversation. Haskap and its guests speak with voices made on this computer, so a call sends no audio anywhere. The call has **Mute**, **Captions**, **People**, **Chat**, **Invite** and **Leave**, and your voice cuts anyone off.')],
+   links: [[T('Voice & look'), 'settings', 'look']]},
   {id: 'notifications', sub: true, q: T('Notifications'), a: [
     T('Haskap says what happened in one place: the **bell** in the sidebar’s foot. Its count is amber while something needs you. Haskap records each event where it happens, so what happened while Haskap was closed is listed when you come back, and every tab and device shows the same list, with the same items read or dismissed. The list keeps the last 50.'),
     T('- **Needs you** (the amber “!”): an approval is waiting, Haskap or a run has a question for you, or something failed (a pull request’s check, a run, a service or a scheduled job). Its card stays until you act on it or close it with ×; the item stays in the list until it is done or dismissed.\n- **Done**: Haskap answered, a run finished, a pull request was merged, a sign-in finished. Its card goes after 20 seconds; a pointer on it holds it.\n- **Saved**: a confirmation, or Moved to Trash with **Undo**, is a short line above the message box. It is never a card and never in the list.'),
@@ -5235,8 +5239,7 @@ const HELP = [
   {id: 'voice', sub: true, q: T('Voice'), a: [
     T('**Voice input.** While the message box is empty, its round button listens: what you say is typed into the box at the cursor, on this computer, and is never sent by itself. Choose the speech model in Settings, Voice & look, on the Voice card: each model shows **Download**, its progress with **Cancel**, or **✓ Downloaded**, and the one in use is marked. **Delete** removes a downloaded model that is not in use.'),
     T('**Cleaning it up.** **Clean up background noise first** removes noise before the speech model hears it, with a choice of noise-removal models. Two filters change what gets typed: **Leave out sounds that aren’t words** and **Leave out lines the model makes up in silence**. Each switch says On or Off.'),
-    T('**Test your setup**, at the bottom of the Voice card: choose **Record**, speak, then **Stop**. Haskap shows what would be typed with every setting above, and what the model wrote when a filter changed it. The recording goes only to Haskap on this computer and is not kept.'),
-    T('**Voice calls.** **Start a voice call**, by the message box, starts a call in the conversation. Haskap and its guests speak with voices made on this computer. The call has **Mute**, **Captions**, **People**, **Chat**, **Invite** and **Leave**, and your voice cuts anyone off.')],
+    T('**Test your setup**, at the bottom of the Voice card: choose **Record**, speak, then **Stop**. Haskap shows what would be typed with every setting above, and what the model wrote when a filter changed it. The recording goes only to Haskap on this computer and is not kept.')],
    links: [[T('Voice & look'), 'settings', 'look']]},
   {id: 'terms', sub: true, q: T('Tools, agents, steps, workflows and deliverables'), a: [
     T('**Catalog entry**: an open-source project that Haskap runs exactly as its makers published it, at a pinned version. The Catalog lists them.'),
@@ -5468,9 +5471,22 @@ function renderHelp(topic){
   const page = el('div', 'page helppage'); page.id = 'help-page';
   const h = el('h2', null, T('Help')); h.id = 'help-heading'; h.tabIndex = -1;
   page.append(h);
-  // The topics (a topic and the questions under it): one topic is shown at a time.
+  // The topics (a topic and the questions under it): one topic is shown at a time. The Experiment
+  // features (Crews, voice calls: marked exp) are their own Experiments section at the end, shown
+  // only while the Experiments are on; Help never lists or opens one of them while they are off.
+  const expOn = typeof experimentsOn === 'function' && experimentsOn();
   const groups = [];
-  for (const x of HELP) if (!x.sub || !groups.length) groups.push([x]); else groups[groups.length - 1].push(x);
+  for (const x of HELP) {
+    if (x.exp) continue;
+    if (!x.sub || !groups.length) groups.push([x]); else groups[groups.length - 1].push(x);
+  }
+  if (expOn) {
+    const exp = HELP.filter(x => x.exp);
+    if (exp.length) groups.push([{id: 'experiments', q: T('Experiments'), a: [
+      T('**Experiments** are features Haskap is still shaping — **Crews** and **voice calls**. They stay hidden until you install them, from the install-size step of the first start or from **Settings, System, Experiments**, which also turns them off. While they are off, the rest of Haskap shows nothing of them.')],
+      links: [[T('Experiments'), 'settings', 'system']]},
+      ...exp.map(x => ({...x, sub: true}))]);
+  }
   const at = Math.max(0, groups.findIndex(g => g.some(x => x.id === topic)));
   const shown = groups[at];
   // A link that opens Help at question x (its topic shown, the question's heading focused).

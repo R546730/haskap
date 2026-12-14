@@ -66,6 +66,12 @@ def test_every_supported_route_and_every_help_link_opens_a_section(journey, tmp_
         # The GLM Coding Plan help says which key type to make in the Z.ai console.
         glm_help = page.js("return (HELP.find(x => x.id === 'provider-glm-coding').a || []).join(' ')")
         toc = page.js("return [...document.querySelectorAll('#help-page [data-part=help-toc] a')].map(a => a.getAttribute('href'))")
+        # The order the contents are expected in: every non-Experiment topic in Help's order,
+        # then (while the Experiments are on) the Experiments section and its features.
+        toc_want = page.js("""const base = HELP.filter(x => !x.exp).map(x => x.id);
+            const exp = HELP.filter(x => x.exp).map(x => x.id);
+            return (experimentsOn() && exp.length ? [...base, 'experiments', ...exp] : base)
+                .map(id => '#help/' + id)""")
         opened = {}
         for hid in sorted(linked | {f"provider-{r}" for r in _routes()}):
             # Each address is opened as a link would open it: from another page.
@@ -95,8 +101,9 @@ def test_every_supported_route_and_every_help_link_opens_a_section(journey, tmp_
     for r in _routes():
         assert f"help-provider-{r}" in sections, r
         assert opened[f"provider-{r}"] == {"focus": f"help-h-provider-{r}", "hash": f"#help/provider-{r}"}
-    # The contents list every section, in Help's order.
-    assert toc == ["#help/" + s.removeprefix("help-") for s in sections]
+    # The contents list every non-Experiment section in Help's order, then the Experiments
+    # section and its features (Crews, voice calls) while the Experiments are on.
+    assert toc == toc_want, (toc, toc_want)
     # Every linked address opens a section that exists, and the address shown
     # is that section's own.
     for hid, got in opened.items():
