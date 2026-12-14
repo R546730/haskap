@@ -3606,5 +3606,19 @@
  "Copy the key, which Capy shows only once, and paste it here.": "Capy'nin yalnızca bir kez gösterdiği anahtarı kopyala ve buraya yapıştır.",
  "captain's crew of Capy threads, which it starts, briefs, reads and archives, and runaway-stopper's scan of them.": "captain'ın başlattığı, yönlendirdiği, okuduğu ve arşivlediği Capy iş parçacıklarından oluşan ekibi ve runaway-stopper'ın bunları taraması.",
  "With your Capy account connected, captain starts Capy threads billed to your Capy organization and merges their pull requests; each merge, push and workflow run waits for your yes on the run page.": "Capy hesabın bağlıysa captain, Capy organizasyonuna faturalanan Capy iş parçacıkları başlatır ve onların pull request'lerini birleştirir; her birleştirme, push ve workflow çalıştırması çalıştırma sayfasında senin onayını bekler.",
- "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "Xcode yüklü bir Mac'te, iPhone'unuz veya iPad'iniz takılıyken, iOS uygulamanızı cihazda test eder, bulduğu hataları her biri için bir regresyon testiyle düzeltir ya da tasarımını ekran ekran inceler."
+ "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "Xcode yüklü bir Mac'te, iPhone'unuz veya iPad'iniz takılıyken, iOS uygulamanızı cihazda test eder, bulduğu hataları her biri için bir regresyon testiyle düzeltir ya da tasarımını ekran ekran inceler.",
+ "Built on DeepFilterNet2; a much bigger model than GTCRN, and as quick.": "DeepFilterNet2 üzerine kurulu; GTCRN'den çok daha büyük bir model ve aynı derecede hızlı.",
+ "Eight long-range blocks; the most thorough and the slowest, about six times DPDFNet's time.": "Sekiz uzun menzilli blok; en titiz ve en yavaşı, DPDFNet'in süresinin yaklaşık altı katı.",
+ "Four long-range blocks; for a loud room, about three times DPDFNet's time.": "Dört uzun menzilli blok; gürültülü bir oda için, DPDFNet'in süresinin yaklaşık üç katı.",
+ "Messaging from your phone": "Telefonunuzdan mesajlaşma",
+ "More accurate than base in the same languages, needs about 1.4 GB of memory.": "Aynı dillerde base'den daha doğru, yaklaşık 1,4 GB bellek gerektirir.",
+ "More accurate than small, and slower; a 950 MB download.": "small'dan daha doğru ve daha yavaş; 950 MB indirme.",
+ "Most accurate in about 100 languages; a 1 GB download, needs about 2.5 GB of memory.": "Yaklaşık 100 dilde en doğrusu; 1 GB indirme, yaklaşık 2,5 GB bellek gerektirir.",
+ "Most accurate, and the quickest; needs about 1.5 GB of memory.": "En doğrusu ve en hızlısı; yaklaşık 1,5 GB bellek gerektirir.",
+ "Quick and small. Fine for clear speech in a quiet room.": "Hızlı ve küçük. Sessiz bir odada net konuşma için yeterli.",
+ "The smallest and fastest Whisper; fine for short, clear phrases.": "En küçük ve en hızlı Whisper; kısa, net ifadeler için yeterli.",
+ "Tiny, the smallest download. Fine for a steady hum, such as a fan or an air conditioner.": "Minicik, en küçük indirme. Vantilatör veya klima gibi sabit bir uğultu için yeterli.",
+ "Two long-range blocks added; more careful, and about twice DPDFNet's time.": "İki uzun menzilli blok eklendi; daha titiz, DPDFNet'in süresinin yaklaşık iki katı.",
+ "Whisper's largest; a 1.8 GB download, and it needs a strong computer.": "Whisper'ın en büyüğü; 1,8 GB indirme ve güçlü bir bilgisayar gerektirir.",
+ "messaging gateway": "mesajlaşma ağ geçidi"
 }

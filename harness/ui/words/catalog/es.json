@@ -3606,5 +3606,19 @@
  "Copy the key, which Capy shows only once, and paste it here.": "Copia la clave, que Capy muestra una sola vez, y pégala aquí.",
  "captain's crew of Capy threads, which it starts, briefs, reads and archives, and runaway-stopper's scan of them.": "La tripulación de hilos de Capy de captain, que inicia, instruye, lee y archiva, y el análisis que runaway-stopper hace de ellos.",
  "With your Capy account connected, captain starts Capy threads billed to your Capy organization and merges their pull requests; each merge, push and workflow run waits for your yes on the run page.": "Con tu cuenta de Capy conectada, captain inicia hilos de Capy facturados a tu organización de Capy y fusiona sus pull requests; cada fusión, push y ejecución de workflow espera tu sí en la página de la ejecución.",
- "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "En un Mac con Xcode y tu iPhone o iPad conectado, prueba tu app de iOS en el dispositivo, corrige los errores que encuentra con una prueba de regresión para cada uno, o revisa su diseño pantalla por pantalla."
+ "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "En un Mac con Xcode y tu iPhone o iPad conectado, prueba tu app de iOS en el dispositivo, corrige los errores que encuentra con una prueba de regresión para cada uno, o revisa su diseño pantalla por pantalla.",
+ "Built on DeepFilterNet2; a much bigger model than GTCRN, and as quick.": "Basado en DeepFilterNet2; un modelo mucho más grande que GTCRN, e igual de rápido.",
+ "Eight long-range blocks; the most thorough and the slowest, about six times DPDFNet's time.": "Ocho bloques de largo alcance; el más minucioso y el más lento, unas seis veces el tiempo de DPDFNet.",
+ "Four long-range blocks; for a loud room, about three times DPDFNet's time.": "Cuatro bloques de largo alcance; para una sala ruidosa, unas tres veces el tiempo de DPDFNet.",
+ "Messaging from your phone": "Mensajería desde tu teléfono",
+ "More accurate than base in the same languages, needs about 1.4 GB of memory.": "Más preciso que base en los mismos idiomas, necesita unos 1,4 GB de memoria.",
+ "More accurate than small, and slower; a 950 MB download.": "Más preciso que small, y más lento; una descarga de 950 MB.",
+ "Most accurate in about 100 languages; a 1 GB download, needs about 2.5 GB of memory.": "El más preciso en unos 100 idiomas; una descarga de 1 GB, necesita unos 2,5 GB de memoria.",
+ "Most accurate, and the quickest; needs about 1.5 GB of memory.": "El más preciso y el más rápido; necesita unos 1,5 GB de memoria.",
+ "Quick and small. Fine for clear speech in a quiet room.": "Rápido y pequeño. Sirve para voz clara en una sala silenciosa.",
+ "The smallest and fastest Whisper; fine for short, clear phrases.": "El Whisper más pequeño y rápido; sirve para frases cortas y claras.",
+ "Tiny, the smallest download. Fine for a steady hum, such as a fan or an air conditioner.": "Diminuto, la descarga más pequeña. Sirve para un zumbido constante, como un ventilador o un aire acondicionado.",
+ "Two long-range blocks added; more careful, and about twice DPDFNet's time.": "Añade dos bloques de largo alcance; más cuidadoso, y unas dos veces el tiempo de DPDFNet.",
+ "Whisper's largest; a 1.8 GB download, and it needs a strong computer.": "El más grande de Whisper; una descarga de 1,8 GB, y necesita un ordenador potente.",
+ "messaging gateway": "pasarela de mensajería"
 }
