@@ -290,7 +290,53 @@ function drawerFixture() {
   checks++;
 }
 
+// Library deletion must match the displayed selection after a search or a single-item link.
+async function checkLibrarySelection() {
+  const {context, document, nodes, Element} = fixture();
+  document.head = new Element('head');
+  document.createElement = context.el;
+  document.getElementById = () => nodes.thread.lastChild;
+  const a = {id: 'a', name: 'one.txt', size: 12}, b = {id: 'b', name: 'two.txt', size: 23};
+  const requests = [];
+  Object.assign(context, {
+    URLSearchParams, view: {kind: 'library'}, api: async () => ({items: [a, b]}),
+    uiLogoLoader: () => new Element('div'), uiLoading: parent => ({swap: child => parent.append(child)}),
+    plural: (n, one, many) => n === 1 ? one : many, confirm: () => true,
+    post: async (url, body) => { requests.push([...body.ids]); return {ok: false}; },
+  });
+  vm.runInContext(fs.readFileSync(path.join(root, 'harness/ui/page/library.js'), 'utf8'), context);
+  const select = id => {
+    const card = descendants(nodes.thread.lastChild, x => x.dataset.item === id)[0];
+    const box = card.querySelector('input');
+    box.checked = true; box.onchange();
+  };
+  await context.renderLibrary();
+  select('a');
+  let finish;
+  context.api = () => new Promise(resolve => { finish = resolve; });
+  const slow = context.renderLibrary();
+  nodes.thread.lastChild.remove();
+  context.api = async () => ({items: [b]});
+  await context.renderLibrary();
+  select('b');
+  finish({items: [a]});
+  await slow;
+  await context.renderLibrary();
+  assert.equal(nodes.thread.lastChild.querySelectorAll('input').find(x => x.type === 'checkbox').checked, true);
+  await context.libraryDelete();
+  assert.deepEqual(requests, [['b']], 'a filtered-out file must stay out of the delete request');
+  context.api = async () => ({items: [a, b]});
+  context.view.id = 'a';
+  await context.renderLibrary();
+  assert.equal(descendants(nodes.thread.lastChild, x => x.className === 'lib-selection')[0].hidden, true);
+  select('a');
+  await context.libraryDelete();
+  assert.deepEqual(requests[1], ['a'], 'the single-file view must only delete that file');
+  checks++;
+}
+
 (async () => {
+  await checkLibrarySelection();
   const {context, nodes} = fixture();
   vm.runInContext(actualFunction('drawLocked'), context);
   await context.drawLocked({ready: true, owner: true});
