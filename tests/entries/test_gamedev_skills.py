@@ -71,9 +71,14 @@ def test_its_art_generation_has_haskaps_routes_and_the_persons_accounts():
 
 def test_each_engine_is_pinned_for_every_computer_its_vendor_publishes_for():
     m = _pack().manifest
-    assert set(m.install.release) == set(manifest.DEFAULT_PLATFORMS)
-    assert set(m.pack.tools) >= TOOLS
-    for plat in manifest.DEFAULT_PLATFORMS:
+    everywhere = {*manifest.DEFAULT_PLATFORMS, "windows-x64"}
+    assert set(m.install.release) == everywhere
+    assert not m.pack.tools
+    for plat in sorted(everywhere):
+        assert set(m.pack.platform_tools[plat]) >= TOOLS, plat
+        # Each its Windows build there.
+        assert all(p.endswith((".exe", ".js")) == plat.startswith("windows")
+                   for p in m.pack.platform_tools[plat].values()), plat
         names = {d.url.rsplit("/", 1)[1] for d in (m.install.release[plat],
                                                   *m.install.extra[plat])}
         for part in ("Godot_v4.7.2-stable", "_mono_", "dotnet-sdk-9.0.319", "rustc-1.99.1",
@@ -174,18 +179,27 @@ def test_its_connected_itch_key_passes_beside_the_environment(tmp_path, monkeypa
 
 def _jail_ready() -> bool:
     from harness.runtime import display
+    from tests.support import pack_jail
 
     e = registry.get("gamedev-skills")
+    if sys.platform == "win32":
+        # Its own desktop on Windows (display.WindowsDesktop), made with its jail.
+        return (e is not None and install.installed(e) is not None
+                and pack_jail.jail_works())
     return (e is not None and shutil.which("bwrap") is not None
             and install.platform_key() == "linux-x64"
             and install.installed(e) is not None and display.server() is not None)
 
 
 # Runs ``script`` with /bin/sh in the pack's host's real jail (its engines on PATH, its source
-# and installation read-only, a virtual display), offline, in working folder run/ws.
+# and installation read-only, a virtual display), offline, in working folder run/ws; on
+# Windows ``windows`` with Windows PowerShell, the shell its hosts run commands in there, on
+# a desktop of its own.
 # Returns: The finished process.
-def _jailed(tmp_path: Path, script: str, timeout: int = 900) -> subprocess.CompletedProcess:
+def _jailed(tmp_path: Path, script: str, timeout: int = 900,
+            windows: str = "") -> subprocess.CompletedProcess:
     from harness.runtime.run_env import subprocess_env
+    from tests.support import pack_jail
 
     run, ptmp = tmp_path / "run", tmp_path / "ptmp"
     ws = run / "ws"
@@ -194,9 +208,16 @@ def _jailed(tmp_path: Path, script: str, timeout: int = 900) -> subprocess.Compl
     ptmp.mkdir()
     relay = winsock_unix.unix_bind(str(ptmp / "relay.sock"))
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[run])
+    argv = ["/bin/sh", "-c", script]
+    if sys.platform == "win32":
+        argv = [*pack_jail.shell(run), windows]
+        timeout *= 3
     req = {"entry": "claude-code", "pack": "gamedev-skills", "proxy_socket": "/tmp/relay.sock",
-           "plan": {"argv": ["/bin/sh", "-c", script],
-                    "env": {"HOME": str(run / "home"), "TMPDIR": str(run / "home")},
+           "plan": {"argv": argv,
+                    "env": {"HOME": str(run / "home"), "TMPDIR": str(run / "home"),
+                            **({"APPDATA": str(run / "home" / "AppData" / "Roaming"),
+                                "USERPROFILE": str(run / "home")}
+                               if sys.platform == "win32" else {})},
                     "chdir": str(ws), "ro": [], "rw": [str(run)]}}
     screen = b.display_for(req)
     cmd, env, tok = b.command(req, display=screen)
@@ -233,13 +254,50 @@ GAME = {
 }
 
 
+# A Windows preset, its templates named in it (as the brief says there), with a console
+# wrapper that writes what the game prints.
+def _windows_preset(inst: Path) -> str:
+    t = inst.as_posix() + "/templates"
+    return ('\n[preset.1]\n\nname="Windows"\nplatform="Windows Desktop"\nrunnable=true\n'
+            'export_filter="all_resources"\nexport_path="build/game.exe"\n\n'
+            '[preset.1.options]\n\n'
+            f'custom_template/debug="{t}/windows_debug_x86_64.exe"\n'
+            f'custom_template/release="{t}/windows_release_x86_64.exe"\n'
+            'debug/export_console_wrapper=2\nbinary_format/architecture="x86_64"\n'
+            'binary_format/embed_pck=false\napplication/modify_resources=false\n'
+            'codesign/enable=false\n')
+
+
+# Each line of a Windows PowerShell script stopped at the first program that fails.
+def _ps(*lines: str) -> str:
+    return "; ".join(f"{line}; if ($LASTEXITCODE) {{ exit $LASTEXITCODE }}" for line in lines)
+
+
 # The real jail, offline: Godot imports the project, exports it as a pack (no templates) and as
 # a Linux build with the pinned templates (linked where Godot looks, as its brief says), and
-# both the pack and the exported program run headless and print the sum.
+# both the pack and the exported program run headless and print the sum. On Windows, on a
+# desktop of its own, the same with a Windows build whose templates its preset names.
 @pytest.mark.skipif(not _jail_ready(), reason="gamedev-skills, Xvfb or bubblewrap is not installed")
 def test_the_jail_imports_exports_and_runs_a_tiny_godot_project(tmp_path):
     inst = install.installed(_pack()).resolve()
     _files(tmp_path / "run" / "ws", GAME)
+    if sys.platform == "win32":
+        presets = tmp_path / "run" / "ws" / "game" / "export_presets.cfg"
+        presets.write_text(presets.read_text(encoding="utf-8") + _windows_preset(inst),
+                           encoding="utf-8")
+        proc = _jailed(tmp_path, "", windows=_ps(
+            "godot --headless --version", "cd game; mkdir build | Out-Null",
+            "godot --headless --path . --import",
+            "godot --headless --path . --export-pack Linux build/game.pck",
+            "godot --headless --main-pack build/game.pck --quit-after 60",
+            "godot --headless --path . --export-release Windows build/game.exe",
+            "./build/game.console.exe --headless --quit-after 60"))
+        assert proc.returncode == 0, (proc.stdout[-3000:], proc.stderr[-3000:])
+        assert "4.7.2.stable.official" in proc.stdout
+        assert proc.stdout.count("berries=42") == 2, proc.stdout[-2000:]
+        build = tmp_path / "run" / "ws" / "game" / "build"
+        assert (build / "game.pck").is_file() and (build / "game.exe").is_file()
+        return
     proc = _jailed(tmp_path, (
         "set -e; godot --headless --version; cd game; "
         "mkdir -p ~/.local/share/godot/export_templates build; "
@@ -271,6 +329,17 @@ CGO = {
                                    '"ReplicatedStorage": {"Shared": {"$path": "src"}}}}\n'),
     "place/src/init.luau": "return 42\n",
 }
+# On Windows: Ebitengine needs no cgo there, so a Go program alone; and a Rust program, linked
+# with the toolchain's own MinGW linker.
+WINDOWS_PROGRAMS = {
+    "go.mod": "module berries\n\ngo 1.25\n",
+    "main.go": 'package main\n\nimport "fmt"\n\nfunc main() { fmt.Println("go=", 6*7) }\n',
+    "economy.luau": CGO["economy.luau"],
+    "place/default.project.json": CGO["place/default.project.json"],
+    "place/src/init.luau": CGO["place/src/init.luau"],
+    "crate/Cargo.toml": '[package]\nname = "berries"\nversion = "0.1.0"\nedition = "2021"\n',
+    "crate/src/main.rs": 'fn main() { println!("rust={}", 6 * 7); }\n',
+}
 
 
 # The real jail, offline: each other engine's program answers from PATH. Go builds the cgo
@@ -279,6 +348,29 @@ CGO = {
 @pytest.mark.skipif(not _jail_ready(), reason="gamedev-skills, Xvfb or bubblewrap is not installed")
 def test_the_jail_runs_each_other_engine_from_path(tmp_path):
     inst = install.installed(_pack()).resolve()
+    if sys.platform == "win32":
+        _files(tmp_path / "run" / "ws", WINDOWS_PROGRAMS)
+        proc = _jailed(tmp_path, "", windows=_ps(
+            "cargo --version", "rustfmt --version", "go version",
+            "go build -o berries.exe .", "./berries.exe",
+            "cargo build --offline --manifest-path crate/Cargo.toml",
+            "./crate/target/debug/berries.exe",
+            "love --version", "java -version 2>&1 | ForEach-Object { \"$_\" }",
+            f"java -jar '{inst}/defold/bob.jar' --version",
+            "python3 -c \"import pygame, PIL; print('pygame=' + pygame.version.ver, "
+            "'pil=' + PIL.__version__)\"",
+            "lune run economy.luau", "rojo build place/default.project.json -o place.rbxlx",
+            "selene --version", "luau-lsp --version",
+            "butler --version 2>&1 | ForEach-Object { \"$_\" }", "node --version",
+            "npm --version", "dotnet --version"))
+        assert proc.returncode == 0, (proc.stdout[-3000:], proc.stderr[-3000:])
+        out = proc.stdout
+        for said in ("cargo 1.99.1", "go1.27.4", "go= 42", "rust=42", "LOVE 11.5", "25.0.5",
+                     "1.14.1", "pygame=2.5.8", "pil=13.0.0", "lune=42", "selene 0.32.0",
+                     "1.70.1", "v15.32.0", "v24.21.0", "9.0.319"):
+            assert said in out, (said, out[-3000:], proc.stderr[-2000:])
+        assert (tmp_path / "run" / "ws" / "place.rbxlx").is_file()
+        return
     _files(tmp_path / "run" / "ws", CGO)
     proc = _jailed(tmp_path, (
         "set -e; cargo --version; rustfmt --version; go version; "
