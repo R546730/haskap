@@ -226,7 +226,7 @@ class World:
                                    sha256=hashlib.sha256(text.encode()).hexdigest()))
         for rel, text in a["workspace"].items():
             (Path(workspace) / rel).parent.mkdir(parents=True, exist_ok=True)
-            (Path(workspace) / rel).write_text(text, encoding="utf-8")
+            (Path(workspace) / rel).write_bytes(text.encode())   # as given, as git_repo
         if a["verdict"]:
             (Path(workspace) / hw.VERDICT_FILE).write_text(
                 json.dumps({"verdict": a["verdict"], "note": a["note"]}), encoding="utf-8")

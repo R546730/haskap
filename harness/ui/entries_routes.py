@@ -218,7 +218,7 @@ def images_of(m) -> dict | None:
         route = images.connected_payer()
     except Exception:  # noqa: BLE001 - unreadable connections: what to connect is said
         route = ""
-    return {"works": bool(route), "how": images.payer_words(route)}
+    return {"works": bool(route), "how": tr_known(images.payer_words(route))}
 
 
 # Returns: Entry e's own sign-in with its vendor (harness.entries.vendor_signins.card), or None.
@@ -849,9 +849,10 @@ def request_limit_of(m) -> dict | None:
 
     def words(x) -> str:
         if x.limits is None:
-            return "no limit of requests"
-        return f"{x.limits.requests}" + (" for each of its agents' turns"
-                                         if x.limits.per == "agent" else "")
+            return tr("no limit of requests")
+        if x.limits.per == "agent":
+            return tr("{n} for each of its agents' turns", n=x.limits.requests)
+        return str(x.limits.requests)
 
     if m.kind == "skill-pack":
         hosts = []
@@ -859,7 +860,8 @@ def request_limit_of(m) -> dict | None:
             h = registry.get(hid)
             if h is not None:
                 hosts.append(f"{h.manifest.name} {words(h.manifest)}")
-        said = "its host agent's own" + (f" ({', '.join(hosts)})" if hosts else "")
+        said = (tr("its host agent's own ({hosts})", hosts=", ".join(hosts)) if hosts
+                else tr("its host agent's own"))
     else:
         said = words(m)
     return {"own": s.entries.get(m.id), "all": s.all, "recommended": said,

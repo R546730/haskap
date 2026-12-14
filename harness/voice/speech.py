@@ -42,6 +42,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from harness.runtime import file_lock, private_json, toolchains
+from harness.ui.words import tr
 from harness.voice import runtime
 
 PREFIX = "voice-speech-"
@@ -445,23 +446,23 @@ def state() -> dict:
     except ValueError:
         decl = {}
     if not decl:
-        return {"state": "not_pinned", "detail": "This Haskap pins no voices for calls.",
+        return {"state": "not_pinned", "detail": tr("This Haskap pins no voices for calls."),
                 "done": 0, "total": 0}
     if find() is not None:
-        return {"state": "ready", "detail": "Voices: ready.", "done": total, "total": total}
+        return {"state": "ready", "detail": tr("Voices: ready."), "done": total, "total": total}
     with _LOCK:
         st = dict(_INSTALL)
     if st.get("state") in ("installing", "failed"):
-        return {"detail": ("Installing the voices…" if st["state"] == "installing"
-                           else st.get("error") or "The voices could not be installed."),
+        return {"detail": (tr("Installing the voices…") if st["state"] == "installing"
+                           else st.get("error") or tr("The voices could not be installed.")),
                 "total": total, **st}
     if runtime.find() is None:
         return {"state": "no_engine", "done": 0, "total": total,
-                "detail": "Voice input is not installed, and calls need it. "
-                          + runtime.how_to_install("first")}
+                "detail": tr("Voice input is not installed, and calls need it. {how}",
+                             how=runtime.how_to_install("first"))}
     return {"state": "not_installed", "done": 0, "total": total,
-            "detail": f"The voices are not installed yet (about {total // (1 << 20)} MB, "
-                      "installed the first time you start a call)."}
+            "detail": tr("The voices are not installed yet (about {mb} MB, installed the "
+                         "first time you start a call).", mb=total // (1 << 20))}
 
 
 # Returns: An earlier speech folder's copy of a file with this name, size and sha256, or None.

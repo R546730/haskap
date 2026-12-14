@@ -3606,5 +3606,19 @@
  "Copy the key, which Capy shows only once, and paste it here.": "复制密钥（Capy 只显示一次），并粘贴到这里。",
  "captain's crew of Capy threads, which it starts, briefs, reads and archives, and runaway-stopper's scan of them.": "captain 的 Capy 线程团队（由它启动、布置任务、读取和归档），以及 runaway-stopper 对这些线程的扫描。",
  "With your Capy account connected, captain starts Capy threads billed to your Capy organization and merges their pull requests; each merge, push and workflow run waits for your yes on the run page.": "连接你的 Capy 账户后，captain 会启动计费到你的 Capy 组织的 Capy 线程，并合并它们的拉取请求；每次合并、推送和工作流运行都会等待你在运行页面同意。",
- "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "在装有 Xcode 并连接了你的 iPhone 或 iPad 的 Mac 上，在设备上测试你的 iOS 应用，修复发现的每个 bug 并为其加上回归测试，或逐屏审查它的设计。"
+ "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "在装有 Xcode 并连接了你的 iPhone 或 iPad 的 Mac 上，在设备上测试你的 iOS 应用，修复发现的每个 bug 并为其加上回归测试，或逐屏审查它的设计。",
+ "Built on DeepFilterNet2; a much bigger model than GTCRN, and as quick.": "基于 DeepFilterNet2；模型比 GTCRN 大得多，速度一样快。",
+ "Eight long-range blocks; the most thorough and the slowest, about six times DPDFNet's time.": "八个长程模块；最彻底也最慢，耗时约为 DPDFNet 的六倍。",
+ "Four long-range blocks; for a loud room, about three times DPDFNet's time.": "四个长程模块；适合嘈杂的房间，耗时约为 DPDFNet 的三倍。",
+ "Messaging from your phone": "从手机发消息",
+ "More accurate than base in the same languages, needs about 1.4 GB of memory.": "在相同语言上比 base 更准确，需要约 1.4 GB 内存。",
+ "More accurate than small, and slower; a 950 MB download.": "比 small 更准确，也更慢；需下载 950 MB。",
+ "Most accurate in about 100 languages; a 1 GB download, needs about 2.5 GB of memory.": "在约 100 种语言上最准确；需下载 1 GB，需要约 2.5 GB 内存。",
+ "Most accurate, and the quickest; needs about 1.5 GB of memory.": "最准确，也最快；需要约 1.5 GB 内存。",
+ "Quick and small. Fine for clear speech in a quiet room.": "快速、小巧。适合安静房间里清晰的语音。",
+ "The smallest and fastest Whisper; fine for short, clear phrases.": "最小、最快的 Whisper；适合简短、清晰的短语。",
+ "Tiny, the smallest download. Fine for a steady hum, such as a fan or an air conditioner.": "极小，下载量最小。适合持续的嗡嗡声，例如风扇或空调。",
+ "Two long-range blocks added; more careful, and about twice DPDFNet's time.": "增加了两个长程模块；更细致，耗时约为 DPDFNet 的两倍。",
+ "Whisper's largest; a 1.8 GB download, and it needs a strong computer.": "Whisper 中最大的模型；需下载 1.8 GB，并且需要性能强的电脑。",
+ "messaging gateway": "消息网关"
 }

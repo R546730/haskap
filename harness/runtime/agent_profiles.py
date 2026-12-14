@@ -34,6 +34,7 @@ from pathlib import Path
 
 from harness.paths import config_dir
 from harness.runtime import file_lock, private_json
+from harness.ui.words import tr
 
 # The positions of every agent's chain: a primary and up to five ordered
 # backups. The one limit: the pages, the recommendation, a run's definition
@@ -585,10 +586,10 @@ def validate(profile_id: str, primary: dict | None, backups: list[dict] | None =
     out: list[dict] = []
     p = normalise(primary)
     if p is None:
-        return [{"slot": "primary", "message": "Choose a primary model."}]
+        return [{"slot": "primary", "message": tr("Choose a primary model.")}]
     backups = list(backups or ())
     if len(backups) > MAX_BACKUPS:
-        out.append({"slot": "backups", "message": f"At most {MAX_BACKUPS} backups."})
+        out.append({"slot": "backups", "message": tr("At most {n} backups.", n=MAX_BACKUPS)})
     # A choice already saved stays, whatever has happened to its connection
     # since: only a choice new to this profile has to be usable to be saved.
     current = get(profile_id)
@@ -597,12 +598,12 @@ def validate(profile_id: str, primary: dict | None, backups: list[dict] | None =
     for slot, sel in [("primary", p), *((f"backup {i + 1}", normalise(b))
                                         for i, b in enumerate(backups[:MAX_BACKUPS]))]:
         if sel is None:
-            out.append({"slot": slot, "message": "Choose a model or remove this backup."})
+            out.append({"slot": slot, "message": tr("Choose a model or remove this backup.")})
             continue
         if slot != "primary":
             key = (sel["route"], sel["model"])
             if key in seen:
-                out.append({"slot": slot, "message": "Already in this chain."})
+                out.append({"slot": slot, "message": tr("Already in this chain.")})
                 continue
             seen.add(key)
         a = availability.of(sel, d.needs, profile=profile_id, rts=rts)
