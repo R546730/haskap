@@ -329,7 +329,7 @@ def test_it_runs_jailed_searches_through_haskap_and_draws_its_figure(tmp_path, m
     # browser drawing the PNG (escalated to the run's safety check, which was asked).
     rows = [json.loads(ln) for ln in (tmp_path / "record" / "execve-audit.jsonl")
             .read_text().splitlines() if ln.strip()]
-    assert rows and all(r.get("decision") == "allow" for r in rows), rows
+    assert rows and all(r.get("decision") in ("allow", "changed-allow") for r in rows), rows
     shown = [(str(r.get("via")), " ".join(r.get("argv") or [])) for r in rows]
     assert any(v == "classify" and " -u " in a and "/python" in a for v, a in shown), shown
     browser = [(v, a) for v, a in shown

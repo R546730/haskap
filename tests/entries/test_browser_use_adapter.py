@@ -279,7 +279,7 @@ def test_it_runs_jailed_and_reads_a_page_through_the_relay(tmp_path):
     # Every program it started went through the kernel-level exec check.
     audit = [json.loads(ln) for ln in (record / "execve-audit.jsonl").read_text().splitlines()
              if ln.strip()]
-    assert audit and all(r.get("decision") == "allow" for r in audit), audit
+    assert audit and all(r.get("decision") in ("allow", "changed-allow") for r in audit), audit
     started = " ".join(" ".join(r.get("argv") or []) for r in audit)
     assert "browser_harness.daemon" in started and "browser_use.repl.worker" in started
 

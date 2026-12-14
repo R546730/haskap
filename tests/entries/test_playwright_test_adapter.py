@@ -304,4 +304,7 @@ def test_its_host_runs_it_under_the_exec_check_and_reports_with_screenshots(tmp_
     audit = [json.loads(line) for line in
              (run / execve_guard.RECORD_NAME).read_text().splitlines()]
     assert any("chrome-headless-shell" in str(r.get("program")) for r in audit)
-    assert all(r.get("decision") == "allow" for r in audit)
+    # (A program that became another before the check saw it, as the tool shell becomes bash at
+    # once, is checked again as it now is: changed-allow is that second check allowing it.)
+    assert all(r.get("decision") in ("allow", "changed-allow") for r in audit), \
+        [r for r in audit if r.get("decision") not in ("allow", "changed-allow")]
