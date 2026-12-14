@@ -243,7 +243,8 @@ def _compressible(ctype: str) -> bool:
 def _accepts_gzip(header: str) -> bool:
     accepted = {}
     for entry in header.lower().split(","):
-        name, _, params = entry.strip().partition(";")
+        name, _, params = entry.partition(";")
+        name = name.strip()
         quality = 1.0
         for param in params.split(";"):
             key, _, value = param.strip().partition("=")
@@ -2382,7 +2383,7 @@ class Handler(BaseHTTPRequestHandler):
             # variant's ETag its own, and a bodyless 304 while nothing changed
             # instead of the whole page again on every reload.
             vary = f"Accept-Encoding, Accept-Language, {language.HEADER}"
-            if "gzip" in str(self.headers.get("Accept-Encoding") or "").lower():
+            if _accepts_gzip(str(self.headers.get("Accept-Encoding") or "")):
                 # (Compressed: a phone or another computer on a slow link loads 0.7 MB, not
                 # 2.5 MB. The page holds no data, so compressing it reveals nothing.)
                 body, encoding = _gzipped(page), "gzip"
