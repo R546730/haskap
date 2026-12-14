@@ -74,8 +74,8 @@ compute:
   machine: true
   # Haskap's pinned Copilot CLI is built for Linux (config/toolchains.yaml copilot). Its
   # Windows x64 build is pinned and installed with PowerShell 7 and Node, but not offered there
-  # yet: in Windows' sandbox its check hook and MCP servers do not start
-  # (docs/install/windows.md).
+  # yet: in Windows' sandbox it starts no program (its commands, check hook and MCP servers),
+  # as its runtime makes their pipes under a name the sandbox refuses (docs/install/windows.md).
   platforms: [linux-x64, linux-arm64]
   gpu: none
   memory_mb: 2048

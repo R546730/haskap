@@ -257,8 +257,12 @@ run says so: on Linux they run through Haskap's checked shell and server.
   commands in (`pwsh` in `config/toolchains.yaml`, by sha256) and the Node its own package runs
   on (its single-executable binary ignores `NODE_OPTIONS`, so it cannot load the preload Node
   needs in the sandbox; Haskap unpacks the package once per version beside the toolchains, in
-  `copilot-package`). In the sandbox its check hook and its MCP servers do not start yet, so
-  it is not offered on Windows.
+  `copilot-package`). It starts in the sandbox and reaches the model, but it starts no
+  program there: its runtime makes each program's input and output pipes under its own name
+  (`\\.\pipe\copilot-command-…`), and the sandbox lets a program make a pipe only under
+  `\\.\pipe\LOCAL\`. Every command, its check hook (`spawn pwsh.exe EACCES`, though the
+  pinned PowerShell is the one it finds, first on its `PATH` and readable by every container)
+  and its MCP servers fail with "Access is denied", so it is not offered on Windows.
 - Voice input and voice calls on Windows on ARM (ONNX Runtime 1.23.2, which the voice call's
   end-of-turn model runs on, has no wheel for it), and tool search's model there (PyTorch's
   CPU build is pinned for x64). On x64 all three work.
