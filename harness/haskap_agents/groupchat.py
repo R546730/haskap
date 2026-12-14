@@ -1549,9 +1549,9 @@ def _needs_you(conv, name: str, said: str, card_id: str) -> None:
 
     with contextlib.suppress(Exception), as_sayings():
         title = str(conv.doc.get("title") or conv.doc.get("request") or "")[:80]
-        notifications.record("question", tr("{name} needs you", name=name),
-                             _ASKS_YOU.sub("", said).strip()[:300],
-                             tr("Conversation · {title}", title=title),
+        notifications.record(event="question", title=tr("{name} needs you", name=name),
+                             words=_ASKS_YOU.sub("", said).strip()[:300],
+                             where=tr("Conversation · {title}", title=title),
                              key=f"needs-you:{conv.id}:{card_id}", action=tr("Answer"),
                              open={"kind": "planner", "id": conv.id}, conversation=conv.id,
                              part="turn-toast", name=title)

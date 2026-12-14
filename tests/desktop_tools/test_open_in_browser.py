@@ -38,10 +38,14 @@ def test_the_page_never_opens_wider_addresses():
     index = (ROOT / "harness/ui/index.html").read_text(encoding="utf-8")
     policy = (ROOT / "desktop/electron/policy.cjs").read_text(encoding="utf-8")
     # Only the fixed action addresses are opened, and the host policy allows exactly
-    # the same set: open-browser (Access & devices) plus the two removal modes (System).
+    # the same set: open-browser (Access & devices), the Claude sign-in terminal (the Claude
+    # card, claudeTerminal: on its first click and on Open the terminal again) and the two
+    # removal modes (System).
     import re
-    # index.html's Access & devices opens only the open-browser address.
-    assert re.findall(r"requestDesktopAction\('([^']+)'", index) == ["haskap://app/open-browser"]
+    # index.html opens only the open-browser and claude-signin addresses, each bare.
+    assert sorted(set(re.findall(r"requestDesktopAction\('([^']+)'", index))) == [
+        "haskap://app/claude-signin", "haskap://app/open-browser"]
+    assert "pathname==='/claude-signin'&&!url.search" in policy
     # system_settings.js opens only the removal address, one fixed template over its two modes.
     opened = re.findall(r"requestDesktopAction\('([^']+)'", page)
     assert opened == ["haskap://app/remove?mode="]
