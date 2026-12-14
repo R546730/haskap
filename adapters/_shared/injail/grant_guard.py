@@ -76,7 +76,10 @@ def install(*, forked: bool = False) -> dict:
     if _INSTALLED:
         return dict(_INSTALLED)
     names = confine.client_only()
-    dumpable_off = confine.protect_process() if sys.platform == "win32" \
+    # Windows, ``forked``: left as Windows makes it, for its own children are spawned there
+    # (multiprocessing has no fork) and each opens it to take its pipes (PROCESS_DUP_HANDLE,
+    # which is as good as reading it): what a forked child's copy of its memory is on Linux.
+    dumpable_off = (not forked and confine.protect_process()) if sys.platform == "win32" \
         else confine.not_dumpable()
     held = {n: os.environ[n] for n in names if n in os.environ}
     for n in held:

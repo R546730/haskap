@@ -88,7 +88,10 @@ Three things work differently for a program in Windows' sandbox, and Haskap allo
   Python then tries again without end. Haskap's sandbox puts a `sitecustomize` first on
   `PYTHONPATH` that makes such folders with the access list they inherit, which in the sandbox
   is already private to you and the sandbox. A project's own `sitecustomize` still runs after
-  it. A Python program started with `-I` or `-E` does not get it.
+  it. The same `sitecustomize` names Python's `multiprocessing` pipes (its `Queue` and `Pipe`)
+  under `\\.\pipe\LOCAL\`, as Node's preload does for Node, so a program that hands work to
+  a worker process (AIDE runs each script its model writes so) works in the sandbox. A Python
+  program started with `-I` or `-E` does not get it.
 - `cmd.exe` in the sandbox cannot start a program named by its full path (it says "Access is
   denied"), but starts one it finds on `PATH`. Haskap's hooks are written that way. A test
   command that is only a program named by its full path and its arguments is started directly,
@@ -261,6 +264,14 @@ Face client keeps copies, not links, in it. For an entry that keeps its other do
 each pinned repository's place among them is a junction to its checked files during the run,
 since the jail cannot show one folder over a place in another. Haskap never follows a junction
 it finds in a cache: it removes it as a link, and the folder it led to is left alone.
+
+Windows has no `fork`, so a Python entry that forks on Linux starts new processes instead:
+mutmut runs each mutant's tests in a Python process of its own, and AIDE's worker for its
+model's code is spawned. Haskap's grant guard leaves AIDE's process openable by that worker, as a
+forked worker on Linux has a copy of its memory. Files an entry would have linked into place on
+Linux (PDFMathTranslate's pinned fonts, layout model and Argos packages) are copied, because a
+link needs Developer Mode; PDFMathTranslate's API runs its Celery worker with Celery's solo
+pool, since its default pool does not run on Windows.
 
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
