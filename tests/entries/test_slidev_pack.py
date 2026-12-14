@@ -54,6 +54,14 @@ def test_it_is_a_sound_pack_of_the_pinned_cli():
     point = m.entry_points[0]
     assert {(o.kind, o.glob, o.required) for o in point.outputs} >= {
         ("deck", "*.pptx", True), ("pdf", "*.pdf", True), ("image", "slides/*.png", False)}
+
+
+# Its brief names the pinned CLI's options and the browser in its installation: read from
+# that installation, so only where Slidev is installed as pinned.
+@pytest.mark.skipif(install.installed(registry.get("slidev")) is None,
+                    reason="Slidev is not installed as pinned here (harness entries install slidev)")
+def test_its_brief_names_the_installed_cli():
+    e = _entry()
     text = packs.brief(e, Path("/out"))
     assert "--format pdf --output /out/slides --executable-path " in text
     assert "cacheDir: '.vite-cache'" in text and "/node_modules'] }" in text and "slidev build slides.md --out dist" in text
