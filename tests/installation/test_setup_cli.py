@@ -53,6 +53,19 @@ def _setup(*args: str, timeout: float = 120) -> subprocess.CompletedProcess:
                           env=env, capture_output=True, text=True, timeout=timeout, check=False)
 
 
+# ./setup.sh is what the README and CONTRIBUTING tell people to run, and the desktop build
+# runs stage_runtime.py the same way: Git records them executable (mode 100755), so a clone
+# can run them. An edit saved by a tool that drops the bit (a 0644 rewrite, as the preflight
+# change of 2026-12-13 did) fails here, not on a person's first ./setup.sh.
+@pytest.mark.parametrize("name", ["setup.sh", "desktop/electron/stage_runtime.py"])
+def test_the_scripts_people_run_stay_executable_in_git(name):
+    if not (ROOT / ".git").exists():
+        pytest.skip("not a Git checkout")
+    staged = subprocess.run(["git", "ls-files", "-s", "--", name], cwd=ROOT, check=True,
+                            capture_output=True, text=True).stdout.split()
+    assert staged and staged[0] == "100755", f"{name} is {staged[:1]} in Git, not 100755"
+
+
 # Checks that `setup run` starts Haskap once with a first-run owner link and saves
 # the port, and, with no browser opened, says how to reach the link through an SSH
 # tunnel on that port; that a second run finds it and replaces the link, that the
