@@ -75,19 +75,23 @@ def env_note(env: str) -> str:
 # The lock is advisory: it serialises writers across threads and processes that also
 # take it (the page sends several requests at once, and two servers may share one
 # configuration); it does not stop a writer that does not take it. The lock file is
-# created with the process umask and is 0600 only after the chmod.
+# opened O_NOFOLLOW (as harness.access.files.locked opens its own): a link planted at
+# its name is refused, never followed and chmodded onto its target.
 @contextlib.contextmanager
 def locked(name: str):
     lock = config_dir() / name
     _paths.guard_write(lock)
     lock.parent.mkdir(parents=True, exist_ok=True)
-    with open(lock, "a") as fh:
-        os.chmod(lock, 0o600)
-        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+    fd = os.open(lock, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX)
         try:
             yield
         finally:
-            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
 
 
 # Writes doc (an object, or a list such as the composer's starred models) as sorted JSON

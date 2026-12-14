@@ -13,6 +13,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -23,14 +24,21 @@ DECISIONS = ("approve", "decline")
 WORDS = {"login": "a login", "payment": "a payment", "purchase": "a purchase"}
 
 
-# Writes ``doc`` as JSON at ``path`` (temporary file, then rename), never through a link.
+# Writes ``doc`` as JSON at ``path`` (temporary file, then rename), never through a link:
+# the temporary name is one mkstemp makes up and creates itself, so a link planted at a
+# name anyone could guess is never written through onto its target.
 def _write(path: Path, doc: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_symlink():
         path.unlink()
-    tmp = path.with_name(f".{path.name}.tmp")
-    tmp.write_text(json.dumps(doc, indent=1), encoding="utf-8")
-    os.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(doc, indent=1))
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 # Returns: The JSON object at ``path``, or None when it is missing, a link or unreadable.
