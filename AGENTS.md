@@ -1,8 +1,13 @@
 # Instructions for coding agents working on Haskap
 
 This file is for AI coding agents (Claude Code, Codex, Cursor, Copilot, Gemini CLI and others)
-making changes to this repository. People can read it too: [CONTRIBUTING](.github/CONTRIBUTING.md)
-explains the project, how to set it up and what a pull request needs. Follow both.
+making changes to this repository. People can read it too.
+
+**Before you change anything, read [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md) in full.**
+It explains what Haskap is for and the rules every change follows: upstream code is never
+modified, everything is pinned, text in the app is translated into all 15 languages, how a
+project joins the catalog, and which tests to run. This file adds what is specific to agents.
+Follow both. Where they seem to disagree, ask the person you're working for.
 
 ## New features go under Experiments
 
