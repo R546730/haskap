@@ -524,13 +524,17 @@ class Workspace:
                                  f"{size_words(WRITE_BYTES)}. Write it in parts with append.")
         with _lock(self.cid):
             self.ensure()
-            self.check_room(len(data))
             p = self.path(rel)
             new = not os.path.lexists(p)
+            incoming = len(data)
             if not new:
                 st = os.lstat(p)
                 if not stat.S_ISREG(st.st_mode):
                     raise WorkspaceError(f"{rel} is not a plain file, so it is not written.")
+                # The old bytes already count toward both limits and are replaced on truncation.
+                if not append:
+                    incoming = max(0, incoming - st.st_size)
+            self.check_room(incoming)
             self._parents(rel)
             flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC | (
                 os.O_APPEND if append else os.O_TRUNC)
