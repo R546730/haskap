@@ -37,12 +37,14 @@ function pythonFor(env=process.env,home=os.homedir(),runtimes=bundledRuntimes())
 // addresses (a browser or clipboard helper may need them), XAUTHORITY beside DISPLAY,
 // SSH_AUTH_SOCK so git can reach the person's agent (a socket path, not a key; GIT_* is
 // deliberately not kept, since GIT_SSH_COMMAND and friends name commands to run), the proxy
-// variables downloads go through, and the temp folder. HASKAP_* and PYTHON* are never
+// variables downloads go through with the certificates a TLS-inspecting proxy needs trusted
+// (SSL_CERT_FILE, SSL_CERT_DIR: paths, which installs hand on to uv and the toolchains), and
+// the temp folder. HASKAP_* and PYTHON* are never
 // inherited: the launchers set the ones they mean (runtime.cjs sets HASKAP_HOME and friends
 // after cleaning), and a stray PYTHONPATH must not inject code into the bundled Python.
 // Windows also keeps its standard system folders and profile locations, which the Docker
 // launcher and Python itself look up. Matching there is case-insensitive, as Windows is.
-const ENV_KEEP=new Set(['HOME','USER','LOGNAME','LANG','LANGUAGE','TZ','TERM','SHELL','DISPLAY','WAYLAND_DISPLAY','XAUTHORITY','DBUS_SESSION_BUS_ADDRESS','SSH_AUTH_SOCK','TMPDIR','http_proxy','https_proxy','no_proxy','HTTP_PROXY','HTTPS_PROXY','NO_PROXY','ALL_PROXY','all_proxy']);
+const ENV_KEEP=new Set(['HOME','USER','LOGNAME','LANG','LANGUAGE','TZ','TERM','SHELL','DISPLAY','WAYLAND_DISPLAY','XAUTHORITY','DBUS_SESSION_BUS_ADDRESS','SSH_AUTH_SOCK','TMPDIR','SSL_CERT_FILE','SSL_CERT_DIR','http_proxy','https_proxy','no_proxy','HTTP_PROXY','HTTPS_PROXY','NO_PROXY','ALL_PROXY','all_proxy']);
 const ENV_KEEP_WINDOWS=new Set(['SYSTEMROOT','WINDIR','TEMP','TMP','USERPROFILE','APPDATA','LOCALAPPDATA','PROGRAMDATA','PROGRAMFILES','PROGRAMFILES(X86)','COMMONPROGRAMFILES','COMMONPROGRAMFILES(X86)','USERNAME','COMPUTERNAME','PATHEXT','COMSPEC','OS','NUMBER_OF_PROCESSORS','PROCESSOR_ARCHITECTURE','HOMEDRIVE','HOMEPATH']);
 function cleanEnvironment(base=process.env,platform=process.platform,{keepPath=false}={}){
   const win=platform==='win32';
