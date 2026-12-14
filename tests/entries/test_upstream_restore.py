@@ -11,6 +11,7 @@ import errno
 import json
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -143,3 +144,60 @@ def test_a_system_folder_without_a_record_is_not_a_pinned_source(tmp_path):
     (tmp_path / upstream.SYSTEM / "gone" / upstream.RECORD).write_text("not json")
     [(line, ok)] = upstream.system_check(tmp_path)
     assert not ok and "no readable upstream record" in line
+
+
+def test_two_restores_of_one_source_at_once(tmp_path, origin):
+    # An install and scripts/upstream_restore.py restoring one source at once: one
+    # fetches and swaps it in, the other waits and finds it unchanged; neither
+    # deletes the other's staging.
+    repo, commit = origin
+    entry = _pinned(tmp_path, repo, commit)
+    lines, errors = [], []
+
+    def restore():
+        try:
+            lines.append(upstream.restore(entry))
+        except BaseException as exc:            # noqa: BLE001 - reported below
+            errors.append(exc)
+
+    workers = [threading.Thread(target=restore) for _ in range(2)]
+    for w in workers:
+        w.start()
+    for w in workers:
+        w.join(timeout=60)
+    assert not errors and len(lines) == 2
+    assert upstream.refusal(entry, commit) == ""
+    assert (entry / "pkg" / "a.py").read_text() == "print('a')\n"
+    assert not list(entry.parent.glob(".demo.restoring-*"))
+    assert not list(entry.parent.glob(".demo.replaced-*"))
+
+
+def test_a_restore_killed_between_the_moves_recovers(tmp_path, origin):
+    # Killed after the old folder was renamed aside and before the staged one was
+    # renamed in: the source is missing and the old folder stands beside it. The
+    # next restore puts it back and goes on, instead of dying on the missing record.
+    repo, commit = origin
+    entry = _pinned(tmp_path, repo, commit)
+    aside = entry.with_name(".demo.replaced-killed")
+    shutil.copytree(entry, aside)
+    shutil.rmtree(entry)
+    assert "restored" in upstream.restore(entry)
+    assert upstream.refusal(entry, commit) == ""
+    assert not aside.exists()
+
+
+def test_a_staged_tree_left_by_a_killed_restore_is_put_in_place(tmp_path, origin):
+    # Killed with the checked tree staged and the old folder already gone: the
+    # staged tree is the pinned source whole, so it is renamed in as it stands.
+    repo, commit = origin
+    entry = _pinned(tmp_path, repo, commit)
+    staged = entry.with_name(".demo.restoring-killed")
+    work = tmp_path / "staged-src"
+    work.mkdir()
+    upstream.fetch(repo, commit, work)
+    shutil.copy2(entry / upstream.RECORD, work / upstream.RECORD)
+    shutil.copytree(work, staged)
+    shutil.rmtree(entry)
+    assert "unchanged" in upstream.restore(entry)
+    assert upstream.refusal(entry, commit) == ""
+    assert not staged.exists()

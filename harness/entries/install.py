@@ -58,6 +58,7 @@ import zipfile
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
+from harness.entries import file_lock
 from harness.entries.registry import Entry
 from harness.entries.upstream import move_dir
 from harness.runtime import mirror, toolchains
@@ -433,14 +434,8 @@ def _replace(entry: Entry, work: Path, dest: Path) -> None:
 # its own folder (which an uninstall renames aside), released when the block ends.
 @contextmanager
 def _entry_lock(entry: Entry):
-    lock = install_dir(entry).parent.parent / f".lock-{entry.id}"
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(lock, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+    with file_lock.held(install_dir(entry).parent.parent / f".lock-{entry.id}"):
         yield
-    finally:
-        os.close(fd)
 
 
 # A staging folder (tmp*) in ``parent`` (the entry's own folder), held by an flock on its .live
@@ -1384,6 +1379,18 @@ USER_AGENT = "Haskap-installer"
 #   then. With a mirror set, the message names both refusals. A download that stops early
 #   keeps what arrived and says so.
 def _fetch(url: str, sha256: str, dest: Path, index_url: str, size_pin: int = 0) -> str:
+    # One download of a pin at a time, in every process: the kept bytes are one
+    # incoming/<sha256>.part shared by whoever fetches it (two entries pinning the
+    # same weights, the Catalog and a terminal install at once), and two writers
+    # appending to it interleave into a file that is neither's, which the hash then
+    # refuses and deletes. Whoever waits takes the finished file, or continues the
+    # part the first one left, exactly as a later try would.
+    with _sha_lock(sha256):
+        return _fetch_locked(url, sha256, dest, index_url, size_pin)
+
+
+def _fetch_locked(url: str, sha256: str, dest: Path, index_url: str,
+                  size_pin: int = 0) -> str:
     if index_url:
         url = index_url.rstrip("/") + "/" + urllib.parse.urlsplit(url).path.lstrip("/")
     cache = _incoming(sha256)
@@ -1437,7 +1444,8 @@ def first_fetch(url: str) -> tuple[str, int]:
                 out.write(chunk)
         digest = hasher.hexdigest()
         dest = _incoming(digest)
-        os.replace(part, dest)
+        with _sha_lock(digest):
+            os.replace(part, dest)
         return digest, size
     finally:
         part.unlink(missing_ok=True)
@@ -1457,6 +1465,29 @@ def _incoming(sha256: str) -> Path:
     if dest.is_symlink():
         _refuse(f"refused: {sha256} would be saved through a link")
     return dest
+
+
+# Holds the lock of one pinned download ``sha256``: incoming/.lock-<sha256> in the
+# data store (_store_lock, for a gated file known only by its git object id), so
+# fetching it, keeping it in the store and pruning it are one at a time across
+# processes, and re-entrant in this one (_stored holds it while _fetch takes it).
+# ``store`` is the data store the file is kept in (the person's, unless a caller
+# names another, as an uninstall pruning beside the installations it removed).
+@contextmanager
+def _sha_lock(sha256: str, store: Path | None = None):
+    if not re.fullmatch(r"[0-9a-f]{64}", sha256):
+        _refuse(f"refused: a download pin is not a sha256 ({sha256!r})")
+    with _store_lock(sha256, store):
+        yield
+
+
+@contextmanager
+def _store_lock(name: str, store: Path | None = None):
+    folder = (store if store is not None else data_store()) / "incoming"
+    if folder.is_symlink():
+        _refuse("refused: the download folder would be saved through a link")
+    with file_lock.held(folder / f".lock-{name}"):
+        yield
 
 
 # Moves the checked file ``cache`` to ``dest`` (a hard link when the disk allows it, so a
@@ -1940,7 +1971,7 @@ def optional_ready(entry: Entry, name: str) -> Path | None:
 # to the store's read-only copies, a copy that may be run for one of its programs; an archive
 # unpacked into its folder by _place), its marker written last. Returns: its folder.
 # Errors: InstallError for a set it does not have, or a file that cannot be fetched or is not
-#   the pinned one (nothing is marked then).
+#   the pinned one (nothing is marked then, and what was there is left as it was).
 def fetch_optional(entry: Entry, name: str, data_url: str = "") -> Path:
     sets = entry.manifest.install.optional_data
     if name not in sets:
@@ -1949,39 +1980,85 @@ def fetch_optional(entry: Entry, name: str, data_url: str = "") -> Path:
     if ready is not None:
         return ready
     where = optional_dir(entry, name)
-    shutil.rmtree(where, ignore_errors=True)
-    where.mkdir(parents=True, exist_ok=True)
-    d = sets[name]
-    gated = _gated_sha256s(entry, d) if d.account else {}
-    data_store().mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="haskap-optional-",
-                                     dir=str(data_store())) as tmp:
-        for f in sets[name].files:
-            kept = _stored_gated(d, f, gated, Path(tmp)) if d.account \
-                else _stored(f, Path(tmp), data_url)
-            if f.unpack != "file":
-                _place(f, kept, where)
-                continue
-            target = where / f.to
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if f.to in sets[name].programs:
-                # A program its tools run by its path: a copy that may be run, read-only.
-                shutil.copyfile(kept, target)
-                target.chmod(0o555)
-                continue
+    # One fetch of a set at a time, in every process (its lock beside its folder):
+    # whoever waits finds it ready and fetches nothing. The set is laid out in a
+    # staging folder of its own beside where it goes and renamed into place whole,
+    # marker and all, so a run binding the folder read-only never finds it half
+    # removed and rebuilt under it, and a fetch that fails leaves what was there.
+    with file_lock.held(where.parent / f".lock-{where.name}"):
+        ready = optional_ready(entry, name)
+        if ready is not None:
+            return ready
+        # What an earlier fetch of this set left when it was killed (its staging, or
+        # the folder it had renamed aside): under the lock, none of it is live.
+        for pattern in (f".{where.name}.building-*", f".{where.name}.replaced-*"):
+            for left in where.parent.glob(pattern):
+                if left.is_dir() and not left.is_symlink():
+                    shutil.rmtree(left, ignore_errors=True)
+                else:
+                    left.unlink(missing_ok=True)
+        d = sets[name]
+        gated = _gated_sha256s(entry, d) if d.account else {}
+        data_store().mkdir(parents=True, exist_ok=True)
+        built = Path(tempfile.mkdtemp(prefix=f".{where.name}.building-",
+                                       dir=str(where.parent)))
+        try:
+            with tempfile.TemporaryDirectory(prefix="haskap-optional-",
+                                             dir=str(data_store())) as tmp:
+                for f in sets[name].files:
+                    kept = _stored_gated(d, f, gated, Path(tmp)) if d.account \
+                        else _stored(f, Path(tmp), data_url)
+                    if f.unpack != "file":
+                        _place(f, kept, built)
+                        continue
+                    target = built / f.to
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    if f.to in sets[name].programs:
+                        # A program its tools run by its path: a copy that may be run,
+                        # read-only.
+                        shutil.copyfile(kept, target)
+                        target.chmod(0o555)
+                        continue
+                    try:
+                        os.link(kept, target)
+                    except OSError:
+                        shutil.copyfile(kept, target)
+                        target.chmod(0o444)
+            if d.account:
+                # What each gated file was found to be, checked against its pin: kept
+                # with the set.
+                (built / GATED_RECORD).write_text(json.dumps(
+                    {"hub": d.hub,
+                     "sha256": {f.to: gated.get(f.to) or _sha256_of(built / f.to)
+                                for f in d.files}}, indent=1, sort_keys=True) + "\n",
+                    encoding="utf-8")
+            (built / OPTIONAL_MARK).write_text(sets[name].why + "\n", encoding="utf-8")
+            # In place whole: what was there is renamed aside first (never removed
+            # under a run that has it bound), the built set renamed in, and only then
+            # is the old one removed.
+            aside = None
+            if where.is_symlink() or where.exists():
+                aside = Path(tempfile.mkdtemp(prefix=f".{where.name}.replaced-",
+                                               dir=str(where.parent)))
+                aside.rmdir()
+                move_dir(where, aside)
             try:
-                os.link(kept, target)
-            except OSError:
-                shutil.copyfile(kept, target)
-                target.chmod(0o444)
-    if d.account:
-        # What each gated file was found to be, checked against its pin: kept with the set.
-        (where / GATED_RECORD).write_text(json.dumps(
-            {"hub": d.hub, "sha256": {f.to: gated.get(f.to) or _sha256_of(where / f.to)
-                                      for f in d.files}}, indent=1, sort_keys=True) + "\n",
-            encoding="utf-8")
-    (where / OPTIONAL_MARK).write_text(sets[name].why + "\n", encoding="utf-8")
-    return where
+                move_dir(built, where)
+            except BaseException:
+                if aside is not None and not where.exists():
+                    move_dir(aside, where)
+                    aside = None
+                raise
+            built = None
+            if aside is not None:
+                if aside.is_dir() and not aside.is_symlink():
+                    shutil.rmtree(aside, ignore_errors=True)
+                else:
+                    aside.unlink(missing_ok=True)
+            return where
+        finally:
+            if built is not None:
+                shutil.rmtree(built, ignore_errors=True)
 
 
 # The record, in a gated set's folder, of each of its files' sha256 as fetched and checked.
@@ -2089,6 +2166,15 @@ def _git_blob_sha1(data: bytes) -> str:
 #   the store read-only under its sha256.
 # Errors: InstallError when it cannot be fetched or is not the pinned file.
 def _stored_gated(d, f, gated: dict[str, str], tmp: Path) -> Path:
+    # One fetch of a gated file at a time, by its sha256 where the Hub named it, else
+    # by its git object id: two sets (or a set and a data file) pinning the same file
+    # never rename over each other's copy in the store.
+    sha = gated.get(f.to, "")
+    with _store_lock(sha or f"gated-{f.oid}"):
+        return _stored_gated_locked(d, f, gated, tmp)
+
+
+def _stored_gated_locked(d, f, gated: dict[str, str], tmp: Path) -> Path:
     store = data_store()
     sha = gated.get(f.to, "")
     if sha:
@@ -2126,7 +2212,10 @@ def _stored_gated(d, f, gated: dict[str, str], tmp: Path) -> Path:
         sha = _sha256_of(got)
     got.chmod(0o444)
     kept = store / sha
-    got.replace(kept)
+    # The rename itself under the file's own lock, as _stored keeps it: a plain gated
+    # file is fetched under its object id, and its sha256 is known only now.
+    with _sha_lock(sha):
+        got.replace(kept)
     return kept
 
 
@@ -2137,6 +2226,15 @@ def _stored_gated(d, f, gated: dict[str, str], tmp: Path) -> Path:
 #   what _fetch returns.
 # Errors: InstallError when it cannot be fetched or is not the pinned file.
 def _stored(d, tmp: Path, data_url: str, fetched: dict[str, str] | None = None) -> Path:
+    # The check, the fetch and the rename into the store under the file's lock: two
+    # entries pinning the same file (Kokoro's weights) fetch it once between them,
+    # and neither renames over the copy the other is linking into its installation.
+    with _sha_lock(d.sha256):
+        return _stored_locked(d, tmp, data_url, fetched)
+
+
+def _stored_locked(d, tmp: Path, data_url: str,
+                   fetched: dict[str, str] | None = None) -> Path:
     store = data_store()
     store.mkdir(parents=True, exist_ok=True)
     kept = store / d.sha256
@@ -2908,18 +3006,21 @@ def _prune_data(entry: Entry, entries_root: Path) -> None:
               for sha in every(e.manifest.install)}
     store = Path(entries_root) / ".data"
     for sha in sorted(mine - pinned):
-        kept = store / sha
-        try:
-            st = kept.lstat()
-        except OSError:
-            pass
-        else:
-            if kept.is_file() and not kept.is_symlink() and st.st_nlink == 1:
-                kept.unlink()
-        # A download of it that stopped early, kept so a later install can continue.
-        for leftover in (store / "incoming" / sha, store / "incoming" / f"{sha}.part"):
+        # Under the file's lock, as fetching and keeping it are: an install of it
+        # running now finishes first, and what it kept is then judged as it stands.
+        with _sha_lock(sha, store):
+            kept = store / sha
             try:
-                if leftover.is_file() and not leftover.is_symlink():
-                    leftover.unlink()
+                st = kept.lstat()
             except OSError:
                 pass
+            else:
+                if kept.is_file() and not kept.is_symlink() and st.st_nlink == 1:
+                    kept.unlink()
+            # A download of it that stopped early, kept so a later install can continue.
+            for leftover in (store / "incoming" / sha, store / "incoming" / f"{sha}.part"):
+                try:
+                    if leftover.is_file() and not leftover.is_symlink():
+                        leftover.unlink()
+                except OSError:
+                    pass

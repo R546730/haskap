@@ -41,6 +41,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from harness.entries import file_lock
+
 RECORD = ".haskap-upstream.json"
 # The folders of pinned sources, in the checkout: the catalog entries' under free licences,
 # Haskap's own, and the catalog entries' under licences that are not free (Debian's non-free
@@ -432,6 +434,65 @@ def restore(root: Path) -> str:
 # Errors: As ``restore``.
 def restore_from(root: Path) -> tuple[str, str]:
     root = Path(root)
+    # One restore of a source at a time, in every process (its lock beside it): an
+    # install, a run and scripts/upstream_restore.py can all ask for the same source
+    # at once, and two of them staging and swapping the same folder delete each
+    # other's work. Whoever waits finds it restored and fetches nothing.
+    with file_lock.held(root.parent / f".lock-{root.name}"):
+        return _restore_locked(root)
+
+
+# The folders an earlier restore of ``root`` may have left beside it: its staging
+# (``restoring``) and the folder it renamed aside (``replaced``), each restore's own
+# uniquely named, and the fixed names restores used before they were.
+def _leftovers(root: Path, kind: str) -> list[Path]:
+    if not root.parent.is_dir():
+        return []
+    found = [p for p in root.parent.iterdir()
+             if p.name == f"{root.name}.{kind}"
+             or p.name.startswith(f".{root.name}.{kind}-")]
+    return sorted(found, key=lambda p: p.lstat().st_mtime, reverse=True)
+
+
+# Puts ``root`` back as it was before a restore that was killed part-way, and removes
+# what it left. The swap renames the old folder aside and the staged one in; killed
+# between the two, ``root`` is missing and the old tree stands beside it under a
+# replaced name, its record with it: the newest such folder with a readable record
+# is renamed back, and the restore then goes on from there. Killed after the staged
+# folder was renamed in, or before the swap began, ``root`` stands and the staging
+# and replaced folders beside it are only leftovers. Held under the restore lock, so
+# none of them is another restore's live work.
+def _recover(root: Path) -> None:
+    if not root.exists() and not root.is_symlink():
+        for left in _leftovers(root, "replaced"):
+            try:
+                read_record(left)
+            except ValueError:
+                continue
+            move_dir(left, root)
+            break
+        else:
+            # No old folder to put back: a staged tree that was checked whole
+            # against its record before the swap is the pinned source itself.
+            for left in _leftovers(root, "restoring"):
+                try:
+                    record = read_record(left)
+                    whole = tree_sha256(left) == record["tree_sha256"]
+                except (OSError, ValueError):
+                    continue
+                if whole:
+                    move_dir(left, root)
+                    break
+    for kind in ("restoring", "replaced"):
+        for left in _leftovers(root, kind):
+            if left.is_dir() and not left.is_symlink():
+                shutil.rmtree(left, ignore_errors=True)
+            else:
+                left.unlink(missing_ok=True)
+
+
+def _restore_locked(root: Path) -> tuple[str, str]:
+    _recover(root)
     record = read_record(root)
     pin = record["commit"][:12] or f"its terms of {record.get('tag') or '?'}"
     if refusal(root, record["commit"]) == "":
@@ -458,14 +519,35 @@ def restore_from(root: Path) -> tuple[str, str]:
                              f"{record['commit'][:12]} is not the pinned tree "
                              f"({got[:12]}, pinned {record['tree_sha256'][:12]})")
         shutil.copy2(root / RECORD, work / RECORD)
-        staged = root.with_name(root.name + ".restoring")
-        shutil.rmtree(staged, ignore_errors=True)
-        shutil.copytree(work, staged, symlinks=True)
-        old = root.with_name(root.name + ".replaced")
-        shutil.rmtree(old, ignore_errors=True)
-        move_dir(root, old)
-        move_dir(staged, root)
-        shutil.rmtree(old, ignore_errors=True)
+        # Staged beside ``root`` under a name of this restore's own, so the swap is
+        # two renames on one filesystem and no other restore's staging is touched.
+        staged = Path(tempfile.mkdtemp(prefix=f".{root.name}.restoring-",
+                                        dir=str(root.parent)))
+        old = None
+        try:
+            shutil.copytree(work, staged, symlinks=True, dirs_exist_ok=True)
+            old = Path(tempfile.mkdtemp(prefix=f".{root.name}.replaced-",
+                                         dir=str(root.parent)))
+            old.rmdir()
+            move_dir(root, old)
+            try:
+                move_dir(staged, root)
+            except BaseException:
+                # Never leave the source missing: the old folder goes back, and a
+                # later restore recovers from there (or from the replaced folder,
+                # if this process is killed before it can).
+                if not root.exists():
+                    move_dir(old, root)
+                    old = None
+                raise
+            staged = None
+            shutil.rmtree(old, ignore_errors=True)
+            old = None
+        finally:
+            if staged is not None:
+                shutil.rmtree(staged, ignore_errors=True)
+            if old is not None and root.exists():
+                shutil.rmtree(old, ignore_errors=True)
     line = f"{root.name}: restored at {pin} (tree {record['tree_sha256'][:12]})"
     if source == "mirror":
         line += f", from Haskap's mirror: {record['repo']} could not serve it"
