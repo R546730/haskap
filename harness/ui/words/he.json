@@ -623,7 +623,6 @@
  "**Voice input.** While the message box is empty, its round button listens: what you say is typed into the box at the cursor, on this computer, and is never sent by itself. Choose the speech model in Settings, Voice & look, on the Voice card: each model shows **Download**, its progress with **Cancel**, or **✓ Downloaded**, and the one in use is marked. **Delete** removes a downloaded model that is not in use.": "**קלט קולי.** כשתיבת ההודעה ריקה, הכפתור העגול שלה מאזין: מה שאומרים מוקלד לתיבה במקום הסמן, במחשב הזה, ולעולם לא נשלח מעצמו. בוחרים את מודל הדיבור בהגדרות, קול ומראה, בכרטיס קול: כל מודל מציג **הורדה**, את ההתקדמות שלו עם **ביטול**, או **✓ הורד**, והמודל שבשימוש מסומן. **מחיקה** מסירה מודל שהורד ואינו בשימוש.",
  "**Cleaning it up.** **Clean up background noise first** removes noise before the speech model hears it, with a choice of noise-removal models. Two filters change what gets typed: **Leave out sounds that aren’t words** and **Leave out lines the model makes up in silence**. Each switch says On or Off.": "**ניקוי.** **ניקוי רעשי רקע קודם** מסיר רעש לפני שמודל הדיבור שומע אותו, עם בחירה בין מודלים להסרת רעש. שני מסננים משנים את מה שמוקלד: **השמטת צלילים שאינם מילים** ו**השמטת שורות שהמודל ממציא בשקט**. כל מתג מציג מופעל או כבוי.",
  "**Test your setup**, at the bottom of the Voice card: choose **Record**, speak, then **Stop**. Haskap shows what would be typed with every setting above, and what the model wrote when a filter changed it. The recording goes only to Haskap on this computer and is not kept.": "**בדיקת ההגדרה שלך**, בתחתית כרטיס קול: בחרו **הקלטה**, דברו, ואז **עצירה**. Haskap מציג מה היה מוקלד עם כל אחת מההגדרות שלמעלה, ומה המודל כתב כשמסנן שינה אותו. ההקלטה עוברת רק ל-Haskap במחשב הזה ואינה נשמרת.",
- "**Voice calls.** **Start a voice call**, by the message box, starts a call in the conversation. Haskap and its guests speak with voices made on this computer. The call has **Mute**, **Captions**, **People**, **Chat**, **Invite** and **Leave**, and your voice cuts anyone off.": "**שיחות קוליות.** **התחלת שיחה קולית**, ליד תיבת ההודעה, מתחילה שיחה בשיחה הנוכחית. Haskap והאורחים שלו מדברים בקולות שנוצרים במחשב הזה. בשיחה יש **השתקה**, **כתוביות**, **אנשים**, **צ׳אט**, **הזמנה** ו**יציאה**, והקול שלך קוטע כל אחד אחר.",
  "Tools, agents, steps, workflows and deliverables": "כלים, סוכנים, שלבים, תהליכי עבודה ותוצרים",
  "**Catalog entry**: an open-source project that Haskap runs exactly as its makers published it, at a pinned version. The Catalog lists them.": "**רשומה בקטלוג**: פרויקט קוד פתוח ש-Haskap מריץ בדיוק כפי שיוצריו פרסמו אותו, בגרסה נעוצה. הקטלוג מציג אותן.",
  "**Tool**: one operation an agent can use, for example **Edit files**, **Run commands** or **Web access**.": "**כלי**: פעולה אחת שסוכן יכול להשתמש בה, למשל **עריכת קבצים**, **הרצת פקודות** או **גישה לאינטרנט**.",
@@ -1208,7 +1207,6 @@
  "What {name} needs": "מה {name} צריך",
  "Sign in to {name}": "התחברות ל-{name}",
  "Install it first; then you can sign in here.": "קודם התקינו אותו; אחר כך אפשר להתחבר כאן.",
- "Install it first; then you can connect it here.": "קודם התקינו אותו; אחר כך אפשר לחבר אותו כאן.",
  "Optional: {what}.": "אופציונלי: {what}.",
  "Connect one in Setup": "חברו אחד בהגדרה",
  "Choose who in Setup": "בחרו את מי בהגדרה",
@@ -4830,7 +4828,6 @@
  "A **crew** is a conversation with Haskap that people you trust share, each person on their own Haskap. Crews is off unless you turn it on in **Settings, Crews**: turning it on asks for your Haskap password and a code Haskap emails you, and the name your teammates see. Haskap then makes a key that stays on this Mac.": "**צוות** הוא שיחה עם Haskap שאנשים שסומכים עליהם משתפים, כל אחד ב-Haskap שלו. צוותים כבוי אלא אם מפעילים אותו ב**הגדרות, צוותים**: ההפעלה מבקשת את סיסמת Haskap שלך וקוד ש-Haskap שולח לך בדוא״ל, ואת השם שחברי הצוות שלך רואים. אז Haskap יוצר מפתח שנשאר ב-Mac הזה.",
  "**Voice input.** While the message box is empty, its round button listens: what you say is typed into the box at the cursor, on this Mac, and is never sent by itself. Choose the speech model in Settings, Voice & look, on the Voice card: each model shows **Download**, its progress with **Cancel**, or **✓ Downloaded**, and the one in use is marked. **Delete** removes a downloaded model that is not in use.": "**קלט קולי.** כשתיבת ההודעה ריקה, הכפתור העגול שלה מקשיב: מה שנאמר מוקלד לתיבה במקום הסמן, ב-Mac הזה, ואף פעם לא נשלח מעצמו. את מודל הדיבור בוחרים בהגדרות, קול ומראה, בכרטיס הקול: כל מודל מציג **הורדה**, את ההתקדמות שלה עם **ביטול**, או **✓ הורד**, וזה שבשימוש מסומן. **מחיקה** מסירה מודל שהורד ואינו בשימוש.",
  "**Test your setup**, at the bottom of the Voice card: choose **Record**, speak, then **Stop**. Haskap shows what would be typed with every setting above, and what the model wrote when a filter changed it. The recording goes only to Haskap on this Mac and is not kept.": "**בדיקת ההגדרה שלך**, בתחתית כרטיס הקול: בחרו **הקלטה**, דברו, ואז **עצירה**. Haskap מראה מה יוקלד עם כל הגדרה שלמעלה, ומה המודל כתב כשמסנן שינה אותו. ההקלטה מגיעה רק ל-Haskap ב-Mac הזה ואינה נשמרת.",
- "**Voice calls.** **Start a voice call**, by the message box, starts a call in the conversation. Haskap and its guests speak with voices made on this Mac. The call has **Mute**, **Captions**, **People**, **Chat**, **Invite** and **Leave**, and your voice cuts anyone off.": "**שיחות קוליות.** **התחלת שיחה קולית**, ליד תיבת ההודעה, מתחילה שיחה בתוך השיחה. Haskap והאורחים שלו מדברים בקולות שנוצרים ב-Mac הזה. בשיחה יש **השתקה**, **כתוביות**, **אנשים**, **צ׳אט**, **הזמנה** ו**יציאה**, והקול שלך קוטע את כל מי שמדבר.",
  "**Skills**: an agent can carry skills from skill packs installed on this Mac. Haskap suggests ones that fit when it makes the agent, and the agent is given them when it runs. See Skill packs.": "**מיומנויות**: סוכן יכול לשאת מיומנויות מחבילות מיומנויות שמותקנות ב-Mac הזה. Haskap מציע מיומנויות מתאימות כשהוא יוצר את הסוכן, והסוכן מקבל אותן כשהוא רץ. ראו “חבילות מיומנויות”.",
  "In **Apply recommended setup**, each agent is one line: its name, the primary model it gets, how many backups and what Apply does. Select a line to see its full card: the backups in order, the reason and a **Confidence** word: **Not measured yet**, **Low** or **Medium**. Confidence counts only Haskap’s own runs on this Mac. Published comparisons are not proof that a model is better for your task.": "ב**החלת ההגדרה המומלצת**, כל סוכן הוא שורה אחת: השם שלו, המודל הראשי שהוא מקבל, כמה מודלי גיבוי ומה “החלה” עושה. בחירה בשורה מציגה את הכרטיס המלא שלה: מודלי הגיבוי לפי הסדר, הסיבה ומילת **ביטחון**: **עדיין לא נמדד**, **נמוך** או **בינוני**. הביטחון סופר רק הרצות של Haskap עצמו ב-Mac הזה. השוואות שפורסמו אינן הוכחה שמודל טוב יותר למשימה שלך.",
  "An agent carries only skills from packs installed on this Mac. An imported agent keeps only those: a skill from a pack that isn’t installed or isn’t in the catalog is left out, and the import says so.": "סוכן נושא רק מיומנויות מחבילות שמותקנות ב-Mac הזה. סוכן מיובא שומר רק אותן: מיומנות מחבילה שאינה מותקנת או שאינה בקטלוג מושמטת, והייבוא מציין זאת.",
@@ -5270,5 +5267,37 @@
  "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this computer.": "{tag}, הגרסה ש-Haskap מגיע איתה. שדרוג שתאשרו בהרצה מתקין גרסה חדשה יותר במחשב הזה.",
  "{new}, upgraded on this computer (Haskap ships {shipped}).": "{new}, שודרג במחשב הזה (Haskap מגיע עם {shipped}).",
  "Upgrading to {new} on this computer. Runs use {old} until it is installed.": "משדרג אל {new} במחשב הזה. ההרצות משתמשות ב-{old} עד שההתקנה תסתיים.",
- "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "השדרוג אל {new} לא הסתיים: {error} ההרצות משתמשות ב-{shipped}."
+ "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "השדרוג אל {new} לא הסתיים: {error} ההרצות משתמשות ב-{shipped}.",
+ "1 hour{#until the next update check}": "שעה אחת",
+ "{n} hours{#until the next update check}": {
+  "one": "{n} שעה",
+  "other": "{n} שעות"
+ },
+ "1 minute{#until the next update check}": "דקה אחת",
+ "{n} minutes{#until the next update check}": {
+  "one": "{n} דקה",
+  "other": "{n} דקות"
+ },
+ "1 second{#until the next update check}": "שנייה אחת",
+ "{n} seconds{#until the next update check}": {
+  "one": "{n} שנייה",
+  "other": "{n} שניות"
+ },
+ "GitHub's rate limit was reached.{#why an update check failed}": "הגעת למגבלת הקצב של GitHub.",
+ "The connection's certificate could not be verified.{#why an update check failed}": "לא ניתן היה לאמת את האישור של החיבור.",
+ "GitHub's name could not be looked up.{#why an update check failed}": "לא ניתן היה לאתר את השם של GitHub.",
+ "GitHub did not answer in time.{#why an update check failed}": "GitHub לא ענה בזמן.",
+ "GitHub answered {code}.{#why an update check failed}": "GitHub ענה {code}.",
+ "You can check again in {when}.": "אפשר לבדוק שוב בעוד {when}.",
+ "Haskap will check again in {when}.": "Haskap יבדוק שוב בעוד {when}.",
+ "Not offered on this Mac.": "לא מוצעות ב-Mac הזה.",
+ "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this Mac.": "{tag}, הגרסה ש-Haskap מגיע איתה. שדרוג שתאשרו בהרצה מתקין גרסה חדשה יותר ב-Mac הזה.",
+ "{new}, upgraded on this Mac (Haskap ships {shipped}).": "{new}, שודרג ב-Mac הזה (Haskap מגיע עם {shipped}).",
+ "Upgrading to {new} on this Mac. Runs use {old} until it is installed.": "משדרג אל {new} ב-Mac הזה. ההרצות משתמשות ב-{old} עד שההתקנה תסתיים.",
+ "Its setup-browser-cookies imports your sign-ins to the sites you choose here, from your browser on this Mac. A run is given those sites’ cookies alone, under a key of its own: never your keyring’s password or any other site’s.": "ה-setup-browser-cookies שלו מייבא את הכניסות שלך לאתרים שבוחרים כאן, מהדפדפן שלך ב-Mac הזה. הרצה מקבלת רק את קובצי ה-Cookie של האתרים האלה, תחת מפתח משלה: לעולם לא את הסיסמה של מחזיק המפתחות שלך ולא של אתר אחר.",
+ "No browser with cookies was found on this Mac. gstack reads Chrome, Chromium, Brave and Edge, and on a Mac Arc and Comet too.": "לא נמצא ב-Mac הזה דפדפן עם קובצי Cookie. ‏gstack קורא את Chrome,‏ Chromium,‏ Brave ו-Edge, וב-Mac גם את Arc ו-Comet.",
+ "**An experiment.** Voice calls and Crews are Haskap’s **Experiments**, still being shaped: they show only once they are installed, from the install-size step of the first start or from **Settings, System, Experiments**, which also turns them off.": "**ניסוי.** שיחות קוליות וצוותים הם **הניסויים** של Haskap, ועדיין בעיצוב: הם מופיעים רק אחרי שמתקינים אותם, בשלב בחירת גודל ההתקנה בהפעלה הראשונה או ב**הגדרות, מערכת, ניסויים**, שם גם מכבים אותם.",
+ "**Experiments** are features Haskap is still shaping — **Crews** and **voice calls**. They stay hidden until you install them, from the install-size step of the first start or from **Settings, System, Experiments**, which also turns them off. While they are off, the rest of Haskap shows nothing of them.": "**הניסויים** הם תכונות ש-Haskap עדיין מעצב — **צוותים** ו**שיחות קוליות**. הם נשארים מוסתרים עד שמתקינים אותם, בשלב בחירת גודל ההתקנה בהפעלה הראשונה או ב**הגדרות, מערכת, ניסויים**, שם גם מכבים אותם. כל עוד הם כבויים, שאר Haskap לא מראה מהם דבר.",
+ "**Start a voice call**, by the message box, starts a call in the conversation. Haskap and its guests speak with voices made on this Mac, so a call sends no audio anywhere. The call has **Mute**, **Captions**, **People**, **Chat**, **Invite** and **Leave**, and your voice cuts anyone off.": "**התחלת שיחה קולית**, ליד תיבת ההודעה, מתחילה שיחה בתוך השיחה. Haskap והאורחים שלו מדברים בקולות שנוצרים ב-Mac הזה, כך ששיחה אינה שולחת שום אודיו לשום מקום. בשיחה יש **השתקה**, **כתוביות**, **אנשים**, **צ׳אט**, **הזמנה** ו**יציאה**, והקול שלך קוטע את כל מי שמדבר.",
+ "**Start a voice call**, by the message box, starts a call in the conversation. Haskap and its guests speak with voices made on this computer, so a call sends no audio anywhere. The call has **Mute**, **Captions**, **People**, **Chat**, **Invite** and **Leave**, and your voice cuts anyone off.": "**התחלת שיחה קולית**, ליד תיבת ההודעה, מתחילה שיחה בשיחה הנוכחית. Haskap והאורחים שלו מדברים בקולות שנוצרים במחשב הזה, כך ששיחה אינה שולחת שום אודיו לשום מקום. בשיחה יש **השתקה**, **כתוביות**, **אנשים**, **צ׳אט**, **הזמנה** ו**יציאה**, והקול שלך קוטע כל אחד אחר."
 }

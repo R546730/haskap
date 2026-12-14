@@ -33,6 +33,7 @@ from datetime import datetime
 from pathlib import Path
 
 from harness.runtime import private_json
+from harness.ui.words import tr
 
 NAME = "key-spend-cap.json"
 LOCK = "key-spend-cap.lock"
@@ -85,9 +86,10 @@ def save(usd) -> dict:
         try:
             value = float(usd)
         except (TypeError, ValueError):
-            return {"ok": False, "error": "Give the cap as a number of US dollars, or leave it empty."}
+            return {"ok": False, "error": tr("Give the cap as a number of US dollars, or leave it empty.")}
         if isinstance(usd, bool) or not math.isfinite(value) or not 0 <= value <= MAX_USD:
-            return {"ok": False, "error": f"The cap must be from $0 to ${MAX_USD:,.0f} a day."}
+            return {"ok": False, "error": tr("The cap must be from $0 to ${max} a day.",
+                                                  max=f"{MAX_USD:,.0f}")}
         value = round(value, 2)
     with private_json.locked(LOCK):
         private_json.write_json(_path(), {"version": 1, "usd_per_day": value,

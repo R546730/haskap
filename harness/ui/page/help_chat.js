@@ -203,7 +203,11 @@ function helpChatDraw(){
   list.replaceChildren();
   if (!(d.messages || []).length) {
     list.append(el('p', 'help-chat-intro', T('Ask anything about using Haskap. Answers come from Haskap’s own help, with links to it.')));
-    for (const q of [T('How do I open Haskap on my phone?'), T('How do I connect a model?'), T('What is a crew?')]) {
+    // "What is a crew?" only while the Experiments are on: Help never offers a question about an
+    // Experiment feature (Crews, voice calls) while they are off.
+    const starters = [T('How do I open Haskap on my phone?'), T('How do I connect a model?')];
+    if (typeof experimentsOn === 'function' && experimentsOn()) starters.push(T('What is a crew?'));
+    for (const q of starters) {
       const b = el('button', 'help-chat-try', q); b.type = 'button'; b.onclick = () => helpChatAsk(q); list.append(b);
     }
     if (d.model && !d.model.ready) list.append(el('p', 'dim', T('No model is connected, so answers are the matching parts of the help.')));

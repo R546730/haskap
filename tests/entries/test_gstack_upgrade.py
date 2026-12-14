@@ -80,6 +80,8 @@ def test_it_reads_gstacks_own_records(tmp_path):
 # revision by the sha256 recorded on first fetching it; the shipped skills still there and the
 # one it adds, asked about every time; one it dropped is gone.
 def test_the_plan_takes_what_the_release_changes(tmp_path, net):
+    if install.platform_key() not in upgrade.CFT:
+        pytest.skip(f"gstack pins no Chrome for this computer ({install.platform_key()})")
     e = registry.load_one("gstack")
     drop = "retro"
     root = _release(tmp_path / "r", drop=drop)

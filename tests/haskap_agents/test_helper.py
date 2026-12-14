@@ -107,6 +107,26 @@ def test_check_connections_and_crews_give_names_only():
     assert crews["on"] is False and set(crews) >= {"can_run_here", "running", "people", "crews"}
 
 
+# While the Experiments are off, Help talks about no Experiment feature: Crews' documentation is
+# out of search and read, and crews leaves the check and propose topics. Turned on, they return.
+def test_help_hides_experiment_features_while_the_experiments_are_off(monkeypatch):
+    from harness import experiments
+
+    monkeypatch.setattr(experiments, "on", lambda: False)
+    assert helper._topics() == ("access", "connections") and "crews" not in helper._settings_sections()
+    assert not any(s["path"] == "docs/guides/crews.md" for s in helper.search("crew teammates share"))
+    with pytest.raises(ValueError, match="Experiment"):
+        helper.read("docs/guides/crews.md")
+    with pytest.raises(ValueError, match="Check one of"):
+        helper.check("crews")
+    assert helper.refusal("open:settings/crews").startswith("Not proposed")
+
+    monkeypatch.setattr(experiments, "on", lambda: True)
+    assert "crews" in helper._topics() and helper.refusal("open:settings/crews") == ""
+    assert any(s["path"] == "docs/guides/crews.md" for s in helper.search("crew teammates share"))
+    assert helper.read("docs/guides/crews.md")["path"] == "docs/guides/crews.md"
+
+
 # ----------------------------------------------------------------- proposed actions
 
 def test_propose_takes_only_the_fixed_actions():

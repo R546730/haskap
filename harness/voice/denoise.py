@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from harness.runtime import file_lock, private_json, toolchains
+from harness.ui.words import catalog_text
 from harness.voice import runtime
 
 PREFIX = "voice-denoise-"
@@ -466,7 +467,7 @@ def _row(f: Filter, picked: Filter | None, st: dict) -> dict:
     state = ("downloaded" if have else "downloading" if mine.get("state") == "installing"
              else "failed" if mine.get("state") == "failed" else "not_downloaded")
     total = int(mine.get("total") or f.size or 0)
-    return {"id": f.id, "name": f.name, "summary": f.summary, "kind": f.kind,
+    return {"id": f.id, "name": f.name, "summary": catalog_text(f.summary), "kind": f.kind,
             "licence": f.licence, "source": f.source, "size": f.size,
             "memory_mb": f.memory_mb, "default": f.default, "state": state,
             "percent": (min(100, int(100 * int(mine.get("done") or 0) / total)) if total

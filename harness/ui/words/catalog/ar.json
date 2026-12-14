@@ -3606,5 +3606,19 @@
  "Copy the key, which Capy shows only once, and paste it here.": "انسخ المفتاح، الذي لا يعرضه Capy إلا مرة واحدة، والصقه هنا.",
  "captain's crew of Capy threads, which it starts, briefs, reads and archives, and runaway-stopper's scan of them.": "طاقم captain من سلاسل Capy، الذي يبدؤها ويزوّدها بالتعليمات ويقرؤها ويؤرشفها، وفحص runaway-stopper لها.",
  "With your Capy account connected, captain starts Capy threads billed to your Capy organization and merges their pull requests; each merge, push and workflow run waits for your yes on the run page.": "عند ربط حسابك على Capy، يبدأ captain سلاسل Capy تُحتسب تكلفتها على مؤسستك في Capy ويدمج طلبات السحب الخاصة بها؛ وكل دمج ودفع وتشغيل لسير عمل ينتظر موافقتك في صفحة التشغيل.",
- "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "على جهاز Mac مع Xcode وجهاز iPhone أو iPad موصول به، يختبر تطبيق iOS الخاص بك على الجهاز، ويصلح الأخطاء التي يجدها مع اختبار انحدار لكل منها، أو يراجع تصميمه شاشةً شاشة."
+ "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "على جهاز Mac مع Xcode وجهاز iPhone أو iPad موصول به، يختبر تطبيق iOS الخاص بك على الجهاز، ويصلح الأخطاء التي يجدها مع اختبار انحدار لكل منها، أو يراجع تصميمه شاشةً شاشة.",
+ "Built on DeepFilterNet2; a much bigger model than GTCRN, and as quick.": "مبني على DeepFilterNet2؛ نموذج أكبر بكثير من GTCRN، وبالسرعة نفسها.",
+ "Eight long-range blocks; the most thorough and the slowest, about six times DPDFNet's time.": "ثماني كتل بعيدة المدى؛ الأكثر تدقيقًا والأبطأ، نحو ستة أضعاف وقت DPDFNet.",
+ "Four long-range blocks; for a loud room, about three times DPDFNet's time.": "أربع كتل بعيدة المدى؛ لغرفة صاخبة، نحو ثلاثة أضعاف وقت DPDFNet.",
+ "Messaging from your phone": "المراسلة من هاتفك",
+ "More accurate than base in the same languages, needs about 1.4 GB of memory.": "أدق من base في اللغات نفسها، ويحتاج إلى نحو 1.4 GB من الذاكرة.",
+ "More accurate than small, and slower; a 950 MB download.": "أدق من small، وأبطأ؛ تنزيل بحجم 950 MB.",
+ "Most accurate in about 100 languages; a 1 GB download, needs about 2.5 GB of memory.": "الأدق في نحو 100 لغة؛ تنزيل بحجم 1 GB، ويحتاج إلى نحو 2.5 GB من الذاكرة.",
+ "Most accurate, and the quickest; needs about 1.5 GB of memory.": "الأدق والأسرع؛ يحتاج إلى نحو 1.5 GB من الذاكرة.",
+ "Quick and small. Fine for clear speech in a quiet room.": "سريع وصغير. مناسب للكلام الواضح في غرفة هادئة.",
+ "The smallest and fastest Whisper; fine for short, clear phrases.": "أصغر Whisper وأسرعه؛ مناسب للعبارات القصيرة الواضحة.",
+ "Tiny, the smallest download. Fine for a steady hum, such as a fan or an air conditioner.": "صغير جدًا، أصغر تنزيل. مناسب لطنين ثابت، مثل مروحة أو مكيّف هواء.",
+ "Two long-range blocks added; more careful, and about twice DPDFNet's time.": "أُضيفت كتلتان بعيدتا المدى؛ أكثر حرصًا، ونحو ضعف وقت DPDFNet.",
+ "Whisper's largest; a 1.8 GB download, and it needs a strong computer.": "أكبر نماذج Whisper؛ تنزيل بحجم 1.8 GB، ويحتاج إلى حاسوب قوي.",
+ "messaging gateway": "بوابة المراسلة"
 }
