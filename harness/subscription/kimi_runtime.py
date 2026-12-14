@@ -340,7 +340,9 @@ class AcpRuntime:
             "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False},
                                    "terminal": False},
             "clientInfo": {"name": "haskap", "title": "Haskap", "version": _version()}},
-            timeout=120)
+            # (Its sandbox's start, as the server's: longer on Windows, where the launch may
+            # first wait on the computer's one access-list lock.)
+            timeout=max(120, ks.START_SECONDS))
         if (info or {}).get("protocolVersion") != ACP_VERSION:
             raise RuntimeUnavailable("the Kimi Code CLI speaks another ACP version")
         del cli
