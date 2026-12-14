@@ -108,6 +108,26 @@ def test_upload_limit_is_refused_before_bytes_are_written(tmp_path, monkeypatch)
     assert not (tmp_path / "tickets" / "attachments").exists()
 
 
+# The last attempt can finish at the same clock time as the first, or after a clock correction.
+@pytest.mark.parametrize("seconds_back", [0, 60])
+def test_last_attempt_replaces_older_outputs_even_when_time_does_not_advance(tmp_path, seconds_back):
+    from datetime import timedelta
+
+    from tests.support import host_records as hr
+
+    first = hr.finished("write", {"report": ("report", "old.md", "draft"),
+                                  "notes": ("report", "notes.md", "notes")})
+    last = hr.finished("write", {"report": ("report", "new.md", "final")})
+    extra = {"name": "report", "kind": "report", "path": "appendix.md", "sha256": hr.sha("extra")}
+    last = last.model_copy(update={"ts": first.ts - timedelta(seconds=seconds_back),
+                                   "outputs": [*last.outputs, extra]})
+    run = hr.write_run(tmp_path, "run", evs=(first, last),
+                       files={"old.md": "draft", "new.md": "final", "appendix.md": "extra",
+                              "notes.md": "notes"})
+    assert sorted(row["name"] for row in library.run_outputs(run)) == [
+        "appendix.md", "new.md", "notes.md"]
+
+
 # A host run's outputs are Library items as its audit log records them: the latest version of
 # each step's output (an earlier run of the step makes way), named by its file, its kind kept,
 # linked to the run's page and titled by the run's plan; a recorded path outside the run folder
