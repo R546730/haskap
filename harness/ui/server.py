@@ -97,27 +97,64 @@ def page_bytes(demo: str = "", lang: str = "") -> bytes:
     at = html.rfind(b"</body>")
     return asset_version.versioned(html[:at] + extra + html[at:] if at >= 0 else html + extra,
                                    ASSET_FILES, _derived_versions())
-# The page compressed (gzip), by the page's own bytes: compressing takes about 85 ms, so each
-# page (per language, demo banner and edit of its files) is compressed once. A few are kept.
+# A body compressed (gzip), by the body's own bytes: compressing the page takes about
+# 85 ms, so each body (the page per language, demo banner and edit of its files; a frame
+# file such as pdf.js or three.js, Handler._send_frame) is compressed once. The few most
+# recently used are kept (the page and one viewer's files together: a few MB compressed),
+# least recently used dropped first.
 _GZIPPED: dict[bytes, bytes] = {}
 _GZIPPED_LOCK = threading.Lock()
 
 
-# Returns: page gzip-compressed, from _GZIPPED when it was compressed before.
-def _gzipped(page: bytes) -> bytes:
+# Returns: body gzip-compressed, from _GZIPPED when it was compressed before.
+def _gzipped(body: bytes) -> bytes:
     import gzip
     import hashlib
 
-    key = hashlib.blake2b(page, digest_size=16).digest()
+    key = hashlib.blake2b(body, digest_size=16).digest()
     with _GZIPPED_LOCK:
-        got = _GZIPPED.get(key)
+        got = _GZIPPED.pop(key, None)
+        if got is not None:
+            _GZIPPED[key] = got          # most recently used, dropped last
     if got is None:
-        got = gzip.compress(page, 6, mtime=0)
+        got = gzip.compress(body, 6, mtime=0)
         with _GZIPPED_LOCK:
-            while len(_GZIPPED) >= 8:
+            while len(_GZIPPED) >= 16:
                 del _GZIPPED[next(iter(_GZIPPED))]
             _GZIPPED[key] = got
     return got
+
+
+# The frame files worth compressing: text (the page's frames are HTML, scripts, styles,
+# shaders and licences), JSON and SVG. A font, picture or sound is already compressed;
+# gzipping it again would spend time and can make it larger.
+_COMPRESSIBLE = {"application/json", "application/manifest+json", "image/svg+xml"}
+
+
+# Returns: whether a frame file of this content type is compressed for a browser that
+# accepts gzip (Handler._send_frame).
+def _compressible(ctype: str) -> bool:
+    base = ctype.split(";")[0].strip().lower()
+    return base.startswith("text/") or base in _COMPRESSIBLE
+
+
+# Returns: whether an Accept-Encoding header value accepts gzip: a "gzip" (or "*")
+# entry whose q value is not 0, so "gzip;q=0" is a refusal, not an acceptance.
+def _accepts_gzip(header: str) -> bool:
+    accepted = {}
+    for entry in header.lower().split(","):
+        name, _, params = entry.strip().partition(";")
+        quality = 1.0
+        for param in params.split(";"):
+            key, _, value = param.strip().partition("=")
+            if key == "q":
+                try:
+                    quality = float(value)
+                except ValueError:
+                    quality = 0.0
+        if name:
+            accepted[name] = quality
+    return accepted.get("gzip", accepted.get("*", 0.0)) > 0
 
 
 # The brand assets, the bundled font and the notification sounds (assets/sounds/), served by
@@ -1937,6 +1974,64 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
 
+    # Sends one frame file (found is (bytes, content type), or None for a name not
+    # served, answered 404 as before): the 3D viewer's, the background's, the stage's
+    # and the PDF viewer's fixed files, embeddable by this server's page only
+    # (SAMEORIGIN) under the frame's own policy, readable cross-origin (cors) only where
+    # the frame's opaque origin loads module scripts. Their URLs name no version, so
+    # they are kept no-cache: asked again every open, but the answer carries an ETag of
+    # the bytes actually sent, so an unchanged file is a bodyless 304, not another
+    # download of pdf.js or three.js. A text file is also gzip-compressed for a browser
+    # that accepts it (the compressed bytes have their own ETag, and Vary says the
+    # answer depends on Accept-Encoding), which over a slow or remote link is the
+    # difference between about 1.7 MB and 0.5 MB for the PDF viewer. These files hold
+    # no data (the page posts each frame what to show), so compressing them reveals
+    # nothing; a font or picture is sent as it is (_compressible).
+    def _send_frame(self, found: tuple[bytes, str] | None, policy: str, *,
+                    cors: bool) -> None:
+        import hashlib
+
+        if found is None:
+            return self._json(404, {"error": "no such file"})
+        body, ctype = found
+        encoding = ""
+        if _compressible(ctype) and len(body) >= 512 \
+                and _accepts_gzip(str(self.headers.get("Accept-Encoding") or "")):
+            compressed = _gzipped(body)
+            if len(compressed) < len(body):
+                body, encoding = compressed, "gzip"
+        etag = '"' + hashlib.blake2b(body, digest_size=16).hexdigest() + '"'
+        # The security and framing headers every answer for this frame carries, the
+        # 304 included: they describe the frame, not the bytes of this answer.
+        def frame_headers() -> None:
+            self.send_header("X-Frame-Options", "SAMEORIGIN")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("ETag", etag)
+            self.send_header("Vary", "Accept-Encoding")
+            if cors:
+                # Its opaque origin loads these module scripts as cross-origin requests.
+                self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Content-Security-Policy", policy)
+
+        asked = str(self.headers.get("If-None-Match") or "")
+        if any(tag.strip().removeprefix("W/") in (etag, "*")
+               for tag in asked.split(",")):
+            self.send_response(304)
+            frame_headers()
+            self.end_headers()
+            return None
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        if encoding:
+            self.send_header("Content-Encoding", encoding)
+        self.send_header("Content-Length", str(len(body)))
+        frame_headers()
+        self.end_headers()
+        self.wfile.write(body)
+        return None
+
     # Answers 413 for a body over its limit, after reading and dropping what the browser is
     # still sending (up to 8 MiB; the connection is closed either way), so the answer arrives
     # instead of a reset.
@@ -2222,21 +2317,7 @@ class Handler(BaseHTTPRequestHandler):
             from harness.ui import model_frame
 
             found = model_frame.frame_file(path[len("/model3d-frame/"):])
-            if found is None:
-                return self._json(404, {"error": "no such file"})
-            self.send_response(200)
-            self.send_header("Content-Type", found[1])
-            self.send_header("Content-Length", str(len(found[0])))
-            self.send_header("X-Frame-Options", "SAMEORIGIN")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Cache-Control", "no-cache")
-            # Its opaque origin loads these module scripts as cross-origin requests.
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Content-Security-Policy", model_frame.policy())
-            self.end_headers()
-            self.wfile.write(found[0])
-            return None
+            return self._send_frame(found, model_frame.policy(), cors=True)
 
         if path.startswith("/background-frame/"):
             # The page's background: the sealed frame a background of the person's own code runs
@@ -2246,19 +2327,7 @@ class Handler(BaseHTTPRequestHandler):
             from harness.ui import background_frame
 
             found = background_frame.frame_file(path[len("/background-frame/"):])
-            if found is None:
-                return self._json(404, {"error": "no such file"})
-            self.send_response(200)
-            self.send_header("Content-Type", found[1])
-            self.send_header("Content-Length", str(len(found[0])))
-            self.send_header("X-Frame-Options", "SAMEORIGIN")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Cache-Control", "no-cache")
-            self.send_header("Content-Security-Policy", background_frame.POLICY)
-            self.end_headers()
-            self.wfile.write(found[0])
-            return None
+            return self._send_frame(found, background_frame.POLICY, cors=False)
 
         if path.startswith("/stage-frame/"):
             # The voice call's stage frames (harness.ui.stage_view): Haskap's ink (Excalidraw)
@@ -2268,20 +2337,7 @@ class Handler(BaseHTTPRequestHandler):
             from harness.ui import stage_view
 
             found = stage_view.frame_file(path[len("/stage-frame/"):])
-            if found is None:
-                return self._json(404, {"error": "no such file"})
-            self.send_response(200)
-            self.send_header("Content-Type", found[1])
-            self.send_header("Content-Length", str(len(found[0])))
-            self.send_header("X-Frame-Options", "SAMEORIGIN")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Cache-Control", "no-cache")
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Content-Security-Policy", stage_view.POLICY)
-            self.end_headers()
-            self.wfile.write(found[0])
-            return None
+            return self._send_frame(found, stage_view.POLICY, cors=True)
 
         if path.startswith("/pdf-frame/"):
             # The Results tab's PDF viewer: fixed files and pdf.js pinned by sha256, no data
@@ -2290,21 +2346,7 @@ class Handler(BaseHTTPRequestHandler):
             from harness.ui import pdf_view
 
             found = pdf_view.frame_file(path[len("/pdf-frame/"):])
-            if found is None:
-                return self._json(404, {"error": "no such file"})
-            self.send_response(200)
-            self.send_header("Content-Type", found[1])
-            self.send_header("Content-Length", str(len(found[0])))
-            self.send_header("X-Frame-Options", "SAMEORIGIN")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Cache-Control", "no-cache")
-            # Its opaque origin loads these module scripts as cross-origin requests.
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Content-Security-Policy", pdf_view.POLICY)
-            self.end_headers()
-            self.wfile.write(found[0])
-            return None
+            return self._send_frame(found, pdf_view.POLICY, cors=True)
 
         if path.startswith("/result-frame/"):
             # A run's web or game build in the run page's frame (harness.ui.result_view): only
