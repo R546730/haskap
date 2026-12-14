@@ -166,6 +166,43 @@ def _run(state="running", **kw):
     return row
 
 
+# A deliberate Stop should retire a pending approval without reporting a crash.
+def test_watcher_distinguishes_a_stop_from_an_unexpected_exit(tmp_path, monkeypatch):
+    from tests.support import host_records as hr
+
+    state = _State()
+    state.host_runs_root = tmp_path / "runs"
+    stopped, crashed = "host-20261019-000000-00aa01", "host-20261019-000000-00aa02"
+    for rid in (stopped, crashed):
+        hr.write_run(state.host_runs_root, rid, status={"status": "waiting"})
+    monkeypatch.setattr(watch, "_planner", lambda: {})
+    monkeypatch.setattr(watch, "_services", lambda after: None)
+    monkeypatch.setattr(watch, "_crew_invites", lambda: {})
+    assert len(watch.scan(state, force=True)) == 2
+    assert store.view()["needs"] == 2
+
+    for rid in (stopped, crashed):
+        (state.host_runs_root / rid / "host" / "status.json").unlink()
+    private_json.write_json(state.host_runs_root / ".ui" / stopped / "stopped.json", {"at": 1})
+    got = watch.scan(state, force=True)
+    assert [(item["run"], item["event"]) for item in got] == [(crashed, "failed")]
+    assert store.view()["needs"] == 1
+    assert watch.scan(state, force=True) == []
+
+
+# Before a new process writes its first status, the watcher should see the same start as the UI.
+def test_watcher_recognizes_startup_before_the_first_status(tmp_path, monkeypatch):
+    from harness.ui import host_runs
+    from tests.support import host_records as hr
+
+    state = _State()
+    state.host_runs_root = tmp_path / "runs"
+    rid = "host-20261019-000000-00aa03"
+    hr.write_run(state.host_runs_root, rid)
+    monkeypatch.setattr(host_runs, "_busy", lambda run_id: run_id == rid)
+    assert watch._runs(state)[rid]["state"] == "starting"
+
+
 def test_the_watcher_says_each_change_once(monkeypatch):
     conv = {"c1": {"title": "Fix the login bug", "speaking": True, "asking": False, "stop": "", "runs": ["r1"]}}
     # The first read: what needs the person now; nothing that already finished.

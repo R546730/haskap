@@ -1776,14 +1776,11 @@ def listing(state) -> dict:
 
     out = []
     for r in runs.list_runs(root_of(state))[:50]:
-        r = (_describe(Path(r["folder"])) or r if r.get("state") == "running"
-             else _starting(r))
+        r = listed_run(state, r)
         wf = _read(Path(r["folder"]) / "host" / "workflow.json")
         entry = _entry_node(wf).get("entry") or ""
         started = _read(Path(r["folder"]).parent / UI_DIR / r["run_id"] / "started.json")
         started = started if isinstance(started, dict) else {}
-        if r["state"] != "running" and _stopped_by_you(state, r["run_id"], Path(r["folder"])):
-            r = {**r, "state": "stopped"}
         row = {"run_id": r["run_id"], "state": r["state"], "entry": entry,
                "workflow": r.get("workflow", ""), "goal": r.get("goal", ""),
                "started": r.get("started", ""),
@@ -2014,6 +2011,19 @@ def _starting(d: dict | None) -> dict | None:
             or not _busy(str(d.get("run_id") or ""))):
         return d
     return {**d, "state": "starting"}
+
+
+# Returns: A list_runs row with the same live process, startup and Stop checks for
+#   the recent runs list and the notification watcher.
+def listed_run(state, row: dict) -> dict:
+    folder = Path(row["folder"])
+    if row["state"] == "running":
+        row = _describe(folder) or row
+    else:
+        row = _starting(row)
+    if row["state"] != "running" and _stopped_by_you(state, row["run_id"], folder):
+        return {**row, "state": "stopped"}
+    return row
 
 
 # Returns: True when process pid is `harness host` driving run_id (its command line says so).
