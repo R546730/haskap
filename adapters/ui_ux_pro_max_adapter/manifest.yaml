@@ -105,14 +105,17 @@ pack:
     - {name: slides, path: .claude/skills/slides, risk: R0}
     # shadcn's CLI, fetched from the npm registry at run time, adds components.
     - {name: ui-styling, path: .claude/skills/ui-styling, risk: R1}
-  # Node and npm, first on its host's PATH (on Windows node.exe and npm's own .cmd launchers).
+  # Node and npm, first on its host's PATH (on Windows node.exe, and npm's own npm-cli.js and
+  # npx-cli.js, which a host runs through programs of their names:
+  # broker._windows_tool_programs).
   platform_tools:
     linux-x64: &unix_tools {node: node/bin/node, npm: node/lib/node_modules/npm/bin/npm-cli.js,
                             npx: node/lib/node_modules/npm/bin/npx-cli.js}
     linux-arm64: *unix_tools
     darwin-arm64: *unix_tools
     darwin-x64: *unix_tools
-    windows-x64: {node: node/node.exe, npm: node/npm.cmd, npx: node/npx.cmd}
+    windows-x64: {node: node/node.exe, npm: node/node_modules/npm/bin/npm-cli.js,
+                  npx: node/node_modules/npm/bin/npx-cli.js}
   python: venv
   # design's Gemini pictures through Haskap's proxy, on the run's Gemini connection.
   tool_routes:

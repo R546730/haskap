@@ -166,8 +166,9 @@ pack:
   hosts: [claude-code, codex, opencode]
   # One brief for every entry point, naming what each starts ({entry_point}).
   brief: brief.md
-  # Each its Windows build on Windows (a .exe, npm's own .cmd), with the POSIX shell its
-  # scripts run in there.
+  # Each its Windows build on Windows (a .exe; npm's own npm-cli.js and npx-cli.js, which a
+  # host runs through programs of their names: broker._windows_tool_programs), with the
+  # POSIX shell its scripts run in there.
   platform_tools:
     linux-x64: &unix_tools {node: node/bin/node, npm: node/bin/npm, npx: node/bin/npx,
                             chrome-headless-shell: browser/chrome-headless-shell,
@@ -175,7 +176,8 @@ pack:
     linux-arm64: *unix_tools
     darwin-x64: *unix_tools
     darwin-arm64: *unix_tools
-    windows-x64: {node: node/node.exe, npm: node/npm.cmd, npx: node/npx.cmd,
+    windows-x64: {node: node/node.exe, npm: node/node_modules/npm/bin/npm-cli.js,
+                  npx: node/node_modules/npm/bin/npx-cli.js,
                   chrome-headless-shell: browser/chrome-headless-shell.exe,
                   butler: butler/butler.exe, bash: shell/bash.exe}
   # Its own documented switches: the browser its checks use is the pinned one (open.sh's
