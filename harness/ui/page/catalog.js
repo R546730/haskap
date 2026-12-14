@@ -293,8 +293,9 @@ function catalogNeeds(e){
 // The action of entry e's unmet need n in its Setup's Before it can run group:
 // a vendor sign-in, Sign in to <vendor> (presses its Setup's own Sign in: the vendor's sign-in in
 // a sandbox of its own); a required account, Connect <account> (its Setup's Connect pop-up).
-// Before it is installed a sign-in or an account can't be done yet: its button is off, said why
-// beside it. A licence has no button here: its text and Accept are right below, in Setup. A GPU
+// An account is connected whenever (its Setup shows it with Connect before the entry is installed
+// too). Only a sandbox sign-in waits for install: its button is off until then, said why beside
+// it. A licence has no button here: its text and Accept are right below, in Setup. A GPU
 // or what the computer can't give has no action. Returns the nodes ([] for none).
 function catalogNeedAction(e, n){
   let words = '', go = null, off = '';
@@ -306,7 +307,8 @@ function catalogNeedAction(e, n){
   } else if (n.kind === 'account') {
     const a = (e.accounts || []).find(x => x.id === n.account) || {};
     words = T('Connect {name}', {name: a.name || n.account});
-    if (!e.installed) off = T('Install it first; then you can connect it here.');
+    // An account is connected whenever, before the entry is installed too (its Setup shows it
+    // with Connect even then): no "install it first".
     go = b => catalogSetupGo(b, '[data-part=entry-account][data-account="' + n.account + '"]', '[data-part=entry-account-connect]', true);
   } else return [];
   const b = el('button', 'small', words); b.type = 'button'; b.dataset.part = 'catalog-need-action'; b.dataset.kind = n.kind;
@@ -324,8 +326,12 @@ function catalogNeedAction(e, n){
 async function catalogSetupGo(from, sel, then, click){
   const page = from.closest('[data-part=catalog-entry]');
   if (!page) return;
-  let at = page.querySelector(sel);
-  for (let i = 0; !at && i < 40; i++) { await new Promise(r => setTimeout(r, 100)); at = page.querySelector(sel); }
+  // sel may be a list of selectors tried in order (the first that matches wins), so a Connect
+  // link finds the service group once installed and the plain Accounts group before it is.
+  const sels = Array.isArray(sel) ? sel : [sel];
+  const find = () => { for (const s of sels) { const m = page.querySelector(s); if (m) return m; } return null; };
+  let at = find();
+  for (let i = 0; !at && i < 40; i++) { await new Promise(r => setTimeout(r, 100)); at = find(); }
   if (!at) return;
   // Opens the sections it is in, if the person closed them.
   for (let d = at.closest('details.es-fold'); d; d = d.parentElement && d.parentElement.closest('details.es-fold')) d.open = true;
@@ -359,9 +365,11 @@ function catalogFeatureNeeds(e){
 }
 // The words of the Setup link an optional line of View workflow offers, by what its Setup has to
 // do next (a feature need's setup), and the part of Setup it takes the person to.
+// (The accounts are in the service group once installed, else the plain Accounts group before it
+// is, so the selector is tried in that order: whichever Setup drew, so Connect works whenever.)
 const CATALOG_OPTIONAL_GO = {
-  connect: [T('Connect one in Setup'), '[data-part=entry-setup-accounts][data-kind=service]', '[data-part=entry-account-connect]'],
-  choose: [T('Choose who in Setup'), '[data-part=entry-setup-accounts][data-kind=service]', '[data-part=entry-account-who-change], [data-part=entry-account-connect]'],
+  connect: [T('Connect one in Setup'), ['[data-part=entry-setup-accounts][data-kind=service]', '[data-part=entry-setup-accounts]'], '[data-part=entry-account-connect]'],
+  choose: [T('Choose who in Setup'), ['[data-part=entry-setup-accounts][data-kind=service]', '[data-part=entry-setup-accounts]'], '[data-part=entry-account-who-change], [data-part=entry-account-connect]'],
   turn_on: [T('Turn it on in Setup'), '[data-part=entry-setup-services]', 'button']};
 // The name of the row catalogOptional draws: Optional, or Needs when the only line is of something
 // e does nothing without (optional: false).
@@ -390,7 +398,10 @@ function catalogOptional(e){
       const a = el('button', 'cat-optional-go', paid ? (f.bills ? T('Change it in Settings') : T('Turn it on in Settings')) : T('Connect one in Settings')); a.type = 'button'; a.dataset.part = 'catalog-optional-go';
       a.onclick = () => { if (catalogPop) catalogPop.dismiss(false); const m = a.closest('.modal'); if (m) m.remove(); open('settings', 'models', paid ? 'paid-search' : undefined); };
       s.append(' ', a);
-    } else if (go && e.installed) {
+    } else if (go && (e.installed || f.setup === 'connect' || f.setup === 'choose')) {
+      // An account is connected whenever (its Setup shows it before the entry is installed too),
+      // so Connect / Choose who is offered without waiting for install; only turning a service on
+      // waits for it.
       const a = el('button', 'cat-optional-go', go[0]); a.type = 'button'; a.dataset.part = 'catalog-optional-go';
       a.onclick = () => catalogSetupGo(a, go[1], go[2], false);
       s.append(' ', a);
@@ -399,7 +410,7 @@ function catalogOptional(e){
       const a = el('button', 'cat-optional-go', T('Open {name}', {name: f.companion})); a.type = 'button'; a.dataset.part = 'catalog-optional-go'; a.dataset.entry = f.entry;
       a.onclick = () => catalogPopOpen(f.entry, 'workflow', true);
       s.append(' ', a);
-    } else if (go && f.setup !== 'turn_on') s.append(' ' + T('Its Setup has this once {name} is installed.', {name: e.name}));
+    } else if (go) s.append(' ' + T('Its Setup has this once {name} is installed.', {name: e.name}));
     p.append(s); box.append(p);
   }
   return box;

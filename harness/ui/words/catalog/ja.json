@@ -3606,5 +3606,19 @@
  "Copy the key, which Capy shows only once, and paste it here.": "Capy が一度だけ表示するキーをコピーして、ここに貼り付けます。",
  "captain's crew of Capy threads, which it starts, briefs, reads and archives, and runaway-stopper's scan of them.": "captain が開始し、指示を与え、読み、アーカイブする Capy スレッドのクルーと、runaway-stopper によるそれらのスキャン。",
  "With your Capy account connected, captain starts Capy threads billed to your Capy organization and merges their pull requests; each merge, push and workflow run waits for your yes on the run page.": "Capy のアカウントが接続されていれば、captain はあなたの Capy 組織に課金される Capy スレッドを開始し、そのプルリクエストをマージします。マージ、プッシュ、ワークフローの実行はそれぞれ、実行のページであなたが承認するまで待ちます。",
- "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "Xcode のある Mac に iPhone または iPad をつないだ状態で、iOS アプリをデバイス上でテストし、見つけたバグをそれぞれ回帰テスト付きで直すか、デザインを画面ごとにレビューします。"
+ "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "Xcode のある Mac に iPhone または iPad をつないだ状態で、iOS アプリをデバイス上でテストし、見つけたバグをそれぞれ回帰テスト付きで直すか、デザインを画面ごとにレビューします。",
+ "Built on DeepFilterNet2; a much bigger model than GTCRN, and as quick.": "DeepFilterNet2 がベースです。GTCRN よりはるかに大きいモデルで、速さは同じです。",
+ "Eight long-range blocks; the most thorough and the slowest, about six times DPDFNet's time.": "長距離ブロック 8 個。最も丁寧で最も遅く、DPDFNet の約 6 倍の時間がかかります。",
+ "Four long-range blocks; for a loud room, about three times DPDFNet's time.": "長距離ブロック 4 個。騒がしい部屋向けで、DPDFNet の約 3 倍の時間がかかります。",
+ "Messaging from your phone": "スマートフォンからのメッセージ",
+ "More accurate than base in the same languages, needs about 1.4 GB of memory.": "同じ言語で base より正確です。約 1.4 GB のメモリが必要です。",
+ "More accurate than small, and slower; a 950 MB download.": "small より正確ですが、遅くなります。ダウンロードは 950 MB です。",
+ "Most accurate in about 100 languages; a 1 GB download, needs about 2.5 GB of memory.": "約 100 の言語で最も正確です。ダウンロードは 1 GB で、約 2.5 GB のメモリが必要です。",
+ "Most accurate, and the quickest; needs about 1.5 GB of memory.": "最も正確で、最も速いモデルです。約 1.5 GB のメモリが必要です。",
+ "Quick and small. Fine for clear speech in a quiet room.": "速くて小さいモデルです。静かな部屋でのはっきりした話し声に向いています。",
+ "The smallest and fastest Whisper; fine for short, clear phrases.": "最も小さく速い Whisper です。短くはっきりしたフレーズに向いています。",
+ "Tiny, the smallest download. Fine for a steady hum, such as a fan or an air conditioner.": "とても小さく、ダウンロードも最小です。扇風機やエアコンのような一定のうなり音に向いています。",
+ "Two long-range blocks added; more careful, and about twice DPDFNet's time.": "長距離ブロックを 2 個追加。より丁寧で、DPDFNet の約 2 倍の時間がかかります。",
+ "Whisper's largest; a 1.8 GB download, and it needs a strong computer.": "Whisper の最大モデルです。ダウンロードは 1.8 GB で、高性能なコンピューターが必要です。",
+ "messaging gateway": "メッセージングゲートウェイ"
 }

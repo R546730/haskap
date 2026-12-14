@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from harness.runtime import toolchains
+from harness.ui.words import tr
 
 PREFIX = "documents-"
 # Changes when the installed folder's layout changes (a new folder then).
@@ -129,19 +130,19 @@ def _probe(rt: Runtime) -> tuple[bool, str]:
 def preflight(*, probe: bool = True) -> dict:
     decl = declared()
     if not decl:
-        return {"state": "not_installed", "detail": "This Haskap pins no document readers.",
+        return {"state": "not_installed", "detail": tr("This Haskap pins no document readers."),
                 "fix": "", "home": "", "versions": {}}
     rt = find()
     if rt is None:
         return {"state": "not_installed",
-                "detail": f"Document readers: not installed. Run {INSTALL_HINT} to repair the "
-                          "installation.", "fix": INSTALL_HINT, "home": str(home_dir(decl)),
+                "detail": tr("Document readers: not installed. Run {command} to repair the "
+                             "installation.", command=INSTALL_HINT), "fix": INSTALL_HINT, "home": str(home_dir(decl)),
                 "versions": {}}
     base = {"home": str(rt.home), "versions": rt.versions}
     if probe:
         ok, why = _probe(rt)
         if not ok:
-            return {"state": "broken", "detail": f"Document readers: broken ({why}). "
-                    "./setup.sh install documents installs them again.",
+            return {"state": "broken", "detail": tr("Document readers: broken ({why}). {command} installs them "
+                                       "again.", why=why, command="./setup.sh install documents"),
                     "fix": "./setup.sh install documents", **base}
-    return {"state": "ready", "detail": "Document readers: ready.", "fix": "", **base}
+    return {"state": "ready", "detail": tr("Document readers: ready."), "fix": "", **base}

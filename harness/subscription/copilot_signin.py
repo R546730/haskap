@@ -34,7 +34,7 @@ from harness.paths import copilot_home
 from harness.runtime import run_control
 from harness.runtime.language import kept
 from harness.subscription import copilot_cli as cli
-from harness.ui.words import saying
+from harness.ui.words import saying, tr
 
 ROUTE = "copilot"
 STATUSES = ("pending", "authenticated", "failed", "expired", "cancelled")
@@ -311,7 +311,7 @@ def _kill(aid: str) -> None:
 def poll(attempt_id: str = "") -> dict:
     with _lock:
         if not _attempt or (attempt_id and attempt_id != _attempt.get("id")):
-            return {"status": "unknown", "message": "No sign-in with that id is in progress."}
+            return {"status": "unknown", "message": tr("No sign-in with that id is in progress.")}
         if (_attempt.get("status") == "pending" and _attempt.get("expires_at")
                 and time.time() > float(_attempt["expires_at"])):
             _attempt.update(status="expired", message=MESSAGES["expired"])

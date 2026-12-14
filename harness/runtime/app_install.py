@@ -30,6 +30,7 @@ import time
 from pathlib import Path
 
 from harness.runtime import run_control
+from harness.ui.words import tr
 
 ROOT = Path(__file__).resolve().parents[2]
 # What the page may install: the setup components with an installer that works on a Mac.
@@ -74,24 +75,26 @@ def snapshot() -> dict:
 #   is under way.
 def start(cid: str, *, busy: bool) -> tuple[int, dict]:
     if not available():
-        return 404, {"error": "Installs from this page are available in the Haskap Mac app only. "
-                              "On Linux, ./setup.sh install <name> installs a component."}
+        return 404, {"error": tr("Installs from this page are available in the Haskap Mac app only. "
+                                 "On Linux, ./setup.sh install <name> installs a component.")}
     if cid not in APP_COMPONENTS:
-        return 400, {"error": "Choose one of Haskap's components to install."}
+        return 400, {"error": tr("Choose one of Haskap's components to install.")}
     from harness import install
 
     comp = next((c for c in install.components() if c.id == cid), None)
     if comp is None or not comp.installable or comp.state == "unavailable":
         why = comp.view()["detail"] if comp is not None else ""
-        return 409, {"error": f"{comp.name if comp else cid} cannot be installed on this Mac."
-                              + (f" {why}" if why else "")}
+        return 409, {"error": tr("{name} cannot be installed on this Mac.",
+                                 name=comp.name if comp else cid) + (f" {why}" if why else "")}
     if busy:
-        return 409, {"error": "Finish or stop the runs and conversations that are under way, "
-                              "then install: an install may replace tools they use."}
+        return 409, {"error": tr("Finish or stop the runs and conversations that are under way, "
+                                 "then install: an install may replace tools they use.")}
     with _LOCK:
         if _JOB.get("state") == "running":
-            return 409, {"error": f"{_JOB.get('name') or 'Another component'} is being installed; "
-                                  "wait for it to finish."}
+            return 409, {"error": tr("{name} is being installed; wait for it to finish.",
+                                     name=_JOB.get("name")) if _JOB.get("name")
+                         else tr("Another component is being installed; wait for it to "
+                                 "finish.")}
         _JOB.clear()
         _JOB.update(state="running", component=cid, name=comp.name, started=time.time(),
                     lines=[f"Installing {comp.name}…"], result="")

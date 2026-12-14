@@ -3606,5 +3606,19 @@
  "Copy the key, which Capy shows only once, and paste it here.": "Salin kuncinya, yang hanya ditampilkan Capy sekali, dan tempel di sini.",
  "captain's crew of Capy threads, which it starts, briefs, reads and archives, and runaway-stopper's scan of them.": "Kru thread Capy milik captain, yang ia mulai, beri arahan, baca, dan arsipkan, serta pemindaian runaway-stopper atas thread itu.",
  "With your Capy account connected, captain starts Capy threads billed to your Capy organization and merges their pull requests; each merge, push and workflow run waits for your yes on the run page.": "Dengan akun Capy-mu terhubung, captain memulai thread Capy yang ditagihkan ke organisasi Capy-mu dan menggabungkan pull request-nya; setiap merge, push, dan run workflow menunggu persetujuanmu di halaman run.",
- "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "Di Mac dengan Xcode dan iPhone atau iPad Anda tersambung, menguji aplikasi iOS Anda di perangkat, memperbaiki bug yang ditemukan dengan tes regresi untuk masing-masing, atau meninjau desainnya layar demi layar."
+ "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "Di Mac dengan Xcode dan iPhone atau iPad Anda tersambung, menguji aplikasi iOS Anda di perangkat, memperbaiki bug yang ditemukan dengan tes regresi untuk masing-masing, atau meninjau desainnya layar demi layar.",
+ "Built on DeepFilterNet2; a much bigger model than GTCRN, and as quick.": "Dibangun di atas DeepFilterNet2; model yang jauh lebih besar daripada GTCRN, dan sama cepatnya.",
+ "Eight long-range blocks; the most thorough and the slowest, about six times DPDFNet's time.": "Delapan blok jangkauan panjang; paling teliti dan paling lambat, sekitar enam kali waktu DPDFNet.",
+ "Four long-range blocks; for a loud room, about three times DPDFNet's time.": "Empat blok jangkauan panjang; untuk ruangan bising, sekitar tiga kali waktu DPDFNet.",
+ "Messaging from your phone": "Berkirim pesan dari ponsel Anda",
+ "More accurate than base in the same languages, needs about 1.4 GB of memory.": "Lebih akurat daripada base dalam bahasa yang sama, memerlukan memori sekitar 1,4 GB.",
+ "More accurate than small, and slower; a 950 MB download.": "Lebih akurat daripada small, dan lebih lambat; unduhan 950 MB.",
+ "Most accurate in about 100 languages; a 1 GB download, needs about 2.5 GB of memory.": "Paling akurat dalam sekitar 100 bahasa; unduhan 1 GB, memerlukan memori sekitar 2,5 GB.",
+ "Most accurate, and the quickest; needs about 1.5 GB of memory.": "Paling akurat, dan paling cepat; memerlukan memori sekitar 1,5 GB.",
+ "Quick and small. Fine for clear speech in a quiet room.": "Cepat dan kecil. Cukup untuk ucapan jelas di ruangan yang tenang.",
+ "The smallest and fastest Whisper; fine for short, clear phrases.": "Whisper terkecil dan tercepat; cukup untuk frasa pendek yang jelas.",
+ "Tiny, the smallest download. Fine for a steady hum, such as a fan or an air conditioner.": "Mungil, unduhan terkecil. Cukup untuk dengung yang stabil, seperti kipas angin atau AC.",
+ "Two long-range blocks added; more careful, and about twice DPDFNet's time.": "Ditambah dua blok jangkauan panjang; lebih cermat, sekitar dua kali waktu DPDFNet.",
+ "Whisper's largest; a 1.8 GB download, and it needs a strong computer.": "Whisper terbesar; unduhan 1,8 GB, dan memerlukan komputer yang kuat.",
+ "messaging gateway": "gateway perpesanan"
 }
