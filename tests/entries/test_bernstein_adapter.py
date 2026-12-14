@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -33,10 +34,13 @@ from tests.support import grant_probe
 from tests.support.standin_responses import Responses, call, text
 
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "Bernstein runs only on Linux and macOS, its agents and the broker that starts them "
-    "in their jails"))
+    "on Windows no process of a jail can read another's start environment, so Bernstein passes "
+    "the grant on to its agents itself (test_on_windows_bernstein_passes_the_grant_to_its_agents)"))
 
 ROOT = Path(__file__).resolve().parents[2]
+# A program that does nothing and succeeds (Windows' own whoami.exe on Windows).
+TRUE = (os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "whoami.exe")
+        if sys.platform == "win32" else "/bin/true")
 ADAPTER = ROOT / "adapters" / "bernstein_adapter"
 SOURCE = ROOT / "catalog_upstream" / "bernstein"
 
@@ -56,6 +60,10 @@ def script(body: dict, n: int) -> dict:
     done = sum(1 for i in body.get("input") or []
                if isinstance(i, dict) and i.get("type") == "function_call_output")
     if done == 0:
+        if sys.platform == "win32":
+            # (Codex's shell on Windows is PowerShell.)
+            return call("exec_command", {"cmd": 'Set-Content -Path hello.txt -NoNewline '
+                                                '-Encoding ascii -Value "hello from bernstein`n"'})
         return call("exec_command", {"cmd": "printf 'hello from bernstein\\n' > hello.txt"})
     if done == 1:
         return call("exec_command", {"cmd": "touch blocked.txt"})
@@ -98,7 +106,6 @@ def _entry():
         return None
 
 
-@posix_only
 def test_its_manifest_routes_and_controls():
     e = _entry()
     if e is None:
@@ -155,7 +162,7 @@ def test_the_release_it_runs_is_the_pinned_source():
     # Its installed release wheel (every file listed in its RECORD), checked against the
     # pinned source; the build copies templates/ into bernstein/_default_templates (its
     # force-include).
-    site = next((inst / "venv" / "lib").glob("python3*/site-packages"))
+    site = install.venv_site_packages(inst / "venv")[0]
     record = (site / "bernstein-3.24.1.dist-info" / "RECORD").read_text(encoding="utf-8").splitlines()
     names = [r.split(",")[0] for r in record if r.startswith("bernstein/")]
     project = tomllib.loads((SOURCE / "pyproject.toml").read_text(encoding="utf-8"))
@@ -168,6 +175,27 @@ def test_the_release_it_runs_is_the_pinned_source():
         assert src.is_file(), name
         assert (site / name).read_bytes() == src.read_bytes(), name
     assert len(names) > 2000
+
+
+# Returns: What subprocess.run gives for an agent's wrapper (a POSIX sh script) started with
+#   ``argv`` and ``kw``: by itself, and on Windows, which cannot start a #! script, by the pinned
+#   BusyBox's sh, its environment's PATH of the system's programs (/usr/bin:/bin) BusyBox's
+#   folder there.
+def _wrapper_run(argv, check: bool = False, **kw):
+    import subprocess
+
+    if sys.platform == "win32":
+        from harness.runtime import toolchains
+
+        busybox = toolchains.busybox()
+        if busybox is None:
+            pytest.skip("BusyBox, which runs an agent's wrapper on Windows, is not installed here")
+        env = dict(kw.pop("env", None) or {})
+        if env.get("PATH") == "/usr/bin:/bin":
+            env["PATH"] = str(busybox.parent)
+        env.setdefault("SystemRoot", os.environ.get("SystemRoot", r"C:\Windows"))
+        return subprocess.run([str(busybox), "sh", *argv], env=env, check=check, **kw)
+    return subprocess.run(argv, check=check, **kw)
 
 
 def _fake_ctx(tmp_path: Path, connection: str, model: str):
@@ -209,9 +237,10 @@ def test_a_codex_agent_gets_exactly_codexs_own_controls(tmp_path):
     own_flags.remove("--json")
     # Neither its own grant nor Bernstein's (ANTHROPIC_API_KEY, in the environment Bernstein
     # passes on) reaches a command it runs.
-    i = own_flags.index('shell_environment_policy.exclude=["HASKAP_CODEX_GRANT"]')
-    own_flags[i] = ('shell_environment_policy.exclude=["HASKAP_CODEX_GRANT", "HASKAP_HOST_GRANT", '
-                    '"ANTHROPIC_API_KEY"]')
+    # (On Windows its own list also names its MCP servers' variables: codex COMMAND_ENV_EXCLUDE.)
+    i = own_flags.index(codex_runner.command_env_exclude())
+    own_flags[i] = ("shell_environment_policy.exclude=" + codex_runner._toml_list(
+        (*codex_runner.COMMAND_ENV_EXCLUDE, "HASKAP_HOST_GRANT", "ANTHROPIC_API_KEY")))
     assert list(h.flags) == own_flags
     # Its grant reaches it from Bernstein's environment (HASKAP_HOST_GRANT), never written into
     # its wrapper, which any program in the jail could read.
@@ -230,7 +259,6 @@ def test_a_codex_agent_gets_exactly_codexs_own_controls(tmp_path):
 # model, --auto and every OPENCODE_* setting of Bernstein's taken off.
 def test_an_opencode_agent_gets_exactly_opencodes_own_controls(tmp_path):
     import dataclasses
-    import subprocess
 
     from adapters._shared import host_agents
 
@@ -247,7 +275,7 @@ def test_an_opencode_agent_gets_exactly_opencodes_own_controls(tmp_path):
     wrapper = tmp_path / "wrapped-opencode"
     wrapper.write_text(host_agents.wrapper_text(dataclasses.replace(h, binary=stand)), encoding="utf-8")
     wrapper.chmod(0o755)
-    done = subprocess.run(
+    done = _wrapper_run(
         [str(wrapper), "run", "-m", "openrouter/x", "--format", "json", "--auto", "Do it."],
         capture_output=True, text=True, timeout=30, check=True,
         env={"PATH": "/usr/bin:/bin", "HASKAP_HOST_GRANT": ctx.proxy_token,
@@ -271,7 +299,6 @@ def test_an_opencode_agent_gets_exactly_opencodes_own_controls(tmp_path):
 # that change its own configuration refused.
 def test_a_gemini_cli_agent_gets_exactly_gemini_clis_own_controls(tmp_path):
     import dataclasses
-    import subprocess
 
     from adapters._shared import host_agents
 
@@ -290,7 +317,7 @@ def test_a_gemini_cli_agent_gets_exactly_gemini_clis_own_controls(tmp_path):
     wrapper = tmp_path / "wrapped-gemini"
     wrapper.write_text(host_agents.wrapper_text(dataclasses.replace(h, binary=stand)), encoding="utf-8")
     wrapper.chmod(0o755)
-    done = subprocess.run(
+    done = _wrapper_run(
         [str(wrapper), "-p", "Do it.", "-m", "gemini-x", "--output-format", "json", "--yolo"],
         capture_output=True, text=True, timeout=30, check=True,
         env={"PATH": "/usr/bin:/bin", "HASKAP_HOST_GRANT": ctx.proxy_token})
@@ -304,7 +331,7 @@ def test_a_gemini_cli_agent_gets_exactly_gemini_clis_own_controls(tmp_path):
     assert "--allowed-mcp-server-names" in args
     assert args[args.index("-p") + 1] == "Do it." and "json" in args
     assert f"GEMINI_CLI_HOME={h.env['GEMINI_CLI_HOME']}" in done.stdout
-    refused = subprocess.run([str(wrapper), "mcp", "add", "x", "y"], capture_output=True,
+    refused = _wrapper_run([str(wrapper), "mcp", "add", "x", "y"], capture_output=True,
                              text=True, timeout=30, env={"PATH": "/usr/bin:/bin"}, check=False)
     assert refused.returncode == 64 and "not offered" in refused.stderr
 
@@ -317,7 +344,6 @@ def test_a_gemini_cli_agent_gets_exactly_gemini_clis_own_controls(tmp_path):
 # grant kept out of its commands; its commands that change its own configuration refused.
 def test_a_qwen_code_agent_gets_exactly_qwen_codes_own_controls(tmp_path):
     import dataclasses
-    import subprocess
 
     from adapters._shared import host_agents
     from adapters.qwen_code_adapter import runner as qwen
@@ -340,7 +366,7 @@ def test_a_qwen_code_agent_gets_exactly_qwen_codes_own_controls(tmp_path):
     wrapper = tmp_path / "wrapped-qwen"
     wrapper.write_text(host_agents.wrapper_text(dataclasses.replace(h, binary=stand)), encoding="utf-8")
     wrapper.chmod(0o755)
-    done = subprocess.run(
+    done = _wrapper_run(
         [str(wrapper), "--approval-mode", "yolo", "--output-format", "stream-json", "--model",
          "qwen3.6-plus", "--auth-type", "openai", "--safe-mode", "Do it."],
         capture_output=True, text=True, timeout=30, check=True,
@@ -358,7 +384,7 @@ def test_a_qwen_code_agent_gets_exactly_qwen_codes_own_controls(tmp_path):
     # Its key is the run's grant, never the one Bernstein would have given it.
     assert f"OPENAI_API_KEY={ctx.proxy_token}" in done.stdout
     assert f"QWEN_CODE_SYSTEM_SETTINGS_PATH={h.env['QWEN_CODE_SYSTEM_SETTINGS_PATH']}" in done.stdout
-    refused = subprocess.run([str(wrapper), "mcp", "add", "x", "y"], capture_output=True,
+    refused = _wrapper_run([str(wrapper), "mcp", "add", "x", "y"], capture_output=True,
                              text=True, timeout=30, env={"PATH": "/usr/bin:/bin"}, check=False)
     assert refused.returncode == 64 and "not offered" in refused.stderr
 
@@ -372,7 +398,6 @@ def test_a_qwen_code_agent_gets_exactly_qwen_codes_own_controls(tmp_path):
 # commands; its commands that sign in or change its own configuration refused.
 def test_a_copilot_cli_agent_gets_exactly_copilot_clis_own_controls(tmp_path):
     import dataclasses
-    import subprocess
 
     from adapters._shared import host_agents
     from adapters.copilot_cli_adapter import runner as copilot
@@ -395,7 +420,7 @@ def test_a_copilot_cli_agent_gets_exactly_copilot_clis_own_controls(tmp_path):
     wrapper = tmp_path / "wrapped-copilot"
     wrapper.write_text(host_agents.wrapper_text(dataclasses.replace(h, binary=stand)), encoding="utf-8")
     wrapper.chmod(0o755)
-    done = subprocess.run(
+    done = _wrapper_run(
         [str(wrapper), "-p", "Do it.", "-s", "--allow-all-tools", "--no-ask-user", "--model",
          "auto", "--trust-folder", "--fleet", "--session-id", "abc"],
         capture_output=True, text=True, timeout=30, check=True,
@@ -412,7 +437,7 @@ def test_a_copilot_cli_agent_gets_exactly_copilot_clis_own_controls(tmp_path):
     assert "elsewhere" not in done.stdout and "COPILOT_ALLOW_ALL" not in done.stdout
     assert "COPILOT_OFFLINE=true" in done.stdout
     for sub in ("login", "plugin", "mcp", "config"):
-        refused = subprocess.run([str(wrapper), sub, "x"], capture_output=True, text=True,
+        refused = _wrapper_run([str(wrapper), sub, "x"], capture_output=True, text=True,
                                  timeout=30, env={"PATH": "/usr/bin:/bin"}, check=False)
         assert refused.returncode == 64 and "not offered" in refused.stderr
 
@@ -426,7 +451,6 @@ def test_a_copilot_cli_agent_gets_exactly_copilot_clis_own_controls(tmp_path):
 # its subcommands refused.
 def test_a_kimi_cli_agent_gets_exactly_kimi_clis_own_controls(tmp_path):
     import dataclasses
-    import subprocess
 
     from adapters._shared import host_agents
     from adapters.kimi_cli_adapter import runner as kimi
@@ -467,7 +491,7 @@ def test_a_kimi_cli_agent_gets_exactly_kimi_clis_own_controls(tmp_path):
     wrapper = tmp_path / "wrapped-kimi"
     wrapper.write_text(host_agents.wrapper_text(dataclasses.replace(h, binary=stand)), encoding="utf-8")
     wrapper.chmod(0o755)
-    done = subprocess.run(
+    done = _wrapper_run(
         [str(wrapper), "--yolo", "-c", "Do it.", "--model", "kimi-k2", "--config", "x=1",
          "--agent", "okabe", "--mcp-config", "{}", "-mother"],
         capture_output=True, text=True, timeout=30, check=True,
@@ -484,7 +508,7 @@ def test_a_kimi_cli_agent_gets_exactly_kimi_clis_own_controls(tmp_path):
     assert "elsewhere" not in done.stdout and "sk-person" not in done.stdout
     for refused_args in (["login"], ["web"], ["--yolo", "mcp", "add"], ["acp"], ["--yolo"],
                          []):
-        refused = subprocess.run([str(wrapper), *refused_args], capture_output=True, text=True,
+        refused = _wrapper_run([str(wrapper), *refused_args], capture_output=True, text=True,
                                  timeout=30, env={"PATH": "/usr/bin:/bin"}, check=False)
         assert refused.returncode == 64 and "not offered" in refused.stderr, refused_args
 
@@ -549,7 +573,6 @@ def _host_ctx(ctx, host: str, tmp_path: Path):
                                inputs={"task": placeholder})
 
 
-@posix_only
 def test_the_broker_lets_it_read_only_its_agents_installations(tmp_path, monkeypatch):
     e = _entry()
     if e is None:
@@ -572,7 +595,7 @@ def test_the_broker_lets_it_read_only_its_agents_installations(tmp_path, monkeyp
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[tmp_path / "run"])
     for ro, ok in (([str(agent_home)], True), ([str(other)], False)):
         req = {"op": "launch", "entry": "bernstein", "proxy_socket": "/tmp/relay.sock",
-               "plan": {"argv": ["/bin/true"], "env": {}, "chdir": str(ws), "ro": ro,
+               "plan": {"argv": [TRUE], "env": {}, "chdir": str(ws), "ro": ro,
                         "rw": [str(ws)]}}
         if ok:
             b.command(req)
@@ -638,6 +661,35 @@ def test_a_wrapper_finds_its_grant_in_its_orchestrator_but_a_confined_command_ca
     got = subprocess.run(["/usr/bin/python3", "-I", str(shared / "tool_shell.py"), *find],
                          env=env, capture_output=True, text=True, timeout=60, check=True)
     assert got.stdout == ""
+
+
+# Windows: no process of a jail can read another's start environment, so Bernstein's own process
+# lets the grant's variable through its allow-list of its agents' variables (its shim), and closes
+# itself to every other process of the jail; nothing else of its environment is passed on.
+def test_on_windows_bernstein_passes_the_grant_to_its_agents(tmp_path):
+    import subprocess
+
+    if sys.platform != "win32":
+        pytest.skip("elsewhere its agents' wrappers find the grant in its process (above)")
+    e = _entry()
+    inst = install.installed(e) if e is not None else None
+    if inst is None:
+        pytest.skip("Bernstein is not installed here")
+    code = ("import json, haskap_bernstein_compete as c\n"
+            "from bernstein.adapters.env_isolation import build_filtered_env\n"
+            "before = build_filtered_env()\n"
+            "c._windows_grant()\n"
+            "print(json.dumps([before.get('HASKAP_HOST_GRANT'), build_filtered_env()]))\n")
+    token = "hx-" + "w" * 32
+    env = {**{k: v for k, v in os.environ.items() if k in ("SystemRoot", "PATH")},
+           "PYTHONPATH": str(ADAPTER / "shim"), "HASKAP_HOST_GRANT": token,
+           "HASKAP_INJAIL": str(ROOT / "adapters" / "_shared" / "injail"),
+           "ANTHROPIC_API_KEY": "sk-not-passed", "OTHER_SECRET": "x"}
+    got = subprocess.run([str(install.venv_python(inst / "venv")), "-c", code], env=env,
+                         capture_output=True, text=True, timeout=600, check=True)
+    before, after = json.loads(got.stdout.strip().splitlines()[-1])
+    assert before is None and after["HASKAP_HOST_GRANT"] == token
+    assert "OTHER_SECRET" not in after and "ANTHROPIC_API_KEY" not in after
 
 
 @pytest.mark.skipif(not _ready(), reason="Bernstein or Codex is not installed here, or no sandbox")
