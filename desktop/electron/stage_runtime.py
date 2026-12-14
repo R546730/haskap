@@ -128,7 +128,9 @@ def source_files(root: Path = ROOT) -> list[Path]:
             continue
         if relative.parts and relative.parts[0] == 'tests' and relative.as_posix() not in SHIPPED_TESTS:
             continue
-        if _not_shipped(relative):
+        # The development lock (ruff, the KeyGate tests' clients) is for developing
+        # Haskap; the packages install from requirements.lock alone.
+        if _not_shipped(relative) or relative.as_posix() == 'requirements-dev.lock':
             continue
         if relative.is_absolute() or '..' in relative.parts:
             raise ValueError('Source path leaves checkout: ' + name)
