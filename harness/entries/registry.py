@@ -19,6 +19,8 @@
 
 from __future__ import annotations
 
+import os
+import threading
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -85,8 +87,7 @@ def listed(base: Path | None = None) -> list[str]:
     path = root(base) / "adapters" / INDEX
     if not path.is_file():
         return []
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    ids = data.get("entries") if isinstance(data, dict) else None
+    ids = _index(base).get("entries")
     if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
         raise ValueError(f"{path}: 'entries' must be a list of entry ids")
     if len(ids) != len(set(ids)):
@@ -94,12 +95,31 @@ def listed(base: Path | None = None) -> list[str]:
     return list(ids)
 
 
+# adapters/index.yaml as last parsed, by (path, mtime, size): listed()/required()/replaced()
+# are asked on every entry look-up, and the index changes only with a new Haskap (or a
+# test's own checkout, whose edits are picked up by the mtime and size).
+_INDEXED: dict[tuple[str, int, int], dict] = {}
+_INDEXED_LOCK = threading.Lock()
+
+
 def _index(base: Path | None) -> dict:
     path = root(base) / "adapters" / INDEX
-    if not path.is_file():
+    try:
+        st = path.stat()
+    except OSError:
         return {}
+    key = (str(path), st.st_mtime_ns, st.st_size)
+    with _INDEXED_LOCK:
+        got = _INDEXED.get(key)
+    if got is not None:
+        return got
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    return data if isinstance(data, dict) else {}
+    made = data if isinstance(data, dict) else {}
+    with _INDEXED_LOCK:
+        if len(_INDEXED) > 64:
+            _INDEXED.clear()
+        _INDEXED[key] = made
+    return made
 
 
 # Returns: The ids of the vendor programs adapters/index.yaml names for listed entries to need.
@@ -204,6 +224,46 @@ def requirements_of(entry: Entry, base: Path | None = None) -> tuple[Entry, ...]
 # Errors: ValueError when its manifest is missing or refused, names another id, is listed
 #   with no catalog shelf, or its upstream folder does not record the pinned commit.
 def load_one(entry_id: str, base: Path | None = None) -> Entry:
+    # Kept by the manifest's and index's (mtime, size) and rechecked against its upstream
+    # records' (below): loading re-parses and re-validates the manifest and re-reads the
+    # records, and one catalog answer asks for the same entries again and again (a card's
+    # hosts, needs and requirements). A changed manifest, index or record loads afresh.
+    r = root(base)
+    manifest_path = r / "adapters" / f"{entry_id.replace('-', '_')}_adapter" / "manifest.yaml"
+    key = (entry_id, str(r), _sig(manifest_path), _sig(r / "adapters" / INDEX),
+           os.environ.get(upstream.UPSTREAM_ROOT_ENV) or "")
+    with _LOADED_LOCK:
+        kept = _LOADED.get(key)
+    if kept is not None and all(_sig(Path(p)) == s for p, s in kept[1]):
+        return kept[0]
+    made = _load_one(entry_id, base)
+    records = []
+    if made.source_dir is not None:
+        records.append(made.source_dir / upstream.RECORD)
+        records += [r / manifest_mod.part_path(made.manifest, name) / upstream.RECORD
+                    for name in made.manifest.nonfree_parts]
+    with _LOADED_LOCK:
+        if len(_LOADED) > 512:
+            _LOADED.clear()
+        _LOADED[key] = (made, tuple((str(p), _sig(p)) for p in records))
+    return made
+
+
+# Loaded entries by load_one's key, each with its upstream records' signatures.
+_LOADED: dict[tuple, tuple[Entry, tuple[tuple[str, tuple[int, int] | None], ...]]] = {}
+_LOADED_LOCK = threading.Lock()
+
+
+# Returns: (mtime, size) of ``path``, or None when it cannot be stat'ed.
+def _sig(path: Path) -> tuple[int, int] | None:
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return st.st_mtime_ns, st.st_size
+
+
+def _load_one(entry_id: str, base: Path | None = None) -> Entry:
     r = root(base)
     adapter_dir = r / "adapters" / f"{entry_id.replace('-', '_')}_adapter"
     path = adapter_dir / "manifest.yaml"
@@ -246,13 +306,44 @@ def load_one(entry_id: str, base: Path | None = None) -> Entry:
 #   this computer at its own pin: harness.entries.local_pins) or from ``base`` (as shipped).
 # Errors: ValueError naming the first entry that does not load.
 def entries(base: Path | None = None) -> dict[str, Entry]:
-    if base is None:
-        # With an entry upgraded on this computer by the person (harness.entries.local_pins:
-        # gstack's gstack-upgrade), its own pin in place of the shipped one.
-        from harness.entries import local_pins
+    if base is not None:
+        return {i: load_one(i, base) for i in listed(base)}
+    # With an entry upgraded on this computer by the person (harness.entries.local_pins:
+    # gstack's gstack-upgrade), its own pin in place of the shipped one. The whole mapping
+    # is kept until a local pin's record changes: one catalog answer asks for it thousands
+    # of times (each card's hosts, needs, sizes and accounts look entries up), and
+    # rebuilding it re-applied every pin to every entry each time. A copy is returned, so
+    # a caller may do what it likes with its own.
+    global _APPLIED
+    from harness.entries import local_pins
 
-        return {i: local_pins.applied(e) for i, e in _checkout_entries()}
-    return {i: load_one(i, base) for i in listed(base)}
+    key = _pins_signature(local_pins)
+    with _APPLIED_LOCK:
+        if _APPLIED is not None and _APPLIED[0] == key:
+            return dict(_APPLIED[1])
+    made = {i: local_pins.applied(e) for i, e in _checkout_entries()}
+    with _APPLIED_LOCK:
+        _APPLIED = (key, made)
+    return dict(made)
+
+
+# entries() as last built, with the local-pin signature it was built under.
+_APPLIED: tuple[tuple, dict[str, Entry]] | None = None
+_APPLIED_LOCK = threading.Lock()
+
+
+# Returns: What entries() is kept under: whether local pins are switched off, and each
+#   upgradable entry's pin record's (mtime, size) (None when it has none or its folder
+#   cannot be read, as applied() then keeps the shipped pin).
+def _pins_signature(local_pins) -> tuple:
+    out: list = [bool(os.environ.get(local_pins.OFF_ENV))]
+    for i, e in _checkout_entries():
+        if local_pins.upgradable(e):
+            try:
+                out.append((i, _sig(local_pins.record_path(i))))
+            except Exception:  # noqa: BLE001 - no data folder here: the shipped pin
+                out.append((i, None))
+    return tuple(out)
 
 
 @cache
@@ -260,10 +351,24 @@ def _checkout_entries() -> tuple[tuple[str, Entry], ...]:
     return tuple((i, load_one(i)) for i in listed())
 
 
+@cache
+def _checkout_by_id() -> dict[str, Entry]:
+    return dict(_checkout_entries())
+
+
 # Returns: The entry ``entry_id`` (or the one that replaced it), or None when it is not listed.
+#   Only that entry is loaded and has its local pin applied: asking for one entry used to
+#   rebuild the whole catalog (entries()), thousands of times a catalog answer.
 def get(entry_id: str, base: Path | None = None) -> Entry | None:
-    found = entries(base)
-    return found.get(entry_id) or found.get(current(entry_id, base))
+    if base is None:
+        from harness.entries import local_pins
+
+        found = _checkout_by_id()
+        e = found.get(entry_id) or found.get(current(entry_id))
+        return local_pins.applied(e) if e is not None else None
+    ids = listed(base)
+    target = entry_id if entry_id in ids else current(entry_id, base)
+    return load_one(target, base) if target in ids else None
 
 
 # Where an entry's pinned source is fetched when the folder holding adapters/ may not be

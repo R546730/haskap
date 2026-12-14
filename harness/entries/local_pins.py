@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime as _dt
+import functools
 import importlib
 import json
 import os
@@ -68,9 +69,16 @@ def adapter_module(entry, name: str = "upgrade"):
     return importlib.import_module(f"adapters.{Path(entry.adapter_dir).name}.{name}")
 
 
-# Returns: Whether ``entry`` can be upgraded here (its adapter has an upgrade.py).
+# Returns: Whether ``entry`` can be upgraded here (its adapter has an upgrade.py). Asked of
+#   every entry on every catalog look-up, so the answer is kept by adapter folder: an
+#   adapter gains an upgrade.py only with a new Haskap, which is a new process.
 def upgradable(entry) -> bool:
-    return entry is not None and (Path(entry.adapter_dir) / "upgrade.py").is_file()
+    return entry is not None and _has_upgrade(str(entry.adapter_dir))
+
+
+@functools.cache
+def _has_upgrade(adapter_dir: str) -> bool:
+    return (Path(adapter_dir) / "upgrade.py").is_file()
 
 
 # Returns: Entry ``entry_id``'s local pin record, or None.
