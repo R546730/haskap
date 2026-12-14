@@ -187,7 +187,12 @@
  {
   "id": "superpowers/requesting-code-review",
   "kind": "indirect",
-  "query": "think my change is done but I don't trust myself. need an independent second look"
+  "query": "think my change is done but I don't trust myself. need an independent second look",
+  "also": [
+   "trail-of-bits-skills/second-opinion",
+   "gstack/codex",
+   "gstack/review"
+  ]
  },
  {
   "id": "scientific-skills/bioservices",
@@ -282,12 +287,18 @@
  {
   "id": "scientific-skills/literature-review",
   "kind": "direct",
-  "query": "Search the academic papers on intermittent fasting and memory, screen them, check the references, and write me a thorough summary of what's known and where the evidence is weak."
+  "query": "Search the academic papers on intermittent fasting and memory, screen them, check the references, and write me a thorough summary of what's known and where the evidence is weak.",
+  "also": [
+   "academic-research-skills/deep-research"
+  ]
  },
  {
   "id": "scientific-skills/literature-review",
   "kind": "indirect",
-  "query": "My thesis committee wants proof I've covered everything published on soil microbes and drought, and how I searched. I've got three weeks."
+  "query": "My thesis committee wants proof I've covered everything published on soil microbes and drought, and how I searched. I've got three weeks.",
+  "also": [
+   "academic-research-skills/deep-research"
+  ]
  },
  {
   "id": "gastown/ghi-list",
@@ -522,7 +533,10 @@
  {
   "id": "browser-use/browser-use",
   "kind": "direct",
-  "query": "log into the site, click through checkout, snap pictures of each step"
+  "query": "log into the site, click through checkout, snap pictures of each step",
+  "also": [
+   "gstack/browse"
+  ]
  },
  {
   "id": "browser-use/browser-use",
@@ -597,7 +611,10 @@
  {
   "id": "codex/code-review",
   "kind": "indirect",
-  "query": "Before I tell my team it's ready, I want a complete numbered rundown of anything wrong in the change with exact locations."
+  "query": "Before I tell my team it's ready, I want a complete numbered rundown of anything wrong in the change with exact locations.",
+  "also": [
+   "gstack/review"
+  ]
  },
  {
   "id": "scientific-skills/neuropixels-analysis",
@@ -787,7 +804,10 @@
  {
   "id": "codex/skill-creator",
   "kind": "indirect",
-  "query": "I keep giving my coding agent the same long instructions every session for deploying our app. I'd like to package them so they load automatically when relevant."
+  "query": "I keep giving my coding agent the same long instructions every session for deploying our app. I'd like to package them so they load automatically when relevant.",
+  "also": [
+   "matt-pocock-skills/writing-for-agents"
+  ]
  },
  {
   "id": "marketing-skills/referrals",
@@ -802,7 +822,12 @@
  {
   "id": "marketing-skills/sales-enablement",
   "kind": "direct",
-  "query": "Our reps keep hearing 'you're too expensive'. Write them a cheat sheet comparing us to the main rival and what to say back."
+  "query": "Our reps keep hearing 'you're too expensive'. Write them a cheat sheet comparing us to the main rival and what to say back.",
+  "also": [
+   "pm-claude-skills/sales-battlecard",
+   "pm-skills/competitive-battlecard",
+   "knowledge-work/competitive-intelligence"
+  ]
  },
  {
   "id": "marketing-skills/sales-enablement",
@@ -1277,7 +1302,11 @@
  {
   "id": "ppt-master/ppt-master",
   "kind": "indirect",
-  "query": "My boss handed me a finished deck that looks dated and wants it redone in our new company colors without rebuilding by hand."
+  "query": "My boss handed me a finished deck that looks dated and wants it redone in our new company colors without rebuilding by hand.",
+  "also": [
+   "pm-claude-skills/brand-guidelines",
+   "anthropic-skills/theme-factory"
+  ]
  },
  {
   "id": "knowledge-work/reconciliation",
@@ -1497,7 +1526,13 @@
  {
   "id": "anthropic-skills/internal-comms",
   "kind": "direct",
-  "query": "Draft this week's note to the executives on what my team shipped, what is at risk and what we need from them."
+  "query": "Draft this week's note to the executives on what my team shipped, what is at risk and what we need from them.",
+  "also": [
+   "knowledge-work/stakeholder-update",
+   "pm-claude-skills/executive-update",
+   "pm-claude-skills/stakeholder-update",
+   "pm-claude-skills/engineering-weekly-report"
+  ]
  },
  {
   "id": "anthropic-skills/algorithmic-art",
@@ -1602,7 +1637,12 @@
  {
   "id": "impeccable/impeccable",
   "kind": "indirect",
-  "query": "Our landing page looks like every other AI-generated startup site and nobody remembers it."
+  "query": "Our landing page looks like every other AI-generated startup site and nobody remembers it.",
+  "also": [
+   "pm-claude-skills/frontend-design",
+   "anthropic-skills/frontend-design",
+   "pm-claude-skills/ui-design-pipeline"
+  ]
  },
  {
   "id": "impeccable/impeccable",
@@ -1622,7 +1662,10 @@
  {
   "id": "matt-pocock-skills/grill-with-docs",
   "kind": "indirect",
-  "query": "Last time I described a feature to my coding assistant it built something completely different from what I had in my head."
+  "query": "Last time I described a feature to my coding assistant it built something completely different from what I had in my head.",
+  "also": [
+   "superpowers/brainstorming"
+  ]
  },
  {
   "id": "matt-pocock-skills/grill-with-docs",
@@ -1647,7 +1690,10 @@
  {
   "id": "agent-skills/shipping-and-launch",
   "kind": "indirect",
-  "query": "Our last release broke sign-ups for an hour because nobody knew how to undo it."
+  "query": "Our last release broke sign-ups for an hour because nobody knew how to undo it.",
+  "also": [
+   "pm-claude-skills/rollback-plan"
+  ]
  },
  {
   "id": "claude-code-game-studios/prototype",
