@@ -34,6 +34,7 @@ import pytest
 
 from harness.entries import broker, install, packs, registry
 from tests.entries.test_blender_mcp_adapter import _hook, _Risk
+from tests.support.sources import assert_source
 
 HERE = Path(__file__).resolve().parents[2]
 GODOT = "bin/Godot_v4.7.2-stable_linux.x86_64"
@@ -74,7 +75,7 @@ def test_godot_ai_is_a_sound_pack_on_claude_code_or_codex():
     assert m.upstream.licence == "MIT"
     for f in m.upstream.licence_files:
         assert "MIT License" in (e.source_dir / f).read_text(), f
-    assert e.source_refusal() == ""
+    assert_source(e)
     for f in ("plugin/addons/godot_ai/plugin.cfg", "src/godot_ai/attach/main.py",
               "pyproject.toml"):
         assert (e.source_dir / f).is_file(), f
@@ -392,7 +393,7 @@ def test_the_jail_serves_godot_ai_with_a_live_editor_behind_it(tmp_path):
     assert '"godot_version":"4.7.2-stable' in replies[0]["text"]
     assert (ws / "main.tscn").is_file() and (ws / "spin.gd").is_file()
     assert (ws / "screenshot.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
-    assert _entry().source_refusal() == "", "the jail wrote into the pinned source"
+    assert_source(_entry(), "the jail wrote into the pinned source")
 
 
 # A suite for Godot AI's own test runner (res://tests, an McpTestSuite, a tool script as the
@@ -503,7 +504,7 @@ def test_the_jail_runs_godot_ais_tests_game_eval_and_plugin_reload(tmp_path):
     assert not evaluated["error"] and "42" in evaluated["text"], evaluated
     assert not got[("editor_reload_plugin", "")]["error"], got[("editor_reload_plugin", "")]
     assert not replies[-1]["error"] and '"godot_version":"4.7.2-stable' in replies[-1]["text"]
-    assert _entry().source_refusal() == "", "the jail wrote into the pinned source"
+    assert_source(_entry(), "the jail wrote into the pinned source")
 
 
 # client_manage runs for its status alone: the hook refuses configure, remove or no op before

@@ -29,6 +29,7 @@ from typing import ClassVar
 import pytest
 
 from harness.entries import broker, install, packs, registry
+from tests.support.sources import assert_source
 
 HERE = Path(__file__).resolve().parents[2]
 TOOLS = ("conduct_research", "write_report", "get_research_sources", "get_research_context")
@@ -74,7 +75,7 @@ def test_it_is_its_own_repository_at_its_release_with_its_requirements_locked():
     assert (m.upstream.repo, m.upstream.commit, m.upstream.tag, m.upstream.licence) == (
         "https://github.com/assafelovic/gptr-mcp", "e8ba77d530c468b62af072e9a631ec83aa83ccd3",
         "v0.0.1", "MIT")
-    assert e.source_refusal() == ""
+    assert_source(e)
     from harness.entries import upstream
 
     record = upstream.read_record(e.source_dir)
@@ -480,4 +481,4 @@ def test_the_jail_researches_and_reports_with_its_tools(tmp_path, monkeypatch):
     assert chats and all(s["auth"] == f"Bearer {GRANT}" for s in ScriptedModel.seen)
     (g,) = gates
     assert set(g.reached()) == {"api.tavily.com:443"}
-    assert _entry().source_refusal() == "", "the jail wrote into the pinned source"
+    assert_source(_entry(), "the jail wrote into the pinned source")

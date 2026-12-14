@@ -25,6 +25,7 @@ from harness.entries import (
     support,
     upstream,
 )
+from tests.support.sources import assert_source
 
 ID = "knowledge-work"
 REPO = "https://github.com/anthropics/knowledge-work-plugins"
@@ -76,7 +77,8 @@ def test_its_pin_its_plugins_and_every_skill_of_each():
     m = e.manifest
     assert (m.upstream.repo, m.upstream.commit, m.upstream.tag) == (REPO, COMMIT, "")
     assert m.upstream.licence == "Apache-2.0" and areas.area(m) == areas.MAIN
-    assert e.source_refusal() == "" and packs.problems(e) == []
+    assert_source(e)
+    assert packs.problems(e) == []
     assert sorted(upstream.read_record(e.source_dir)["paths"]) == sorted(
         ["LICENSE", "partner-built", *(p for p in PLUGINS if "/" not in p)])
     assert m.pack.hosts == ("claude-code", "codex", "opencode")

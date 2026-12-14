@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from harness.entries import broker, install, packs, registry
+from tests.support.sources import assert_source
 
 
 def _entry() -> registry.Entry:
@@ -30,7 +31,8 @@ def test_it_is_a_sound_pack_of_the_pinned_compiler():
     m = e.manifest
     assert m.upstream.commit == "9dfd3a08500b7896045f907433cf7b4b02434fad"
     assert m.upstream.tag == "v0.15.1"
-    assert m.upstream.licence == "Apache-2.0" and e.source_refusal() == ""
+    assert m.upstream.licence == "Apache-2.0"
+    assert_source(e)
     assert packs.problems(e) == [] and list(m.pack.hosts) == ["claude-code", "codex", "opencode"]
     assert m.install.method == "release" and m.compute.machine is True
     assert set(m.install.release) == {"linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"}
@@ -111,4 +113,4 @@ def test_codex_typesets_a_poster_in_the_jail(tmp_path):
     assert artifacts.check_file("image", out / "page-1.png") == ""
     assert (ws / "main.typ").is_file()
     assert any("typst compile" in c for c in Checker.asked)
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())

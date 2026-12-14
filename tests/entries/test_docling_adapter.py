@@ -48,6 +48,7 @@ from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from tests.entries.test_run_entry import _bwrap_works
+from tests.support.sources import assert_source
 
 SHIM_DIR = Path(__file__).resolve().parents[2] / "adapters" / "docling_adapter" / "shim"
 
@@ -237,7 +238,7 @@ def test_its_manifest_calls_no_hosted_model_and_runs_no_commands():
 
 def test_its_upstream_copy_is_the_pinned_commit_unchanged():
     e = _entry()
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert (e.source_dir / "LICENSE").read_text().startswith("MIT License")
 
 
@@ -750,7 +751,7 @@ def test_its_models_read_a_table_and_a_scanned_page_in_its_jail(tmp_path):
     assert "HASKAP" in scan and "BERRIES" in scan and "SUMMER" in scan, scan
     summary = json.loads((out / "conversion.json").read_text())
     assert summary["converted"] == 2 and summary["ocr_language"] == "eng"
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())
 
 
 

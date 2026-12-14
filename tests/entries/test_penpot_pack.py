@@ -30,6 +30,7 @@ import yaml
 
 from harness.entries import broker, packs, registry
 from harness.runtime import container
+from tests.support.sources import assert_source
 
 
 def _entry() -> registry.Entry:
@@ -43,7 +44,8 @@ def test_it_is_a_sound_pack_of_the_pinned_release_and_images():
     m = e.manifest
     assert m.upstream.commit == "909a29cf50d180b7d4fbe4bd73746cb8604c68d8"
     assert m.upstream.tag == "2.19.2"
-    assert m.upstream.licence == "MPL-2.0" and e.source_refusal() == ""
+    assert m.upstream.licence == "MPL-2.0"
+    assert_source(e)
     assert (e.source_dir / "LICENSE").read_text().startswith("Mozilla Public License")
     assert packs.problems(e) == [] and list(m.pack.hosts) == ["claude-code", "codex", "opencode"]
     assert (m.shelf, m.group) == ("content", "design-copy")

@@ -33,6 +33,7 @@ from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from harness.runtime import execve_guard, risk_checker
 from tests.entries.test_run_entry import _bwrap_works
+from tests.support.sources import assert_source
 
 ENTRY = "spec-kit"
 COMMANDS = ("analyze", "checklist", "clarify", "constitution", "converge", "implement", "plan",
@@ -106,7 +107,7 @@ def test_its_manifest_init_calls_no_model_its_workflow_hosts_agents_and_checks_e
     e = _entry()
     assert e is not None, "spec-kit is not listed in adapters/index.yaml"
     m = e.manifest
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert m.kind == "own-client" and m.pack is None
     assert m.upstream.licence == "MIT" and m.upstream.tag == "v1.4.0"
     init, workflow = m.entry_points

@@ -26,6 +26,7 @@ import pytest
 
 from harness.entries import areas, broker, install, manifest, packs, registry, support
 from tests.entries.test_skill_packs import _codex_ready
+from tests.support.sources import assert_source
 
 SKILL = ".agents/skills/impeccable"
 # Every launcher command the skill's references run, and its own commands: all of them are
@@ -71,7 +72,8 @@ def test_it_is_a_sound_pack_of_one_skill_with_its_engine():
     assert (m.upstream.repo, m.upstream.commit, m.upstream.tag, m.upstream.licence) == (
         "https://github.com/pbakaus/impeccable", "b49177d32788f2dc585c42831d845dacf1ebed2c",
         "skill-v4.10.0", "Apache-2.0")
-    assert e.source_refusal() == "" and packs.problems(e) == []
+    assert_source(e)
+    assert packs.problems(e) == []
     assert areas.is_free(m.upstream.licence) and areas.area(m) == areas.MAIN
     for f in m.upstream.licence_files:
         assert (e.source_dir / f).is_file(), f
@@ -277,4 +279,4 @@ def test_codex_jailed_reads_the_skill_runs_the_engine_and_edits_only_the_working
     assert any("stand-in engine: detect index.html" in o for o in outputs), outputs
     assert any("Read-only file system" in o or "rc=1" in o for o in outputs)
     assert 'class="pay"' in (ws / "index.html").read_text()
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())

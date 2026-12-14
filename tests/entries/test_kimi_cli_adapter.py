@@ -33,6 +33,7 @@ from harness.entries.contract import RunContext
 from harness.runtime import proxy
 from tests.entries import test_opencode_adapter as oc
 from tests.support import grant_probe
+from tests.support.sources import assert_source
 
 ENTRY = "kimi-cli"
 ROOT = Path(__file__).resolve().parents[2]
@@ -82,7 +83,7 @@ def test_its_manifest_pins_its_release_and_opens_every_connection():
     m = _entry().manifest
     assert (m.upstream.tag, m.upstream.licence) == ("1.51.0", "Apache-2.0")
     assert m.upstream.commit == "5c7db06c24a175b17a3fb44fa58872235c1888e8"
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())
     assert areas.area(m) == areas.MAIN
     assert m.models.protocol == "openai-chat" and m.controls["risky_commands"] == "hooks"
     lock = (_entry().adapter_dir / "requirements.lock").read_text()

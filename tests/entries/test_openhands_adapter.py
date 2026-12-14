@@ -28,6 +28,7 @@ import pytest
 from harness.entries import broker, install, registry, support
 from tests.entries.test_pr_agent_adapter import OPEN
 from tests.support import grant_probe
+from tests.support.sources import assert_source
 
 
 def _entry() -> registry.Entry:
@@ -42,7 +43,7 @@ def test_its_manifest_pin_and_controls():
     assert m.upstream.repo == "https://github.com/OpenHands/software-agent-sdk"
     assert m.upstream.commit == "504a88cab0fb48ee5226238ad7b8f1d865fa84a8"
     assert m.upstream.licence == "MIT" and "MIT License" in (e.source_dir / "LICENSE").read_text()
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert not [p for p in e.source_dir.rglob("*") if p.is_dir() and p.name == "enterprise"]
     assert m.controls["risky_commands"] == "hooks"
     assert m.network.models == "proxy-only" and m.network.hosts == ()
@@ -191,7 +192,7 @@ def test_the_jail_runs_its_agent_and_its_hook_refuses_what_haskap_refuses(tmp_pa
     # refusal.
     assert all("hx-" in str(s["auth"]) for s in ScriptedModel.seen)
     assert "safety check did not allow" in json.dumps(ScriptedModel.seen[2]["body"])
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())
     # Its browser tool is offered, on the relay's browser (its manifest needs one).
     tools = json.dumps(ScriptedModel.seen[0]["body"].get("tools") or [])
     assert "browser_navigate" in tools and "browser_click" in tools

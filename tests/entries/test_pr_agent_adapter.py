@@ -35,6 +35,7 @@ from typing import ClassVar
 import pytest
 
 from harness.entries import broker, install, registry, support
+from tests.support.sources import assert_source
 
 # The licences an installed package may declare (SPDX ids and the words packages use for
 # them): open-source licences only.
@@ -56,7 +57,7 @@ def test_its_manifest_pin_and_licence():
     assert m.upstream.commit == "e673a02076ce09a4726c3d0c3cc85780e59ca52b"
     assert m.upstream.licence == "MIT"
     assert (e.source_dir / "LICENSE").read_text().startswith("MIT License")
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert m.controls["risky_commands"] == "no-commands" and m.sandbox.workspace == "ro"
     assert m.network.models == "proxy-only" and m.network.hosts == ()
     assert [p.id for p in m.entry_points] == ["review", "describe", "improve", "ask",
@@ -204,7 +205,7 @@ def test_the_jail_reviews_the_working_copys_change_and_publishes_nothing(tmp_pat
                                       for s in ScriptedModel.seen)
     assert "return a - b" in json.dumps(ScriptedModel.seen[0]["body"])
     assert not (tmp_path / "pwned").exists(), "the repository's filter driver ran"
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())
 
 
 

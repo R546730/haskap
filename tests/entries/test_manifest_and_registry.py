@@ -18,6 +18,7 @@ import pytest
 import yaml
 
 from harness.entries import manifest, registry, support, upstream
+from tests.support import sources
 
 COMMIT = "a" * 40
 
@@ -304,9 +305,22 @@ def test_support_reports_a_sandbox_need_this_computer_cannot_give(monkeypatch):
 
 def test_the_checkout_index_loads():
     # The real adapters/index.yaml: every listed entry loads and its upstream copy is
-    # unchanged (the tree hash of each catalog_upstream/<id>).
+    # unchanged (the tree hash of each catalog_upstream/<id>). A source not fetched in
+    # this checkout (a fresh clone holds only pin records) is not a failure: the fetched
+    # ones are still checked, and the test skips naming the rest, unless
+    # HASKAP_SOURCES=required (tests.support.sources).
+    missing = []
     for e in registry.entries(registry.root()).values():
+        if sources.missing(e):
+            missing.append(e.id)
+            continue
         assert e.source_refusal() == "", e.id
+    if missing:
+        why = (f"upstream sources not fetched here: {', '.join(missing)} "
+               "(scripts/upstream_restore.py fetches them)")
+        if sources.required():
+            assert False, f"{why}; HASKAP_SOURCES=required, so it may not skip"
+        pytest.skip(why)
 
 
 # A release's Python environment holds its lockfile's packages; its pinned source is read where

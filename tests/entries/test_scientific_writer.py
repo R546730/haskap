@@ -23,6 +23,7 @@ import pytest
 
 from harness.entries import broker, packs, registry
 from tests.entries.test_skill_packs import _codex_ready
+from tests.support.sources import assert_source
 
 OFFERED = {"scientific-writing", "research-grants", "literature-review", "venue-templates",
            "peer-review", "scientific-critical-thinking", "hypothesis-generation",
@@ -38,7 +39,8 @@ HOSTS = ("doi.org", "api.crossref.org", "data.crossref.org", "api.datacite.org",
 def test_its_release_and_the_skills_it_offers():
     e = registry.entries()["scientific-writer"]
     m = e.manifest
-    assert e.source_refusal() == "" and packs.problems(e) == []
+    assert_source(e)
+    assert packs.problems(e) == []
     assert (m.upstream.tag, m.upstream.commit, m.upstream.licence) == (
         "v2.9.1", "a2cbb1cc004014493dfe3dcd043f8f3a18134f86", "MIT")
     assert {s.name for s in m.pack.skills if not s.source} == OFFERED
@@ -232,8 +234,8 @@ def test_codex_jailed_writes_a_draft_from_the_packs_skills(tmp_path):
     assert any("Read-only file system" in o or "rc=1" in o for o in outputs)
     assert (tmp_path / "ws" / "abstract.md").read_text().startswith("# Abstract")
     e = registry.entries()["scientific-writer"]
-    assert e.source_refusal() == "" and not (e.source_dir / "skills" / "peer-review" / "x"
-                                             ).exists()
+    assert_source(e)
+    assert not (e.source_dir / "skills" / "peer-review" / "x").exists()
     started = next(x for x in events if x["event"] == "adapter_started")
     assert (started["entry_id"], started["commit"], started["host"]) == (
         "scientific-writer", e.manifest.upstream.commit, "codex")

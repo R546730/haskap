@@ -29,6 +29,7 @@ from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from tests.entries.test_run_entry import _bwrap_works
+from tests.support.sources import assert_source
 
 GOOD = ("vars: {d2-config: {layout-engine: elk}}\n"
         "user -> api: request\napi -> db: query\ndb: {shape: cylinder}\n")
@@ -129,7 +130,7 @@ def test_its_manifest_calls_no_model_and_draws_typed_pictures():
     e = _entry()
     assert e is not None, "d2 is not listed in adapters/index.yaml"
     m = e.manifest
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert m.models.protocol == "none"
     assert set(m.models.connections.values()) == {"unsupported"}
     assert m.controls["risky_commands"] == "no-commands"

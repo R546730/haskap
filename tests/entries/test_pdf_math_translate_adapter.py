@@ -31,6 +31,7 @@ from adapters.pdf_math_translate_adapter import runner as pmt
 from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker
+from tests.support.sources import assert_source
 
 LINES = ("The haskap berry is cold hardy.", "It ripens in early summer.")
 TRANSLATION = "La baie de camerise est rustique."
@@ -123,7 +124,7 @@ def scenario(run_dir: Path, task_text: str = "Translate this paper into French.\
 
 def test_its_manifest_and_upstream_copy():
     e = registry.entries()["pdf-math-translate"]
-    assert e.source_refusal() == ""
+    assert_source(e)
     m = e.manifest
     assert m.upstream.licence == "AGPL-3.0-only" and m.upstream.tag == "v1.9.11"
     assert m.network.search == "none" and m.controls["search"] == "blocked"

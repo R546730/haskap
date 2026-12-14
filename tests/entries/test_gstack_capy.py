@@ -31,6 +31,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from harness.entries import registry
+from tests.support.sources import needs_source
 
 ADAPTER = Path(__file__).resolve().parents[2] / "adapters" / "gstack_adapter"
 SHIM = ADAPTER / "shim"
@@ -380,6 +381,7 @@ def _runaway_program() -> str:
 
 
 def test_runaway_stopper_s_own_program_runs_through_the_bridge(tmp_path, capy):
+    needs_source("gstack")
     e = registry.load_one("gstack")
     # Its installation ($GSTACK_ROOT, gstack-runaway in it), which stands for its checkout on a
     # Capy machine (~/.local/share/gstack).

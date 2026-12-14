@@ -27,6 +27,7 @@ from harness.entries import broker, install, registry, search_service, support
 from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker
 from tests.support import grant_probe
+from tests.support.sources import assert_source
 
 NOTE = ("###NOTE###\n- Question as understood: the mean of y\n- Best estimate so far: none yet\n"
         "- Held fixed: nothing yet\n- Open doubts: none\n- Plan: search, compute, report\n"
@@ -134,7 +135,7 @@ class Checker:
 
 def test_its_manifest_upstream_copy_and_lockfile():
     e = registry.entries()["bambooai"]
-    assert e.source_refusal() == ""
+    assert_source(e)
     m = e.manifest
     assert (m.upstream.tag, m.upstream.licence) == ("v2.7.4", "MIT")
     assert m.network.search == "haskap" and m.controls["search"] == "recorded"

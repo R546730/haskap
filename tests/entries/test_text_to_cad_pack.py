@@ -24,6 +24,7 @@ from typing import ClassVar
 import pytest
 
 from harness.entries import broker, install, manifest, packs, registry
+from tests.support.sources import assert_source
 
 HERE = Path(__file__).resolve().parents[2]
 VIEWER_TOOLS = ("cad_show", "cad_view", "cad_screenshot")
@@ -56,7 +57,7 @@ def test_text_to_cad_is_a_sound_pack_on_claude_code_or_codex():
         == "0.11.10"
     assert m.upstream.licence == "MIT" and "Thompson Labs LLC" in (
         e.source_dir / "LICENSE").read_text()
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert packs.problems(e) == []
     assert m.pack.hosts == ("claude-code", "codex", "opencode")
     for host in m.pack.hosts:
@@ -343,7 +344,7 @@ def test_codex_jailed_designs_a_bracket_with_text_to_cad(tmp_path):
     assert (out / "part.stl").stat().st_size > 1000
     assert (out / "preview.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     assert any("cad run bracket.py" in c for c in Checker.asked)
-    assert _entry().source_refusal() == "", "the jail wrote into the pinned source"
+    assert_source(_entry(), "the jail wrote into the pinned source")
     assert not os.path.exists(_entry().source_dir / "packages" / "cad" / "src" / "cad"
                               / "__pycache__")
 
@@ -423,4 +424,4 @@ def test_its_mcp_server_in_the_jail_has_no_tool_that_runs_code(tmp_path):
              for t in listed["result"]["tools"]}
     assert tools == CAD_MCP_TOOLS, tools
     assert page["result"]["isError"], page
-    assert _entry().source_refusal() == "", "the jail wrote into the pinned source"
+    assert_source(_entry(), "the jail wrote into the pinned source")

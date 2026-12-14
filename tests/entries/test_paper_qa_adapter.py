@@ -30,6 +30,7 @@ import pytest
 from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker
+from tests.support.sources import assert_source
 
 PAPER = ("Haskap field notes. The haskap (Lonicera caerulea) is a blue honeysuckle berry. "
          "Its plants survive winters down to about -46 C, and its berries ripen in early "
@@ -198,7 +199,7 @@ def scenario(run_dir: Path, head: str = "", pdf: bool = False, runner=None
 
 def test_its_manifest_and_upstream_copy():
     e = registry.entries()["paper-qa"]
-    assert e.source_refusal() == ""
+    assert_source(e)
     m = e.manifest
     # One search per question through Haskap's search service, under the run's limits.
     assert m.network.search == "haskap" and m.controls["search"] == "recorded"

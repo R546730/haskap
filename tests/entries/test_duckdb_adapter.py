@@ -26,6 +26,7 @@ from pathlib import Path
 import pytest
 
 from harness.entries import broker, install, registry, support
+from tests.support.sources import assert_source
 
 
 def _entry() -> registry.Entry:
@@ -39,7 +40,7 @@ def test_its_manifest_and_pin():
     m = e.manifest
     assert m.upstream.commit == "d54cbbe3df17e8e5ce68312f483b4155836112aa"
     assert m.upstream.licence == "MIT" and "DuckDB Foundation" in (e.source_dir / "LICENSE").read_text()
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert m.install.release["linux-x64"].sha256 == (
         "c6507206baf7793c6013dbd82368469a45f20dc0e17a6f92f204602f652ed2bc")
     assert m.models.protocol == "none" and m.controls["risky_commands"] == "no-commands"

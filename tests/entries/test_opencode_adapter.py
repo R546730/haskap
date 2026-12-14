@@ -32,6 +32,7 @@ from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker
 from tests.support import grant_probe
+from tests.support.sources import assert_source
 
 HERE = Path(__file__).resolve().parents[2]
 PLUGIN = HERE / "adapters" / "opencode_adapter" / "plugin" / "index.js"
@@ -155,7 +156,7 @@ def test_its_manifest_routes_and_pinned_install():
     if e is None:
         pytest.skip("OpenCode is not listed in this checkout")
     m = e.manifest
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert m.kind == "host-agent" and m.upstream.licence == "MIT"
     assert m.controls["risky_commands"] == "hooks"
     for c in ("api_key", "openrouter", "claude_sub", "chatgpt_sub", "kimi_sub", "glm_sub"):

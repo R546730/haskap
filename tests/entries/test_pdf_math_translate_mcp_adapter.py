@@ -26,6 +26,7 @@ from types import SimpleNamespace
 import pytest
 
 from harness.entries import broker, install, manifest, packs, registry
+from tests.support.sources import assert_source
 
 HERE = Path(__file__).resolve().parents[2]
 TOOLS = ("translate_pdf",)
@@ -316,4 +317,4 @@ def test_the_jail_translates_a_pdf_with_its_tool_through_the_way_out(tmp_path, m
     assert stray == {"stray": []}, stray
     (g,) = gates
     assert set(g.reached()) == {"translate.google.com:443"}
-    assert _entry().source_refusal() == "", "the jail wrote into the pinned source"
+    assert_source(_entry(), "the jail wrote into the pinned source")

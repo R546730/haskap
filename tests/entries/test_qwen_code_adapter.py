@@ -26,6 +26,7 @@ from harness.entries.contract import RunContext
 from harness.runtime import proxy
 from tests.entries import test_opencode_adapter as oc
 from tests.support import grant_probe
+from tests.support.sources import assert_source
 
 ENTRY = "qwen-code"
 STEPS = [("run_shell_command", {"command": "printf 'hello from qwen\\n' > hello.txt"}),
@@ -62,7 +63,7 @@ def _ctx(tmp: Path, model: str = "openai/gpt-4.1-mini", connection: str = "api_k
 def test_its_manifest_pins_its_release_and_opens_every_connection():
     m = _entry().manifest
     assert (m.upstream.tag, m.upstream.licence) == ("v0.27.2", "Apache-2.0")
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())
     assert m.models.protocol == "openai-chat" and m.controls["risky_commands"] == "hooks"
     pkg = json.loads((_entry().adapter_dir / "package.json").read_text())
     assert pkg["dependencies"] == {"@qwen-code/qwen-code": "0.27.2"}
