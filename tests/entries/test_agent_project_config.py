@@ -689,6 +689,7 @@ def _copilot_steps(body):
     return steps[done] if done < len(steps) else "Done."
 
 
+@_not_on_windows("Copilot CLI", "Linux")
 @pytest.mark.skipif(not _copilot_ready(), reason="Copilot CLI or bubblewrap is missing")
 @pytest.mark.parametrize("trust", [True, False])
 def test_the_jailed_copilot_runs_the_projects_servers_through_haskap(tmp_path, trust):
@@ -957,6 +958,7 @@ def _plugin_steps(body):
     return steps[done] if done < len(steps) else "Done."
 
 
+@_not_on_windows("Copilot CLI", "Linux")
 @pytest.mark.skipif(not _copilot_ready(), reason="Copilot CLI or bubblewrap is missing")
 def test_the_jailed_copilot_runs_a_marketplace_plugin_through_haskap(tmp_path, monkeypatch):
     from harness.entries import run as entry_run
