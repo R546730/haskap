@@ -964,6 +964,11 @@ def tools(pack: registry.Entry) -> tuple[Path | None, tuple[tuple[str, Path], ..
                               or m.pack.adapter_tools
                               or (m.pack.workdir and m.pack.workdir.links)):
         return None, ()
+    if m.install.method == "none" and m.install.platform_method and not (
+            m.pack.adapter_tools or (m.pack.workdir and m.pack.workdir.links)):
+        # Installed otherwise elsewhere (install.platform_method), nothing here: its tools are
+        # another platform's.
+        return None, ()
     from harness.entries import install
 
     found = install.installed(pack)

@@ -2372,6 +2372,14 @@ run in VHS's own shell) sets `pack.exec_check: true`: its host keeps its own hoo
 program started in the host's jail is also checked at the kernel (the `execve-audit` check)
 before it runs, refused unless Haskap's command check allows it.
 
+An entry installed otherwise on one platform names that platform's way in its manifest, read
+when the manifest is read on that platform: `install.platform_method` (its install method
+there, such as `release` for a pack whose programs run on a container image on Linux, `none`
+there) and `sandbox.platform_needs` (its sandbox needs there, `[]` for none, its container
+tools and engine images left out with the container engine). Its release then names only the
+platforms installed as one, and `pack.platform_tools` gives that platform's programs. MLT's
+manifest is the example: MLT's image on Linux, Shotcut's build of the same melt on Windows.
+
 A skill pack whose host drives a self-hosted server declares it as a service stack:
 `needs: [service-stack]` and `stack:` in its `sandbox`, with the server's pinned images, its
 steps in order (each a program of one image, the user it runs as, its settings, the adapter's
