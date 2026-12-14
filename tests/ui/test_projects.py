@@ -378,6 +378,34 @@ def test_projects_and_titles_survive_a_restart(state, tmp_path):
     assert rows[a]["pinned"] is True and rows[a]["last_activity"] == "2026-10-19T08:30:00Z"
 
 
+# Reading a damaged file leaves it alone. The next edit keeps its exact bytes for recovery.
+@pytest.mark.parametrize("data", [
+    b'{"v":1,"projects":{"name":"\xff"}}',
+    b'{"v":1,"projects":["unexpected"]}',
+    b'{"v":1,"conversations":"unexpected"}',
+    b'{"v":1,"declined":42}',
+])
+def test_damaged_conversation_store_is_preserved_on_the_next_edit(tmp_path, data):
+    path = conv.store_path(tmp_path)
+    path.write_bytes(data)
+    store = conv.read_all(tmp_path)
+    assert store["problem"] and not store["projects"] and not store["conversations"]
+    assert path.read_bytes() == data
+    pid = conv.create_project(tmp_path, "Fresh")["id"]
+    assert conv.read_all(tmp_path)["projects"][pid]["name"] == "Fresh"
+    assert [p.read_bytes() for p in tmp_path.glob("conversations.json.damaged-*")] == [data]
+
+
+# A broken list of related runs affects only that field, even across a later edit.
+def test_bad_relations_keep_the_conversation_title_and_pin(tmp_path):
+    conv.store_path(tmp_path).write_text(json.dumps({
+        "v": 1, "projects": None, "declined": None, "conversations": {"planner-one": {
+            "title": "My title", "title_source": "user", "pinned": True, "relations": 42}}}))
+    conv.create_project(tmp_path, "Fresh")
+    row = conv.get(tmp_path, "planner-one")
+    assert row["title"] == "My title" and row["pinned"] and row["relations"] == []
+
+
 # A write that fails between reading and replacing the store (the process killed in the middle)
 # leaves the earlier store whole: a conversation moving between projects is in exactly one, a
 # project being deleted keeps its members, and a damaged store is kept aside, never overwritten.

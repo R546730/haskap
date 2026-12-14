@@ -110,7 +110,8 @@ def _stamp(v: object) -> str:
 def _conversation(cid: str, raw: object, kind: str = "planner") -> dict:
     raw = raw if isinstance(raw, dict) else {}
     rels = []
-    for r in raw.get("relations") or []:
+    relations = raw.get("relations")
+    for r in relations if isinstance(relations, list) else ():
         of = r.get("of") if isinstance(r, dict) else None
         if isinstance(of, dict) and r.get("kind") in RELATIONS and of.get("kind") in KINDS \
                 and isinstance(of.get("id"), str) and _ID.match(of["id"]):
@@ -158,29 +159,33 @@ def _project(pid: str, raw: object) -> dict:
 def _load(tickets_root: Path | str) -> dict:
     path = store_path(tickets_root)
     try:
-        text = path.read_text(encoding="utf-8")
+        raw = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return _blank()
     except OSError as exc:
         raise ConversationError(f"{STORE_NAME} cannot be read: {exc}") from exc
-    try:
-        raw = json.loads(text)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise ConversationError(f"{STORE_NAME} is not JSON") from exc
     if not isinstance(raw, dict) or raw.get("v") != FORMAT_VERSION:
+        raise ConversationError(f"{STORE_NAME} is not a version {FORMAT_VERSION} store")
+    projects = raw.get("projects") or {}
+    conversations = raw.get("conversations") or {}
+    declined = raw.get("declined") or []
+    if not isinstance(projects, dict) or not isinstance(conversations, dict) \
+            or not isinstance(declined, list):
         raise ConversationError(f"{STORE_NAME} is not a version {FORMAT_VERSION} store")
     doc = _blank()
     settings = raw.get("settings") if isinstance(raw.get("settings"), dict) else {}
     doc["settings"].update(settings)
     doc["settings"]["auto_group"] = settings.get("auto_group", True) is not False
-    for pid, p in (raw.get("projects") or {}).items():
+    for pid, p in projects.items():
         if isinstance(pid, str) and _PID.match(pid):
             doc["projects"][pid] = _project(pid, p)
     # Grouping keys of projects a person deleted ("repo:<owner/name>", "workspace:<path>"):
     # automatic grouping leaves their conversations Ungrouped.
-    doc["declined"] = sorted({k for k in raw.get("declined") or []
+    doc["declined"] = sorted({k for k in declined
                               if isinstance(k, str) and k.startswith(("repo:", "workspace:"))})
-    for cid, c in (raw.get("conversations") or {}).items():
+    for cid, c in conversations.items():
         if isinstance(cid, str) and _ID.match(cid):
             rec = _conversation(cid, c)
             if rec["project_id"] and rec["project_id"] not in doc["projects"]:
