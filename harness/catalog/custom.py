@@ -44,6 +44,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from harness.catalog.enforcement import CAPABILITIES_SELECTABLE
 from harness.runtime import file_lock
+from harness.ui.words import tr
 
 SCHEMA = 2
 DIR = "custom-agents"
@@ -516,10 +517,10 @@ def listing() -> dict:
                 out["unusable"].append({
                     "id": f.stem, "file": f.name, "kind": "unsupported",
                     "name": str(got.get("name") or f.stem)[:60],
-                    "message": "Made by an unsupported version of Haskap. It is not used."})
+                    "message": tr("Made by an unsupported version of Haskap. It is not used.")})
     for f in sorted(d.glob("*.damaged-*")):
         out["unusable"].append({"id": f.name, "file": f.name, "kind": "damaged", "name": "",
-                                "message": "A saved agent could not be read and was kept aside."})
+                                "message": tr("A saved agent could not be read and was kept aside.")})
     base = _library()
     for cid, a in _records().items():
         out["agents"][cid] = a
@@ -622,7 +623,7 @@ def create(fields: dict) -> CustomAgent:
 # Errors: AgentRefused when fields is not an object.
 def _new_data(fields, lib) -> dict:
     if not isinstance(fields, dict):
-        raise AgentRefused([{"field": "agent", "message": "Send the agent as an object."}])
+        raise AgentRefused([{"field": "agent", "message": tr("Send the agent as an object.")}])
     data = _clean(fields)
     tpl = data.get("template") if isinstance(data.get("template"), str) else ""
     p = lib.profiles.get(tpl) if tpl in TEMPLATES else None
@@ -651,10 +652,10 @@ def check_new(fields) -> list[dict]:
 #   such agent. Nothing is written (Haskap's propose_agent checks an edit with it).
 def check_edit(cid: str, fields) -> list[dict]:
     if not isinstance(fields, dict):
-        return [{"field": "agent", "message": "Send the changes as an object."}]
+        return [{"field": "agent", "message": tr("Send the changes as an object.")}]
     prev = get(cid)
     if prev is None:
-        return [{"field": "agent", "message": "There is no such agent of yours."}]
+        return [{"field": "agent", "message": tr("There is no such agent of yours.")}]
     data = {k: v for k, v in prev.record().items() if k in EDITABLE}
     data.update(_clean(fields))
     return problems(data, _library(), names=_names(cid))
@@ -672,7 +673,7 @@ def update(cid: str, fields: dict) -> CustomAgent:
     from harness.runtime import private_json
 
     if not isinstance(fields, dict):
-        raise AgentRefused([{"field": "agent", "message": "Send the changes as an object."}])
+        raise AgentRefused([{"field": "agent", "message": tr("Send the changes as an object.")}])
     lib = _library()
     with private_json.locked(LOCK):
         prev = get(cid)
@@ -682,7 +683,7 @@ def update(cid: str, fields: dict) -> CustomAgent:
         changes = _clean(fields)
         if "template" in changes and changes["template"] != prev.template:
             raise AgentRefused([{"field": "template", "message": (
-                "Where an agent was copied from cannot change. Create a new agent.")}])
+                tr("Where an agent was copied from cannot change. Create a new agent."))}])
         data.update(changes)
         bad = problems(data, lib, names=_names(cid))
         if bad:
@@ -759,7 +760,7 @@ def _free_name(name: str, lib) -> str:
         cand = f"{name[:hi - len(str(n)) - 1]} {n}"
         if cand.lower() not in taken:
             return cand
-    raise AgentRefused([{"field": "name", "message": "Choose another name."}])
+    raise AgentRefused([{"field": "name", "message": tr("Choose another name.")}])
 
 
 # Duplicates a custom agent or one of Haskap's own agents (builtin_agents), or copies a
@@ -977,13 +978,15 @@ def export_agent(cid: str) -> dict:
 def agent_from_export(fields: Any, *, names: frozenset[str] = frozenset(),
                       left_out: list | None = None) -> tuple[dict, list]:
     if not isinstance(fields, dict):
-        return {}, [{"field": "agent", "message": "The agent must be an object."}]
+        return {}, [{"field": "agent", "message": tr("The agent must be an object.")}]
     unknown = [k for k in fields if k not in EXPORTED]
     if unknown:
-        return {}, [{"field": k, "message": f"An agent file cannot hold {k!r}."} for k in unknown]
+        return {}, [{"field": k, "message": tr("An agent file cannot hold {field}.",
+                                                         field=repr(k))} for k in unknown]
     missing_ = [k for k in ("name", "capabilities", "work_kind") if k not in fields]
     if missing_:
-        return {}, [{"field": k, "message": f"The file has no {k}."} for k in missing_]
+        return {}, [{"field": k, "message": tr("The file has no {field}.", field=k)}
+                    for k in missing_]
     data = _clean(fields)
     if isinstance(data.get("capabilities"), list):
         data["capabilities"] = [c for c in data["capabilities"] if c not in IMPORT_NEVER]
@@ -1028,17 +1031,19 @@ def parse_import(doc: Any) -> dict:
         size = MAX_FILE_BYTES + 1
     if size > MAX_FILE_BYTES:
         return {"ok": False, "agent": {}, "problems": [
-            {"field": "format", "message": f"The file is larger than {MAX_FILE_BYTES // 1024} KB."}]}
+            {"field": "format", "message": tr("The file is larger than {kb} KB.",
+                                               kb=MAX_FILE_BYTES // 1024)}]}
     if not isinstance(doc, dict) or doc.get("format") != EXPORT_FORMAT:
         return {"ok": False, "agent": {}, "problems": [
-            {"field": "format", "message": "This is not a Haskap agent file."}]}
+            {"field": "format", "message": tr("This is not a Haskap agent file.")}]}
     if doc.get("version") != EXPORT_VERSION:
         return {"ok": False, "agent": {}, "problems": [
-            {"field": "version", "message": "Made by an unsupported version of Haskap."}]}
+            {"field": "version", "message": tr("Made by an unsupported version of Haskap.")}]}
     extra = sorted(set(doc) - {"format", "version", "agent"})
     if extra:
         return {"ok": False, "agent": {}, "problems": [
-            {"field": k, "message": f"An agent file cannot hold {k!r}."} for k in extra]}
+            {"field": k, "message": tr("An agent file cannot hold {field}.", field=repr(k))}
+            for k in extra]}
     gone: list[str] = []
     data, bad = agent_from_export(doc.get("agent"), names=_names(), left_out=gone)
     if bad:

@@ -3334,9 +3334,12 @@ def _remove_tree(path: Path) -> None:
 SUPERSEDED_AGE = 7 * 24 * 3600
 
 
-# Returns: The allocated bytes under ``path`` (each file once, however many names it has
-# there; links are not followed, what cannot be read counts as nothing).
+# Returns: The allocated bytes under ``path`` (on Windows, which gives no allocation, the
+#   files' sizes; each file once, however many names it has there; links are not followed,
+#   what cannot be read counts as nothing).
 def _tree_bytes(path: Path) -> int:
+    import stat
+
     seen: set[tuple[int, int]] = set()
     total = 0
     stack = [Path(path)]
@@ -3349,7 +3352,10 @@ def _tree_bytes(path: Path) -> int:
         if (st.st_dev, st.st_ino) in seen:
             continue
         seen.add((st.st_dev, st.st_ino))
-        total += getattr(st, "st_blocks", 0) * 512
+        blocks = getattr(st, "st_blocks", None)
+        # Windows gives no allocated blocks: a file counts its size there.
+        total += blocks * 512 if blocks is not None else \
+            (0 if stat.S_ISDIR(st.st_mode) else st.st_size)
         if p.is_dir() and not p.is_symlink():
             try:
                 stack.extend(p.iterdir())

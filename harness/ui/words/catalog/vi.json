@@ -3606,5 +3606,19 @@
  "Copy the key, which Capy shows only once, and paste it here.": "Sao chép khóa, mà Capy chỉ hiển thị một lần, và dán vào đây.",
  "captain's crew of Capy threads, which it starts, briefs, reads and archives, and runaway-stopper's scan of them.": "Đội các luồng Capy của captain, mà nó khởi chạy, giao việc, đọc và lưu trữ, cùng việc runaway-stopper quét các luồng đó.",
  "With your Capy account connected, captain starts Capy threads billed to your Capy organization and merges their pull requests; each merge, push and workflow run waits for your yes on the run page.": "Khi tài khoản Capy của bạn được kết nối, captain khởi chạy các luồng Capy được tính phí cho tổ chức Capy của bạn và hợp nhất các pull request của chúng; mỗi lần hợp nhất, push và chạy workflow đều chờ bạn đồng ý trên trang của lượt chạy.",
- "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "Trên máy Mac có Xcode và iPhone hoặc iPad của bạn được cắm vào, kiểm thử ứng dụng iOS của bạn trên thiết bị, sửa các lỗi tìm thấy kèm một bài kiểm thử hồi quy cho từng lỗi, hoặc xem xét thiết kế của nó từng màn hình một."
+ "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "Trên máy Mac có Xcode và iPhone hoặc iPad của bạn được cắm vào, kiểm thử ứng dụng iOS của bạn trên thiết bị, sửa các lỗi tìm thấy kèm một bài kiểm thử hồi quy cho từng lỗi, hoặc xem xét thiết kế của nó từng màn hình một.",
+ "Built on DeepFilterNet2; a much bigger model than GTCRN, and as quick.": "Dựa trên DeepFilterNet2; model lớn hơn GTCRN nhiều, và nhanh như vậy.",
+ "Eight long-range blocks; the most thorough and the slowest, about six times DPDFNet's time.": "Tám khối tầm xa; kỹ nhất và chậm nhất, mất khoảng sáu lần thời gian của DPDFNet.",
+ "Four long-range blocks; for a loud room, about three times DPDFNet's time.": "Bốn khối tầm xa; cho phòng ồn, mất khoảng ba lần thời gian của DPDFNet.",
+ "Messaging from your phone": "Nhắn tin từ điện thoại",
+ "More accurate than base in the same languages, needs about 1.4 GB of memory.": "Chính xác hơn base với cùng các ngôn ngữ, cần khoảng 1,4 GB bộ nhớ.",
+ "More accurate than small, and slower; a 950 MB download.": "Chính xác hơn small, và chậm hơn; tải xuống 950 MB.",
+ "Most accurate in about 100 languages; a 1 GB download, needs about 2.5 GB of memory.": "Chính xác nhất với khoảng 100 ngôn ngữ; tải xuống 1 GB, cần khoảng 2,5 GB bộ nhớ.",
+ "Most accurate, and the quickest; needs about 1.5 GB of memory.": "Chính xác nhất, và nhanh nhất; cần khoảng 1,5 GB bộ nhớ.",
+ "Quick and small. Fine for clear speech in a quiet room.": "Nhanh và nhỏ. Phù hợp với giọng nói rõ ràng trong phòng yên tĩnh.",
+ "The smallest and fastest Whisper; fine for short, clear phrases.": "Whisper nhỏ nhất và nhanh nhất; phù hợp với các cụm từ ngắn, rõ ràng.",
+ "Tiny, the smallest download. Fine for a steady hum, such as a fan or an air conditioner.": "Siêu nhỏ, dung lượng tải xuống nhỏ nhất. Phù hợp với tiếng ù đều, như quạt hoặc máy điều hòa.",
+ "Two long-range blocks added; more careful, and about twice DPDFNet's time.": "Thêm hai khối tầm xa; kỹ hơn, và mất khoảng gấp đôi thời gian của DPDFNet.",
+ "Whisper's largest; a 1.8 GB download, and it needs a strong computer.": "Model lớn nhất của Whisper; tải xuống 1,8 GB, và cần một máy tính mạnh.",
+ "messaging gateway": "gateway nhắn tin"
 }

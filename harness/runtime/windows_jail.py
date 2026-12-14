@@ -383,6 +383,71 @@ def public_code(path: str) -> bool:
     return False
 
 
+# How many folders below Haskap's toolchains folder _spread_tools looks for public code: a
+# pinned toolchain sits directly in it, a catalog entry's installation two below
+# (entries/<id>/<version>).
+_SPREAD_DEPTH = 3
+
+
+# Returns: Whether ``folder`` is public code (public_code) or holds some within ``depth``
+#   folders below it.
+def _holds_public(folder: str, depth: int) -> bool:
+    if public_code(folder):
+        return True
+    if depth <= 0:
+        return False
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return False
+    return any(_holds_public(os.path.join(folder, n), depth - 1) for n in names
+               if os.path.isdir(os.path.join(folder, n))
+               and not os.path.islink(os.path.join(folder, n)))
+
+
+# Replaces a read grant on Haskap's whole toolchains folder in ``grants`` (path -> access, as
+#   jail_plan builds them) with the same reach in parts Windows gives cheaply: each folder on
+#   the way down is listed only ("list", set on that folder alone), each public code folder in
+#   it (a pinned toolchain, an entry's installation) is read, shared with every container once
+#   by the launcher, and anything else in it is read as before. A read of the whole folder is an
+#   access list rewritten on every file in it, at each launch's grant and again at its revoke:
+#   with a few entries installed that is gigabytes, for many minutes, holding every other
+#   launch's access-list lock meanwhile. ``shown`` (real path -> named path) gains each part.
+# Side effects: Lists the toolchains folder and the folders in it, _SPREAD_DEPTH deep at most.
+def _spread_tools(grants: dict[str, str], shown: dict[str, str]) -> None:
+    from harness.runtime import toolchains
+
+    try:
+        tools = os.path.realpath(toolchains.install_root())
+    except OSError:
+        return
+    key = next((k for k, a in grants.items() if a == "read" and _norm(k) == _norm(tools)), None)
+    if key is None or not os.path.isdir(key):
+        return
+    del grants[key]
+    shown.pop(key, None)
+
+    def spread(folder: str, depth: int) -> None:
+        grants[folder] = "list"
+        shown[folder] = folder
+        try:
+            names = sorted(os.listdir(folder))
+        except OSError:
+            return
+        for name in names:
+            path = os.path.join(folder, name)
+            if path in grants:
+                continue
+            if (depth > 0 and os.path.isdir(path) and not os.path.islink(path)
+                    and not public_code(path) and _holds_public(path, depth - 1)):
+                spread(path, depth - 1)
+            else:
+                grants[path] = "read"
+                shown[path] = path
+
+    spread(key, _SPREAD_DEPTH)
+
+
 # Returns: The jail ``layout`` describes for ``inner`` on this PC (WinJail): its plan, its
 #   private folders made under ``scratch_parent`` (default ``scratch_root``), and the launcher
 #   command that starts it. ``home`` is the home the jail hides (default this user's);
@@ -624,6 +689,7 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
         cfg = os.path.join(sys.prefix, "pyvenv.cfg")
         if sys.prefix != sys.base_prefix and os.path.isfile(cfg):
             grant(cfg, "read")
+    _spread_tools(grants, shown)
     # A folder whose names alone may be listed (confine.LIST_ONLY, as Landlock's listing-only
     # grant: Python finds a package given read in it), unless it is given more already.
     for p in listable:
@@ -634,12 +700,15 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
     # given, or one every container may read. Anywhere else an AppContainer reads nothing
     # already, and a deny would only rewrite the place's access list for nothing; for a large
     # folder (the home folder a confined check hides, holding the interpreter it is given) that
-    # rewrite walks every file beneath it, for many seconds, at every launch.
+    # rewrite walks every file beneath it, for many seconds, at every launch. A folder that is
+    # only listed ("list", set on that folder alone and inherited by nothing) gives nothing
+    # inside it either: the checkout listed for a confined reader's imports holds the person's
+    # data folder, and with it every installed entry.
     from harness.runtime import windows_sandbox
 
     for key in [k for k, a in grants.items() if a == "deny"]:
         given = any(_within(key, other) and _norm(other) != _norm(key)
-                    for other, a in grants.items() if a != "deny")
+                    for other, a in grants.items() if a not in ("deny", "list"))
         if not given and not windows_sandbox.readable_by_every_container(key):
             del grants[key]
             shown.pop(key, None)

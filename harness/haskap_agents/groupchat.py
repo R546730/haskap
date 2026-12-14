@@ -73,6 +73,7 @@ from harness.haskap_agents.conversation import (
 from harness.haskap_agents.conversation import load as _load_conv
 from harness.haskap_agents.planner import Planner
 from harness.haskap_agents.planner import say as _planner_say
+from harness.ui.words import N_
 
 # The guests a conversation has before one more brings a note, said once: more agents make each
 # turn slower and dearer (each reads what all said). There is no limit.
@@ -107,23 +108,23 @@ class Guest:
 
 
 GUESTS: dict[str, Guest] = {g.id: g for g in (
-    Guest("critic", "Critic", "Assumes the plan already failed and works back to why: what is "
-          "weak, missing or risky.", entry="premortem", skill="premortem",
+    Guest("critic", "Critic", N_("Assumes the plan already failed and works back to why: what is "
+          "weak, missing or risky."), entry="premortem", skill="premortem",
           area="failure modes and what is missing"),
-    Guest("red-team", "Red team", "Attacks the plan as a room of hostile experts would, then "
-          "ranks the most dangerous risks and the changes that would most strengthen it.",
+    Guest("red-team", "Red team", N_("Attacks the plan as a room of hostile experts would, "
+          "then ranks the most dangerous risks and the changes that would most strengthen it."),
           entry="pm-claude-skills", skill="red-team-review",
           area="attacks, abuse and the most dangerous risks"),
-    Guest("assumptions", "Assumption auditor", "Names the assumptions the plan rests on, ranks "
+    Guest("assumptions", "Assumption auditor", N_("Names the assumptions the plan rests on, ranks "
           "them by how much depends on each, and flips each to see which one breaking would "
-          "sink it.", entry="pm-claude-skills", skill="assumption-audit",
+          "sink it."), entry="pm-claude-skills", skill="assumption-audit",
           area="hidden assumptions"),
-    Guest("reviewer", "Reviewer", "Checks the plan's claims, evidence and method the way a "
-          "careful scientific reviewer would.", entry="scientific-skills",
+    Guest("reviewer", "Reviewer", N_("Checks the plan's claims, evidence and method the way a "
+          "careful scientific reviewer would."), entry="scientific-skills",
           skill="scientific-critical-thinking", area="claims, evidence and method"),
-    Guest("researcher", "Researcher", "Answers questions from the web like Perplexity: a short "
+    Guest("researcher", "Researcher", N_("Answers questions from the web like Perplexity: a short "
           "answer with numbered citations and its sources; on request it researches in depth "
-          "and writes a cited report.", entry="gpt-researcher", skill="",
+          "and writes a cited report."), entry="gpt-researcher", skill="",
           kind="researcher", own_skill="researcher.md", area="facts from the web, with sources"),
 )}
 

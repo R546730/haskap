@@ -31,23 +31,34 @@ def _root() -> Path:
     return toolchains.install_root() / "entries"
 
 
-# Returns: ``entry_id`` in words ("an-entry" is "An Entry").
+# Returns: ``entry_id`` in words: a removed entry's proper name (RETIRED), else "an-entry" is
+#   "An Entry".
 def name_of(entry_id: str) -> str:
-    return " ".join(w[:1].upper() + w[1:] for w in entry_id.split("-"))
+    return RETIRED.get(entry_id) or " ".join(w[:1].upper() + w[1:] for w in entry_id.split("-"))
 
 
 # Entries removed from the catalog, with their proper names, so a saved plan, workflow, schedule
-# or address that still names one can say it is no longer in the catalog by name.
+# or address that still names one can say it is no longer in the catalog by name, and what one
+# left on this computer is listed by its name ("OSV-Scanner MCP", not "Osv Scanner Mcp").
 RETIRED = {
     "humanizer": "Humanizer", "burp-suite": "Burp Suite",
     "moneyprinter-turbo": "MoneyPrinter Turbo", "podcastfy": "Podcastfy", "manim": "Manim",
-    "unity": "Unity", "vane": "Vane",
+    "unity": "Unity", "vane": "Vane", "browser-use-mcp": "Browser Use MCP",
+    "deepspot-m": "DeepSpot-M", "education-skills": "Education Skills",
+    "explain-simply": "Explain Simply", "gastown": "Gas Town",
+    "knowledge-work-data": "Knowledge Work Data",
+    "knowledge-work-finance": "Finance (Knowledge Work)",
+    "knowledge-work-legal": "Legal (Knowledge Work)", "lean": "QuantConnect LEAN",
+    "osv-scanner-mcp": "OSV-Scanner MCP", "pdf-math-translate-mcp": "PDFMathTranslate MCP",
+    "plan-critique": "Plan Critique", "promptfoo-mcp": "promptfoo MCP", "rowan": "Rowan",
+    "tradingagents": "TradingAgents", "what-if-oracle": "What-If Oracle",
+    "zipline-reloaded": "zipline-reloaded",
 }
 
 
 # Returns: A plain sentence that entry ``entry_id`` is no longer in the catalog.
 def gone(entry_id: str) -> str:
-    return f"{RETIRED.get(entry_id) or name_of(entry_id)} is no longer in the catalog."
+    return f"{name_of(entry_id)} is no longer in the catalog."
 
 
 # Returns: The ids the catalog or an adapter knows; None when the catalog cannot be read.

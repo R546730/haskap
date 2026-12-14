@@ -1,5 +1,5 @@
 # tests/ui/test_server_words.py
-# Purpose: Checks the server's own words in the person's language (harness.ui.words tr, tr_n): English as written with no catalogue, a translation with its placeholders filled, the Mac app's wording when translated, each language's plural rule, every tr( given a literal, and each server catalogue (harness/ui/words/server/<code>.json) keeping every placeholder and tag, covering nearly all of the texts, and holding the same texts as every other.
+# Purpose: Checks the server's own words in the person's language (harness.ui.words tr, tr_n): English as written with no catalogue, a translation with its placeholders filled, the Mac app's wording when translated, each language's plural rule, every tr( given a literal, and each server catalogue (harness/ui/words/server/<code>.json) keeping every placeholder and tag, covering every one of the texts, and holding the same texts as every other.
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations
@@ -11,9 +11,6 @@ import pytest
 
 from harness.runtime import language
 from harness.ui import platform_text, words
-
-# The least share of the server's texts a shipped catalogue translates.
-COVERAGE = 0.95
 
 
 @pytest.fixture
@@ -112,7 +109,9 @@ def test_each_server_catalogue_matches_the_server(code):
             assert words.placeholders(form) == words.placeholders(en), (code, en, form)
             assert words.tags(form) == words.tags(en), (code, en, form)
         assert isinstance(tr, str) or "{n}" in en, (code, en, "plural forms for a text with no {n}")
-    assert len(set(cat) & set(keys)) >= COVERAGE * len(keys), f"{code}: {len(cat)} of {len(keys)}"
+    # (Every text: a language offered is translated whole, never mostly.)
+    missing = sorted(set(keys) - set(cat))
+    assert not missing, f"{code}: {len(missing)} texts not translated: {missing[:10]}"
     assert code in words.translated(), "a server catalogue only for a language the page has"
 
 
@@ -160,7 +159,7 @@ def _catalog_codes():
 
 
 # Each catalog catalogue (the entries' own words: summaries, outcomes, ways of working, risk
-# reasons, what they don't support) translates the texts the catalog has now, and nearly all.
+# reasons, what they don't support) translates the texts the catalog has now, and every one.
 @pytest.mark.parametrize("code", _catalog_codes() or ["none"])
 def test_each_catalog_catalogue_matches_the_catalog(code):
     if code == "none":
@@ -169,5 +168,6 @@ def test_each_catalog_catalogue_matches_the_catalog(code):
     cat = words.catalog_catalogue(code)
     stale = sorted(set(cat) - keys)
     assert not stale, f"{code}: texts the catalog no longer has: {stale[:5]}"
-    assert len(set(cat) & keys) >= COVERAGE * len(keys), f"{code}: {len(cat)} of {len(keys)}"
+    missing = sorted(keys - set(cat))
+    assert not missing, f"{code}: {len(missing)} texts not translated: {missing[:10]}"
     assert code in words.translated()

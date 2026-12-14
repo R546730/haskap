@@ -49,8 +49,7 @@ def summary(state, *, used: int | None = None) -> dict:
     except Exception:  # noqa: BLE001 - a figure, never a reason the page fails
         spaces = 0
     return {"used": used, "limit_gb": storage.limit_gb(), "haskap_workspaces": spaces,
-            "other_haskap_data": max(0, _other_bytes(used) - spaces),
-            "note": storage.biggest_note()}
+            "other_haskap_data": max(0, _other_bytes(used) - spaces)}
 
 
 # Returns: Matching items and storage for the whole Library from the same index.

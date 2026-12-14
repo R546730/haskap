@@ -782,7 +782,8 @@ class UIState:
                 "owner": own.public() if own is not None else {"email": ""},
                 "password_min": access_passwords.MIN_LENGTH,
                 "mail": {"ready": access_config.mail_ready(mail), "sender": mail.sender,
-                         "service": preset["name"] if preset and mail.host else ""},
+                         "service": mail_presets.shown(preset)["name"] if preset and mail.host
+                         else ""},
                 "this_device": me.device if me is not None else "",
                 "devices": access_web.default().owner_devices(current) if me is not None else [],
                 "device_certs": device_certs.listing() if me is not None else [],

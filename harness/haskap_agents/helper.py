@@ -69,6 +69,38 @@ THEMES = ("light", "dark", "system")
 _HELP_TOPIC = re.compile(r"^[a-z0-9][a-z0-9-]{0,59}$")
 # What check can look at.
 TOPICS = ("access", "connections", "crews")
+# The documentation of what lives under the Experiments (Crews and voice calls): hidden from the
+# assistant while the Experiments are off, so Help never talks about an Experiment feature then
+# (the page hides it too). docs/guides/crews.md is Crews'; an "experiments" section elsewhere (the
+# install guide's) names them as well. "crews" leaves the check and propose topics then.
+EXPERIMENT_DOCS = ("docs/guides/crews.md",)
+
+
+# Returns: Whether the Experiments are on (an unreadable state counts as off: Help hides an
+#   Experiment feature rather than leak it).
+def _experiments_on() -> bool:
+    from harness import experiments
+
+    try:
+        return bool(experiments.on())
+    except Exception:  # noqa: BLE001 - off, so nothing of an Experiment is shown
+        return False
+
+
+# Returns: Whether documentation section ``s`` is an Experiment feature's, hidden while off.
+def _experiment_section(s: dict) -> bool:
+    return s["path"] in EXPERIMENT_DOCS or s["anchor"] == "experiments"
+
+
+# Returns: The check topics offered now (``crews`` only while the Experiments are on).
+def _topics() -> tuple:
+    return TOPICS if _experiments_on() else tuple(t for t in TOPICS if t != "crews")
+
+
+# Returns: The Settings sections propose may open now (``crews`` only while the Experiments are on).
+def _settings_sections() -> tuple:
+    return SETTINGS_SECTIONS if _experiments_on() else tuple(
+        s for s in SETTINGS_SECTIONS if s != "crews")
 
 
 # ----------------------------------------------------------------- the documentation
@@ -229,8 +261,11 @@ def search(query: str, k: int = TOP) -> list[dict]:
     pairs = [f"{a} {b}" for a, b in itertools.pairwise(raw)
              if not (a in _STOP and b in _STOP)]
     idf = {t: math.log(1 + (n - idx["df"][t] + 0.5) / (idx["df"][t] + 0.5)) for t in terms}
+    hide_experiments = not _experiments_on()
     scored = []
     for s in idx["sections"]:
+        if hide_experiments and _experiment_section(s):
+            continue
         score = 0.0
         for t in terms:
             tf = s["words"][t]
@@ -272,6 +307,9 @@ def read(path: str, anchor: str = "") -> dict:
     if not full.is_relative_to(root) or not full.is_file():
         raise ValueError(f"There is no documentation file docs/{p}; search with search_docs.")
     rel = "docs/" + full.relative_to(root).as_posix()
+    if not _experiments_on() and (rel in EXPERIMENT_DOCS or anchor == "experiments"):
+        raise ValueError(f"docs/{p} is about an Experiment (Crews or voice calls), which is off "
+                         "here; it is not in the help now. Search with search_docs.")
     rows = [s for s in index()["sections"] if s["path"] == rel]
     if anchor:
         got = next((s for s in rows if s["anchor"] == anchor), None)
@@ -346,8 +384,8 @@ def _crews() -> dict:
 # Returns: ``topic``'s state as compact JSON text. Errors: ValueError for a topic not in TOPICS.
 def check(topic: str, model: str = "") -> str:
     readers = {"access": _access, "connections": lambda: _connections(model), "crews": _crews}
-    if topic not in readers:
-        raise ValueError("Check one of: " + ", ".join(TOPICS) + ".")
+    if topic not in readers or topic not in _topics():
+        raise ValueError("Check one of: " + ", ".join(_topics()) + ".")
     try:
         got = readers[topic]()
     except Exception as exc:  # noqa: BLE001 - said to the model, never a reason the turn fails
@@ -373,14 +411,14 @@ def model_name(ref: str) -> str:
 #   open:help/<topic id> and theme:light|dark|system.
 def refusal(action: str) -> str:
     a = str(action or "").strip()
-    if a.startswith("open:settings/") and a[len("open:settings/"):] in SETTINGS_SECTIONS:
+    if a.startswith("open:settings/") and a[len("open:settings/"):] in _settings_sections():
         return ""
     if a.startswith("open:help/") and _HELP_TOPIC.match(a[len("open:help/"):]):
         return ""
     if a.startswith("theme:") and a[len("theme:"):] in THEMES:
         return ""
     return (f"Not proposed: {a[:80]!r} is not an action you may propose. You may propose only "
-            "open:settings/<section> (" + ", ".join(SETTINGS_SECTIONS) + "), open:help/<topic "
+            "open:settings/<section> (" + ", ".join(_settings_sections()) + "), open:help/<topic "
             "id> and theme:light, theme:dark or theme:system. For anything else (turning access "
             "on or off, passwords, email, deleting, keys, payments), propose opening the "
             "Settings section where the person does it themselves, and say what to press there.")
@@ -461,14 +499,15 @@ class Helper(Conversation):
             tools.Spec("check", "Look at this install's state, read only: access (browser "
                        "access from other devices, its addresses, the gateway, VPNs, the "
                        "firewall, device certificates), connections (the model connections set "
-                       "up and whether each can be used) or crews (Crews on or off and whether "
-                       "it can run here).",
-                       tools._obj({"topic": {"type": "string", "enum": list(TOPICS)}},
+                       "up and whether each can be used)"
+                       + (" or crews (Crews on or off and whether it can run here)."
+                          if "crews" in _topics() else "."),
+                       tools._obj({"topic": {"type": "string", "enum": list(_topics())}},
                                   ["topic"]), check_),
             tools.Spec("propose", "Propose one action the person may confirm with a button "
                        "under your reply (the page does it, only if they press it): "
-                       "open:settings/<models|machines|memory|look|notifications|access|crews|"
-                       "system>, open:help/<topic id>, theme:light, theme:dark or theme:system. "
+                       "open:settings/<" + "|".join(_settings_sections()) + ">, "
+                       "open:help/<topic id>, theme:light, theme:dark or theme:system. "
                        "label: the button's words; why: one short reason.",
                        tools._obj({"action": s, "label": s, "why": s}, ["action", "label"]),
                        propose)]
