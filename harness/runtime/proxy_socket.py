@@ -27,20 +27,19 @@ from harness.runtime import sock_compat, socket_path
 MAX_PATH = socket_path.max_path()
 
 
-# Copies ``a`` to ``b`` until ``a`` closes or errors, then shuts both down.
+# Copies ``a`` to ``b`` until ``a`` closes or errors, then shuts down only ``b``'s
+# writing side: the other direction may still carry a reply to a peer that half-closed
+# (sent its request, then shutdown(SHUT_WR) while it waits to read). Closing either
+# socket is the coordinator's (_carry), once both directions have ended.
 def _pipe(a: socket.socket, b: socket.socket) -> None:
     try:
-        while True:
-            data = a.recv(65536)
-            if not data:
-                break
+        while data := a.recv(65536):
             b.sendall(data)
     except OSError:
         pass
     finally:
-        for s in (a, b):
-            with contextlib.suppress(OSError):
-                s.shutdown(socket.SHUT_RDWR)
+        with contextlib.suppress(OSError):
+            b.shutdown(socket.SHUT_WR)
 
 
 # A Unix socket at ``path`` relaying every connection to ``127.0.0.1:port``. ``start``
@@ -55,7 +54,7 @@ class Relay:
         self.path = Path(path)
         self.port = int(port)
         self._srv: socket.socket | None = None
-        self._open: list[socket.socket] = []
+        self._open: set[socket.socket] = set()
         self._lock = threading.Lock()
         self._closed = threading.Event()
 
@@ -75,26 +74,42 @@ class Relay:
                 conn, _ = self._srv.accept()
             except OSError:
                 return
-            try:
-                up = socket.create_connection(("127.0.0.1", self.port), timeout=10)
-                up.settimeout(None)
-            except OSError:
-                conn.close()
-                continue
-            with self._lock:
-                if self._closed.is_set():
-                    conn.close()
-                    up.close()
-                    return
-                self._open += [conn, up]
-            threading.Thread(target=_pipe, args=(conn, up), daemon=True).start()
-            threading.Thread(target=_pipe, args=(up, conn), daemon=True).start()
+            threading.Thread(target=self._carry, args=(conn,), daemon=True).start()
 
-    # Stops accepting, ends every relayed connection and removes the socket file.
+    # Relays one connection to the proxy and back, then closes both sockets and
+    # forgets them: a finished connection holds no file descriptors and is not kept
+    # in _open until the whole relay closes. The two directions end independently
+    # (_pipe), so a half-close still gets its reply; this thread joins the reply
+    # direction before closing anything.
+    def _carry(self, conn: socket.socket) -> None:
+        try:
+            up = socket.create_connection(("127.0.0.1", self.port), timeout=10)
+            up.settimeout(None)
+        except OSError:
+            conn.close()
+            return
+        with self._lock:
+            if self._closed.is_set():
+                conn.close()
+                up.close()
+                return
+            self._open |= {conn, up}
+        back = threading.Thread(target=_pipe, args=(up, conn), daemon=True)
+        back.start()
+        _pipe(conn, up)
+        back.join()
+        with self._lock:
+            self._open -= {conn, up}
+        conn.close()
+        up.close()
+
+    # Stops accepting, ends every relayed connection (an idle one too: shutting its
+    # sockets down wakes both directions, and _carry then closes them) and removes
+    # the socket file.
     def close(self) -> None:
         self._closed.set()
         with self._lock:
-            conns, self._open = self._open, []
+            conns, self._open = list(self._open), set()
         for s in [*conns, *([self._srv] if self._srv else [])]:
             with contextlib.suppress(OSError):
                 s.shutdown(socket.SHUT_RDWR)

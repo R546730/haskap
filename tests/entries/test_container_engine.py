@@ -215,3 +215,83 @@ def test_a_container_is_a_haskap_sandbox_through_the_docker_socket(tmp_path, mon
     assert not eng.path.exists()
     assert not any(p.name.startswith("c-") and (p / "root").exists()
                    for p in (tmp_path / "work").iterdir())
+
+
+# ------------------------------------------------------------------ request bounds
+
+# Sends raw bytes to the engine and returns the response status line, reading
+# only until the head ends (a refusal must not wait for a body never sent).
+def _raw_status(path: Path, raw: bytes, *, half_close: bool = False) -> bytes:
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(10)
+    s.connect(str(path))
+    with s:
+        s.sendall(raw)
+        if half_close:
+            s.shutdown(socket.SHUT_WR)
+        return s.makefile("rb").readline()
+
+
+def test_oversized_and_negative_bodies_are_refused_before_reading(tmp_path, monkeypatch):
+    monkeypatch.setattr(memory_limit, "problem", lambda: "")
+    eng = container_engine.Engine({}, tmp_path / "work")
+    try:
+        cap = container_engine.MAX_BODY
+        # Declared past the cap, and negative (read(-1) would drain to EOF):
+        # both refused from the head alone, no body sent.
+        for length in (cap + 1, -1):
+            raw = (f"POST /v1.44/containers/create HTTP/1.1\r\nHost: docker\r\n"
+                   f"Content-Length: {length}\r\n\r\n").encode()
+            assert b" 413 " in _raw_status(eng.path, raw) or \
+                b" 400 " in _raw_status(eng.path, raw)
+        # The same by chunks: a negative chunk size, and one past what is left.
+        for size in (b"-1", f"{cap + 1:x}".encode()):
+            raw = (b"POST /v1.44/containers/create HTTP/1.1\r\nHost: docker\r\n"
+                   b"Transfer-Encoding: chunked\r\n\r\n" + size + b"\r\n")
+            status = _raw_status(eng.path, raw)
+            assert b" 400 " in status or b" 413 " in status, status
+        # A body that ends early is refused, not handed on as a whole one.
+        raw = (b"POST /v1.44/containers/create HTTP/1.1\r\nHost: docker\r\n"
+               b"Content-Length: 100\r\n\r\n{}")
+        assert b" 400 " in _raw_status(eng.path, raw, half_close=True)
+        # A head line past its bound, and a head that never ends.
+        raw = b"GET /v1.44/version HTTP/1.1\r\nX-Pad: " + b"a" * 70_000 + b"\r\n\r\n"
+        assert b" 400 " in _raw_status(eng.path, raw)
+        # Ordinary requests still work, chunked ones included.
+        assert _Client(eng.path).call("GET", "/version")[0] == 200
+        body = json.dumps({"Image": "docker.io/library/other"}).encode()
+        raw = (b"POST /v1.44/containers/create HTTP/1.1\r\nHost: docker\r\n"
+               b"Transfer-Encoding: chunked\r\n\r\n"
+               + f"{len(body):x}\r\n".encode() + body + b"\r\n0\r\n\r\n")
+        assert b" 404 " in _raw_status(eng.path, raw)
+    finally:
+        eng.close()
+
+
+def test_an_exec_hijack_clears_the_idle_timeout(tmp_path, monkeypatch):
+    monkeypatch.setattr(memory_limit, "problem", lambda: "")
+    eng = container_engine.Engine({}, tmp_path / "work")
+    try:
+        c = container_engine._Container(cid="c1", image_ref="img", rootfs=tmp_path,
+                                        image_env={}, labels={}, work=tmp_path,
+                                        running=True)
+        c.exec_specs["e1"] = {"cmd": ["true"], "cwd": "/", "env": {}, "tty": False,
+                              "attach": True, "code": None}
+        eng._containers["c1"] = c
+        seen = {}
+
+        def fake_run(_c, _ex, conn):
+            seen["timeout"] = conn.gettimeout()
+            container_engine._write_frame(conn, 1, b"done\n")
+            return 0
+
+        monkeypatch.setattr(eng, "_run_exec", fake_run)
+        s = _Client(eng.path)._req("POST", "/exec/e1/start", b"{}")
+        with s:
+            data = b""
+            while chunk := s.recv(4096):
+                data += chunk
+        assert b"200" in data and b"done" in data
+        assert seen["timeout"] is None
+    finally:
+        eng.close()
