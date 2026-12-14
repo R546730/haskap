@@ -92,6 +92,46 @@ def test_no_other_process_of_the_container_can_read_the_guarded_one(tmp_path, mo
     assert "grant=False open=False" in p.stdout, (p.stdout, p.stderr[-1500:])
 
 
+# What a guarded program run --forked (AIDE's, whose interpreter runs its model's Python in a
+# worker of its own) does on Windows: the worker multiprocessing spawns there takes its pipes from
+# it and talks back over a Queue, without the grant.
+FORKED = r'''
+import multiprocessing as mp, os, sys
+sys.path.insert(0, sys.argv[1])
+import grant_guard
+
+def work(q):
+    q.put("grant=" + str("HX_GRANT" in os.environ))
+
+if __name__ == "__main__":
+    os.environ.update(HX_GRANT="hx-" + "g" * 32, HASKAP_CLIENT_ONLY="HX_GRANT")
+    grant_guard.install(forked=True)
+    q = mp.Queue()
+    p = mp.Process(target=work, args=(q,))
+    p.start()
+    print(q.get(timeout=120), "held=" + str(os.environ.get("HX_GRANT", "")[:3]))
+    p.join(60)
+'''
+
+
+@pytest.mark.skipif(bool(_sandbox_problem()), reason="Windows' sandbox does not pass its checks")
+def test_a_forked_guarded_programs_spawned_worker_talks_back_in_the_container(tmp_path):
+    from harness.runtime import confine
+
+    prog = tmp_path / "prog" / "forked.py"
+    prog.parent.mkdir()
+    prog.write_text(FORKED, encoding="utf-8")
+    work = tmp_path / "w"
+    work.mkdir()
+    argv = confine.command([sys.executable, str(prog), str(INJAIL)], [str(work)],
+                           readable=[str(prog.parent), str(INJAIL)])
+    env = {k: os.environ[k] for k in ("SystemRoot", "LOCALAPPDATA") if k in os.environ}
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=300, env=env, cwd=work,
+                       check=False)
+    assert p.returncode == 0, p.stderr[-1500:]
+    assert p.stdout.split() == ["grant=False", "held=hx-"], (p.stdout, p.stderr[-1500:])
+
+
 # Checks the premise: without the guard, a process of the same container opens another to read
 # its memory (so protect_process is what keeps it out).
 @pytest.mark.skipif(bool(_sandbox_problem()), reason="Windows' sandbox does not pass its checks")

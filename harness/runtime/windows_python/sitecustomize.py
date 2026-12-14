@@ -23,8 +23,9 @@
 #   (HASKAP_LOOPBACK_PORTS) goes to that one. And asyncio names the pipes it starts a program
 #   with "\\.\pipe\python-pipe-...", which an AppContainer may not make (ERROR_ACCESS_DENIED:
 #   no asyncio subprocess with a pipe, so no MCP server a Python agent starts): in a jail they
-#   are named under the container's own "\\.\pipe\LOCAL\". Then the next sitecustomize on
-#   sys.path, if any, runs.
+#   are named under the container's own "\\.\pipe\LOCAL\", and so are multiprocessing's (its
+#   Queue and Pipe, which a spawned worker talks over: AIDE's interpreter, a Pool), for the same
+#   reason. Then the next sitecustomize on sys.path, if any, runs.
 # Used by: every Python program the Windows jail starts without -I or -E
 #   (windows_jail.with_helpers puts this folder first on PYTHONPATH), and
 #   tests/native_runtime/test_windows_jail.py.
@@ -298,6 +299,33 @@ def _asyncio_pipes_local() -> None:
     _after_import("asyncio.windows_utils", fix)
 
 
+# The start of a named pipe's name, and of one a program in an AppContainer may make.
+_PIPES = "\\\\.\\pipe\\"
+_LOCAL_PIPES = _PIPES + "LOCAL\\"
+
+
+# Makes multiprocessing, once a program imports it, talk to the workers it spawns: its
+#   connection.arbitrary_address("AF_PIPE"), which its Pipe, Queue and Listener name their
+#   pipes by ("\\.\pipe\pyc-..."), is named under "\\.\pipe\LOCAL\" (anywhere else an
+#   AppContainer may not make a pipe, and every Queue fails with [WinError 5]).
+def _multiprocessing_pipes_local() -> None:
+    def fix(module):
+        real = getattr(module, "arbitrary_address", None)
+        if not callable(real):
+            return
+
+        def arbitrary_address(family):
+            address = real(family)
+            if family == "AF_PIPE" and isinstance(address, str) \
+                    and address.startswith(_PIPES) and not address.startswith(_LOCAL_PIPES):
+                address = _LOCAL_PIPES + address[len(_PIPES):]
+            return address
+
+        module.arbitrary_address = arbitrary_address
+
+    _after_import("multiprocessing.connection", fix)
+
+
 # Runs the sitecustomize this one stands in front of, as site would have.
 def _next_sitecustomize() -> None:
     import importlib.machinery
@@ -325,4 +353,5 @@ if sys.platform == "win32":
         _tunnel_ports()
         _loopback_ports()
         _asyncio_pipes_local()
+        _multiprocessing_pipes_local()
 _next_sitecustomize()
