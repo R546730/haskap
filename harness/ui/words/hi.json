@@ -1208,7 +1208,6 @@
  "What {name} needs": "{name} को क्या चाहिए",
  "Sign in to {name}": "{name} में साइन इन करें",
  "Install it first; then you can sign in here.": "पहले इसे इंस्टॉल करें; फिर आप यहाँ साइन इन कर सकते हैं।",
- "Install it first; then you can connect it here.": "पहले इसे इंस्टॉल करें; फिर आप इसे यहाँ कनेक्ट कर सकते हैं।",
  "Optional: {what}.": "वैकल्पिक: {what}।",
  "Connect one in Setup": "सेटअप में एक कनेक्ट करें",
  "Choose who in Setup": "सेटअप में चुनें कि कौन",

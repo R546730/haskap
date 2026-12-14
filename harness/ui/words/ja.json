@@ -1208,7 +1208,6 @@
  "What {name} needs": "{name} に必要なもの",
  "Sign in to {name}": "{name} にサインイン",
  "Install it first; then you can sign in here.": "先にインストールしてください。その後、ここでサインインできます。",
- "Install it first; then you can connect it here.": "先にインストールしてください。その後、ここで接続できます。",
  "Optional: {what}.": "任意: {what}。",
  "Connect one in Setup": "セットアップで接続",
  "Choose who in Setup": "セットアップで相手を選択",

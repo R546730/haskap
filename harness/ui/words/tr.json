@@ -1199,7 +1199,6 @@
  "What {name} needs": "{name} için gerekenler",
  "Sign in to {name}": "{name} oturumu aç",
  "Install it first; then you can sign in here.": "Önce yükleyin; sonra burada oturum açabilirsiniz.",
- "Install it first; then you can connect it here.": "Önce yükleyin; sonra burada bağlayabilirsiniz.",
  "Optional: {what}.": "İsteğe bağlı: {what}.",
  "Connect one in Setup": "Kurulum'da bir tane bağlayın",
  "Choose who in Setup": "Kurulum'da kimleri seçin",

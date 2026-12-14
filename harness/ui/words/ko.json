@@ -1208,7 +1208,6 @@
  "What {name} needs": "{name}에 필요한 것",
  "Sign in to {name}": "{name}에 로그인",
  "Install it first; then you can sign in here.": "먼저 설치하세요. 그러면 여기서 로그인할 수 있습니다.",
- "Install it first; then you can connect it here.": "먼저 설치하세요. 그러면 여기서 연결할 수 있습니다.",
  "Optional: {what}.": "선택 사항: {what}.",
  "Connect one in Setup": "셋업에서 연결",
  "Choose who in Setup": "셋업에서 대상 선택",

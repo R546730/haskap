@@ -101,20 +101,22 @@ def test_an_uninstalled_entry_shows_what_it_can_and_settings_no_row(journey, tmp
                     facts: [...s.querySelectorAll('[data-part=catalog-credit] dt')].map(d => d.textContent),
                     text: s.innerText}""")
         # Before it is installed its Setup has what can be said then, in the same layout: its
-        # requests per run and who pays, and Storage; nothing to connect yet.
-        assert got["installed"] == "0" and got["top"] == ["Usage and billing", "Storage"], got
-        assert got["limit"] and got["accounts"] == 0, got
+        # accounts, with Connect (an account is connected whenever, before it is installed too),
+        # its requests per run and who pays, and Storage.
+        assert got["installed"] == "0" and got["top"] == ["Optional features", "Usage and billing",
+                                                          "Storage"], got
+        assert got["limit"] and got["accounts"] > 0, got
         # Requests per run says what its choice does, in words (never an element's name).
         assert "A run of Hermes Agent" in got["billing"] and "[object" not in got["billing"], got
         assert got["facts"] == ["Pinned version", "Licence", "Made by", "Risk", "Optional",
                                 "Accounts"], got
-        # Its accounts are named before it is installed: its gateway's bots in the Optional row
-        # (Setup has them once it is installed), the other optional ones on one quiet line.
+        # Its accounts are named before it is installed, and connectable then: its gateway feature
+        # offers Connect in Setup now, not "once it is installed".
         assert ("Messaging from your phone needs a Telegram bot, Discord bot, Slack app or one of "
-                "23 more. Hermes works without it. Its Setup has this once Hermes Agent is "
-                "installed.") in got["text"], got
-        assert "Optional: Nous Portal, fal.ai, ElevenLabs and 15 more" in got["text"] \
-            and "Uninstall" not in got["text"], got
+                "23 more. Hermes works without it.") in got["text"], got
+        assert "once Hermes Agent is installed" not in got["text"] and "Connect one in Setup" \
+            in got["text"], got
+        assert "Uninstall" not in got["text"], got
         assert "Runs on" not in got["text"], got
         page.js("location.hash = '#settings/system';"
                 " await until(() => document.querySelector('[data-part=settings-card]'), 15000);"

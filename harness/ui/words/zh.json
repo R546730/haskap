@@ -1208,7 +1208,6 @@
  "What {name} needs": "{name} 需要什么",
  "Sign in to {name}": "登录 {name}",
  "Install it first; then you can sign in here.": "请先安装它；之后即可在这里登录。",
- "Install it first; then you can connect it here.": "请先安装它；之后即可在这里连接。",
  "Optional: {what}.": "可选：{what}。",
  "Connect one in Setup": "在“配置”中连接一个",
  "Choose who in Setup": "在“配置”中选择人员",
