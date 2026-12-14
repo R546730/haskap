@@ -290,7 +290,28 @@ pool, since its default pool does not run on Windows.
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
 
+<<<<<<< HEAD
 Qwen Code and Kimi CLI run on Windows in the same sandbox, each with Haskap's check before every
+=======
+An install makes its files in a private staging folder (Python's `tempfile.mkdtemp`, whose
+access list passes nothing on). When it moves an installation, a toolchain, or a pinned data
+file of the shared data store into place, Haskap makes it take its access list from the
+folder it now sits in, so the sandbox's grants on that folder reach it.
+
+mini-swe-agent runs on Windows x64. The commands it runs (it runs them with `shell=True`, which
+is cmd.exe on Windows) run in the pinned BusyBox's sh, as on Linux they run in `/bin/sh`, each
+checked first. Its prompts, which need a console on Windows, read end of input as they do
+anywhere without a terminal. Its inspector runs in ttyd's own Windows build of the same release
+(1.7.7, pinned by sha256), a terminal served on the jail's loopback and opened from the run's
+page. ttyd names the two pipes of each terminal session `\\.\pipe\ttyd-term-...`, and a process
+in an AppContainer may make pipes only under `\\.\pipe\LOCAL\`, so the copy a run starts names
+them there (the same two strings, of the same length; the pinned file is not changed). jless,
+which the inspector opens a step in, has no Windows build: the inspector says it is not
+installed, as on Linux arm64. Its SWE-bench entry points need Haskap's container daemon, which
+Windows does not have without WSL.
+
+Qwen Code runs on Windows in the same sandbox, each with Haskap's check before every
+>>>>>>> be4c7bdf (mini-swe-agent runs on Windows x64: its commands run in the pinned BusyBox's sh, its prompts work without a console, and its inspector is served by ttyd's Windows build, whose terminal pipes a run's copy names under \\.\pipe\LOCAL\ where a jail may make them.)
 command and its connection's grant kept from every program it starts:
 
 - Qwen Code runs on its pinned Windows Node. Haskap starts its bundled CLI directly, as its
