@@ -516,6 +516,27 @@ def test_recall_ranks_the_facts_a_request_is_about_first(tmp_path, db):
     assert [f.id for f in got] == [a.id]
 
 
+# The project filter matches text in notes, project names and folders with the same
+# case rules. SQL pattern characters in a search are ordinary text.
+def test_memory_search_ignores_case_in_other_languages(tmp_path, monkeypatch, db):
+    from harness.ui import memory_routes
+
+    project = _project(tmp_path)
+    other = str(tmp_path / "Fußweg")
+    db.put(_fact(project, "remembered", r"ÉCOLE Привет Straße 50% a_b x\y"))
+    db.put(_fact(other, "remembered", "50g a-b xy"))
+    monkeypatch.setattr(memory_routes, "known", lambda state: {
+        project: {"project": project, "name": "Notes", "used": 0},
+        other: {"project": other, "name": "Größe", "used": 0}})
+
+    for query in ("école", "ПРИВЕТ", "STRASSE", "50%", "a_b", r"x\y"):
+        rows = memory_routes.projects_page(None, q=query)["projects"]
+        assert [row["project"] for row in rows] == [project], query
+    for query in ("GRÖSSE", "FUSSWEG"):
+        rows = memory_routes.projects_page(None, q=query)["projects"]
+        assert [row["project"] for row in rows] == [other], query
+
+
 # ----------------------------------------------------------------- the API
 
 class _Handler:
