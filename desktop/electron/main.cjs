@@ -143,11 +143,12 @@ async function runAppAction(action,from){
 // the workspace page (window.HaskapUpdates.set, a fixed script with a JSON literal) and installed
 // only after its signature, checksum and size hold. updateState is what the page shows; updateOffer
 // the verified offer Update installs; nothing the page sends chooses what is installed.
-let updateState={state:'none'},updateOffer=null,updateTimer=null,updateChecking=false,updateInstalling=false,lastManualCheck=0;
+// The page reads 'none' as "up to date". Until a check succeeds there is no answer to replay.
+let updateState={},updateOffer=null,updateTimer=null,updateChecking=false,updateInstalling=false,lastManualCheck=0;
 const updateKind=updater.installKind({isPackaged:app.isPackaged});
 function updatesOn(){return updater.enabled({isPackaged:app.isPackaged});}
 function setUpdateState(next){updateState=next;pushUpdateState();updateApplicationMenu();}
-function pushUpdateState(){if(workspace&&!workspace.isDestroyed()&&allowedOrigin&&policy.backendNavigation(workspace.webContents.getURL(),allowedOrigin))workspace.webContents.executeJavaScript(updater.pageScript(updateState),false).catch(()=>{});}
+function pushUpdateState(){if(updateState.state&&workspace&&!workspace.isDestroyed()&&allowedOrigin&&policy.backendNavigation(workspace.webContents.getURL(),allowedOrigin))workspace.webContents.executeJavaScript(updater.pageScript(updateState),false).catch(()=>{});}
 function scheduleUpdateCheck(delay){if(!updatesOn())return;if(updateTimer)clearTimeout(updateTimer);updateTimer=setTimeout(()=>{updateTimer=null;void checkForUpdates().finally(()=>scheduleUpdateCheck(updater.CHECK_EVERY_MS));},delay);if(typeof updateTimer.unref==='function')updateTimer.unref();}
 // Looks for an update. manual: the person asked (the page's Check for updates, the menu), so the
 // answer is said even when there is none, at most one look every 30 seconds.
@@ -162,7 +163,11 @@ async function checkForUpdates({manual=false}={}){
     setUpdateState(found.state==='available'?{state:'available',version:found.version,current:found.current,notes:found.notes}:found.state==='manual'?{state:'manual',version:found.version,current:found.current,notes:found.notes,message:t(found.message)}:{state:'none',current:found.current});
     if(manual&&found.state==='none')await dialog.showMessageBox(workspace&&!workspace.isDestroyed()?workspace:startup,{type:'info',message:t('Haskap is up to date'),detail:t('You have version {version}, the newest release.',{version:app.getVersion()}),buttons:[t('OK')]});
     return true;}
-  catch(error){if(manual)await dialog.showMessageBox(workspace&&!workspace.isDestroyed()?workspace:startup,{type:'warning',message:t('Could not check for updates'),detail:said(error),buttons:[t('OK')]});return false;}
+  catch(error){
+    // A retry or reload can still show a verified offer, but cannot repeat an earlier "up to date".
+    if(updateState.state==='none')updateState={};
+    if(manual)await dialog.showMessageBox(workspace&&!workspace.isDestroyed()?workspace:startup,{type:'warning',message:t('Could not check for updates'),detail:said(error),buttons:[t('OK')]});
+    return false;}
   finally{updateChecking=false;}
 }
 // Update: asks once, downloads and verifies the offer, stops the backend, puts the new version in

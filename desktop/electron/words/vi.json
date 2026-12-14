@@ -248,6 +248,7 @@
  "Automatic (this computer’s language)": "Tự động (ngôn ngữ của máy tính này)",
  "Choose your language": "Chọn ngôn ngữ",
  "Could not check for updates": "Không thể kiểm tra cập nhật",
+ "Haskap could not read the release information from GitHub. Try again later.": "Haskap không đọc được thông tin bản phát hành trên GitHub. Hãy thử lại sau.",
  "Finish the current backend action, then choose Update again.": "Hoàn tất thao tác backend hiện tại, rồi chọn Cập nhật lại.",
  "Haskap downloads the update and checks its signature, then opens it in your software installer, which asks for your password.": "Haskap tải bản cập nhật và kiểm tra chữ ký, rồi mở nó trong trình cài đặt phần mềm của bạn; trình này sẽ yêu cầu mật khẩu.",
  "Haskap downloads the update, checks its signature, then restarts. Running agents stop; your data is kept.": "Haskap tải bản cập nhật, kiểm tra chữ ký, rồi khởi động lại. Các agent đang chạy sẽ dừng; dữ liệu của bạn vẫn được giữ.",
