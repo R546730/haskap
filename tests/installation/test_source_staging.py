@@ -36,12 +36,14 @@ def test_generated_and_private_trees_are_excluded(tmp_path):
                           "haskap-data/private.json", "__pycache__/cache.pyc",
                           "dev/tools/ui_preview.py", "tests/core/test_example.py",
                           "tests/system/check_installation.py",
-                          "scripts/run_tests.py", "scripts/test_timings_seed.json"])
-    # (Of the tests only the installation check ships: the suite needs dev/tools.)
+                          "scripts/run_tests.py", "scripts/test_timings_seed.json",
+                          "requirements.lock", "requirements-dev.lock"])
+    # (Of the tests only the installation check ships: the suite needs dev/tools;
+    # the development lock does not ship either.)
     assert set(stage_runtime.source_files(tmp_path)) == {
         Path(".env.example"), Path("harness/ui/index.html"),
         Path("tests/system/check_installation.py"), Path("scripts/run_tests.py"),
-        Path("scripts/test_timings_seed.json")}
+        Path("scripts/test_timings_seed.json"), Path("requirements.lock")}
 
 
 # The packages stage only what the app reads: translated/test docs, extraction build

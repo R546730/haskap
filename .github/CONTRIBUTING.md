@@ -81,6 +81,10 @@ cd haskap
 run it again any time to continue or repair an install. If you have Rust installed, it also
 builds the native programs in `native/`. Without Rust, Haskap uses their Python versions.
 
+Then `make setup-dev` adds the development packages (the linter and the KeyGate tests'
+Google/gRPC clients, from `requirements-dev.lock`) to `.venv`: `setup.sh` installs the
+runtime alone, so a person's install does not carry them.
+
 To try the interface without any keys, run `make demo-empty`. It starts the real app with
 scripted agents and local stand-ins, so nothing calls a model or leaves your computer.
 

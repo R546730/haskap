@@ -70,12 +70,15 @@ SUDO_COMPONENTS = ("chrome",)
 # fresh from requirements.lock as ./setup.sh installs it, once the OpenHands SDK and the
 # packages only it needed had left it; then 169,757,719 bytes less, measured 2026-12-11 as the
 # difference of two fresh environments made from the lock before and after Playwright (the
-# Python package and its bundled Node, 161 MB, nothing in harness/ imports it) and greenlet left it);
+# Python package and its bundled Node, 161 MB, nothing in harness/ imports it) and greenlet left it;
+# then 47,255,552 bytes less, measured 2026-12-13 as du of the development packages
+# (ruff, grpcio, google-auth, pyasn1 and pyasn1-modules) that left requirements.lock for
+# requirements-dev.lock, which only developing Haskap installs);
 # clients: Node, Codex, Claude Code (its pin 2.1.332, measured 2026-12-02), the GitHub Copilot
 # CLI (its pin 1.0.119, measured 2026-12-02) and the Kimi Code CLI.
 COMPONENTS_MEASURED = "2026-11-22"
 PART_BYTES = {
-    "haskap": 48_340_992 + 113_602_560 + (571_211_776 - 169_757_719) + 6_062_080,
+    "haskap": 48_340_992 + 113_602_560 + (571_211_776 - 169_757_719 - 47_255_552) + 6_062_080,
     "clients": 240_373_760 + 444_108_800 + 402_358_272 + 236_023_808 + 57_745_408,
     "documents": 3_428_352,
     "tool-search": 2_048_188_416,

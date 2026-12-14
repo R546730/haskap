@@ -10,14 +10,14 @@
   "light": {
    "name": "Light",
    "default": false,
-   "bytes": 11787759091,
-   "needs_bytes": 13373548019,
+   "bytes": 11740503539,
+   "needs_bytes": 13326292467,
    "unknown_entries": 0,
    "parts": [
     {
      "id": "haskap",
      "name": "Haskap and its Python environment",
-     "bytes": 569459689
+     "bytes": 522204137
     },
     {
      "id": "clients",
@@ -151,14 +151,14 @@
   "medium": {
    "name": "Medium",
    "default": true,
-   "bytes": 35385544179,
-   "needs_bytes": 37271989747,
+   "bytes": 35338288627,
+   "needs_bytes": 37224734195,
    "unknown_entries": 1,
    "parts": [
     {
      "id": "haskap",
      "name": "Haskap and its Python environment",
-     "bytes": 569459689
+     "bytes": 522204137
     },
     {
      "id": "clients",
@@ -498,14 +498,14 @@
   "full": {
    "name": "Full",
    "default": false,
-   "bytes": 171816874188,
-   "needs_bytes": 182422134988,
+   "bytes": 171769618636,
+   "needs_bytes": 182374879436,
    "unknown_entries": 5,
    "parts": [
     {
      "id": "haskap",
      "name": "Haskap and its Python environment",
-     "bytes": 569459689
+     "bytes": 522204137
     },
     {
      "id": "clients",
@@ -1104,7 +1104,7 @@
    "sources": []
   }
  },
- "min_needs_bytes": 13373548019,
+ "min_needs_bytes": 13326292467,
  "experiments": {
   "id": "experiments",
   "name": "Experiments: Crews and voice calls",

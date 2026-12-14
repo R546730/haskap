@@ -19,7 +19,7 @@ MODE_FLAG  := $(if $(MODE),--mode "$(MODE)",)
 HARNESS    := $(PYTHON) -m harness.cli --config $(CONFIG) $(TEST_FLAG) $(MODE_FLAG)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup lock test test-fast test-release test-serial test-prune test-group test-seed test-prelive lint sandbox-check ui demo-empty dev clean test-browser
+.PHONY: help setup setup-dev lock test test-fast test-release test-serial test-prune test-group test-seed test-prelive lint sandbox-check ui demo-empty dev clean test-browser
 
 help:
 	@echo "Install and set up (safe to repeat):"
@@ -27,6 +27,7 @@ help:
 	@echo "  ./setup.sh status              what is installed and set up, and whether Haskap is running"
 	@echo "  ./setup.sh --help              every option (stop, a new setup link, one runtime, repair)"
 	@echo "  make setup                     install only: ./setup.sh --no-start"
+	@echo "  make setup-dev                 add the development packages (ruff, the KeyGate tests' clients) to .venv"
 	@echo ""
 	@echo "Run:"
 	@echo "  make ui                        the UI in this terminal (./setup.sh runs it in the background)"
@@ -60,16 +61,34 @@ help:
 setup:
 	./setup.sh --no-start
 
-# requirements.lock from pyproject.toml, with hashes. uv keeps the versions the lock already
-# pins (the tested matrix) where the requirements allow them; the versions in
-# config/lock-overrides.txt are held although a dependency's declared range leaves them out.
-# Markers are kept (--no-strip-markers): the lock is resolved here but installed on every
-# platform, and a package with no wheel for one (iroh: none for Intel Macs or Windows on Arm)
-# is skipped there by its marker instead of failing the whole install.
+# The development packages (pyproject.toml's dev extra: ruff and the KeyGate tests'
+# Google/gRPC clients) on top of the runtime ./setup.sh installed, from
+# requirements-dev.lock, each checked against its hash; Haskap itself is then put back
+# editable, as ./setup.sh leaves it (the sync removes what the lock does not hold).
+# A later ./setup.sh that reinstalls the runtime lock removes them again.
+setup-dev:
+	@test -x $(PYTHON) || (echo "no .venv yet: run ./setup.sh (or make setup) first, then make setup-dev"; exit 1)
+	uv=$$($(PYTHON) -c "from harness.runtime import toolchains; print(toolchains.uv() or 'uv')"); \
+	"$$uv" pip sync --python $(PYTHON) --require-hashes requirements-dev.lock && \
+	"$$uv" pip install --quiet --python $(PYTHON) --no-deps --no-build-isolation -e .
+
+# requirements.lock and requirements-dev.lock from pyproject.toml, with hashes: the
+# runtime lock ./setup.sh and the desktop app install (the main dependencies and the
+# build extra), and the development lock with the dev extra on top (make setup-dev).
+# uv keeps the versions each lock already pins (the tested matrix) where the
+# requirements allow them; the versions in config/lock-overrides.txt are held although
+# a dependency's declared range leaves them out. Markers are kept (--no-strip-markers):
+# the locks are resolved here but installed on every platform, and a package with no
+# wheel for one (iroh: none for Intel Macs or Windows on Arm) is skipped there by its
+# marker instead of failing the whole install.
 lock:
-	$$($(PYTHON) -c "from harness.runtime import toolchains; print(toolchains.uv() or 'uv')") pip compile pyproject.toml --extra dev --extra build --generate-hashes \
+	uv=$$($(PYTHON) -c "from harness.runtime import toolchains; print(toolchains.uv() or 'uv')"); \
+	"$$uv" pip compile pyproject.toml --extra build --generate-hashes \
 		--overrides config/lock-overrides.txt \
-		--python-version $(PY_VERSION) --no-strip-markers -o requirements.lock
+		--python-version $(PY_VERSION) --no-strip-markers -o requirements.lock && \
+	"$$uv" pip compile pyproject.toml --extra dev --extra build --generate-hashes \
+		--overrides config/lock-overrides.txt \
+		--python-version $(PY_VERSION) --no-strip-markers -o requirements-dev.lock
 
 # --- running ---------------------------------------------------------------
 
@@ -156,6 +175,7 @@ test-prune:
 	$(PYTHON) scripts/run_tests.py --prune-stale
 
 lint:
+	@test -x $(VENV)/bin/ruff || (echo "ruff is not in .venv: it is a development package now, run make setup-dev"; exit 1)
 	$(VENV)/bin/ruff check harness/ tests/ scripts/
 
 clean:
