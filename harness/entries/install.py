@@ -12,7 +12,9 @@
 #
 # An installation lives in toolchains.install_root()/entries/<id>/<commit12>-<lock12>/
 # with a marker naming exactly what it holds; it is never updated in place. A different
-# pin is a different folder. Nothing here runs an install script: pip installs wheels
+# pin is a different folder, and a superseded pin's folder is reclaimed once it is old
+# enough that no run can still be using it (reclaim_superseded), never the shipped pin a
+# local upgrade can go back to. Nothing here runs an install script: pip installs wheels
 # only (--only-binary :all:, --require-hashes, --no-deps), npm ci and bun install run with
 # --ignore-scripts, and a release is only downloaded, checked and unpacked, never run (a
 # project's own documented build steps, npm's or Bun's, run offline on a copy of its pinned
@@ -680,6 +682,18 @@ def install(entry: Entry, *, index_url: str = "", data_url: str = "") -> str:
             from harness.entries import shared_files
 
             shared_files.after_install(install_dir(entry))
+    # An earlier pin's installation, superseded by this one, is reclaimed once it is old
+    # enough (reclaim_superseded); never a reason for the install to fail.
+    if m.method in REMOVABLE and own_installed(entry) == install_dir(entry):
+        try:
+            reclaimed = reclaim_superseded(entry)
+        except Exception:  # noqa: BLE001 - reclaiming space never decides an install
+            reclaimed = 0
+        if reclaimed:
+            from harness.entries import sizes
+
+            done += (f"\nreclaimed {sizes.words(reclaimed)} from its earlier pin's "
+                     "installation")
     # Its GPU environments (PyEnvironment.gpu) where this computer has an NVIDIA GPU, now or
     # when it is installed again once one is there; never on a computer without one.
     if gpu_environments(entry) and own_installed(entry) is not None and nvidia_here():
@@ -2910,16 +2924,165 @@ def _remove_tree(path: Path) -> None:
     shutil.rmtree(path, onexc=again)
 
 
+# How old a superseded pin's installation (its marker) must be before it is reclaimed.
+# Nothing records which installation a running run is using (the queue is told the runs
+# using an entry, harness.ui.entries_routes.runs_using, only for Uninstall), so age is
+# the guard: a run that started on the earlier pin has had this long to end, and an
+# install asked for again after it reclaims the folder then.
+SUPERSEDED_AGE = 7 * 24 * 3600
+
+
+# Returns: The allocated bytes under ``path`` (each file once, however many names it has
+# there; links are not followed, what cannot be read counts as nothing).
+def _tree_bytes(path: Path) -> int:
+    seen: set[tuple[int, int]] = set()
+    total = 0
+    stack = [Path(path)]
+    while stack:
+        p = stack.pop()
+        try:
+            st = p.lstat()
+        except OSError:
+            continue
+        if (st.st_dev, st.st_ino) in seen:
+            continue
+        seen.add((st.st_dev, st.st_ino))
+        total += getattr(st, "st_blocks", 0) * 512
+        if p.is_dir() and not p.is_symlink():
+            try:
+                stack.extend(p.iterdir())
+            except OSError:
+                continue
+    return total
+
+
+# Returns: Whether a process holds ``folder``'s .live lock (an install working in a
+# staging folder holds one the same way, _staging): such a folder is in use, whatever
+# its age. A folder with no .live, or one nobody holds, is not.
+def _live_held(folder: Path) -> bool:
+    try:
+        fd = os.open(folder / ".live", os.O_RDWR | os.O_NOFOLLOW)
+    except OSError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    finally:
+        os.close(fd)
+    return False
+
+
+# Removes ``folder`` (a folder of an entry's, or an image's) by renaming it aside first,
+# so a half-removed folder is never taken for a whole one, as _uninstall_one does.
+# Errors: OSError when it could not be removed.
+def _remove_aside(folder: Path, label: str) -> None:
+    aside = folder.with_name(f".reclaiming-{label}-{os.urandom(4).hex()}")
+    try:
+        folder.rename(aside)
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+        aside = folder
+    _remove_tree(aside)
+
+
+# Reclaims the installations of ``entry`` an earlier pin left beside the current one
+# (install_dir's folder): each folder of entries/<id>/ holding this entry's marker for
+# another pin, once its marker is SUPERSEDED_AGE old. Kept, always: the current pin;
+# a local upgrade's pin (harness.entries.local_pins, in any state) and, while a local
+# upgrade is the current pin, the shipped pin it can go back to at once; the entry's
+# cache and staging folders (shared_files.writable_in_entry); a folder whose .live
+# lock is held, or while a run holds its model cache (entry_cache.in_use); and
+# anything that is not plainly this entry's installation (a link, no marker, another
+# entry's marker). Held under the entry's lock, so no install replaces a folder while
+# it is judged. The shared-files store is pruned after, so objects only a reclaimed
+# installation named go too.
+# Returns: The bytes reclaimed (allocated, _tree_bytes), 0 when nothing was.
+def reclaim_superseded(entry: Entry, *, now: float | None = None) -> int:
+    import time
+
+    if not removable(entry):
+        return 0
+    dest = install_dir(entry)
+    if own_installed(entry) != dest:
+        return 0
+    parent = dest.parent
+    if parent.name != entry.id or parent.parent.name != "entries" or parent.is_symlink() \
+            or not parent.is_dir():
+        return 0
+    from harness.entries import entry_cache, local_pins, shared_files
+
+    if getattr(entry.manifest, "cache", None) is not None:
+        try:
+            if entry_cache.in_use(entry.id):
+                return 0
+        except Exception:  # noqa: BLE001 - a cache that cannot be read keeps everything
+            return 0
+    # The commits whose installations are kept besides the current pin's own folder.
+    keep: set[str] = set()
+    rec = None
+    try:
+        rec = local_pins.read(entry.id)
+    except Exception:  # noqa: BLE001 - no local-pin record readable: keep by age alone
+        rec = None
+    if rec and rec.get("commit"):
+        keep.add(str(rec["commit"]))
+    current = entry.manifest.upstream.commit
+    try:
+        shipped = local_pins.shipped_pin(entry)["commit"]
+    except Exception:  # noqa: BLE001 - the shipped pin cannot be named: keep by age alone
+        shipped = ""
+    if shipped and shipped != current:
+        keep.add(shipped)
+    when = time.time() if now is None else now
+    reclaimed = 0
+    with _entry_lock(entry):
+        # Judged again under the lock: another process may have installed a newer pin.
+        if own_installed(entry) != dest:
+            return 0
+        for folder in sorted(parent.iterdir()):
+            if folder.name == dest.name or folder.name.startswith(".") \
+                    or shared_files.writable_in_entry(folder.name) \
+                    or folder.is_symlink() or not folder.is_dir():
+                continue
+            marker = folder / MARKER
+            try:
+                got = json.loads(marker.read_text(encoding="utf-8"))
+                aged = when - marker.lstat().st_mtime >= SUPERSEDED_AGE
+            except (OSError, ValueError):
+                continue
+            if not isinstance(got, dict) or got.get("id") != entry.id \
+                    or str(got.get("commit") or "") in keep or not aged \
+                    or _live_held(folder):
+                continue
+            # Only ever a direct child of the entry's own folder (iterdir's, by
+            # construction, and no link was followed to reach it).
+            if folder.parent != parent:
+                continue
+            size = _tree_bytes(folder)
+            try:
+                _remove_aside(folder, entry.id)
+            except OSError:
+                continue
+            reclaimed += size
+    if reclaimed:
+        shared_files.after_uninstall()
+    return reclaimed
+
+
 # Uninstalls ``entry`` (Uninstall on its card): removes its installations, every pin of it, and
 # the model cache it keeps between runs beside them (harness.entries.entry_cache), from its
-# folder under toolchains/entries/ (install_dir's parent, named by its id), then each
-# of its pinned data files the shared data store beside it keeps that no installation links
-# any more and no other listed entry pins, and each file the store of shared files keeps
+# folder under toolchains/entries/ (install_dir's parent, named by its id), then what only
+# it kept (_prune_data: its pinned data, release and optional-data files in the shared data
+# store that no installation links any more and no other listed entry pins, its optional
+# data sets, and its pinned container images no other listed entry pins, with aged images
+# no listed entry pins any more), and each file the store of shared files keeps
 # that nothing else names any more (harness.entries.shared_files.prune). The folder is first
 # renamed aside, so a half-removed installation is never taken for one. Never its pinned source (catalog_upstream/,
-# nonfree_upstream/), its container images, any run's records, or anything outside that
-# folder and its own data files. Whether a run uses it is the caller's question
-# (harness.entries.install_queue.uninstall).
+# nonfree_upstream/), a container image another listed entry pins, any run's records, or
+# anything outside that folder and its own data files and images. Whether a run uses it is
+# the caller's question (harness.entries.install_queue.uninstall).
 # Returns: The folder removed, or None when nothing of it was installed.
 # Errors: InstallError when its method keeps no folder of its own (a binary, a skill pack), or
 #   its folder is not where an entry's installations are kept (a link, another name, holding
@@ -2986,26 +3149,55 @@ def _uninstall_one(entry: Entry) -> Path | None:
     return folder
 
 
-# Removes from the data store in ``entries_root`` (its .data folder) each of ``entry``'s pinned
-# data files that no installation links any more (one link: the store's own) and that no other
-# listed entry pins. Kept when the catalog cannot be read.
+# Returns: Every sha256 manifest install ``m`` pins a download by: its data files, its
+# per-platform extras, its release downloads for every platform, and its optional data
+# sets' files (a gated Hub file pins no sha256 in the manifest; its set's record names
+# it once fetched, _prune_data).
+def _pinned_shas(m) -> set[str]:
+    out = {d.sha256 for d in (*m.data, *m.release.values(),
+                              *(x for ds in m.extra.values() for x in ds))}
+    for d in m.optional_data.values():
+        out |= {f.sha256 for f in d.files if getattr(f, "sha256", "")}
+    return out
+
+
+# Returns: The digests of the container images manifest ``m`` pins
+# (sizes.images_of: its sandbox image, its engine images, its stack's).
+def _pinned_images(m) -> set[str]:
+    from harness.entries import sizes
+
+    return {img.digest for img in sizes.images_of(m)}
+
+
+# Removes what only ``entry`` kept, after its installations are gone: from the data
+# store in ``entries_root`` (its .data folder) each of its pinned files (data, release
+# and optional-data downloads, _pinned_shas, and a gated set's recorded sha256s) that
+# no installation links any more (one link: the store's own) and that no other listed
+# entry pins, with a stopped download of it (incoming/<sha256> and its .part); its
+# optional data sets themselves (optional/<entry>-<name>-<digest>, every digest of a
+# set it still names); and its pinned container images no other listed entry pins,
+# with aged images no listed entry pins any more (_prune_images). Kept when the
+# catalog cannot be read: nothing is removed on a guess about what others pin.
 def _prune_data(entry: Entry, entries_root: Path) -> None:
     from harness.entries import registry
+    from harness.paths import harness_root
 
-    def every(m) -> set[str]:
-        return {d.sha256 for d in (*m.data, *(x for ds in m.extra.values() for x in ds))}
-
-    mine = every(entry.manifest.install)
-    if not mine:
-        return
+    base = Path(entry.adapter_dir).resolve().parents[1]
     try:
-        others = registry.entries()
-    except ValueError:
+        listed = registry.entries(None if base == harness_root().resolve() else base)
+    except (OSError, ValueError):
         return
-    pinned = {sha for i, e in others.items() if i != entry.id
-              for sha in every(e.manifest.install)}
+    others = {i: e for i, e in listed.items() if i != entry.id}
     store = Path(entries_root) / ".data"
+    mine = _pinned_shas(entry.manifest.install)
+    # Its optional data sets first, so a store file only a set linked is down to its
+    # own link when the store is pruned below. A gated set's record names the sha256
+    # of each of its files as fetched: those are its pinned files too.
+    mine |= _prune_optional(entry, store)
+    pinned = {sha for e in others.values() for sha in _pinned_shas(e.manifest.install)}
     for sha in sorted(mine - pinned):
+        if not re.fullmatch(r"[0-9a-f]{64}", sha):
+            continue
         # Under the file's lock, as fetching and keeping it are: an install of it
         # running now finishes first, and what it kept is then judged as it stands.
         with _sha_lock(sha, store):
@@ -3024,3 +3216,95 @@ def _prune_data(entry: Entry, entries_root: Path) -> None:
                         leftover.unlink()
                 except OSError:
                     pass
+    _prune_images(entry, Path(entries_root), others)
+
+
+# Removes ``entry``'s optional data sets from the data store ``store``: for each set
+# its manifest still names, every folder optional/<entry>-<name>-<12 hex digest> (the
+# current digest's and an earlier pin's alike). A set the manifest no longer names is
+# left: its folder cannot be told from another entry's by name alone.
+# Returns: The sha256s its gated sets recorded (GATED_RECORD), for _prune_data.
+def _prune_optional(entry: Entry, store: Path) -> set[str]:
+    root = store / "optional"
+    if root.is_symlink() or not root.is_dir():
+        return set()
+    recorded: set[str] = set()
+    for name in entry.manifest.install.optional_data:
+        prefix = f"{entry.id}-{name}-"
+        for folder in sorted(root.iterdir()):
+            if not folder.name.startswith(prefix) \
+                    or not re.fullmatch(r"[0-9a-f]{12}", folder.name[len(prefix):]) \
+                    or folder.is_symlink() or not folder.is_dir() \
+                    or folder.parent != root:
+                continue
+            try:
+                got = json.loads((folder / GATED_RECORD).read_text(encoding="utf-8"))
+                recorded |= {str(sha) for sha in (got.get("sha256") or {}).values()}
+            except (OSError, ValueError, AttributeError):
+                pass
+            try:
+                _remove_aside(folder, entry.id)
+            except OSError:
+                continue
+    return recorded
+
+
+# Removes container images only ``entry`` kept: its pinned images (sizes.images_of)
+# that no other listed entry (``others``) pins, then -- only when it pinned an image
+# at all -- aged images in the images folder that no listed entry pins any more (a
+# superseded pin's, left by an upgrade: SUPERSEDED_AGE, as reclaim_superseded). Kept:
+# an image another listed entry pins; the base image an assembled image was made
+# from (its marker's assembled.base, harness.runtime.deb_image: the assembled image
+# may still be pinned); anything that is not plainly a pulled image (a link, a name
+# that is not a digest, a marker naming another digest).
+def _prune_images(entry: Entry, entries_root: Path, others: dict) -> None:
+    import time
+
+    from harness.runtime import container
+
+    mine = _pinned_images(entry.manifest)
+    if not mine:
+        return
+    root = container.images_root() if container.IMAGES_ROOT is not None \
+        else entries_root.parent / "images"
+    if root.is_symlink() or not root.is_dir():
+        return
+    pinned_others = {d for e in others.values() for d in _pinned_images(e.manifest)}
+    pinned_any = pinned_others | mine
+    # The base of an assembled image still here is kept with it.
+    bases: set[str] = set()
+    folders: dict[str, Path] = {}
+    for folder in sorted(root.iterdir()):
+        if not re.fullmatch(r"[0-9a-f]{64}", folder.name) or folder.is_symlink() \
+                or not folder.is_dir() or folder.parent != root:
+            continue
+        try:
+            marker = json.loads((folder / container.MARKER).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(marker, dict) \
+                or marker.get("digest") != f"sha256:{folder.name}":
+            continue
+        folders[f"sha256:{folder.name}"] = folder
+        base = ((marker.get("assembled") or {}).get("base") or {}).get("digest")
+        if base:
+            bases.add(str(base))
+    now = time.time()
+    for digest, folder in sorted(folders.items()):
+        if digest in pinned_others or digest in bases:
+            continue
+        if digest not in mine:
+            # No listed entry pins it: a superseded pin's image, once aged.
+            if digest in pinned_any:
+                continue
+            try:
+                aged = now - (folder / container.MARKER).lstat().st_mtime \
+                    >= SUPERSEDED_AGE
+            except OSError:
+                continue
+            if not aged or _live_held(folder):
+                continue
+        try:
+            _remove_aside(folder, entry.id)
+        except OSError:
+            continue
