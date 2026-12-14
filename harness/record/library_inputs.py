@@ -33,6 +33,7 @@ import shutil
 import stat
 import threading
 import time
+import unicodedata
 from pathlib import Path
 
 # The most Library items one conversation holds for its next run.
@@ -175,13 +176,39 @@ _STOP = frozenset({"a", "an", "the", "my", "our", "your", "of", "from", "for", "
                    "file", "files", "use", "with", "and", "or", "me", "it"})
 
 
+# Returns: Searchable text in the same form for the query and the Library's records.
+def _fold(text: str) -> str:
+    return unicodedata.normalize("NFC", text.casefold()).replace("’", "'")
+
+
+# Returns: The words that identify an item. Keep combining marks with their letters
+#   and punctuation inside filenames. One character can be a whole word, as in 猫.
+def _terms(words: str) -> list[str]:
+    text = "".join(c if c.isalnum() or c in "._'-" or unicodedata.category(c).startswith("M")
+                   else " " for c in _fold(words))
+    terms = []
+    for word in text.split():
+        term = word.strip("._'-")
+        if not term or term in _STOP or (len(term) == 1 and term.isascii()):
+            continue
+        # Match "Alex's" and "reports" without shortening "CSS" to "c" or "class" to "cla".
+        if term.endswith("'s"):
+            term = term[:-2]
+        elif term.isascii() and term.isalpha() and len(term) > 3 and not term.endswith("ss"):
+            term = term.removesuffix("s")
+        terms.append(term)
+    return terms
+
+
+# Returns: The item's searchable names, type and sources.
 def _haystack(row: dict) -> str:
     uses = row.get("uses") or []
-    return " ".join([str(row.get("name") or ""), str(row.get("kind") or ""), kind_name(row),
-                     words_of(row), str(row.get("label") or ""),
-                     *(str(u.get("title") or "") for u in uses),
-                     *(str(u.get("run_id") or "") for u in uses),
-                     *(str(u.get("conversation_id") or "") for u in uses)]).lower()
+    return _fold(" ".join([
+        str(row.get("name") or ""), str(row.get("kind") or ""), kind_name(row),
+        words_of(row), str(row.get("label") or ""),
+        *(str(u.get("title") or "") for u in uses),
+        *(str(u.get("run_id") or "") for u in uses),
+        *(str(u.get("conversation_id") or "") for u in uses)]))
 
 
 def _age_days(row: dict, now: float) -> float | None:
@@ -204,8 +231,7 @@ def find(words: str = "", kind: str = "", days: float | None = None,
     rows = index() if rows is None else rows
     now = time.time() if now is None else now
     want = str(kind or "").strip().lower()
-    tokens = [t for t in re.findall(r"[a-z0-9][a-z0-9._'-]*", str(words or "").lower())
-              if t not in _STOP and len(t) > 1]
+    tokens = _terms(str(words or ""))
     scored = []
     for row in rows:
         if want and want not in (kind_of(row), kind_name(row).lower(),
@@ -216,7 +242,7 @@ def find(words: str = "", kind: str = "", days: float | None = None,
             if age is None or age > float(days):
                 continue
         hay = _haystack(row)
-        hits = sum(1 for t in tokens if t.rstrip("'s") in hay or t in hay)
+        hits = sum(1 for t in tokens if t in hay)
         if tokens and not hits:
             continue
         scored.append((hits, str(row.get("date") or ""), row))

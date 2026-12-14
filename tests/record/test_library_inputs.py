@@ -213,6 +213,26 @@ def test_a_runs_library_inputs_reach_the_ledger_when_it_is_recorded(tmp_path):
         ("host-9", "r.pdf", "documents")]
 
 
+# A specific query must not turn into an unfiltered list or a match on a single letter.
+@pytest.mark.parametrize(("query", "expected"), [
+    ("報告", ["報告.pdf"]),
+    ("猫", ["猫.png"]),
+    ("不存在", []),
+    ("Straße", ["STRASSE.txt"]),
+    ("cafe\u0301", ["Café.pdf"]),
+    ("किताब", ["किताब.pdf"]),
+    ("CSS", ["styles.css"]),
+    ("class", ["class.txt"]),
+    ("reports", ["report.pdf"]),
+    ("Alex's", ["Alex.png"]),
+])
+def test_find_library_keeps_meaningful_search_words(query, expected):
+    names = ["報告.pdf", "猫.png", "STRASSE.txt", "Café.pdf", "किताब.pdf", "styles.css",
+             "class.txt", "clash.txt", "report.pdf", "Alex.png", "काम.pdf", "strand.txt"]
+    rows = [{"id": str(i), "name": name} for i, name in enumerate(names)]
+    assert [r["name"] for r in library_inputs.find(query, rows=rows)] == expected
+
+
 def test_find_library_finds_items_by_words_kind_and_age(lib):
     rows = list(lib.values())
     def names(found):
