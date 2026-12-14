@@ -44,7 +44,6 @@ from __future__ import annotations
 import json
 import re
 import secrets
-import sys
 from pathlib import Path
 
 from adapters._shared import agent_project, host_agents, jail_path
@@ -338,13 +337,6 @@ def workflow_args(settings: dict, source: str, doc: dict, key: str) -> list[str]
             *(x for n, v in inputs.items() for x in ("-i", f"{n}={v}"))]
 
 
-# Why its workflow entry point does not run on Windows yet: its engine's gates read a terminal,
-# which the shim gives it as a POSIX pseudo-terminal (os.openpty, termios), and Windows' sandbox
-# has none (a ConPTY would be the Windows form); its init runs there.
-WINDOWS_WORKFLOW = ("spec-kit's workflow asks its review gates on a terminal, which Haskap "
-                    "gives it only on Linux and macOS for now; its init runs on Windows")
-
-
 # Returns: Its environment's Python (venv/bin/python; on Windows venv\Scripts\python.exe).
 # Errors: ValueError when its specify program is not in the installation.
 def _python(ctx) -> Path:
@@ -406,8 +398,6 @@ class _Runner:
         task = ctx.inputs.get("task")
         if ctx.more:
             raise ValueError("spec-kit's workflow steps run on one connection")
-        if sys.platform == "win32":
-            raise ValueError(WINDOWS_WORKFLOW)
         python = _python(ctx)
         settings = workflow_settings(task)
         options, further = task_options(task)
@@ -487,7 +477,9 @@ class _Runner:
             "XDG_CACHE_HOME": str(ctx.scratch / "cache"),
             "XDG_CONFIG_HOME": str(home / ".config"),
             # Its steps find their agents' CLIs first on its PATH: Haskap's wrappers.
-            "PATH": f"{bin_dir}:/usr/bin:/bin",
+            # (On Windows each wrapper is <command>.exe there, and this PC's git, which its
+            # steps and extensions run, is on the jail's PATH after it.)
+            "PATH": jail_path.jail_path(bin_dir, git=True),
             # Its run's ID, so its state is found after it (its engine reads this variable).
             "SPECKIT_WORKFLOW_RUN_ID": run_id,
             # Every program it starts but its agents' wrappers without the grant's variables
@@ -496,7 +488,8 @@ class _Runner:
             **({"HASKAP_RISK_SOCKET": ctx.risk_socket} if ctx.risk_socket else {}),
         }
         interpreter = install.interpreter_root(ctx.install_dir)
-        ro = [ctx.install_dir, SHIM.parent, shared, *((Path(task),) if task else ()),
+        ro = [ctx.install_dir, SHIM.parent, shared, *jail_path.git_folder(),
+              *((Path(task),) if task else ()),
               *((interpreter,) if interpreter else ()), *(p for h in inside for p in h.ro)]
         rw = [ws, Path(ctx.outputs_dir), ctx.scratch, *(p for h in inside for p in h.rw)]
         jails = tuple(host_agents.agent_jail(h, ctx.connection, rw=(ws,)) for h in apart)

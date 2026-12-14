@@ -37,17 +37,7 @@ from harness.runtime import execve_guard, risk_checker
 from tests.entries.test_run_entry import _bwrap_works, _exec_check_works
 from tests.support.sources import assert_source
 
-# Its workflow entry point does not run on Windows yet (runner.WINDOWS_WORKFLOW: its gates
-# read a POSIX pseudo-terminal); its init does.
-WORKFLOW_HERE = sys.platform != "win32"
-NOT_WINDOWS = pytest.mark.skipif(not WORKFLOW_HERE, reason=(
-    "its workflow does not run on Windows yet (its gates read a POSIX pseudo-terminal); its "
-    "shim finds agents on a POSIX PATH inside their jail"))
-# Haskap's project-commands helper (host_agents.PROJECT_COMMANDS_HELPER) runs in an
-# orchestrator's Linux or macOS jail, by /usr/bin/python3, from its agents' wrappers.
-IN_JAIL = pytest.mark.skipif(not WORKFLOW_HERE, reason=(
-    "the project-commands helper runs by /usr/bin/python3 inside its workflow's Linux or "
-    "macOS jail (its workflow does not run on Windows yet)"))
+WINDOWS = sys.platform == "win32"
 
 ENTRY = "spec-kit"
 COMMANDS = ("analyze", "checklist", "clarify", "constitution", "converge", "implement", "plan",
@@ -445,25 +435,60 @@ def test_a_gate_is_read_from_its_terminal_and_the_persons_choice_typed_in():
     assert reply == b"opt7\n"
 
 
-@NOT_WINDOWS
+# Windows' stand-in for the terminal (its shim's Console): it says it is a terminal, so a gate
+# asks rather than pauses; input() at the gate's prompt reads the person's choice, asked as on
+# a terminal; with no choice it reads the end of input, on which the gate takes its reject.
+def test_a_gate_reads_the_persons_choice_from_windows_stand_in_for_a_terminal(monkeypatch,
+                                                                             capsys):
+    import io
+
+    shim = _shim_module()
+    asked = []
+
+    def person(question, choices, other):
+        asked.append(choices)
+        return {"answered": True, "answer": "reject", "choice": 1, "by": "me"}
+
+    console = shim.Console(person)
+    assert console.isatty()
+    monkeypatch.setattr(sys, "stdin", console)
+    monkeypatch.setattr(sys, "stdout", shim._ConsoleOut(io.StringIO(), console))
+    print(GATE[:-len("  Choose [1-2]: ")])
+    assert input("  Choose [1-2]: ") == "reject"
+    assert asked == [["approve", "reject"]] and console.gates[0]["choice"] == "reject"
+    # No answer: the end of input.
+    console.asker = lambda *a: {"answered": False, "why": "time"}
+    print(GATE[:-len("  Choose [1-2]: ")])
+    with pytest.raises(EOFError):
+        input("  Choose [1-2]: ")
+    assert console.gates[1]["choice"] is None
+    # Nothing asked where no gate waits.
+    with pytest.raises(EOFError):
+        input("anything? ")
+    assert len(console.gates) == 2
+
+
+# (On Windows each wrapper is a program, claude.exe, found by its name as Windows finds one.)
 def test_only_its_agents_wrappers_are_started_with_the_grant(tmp_path):
+    from adapters._shared import jail_path
+
     shim = _shim_module()
     agents = tmp_path / "bin"
     agents.mkdir()
-    (agents / "claude").write_text("#!/bin/sh\n", encoding="utf-8")
-    (agents / "claude").chmod(0o755)
-    env = {"PATH": f"{agents}:/usr/bin:/bin"}
-    assert shim.is_agent([str(agents / "claude"), "-p", "x"], False, None, env, str(agents))
+    claude = agents / ("claude.exe" if WINDOWS else "claude")
+    claude.write_text("#!/bin/sh\n", encoding="utf-8")
+    claude.chmod(0o755)
+    env = {"PATH": jail_path.jail_path(agents)}
+    assert shim.is_agent([str(claude), "-p", "x"], False, None, env, str(agents))
     assert shim.is_agent(["claude", "-p", "x"], False, None, env, str(agents))
     for args, shell, exe in ((["/bin/sh", "-c", "x"], False, None), ("claude -p x", True, None),
-                             ([str(agents / "claude")], False, "/bin/sh"), (["ls"], False, None)):
+                             ([str(claude)], False, "/bin/sh"), (["ls"], False, None)):
         assert not shim.is_agent(args, shell, exe, env, str(agents)), args
 
 
 needs_workflow = pytest.mark.skipif(
-    not WORKFLOW_HERE or not _ready() or install.installed(registry.get("claude-code")) is None,
-    reason="spec-kit or Claude Code is not installed here, no sandbox, or no exec check (or "
-           "Windows, where its workflow does not run yet)")
+    not _ready() or install.installed(registry.get("claude-code")) is None,
+    reason="spec-kit or Claude Code is not installed here, no sandbox, or no exec check")
 
 
 @needs_workflow
@@ -474,7 +499,10 @@ def test_its_workflow_launch_puts_haskaps_hosted_agent_first_on_its_path(tmp_pat
     bin_dir = ctx.scratch / "bin"
     assert plan.argv[2:] == (str(_entry().adapter_dir / "shim" / "haskap_specify.py"),
                              "--workflow", str(ctx.scratch / "specify-workflow.json"))
-    assert plan.env["PATH"].split(":")[0] == str(bin_dir)
+    assert plan.env["PATH"].split(os.pathsep)[0] == str(bin_dir)
+    if WINDOWS:
+        # Its wrappers' sh text, run by BusyBox's sh through claude.exe beside it.
+        assert (bin_dir / "claude.exe").is_file()
     wrapper = (bin_dir / "claude").read_text(encoding="utf-8")
     assert "--model claude-sonnet-4-6" in wrapper and "skills_client.py" in wrapper
     # The grant token reaches the wrapper from its environment, never written into it.
@@ -501,7 +529,8 @@ def test_its_workflow_launch_puts_haskaps_hosted_agent_first_on_its_path(tmp_pat
         cgot = json.loads((tmp_path / "codex" / "scratch" / "specify-workflow.json").read_text(encoding="utf-8")
                           if (tmp_path / "codex" / "scratch" / "specify-workflow.json").exists()
                           else "{}")
-        cwrapper = (Path(cplan.env["PATH"].split(":")[0]) / "codex").read_text(encoding="utf-8")
+        cwrapper = (Path(cplan.env["PATH"].split(os.pathsep)[0]) / "codex").read_text(
+            encoding="utf-8")
         assert "skills_client.py" in cwrapper and "--haskap-skills-home" in cwrapper
         assert "--haskap-skills-home" in jail.binary.read_text(encoding="utf-8")
         assert not cgot or cgot["before"][0][:4] == ["init", "--here", "--integration", "codex"]
@@ -715,14 +744,11 @@ steps:
 
 
 needs_codex = pytest.mark.skipif(
-    not WORKFLOW_HERE or not _ready() or install.installed(registry.get("codex")) is None,
-    reason="spec-kit or Codex is not installed here, no sandbox, or no exec check (or "
-           "Windows, where its workflow does not run yet)")
-# A workflow run on any host (its workflow does not run on Windows yet).
+    not _ready() or install.installed(registry.get("codex")) is None,
+    reason="spec-kit or Codex is not installed here, no sandbox, or no exec check")
+# A workflow run on any host.
 needs_workflow_run = pytest.mark.skipif(
-    not WORKFLOW_HERE or not _ready(),
-    reason="spec-kit is not installed here, no sandbox, or no exec check (or Windows, where "
-           "its workflow does not run yet)")
+    not _ready(), reason="spec-kit is not installed here, no sandbox, or no exec check")
 
 
 # Runs CODEX_FLOW on Codex (a Responses stand-in: the prompt step's request gets its command
@@ -924,7 +950,8 @@ def test_each_hosts_command_step_is_given_spec_kits_command(tmp_path, key):
 # ------------------------------------------------------------------ the hosts' project commands
 
 # Runs Haskap's project-commands helper (host_agents.PROJECT_COMMANDS_HELPER) in ``cwd`` with
-# ``args``. Returns: (its exit status, its output, its error output).
+# ``args``, on the jail's system Python (on Windows Haskap's own, as the wrappers run it there).
+# Returns: (its exit status, its output, its error output).
 def _helper(tmp_path: Path, cwd: Path, *args: str):
     import subprocess
 
@@ -932,16 +959,31 @@ def _helper(tmp_path: Path, cwd: Path, *args: str):
 
     helper = host_agents.safe_write_program(tmp_path / "helper" / "commands.py",
                                             host_agents.PROJECT_COMMANDS_HELPER)
-    got = subprocess.run(["/usr/bin/python3", "-I", str(helper), *args], cwd=cwd, check=False,
+    python = host_agents._system_python() if WINDOWS else "/usr/bin/python3"
+    got = subprocess.run([python, "-I", str(helper), *args], cwd=cwd, check=False,
                          capture_output=True, text=True, timeout=60)
     return got.returncode, got.stdout, got.stderr
+
+
+# Returns: A program at ``path`` that prints each of its arguments as <argument>, one a line (on
+#   Windows a program of Haskap's launcher, as an .exe must be).
+def _printer(path: Path) -> Path:
+    if WINDOWS:
+        from adapters._shared import host_agents
+        from harness.runtime import windows_launcher
+
+        return windows_launcher.write_program(
+            path.with_suffix(".exe"), host_agents._system_python(),
+            "import sys\nfor a in sys.argv[1:]:\n    sys.stdout.write(f'<{a}>\\n')\n")
+    path.write_text('#!/bin/sh\nfor a do printf "<%s>\\n" "$a"; done\n', encoding="utf-8")
+    path.chmod(0o755)
+    return path
 
 
 # OpenCode's command, run as OpenCode runs one (core/src/config/plugin/command.ts): its front
 # matter set aside, $ARGUMENTS and $N filled (the last $N taking the rest), the message
 # appended to a template that takes none, then given to `opencode run` as its message with the
 # run's other options; --command and the message are not passed on.
-@IN_JAIL
 @pytest.mark.parametrize("template,message,want", [
     ("Do $ARGUMENTS now.", "Keep it small", "Do Keep it small now."),
     ("First $1, rest $2.", 'one "two three" four', "First one, rest two three four."),
@@ -954,9 +996,7 @@ def test_an_opencode_command_is_filled_in_as_opencode_fills_it(tmp_path, templat
     (ws / ".opencode" / "commands").mkdir(parents=True)
     (ws / ".opencode" / "commands" / "speckit.x.md").write_text(
         f"---\ndescription: A command\nhandoffs:\n  - label: Next\n---\n\n{template}\n", encoding="utf-8")
-    printer = tmp_path / "printer"
-    printer.write_text('#!/bin/sh\nfor a do printf "<%s>\\n" "$a"; done\n', encoding="utf-8")
-    printer.chmod(0o755)
+    printer = _printer(tmp_path / "printer")
     code, out, err = _helper(tmp_path, ws, "opencode", ".opencode/commands", "/nonexistent",
                              str(printer), "2", "--standalone", "--yes", "--command",
                              "speckit.x", "--format", "json", *message.split(" "))
@@ -966,7 +1006,6 @@ def test_an_opencode_command_is_filled_in_as_opencode_fills_it(tmp_path, templat
 
 # A command that names an agent, a model or a sub-agent of its own, or is not in the folder
 # of the orchestrator's commands, is not run.
-@IN_JAIL
 def test_an_opencode_command_that_would_change_a_control_is_refused(tmp_path):
     ws = tmp_path / "ws"
     (ws / ".opencode" / "commands").mkdir(parents=True)
@@ -981,7 +1020,6 @@ def test_an_opencode_command_that_would_change_a_control_is_refused(tmp_path):
 
 # goose's recipe is run only from the orchestrator's folder of them and only with goose's
 # built-in extensions: one that would start a program, sub-recipe or model of its own is not.
-@IN_JAIL
 def test_a_goose_recipe_is_checked_before_it_runs(tmp_path):
     pytest.importorskip("yaml")
     ws = tmp_path / "ws"

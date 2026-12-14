@@ -19,7 +19,8 @@
 #   poppler-utils, on the system's libpoppler) and Tesseract 5.5.0
 #   (Ubuntu 26.04's tesseract-ocr, on the system's libtesseract5, with tessdata_fast's English
 #   and orientation data), on 64-bit Intel and AMD Linux; on Windows x64, qpdf's own MinGW
-#   build and poppler-windows (Poppler's Windows build), and no Tesseract.
+#   build, poppler-windows (Poppler's Windows build) and the Tesseract project's own Windows
+#   build (taken out of its installer, never run) with the same language data.
 # * Node 24.21.0 (the release Haskap pins) with the Node packages docx, pptx and pdf say are
 #   preinstalled (package.json, package-lock.json: docx, pptxgenjs, react, react-dom,
 #   react-icons, sharp, pdf-lib, pdfjs-dist, jszip), found by require() from any script; pnpm
@@ -139,12 +140,14 @@ install:
         size: 331084
         unpack: deb
         to: tesseract
-      - url: https://github.com/tesseract-ocr/tessdata_fast/raw/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata
+      - &tessdata-eng
+        url: https://github.com/tesseract-ocr/tessdata_fast/raw/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata
         sha256: 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2
         size: 4113088
         unpack: file
         to: tesseract/usr/share/tesseract-ocr/5/tessdata/eng.traineddata
-      - url: https://github.com/tesseract-ocr/tessdata_fast/raw/87416418657359cb625c412a48b6e1d6d41c29bd/osd.traineddata
+      - &tessdata-osd
+        url: https://github.com/tesseract-ocr/tessdata_fast/raw/87416418657359cb625c412a48b6e1d6d41c29bd/osd.traineddata
         sha256: 9cf5d576fcc47564f11265841e5ca839001e7e6f38ff7f7aacf46d15a96b00ff
         size: 10562727
         unpack: file
@@ -198,9 +201,8 @@ install:
         to: pandoc
         strip: 1
     # Windows x64: each project's own Windows build (each by its release's published sha256).
-    # The Document Foundation publishes LibreOffice for Windows only as an MSI installer and
-    # Tesseract's Windows builds are installers too, which Haskap never runs: on Windows those
-    # steps say they are not there, as on a Mac.
+    # The Document Foundation publishes LibreOffice for Windows only as an MSI installer, which
+    # Haskap never runs: on Windows those steps say it is not there, as on a Mac.
     windows-x64:
       # Node's Windows zip, laid out as Node lays itself out there: node.exe, npm and npx (its
       # sh scripts and .cmd files) and npm's own package beside them.
@@ -239,6 +241,24 @@ install:
         size: 123826519
         unpack: zip
         to: browsers/chromium_headless_shell-1248
+      # Tesseract 5.5.0, the Tesseract project's own Windows build (its NSIS installer, from
+      # the release on its GitHub repository: the program, its libraries beside it, its
+      # tessdata configs), unpacked by the pinned 7-Zip in Windows' sandbox, never run
+      # (unpack: nsis), where its Linux package puts its tessdata, so TESSDATA_PREFIX names
+      # the same folder; its own language data left out for tessdata_fast's pinned English and
+      # orientation data, as on Linux.
+      - url: https://github.com/tesseract-ocr/tesseract/releases/download/5.5.0/tesseract-ocr-w64-setup-5.5.0.20241111.exe
+        # The sha256 of the release asset (GitHub records no digest for this older release).
+        sha256: f3fc4236425b690c8be756f35793f77394ee004be0a6460a440c754d892f68bc
+        size: 21381872
+        unpack: nsis
+        to: tesseract/usr/share/tesseract-ocr/5
+        # Its installer's own plug-ins, uninstaller, manuals, language data and the Java viewer
+        # its training tools use are left out.
+        skip: ["$PLUGINSDIR", "$PLUGINSDIR/*", "doc", "doc/*", "*.html", "*.jar",
+               "tesseract-uninstall.exe", "winpath.exe", "tessdata/*.traineddata"]
+      - *tessdata-eng
+      - *tessdata-osd
 pack:
   # Claude Code first: it is the Claude plan's own client; Codex is the ChatGPT plan's.
   hosts: [claude-code, codex, opencode]
@@ -287,7 +307,7 @@ pack:
   tools:
     pnpm: pnpm/bin/pnpm.cjs
   # LibreOffice is built for Linux alone; pdftoppm, Tesseract and the browser are pinned for
-  # 64-bit Intel and AMD Linux, and all but Tesseract for Windows x64 too.
+  # 64-bit Intel and AMD Linux and Windows x64.
   platform_tools:
     linux-x64:
       node: node/bin/node
@@ -327,6 +347,7 @@ pack:
       pdfimages: poppler/Library/bin/pdfimages.exe
       pdftotext: poppler/Library/bin/pdftotext.exe
       pdfinfo: poppler/Library/bin/pdfinfo.exe
+      tesseract: tesseract/usr/share/tesseract-ocr/5/tesseract.exe
   python: venv
   env:
     # Tesseract's language data (English, and orientation) in the installation.
@@ -367,7 +388,7 @@ compute:
   machine: true
   # No macOS Intel wheels: cryptography and onnxruntime publish macOS wheels for Apple
   # silicon only, and onnxruntime's needs macOS 14 or newer. Windows x64 without LibreOffice
-  # and Tesseract (install.extra says why).
+  # (install.extra says why).
   platforms: [linux-x64, linux-arm64, darwin-arm64, windows-x64]
   gpu: none
   memory_mb: 2048
