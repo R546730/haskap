@@ -1754,10 +1754,6 @@ def _entry_view(entry_id) -> dict:
                                  "version": m.upstream.tag or m.upstream.commit[:12]}}}
 
 
-# Returns: GET /api/entry-runs: {"runs": [{"run_id", "state", "entry", "goal", "started",
-#   "outcome", "step" (where a run under way is: progress_of), "asking" (how many questions a
-#   running run waits on), "pr" (its pull request as last read: run_finish.listing_pr)}]} for
-#   the newest 50 host runs.
 # Returns: True when the person stopped run ``run_id`` (its folder ``folder``) with Stop after it
 #   last recorded a status: it reads as "stopped" (Stopped by you), never as interrupted.
 def _stopped_by_you(state, run_id: str, folder: Path) -> bool:
@@ -1771,6 +1767,24 @@ def _stopped_by_you(state, run_id: str, folder: Path) -> bool:
     return float(stopped.get("at") or 0) > seen
 
 
+# Returns: Whether this run still holds its conversation out of Trash, however old it is.
+#   Check just this run as the run page does, including a start before its folder exists.
+def unfinished(state, run_id: str) -> bool:
+    if not RUN_ID.fullmatch(run_id):
+        return False
+    folder = root_of(state) / run_id
+    desc = _describe(folder) if folder.is_dir() and not folder.is_symlink() else None
+    if desc is None:
+        return _busy(run_id)
+    return desc["state"] == "running" or (
+        desc["state"] in ("starting", "waiting", "paused")
+        and not _stopped_by_you(state, run_id, folder))
+
+
+# Returns: GET /api/entry-runs: {"runs": [{"run_id", "state", "entry", "goal", "started",
+#   "outcome", "step" (where a run under way is: progress_of), "asking" (how many questions a
+#   running run waits on), "pr" (its pull request as last read: run_finish.listing_pr)}]} for
+#   the newest 50 host runs.
 def listing(state) -> dict:
     from harness.host import runs
 

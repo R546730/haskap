@@ -334,6 +334,32 @@ def test_a_plans_host_runs_count_for_cleanup(ui, tmp_path, monkeypatch):
     assert care.eligible(st, 7, t0 + 19 * DAY) == [old, cut]
 
 
+# A plan still waiting for a decision protects its conversation beyond the 50 recent runs.
+def test_older_unfinished_run_blocks_cleanup_trash_and_purge(ui, tmp_path, monkeypatch):
+    st, hosts = ui["state"], tmp_path / "host-runs"
+    monkeypatch.setattr(st, "host_runs_root", hosts, raising=False)
+    rid = "host-20261019-000000-00ff01"
+    sid = hr.planner("planner-0000000000000ff1", runs=(rid,))
+    hr.write_run(hosts, rid, conversation=sid, started="2026-01-01T00:00:00Z",
+                 status={"status": "waiting", "node": "approve"})
+    for i in range(50):
+        hr.write_run(hosts, f"host-20261020-000000-{i:06d}", status={"status": "ended"})
+
+    now = ct.now_utc() + 60 * DAY
+    assert sid not in care.eligible(st, 7, now)
+    code, refusal = care.trash(st, sid)
+    assert code == 409 and refusal["blockers"][0]["run_id"] == rid
+    conv.update(st.tickets_root, sid, kind="planner", trashed_at=ct.stamp(now - 40 * DAY))
+    assert care.purge(st, sid, confirm=True)[0] == 409
+    assert care.sweep(st, now=now)["kept"] == [sid]
+
+    # Stopping that run explicitly releases the hold even while its last status says waiting.
+    stopped = hosts / ".ui" / rid / "stopped.json"
+    stopped.parent.mkdir(parents=True, exist_ok=True)
+    stopped.write_text(json.dumps({"at": now.timestamp()}))
+    assert care.sweep(st, now=now)["deleted"] == [sid]
+
+
 # The settings and Trash survive a restart, and the new server's startup sweep deletes a run's
 # entry past its retention by itself, without the page.
 def test_retention_runs_at_startup_without_the_page(ui, monkeypatch):
