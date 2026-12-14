@@ -84,6 +84,9 @@ def run_outputs(run_dir: Path) -> list[dict]:
     if not ((host / "run.json").is_file() or (host / "workflow.json").is_file()):
         return []
     latest: dict[tuple[str, str, str], tuple[dict, dict]] = {}
+    # The last audit record naming an output wins, even if the clock repeated or went
+    # back. One record can give several files for the same output.
+    newest: dict[tuple[str, str], dict] = {}
     # How the run ended (its last host_ended's kind), "" while it has not, or it went on after.
     ended = ""
     try:
@@ -105,6 +108,7 @@ def run_outputs(run_dir: Path) -> list[dict]:
                     if isinstance(o, dict) and o.get("path"):
                         key = (str(e.get("state") or ""), str(o.get("name") or ""),
                                str(o["path"]))
+                        newest[key[:2]] = e
                         latest.pop(key, None)
                         latest[key] = (e, o)
     except OSError:
@@ -113,10 +117,6 @@ def run_outputs(run_dir: Path) -> list[dict]:
         # It ended without its result (its checks did not pass, it was rejected, a step failed):
         # its page says nothing was kept, so nothing of it is in the Library.
         return []
-    # Only each step's newest version of an output: an earlier run of the step made way for it.
-    newest: dict[tuple[str, str], str] = {}
-    for (node, name, _path), (e, _o) in latest.items():
-        newest[(node, name)] = max(newest.get((node, name), ""), str(e.get("ts") or ""))
     settings = _json(host / "run.json")
     started = _json(run_dir.parent / ".ui" / run_dir.name / "started.json")
     plan = started.get("plan") if isinstance(started.get("plan"), dict) else {}
@@ -125,7 +125,7 @@ def run_outputs(run_dir: Path) -> list[dict]:
     root = run_dir.resolve()
     rows = []
     for (node, name, path), (e, o) in latest.items():
-        if str(e.get("ts") or "") != newest[(node, name)]:
+        if e is not newest[(node, name)]:
             continue
         p = (run_dir / path).resolve()
         if not p.is_relative_to(root):
