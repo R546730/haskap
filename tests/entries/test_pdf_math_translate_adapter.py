@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -382,9 +383,17 @@ def test_argos_finds_its_pinned_package_where_it_looks(tmp_path):
     assert env == {"ARGOS_PACKAGE_INDEX": (tmp_path / "inst" / "assets" / "argos").as_uri() + "/",
                    "ARGOS_CHUNK_TYPE": "MINISBD", "XDG_DATA_HOME": str(tmp_path / "data")}
     down = tmp_path / "cache" / "argos-translate" / "downloads" / "translate-en_de.argosmodel"
-    assert down.is_symlink() and down.resolve() == held / "translate-en_de.argosmodel"
     sbd = tmp_path / "data" / "argos-translate" / "minisbd" / "en.onnx"
-    assert sbd.is_symlink() and sbd.read_bytes() == b"onnx"
+    if sys.platform == "win32":
+        # Copies there (a link needs Developer Mode), made again when one is not the file.
+        assert not down.is_symlink() and down.read_bytes() == b"PK"
+        down.write_bytes(b"P")
+        pmt.argos_env(ctx, [held], tmp_path / "cache", tmp_path / "data")
+        assert down.read_bytes() == b"PK"
+    else:
+        assert down.is_symlink() and down.resolve() == held / "translate-en_de.argosmodel"
+        assert sbd.is_symlink()
+    assert sbd.read_bytes() == b"onnx"
     with pytest.raises(ValueError, match="no package from en to xx.*en to de"):
         pmt.argos_set(ctx, "en", "xx")
     task = tmp_path / "task.md"
@@ -417,7 +426,7 @@ def test_its_argos_translator_runs_offline_in_its_jail(tmp_path):
     packages = tmp_path / "scratch" / "data" / "argos-translate" / "packages"
     assert [p.name for p in packages.iterdir()] == ["translate-en_de-1_3"]
     # The translated page reads in German.
-    python = _installed() / "venv" / "bin" / "python"
+    python = install.venv_python(_installed() / "venv")
     read = "import sys, pymupdf; print(pymupdf.open(sys.argv[1])[0].get_text())"
     text = subprocess.run([str(python), "-I", "-c", read, str(out / "notes-mono.pdf")],
                           capture_output=True, text=True, check=True).stdout
@@ -429,16 +438,9 @@ def test_its_argos_translator_runs_offline_in_its_jail(tmp_path):
 # Returns: The raw HTTP answer to ``request`` (bytes of a whole request) sent to loopback
 #   ``port`` in the jail through its preview bridge (in ``where``), as Haskap's previews send it.
 def _through_bridge(where: Path, port: int, request: bytes) -> bytes:
-    import os
-    import socket
+    from tests.support import preview_run
 
-    s = socket.socket(socket.AF_UNIX)
-    here = Path.cwd()
-    os.chdir(where)
-    try:
-        s.connect("bridge.sock")
-    finally:
-        os.chdir(here)
+    s = preview_run.connect(where)
     s.settimeout(60)
     s.sendall(f"{port}\n".encode() + request)
     got = b""
