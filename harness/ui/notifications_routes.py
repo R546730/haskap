@@ -110,11 +110,9 @@ def _runs(state) -> dict | None:
 
         out = {}
         for r in runs.list_runs(host_runs.root_of(state))[:50]:
+            r = host_runs.listed_run(state, r)
             folder = Path(r["folder"])
-            st = r.get("state")
-            if st == "running":
-                r = host_runs._describe(folder) or r
-                st = r.get("state")
+            st = r["state"]
             started = host_runs._read(folder.parent / host_runs.UI_DIR / r["run_id"] / "started.json")
             started = started if isinstance(started, dict) else {}
             status = r.get("status") or {}
