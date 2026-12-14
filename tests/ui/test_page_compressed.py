@@ -60,6 +60,23 @@ def test_the_page_is_compressed_for_a_browser_that_accepts_gzip(live):
         assert len(body) < len(plain) // 2
 
 
+# A client can refuse gzip even when it accepts other encodings. Revalidate only the
+# representation it can use, including when a wildcard allows gzip.
+def test_the_page_honours_gzip_preferences_when_revalidating(live):
+    headers, plain = _page(live, {})
+    compressed, body = _page(live, {"Accept-Encoding": "gzip"})
+    assert gzip.decompress(body) == plain
+    for refused in ("gzip;q=0", "gzip ;q=0, *;q=1", "notgzip"):
+        status, got, body = _page_status(
+            live, {"Accept-Encoding": refused, "If-None-Match": compressed["ETag"]})
+        assert status == 200 and got.get("Content-Encoding") is None
+        assert got["ETag"] == headers["ETag"] and body == plain
+
+    status, got, body = _page_status(
+        live, {"Accept-Encoding": "br, *;q=0.5", "If-None-Match": compressed["ETag"]})
+    assert status == 304 and got["Content-Encoding"] == "gzip" and body == b""
+
+
 def test_an_api_answer_is_never_compressed(live):
     # (Answers that can hold data stay uncompressed, so compression cannot leak them.)
     req = urllib.request.Request(live + "/healthz", headers={"Accept-Encoding": "gzip"})
