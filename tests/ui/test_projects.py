@@ -256,6 +256,42 @@ def test_empty_automatic_projects_go_and_a_persons_project_takes_the_repository(
     assert conv.read_all(root)["declined"] == []
 
 
+# A long chain may arrive newest first. Count id lookups instead of timing the test.
+def test_group_follows_a_reversed_chain_without_rescanning_it(tmp_path):
+    class Run(dict):
+        reads = 0
+
+        # Count how often grouping goes back to a run for its id.
+        def __getitem__(self, key):
+            if key == "id":
+                Run.reads += 1
+            return super().__getitem__(key)
+
+    ids = [f"run-{i}" for i in range(100)]
+    found = [Run(id=cid, kind="run", origin=parent, relation="resumed",
+                 of={"kind": "run", "id": parent}) for parent, cid in zip(ids, ids[1:])]
+    found.reverse()
+    found.append(Run(id=ids[0], kind="run", repo="octo/calc"))
+    assert conv.group(tmp_path, found) == ids
+    assert Run.reads < 30 * len(ids)
+    recs = conv.read_all(tmp_path)["conversations"]
+    assert len({recs[cid]["project_id"] for cid in ids}) == 1
+    assert conv.group(tmp_path, found) == []
+
+
+# Previously recorded relations follow a newly grouped origin. Cycles stay ungrouped.
+def test_group_follows_known_relations_when_the_origin_gains_a_project(tmp_path):
+    links = [{"id": cid, "kind": "run", "origin": parent, "relation": "resumed",
+              "of": {"kind": "run", "id": parent}}
+             for cid, parent in (("end", "mid"), ("mid", "start"), ("a", "b"), ("b", "a"))]
+    assert conv.group(tmp_path, links) == []
+    links.append({"id": "start", "kind": "run", "repo": "octo/calc"})
+    assert conv.group(tmp_path, links) == ["start", "mid", "end"]
+    recs = conv.read_all(tmp_path)["conversations"]
+    assert recs["end"]["project_id"] == recs["start"]["project_id"]
+    assert not recs["a"]["project_id"] and not recs["b"]["project_id"]
+
+
 # A revision run and a resumed run started with no conversation join the project of the run they
 # came from and record that relation, even when their own working copy names no repository.
 def test_revision_and_resumed_runs_join_the_original_project(state, tmp_path):

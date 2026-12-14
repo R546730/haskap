@@ -38,6 +38,7 @@ import json
 import os
 import re
 import uuid
+from collections import deque
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -670,8 +671,8 @@ def group(tickets_root: Path | str, found: list[dict]) -> list[str]:
     convs = cur["conversations"]
 
     # True when f could change something: never decided, with a signal not yet acted on (an
-    # origin counts when it is in a project, is placed in this pass, or the relation is new).
-    def open_(f, placing=()):
+    # origin counts when it is in a project or the relation is new).
+    def open_(f):
         rec = convs.get(f["id"]) or {}
         if rec.get("project_source"):
             return False
@@ -680,24 +681,40 @@ def group(tickets_root: Path | str, found: list[dict]) -> list[str]:
             known = any(r["of"] == {"kind": of.get("kind"), "id": of.get("id")}
                         for r in rec.get("relations") or [])
             return bool((convs.get(f["origin"]) or {}).get("project_id")) \
-                or f["origin"] in placing or (bool(of) and not known)
+                or (bool(of) and not known)
         sig = signal_of(f.get("repo"), f.get("workspace"))
         # (One never placed whose key is no longer declined is open again: a person accepted
         # the repository back by moving another of its conversations into a project.)
         return bool(sig) and (rec.get("signal") != sig or (
             not rec.get("project_id") and sig not in cur["declined"]))
-    usable = [f for f in found if _ID.match(str(f.get("id") or ""))]
-    placing = {f["id"] for f in usable if not f.get("origin") and open_(f)}
-    # A chain (a resumed run of a revision of a run) is followed to its end.
-    while True:
-        more = {f["id"] for f in usable if f.get("origin") and f["id"] not in placing
-                and open_(f, placing)}
-        if not more:
-            break
-        placing |= more
-    todo = [f for f in usable if f["id"] in placing]
-    if not todo:
+    usable = {f["id"]: f for f in found if _ID.match(str(f.get("id") or ""))}
+    # Index the followers once. Even a known relation needs another look when its
+    # origin gains a project in this pass. Never follow through a manual placement.
+    followers: dict[str, list[str]] = {}
+    for cid, f in usable.items():
+        if f.get("origin") and not (convs.get(cid) or {}).get("project_source"):
+            followers.setdefault(f["origin"], []).append(cid)
+    placing = {cid for cid, f in usable.items() if open_(f)}
+    if not placing:
         return []
+    pending = list(placing)
+    while pending:
+        for cid in followers.get(pending.pop(), ()):
+            if cid not in placing:
+                placing.add(cid)
+                pending.append(cid)
+
+    # Start with the conversations that have a signal of their own, then visit each
+    # origin before its followers. A cycle has no first member, so keep its input order.
+    todo = {cid: f for cid, f in usable.items() if cid in placing}
+    ready = deque(cid for cid, f in todo.items() if not f.get("origin"))
+    ready.extend(cid for cid, f in todo.items() if f.get("origin") and f["origin"] not in todo)
+    order = []
+    while ready:
+        cid = ready.popleft()
+        order.append(todo.pop(cid))
+        ready.extend(followers.get(cid, ()))
+    order.extend(todo.values())
 
     def change(doc):
         if not doc["settings"].get("auto_group", True):
@@ -706,16 +723,6 @@ def group(tickets_root: Path | str, found: list[dict]) -> list[str]:
         by_repo = {p["repo"]: pid for pid, p in doc["projects"].items() if p["repo"]}
         by_ws = {p["workspace"]: pid for pid, p in doc["projects"].items() if p["workspace"]}
         names = {p["name"].lower() for p in doc["projects"].values()}
-        # Conversations with a signal of their own first, then the ones that follow another,
-        # again until none is left to place, so an origin is placed before what follows it.
-        own = [f for f in todo if not f.get("origin")]
-        rest = [f for f in todo if f.get("origin")]
-        order = list(own)
-        while rest:
-            ready = [f for f in rest if f["origin"] not in {x["id"] for x in rest}]
-            ready = ready or rest
-            order += ready
-            rest = [f for f in rest if f not in ready]
         for f in order:
             rec = _entry(doc, f["id"], f.get("kind") or "planner")
             if rec["project_source"]:
