@@ -54,8 +54,11 @@ def due(now: float | None = None) -> list[tuple]:
         s = setup.setup_of(e)
         if s is None or not s.get("installed"):
             continue
-        jobs = [j for j in s["schedules"] if j.get("enabled")
-                and (_when(j.get("next")) or float("inf")) <= now]
+        jobs = []
+        for j in s["schedules"]:
+            next_at = _when(j.get("next"))
+            if j.get("enabled") and next_at is not None and next_at <= now:
+                jobs.append(j)
         if jobs:
             out.append((e, point, jobs))
     return out
