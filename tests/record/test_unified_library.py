@@ -59,6 +59,30 @@ def test_active_run_file_cannot_be_deleted(tmp_path, monkeypatch):
     assert (run_dir / "rec" / "report.md").exists()
 
 
+# Only an explicit zero clears the person's limit. Byte counts must fit a finite number.
+@pytest.mark.parametrize("body", [{}, [], {"limit_gb": True}, {"limit_gb": -1},
+                                  {"limit_gb": float("nan")}, {"limit_gb": float("inf")},
+                                  {"limit_gb": 1e308}, {"limit_gb": 10**400}])
+def test_invalid_storage_changes_keep_the_saved_limit(tmp_path, monkeypatch, body):
+    monkeypatch.setenv("HASKAP_HOME", str(tmp_path / "home"))
+    library_view.save_limit({"limit_gb": 1.5})
+    with pytest.raises(ValueError, match="Storage limit"):
+        library_view.save_limit(body)
+    assert storage.limit_gb() == 1.5
+    library_view.save_limit({"limit_gb": 0})
+    assert storage.limit_gb() == 0
+
+
+# A damaged settings file should not prevent the Library from opening or checking a write.
+def test_unreadable_storage_number_uses_the_default(tmp_path, monkeypatch):
+    monkeypatch.setenv("HASKAP_HOME", str(tmp_path / "home"))
+    storage.set_limit(1)
+    path = storage.private_json.config_dir() / storage.FILE
+    path.write_text('{"limit_gb": 1e400}')
+    assert storage.limit_gb() == 0
+    storage.check(tmp_path, 1, agent="upload")
+
+
 def test_storage_limit_ends_a_write_cleanly(tmp_path, monkeypatch):
     monkeypatch.setenv("HASKAP_HOME", str(tmp_path / "home"))
     storage.set_limit(1e-9)

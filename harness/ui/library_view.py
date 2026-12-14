@@ -92,8 +92,9 @@ def delete(state, body: dict) -> dict:
     return library.delete(roots(state), ids)
 
 
+# A missing value must not clear the existing limit.
 def save_limit(body: dict) -> dict:
-    value = body.get("limit_gb", 0) if isinstance(body, dict) else 0
+    value = body.get("limit_gb") if isinstance(body, dict) else None
     return storage.set_limit(value)
 
 
