@@ -58,6 +58,10 @@ Until they are installed, and after **Turn off**, Haskap shows neither: no Crews
 Settings, no **Make it a crew**, no voice call button, and their routes refuse. Turning them
 off keeps what was downloaded, so turning them on again is at once.
 
+Every new feature of Haskap itself starts here, beside Crews and voice calls, and moves out
+only when the Haskap team decides it is ready. New or updated catalog entries and fixes never go
+here. [AGENTS.md](../../AGENTS.md) says how a feature is put under the Experiments.
+
 ## How an entry gets into Light or Medium
 
 The two smaller sizes are listed by hand in `config/install-tiers.yaml`; stars and downloads

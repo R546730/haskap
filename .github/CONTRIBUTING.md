@@ -121,6 +121,13 @@ entries earn a place in Light or Medium
 **Features.** For anything larger than a fix, please open an issue first, so we can talk about
 how it fits before you spend time on it.
 
+A new feature of Haskap itself ships as one of the
+[Experiments](https://github.com/haskap-oss/haskap/blob/main/docs/install/sizes.md#experiments):
+hidden, with its routes refused, until the person installs the Experiments, and it leaves them
+only when the Haskap team decides it's ready. A new or updated catalog entry, and a fix, don't go
+there. [AGENTS.md](https://github.com/haskap-oss/haskap/blob/main/AGENTS.md) says how, for you
+and your coding agent.
+
 ## How a project joins the catalog
 
 Adding an open-source project, or moving one to a newer release, goes through the same steps:

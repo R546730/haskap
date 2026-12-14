@@ -1,0 +1,39 @@
+# Instructions for coding agents working on Haskap
+
+This file is for AI coding agents (Claude Code, Codex, Cursor, Copilot, Gemini CLI and others)
+making changes to this repository. People can read it too: [CONTRIBUTING](.github/CONTRIBUTING.md)
+explains the project, how to set it up and what a pull request needs. Follow both.
+
+## New features go under Experiments
+
+A new feature of Haskap itself ships as one of the **Experiments**
+([Install sizes: Experiments](docs/install/sizes.md#experiments)), next to Crews and voice calls.
+It stays hidden until the person installs the Experiments, and it moves out of them only when the
+Haskap team decides it is ready. Don't move one out yourself.
+
+These don't go under Experiments:
+
+- **Catalog entries.** A new entry, a newer pin, an adapter's fix, or a feature an upstream
+  project already has that its entry didn't offer yet. Every entry has to work exactly as it does
+  without Haskap, so its features are never held back.
+- **General fixes.** Bug fixes, failing tests, security fixes, translations, wording,
+  performance, and changes to how something that already exists looks or behaves.
+
+If you're not sure which one a change is, ask the person you're working for before you build it.
+
+### How to put a feature under Experiments
+
+1. **Its routes refuse while they are off.** Add its route prefix to `GATED` in
+   `harness/ui/experiments_routes.py`. Code that is not a route checks `harness.experiments.on()`
+   before it does anything.
+2. **The page shows nothing of it while they are off.** Don't draw its section, button or menu
+   item unless `experimentsOn()` (`harness/ui/index.html`) is true.
+3. **What it downloads comes with them.** Its downloads are part of installing the Experiments
+   (`install()` and `download_bytes()` in `harness/experiments.py`), never part of an install
+   size. Turning them off keeps what was downloaded.
+4. **They name it.** Give it its own `feature(...)` row on the Experiments card
+   (`harness/ui/page/experiments.js`), its words in all 15 languages
+   (`harness/ui/words/<code>.json`). Add it to `NAME` and `FEATURE` in `harness/experiments.py`
+   and to [Install sizes: Experiments](docs/install/sizes.md#experiments).
+5. **Tests check it is off by default.** Extend `tests/installation/test_experiments.py`: its
+   routes refuse and the page hides it while the Experiments are off, and it works once they are on.

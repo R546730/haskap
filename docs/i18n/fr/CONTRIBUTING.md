@@ -133,6 +133,8 @@ nouveau. Une nouvelle entrée est livrée dans l'installation Full ; l'équipe H
 **Fonctionnalités.** Pour tout ce qui dépasse un correctif, ouvrez d'abord une issue, pour qu'on
 puisse discuter de la façon dont ça s'intègre avant que vous y passiez du temps.
 
+Une nouvelle fonctionnalité de Haskap lui-même arrive comme l'une des [Expériences](../../install/sizes.md#experiments) : cachée, ses routes refusées, jusqu'à ce que la personne installe les Expériences, et elle n'en sort que lorsque l'équipe Haskap la juge prête. Une entrée du catalogue nouvelle ou mise à jour, et un correctif, n'y vont pas. [AGENTS.md](../../../AGENTS.md) explique comment faire, pour vous et pour votre agent de code.
+
 ## Comment un projet entre dans le catalogue
 
 Ajouter un projet open source, ou le passer à une version plus récente, suit toujours les mêmes

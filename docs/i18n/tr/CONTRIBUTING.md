@@ -128,6 +128,8 @@ atın. Yeni bir girdi Full kurulumunda yer alır; hangi girdilerin Light veya Me
 **Özellikler.** Bir düzeltmeden büyük her şey için lütfen önce bir issue açın; böylece siz zaman
 harcamadan önce bunun nasıl oturacağını konuşabiliriz.
 
+Haskap'in kendisine ait yeni bir özellik [Deneyler](../../install/sizes.md#experiments) arasında gelir: kişi Deneyler'i kurana kadar gizlidir ve yolları reddedilir; oradan ancak Haskap ekibi hazır olduğuna karar verdiğinde çıkar. Yeni ya da güncellenmiş bir katalog girdisi ve bir düzeltme oraya girmez. Nasıl yapılacağını sizin ve kodlama ajanınız için [AGENTS.md](../../../AGENTS.md) anlatır.
+
 ## Bir proje kataloğa nasıl girer
 
 Açık kaynak bir proje eklemek ya da onu daha yeni bir sürüme taşımak her zaman aynı adımlardan
