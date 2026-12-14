@@ -674,12 +674,15 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
     # given, or one every container may read. Anywhere else an AppContainer reads nothing
     # already, and a deny would only rewrite the place's access list for nothing; for a large
     # folder (the home folder a confined check hides, holding the interpreter it is given) that
-    # rewrite walks every file beneath it, for many seconds, at every launch.
+    # rewrite walks every file beneath it, for many seconds, at every launch. A folder that is
+    # only listed ("list", set on that folder alone and inherited by nothing) gives nothing
+    # inside it either: the checkout listed for a confined reader's imports holds the person's
+    # data folder, and with it every installed entry.
     from harness.runtime import windows_sandbox
 
     for key in [k for k, a in grants.items() if a == "deny"]:
         given = any(_within(key, other) and _norm(other) != _norm(key)
-                    for other, a in grants.items() if a != "deny")
+                    for other, a in grants.items() if a not in ("deny", "list"))
         if not given and not windows_sandbox.readable_by_every_container(key):
             del grants[key]
             shown.pop(key, None)

@@ -540,6 +540,33 @@ def test_a_listable_folder_is_listed_only(place):
               listable=[str(place.inst)])
 
 
+# A hidden folder inside one that is only listed is left as it is, not denied: "list" gives
+# nothing inside it, and a deny would rewrite the access list of every file in the hidden
+# folder at each launch (the person's data folder, inside the checkout a confined reader
+# lists, holds every installed entry). Inside a folder given to read it is still denied.
+@pytest.mark.skipif(os.name != "nt", reason="Windows' access lists")
+def test_a_hidden_folder_in_a_listed_one_is_not_denied(place):
+    data, pkg = place.inst / "data", place.inst / "pkg"
+    for d in (data, pkg):
+        d.mkdir()
+    layout = jail.JailSpec(chdir=place.work, mounts=(
+        jail.rw(place.work), jail.ro(pkg), jail.tmpfs(data), ("--remount-ro", str(data))))
+    made = build(place, layout, listable=[str(place.inst)])
+    try:
+        g = grants(made)
+        assert g[os.path.realpath(place.inst)] == "list"
+        assert os.path.realpath(data) not in g
+    finally:
+        made.close()
+    layout = jail.JailSpec(chdir=place.work, mounts=(
+        jail.rw(place.work), jail.ro(place.inst), jail.tmpfs(data), ("--remount-ro", str(data))))
+    made = build(place, layout)
+    try:
+        assert grants(made)[os.path.realpath(data)] == "deny"
+    finally:
+        made.close()
+
+
 # Checks, in a real AppContainer of this PC, that a package given read inside a folder that is
 # only listable imports (Python lists the folder to find it), and that the folder's other files
 # still cannot be read: how the attachment reader imports harness (untrusted.read_scope).
