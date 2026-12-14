@@ -41,6 +41,7 @@ import http.client
 import json
 import os
 import platform
+import random
 import re
 import shlex
 import shutil
@@ -49,6 +50,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -120,6 +122,16 @@ def declared_version(toolchain: str) -> str:
 
 def _refuse(message: str):
     raise InstallError(message)
+
+
+# A download failure that may pass on another try (a 408, 429 or 5xx answer, a reset or
+# timed-out connection, a body that stops early): _fetch_one tries again, continuing from
+# the bytes already kept. ``retry_after`` is the server's Retry-After, in seconds, if it
+# gave one. Every other refusal is final at once.
+class _TransientDownload(InstallError):
+    def __init__(self, message: str, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 # The progress function of the installation running in this thread (reporting), if any.
@@ -1472,6 +1484,73 @@ def _give(cache: Path, dest: Path) -> None:
     cache.unlink()
 
 
+# How many tries a download gets in all when it keeps failing transiently (the first and
+# three retries), the first retry's wait in seconds (doubled each time, with jitter), and
+# the longest a server's Retry-After is honoured for.
+_RETRY_TRIES = 4
+_RETRY_BASE_DELAY = 0.5
+_RETRY_AFTER_CAP = 60.0
+
+
+# Waits ``seconds`` before a download's next try (its own function, so tests can record
+# the waits instead of taking them).
+def _wait(seconds: float) -> None:
+    time.sleep(seconds)
+
+
+# Returns: The seconds a Retry-After header asks for (a count or an HTTP date), or None
+# when it gives neither.
+def _retry_after(headers) -> float | None:
+    raw = str((headers or {}).get("Retry-After") or "").strip()
+    if not raw:
+        return None
+    try:
+        return max(0.0, float(raw))
+    except ValueError:
+        pass
+    try:
+        from email.utils import parsedate_to_datetime
+
+        when = parsedate_to_datetime(raw)
+    except (TypeError, ValueError):
+        return None
+    if when is None:
+        return None
+    from datetime import UTC, datetime
+
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    return max(0.0, (when - datetime.now(UTC)).total_seconds())
+
+
+# Returns: How long to wait before retry ``retry`` (1 for the first): the base delay
+# doubled per retry with jitter, or the server's Retry-After when it asks for longer,
+# capped so a server cannot park an installation for hours.
+def _retry_delay(retry: int, retry_after: float | None) -> float:
+    base = _RETRY_BASE_DELAY * 2 ** (retry - 1)
+    delay = base + (random.uniform(0, base / 2) if base else 0.0)
+    if retry_after is not None:
+        delay = max(delay, min(retry_after, _RETRY_AFTER_CAP))
+    return delay
+
+
+# Downloads ``url`` to ``dest`` as _fetch_one_once describes, trying again (up to
+# _RETRY_TRIES tries in all) when a try fails transiently: each retry continues from the
+# bytes already kept beside ``dest``, and the finished file is still checked against its
+# pin before it is kept. A permanent refusal (a 404, a file that is not the pinned one)
+# is given at once.
+# Errors: InstallError as ``_fetch``.
+def _fetch_one(url: str, sha256: str, dest: Path, size_pin: int = 0) -> None:
+    for attempt in range(1, _RETRY_TRIES + 1):
+        try:
+            _fetch_one_once(url, sha256, dest, size_pin)
+            return
+        except _TransientDownload as exc:
+            if attempt == _RETRY_TRIES:
+                raise InstallError(str(exc)) from exc
+            _wait(_retry_delay(attempt, exc.retry_after))
+
+
 # Downloads ``url`` to ``dest`` and checks it as ``_fetch`` describes (no mirror).
 # A download that stops early is kept beside dest (``name.part``) and the next try continues
 # it with a Range request. The whole file is still checked against ``sha256`` and ``size_pin``;
@@ -1479,7 +1558,7 @@ def _give(cache: Path, dest: Path) -> None:
 # A server that has nothing past the bytes already kept (416) is accepted when those bytes are
 # the pinned file. A connection that closes before the length it promised keeps the bytes.
 # Errors: InstallError as ``_fetch``.
-def _fetch_one(url: str, sha256: str, dest: Path, size_pin: int = 0) -> None:
+def _fetch_one_once(url: str, sha256: str, dest: Path, size_pin: int = 0) -> None:
     part = dest.with_name(dest.name + ".part")
     part.with_name(part.name + ".whole").unlink(missing_ok=True)
     if dest.is_symlink() or part.is_symlink():
@@ -1508,6 +1587,7 @@ def _fetch_one(url: str, sha256: str, dest: Path, size_pin: int = 0) -> None:
         try:
             resp = urllib.request.urlopen(request, timeout=300)
         except urllib.error.HTTPError as exc:
+            retry_after = _retry_after(exc.headers)
             exc.close()
             if (exc.code == 416 and size and hasher.hexdigest() == sha256
                     and (not size_pin or size == size_pin)):
@@ -1515,8 +1595,14 @@ def _fetch_one(url: str, sha256: str, dest: Path, size_pin: int = 0) -> None:
             if exc.code == 416 and size and attempt < 3 and part.exists():
                 part.unlink()
                 continue
+            if exc.code in (408, 429) or exc.code >= 500:
+                raise _TransientDownload(
+                    f"refused: {url} could not be downloaded: {exc}", retry_after) from exc
             _refuse(f"refused: {url} could not be downloaded: {exc}")
-        except (OSError, ValueError) as exc:
+        except (OSError, http.client.HTTPException) as exc:
+            raise _TransientDownload(
+                f"refused: {url} could not be downloaded: {exc}") from exc
+        except ValueError as exc:
             _refuse(f"refused: {url} could not be downloaded: {exc}")
         try:
             code = int(getattr(resp, "status", 200) or 200)
@@ -1546,22 +1632,31 @@ def _fetch_one(url: str, sha256: str, dest: Path, size_pin: int = 0) -> None:
                 if attempt < 3 and part.exists():
                     part.unlink()
                     continue
+                if code in (408, 429) or code >= 500:
+                    raise _TransientDownload(
+                        f"refused: {url} could not be downloaded: it answered {code}",
+                        _retry_after(resp.headers))
                 _refuse(f"refused: {url} could not be downloaded: it answered {code}")
             hasher, size, complete = _read_body(resp, part, hasher, size, size_pin, url, code)
             if complete or attempt == 3:
                 break
         except InstallError:
             raise
-        except http.client.IncompleteRead:
+        except http.client.IncompleteRead as exc:
             kept = part.stat().st_size if part.is_file() else size
-            _refuse(f"refused: {url} stopped at {kept} bytes; "
-                    "what arrived is kept for the next try")
-        except (OSError, ValueError) as exc:
+            raise _TransientDownload(
+                f"refused: {url} stopped at {kept} bytes; "
+                "what arrived is kept for the next try") from exc
+        except (OSError, http.client.HTTPException) as exc:
+            raise _TransientDownload(
+                f"refused: {url} could not be downloaded: {exc}") from exc
+        except ValueError as exc:
             _refuse(f"refused: {url} could not be downloaded: {exc}")
         finally:
             resp.close()
     if not complete:
-        _refuse(f"refused: {url} stopped at {size} bytes; what arrived is kept for the next try")
+        raise _TransientDownload(
+            f"refused: {url} stopped at {size} bytes; what arrived is kept for the next try")
     if size_pin and size != size_pin:
         part.unlink(missing_ok=True)
         _refuse(f"refused: {url} is {size} bytes, not the pinned {size_pin}")
@@ -1608,24 +1703,43 @@ def _read_body(resp, part: Path, hasher, size: int, size_pin: int, url: str,
         expected = int(raw) if raw is not None and str(raw).strip() != "" else None
     except (TypeError, ValueError):
         expected = None
+    if expected is not None and expected < 0:
+        # A negative length promises nothing: read to the close, as a missing one does
+        # (the pin's hash still catches a body that stopped early).
+        expected = None
     extra = expected or 0
     total = size_pin or (size + extra if code == 206 else extra)
     got = 0
+    stopped = False
+    # read1, not read: what has arrived is written as it arrives, so a connection that
+    # resets mid-body keeps every byte already received for the next try's Range,
+    # instead of losing the part of the body still buffered inside a filling read.
+    read = getattr(resp, "read1", None) or resp.read
     with part.open("ab" if size else "wb") as out:
-        for chunk in iter(lambda: resp.read(1 << 20), b""):
-            size += len(chunk)
-            got += len(chunk)
-            _say("", size, total)
-            if size_pin and size > size_pin:
-                part.unlink(missing_ok=True)
-                _refuse(f"refused: {url} is larger than its pinned {size_pin} bytes")
-            if size > (size_pin or MAX_DOWNLOAD) or size > MAX_PINNED_DOWNLOAD:
-                part.unlink(missing_ok=True)
-                _refuse(f"refused: {url} is larger than "
-                        f"{(size_pin or MAX_DOWNLOAD) >> 20} MB")
-            hasher.update(chunk)
-            out.write(chunk)
-    return hasher, size, expected is None or got >= expected
+        while True:
+            try:
+                chunk = read(1 << 20)
+            except http.client.IncompleteRead as exc:
+                # The connection stopped mid-body: the bytes that did arrive are kept
+                # (they are the exception's partial body), so the next try continues
+                # from them instead of fetching them again.
+                chunk, stopped = exc.partial or b"", True
+            if chunk:
+                size += len(chunk)
+                got += len(chunk)
+                _say("", size, total)
+                if size_pin and size > size_pin:
+                    part.unlink(missing_ok=True)
+                    _refuse(f"refused: {url} is larger than its pinned {size_pin} bytes")
+                if size > (size_pin or MAX_DOWNLOAD) or size > MAX_PINNED_DOWNLOAD:
+                    part.unlink(missing_ok=True)
+                    _refuse(f"refused: {url} is larger than "
+                            f"{(size_pin or MAX_DOWNLOAD) >> 20} MB")
+                hasher.update(chunk)
+                out.write(chunk)
+            if stopped or not chunk:
+                break
+    return hasher, size, not stopped and (expected is None or got >= expected)
 
 
 # Places the checked download ``got`` as pinned download ``d`` says, in installation
@@ -1889,6 +2003,13 @@ def _account_token(account_id: str) -> str:
     return accounts.env_for(SimpleNamespace(accounts=(account_id,))).get(a.fields[0].env, "")
 
 
+# The most a gated set's Hub listing may run to: pages followed and bytes read in all.
+# A pinned repository's tree is a page or a few; an endless or swollen listing is refused
+# rather than followed until the disk or the day runs out.
+_GATED_LISTING_MAX_PAGES = 100
+_GATED_LISTING_MAX_BYTES = 32 << 20
+
+
 # Returns: {path: sha256} of the Git LFS files of gated set ``d`` (HubFile), as the Hub's API
 #   gives them to the person's account (``d.account``'s token) at the pinned commit, each
 #   checked against its pin: the git blob sha1 of the LFS pointer naming that sha256 and size
@@ -1903,13 +2024,32 @@ def _gated_sha256s(entry: Entry, d) -> dict[str, str]:
     repo, _, commit = d.hub.partition("@")
     url = f"https://huggingface.co/api/models/{repo}/tree/{commit}?recursive=true"
     listed: list = []
+    pages, listing_bytes = 0, 0
     while url:
+        pages += 1
+        if pages > _GATED_LISTING_MAX_PAGES:
+            _refuse(f"refused: Hugging Face's listing of {repo} goes on past "
+                    f"{_GATED_LISTING_MAX_PAGES} pages")
         req = urllib.request.Request(url)
         req.add_unredirected_header("Authorization", f"Bearer {token}")
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
-                listed += json.load(r)
+                # Read at most the listing's whole allowance, so a page that never ends
+                # is refused at the cap instead of filling memory first.
+                body = r.read(_GATED_LISTING_MAX_BYTES - listing_bytes + 1)
+                listing_bytes += len(body)
+                if listing_bytes > _GATED_LISTING_MAX_BYTES:
+                    _refuse(f"refused: Hugging Face's listing of {repo} is larger than "
+                            f"{_GATED_LISTING_MAX_BYTES} bytes")
+                page = json.loads(body)
+                if not isinstance(page, list):
+                    _refuse(f"refused: Hugging Face did not list {repo} for your account "
+                            "(its answer is not a list of files); accept its licence on "
+                            "its page with that account first")
+                listed += page
                 link = r.headers.get("Link", "")
+        except InstallError:
+            raise
         except (OSError, ValueError) as exc:
             _refuse(f"refused: Hugging Face did not list {repo} for your account ({exc}); "
                     "accept its licence on its page with that account first")
@@ -1963,8 +2103,19 @@ def _stored_gated(d, f, gated: dict[str, str], tmp: Path) -> Path:
     req.add_unredirected_header("Authorization", f"Bearer {_account_token(d.account)}")
     try:
         with urllib.request.urlopen(req, timeout=120) as r, got.open("wb") as out:
-            shutil.copyfileobj(r, out, 1 << 20)
+            # Streamed against the pin as it arrives: a body past the pinned size is
+            # refused and removed at the cap, never written out whole first.
+            written = 0
+            while chunk := r.read(1 << 20):
+                written += len(chunk)
+                if written > f.size:
+                    _refuse(f"refused: {f.url} is larger than its pinned {f.size} bytes")
+                out.write(chunk)
+    except InstallError:
+        got.unlink(missing_ok=True)
+        raise
     except OSError as exc:
+        got.unlink(missing_ok=True)
         _refuse(f"refused: {f.url} could not be fetched with your {d.account} account: {exc}")
     if got.stat().st_size != f.size:
         _refuse(f"refused: {f.url} is {got.stat().st_size} bytes, not the pinned {f.size}")

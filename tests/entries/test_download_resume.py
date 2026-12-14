@@ -280,3 +280,154 @@ def test_a_finished_file_of_the_wrong_size_is_not_kept(tmp_path):
     finally:
         _stop(server, thread)
     assert not dest.exists() and not (tmp_path / "pkg.tgz.part").exists()
+
+
+# The waits between a download's retries, recorded instead of taken.
+def _waits(monkeypatch):
+    waits: list[float] = []
+    monkeypatch.setattr(install, "_wait", waits.append)
+    monkeypatch.setattr(install, "_RETRY_BASE_DELAY", 0.0)
+    return waits
+
+
+def test_a_503_is_tried_again_and_the_file_still_checked(tmp_path, monkeypatch):
+    waits = _waits(monkeypatch)
+    calls = {"n": 0}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                self.send_response(503)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(BODY)))
+            self.end_headers()
+            self.wfile.write(BODY)
+
+        def log_message(self, *_a):
+            pass
+
+    server, thread, url = _serve(Handler)
+    dest = tmp_path / "pkg.tgz"
+    try:
+        install._fetch_one(url, SHA, dest, len(BODY))
+    finally:
+        _stop(server, thread)
+    assert dest.read_bytes() == BODY and calls["n"] == 2 and waits == [0.0]
+
+
+def test_a_429_waits_as_long_as_retry_after_asks(tmp_path, monkeypatch):
+    waits = _waits(monkeypatch)
+    calls = {"n": 0}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                self.send_response(429)
+                self.send_header("Retry-After", "2")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(BODY)))
+            self.end_headers()
+            self.wfile.write(BODY)
+
+        def log_message(self, *_a):
+            pass
+
+    server, thread, url = _serve(Handler)
+    dest = tmp_path / "pkg.tgz"
+    try:
+        install._fetch_one(url, SHA, dest, len(BODY))
+    finally:
+        _stop(server, thread)
+    assert dest.read_bytes() == BODY and calls["n"] == 2 and waits == [2.0]
+
+
+def test_a_404_is_refused_at_once_without_a_retry(tmp_path, monkeypatch):
+    waits = _waits(monkeypatch)
+    calls = {"n": 0}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            calls["n"] += 1
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *_a):
+            pass
+
+    server, thread, url = _serve(Handler)
+    dest = tmp_path / "pkg.tgz"
+    try:
+        with pytest.raises(install.InstallError, match="404"):
+            install._fetch_one(url, SHA, dest, len(BODY))
+    finally:
+        _stop(server, thread)
+    assert calls["n"] == 1 and waits == [] and not dest.exists()
+
+
+def test_a_connection_reset_mid_body_resumes_from_what_arrived(tmp_path, monkeypatch):
+    import socket
+    import struct
+
+    _waits(monkeypatch)
+    calls = {"n": 0}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(BODY)))
+                self.end_headers()
+                self.wfile.write(BODY[:1000])
+                self.wfile.flush()
+                # Let the client take those bytes in, then close with a reset, not a
+                # clean end: the body stops mid-stream.
+                import time
+
+                time.sleep(0.5)
+                self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
+                                           struct.pack("ii", 1, 0))
+                self.connection.close()
+                return
+            assert self.headers.get("Range") == "bytes=1000-"
+            rest = BODY[1000:]
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes 1000-{len(BODY) - 1}/{len(BODY)}")
+            self.send_header("Content-Length", str(len(rest)))
+            self.end_headers()
+            self.wfile.write(rest)
+
+        def log_message(self, *_a):
+            pass
+
+    server, thread, url = _serve(Handler)
+    server.handle_error = lambda *_a: None
+    dest = tmp_path / "pkg.tgz"
+    try:
+        install._fetch_one(url, SHA, dest, len(BODY))
+    finally:
+        _stop(server, thread)
+    assert dest.read_bytes() == BODY and calls["n"] == 2
+
+
+def test_a_negative_content_length_promises_nothing(tmp_path):
+    # Read to the close, as a missing length does; the pin's hash is still the check.
+    import hashlib as _hashlib
+    from types import SimpleNamespace
+
+    chunks = iter([BODY[:1000], BODY[1000:], b""])
+    resp = SimpleNamespace(headers={"Content-Length": "-1"}, read=lambda _n: next(chunks))
+    part = tmp_path / "pkg.tgz.part"
+    hasher, size, complete = install._read_body(
+        resp, part, _hashlib.sha256(), 0, len(BODY), "https://example/pkg.tgz", 200)
+    assert complete and size == len(BODY) and hasher.hexdigest() == SHA
+    assert part.read_bytes() == BODY
