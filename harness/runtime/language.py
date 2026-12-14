@@ -102,7 +102,7 @@ def choice() -> str:
     except (OSError, ValueError, UnicodeDecodeError):
         return AUTO
     got = doc.get("language") if isinstance(doc, dict) else None
-    made = got if got in BY_CODE else AUTO
+    made = got if isinstance(got, str) and got in BY_CODE else AUTO
     if key is not None:
         with _CHOICE_LOCK:
             _CHOICE = (key, made)
@@ -121,7 +121,7 @@ def current() -> str:
 # Saves ``value`` (AUTO or a code of LANGUAGES).
 # Returns: (status, body): 200 and view(), or 400 with the error.
 def save(value) -> tuple[int, dict]:
-    if value != AUTO and value not in BY_CODE:
+    if not isinstance(value, str) or (value != AUTO and value not in BY_CODE):
         from harness.ui.words import tr
 
         return 400, {"error": tr("Choose one of the languages listed.")}
