@@ -251,9 +251,9 @@ def test_cards_and_view_workflow_say_what_they_need(journey, tmp_path, world):
         assert not got["box"] and not got["runsOn"], got
         risk = got["facts"].index("Risk")
         assert got["facts"][risk + 1] == "Optional", got
-        assert got["line"] == (HERMES_LINE + " Hermes works without it. Its Setup has this once "
-                               "Hermes Agent is installed."), got
-        assert "*" in got["mark"] and got["color"] == got["accent"] and not got["go"], got
+        # An account connects whenever: the line offers Connect in Setup, before it is installed too.
+        assert got["line"] == (HERMES_LINE + " Hermes works without it. Connect one in Setup"), got
+        assert "*" in got["mark"] and got["color"] == got["accent"] and got["go"], got
         assert "Telegram" not in got["accounts"] and "Nous Portal" in got["accounts"], got
         _sweep(page, "hermes-workflow")
         # What searches the web: the same line with the plans that can, optional (GPT Researcher
@@ -342,22 +342,24 @@ def test_the_box_signs_in_and_both_looks_read_in_every_theme(journey, tmp_path, 
             return {text, focus: document.activeElement.dataset.part, account: document.activeElement.closest('[data-part=entry-account]').dataset.account}""")
         assert got == {"text": HERMES_LINE + " Hermes works without it. Connect one in Setup",
                        "focus": "entry-account-connect", "account": "telegram"}, got
-        # GPT Researcher MCP, its Tavily account connected: Before it can run is quiet, every need a done row,
-        # nothing held back.
+        # GPT Researcher MCP (not installed), its Tavily account connected: Before it can run is
+        # quiet, its account a connected row with Change (an account connects whenever, the same
+        # row before the entry is installed as after), nothing held back.
         page.js("location.hash = '#catalog/gptr-mcp'; await until(() => document.querySelector('[data-part=entry-workflow-sheet][data-entry=gptr-mcp] [data-part=entry-setup-before]'), 15000); return 1")
         got = page.js("""const box = document.querySelector('[data-part=entry-setup-before]'), h = box.querySelector(':scope > summary > h5');
             return {met: box.dataset.met, boxed: box.classList.contains('cat-needbox'), head: h.textContent,
-                    rows: [...box.querySelectorAll('[data-part=catalog-need-row] .es-grow > b')].map(r => r.textContent),
-                    until: !!box.querySelector('[data-part=catalog-needs-until]'), actions: box.querySelectorAll('button').length,
+                    rows: [...box.querySelectorAll('[data-part=entry-account] .es-grow > b')].map(r => r.textContent),
+                    connect: [...box.querySelectorAll('[data-part=entry-account-connect]')].map(b => b.textContent),
+                    until: !!box.querySelector('[data-part=catalog-needs-until]'),
                     bang: getComputedStyle(h, '::before').content}""")
-        assert got["rows"] == ["Tavily account connected"] and got["met"] == "true" and not got["boxed"], got
-        assert got["head"] == "Before it can run" and not got["until"] and got["actions"] == 0, got
+        assert got["rows"] == ["Tavily"] and got["met"] == "true" and not got["boxed"], got
+        assert got["connect"] == ["Change"] and got["head"] == "Before it can run" and not got["until"], got
         assert "!" not in got["bang"], got
         for scheme in ("light", "dark"):
             _scheme(page, scheme)
             for theme in themes:
                 page.js(f"HaskapAppearance.choose({theme!r}); await new Promise(r => requestAnimationFrame(r)); return 1")
-                fg, bg = page.js("return pair('[data-part=entry-setup-before] [data-part=catalog-need-row] b', '')")
+                fg, bg = page.js("return pair('[data-part=entry-setup-before] [data-part=entry-account] b', '')")
                 if _contrast(fg, bg) < 4.5:
                     low.append((theme, scheme, "met-row", fg, bg, round(_contrast(fg, bg), 2)))
         assert not low, low

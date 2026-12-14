@@ -62,10 +62,13 @@ def test_an_installed_entry_has_its_setup_and_an_uninstalled_one_its_size_alone(
     assert s["packages"] == [{"name": "ripgrep", "version": "14.1.1", "sha256": "ab" * 32}]
     # Where it runs is not listed in its Setup.
     assert s["has_data"] and "platforms" not in s
-    # Uninstalled: a Setup with its size alone (said from its card: {"installed": False}), no
-    # Settings row, and what it keeps stays.
+    # Uninstalled: its accounts still show, with Connect (an account is connected whenever,
+    # before it is installed too), but no Settings row, and what it keeps stays.
     monkeypatch.setattr(setup, "_installed", lambda e: False)
-    assert setup.setup_of(e) == {"installed": False} and setup.installed_with_setup() == []
+    u = setup.setup_of(e)
+    assert u["installed"] is False and [a["id"] for a in u["accounts"]] == list(e.manifest.accounts)
+    assert [x["id"] for x in u["services"]] == ["gateway"] and u["home"] is True
+    assert "memory" not in u and "packages" not in u and setup.installed_with_setup() == []
     assert setup.memories() == [] and (home / "memories" / "MEMORY.md").is_file()
 
 
@@ -163,9 +166,10 @@ def test_the_setup_routes(home, monkeypatch):
     assert r.get(h, "/api/entries/hermes-agent/setup", {}) and h.out[1]["setup"]["services"]
     assert r.get(h, "/api/entries/hermes-agent/home-file", {"path": ["memories/MEMORY.md"]})
     assert "greeting" in h.out[1]["text"]
-    # Its Setup is read before it is installed too (what can be said then); the rest is not.
+    # Its Setup is read before it is installed too (its accounts, with Connect; the rest is not).
     assert r.get(h, "/api/entries/goose/setup", {}) and h.out[0] == 200
-    assert h.out[1] == {"setup": {"installed": False}, "services": []}
+    assert h.out[1] == {"setup": {"installed": False, "accounts": [], "services": [],
+                                  "home": True}, "services": []}
     assert r.get(h, "/api/entries/goose/kept-item", {"item": ["x"]}) and h.out[0] == 404
     assert r.get(h, "/api/entry-memory", {}) and h.out[1]["entries"][0]["id"] == "hermes-agent"
     assert r.post(h, "/api/entries/hermes-agent/home/delete", {}) and h.out[0] == 400

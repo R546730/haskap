@@ -3606,5 +3606,19 @@
  "Copy the key, which Capy shows only once, and paste it here.": "Скопируйте ключ, который Capy показывает только один раз, и вставьте его сюда.",
  "captain's crew of Capy threads, which it starts, briefs, reads and archives, and runaway-stopper's scan of them.": "Команда потоков Capy у captain, которые он запускает, инструктирует, читает и архивирует, и их проверка в runaway-stopper.",
  "With your Capy account connected, captain starts Capy threads billed to your Capy organization and merges their pull requests; each merge, push and workflow run waits for your yes on the run page.": "Если ваш аккаунт Capy подключён, captain запускает потоки Capy за счёт вашей организации Capy и сливает их пул-реквесты; каждое слияние, push и запуск workflow ждут вашего согласия на странице запуска.",
- "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "На Mac с Xcode и подключённым iPhone или iPad тестирует ваше iOS-приложение на устройстве, исправляет найденные ошибки с регрессионным тестом для каждой или проверяет его дизайн экран за экраном."
+ "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "На Mac с Xcode и подключённым iPhone или iPad тестирует ваше iOS-приложение на устройстве, исправляет найденные ошибки с регрессионным тестом для каждой или проверяет его дизайн экран за экраном.",
+ "Built on DeepFilterNet2; a much bigger model than GTCRN, and as quick.": "На основе DeepFilterNet2; модель намного крупнее GTCRN и такая же быстрая.",
+ "Eight long-range blocks; the most thorough and the slowest, about six times DPDFNet's time.": "Восемь блоков дальнего контекста; самая тщательная и самая медленная, примерно в шесть раз дольше DPDFNet.",
+ "Four long-range blocks; for a loud room, about three times DPDFNet's time.": "Четыре блока дальнего контекста; для шумной комнаты, примерно в три раза дольше DPDFNet.",
+ "Messaging from your phone": "Переписка с телефона",
+ "More accurate than base in the same languages, needs about 1.4 GB of memory.": "Точнее, чем base, на тех же языках; нужно около 1,4 ГБ памяти.",
+ "More accurate than small, and slower; a 950 MB download.": "Точнее, чем small, но медленнее; загрузка 950 МБ.",
+ "Most accurate in about 100 languages; a 1 GB download, needs about 2.5 GB of memory.": "Самая точная примерно на 100 языках; загрузка 1 ГБ, нужно около 2,5 ГБ памяти.",
+ "Most accurate, and the quickest; needs about 1.5 GB of memory.": "Самая точная и самая быстрая; нужно около 1,5 ГБ памяти.",
+ "Quick and small. Fine for clear speech in a quiet room.": "Быстрая и маленькая. Подходит для чёткой речи в тихой комнате.",
+ "The smallest and fastest Whisper; fine for short, clear phrases.": "Самая маленькая и быстрая Whisper; подходит для коротких чётких фраз.",
+ "Tiny, the smallest download. Fine for a steady hum, such as a fan or an air conditioner.": "Крошечная, самая маленькая загрузка. Подходит для ровного гула, например вентилятора или кондиционера.",
+ "Two long-range blocks added; more careful, and about twice DPDFNet's time.": "Добавлены два блока дальнего контекста; тщательнее, примерно вдвое дольше DPDFNet.",
+ "Whisper's largest; a 1.8 GB download, and it needs a strong computer.": "Самая большая Whisper; загрузка 1,8 ГБ, и нужен мощный компьютер.",
+ "messaging gateway": "шлюз сообщений"
 }

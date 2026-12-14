@@ -34,7 +34,7 @@
 
 from __future__ import annotations
 
-from harness.ui.words import tr, tr_n
+from harness.ui.words import catalog_text, tr, tr_n
 
 # The endings an account's or sign-in's name already has; any other is "<name> account".
 _THING_ENDINGS = (" account", " bot", " app", " licence", " license", " folder")
@@ -185,8 +185,8 @@ def feature_needs_of(m, accounts=(), *, installed: bool = False, on: dict | None
                 connected.append(name)
             elif a.get("needs_who"):
                 waiting.append(name)
-        does = (getattr(ep, "service_does", "") or "").strip() \
-            or tr("Its {name}", name=getattr(ep, "service_name", "") or ep.id)
+        does = catalog_text(getattr(ep, "service_does", "")) \
+            or tr("Its {name}", name=catalog_text(getattr(ep, "service_name", "")) or ep.id)
         off = installed and (on or {}).get(ep.id) is False
         if connected:
             state = (tr("It runs once {name} is installed.", name=short) if not installed

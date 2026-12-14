@@ -72,7 +72,3 @@ def check(run_dir: Path, incoming: int, *, agent: str) -> None:
     if used + max(0, int(incoming)) <= maximum:
         return
     raise StorageLimitReached(used, max(0, int(incoming)), maximum)
-
-
-def biggest_note() -> str:
-    return "Haskap checks at write and hand-off boundaries; one large command write can briefly overshoot."

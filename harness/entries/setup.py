@@ -166,18 +166,29 @@ def browser_signins(entry) -> dict:
 #   GPU environments, install.environments gpu: nvidia, whose size its page shows beside its
 #   own), "optional" (its optional downloads that wait for the person's yes, each with its
 #   answer kept: harness.entries.optional_terms.status; left out when none), "installed": True}.
-#   An entry
-#   that is not installed has {"installed": False}, with "licence" when it asks for one to be
-#   accepted first (its Install is refused until it is).
+#   An entry that is not installed has {"installed": False, "accounts", "services", "home"}, with
+#   "licence" when it asks for one to be accepted first (its Install is refused until it is): its
+#   accounts can be connected before it is installed too, the same as after.
 def setup_of(entry) -> dict | None:
     m = entry.manifest
     from harness.entries import licence_accept
 
     licence = licence_accept.status(entry)
     if not _installed(entry):
-        # Before it is installed its Setup says its size (drawn from its card) and the licence it
-        # asks accepted first, if any (install.accept).
-        return {"installed": False, **({"licence": licence} if licence is not None else {})}
+        from harness.entries import accounts
+
+        # Before it is installed its Setup says its size (drawn from its card), the licence it
+        # asks accepted first, if any (install.accept), and its accounts, with Connect: an
+        # account is connected whenever, before the entry is installed as well as after, because
+        # connecting one only saves a key (accounts.save), which needs no install (the Hermes
+        # precedent: you can connect whenever). Its services are listed too, so a service's
+        # accounts are grouped the same way once it runs. A sandbox sign-in still waits for
+        # install (it runs the vendor's sign-in in the entry's own sandbox).
+        services = [{"id": p.id, "summary": " ".join(p.summary.split())}
+                    for p in m.entry_points if getattr(p, "service", False)]
+        return {"installed": False, "accounts": accounts.shown(accounts.uses(m)),
+                "services": services, "home": bool(m.sandbox.home),
+                **({"licence": licence} if licence is not None else {})}
     services = [{"id": p.id, "summary": " ".join(p.summary.split())}
                 for p in m.entry_points if getattr(p, "service", False)]
     from harness.entries import install

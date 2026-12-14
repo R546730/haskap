@@ -30,7 +30,7 @@ from harness.paths import kimi_code_home
 from harness.runtime import file_lock
 from harness.runtime.language import kept
 from harness.subscription import kimi_server as ks
-from harness.ui.words import saying
+from harness.ui.words import saying, tr
 
 ROUTE = "kimi-code"
 # How a run's Kimi Code roles reach the model, decided where the accounts can be read
@@ -219,7 +219,7 @@ def view() -> dict:
 def poll(attempt_id: str = "") -> dict:
     with _lock:
         if not _attempt or (attempt_id and attempt_id != _attempt.get("id")):
-            return {"status": "unknown", "message": "No sign-in with that id is in progress."}
+            return {"status": "unknown", "message": tr("No sign-in with that id is in progress.")}
         if _attempt["status"] != "pending":
             return view()
         if ks.running() is None:

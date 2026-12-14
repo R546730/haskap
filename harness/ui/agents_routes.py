@@ -125,7 +125,7 @@ import secrets
 import threading
 import time
 
-from harness.ui.words import tr
+from harness.ui.words import tr, tr_known
 
 _log = logging.getLogger(__name__)
 _ID = re.compile(r"^planner-[0-9a-f]{16}$")
@@ -250,7 +250,7 @@ def overview() -> dict:
 
     return {"planner": planner.listing(),
             "connections": hosting.connected_refs(paid=True),
-            "guests": [{"id": g.id, "name": g.name, "does": g.does}
+            "guests": [{"id": g.id, "name": g.name, "does": tr_known(g.does)}
                        for g in agent_trash.guests()]}
 
 
