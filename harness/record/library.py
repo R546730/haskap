@@ -240,10 +240,6 @@ def tombstones() -> list[dict]:
     return jsonl.read_jsonl(path) if path.is_file() else []
 
 
-def tombstone(sha256: str) -> dict | None:
-    return next((row for row in reversed(tombstones()) if row.get("sha256") == sha256), None)
-
-
 def active_uses(runs_roots: list[Path], row: dict) -> list[str]:
     from harness.record import run_dirs
 

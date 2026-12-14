@@ -38,11 +38,12 @@ def _other_bytes(used: int) -> int:
 
 # Returns: The Storage figures: the Library's use and limit, Haskap's own workspaces (one per
 #   conversation, harness.haskap_agents.workspace: counted toward the limit when Haskap writes
-#   there), and the rest of Haskap's data.
-def summary(state) -> dict:
+#   there), and the rest of Haskap's data. A Library listing already knows its total.
+def summary(state, *, used: int | None = None) -> dict:
     from harness.haskap_agents import workspace
 
-    used = sum(row["size"] for row in library.index(roots(state), state.tickets_root))
+    if used is None:
+        used = sum(row["size"] for row in library.index(roots(state), state.tickets_root))
     try:
         spaces = workspace.total_bytes()
     except Exception:  # noqa: BLE001 - a figure, never a reason the page fails
@@ -52,8 +53,11 @@ def summary(state) -> dict:
             "note": storage.biggest_note()}
 
 
+# Returns: Matching items and storage for the whole Library from the same index.
 def answer(state, *, search: str = "", sort: str = "recent") -> dict:
-    rows = library.index(roots(state), state.tickets_root)
+    runs = roots(state)
+    rows = library.index(runs, state.tickets_root)
+    used = sum(row["size"] for row in rows)
     needle = " ".join(search.lower().split())
     if needle:
         rows = [row for row in rows if needle in " ".join([
@@ -69,14 +73,16 @@ def answer(state, *, search: str = "", sort: str = "recent") -> dict:
         raise ValueError("Sort must be Recent or Biggest")
     from harness.record import library_inputs
 
+    deleted = {t["sha256"] for t in library.tombstones()
+               if isinstance(t.get("sha256"), str)} if rows else set()
     for row in rows:
-        row["active_run"] = library.active_uses(roots(state), row)
-        row["deleted"] = bool(library.tombstone(row["sha256"]))
+        row["active_run"] = library.active_uses(runs, row)
+        row["deleted"] = row["sha256"] in deleted
         # What its file is for a run (the Library picker's kind filter, and the matching of a
         # plan's steps): its kind id ("" for none) and its short name.
         row["input_kind"] = library_inputs.kind_of(row)
         row["input_kind_name"] = library_inputs.kind_name(row)
-    return {"items": rows, "storage": summary(state)}
+    return {"items": rows, "storage": summary(state, used=used)}
 
 
 def delete(state, body: dict) -> dict:
