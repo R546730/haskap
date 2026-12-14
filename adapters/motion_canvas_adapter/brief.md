@@ -2,7 +2,8 @@
 Purpose: What Motion Canvas's host is told before the task: how to write a Motion Canvas
   project with the pinned installation and render it offline with Motion Canvas's own editor
   in the pinned Chrome, and where the video goes. {install}, {source} and {outputs} are filled
-  in per run; this comment is left out.
+  in per run ({install_posix} and {outputs_posix}: those folders written with /, for the
+  strings of its code; {exe}: .exe on Windows); this comment is left out.
 Used by: harness.entries.packs.brief (manifest pack.brief). -->
 # How Motion Canvas runs here
 
@@ -21,7 +22,8 @@ latex, media, rendering), and each component's options are in the type definitio
 To make a video:
 
 1. Make a project folder `motion` in the working copy, and link the installed packages into
-   it: `ln -s {install}/node_modules motion/node_modules`.
+   it: `ln -s {install}/node_modules motion/node_modules` (on Windows, in PowerShell:
+   `New-Item -ItemType Junction -Path motion\node_modules -Target {install}\node_modules`).
 2. Write `motion/vite.config.ts` exactly as:
 
    ```ts
@@ -31,7 +33,7 @@ To make a video:
    import ffmpeg from '@motion-canvas/ffmpeg';
 
    export default defineConfig({
-     plugins: [motionCanvas({output: '{outputs}'}), ffmpeg()],
+     plugins: [motionCanvas({output: '{outputs_posix}'}), ffmpeg()],
      cacheDir: '.vite',
      server: {fs: {allow: [searchForWorkspaceRoot(process.cwd()), realpathSync('node_modules')]}},
    });
@@ -59,12 +61,11 @@ To make a video:
 
    ```js
    import {spawn} from 'node:child_process';
-   import {existsSync} from 'node:fs';
-   import {join} from 'node:path';
    import {chromium} from 'playwright-core';
 
-   const chrome = process.env.PATH.split(':').map(d => join(d, 'chromium')).find(existsSync);
-   const vite = spawn('vite', ['--port', '9000', '--strictPort', '--host', '127.0.0.1'],
+   const chrome = '{install_posix}/browser/chrome-headless-shell{exe}';
+   const vite = spawn(process.execPath, ['{install_posix}/node_modules/vite/bin/vite.js',
+     '--port', '9000', '--strictPort', '--host', '127.0.0.1'],
      {stdio: ['ignore', 'pipe', 'inherit']});
    await new Promise((ok, no) => {
      vite.stdout.on('data', d => { process.stdout.write(d); if (String(d).includes('Local')) ok(); });

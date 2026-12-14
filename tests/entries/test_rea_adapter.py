@@ -18,8 +18,8 @@ from harness.entries import install, packs, registry
 from tests.support.sources import assert_source
 
 NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "REA runs only on Linux and macOS (its manifest names no Windows platform), so its "
-    "build and pinned Node are theirs"))
+    "its stand-in pinned Node is a POSIX shell script, which Windows does not run (the Windows "
+    "build is checked by test_on_windows_the_build_runs_its_pinned_node_exe_with_the_toolchains_npm)"))
 
 
 def _entry():
@@ -191,19 +191,23 @@ def test_the_build_refuses_a_node_that_is_not_the_pinned_version(tmp_path, monke
         install._npm_build_into(e, tmp_path / "env", tmp_path / "tmp", tmp_path)
 
 
-@NOT_WINDOWS
 def test_its_pinned_node_is_the_version_its_engines_require():
     m = _entry().manifest
-    # One build of it for each platform REA runs on, Macs included (nodejs.org's own).
-    assert set(m.install.extra) == {"linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"}
+    # One build of it for each platform REA runs on, Macs and Windows x64 included (nodejs.org's
+    # own: Windows' a zip with node.exe at its top).
+    assert set(m.install.extra) == {"linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64",
+                                    "windows-x64"}
     assert set(m.platforms) == set(m.install.extra) and not m.install.data
     for plat, downloads in m.install.extra.items():
         (node,) = [d for d in downloads if d.to == "node"]
         assert f"/v{m.install.node}/" in node.url and node.url.startswith("https://nodejs.org/")
-        assert node.url.endswith(f"-{plat}.tar.xz") and node.size > 0
-        assert re.fullmatch(r"[0-9a-f]{64}", node.sha256)
-        assert node.only and all(f"-{plat}/" in o for o in node.only)
-    assert m.pack.mcp["rea"].command == str(install.PINNED_NODE)
+        named = plat.replace("windows", "win")
+        assert node.url.endswith(f"-{named}.zip" if named != plat else f"-{plat}.tar.xz")
+        assert node.size > 0 and re.fullmatch(r"[0-9a-f]{64}", node.sha256)
+        assert node.only and all(f"-{named}/" in o for o in node.only)
+    server = m.pack.mcp["rea"]
+    assert server.platform_commands.get(install.platform_key(), server.command) == \
+        install.PINNED_NODE.as_posix()
 
 
 def test_a_real_installation_holds_the_built_runtime():
@@ -258,3 +262,66 @@ def test_on_windows_the_build_runs_its_pinned_node_exe_with_the_toolchains_npm(t
 
     assert toolchains.npm_argv(got) == [str(got / "node.exe"),
                                         str(got / "node_modules" / "npm" / "bin" / "npm-cli.js")]
+
+
+# ------------------------------------------------------------------ jailed run
+
+def _ready() -> bool:
+    from tests.entries.test_skill_packs import _codex_ready
+
+    e = registry.entries().get("rea")
+    return (e is not None and install.installed(e) is not None and _codex_ready()
+            and install.platform_key() in registry.get("codex").manifest.platforms)
+
+
+# The real broker and jail, the pinned Codex against the Responses stand-in: Codex starts REA's
+# MCP server (this platform's command: the pinned node.exe on Windows) in the jail and calls its
+# guidance search, which answers as REA's own (its guide bundle is not part of the pinned
+# source, so it says the bundle is unavailable); the report the model writes is the entry's
+# output.
+@pytest.mark.skipif(not _ready(), reason="REA or Codex is not installed, or no sandbox here")
+def test_codex_jailed_calls_reas_mcp_server_on_its_pinned_node(tmp_path):
+    import shutil
+    import tempfile
+
+    from harness.entries import broker
+    from harness.entries import run as entry_run
+    from harness.runtime import proxy, risk_checker
+    from tests.support.standin_responses import Responses, call, text
+
+    class Checker:
+        async def check(self, action, **kw):
+            return risk_checker.Decision(True, "checked")
+
+    report = tmp_path / "out" / "analysis.md"
+    write = (f"Set-Content -Path '{report}' -Value 'REA report'" if sys.platform == "win32"
+             else f"printf 'REA report\\n' > {report}")
+    steps = [call("search_guidance", {"query": "JavaScript module"}, namespace="mcp__rea"),
+             call("exec_command", {"cmd": write}), text("Done.")]
+    stand = Responses(lambda body, n: steps[min(n, len(steps) - 1)])
+    (tmp_path / "ws").mkdir()
+    target = tmp_path / "target.bin"
+    target.write_bytes(b"MZ\x90\x00" + bytes(range(256)))
+    task = tmp_path / "task.md"
+    task.write_text("What is this file?\n", encoding="utf-8")
+    ptmp = Path(tempfile.mkdtemp(prefix="hxr-", dir="/tmp"))
+    b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
+    try:
+        outcome = entry_run.run_entry(
+            "rea", "analyse", proxy_state=proxy.ProxyState({}, generations={}),
+            proxy_port=stand.port, provider="openai", workspace=tmp_path / "ws",
+            outputs_dir=tmp_path / "out", scratch=tmp_path / "scratch",
+            inputs={"target": target, "task": task}, connection="api_key", model="openai/gpt-5.4",
+            checker=Checker(), broker_path=str(ptmp / broker.SOCKET_NAME), tmp=ptmp)
+    finally:
+        b.stop()
+        stand.close()
+        shutil.rmtree(ptmp, ignore_errors=True)
+    bodies = [r["body"] for r in stand.responses()]
+    outputs = [str(i.get("output")) for body in bodies for i in (body.get("input") or [])
+               if isinstance(i, dict) and str(i.get("type") or "").endswith("call_output")]
+    assert outcome.status == "completed", (outcome, outputs)
+    # REA's own tools were offered to the model, and its search answered from its bundle.
+    assert "search_guidance" in json.dumps(bodies[0])
+    assert "installed_rea_guidance" in outputs[0], outputs[0][:2000]
+    assert report.read_text(encoding="utf-8").strip() == "REA report"
