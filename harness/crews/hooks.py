@@ -75,11 +75,10 @@ def teammate_says(node, doc: dict, peer: str, name: str, text: str, mid: str) ->
     def record(c):
         c.setdefault("messages", []).append({"who": "person", "text": text, "at": time.time(),
                                              "from": peer, "name": name, "mid": mid})
-        return [g.get("name") or g.get("id") for g in c.get("guests") or []
-                if isinstance(g, dict)]
+        return chat.agent_names(c)
 
     agents = chat.edit(root, cid, record)
-    if chat.only_for_people(text, people, [a for a in agents if isinstance(a, str)]):
+    if chat.only_for_people(text, people, agents):
         return
     # Each turn is paid on the host's connections: a teammate gets at most TURNS_MOST of them
     # in TURN_WINDOW; past that their messages are said, unanswered, and the chat says so once.
@@ -96,7 +95,7 @@ def teammate_says(node, doc: dict, peer: str, name: str, text: str, mid: str) ->
         try:
             with chat.speaking_as(peer, name):
                 conv = groupchat._load_conv(Planner, cid, root)
-                conv.run(chat.without_people(text, people))
+                conv.run(chat.without_people(text, people, agents))
             return
         except conversation.Busy:
             # Someone is speaking: Haskap answers when they finish (as a message of yours waits).
