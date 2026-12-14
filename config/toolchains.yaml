@@ -442,8 +442,8 @@ entry_python_3_10:
 # sandbox.needs: browser; harness.runtime.browser_relay), in a jail of its own, on every platform:
 # Chrome for Testing 156.0.8078.80, the builds and sha256 Hermes Agent's own package lock pins
 # (catalog_upstream/hermes-agent/pm/lock.json, "chromium": Playwright's CDN copy of Chrome for
-# Testing, which has a Linux ARM64 build). Started headless with its control channel on a pipe.
-# Installed on demand with such an entry (harness.entries.needs.install_for).
+# Testing, which has a Linux ARM64 build); on Windows its Chrome Headless Shell. Started headless
+# with its control channel on a pipe. Installed on demand with such an entry (harness.entries.needs.install_for).
 relay_browser:
   version: "156.0.8078.80"
   url: https://cdn.playwright.dev/builds/cft/156.0.8078.80/linux64/chrome-linux64.zip
@@ -466,6 +466,15 @@ relay_browser:
     sha256: 672b79dc79fdf28bb2ec9787b7fa33810c2b3cfd946a0fb4d3b72775f4e6fd9a
     binary: "chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
     checked: "2026-11-20"        # against Hermes Agent v0.23.3's pm/lock.json
+  # Windows: Chrome Headless Shell, Chrome for Testing's Windows build of the same Chrome (the
+  # full Chrome stops in an AppContainer: harness.runtime.browser_relay says why), 156.0.8078.4,
+  # the build and sha256 the Windows downloads of Marp's and Mermaid CLI's entries pin.
+  win32-x64:
+    version: "156.0.8078.4"
+    url: https://cdn.playwright.dev/builds/cft/156.0.8078.4/win64/chrome-headless-shell-win64.zip
+    sha256: 5af4c82cf4b351ec4bad4c71dcf938af14fccea8a0eb0d5c2a7b49ccc922698c
+    binary: chrome-headless-shell-win64/chrome-headless-shell.exe
+    checked: "2026-12-14"        # the same file as adapters/marp_adapter/manifest.yaml's
 # The desktop driver Hermes Agent's computer use drives (trycua's cua-driver-rs 0.52.0), the
 # builds and sha256 its own package lock pins (catalog_upstream/hermes-agent/pm/lock.json,
 # "cua-driver"); it drives the entry's own virtual display (sandbox.needs: display). Installed with

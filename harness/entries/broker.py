@@ -3789,10 +3789,19 @@ def _needs(m) -> tuple[str, ...]:
 
 
 # Returns: ``path`` (a program or file of an installation), or on Windows, where the
-#   installation has none by that name, its Windows build there: the name with .exe.
+#   installation has none by that name, its Windows build there: the name with .exe, or for a
+#   Python environment's bin/<program> its Scripts\<program>.exe (bin/python its python.exe).
 def _windows_build(path: str) -> str:
-    if sys.platform == "win32" and not os.path.exists(path) \
-            and os.path.isfile(path + ".exe"):
+    if sys.platform != "win32" or os.path.exists(path):
+        return path
+    p = Path(path)
+    if p.parent.name == "bin" and (p.parent.parent / "pyvenv.cfg").is_file():
+        env = p.parent.parent
+        alt = install.venv_python(env) if p.name in ("python", "python3") else \
+            install.venv_bin(env) / (p.name + ".exe")
+        if alt.is_file():
+            return str(alt)
+    if os.path.isfile(path + ".exe"):
         return path + ".exe"
     return path
 
@@ -3835,6 +3844,12 @@ def _windows_tool_programs(pack, mounts, private_tmp: Path,
         name, program = m[2].rsplit("/", 1)[1], Path(m[1])
         if program.name.lower() == f"{name}.exe".lower() or program == packs.CONTAINER_TOOL:
             out.append(m)
+            continue
+        alias = program.with_name(f"{name}.exe")
+        if program.suffix.lower() == ".exe" and alias.is_file():
+            # Its copy under the tool's name, which install made (a program that acts by the
+            # name it is started by, as Bun's bunx).
+            out.append((m[0], str(alias), m[2]))
             continue
         try:
             command = packs.windows_command(pack, root, program, found)

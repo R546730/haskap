@@ -2121,7 +2121,6 @@
  "needs a container daemon (Podman) for the Linux containers its skills build and run, and Windows cannot run one without WSL or a virtual machine, which Haskap does not use on Windows": "需要为其技能构建和运行的 Linux 容器提供容器守护进程（Podman），而 Windows 没有 WSL 或虚拟机就无法运行它，Haskap 在 Windows 上不使用它们",
  "needs a server stack on its pinned Linux container images, and Windows cannot run Linux containers without WSL or a virtual machine, which Haskap does not use on Windows": "需要基于其固定 Linux 容器镜像的服务器栈，而 Windows 没有 WSL 或虚拟机就无法运行 Linux 容器，Haskap 在 Windows 上不使用它们",
  "needs a GPU passed into its sandbox, and Haskap's Windows sandbox (an AppContainer) is given no GPU access": "需要把 GPU 传入其沙箱，而 Haskap 的 Windows 沙箱（AppContainer）没有获得 GPU 访问权限",
- "needs a browser in a sandbox of its own, which Haskap's Windows sandbox does not give yet: a browser in an AppContainer needs its own way to the relay, not built yet": "需要在专属沙箱中运行的浏览器，而 Haskap 的 Windows 沙箱尚不提供：AppContainer 中的浏览器需要自己通往中继的途径，该功能尚未构建",
  "reads public web pages itself, which needs a Linux network namespace to send every connection its tools make through Haskap's checks; macOS has none, and a way out its tools could go around is not given": "会自己读取公共网页，这需要用 Linux 网络命名空间把它的工具建立的每个连接都送经 Haskap 的检查；macOS 没有网络命名空间，而 Haskap 不会留下一条它的工具可以绕开检查的出路",
  "has Haskap stand in for model hosts its tools hard-code, which needs a Linux network namespace to send their connections to Haskap; macOS has none": "会让 Haskap 代替其工具硬编码的模型主机，这需要用 Linux 网络命名空间把它们的连接发送到 Haskap；macOS 没有网络命名空间",
  "a virtual display": "虚拟显示",
