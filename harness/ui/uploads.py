@@ -131,14 +131,13 @@ def answer(state, length: int, stream) -> tuple[int, dict]:
                          "attachment": unsent[0] if unsent else None}
         dups = [r for r in rows if str(r.get("name") or "").lower() == clean.lower()]
         ask = same_name.ask_on_upload()
-        if dups and ask and choice == "ask":
-            return 409, {"duplicate": True, "name": clean, "kind": "duplicate",
-                         "message": tr("“{name}” is already in your Library.", name=clean),
-                         "keep_both_name": same_name.free_name(clean, [r.get("name") or ""
-                                                                      for r in rows]),
-                         "existing": _chip(dups[0])}
-        if dups and (choice == "keep_both" or not ask):
-            new = same_name.free_name(clean, [r.get("name") or "" for r in rows])
+        if dups and (choice != "replace" or not ask):
+            new = same_name.free_name(clean, (r.get("name") or "" for r in rows),
+                                      limit=attachments.NAME_MAX)
+            if ask and choice == "ask":
+                return 409, {"duplicate": True, "name": clean, "kind": "duplicate",
+                             "message": tr("“{name}” is already in your Library.", name=clean),
+                             "keep_both_name": new, "existing": _chip(dups[0])}
             try:
                 rec = attachments.start(state.tickets_root, new, data, limits)
             except attachments.AttachmentError as exc:
