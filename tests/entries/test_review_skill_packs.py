@@ -59,11 +59,12 @@ def test_its_pin_licence_and_every_skill(pack_id):
 
 def test_sentry_skills_has_its_tools_and_its_accounts():
     m = registry.load_one("sentry-skills").manifest
-    # Each computer's own build of each, on Windows too (a .exe, npm's own .cmd).
+    # Each computer's own build of each, on Windows too (a .exe; npm's own npm-cli.js).
     assert not m.pack.tools and "windows-x64" in m.platforms
     for plat in m.platforms:
         assert set(m.pack.platform_tools[plat]) == {"uv", "uvx", "gh", "node", "npm", "npx"}
-    assert m.pack.platform_tools["windows-x64"]["npm"] == "node/bin/npm.cmd"
+    assert m.pack.platform_tools["windows-x64"]["npm"] == \
+        "node/bin/node_modules/npm/bin/npm-cli.js"
     assert m.network.web == "public"
     # Its security-review references are CC BY-SA 4.0, kept with their licence file.
     assert "skills/security-review/LICENSE" in m.upstream.licence_files

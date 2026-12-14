@@ -330,7 +330,9 @@ pack:
       risk: R3
       note: "It archives issues in Sentry's own sentry/javascript project through Sentry's MCP server, with your Sentry sign-in."
     - {name: typing-exclusion-worker, path: skills/typing-exclusion-worker, risk: R1}
-  # Its skills' programs, each its Windows build there (a .exe, npm's own .cmd).
+  # Its skills' programs, each its Windows build there (a .exe; npm's own npm-cli.js and
+  # npx-cli.js, which a host runs through programs of their names:
+  # broker._windows_tool_programs).
   platform_tools:
     linux-x64: &unix_tools {uv: uv/uv, uvx: uv/uvx, gh: gh/bin/gh, node: node/bin/node,
                             npm: node/bin/npm, npx: node/bin/npx}
@@ -338,7 +340,8 @@ pack:
     darwin-x64: *unix_tools
     darwin-arm64: *unix_tools
     windows-x64: {uv: uv/uv.exe, uvx: uv/uvx.exe, gh: gh/bin/gh.exe, node: node/bin/node.exe,
-                  npm: node/bin/npm.cmd, npx: node/bin/npx.cmd}
+                  npm: node/bin/node_modules/npm/bin/npm-cli.js,
+                  npx: node/bin/node_modules/npm/bin/npx-cli.js}
   # Its tools' own switches: no update checks or prompts.
   env:
     GH_NO_UPDATE_NOTIFIER: "1"

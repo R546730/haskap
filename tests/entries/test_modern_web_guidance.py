@@ -8,8 +8,9 @@
 #   resolves that command to the pinned CLI with no network; telemetry is off. With the real
 #   pinned install and a sandbox, the documented search / retrieve / list / legacy-scan commands
 #   run in the pack's host jail with the network denied, and the guides are offered read-only.
-#   On Windows the same wrapper runs on the pinned node.exe through .cmd launchers its build
-#   writes beside it, and the jailed commands run in Windows PowerShell, a host's shell there.
+#   On Windows the same wrapper and CLI run on the pinned node.exe through programs of their
+#   names (broker._windows_tool_programs), and the jailed commands run in Windows PowerShell, a
+#   host's shell there.
 # Used by: pytest (scripts/run_tests.py collects it). The jailed runs need the pinned install
 #   (harness entries install modern-web-guidance) and a sandbox (bubblewrap, or Windows').
 
@@ -86,8 +87,8 @@ def test_the_runtime_is_pinned_to_the_npm_tarball_on_every_platform():
         assert d.unpack == "tar.gz" and d.strip == 1
     # The CLI's bin is its program; it is never built or fetched from source.
     assert m.install.program == "skills/modern-web-guidance/modern-web.mjs"
-    # On Windows its launcher (cmd runs no .mjs).
-    assert m.install.programs == {"windows-x64": "bin/modern-web-guidance.cmd"}
+    # The same on Windows (a host runs it through a program of its name there).
+    assert not m.install.programs
     # Node 26.13.1, the shared Haskap pin (same URLs as config/toolchains.yaml), per platform.
     for plat, (node, *rest) in m.install.extra.items():
         assert not rest
@@ -129,22 +130,11 @@ def test_the_build_step_writes_exactly_the_committed_offline_wrapper():
     assert step[0] == "node" and step[1] == "-e"
     b64 = step[-1]
     assert base64.b64decode(b64).decode("utf-8") == _shim_source()
-    # Every platform builds the same wrapper.
+    # Every platform builds the same wrapper (on Windows from node.exe's own folder).
     for plat in m.install.release:
-        if plat != "windows-x64":
-            assert m.install.builds[plat][0].steps[0][-1] == b64
-    # Windows writes it too, and the launchers PowerShell and cmd run by name: bin/npx.cmd
-    # starts the pinned node.exe on it, bin/modern-web-guidance.cmd on the bundled CLI.
-    (win,) = m.install.builds["windows-x64"]
-    assert win.makes == ("bin/npx", "bin/npx.cmd", "bin/modern-web-guidance.cmd")
-    (step,) = win.steps
-    files = dict(zip(step[3::2], (base64.b64decode(b).decode("utf-8") for b in step[4::2])))
-    assert files == {
-        "{install}/bin/npx": _shim_source(),
-        "{install}/bin/npx.cmd": '@"%~dp0..\\node\\node.exe" "%~dp0npx" %*\r\n',
-        "{install}/bin/modern-web-guidance.cmd":
-            '@"%~dp0..\\node\\node.exe" '
-            '"%~dp0..\\skills\\modern-web-guidance\\modern-web.mjs" %*\r\n'}
+        (b,) = m.install.builds[plat]
+        assert b.makes == ("bin/npx",) and b.steps == builds[0].steps, plat
+        assert b.path == (("node",) if plat == "windows-x64" else ("node/bin",)), plat
 
 
 def test_the_wrapper_resolves_the_documented_command_offline_with_telemetry_off():
@@ -154,8 +144,8 @@ def test_the_wrapper_resolves_the_documented_command_offline_with_telemetry_off(
     for plat in m.install.release:
         tools = m.pack.platform_tools[plat]
         if plat == "windows-x64":
-            assert tools == {"node": "node/node.exe", "npx": "bin/npx.cmd",
-                             "modern-web-guidance": "bin/modern-web-guidance.cmd"}
+            assert tools == {"node": "node/node.exe", "npx": "bin/npx",
+                             "modern-web-guidance": "skills/modern-web-guidance/modern-web.mjs"}
         else:
             assert tools["npx"] == "bin/npx" and tools["node"] == "node/bin/node"
     assert m.pack.env.get("DISABLE_TELEMETRY") == "1"       # telemetry off for the whole jail

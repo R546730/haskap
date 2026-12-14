@@ -48,10 +48,11 @@ def test_it_is_a_sound_pack_of_all_its_skills():
                                     "windows-x64"}
     assert all(d.url.startswith("https://nodejs.org/dist/v24.21.0/")
                for ds in m.install.extra.values() for d in ds)
-    # On Windows node.exe, and npm's own npm.cmd and npx.cmd (its PowerShell scripts left out).
+    # On Windows node.exe, and npm's own npm-cli.js and npx-cli.js (a host runs each through a
+    # program of its name; its PowerShell scripts are left out).
     assert not m.pack.tools and "windows-x64" in m.platforms
     assert all(set(m.pack.platform_tools[p]) == {"node", "npm", "npx"} for p in m.platforms)
-    assert m.pack.platform_tools["windows-x64"]["npm"] == "node/npm.cmd"
+    assert m.pack.platform_tools["windows-x64"]["npm"] == "node/node_modules/npm/bin/npm-cli.js"
     (win,) = m.install.extra["windows-x64"]
     assert "*/*.ps1" in win.skip
     # shadcn's CLI from the registry (its risk), and Gemini's pictures through the proxy.

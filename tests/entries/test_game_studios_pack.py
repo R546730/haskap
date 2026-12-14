@@ -73,7 +73,8 @@ def test_its_pin_licence_shelf_and_skills():
         win = plat == "windows-x64"
         assert tools["butler"] == ("butler/butler.exe" if win else "butler/butler")
         assert tools["node"] == ("node/node.exe" if win else "node/bin/node")
-        assert tools["npm"] == ("node/npm.cmd" if win else "node/bin/npm")
+        assert tools["npm"] == ("node/node_modules/npm/bin/npm-cli.js" if win
+                                else "node/bin/npm")
         # On Windows its scripts' POSIX shell: the pinned BusyBox (Haskap's own pin) as bash.
         assert tools.get("bash") == ("shell/bash.exe" if win else None)
     shell = [d for d in m.install.extra["windows-x64"] if d.to == "shell/bash.exe"]
