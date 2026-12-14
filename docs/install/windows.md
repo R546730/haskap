@@ -306,6 +306,32 @@ Claude SEO's own scripts refuse a proxy at a loopback address, and a proxy is a 
 jail's only way out, so its site audit's own crawler fetches nothing there; its one-page review,
 which reads the page through Haskap's fetch tool, works.
 
+Some skill packs name Windows x64 with each program as its project builds it for Windows,
+and leave out what has no Windows build they can use:
+
+- Spec Kit sets up a working copy (`specify init`) and runs its workflows. Its review gates
+  ask on a terminal, which on Linux and macOS is a pseudo-terminal of its own; Windows has
+  none, so there its workflow reads its gates' choices from a stand-in for one inside its
+  process, and each gate is asked of you as on Linux. Its steps' agents run through Haskap's
+  wrappers, each a program (`claude.exe`, `codex.exe`) whose lines run in the pinned BusyBox
+  sh; the programs it starts itself get no grant token, and its own process is one no other
+  process of its AppContainer may open.
+- Knowledge Work runs its Python (scvi-tools' layer included, on PyTorch's CPU build), Java 17
+  (Temurin's Windows build) and its PDF viewer's Node; not Nextflow, whose launcher is a bash
+  script and which needs WSL on Windows.
+- PM Claude Skills runs its skills' scripts on Node's Windows build.
+- Anthropic Skills runs Node (with its packages, which `require()` finds from any script:
+  on Windows a copy of them is in Node's global folder, where Linux has a link), pandoc,
+  qpdf's MinGW build, poppler-windows, Playwright's headless Chrome and Tesseract (taken out
+  of the Tesseract project's installer by the pinned 7-Zip, never run, with the same pinned
+  English and orientation data as on Linux); not LibreOffice, which publishes Windows builds
+  only as an MSI installer, so those steps say it is not there, as on a Mac. Its skill-creator
+  is not offered there (its nested `claude` is a wrapper a Windows jail cannot name).
+- Scientific Writer runs TeX from TinyTeX's Windows build of the same release (its programs
+  as `.exe` files; `latexmk`, `texcount` and the other script programs on the Perl TeX Live
+  ships for Windows), the same added poster and slide packages, and poppler-windows'
+  `pdftoppm`.
+
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
 

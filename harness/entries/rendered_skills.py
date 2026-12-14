@@ -327,7 +327,8 @@ class SkillService:
     #   is inside one of the roots and reached through no link.
     # Errors: Refused otherwise.
     def _inside(self, cwd: str) -> Path:
-        p = Path(os.path.normpath(cwd)) if cwd.startswith("/") else None
+        # (An absolute path: on Windows one with its drive, C:\...)
+        p = Path(os.path.normpath(cwd)) if os.path.isabs(cwd) else None
         if p is None or os.path.realpath(p) != str(p) or not any(
                 r == p or r in p.parents for r in self.roots):
             raise Refused(f"the call's folder {cwd!r} is not one the entry may write")

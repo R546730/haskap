@@ -2783,6 +2783,9 @@ SHELL = re.compile(r"!`([^`]+)`")
 REFUSED_KEYS = ("agent", "model", "subagent", "subtask")
 ALLOWED_RECIPE = {"version", "title", "description", "author", "parameters", "extensions",
                   "activities", "instructions", "prompt", "response"}
+# The jail's system Python, which runs Haskap's checked shell: on Windows this helper's own
+# interpreter (Haskap's, which the Windows jail trusts), as its wrappers name it there.
+PYTHON = sys.executable if sys.platform == "win32" else "/usr/bin/python3"
 
 
 def refuse(why):
@@ -2847,7 +2850,7 @@ def expand(template, given, checked):
         text = filled.strip()
     outputs = []
     for m in SHELL.finditer(text):
-        got = subprocess.run(["/usr/bin/python3", "-I", checked, "-c", m.group(1)],
+        got = subprocess.run([PYTHON, "-I", checked, "-c", m.group(1)],
                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, check=False)
         outputs.append(got.stdout.decode("utf-8", "replace"))
@@ -2893,8 +2896,12 @@ def opencode(argv):
         refuse(f"opencode: Haskap does not run the command {name}: it names its own "
                f"{', '.join(named)}, which Haskap's OpenCode takes from no orchestrator")
     text = expand(template, " ".join(message), checked)
-    os.execv(binary, [binary, "run", *flags, *rest,
-                      *(["--"] if text.startswith("-") else []), text])
+    argv = [binary, "run", *flags, *rest, *(["--"] if text.startswith("-") else []), text]
+    if sys.platform == "win32":
+        # Windows has no exec: a new process, whose exit status is this one's.
+        sys.stdout.flush()
+        sys.exit(subprocess.run(argv, check=False).returncode)
+    os.execv(binary, argv)
 
 
 def recipe(argv):

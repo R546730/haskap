@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -100,7 +101,22 @@ def test_its_release_and_the_skills_it_offers():
                                   ("baposter/baposter.cls", "baposter/COPYING"))
     assert m.pack.env["TEXMFVAR"].startswith("~/")
     assert m.pack.env["TEXMFHOME"] == "{install}/texmf-extra"
-    assert {"pdflatex", "xelatex", "lualatex", "latexmk", "pdftoppm"} <= set(m.pack.tools)
+    # Each platform's own programs: Linux's, and on Windows x64 TinyTeX's Windows build of the
+    # same release (its .exe programs) with the same TeX tree added and poppler-windows'
+    # pdftoppm.
+    assert not m.pack.tools and set(m.pack.platform_tools) == {"linux-x64", "windows-x64"}
+    for plat, tools in m.pack.platform_tools.items():
+        assert {"pdflatex", "xelatex", "lualatex", "latexmk", "pdftoppm"} <= set(tools), plat
+    win = m.pack.platform_tools["windows-x64"]
+    assert set(win) == set(m.pack.platform_tools["linux-x64"])
+    assert all(p.endswith(".exe") for p in win.values())
+    assert all(p.startswith("tex/bin/windows/") for n, p in win.items() if n != "pdftoppm")
+    assert m.install.release["windows-x64"].url.endswith("/v2026.11/TinyTeX-v2026.11.zip")
+    assert m.install.programs["windows-x64"] == "tex/bin/windows/pdftex.exe"
+    tex_tree = [d for d in m.install.extra["linux-x64"] if d.to.startswith("texmf-extra")]
+    assert [d for d in m.install.extra["windows-x64"] if d.to.startswith("texmf-extra")] \
+        == tex_tree
+    assert m.platforms == ("linux-x64", "windows-x64")
     lock = (e.adapter_dir / "requirements.lock").read_text(encoding="utf-8")
     names = {ln.split("==")[0] for ln in lock.splitlines() if "==" in ln and not ln[0].isspace()}
     assert {"python-pptx", "pdf2image", "markitdown", "requests", "lifelines", "scholarly",
@@ -408,7 +424,9 @@ def _both_installed() -> bool:
 
 # In its host's real jail: the document skills' Python modules from this pack's own Python,
 # and Anthropic Skills' programs (Node with docx and pptxgenjs, pandoc, LibreOffice) on its
-# PATH; the docx skill's own script (merge_runs.py) runs from Anthropic Skills' source.
+# PATH; the docx skill's own script (merge_runs.py) runs from Anthropic Skills' source. On
+# Windows, in its AppContainer, the same with BusyBox's sh, Python as python, and no
+# LibreOffice (Anthropic Skills has none there).
 @pytest.mark.skipif(not _both_installed(), reason="Scientific Writer, Anthropic Skills or "
                     "Claude Code is not installed, or no sandbox")
 def test_its_document_skills_run_with_their_programs_in_its_jail(tmp_path):
@@ -416,11 +434,14 @@ def test_its_document_skills_run_with_their_programs_in_its_jail(tmp_path):
 
     from harness.runtime.run_env import subprocess_env
 
+    from tests.entries.test_anthropic_skills_pack import _shell
+
     docx = registry.get("anthropic-skills").source_dir / "skills" / "docx"
     run, ptmp = tmp_path / "run", tmp_path / "ptmp"
     ws = run / "ws"
     ws.mkdir(parents=True)
     ptmp.mkdir()
+    windows = sys.platform == "win32"
     script = (
         "set -e\n"
         "python3 -c 'import pypdf, reportlab, pytesseract, defusedxml, openpyxl, pptx, "
@@ -431,13 +452,17 @@ def test_its_document_skills_run_with_their_programs_in_its_jail(tmp_path):
         "node -e 'const d=require(\"docx\");const fs=require(\"fs\");"
         "d.Packer.toBuffer(new d.Document({sections:[{children:[new d.Paragraph(\"Haskap\")]}]}))"
         ".then(b=>fs.writeFileSync(\"a.docx\",b))'\n"
-        f"python3 {docx}/scripts/merge_runs.py a.docx -o merged.docx >/dev/null\n"
+        f"python3 {docx.as_posix()}/scripts/merge_runs.py a.docx -o merged.docx >/dev/null\n"
         "python3 -c 'import zipfile; assert b\"Haskap\" in zipfile.ZipFile(\"merged.docx\")"
         ".read(\"word/document.xml\"); print(\"merge ok\")'\n")
+    if windows:
+        # (Its Python as python: this bare jail has no workspace shell's python3 beside it.)
+        script = script.replace("python3 ", "python ").replace(
+            "command -v soffice >/dev/null && echo soffice ok\n", "")
     relay = winsock_unix.unix_bind(str(ptmp / "relay.sock"))
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[run])
     req = {"entry": "claude-code", "pack": "scientific-writer", "proxy_socket": "/tmp/relay.sock",
-           "plan": {"argv": ["/bin/sh", "-c", script],
+           "plan": {"argv": [*_shell(ws), script],
                     "env": {"HOME": str(ws), "TMPDIR": str(ws)},
                     "chdir": str(ws), "ro": [str(docx)], "rw": [str(ws)]}}
     cmd, env, tok = b.command(req)
@@ -447,5 +472,6 @@ def test_its_document_skills_run_with_their_programs_in_its_jail(tmp_path):
     finally:
         relay.close()
     assert proc.returncode == 0, proc.stderr[-3000:]
-    for line in ("py ok", "node ok", "pandoc ", "soffice ok", "merge ok"):
+    for line in ("py ok", "node ok", "pandoc ", *(() if windows else ("soffice ok",)),
+                 "merge ok"):
         assert line in proc.stdout, (line, proc.stdout, proc.stderr[-2000:])

@@ -205,6 +205,20 @@ def test_the_service_records_and_offers_a_read_only_copy(tmp_path):
     assert ok["approved"] == {"edit-program": {"SKILL.md": rows[0]["sha256"]}}
 
 
+# A call's folder is taken by its absolute path as this platform writes one (on Windows with its
+# drive, as an orchestrator's wrapper in the AppContainer gives it); a relative one, or one
+# outside the roots, is refused.
+def test_the_service_takes_a_calls_folder_by_this_platforms_absolute_path(tmp_path):
+    call = tmp_path / "work" / "call"
+    call.mkdir(parents=True)
+    svc = rendered_skills.SkillService(tmp_path / "s.sock", roots=(tmp_path / "work",),
+                                       offered=tmp_path / "offered", record=None)
+    assert svc._inside(str(call)) == call
+    for refused in ("work/call", str(tmp_path / "elsewhere")):
+        with pytest.raises(rendered_skills.Refused, match="not one the entry may write"):
+            svc._inside(refused)
+
+
 def _ready() -> bool:
     from tests.entries.test_run_entry import _bwrap_works
 
