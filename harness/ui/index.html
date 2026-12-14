@@ -814,7 +814,10 @@ button.small{font-size:13px;padding:3px 10px}
   padding:12px 14px;background:var(--raised)}
 .step .n{width:24px;height:24px;border-radius:min(50%,var(--r-cap));display:grid;place-items:center;flex:none;
   font-size:13px;font-weight:600;border:1px solid var(--line);color:var(--dim)}
-.step.done .n{background:var(--st-completed);border-color:var(--st-completed);color:var(--bg)}
+/* A done step: a light green ring holding a single-stroke check (doneCheck, inline SVG), not a
+   filled disc — lighter against the page, and the ring keeps the circular rhythm of the number. */
+.step.done .n{background:transparent;border-color:var(--st-completed);color:var(--st-completed)}
+.step.done .n svg{width:15px;height:15px}
 /* The step to take now is outlined; a later one is quieter until then. */
 .step.now{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .step.now .n{border-color:var(--accent);color:var(--ink)}
@@ -1130,7 +1133,8 @@ body:has(.modal) .skip-link{display:none}
 .empty .step .step-title{font-size:13px;font-weight:650;line-height:1.6}
 .empty .step .what .dim{font-size:12px;line-height:1.55;margin-top:5px}
 .empty .step > button{grid-column:2;justify-self:start;min-height:30px;font-size:12px;padding:0 11px;margin:2px 0 0}
-.empty .step.done .n{background:var(--sage);color:var(--st-completed);border-color:transparent}
+.empty .step.done .n{background:transparent;color:var(--st-completed);border-color:var(--st-completed)}
+.empty .step.done .n svg{width:13px;height:13px}
 .prompt-ideas{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 0}
 .prompt-ideas button{background:transparent;border-color:var(--line);min-height:38px;border-radius:min(999px,var(--r-cap));
   padding:0 14px;font-size:13px;color:var(--dim);gap:10px}
@@ -5897,11 +5901,24 @@ function renderWelcome(){
 }
 // Paints one start-page step: done (a check), the one to take now, or later; its detail; and its one
 // action button, or none (removed from the page, not hidden).
+// A completed step's mark: a single-stroke check with rounded ends, drawn as inline SVG (crisp at
+// any size, taking the step's colour) in place of the number, inside its green ring. Returns it.
+function doneCheck(){
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(ns, 'path'); p.setAttribute('d', 'M4.5 12.9L9.7 18 19.6 6.2');
+  p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor');
+  p.setAttribute('stroke-width', '2.4'); p.setAttribute('stroke-linecap', 'round');
+  p.setAttribute('stroke-linejoin', 'round');
+  svg.append(p); return svg;
+}
 function paintStep(li, s){
   li.className = 'step' + (s.done ? ' done' : s.now ? ' now' : '');
   li.dataset.state = s.done ? 'done' : s.now ? 'current' : 'later';
   if (s.now) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
-  li.querySelector('.n').textContent = s.done ? '✓' : li.dataset.key;
+  const nEl = li.querySelector('.n');
+  if (s.done) nEl.replaceChildren(doneCheck()); else nEl.textContent = li.dataset.key;
   li.querySelector('.step-title').textContent = s.title;
   const d = li.querySelector('.what .dim'); d.textContent = s.detail || ''; d.hidden = !s.detail;
   let b = li.querySelector(':scope > button');
