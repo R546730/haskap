@@ -1673,7 +1673,8 @@ def _store_lock(name: str, store: Path | None = None):
 
 # Moves the checked file ``cache`` to ``dest`` (a hard link when the disk allows it, so a
 # large file is not copied). ``cache`` is removed; a later download of the same pin starts
-# again, or continues from incoming/<sha256>.part when the last one stopped early.
+# again, or continues from incoming/<sha256>.part when the last one stopped early. On Windows
+# ``dest`` then takes the access list of the folder it is in (_inherit_here).
 # Errors: InstallError when ``dest`` is a link.
 def _give(cache: Path, dest: Path) -> None:
     try:
@@ -1692,6 +1693,9 @@ def _give(cache: Path, dest: Path) -> None:
     except OSError:
         shutil.copyfile(cache, dest)
     cache.unlink()
+    # (On Windows the file takes its new folder's access list: a hard link keeps the data
+    # store's, which no container is given, so a jail granted the folder could not read it.)
+    _inherit_here(dest)
 
 
 # How many tries a download gets in all when it keeps failing transiently (the first and
