@@ -1748,7 +1748,10 @@ it is held to the pack's memory limit and removed after. MLT's host writes the e
 footage in the working copy as an
 MLT XML project and renders it with `melt`, under the image's own Xvfb for its Qt titles;
 Movit's GPU filters are not given (no GPU). Both run on a machine too, where the same
-engine runs there (see Machines above).
+engine runs there (see Machines above). On Windows, where Haskap runs no containers, its
+`melt`, `ffmpeg` and `ffprobe` are MLT's own Windows build of the same release, from Shotcut
+26.10.5's official zip (pinned by sha256), run in the host's own sandbox
+(`install.platform_method`, `sandbox.platform_needs`).
 
 **Penpot** gives its host a real Penpot 2.19.2 of its own for the run, and Penpot's own MCP
 server. Penpot is a self-hosted server, so it runs as a service stack (`sandbox.stack`,
