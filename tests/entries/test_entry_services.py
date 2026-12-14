@@ -278,3 +278,24 @@ def test_a_second_scheduled_run_never_starts_while_one_still_runs_on_the_same_li
     runs.runs["run-1"]["state"] = "completed"
     schedules.tick(_State(), now + 7200)
     assert len(runs.started) == 2
+
+
+def test_earliest_due_job_uses_timestamp_order_and_formats_numeric_skip_time(hermes, monkeypatch):
+    e, _p, runs = hermes
+    h = homes.home("hermes-agent")
+    (h / "cron").mkdir()
+    # 10:00+02:00 is 08:00 UTC, earlier than 09:00+00:00 even though "09" sorts before "10".
+    (h / "cron" / "jobs.json").write_text(json.dumps({"jobs": [
+        {"id": "j-late", "name": "Late", "schedule": {"display": "daily"},
+         "next_run_at": "2026-01-01T09:00:00+00:00", "enabled": True},
+        {"id": "j-early", "name": "Early", "schedule": {"display": "daily"},
+         "next_run_at": "2026-01-01T10:00:00+02:00", "enabled": True}]}))
+    now = 1_800_000_000.0
+    schedules.tick(_State(), now)
+    assert runs.started[-1]["request_id"] == "schedule-hermes-agent-2026-01-01T10:00:00+02:00"
+
+    monkeypatch.setattr(schedules, "_model_for", lambda state, i: "")
+    doc = {"runs": [], "spent": {}, "events": []}
+    schedules._start(_State(), e, "cron", [{"id": "j-num", "next": 1_800_000_000}], doc, now)
+    expected_hhmm = schedules.plain_time(1_800_000_000, now).split(" ")[-1]
+    assert doc["events"][-1]["words"].startswith(f"Skipped at {expected_hhmm}:")

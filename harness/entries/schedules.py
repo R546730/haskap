@@ -159,8 +159,14 @@ def _start(state, e, point: str, jobs: list, doc: dict, now: float) -> tuple[str
            for r in doc["runs"][-5:]):
         return (e.id, "", "an earlier scheduled run is still going")
     name = services.short_name(e)
-    first = min(str(j.get("next")) for j in jobs)
-    at = plain_time(_when(first), now).split(" ")[-1] or first
+    earliest = min(
+        jobs,
+        key=lambda j: (t if (t := _when(j.get("next"))) is not None else float("inf"),
+                       str(j.get("next"))),
+    )
+    first_at = _when(earliest.get("next"))
+    first = str(earliest.get("next"))
+    at = plain_time(first_at, now).split(" ")[-1] or first
     want = services.choice(e.id, point)
     left = round(want["max_usd"] - services._spent(doc), 2)
     if left < 0.01:
