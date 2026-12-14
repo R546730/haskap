@@ -373,14 +373,16 @@ class SqliteStore:
             row["updated"] = max(row["updated"], float(r["at"] or 0))
         return list(out.values())
 
+    # SQLite's built-in lower handles ASCII only. Match the project's filter with
+    # Unicode case folding, keeping every character in the search literal.
     def matching(self, text: str) -> set[str]:
-        q = str(text or "").strip().lower()
+        q = str(text or "").strip().casefold()
         if not q:
             return set()
-        like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         with self._db() as db:
-            rows = db.execute("SELECT DISTINCT project FROM facts WHERE lower(text) LIKE ? "
-                              "ESCAPE '\\'", (like,)).fetchall()
+            db.create_function("casefold", 1, str.casefold)
+            rows = db.execute("SELECT DISTINCT project FROM facts WHERE instr(casefold(text), ?)",
+                              (q,)).fetchall()
         return {r["project"] for r in rows}
 
     def forget(self, project: str | None = None) -> int:
