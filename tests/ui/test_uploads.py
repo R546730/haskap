@@ -101,6 +101,26 @@ def test_a_same_named_file_is_asked_about_then_kept_both_or_replaced(state):
     assert _names(state) == ["Budget (1).md", "budget (2).md", "budget.md"]
 
 
+# Keep both must accept the name it offered, including files recognized by their full name.
+@pytest.mark.parametrize(("name", "numbered"), [
+    ("README", "README (1)"), ("Makefile", "Makefile (1)"),
+    ("Dockerfile", "Dockerfile (1)"), (".env.example", ".env (1).example"),
+])
+def test_keep_both_recognizes_numbered_text_files(state, monkeypatch, name, numbered):
+    monkeypatch.setattr(attachments, "start", attachments.create)
+    assert _up(state, name, b"original")[0] == 202
+    code, asked = _up(state, name, b"another")
+    assert code == 409 and asked["keep_both_name"] == numbered
+    code, kept = _up(state, name, b"another", "keep_both")
+    assert code == 202 and kept["name"] == numbered and kept["kind"] == "text"
+    assert _names(state) == sorted([name, numbered])
+    same_name.set_ask_on_upload(False)
+    code, auto = _up(state, name, b"third")
+    assert code == 202 and auto["name"] == numbered.replace("(1)", "(2)")
+    assert _up(state, numbered, b"binary\x00data")[0] == 415
+    assert _up(state, "unknown (1)", b"other")[0] == 415
+
+
 def test_replace_keeps_what_history_used_and_deletes_an_upload_never_sent(state):
     _code, old = _up(state, "report.md", b"old")
     # Sent with a message: part of that conversation's record.

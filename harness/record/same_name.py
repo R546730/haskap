@@ -5,7 +5,7 @@
 #   default).
 # Used by: harness.ui.server (uploads: POST /api/attachments, GET/POST /api/uploads/settings),
 #   harness.haskap_agents.workspace (copying a file into Haskap's workspace, extracting an
-#   archive), tests/record/test_same_name.py.
+#   archive), harness.documents.attachments (recognizing a numbered copy), tests/record/test_same_name.py.
 
 from __future__ import annotations
 
@@ -35,12 +35,22 @@ def split(name: str) -> tuple[str, str]:
     return stem, "." + ext
 
 
-# Returns: ``name`` with the number ``n`` before its extension: "budget (1).xlsx".
-def numbered(name: str, n: int) -> str:
+# Returns: The stem before a copy number and the extension, including for "README (1)".
+def _parts(name: str) -> tuple[str, str]:
     stem, ext = split(name)
     m = _NUMBERED.match(stem)
-    if m:
-        stem = m.group(1)
+    return (m.group(1) if m else stem), ext
+
+
+# Returns: The name before numbering, for file types known by their whole name.
+def unnumbered(name: str) -> str:
+    stem, ext = _parts(name)
+    return stem + ext
+
+
+# Returns: ``name`` with the number ``n`` before its extension: "budget (1).xlsx".
+def numbered(name: str, n: int) -> str:
+    stem, ext = _parts(name)
     return f"{stem} ({n}){ext}"
 
 
@@ -85,4 +95,5 @@ def set_ask_on_upload(value) -> dict:
     return {"ask_same_name": value}
 
 
-__all__ = ("MULTI", "ask_on_upload", "free_name", "numbered", "set_ask_on_upload", "split")
+__all__ = ("MULTI", "ask_on_upload", "free_name", "numbered", "set_ask_on_upload", "split",
+           "unnumbered")
