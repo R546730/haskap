@@ -37,7 +37,7 @@ from harness.haskap_agents.conversation import (
     IDLE_SECONDS,
     TURN_SECONDS,
 )
-from harness.ui.words import tr
+from harness.ui.words import tr, tr_known
 
 # A turn's longest time, in minutes, as the words say it.
 TURN_MINUTES = int(TURN_SECONDS // 60)
@@ -155,7 +155,7 @@ def _guest(g) -> dict:
             skill=g.skill, source=src.get("name") or g.entry)
     return {
         "id": g.id, "name": g.name, "kind": "guest", "version": 0, "editable": False,
-        "does": g.does,
+        "does": tr_known(g.does),
         "tools": [tr("Read the catalog"), tr("Claim a topic"), tr("Give its verdict")],
         "tools_note": tr("Haskap's tools are its only tools."),
         "skills": _packs([{"entry": g.entry, "skill": g.skill}]),
@@ -206,7 +206,7 @@ def _researcher(g) -> dict:
 
     return {
         "id": g.id, "name": g.name, "kind": "researcher", "version": 0, "editable": False,
-        "does": g.does,
+        "does": tr_known(g.does),
         "tools": [tr("Quick answer (GPT Researcher)"), tr("Deep research (GPT Researcher)"),
                   tr("Web search"), tr("Read a page"), tr("Give its answer")],
         "tools_note": tr("Haskap's tools are its only tools."),

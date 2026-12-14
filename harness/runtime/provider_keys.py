@@ -35,6 +35,7 @@ from pathlib import Path
 from harness import providers as _registry
 from harness.paths import guard_write, provider_keys_path, provider_status_path
 from harness.runtime import file_lock
+from harness.ui.words import saying, saying_text
 
 
 # A route whose credential is a saved key: its variable (env), the scheme and host of its model
@@ -516,6 +517,11 @@ def _status_data() -> dict:
 # atomic). The read-modify-write holds the status file's lock, so two results written at the
 # same moment are both kept.
 def _record(env: str, fp: str, result: dict) -> None:
+    # (A detail given as a saying is kept as its English, with the saying beside it as "say", so
+    # status() says it in the language of whoever reads it.)
+    if isinstance(result.get("detail"), dict):
+        result = {**result, "detail": saying_text(result["detail"], english=True),
+                  "say": result["detail"]}
     with _locked(provider_status_path()):
         data = _status_data()
         entries = _section(data, "checks")
@@ -621,7 +627,8 @@ def record_rejection(pid: str, where: str,
     _record(p.env, fingerprint(key), {"state": "rejected", "at": time.time(), "where": where,
                                       "endpoint": "", "code": code,
                                       "reason": rejection_reason(pid, code),
-                                      "detail": f"{p.name} rejected the key {where}."})
+                                      "detail": saying("{name} rejected the key {where}.", name=p.name,
+                                                        where=where)})
 
 
 # Reads the provider's own model list with the key in use: which models the key is offered and
@@ -667,7 +674,8 @@ def refresh_models(pid: str, *, models: list[str] | None = None,
 
     if local_only() and not is_loopback(url):
         result = {"state": "unavailable", "at": time.time(), "endpoint": endpoint,
-                  "detail": "This instance only reaches local stand-ins: the check was not sent."}
+                  "detail": saying("This instance only reaches local stand-ins: the check was "
+                                    "not sent.")}
         _record(p.env, fingerprint(key), result)
         return status(pid)
     from harness.runtime import egress_guard
@@ -705,10 +713,11 @@ def refresh_models(pid: str, *, models: list[str] | None = None,
                   "limits": _model_limits(body, set(sorted(ids)[:1000])),
                   # And the prices it gave for each, where it gives them (``_model_prices``).
                   "prices": _model_prices(body, set(sorted(ids)[:1000])),
-                  "detail": (f"{p.name} accepted the key and returned its model list. That does not show access "
-                             if a.credential_check_url else
-                             f"{p.name}'s model list accepted the key. That does not show access ")
-                            + "to every model or to paid usage."}
+                  "detail": saying("{name} accepted the key and returned its model list. That "
+                                   "does not show access to every model or to paid usage.",
+                                   name=p.name) if a.credential_check_url else
+                  saying("{name}'s model list accepted the key. That does not show access to "
+                         "every model or to paid usage.", name=p.name)}
     except urllib.error.HTTPError as exc:
         code = exc.code
         from harness.providers import limits
@@ -724,32 +733,35 @@ def refresh_models(pid: str, *, models: list[str] | None = None,
             # Anthropic Workspace): what the card asks to fix.
             result = {"state": "rejected", "at": time.time(), "endpoint": endpoint,
                       "code": failure.code, "reason": rejection_reason(pid, failure.code),
-                      "detail": f"{p.name} rejected the key (HTTP {code})."}
+                      "detail": saying("{name} rejected the key (HTTP {code}).", name=p.name,
+                                       code=code)}
         elif code in (401, 403):
             result = {"state": "rejected", "at": time.time(), "endpoint": endpoint,
-                      "detail": f"{p.name} rejected the key (HTTP {code})."}
+                      "detail": saying("{name} rejected the key (HTTP {code}).", name=p.name,
+                                       code=code)}
         elif 300 <= code < 400:
             # Not followed (it would carry the key to wherever it points): the key went nowhere
             # else, and was not judged.
             result = {"state": "unavailable", "at": time.time(), "endpoint": endpoint,
                       "code": "redirect_refused",
-                      "detail": f"{p.name}'s endpoint answered the check with a redirect "
-                                f"(HTTP {code}). A redirect is never followed with a key, so "
-                                "the key went nowhere else and was not judged; check the "
-                                "endpoint."}
+                      "detail": saying("{name}'s endpoint answered the check with a redirect "
+                                       "(HTTP {code}). A redirect is never followed with a key, "
+                                       "so the key went nowhere else and was not judged; check "
+                                       "the endpoint.", name=p.name, code=code)}
         else:
             result = {"state": "unavailable", "at": time.time(), "endpoint": endpoint,
-                      "detail": f"{p.name} did not answer the check (HTTP {code}); try again "
-                                "later. The key was not judged."}
+                      "detail": saying("{name} did not answer the check (HTTP {code}); try "
+                                       "again later. The key was not judged.", name=p.name,
+                                       code=code)}
     except egress_guard.LocalOnlyRefused:
         result = {"state": "unavailable", "at": time.time(), "endpoint": endpoint,
-                  "detail": "This instance only reaches local stand-ins: a redirect elsewhere "
-                            "was refused, and the check was not sent there."}
+                  "detail": saying("This instance only reaches local stand-ins: a redirect "
+                                   "elsewhere was refused, and the check was not sent there.")}
     except (urllib.error.URLError, OSError, ValueError) as exc:
         reason = getattr(exc, "reason", exc)
         result = {"state": "unavailable", "at": time.time(), "endpoint": endpoint,
-                  "detail": f"Could not reach {p.name} ({type(reason).__name__}); the key was "
-                            "not judged."}
+                  "detail": saying("Could not reach {name} ({why}); the key was not judged.",
+                                   name=p.name, why=type(reason).__name__)}
     _record(p.env, fingerprint(key), result)
     return status(pid)
 
@@ -879,6 +891,8 @@ def status(pid: str, *, used_by: list[str] | None = None) -> dict:
             out.update(state=got if isinstance(got, str) and got in STATES else "unchecked", check={
                 k: last.get(k) for k in ("at", "endpoint", "detail", "listed", "missing", "where",
                                          "code", "reason")})
+            if isinstance(last.get("say"), dict):
+                out["check"]["detail"] = saying_text(last["say"]) or last.get("detail")
         else:
             out.update(state="unchecked", check=None)
     out["label"] = STATES[out["state"]]

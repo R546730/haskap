@@ -484,6 +484,40 @@ def test_installations_and_toolchains_it_reads_are_public_code(place, monkeypatc
         made.close()
 
 
+# A read of Haskap's whole toolchains folder is never one grant on it (an access list
+# rewritten on every installed file, at each launch): the folders on the way down are listed
+# only, each pinned toolchain and entry installation is read as public code, and what is
+# neither (a lock file, a gated model set, a folder with no marker) is read on its own.
+def test_a_read_of_the_whole_toolchains_folder_is_spread_over_what_it_holds(place, monkeypatch):
+    from harness.runtime import toolchains
+
+    tools = place.tmp / "toolchains"
+    inst, node, gated, loose = (tools / "entries" / "e" / "pin", tools / "node-v1",
+                                tools / "entries" / ".data" / "optional" / "e-gated-1",
+                                tools / "copilot-package")
+    for d, mark in ((inst, ".haskap-entry.json"), (node, ".haskap-sha256"),
+                    (gated, ".haskap-optional"), (loose, "pkg")):
+        d.mkdir(parents=True, exist_ok=True)
+        (d / mark).write_text("{}", encoding="utf-8")
+    (gated / ".haskap-hub-sha256.json").write_text("{}", encoding="utf-8")
+    lock = tools / "entries" / ".lock-e"
+    lock.write_text("", encoding="utf-8")
+    monkeypatch.setattr(toolchains, "install_root", lambda: tools)
+    layout = jail.JailSpec(chdir=place.work, mounts=(jail.ro(tools), jail.rw(place.work)))
+    made = build(place, layout)
+    try:
+        got = grants(made)
+        real = os.path.realpath
+        assert got[real(tools)] == "list" and got[real(tools / "entries")] == "list"
+        assert got[real(tools / "entries" / "e")] == "list"
+        for d in (inst, node, loose, lock, tools / "entries" / ".data"):
+            assert got[real(d)] == "read", d
+        assert sorted(map(real, made.plan["public"])) == sorted(real(d) for d in (inst, node))
+        assert real(gated) not in got        # read inside .data, not shared with every container
+    finally:
+        made.close()
+
+
 # Checks that a listing-only folder (confine.LIST_ONLY) is granted "list" (its names, never what
 # they hold), that a place given more keeps what it was given, and that it is not a working
 # directory the jail may use.
@@ -504,6 +538,33 @@ def test_a_listable_folder_is_listed_only(place):
     with pytest.raises(windows_jail.Unsupported, match="working directory"):
         build(place, jail.JailSpec(chdir=place.inst, mounts=(jail.ro(pkg),)),
               listable=[str(place.inst)])
+
+
+# A hidden folder inside one that is only listed is left as it is, not denied: "list" gives
+# nothing inside it, and a deny would rewrite the access list of every file in the hidden
+# folder at each launch (the person's data folder, inside the checkout a confined reader
+# lists, holds every installed entry). Inside a folder given to read it is still denied.
+@pytest.mark.skipif(os.name != "nt", reason="Windows' access lists")
+def test_a_hidden_folder_in_a_listed_one_is_not_denied(place):
+    data, pkg = place.inst / "data", place.inst / "pkg"
+    for d in (data, pkg):
+        d.mkdir()
+    layout = jail.JailSpec(chdir=place.work, mounts=(
+        jail.rw(place.work), jail.ro(pkg), jail.tmpfs(data), ("--remount-ro", str(data))))
+    made = build(place, layout, listable=[str(place.inst)])
+    try:
+        g = grants(made)
+        assert g[os.path.realpath(place.inst)] == "list"
+        assert os.path.realpath(data) not in g
+    finally:
+        made.close()
+    layout = jail.JailSpec(chdir=place.work, mounts=(
+        jail.rw(place.work), jail.ro(place.inst), jail.tmpfs(data), ("--remount-ro", str(data))))
+    made = build(place, layout)
+    try:
+        assert grants(made)[os.path.realpath(data)] == "deny"
+    finally:
+        made.close()
 
 
 # Checks, in a real AppContainer of this PC, that a package given read inside a folder that is

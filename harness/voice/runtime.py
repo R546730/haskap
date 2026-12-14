@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from harness.runtime import toolchains
+from harness.ui.words import tr
 
 PREFIX = "voice-"
 # Changes when the installed folder's layout changes (a new folder then).
@@ -54,13 +55,19 @@ MAC_APP_NOTE = "install it with Voice input's Install button in Settings > Syste
 #   command on a checkout; on the no-VM Mac app (harness.desktop_host) its Tools; behind the
 #   Linux desktop app (or Windows' container), which has no shell to run the command in, the
 #   app's own step (desktop_host.say), whose installer puts voice input in with every size.
-def how_to_install(what: str = "") -> str:
+#   ``when``: "first", "again", or "model" (to install the engine and model, about ``mb`` MB);
+#   the command's sentence is in the person's language.
+def how_to_install(when: str = "", mb: int = 0) -> str:
     from harness import desktop_host
 
     if _mac_app():
         return MAC_APP_NOTE[:1].upper() + MAC_APP_NOTE[1:] + "."
-    return desktop_host.say(f"Run {INSTALL_HINT}" + (f" {what}" if what else "") + ".",
-                            "install")
+    linux = (tr("Run {command} first.", command=INSTALL_HINT) if when == "first"
+             else tr("Run {command} again.", command=INSTALL_HINT) if when == "again"
+             else tr("Run {command} to install the speech engine and model (about {mb} MB, "
+                     "nothing is sent anywhere when you talk).", command=INSTALL_HINT, mb=mb)
+             if when == "model" else tr("Run {command}.", command=INSTALL_HINT))
+    return desktop_host.say(linux, "install")
 
 
 # Returns: How to install voice input here as a clause that follows "; " or "(": the command
@@ -385,24 +392,22 @@ def find() -> Runtime | None:
 def preflight() -> dict:
     decl = declared()
     if not decl:
-        return {"state": "not_installed", "detail": "This Haskap pins no speech model.",
+        return {"state": "not_installed", "detail": tr("This Haskap pins no speech model."),
                 "fix": "", "home": "", "model": "", "engine": ""}
     rt = find()
     if rt is None:
         why = cannot_run()
         if why:
-            return {"state": "unavailable", "detail": f"Voice input cannot run here: {why}.",
+            return {"state": "unavailable", "detail": tr("Voice input cannot run here: {why}.", why=why),
                     "fix": "", "home": "", "model": "", "engine": ""}
         size = _bytes(decl.get("model") or {}) or 0
         return {"state": "not_installed",
-                "detail": "Voice input is not installed. " + how_to_install(
-                    f"to install the speech engine and model (about "
-                    f"{(ENGINE_BYTES + size) // 1_000_000} MB, nothing is sent anywhere when "
-                    "you talk)"),
+                "detail": tr("Voice input is not installed. {how}", how=how_to_install(
+                    "model", mb=(ENGINE_BYTES + size) // 1_000_000)),
                 "fix": "" if _desktop_app() else INSTALL_HINT, "home": str(home_dir(decl)),
                 "model": "", "engine": ""}
     engine = decl.get("engine") or {}
-    return {"state": "ready", "detail": "Voice input: ready.", "fix": "", "home": str(rt.home),
+    return {"state": "ready", "detail": tr("Voice input: ready."), "fix": "", "home": str(rt.home),
             "model": rt.model.name, "engine": f"{engine.get('name', '')} "
                                               f"{engine.get('version', '')}".strip()}
 

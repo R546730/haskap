@@ -24,6 +24,8 @@ from typing import Any
 
 import yaml
 
+from harness.ui.words import N_
+
 ROUTES = ("/images/generations", "/images/edits")
 PRICES_FILE = Path(__file__).resolve().parents[2] / "config" / "image-prices.yaml"
 # The connections that make images, in the order one is chosen, and each one's name.
@@ -31,9 +33,16 @@ PRICES_FILE = Path(__file__).resolve().parents[2] / "config" / "image-prices.yam
 # list (harness.runtime.openrouter_images).
 PAYERS = ("openai", "openrouter")
 PAYER_NAMES = {"openai": "your OpenAI API key", "openrouter": "your OpenRouter key"}
+# What an entry says of who pays for its images, by the connection that pays (shown with
+# tr_known, in the person's language).
+PAYER_WORDS = {
+    "openai": N_("Images are paid for by your OpenAI API key, from the run's spending limit."),
+    "openrouter": N_("Images are paid for by your OpenRouter key, from the run's spending "
+                     "limit."),
+}
 # What an entry says when no connection that makes images is connected (never silently off).
-CONNECT = ("Images are made with an OpenAI API key or an OpenRouter key, and neither is "
-           "connected: connect one in Settings, Model providers, to make images.")
+CONNECT = N_("Images are made with an OpenAI API key or an OpenRouter key, and neither is "
+             "connected: connect one in Settings, Model providers, to make images.")
 
 
 class ImageError(ValueError):
@@ -214,10 +223,12 @@ def connected_payer() -> str:
 
 
 # Returns: The line that says who pays for an entry's images: the connection, or what to
-#   connect.
+#   connect (English, marked for translators: shown with tr_known).
 def payer_words(route: str) -> str:
     if route:
-        return f"Images are paid for by {PAYER_NAMES.get(route, route)}, from the run's spending limit."
+        return PAYER_WORDS.get(route) or (
+            f"Images are paid for by {PAYER_NAMES.get(route, route)}, from the run's spending "
+            "limit.")
     return CONNECT
 
 
