@@ -105,13 +105,23 @@ def test_its_manifest_pins_the_release_and_checks_every_program_it_starts():
 
     decl = yaml.safe_load((ROOT / toolchains.DECLARED).read_text(encoding="utf-8"))["ffmpeg"]
     assert m.install.method == "release" and m.install.program == "ffmpeg/bin/ffmpeg"
-    assert set(m.install.release) == {"linux-x64", "linux-arm64"} == set(m.platforms)
+    assert set(m.install.release) == {"linux-x64", "linux-arm64", "windows-x64"} \
+        == set(m.platforms)
     for plat, pin in (("linux-x64", decl), ("linux-arm64", decl["aarch64"])):
         ff = m.install.release[plat]
         assert ff.url == pin["url"] and ff.url.startswith("https://files.pythonhosted.org/")
         assert (ff.sha256, ff.size) == (pin["sha256"], pin["size"])
         assert ff.member == decl["member"] and ff.to == "ffmpeg/bin"
         assert sorted(ff.only) == ["FFmpeg-GPL-3.0.txt", "SOURCE.txt", "ffmpeg", "ffprobe"]
+    # On Windows the same wheel release's Windows build (the one HyperFrames pins there), its
+    # program ffmpeg.exe.
+    ff = m.install.release["windows-x64"]
+    hyper = {d.url: d for d in registry.get("hyperframes").manifest.install.extra["windows-x64"]}
+    assert ff.url.endswith("/portable_ffmpeg_full-0.5.0-py3-none-win_amd64.whl")
+    assert (ff.sha256, ff.size) == (hyper[ff.url].sha256, hyper[ff.url].size)
+    assert ff.member == decl["member"] and ff.to == "ffmpeg/bin"
+    assert sorted(ff.only) == ["FFmpeg-GPL-3.0.txt", "SOURCE.txt", "ffmpeg.exe", "ffprobe.exe"]
+    assert m.install.programs == {"windows-x64": "ffmpeg/bin/ffmpeg.exe"}
     assert "ffmpeg/bin" not in data
 
 
@@ -150,6 +160,9 @@ def test_on_arm64_sphn_is_built_from_its_pinned_source():
     assert "linux-x64" not in m.builds and "linux-x64" not in m.extra
     lock = (e.adapter_dir / "requirements.lock").read_text(encoding="utf-8")
     assert "sphn==0.2.1 ; platform_machine == 'x86_64'" in lock
+    # On Windows sphn's own wheel for it, and PyTorch's CPU-only Windows builds.
+    assert "sphn==0.2.1 ; sys_platform == 'win32'" in lock
+    assert "torch-2.8.0%2Bcpu-cp312-cp312-win_amd64.whl ; sys_platform == 'win32'" in lock
     assert "torch-2.8.0%2Bcpu-cp312-cp312-manylinux_2_28_aarch64.whl" in lock
 
 
