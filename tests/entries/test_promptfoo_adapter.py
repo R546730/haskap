@@ -22,6 +22,7 @@ import dataclasses
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -54,7 +55,17 @@ def _ready() -> bool:
 
     e = _entry()
     return e is not None and install.installed(e) is not None and _bwrap_works() \
-        and support._exec_check_here()
+        and _exec_check_here()
+
+
+# Returns: Whether every program its jail starts can be checked first here: Linux's seccomp
+#   user notification; on Windows the jail's launcher as the debugger of its process tree.
+def _exec_check_here() -> bool:
+    if sys.platform == "win32":
+        from harness.runtime import windows_exec_guard
+
+        return windows_exec_guard.problem() == ""
+    return support._exec_check_here()
 
 
 def test_its_manifest_both_entry_points_act_as_checks():

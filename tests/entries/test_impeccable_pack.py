@@ -38,7 +38,8 @@ ENGINE_VERBS = ("context", "live", "generate", "hooks", "doctor", "foundations",
                 "comp-spec", "build-phase", "comp-diff", "font-fetch")
 # Haskap's platform names and the engine's release asset for each.
 ASSETS = {"linux-x64": "impeccable-linux-x64", "linux-arm64": "impeccable-linux-arm64",
-          "darwin-x64": "impeccable-darwin-x64", "darwin-arm64": "impeccable-darwin-arm64"}
+          "darwin-x64": "impeccable-darwin-x64", "darwin-arm64": "impeccable-darwin-arm64",
+          "windows-x64": "impeccable-windows-x64.exe"}
 # A stand-in engine: answers the launcher's handshake and prints what it was run with.
 STANDIN_ENGINE = """#!/bin/sh
 if [ "$1" = engine-probe ]; then echo "impeccable-engine 0.1.27"; exit 0; fi
@@ -81,7 +82,11 @@ def test_it_is_a_sound_pack_of_one_skill_with_its_engine():
     assert m.kind == "skill-pack" and (m.shelf, m.group) == ("software", "skills")
     assert [(s.name, s.path) for s in m.pack.skills] == [("impeccable", SKILL)]
     assert m.install.method == "release" and m.install.program == "bin/impeccable"
-    assert m.pack.tools == {"impeccable": "bin/impeccable"}
+    # Its engine on each platform, Windows' named as Windows runs it (.exe).
+    assert m.install.programs == {"windows-x64": "bin/impeccable.exe"}
+    assert {p: dict(t) for p, t in m.pack.platform_tools.items()} == {
+        p: {"impeccable": "bin/impeccable" + (".exe" if p == "windows-x64" else "")}
+        for p in ASSETS}
     assert m.pack.env["IMPECCABLE_BIN"] == "{install}/bin/impeccable"
     assert m.compute.machine is True and m.platforms == tuple(ASSETS)
     assert m.network.models == "proxy-only"
@@ -108,12 +113,17 @@ def test_each_platforms_engine_is_the_release_its_launcher_would_verify():
         assert d.url == ("https://github.com/pbakaus/impeccable/releases/download/"
                          f"engine-v{version}/{asset}")
         assert d.sha256 == pinned[asset], platform
-        assert (d.unpack, d.to) == ("file", "bin/impeccable") and d.size > 0
+        assert (d.unpack, d.to) == ("file", m.install.programs.get(platform, "bin/impeccable"))
+        assert d.size > 0
     # Its browser: the same pinned Chrome Headless Shell as the other entries that drive one.
     chrome = registry.get("vhs").manifest.install.extra["linux-x64"]
     mine = m.install.extra["linux-x64"]
     assert [(x.url, x.sha256) for x in mine] == [
         (x.url, x.sha256) for x in chrome if "chrome-headless-shell" in x.url]
+    # On Windows the win64 build of the same Chrome, as Slidev's Windows installation pins it.
+    slidev = registry.get("slidev").manifest.install.extra["windows-x64"]
+    assert [(x.url, x.sha256) for x in m.install.extra["windows-x64"]] == [
+        (x.url, x.sha256) for x in slidev if "chrome-headless-shell" in x.url]
     # The pinned copy itself still carries no program binary: the engine is installed apart.
     assert not (_scripts() / "bin").exists()
     for f in _entry().source_dir.rglob("*"):
