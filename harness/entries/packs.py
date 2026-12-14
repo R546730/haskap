@@ -1435,7 +1435,9 @@ def _copy_into(src: Path, d: int, skip: tuple[str, ...]) -> None:
 #   pack's own programs, unmodified), "{<id>}" the installation of a vendor program it needs
 #   (pack.requires) and "{entry_point}" the id of the entry point it runs
 #   as (one brief for a pack whose entry points each start a different skill of it); "" for
-#   a pack without one.
+#   a pack without one. Its lines between "<!-- windows -->" and "<!-- /windows -->" are kept
+#   only on Windows, and those between "<!-- not windows -->" and "<!-- /not windows -->"
+#   only elsewhere (each marker on a line of its own, left out).
 # Errors: ValueError when the brief names its installation and the pack is not installed.
 def brief(pack: registry.Entry, outputs_dir: Path, workdir: Path | None = None,
           point=None) -> str:
@@ -1447,6 +1449,7 @@ def brief(pack: registry.Entry, outputs_dir: Path, workdir: Path | None = None,
     if text.startswith("<!--"):
         # Its file's own header comment is for maintainers, not the host.
         text = text.split("-->", 1)[-1]
+    text = platform_sections(text, sys.platform == "win32")
     if "{install}" in text:
         root, _found = tools(pack)
         text = text.replace("{install}", str(root))
@@ -1465,6 +1468,18 @@ def brief(pack: registry.Entry, outputs_dir: Path, workdir: Path | None = None,
     if workdir is not None:
         text = text.replace("{workdir}", str(workdir))
     return text.replace("{outputs}", str(outputs_dir)).strip() + "\n"
+
+
+# Returns: ``text`` (a brief) with its Windows sections (between "<!-- windows -->" and
+#   "<!-- /windows -->" lines) kept when ``windows`` and its other sections (between
+#   "<!-- not windows -->" and "<!-- /not windows -->") kept when not, the others left out, and
+#   each marker's line left out.
+def platform_sections(text: str, windows: bool) -> str:
+    def keep(match: re.Match) -> str:
+        return match.group(2) if (match.group(1) == "windows") == windows else ""
+
+    return re.sub(r"^<!-- (windows|not windows) -->\n(.*?)^<!-- /\1 -->\n", keep, text,
+                  flags=re.DOTALL | re.MULTILINE)
 
 
 # Returns: What the host's pre-tool check sees of MCP server ``server``'s tools (mcp_servers'
