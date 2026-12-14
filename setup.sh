@@ -40,7 +40,24 @@ MIN_LANDLOCK=6
 # Prints its arguments as one line.
 say() { printf '%s\n' "$*"; }
 # Prints its arguments to stderr after a blank line and exits with status 1.
-fail() { printf '\n%s\n' "$*" >&2; exit 1; }
+fail() {
+	release_setup_lock
+	printf '\n%s\n' "$*" >&2
+	exit 1
+}
+# Takes back what taking the setup lock (take_setup_lock) made, when setup stops: the lock
+# folder it took (the stand-in for flock), and the state folders this run made for the lock
+# while nothing else is in them, so a run that stops before it installs anything leaves
+# nothing behind. rm -d removes only an empty folder: what a run saved there stays.
+release_setup_lock() {
+	[ -z "${SETUP_LOCK_MINE:-}" ] || rm -rf "$SETUP_LOCK_MINE"
+	SETUP_LOCK_MINE=""
+	[ -n "${STATE_MADE:-}" ] || return 0
+	rm -f "$STATE_DIR/setup.lock"
+	local p="$STATE_DIR"
+	while rm -d "$p" 2>/dev/null && [ "$p" != "$STATE_MADE" ]; do p="$(dirname "$p")"; done
+	STATE_MADE=""
+}
 
 # Prints the --help text.
 usage() {
@@ -184,7 +201,7 @@ fi
 
 # INT and TERM handler: says how to continue and exits with status 130.
 interrupted() {
-	[ -z "${SETUP_LOCKDIR:-}" ] || rm -rf "$SETUP_LOCKDIR"
+	release_setup_lock
 	say ""
 	say "Interrupted. Run ./setup.sh again: it continues where it stopped."
 	exit 130
@@ -413,7 +430,8 @@ bytes_said() {
 free_bytes() {
 	local p="$TOOLCHAINS"
 	while [ ! -e "$p" ] && [ "$p" != / ]; do p="$(dirname "$p")"; done
-	df -P -B1 "$p" 2>/dev/null | awk 'NR == 2 { print $4 }'
+	# (No df, or df failing, is "cannot say": set -e and pipefail must not end setup here.)
+	df -P -B1 "$p" 2>/dev/null | awk 'NR == 2 { print $4 }' || true
 }
 
 # Prints one install size's needs_bytes from config/install_sizes.json (the free
@@ -421,7 +439,7 @@ free_bytes() {
 size_needs_bytes() {
 	awk -v s="  \"$1\": {" '$0 == s { here = 1 }
 		here && /"needs_bytes":/ { gsub(/[^0-9]/, ""); print; exit }' \
-		config/install_sizes.json 2>/dev/null
+		config/install_sizes.json 2>/dev/null || true
 }
 
 # Stops before anything is installed when the disk where Haskap installs does
@@ -448,7 +466,7 @@ disk_preflight() {
 			local extra
 			extra="$(awk '/^ "experiments": \{/ { here = 1 }
 				here && /"bytes":/ { gsub(/[^0-9]/, ""); print; exit }' \
-				config/install_sizes.json 2>/dev/null)"
+				config/install_sizes.json 2>/dev/null || true)"
 			[ -z "$extra" ] || [ -z "$need" ] || need=$((need + extra))
 		fi
 	fi
@@ -476,7 +494,12 @@ Free some space${smaller:+, or install less: $smaller}, then run ./setup.sh agai
 # system commands are; without it a lock folder with this run's pid stands
 # in, and a folder whose pid is gone is taken over.
 SETUP_LOCKDIR=""
+SETUP_LOCK_MINE=""
+STATE_MADE=""
 take_setup_lock() {
+	# The highest folder of STATE_DIR this run makes (release_setup_lock), if any.
+	local up="$STATE_DIR"
+	while [ ! -e "$up" ] && [ "$up" != / ]; do STATE_MADE="$up"; up="$(dirname "$up")"; done
 	mkdir -p -m 700 "$STATE_DIR" 2>/dev/null ||
 		fail "Setup could not make its state folder ($STATE_DIR). Check that its parent folder can be written, then run ./setup.sh again."
 	if command -v flock >/dev/null 2>&1; then
@@ -499,6 +522,7 @@ take_setup_lock() {
 		mkdir "$SETUP_LOCKDIR" 2>/dev/null ||
 			fail "Setup is already running for this Haskap. Wait for it to finish, then run ./setup.sh again if you still need to. Nothing was changed."
 	fi
+	SETUP_LOCK_MINE="$SETUP_LOCKDIR"
 	printf '%s\n' "$$" >"$SETUP_LOCKDIR/pid" 2>/dev/null || true
 }
 

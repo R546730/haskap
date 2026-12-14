@@ -173,5 +173,5 @@ def test_setup_sh_installs_what_the_git_build_needs(tmp_path):
         in out.stdout, out.stdout + out.stderr
     want = [p for p in own_git.declared()["build_packages"] if p != "make"]
     assert f"Installing {' '.join(want)} with apt" in out.stdout
-    assert asked.read_text().splitlines() == ["-v", "apt-get update -qq"]
+    assert asked.read_text().splitlines() == ["-v", "apt-get -o DPkg::Lock::Timeout=120 update -qq"]
     assert out.returncode == 1 and not (root / ".venv").exists()
