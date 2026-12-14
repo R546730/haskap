@@ -185,6 +185,8 @@ def _imported_dir() -> Path:
     return private_json.config_dir() / IMPORTED_DIR
 
 
+# Returns: The workflow record, or None if unreadable. A damaged date sorts like
+#   a missing one so the rest of the list and its export remain available.
 def _read(p: Path) -> dict | None:
     try:
         rec = json.loads(p.read_text(encoding="utf-8"))
@@ -193,7 +195,11 @@ def _read(p: Path) -> dict | None:
     if not isinstance(rec, dict) or not isinstance(rec.get("workflow"), dict):
         return None
     from harness.entries import registry
+    from harness.runtime import private_json
 
+    for field in ("saved_at", "imported_at", "trashed_at"):
+        if field in rec:
+            rec[field] = private_json.number(rec[field])
     try:
         # One saved when an entry went by an id since replaced uses its replacement.
         return {**rec, "workflow": registry.renamed_workflow(rec["workflow"]),
@@ -254,7 +260,7 @@ def listing() -> list[dict]:
     d = _dir()
     out = [r for r in (_read(p) for p in (sorted(d.glob("ws-*.json")) if d.is_dir() else []))
            if r is not None and ID_RE.fullmatch(str(r.get("id") or ""))]
-    return sorted(out, key=lambda r: -float(r.get("saved_at") or 0))
+    return sorted(out, key=lambda r: r.get("saved_at", 0), reverse=True)
 
 
 # Returns: Every imported workflow record ({"id", "workflow", "imported_at", "inputs"?}), oldest
@@ -476,7 +482,7 @@ def trashed() -> list[dict]:
     rows = [_item(r) for r in (_read(p) for p in (sorted(d.glob("w[si]-*.json"))
                                                   if d.is_dir() else []))
             if r is not None and _home(str(r.get("id") or ""))]
-    return sorted(rows, key=lambda r: -float(r.get("trashed_at") or 0))
+    return sorted(rows, key=lambda r: r["trashed_at"] or 0, reverse=True)
 
 
 # Returns: The Trash item of the deleted workflow ``key`` names (its id, else its name, case and

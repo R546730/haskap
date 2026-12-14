@@ -1080,6 +1080,7 @@ async function drawEntrySetup(box, e){
   if (billed.length) G.billing.append(esItem('entry-setup-billed', T('Paid features'), T('{names}: billed to your account, outside your spending limit.', {names: billed.join(', ')}), '', null));
   // Storage: always (its size at least).
   const size = entrySizeLine(e); if (size) G.storage.append(size);
+  if (s.version) G.storage.append(entryVersionRow(e, s.version, redraw));
   if (s.installed && s.home) {
     const g = block(G.storage, T('What it keeps across runs'), 'entry-setup-home');
     const slot = el('div'); slot.dataset.part = 'entry-setup-files'; g.append(slot);
@@ -1102,6 +1103,32 @@ async function drawEntrySetup(box, e){
   };
   for (const [k] of ES_GROUPS) if (k === 'storage' || G[k].children.length > 1) sec.append(fold(G[k], e.id + '|' + k));
   box.replaceChildren(sec);
+}
+
+// Its version (an entry its own upgrade skill can upgrade on this computer with the person's
+// approval: harness.entries.local_pins, gstack's gstack-upgrade): the one Haskap ships; an
+// upgrade being installed; the person's upgrade, with Go back to the shipped one; or an upgrade
+// that did not finish, with why, Try again and Go back (POST /api/entries/<id>/version).
+// Returns the row.
+function entryVersionRow(e, v, redraw){
+  const shipped = (v.shipped || {}).tag || '', l = v.local;
+  const send = async (body, b) => { b.disabled = true;
+    const r = await post('/api/entries/' + encodeURIComponent(e.id) + '/version', body).catch(err => ({error: String(err)}));
+    b.disabled = false; if (r && r.version) redraw(); else if (r && r.error) say.textContent = r.error; };
+  const say = el('span', 'es-sub'); say.setAttribute('role', 'status');
+  const back = () => { const b = esButton(T('Go back to {tag}', {tag: shipped}), 'small', 'entry-version-back');
+    b.onclick = () => send({back: true}, b); return b; };
+  let state = T('{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this computer.', {tag: shipped}), acts = null;
+  if (l && l.state === 'ready') { state = T('{new}, upgraded on this computer (Haskap ships {shipped}).', {new: l.tag, shipped}); acts = [back()]; }
+  else if (l && (l.state === 'installing' || l.state === 'approved') && l.busy) state = T('Upgrading to {new} on this computer. Runs use {old} until it is installed.', {new: l.tag, old: shipped});
+  else if (l) {
+    state = T('The upgrade to {new} did not finish: {error} Runs use {shipped}.', {new: l.tag, error: l.error || '', shipped});
+    const again = esButton(T('Try again'), 'small', 'entry-version-retry'); again.onclick = () => send({retry: true}, again);
+    acts = [again, back()];
+  }
+  const r = esItem('entry-setup-version', T('Version'), '', state, acts);
+  r.dataset.state = l ? l.state : 'shipped'; r.append(say);
+  return r;
 }
 
 // The sign-ins of sites the person chose from a browser on this computer, for an entry whose own

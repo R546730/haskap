@@ -28,6 +28,7 @@ from harness.entries import broker, install, registry, search_service, support
 from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker
 from tests.support import grant_probe
+from tests.support.sources import assert_source
 
 linux_only = pytest.mark.skipif(sys.platform == "win32", reason=(
     "BambooAI runs only on Linux x86-64"))
@@ -139,7 +140,7 @@ class Checker:
 @linux_only
 def test_its_manifest_upstream_copy_and_lockfile():
     e = registry.entries()["bambooai"]
-    assert e.source_refusal() == ""
+    assert_source(e)
     m = e.manifest
     assert (m.upstream.tag, m.upstream.licence) == ("v2.7.4", "MIT")
     assert m.network.search == "haskap" and m.controls["search"] == "recorded"
@@ -333,7 +334,7 @@ def test_it_runs_jailed_searches_through_haskap_and_draws_its_figure(tmp_path, m
     # browser drawing the PNG (escalated to the run's safety check, which was asked).
     rows = [json.loads(ln) for ln in (tmp_path / "record" / "execve-audit.jsonl")
             .read_text(encoding="utf-8").splitlines() if ln.strip()]
-    assert rows and all(r.get("decision") == "allow" for r in rows), rows
+    assert rows and all(r.get("decision") in ("allow", "changed-allow") for r in rows), rows
     shown = [(str(r.get("via")), " ".join(r.get("argv") or [])) for r in rows]
     assert any(v == "classify" and " -u " in a and "/python" in a for v, a in shown), shown
     browser = [(v, a) for v, a in shown

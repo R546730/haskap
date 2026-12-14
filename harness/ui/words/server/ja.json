@@ -2478,5 +2478,19 @@
  "It takes no sign-ins from your browser.": "ブラウザのサインインは使いません。",
  "That browser profile's cookies could not be read.": "そのブラウザのプロファイルの Cookie を読めませんでした。",
  "Choose at least one site.": "サイトを 1 つ以上選んでください。",
- "That browser profile does not have cookies for every site chosen.": "そのブラウザのプロファイルには、選んだすべてのサイトの Cookie がありません。"
+ "That browser profile does not have cookies for every site chosen.": "そのブラウザのプロファイルには、選んだすべてのサイトの Cookie がありません。",
+ "It cannot be upgraded here.": "ここではアップグレードできません。",
+ "It has no upgrade to install.": "インストールするアップグレードはありません。",
+ "Its upgrade is being installed; wait until it finishes.": "アップグレードをインストール中です。終わるまでお待ちください。",
+ "gstack {tag} is being installed already; the next runs use it once it is.": "gstack {tag} はすでにインストール中です。完了すると次の実行から使われます。",
+ "Haskap could not read gstack's newest release from GitHub ({error}); nothing was changed.": "Haskap は GitHub から gstack の最新リリースを読めませんでした({error})。何も変更していません。",
+ "You're on gstack {tag}, its newest release.": "gstack {tag} は最新リリースです。",
+ "Upgrade gstack from {old} to {new}, its newest release? Haskap fetches that release from GitHub at its exact commit, with what it needs that {old} does not (a newer Bun by the sha256 gstack records, a newer Chrome for its browser, its sha256 recorded when Haskap first fetches it), and builds it on this computer from gstack's own lockfile. This run stays on {old}; the next runs use {new} once it is installed. Skills it adds ask you every time until Haskap reviews them. gstack's Setup can take you back to {shipped}, the version this Haskap ships.": "gstack を {old} から最新リリースの {new} にアップグレードしますか? Haskap はそのリリースを GitHub から正確なコミットで取得し、{old} にはない必要なもの(gstack が記録している sha256 による新しい Bun、ブラウザ用の新しい Chrome。Chrome の sha256 は Haskap が最初の取得時に記録します)も取得して、gstack 自身の lockfile からこのコンピュータでビルドします。この実行は {old} のままで、インストール後の次の実行から {new} を使います。追加された skill は Haskap が確認するまで毎回確認を求めます。gstack の設定から、この Haskap に同梱の {shipped} に戻せます。",
+ "Upgrade": "アップグレード",
+ "Not now": "今はしない",
+ "The person did not approve the upgrade; gstack stays on {tag}.": "アップグレードは承認されませんでした。gstack は {tag} のままです。",
+ "The upgrade could not start ({error}); gstack stays on {tag}.": "アップグレードを開始できませんでした({error})。gstack は {tag} のままです。",
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "承認されました。Haskap はこのコンピュータに gstack {new} をインストールしています。この実行は {old} のままで、インストール後の次の実行から {new} を使います(進み具合は gstack の設定に表示されます)。",
+ "{name}'s {point} {why}": "{name} の {point} は{why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "Xcode のある Mac と、つないだ iPhone または iPad が必要です。Xcode でアプリをビルドしてデバイスにインストールします"
 }

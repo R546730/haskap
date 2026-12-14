@@ -12,7 +12,9 @@
 #
 # An installation lives in toolchains.install_root()/entries/<id>/<commit12>-<lock12>/
 # with a marker naming exactly what it holds; it is never updated in place. A different
-# pin is a different folder. Nothing here runs an install script: pip installs wheels
+# pin is a different folder, and a superseded pin's folder is reclaimed once it is old
+# enough that no run can still be using it (reclaim_superseded), never the shipped pin a
+# local upgrade can go back to. Nothing here runs an install script: pip installs wheels
 # only (--only-binary :all:, --require-hashes, --no-deps), npm ci and bun install run with
 # --ignore-scripts, and a release is only downloaded, checked and unpacked, never run (a
 # project's own documented build steps, npm's or Bun's, run offline on a copy of its pinned
@@ -40,6 +42,7 @@ import http.client
 import json
 import os
 import platform
+import random
 import re
 import shlex
 import shutil
@@ -48,6 +51,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -55,6 +59,7 @@ import zipfile
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
+from harness.entries import file_lock as entry_lock
 from harness.entries.registry import Entry
 from harness.entries.upstream import move_dir
 from harness.runtime import file_lock, mirror, toolchains
@@ -113,12 +118,21 @@ def not_installed(entry: Entry) -> str:
 
 # Returns: The version config/toolchains.yaml pins for binary ``toolchain``, or "".
 def declared_version(toolchain: str) -> str:
-    return str((toolchains.declared().get(_DECLARED.get(toolchain, "")) or {})
-               .get("version") or "")
+    return str(toolchains.declared_one(_DECLARED.get(toolchain, "")).get("version") or "")
 
 
 def _refuse(message: str):
     raise InstallError(message)
+
+
+# A download failure that may pass on another try (a 408, 429 or 5xx answer, a reset or
+# timed-out connection, a body that stops early): _fetch_one tries again, continuing from
+# the bytes already kept. ``retry_after`` is the server's Retry-After, in seconds, if it
+# gave one. Every other refusal is final at once.
+class _TransientDownload(InstallError):
+    def __init__(self, message: str, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 # The progress function of the installation running in this thread (reporting), if any.
@@ -285,12 +299,11 @@ def _environments_pin(entry: Entry) -> dict:
         if env.builds:
             from harness.entries import py_source_build
 
-            decl = toolchains.declared()
-            one["build_tools"] = {t: (decl.get(t) or {}).get("sha256", "")
+            one["build_tools"] = {t: toolchains.declared_one(t).get("sha256", "")
                                   for t in py_source_build.TOOLS}
             if py_source_build.uses_node(entry.adapter_dir / env.builds):
                 # A web client built with the pinned Node (a builds line's --npm).
-                one["build_tools"]["node"] = (decl.get("node") or {}).get("sha256", "")
+                one["build_tools"]["node"] = toolchains.declared_one("node").get("sha256", "")
             one["cmake_toolchain"] = hashlib.sha256(
                 py_source_build.CMAKE_TOOLCHAIN.read_bytes()).hexdigest()
         if env.cuda:
@@ -306,14 +319,14 @@ def _environments_pin(entry: Entry) -> dict:
         # Its main environment's own source builds.
         from harness.entries import py_source_build
 
-        decl = toolchains.declared()
         out["(main)"] = {
             "builds": hashlib.sha256((entry.adapter_dir / m.source_builds).read_bytes()
                                      ).hexdigest(),
             "build_requirements": hashlib.sha256(
                 (entry.adapter_dir / m.source_build_requirements).read_bytes()).hexdigest()
             if m.source_build_requirements else "",
-            "build_tools": {t: (decl.get(t) or {}).get("sha256", "") for t in py_source_build.TOOLS},
+            "build_tools": {t: toolchains.declared_one(t).get("sha256", "")
+                            for t in py_source_build.TOOLS},
             "cmake_toolchain": hashlib.sha256(py_source_build.CMAKE_TOOLCHAIN.read_bytes()
                                               ).hexdigest()}
     return out
@@ -454,14 +467,8 @@ def _place_file(kept: Path, target: Path) -> None:
 # its own folder (which an uninstall renames aside), released when the block ends.
 @contextmanager
 def _entry_lock(entry: Entry):
-    lock = install_dir(entry).parent.parent / f".lock-{entry.id}"
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(lock, os.O_RDWR | os.O_CREAT | file_lock.NOFOLLOW, 0o600)
-    try:
-        file_lock.flock(fd, file_lock.LOCK_EX)
+    with entry_lock.held(install_dir(entry).parent.parent / f".lock-{entry.id}"):
         yield
-    finally:
-        os.close(fd)
 
 
 # A staging folder (tmp*) in ``parent`` (the entry's own folder), held by an flock on its .live
@@ -717,6 +724,18 @@ def install(entry: Entry, *, index_url: str = "", data_url: str = "") -> str:
             from harness.entries import shared_files
 
             shared_files.after_install(install_dir(entry))
+    # An earlier pin's installation, superseded by this one, is reclaimed once it is old
+    # enough (reclaim_superseded); never a reason for the install to fail.
+    if m.method in REMOVABLE and own_installed(entry) == install_dir(entry):
+        try:
+            reclaimed = reclaim_superseded(entry)
+        except Exception:  # noqa: BLE001 - reclaiming space never decides an install
+            reclaimed = 0
+        if reclaimed:
+            from harness.entries import sizes
+
+            done += (f"\nreclaimed {sizes.words(reclaimed)} from its earlier pin's "
+                     "installation")
     # Its GPU environments (PyEnvironment.gpu) where this computer has an NVIDIA GPU, now or
     # when it is installed again once one is there; never on a computer without one.
     if gpu_environments(entry) and own_installed(entry) is not None and nvidia_here():
@@ -1509,6 +1528,18 @@ USER_AGENT = "Haskap-installer"
 #   then. With a mirror set, the message names both refusals. A download that stops early
 #   keeps what arrived and says so.
 def _fetch(url: str, sha256: str, dest: Path, index_url: str, size_pin: int = 0) -> str:
+    # One download of a pin at a time, in every process: the kept bytes are one
+    # incoming/<sha256>.part shared by whoever fetches it (two entries pinning the
+    # same weights, the Catalog and a terminal install at once), and two writers
+    # appending to it interleave into a file that is neither's, which the hash then
+    # refuses and deletes. Whoever waits takes the finished file, or continues the
+    # part the first one left, exactly as a later try would.
+    with _sha_lock(sha256):
+        return _fetch_locked(url, sha256, dest, index_url, size_pin)
+
+
+def _fetch_locked(url: str, sha256: str, dest: Path, index_url: str,
+                  size_pin: int = 0) -> str:
     if index_url:
         url = index_url.rstrip("/") + "/" + urllib.parse.urlsplit(url).path.lstrip("/")
     cache = _incoming(sha256)
@@ -1529,6 +1560,46 @@ def _fetch(url: str, sha256: str, dest: Path, index_url: str, size_pin: int = 0)
     return which
 
 
+# Returns: (sha256, size) of the file at ``url``, which no pin names yet, recorded on first
+#   fetching it (an entry the person upgraded on this computer: harness.entries.local_pins, for a
+#   download its upstream records no digest of); the file is kept in the data store under its
+#   sha256 (incoming/<sha256>), where installing it with that pin takes it without fetching it
+#   again.
+# Errors: InstallError when it cannot be fetched or is larger than MAX_DOWNLOAD.
+def first_fetch(url: str) -> tuple[str, int]:
+    import secrets
+
+    folder = data_store() / "incoming"
+    if folder.is_symlink():
+        _refuse("refused: the download folder would be saved through a link")
+    folder.mkdir(parents=True, exist_ok=True)
+    part = folder / f".first-{secrets.token_hex(6)}.part"
+    hasher, size = hashlib.sha256(), 0
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        try:
+            resp = urllib.request.urlopen(request, timeout=300)
+        except (urllib.error.URLError, OSError) as exc:
+            _refuse(f"refused: {url} could not be fetched ({exc})")
+        with resp, open(part, "wb") as out:
+            while True:
+                chunk = resp.read(1 << 20)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > MAX_DOWNLOAD:
+                    _refuse(f"refused: {url} is larger than {MAX_DOWNLOAD} bytes")
+                hasher.update(chunk)
+                out.write(chunk)
+        digest = hasher.hexdigest()
+        dest = _incoming(digest)
+        with _sha_lock(digest):
+            os.replace(part, dest)
+        return digest, size
+    finally:
+        part.unlink(missing_ok=True)
+
+
 # Returns: Where a pinned download is kept while it arrives: the data store's
 #   incoming/<sha256>, which outlives the temporary folder an installation is built in.
 # Errors: InstallError when ``sha256`` is not 64 hex digits or that path is a link.
@@ -1543,6 +1614,29 @@ def _incoming(sha256: str) -> Path:
     if dest.is_symlink():
         _refuse(f"refused: {sha256} would be saved through a link")
     return dest
+
+
+# Holds the lock of one pinned download ``sha256``: incoming/.lock-<sha256> in the
+# data store (_store_lock, for a gated file known only by its git object id), so
+# fetching it, keeping it in the store and pruning it are one at a time across
+# processes, and re-entrant in this one (_stored holds it while _fetch takes it).
+# ``store`` is the data store the file is kept in (the person's, unless a caller
+# names another, as an uninstall pruning beside the installations it removed).
+@contextmanager
+def _sha_lock(sha256: str, store: Path | None = None):
+    if not re.fullmatch(r"[0-9a-f]{64}", sha256):
+        _refuse(f"refused: a download pin is not a sha256 ({sha256!r})")
+    with _store_lock(sha256, store):
+        yield
+
+
+@contextmanager
+def _store_lock(name: str, store: Path | None = None):
+    folder = (store if store is not None else data_store()) / "incoming"
+    if folder.is_symlink():
+        _refuse("refused: the download folder would be saved through a link")
+    with entry_lock.held(folder / f".lock-{name}"):
+        yield
 
 
 # Moves the checked file ``cache`` to ``dest`` (a hard link when the disk allows it, so a
@@ -1568,6 +1662,73 @@ def _give(cache: Path, dest: Path) -> None:
     cache.unlink()
 
 
+# How many tries a download gets in all when it keeps failing transiently (the first and
+# three retries), the first retry's wait in seconds (doubled each time, with jitter), and
+# the longest a server's Retry-After is honoured for.
+_RETRY_TRIES = 4
+_RETRY_BASE_DELAY = 0.5
+_RETRY_AFTER_CAP = 60.0
+
+
+# Waits ``seconds`` before a download's next try (its own function, so tests can record
+# the waits instead of taking them).
+def _wait(seconds: float) -> None:
+    time.sleep(seconds)
+
+
+# Returns: The seconds a Retry-After header asks for (a count or an HTTP date), or None
+# when it gives neither.
+def _retry_after(headers) -> float | None:
+    raw = str((headers or {}).get("Retry-After") or "").strip()
+    if not raw:
+        return None
+    try:
+        return max(0.0, float(raw))
+    except ValueError:
+        pass
+    try:
+        from email.utils import parsedate_to_datetime
+
+        when = parsedate_to_datetime(raw)
+    except (TypeError, ValueError):
+        return None
+    if when is None:
+        return None
+    from datetime import UTC, datetime
+
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    return max(0.0, (when - datetime.now(UTC)).total_seconds())
+
+
+# Returns: How long to wait before retry ``retry`` (1 for the first): the base delay
+# doubled per retry with jitter, or the server's Retry-After when it asks for longer,
+# capped so a server cannot park an installation for hours.
+def _retry_delay(retry: int, retry_after: float | None) -> float:
+    base = _RETRY_BASE_DELAY * 2 ** (retry - 1)
+    delay = base + (random.uniform(0, base / 2) if base else 0.0)
+    if retry_after is not None:
+        delay = max(delay, min(retry_after, _RETRY_AFTER_CAP))
+    return delay
+
+
+# Downloads ``url`` to ``dest`` as _fetch_one_once describes, trying again (up to
+# _RETRY_TRIES tries in all) when a try fails transiently: each retry continues from the
+# bytes already kept beside ``dest``, and the finished file is still checked against its
+# pin before it is kept. A permanent refusal (a 404, a file that is not the pinned one)
+# is given at once.
+# Errors: InstallError as ``_fetch``.
+def _fetch_one(url: str, sha256: str, dest: Path, size_pin: int = 0) -> None:
+    for attempt in range(1, _RETRY_TRIES + 1):
+        try:
+            _fetch_one_once(url, sha256, dest, size_pin)
+            return
+        except _TransientDownload as exc:
+            if attempt == _RETRY_TRIES:
+                raise InstallError(str(exc)) from exc
+            _wait(_retry_delay(attempt, exc.retry_after))
+
+
 # Downloads ``url`` to ``dest`` and checks it as ``_fetch`` describes (no mirror).
 # A download that stops early is kept beside dest (``name.part``) and the next try continues
 # it with a Range request. The whole file is still checked against ``sha256`` and ``size_pin``;
@@ -1575,7 +1736,7 @@ def _give(cache: Path, dest: Path) -> None:
 # A server that has nothing past the bytes already kept (416) is accepted when those bytes are
 # the pinned file. A connection that closes before the length it promised keeps the bytes.
 # Errors: InstallError as ``_fetch``.
-def _fetch_one(url: str, sha256: str, dest: Path, size_pin: int = 0) -> None:
+def _fetch_one_once(url: str, sha256: str, dest: Path, size_pin: int = 0) -> None:
     part = dest.with_name(dest.name + ".part")
     part.with_name(part.name + ".whole").unlink(missing_ok=True)
     if dest.is_symlink() or part.is_symlink():
@@ -1604,6 +1765,7 @@ def _fetch_one(url: str, sha256: str, dest: Path, size_pin: int = 0) -> None:
         try:
             resp = urllib.request.urlopen(request, timeout=300)
         except urllib.error.HTTPError as exc:
+            retry_after = _retry_after(exc.headers)
             exc.close()
             if (exc.code == 416 and size and hasher.hexdigest() == sha256
                     and (not size_pin or size == size_pin)):
@@ -1611,8 +1773,14 @@ def _fetch_one(url: str, sha256: str, dest: Path, size_pin: int = 0) -> None:
             if exc.code == 416 and size and attempt < 3 and part.exists():
                 part.unlink()
                 continue
+            if exc.code in (408, 429) or exc.code >= 500:
+                raise _TransientDownload(
+                    f"refused: {url} could not be downloaded: {exc}", retry_after) from exc
             _refuse(f"refused: {url} could not be downloaded: {exc}")
-        except (OSError, ValueError) as exc:
+        except (OSError, http.client.HTTPException) as exc:
+            raise _TransientDownload(
+                f"refused: {url} could not be downloaded: {exc}") from exc
+        except ValueError as exc:
             _refuse(f"refused: {url} could not be downloaded: {exc}")
         try:
             code = int(getattr(resp, "status", 200) or 200)
@@ -1642,22 +1810,31 @@ def _fetch_one(url: str, sha256: str, dest: Path, size_pin: int = 0) -> None:
                 if attempt < 3 and part.exists():
                     part.unlink()
                     continue
+                if code in (408, 429) or code >= 500:
+                    raise _TransientDownload(
+                        f"refused: {url} could not be downloaded: it answered {code}",
+                        _retry_after(resp.headers))
                 _refuse(f"refused: {url} could not be downloaded: it answered {code}")
             hasher, size, complete = _read_body(resp, part, hasher, size, size_pin, url, code)
             if complete or attempt == 3:
                 break
         except InstallError:
             raise
-        except http.client.IncompleteRead:
+        except http.client.IncompleteRead as exc:
             kept = part.stat().st_size if part.is_file() else size
-            _refuse(f"refused: {url} stopped at {kept} bytes; "
-                    "what arrived is kept for the next try")
-        except (OSError, ValueError) as exc:
+            raise _TransientDownload(
+                f"refused: {url} stopped at {kept} bytes; "
+                "what arrived is kept for the next try") from exc
+        except (OSError, http.client.HTTPException) as exc:
+            raise _TransientDownload(
+                f"refused: {url} could not be downloaded: {exc}") from exc
+        except ValueError as exc:
             _refuse(f"refused: {url} could not be downloaded: {exc}")
         finally:
             resp.close()
     if not complete:
-        _refuse(f"refused: {url} stopped at {size} bytes; what arrived is kept for the next try")
+        raise _TransientDownload(
+            f"refused: {url} stopped at {size} bytes; what arrived is kept for the next try")
     if size_pin and size != size_pin:
         part.unlink(missing_ok=True)
         _refuse(f"refused: {url} is {size} bytes, not the pinned {size_pin}")
@@ -1704,29 +1881,48 @@ def _read_body(resp, part: Path, hasher, size: int, size_pin: int, url: str,
         expected = int(raw) if raw is not None and str(raw).strip() != "" else None
     except (TypeError, ValueError):
         expected = None
+    if expected is not None and expected < 0:
+        # A negative length promises nothing: read to the close, as a missing one does
+        # (the pin's hash still catches a body that stopped early).
+        expected = None
     extra = expected or 0
     total = size_pin or (size + extra if code == 206 else extra)
     got = 0
+    stopped = False
     too_large = ""
+    # read1, not read: what has arrived is written as it arrives, so a connection that
+    # resets mid-body keeps every byte already received for the next try's Range,
+    # instead of losing the part of the body still buffered inside a filling read.
+    read = getattr(resp, "read1", None) or resp.read
     with part.open("ab" if size else "wb") as out:
-        for chunk in iter(lambda: resp.read(1 << 20), b""):
-            size += len(chunk)
-            got += len(chunk)
-            _say("", size, total)
-            if size_pin and size > size_pin:
-                too_large = f"refused: {url} is larger than its pinned {size_pin} bytes"
+        while True:
+            try:
+                chunk = read(1 << 20)
+            except http.client.IncompleteRead as exc:
+                # The connection stopped mid-body: the bytes that did arrive are kept
+                # (they are the exception's partial body), so the next try continues
+                # from them instead of fetching them again.
+                chunk, stopped = exc.partial or b"", True
+            if chunk:
+                size += len(chunk)
+                got += len(chunk)
+                _say("", size, total)
+                if size_pin and size > size_pin:
+                    too_large = f"refused: {url} is larger than its pinned {size_pin} bytes"
+                    break
+                if size > (size_pin or MAX_DOWNLOAD) or size > MAX_PINNED_DOWNLOAD:
+                    too_large = (f"refused: {url} is larger than "
+                                 f"{(size_pin or MAX_DOWNLOAD) >> 20} MB")
+                    break
+                hasher.update(chunk)
+                out.write(chunk)
+            if stopped or not chunk:
                 break
-            if size > (size_pin or MAX_DOWNLOAD) or size > MAX_PINNED_DOWNLOAD:
-                too_large = (f"refused: {url} is larger than "
-                             f"{(size_pin or MAX_DOWNLOAD) >> 20} MB")
-                break
-            hasher.update(chunk)
-            out.write(chunk)
     if too_large:
         # (Removed once closed: Windows removes no file that is still open.)
         part.unlink(missing_ok=True)
         _refuse(too_large)
-    return hasher, size, expected is None or got >= expected
+    return hasher, size, not stopped and (expected is None or got >= expected)
 
 
 # Places the checked download ``got`` as pinned download ``d`` says, in installation
@@ -1990,7 +2186,7 @@ def optional_ready(entry: Entry, name: str) -> Path | None:
 # to the store's read-only copies, a copy that may be run for one of its programs; an archive
 # unpacked into its folder by _place), its marker written last. Returns: its folder.
 # Errors: InstallError for a set it does not have, or a file that cannot be fetched or is not
-#   the pinned one (nothing is marked then).
+#   the pinned one (nothing is marked then, and what was there is left as it was).
 def fetch_optional(entry: Entry, name: str, data_url: str = "") -> Path:
     sets = entry.manifest.install.optional_data
     if name not in sets:
@@ -1999,35 +2195,82 @@ def fetch_optional(entry: Entry, name: str, data_url: str = "") -> Path:
     if ready is not None:
         return ready
     where = optional_dir(entry, name)
-    file_lock.rmtree(where, ignore_errors=True)
-    where.mkdir(parents=True, exist_ok=True)
-    d = sets[name]
-    gated = _gated_sha256s(entry, d) if d.account else {}
-    data_store().mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="haskap-optional-",
-                                     dir=str(data_store())) as tmp:
-        for f in sets[name].files:
-            kept = _stored_gated(d, f, gated, Path(tmp)) if d.account \
-                else _stored(f, Path(tmp), data_url)
-            if f.unpack != "file":
-                _place(f, kept, where)
-                continue
-            target = where / f.to
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if f.to in sets[name].programs:
-                # A program its tools run by its path: a copy that may be run, read-only.
-                shutil.copyfile(kept, target)
-                target.chmod(0o555)
-                continue
-            _place_file(kept, target)
-    if d.account:
-        # What each gated file was found to be, checked against its pin: kept with the set.
-        (where / GATED_RECORD).write_text(json.dumps(
-            {"hub": d.hub, "sha256": {f.to: gated.get(f.to) or _sha256_of(where / f.to)
-                                      for f in d.files}}, indent=1, sort_keys=True) + "\n",
-            encoding="utf-8")
-    (where / OPTIONAL_MARK).write_text(sets[name].why + "\n", encoding="utf-8")
-    return where
+    # One fetch of a set at a time, in every process (its lock beside its folder):
+    # whoever waits finds it ready and fetches nothing. The set is laid out in a
+    # staging folder of its own beside where it goes and renamed into place whole,
+    # marker and all, so a run binding the folder read-only never finds it half
+    # removed and rebuilt under it, and a fetch that fails leaves what was there.
+    with entry_lock.held(where.parent / f".lock-{where.name}"):
+        ready = optional_ready(entry, name)
+        if ready is not None:
+            return ready
+        # What an earlier fetch of this set left when it was killed (its staging, or
+        # the folder it had renamed aside): under the lock, none of it is live.
+        for pattern in (f".{where.name}.building-*", f".{where.name}.replaced-*"):
+            for left in where.parent.glob(pattern):
+                if left.is_dir() and not left.is_symlink():
+                    file_lock.rmtree(left, ignore_errors=True)
+                else:
+                    left.unlink(missing_ok=True)
+        d = sets[name]
+        gated = _gated_sha256s(entry, d) if d.account else {}
+        data_store().mkdir(parents=True, exist_ok=True)
+        built = Path(tempfile.mkdtemp(prefix=f".{where.name}.building-",
+                                       dir=str(where.parent)))
+        try:
+            with tempfile.TemporaryDirectory(prefix="haskap-optional-",
+                                             dir=str(data_store())) as tmp:
+                for f in sets[name].files:
+                    kept = _stored_gated(d, f, gated, Path(tmp)) if d.account \
+                        else _stored(f, Path(tmp), data_url)
+                    if f.unpack != "file":
+                        _place(f, kept, built)
+                        continue
+                    target = built / f.to
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    if f.to in sets[name].programs:
+                        # A program its tools run by its path: a copy that may be run,
+                        # read-only.
+                        shutil.copyfile(kept, target)
+                        target.chmod(0o555)
+                        continue
+                    _place_file(kept, target)
+            if d.account:
+                # What each gated file was found to be, checked against its pin: kept
+                # with the set.
+                (built / GATED_RECORD).write_text(json.dumps(
+                    {"hub": d.hub,
+                     "sha256": {f.to: gated.get(f.to) or _sha256_of(built / f.to)
+                                for f in d.files}}, indent=1, sort_keys=True) + "\n",
+                    encoding="utf-8")
+            (built / OPTIONAL_MARK).write_text(sets[name].why + "\n", encoding="utf-8")
+            # In place whole: what was there is renamed aside first (never removed
+            # under a run that has it bound), the built set renamed in, and only then
+            # is the old one removed.
+            aside = None
+            if where.is_symlink() or where.exists():
+                aside = Path(tempfile.mkdtemp(prefix=f".{where.name}.replaced-",
+                                               dir=str(where.parent)))
+                aside.rmdir()
+                move_dir(where, aside)
+            try:
+                move_dir(built, where)
+            except BaseException:
+                if aside is not None and not where.exists():
+                    move_dir(aside, where)
+                    aside = None
+                raise
+            built = None
+            _inherit_here(where)
+            if aside is not None:
+                if aside.is_dir() and not aside.is_symlink():
+                    file_lock.rmtree(aside, ignore_errors=True)
+                else:
+                    aside.unlink(missing_ok=True)
+            return where
+        finally:
+            if built is not None:
+                file_lock.rmtree(built, ignore_errors=True)
 
 
 # The record, in a gated set's folder, of each of its files' sha256 as fetched and checked.
@@ -2047,6 +2290,13 @@ def _account_token(account_id: str) -> str:
     return accounts.env_for(SimpleNamespace(accounts=(account_id,))).get(a.fields[0].env, "")
 
 
+# The most a gated set's Hub listing may run to: pages followed and bytes read in all.
+# A pinned repository's tree is a page or a few; an endless or swollen listing is refused
+# rather than followed until the disk or the day runs out.
+_GATED_LISTING_MAX_PAGES = 100
+_GATED_LISTING_MAX_BYTES = 32 << 20
+
+
 # Returns: {path: sha256} of the Git LFS files of gated set ``d`` (HubFile), as the Hub's API
 #   gives them to the person's account (``d.account``'s token) at the pinned commit, each
 #   checked against its pin: the git blob sha1 of the LFS pointer naming that sha256 and size
@@ -2061,13 +2311,32 @@ def _gated_sha256s(entry: Entry, d) -> dict[str, str]:
     repo, _, commit = d.hub.partition("@")
     url = f"https://huggingface.co/api/models/{repo}/tree/{commit}?recursive=true"
     listed: list = []
+    pages, listing_bytes = 0, 0
     while url:
+        pages += 1
+        if pages > _GATED_LISTING_MAX_PAGES:
+            _refuse(f"refused: Hugging Face's listing of {repo} goes on past "
+                    f"{_GATED_LISTING_MAX_PAGES} pages")
         req = urllib.request.Request(url)
         req.add_unredirected_header("Authorization", f"Bearer {token}")
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
-                listed += json.load(r)
+                # Read at most the listing's whole allowance, so a page that never ends
+                # is refused at the cap instead of filling memory first.
+                body = r.read(_GATED_LISTING_MAX_BYTES - listing_bytes + 1)
+                listing_bytes += len(body)
+                if listing_bytes > _GATED_LISTING_MAX_BYTES:
+                    _refuse(f"refused: Hugging Face's listing of {repo} is larger than "
+                            f"{_GATED_LISTING_MAX_BYTES} bytes")
+                page = json.loads(body)
+                if not isinstance(page, list):
+                    _refuse(f"refused: Hugging Face did not list {repo} for your account "
+                            "(its answer is not a list of files); accept its licence on "
+                            "its page with that account first")
+                listed += page
                 link = r.headers.get("Link", "")
+        except InstallError:
+            raise
         except (OSError, ValueError) as exc:
             _refuse(f"refused: Hugging Face did not list {repo} for your account ({exc}); "
                     "accept its licence on its page with that account first")
@@ -2109,6 +2378,15 @@ def _git_blob_sha1(data: bytes) -> str:
 #   the store read-only under its sha256.
 # Errors: InstallError when it cannot be fetched or is not the pinned file.
 def _stored_gated(d, f, gated: dict[str, str], tmp: Path) -> Path:
+    # One fetch of a gated file at a time, by its sha256 where the Hub named it, else
+    # by its git object id: two sets (or a set and a data file) pinning the same file
+    # never rename over each other's copy in the store.
+    sha = gated.get(f.to, "")
+    with _store_lock(sha or f"gated-{f.oid}"):
+        return _stored_gated_locked(d, f, gated, tmp)
+
+
+def _stored_gated_locked(d, f, gated: dict[str, str], tmp: Path) -> Path:
     store = data_store()
     sha = gated.get(f.to, "")
     if sha:
@@ -2121,8 +2399,19 @@ def _stored_gated(d, f, gated: dict[str, str], tmp: Path) -> Path:
     req.add_unredirected_header("Authorization", f"Bearer {_account_token(d.account)}")
     try:
         with urllib.request.urlopen(req, timeout=120) as r, got.open("wb") as out:
-            shutil.copyfileobj(r, out, 1 << 20)
+            # Streamed against the pin as it arrives: a body past the pinned size is
+            # refused and removed at the cap, never written out whole first.
+            written = 0
+            while chunk := r.read(1 << 20):
+                written += len(chunk)
+                if written > f.size:
+                    _refuse(f"refused: {f.url} is larger than its pinned {f.size} bytes")
+                out.write(chunk)
+    except InstallError:
+        got.unlink(missing_ok=True)
+        raise
     except OSError as exc:
+        got.unlink(missing_ok=True)
         _refuse(f"refused: {f.url} could not be fetched with your {d.account} account: {exc}")
     if got.stat().st_size != f.size:
         _refuse(f"refused: {f.url} is {got.stat().st_size} bytes, not the pinned {f.size}")
@@ -2135,8 +2424,11 @@ def _stored_gated(d, f, gated: dict[str, str], tmp: Path) -> Path:
         sha = _sha256_of(got)
     got.chmod(0o444)
     kept = store / sha
-    got.replace(kept)
-    _inherit_here(kept)
+    # The rename itself under the file's own lock, as _stored keeps it: a plain gated
+    # file is fetched under its object id, and its sha256 is known only now.
+    with _sha_lock(sha):
+        got.replace(kept)
+        _inherit_here(kept)
     return kept
 
 
@@ -2147,6 +2439,15 @@ def _stored_gated(d, f, gated: dict[str, str], tmp: Path) -> Path:
 #   what _fetch returns.
 # Errors: InstallError when it cannot be fetched or is not the pinned file.
 def _stored(d, tmp: Path, data_url: str, fetched: dict[str, str] | None = None) -> Path:
+    # The check, the fetch and the rename into the store under the file's lock: two
+    # entries pinning the same file (Kokoro's weights) fetch it once between them,
+    # and neither renames over the copy the other is linking into its installation.
+    with _sha_lock(d.sha256):
+        return _stored_locked(d, tmp, data_url, fetched)
+
+
+def _stored_locked(d, tmp: Path, data_url: str,
+                   fetched: dict[str, str] | None = None) -> Path:
     store = data_store()
     store.mkdir(parents=True, exist_ok=True)
     kept = store / d.sha256
@@ -2678,13 +2979,14 @@ def _node_builds(entry: Entry, work: Path, tmp: Path) -> None:
         file_lock.rmtree(dest / "node_modules", ignore_errors=True)
 
 
-# Returns: The environment a Bun step of ``entry``'s build runs in, with ``bun`` the pinned
+# Returns: The variables a Bun step of ``entry``'s build runs with (each caller passes them through
+#   run_env.subprocess_env, which removes credentials and keys), with ``bun`` the pinned
 #   Bun and ``scratch`` its home, temporary files and package cache: PATH the pinned Bun's folder
 #   then the system's, no settings of the computer's own (an empty home, an empty
 #   XDG_CONFIG_HOME, so no ~/.bunfig.toml or ~/.npmrc is read), no telemetry, credentials and
-#   keys removed (run_env.subprocess_env); with ``online`` (bun install) npm's registry and the
+#   keys removed by the caller; with ``online`` (bun install) npm's registry and the
 #   computer's TLS and proxy settings, without it (a build step) no proxy at all.
-def _bun_env(bun: Path, scratch: Path, online: bool) -> dict[str, str]:
+def _bun_vars(bun: Path, scratch: Path, online: bool) -> dict[str, str]:
     from harness.runtime.toolchain_install import REGISTRY
 
     for d in ("home", "tmp", "config", "cache"):
@@ -2699,7 +3001,7 @@ def _bun_env(bun: Path, scratch: Path, online: bool) -> dict[str, str]:
                      "NO_PROXY", "no_proxy"):
             if os.environ.get(name):
                 env[name] = os.environ[name]
-    return subprocess_env(env, harness_tools=False)
+    return env
 
 
 # Builds ``entry``'s Bun projects (install.bun_builds) into ``work``, the installation being
@@ -2708,7 +3010,7 @@ def _bun_env(bun: Path, scratch: Path, online: bool) -> dict[str, str]:
 # installed by that Bun from the project's own bun.lock (bun install --frozen-lockfile
 # --ignore-scripts --production: every package checked against the lock's integrity hash, the
 # lock's patches applied, no install script run, its own test tools left out); then each
-# step run in the copy, offline (_bun_env); then what it must make checked. Upstream stays byte
+# step run in the copy, offline (_bun_vars); then what it must make checked. Upstream stays byte
 # for byte: only the copy is built, and its node_modules stays, as the project runs from it.
 # Errors: InstallError when its source changed, its Bun is missing, or the install or a step
 #   fails or makes less than it names.
@@ -2737,14 +3039,16 @@ def _bun_builds(entry: Entry, work: Path, tmp: Path) -> None:
         _say(N_("Installing its Node packages"))
         proc = subprocess.run([str(bun), "install", "--frozen-lockfile", "--ignore-scripts",
                                "--production", "--no-progress"],
-                              cwd=dest, env=_bun_env(bun, scratch, online=True),
+                              cwd=dest, env=subprocess_env(_bun_vars(bun, scratch, online=True),
+                                                    harness_tools=False),
                               capture_output=True, text=True, timeout=1800, check=False)
         if proc.returncode != 0:
             _refuse(f"refused: bun install did not install {b.name}'s packages: "
                     + ((proc.stderr or proc.stdout).strip().splitlines() or ["no detail"])[-1]
                     [:300])
         _say(said_kept(saying("Building {name} from its source", name=b.name)))
-        offline = _bun_env(bun, scratch, online=False)
+        offline = subprocess_env(_bun_vars(bun, scratch, online=False),
+                                 harness_tools=False)
         for step in b.steps:
             args = [a.replace("{install}", str(work)).replace("{adapter}", str(entry.adapter_dir))
                     for a in step]
@@ -2983,16 +3287,165 @@ def _remove_tree(path: Path) -> None:
                 pass
 
 
+# How old a superseded pin's installation (its marker) must be before it is reclaimed.
+# Nothing records which installation a running run is using (the queue is told the runs
+# using an entry, harness.ui.entries_routes.runs_using, only for Uninstall), so age is
+# the guard: a run that started on the earlier pin has had this long to end, and an
+# install asked for again after it reclaims the folder then.
+SUPERSEDED_AGE = 7 * 24 * 3600
+
+
+# Returns: The allocated bytes under ``path`` (each file once, however many names it has
+# there; links are not followed, what cannot be read counts as nothing).
+def _tree_bytes(path: Path) -> int:
+    seen: set[tuple[int, int]] = set()
+    total = 0
+    stack = [Path(path)]
+    while stack:
+        p = stack.pop()
+        try:
+            st = p.lstat()
+        except OSError:
+            continue
+        if (st.st_dev, st.st_ino) in seen:
+            continue
+        seen.add((st.st_dev, st.st_ino))
+        total += getattr(st, "st_blocks", 0) * 512
+        if p.is_dir() and not p.is_symlink():
+            try:
+                stack.extend(p.iterdir())
+            except OSError:
+                continue
+    return total
+
+
+# Returns: Whether a process holds ``folder``'s .live lock (an install working in a
+# staging folder holds one the same way, _staging): such a folder is in use, whatever
+# its age. A folder with no .live, or one nobody holds, is not.
+def _live_held(folder: Path) -> bool:
+    try:
+        fd = os.open(folder / ".live", os.O_RDWR | file_lock.NOFOLLOW)
+    except OSError:
+        return False
+    try:
+        file_lock.flock(fd, file_lock.LOCK_EX | file_lock.LOCK_NB)
+    except OSError:
+        return True
+    finally:
+        os.close(fd)
+    return False
+
+
+# Removes ``folder`` (a folder of an entry's, or an image's) by renaming it aside first,
+# so a half-removed folder is never taken for a whole one, as _uninstall_one does.
+# Errors: OSError when it could not be removed.
+def _remove_aside(folder: Path, label: str) -> None:
+    aside = folder.with_name(f".reclaiming-{label}-{os.urandom(4).hex()}")
+    try:
+        folder.rename(aside)
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+        aside = folder
+    _remove_tree(aside)
+
+
+# Reclaims the installations of ``entry`` an earlier pin left beside the current one
+# (install_dir's folder): each folder of entries/<id>/ holding this entry's marker for
+# another pin, once its marker is SUPERSEDED_AGE old. Kept, always: the current pin;
+# a local upgrade's pin (harness.entries.local_pins, in any state) and, while a local
+# upgrade is the current pin, the shipped pin it can go back to at once; the entry's
+# cache and staging folders (shared_files.writable_in_entry); a folder whose .live
+# lock is held, or while a run holds its model cache (entry_cache.in_use); and
+# anything that is not plainly this entry's installation (a link, no marker, another
+# entry's marker). Held under the entry's lock, so no install replaces a folder while
+# it is judged. The shared-files store is pruned after, so objects only a reclaimed
+# installation named go too.
+# Returns: The bytes reclaimed (allocated, _tree_bytes), 0 when nothing was.
+def reclaim_superseded(entry: Entry, *, now: float | None = None) -> int:
+    import time
+
+    if not removable(entry):
+        return 0
+    dest = install_dir(entry)
+    if own_installed(entry) != dest:
+        return 0
+    parent = dest.parent
+    if parent.name != entry.id or parent.parent.name != "entries" or parent.is_symlink() \
+            or not parent.is_dir():
+        return 0
+    from harness.entries import entry_cache, local_pins, shared_files
+
+    if getattr(entry.manifest, "cache", None) is not None:
+        try:
+            if entry_cache.in_use(entry.id):
+                return 0
+        except Exception:  # noqa: BLE001 - a cache that cannot be read keeps everything
+            return 0
+    # The commits whose installations are kept besides the current pin's own folder.
+    keep: set[str] = set()
+    rec = None
+    try:
+        rec = local_pins.read(entry.id)
+    except Exception:  # noqa: BLE001 - no local-pin record readable: keep by age alone
+        rec = None
+    if rec and rec.get("commit"):
+        keep.add(str(rec["commit"]))
+    current = entry.manifest.upstream.commit
+    try:
+        shipped = local_pins.shipped_pin(entry)["commit"]
+    except Exception:  # noqa: BLE001 - the shipped pin cannot be named: keep by age alone
+        shipped = ""
+    if shipped and shipped != current:
+        keep.add(shipped)
+    when = time.time() if now is None else now
+    reclaimed = 0
+    with _entry_lock(entry):
+        # Judged again under the lock: another process may have installed a newer pin.
+        if own_installed(entry) != dest:
+            return 0
+        for folder in sorted(parent.iterdir()):
+            if folder.name == dest.name or folder.name.startswith(".") \
+                    or shared_files.writable_in_entry(folder.name) \
+                    or folder.is_symlink() or not folder.is_dir():
+                continue
+            marker = folder / MARKER
+            try:
+                got = json.loads(marker.read_text(encoding="utf-8"))
+                aged = when - marker.lstat().st_mtime >= SUPERSEDED_AGE
+            except (OSError, ValueError):
+                continue
+            if not isinstance(got, dict) or got.get("id") != entry.id \
+                    or str(got.get("commit") or "") in keep or not aged \
+                    or _live_held(folder):
+                continue
+            # Only ever a direct child of the entry's own folder (iterdir's, by
+            # construction, and no link was followed to reach it).
+            if folder.parent != parent:
+                continue
+            size = _tree_bytes(folder)
+            try:
+                _remove_aside(folder, entry.id)
+            except OSError:
+                continue
+            reclaimed += size
+    if reclaimed:
+        shared_files.after_uninstall()
+    return reclaimed
+
+
 # Uninstalls ``entry`` (Uninstall on its card): removes its installations, every pin of it, and
 # the model cache it keeps between runs beside them (harness.entries.entry_cache), from its
-# folder under toolchains/entries/ (install_dir's parent, named by its id), then each
-# of its pinned data files the shared data store beside it keeps that no installation links
-# any more and no other listed entry pins, and each file the store of shared files keeps
+# folder under toolchains/entries/ (install_dir's parent, named by its id), then what only
+# it kept (_prune_data: its pinned data, release and optional-data files in the shared data
+# store that no installation links any more and no other listed entry pins, its optional
+# data sets, and its pinned container images no other listed entry pins, with aged images
+# no listed entry pins any more), and each file the store of shared files keeps
 # that nothing else names any more (harness.entries.shared_files.prune). The folder is first
 # renamed aside, so a half-removed installation is never taken for one. Never its pinned source (catalog_upstream/,
-# nonfree_upstream/), its container images, any run's records, or anything outside that
-# folder and its own data files. Whether a run uses it is the caller's question
-# (harness.entries.install_queue.uninstall).
+# nonfree_upstream/), a container image another listed entry pins, any run's records, or
+# anything outside that folder and its own data files and images. Whether a run uses it is
+# the caller's question (harness.entries.install_queue.uninstall).
 # Returns: The folder removed, or None when nothing of it was installed.
 # Errors: InstallError when its method keeps no folder of its own (a binary, a skill pack), or
 #   its folder is not where an entry's installations are kept (a link, another name, holding
@@ -3059,40 +3512,164 @@ def _uninstall_one(entry: Entry) -> Path | None:
     return folder
 
 
-# Removes from the data store in ``entries_root`` (its .data folder) each of ``entry``'s pinned
-# data files that no installation links any more (one link: the store's own) and that no other
-# listed entry pins. Kept when the catalog cannot be read.
+# Returns: Every sha256 manifest install ``m`` pins a download by: its data files, its
+# per-platform extras, its release downloads for every platform, and its optional data
+# sets' files (a gated Hub file pins no sha256 in the manifest; its set's record names
+# it once fetched, _prune_data).
+def _pinned_shas(m) -> set[str]:
+    out = {d.sha256 for d in (*m.data, *m.release.values(),
+                              *(x for ds in m.extra.values() for x in ds))}
+    for d in m.optional_data.values():
+        out |= {f.sha256 for f in d.files if getattr(f, "sha256", "")}
+    return out
+
+
+# Returns: The digests of the container images manifest ``m`` pins
+# (sizes.images_of: its sandbox image, its engine images, its stack's).
+def _pinned_images(m) -> set[str]:
+    from harness.entries import sizes
+
+    return {img.digest for img in sizes.images_of(m)}
+
+
+# Removes what only ``entry`` kept, after its installations are gone: from the data
+# store in ``entries_root`` (its .data folder) each of its pinned files (data, release
+# and optional-data downloads, _pinned_shas, and a gated set's recorded sha256s) that
+# no installation links any more (one link: the store's own) and that no other listed
+# entry pins, with a stopped download of it (incoming/<sha256> and its .part); its
+# optional data sets themselves (optional/<entry>-<name>-<digest>, every digest of a
+# set it still names); and its pinned container images no other listed entry pins,
+# with aged images no listed entry pins any more (_prune_images). Kept when the
+# catalog cannot be read: nothing is removed on a guess about what others pin.
 def _prune_data(entry: Entry, entries_root: Path) -> None:
     from harness.entries import registry
+    from harness.paths import harness_root
 
-    def every(m) -> set[str]:
-        return {d.sha256 for d in (*m.data, *(x for ds in m.extra.values() for x in ds))}
-
-    mine = every(entry.manifest.install)
-    if not mine:
-        return
+    base = Path(entry.adapter_dir).resolve().parents[1]
     try:
-        others = registry.entries()
-    except ValueError:
+        listed = registry.entries(None if base == harness_root().resolve() else base)
+    except (OSError, ValueError):
         return
-    pinned = {sha for i, e in others.items() if i != entry.id
-              for sha in every(e.manifest.install)}
+    others = {i: e for i, e in listed.items() if i != entry.id}
     store = Path(entries_root) / ".data"
+    mine = _pinned_shas(entry.manifest.install)
+    # Its optional data sets first, so a store file only a set linked is down to its
+    # own link when the store is pruned below. A gated set's record names the sha256
+    # of each of its files as fetched: those are its pinned files too.
+    mine |= _prune_optional(entry, store)
+    pinned = {sha for e in others.values() for sha in _pinned_shas(e.manifest.install)}
     for sha in sorted(mine - pinned):
-        kept = store / sha
-        try:
-            st = kept.lstat()
-        except OSError:
-            pass
-        else:
-            if kept.is_file() and not kept.is_symlink() and st.st_nlink == 1:
-                if sys.platform == "win32":
-                    kept.chmod(0o644)  # (Windows deletes no read-only file.)
-                kept.unlink()
-        # A download of it that stopped early, kept so a later install can continue.
-        for leftover in (store / "incoming" / sha, store / "incoming" / f"{sha}.part"):
+        if not re.fullmatch(r"[0-9a-f]{64}", sha):
+            continue
+        # Under the file's lock, as fetching and keeping it are: an install of it
+        # running now finishes first, and what it kept is then judged as it stands.
+        with _sha_lock(sha, store):
+            kept = store / sha
             try:
-                if leftover.is_file() and not leftover.is_symlink():
-                    leftover.unlink()
+                st = kept.lstat()
             except OSError:
                 pass
+            else:
+                if kept.is_file() and not kept.is_symlink() and st.st_nlink == 1:
+                    if sys.platform == "win32":
+                        kept.chmod(0o644)  # (Windows deletes no read-only file.)
+                    kept.unlink()
+            # A download of it that stopped early, kept so a later install can continue.
+            for leftover in (store / "incoming" / sha, store / "incoming" / f"{sha}.part"):
+                try:
+                    if leftover.is_file() and not leftover.is_symlink():
+                        leftover.unlink()
+                except OSError:
+                    pass
+    _prune_images(entry, Path(entries_root), others)
+
+
+# Removes ``entry``'s optional data sets from the data store ``store``: for each set
+# its manifest still names, every folder optional/<entry>-<name>-<12 hex digest> (the
+# current digest's and an earlier pin's alike). A set the manifest no longer names is
+# left: its folder cannot be told from another entry's by name alone.
+# Returns: The sha256s its gated sets recorded (GATED_RECORD), for _prune_data.
+def _prune_optional(entry: Entry, store: Path) -> set[str]:
+    root = store / "optional"
+    if root.is_symlink() or not root.is_dir():
+        return set()
+    recorded: set[str] = set()
+    for name in entry.manifest.install.optional_data:
+        prefix = f"{entry.id}-{name}-"
+        for folder in sorted(root.iterdir()):
+            if not folder.name.startswith(prefix) \
+                    or not re.fullmatch(r"[0-9a-f]{12}", folder.name[len(prefix):]) \
+                    or folder.is_symlink() or not folder.is_dir() \
+                    or folder.parent != root:
+                continue
+            try:
+                got = json.loads((folder / GATED_RECORD).read_text(encoding="utf-8"))
+                recorded |= {str(sha) for sha in (got.get("sha256") or {}).values()}
+            except (OSError, ValueError, AttributeError):
+                pass
+            try:
+                _remove_aside(folder, entry.id)
+            except OSError:
+                continue
+    return recorded
+
+
+# Removes container images only ``entry`` kept: its pinned images (sizes.images_of)
+# that no other listed entry (``others``) pins, then -- only when it pinned an image
+# at all -- aged images in the images folder that no listed entry pins any more (a
+# superseded pin's, left by an upgrade: SUPERSEDED_AGE, as reclaim_superseded). Kept:
+# an image another listed entry pins; the base image an assembled image was made
+# from (its marker's assembled.base, harness.runtime.deb_image: the assembled image
+# may still be pinned); anything that is not plainly a pulled image (a link, a name
+# that is not a digest, a marker naming another digest).
+def _prune_images(entry: Entry, entries_root: Path, others: dict) -> None:
+    import time
+
+    from harness.runtime import container
+
+    mine = _pinned_images(entry.manifest)
+    if not mine:
+        return
+    root = container.images_root() if container.IMAGES_ROOT is not None \
+        else entries_root.parent / "images"
+    if root.is_symlink() or not root.is_dir():
+        return
+    pinned_others = {d for e in others.values() for d in _pinned_images(e.manifest)}
+    pinned_any = pinned_others | mine
+    # The base of an assembled image still here is kept with it.
+    bases: set[str] = set()
+    folders: dict[str, Path] = {}
+    for folder in sorted(root.iterdir()):
+        if not re.fullmatch(r"[0-9a-f]{64}", folder.name) or folder.is_symlink() \
+                or not folder.is_dir() or folder.parent != root:
+            continue
+        try:
+            marker = json.loads((folder / container.MARKER).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(marker, dict) \
+                or marker.get("digest") != f"sha256:{folder.name}":
+            continue
+        folders[f"sha256:{folder.name}"] = folder
+        base = ((marker.get("assembled") or {}).get("base") or {}).get("digest")
+        if base:
+            bases.add(str(base))
+    now = time.time()
+    for digest, folder in sorted(folders.items()):
+        if digest in pinned_others or digest in bases:
+            continue
+        if digest not in mine:
+            # No listed entry pins it: a superseded pin's image, once aged.
+            if digest in pinned_any:
+                continue
+            try:
+                aged = now - (folder / container.MARKER).lstat().st_mtime \
+                    >= SUPERSEDED_AGE
+            except OSError:
+                continue
+            if not aged or _live_held(folder):
+                continue
+        try:
+            _remove_aside(folder, entry.id)
+        except OSError:
+            continue

@@ -5264,5 +5264,11 @@
  "That browser profile’s cookies could not be read.": "उस ब्राउज़र प्रोफ़ाइल की कुकी पढ़ी नहीं जा सकीं।",
  "Saved. Haskap read all {n} of their cookies.": "सहेजा गया। Haskap ने उनकी सभी {n} कुकी पढ़ लीं।",
  "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "सहेजा गया, लेकिन Haskap उनकी {n} कुकी में से केवल {readable} पढ़ सका: बाकी आपके सिस्टम के कीरिंग से बंद हैं, जिसे वह यहाँ नहीं पढ़ सका (Linux पर वह इसे libsecret के secret-tool से पढ़ता है)।",
- "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "सहेजा गया, लेकिन Haskap उनकी {n} कुकी में से केवल {readable} पढ़ सका: बाकी ऐसे रूप में हैं जिसे वह नहीं पढ़ सकता।"
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "सहेजा गया, लेकिन Haskap उनकी {n} कुकी में से केवल {readable} पढ़ सका: बाकी ऐसे रूप में हैं जिसे वह नहीं पढ़ सकता।",
+ "Version": "संस्करण",
+ "Go back to {tag}": "{tag} पर वापस जाएँ",
+ "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this computer.": "{tag}, वह संस्करण जो Haskap के साथ आता है। किसी रन में आपकी मंज़ूर की गई अपग्रेड इस कंप्यूटर पर नई रिलीज़ इंस्टॉल करती है।",
+ "{new}, upgraded on this computer (Haskap ships {shipped}).": "{new}, इस कंप्यूटर पर अपग्रेड किया गया (Haskap {shipped} के साथ आता है)।",
+ "Upgrading to {new} on this computer. Runs use {old} until it is installed.": "इस कंप्यूटर पर {new} पर अपग्रेड हो रहा है। इंस्टॉल होने तक रन {old} का उपयोग करते हैं।",
+ "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "{new} पर अपग्रेड पूरा नहीं हुआ: {error} रन {shipped} का उपयोग करते हैं।"
 }

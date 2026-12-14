@@ -19,6 +19,7 @@ import pytest
 import yaml
 
 from harness.entries import manifest, registry, upstream
+from tests.support.sources import assert_source
 
 ROOT = Path(__file__).resolve().parents[2]
 COMMIT = "b" * 40
@@ -138,8 +139,8 @@ def test_the_registry_loads_and_checks_a_non_free_entry_as_any_other(tmp_path, i
     (adapters / "nc_skills_adapter" / "manifest.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
     e = registry.entries(tmp_path)["nc-skills"]
     assert e.source_dir == tmp_path / "nonfree_upstream" / "nc-skills"
-    assert e.source_refusal() == ""
-    (e.source_dir / "LICENSE").write_text("edited\n", encoding="utf-8")
+    assert_source(e)
+    (e.source_dir / "LICENSE").write_text("edited\n")
     assert "changed since it was imported" in e.source_refusal()
 
 

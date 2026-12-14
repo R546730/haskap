@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import concurrent.futures
+import contextlib
 import json
 import os
 import random
@@ -626,7 +627,9 @@ PROBE = r"""#!/bin/sh
 echo "argv:"; /usr/bin/od -An -tx1 -v /proc/$$/cmdline | /usr/bin/tr -d ' \n'; echo
 echo "env:"; /usr/bin/od -An -tx1 -v /proc/$$/environ | /usr/bin/tr -d ' \n'; echo
 echo "cwd: $(pwd -P)"
-/usr/bin/grep -E '^(SigIgn|SigBlk|NoNewPrivs)' /proc/$$/status
+# (Read by the shell's own builtins: dash blocks every signal while it forks a command, so a
+# grep it started could read its status mid-fork and see them all blocked.)
+while IFS= read -r line; do case $line in SigIgn:*|SigBlk:*|NoNewPrivs:*) echo "$line" ;; esac; done < /proc/$$/status
 echo "fds: $(/usr/bin/ls /proc/$$/fd | /usr/bin/sort -n | /usr/bin/tr '\n' ' ')"
 if /usr/bin/cat "/proc/$OUTSIDE/environ" > /dev/null 2>&1; then echo "outside: readable"; else echo "outside: refused"; fi
 """
@@ -839,6 +842,12 @@ def forget_mark(env: list, args: list):
     return mark
 
 
+# Held from forget_mark to the end of a run whose mark is in the shared /tmp (no TMPDIR of its
+# own): the cases run four at a time, and another case of the same command could otherwise
+# leave its mark there between this one's forgetting and its run.
+_SHARED_TMP = threading.Lock()
+
+
 def test_hook_check_is_the_same_on_generated_hooks_and_marks():
     r = random.Random(SEED + 4)
     cases = []
@@ -883,11 +892,13 @@ def test_hook_check_is_the_same_on_generated_hooks_and_marks():
                     answer = q.choice(ANSWERS)
                     fakes = [Fake(os.path.join(folder, "r.sock"), answer)]
                     env.append(b"HASKAP_RISK_SOCKET=" + fakes[0].path.encode())
-                    shared_mark = forget_mark(env, args)
-                    got = run([*argv0, str(SHARED / "hook_check.py"), *args], env,
-                              stdin=b'{"hook": "input"}', cwd=folder)
-                    if shared_mark:
-                        shared_mark.unlink(missing_ok=True)
+                    own_tmp = any(e.startswith(b"TMPDIR=") and len(e) > 7 for e in env)
+                    with contextlib.nullcontext() if own_tmp else _SHARED_TMP:
+                        shared_mark = forget_mark(env, args)
+                        got = run([*argv0, str(SHARED / "hook_check.py"), *args], env,
+                                  stdin=b'{"hook": "input"}', cwd=folder)
+                        if shared_mark:
+                            shared_mark.unlink(missing_ok=True)
                     fakes[0].close()
                     marks = [x for x in files_of(folder)
                              if x[0].startswith(("haskap-hook-checks", "a"))]

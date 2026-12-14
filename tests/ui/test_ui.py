@@ -40,6 +40,9 @@ _WRITE_ATTRS = {
     "rmdir", "rename", "replace", "symlink_to", "chmod",
 }
 _WRITE_FUNCS = {"rmtree", "copy", "copy2", "copyfile", "copytree", "move", "remove"}
+# The modules whose functions of those names write; `run_keys.remove(name)` or a list's
+#   `remove` is another module's own operation, which the next test's modules answer for.
+_WRITE_MODULES = {"os", "shutil"}
 
 
 # Returns (file name, parsed AST) for every .py file directly in harness/ui, sorted by
@@ -69,8 +72,12 @@ def test_the_ui_never_writes_a_file():
                 continue
             f = node.func
             if isinstance(f, ast.Attribute) and (
-                    f.attr in _WRITE_ATTRS or f.attr in _WRITE_FUNCS):
+                    f.attr in _WRITE_ATTRS
+                    or (f.attr in _WRITE_FUNCS
+                        and getattr(f.value, "id", "") in _WRITE_MODULES)):
                 offences.append(f"harness/ui/{name}: {f.attr}() at line {node.lineno}")
+            if isinstance(f, ast.Name) and f.id in _WRITE_FUNCS:
+                offences.append(f"harness/ui/{name}: {f.id}() at line {node.lineno}")
             if isinstance(f, ast.Name) and f.id == "open":
                 mode = ""
                 for kw in node.keywords:

@@ -24,6 +24,7 @@ import pytest
 
 from harness.entries import areas, install, packs, registry
 from tests.entries.test_skill_packs import _claude_plan, _codex_ready, _ctx, _flag
+from tests.support.sources import assert_source
 
 ID = "claude-code-game-studios"
 NOT_OFFERED = {"changelog", "help", "settings"}
@@ -52,7 +53,8 @@ def test_its_pin_licence_shelf_and_skills():
     assert (m.upstream.commit, m.upstream.tag) == (
         "abc0de79d6ceb0b5d7aa693945849b3937afbe6a", "v1.3.0")
     assert m.upstream.licence == "MIT" and areas.area(m) == areas.MAIN
-    assert e.source_refusal() == "" and packs.problems(e) == []
+    assert_source(e)
+    assert packs.problems(e) == []
     assert (m.shelf, m.group, m.risk.tier) == ("games", "games", "R1")
     found = {p.parent.name for p in e.source_dir.glob(".claude/skills/*/SKILL.md")}
     offered = {s.name for s in m.pack.skills}
@@ -247,7 +249,8 @@ def test_codex_jailed_makes_plays_and_shares_a_game(tmp_path):
     ws = tmp_path / "ws"
     assert (ws / "prototypes/snail-post/index.html").is_file() and (ws / "project.yaml").is_file()
     assert (ws / ".claude/.gitignore").read_text(encoding="utf-8") == "*\n"
-    assert e.source_refusal() == "" and asked
+    assert_source(e)
+    assert asked
     if shutil.which("git"):
         _git(ws, "init", "-q")
         assert not [x for x in _git(ws, "status", "--porcelain", "-uall").splitlines()

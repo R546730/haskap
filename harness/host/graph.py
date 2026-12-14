@@ -59,6 +59,7 @@ import contextlib
 import hashlib
 import json
 import os
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -202,15 +203,21 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-# Writes data as JSON at path: temporary file, fsync, rename.
+# Writes data as JSON at path: temporary file, fsync, rename. The temporary name is one
+# mkstemp makes up and creates itself, so a link planted at a guessed name is never
+# written through onto its target.
 def write_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=1, sort_keys=True)
-        f.flush()
-        os.fsync(f.fileno())
-    file_lock.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=1, sort_keys=True)
+            f.flush()
+            os.fsync(f.fileno())
+        file_lock.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 # Takes the claim at path: creates it, empty, only if nothing is there (O_EXCL, never through

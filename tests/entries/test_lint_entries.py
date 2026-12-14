@@ -33,6 +33,7 @@ from harness.entries.manifest import CONNECTIONS
 from harness.runtime import windows_jail
 from tests.entries.test_run_entry import _bwrap_works
 from tests.entries.test_scanner_entries import _results, _tree, _where, scan
+from tests.support.sources import assert_source
 
 ROOT = Path(__file__).resolve().parents[2]
 LINTERS = ("ruff", "shellcheck", "typos")
@@ -88,7 +89,7 @@ def test_its_manifest_calls_no_model_and_runs_no_commands(entry_id):
     assert [o.glob for o in point.outputs] == [scanner.FINDINGS] + (
         ["reports/*"] if entry_id == "ruff" else [])
     assert point.check is not None
-    assert e.source_refusal() == ""
+    assert_source(e)
 
 
 @pytest.mark.parametrize("entry_id", LINTERS)

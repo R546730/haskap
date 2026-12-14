@@ -151,42 +151,56 @@ def _says(text: str, form: str) -> bool:
                      flags=re.IGNORECASE) is not None
 
 
-# Returns: The entries of ``people`` (each with a "name") that ``text`` @mentions, in their
-#   order, each once: by the whole name, or by the first name when it is theirs alone. The
-#   longest name that fits a mention takes it, so "@Sam 2" mentions Sam 2 and not also Sam.
-def mentioned(text: str, people: list[dict]) -> list[dict]:
-    text = unicodedata.normalize("NFC", text or "")
-    names = [unicodedata.normalize("NFC", str(p.get("name") or "")) for p in people]
-    pairs = sorted(((len(f), i, f) for i, n in enumerate(names) for f in _forms(n, names)),
-                   reverse=True)
-    taken: set[int] = set()
-    found: set[int] = set()
-    for _, i, form in pairs:
+# Returns: Each @ position and the person it names (their index) or -1 for an invited
+#   agent. The longest match at each @ wins, with people first on an exact tie.
+def _targets(text: str, people: list[str], agents: list[str]) -> dict[int, int]:
+    if not text or "@" not in text:
+        return {}
+    normalized = unicodedata.normalize("NFC", text)
+    names = [unicodedata.normalize("NFC", n) for n in people]
+    forms = [(f, i) for i, n in enumerate(names) for f in _forms(n, names)]
+    forms.extend((unicodedata.normalize("NFC", a), -1) for a in agents if a and a.strip())
+    found: dict[int, int] = {}
+    for form, i in sorted(forms, key=lambda pair: (len(pair[0]), pair[1]), reverse=True):
         pattern = r"(?<![\w@])@" + re.escape(form) + r"(?![\w-])"
-        for m in re.finditer(pattern, text, flags=re.IGNORECASE):
-            if m.start() not in taken:
-                taken.add(m.start())
-                found.add(i)
+        for m in re.finditer(pattern, normalized, flags=re.IGNORECASE):
+            found.setdefault(m.start(), i)
+    if normalized != text:
+        # Keep positions in the original message so removing an @ changes nothing else.
+        return {b.start(): found[a.start()] for a, b in zip(re.finditer("@", normalized),
+                                                           re.finditer("@", text))
+                if a.start() in found}
+    return found
+
+
+# Returns: The people mentioned, in their order, each once. An agent's full name
+#   must not invite a contact who shares just its first word.
+def mentioned(text: str, people: list[dict], agents: list[str] | None = None) -> list[dict]:
+    names = [str(p.get("name") or "") for p in people]
+    found = set(_targets(text or "", names, agents or []).values())
     return [p for i, p in enumerate(people) if i in found]
+
+
+# Returns: The names, handles and ids an invited agent answers to in the group chat.
+def agent_names(doc: dict) -> list[str]:
+    return [name for g in doc.get("guests") or [] if isinstance(g, dict)
+            for name in (g.get("name"), g.get("handle"), g.get("id"))
+            if isinstance(name, str) and name.strip()]
 
 
 # Returns: Whether ``text`` is only for people: it @mentions at least one of ``people`` (their
 #   names) and no agent of the conversation (``agents``, their names) and not Haskap.
 def only_for_people(text: str, people: list[str], agents: list[str]) -> bool:
-    if not mentioned(text, [{"name": n} for n in people]):
-        return False
-    return not any(_says(text, a) for a in [*agents, "Haskap"] if a and a.strip())
+    targets = _targets(text, people, agents)
+    return bool(targets) and -1 not in targets.values() and not _says(text, "Haskap")
 
 
 # Returns: ``text`` with the @ taken off mentions of ``people`` (so the group chat does not
 #   take a person's name for an agent to bring in).
-def without_people(text: str, people: list[str]) -> str:
-    out = text
-    forms = {f for n in people for f in _forms(n, people)}
-    for f in sorted(forms, key=len, reverse=True):
-        out = re.sub(r"(?<![\w@])@(" + re.escape(f) + r")(?![\w-])", r"\1", out,
-                     flags=re.IGNORECASE)
-    return out
+def without_people(text: str, people: list[str], agents: list[str] | None = None) -> str:
+    targets = _targets(text, people, agents or [])
+    remove = {pos for pos, index in targets.items() if index >= 0}
+    return "".join(c for i, c in enumerate(text) if i not in remove) if remove else text
 
 
 # ------------------------------------------------------------------ the mirror

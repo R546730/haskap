@@ -153,7 +153,7 @@ package declares.
 
 | Component | Version | Source | Licence |
 |---|---|---|---|
-| Python packages in `requirements.lock` (112) | pinned there | PyPI | each package's own, in `.venv/lib/python3.12/site-packages/*.dist-info/` |
+| Python packages in `requirements.lock` (105) | pinned there | PyPI | each package's own, in `.venv/lib/python3.12/site-packages/*.dist-info/` |
 | uv | `config/toolchains.yaml` | github.com/astral-sh/uv releases | Apache-2.0 or MIT |
 | Python 3.12 (when the computer has none) | chosen by uv | python-build-standalone, through uv | Python Software Foundation License, with the licences of its bundled components (`lib/python3.12/LICENSE.txt`) |
 | Node.js | `config/toolchains.yaml` | nodejs.org | MIT, with the licences of its bundled components (`LICENSE` in its folder) |
@@ -246,7 +246,7 @@ Python, so it needs no Homebrew or system Python. These are inside
 | Component | Version | Source | Licence |
 |---|---|---|---|
 | CPython, as python-build-standalone's relocatable `install_only_stripped` build | `python_runtime` in `config/toolchains.yaml` (3.12.16, release 20261026) | github.com/astral-sh/python-build-standalone releases, checked against the release's `SHA256SUMS` | Python Software Foundation License 2.0 (`python/lib/python3.12/LICENSE.txt`). The build statically links third-party libraries (OpenSSL, SQLite, XZ, zlib, bzip2, libffi, Tcl/Tk and others), each under its own licence; python-build-standalone lists them in the `PYTHON.json` of its full release archives (not in the `install_only` archive). A release build should copy those texts into the app; this development build does not yet |
-| Python packages in `requirements.lock` (112) | pinned there | PyPI, each checked against its hash by the pinned uv | each package's own, in `python/lib/python3.12/site-packages/*.dist-info/`; the non-permissive ones are listed above |
+| Python packages in `requirements.lock` (105) | pinned there | PyPI, each checked against its hash by the pinned uv | each package's own, in `python/lib/python3.12/site-packages/*.dist-info/`; the non-permissive ones are listed above |
 
 The uv that installs the packages is used at build time only and is not in the
 app. Electron and its Chromium are under their own licences, which
@@ -1179,7 +1179,7 @@ LangSmith tracing is never turned on.
   catalog_upstream/cloudflare-security-audit. Its scripts run on Node 26.13.1 (MIT, from
   nodejs.org by sha256).
 * **gstack** v1.104.1.0 (gstack; https://github.com/garrytan/gstack, commit
-  306ff23b9d2bd7951b7f6c408c7376f3237520c9; kept whole, 57 of its 62 skills offered): MIT,
+  306ff23b9d2bd7951b7f6c408c7376f3237520c9; kept whole, all 62 of its skills offered): MIT,
   Copyright (c) 2026 Garry Tan. Its NOTICE.md is kept in `catalog_upstream/gstack/NOTICE.md`
   with the licence texts it names in `catalog_upstream/gstack/licenses/`: some files of gstack
   carry material derived from Apache-2.0 and MIT works (impeccable, Pbakaus, Apache-2.0;
@@ -1201,8 +1201,8 @@ LangSmith tracing is never turned on.
   https://github.com/garrytan/gbrain, commit 3a360389f152e62ccb627ab96eccfad8a9204e75, GitHub's
   archive of that commit by its sha256, unmodified) with the packages of its own bun.lock
   (among them PGLite, Apache-2.0, ElectricSQL; the Vercel AI SDK, Apache-2.0; the AWS SDK,
-  Apache-2.0). Haskap's own wrapper of its Chrome and its live view
-  (adapters/gstack_adapter/shim/) are Haskap's code. Its telemetry and update check are turned
+  Apache-2.0). Haskap's own wrapper of its Chrome and its live view, its bridge to Capy's API
+  and the gh and git gates (adapters/gstack_adapter/shim/) are Haskap's code. Its telemetry and update check are turned
   off by its own settings and never run.
 * **Agent Skills by Addy Osmani** 0.6.18 (agent-skills; https://github.com/addyosmani/agent-skills,
   commit e997ac5b9a74eab332d5e9793bb38a38c8cfdd74; kept whole, its 26 skills and 5 agents offered):

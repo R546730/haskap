@@ -110,8 +110,13 @@ function libraryStorage(storage){
   return box;
 }
 
+// Count, confirm and delete the same visible files.
+function librarySelectedItems(){
+  return libraryState.items.filter(x => libraryState.selected.has(x.id));
+}
+
 function libraryUpdateSelection(){
-  const selected = libraryState.items.filter(x => libraryState.selected.has(x.id));
+  const selected = librarySelectedItems();
   const freed = selected.reduce((n, x) => n + x.size, 0), page = document.getElementById('library-page');
   if (page) page.classList.toggle('has-selection', selected.length > 0);
   if (!libraryState.selection) return;
@@ -120,8 +125,9 @@ function libraryUpdateSelection(){
 }
 
 async function libraryDelete(){
-  const ids = [...libraryState.selected]; if (!ids.length) return;
-  const items = libraryState.items.filter(x => ids.includes(x.id)), freed = items.reduce((n, x) => n + x.size, 0);
+  const items = librarySelectedItems();
+  if (!items.length) return;
+  const ids = items.map(x => x.id), freed = items.reduce((n, x) => n + x.size, 0);
   if (items.some(x => (x.active_run || []).length)) { announce(T('Files used by an active run cannot be deleted.')); return; }
   const ask = {n: ids.length, size: libraryBytes(freed)};
   if (!confirm(plural(ids.length, T('Delete {n} item permanently and free {size}?', ask), T('Delete {n} items permanently and free {size}?', ask)))) return;
@@ -171,9 +177,13 @@ async function renderLibrary(){
   } catch (e) {
     await loading.error(T('Could not load Library. {error}', {error: e}), () => renderLibrary()); return;
   }
-  libraryState.items = data.items || [];
-  const items = view.kind === 'library' && view.id
-    ? libraryState.items.filter(item => item.id === view.id) : libraryState.items;
+  // A slower search must not replace the current page's selection.
+  if (!document.contains(page)) return;
+  const rows = data.items || [];
+  const items = view.kind === 'library' && view.id ? rows.filter(item => item.id === view.id) : rows;
+  libraryState.items = items;
+  const visible = new Set(items.map(item => item.id));
+  for (const id of libraryState.selected) if (!visible.has(id)) libraryState.selected.delete(id);
   const loaded = el('div', 'lib-content ui-loaded'); loaded.append(libraryStorage(data.storage || {}));
   if (!items.length) {
     const empty = el('section', 'pcard lib-empty');

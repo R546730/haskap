@@ -38,6 +38,7 @@ from tests.entries.test_release_install import (  # noqa: F401 - fixture
     world,
 )
 from tests.support.release_standin import zip_bytes
+from tests.support.sources import assert_source
 
 GODOT = "bin/Godot_v4.7.2-stable_linux.x86_64"
 RELEASES = "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/"
@@ -73,7 +74,7 @@ def test_godogen_is_a_sound_pack_on_claude_code():
     assert m.upstream.repo == "https://github.com/htdt/godogen"
     assert m.upstream.licence == "MIT" and (e.source_dir / "LICENSE.md").is_file()
     # Unmodified at the pinned commit, and the parts the brief has the host run are there.
-    assert e.source_refusal() == ""
+    assert_source(e)
     for f in ("publish.sh", "prompts/runtime.md", "engines/godot-gdscript.md"):
         assert (e.source_dir / f).is_file(), f
     assert m.pack.hosts == ("claude-code", "codex", "opencode") and m.pack.tools["godot"] == GODOT
@@ -346,7 +347,7 @@ def test_the_jail_runs_godogens_publisher_and_the_pinned_godot(tmp_path):
     out = proc.stdout
     assert f"{packs.TOOLS_INSIDE}/godot" in out and "4.7.2.stable.official" in out
     assert "display=:99" in out and "source-read-only" in out
-    assert _godogen().source_refusal() == ""
+    assert_source(_godogen())
 
 
 def test_its_targets_toolchains_are_pinned_and_open_source():

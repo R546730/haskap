@@ -274,10 +274,12 @@ def test_the_run_strip_stays_at_the_edge_with_nothing_around_it(pw, tmp_path):  
         for y in [*range(0, 64, 3), *range(60, -1, -4)]:
             scroll(page, y)
             path.append(page.js("const c = document.getElementById('chat'), t = c.getBoundingClientRect().top; return [c.scrollTop, document.querySelector('[data-part=run-strip]').getBoundingClientRect().top - t, document.querySelector('[data-part=np-messages]').getBoundingClientRect().top - t]"))
-        # Its buttons are pressed and focused with their ring where it stays.
+        # Its button (Monitor, its one since 2f7a134d) is reached by the keyboard, Tab from the
+        # state words before it, and pressed, with its ring where the strip stays.
         scroll(page, 900)
-        page.js("document.querySelector('[data-part=run-strip] button').focus({preventScroll: true}); return 1")
+        page.js("const s = document.querySelector('[data-part=run-strip-state]'); s.tabIndex = -1; s.focus({preventScroll: true}); return 1")
         page.press("Tab")
+        page.js("document.querySelector('[data-part=run-strip-state]').removeAttribute('tabindex'); return 1")
         ring = page.js("const a = document.activeElement; return [a.matches(':focus-visible'), !!a.closest('[data-part=run-strip]')]")
         k = page.js(STRIP)
         inner = (k["left"] + 14, k["at"] + 1, k["w"] - 28, k["h"] - 2)
@@ -323,8 +325,9 @@ def test_the_strip_coming_going_wrapping_waiting_and_in_this_chat(pw, tmp_path):
         out["moved"] = max(seen) - min(seen)
         k = page.js(STRIP)
         out["after"] = behind_strip(page, int(k["bottom"]))
-        # Two lines, and waiting.
-        page.js("const r = document.querySelector('[data-part=run-strip]'); r.dataset.wait = '1'; r.querySelector('.cr-facts').textContent = 'a long line of facts about the run that goes on '.repeat(4); return 1")
+        # Two lines, and waiting (its facts' line drawn as crStrip draws it when it has none yet: a
+        # run on a plan names no dollar figure).
+        page.js("const r = document.querySelector('[data-part=run-strip]'); r.dataset.wait = '1'; (r.querySelector('.cr-facts') || r.querySelector('.cr-what').appendChild(el('span', 'cr-facts'))).textContent = 'a long line of facts about the run that goes on '.repeat(4); return 1")
         page.js(FRAMES + " await new Promise(r => setTimeout(r, 500)); return 1")
         w = page.js(STRIP)
         out["wrapped"] = (w["top"], w["h"], behind_strip(page, int(w["bottom"])))

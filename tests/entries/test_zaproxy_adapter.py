@@ -18,6 +18,7 @@ from harness.entries import broker, registry, support
 from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from harness.runtime import winsock_unix
+from tests.support.sources import assert_source
 
 # OWASP ZAP runs on Haskap's container engine on Linux, and natively in its own jail on Windows
 # x64 (its own release on its pinned Java). The tests of its Linux form set the runner's WINDOWS
@@ -87,7 +88,7 @@ def test_a_no_model_entry_works_on_every_connection():
 
 def test_its_upstream_copy_is_unchanged():
     e = _entry()
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert e.manifest.upstream.licence == "Apache-2.0"
     assert (e.source_dir / "LICENSE").is_file()
 

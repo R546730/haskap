@@ -166,6 +166,43 @@ def _run(state="running", **kw):
     return row
 
 
+# A deliberate Stop should retire a pending approval without reporting a crash.
+def test_watcher_distinguishes_a_stop_from_an_unexpected_exit(tmp_path, monkeypatch):
+    from tests.support import host_records as hr
+
+    state = _State()
+    state.host_runs_root = tmp_path / "runs"
+    stopped, crashed = "host-20261019-000000-00aa01", "host-20261019-000000-00aa02"
+    for rid in (stopped, crashed):
+        hr.write_run(state.host_runs_root, rid, status={"status": "waiting"})
+    monkeypatch.setattr(watch, "_planner", dict)
+    monkeypatch.setattr(watch, "_services", lambda after: None)
+    monkeypatch.setattr(watch, "_crew_invites", dict)
+    assert len(watch.scan(state, force=True)) == 2
+    assert store.view()["needs"] == 2
+
+    for rid in (stopped, crashed):
+        (state.host_runs_root / rid / "host" / "status.json").unlink()
+    private_json.write_json(state.host_runs_root / ".ui" / stopped / "stopped.json", {"at": 1})
+    got = watch.scan(state, force=True)
+    assert [(item["run"], item["event"]) for item in got] == [(crashed, "failed")]
+    assert store.view()["needs"] == 1
+    assert watch.scan(state, force=True) == []
+
+
+# Before a new process writes its first status, the watcher should see the same start as the UI.
+def test_watcher_recognizes_startup_before_the_first_status(tmp_path, monkeypatch):
+    from harness.ui import host_runs
+    from tests.support import host_records as hr
+
+    state = _State()
+    state.host_runs_root = tmp_path / "runs"
+    rid = "host-20261019-000000-00aa03"
+    hr.write_run(state.host_runs_root, rid)
+    monkeypatch.setattr(host_runs, "_busy", lambda run_id: run_id == rid)
+    assert watch._runs(state)[rid]["state"] == "starting"
+
+
 def test_the_watcher_says_each_change_once(monkeypatch):
     conv = {"c1": {"title": "Fix the login bug", "speaking": True, "asking": False, "stop": "", "runs": ["r1"]}}
     # The first read: what needs the person now; nothing that already finished.
@@ -190,6 +227,39 @@ def test_the_watcher_says_each_change_once(monkeypatch):
     got = _scan(monkeypatch, conv2, {"r1": _run("ended", outcome="failed", pr=pr)})
     assert [i["title"] for i in got] == ["The run failed"]
     assert next(i for i in store.view()["items"] if i["title"] == "A question for you")["done"]
+
+
+# The first scan should show a blocker, but not announce a past success.
+def test_the_first_scan_only_announces_pull_requests_needing_attention(monkeypatch):
+    runs = {phase: _run("ended", pr={"number": n, "phase": phase})
+            for n, phase in enumerate(("failed", "changes", "conflict", "ready", "merged"), 1)}
+    got = _scan(monkeypatch, {}, runs)
+    assert [i["run"] for i in got] == ["failed", "changes", "conflict"]
+    assert store.view()["needs"] == 3
+    assert _scan(monkeypatch, {}, runs) == []
+
+
+# The same check failing after a retry is a new failure, even if nobody opened the first.
+def test_pull_request_alerts_follow_the_current_blocker(monkeypatch):
+    # Scan the same run as its pull request moves through review.
+    def phase(value):
+        pr = {"number": 42, "phase": value}
+        return _scan(monkeypatch, {}, {"r1": _run("ended", pr=pr)})
+
+    assert phase("pending") == []
+    first, = phase("failed")
+    assert phase("failed") == [] and store.view()["needs"] == 1
+    assert phase("pending") == []
+    assert store.view()["needs"] == 0 and store.view()["items"][0]["done"]
+    again, = phase("failed")
+    assert again["id"] != first["id"]
+    for blocker in ("changes", "conflict"):
+        alert, = phase(blocker)
+        assert alert["event"] == "failed" and store.view()["needs"] == 1
+    assert phase("ready")[0]["title"] == "#42 is ready to merge"
+    assert store.view()["needs"] == 0
+    phase("changes")
+    assert phase("closed") == [] and store.view()["needs"] == 0
 
 
 def test_what_happened_while_haskap_was_closed_is_said_on_the_next_read(monkeypatch):

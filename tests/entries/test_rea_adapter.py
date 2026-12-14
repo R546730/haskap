@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from harness.entries import install, packs, registry
+from tests.support.sources import assert_source
 
 NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32", reason=(
     "REA runs only on Linux and macOS (its manifest names no Windows platform), so its "
@@ -86,7 +87,7 @@ def test_the_pack_validates_cleanly():
 
 def test_its_upstream_copy_is_unchanged():
     e = _entry()
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert e.manifest.upstream.licence == "MIT"
     assert (e.source_dir / "LICENSE").is_file()
 

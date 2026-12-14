@@ -157,9 +157,17 @@ class MeterService:
         if self.record is None:
             return
         with contextlib.suppress(OSError):
-            tmp = self.record.with_name(f".{self.record.name}.tmp")
-            tmp.write_text(json.dumps(self.total(), indent=1), encoding="utf-8")
-            file_lock.replace(tmp, self.record)
+            # A name mkstemp makes up and creates itself: a link planted at a guessed
+            # temporary name is never written through onto its target.
+            fd, tmp = tempfile.mkstemp(prefix=f".{self.record.name}.",
+                                       dir=self.record.parent)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    f.write(json.dumps(self.total(), indent=1))
+                file_lock.replace(tmp, self.record)
+            except BaseException:
+                Path(tmp).unlink(missing_ok=True)
+                raise
 
 
 # A meter service for one entry run, in a new folder under ``parent``.

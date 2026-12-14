@@ -32,6 +32,7 @@ const REPO='haskap-oss/Haskap';
 const RELEASES_API='https://api.github.com/repos/haskap-oss/Haskap/releases?per_page=20';
 const RELEASE_PAGE='https://github.com/haskap-oss/Haskap/releases/';
 const MANIFEST='haskap-update.json',SIGNATURE='haskap-update.json.sig';
+const RELEASE_ERROR='Haskap could not read the release information from GitHub. Try again later.';
 // The keys whose signature makes a release installable (SPKI PEM, Ed25519). A new key is added
 // here one release before the old one is removed, so every installed app can follow.
 const PUBLIC_KEYS=Object.freeze([
@@ -152,7 +153,7 @@ function pickAsset(manifest,{kind,platform,arch}){return manifest.assets.find(a=
 // The releases newer than ``current`` (not drafts; pre-releases only while this Haskap is one),
 // newest first. ``list``: GitHub's answer.
 function newerReleases(list,current){
-  if(!Array.isArray(list))return[];
+  if(!Array.isArray(list))throw Error(RELEASE_ERROR);
   const pre=parseVersion(current).pre.length>0;
   return list.filter(r=>r&&!r.draft&&typeof r.tag_name==='string'&&parseVersion(r.tag_name)&&(pre||!r.prerelease&&!parseVersion(r.tag_name).pre.length)&&compareVersions(r.tag_name,current)>0)
     .sort((a,b)=>compareVersions(b.tag_name,a.tag_name));
@@ -175,19 +176,24 @@ async function check({fetch,current,platform=process.platform,arch=process.arch,
   // Only a release whose manifest is signed by a pinned key is announced: an unsigned or badly
   // signed one (a compromised account could publish it) is never shown, not even as a link. The
   // newest verified one wins; installable here when it has this installation's package.
+  let readFailed=false;
   for(const release of newer){
     const manifestURL=assetURL(release,MANIFEST),signatureURL=assetURL(release,SIGNATURE);
     if(!manifestURL||!signatureURL)continue;
-    let manifest;
+    let bytes,sig,manifest;
     try{
-      const bytes=await readLimited(await open(fetch,manifestURL),LIMITS.manifest);
-      const sig=(await readLimited(await open(fetch,signatureURL),LIMITS.signature)).toString('utf8');
+      bytes=await readLimited(await open(fetch,manifestURL),LIMITS.manifest);
+      sig=(await readLimited(await open(fetch,signatureURL),LIMITS.signature)).toString('utf8');
+    }catch{readFailed=true;continue;}
+    try{
       manifest=verifyManifest(bytes,sig,{tag:bare(release.tag_name),current,keys});
     }catch{continue;}
     const notes=releasePage(release),asset=kind&&pickAsset(manifest,{kind,platform,arch}),url=asset&&assetURL(release,asset.name);
     if(asset&&url)return{state:'available',version:manifest.version,current,notes,offer:{manifest,asset,url,kind}};
     return{state:'manual',version:manifest.version,current,notes,message:'Download the new version from its release page.'};
   }
+  // A failed read leaves the check inconclusive. A bad signature still counts as no release.
+  if(readFailed)throw Error(RELEASE_ERROR);
   return{state:'none',current};
 }
 

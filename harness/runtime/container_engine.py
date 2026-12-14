@@ -59,6 +59,21 @@ API_VERSION = "1.44"
 # The entry's own container command (Strix sends "tail -f /dev/null") is ignored: a container
 # here is a persistent overlay, not a keep-alive process; each ``docker exec`` runs on it.
 MAX_BODY = 64 * 1024 * 1024
+# The request head's bounds: one line (the request line, a header, a chunk size, a
+# trailer), the whole head, and how many header/trailer lines. docker-py's are a
+# few hundred bytes; these only refuse a client filling this process's memory a
+# line at a time.
+MAX_HEAD_LINE = 64 * 1024
+MAX_HEAD = 256 * 1024
+MAX_HEAD_LINES = 100
+# How long a connection may sit idle between (or inside) requests before it is
+# dropped, and how many connections are served at once (a thread each): the entry
+# behind this socket is jailed code, and neither its silence nor its connection
+# count may hold this process without bound. An exec's hijacked stream is exempt
+# from the idle bound (a command may print nothing for as long as it runs):
+# _exec_start clears it.
+IDLE_SECONDS = 300
+MAX_CONNECTIONS = 64
 # The multiplexed exec stream's frame header: stream (1 stdout, 2 stderr), then a big-endian
 # length (docker/utils/socket.py).
 _STDOUT, _STDERR = 1, 2
@@ -148,6 +163,7 @@ class Engine:
         os.chmod(self.path, 0o600)
         self._srv.listen(16)
         self._lock = threading.Lock()
+        self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
         self._containers: dict[str, _Container] = {}
         self._closed = threading.Event()
         threading.Thread(target=self._accept, daemon=True, name="container-engine").start()
@@ -216,23 +232,32 @@ class Engine:
                 conn, _ = self._srv.accept()
             except OSError:
                 return
+            if not self._slots.acquire(blocking=False):
+                # Every slot busy: refused at once, not queued behind a thread
+                # of its own (MAX_CONNECTIONS).
+                conn.close()
+                continue
             threading.Thread(target=self._serve, args=(conn,), daemon=True).start()
 
     def _serve(self, conn: socket.socket) -> None:
-        with conn:
-            rf = conn.makefile("rb")
-            try:
-                while True:
-                    req = _read_request(rf)
-                    if req is None:
-                        return
-                    keep = self._dispatch(conn, req)
-                    if not keep:
-                        return
-            except (OSError, EngineError) as exc:
-                if isinstance(exc, EngineError):
-                    with contextlib.suppress(OSError):
-                        _send_json(conn, exc.status, {"message": exc.message})
+        try:
+            with conn:
+                conn.settimeout(IDLE_SECONDS)
+                with conn.makefile("rb") as rf:
+                    try:
+                        while True:
+                            req = _read_request(rf)
+                            if req is None:
+                                return
+                            if not self._dispatch(conn, req):
+                                return
+                    except EngineError as exc:
+                        with contextlib.suppress(OSError):
+                            _send_json(conn, exc.status, {"message": exc.message})
+        except OSError:
+            pass  # gone, reset, or idle past IDLE_SECONDS: nothing to answer
+        finally:
+            self._slots.release()
 
     # Returns: Whether the connection may carry another request.
     def _dispatch(self, conn: socket.socket, req: dict) -> bool:
@@ -496,6 +521,9 @@ class Engine:
         return _send_json(conn, 201, {"Id": exec_id})
 
     def _exec_start(self, conn, exec_id: str, body: bytes) -> bool:
+        # The hijacked stream that follows may sit silent for as long as the
+        # command runs: no idle bound on it (IDLE_SECONDS is for requests).
+        conn.settimeout(None)
         c, ex = self._find_exec(exec_id)
         cwd, cmd = ex["cwd"], ex["cmd"]
         # Checked by Haskap's risk check before it runs, the same as every entry's command.
@@ -609,44 +637,115 @@ class Engine:
 
 # ------------------------------------------------------------------ HTTP, minimally
 
+# Returns: One head line from rf, at most MAX_HEAD_LINE bytes, or b"" at a clean
+# end of the connection before any of it.
+# Errors: EngineError(400) for a line past the bound or cut off mid-line.
+def _head_line(rf) -> bytes:
+    line = rf.readline(MAX_HEAD_LINE + 1)
+    if len(line) > MAX_HEAD_LINE:
+        raise EngineError(400, "a request line is too long")
+    if line and not line.endswith(b"\n"):
+        raise EngineError(400, "the request ended mid-line")
+    return line
+
+
+# Returns: Exactly n bytes from rf.
+# Errors: EngineError(400) when the connection ends first: a short body is never
+# handed on as a whole one.
+def _exact(rf, n: int) -> bytes:
+    out = bytearray()
+    while len(out) < n:
+        chunk = rf.read(min(n - len(out), 1024 * 1024))
+        if not chunk:
+            raise EngineError(400, "the request body ended early")
+        out += chunk
+    return bytes(out)
+
+
 # Returns: The request as {"method", "path", "body"}, or None at the end of the connection.
+# The body is bounded by MAX_BODY, checked from its declared length (or each
+# chunk's) before those bytes are read: a negative or oversized length is refused
+# outright, never read to the end of the connection hoping the cap catches it.
+# Errors: EngineError(400/413) for a malformed or oversized head or body.
 def _read_request(rf) -> dict | None:
-    line = rf.readline()
+    line = _head_line(rf)
     if not line:
         return None
     parts = line.decode("latin-1").split()
     if len(parts) < 2:
         raise EngineError(400, "bad request line")
     method, path = parts[0], parts[1]
-    length, chunked = 0, False
-    while True:
-        h = rf.readline()
-        if h in (b"\r\n", b"\n", b""):
+    length: int | None = None
+    chunked = False
+    head = len(line)
+    for _ in range(MAX_HEAD_LINES):
+        h = _head_line(rf)
+        head += len(h)
+        if head > MAX_HEAD:
+            raise EngineError(400, "the request head is too large")
+        if h in (b"\r\n", b"\n"):
             break
-        name, _, value = h.decode("latin-1").partition(":")
-        if name.lower() == "content-length":
-            length = int(value.strip() or 0)
-        elif name.lower() == "transfer-encoding" and "chunked" in value.lower():
+        if not h:
+            raise EngineError(400, "the request head ended early")
+        name, sep, value = h.decode("latin-1").partition(":")
+        if not sep:
+            raise EngineError(400, "bad header line")
+        name, value = name.strip().lower(), value.strip()
+        if name == "content-length":
+            try:
+                got = int(value)
+            except ValueError:
+                raise EngineError(400, "bad Content-Length") from None
+            if length is not None and got != length:
+                raise EngineError(400, "two Content-Lengths disagree")
+            length = got
+        elif name == "transfer-encoding" and "chunked" in value.lower():
             chunked = True
+    else:
+        raise EngineError(400, "too many header lines")
+    if chunked and length is not None:
+        raise EngineError(400, "a request with both chunked encoding and a length")
     if chunked:
         body = _read_chunked(rf)
     else:
-        body = rf.read(length) if length else b""
-    if len(body) > MAX_BODY:
-        raise EngineError(413, "request too large")
+        length = length or 0
+        if length < 0:
+            raise EngineError(400, "bad Content-Length")
+        if length > MAX_BODY:
+            raise EngineError(413, "request too large")
+        body = _exact(rf, length) if length else b""
     return {"method": method, "path": path, "body": body}
 
 
+# Returns: A chunked body decoded, at most MAX_BODY bytes: each chunk's size is
+# checked against what is left of the bound before the chunk is read, and the
+# framing after it (its line ending, the trailers) must be there and bounded.
+# Errors: EngineError(400/413) as _read_request.
 def _read_chunked(rf) -> bytes:
-    out = b""
+    out = bytearray()
     while True:
-        size_line = rf.readline().strip()
-        size = int(size_line.split(b";")[0] or b"0", 16)
+        size_line = _head_line(rf)
+        if not size_line:
+            raise EngineError(400, "the chunked body ended early")
+        try:
+            size = int(size_line.split(b";")[0].strip() or b"0", 16)
+        except ValueError:
+            raise EngineError(400, "bad chunk size") from None
+        if size < 0:
+            raise EngineError(400, "bad chunk size")
+        if size > MAX_BODY - len(out):
+            raise EngineError(413, "request too large")
         if size == 0:
-            rf.readline()
-            return out
-        out += rf.read(size)
-        rf.readline()
+            for _ in range(MAX_HEAD_LINES):
+                trailer = _head_line(rf)
+                if trailer in (b"\r\n", b"\n"):
+                    return bytes(out)
+                if not trailer:
+                    break
+            raise EngineError(400, "the chunked body's trailers ended early")
+        out += _exact(rf, size)
+        if _head_line(rf) not in (b"\r\n", b"\n"):
+            raise EngineError(400, "a chunk is not followed by its line ending")
 
 
 def _send_raw(conn, status: int, body: bytes, ctype: str) -> bool:

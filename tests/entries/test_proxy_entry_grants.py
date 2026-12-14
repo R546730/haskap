@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import threading
 import urllib.error
 import urllib.request
@@ -19,7 +20,7 @@ import pytest
 
 from adapters._shared.injail import unix_client
 from harness.providers import wire
-from harness.runtime import proxy, proxy_socket
+from harness.runtime import proxy, proxy_socket, winsock_unix
 
 
 def _state() -> proxy.ProxyState:
@@ -235,3 +236,90 @@ def test_proxy_socket_relays_to_the_loopback_port(tmp_path):
 def test_proxy_socket_refuses_paths_too_long(tmp_path):
     with pytest.raises(ValueError):
         proxy_socket.Relay(tmp_path / ("x" * 120), 1)
+
+
+# An upstream that reads a connection to its end, then answers: what a client
+# that half-closes (shutdown(SHUT_WR) after its request) is waiting for.
+def _upstream(answers):
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(64)
+
+    def serve():
+        while True:
+            try:
+                conn, _ = srv.accept()
+            except OSError:
+                return
+            def answer(conn=conn):
+                with conn:
+                    got = b""
+                    while chunk := conn.recv(4096):
+                        got += chunk
+                    answers.append(got)
+                    conn.sendall(b"reply:" + got)
+            threading.Thread(target=answer, daemon=True).start()
+
+    threading.Thread(target=serve, daemon=True).start()
+    return srv
+
+
+def test_proxy_socket_half_closed_client_still_gets_the_reply(tmp_path):
+    answers: list[bytes] = []
+    srv = _upstream(answers)
+    relay = proxy_socket.Relay(tmp_path / "p.sock", srv.getsockname()[1]).start()
+    try:
+        c = winsock_unix.connect(str(relay.path), timeout=10)
+        c.sendall(b"ping")
+        c.shutdown(socket.SHUT_WR)
+        data = b""
+        while chunk := c.recv(4096):
+            data += chunk
+        c.close()
+        assert data == b"reply:ping"
+        assert answers == [b"ping"]
+    finally:
+        relay.close()
+        srv.close()
+
+
+def test_proxy_socket_finished_connections_hold_no_fds(tmp_path):
+    import os
+    import time
+
+    answers: list[bytes] = []
+    srv = _upstream(answers)
+    relay = proxy_socket.Relay(tmp_path / "p.sock", srv.getsockname()[1]).start()
+    def fds():
+        return len(os.listdir("/proc/self/fd")) if os.path.isdir("/proc/self/fd") else None
+    try:
+        before = fds()
+        for _ in range(20):
+            c = winsock_unix.connect(str(relay.path), timeout=10)
+            c.sendall(b"x")
+            c.shutdown(socket.SHUT_WR)
+            while c.recv(4096):
+                pass
+            c.close()
+        deadline = time.monotonic() + 10
+        while relay._open and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert relay._open == set()
+        if before is not None:
+            assert fds() <= before + 2
+    finally:
+        relay.close()
+        srv.close()
+
+
+def test_proxy_socket_close_cuts_an_idle_connection(tmp_path):
+    answers: list[bytes] = []
+    srv = _upstream(answers)
+    relay = proxy_socket.Relay(tmp_path / "p.sock", srv.getsockname()[1]).start()
+    c = winsock_unix.connect(str(relay.path), timeout=10)
+    relay.close()
+    try:
+        assert c.recv(4096) == b""
+    finally:
+        c.close()
+        srv.close()

@@ -24,6 +24,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
 # A run's state as listed: running (a live process drives it), waiting (for a person's
@@ -77,6 +78,15 @@ def describe(run_dir: Path) -> dict | None:
             "folder": str(Path(run_dir))}
 
 
+# Returns: The instant graph._now recorded with its local offset. Runs without a
+#   readable start time sort after all dated runs.
+def _started(text: str) -> float:
+    try:
+        return datetime.fromisoformat(text).timestamp()
+    except (ValueError, OverflowError, OSError):
+        return float("-inf")
+
+
 # Returns: Every host run under root (default: harness.host.cli.runs_root()), newest first
 #   (by run.json's time, then folder name), each as describe() gives it.
 def list_runs(root: Path | None = None) -> list[dict]:
@@ -88,4 +98,4 @@ def list_runs(root: Path | None = None) -> list[dict]:
     except OSError:
         return []
     out = [r for r in (describe(d) for d in dirs) if r is not None]
-    return sorted(out, key=lambda r: (r["started"], r["run_id"]), reverse=True)
+    return sorted(out, key=lambda r: (_started(r["started"]), r["run_id"]), reverse=True)

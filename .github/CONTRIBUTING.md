@@ -81,6 +81,10 @@ cd haskap
 run it again any time to continue or repair an install. If you have Rust installed, it also
 builds the native programs in `native/`. Without Rust, Haskap uses their Python versions.
 
+Then `make setup-dev` adds the development packages (the linter and the KeyGate tests'
+Google/gRPC clients, from `requirements-dev.lock`) to `.venv`: `setup.sh` installs the
+runtime alone, so a person's install does not carry them.
+
 To try the interface without any keys, run `make demo-empty`. It starts the real app with
 scripted agents and local stand-ins, so nothing calls a model or leaves your computer.
 
@@ -120,6 +124,13 @@ entries earn a place in Light or Medium
 
 **Features.** For anything larger than a fix, please open an issue first, so we can talk about
 how it fits before you spend time on it.
+
+A new feature of Haskap itself ships as one of the
+[Experiments](https://github.com/haskap-oss/haskap/blob/main/docs/install/sizes.md#experiments):
+hidden, with its routes refused, until the person installs the Experiments, and it leaves them
+only when the Haskap team decides it's ready. A new or updated catalog entry, and a fix, don't go
+there. [AGENTS.md](https://github.com/haskap-oss/haskap/blob/main/AGENTS.md) says how, for you
+and your coding agent.
 
 ## How a project joins the catalog
 

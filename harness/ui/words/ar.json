@@ -5264,5 +5264,11 @@
  "That browser profile’s cookies could not be read.": "تعذّرت قراءة ملفات تعريف الارتباط لملف تعريف المتصفح هذا.",
  "Saved. Haskap read all {n} of their cookies.": "حُفظ. قرأ Haskap جميع ملفات تعريف الارتباط الخاصة بها وعددها {n}.",
  "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "حُفظ، لكن Haskap لم يقرأ إلا {readable} من {n} من ملفات تعريف الارتباط الخاصة بها: البقية مقفلة بسلسلة مفاتيح نظامك، التي تعذّرت عليه قراءتها هنا (على Linux يقرؤها بأداة secret-tool من libsecret).",
- "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "حُفظ، لكن Haskap لم يقرأ إلا {readable} من {n} من ملفات تعريف الارتباط الخاصة بها: البقية بصيغة لا يستطيع قراءتها."
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "حُفظ، لكن Haskap لم يقرأ إلا {readable} من {n} من ملفات تعريف الارتباط الخاصة بها: البقية بصيغة لا يستطيع قراءتها.",
+ "Version": "الإصدار",
+ "Go back to {tag}": "العودة إلى {tag}",
+ "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this computer.": "{tag}، الإصدار الذي يأتي مع Haskap. الترقية التي توافق عليها في تشغيل تثبّت إصدارًا أحدث على هذا الحاسوب.",
+ "{new}, upgraded on this computer (Haskap ships {shipped}).": "{new}، تمت ترقيته على هذا الحاسوب (يأتي Haskap مع {shipped}).",
+ "Upgrading to {new} on this computer. Runs use {old} until it is installed.": "جارٍ الترقية إلى {new} على هذا الحاسوب. تستخدم عمليات التشغيل {old} حتى يكتمل التثبيت.",
+ "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "لم تكتمل الترقية إلى {new}: {error} تستخدم عمليات التشغيل {shipped}."
 }

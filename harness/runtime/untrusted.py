@@ -51,6 +51,13 @@ from harness.runtime.run_env import subprocess_env
 CHECK_ENV = "HASKAP_CHECK"
 # How long the output may take to drain once every process is stopped.
 _DRAIN_SECONDS = 10
+# How much of each of stdout and stderr a run keeps when its caller names no
+# max_output: a suite (or an install) that prints without end must not grow this
+# process's memory without end either. Four million characters a stream is far
+# past what any caller reads (what is shown of a run is cut to tens of thousands),
+# and _Drain keeps the first quarter and the last three quarters of it, so the
+# first failing test's name and the final summary both survive.
+MAX_OUTPUT = 4_000_000
 
 # What Haskap runs here, by kind: the target's test suite and Haskap's re-runs of it
 # (efficacy, remeasure); Haskap's installs of what a tree declares; a runner's
@@ -103,8 +110,10 @@ def _program_and_arguments(command: str) -> list[str]:
 # Inputs: command is a shell string (run by /bin/sh -c) or an argv; kind must be a key
 #   of NETWORK; writable adds writable paths; cwd_writable=False leaves cwd read-only;
 #   timeout is in seconds (None: no limit). cancel, when set from another thread, stops
-#   the command and everything it started (Cancelled). max_output keeps only the last
-#   max_output characters of stdout and of stderr. What it may read is read_scope's.
+#   the command and everything it started (Cancelled). max_output bounds what is
+#   kept of stdout and of stderr (the first quarter and the last three quarters,
+#   with a cut marker between: _Drain); unnamed, it is MAX_OUTPUT, never
+#   unbounded. What it may read is read_scope's.
 # Returns: subprocess.CompletedProcess with the argv, exit code, stdout and stderr as
 #   text. When confine refuses to start the command (Landlock below ABI 6, the
 #   restriction or its self-check failed, the starting process gone), nothing runs
@@ -304,47 +313,93 @@ def _sweep(token: str) -> int:
     return killed
 
 
+# What one output stream keeps, bounded by keep characters however much is
+# written: everything, unchanged, while it fits; past that the first quarter and
+# the last three quarters with a "[... N characters cut ...]" line between (the
+# shape harness.checks.runner_end.bounded cuts to), so an early failure and the
+# final summary both survive a flood. A keep too small for the marker to be
+# worth its room keeps only the tail, exactly.
+class _Kept:
+    def __init__(self, keep: int) -> None:
+        self.keep = max(0, keep)
+        self.total = 0
+        self._parts: list[str] = []      # everything, while it fits
+        self._head = ""                  # set once it stops fitting
+        self._tail: list[str] = []
+        self._tail_len = 0
+
+    # Adds chunk, dropping from the middle once past keep.
+    def add(self, chunk: str) -> None:
+        self.total += len(chunk)
+        if not self.keep:
+            return
+        if self._head or self._tail:
+            self._tail.append(chunk)
+            self._tail_len += len(chunk)
+            self._trim()
+            return
+        self._parts.append(chunk)
+        if self.total > self.keep:
+            whole = "".join(self._parts)
+            self._parts = []
+            if self.keep < 256:
+                self._tail, self._tail_len = [whole[-self.keep:]], self.keep
+            else:
+                head = self.keep // 4
+                self._head = whole[:head]
+                tail = whole[-(self.keep - head):]
+                self._tail, self._tail_len = [tail], len(tail)
+
+    # Drops tail chunks past the last three quarters of keep (all of it, for a
+    # tail-only keep), so what is held stays about keep characters.
+    def _trim(self) -> None:
+        want = self.keep - len(self._head)
+        if self._tail_len <= 2 * want:
+            return
+        tail = "".join(self._tail)[-want:]
+        self._tail, self._tail_len = [tail], len(tail)
+
+    # Returns: The kept text: unchanged while it fit, else head, cut marker, tail.
+    def text(self) -> str:
+        if self._parts or not self.total:
+            return "".join(self._parts)
+        tail = "".join(self._tail)[-(self.keep - len(self._head)):] if self.keep else ""
+        if not self._head:
+            return tail
+        cut = self.total - len(self._head) - len(tail)
+        return f"{self._head}\n[... {cut} characters cut ...]\n{tail}"
+
+
 # Reads a process's stdout and stderr to their end on two daemon threads, so the process
 # can be waited for and its leftovers stopped without a full pipe blocking it, and
-# without a pipe held open by a straggler deciding when the run ends.
-# State: parts holds the text chunks read so far, by "out" and "err"; with keep, only about
-#   the last keep characters of each.
+# without a pipe held open by a straggler deciding when the run ends. What is kept of
+# each stream is bounded (_Kept): keep characters, or MAX_OUTPUT when keep is None.
 class _Drain:
     # Starts one reader thread per output pipe of proc.
     def __init__(self, proc: subprocess.Popen, keep: int | None = None):
-        self.keep = keep
-        self.parts: dict[str, list[str]] = {"out": [], "err": []}
-        self.threads = [threading.Thread(target=self._read, args=(stream, self.parts[k]),
+        self.keep = MAX_OUTPUT if keep is None else keep
+        self.kept = {"out": _Kept(self.keep), "err": _Kept(self.keep)}
+        self.threads = [threading.Thread(target=self._read, args=(stream, self.kept[k]),
                                          daemon=True, name="haskap-untrusted-drain")
                         for k, stream in (("out", proc.stdout), ("err", proc.stderr))]
         for t in self.threads:
             t.start()
 
-    # Appends stream's chunks (reads of 65536 characters) to into until EOF, keeping only
-    # the last keep characters when keep is set; OSError or ValueError (a closed stream)
-    # ends it quietly.
-    def _read(self, stream, into: list[str]) -> None:
+    # Feeds stream's chunks (reads of 65536 characters) to kept until EOF; OSError
+    # or ValueError (a closed stream) ends it quietly. The pipe is always drained
+    # to its end, however much is dropped from what is kept.
+    @staticmethod
+    def _read(stream, kept: _Kept) -> None:
         with contextlib.suppress(OSError, ValueError):
-            if not self.keep:
-                into.extend(iter(lambda: stream.read(65536), ""))
-                return
-            held = 0
             for chunk in iter(lambda: stream.read(65536), ""):
-                into.append(chunk)
-                held += len(chunk)
-                if held > 2 * self.keep:
-                    tail = "".join(into)[-self.keep:]
-                    into[:] = [tail]
-                    held = len(tail)
-            if held > self.keep:
-                into[:] = ["".join(into)[-self.keep:]]
+                kept.add(chunk)
 
     # Waits up to _DRAIN_SECONDS for each reader thread, then returns (stdout, stderr) as
-    # read so far, so a pipe held open past that does not make the caller wait longer.
+    # kept so far, so a pipe held open past that does not make the caller wait longer.
     def result(self) -> tuple[str, str]:
         for t in self.threads:
             t.join(timeout=_DRAIN_SECONDS)
-        return "".join(self.parts["out"]), "".join(self.parts["err"])
+        return self.kept["out"].text(), self.kept["err"].text()
 
 
 # Context manager that suppresses ProcessLookupError and PermissionError (a process

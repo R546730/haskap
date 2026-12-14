@@ -41,6 +41,7 @@ from adapters._shared.injail import helper_bin
 from harness.entries import areas, manifest, packs, registry, upstream
 from harness.runtime import winsock_unix
 from tests.entries.test_skill_packs import _claude_plan, _ctx, _flag
+from tests.support.sources import assert_source
 
 # Windows gives a jail no stand-in for model hosts a pack's tools hard-code (its cross-model calls'
 # api.openai.com and Gemini's) without an administrator, so a run of it there is refused.
@@ -82,7 +83,7 @@ def test_it_is_pinned_at_its_release_unchanged_with_its_licence():
     assert record["commit"] == COMMIT and record["tag"] == "v3.24.3"
     assert record["licence"] == "CC-BY-NC-4.0" and record["tree_sha256"] == TREE
     assert upstream.tree_sha256(e.source_dir) == TREE
-    assert e.source_refusal() == ""
+    assert_source(e)
     lic = (e.source_dir / "LICENSE").read_text(encoding="utf-8")
     assert "Attribution-NonCommercial 4.0 International" in lic and "Cheng-I Wu" in lic
     # Its own plugin manifest says the same version and licence.
@@ -566,7 +567,7 @@ def test_jailed_its_synthesis_agent_keeps_to_its_tools_and_its_guard(tmp_path, m
     assert (ws / "phase3_synthesis" / "synthesis.md").read_text(encoding="utf-8") == "themes\n"
     # The main session's own write went through.
     assert (out / "report.md").read_text(encoding="utf-8").startswith("# Report")
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())
 
 
 # ------------------------------------------------------------------ its graph

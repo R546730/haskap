@@ -26,6 +26,7 @@ from harness.entries import run as entry_run
 from harness.runtime import proxy
 from tests.entries import test_opencode_adapter as oc
 from tests.support import grant_probe
+from tests.support.sources import assert_source
 
 HERE = Path(__file__).resolve().parents[2]
 EXTENSION = HERE / "adapters" / "pi_adapter" / "extension" / "haskap.js"
@@ -61,7 +62,7 @@ def test_its_manifest_routes_and_pinned_install():
     e = _entry()
     assert e is not None, "pi is listed in adapters/index.yaml"
     m = e.manifest
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert (m.upstream.tag, m.upstream.licence) == ("v0.85.1", "MIT")
     assert m.kind == "host-agent" and m.install.method == "npm-ci"
     lock = json.loads((e.adapter_dir / "package-lock.json").read_text(encoding="utf-8"))

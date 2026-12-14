@@ -16,6 +16,7 @@ from types import SimpleNamespace
 import pytest
 
 from harness.entries import broker, manifest, registry, support
+from tests.support.sources import assert_source
 
 
 def _entry():
@@ -33,7 +34,7 @@ def test_it_is_listed_without_a_source_copy_and_pinned_by_its_binary():
     e = _entry()
     assert e.source_dir is None and e.manifest.source is None
     assert e.manifest.upstream.commit == "" and e.manifest.pin == e.manifest.upstream.tag
-    assert e.source_refusal() == ""
+    assert_source(e)
     # Its pinned Windows x64 build runs in Windows' sandbox too.
     assert "windows-x64" in e.manifest.platforms
 

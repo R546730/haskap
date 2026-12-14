@@ -32,6 +32,7 @@ from harness.entries import (
     registry,
     support,
 )
+from tests.support.sources import assert_source
 
 HERE = Path(__file__).resolve().parents[2]
 
@@ -48,7 +49,8 @@ def test_it_is_google_s_android_skills_unmodified_and_apache_licensed():
     assert (m.upstream.repo, m.upstream.tag, m.upstream.commit) == (
         "https://github.com/android/skills", "v1.0.24",
         "7f7b21730a605d112ca9f79b6e40105ce7b670ee")
-    assert m.upstream.licence == "Apache-2.0" and e.source_refusal() == ""
+    assert m.upstream.licence == "Apache-2.0"
+    assert_source(e)
     assert "Apache License" in (e.source_dir / "LICENSE.txt").read_text(encoding="utf-8")
     assert m.pack.hosts == ("claude-code", "codex", "opencode") and packs.problems(e) == []
     for host in m.pack.hosts:

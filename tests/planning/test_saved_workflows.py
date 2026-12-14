@@ -95,6 +95,30 @@ def test_saved_and_imported_workflows_are_listed_found_and_counted():
     assert sw.find("First one")["used"] == 1 and sw.find("Imported one")["used"] == 1
 
 
+# A damaged date must not hide other workflows or keep a workflow from being restored.
+def test_bad_dates_leave_workflows_available_in_the_tab_export_and_trash():
+    from harness.ui import agents_page
+
+    saved = sw.save(OWN, name="Saved")
+    recent = sw.save(OWN, name="Recent")
+    imported = sw.add_imported({**OWN, "name": "Imported"})
+    later = sw.add_imported({**OWN, "name": "Later"})
+    sw._write(sw._dir() / f"{saved['id']}.json", {**saved, "saved_at": "unknown"})
+    sw._write(sw._imported_dir() / f"{imported['id']}.json", {**imported, "imported_at": "bad"})
+    expected = [recent["id"], saved["id"], imported["id"], later["id"]]
+    assert [r["id"] for r in agents_page.workflows(None)] == expected
+    exported = agents_page.export_workflows(None)["file"]["workflows"]
+    assert [doc["name"] for doc in exported] == ["Recent", "Saved", "Imported", "Later"]
+
+    sw.trash(saved["id"])
+    sw.trash(recent["id"])
+    sw._write(sw.trash_dir() / f"{saved['id']}.json", {**saved, "trashed_at": 10**400})
+    assert [r["id"] for r in sw.trashed()] == [recent["id"], saved["id"]]
+    assert sw.trashed()[-1]["trashed_at"] == 0
+    sw.restore(saved["id"])
+    assert sw.find("Saved")["id"] == saved["id"]
+
+
 # Save as workflow on a plan's card: its steps in order, named and described by the plan, its
 # steps' tasks without this task's goal, its inputs from the questions Haskap asked about the work
 # (their answers the defaults) and the repository; the conversation says it was saved and where,

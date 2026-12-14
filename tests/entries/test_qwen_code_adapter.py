@@ -27,6 +27,7 @@ from harness.entries.contract import RunContext
 from harness.runtime import proxy
 from tests.entries import test_opencode_adapter as oc
 from tests.support import grant_probe
+from tests.support.sources import assert_source
 
 ENTRY = "qwen-code"
 STEPS = [("run_shell_command", {"command": "printf 'hello from qwen\\n' > hello.txt"}),
@@ -83,7 +84,7 @@ def _ctx(tmp: Path, model: str = "openai/gpt-4.1-mini", connection: str = "api_k
 def test_its_manifest_pins_its_release_and_opens_every_connection(monkeypatch):
     m = _entry().manifest
     assert (m.upstream.tag, m.upstream.licence) == ("v0.27.2", "Apache-2.0")
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())
     assert m.models.protocol == "openai-chat" and m.controls["risky_commands"] == "hooks"
     pkg = json.loads((_entry().adapter_dir / "package.json").read_text(encoding="utf-8"))
     assert pkg["dependencies"] == {"@qwen-code/qwen-code": "0.27.2"}
@@ -150,6 +151,7 @@ def test_its_settings_are_haskaps_and_nothing_of_the_persons(tmp_path):
     assert plan.argv[plan.argv.index("-m") + 1] == "gpt-4.1-mini"
 
 
+@pytest.mark.skipif(_installed() is None, reason="Qwen Code is not installed here")
 @pytest.mark.parametrize("settings,why", [
     ({"disableAllHooks": True}, "turns Qwen Code's hooks off"),
 ])
@@ -167,6 +169,7 @@ def test_a_project_that_would_turn_haskaps_check_off_is_refused(tmp_path, settin
 # A project's own tool commands are given through Haskap's checked shell (its discovery) and
 # Haskap's tool caller (its calls), as Gemini CLI's are: in Haskap's copy of its settings, read
 # in place of the file, the tool caller told the call command in Qwen Code's environment.
+@pytest.mark.skipif(_installed() is None, reason="Qwen Code is not installed here")
 @NOT_WINDOWS
 def test_a_projects_tool_commands_are_given_through_the_checked_shell(tmp_path):
     from adapters._shared.injail import project_config

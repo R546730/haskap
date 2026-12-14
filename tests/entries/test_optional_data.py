@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import io
 import sys
+import threading
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -177,3 +178,28 @@ def test_on_windows_an_installation_inherits_where_it_is_put(tmp_path, monkeypat
         assert not windows_sandbox.dacl_sddl(str(f)).startswith("D:P")
         assert windows_sandbox.readable_by_every_container(str(f)), \
             windows_sandbox.dacl_sddl(str(f))
+def test_two_fetches_of_one_set_at_once_fetch_it_once(store):
+    # A run and the Catalog asking for one set at once: one builds it (in staging,
+    # renamed in whole), the other waits and finds it ready; nothing is fetched
+    # twice and neither finds the folder half rebuilt.
+    e = _entry([_file("https://example.test/a.bin", "Model/a.bin"),
+                _file("https://example.test/c.json", "Model/c.json")])
+    got, errors = [], []
+
+    def fetch():
+        try:
+            got.append(install.fetch_optional(e, "big"))
+        except BaseException as exc:            # noqa: BLE001 - reported below
+            errors.append(exc)
+
+    workers = [threading.Thread(target=fetch) for _ in range(2)]
+    for w in workers:
+        w.start()
+    for w in workers:
+        w.join(timeout=30)
+    assert not errors and len(got) == 2 and got[0] == got[1]
+    assert install.optional_ready(e, "big") == got[0]
+    assert (got[0] / "Model" / "a.bin").read_bytes() == BYTES["https://example.test/a.bin"]
+    assert len(store) == 2
+    assert not list(got[0].parent.glob(f".{got[0].name}.building-*"))
+    assert not list(got[0].parent.glob(f".{got[0].name}.replaced-*"))

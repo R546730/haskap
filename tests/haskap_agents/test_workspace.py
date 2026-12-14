@@ -373,6 +373,32 @@ def test_files_given_to_the_next_run_go_through_the_library_with_their_origin(ho
 
 # ----------------------------------------------------------------- storage
 
+# Replacing a file needs room only for its growth. Appending still needs all the new bytes.
+@pytest.mark.parametrize("limit", ["workspace", "storage"])
+def test_workspace_edits_can_free_space_at_the_limit(space, monkeypatch, limit):
+    from harness.record import storage
+
+    if limit == "workspace":
+        monkeypatch.setattr(ws_mod, "WORKSPACE_BYTES", 6)
+    else:
+        monkeypatch.setattr(storage, "limit_gb", lambda: 6 / 1024**3)
+    space.write("notes.txt", "123456")
+    assert space.room() == 0
+    space.edit("notes.txt", "123456", "123")
+    assert space.room() == 3
+    space.write("notes.txt", "12345")
+    space.write("notes.txt", "6", append=True)
+    space.write("notes.txt", "abcdef")
+    with pytest.raises(ws_mod.WorkspaceError):
+        space.write("notes.txt", "x", append=True)
+    with pytest.raises(ws_mod.WorkspaceError):
+        space.edit("notes.txt", "f", "é")  # one more byte in UTF-8
+    with pytest.raises(ws_mod.WorkspaceError):
+        space.write("other.txt", "x")
+    assert (space.dir / "notes.txt").read_bytes() == b"abcdef"
+    assert not (space.dir / "other.txt").exists()
+
+
 def test_workspaces_are_counted_in_storage_and_held_to_the_limit(space, home, monkeypatch):
     from harness.record import storage
     from harness.ui import library_view

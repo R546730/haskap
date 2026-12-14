@@ -366,7 +366,13 @@ class _Runner:
     #   sockets, its environment, and the relay to the way out.
     def _containers(self, ctx, host, hosted, bin_dir, offered, shared) -> dict:
         from adapters._shared.host_agents import HOST_GRANT_ENV
-        from harness.entries import ask_person, broker, meter_service, rendered_skills, signin_hold
+        from harness.entries import (
+            ask_person,
+            broker,
+            meter_service,
+            rendered_skills,
+            signin_hold,
+        )
 
         # Never the orchestrator's own places (its scripts give each call only its folder),
         # except its agents' own folders in its scratch.

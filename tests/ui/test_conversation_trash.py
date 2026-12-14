@@ -71,6 +71,29 @@ def _journal(ui):
     return [(r["event"], r["id"], r["by"]) for r in ct.journal(ui["state"].tickets_root)]
 
 
+# An interrupted line must not swallow the next permanent deletion. The run folder
+# survives deletion, so the journal is how the list knows to keep that run hidden.
+def test_deletion_after_an_interrupted_trash_record_stays_hidden(tmp_path):
+    now = ct.now_utc()
+    first = ct.record(tmp_path, "trashed", "run-one", at=now, by=ct.BY_YOU)
+    with ct.journal_path(tmp_path).open("ab") as fh:
+        fh.write(b'{"event":"resto')
+    deleted = ct.record(tmp_path, "deleted", "run-one", at=now, by=ct.BY_YOU)
+    assert ct.journal(tmp_path) == [first, deleted]
+    assert ct.hidden_ids(tmp_path) == {"run-one"}
+
+
+# A short write still records the whole change before record returns.
+def test_trash_record_finishes_a_short_write(tmp_path, monkeypatch):
+    import os
+
+    write = os.write
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "write", lambda fd, data: write(fd, data[:11]))
+        row = ct.record(tmp_path, "deleted", "run-one", at=ct.now_utc(), by=ct.BY_YOU)
+    assert ct.journal(tmp_path) == [row]
+
+
 # Moving to Trash leaves the conversation's record in place; Undo (restore) brings it back to its
 # project; permanent deletion asks for confirmation, works only from Trash, removes its record
 # and its store entry, and keeps a journal line.
@@ -277,6 +300,29 @@ def get_status(ui, path):
         return exc.code, json.loads(exc.read())
 
 
+# Organizing an old conversation is activity. Automatic grouping should leave its age alone.
+def test_cleanup_waits_after_organizing_a_conversation(ui, monkeypatch):
+    st = ui["state"]
+    root = st.tickets_root
+    now = ct.now_utc().replace(microsecond=0)
+    monkeypatch.setattr(conv, "now", lambda: ct.stamp(now))
+    renamed, moved, context, automatic = [
+        hr.planner(f"planner-{i:016x}") for i in range(1, 5)]
+    project = conv.create_project(root, "Active work")
+    assert care.eligible(st, 7, now) == [renamed, moved, context, automatic]
+    assert post(ui, f"/api/conversation/{renamed}/rename", {"title": "New title"})[0] == 200
+    assert post(ui, f"/api/conversation/{moved}/move", {"project_id": project["id"]})[0] == 200
+    assert post(ui, f"/api/conversation/{context}/context", {"use_context": False})[0] == 200
+    conv.group(root, [{"id": automatic, "kind": "planner", "repo": "octo/calc"}])
+    assert care.eligible(st, 7, now + 6 * DAY) == [automatic]
+    # Replaying an unchanged setting must not keep postponing cleanup.
+    monkeypatch.setattr(conv, "now", lambda: ct.stamp(now + 6 * DAY))
+    conv.set_title(root, renamed, "New title")
+    conv.set_project(root, moved, project["id"])
+    conv.set_use_context(root, context, False)
+    assert care.eligible(st, 7, now + 7 * DAY) == [renamed, moved, context, automatic]
+
+
 # Pin takes true or false only; automatic cleanup is saved and read back; it moves a conversation
 # with Haskap idle for its days to Trash, never a pinned one, and its preview counts them; the
 # retention then deletes it 30 days later.
@@ -332,6 +378,32 @@ def test_a_plans_host_runs_count_for_cleanup(ui, tmp_path, monkeypatch):
     assert rows[ended]["ended"] and not rows[crashed]["ended"]
     assert care.eligible(st, 7, t0 + 15 * DAY) == [cut]
     assert care.eligible(st, 7, t0 + 19 * DAY) == [old, cut]
+
+
+# A plan still waiting for a decision protects its conversation beyond the 50 recent runs.
+def test_older_unfinished_run_blocks_cleanup_trash_and_purge(ui, tmp_path, monkeypatch):
+    st, hosts = ui["state"], tmp_path / "host-runs"
+    monkeypatch.setattr(st, "host_runs_root", hosts, raising=False)
+    rid = "host-20261019-000000-00ff01"
+    sid = hr.planner("planner-0000000000000ff1", runs=(rid,))
+    hr.write_run(hosts, rid, conversation=sid, started="2026-01-01T00:00:00Z",
+                 status={"status": "waiting", "node": "approve"})
+    for i in range(50):
+        hr.write_run(hosts, f"host-20261020-000000-{i:06d}", status={"status": "ended"})
+
+    now = ct.now_utc() + 60 * DAY
+    assert sid not in care.eligible(st, 7, now)
+    code, refusal = care.trash(st, sid)
+    assert code == 409 and refusal["blockers"][0]["run_id"] == rid
+    conv.update(st.tickets_root, sid, kind="planner", trashed_at=ct.stamp(now - 40 * DAY))
+    assert care.purge(st, sid, confirm=True)[0] == 409
+    assert care.sweep(st, now=now)["kept"] == [sid]
+
+    # Stopping that run explicitly releases the hold even while its last status says waiting.
+    stopped = hosts / ".ui" / rid / "stopped.json"
+    stopped.parent.mkdir(parents=True, exist_ok=True)
+    stopped.write_text(json.dumps({"at": now.timestamp()}))
+    assert care.sweep(st, now=now)["deleted"] == [sid]
 
 
 # The settings and Trash survive a restart, and the new server's startup sweep deletes a run's

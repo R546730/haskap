@@ -33,6 +33,7 @@ from types import SimpleNamespace
 import pytest
 
 from harness.entries import broker, install, manifest, packs, registry
+from tests.support.sources import assert_source
 
 HERE = Path(__file__).resolve().parents[2]
 TOOLS = ("browser_exec", "browser_screenshot", "browser_feedback")
@@ -325,7 +326,7 @@ def test_codex_jailed_drives_the_relay_browser_with_browser_use(tmp_path):
     assert "iVBORw0KGgo" in json.dumps(shot["output"])  # a PNG
     rows = browser_relay.rows(record / browser_relay.RECORD)
     assert [r["url"] for r in rows if r["kind"] == "page" and r["status"] == "opened"] == [url]
-    assert _entry().source_refusal() == "", "the jail wrote into the pinned source"
+    assert_source(_entry(), "the jail wrote into the pinned source")
 
 
 # With the person's Browser Use Cloud account connected, the real broker and jail, the pinned

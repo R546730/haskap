@@ -30,6 +30,7 @@ from harness.runtime import proxy
 from tests.entries import test_opencode_adapter as oc
 from tests.providers.test_openrouter import service  # noqa: F401 - fixture
 from tests.support import grant_probe
+from tests.support.sources import assert_source
 
 ENTRY = "gemini-cli"
 STEPS = [{"command": "printf 'hello from gemini\\n' > hello.txt"},
@@ -78,7 +79,7 @@ def _ctx(tmp: Path, model: str = "gemini/gemini-2.5-pro", connection: str = "api
 def test_its_manifest_pins_its_release_and_opens_every_connection():
     m = _entry().manifest
     assert (m.upstream.tag, m.upstream.licence) == ("v0.68.0", "Apache-2.0")
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())
     assert m.models.protocol == "gemini" and m.controls["risky_commands"] == "hooks"
     pkg = json.loads((_entry().adapter_dir / "package.json").read_text(encoding="utf-8"))
     assert pkg["dependencies"] == {"@google/gemini-cli": "0.68.0"}

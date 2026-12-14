@@ -120,9 +120,9 @@ def test_a_plan_runs_on_a_saved_machine_with_a_second_connection_and_is_listed(w
         assert not page.errors, page.errors
     finally:
         page.close()
+    # Both models are on plans, which spend no money: no dollar limit (host_runs.may_spend).
     assert card["setup"] == ("claude-haiku-5-5 on Claude plan and gpt-6-luna on ChatGPT plan · "
-                             "Lab box · works on a copy of your project · up to $5.00 · from "
-                             "your answers"), card
+                             "Lab box · works on a copy of your project · from your answers"), card
     assert card["forms"] == 0 and "Where it runs" not in card["text"]
     [argv] = started
     assert argv[argv.index("--machine") + 1] == "m1"

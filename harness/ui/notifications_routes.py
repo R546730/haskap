@@ -110,11 +110,9 @@ def _runs(state) -> dict | None:
 
         out = {}
         for r in runs.list_runs(host_runs.root_of(state))[:50]:
+            r = host_runs.listed_run(state, r)
             folder = Path(r["folder"])
-            st = r.get("state")
-            if st == "running":
-                r = host_runs._describe(folder) or r
-                st = r.get("state")
+            st = r["state"]
             started = host_runs._read(folder.parent / host_runs.UI_DIR / r["run_id"] / "started.json")
             started = started if isinstance(started, dict) else {}
             status = r.get("status") or {}
@@ -214,7 +212,6 @@ def _say_planner(out: _Out, before: dict | None, now: dict) -> None:
 # Says the changes of host runs: a decision, a question, a browser approval, a spending limit,
 # the end, and its pull request.
 def _say_runs(out: _Out, before: dict | None, now: dict, planner: dict) -> None:
-    first = before is None
     before = before or {}
     for rid, r in now.items():
         b = before.get(rid)
@@ -255,12 +252,10 @@ def _say_runs(out: _Out, before: dict | None, now: dict, planner: dict) -> None:
              tr("A question for you"), asks, tr("Answer"))
         need(bool(r["browser"]), bool(bb.get("browser")), f"run:{rid}:browser", "approval",
              tr("Approval needed"), r["browser"] or "", tr("Review"))
-        if first or b is None:
-            continue
         # Its end, said once, when it was live at the last read (a service's or a setup step's
         # end is said by the service's own notices or its page).
         # (An agent's own run, the Researcher's GPT Researcher, is said by the agent in the chat.)
-        if b.get("state") in LIVE and r["state"] not in LIVE \
+        if bb.get("state") in LIVE and r["state"] not in LIVE \
                 and r["purpose"] not in ("service", "setup", "agent"):
             job = r["purpose"] == "scheduled"
             if r["state"] == "ended" and r["outcome"] == "completed":
@@ -280,15 +275,24 @@ def _say_runs(out: _Out, before: dict | None, now: dict, planner: dict) -> None:
                              else tr("The run did not start"))
                 out.add("failed", title, goal, where, action=tr("Open the run"), part=part,
                         key=f"run:{rid}:end", **common)
-        p, bp = r.get("pr") or {}, bb.get("pr") or {}
-        if p.get("phase") and p.get("phase") != bp.get("phase") and p["phase"] in PR_WORDS:
-            event = PR_WORDS[p["phase"]]
-            words = (p.get("check") or "") if p["phase"] == "failed" else (ctitle or goal)
-            out.add(event, _pr_title(p["phase"], p.get("number"), p.get("who") or ""),
-                    words or ctitle or goal, where,
-                    action=tr("Open the run") if event == "failed" else "",
-                    part="pr-toast", key=f"run:{rid}:pr:{p['phase']}" if event == "failed" else "",
-                    **common)
+        # Retire earlier blockers even when the new phase (pending, closed, ...) is silent.
+        p = r.get("pr") or {}
+        phase = p.get("phase")
+        if not phase or phase == (bb.get("pr") or {}).get("phase"):
+            continue
+        for previous, kind in PR_WORDS.items():
+            if kind == "failed" and previous != phase:
+                out.resolves.add(f"run:{rid}:pr:{previous}")
+        event = PR_WORDS.get(phase)
+        # On first seeing a run, say only what still needs the person.
+        if not event or (b is None and event == "done"):
+            continue
+        words = p.get("check") if phase == "failed" else ""
+        out.add(event, _pr_title(phase, p.get("number"), p.get("who") or ""),
+                words or ctitle or goal, where,
+                action=tr("Open the run") if event == "failed" else "",
+                part="pr-toast", key=f"run:{rid}:pr:{phase}" if event == "failed" else "",
+                **common)
 
 
 # Says the services' and scheduled jobs' notices.

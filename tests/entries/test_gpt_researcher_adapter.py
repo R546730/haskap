@@ -27,6 +27,7 @@ from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker
 from tests.support import no_windows_build
+from tests.support.sources import assert_source
 
 DOCUMENT = ("# Haskap berries\n\nThe haskap (Lonicera caerulea) is a blue honeysuckle berry. "
             "It is hardy to about -46 C and ripens in early summer, before strawberries.\n")
@@ -155,7 +156,7 @@ def scenario(run_dir: Path, provider: str = "openai",
 
 def test_its_manifest_and_upstream_copy():
     e = registry.entries()["gpt-researcher"]
-    assert e.source_refusal() == ""
+    assert_source(e)
     m = e.manifest
     # Its searches go through Haskap's search service, under the run's search limit.
     assert m.network.search == "haskap" and m.controls["search"] == "recorded"

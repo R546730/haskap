@@ -31,6 +31,16 @@ def test_the_next_free_number_keeps_multi_part_extensions_and_ignores_case():
         "budget (2).xlsx"
 
 
+# Collision checks use the name that will actually be saved, including a wider number.
+def test_numbered_uploads_make_room_for_two_digits():
+    name = "a" * 113 + ".tar.gz"
+    taken = [name, *["A" * 109 + f" ({n}).tar.gz" for n in range(1, 10)]]
+    assert same_name.free_name(name, taken, limit=120) == "a" * 108 + " (10).tar.gz"
+    assert same_name.free_name(name, taken) == "a" * 113 + " (1).tar.gz"
+    assert same_name.fit("b" * 150 + " (4).csv", 120) == "b" * 112 + " (4).csv"
+    assert same_name.fit("c" * 150 + ".env.example", 120).endswith(".env.example")
+
+
 def test_asking_about_a_same_named_upload_is_on_until_turned_off(tmp_path, monkeypatch):
     monkeypatch.setenv("HASKAP_HOME", str(tmp_path / "home"))
     assert same_name.ask_on_upload() is True

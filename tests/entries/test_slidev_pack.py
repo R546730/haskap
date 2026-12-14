@@ -22,6 +22,7 @@ import pytest
 
 from harness.entries import broker, install, packs, registry
 from tests.entries.test_pr_agent_adapter import OPEN
+from tests.support.sources import assert_source
 
 NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32", reason=(
     "Slidev runs only on Linux and macOS (its manifest names no Windows platform), so it "
@@ -48,7 +49,8 @@ def test_it_is_a_sound_pack_of_the_pinned_cli():
     m = e.manifest
     assert m.upstream.commit == "b547b48fe86b60bd3a502d4217b33840273667dd"
     assert m.upstream.tag == "v53.1.0"
-    assert m.upstream.licence == "MIT" and e.source_refusal() == ""
+    assert m.upstream.licence == "MIT"
+    assert_source(e)
     assert packs.problems(e) == [] and list(m.pack.hosts) == ["claude-code", "codex", "opencode"]
     assert [s.name for s in m.pack.skills] == ["slidev"]
     assert m.install.method == "npm-ci" and m.compute.machine is True
@@ -58,6 +60,14 @@ def test_it_is_a_sound_pack_of_the_pinned_cli():
     point = m.entry_points[0]
     assert {(o.kind, o.glob, o.required) for o in point.outputs} >= {
         ("deck", "*.pptx", True), ("pdf", "*.pdf", True), ("image", "slides/*.png", False)}
+
+
+# Its brief names the pinned CLI's options and the browser in its installation: read from
+# that installation, so only where Slidev is installed as pinned.
+@pytest.mark.skipif(install.installed(registry.get("slidev")) is None,
+                    reason="Slidev is not installed as pinned here (harness entries install slidev)")
+def test_its_brief_names_the_installed_cli():
+    e = _entry()
     text = packs.brief(e, Path("/out"))
     assert "--format pdf --output /out/slides --executable-path " in text
     assert "cacheDir: '.vite-cache'" in text and "/node_modules'] }" in text and "slidev build slides.md --out dist" in text
@@ -166,4 +176,4 @@ def test_codex_exports_and_builds_a_deck_in_the_jail(tmp_path):
     assert len(pictures) == 2 and all(artifacts.check_file("image", p) == "" for p in pictures)
     assert (ws / "dist" / "index.html").is_file() and (ws / ".vite-cache").is_dir()
     assert any("slidev export" in c for c in Checker.asked)
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())

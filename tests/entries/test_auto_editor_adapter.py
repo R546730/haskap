@@ -18,6 +18,7 @@ from types import SimpleNamespace
 import pytest
 
 from harness.entries import broker, install, registry, support
+from tests.support.sources import assert_source
 
 
 def _entry() -> registry.Entry:
@@ -41,7 +42,7 @@ def test_auto_editor_is_a_tool_that_calls_no_model():
     assert m.upstream.commit == "1fb5d4939ee2632674d2de117a434622443a0acb"
     assert m.upstream.tag == "31.9.0" and m.upstream.licence == "Unlicense"
     assert "public domain" in (e.source_dir / "LICENSE").read_text(encoding="utf-8")
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert m.models.protocol == "none" and m.network.hosts == () and m.network.fetch == "none"
     assert m.controls["risky_commands"] == "no-commands" and m.sandbox.workspace == "ro"
     assert m.risk.tier == "R0"
@@ -122,7 +123,7 @@ def test_the_jail_cuts_the_silence_out_of_its_example_clip(tmp_path):
     edited = tmp_path / "out" / "edited.mp4"
     assert artifacts.check_file("video", edited) == ""
     assert 0 < edited.stat().st_size < clip.stat().st_size
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())
 
 
 

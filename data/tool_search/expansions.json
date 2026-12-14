@@ -24736,6 +24736,32 @@
     "People ask for this when they ask to update the gstack iOS instrumentation in their app."
    ]
   },
+  "gstack/ios-qa": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want their iPhone or iPad app tested on a real device, not a simulator.",
+    "People ask for this when they want an agent to tap through their SwiftUI app on a plugged-in iPhone and find the bugs.",
+    "People ask for this when they ask to QA their iOS app on the device with screenshots of what broke.",
+    "People ask for this when they want a debug bridge installed in their iOS app so an agent can read its state and drive its screens."
+   ]
+  },
+  "gstack/ios-fix": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when a bug shows up in their iOS app on a real iPhone or iPad and they want it fixed and verified on the device.",
+    "People ask for this when they want an iOS bug reproduced from a saved app state, fixed at its root cause and covered by a regression test.",
+    "People ask for this when they ask to fix the bugs an iOS QA pass found on the device."
+   ]
+  },
+  "gstack/ios-design-review": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want their iOS app's screens reviewed for design quality on a real device.",
+    "People ask for this when they want each screen of their iPhone app scored on typography, spacing, color, touch targets and accessibility.",
+    "People ask for this when they ask whether their SwiftUI app follows Apple's Human Interface Guidelines.",
+    "People ask for this when they want a design audit of the iPad or iPhone app they are building, with the biggest fix for each problem."
+   ]
+  },
   "gstack/land-and-deploy": {
    "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
    "lines": [
@@ -24896,6 +24922,16 @@
     "People ask for this when they ask to sync or refresh gbrain."
    ]
   },
+  "gstack/captain": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want one coordinating agent to run a crew of coding agents working in parallel on one repository.",
+    "People ask for this when many agents' pull requests are ready and they want them merged in order through a merge train with one full test gate.",
+    "People ask for this when they want a daily digest of what a team of agents shipped, what is in progress and what needs their decision.",
+    "People ask for this when they want each agent's ready report checked against its head commit and checks before anything merges.",
+    "People ask for this when they want flaky tests logged and fixed by a daily pass instead of rerun until green."
+   ]
+  },
   "gstack/runaway-stopper": {
    "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
    "lines": [
@@ -24910,6 +24946,14 @@
     "People ask for this when the agent's browser needs to be signed in to a site they already use in Chrome.",
     "People ask for this when they want their logged-in sessions imported so QA can test pages behind a login.",
     "People ask for this when they want cookies for chosen domains copied from Chrome, Brave or Edge into the testing browser."
+   ]
+  },
+  "gstack/gstack-upgrade": {
+   "pinned": "306ff23b9d2bd7951b7f6c408c7376f3237520c9",
+   "lines": [
+    "People ask for this when they want gstack updated to its newest release.",
+    "People ask for this when they ask whether a newer gstack version is out and what changed in it.",
+    "People ask for this when gstack says an upgrade is available and they want to install it."
    ]
   }
  }

@@ -5264,5 +5264,11 @@
  "That browser profile’s cookies could not be read.": "Les cookies de ce profil de navigateur n’ont pas pu être lus.",
  "Saved. Haskap read all {n} of their cookies.": "Enregistré. Haskap a lu leurs {n} cookies.",
  "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "Enregistré, mais Haskap n’a lu que {readable} de leurs {n} cookies : les autres sont verrouillés par le trousseau de votre système, qu’il n’a pas pu lire ici (sous Linux, il le lit avec secret-tool, de libsecret).",
- "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "Enregistré, mais Haskap n’a lu que {readable} de leurs {n} cookies : les autres sont sous une forme qu’il ne sait pas lire."
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "Enregistré, mais Haskap n’a lu que {readable} de leurs {n} cookies : les autres sont sous une forme qu’il ne sait pas lire.",
+ "Version": "Version",
+ "Go back to {tag}": "Revenir à {tag}",
+ "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this computer.": "{tag}, la version que livre Haskap. Une mise à jour que vous approuvez dans une exécution installe une version plus récente sur cet ordinateur.",
+ "{new}, upgraded on this computer (Haskap ships {shipped}).": "{new}, mise à jour sur cet ordinateur (Haskap livre {shipped}).",
+ "Upgrading to {new} on this computer. Runs use {old} until it is installed.": "Mise à jour vers {new} sur cet ordinateur. Les exécutions utilisent {old} jusqu’à son installation.",
+ "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "La mise à jour vers {new} n’a pas abouti : {error} Les exécutions utilisent {shipped}."
 }

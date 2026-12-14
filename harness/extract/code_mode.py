@@ -25,6 +25,12 @@ class CodeModeError(RuntimeError):
     pass
 
 
+# The largest frame the host may send. Its answers are a script's output (10k tokens by
+# default) and delegate results, which legitimately reach megabytes with an image in
+# them; a length past this is a broken or hostile host, refused before it is read.
+MAX_FRAME = 64 << 20
+
+
 class Session:
     """One code-mode host process and session, for one run of the executor."""
 
@@ -60,13 +66,48 @@ class Session:
         self.proc.stdin.write(struct.pack("<I", len(data)) + data)
         self.proc.stdin.flush()
 
-    # Returns: the next message from the host.
+    # Ends the host at once: it has broken its protocol, so nothing it says after this
+    # can be trusted to line up with the frames asked of it.
+    def _kill(self) -> None:
+        try:
+            self.proc.kill()
+        except OSError:
+            pass
+
+    # Returns: exactly ``n`` bytes from the host, however its output is chunked.
+    # Errors: CodeModeError when its output ends first.
+    def _read_exactly(self, n: int) -> bytes:
+        chunks, left = [], n
+        while left:
+            chunk = self.proc.stdout.read(left)
+            if not chunk:
+                self._kill()
+                raise CodeModeError("the code-mode host closed its output")
+            chunks.append(chunk)
+            left -= len(chunk)
+        return b"".join(chunks)
+
+    # Returns: the next message from the host: one frame of at most MAX_FRAME bytes,
+    # holding a JSON object.
+    # Errors: CodeModeError (and the host killed) on a longer frame, a truncated one,
+    # or a body that is not a JSON object.
     def _read(self) -> dict:
-        head = self.proc.stdout.read(4)
-        if len(head) < 4:
-            raise CodeModeError("the code-mode host closed its output")
-        (n,) = struct.unpack("<I", head)
-        return json.loads(self.proc.stdout.read(n))
+        (n,) = struct.unpack("<I", self._read_exactly(4))
+        if n > MAX_FRAME:
+            self._kill()
+            raise CodeModeError(
+                f"the code-mode host sent a frame of {n} bytes, past the {MAX_FRAME} allowed")
+        try:
+            message = json.loads(self._read_exactly(n))
+        except ValueError as exc:
+            self._kill()
+            raise CodeModeError(f"the code-mode host sent a frame that is not JSON: {exc}") \
+                from exc
+        if not isinstance(message, dict):
+            self._kill()
+            raise CodeModeError(
+                f"the code-mode host sent a frame that is not an object: {message!r:.200}")
+        return message
 
     # Sends operation ``request`` and answers the host's delegate requests until the
     # operation's final answer (``final``: the message type that ends it).

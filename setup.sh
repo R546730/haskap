@@ -40,7 +40,24 @@ MIN_LANDLOCK=6
 # Prints its arguments as one line.
 say() { printf '%s\n' "$*"; }
 # Prints its arguments to stderr after a blank line and exits with status 1.
-fail() { printf '\n%s\n' "$*" >&2; exit 1; }
+fail() {
+	release_setup_lock
+	printf '\n%s\n' "$*" >&2
+	exit 1
+}
+# Takes back what taking the setup lock (take_setup_lock) made, when setup stops: the lock
+# folder it took (the stand-in for flock), and the state folders this run made for the lock
+# while nothing else is in them, so a run that stops before it installs anything leaves
+# nothing behind. rm -d removes only an empty folder: what a run saved there stays.
+release_setup_lock() {
+	[ -z "${SETUP_LOCK_MINE:-}" ] || rm -rf "$SETUP_LOCK_MINE"
+	SETUP_LOCK_MINE=""
+	[ -n "${STATE_MADE:-}" ] || return 0
+	rm -f "$STATE_DIR/setup.lock"
+	local p="$STATE_DIR"
+	while rm -d "$p" 2>/dev/null && [ "$p" != "$STATE_MADE" ]; do p="$(dirname "$p")"; done
+	STATE_MADE=""
+}
 
 # Prints the --help text.
 usage() {
@@ -160,6 +177,9 @@ if [ "$COMMAND" = run ]; then
 			case "$n" in
 			'' | *[!0-9]*) fail "--port needs a port number, for example: ./setup.sh --port 8800" ;;
 			esac
+			if [ "${#n}" -gt 5 ] || [ "$((10#$n))" -lt 1 ] || [ "$((10#$n))" -gt 65535 ]; then
+				fail "--port needs a port number from 1 to 65535, for example: ./setup.sh --port 8800"
+			fi
 			;;
 		*) fail "Unknown option: ${ARGS[$i]}. ./setup.sh --help lists the options. Nothing was changed." ;;
 		esac
@@ -181,6 +201,7 @@ fi
 
 # INT and TERM handler: says how to continue and exits with status 130.
 interrupted() {
+	release_setup_lock
 	say ""
 	say "Interrupted. Run ./setup.sh again: it continues where it stopped."
 	exit 130
@@ -409,7 +430,100 @@ bytes_said() {
 free_bytes() {
 	local p="$TOOLCHAINS"
 	while [ ! -e "$p" ] && [ "$p" != / ]; do p="$(dirname "$p")"; done
-	df -P -B1 "$p" 2>/dev/null | awk 'NR == 2 { print $4 }'
+	# (No df, or df failing, is "cannot say": set -e and pipefail must not end setup here.)
+	df -P -B1 "$p" 2>/dev/null | awk 'NR == 2 { print $4 }' || true
+}
+
+# Prints one install size's needs_bytes from config/install_sizes.json (the free
+# space that size needs, working room included), or nothing when it cannot be read.
+size_needs_bytes() {
+	awk -v s="  \"$1\": {" '$0 == s { here = 1 }
+		here && /"needs_bytes":/ { gsub(/[^0-9]/, ""); print; exit }' \
+		config/install_sizes.json 2>/dev/null || true
+}
+
+# Stops before anything is installed when the disk where Haskap installs does
+# not hold what this run installs: the size --size chose, the default
+# installation (about Medium: every tool and the popular entries), or with
+# --required-only only Haskap and its Python environment. What is installed
+# already counts towards it, so running setup again on a full disk whose
+# Haskap is installed goes on. The Experiments' download counts too.
+disk_preflight() {
+	local size="$SIZE" said need free have=0 smaller=""
+	if has_arg --required-only; then
+		said="what Haskap cannot start without"
+		need=1000000000
+	else
+		[ -n "$size" ] || size=medium
+		case "$size" in
+		light) said="Light"; smaller="--required-only installs no catalog entry and needs far less" ;;
+		medium) said="Medium"; smaller="./setup.sh --size light needs about $(bytes_said "$(size_needs_bytes light)")" ;;
+		full) said="Full"; smaller="./setup.sh --size medium needs about $(bytes_said "$(size_needs_bytes medium)")" ;;
+		esac
+		[ -n "$SIZE" ] || said="the default installation (about Medium)"
+		need="$(size_needs_bytes "$size")"
+		if has_arg --experiments; then
+			local extra
+			extra="$(awk '/^ "experiments": \{/ { here = 1 }
+				here && /"bytes":/ { gsub(/[^0-9]/, ""); print; exit }' \
+				config/install_sizes.json 2>/dev/null || true)"
+			[ -z "$extra" ] || [ -z "$need" ] || need=$((need + extra))
+		fi
+	fi
+	free="$(free_bytes)"
+	# No figure, no refusal: setup goes on and the install itself says so if
+	# the disk fills (as check's disk row warns instead of failing).
+	[ -n "$free" ] && [ -n "$need" ] || return 0
+	[ "$free" -lt "$need" ] || return 0
+	# Already installed counts: measured only when the free space alone is
+	# short, so a first install pays no walk over a large toolchains folder.
+	if command -v du >/dev/null 2>&1; then
+		# (du fails when neither folder exists yet; pipefail would stop setup.)
+		have="$(du -sb "$TOOLCHAINS" .venv 2>/dev/null | awk '{ s += $1 } END { print s + 0 }')" || have=0
+	fi
+	[ $((free + have)) -ge "$need" ] && return 0
+	fail "Not enough free disk space to install Haskap ($said): it needs about $(bytes_said "$need") free where it installs ($TOOLCHAINS), and this computer has $(bytes_said "$free") free there.
+Free some space${smaller:+, or install less: $smaller}, then run ./setup.sh again. Nothing was changed."
+}
+
+# One setup at a time: two runs would race the same .venv, uv home and
+# progress file. The lock is held on an open file descriptor for the whole
+# run (the harness setup it hands over to inherits it; the Haskap it starts
+# in the background does not), so it is released however setup ends, an
+# interrupt included. flock is util-linux, present wherever ss and the other
+# system commands are; without it a lock folder with this run's pid stands
+# in, and a folder whose pid is gone is taken over.
+SETUP_LOCKDIR=""
+SETUP_LOCK_MINE=""
+STATE_MADE=""
+take_setup_lock() {
+	# The highest folder of STATE_DIR this run makes (release_setup_lock), if any.
+	local up="$STATE_DIR"
+	while [ ! -e "$up" ] && [ "$up" != / ]; do STATE_MADE="$up"; up="$(dirname "$up")"; done
+	mkdir -p -m 700 "$STATE_DIR" 2>/dev/null ||
+		fail "Setup could not make its state folder ($STATE_DIR). Check that its parent folder can be written, then run ./setup.sh again."
+	if command -v flock >/dev/null 2>&1; then
+		if ! { exec 9>>"$STATE_DIR/setup.lock"; } 2>/dev/null; then
+			fail "Setup could not open its lock file ($STATE_DIR/setup.lock). Check that the folder can be written, then run ./setup.sh again."
+		fi
+		flock -n 9 ||
+			fail "Setup is already running for this Haskap. Wait for it to finish, then run ./setup.sh again if you still need to. Nothing was changed."
+		return 0
+	fi
+	SETUP_LOCKDIR="$STATE_DIR/.setup.lockdir"
+	if ! mkdir "$SETUP_LOCKDIR" 2>/dev/null; then
+		local pid=""
+		pid="$(cat "$SETUP_LOCKDIR/pid" 2>/dev/null || true)"
+		case "$pid" in '' | *[!0-9]*) pid="" ;; esac
+		if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+			fail "Setup is already running for this Haskap. Wait for it to finish, then run ./setup.sh again if you still need to. Nothing was changed."
+		fi
+		rm -rf "$SETUP_LOCKDIR"
+		mkdir "$SETUP_LOCKDIR" 2>/dev/null ||
+			fail "Setup is already running for this Haskap. Wait for it to finish, then run ./setup.sh again if you still need to. Nothing was changed."
+	fi
+	SETUP_LOCK_MINE="$SETUP_LOCKDIR"
+	printf '%s\n' "$$" >"$SETUP_LOCKDIR/pid" 2>/dev/null || true
 }
 
 # ./setup.sh check [--json]: the checks setup makes of this computer before it installs
@@ -570,6 +684,9 @@ This kernel ($(uname -r)) provides ABI ${abi:-0}.
 Nothing was changed."
 fi
 
+take_setup_lock
+disk_preflight
+
 find_missing
 
 # Runs a command with its output added to the file $1 (to the terminal when $1 is
@@ -619,9 +736,9 @@ again in a terminal, or as root run
 then run ./setup.sh again."
 	local log
 	log="$(mktemp "${TMPDIR:-/tmp}/haskap-apt.XXXXXX" 2>/dev/null)" || log=""
-	quietly "$log" sudo apt-get update -qq ||
+	quietly "$log" sudo apt-get -o DPkg::Lock::Timeout=120 update -qq ||
 		apt_failed "$log" "apt could not update its package lists (above). Check the connection, then run ./setup.sh again."
-	quietly "$log" sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "$@" ||
+	quietly "$log" sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120 install -y -qq --no-install-recommends "$@" ||
 		apt_failed "$log" "apt could not install $* (above). Run ./setup.sh again once apt works."
 	[ -z "$log" ] || rm -f "$log"
 }
@@ -717,7 +834,7 @@ else
 	trap 'rm -rf "$tmp"' EXIT
 	progress=-sS
 	[ ! -t 1 ] || progress=--progress-bar
-	curl -fL --retry 3 --proto '=https' --tlsv1.2 "$progress" -o "$tmp/uv.tar.gz" "$UV_URL" ||
+	curl -fL --retry 3 --retry-all-errors --connect-timeout 15 --max-time 600 --proto '=https' --tlsv1.2 "$progress" -o "$tmp/uv.tar.gz" "$UV_URL" ||
 		fail "Downloading uv failed ($UV_URL). Check the connection and run ./setup.sh again."
 	got="$(sha256sum "$tmp/uv.tar.gz" | cut -d' ' -f1)"
 	[ "$got" = "$UV_SHA" ] ||

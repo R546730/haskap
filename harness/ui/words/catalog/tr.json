@@ -3599,5 +3599,12 @@
  "Your project's Session pooler connection string, when it already has one": "Projenin Session pooler bağlantı dizesi, zaten varsa",
  "gbrain's knowledge base in your Supabase project's Postgres, or a new project made for it (setup-gbrain, sync-gbrain).": "gbrain'in bilgi tabanı, Supabase projendeki Postgres veritabanında ya da onun için oluşturulan yeni bir projede (setup-gbrain, sync-gbrain).",
  "ngrok authtoken": "ngrok authtoken'ı",
- "pair-agent's tunnel, so an agent on another machine can use the run's browser.": "pair-agent'ın tüneli; başka bir makinedeki bir ajan çalıştırmanın tarayıcısını kullanabilsin diye."
+ "pair-agent's tunnel, so an agent on another machine can use the run's browser.": "pair-agent'ın tüneli; başka bir makinedeki bir ajan çalıştırmanın tarayıcısını kullanabilsin diye.",
+ "A skill pack starts, briefs, reads and archives Capy cloud agent threads in your Capy organization with Capy's API.": "Bir skill paketi, Capy'nin API'siyle Capy organizasyonunda Capy'nin bulut ajan iş parçacıklarını başlatır, yönlendirir, okur ve arşivler.",
+ "Capy API key": "Capy API anahtarı",
+ "In Capy, open Settings, then API, and create an API key (a service user's key with read and write access to the project is the safest choice).": "Capy'de Settings'i, ardından API'yi aç ve bir API anahtarı oluştur (projeye okuma ve yazma erişimi olan bir hizmet kullanıcısının anahtarı en güvenli seçimdir).",
+ "Copy the key, which Capy shows only once, and paste it here.": "Capy'nin yalnızca bir kez gösterdiği anahtarı kopyala ve buraya yapıştır.",
+ "captain's crew of Capy threads, which it starts, briefs, reads and archives, and runaway-stopper's scan of them.": "captain'ın başlattığı, yönlendirdiği, okuduğu ve arşivlediği Capy iş parçacıklarından oluşan ekibi ve runaway-stopper'ın bunları taraması.",
+ "With your Capy account connected, captain starts Capy threads billed to your Capy organization and merges their pull requests; each merge, push and workflow run waits for your yes on the run page.": "Capy hesabın bağlıysa captain, Capy organizasyonuna faturalanan Capy iş parçacıkları başlatır ve onların pull request'lerini birleştirir; her birleştirme, push ve workflow çalıştırması çalıştırma sayfasında senin onayını bekler.",
+ "On a Mac with Xcode and your iPhone or iPad plugged in, tests your iOS app on the device, fixes the bugs it finds with a regression test for each, or reviews its design screen by screen.": "Xcode yüklü bir Mac'te, iPhone'unuz veya iPad'iniz takılıyken, iOS uygulamanızı cihazda test eder, bulduğu hataları her biri için bir regresyon testiyle düzeltir ya da tasarımını ekran ekran inceler."
 }

@@ -298,6 +298,100 @@ def _mac_developer_build_folders() -> list[str]:
     return out
 
 
+# The named Seatbelt grant of a run that drives Apple devices (macos_seatbelt.NAMED_GRANTS),
+# given as "apple-devices:<its own folders' suffix>" (macos_seatbelt.apple_devices_grant).
+APPLE_DEVICES_GRANT = "apple-devices"
+# SwiftPM's setting for the module cache of the compiler it starts for a package manifest, and
+# where such a run keeps that cache: in its own home (_apple_device_launch).
+MODULE_CACHE_ENV = "SWIFTPM_MODULECACHE_OVERRIDE"
+APPLE_MODULE_CACHE = "Library/Caches/org.swift.swiftpm/ModuleCache"
+# What of the person's home such a run reads, each read-only and only where it is there: the
+# provisioning profiles Xcode manages (Xcode 16 and later keep them in UserData, earlier ones in
+# MobileDevice), which a signed build for a device names; the keychains folder holding the
+# login keychain with the person's signing identity and its key, which codesign uses through
+# the Security server; and the keychain search list, which names the keychains that hold
+# identities (macos_seatbelt.APPLE_DEVICES says why each is needed).
+APPLE_DEVICE_PLACES = ("Library/Developer/Xcode/UserData/Provisioning Profiles",
+                       "Library/MobileDevice/Provisioning Profiles",
+                       "Library/Keychains",
+                       "Library/Preferences/com.apple.security.plist")
+
+
+# Returns: Whether launch ``req`` runs an entry point of skill pack ``pack_m`` that drives Apple
+#   devices with this Mac's Xcode (EntryPoint.apple_devices, the run naming it as
+#   "entry_point"): False when it names none.
+# Errors: Refused for an entry point the pack does not declare so, and off a Mac or on a
+#   machine, where there is no Xcode and no device for it.
+def _apple_devices_run(req: dict, pack_m, remote: bool) -> bool:
+    name = str(req.get("entry_point") or "")
+    if not name:
+        return False
+    point = next((p for p in (pack_m.entry_points if pack_m is not None else ())
+                  if p.id == name), None)
+    if point is None or not point.apple_devices:
+        raise Refused(f"{name!r} is not an entry point of its skill pack that drives Apple "
+                      "devices")
+    if remote or sys.platform != "darwin":
+        raise Refused(f"{pack_m.name}'s {name} builds and installs an app on an iPhone or iPad "
+                      "with Xcode, which only a Mac with the device plugged in can do")
+    return True
+
+
+# Returns: (the jail arguments, the environment) a run that drives Apple devices is given, its
+#   home being ``home`` and Haskap's in-jail helpers ``shared``: each of APPLE_DEVICE_PLACES this
+#   user has, read-only where it is and linked at its place under ``home``, where Xcode and
+#   codesign look (in a jail they find the home by $HOME, the account database not being
+#   reachable there); this user's name as USER and LOGNAME (Xcode names its per-user project
+#   data by it, and without the account database reads it from USER); Haskap's xcodebuild
+#   (``shared``/xcode, read-only) first on PATH ("PATH" is the folder to put first); and SwiftPM's
+#   manifest module cache in ``home`` (MODULE_CACHE_ENV). Nothing for a place this user does not
+#   have.
+def _apple_device_launch(home: Path, shared: Path) -> tuple[list[tuple[str, ...]], dict[str, str]]:
+    import pwd
+
+    me = pwd.getpwuid(os.getuid())
+    real_home = Path(me.pw_dir).resolve()
+    out: list[tuple[str, ...]] = []
+    for rel in APPLE_DEVICE_PLACES:
+        real = real_home / rel
+        if real.exists() and not real.is_symlink():
+            out += [("--ro-bind", str(real), str(real)), ("--symlink", str(real), str(home / rel))]
+    import secrets
+
+    from harness.runtime import macos_seatbelt
+
+    xcode = str((shared / "xcode").resolve())
+    out.append(("--ro-bind", xcode, xcode))
+    return out, {"USER": me.pw_name, "LOGNAME": me.pw_name, "PATH": xcode,
+                 # Temporary and cache folders of its own, inside this user's (libSystem's own
+                 # setting): its tools' temporary files, never beside the person's own
+                 # (macos_seatbelt.APPLE_DEVICES; removed when the run ends: apple_run_dirs).
+                 macos_seatbelt.RUN_DIRS_ENV: f"haskap-{secrets.token_hex(6)}",
+                 # The compiler SwiftPM starts for a package manifest keeps its modules in a
+                 # cache of this run's own (SwiftPM's own setting), never in the person's shared
+                 # clang module cache, which their own builds read (macos_seatbelt.APPLE_DEVICES).
+                 MODULE_CACHE_ENV: str(home / APPLE_MODULE_CACHE)}
+
+
+# Returns: The temporary and cache folders on this Mac of a run that drives Apple devices whose
+#   folders are named ``suffix`` (macos_seatbelt.RUN_DIRS_ENV): T/<suffix> and C/<suffix> in this
+#   user's own, which libSystem makes when the run's tools first ask; [] off a Mac.
+def apple_run_dirs(suffix: str) -> list[Path]:
+    out = []
+    if sys.platform != "darwin":
+        return out
+    for name in ("DARWIN_USER_TEMP_DIR", "DARWIN_USER_CACHE_DIR"):
+        # (Python's os.confstr does not know these names: getconf does.)
+        try:
+            base = subprocess.run(["/usr/bin/getconf", name], check=False, capture_output=True, text=True,
+                                  timeout=10, env={"PATH": "/usr/bin:/bin"}).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if base.startswith("/"):
+            out.append(Path(base) / suffix)
+    return out
+
+
 # Returns: The bwrap arguments hiding the computer's own build tools from a jail, after its
 #   system binds: each such program's real file (reached through any links, so every name for
 #   it goes) bound over with an empty device, and each such folder covered empty, read-only.
@@ -1116,6 +1210,10 @@ class Broker:
         # A skill pack's own needs (a display for its engine) are its host's run's too.
         pack_m = pack_entry.manifest if pack_entry is not None else None
         sandbox_needs = _needs(entry.manifest) + _needs(pack_m)
+        # A skill pack's entry point that builds and installs an app on the person's iPhone or
+        # iPad with this Mac's Xcode (EntryPoint.apple_devices), named by the run and read from
+        # the pack's manifest: its Apple device grants below, and not the public web.
+        apple = _apple_devices_run(req, pack_m, remote)
         if req.get("sender"):
             # A sender of its own (harness.entries.senders): none of its needs, only its plan's
             # places and the way out the run names.
@@ -1149,7 +1247,7 @@ class Broker:
                 if need in mac_needs.NEEDS and (why := mac_needs.problem(need)):
                     raise Refused(f"{entry.manifest.name} {why}")
             for m in (entry.manifest, *((pack_m,) if pack_m is not None else ())):
-                if why := mac_needs.network_problem(m):
+                if why := mac_needs.network_problem(m, web=not apple):
                     raise Refused(f"{m.name} {why}")
         root, image_env = _container_root(entry.manifest)
         env = {**image_env, **{str(k): str(v) for k, v in (plan.get("env") or {}).items()}}
@@ -1487,7 +1585,8 @@ class Broker:
         # sends every connection to ports 80 and 443, and every DNS query, to its way out
         # (jail.Forward ``transparent``, harness.runtime.netjail), so its tools need no proxy
         # setting (some refuse one on loopback).
-        reads_web = _web(entry.manifest) or (pack_m is not None and _web(pack_m))
+        reads_web = (_web(entry.manifest) or (pack_m is not None and _web(pack_m))) \
+            and not apple
         # On Windows an AppContainer has no network of its own and no transparent way out
         # (harness.runtime.windows_jail): its public web pages go through the way out's proxy,
         # which its proxy variables name (http:// and https://), and the same gate checks them.
@@ -1691,7 +1790,9 @@ class Broker:
         declared = {k: v for x in (entry.manifest, pack_m) if x is not None
                     for k, v in (getattr(getattr(x, "network", None), "account_ports", None)
                                  or {}).items()}
-        asked = req.get("service_ports") or ()
+        # (Not for a run that drives Apple devices: on a Mac they would need the transparent
+        # way out a Mac jail cannot be given, and its work on the device needs none of them.)
+        asked = () if apple else req.get("service_ports") or ()
         if asked and not declared:
             raise Refused(f"{entry.manifest.name} names no service hosts of its accounts")
         if any(not isinstance(p, int) or isinstance(p, bool) or not 1 <= p <= 65535 or p == 53
@@ -1783,10 +1884,29 @@ class Broker:
             # Its builds use only the pinned toolchain it is given: the computer's own
             # compilers and build tools are not there.
             mounts += _without_build_tools()
+        mac_grants = [str(g) for g in plan.get("mac_grants") or ()]
+        if apple:
+            # What Xcode's build, codesign with the person's signing identity, devicectl and
+            # the device's tunnel need, and nothing more (macos_seatbelt.APPLE_DEVICES): the
+            # person's provisioning profiles and keychains read-only where Xcode and codesign
+            # look for them under the jail's home, which keeps Xcode's DerivedData, and Xcode's
+            # xcodebuild told to leave Swift packages to the jail (_apple_device_launch).
+            more, given = _apple_device_launch(
+                Path(env.get("HOME") or os.path.expanduser("~")), shared)
+            mounts += more
+            for k, v in given.items():
+                env[k] = f"{v}:{env['PATH']}" if k == "PATH" else env.get(k) or v
+            from harness.runtime import macos_seatbelt
+
+            # (Its own temporary and cache folders named in its grant, and gone when it ends.)
+            suffix = env[macos_seatbelt.RUN_DIRS_ENV]
+            mac_grants.append(f"{APPLE_DEVICES_GRANT}:{suffix}")
+            with self._lock:
+                self._scrub += apple_run_dirs(suffix)
         mounts += covers
         layout = jail.JailSpec(chdir=chdir, mounts=tuple(mounts), forward=forward, root=root,
                                root_ro=bool(plan.get("hidden")),
-                               mac_grants=tuple(str(g) for g in plan.get("mac_grants") or ()),
+                               mac_grants=tuple(dict.fromkeys(mac_grants)),
                                # Another machine's programs it is given (install.emulators:
                                # Google's x86-64 Android SDK on an ARM computer), here or on
                                # a machine of the same platform (remote.py ships each

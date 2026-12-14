@@ -126,6 +126,8 @@ nuevo. Una entrada nueva va en la instalación Full; el equipo de Haskap revisa 
 **Funciones nuevas.** Para cualquier cosa más grande que una corrección, abre primero una issue,
 para que podamos hablar de cómo encaja antes de que le dediques tiempo.
 
+Una función nueva del propio Haskap llega como uno de los [Experimentos](../../install/sizes.md#experiments): oculta, con sus rutas rechazadas, hasta que la persona instala los Experimentos, y solo sale de ellos cuando el equipo de Haskap decide que está lista. Una entrada del catálogo nueva o actualizada, y una corrección, no van ahí. [AGENTS.md](../../../AGENTS.md) explica cómo hacerlo, para ti y para tu agente de programación.
+
 ## Cómo entra un proyecto en el catálogo
 
 Añadir un proyecto de código abierto, o pasarlo a una versión más nueva, sigue siempre los mismos

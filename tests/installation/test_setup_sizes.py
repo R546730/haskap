@@ -498,10 +498,10 @@ def _bare_checkout(tmp_path: Path) -> Path:
 def _path_without(tmp_path: Path, *missing: str) -> tuple[str, Path]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    for name in ("bash", "uname", "id", "dirname", "cat", "cut", "sort", "head", "awk", "git",
+    for name in ("bash", "uname", "dirname", "cat", "cut", "sort", "head", "awk", "git",
                  "curl", "tar", "sha256sum", "ss", "bwrap", "python3", "mktemp", "mkdir",
                  "mv", "rm", "printf", "env", "apt-get", "gpgv", "tr", "grep", "true",
-                 "realpath", "dpkg-query", "df", "du", "date"):
+                 "realpath", "dpkg-query", "du", "date", "flock"):
         if name in missing:
             continue
         found = shutil.which(name)
@@ -510,6 +510,16 @@ def _path_without(tmp_path: Path, *missing: str) -> tuple[str, Path]:
         else:
             (bin_dir / name).write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             (bin_dir / name).chmod(0o755)
+    # A person, not root (setup refuses root, and a test runner may be root), and a
+    # disk with room for every size, so the run path's disk preflight passes unless
+    # a test makes the size need more than this.
+    (bin_dir / "id").write_text(
+        "#!/bin/sh\ncase \"$1\" in -u) echo 1000 ;; *) echo nobody-here ;; esac\n")
+    (bin_dir / "id").chmod(0o755)
+    (bin_dir / "df").write_text(
+        "#!/bin/sh\nprintf 'Filesystem 1B-blocks Used Available Use%% Mounted on\\n"
+        "/dev/test 999999999999999 0 999999999999999 0%% /\\n'\n")
+    (bin_dir / "df").chmod(0o755)
     asked = tmp_path / "sudo-asked"
     (bin_dir / "sudo").write_text(f"#!/bin/sh\necho \"$*\" >> {asked}\nexit 0\n", encoding="utf-8")
     (bin_dir / "sudo").chmod(0o755)
@@ -638,6 +648,71 @@ def test_setup_sh_writes_its_first_progress_before_python(tmp_path):
     assert prog["parts"] == [{"id": "haskap", "name": "Haskap and its Python environment",
                               "state": "active", "bytes": 0, "done_bytes": 0, "failed": 0}]
     assert not asked.exists()
+
+
+# Checks that --port takes 1 to 65535 only, refused before anything is checked or changed.
+@pytest.mark.parametrize("args", [["--port", "0"], ["--port=65536"], ["--port", "99999"],
+                                  ["--port", "abc"], ["--port", "-1"]])
+def test_setup_sh_refuses_a_bad_port(tmp_path, args):
+    root = _bare_checkout(tmp_path)
+    path, asked = _path_without(tmp_path)
+    out = _setup_sh(root, path, *args)
+    assert out.returncode == 1 and "--port needs a port number" in out.stderr, out.stderr
+    assert "Checking this computer" not in out.stdout and not asked.exists()
+
+
+# Checks that a run whose size does not fit the free disk stops before apt or any
+# download, saying what it needs and has; --required-only, which installs no entry,
+# is not held to a size's need.
+def test_setup_sh_stops_before_installing_when_the_size_does_not_fit(tmp_path):
+    if not Path("/etc/debian_version").exists():
+        pytest.skip("the apt command is said on Debian and Ubuntu")
+    root = _bare_checkout(tmp_path)
+    sizes = root / "config/install_sizes.json"
+    data = json.loads(sizes.read_text())
+    for size in data["sizes"].values():
+        size["needs_bytes"] = 10 ** 18
+    sizes.write_text(json.dumps(data, indent=1))
+    path, asked = _path_without(tmp_path, "bwrap")
+    out = _setup_sh(root, path, "--size", "light", "--no-browser", HASKAP_LINUX_DESKTOP="1")
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert "Not enough free disk space to install Haskap (Light)" in out.stderr
+    assert "Nothing was changed" in out.stderr and not asked.exists()
+    assert not (root / ".venv").exists()
+    # The same disk, --required-only: past the preflight, stopped by the missing
+    # bubblewrap behind the desktop app instead.
+    out = _setup_sh(root, path, "--required-only", "--no-browser", HASKAP_LINUX_DESKTOP="1")
+    assert out.returncode == 1 and "sudo apt install bubblewrap" in out.stderr, out.stderr
+    assert "Not enough free disk space" not in out.stderr and not asked.exists()
+
+
+# Checks that a second setup run while one holds the setup lock stops at once,
+# saying setup is already running, and runs no sudo.
+def test_setup_sh_refuses_to_run_twice_at_once(tmp_path):
+    import fcntl
+
+    root = _bare_checkout(tmp_path)
+    path, asked = _path_without(tmp_path)
+    state = root / "haskap-data" / "state"
+    state.mkdir(parents=True)
+    with open(state / "setup.lock", "a+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        out = _setup_sh(root, path, "--size", "light", "--no-browser",
+                        HASKAP_LINUX_DESKTOP="1")
+    assert out.returncode == 1 and "Setup is already running" in out.stderr, out.stderr
+    assert not asked.exists() and not (root / ".venv").exists()
+
+
+# Checks that setup's downloads and apt calls are bounded: curl gives up on a
+# stalled connection and retries transient failures, apt waits for its lock
+# instead of failing when another apt is running.
+def test_setup_sh_bounds_its_downloads_and_apt_waits():
+    text = (ROOT / "setup.sh").read_text(encoding="utf-8")
+    curl = [line for line in text.splitlines() if line.strip().startswith("curl -fL")]
+    assert len(curl) == 1 and "--connect-timeout 15" in curl[0]
+    assert "--max-time 600" in curl[0] and "--retry-all-errors" in curl[0]
+    apt = [line for line in text.splitlines() if "apt-get" in line and "quietly" in line]
+    assert len(apt) == 2 and all("DPkg::Lock::Timeout=120" in line for line in apt)
 
 
 # Checks that a size installs exactly its own entries (setup_sizes.entry_ids, passed as

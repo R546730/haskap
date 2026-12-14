@@ -96,20 +96,21 @@ def _keep(root: Path, cid: str, lang: str, found: dict[str, str]) -> None:
 
 # ------------------------------------------------------------------ whose and which
 
-# Returns: Whether ``person`` keeps translation on (Settings, Crews), and their language: (on,
-#   code); code "" when it cannot be read.
-def setting() -> tuple[bool, str]:
-    on = True
+# Returns: Whether translation is on, the reader's language and their Crew ID.
+#   The language and ID are each "" when unavailable.
+def setting() -> tuple[bool, str, str]:
+    on, me = True, ""
     with contextlib.suppress(Exception):
         from harness.crews import store
 
-        on = store.Place().me().get("translate", True) is not False
+        reader = store.Place().me()
+        on, me = reader.get("translate", True) is not False, reader.get("id", "")
     try:
         from harness.runtime import language
 
-        return on, language.current()
+        return on, language.current(), me
     except Exception:  # noqa: BLE001 - not known: nothing translated
-        return on, ""
+        return on, "", me
 
 
 # Returns: The messages of crew conversation ``doc`` (its record) a reader ``me`` (their Crew ID)
@@ -129,7 +130,7 @@ def theirs(doc: dict, me: str) -> list[tuple[int, str]]:
             frm = str(m.get("from") or "")
             # (On the host a message with no "from" is the host's person's own; on a member's
             # copy one from them is theirs.)
-            if (role == "host" and not frm) or (role == "member" and frm == me):
+            if (role == "host" and not frm) or (role == "member" and frm and frm == me):
                 continue
         elif role == "host":
             continue                    # Haskap and its agents answer the host's person here
@@ -151,17 +152,16 @@ def for_reader(view: dict, root: Path) -> None:
                 m["text"] = saying_text(m["say"]) or m.get("text") or ""
     if not isinstance(view.get("crew"), dict):
         return
-    on, lang = setting()
+    on, lang, me = setting()
     if not on or not lang:
         return
     have = kept(root, str(view.get("id") or ""), lang)
     if not have:
         return
-    for m in view.get("messages") or []:
-        if not isinstance(m, dict) or m.get("crew_notice") or m.get("who") not in _SPEAKERS:
-            continue
-        got = have.get(key(str(m.get("text") or "")))
+    for i, text in theirs(view, me):
+        got = have.get(key(text))
         if got:
+            m = view["messages"][i]
             m["translated"] = got
             m["translated_to"] = lang
 
@@ -206,7 +206,7 @@ def _work() -> None:
 #   batch at a time. ``ask``: tests' stand-in for the model (texts -> translations).
 # Returns: How many messages were translated or found already in the language.
 def run_once(root: Path, cid: str, me: str, ask=None) -> int:
-    on, lang = setting()
+    on, lang, _ = setting()
     if not on or not lang:
         return 0
     try:
@@ -297,10 +297,11 @@ def read_answer(text: str, n: int) -> list[str | None] | None:
 # Returns: The connection of this person's newest conversation of their own (not a crew
 #   member's copy), "" when there is none: what a member's copy is translated with.
 def _own_connection(root: Path) -> str:
+    from harness.haskap_agents import conversation
+
     best, when = "", 0.0
-    folder = Path(root)
-    files = sorted(folder.glob("planner-*.json"), key=lambda p: p.stat().st_mtime,
-                   reverse=True)[:40] if folder.is_dir() else []
+    files = sorted(conversation.record_files("planner", root),
+                   key=lambda p: p.stat().st_mtime, reverse=True)[:40]
     for f in files:
         try:
             d = json.loads(file_lock.read_text(f, encoding="utf-8"))

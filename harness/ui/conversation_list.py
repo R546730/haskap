@@ -310,8 +310,7 @@ def _planner_found(state) -> list[dict]:
     from harness.haskap_agents import conversation
 
     out = []
-    folder = conversation.store()
-    for f in folder.glob("planner-*.json") if folder.is_dir() else ():
+    for f in conversation.record_files("planner"):
         try:
             doc = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):

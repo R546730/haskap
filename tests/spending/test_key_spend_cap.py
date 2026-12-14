@@ -158,3 +158,31 @@ def test_the_dollars_admitted_requests_reserved_count_against_a_step_s_cap():
     assert s.cap_admit(gid, a) == ""
     a.reserved_usd = 1.5
     assert "spending cap" in s.cap_admit(gid, b)
+
+
+# A cost that is not a finite number of dollars bounds nothing and counts as nothing:
+# refused before it is sent while a cap stands (as an unbounded cost is), never held,
+# and settling with one leaves what was spent as it was instead of rewriting the day
+# from a NaN, which would read back as $0 spent and lift the cap.
+def test_a_cost_that_is_not_a_finite_number_neither_passes_nor_counts():
+    nan, inf = float("nan"), float("inf")
+    assert cap.save(5)["ok"]
+    cap.add(3.0)
+    for bad in (nan, inf, -inf):
+        assert "cannot be bounded" in cap.refusal(bad)
+        assert cap.hold(bad)[0] is None
+    cap.add(nan)
+    cap.add(inf)
+    assert cap.spent() == pytest.approx(3.0)
+    held, why = cap.hold(1.0)
+    assert held is not None and why == ""
+    assert cap.spent() == pytest.approx(4.0)
+    cap.settle(held, nan)
+    assert cap.spent() == pytest.approx(4.0)
+    cap.settle(held, inf)
+    assert cap.spent() == pytest.approx(4.0)
+    # With no cap either, a NaN estimate is not held: counting it would poison the
+    # day's record for a cap set later.
+    assert cap.save(None)["ok"]
+    assert cap.hold(nan)[0] is None
+    assert cap.spent() == pytest.approx(4.0)

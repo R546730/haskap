@@ -37,6 +37,15 @@ TORCH = b"\x7fELF torch kernels " * 4096
 NUMPY = b"numpy core " * 1000
 
 
+# The files these tests make get the modes their names in the store say (0644), whatever umask
+# the person running them has (Ubuntu gives each user 002, which makes them 0664).
+@pytest.fixture(autouse=True)
+def _umask_022():
+    old = os.umask(0o022)
+    yield
+    os.umask(old)
+
+
 @pytest.fixture
 def two(tmp_path, monkeypatch):
     tc = tmp_path / "toolchains"

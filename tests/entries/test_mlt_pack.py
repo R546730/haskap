@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from harness.entries import broker, install, packs, registry
+from tests.support.sources import assert_source
 
 
 def _entry() -> registry.Entry:
@@ -32,7 +33,8 @@ def test_it_is_a_sound_pack_of_the_pinned_release_and_image():
     m = e.manifest
     assert m.upstream.commit == "11e84ecf42e1a7bc885953afa58ba35d228a76ad"
     assert m.upstream.tag == "v7.42.0"
-    assert m.upstream.licence == "LGPL-2.1" and e.source_refusal() == ""
+    assert m.upstream.licence == "LGPL-2.1"
+    assert_source(e)
     assert packs.problems(e) == [] and list(m.pack.hosts) == ["claude-code", "codex", "opencode"]
     assert (m.shelf, m.group) == ("content", "video")
     # Nothing installs but its image: the MLT project's own, by digest.
@@ -180,7 +182,7 @@ def test_codex_edits_footage_in_its_container_as_the_brief_says(tmp_path, where,
     assert any(c.startswith("/usr/bin/dumb-init -- /usr/bin/xvfb-run -a /usr/local/bin/melt "
                             "-quiet edit.mlt") for c in Checker.asked)
     assert not any((tmp_path / "container-engine" / "mlt").glob("c-*"))
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())
 
 
 # ------------------------------------------------------------------ Linux arm64

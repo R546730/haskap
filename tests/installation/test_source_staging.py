@@ -36,12 +36,40 @@ def test_generated_and_private_trees_are_excluded(tmp_path):
                           "haskap-data/private.json", "__pycache__/cache.pyc",
                           "dev/tools/ui_preview.py", "tests/core/test_example.py",
                           "tests/system/check_installation.py",
-                          "scripts/run_tests.py", "scripts/test_timings_seed.json"])
-    # (Of the tests only the installation check ships: the suite needs dev/tools.)
+                          "scripts/run_tests.py", "scripts/test_timings_seed.json",
+                          "requirements.lock", "requirements-dev.lock"])
+    # (Of the tests only the installation check ships: the suite needs dev/tools;
+    # the development lock does not ship either.)
     assert set(stage_runtime.source_files(tmp_path)) == {
         Path(".env.example"), Path("harness/ui/index.html"),
         Path("tests/system/check_installation.py"), Path("scripts/run_tests.py"),
-        Path("scripts/test_timings_seed.json")}
+        Path("scripts/test_timings_seed.json"), Path("requirements.lock")}
+
+
+# The packages stage only what the app reads: translated/test docs, extraction build
+# inputs, maintainer scripts, Electron tests/lockfile, adapter compile inputs and
+# repository furniture stay out; what the runtime reads stays in.
+def test_what_the_app_never_reads_is_not_staged(tmp_path):
+    dropped = ["docs/i18n/de/README.md", "docs/testing/notes.md",
+               "adapters/x_adapter/extraction/build_spec.py",
+               "adapters/x_adapter/extraction/fidelity.yaml",
+               "adapters/x_adapter/extraction/extraction.yaml",
+               "adapters/x_adapter/extraction/wire/model.json",
+               "adapters/x_adapter/extraction/patches/fix.patch",
+               "scripts/build_mirror.py", "scripts/__init__.py",
+               "assets/haskap-oss.png", "desktop/electron/test/host.test.cjs",
+               "desktop/electron/package-lock.json", "adapters/x_adapter/requirements.in",
+               "TO-DO.md", ".github/workflows/ci.yml", "conftest.py",
+               "AGENTS.md", "CLAUDE.md"]
+    kept = ["docs/README.md", "docs/guides/agents.md",
+            "adapters/x_adapter/extraction/x.run.agentspec.json",
+            "adapters/x_adapter/extraction/fidelity-report.json",
+            "adapters/x_adapter/requirements.lock",
+            "scripts/run_tests.py", "scripts/test_timings_seed.json",
+            "scripts/upstream_restore.py", "LICENSE", "THIRD_PARTY_NOTICES.md",
+            "setup.sh", "requirements.lock", "harness/ui/assets/haskap-oss.svg"]
+    repository(tmp_path, dropped + kept)
+    assert set(stage_runtime.source_files(tmp_path)) == {Path(name) for name in kept}
 
 
 def test_credentials_are_refused(tmp_path):
@@ -128,6 +156,19 @@ def test_snapshot_preserves_canonical_source_and_stages_the_backend(tmp_path):
     assert [p.relative_to(destination).as_posix() for p in (destination / "tests").rglob("*")
             if p.is_file()] == ["tests/system/check_installation.py"]
     assert (destination / "scripts/run_tests.py").is_file()
+    # Only what the app reads is staged (test_what_the_app_never_reads_is_not_staged):
+    # English docs and the extraction runtime files are in, the rest is out.
+    assert (destination / "docs/README.md").is_file()
+    assert not (destination / "docs/i18n").exists()
+    assert not (destination / "docs/testing").exists()
+    assert not (destination / ".github").exists()
+    assert not (destination / "desktop/electron/test").exists()
+    assert not (destination / "TO-DO.md").exists()
+    extraction = destination / "adapters/codex_adapter/extraction"
+    assert list(extraction.glob("*.agentspec.json"))
+    assert (extraction / "fidelity-report.json").is_file()
+    assert not (extraction / "build_spec.py").exists()
+    assert not (extraction / "wire").exists()
     # The revision digest is recorded for the stale-image check, and labelled into the image.
     digest = (destination / "desktop/package-revision.txt").read_text(encoding="utf-8").strip()
     assert len(digest) == 64 and digest.isalnum()

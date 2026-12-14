@@ -36,6 +36,7 @@ from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.runtime import risk_checker
+from tests.support.sources import assert_source
 
 ENTRY = "promptfoo"
 RUBRIC = "The text says what the shop sells (berries)."
@@ -71,7 +72,8 @@ def test_its_manifest_both_entry_points_act_as_checks():
     # can act as a check (its model scan among them).
     assert all(p.check is not None for p in m.entry_points
                if p.id not in ("dataset", "assertions", "view", "command", "test"))
-    assert m.controls["risky_commands"] == "execve-audit" and e.source_refusal() == ""
+    assert m.controls["risky_commands"] == "execve-audit"
+    assert_source(e)
     pkg = json.loads((e.adapter_dir / "package.json").read_text(encoding="utf-8"))
     assert pkg["dependencies"]["promptfoo"] == "0.125.1"
 

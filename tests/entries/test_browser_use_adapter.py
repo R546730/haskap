@@ -28,6 +28,7 @@ from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
 from harness.runtime import browser_relay, proxy, risk_checker
 from tests.support import grant_probe
+from tests.support.sources import assert_source
 
 
 class Site(BaseHTTPRequestHandler):
@@ -137,7 +138,7 @@ class Checker:
 
 def test_its_manifest_upstream_copy_lockfile_and_support():
     e = registry.entries()["browser-use"]
-    assert e.source_refusal() == ""
+    assert_source(e)
     m = e.manifest
     assert (m.upstream.tag, m.upstream.licence, m.upstream.commit[:8]) == ("1.0.5", "MIT",
                                                                            "e717df18")
@@ -278,7 +279,7 @@ def test_it_runs_jailed_and_reads_a_page_through_the_relay(tmp_path):
     # Every program it started went through the kernel-level exec check.
     audit = [json.loads(ln) for ln in (record / "execve-audit.jsonl").read_text(encoding="utf-8").splitlines()
              if ln.strip()]
-    assert audit and all(r.get("decision") == "allow" for r in audit), audit
+    assert audit and all(r.get("decision") in ("allow", "changed-allow") for r in audit), audit
     started = " ".join(" ".join(r.get("argv") or []) for r in audit)
     assert "browser_harness.daemon" in started and "browser_use.repl.worker" in started
 

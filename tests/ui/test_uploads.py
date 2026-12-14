@@ -22,7 +22,7 @@ import pytest
 
 from harness.documents import attachments
 from harness.record import library, same_name
-from harness.ui import uploads
+from harness.ui import library_view, uploads
 
 
 @pytest.fixture
@@ -53,6 +53,40 @@ def test_the_same_bytes_are_the_same_file_and_nothing_is_copied(state):
     assert len(list(attachments.root_of(state.tickets_root).iterdir())) == 1
 
 
+# An upload can bring the same bytes back immediately, even under another name.
+def test_upload_after_deletion_is_available_in_the_library_again(state, monkeypatch):
+    monkeypatch.setattr(library, "_tickets_root", lambda: state.tickets_root)
+    monkeypatch.setattr(attachments, "start", attachments.create)
+    _, old = _up(state, "notes.md", b"notes")
+    _, other = _up(state, "other.md", b"other")
+    library_view.delete(state, {"ids": [old["sha256"], other["sha256"]]})
+    assert not library_view.answer(state)["items"]
+
+    code, new = _up(state, "again.md", b"notes")
+    assert code == 202 and new["id"] != old["id"]
+    [item] = library_view.answer(state)["items"]
+    assert item["name"] == "again.md" and not item["deleted"]
+    assert [row["sha256"] for row in library.tombstones()] == [other["sha256"]]
+    _, same = _up(state, "copy.md", b"notes")
+    assert same["attachment"]["id"] == new["id"]
+    library_view.delete(state, {"ids": [new["sha256"]]})
+    assert {row["sha256"] for row in library.tombstones()} == {old["sha256"], other["sha256"]}
+
+
+# When two records still share a hash, only the record with a file can be reused.
+def test_upload_reuses_the_surviving_copy_after_deletion(state, monkeypatch):
+    monkeypatch.setattr(library, "_tickets_root", lambda: state.tickets_root)
+    for name in ("first.md", "second.md"):
+        rec = attachments.create(state.tickets_root, name, b"notes", attachments.Limits())
+    library_view.delete(state, {"ids": [rec["sha256"]]})
+    [item] = library_view.answer(state)["items"]
+    assert item["deleted"]
+    code, same = _up(state, "copy.md", b"notes")
+    assert code == 200 and same["same"]
+    assert (attachments.root_of(state.tickets_root) / same["attachment"]["id"] / "original").is_file()
+    assert not library_view.answer(state)["items"][0]["deleted"]
+
+
 def test_a_same_named_file_is_asked_about_then_kept_both_or_replaced(state):
     _up(state, "budget.md", b"v1")
     code, asked = _up(state, "Budget.md", b"v2")
@@ -65,6 +99,47 @@ def test_a_same_named_file_is_asked_about_then_kept_both_or_replaced(state):
     code, third = _up(state, "budget.md", b"v3", "keep_both")
     assert third["name"] == "budget (2).md"
     assert _names(state) == ["Budget (1).md", "budget (2).md", "budget.md"]
+
+
+# The displayed and saved names must fit the attachment limit, including the copy number.
+@pytest.mark.parametrize(("suffix", "prefix", "length"), [
+    (".md", b"", 150), (".csv", b"", 120), (".tar.gz", b"\x1f\x8b", 150),
+])
+def test_long_uploads_keep_the_extension_and_copy_number(state, monkeypatch, suffix, prefix, length):
+    monkeypatch.setattr(attachments, "start", attachments.create)
+    name = "a" * (length - len(suffix)) + suffix
+    clean = "a" * (120 - len(suffix)) + suffix
+    stem = "a" * (116 - len(suffix))
+    code, original = _up(state, name, prefix + b"first")
+    assert code == 202 and original["name"] == clean
+    code, asked = _up(state, name, prefix + b"second")
+    assert code == 409 and asked["keep_both_name"] == stem + " (1)" + suffix
+    code, kept = _up(state, name, prefix + b"second", "keep_both")
+    assert code == 202 and kept["name"] == kept["renamed"]["to"] == asked["keep_both_name"]
+    same_name.set_ask_on_upload(False)
+    code, auto = _up(state, name, prefix + b"third")
+    assert code == 202 and auto["name"] == stem + " (2)" + suffix
+    assert _names(state) == sorted([clean, kept["name"], auto["name"]])
+
+
+# Keep both must accept the name it offered, including files recognized by their full name.
+@pytest.mark.parametrize(("name", "numbered"), [
+    ("README", "README (1)"), ("Makefile", "Makefile (1)"),
+    ("Dockerfile", "Dockerfile (1)"), (".env.example", ".env (1).example"),
+])
+def test_keep_both_recognizes_numbered_text_files(state, monkeypatch, name, numbered):
+    monkeypatch.setattr(attachments, "start", attachments.create)
+    assert _up(state, name, b"original")[0] == 202
+    code, asked = _up(state, name, b"another")
+    assert code == 409 and asked["keep_both_name"] == numbered
+    code, kept = _up(state, name, b"another", "keep_both")
+    assert code == 202 and kept["name"] == numbered and kept["kind"] == "text"
+    assert _names(state) == sorted([name, numbered])
+    same_name.set_ask_on_upload(False)
+    code, auto = _up(state, name, b"third")
+    assert code == 202 and auto["name"] == numbered.replace("(1)", "(2)")
+    assert _up(state, numbered, b"binary\x00data")[0] == 415
+    assert _up(state, "unknown (1)", b"other")[0] == 415
 
 
 def test_replace_keeps_what_history_used_and_deletes_an_upload_never_sent(state):

@@ -32,6 +32,7 @@ from types import SimpleNamespace
 import pytest
 
 from harness.entries import broker, install, manifest, packs, registry
+from tests.support.sources import assert_source
 
 HERE = Path(__file__).resolve().parents[2]
 TOOLS = ("scan_vulnerable_dependencies", "get_vulnerability_details", "ignore_vulnerability")
@@ -392,7 +393,7 @@ def _jailed(tmp_path: Path, monkeypatch, resolve=None, env: dict | None = None,
         shutil.rmtree(ptmp, ignore_errors=True)
     assert proc.returncode == 0, proc.stderr[-3000:]
     answers = [json.loads(line) for line in proc.stdout.splitlines() if line.startswith("{")]
-    assert _entry().source_refusal() == "", "the jail wrote into the pinned source"
+    assert_source(_entry(), "the jail wrote into the pinned source")
     (g,) = gates
     return answers, g, way_out.rows(run), events, proc.stderr
 

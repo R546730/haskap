@@ -21,6 +21,7 @@ import pytest
 from harness.entries import broker, registry
 from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
+from tests.support.sources import assert_source
 
 
 def _entry():
@@ -69,7 +70,7 @@ def test_its_connections_route_through_the_proxy():
 
 def test_its_upstream_copy_is_unchanged():
     e = _entry()
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert e.manifest.upstream.licence == "Apache-2.0"
     assert (e.source_dir / "LICENSE").is_file()
 

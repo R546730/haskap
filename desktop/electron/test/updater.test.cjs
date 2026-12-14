@@ -77,6 +77,29 @@ test('check: none, available (signed, this kind), manual (signed, not installabl
   g=github(feed(release('0.8.0-alpha.1',{signed:false})));assert.equal((await u.check({...at,kind:null,fetch:g.fetch})).state,'none');
 });
 
+// A failed check cannot tell the person they have the newest release.
+test('check rejects a non-list GitHub answer but accepts an empty release list',async()=>{
+  const at={current:'0.7.0-alpha.1',keys:[K.pub]};
+  for(const body of [{message:'API rate limit exceeded'},null,3,'"unavailable"']){
+    const g=github({[u.RELEASES_API]:body});
+    await assert.rejects(u.check({...at,fetch:g.fetch}),/release information/);
+  }
+  assert.equal((await u.check({...at,fetch:github(feed()).fetch})).state,'none');
+});
+
+// A missing download leaves the check inconclusive unless another signed update is available.
+test('check reports unreadable release files and still offers a verified fallback',async()=>{
+  const at={current:'0.7.0-alpha.1',platform:'linux',arch:'x64',kind:'appimage',keys:[K.pub]};
+  for(const name of [u.MANIFEST,u.SIGNATURE]){
+    const r=release('0.9.0-alpha.1');
+    delete r.files[r.entry.assets.find(a=>a.name===name).browser_download_url];
+    await assert.rejects(u.check({...at,fetch:github(feed(r)).fetch}),/release information/);
+    const found=await u.check({...at,fetch:github(feed(r,release('0.8.0-alpha.1'))).fetch});
+    assert.equal(found.state,'available');
+    assert.equal(found.version,'0.8.0-alpha.1');
+  }
+});
+
 test('only https GitHub addresses are read, before and after redirects, and bodies are size-capped',async()=>{
   for(const ok of ['https://api.github.com/x','https://github.com/a','https://objects.githubusercontent.com/b','https://release-assets.githubusercontent.com/c'])assert(u.allowedURL(ok),ok);
   for(const bad of ['http://github.com/a','https://github.com.evil.example/a','https://user:pw@github.com/a','https://github.com:8443/a','file:///etc/passwd','https://evil.example/'])assert(!u.allowedURL(bad),bad);

@@ -83,8 +83,12 @@ _ID_LIKE = re.compile(r"(?i)^(?:spec|run|call|cand|candidate|builder|thr|thread|
 # (name, pattern, replacement). Order matters only where one match would hide
 # another: longer, more specific shapes first.
 _RULES: tuple[tuple[str, re.Pattern, Any], ...] = (
+    # The body bound is generous (a large RSA or post-quantum key armours to well past
+    # 8,000 characters, and every character past a smaller bound would be shown) but
+    # finite, so a BEGIN line with no END after it cannot make the match run over a
+    # whole record: 256 KiB of armour is far past any key a person pastes here.
     ("private_key_block", re.compile(
-        r"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----[\s\S]{0,8000}?(?:-----END (?:[A-Z]+ )*PRIVATE KEY-----|$)"),
+        r"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----[\s\S]{0,262144}?(?:-----END (?:[A-Z]+ )*PRIVATE KEY-----|$)"),
      "[redacted private_key_block]"),
     ("setup_link", re.compile(r"(?i)(?:#|%23)setup(?:=|%3D)[^\s\"'&<>)\]]+"), "#setup=[redacted setup link]"),
     ("url_secret", re.compile(

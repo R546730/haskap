@@ -177,3 +177,63 @@ def test_godogens_stable_audio_set_is_pinned_by_the_hubs_git_objects():
     assert len(d.files) == 17 and sum(f.lfs for f in d.files) == 5
     assert {f.to for f in d.files} >= {"model.safetensors", "t5gemma-b-b-ul2/model.safetensors"}
     assert "Stability AI Community License" in d.terms and "Gemma" in d.terms
+
+
+def test_a_gated_file_past_its_pin_is_refused_at_the_cap_and_removed(hub, tmp_path):
+    # The endpoint sends far more than the pinned size: the fetch stops at the pin
+    # instead of writing the whole body out, and nothing oversized is left behind.
+    hub.state["weights"] = b"x" * (len(WEIGHTS) + 100_000)
+    d = _set()
+    tmp = tmp_path / "tmp"
+    tmp.mkdir()
+    with pytest.raises(install.InstallError, match="larger than its pinned"):
+        install._stored_gated(d, d.files[0], {"model.safetensors": WEIGHTS_SHA}, tmp)
+    assert list(tmp.iterdir()) == []
+
+
+def test_an_endless_listing_is_refused_at_the_page_cap(hub, monkeypatch):
+    monkeypatch.setattr(install, "_GATED_LISTING_MAX_PAGES", 3)
+    calls = {"n": 0}
+
+    class Resp(io.BytesIO):
+        def __init__(self, data: bytes):
+            super().__init__(data)
+            self.headers = {"Link": '<https://huggingface.co/api/models/org/gated/tree/'
+                                    f'{COMMIT}?recursive=true&cursor=x>; rel="next"'}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(req, timeout=None):
+        calls["n"] += 1
+        return Resp(b"[]")
+
+    monkeypatch.setattr(install.urllib.request, "urlopen", urlopen)
+    e = hub.entry()
+    with pytest.raises(install.InstallError, match="past 3 pages"):
+        install._gated_sha256s(e, _set())
+    assert calls["n"] == 3
+
+
+def test_a_swollen_listing_is_refused_at_the_byte_cap(hub, monkeypatch):
+    monkeypatch.setattr(install, "_GATED_LISTING_MAX_BYTES", 64)
+
+    class Resp(io.BytesIO):
+        def __init__(self, data: bytes):
+            super().__init__(data)
+            self.headers: dict[str, str] = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(install.urllib.request, "urlopen",
+                        lambda req, timeout=None: Resp(b"[" + b" " * 200 + b"]"))
+    e = hub.entry()
+    with pytest.raises(install.InstallError, match="larger than 64 bytes"):
+        install._gated_sha256s(e, _set())

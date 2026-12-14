@@ -25,6 +25,7 @@ import pytest
 from harness import memory
 from harness.memory import settings as ms
 from harness.memory.store import Fact, SqliteStore, words
+from tests.support.sources import needs_source, needs_sources
 
 
 @pytest.fixture
@@ -266,6 +267,7 @@ def test_remember_keeps_only_the_persons_own_words_from_a_message_asking_to(tmp_
 
 
 def test_the_planner_is_given_the_facts_and_each_step_its_facts_in_its_task(tmp_path, db):
+    needs_sources("superpowers", "gitleaks")
     from harness.haskap_agents import planner
     from harness.ui import plan_runs
     from tests.haskap_agents.test_haskap_agents import opener
@@ -434,6 +436,9 @@ def test_a_host_agent_gets_its_own_notes_file_and_your_claude_md_and_agents_md_a
     e = registry.get(host)
     if e is None:
         pytest.skip(f"{host} is not listed here")
+    if host == "codex":
+        # Its runner reads Codex's bundled model catalogue from the pinned source.
+        needs_source(e)
     binary = tmp_path / "bin" / "agent"
     binary.parent.mkdir()
     binary.touch()
@@ -509,6 +514,27 @@ def test_recall_ranks_the_facts_a_request_is_about_first(tmp_path, db):
     db.put(_fact(proj, "protected_paths", "Protected paths: docs/**"))
     got = db.recall(proj, "the login tests fail", limit=1)
     assert [f.id for f in got] == [a.id]
+
+
+# The project filter matches text in notes, project names and folders with the same
+# case rules. SQL pattern characters in a search are ordinary text.
+def test_memory_search_ignores_case_in_other_languages(tmp_path, monkeypatch, db):
+    from harness.ui import memory_routes
+
+    project = _project(tmp_path)
+    other = str(tmp_path / "Fußweg")
+    db.put(_fact(project, "remembered", r"ÉCOLE Привет Straße 50% a_b x\y"))
+    db.put(_fact(other, "remembered", "50g a-b xy"))
+    monkeypatch.setattr(memory_routes, "known", lambda state: {
+        project: {"project": project, "name": "Notes", "used": 0},
+        other: {"project": other, "name": "Größe", "used": 0}})
+
+    for query in ("école", "ПРИВЕТ", "STRASSE", "50%", "a_b", r"x\y"):
+        rows = memory_routes.projects_page(None, q=query)["projects"]
+        assert [row["project"] for row in rows] == [project], query
+    for query in ("GRÖSSE", "FUSSWEG"):
+        rows = memory_routes.projects_page(None, q=query)["projects"]
+        assert [row["project"] for row in rows] == [other], query
 
 
 # ----------------------------------------------------------------- the API

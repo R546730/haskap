@@ -113,6 +113,16 @@ class _State:
     pass
 
 
+def test_a_schedule_due_at_unix_epoch_is_not_treated_as_missing(home):
+    jobs_path = home / "cron" / "jobs.json"
+    data = json.loads(jobs_path.read_text())
+    data["jobs"][0]["next_run_at"] = "1970-01-01T00:00:00+00:00"
+    jobs_path.write_text(json.dumps(data))
+
+    ((entry, _point, jobs),) = schedules.due(0)
+    assert entry.id == "hermes-agent" and [job["id"] for job in jobs] == ["j1"]
+
+
 def test_a_due_job_starts_one_run_of_its_scheduled_entry_point(home, monkeypatch):
     from harness.ui import host_runs
 

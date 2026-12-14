@@ -8,6 +8,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -23,10 +25,17 @@ PAUSE_FILE = "pause.json"
 # Errors: OSError through the file writes.
 def request_pause(run_dir: Path, by: str = "owner") -> Path:
     path = Path(run_dir) / PAUSE_FILE
-    tmp = path.with_name(f".{PAUSE_FILE}.tmp")
-    tmp.write_text(json.dumps({"requested_at": datetime.now(UTC).isoformat(timespec="seconds"),
-                               "by": by}), encoding="utf-8")
-    file_lock.replace(tmp, path)
+    # A name mkstemp makes up and creates itself: a link planted at a guessed
+    # temporary name is never written through onto its target.
+    fd, tmp = tempfile.mkstemp(prefix=f".{PAUSE_FILE}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"requested_at": datetime.now(UTC).isoformat(
+                timespec="seconds"), "by": by}))
+        file_lock.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
     return path
 
 

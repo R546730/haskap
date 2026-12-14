@@ -2478,5 +2478,19 @@
  "It takes no sign-ins from your browser.": "यह आपके ब्राउज़र से कोई साइन-इन नहीं लेता।",
  "That browser profile's cookies could not be read.": "उस ब्राउज़र प्रोफ़ाइल की कुकी पढ़ी नहीं जा सकीं।",
  "Choose at least one site.": "कम से कम एक साइट चुनें।",
- "That browser profile does not have cookies for every site chosen.": "उस ब्राउज़र प्रोफ़ाइल में हर चुनी गई साइट की कुकी नहीं हैं।"
+ "That browser profile does not have cookies for every site chosen.": "उस ब्राउज़र प्रोफ़ाइल में हर चुनी गई साइट की कुकी नहीं हैं।",
+ "It cannot be upgraded here.": "इसे यहाँ अपग्रेड नहीं किया जा सकता।",
+ "It has no upgrade to install.": "इंस्टॉल करने के लिए कोई अपग्रेड नहीं है।",
+ "Its upgrade is being installed; wait until it finishes.": "इसका अपग्रेड इंस्टॉल हो रहा है; पूरा होने तक प्रतीक्षा करें।",
+ "gstack {tag} is being installed already; the next runs use it once it is.": "gstack {tag} पहले से इंस्टॉल हो रहा है; अगले रन तैयार होते ही इसका उपयोग करेंगे।",
+ "Haskap could not read gstack's newest release from GitHub ({error}); nothing was changed.": "Haskap GitHub से gstack की सबसे नई रिलीज़ नहीं पढ़ सका ({error}); कुछ नहीं बदला गया।",
+ "You're on gstack {tag}, its newest release.": "आप gstack {tag} पर हैं, इसकी सबसे नई रिलीज़।",
+ "Upgrade gstack from {old} to {new}, its newest release? Haskap fetches that release from GitHub at its exact commit, with what it needs that {old} does not (a newer Bun by the sha256 gstack records, a newer Chrome for its browser, its sha256 recorded when Haskap first fetches it), and builds it on this computer from gstack's own lockfile. This run stays on {old}; the next runs use {new} once it is installed. Skills it adds ask you every time until Haskap reviews them. gstack's Setup can take you back to {shipped}, the version this Haskap ships.": "gstack को {old} से {new}, इसकी सबसे नई रिलीज़, पर अपग्रेड करें? Haskap उस रिलीज़ को GitHub से उसके ठीक उसी commit पर लाता है, साथ में वह जो इसे चाहिए और {old} में नहीं है (gstack के दर्ज sha256 से नया Bun, इसके ब्राउज़र के लिए नया Chrome, जिसका sha256 Haskap पहली बार लाते समय दर्ज करता है), और इसे gstack की अपनी lockfile से इस कंप्यूटर पर बनाता है। यह रन {old} पर रहता है; अगले रन इंस्टॉल होने पर {new} का उपयोग करेंगे। इसके जोड़े गए skills हर बार आपसे पूछेंगे जब तक Haskap उनकी समीक्षा न कर ले। gstack का सेटअप आपको {shipped} पर वापस ले जा सकता है, वह संस्करण जो यह Haskap साथ लाता है।",
+ "Upgrade": "अपग्रेड करें",
+ "Not now": "अभी नहीं",
+ "The person did not approve the upgrade; gstack stays on {tag}.": "व्यक्ति ने अपग्रेड मंज़ूर नहीं किया; gstack {tag} पर रहता है।",
+ "The upgrade could not start ({error}); gstack stays on {tag}.": "अपग्रेड शुरू नहीं हो सका ({error}); gstack {tag} पर रहता है।",
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "मंज़ूर: Haskap इस कंप्यूटर पर gstack {new} इंस्टॉल कर रहा है। यह रन {old} पर रहता है; अगले रन इंस्टॉल होने पर {new} का उपयोग करेंगे (gstack का सेटअप प्रगति बताता है)।",
+ "{name}'s {point} {why}": "{name} के {point} {why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "को Xcode वाला Mac और जुड़ा हुआ आपका iPhone या iPad चाहिए: यह Xcode से आपका ऐप बनाकर उसे डिवाइस पर इंस्टॉल करता है"
 }

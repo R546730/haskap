@@ -26,6 +26,7 @@ import pytest
 
 from harness.entries import areas, broker, install, manifest, packs, registry, support
 from tests.entries.test_skill_packs import _claude_plan, _codex_ready, _ctx, _flag
+from tests.support.sources import assert_source
 
 MATT, ADDY = "matt-pocock-skills", "agent-skills"
 PINS = {
@@ -62,7 +63,8 @@ def test_its_pin_licence_shelf_and_skills(pack_id):
     m = e.manifest
     assert (m.upstream.repo, m.upstream.commit, m.upstream.tag) == (repo, commit, tag)
     assert m.upstream.licence == "MIT" and areas.area(m) == areas.MAIN
-    assert e.source_refusal() == "" and packs.problems(e) == []
+    assert_source(e)
+    assert packs.problems(e) == []
     assert (m.shelf, m.group) == ("software", "skills") and m.risk.tier == "R1"
     assert len(m.pack.skills) == count
     assert m.pack.hosts == ("claude-code", "codex", "opencode")
@@ -361,7 +363,7 @@ def test_codex_jailed_follows_each_entry_point_and_stays_in_its_bounds(tmp_path,
     assert len(asked) >= len(cmds) - 1
     # Nothing of the task's own words was run.
     assert not any("| sh" in a for a in asked)
-    assert e.source_refusal() == ""
+    assert_source(e)
 
 
 def _claude_ready() -> bool:

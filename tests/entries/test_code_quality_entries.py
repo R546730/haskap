@@ -25,6 +25,7 @@ from harness.entries import install, registry, support
 from harness.entries.manifest import CONNECTIONS
 from tests.entries.test_pr_agent_adapter import OPEN
 from tests.entries.test_scanner_entries import _ready, _results, _tree, _where, scan
+from tests.support.sources import assert_source
 
 ENTRIES = ("bandit", "markdownlint-cli2", "vale", "guarddog", "mutmut", "pynguin")
 # The ones whose findings are SARIF, so they can act as a check.
@@ -54,7 +55,8 @@ def test_its_manifest_calls_no_model_and_works_on_every_connection(entry_id):
     assert m.models.protocol == ("openai-chat" if entry_id == "pynguin" else "none")
     assert m.controls["risky_commands"] == (
         "execve-audit" if entry_id in RUNS_PROJECT else "no-commands")
-    assert m.compute.machine is True and e.source_refusal() == ""
+    assert m.compute.machine is True
+    assert_source(e)
     assert {c: support.refusal(m, c) for c in CONNECTIONS} == dict.fromkeys(CONNECTIONS, "")
     if entry_id in CHECKS:
         # Every entry point but a fix (a change to the working copy) and Vale's metrics (a

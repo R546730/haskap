@@ -510,3 +510,20 @@ def test_the_run_page_shows_the_pages_and_asks_for_the_approval(tmp_path, monkey
     assert code == 200 and said["ok"]
     assert browser_approval.take(tmp_path, "b1-x")["decision"] == "decline"
     assert browser_approval.pending(tmp_path) is None
+
+
+# A link planted where the approval's temporary file would be guessed, and one at
+# pending.json itself, are never written through: the file they point at is unchanged
+# and the approval waiting is the one asked for.
+def test_a_planted_link_is_not_written_through_for_an_approval(tmp_path):
+    folder = tmp_path / browser_approval.FOLDER
+    folder.mkdir(parents=True)
+    victim = tmp_path / "victim.txt"
+    victim.write_text("the person's own file")
+    (folder / ".pending.json.tmp").symlink_to(victim)
+    (folder / browser_approval.PENDING).symlink_to(victim)
+    asked = browser_approval.ask(tmp_path, {"id": "b1-x", "action": "login",
+                                            "url": "https://example.test/"}, "browser-use")
+    assert victim.read_text() == "the person's own file"
+    assert not (folder / browser_approval.PENDING).is_symlink()
+    assert browser_approval.pending(tmp_path)["id"] == asked["id"] == "b1-x"

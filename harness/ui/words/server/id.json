@@ -2478,5 +2478,19 @@
  "It takes no sign-ins from your browser.": "Ini tidak mengambil info masuk dari browser Anda.",
  "That browser profile's cookies could not be read.": "Cookie profil browser itu tidak dapat dibaca.",
  "Choose at least one site.": "Pilih setidaknya satu situs.",
- "That browser profile does not have cookies for every site chosen.": "Profil browser itu tidak memiliki cookie untuk setiap situs yang dipilih."
+ "That browser profile does not have cookies for every site chosen.": "Profil browser itu tidak memiliki cookie untuk setiap situs yang dipilih.",
+ "It cannot be upgraded here.": "Ini tidak dapat di-upgrade di sini.",
+ "It has no upgrade to install.": "Tidak ada upgrade untuk dipasang.",
+ "Its upgrade is being installed; wait until it finishes.": "Upgrade-nya sedang dipasang; tunggu sampai selesai.",
+ "gstack {tag} is being installed already; the next runs use it once it is.": "gstack {tag} sudah sedang dipasang; run berikutnya memakainya setelah selesai.",
+ "Haskap could not read gstack's newest release from GitHub ({error}); nothing was changed.": "Haskap tidak dapat membaca rilis terbaru gstack dari GitHub ({error}); tidak ada yang diubah.",
+ "You're on gstack {tag}, its newest release.": "Anda memakai gstack {tag}, rilis terbarunya.",
+ "Upgrade gstack from {old} to {new}, its newest release? Haskap fetches that release from GitHub at its exact commit, with what it needs that {old} does not (a newer Bun by the sha256 gstack records, a newer Chrome for its browser, its sha256 recorded when Haskap first fetches it), and builds it on this computer from gstack's own lockfile. This run stays on {old}; the next runs use {new} once it is installed. Skills it adds ask you every time until Haskap reviews them. gstack's Setup can take you back to {shipped}, the version this Haskap ships.": "Upgrade gstack dari {old} ke {new}, rilis terbarunya? Haskap mengambil rilis itu dari GitHub pada commit persisnya, beserta yang dibutuhkannya dan tidak dimiliki {old} (Bun yang lebih baru menurut sha256 yang dicatat gstack, Chrome yang lebih baru untuk browsernya, yang sha256-nya dicatat Haskap saat pertama kali mengambilnya), lalu membangunnya di komputer ini dari lockfile gstack sendiri. Run ini tetap di {old}; run berikutnya memakai {new} setelah terpasang. Skill yang ditambahkannya selalu bertanya kepada Anda sampai Haskap meninjaunya. Penyiapan gstack dapat membawa Anda kembali ke {shipped}, versi yang dibawa Haskap ini.",
+ "Upgrade": "Upgrade",
+ "Not now": "Nanti saja",
+ "The person did not approve the upgrade; gstack stays on {tag}.": "Orang itu tidak menyetujui upgrade; gstack tetap di {tag}.",
+ "The upgrade could not start ({error}); gstack stays on {tag}.": "Upgrade tidak dapat dimulai ({error}); gstack tetap di {tag}.",
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "Disetujui: Haskap sedang memasang gstack {new} di komputer ini. Run ini tetap di {old}; run berikutnya memakai {new} setelah terpasang (Penyiapan gstack menunjukkan perkembangannya).",
+ "{name}'s {point} {why}": "{point} dari {name} {why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "memerlukan Mac dengan Xcode dan iPhone atau iPad Anda yang tersambung: ia membangun aplikasi Anda dengan Xcode dan memasangnya di perangkat"
 }

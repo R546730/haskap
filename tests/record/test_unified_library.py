@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -43,7 +44,9 @@ def test_index_deduplicates_by_sha_and_delete_leaves_tombstone(tmp_path, monkeyp
     monkeypatch.setattr(library, "active_uses", lambda _roots, _row: [])
     out = library.delete([run_dir.parent], [rows[0]["id"]])
     assert out["freed"] == 10 and out["tombstones"][0]["name"] == "report.md"
-    assert library.tombstone(rows[0]["sha256"])["size"] == 10
+    assert library.tombstones()[-1] == out["tombstones"][0]
+    assert out["tombstones"][0]["sha256"] == rows[0]["sha256"]
+    assert out["tombstones"][0]["size"] == 10
     state = SimpleNamespace(host_runs_root=run_dir.parent, tickets_root=tmp_path / "tickets")
     assert library_view.answer(state)["items"][0]["deleted"] is True
 
@@ -54,6 +57,30 @@ def test_active_run_file_cannot_be_deleted(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="active run"):
         library.delete([run_dir.parent], [library.index([run_dir.parent], tmp_path / "tickets")[0]["id"]])
     assert (run_dir / "rec" / "report.md").exists()
+
+
+# Only an explicit zero clears the person's limit. Byte counts must fit a finite number.
+@pytest.mark.parametrize("body", [{}, [], {"limit_gb": True}, {"limit_gb": -1},
+                                  {"limit_gb": float("nan")}, {"limit_gb": float("inf")},
+                                  {"limit_gb": 1e308}, {"limit_gb": 10**400}])
+def test_invalid_storage_changes_keep_the_saved_limit(tmp_path, monkeypatch, body):
+    monkeypatch.setenv("HASKAP_HOME", str(tmp_path / "home"))
+    library_view.save_limit({"limit_gb": 1.5})
+    with pytest.raises(ValueError, match="Storage limit"):
+        library_view.save_limit(body)
+    assert storage.limit_gb() == 1.5
+    library_view.save_limit({"limit_gb": 0})
+    assert storage.limit_gb() == 0
+
+
+# A damaged settings file should not prevent the Library from opening or checking a write.
+def test_unreadable_storage_number_uses_the_default(tmp_path, monkeypatch):
+    monkeypatch.setenv("HASKAP_HOME", str(tmp_path / "home"))
+    storage.set_limit(1)
+    path = storage.private_json.config_dir() / storage.FILE
+    path.write_text('{"limit_gb": 1e400}')
+    assert storage.limit_gb() == 0
+    storage.check(tmp_path, 1, agent="upload")
 
 
 def test_storage_limit_ends_a_write_cleanly(tmp_path, monkeypatch):
@@ -74,6 +101,28 @@ def test_library_answer_filters_and_sorts(tmp_path, monkeypatch):
         library_view.answer(state, sort="oldest")
 
 
+# Filtering the Library must not rebuild the index for the total or read the deletion
+# history separately for each match.
+def test_library_search_reads_the_index_and_deletion_history_once(tmp_path, monkeypatch):
+    run_dir, _attachment = _world(tmp_path, monkeypatch)
+    state = SimpleNamespace(host_runs_root=run_dir.parent, tickets_root=tmp_path / "tickets")
+    for name in ("match-one.txt", "match-two.txt"):
+        attachments.create(state.tickets_root, name, name.encode(), attachments.Limits())
+    index = Mock(wraps=library.index)
+    tombstones = Mock(wraps=library.tombstones)
+    monkeypatch.setattr(library, "index", index)
+    monkeypatch.setattr(library, "tombstones", tombstones)
+
+    answer = library_view.answer(state, search="match")
+    assert {row["name"] for row in answer["items"]} == {"match-one.txt", "match-two.txt"}
+    assert answer["storage"]["used"] == 10 + len("match-one.txt") + len("match-two.txt")
+    assert (index.call_count, tombstones.call_count) == (1, 1)
+
+    empty = library_view.answer(state, search="nothing")
+    assert not empty["items"] and empty["storage"]["used"] == answer["storage"]["used"]
+    assert (index.call_count, tombstones.call_count) == (2, 1)
+
+
 def test_upload_limit_is_refused_before_bytes_are_written(tmp_path, monkeypatch):
     monkeypatch.setenv("HASKAP_HOME", str(tmp_path / "home"))
     storage.set_limit(1e-9)
@@ -81,6 +130,26 @@ def test_upload_limit_is_refused_before_bytes_are_written(tmp_path, monkeypatch)
     with pytest.raises(storage.StorageLimitReached):
         attachments.create(tmp_path / "tickets", "too-big.txt", b"x", attachments.Limits())
     assert not (tmp_path / "tickets" / "attachments").exists()
+
+
+# The last attempt can finish at the same clock time as the first, or after a clock correction.
+@pytest.mark.parametrize("seconds_back", [0, 60])
+def test_last_attempt_replaces_older_outputs_even_when_time_does_not_advance(tmp_path, seconds_back):
+    from datetime import timedelta
+
+    from tests.support import host_records as hr
+
+    first = hr.finished("write", {"report": ("report", "old.md", "draft"),
+                                  "notes": ("report", "notes.md", "notes")})
+    last = hr.finished("write", {"report": ("report", "new.md", "final")})
+    extra = {"name": "report", "kind": "report", "path": "appendix.md", "sha256": hr.sha("extra")}
+    last = last.model_copy(update={"ts": first.ts - timedelta(seconds=seconds_back),
+                                   "outputs": [*last.outputs, extra]})
+    run = hr.write_run(tmp_path, "run", evs=(first, last),
+                       files={"old.md": "draft", "new.md": "final", "appendix.md": "extra",
+                              "notes.md": "notes"})
+    assert sorted(row["name"] for row in library.run_outputs(run)) == [
+        "appendix.md", "new.md", "notes.md"]
 
 
 # A host run's outputs are Library items as its audit log records them: the latest version of

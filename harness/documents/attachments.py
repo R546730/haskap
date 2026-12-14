@@ -46,9 +46,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from harness.record import same_name
 from harness.runtime import file_lock, tool_paths
 
 ID = re.compile(r"att-[0-9a-f]{16}")
+NAME_MAX = 120
 # Plain text: prose, data and configuration formats, logs, and source code.
 TEXT_SUFFIXES = (
     ".txt", ".text", ".md", ".markdown", ".rst", ".adoc", ".log", ".csv", ".tsv", ".tab",
@@ -196,7 +198,9 @@ def kind_of(name: str, data: bytes, limits: Limits | None = None) -> str:
         return "archive"
     if is_tar(low, data):
         return "archive"
-    if (low.endswith(TEXT_SUFFIXES) or low in TEXT_NAMES) and b"\x00" not in data[:65536]:
+    # Keep both can turn README into README (1) and .env.example into .env (1).example.
+    text_name = same_name.unnumbered(low) if " (" in low else low
+    if (text_name.endswith(TEXT_SUFFIXES) or text_name in TEXT_NAMES) and b"\x00" not in data[:65536]:
         try:
             data[:65536].decode("utf-8")
             return "text"
@@ -281,7 +285,7 @@ def file_type(name: str, data: bytes) -> dict[str, str]:
 def _clean_name(name: str) -> str:
     base = Path(str(name or "")).name.strip() or "attachment"
     base = re.sub(r"[\x00-\x1f\x7f]", "", base)
-    return base[:120]
+    return same_name.fit(base, NAME_MAX)
 
 
 # Returns: An attachment's record.

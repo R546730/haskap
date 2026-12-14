@@ -28,17 +28,47 @@ function pythonFor(env=process.env,home=os.homedir(),runtimes=bundledRuntimes())
   try{fs.accessSync(installed,fs.constants.X_OK);return installed;}catch{}
   throw Error('This Haskap build has no bundled Python runtime and none is installed. Use a packaged Haskap app, or run desktop/native-macos/runtime/bootstrap.py --install. No VM was started.');
 }
-function cleanEnvironment(base=process.env,platform=process.platform){
-  const env={...base,PYTHONUNBUFFERED:'1'};
-  for(const key of Object.keys(env))if(key.startsWith('HASKAP_')||key.startsWith('PYTHON')&&key!=='PYTHONUNBUFFERED')delete env[key];
+// The environment a backend process is started with: an allowlist, never the desktop's
+// whole environment. The backend is long-lived, and on Linux any same-user process can read
+// /proc/<pid>/environ (macOS likewise lets same-user processes inspect each other), so a
+// secret exported in the person's shell (AWS_*, *_API_KEY, tokens) must not be handed to it
+// just because the app was launched from that shell. What is kept is what the backend and
+// setup.sh actually use: home and identity, locale and time zone, the display/session
+// addresses (a browser or clipboard helper may need them), XAUTHORITY beside DISPLAY,
+// SSH_AUTH_SOCK so git can reach the person's agent (a socket path, not a key; GIT_* is
+// deliberately not kept, since GIT_SSH_COMMAND and friends name commands to run), the proxy
+// variables downloads go through with the certificates a TLS-inspecting proxy needs trusted
+// (SSL_CERT_FILE, SSL_CERT_DIR: paths, which installs hand on to uv and the toolchains), and
+// the temp folder. HASKAP_* and PYTHON* are never
+// inherited: the launchers set the ones they mean (runtime.cjs sets HASKAP_HOME and friends
+// after cleaning), and a stray PYTHONPATH must not inject code into the bundled Python.
+// Windows also keeps its standard system folders and profile locations, which the Docker
+// launcher and Python itself look up. Matching there is case-insensitive, as Windows is.
+const ENV_KEEP=new Set(['HOME','USER','LOGNAME','LANG','LANGUAGE','TZ','TERM','SHELL','DISPLAY','WAYLAND_DISPLAY','XAUTHORITY','DBUS_SESSION_BUS_ADDRESS','SSH_AUTH_SOCK','TMPDIR','SSL_CERT_FILE','SSL_CERT_DIR','http_proxy','https_proxy','no_proxy','HTTP_PROXY','HTTPS_PROXY','NO_PROXY','ALL_PROXY','all_proxy']);
+const ENV_KEEP_WINDOWS=new Set(['SYSTEMROOT','WINDIR','TEMP','TMP','USERPROFILE','APPDATA','LOCALAPPDATA','PROGRAMDATA','PROGRAMFILES','PROGRAMFILES(X86)','COMMONPROGRAMFILES','COMMONPROGRAMFILES(X86)','USERNAME','COMPUTERNAME','PATHEXT','COMSPEC','OS','NUMBER_OF_PROCESSORS','PROCESSOR_ARCHITECTURE','HOMEDRIVE','HOMEPATH']);
+function cleanEnvironment(base=process.env,platform=process.platform,{keepPath=false}={}){
+  const win=platform==='win32';
+  const env={};
+  for(const[key,value]of Object.entries(base||{})){
+    if(typeof value!=='string')continue;
+    const upper=key.toUpperCase();
+    if(upper==='PATH')continue; // set below, by mode
+    if(ENV_KEEP.has(key)||key.startsWith('LC_')||key.startsWith('XDG_')||win&&ENV_KEEP_WINDOWS.has(upper))env[key]=value;
+  }
+  env.PYTHONUNBUFFERED='1';
   // The bundled runtime ships checked bytecode; nothing is written inside the application.
   // -I ignores this variable, so the launch arguments also pass -B.
   env.PYTHONDONTWRITEBYTECODE='1';
+  const inheritedPath=Object.entries(base||{}).find(([key,value])=>key.toUpperCase()==='PATH'&&typeof value==='string'&&value)?.[1];
+  if(keepPath){
+    // setup.sh and the Docker launcher run the person's own tools (apt, sudo, incus,
+    // docker), so their PATH is the inherited one; only the secrets around it are dropped.
+    env.PATH=inheritedPath||(win?'C:\\Windows\\System32;C:\\Windows':'/usr/bin:/bin:/usr/sbin:/sbin');
+    return env;
+  }
   // System folders only: the app needs no Homebrew (or other user-installed) programs.
-  if(platform==='win32'){
-    // Windows: the inherited PATH spelling varies (Path/PATH); keep only the system folders.
-    for(const key of Object.keys(env))if(key.toUpperCase()==='PATH')delete env[key];
-    const root=env.SystemRoot||env.SYSTEMROOT||'C:\\Windows';
+  if(win){
+    const root=env.SystemRoot||env.SYSTEMROOT||env.windir||env.WINDIR||'C:\\Windows';
     env.PATH=[path.win32.join(root,'System32'),root].join(';');
     return env;
   }

@@ -981,9 +981,13 @@ def _chrome_marker(decl: dict) -> str:
     return hashlib.sha256(json.dumps(keep, sort_keys=True).encode()).hexdigest()
 
 
-# Runs a macOS tool, returning (exit status, stdout + stderr).
+# Runs a macOS tool, returning (exit status, stdout + stderr). The environment is
+# subprocess_env()'s (PATH and the rest of the person's, every credential removed), as
+# for every other spawn here: one of these runs the Chrome just downloaded (--version),
+# which is handed no key of the person's either.
 def _mac_tool(argv: list[str], timeout: int = 600) -> tuple[int, str]:
-    done = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, check=False)
+    done = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=timeout, check=False, env=subprocess_env())
     return done.returncode, (done.stdout or "") + (done.stderr or "")
 
 

@@ -248,6 +248,7 @@
  "Automatic (this computer’s language)": "अपने आप (इस कंप्यूटर की भाषा)",
  "Choose your language": "अपनी भाषा चुनें",
  "Could not check for updates": "अपडेट की जाँच नहीं हो सकी",
+ "Haskap could not read the release information from GitHub. Try again later.": "Haskap, GitHub से रिलीज़ की जानकारी नहीं पढ़ सका। बाद में फिर से कोशिश करें।",
  "Finish the current backend action, then choose Update again.": "चल रहा बैकएंड काम पूरा होने दें, फिर से अपडेट चुनें।",
  "Haskap downloads the update and checks its signature, then opens it in your software installer, which asks for your password.": "Haskap अपडेट डाउनलोड करता है और उसके सिग्नेचर की जाँच करता है, फिर उसे आपके सॉफ़्टवेयर इंस्टॉलर में खोलता है, जो आपका पासवर्ड माँगता है।",
  "Haskap downloads the update, checks its signature, then restarts. Running agents stop; your data is kept.": "Haskap अपडेट डाउनलोड करता है, उसके सिग्नेचर की जाँच करता है, फिर रीस्टार्ट होता है। चल रहे एजेंट रुक जाएँगे; आपका डेटा सुरक्षित रहता है।",

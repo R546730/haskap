@@ -351,7 +351,15 @@ def test_the_shipped_skills_match_the_upstream_records():
         from harness.entries import packs
 
         # (And a non-free part's from its own copy: manifest nonfree_parts.)
-        source = packs.skills_source(e)
+        try:
+            source = packs.skills_source(e)
+        except ValueError as exc:
+            # A fresh clone has not fetched every source yet (catalog_upstream/ holds
+            # only the records): the pinned/area assertions above still hold, only the
+            # path-prefix check needs the fetched tree, so skip just that entry's.
+            if "source is not fetched yet" not in str(exc):
+                raise
+            continue
         roots = (source.relative_to(registry.root()).as_posix(),
                  *(manifest.part_path(m, p) for p in m.nonfree_parts))
         assert all(s["path"].startswith(roots) for s in row["skills"]), entry_id

@@ -71,17 +71,85 @@ INDEX = HERE / "index.html"
 PAGE_PARTS = HERE / "page"
 
 
-# Returns the page as served: index.html with each page/*.js part (in name order) added
-# as an inline script before </body> ("</script" inside a part escaped), and every
-# asset reference versioned by digest (asset_version.versioned). A demo's sentence
-# (`demo`, escaped) is its banner, in the page before the first paint: nothing moves
-# when the page's own script runs.
+# The page as served, kept by (demo banner, language, signature of its files): building
+# it re-reads index.html and page/*.js (about 2.6 MB), re-serialises the language's
+# catalogue into it and re-versions every asset reference, which took 60-200 ms on
+# every load. The signature is each input file's path, size and mtime (the pattern
+# words.catalogue and asset_version.digest use), so editing a page file, a part, the
+# catalogue or an asset while the server runs is picked up on the next load, as
+# before. A few pages are kept (the languages and demo banners in use), each with the
+# ETag of its bytes; the gzip variant's ETag is kept beside it once compressed.
+_PAGE_CACHE: dict[tuple, tuple[bytes, str]] = {}
+_PAGE_GZIP_ETAGS: dict[str, str] = {}
+_PAGE_CACHE_LOCK = threading.Lock()
+
+
+# Returns: (path, size, mtime_ns) for signature purposes, size -1 when it cannot be
+# stat'ed (a missing catalogue is the English page; a missing page file still raises
+# when the page is built, as before).
+def _stamp(path: Path) -> tuple[str, int, int]:
+    try:
+        st = path.stat()
+    except OSError:
+        return (str(path), -1, -1)
+    return (str(path), st.st_size, st.st_mtime_ns)
+
+
+# Returns: the signature of everything page_bytes reads for lang: index.html, the
+# page/*.js parts, lang's catalogue file, every asset file whose digest versions a
+# reference, and the derived assets' version (the logo SVG's digest).
+def _page_signature(lang: str) -> tuple:
+    from harness.ui import words
+
+    parts = sorted(PAGE_PARTS.glob("*.js")) if PAGE_PARTS.is_dir() else []
+    catalogue = words.WORDS / f"{lang}.json" if lang and lang != "en" else None
+    try:
+        derived = tuple(sorted(_derived_versions().items()))
+    except OSError:
+        derived = ()
+    return (_stamp(INDEX), tuple(_stamp(p) for p in parts),
+            _stamp(catalogue) if catalogue is not None else None,
+            tuple((name, _stamp(path)) for name, path in sorted(ASSET_FILES.items())),
+            derived)
+
+
+# Returns: body's ETag, a quoted hash of the bytes actually sent.
+def _etag(body: bytes) -> str:
+    import hashlib
+
+    return '"' + hashlib.blake2b(body, digest_size=16).hexdigest() + '"'
+
+
+# Returns: whether an If-None-Match header names etag (a list, weak tags and *
+# included, as browsers and caches send them).
+def _etag_matches(header: str, etag: str) -> bool:
+    for candidate in header.split(","):
+        candidate = candidate.strip()
+        if candidate == "*" or candidate.removeprefix("W/") == etag:
+            return True
+    return False
+
+
+# Returns: (the page as served, its ETag): index.html with each page/*.js part (in
+# name order) added as an inline script before </body> ("</script" inside a part
+# escaped), and every asset reference versioned by digest
+# (asset_version.versioned). A demo's sentence (`demo`, escaped) is its banner, in
+# the page before the first paint: nothing moves when the page's own script runs.
+# Kept in _PAGE_CACHE while its files' signature stands (see above); a page whose
+# files changed while it was being built is served but not kept.
 # Errors: OSError through read_bytes when a page file cannot be read.
-def page_bytes(demo: str = "", lang: str = "") -> bytes:
+def _page_with_etag(demo: str = "", lang: str = "") -> tuple[bytes, str]:
     import html as _html
 
     from harness.ui import asset_version, words
 
+    signature = _page_signature(lang)
+    key = (demo, lang, signature)
+    with _PAGE_CACHE_LOCK:
+        hit = _PAGE_CACHE.pop(key, None)
+        if hit is not None:
+            _PAGE_CACHE[key] = hit            # most recently used, kept longest
+            return hit
     # (In the language in force, when the page is translated into it: harness.ui.words.)
     html = words.localise(INDEX.read_bytes(), lang)
     if demo:
@@ -91,33 +159,103 @@ def page_bytes(demo: str = "", lang: str = "") -> bytes:
         html = html[:at] + banner + html[at:] if at >= 0 else html
     parts = sorted(PAGE_PARTS.glob("*.js")) if PAGE_PARTS.is_dir() else []
     if not parts:
-        return asset_version.versioned(html, ASSET_FILES, _derived_versions())
-    extra = b"".join(b"<script>\n" + b"<\\/script".join(p.read_bytes().split(b"</script"))
-                     + b"\n</script>\n" for p in parts)
-    at = html.rfind(b"</body>")
-    return asset_version.versioned(html[:at] + extra + html[at:] if at >= 0 else html + extra,
-                                   ASSET_FILES, _derived_versions())
-# The page compressed (gzip), by the page's own bytes: compressing takes about 85 ms, so each
-# page (per language, demo banner and edit of its files) is compressed once. A few are kept.
+        page = asset_version.versioned(html, ASSET_FILES, _derived_versions())
+    else:
+        extra = b"".join(b"<script>\n" + b"<\\/script".join(p.read_bytes().split(b"</script"))
+                         + b"\n</script>\n" for p in parts)
+        at = html.rfind(b"</body>")
+        page = asset_version.versioned(html[:at] + extra + html[at:] if at >= 0
+                                       else html + extra,
+                                       ASSET_FILES, _derived_versions())
+    got = (page, _etag(page))
+    if _page_signature(lang) == signature:
+        with _PAGE_CACHE_LOCK:
+            while len(_PAGE_CACHE) >= 8:
+                del _PAGE_CACHE[next(iter(_PAGE_CACHE))]
+            _PAGE_CACHE[key] = got
+    return got
+
+
+# Returns the page as served (see _page_with_etag).
+# Errors: OSError through read_bytes when a page file cannot be read.
+def page_bytes(demo: str = "", lang: str = "") -> bytes:
+    return _page_with_etag(demo, lang)[0]
+
+
+# Returns: the ETag of page's gzip variant (the hash of the compressed bytes sent),
+# kept by the plain page's ETag so it is hashed once per page, not per load.
+def _page_gzip_etag(plain_etag: str, compressed: bytes) -> str:
+    with _PAGE_CACHE_LOCK:
+        got = _PAGE_GZIP_ETAGS.get(plain_etag)
+    if got is None:
+        got = _etag(compressed)
+        with _PAGE_CACHE_LOCK:
+            while len(_PAGE_GZIP_ETAGS) >= 8:
+                del _PAGE_GZIP_ETAGS[next(iter(_PAGE_GZIP_ETAGS))]
+            _PAGE_GZIP_ETAGS[plain_etag] = got
+    return got
+
+
+
+# A body compressed (gzip), by the body's own bytes: compressing the page takes about
+# 85 ms, so each body (the page per language, demo banner and edit of its files; a frame
+# file such as pdf.js or three.js, Handler._send_frame) is compressed once. The few most
+# recently used are kept (the page and one viewer's files together: a few MB compressed),
+# least recently used dropped first.
 _GZIPPED: dict[bytes, bytes] = {}
 _GZIPPED_LOCK = threading.Lock()
 
 
-# Returns: page gzip-compressed, from _GZIPPED when it was compressed before.
-def _gzipped(page: bytes) -> bytes:
+# Returns: body gzip-compressed, from _GZIPPED when it was compressed before.
+def _gzipped(body: bytes) -> bytes:
     import gzip
     import hashlib
 
-    key = hashlib.blake2b(page, digest_size=16).digest()
+    key = hashlib.blake2b(body, digest_size=16).digest()
     with _GZIPPED_LOCK:
-        got = _GZIPPED.get(key)
+        got = _GZIPPED.pop(key, None)
+        if got is not None:
+            _GZIPPED[key] = got          # most recently used, dropped last
     if got is None:
-        got = gzip.compress(page, 6, mtime=0)
+        got = gzip.compress(body, 6, mtime=0)
         with _GZIPPED_LOCK:
-            while len(_GZIPPED) >= 8:
+            while len(_GZIPPED) >= 16:
                 del _GZIPPED[next(iter(_GZIPPED))]
             _GZIPPED[key] = got
     return got
+
+
+# The frame files worth compressing: text (the page's frames are HTML, scripts, styles,
+# shaders and licences), JSON and SVG. A font, picture or sound is already compressed;
+# gzipping it again would spend time and can make it larger.
+_COMPRESSIBLE = {"application/json", "application/manifest+json", "image/svg+xml"}
+
+
+# Returns: whether a frame file of this content type is compressed for a browser that
+# accepts gzip (Handler._send_frame).
+def _compressible(ctype: str) -> bool:
+    base = ctype.split(";")[0].strip().lower()
+    return base.startswith("text/") or base in _COMPRESSIBLE
+
+
+# Returns: whether an Accept-Encoding header value accepts gzip: a "gzip" (or "*")
+# entry whose q value is not 0, so "gzip;q=0" is a refusal, not an acceptance.
+def _accepts_gzip(header: str) -> bool:
+    accepted = {}
+    for entry in header.lower().split(","):
+        name, _, params = entry.partition(";")
+        name = name.strip()
+        quality = 1.0
+        for param in params.split(";"):
+            key, _, value = param.strip().partition("=")
+            if key == "q":
+                try:
+                    quality = float(value)
+                except ValueError:
+                    quality = 0.0
+        if name:
+            accepted[name] = quality
+    return accepted.get("gzip", accepted.get("*", 0.0)) > 0
 
 
 # The brand assets, the bundled font and the notification sounds (assets/sounds/), served by
@@ -1912,13 +2050,17 @@ class Handler(BaseHTTPRequestHandler):
     # sniffing, no referrer, the given Cache-Control) and policy as its
     # Content-Security-Policy when given; encoding names payload's Content-Encoding. The status is kept for do_POST (_sent_status).
     def _send(self, status: int, payload: bytes, ctype: str, *, policy: str = "",
-              cache: str = "no-store", encoding: str = "") -> None:
+              cache: str = "no-store", encoding: str = "", etag: str = "",
+              vary: str = "") -> None:
         self._sent_status = status
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         if encoding:
             self.send_header("Content-Encoding", encoding)
-            self.send_header("Vary", "Accept-Encoding")
+        if vary or encoding:
+            self.send_header("Vary", vary or "Accept-Encoding")
+        if etag:
+            self.send_header("ETag", etag)
         self.send_header("Content-Length", str(len(payload)))
         # Nothing here is meant to be embedded anywhere else, sniffed as
         # another type, or to leak its URL onward.
@@ -1936,6 +2078,64 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header(language.IN_FORCE, language.current())
         self.end_headers()
         self.wfile.write(payload)
+
+    # Sends one frame file (found is (bytes, content type), or None for a name not
+    # served, answered 404 as before): the 3D viewer's, the background's, the stage's
+    # and the PDF viewer's fixed files, embeddable by this server's page only
+    # (SAMEORIGIN) under the frame's own policy, readable cross-origin (cors) only where
+    # the frame's opaque origin loads module scripts. Their URLs name no version, so
+    # they are kept no-cache: asked again every open, but the answer carries an ETag of
+    # the bytes actually sent, so an unchanged file is a bodyless 304, not another
+    # download of pdf.js or three.js. A text file is also gzip-compressed for a browser
+    # that accepts it (the compressed bytes have their own ETag, and Vary says the
+    # answer depends on Accept-Encoding), which over a slow or remote link is the
+    # difference between about 1.7 MB and 0.5 MB for the PDF viewer. These files hold
+    # no data (the page posts each frame what to show), so compressing them reveals
+    # nothing; a font or picture is sent as it is (_compressible).
+    def _send_frame(self, found: tuple[bytes, str] | None, policy: str, *,
+                    cors: bool) -> None:
+        import hashlib
+
+        if found is None:
+            return self._json(404, {"error": "no such file"})
+        body, ctype = found
+        encoding = ""
+        if _compressible(ctype) and len(body) >= 512 \
+                and _accepts_gzip(str(self.headers.get("Accept-Encoding") or "")):
+            compressed = _gzipped(body)
+            if len(compressed) < len(body):
+                body, encoding = compressed, "gzip"
+        etag = '"' + hashlib.blake2b(body, digest_size=16).hexdigest() + '"'
+        # The security and framing headers every answer for this frame carries, the
+        # 304 included: they describe the frame, not the bytes of this answer.
+        def frame_headers() -> None:
+            self.send_header("X-Frame-Options", "SAMEORIGIN")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("ETag", etag)
+            self.send_header("Vary", "Accept-Encoding")
+            if cors:
+                # Its opaque origin loads these module scripts as cross-origin requests.
+                self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Content-Security-Policy", policy)
+
+        asked = str(self.headers.get("If-None-Match") or "")
+        if any(tag.strip().removeprefix("W/") in (etag, "*")
+               for tag in asked.split(",")):
+            self.send_response(304)
+            frame_headers()
+            self.end_headers()
+            return None
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        if encoding:
+            self.send_header("Content-Encoding", encoding)
+        self.send_header("Content-Length", str(len(body)))
+        frame_headers()
+        self.end_headers()
+        self.wfile.write(body)
+        return None
 
     # Answers 413 for a body over its limit, after reading and dropping what the browser is
     # still sending (up to 8 MiB; the connection is closed either way), so the answer arrives
@@ -2176,13 +2376,38 @@ class Handler(BaseHTTPRequestHandler):
             if not self.headers.get(language.HEADER):
                 first = str(self.headers.get("Accept-Language") or "").split(",")[0]
                 language.note_browser(first.split(";")[0].strip())
-            page = page_bytes(self.state.demo, language.current())
-            if "gzip" in str(self.headers.get("Accept-Encoding") or "").lower():
+            page, etag = _page_with_etag(self.state.demo, language.current())
+            # The page holds no per-user data (its only inputs are the demo banner
+            # and the language in force, both in its ETag), so a browser may keep
+            # it and revalidate: no-cache with an ETag of the bytes sent, the gzip
+            # variant's ETag its own, and a bodyless 304 while nothing changed
+            # instead of the whole page again on every reload.
+            vary = f"Accept-Encoding, Accept-Language, {language.HEADER}"
+            if _accepts_gzip(str(self.headers.get("Accept-Encoding") or "")):
                 # (Compressed: a phone or another computer on a slow link loads 0.7 MB, not
                 # 2.5 MB. The page holds no data, so compressing it reveals nothing.)
-                return self._send(200, _gzipped(page), "text/html; charset=utf-8",
-                                  policy=PAGE_POLICY, encoding="gzip")
-            return self._send(200, page, "text/html; charset=utf-8", policy=PAGE_POLICY)
+                body, encoding = _gzipped(page), "gzip"
+                etag = _page_gzip_etag(etag, body)
+            else:
+                body, encoding = page, ""
+            if _etag_matches(str(self.headers.get("If-None-Match") or ""), etag):
+                self._sent_status = 304
+                self.send_response(304)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                if encoding:
+                    self.send_header("Content-Encoding", encoding)
+                self.send_header("Vary", vary)
+                self.send_header("ETag", etag)
+                self.send_header("X-Frame-Options", "DENY")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Content-Security-Policy", PAGE_POLICY)
+                self.end_headers()
+                return None
+            return self._send(200, body, "text/html; charset=utf-8",
+                              policy=PAGE_POLICY, cache="no-cache", encoding=encoding,
+                              etag=etag, vary=vary)
 
         if path == "/favicon.ico" or path.startswith("/assets/"):
             name = "favicon.ico" if path == "/favicon.ico" else path[len("/assets/"):]
@@ -2222,21 +2447,7 @@ class Handler(BaseHTTPRequestHandler):
             from harness.ui import model_frame
 
             found = model_frame.frame_file(path[len("/model3d-frame/"):])
-            if found is None:
-                return self._json(404, {"error": "no such file"})
-            self.send_response(200)
-            self.send_header("Content-Type", found[1])
-            self.send_header("Content-Length", str(len(found[0])))
-            self.send_header("X-Frame-Options", "SAMEORIGIN")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Cache-Control", "no-cache")
-            # Its opaque origin loads these module scripts as cross-origin requests.
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Content-Security-Policy", model_frame.policy())
-            self.end_headers()
-            self.wfile.write(found[0])
-            return None
+            return self._send_frame(found, model_frame.policy(), cors=True)
 
         if path.startswith("/background-frame/"):
             # The page's background: the sealed frame a background of the person's own code runs
@@ -2246,19 +2457,7 @@ class Handler(BaseHTTPRequestHandler):
             from harness.ui import background_frame
 
             found = background_frame.frame_file(path[len("/background-frame/"):])
-            if found is None:
-                return self._json(404, {"error": "no such file"})
-            self.send_response(200)
-            self.send_header("Content-Type", found[1])
-            self.send_header("Content-Length", str(len(found[0])))
-            self.send_header("X-Frame-Options", "SAMEORIGIN")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Cache-Control", "no-cache")
-            self.send_header("Content-Security-Policy", background_frame.POLICY)
-            self.end_headers()
-            self.wfile.write(found[0])
-            return None
+            return self._send_frame(found, background_frame.POLICY, cors=False)
 
         if path.startswith("/stage-frame/"):
             # The voice call's stage frames (harness.ui.stage_view): Haskap's ink (Excalidraw)
@@ -2268,20 +2467,7 @@ class Handler(BaseHTTPRequestHandler):
             from harness.ui import stage_view
 
             found = stage_view.frame_file(path[len("/stage-frame/"):])
-            if found is None:
-                return self._json(404, {"error": "no such file"})
-            self.send_response(200)
-            self.send_header("Content-Type", found[1])
-            self.send_header("Content-Length", str(len(found[0])))
-            self.send_header("X-Frame-Options", "SAMEORIGIN")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Cache-Control", "no-cache")
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Content-Security-Policy", stage_view.POLICY)
-            self.end_headers()
-            self.wfile.write(found[0])
-            return None
+            return self._send_frame(found, stage_view.POLICY, cors=True)
 
         if path.startswith("/pdf-frame/"):
             # The Results tab's PDF viewer: fixed files and pdf.js pinned by sha256, no data
@@ -2290,21 +2476,7 @@ class Handler(BaseHTTPRequestHandler):
             from harness.ui import pdf_view
 
             found = pdf_view.frame_file(path[len("/pdf-frame/"):])
-            if found is None:
-                return self._json(404, {"error": "no such file"})
-            self.send_response(200)
-            self.send_header("Content-Type", found[1])
-            self.send_header("Content-Length", str(len(found[0])))
-            self.send_header("X-Frame-Options", "SAMEORIGIN")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Cache-Control", "no-cache")
-            # Its opaque origin loads these module scripts as cross-origin requests.
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Content-Security-Policy", pdf_view.POLICY)
-            self.end_headers()
-            self.wfile.write(found[0])
-            return None
+            return self._send_frame(found, pdf_view.POLICY, cors=True)
 
         if path.startswith("/result-frame/"):
             # A run's web or game build in the run page's frame (harness.ui.result_view): only

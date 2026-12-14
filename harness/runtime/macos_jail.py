@@ -15,7 +15,9 @@
 #   (``scratch``), the named place a link there to the real one, and every string of the
 #   command and its environment that names it rewritten to the real place (``rewrite``).
 #   Anything else shown at another place (a passwd over /etc/passwd) is refused: macOS cannot
-#   show it there, and it is never left out.
+#   show it there, and it is never left out. A link ("--symlink") inside a place of the run's
+#   own bound read-write where it is (its scratch home) is made there, where the program looks,
+#   as bubblewrap makes it in the bound folder.
 #   The jail writes in its own home and temporary folder; the folder of links standing for
 #   /run is read-only in it, so nothing there can be pointed at another socket or program
 #   (Linux's /run is a tmpfs of the jail's, which a program may also write: a program that
@@ -568,7 +570,17 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, rel
         elif op == "--remount-ro":
             pass  # what is not granted is not writable
         elif op == "--symlink" and len(g) == 3:
-            links.append((mapped(g[2]), g[1]))
+            # (The folder it is in resolved, not the link itself: a link made there by an
+            # earlier launch would lead elsewhere.)
+            at = os.path.join(os.path.realpath(os.path.dirname(g[2])), os.path.basename(g[2]))
+            if any(_under(at, w) for w in writable if w not in own):
+                # Inside a place of the run's own shown where it is (its scratch home, bound
+                # read-write at its own path): made there, where the program looks, as
+                # bubblewrap makes it in the bound folder. (Mapped, it would land in the jail's
+                # empty home, under a path the program never names.)
+                links.append((Path(at), g[1]))
+            else:
+                links.append((mapped(g[2]), g[1]))
         elif op == "--dir" and len(g) == 2:
             dirs.append(mapped(g[1]))
         elif op == "--setenv" and len(g) == 3:
@@ -630,9 +642,17 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, rel
             # crypto/x509 asks the trust daemons and reads no CA bundle on macOS.
             grants.append("tls-trust")
         for name in grants:
-            grant = macos_seatbelt.NAMED_GRANTS.get(name)
-            if grant is None:
+            base, _, suffix = name.partition(":")
+            grant = macos_seatbelt.NAMED_GRANTS.get(base)
+            if grant is None or (suffix and base != "apple-devices"):
                 raise Unsupported(f"macOS has no grant named {name!r}")
+            if base == "apple-devices":
+                # Its own temporary and cache folders, named after the colon
+                # ("apple-devices:<suffix>", the run's macos_seatbelt.RUN_DIRS_ENV).
+                try:
+                    grant = macos_seatbelt.apple_devices_grant(suffix)
+                except ValueError as exc:
+                    raise Unsupported(str(exc)) from exc
             policy += "\n" + grant.strip()
         if no_exec:
             policy += "\n" + "\n".join(

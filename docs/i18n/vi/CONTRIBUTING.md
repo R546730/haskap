@@ -125,6 +125,8 @@ xem một adapter có sẵn cho loại dự án tương tự trước khi bắt 
 **Tính năng.** Với bất cứ thứ gì lớn hơn một bản sửa, hãy mở issue trước, để chúng ta bàn xem nó
 hợp thế nào trước khi bạn bỏ thời gian vào.
 
+Một tính năng mới của chính Haskap ra mắt như một trong các [Thử nghiệm](../../install/sizes.md#experiments): bị ẩn, các route của nó bị từ chối, cho đến khi người dùng cài đặt Thử nghiệm, và nó chỉ rời khỏi đó khi nhóm Haskap quyết định nó đã sẵn sàng. Một mục catalog mới hoặc được cập nhật, và một bản sửa, không đi vào đó. [AGENTS.md](../../../AGENTS.md) hướng dẫn cách làm, cho bạn và agent lập trình của bạn.
+
 ## Một dự án vào danh mục như thế nào
 
 Thêm một dự án mã nguồn mở, hay chuyển nó lên một bản phát hành mới hơn, đều đi qua cùng các bước:

@@ -129,6 +129,8 @@ novo. Uma entrada nova vai para a instalação Full; a equipe do Haskap revisa q
 **Recursos.** Para qualquer coisa maior que uma correção, abra uma issue primeiro, para a gente
 conversar sobre como isso se encaixa antes de você investir tempo.
 
+Um recurso novo do próprio Haskap chega como um dos [Experimentos](../../install/sizes.md#experiments): escondido, com as rotas recusadas, até a pessoa instalar os Experimentos, e só sai deles quando a equipe do Haskap decide que está pronto. Uma entrada do catálogo nova ou atualizada, e uma correção, não vão para lá. O [AGENTS.md](../../../AGENTS.md) explica como fazer, para você e para o seu agente de programação.
+
 ## Como um projeto entra no catálogo
 
 Adicionar um projeto de código aberto, ou passá-lo para uma versão mais nova, segue sempre as mesmas

@@ -272,11 +272,13 @@ MAC_NETWORK = {
 #   program that ignores them reaches nothing at all; the public web goes through it, checked
 #   by the same gate as on Linux, and so do the model hosts its tools hard-code, stood in for
 #   by the forwarder (harness.runtime.windows_forward). Its English, keeping its saying.
-def network_problem(m: EntryManifest) -> str:
+#   ``web`` False leaves its public web out of the question: a run that is not given it (an
+#   entry point that drives Apple devices on a Mac, EntryPoint.apple_devices).
+def network_problem(m: EntryManifest, web: bool = True) -> str:
     if sys.platform != "darwin":
         return ""
     words = MAC_NETWORK
-    if getattr(getattr(m, "network", None), "web", "none") == "public":
+    if web and getattr(getattr(m, "network", None), "web", "none") == "public":
         return kept(known_saying(words["web"]))
     if (tuple(getattr(getattr(m, "models", None), "intercept", ()) or ())
             or tuple(getattr(getattr(m, "pack", None), "intercept", ()) or ())):

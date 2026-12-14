@@ -130,6 +130,8 @@ einen neuen anfängst. Ein neuer Eintrag kommt in die Installation Full; welche 
 **Features.** Für alles, was größer als ein Fix ist, eröffne bitte zuerst ein Issue, damit wir
 besprechen können, wie es passt, bevor du Zeit hineinsteckst.
 
+Ein neues Feature von Haskap selbst kommt als eines der [Experimente](../../install/sizes.md#experiments): verborgen, seine Routen abgelehnt, bis die Person die Experimente installiert, und es verlässt sie erst, wenn das Haskap-Team es für fertig hält. Ein neuer oder aktualisierter Katalogeintrag und ein Fix gehören nicht dorthin. [AGENTS.md](../../../AGENTS.md) beschreibt, wie das geht, für dich und deinen Coding-Agenten.
+
 ## Wie ein Projekt in den Katalog kommt
 
 Ein Open-Source-Projekt hinzuzufügen oder auf ein neueres Release zu bringen, folgt immer denselben

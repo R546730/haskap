@@ -31,6 +31,7 @@ import pytest
 
 from harness.entries import broker, install, manifest, packs, registry
 from harness.runtime import run_env, winsock_unix
+from tests.support.sources import assert_source
 
 HERE = Path(__file__).resolve().parents[2]
 TOOLS = ("get_addon_status", "get_scene_info", "execute_blender_code", "look",
@@ -60,7 +61,7 @@ def test_blender_mcp_is_a_sound_pack_on_claude_code():
     assert m.kind == "skill-pack" and m.outcome == "Make 3D models and scenes"
     assert m.upstream.repo == "https://github.com/ahujasid/mcp-for-blender"
     assert m.upstream.licence == "MIT" and (e.source_dir / "LICENSE").is_file()
-    assert e.source_refusal() == ""
+    assert_source(e)
     for f in ("addon.py", "src/blender_mcp/server.py", "src/blender_mcp/safe_mode.py"):
         assert (e.source_dir / f).is_file(), f
     assert packs.problems(e) == []
@@ -456,7 +457,7 @@ def test_the_jail_serves_mcp_for_blender_with_blender_behind_it(tmp_path):
     scene, refused = (json.loads(line) for line in proc.stdout.splitlines()[-2:])
     assert "Scene 'Scene'" in scene["result"]["content"][0]["text"]
     assert "Rejected by safe mode" in refused["result"]["content"][0]["text"]
-    assert _entry().source_refusal() == "", "the jail wrote into the pinned source"
+    assert_source(_entry(), "the jail wrote into the pinned source")
     assert not os.path.exists(_entry().source_dir / "__pycache__")
 
 
@@ -711,4 +712,4 @@ def test_the_jail_searches_and_imports_poly_haven_through_its_hosts_alone(tmp_pa
     assert {"api.sketchfab.com:443"} == {r["target"] for r in rows if not r["allowed"]}
     reached = next(e for e in events if e.get("control") == "hosts_reached")
     assert set(reached["hosts"]) == set(POLY_HAVEN)
-    assert _entry().source_refusal() == "", "the jail wrote into the pinned source"
+    assert_source(_entry(), "the jail wrote into the pinned source")

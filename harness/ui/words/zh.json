@@ -5264,5 +5264,11 @@
  "That browser profile’s cookies could not be read.": "无法读取该浏览器配置文件的 Cookie。",
  "Saved. Haskap read all {n} of their cookies.": "已保存。Haskap 读取了它们全部 {n} 个 Cookie。",
  "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "已保存,但 Haskap 只读取了它们 {n} 个 Cookie 中的 {readable} 个:其余的被你系统的密钥环锁住,这里无法读取(在 Linux 上它用 libsecret 的 secret-tool 读取)。",
- "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "已保存,但 Haskap 只读取了它们 {n} 个 Cookie 中的 {readable} 个:其余的格式它无法读取。"
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "已保存,但 Haskap 只读取了它们 {n} 个 Cookie 中的 {readable} 个:其余的格式它无法读取。",
+ "Version": "版本",
+ "Go back to {tag}": "回到 {tag}",
+ "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this computer.": "{tag},Haskap 自带的版本。你在运行中批准的升级会在这台电脑上安装更新的版本。",
+ "{new}, upgraded on this computer (Haskap ships {shipped}).": "{new},已在这台电脑上升级(Haskap 自带 {shipped})。",
+ "Upgrading to {new} on this computer. Runs use {old} until it is installed.": "正在这台电脑上升级到 {new}。安装完成前,运行使用 {old}。",
+ "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "升级到 {new} 没有完成:{error} 运行使用 {shipped}。"
 }

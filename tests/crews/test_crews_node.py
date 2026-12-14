@@ -196,6 +196,96 @@ def test_haskap_answers_a_teammate_unless_it_is_only_for_people(haskaps, monkeyp
     assert texts[-3:] == ["@Alex can you review?", "Can we use Postgres instead?", "On it."]
 
 
+# The host and a teammate can each address an invited agent alongside a person,
+# using any of the names the group chat accepts.
+def test_mentioning_a_person_and_an_invited_agent(haskaps, monkeypatch):
+    from harness.crews import node
+    from harness.haskap_agents import groupchat
+    from harness.haskap_agents.planner import Planner
+    from harness.ui import crews_routes
+
+    ray, sam, _alex, cid, crew_id = _crew_of_three(haskaps)
+    monkeypatch.setattr(node, "current", lambda: ray.node)
+    guest = {"name": "Code Reviewer", "handle": "code-reviewer", "id": "reviewer-2"}
+    chat.edit(ray.conversations, cid, lambda c: c.update(guests=[guest]))
+    turns = []
+    monkeypatch.setattr(Planner, "run", lambda self, text: turns.append(text))
+    for i, name in enumerate(("Code Reviewer", "code-reviewer", "reviewer-2", "code-reviewer-2")):
+        text = f"@Alex and @{name} please review"
+        invited = bool(groupchat.mentioned({"guests": [guest]}, text))
+        assert crews_routes.host_say(cid, text)["only_people"] == (not invited)
+        hooks.teammate_says(ray.node, ray.crew(crew_id), sam.id, "Sam", text, f"{i:016x}")
+        assert turns == ([text.replace("@Alex", "Alex")] if invited else [])
+        turns.clear()
+
+
+# Each @ has its own longest match, even when the same first word occurs twice.
+def test_an_agents_full_name_can_start_with_a_teammates_name(haskaps, monkeypatch):
+    from harness.crews import node
+    from harness.haskap_agents.planner import Planner
+    from harness.ui import crews_routes
+
+    ray, sam, _alex, cid, crew_id = _crew_of_three(haskaps)
+    monkeypatch.setattr(node, "current", lambda: ray.node)
+    guest = {"name": "Alex Reviewer", "handle": "alex-reviewer", "id": "reviewer-2"}
+    chat.edit(ray.conversations, cid, lambda c: c.update(guests=[guest]))
+    turns = []
+    monkeypatch.setattr(Planner, "run", lambda self, text: turns.append(text))
+    text = "@Alex and @Alex Reviewer please review"
+    assert not crews_routes.host_say(cid, text)["only_people"]
+    hooks.teammate_says(ray.node, ray.crew(crew_id), sam.id, "Sam", text, "0" * 16)
+    assert turns == ["Alex and @Alex Reviewer please review"]
+    assert crews_routes.host_say(cid, "@Alex please review")["only_people"]
+    assert crews_routes.host_say(cid, "@Alex Reviewer-2 please review")["only_people"]
+
+
+# Matching a composed name must keep the original spelling and the right @ positions.
+def test_the_longest_mention_preserves_the_original_text():
+    people = ["Alex Rivera", "José"]
+    agents = ["Alex", "José Reviewer"]
+    text = "Cafe\u0301: @Alex Rivera, @Jose\u0301 and @Jose\u0301 Reviewer"
+    assert chat.without_people(text, people, agents) == (
+        "Cafe\u0301: Alex Rivera, Jose\u0301 and @Jose\u0301 Reviewer")
+    assert chat.only_for_people("@Alex Rivera please review", people, agents)
+
+
+# An agent mention alone should never invite a contact with a shorter name.
+def test_an_agent_mention_does_not_bring_in_a_contact(haskaps, monkeypatch):
+    from harness.crews import node
+    from harness.ui import crews_routes
+
+    ray, sam, alex = haskaps("Ray"), haskaps("Sam"), haskaps("Alex")
+    befriend(ray, alex)
+    befriend(sam, alex)
+    cid = ray.conversation()
+    guest = {"name": "Alex Reviewer", "id": "reviewer-2"}
+    chat.edit(ray.conversations, cid, lambda c: c.update(guests=[guest]))
+    monkeypatch.setattr(node, "current", lambda: ray.node)
+    assert crews_routes.host_say(cid, "@Alex Reviewer please review") is None
+    assert ray.node.crew_of_conversation(cid) is None
+
+    befriend(ray, sam)
+    crew_id = ray.node.start_crew(cid, "Review")["id"]
+    ray.node.bring(crew_id, sam.id)
+    until(lambda: sam.crew(crew_id))
+    settled(ray, [sam], crew_id)
+    monkeypatch.setattr(node, "current", lambda: sam.node)
+    monkeypatch.setattr(sam.node, "say", lambda cid, text: {"mid": "0" * 16})
+    brought = []
+    monkeypatch.setattr(sam.node, "bring", lambda cid, pid: brought.append(pid))
+    crews_routes.say_in_mirror(sam.crew(crew_id), "@Alex Reviewer please review")
+    assert brought == []
+    crews_routes.say_in_mirror(sam.crew(crew_id), "@Alex Reviewer and @Alex please review")
+    assert brought == [alex.id]
+
+
+# A person's name alone must not start a model turn if it matches an agent's id.
+def test_a_person_can_share_an_agents_id():
+    agents = chat.agent_names({"guests": [{"name": "Code Reviewer", "id": "alex"}]})
+    assert chat.only_for_people("@Alex please review", ["Alex"], agents)
+    assert not chat.only_for_people("@Alex and @Haskap please review", ["Alex"], agents)
+
+
 def test_a_gap_or_a_long_absence_is_filled_by_a_snapshot(haskaps):
     ray, sam, _alex, cid, crew_id = _crew_of_three(haskaps)
     sam.node.stop()

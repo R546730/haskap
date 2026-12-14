@@ -244,6 +244,27 @@ def test_symlinks_under_run(place):
         j.close()
 
 
+# A link inside a place of the run's own bound where it is (a pack's home link in the run's
+# scratch home, under the person's home): made there, where the program looks, never in the
+# jail's empty home under a path the program does not name.
+def test_a_link_inside_a_writable_place_is_made_where_it_is(place):
+    prog = place.inst / "gstack"
+    prog.mkdir()
+    run_home = Path(place.home) / "Library" / "Haskap" / "run" / "home"
+    run_home.mkdir(parents=True)
+    layout = jail.JailSpec(chdir=place.work, mounts=(
+        jail.ro(place.inst), jail.rw(run_home.parent), jail.rw(place.work),
+        ("--symlink", str(prog), str(run_home / ".claude" / "skills" / "gstack"))))
+    for _launch in range(2):
+        # (Again with the link already there, from an earlier launch of the same run.)
+        j = build(place, layout)
+        try:
+            assert os.readlink(run_home / ".claude" / "skills" / "gstack") == str(prog)
+            assert not (Path(j.scratch) / "home" / "Library").exists()
+        finally:
+            j.close()
+
+
 # The environment by descriptor: env_exec (Haskap's own Python) starts the command.
 def test_env_by_descriptor(place):
     from harness.runtime import env_exec

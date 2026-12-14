@@ -1754,10 +1754,6 @@ def _entry_view(entry_id) -> dict:
                                  "version": m.upstream.tag or m.upstream.commit[:12]}}}
 
 
-# Returns: GET /api/entry-runs: {"runs": [{"run_id", "state", "entry", "goal", "started",
-#   "outcome", "step" (where a run under way is: progress_of), "asking" (how many questions a
-#   running run waits on), "pr" (its pull request as last read: run_finish.listing_pr)}]} for
-#   the newest 50 host runs.
 # Returns: True when the person stopped run ``run_id`` (its folder ``folder``) with Stop after it
 #   last recorded a status: it reads as "stopped" (Stopped by you), never as interrupted.
 def _stopped_by_you(state, run_id: str, folder: Path) -> bool:
@@ -1771,19 +1767,34 @@ def _stopped_by_you(state, run_id: str, folder: Path) -> bool:
     return float(stopped.get("at") or 0) > seen
 
 
+# Returns: Whether this run still holds its conversation out of Trash, however old it is.
+#   Check just this run as the run page does, including a start before its folder exists.
+def unfinished(state, run_id: str) -> bool:
+    if not RUN_ID.fullmatch(run_id):
+        return False
+    folder = root_of(state) / run_id
+    desc = _describe(folder) if folder.is_dir() and not folder.is_symlink() else None
+    if desc is None:
+        return _busy(run_id)
+    return desc["state"] == "running" or (
+        desc["state"] in ("starting", "waiting", "paused")
+        and not _stopped_by_you(state, run_id, folder))
+
+
+# Returns: GET /api/entry-runs: {"runs": [{"run_id", "state", "entry", "goal", "started",
+#   "outcome", "step" (where a run under way is: progress_of), "asking" (how many questions a
+#   running run waits on), "pr" (its pull request as last read: run_finish.listing_pr)}]} for
+#   the newest 50 host runs.
 def listing(state) -> dict:
     from harness.host import runs
 
     out = []
     for r in runs.list_runs(root_of(state))[:50]:
-        r = (_describe(Path(r["folder"])) or r if r.get("state") == "running"
-             else _starting(r))
+        r = listed_run(state, r)
         wf = _read(Path(r["folder"]) / "host" / "workflow.json")
         entry = _entry_node(wf).get("entry") or ""
         started = _read(Path(r["folder"]).parent / UI_DIR / r["run_id"] / "started.json")
         started = started if isinstance(started, dict) else {}
-        if r["state"] != "running" and _stopped_by_you(state, r["run_id"], Path(r["folder"])):
-            r = {**r, "state": "stopped"}
         row = {"run_id": r["run_id"], "state": r["state"], "entry": entry,
                "workflow": r.get("workflow", ""), "goal": r.get("goal", ""),
                "started": r.get("started", ""),
@@ -2014,6 +2025,19 @@ def _starting(d: dict | None) -> dict | None:
             or not _busy(str(d.get("run_id") or ""))):
         return d
     return {**d, "state": "starting"}
+
+
+# Returns: A list_runs row with the same live process, startup and Stop checks for
+#   the recent runs list and the notification watcher.
+def listed_run(state, row: dict) -> dict:
+    folder = Path(row["folder"])
+    if row["state"] == "running":
+        row = _describe(folder) or row
+    else:
+        row = _starting(row)
+    if row["state"] != "running" and _stopped_by_you(state, row["run_id"], folder):
+        return {**row, "state": "stopped"}
+    return row
 
 
 # Returns: True when process pid is `harness host` driving run_id (its command line says so).

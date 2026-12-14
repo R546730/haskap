@@ -248,6 +248,7 @@
  "Automatic (this computer’s language)": "Otomatik (bu bilgisayarın dili)",
  "Choose your language": "Dilinizi seçin",
  "Could not check for updates": "Güncellemeler denetlenemedi",
+ "Haskap could not read the release information from GitHub. Try again later.": "Haskap, GitHub’daki sürüm bilgilerini okuyamadı. Daha sonra tekrar deneyin.",
  "Finish the current backend action, then choose Update again.": "Mevcut arka uç işlemini bitirin, ardından yeniden Güncelle'yi seçin.",
  "Haskap downloads the update and checks its signature, then opens it in your software installer, which asks for your password.": "Haskap güncellemeyi indirir ve imzasını denetler, ardından yazılım yükleyicinizde açar; yükleyici parolanızı ister.",
  "Haskap downloads the update, checks its signature, then restarts. Running agents stop; your data is kept.": "Haskap güncellemeyi indirir, imzasını denetler, ardından yeniden başlar. Çalışan ajanlar durur; verileriniz korunur.",

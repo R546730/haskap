@@ -50,6 +50,20 @@ CHECKS = ["--test-command", TEST_COMMAND, "--fail-to-pass", TEST_ID, "--protecte
           "tests/**", "--reviewer", REVIEWER]
 
 
+# When the clocks go back, 01:10 after the change is later than 01:50 before it.
+def test_host_list_orders_runs_by_instant_across_a_clock_change(tmp_path, capsys):
+    starts = {"early": "2026-11-01T01:50:00-07:00", "late": "2026-11-01T01:10:00-08:00",
+              "tie": "2026-11-01T09:10:00Z", "missing": "", "bad": "unknown"}
+    for rid, started in starts.items():
+        host = tmp_path / rid / "host"
+        host.mkdir(parents=True)
+        (host / "run.json").write_text(json.dumps({"started": started}))
+    assert main(["host", "list", "--runs-root", str(tmp_path)]) == 0
+    rows = json.loads(capsys.readouterr().out)["runs"]
+    assert [r["run_id"] for r in rows] == ["tie", "late", "early", "missing", "bad"]
+    assert all(r["started"] == starts[r["run_id"]] for r in rows)
+
+
 def test_a_host_run_waits_for_the_person_and_resumes_to_the_end(tmp_path, monkeypatch, capsys):
     w = World(tmp_path / "world", monkeypatch)
     w.script = {"claude-code": lambda n: act(workspace={"app.py": FIXED})}

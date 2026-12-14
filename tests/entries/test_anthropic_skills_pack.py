@@ -17,6 +17,7 @@ import pytest
 
 from harness.entries import broker, install, registry
 from harness.runtime import winsock_unix
+from tests.support.sources import assert_source
 
 DOCX_JS = """
 const fs = require('fs');
@@ -98,7 +99,7 @@ def test_its_programs_and_packages_do_the_skills_work_in_the_jail(tmp_path):
     assert recalc.get("status") == "success", (recalc, why)
     assert "browser jailed" in out, why
     # Its skills' scripts ran from the read-only source and left it as pinned.
-    assert e.source_refusal() == ""
+    assert_source(e)
 
 
 def test_its_node_packages_are_locked_and_found_from_anywhere():

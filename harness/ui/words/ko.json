@@ -5264,5 +5264,11 @@
  "That browser profile’s cookies could not be read.": "그 브라우저 프로필의 쿠키를 읽을 수 없었습니다.",
  "Saved. Haskap read all {n} of their cookies.": "저장했습니다. Haskap이 쿠키 {n}개를 모두 읽었습니다.",
  "Saved, but Haskap read only {readable} of their {n} cookies: the others are locked by your system’s keyring, which it could not read here (on Linux it reads it with secret-tool, from libsecret).": "저장했지만 Haskap은 쿠키 {n}개 중 {readable}개만 읽었습니다. 나머지는 시스템 키링으로 잠겨 있어 여기서 읽을 수 없었습니다(Linux에서는 libsecret의 secret-tool로 읽습니다).",
- "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "저장했지만 Haskap은 쿠키 {n}개 중 {readable}개만 읽었습니다. 나머지는 읽을 수 없는 형식입니다."
+ "Saved, but Haskap read only {readable} of their {n} cookies: the others are in a form it cannot read.": "저장했지만 Haskap은 쿠키 {n}개 중 {readable}개만 읽었습니다. 나머지는 읽을 수 없는 형식입니다.",
+ "Version": "버전",
+ "Go back to {tag}": "{tag}(으)로 돌아가기",
+ "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this computer.": "{tag}, Haskap에 함께 제공되는 버전입니다. 실행 중에 승인한 업그레이드는 이 컴퓨터에 더 새로운 릴리스를 설치합니다.",
+ "{new}, upgraded on this computer (Haskap ships {shipped}).": "{new}, 이 컴퓨터에서 업그레이드됨(Haskap 제공 버전은 {shipped}).",
+ "Upgrading to {new} on this computer. Runs use {old} until it is installed.": "이 컴퓨터에서 {new}(으)로 업그레이드하는 중입니다. 설치될 때까지 실행은 {old}을(를) 사용합니다.",
+ "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "{new}(으)로의 업그레이드가 끝나지 않았습니다: {error} 실행은 {shipped}을(를) 사용합니다."
 }

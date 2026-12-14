@@ -18,6 +18,7 @@ import pytest
 from harness.entries import areas, leftovers, registry, vendor_signins
 from harness.paths import harness_root
 from harness.ui import entries_routes
+from tests.support.sources import assert_source
 
 GONE = ("humanizer", "burp-suite")
 
@@ -40,7 +41,7 @@ def test_nothing_of_them_is_listed_searched_sized_or_starred():
         assert x not in areas.NON_FREE_TERMS and x not in areas.SHOWN
     # Trail of Bits' own source is as pinned; its card does not promise Burp Suite.
     tob = registry.get("trail-of-bits-skills")
-    assert tob.source_refusal() == ""
+    assert_source(tob)
     note = next(s.note for s in tob.manifest.pack.skills if s.name == "burpsuite-project-parser")
     assert "entry" not in note and "does not include" in note
 

@@ -1,6 +1,6 @@
 # harness/record/jsonl.py
 # Purpose: Reads and appends the JSON Lines run artifacts with one parsing contract for every log.
-# Used by: harness.record.{audit,library,run_dirs},
+# Used by: harness.record.{audit,conversation_trash,library,run_dirs},
 #   harness.host.{apply,deliverables,journal,needs_you},
 #   harness.haskap_agents.{activity,groupchat,ledger,workspace}, harness.crews.runs,
 #   harness.providers.model_evidence, harness.runtime.risk_checker,
@@ -81,11 +81,12 @@ def write_all(fd: int, data: bytes) -> None:
 #   is the commit point every reader agrees on). The file (and its directory) is created if
 #   absent. When the file does not already end in a newline (a torn write cut off by a
 #   crash), a leading newline is written first, so the torn final line keeps its own line and
-#   cannot swallow this record. The write is fsynced before returning.
+#   cannot swallow this record. The write is fsynced before returning. With lock=True,
+#   an exclusive file lock covers the last-byte check through the final sync.
 # Errors: OSError when the path is a symlink (O_NOFOLLOW), a FIFO or device, or otherwise
 #   not writable.
 # Side effects: creates the parent directory; one fsynced append.
-def append(path: Path, rec: dict) -> None:
+def append(path: Path, rec: dict, *, lock: bool = False) -> None:
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     body = json.dumps(rec, sort_keys=True, default=str)
@@ -94,6 +95,8 @@ def append(path: Path, rec: dict) -> None:
     flags = os.O_RDWR | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_BINARY", 0)
     fd = os.open(p, flags | getattr(os, "O_BINARY", 0), 0o600)
     try:
+        if lock:
+            file_lock.flock(fd, file_lock.LOCK_EX)
         size = os.fstat(fd).st_size
         prefix = "\n" if size and file_lock.pread(fd, 1, size - 1) != b"\n" else ""
         write_all(fd, (prefix + body + "\n").encode("utf-8"))

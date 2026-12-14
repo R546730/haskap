@@ -18,6 +18,7 @@ import re
 import pytest
 
 from harness.entries import accounts, areas, manifest, packs, registry, upstream
+from tests.support.sources import assert_source
 
 SCIENCE = "scientific-skills"
 # Each non-free part: its licence and its SKILL.md's own licence line.
@@ -51,7 +52,8 @@ def test_each_is_pinned_apart_unchanged_with_its_licences(part):
     d = e.part_dir(part)
     assert str(d).endswith(f"{upstream.NONFREE}/{SCIENCE}/{part}")
     assert manifest.part_path(m, part) == f"{upstream.NONFREE}/{SCIENCE}/{part}"
-    assert e.source_refusal() == "" and packs.problems(e) == []
+    assert_source(e)
+    assert packs.problems(e) == []
     assert upstream.refusal(d, m.upstream.commit) == ""
     rec = upstream.read_record(d)
     assert rec["commit"] == m.upstream.commit and rec["repo"] == m.upstream.repo

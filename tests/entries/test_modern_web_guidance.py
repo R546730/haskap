@@ -24,6 +24,7 @@ import pytest
 from harness.entries import broker, install, packs, registry
 from harness.paths import harness_root
 from harness.runtime import winsock_unix
+from tests.support.sources import assert_source
 
 PINNED_TGZ = ("https://registry.npmjs.org/modern-web-guidance/-/"
               "modern-web-guidance-1.0.2.tgz")
@@ -46,7 +47,7 @@ def test_it_is_a_sound_apache_skill_pack_on_the_software_skills_shelf():
     # Pinned, unmodified source; Apache-2.0 code with its LICENSE in the pinned copy.
     assert m.upstream.licence == "Apache-2.0" and m.upstream.commit == COMMIT
     assert m.upstream.repo == "https://github.com/GoogleChrome/modern-web-guidance"
-    assert e.source_refusal() == ""
+    assert_source(e)
     for f in m.upstream.licence_files:
         assert (e.source_dir / f).is_file(), f
     # Hosts, controls, entry points and each offered skill hold up.

@@ -39,6 +39,21 @@ test('local process has no VM environment or inherited Python injection',()=>{
  for(const key of ['HASKAP_HOME','HASKAP_DESKTOP_BACKEND','PYTHONPATH','PYTHONSTARTUP'])assert.equal(env[key],undefined);
  assert(!env.PATH.includes('untrusted'));
 });
+test('backend environment is an allowlist: shell secrets never reach the long-lived process',()=>{
+ const base={HOME:'/home/me',USER:'me',LOGNAME:'me',LANG:'en_GB.UTF-8',LC_TIME:'fr_FR.UTF-8',TZ:'Europe/Paris',TERM:'xterm-256color',SHELL:'/bin/zsh',DISPLAY:':0',WAYLAND_DISPLAY:'wayland-1',XAUTHORITY:'/home/me/.Xauthority',XDG_RUNTIME_DIR:'/run/user/1000',XDG_DATA_HOME:'/home/me/.local/share',DBUS_SESSION_BUS_ADDRESS:'unix:path=/run/user/1000/bus',SSH_AUTH_SOCK:'/run/user/1000/ssh-agent.sock',TMPDIR:'/tmp/me',https_proxy:'http://proxy:3128',NO_PROXY:'127.0.0.1',SSL_CERT_FILE:'/etc/ssl/corp.pem',SSL_CERT_DIR:'/etc/ssl/certs',PATH:'/home/me/bin:/usr/bin:/bin',AWS_SECRET_ACCESS_KEY:'aws-secret',AWS_ACCESS_KEY_ID:'AKIAEXAMPLE',OPENAI_API_KEY:'sk-example',GITHUB_TOKEN:'ghp_example',MY_PASSWORD:'hunter2',GIT_SSH_COMMAND:'ssh -i /home/me/key',HASKAP_HOME:'/elsewhere',PYTHONPATH:'/untrusted',RANDOM_THING:'x'};
+ const env=cleanEnvironment(base,'linux');
+ for(const key of ['HOME','USER','LOGNAME','LANG','LC_TIME','TZ','TERM','SHELL','DISPLAY','WAYLAND_DISPLAY','XAUTHORITY','XDG_RUNTIME_DIR','XDG_DATA_HOME','DBUS_SESSION_BUS_ADDRESS','SSH_AUTH_SOCK','TMPDIR','https_proxy','NO_PROXY','SSL_CERT_FILE','SSL_CERT_DIR'])assert.equal(env[key],base[key],key);
+ for(const key of ['AWS_SECRET_ACCESS_KEY','AWS_ACCESS_KEY_ID','OPENAI_API_KEY','GITHUB_TOKEN','MY_PASSWORD','GIT_SSH_COMMAND','HASKAP_HOME','PYTHONPATH','RANDOM_THING'])assert.equal(env[key],undefined,key);
+ assert.equal(env.PATH,'/usr/bin:/bin:/usr/sbin:/sbin'); // the local API: system folders only
+ // setup.sh/Docker keep the inherited PATH (their tools live there), secrets still dropped.
+ const setup=cleanEnvironment(base,'linux',{keepPath:true});
+ assert.equal(setup.PATH,'/home/me/bin:/usr/bin:/bin');assert.equal(setup.AWS_SECRET_ACCESS_KEY,undefined);assert.equal(setup.HOME,'/home/me');
+ assert.equal(cleanEnvironment({HOME:'/home/me'},'linux',{keepPath:true}).PATH,'/usr/bin:/bin:/usr/sbin:/sbin');
+ const win=cleanEnvironment({Path:'C:\\Tools;C:\\Windows\\System32',SystemRoot:'C:\\Windows',USERPROFILE:'C:\\Users\\me',APPDATA:'C:\\Users\\me\\AppData\\Roaming',LOCALAPPDATA:'C:\\Users\\me\\AppData\\Local',TEMP:'C:\\Temp',PATHEXT:'.COM;.EXE',ComSpec:'C:\\Windows\\System32\\cmd.exe',AWS_SECRET_ACCESS_KEY:'aws-secret',OPENAI_API_KEY:'sk-example'},'win32',{keepPath:true});
+ assert.equal(win.PATH,'C:\\Tools;C:\\Windows\\System32');assert.equal(win.Path,undefined);
+ assert.equal(win.USERPROFILE,'C:\\Users\\me');assert.equal(win.LOCALAPPDATA,'C:\\Users\\me\\AppData\\Local');assert.equal(win.ComSpec,'C:\\Windows\\System32\\cmd.exe');
+ assert.equal(win.AWS_SECRET_ACCESS_KEY,undefined);assert.equal(win.OPENAI_API_KEY,undefined);
+});
 test('real launcher uses explicit data/source paths and readiness, never a shell',async()=>{
  const f=fixture(),ready=f.backend.start('/source','/native/data');
  assert.equal(f.command,'/fixture/python');assert.equal(f.options.shell,false);assert.equal(f.args[0],'-I');assert.equal(f.args[1],'-B');assert.equal(f.args[2],path.posix.join('/source','desktop','native-macos','runtime','launcher.py'));

@@ -54,6 +54,7 @@ from harness.entries import accounts, broker, homes, install, registry, support
 from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker, winsock_unix
 from tests.support import grant_probe
+from tests.support.sources import assert_source
 
 HERE = Path(__file__).resolve().parents[2]
 HOOK = HERE / "adapters" / "_shared" / "injail" / "pretooluse_hook.py"
@@ -154,7 +155,7 @@ def test_its_manifest_pin_placement_risk_and_controls():
     assert "MIT License" in (src / "LICENSE").read_text(encoding="utf-8")
     assert "Nous Research" in (src / "LICENSE").read_text(encoding="utf-8")
     # The tree hash: any edit, new file or mode change to the pinned copy is refused.
-    assert e.source_refusal() == ""
+    assert_source(e)
 
 
 def test_its_import_keeps_what_runs_and_only_the_releases_own_files():
@@ -844,7 +845,7 @@ def test_it_runs_jailed_with_every_tool_and_remembers_across_runs(tmp_path):
     assert failures(tmp_path / "one", outcome, seen, searched) == [], outcome
     again, seen2, _ = scenario(tmp_path / "two", kept=tmp_path / "one" / "kept", steps=AGAIN)
     assert failures_again(again, seen2) == [], again
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())
 
 
 @pytest.mark.skipif(not _ready(), reason="Hermes Agent is not installed here, or no sandbox")

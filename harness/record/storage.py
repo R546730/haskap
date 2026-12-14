@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 from harness.record.budget import BudgetExceeded
@@ -26,18 +27,25 @@ class StorageLimitReached(BudgetExceeded):
                                 f"{limit} bytes. Raise the limit or free space in Library.")
 
 
+# Returns: Whether the setting can be converted to bytes by both Library and workspace writes.
+def _valid_limit(value: object) -> bool:
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and 0 <= value <= sys.float_info.max / 1024**3)
+
+
+# Returns: The saved limit in GB, or zero when unset or unreadable.
 def limit_gb() -> float:
     try:
         raw = json.loads((private_json.config_dir() / FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return 0.0
     value = raw.get("limit_gb", 0) if isinstance(raw, dict) else 0
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) \
-        and value > 0 else 0.0
+    return float(value) if _valid_limit(value) else 0.0
 
 
+# Saves the limit only after validating it. Zero explicitly turns the limit off.
 def set_limit(value: float) -> dict:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+    if not _valid_limit(value):
         raise ValueError("Storage limit must be a non-negative number of GB")
     with private_json.locked("storage.lock"):
         private_json.write_json(private_json.config_dir() / FILE,

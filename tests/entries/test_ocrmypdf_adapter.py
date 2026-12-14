@@ -31,6 +31,7 @@ from harness.entries import broker, install, registry, support
 from harness.entries.contract import RunContext
 from tests.entries.test_pr_agent_adapter import OPEN
 from tests.support import no_windows_build
+from tests.support.sources import assert_source
 
 
 def _entry() -> registry.Entry:
@@ -51,7 +52,8 @@ def test_its_manifest_and_pins():
     e = _entry()
     m = e.manifest
     assert m.upstream.commit == "3343116ba204c99c9fee762d538dc1b668711bfb"
-    assert m.upstream.licence == "MPL-2.0" and e.source_refusal() == ""
+    assert m.upstream.licence == "MPL-2.0"
+    assert_source(e)
     assert m.models.protocol == "none" and m.controls["risky_commands"] == "no-commands"
     assert m.install.release["linux-x64"].url.endswith("tesseract-ocr_5.5.0-1build1_amd64.deb")
     assert {Path(d.to).name for d in m.install.data} == {
@@ -286,7 +288,8 @@ def test_the_jail_makes_a_scanned_page_searchable(tmp_path):
     from pypdf import PdfReader
 
     assert "HASKAP" in PdfReader(str(out / "searchable.pdf")).pages[0].extract_text().upper()
-    assert scan.stat().st_size > 0 and _entry().source_refusal() == ""
+    assert scan.stat().st_size > 0
+    assert_source(_entry())
 
 
 # Several PDFs: its command line once for each, every one made searchable with its text, and

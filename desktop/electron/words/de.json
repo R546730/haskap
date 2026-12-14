@@ -248,6 +248,7 @@
  "Automatic (this computer’s language)": "Automatisch (Sprache dieses Computers)",
  "Choose your language": "Wähle deine Sprache",
  "Could not check for updates": "Updates konnten nicht geprüft werden",
+ "Haskap could not read the release information from GitHub. Try again later.": "Haskap konnte die Versionsinformationen auf GitHub nicht lesen. Versuche es später noch einmal.",
  "Finish the current backend action, then choose Update again.": "Schließe die laufende Backend-Aktion ab und wähle dann erneut Aktualisieren.",
  "Haskap downloads the update and checks its signature, then opens it in your software installer, which asks for your password.": "Haskap lädt das Update herunter und prüft seine Signatur, öffnet es dann in deinem Software-Installationsprogramm, das nach deinem Passwort fragt.",
  "Haskap downloads the update, checks its signature, then restarts. Running agents stop; your data is kept.": "Haskap lädt das Update herunter, prüft seine Signatur und startet dann neu. Laufende Agenten werden gestoppt; deine Daten bleiben erhalten.",

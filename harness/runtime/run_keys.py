@@ -20,6 +20,10 @@
 #   every sandbox (harness.runtime.sandbox.secret_paths), and scrubbed from what pages show
 #   (harness.record.redaction.known_secrets). Nothing here logs or prints a value; the page is
 #   never sent one back.
+# Used by: harness.ui.run_keys_routes, harness.ui.plan_runs, harness.host.run_key_files,
+#   harness.host.graph, harness.host.cli, harness.checks.secrets, harness.runtime.sandbox,
+#   harness.record.redaction, harness.haskap_agents.planner, tests/runtime/test_run_keys.py,
+#   tests/host/test_run_keys_in_runs.py, tests/ui/test_run_keys_ui.py.
 # The API:
 #   listing() -> [{"name", "hosts", "about", "ai", "masked", "at"}]: every key, never a value.
 #   save(name, value, hosts, about="") -> None (an empty value keeps a saved key's own, so its

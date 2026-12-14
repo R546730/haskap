@@ -33,7 +33,7 @@ def number(v: object) -> float:
         return 0.0
     try:
         f = float(v)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 0.0
     return f if math.isfinite(f) else 0.0
 
@@ -75,19 +75,24 @@ def env_note(env: str) -> str:
 # The lock is advisory: it serialises writers across threads and processes that also
 # take it (the page sends several requests at once, and two servers may share one
 # configuration); it does not stop a writer that does not take it. The lock file is
-# created with the process umask and is 0600 only after the chmod.
+# opened O_NOFOLLOW (as harness.access.files.locked opens its own): a link planted at
+# its name is refused, never followed and chmodded onto its target.
 @contextlib.contextmanager
 def locked(name: str):
     lock = config_dir() / name
     _paths.guard_write(lock)
     lock.parent.mkdir(parents=True, exist_ok=True)
-    with open(lock, "a", encoding="utf-8") as fh:
-        os.chmod(lock, 0o600)
-        file_lock.flock(fh.fileno(), file_lock.LOCK_EX)
+    fd = os.open(lock, os.O_RDWR | os.O_CREAT | file_lock.NOFOLLOW, 0o600)
+    try:
+        if hasattr(os, "fchmod"):
+            os.fchmod(fd, 0o600)
+        file_lock.flock(fd, file_lock.LOCK_EX)
         try:
             yield
         finally:
-            file_lock.flock(fh.fileno(), file_lock.LOCK_UN)
+            file_lock.flock(fd, file_lock.LOCK_UN)
+    finally:
+        os.close(fd)
 
 
 # Writes doc (an object, or a list such as the composer's starred models) as sorted JSON

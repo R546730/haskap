@@ -32,6 +32,7 @@ from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from harness.runtime import winsock_unix
 from tests.entries.test_run_entry import _bwrap_works
+from tests.support.sources import assert_source
 
 ENTRY = "mermaid-cli"
 GOOD = "flowchart LR\n  user[User] -->|request| api[API]\n  api --> db[(Database)]\n"
@@ -153,7 +154,7 @@ def test_its_manifest_calls_no_model_and_draws_typed_pictures():
     e = _entry()
     assert e is not None, "mermaid-cli is not listed in adapters/index.yaml"
     m = e.manifest
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert m.upstream.licence == "MIT" and m.upstream.tag == "12.2.0"
     assert m.models.protocol == "none"
     assert set(m.models.connections.values()) == {"unsupported"}

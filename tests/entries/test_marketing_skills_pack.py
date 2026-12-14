@@ -24,6 +24,7 @@ from pathlib import Path
 import pytest
 
 from harness.entries import broker, install, packs, registry
+from tests.support.sources import assert_source
 
 NODE = "https://nodejs.org/dist/v24.21.0/node-v24.21.0-linux-x64.tar.xz"
 # Every skill is offered: image through Haskap's image route, video in code.
@@ -181,4 +182,4 @@ def test_the_jail_runs_its_collector_through_the_public_web_way_out(tmp_path, mo
     recorded = way_out.rows(run)
     assert recorded and all(r["allowed"] and r.get("web") for r in recorded), recorded
     assert {r["target"] for r in recorded} == {f"{name} ({addr}):443"}
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())

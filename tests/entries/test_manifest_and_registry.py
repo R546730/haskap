@@ -2,8 +2,8 @@
 # Purpose: Checks catalog entry manifests (every control delivered, by a known mechanism;
 #   every connection routed; kinds that exist; a coherent search setting), the registry
 #   (only listed entries load, each with its pinned upstream folder), the upstream tree
-#   hash (any edit is found) and the support matrix (a missing piece is named, never
-#   hidden).
+#   hash (any edit is found), the support matrix (a missing piece is named, never
+#   hidden) and the catalog count the docs state.
 # Used by: pytest (scripts/run_tests.py collects it).
 #
 # Each test builds its own adapters/ and catalog_upstream/ folders in a temporary directory.
@@ -18,7 +18,7 @@ import pytest
 import yaml
 
 from harness.entries import manifest, registry, support, upstream
-from tests.support import no_windows_build
+from tests.support import no_windows_build, sources
 
 COMMIT = "a" * 40
 
@@ -222,6 +222,25 @@ def test_every_adapter_folder_is_in_the_catalog():
     assert all(registry.get(i).manifest.shelf for i in listed)
 
 
+# The docs state the catalog's size: README.md (and each translation), the entries
+# guide's opening count and its table (one row per entry, plus the vendor programs
+# entries need) all agree with the registry, so adding or removing an entry without
+# updating them fails here instead of drifting.
+def test_the_docs_state_the_catalogs_size():
+    import re
+
+    root = registry.root()
+    n = len(registry.listed())
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    assert re.search(rf"proposes a workflow from {n} catalog entries", readme), n
+    for page in sorted((root / "docs/i18n").glob("*/README.md")):
+        assert re.search(rf"(?<!\d){n}(?!\d)", page.read_text(encoding="utf-8")), page
+    guide = (root / "docs/guides/entries.md").read_text(encoding="utf-8")
+    assert re.search(rf"lists the {n} catalog entries", guide), n
+    rows = [line for line in guide.splitlines() if line.startswith("| [")]
+    assert len(rows) == n + len(registry.required()), len(rows)
+
+
 def test_a_pinned_commit_the_upstream_folder_does_not_hold_is_refused(tmp_path):
     _checkout(tmp_path, data=_m(upstream__commit="b" * 40))
     with pytest.raises(ValueError, match="holds commit"):
@@ -305,9 +324,22 @@ def test_support_reports_a_sandbox_need_this_computer_cannot_give(monkeypatch):
 
 def test_the_checkout_index_loads():
     # The real adapters/index.yaml: every listed entry loads and its upstream copy is
-    # unchanged (the tree hash of each catalog_upstream/<id>).
+    # unchanged (the tree hash of each catalog_upstream/<id>). A source not fetched in
+    # this checkout (a fresh clone holds only pin records) is not a failure: the fetched
+    # ones are still checked, and the test skips naming the rest, unless
+    # HASKAP_SOURCES=required (tests.support.sources).
+    missing = []
     for e in registry.entries(registry.root()).values():
+        if sources.missing(e):
+            missing.append(e.id)
+            continue
         assert e.source_refusal() == "", e.id
+    if missing:
+        why = (f"upstream sources not fetched here: {', '.join(missing)} "
+               "(scripts/upstream_restore.py fetches them)")
+        if sources.required():
+            assert False, f"{why}; HASKAP_SOURCES=required, so it may not skip"
+        pytest.skip(why)
 
 
 # A release's Python environment holds its lockfile's packages; its pinned source is read where

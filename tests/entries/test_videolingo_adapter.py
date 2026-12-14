@@ -31,6 +31,7 @@ from harness.entries import broker, install, registry
 from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.runtime import risk_checker
+from tests.support.sources import assert_source
 
 ENTRY = "videolingo"
 ROOT = Path(__file__).resolve().parents[2]
@@ -76,7 +77,7 @@ def test_its_manifest_pins_the_release_and_checks_every_program_it_starts():
     m = e.manifest
     assert (m.upstream.commit, m.upstream.tag, m.upstream.licence) == (
         "96d3fd20ad86aaa037e3c337041e700ba3f2ac14", "v3.2.0", "Apache-2.0")
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert (m.kind, m.shelf, m.group) == ("own-client", "content", "video")
     assert m.controls["risky_commands"] == "execve-audit"
     assert m.models.protocol == "openai-chat"

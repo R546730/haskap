@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 
 from harness.entries import broker, install, packs, registry
+from tests.support.sources import assert_source
 
 
 def _entry() -> registry.Entry:
@@ -38,7 +39,8 @@ def test_it_is_a_sound_pack_of_the_pinned_release():
     m = e.manifest
     assert m.upstream.commit == "24fa2254a9806091e6ee6a980e9f3bcfe0a9ba53"
     assert m.upstream.tag == "v0.12.1"
-    assert m.upstream.licence == "MIT" and e.source_refusal() == ""
+    assert m.upstream.licence == "MIT"
+    assert_source(e)
     assert packs.problems(e) == [] and list(m.pack.hosts) == ["claude-code", "codex", "opencode"]
     assert m.install.method == "release"
     assert list(m.install.release) == list(m.install.extra) == ["linux-x64", "linux-arm64"]
@@ -213,7 +215,8 @@ def test_codex_records_a_demo_in_the_jail_as_the_brief_says(tmp_path):
     assert artifacts.check_file("image", out / "hello.png") == ""
     assert (out / "demo.mp4").stat().st_size > 5_000
     assert any("vhs demo.tape" in c for c in Asked.asked)
-    assert (ws / "demo.tape").is_file() and _entry().source_refusal() == ""
+    assert (ws / "demo.tape").is_file()
+    assert_source(_entry())
     # The tape's curl was asked about, refused at the kernel and recorded; it never ran.
     rows = execve_guard.read_record(tmp_path / execve_guard.RECORD_NAME)
     refused = [r for r in rows if "blocked.txt" in str(r.get("command"))]

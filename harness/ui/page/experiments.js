@@ -4,14 +4,26 @@
 //   its own that opens to what it is (bullets); below them, off, what installing downloads, with Install (or Turn on, when everything is on this
 //   computer already); while installing, a bar and how much has arrived; on, Turn off (what was
 //   downloaded stays). A change reloads the page, which then shows them or hides them
-//   (index.html experimentsOn).
+//   (index.html experimentsOn); turned on, the call voices the person's language needs are
+//   offered first (language.js languageVoices). Off, the card is dashed and its features greyed.
 // Used by: index.html drawSystemSection (experimentsCard).
 
-const EXPERIMENTS_CSS = `.exp-points{margin:0;padding:2px 20px 14px 40px;display:grid;gap:4px;font-size:13px;color:var(--dim)}`;
+const EXPERIMENTS_CSS = `.exp-points{margin:0;padding:2px 20px 14px 40px;display:grid;gap:4px;font-size:13px;color:var(--dim)}
+/* Off: the card dashed and its features greyed, its one action (Install, Turn on) as it is. */
+.set-card.exp-off{border-style:dashed;border-color:var(--line);background:transparent}
+.set-card.exp-off [data-part^=experiment-],.set-card.exp-off .set-hd,.set-card.exp-off .set-sub,.set-card.exp-off .set-row .set-t,.set-card.exp-off .set-row .set-d{opacity:.62}`;
 (() => { const st = document.createElement('style'); st.id = 'experiments-css'; st.textContent = EXPERIMENTS_CSS; document.head.append(st); })();
 
 // Bytes in words ("about 420 MB").
 function expSize(n){ n = Number(n) || 0; return n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB'; }
+
+// Offers the call voices the person's language needs (languageVoices), now that voice calls are
+// on: a language's voices are asked about only by someone who has calls.
+async function expLanguageVoices(){
+  if (typeof languageVoices !== 'function') return;
+  const l = await api('/api/language').catch(() => null);
+  if (l && l.current) await languageVoices(l.current, {calls: true});
+}
 
 // Returns: the Experiments card, drawn from the server's state and kept up to date while it installs.
 async function experimentsCard(){
@@ -38,6 +50,7 @@ async function experimentsCard(){
     if (!card.isConnected && body.childElementCount) return;
     const d = await api('/api/experiments').catch(e => ({error: String(e)}));
     body.replaceChildren();
+    card.classList.toggle('exp-off', !d.error && !d.on && (d.job || {}).state !== 'installing');
     if (d.error) { body.append(setRow(T('Experiments'), null, el('p', 'problem', T('Could not load this setting: {error}', {error: d.error})))); return; }
     const job = d.job || {};
     const act = (action, words) => {
@@ -48,12 +61,18 @@ async function experimentsCard(){
         if (r.error) { b.disabled = false; body.append(el('p', 'problem', r.error)); return; }
         if (action === 'install') { installing = true; draw(); return; }
         notifySaved(action === 'off' ? T('Experiments are off.') : T('Experiments are on.'));
+        // On: the call voices the person's language needs, offered now (language.js).
+        if (action === 'on') await expLanguageVoices();
         setTimeout(() => location.reload(), 600);
       };
       return b;
     };
     // An install that ended here with them on: the page reloads, and shows them.
-    if (installing && job.state !== 'installing' && d.on) { notifySaved(T('Experiments are on.')); setTimeout(() => location.reload(), 600); }
+    if (installing && job.state !== 'installing' && d.on) {
+      installing = false; notifySaved(T('Experiments are on.'));
+      await expLanguageVoices();
+      setTimeout(() => location.reload(), 600);
+    }
     installing = job.state === 'installing';
     if (job.state === 'installing') {
       const bar = el('progress'); bar.max = Math.max(1, job.total || 1); bar.value = job.done || 0; bar.setAttribute('aria-label', T('Installed so far'));

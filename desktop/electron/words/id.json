@@ -248,6 +248,7 @@
  "Automatic (this computer’s language)": "Otomatis (bahasa komputer ini)",
  "Choose your language": "Pilih bahasa Anda",
  "Could not check for updates": "Tidak dapat memeriksa pembaruan",
+ "Haskap could not read the release information from GitHub. Try again later.": "Haskap tidak dapat membaca informasi rilis dari GitHub. Coba lagi nanti.",
  "Finish the current backend action, then choose Update again.": "Selesaikan tindakan backend yang sedang berjalan, lalu pilih Perbarui lagi.",
  "Haskap downloads the update and checks its signature, then opens it in your software installer, which asks for your password.": "Haskap mengunduh pembaruan dan memeriksa tanda tangannya, lalu membukanya di penginstal perangkat lunak Anda, yang meminta sandi Anda.",
  "Haskap downloads the update, checks its signature, then restarts. Running agents stop; your data is kept.": "Haskap mengunduh pembaruan, memeriksa tanda tangannya, lalu memulai ulang. Agen yang berjalan akan dihentikan; data Anda tetap disimpan.",

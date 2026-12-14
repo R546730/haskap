@@ -58,12 +58,21 @@ dependencies = [
     # Linux x86-64 and arm64 (glibc 2.28 or later), macOS on Apple silicon and Windows x64 only,
     # so it is installed there only; elsewhere Settings, Crews says Crews cannot run here.
     "iroh==1.2.0; (sys_platform == 'linux' and (platform_machine == 'x86_64' or platform_machine == 'aarch64')) or (sys_platform == 'darwin' and platform_machine == 'arm64') or (sys_platform == 'win32' and platform_machine == 'AMD64')",
+    # A catalog entry's own tests, run with the entry's Python: Haskap imports pytest and
+    # links its packages into the run (harness.extract.clone._pytest_overlay), so the test
+    # runner is part of the runtime, not only of developing Haskap.
+    "pytest==9.2.0",
+    # The browser relay's WebSocket endpoint (harness.runtime.browser_relay), and the
+    # browser tests driving headless Chrome over the DevTools protocol.
+    "websockets==16.1.1",
 ]
 
 [project.optional-dependencies]
-# websockets: the browser tests drive headless Chrome over the DevTools protocol.
-# Pinned to the versions in requirements.lock (the proven, tested matrix).
-dev = ["pytest==9.2.0", "ruff==0.17.6", "websockets==16.1.1",
+# What only developing Haskap needs, locked in requirements-dev.lock (make setup-dev):
+# requirements.lock, which ./setup.sh and the desktop app install, holds the runtime alone,
+# so a person's install carries neither the linter nor the KeyGate tests' clients.
+# Pinned to the versions in requirements-dev.lock (the proven, tested matrix).
+dev = ["ruff==0.17.6",
        # The KeyGate tests drive a real Google service-account sign-in and a real gRPC call
        # through it (tests/entries/test_machine_keys.py).
        "google-auth==2.63.1", "grpcio==1.85.3"]
@@ -106,8 +115,8 @@ norecursedirs = ["*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules"
 # runs browser and toolchain with the tools required (Makefile).
 addopts = "--strict-markers"
 markers = [
-    "browser: drives Chrome or Playwright (make setup-browser)",
-    "toolchain: needs a pinned toolchain: Node, Codex, Kimi Code CLI or Claude Code (make toolchain)",
+    "browser: drives Chrome or Playwright (needs Chrome installed; ./setup.sh installs the rest, make test-browser requires them)",
+    "toolchain: needs a pinned toolchain: Node, Codex, Kimi Code CLI or Claude Code (./setup.sh or make setup installs them; make test-browser requires them)",
     "slow: drives whole sandboxed runs or the walkthrough, tens of seconds each",
     "experiments_off: the Experiments (Crews, voice calls) as a fresh install has them: off",
     "agents_at_once: a group chat's agents write at once (groupchat.PARALLEL as shipped)",

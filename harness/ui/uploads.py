@@ -57,6 +57,7 @@ def _unsent(tickets_root: Path, sha: str, usable: bool = True) -> list[dict]:
         except (OSError, ValueError):
             continue
         if isinstance(rec, dict) and rec.get("sha256") == sha and not rec.get("session_id") \
+                and (d / "original").is_file() \
                 and (not usable or rec.get("state") in ("ready", "partial", "processing")):
             out.append(rec)
     return sorted(out, key=lambda r: str(r.get("uploaded") or ""), reverse=True)
@@ -123,31 +124,31 @@ def answer(state, length: int, stream) -> tuple[int, dict]:
             rows = []
         same = next((r for r in rows if r.get("sha256") == sha), None)
         if same is not None:
+            library.restore_upload(sha)
             unsent = _unsent(state.tickets_root, sha)
             return 200, {"same": True, "message": tr("That file is already in your Library."),
                          "item": _chip(same),
                          "attachment": unsent[0] if unsent else None}
         dups = [r for r in rows if str(r.get("name") or "").lower() == clean.lower()]
         ask = same_name.ask_on_upload()
-        if dups and ask and choice == "ask":
-            return 409, {"duplicate": True, "name": clean, "kind": "duplicate",
-                         "message": tr("“{name}” is already in your Library.", name=clean),
-                         "keep_both_name": same_name.free_name(clean, [r.get("name") or ""
-                                                                      for r in rows]),
-                         "existing": _chip(dups[0])}
-        if dups and (choice == "keep_both" or not ask):
-            new = same_name.free_name(clean, [r.get("name") or "" for r in rows])
+        if dups and (choice != "replace" or not ask):
+            new = same_name.free_name(clean, (r.get("name") or "" for r in rows),
+                                      limit=attachments.NAME_MAX)
+            if ask and choice == "ask":
+                return 409, {"duplicate": True, "name": clean, "kind": "duplicate",
+                             "message": tr("“{name}” is already in your Library.", name=clean),
+                             "keep_both_name": new, "existing": _chip(dups[0])}
             try:
                 rec = attachments.start(state.tickets_root, new, data, limits)
             except attachments.AttachmentError as exc:
                 return 415, {"error": str(exc), "kind": "attachment"}
-            library.unreplace(sha)
+            library.restore_upload(sha)
             return 202, {**rec, "renamed": {"from": clean, "to": new, "auto": not ask}}
         try:
             rec = attachments.start(state.tickets_root, clean, data, limits)
         except attachments.AttachmentError as exc:
             return 415, {"error": str(exc), "kind": "attachment"}
-        library.unreplace(sha)
+        library.restore_upload(sha)
         if dups and choice == "replace":
             for r in dups:
                 _replace(state, r, rec)

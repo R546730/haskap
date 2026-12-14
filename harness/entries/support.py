@@ -223,8 +223,44 @@ def _known(connection: str, compute: str) -> None:
 #   its adapter does not do (adapter_refusal), else what this computer lacks now
 #   (here_refusal).
 # Errors: ValueError for a connection or compute Haskap does not have.
-def refusal(m: EntryManifest, connection: str, compute: str = "local") -> str:
-    return adapter_refusal(m, connection, compute) or here_refusal(m, connection, compute)
+#   ``entry_point``, when given, is the entry point the run starts: one that drives Apple
+#   devices (EntryPoint.apple_devices) is refused off a Mac and on a machine (point_refusal),
+#   and on a Mac runs natively whatever its entry needs the Linux VM for (here_refusal).
+def refusal(m: EntryManifest, connection: str, compute: str = "local",
+            entry_point: str = "") -> str:
+    return (adapter_refusal(m, connection, compute)
+            or point_refusal(m, entry_point, compute)
+            or here_refusal(m, connection, compute, entry_point))
+
+
+# What an entry point that drives Apple devices needs, plainly (EntryPoint.apple_devices).
+APPLE_DEVICES = N_("needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app "
+                   "with Xcode and installs it on the device")
+
+
+# Returns: The entry point ``entry_point`` of ``m``, or None (none given, or not one of its).
+def _point(m: EntryManifest, entry_point: str):
+    return next((p for p in m.entry_points if p.id == entry_point), None) if entry_point \
+        else None
+
+
+# Returns: Whether entry point ``entry_point`` of ``m`` drives Apple devices with this Mac's
+#   Xcode (EntryPoint.apple_devices).
+def apple_point(m: EntryManifest, entry_point: str) -> bool:
+    point = _point(m, entry_point)
+    return bool(point is not None and point.apple_devices)
+
+
+# Returns: Why entry point ``entry_point`` of ``m`` cannot run on ``compute`` here, beside its
+#   entry's own refusals ("" when it can): one that drives Apple devices runs only on this
+#   computer, a Mac (APPLE_DEVICES).
+def point_refusal(m: EntryManifest, entry_point: str, compute: str = "local") -> str:
+    if not apple_point(m, entry_point):
+        return ""
+    if compute == "machine" or sys.platform != "darwin":
+        return kept(saying("{name}'s {point} {why}", name=m.name, point=entry_point,
+                           why=known_saying(APPLE_DEVICES)))
+    return ""
 
 
 # Returns: Why ``m``'s adapter (or Haskap) does not run it on ``connection`` and ``compute``
@@ -280,7 +316,10 @@ def gap(m: EntryManifest, connection: str, compute: str = "local") -> str:
 #   the exec check's kernel feature, no machine that passed its test. A skill pack's
 #   is its hosts' (the first that works) and its own.
 # Errors: ValueError for a connection or compute Haskap does not have.
-def here_refusal(m: EntryManifest, connection: str, compute: str = "local") -> str:
+#   On a Mac an entry point that drives Apple devices (apple_point) runs natively, never in
+#   the Linux VM, without the public web its entry reads elsewhere.
+def here_refusal(m: EntryManifest, connection: str, compute: str = "local",
+                 entry_point: str = "") -> str:
     _known(connection, compute)
     if m.kind == "skill-pack":
         from harness.entries import packs
@@ -288,7 +327,8 @@ def here_refusal(m: EntryManifest, connection: str, compute: str = "local") -> s
         why = packs.here_refusal(m, connection, compute)
         if why:
             return why
-    if sys.platform == "darwin" and compute == "local":
+    native = sys.platform == "darwin" and compute == "local" and apple_point(m, entry_point)
+    if sys.platform == "darwin" and compute == "local" and not native:
         # What macOS cannot hold natively and this Mac's Linux VM can (a display, containers,
         # the exec check, the public web, interception, a Linux-only build) runs there:
         # supported once the VM is set up, else refused saying how to set it up.
@@ -332,7 +372,7 @@ def here_refusal(m: EntryManifest, connection: str, compute: str = "local") -> s
         why = needs.problem(need)
         if why:
             return _of(m.name, why)
-    why = needs.network_problem(m)
+    why = needs.network_problem(m, web=not native)
     if why:
         return _of(m.name, why)
     if (m.controls.get("risky_commands") == "execve-audit"
@@ -568,6 +608,10 @@ def declared(m: EntryManifest) -> list[dict]:
     if not set(DEFAULT_PLATFORMS) <= set(m.platforms):
         out.append({"what": "Where it runs",
                     "why": "Only on " + platforms_name(m.platforms)})
+    for p in m.entry_points:
+        if p.apple_devices:
+            out.append({"what": f"{p.id}: where it runs",
+                        "why": "Only on a Mac with Xcode, with your iPhone or iPad plugged in"})
     return out
 
 

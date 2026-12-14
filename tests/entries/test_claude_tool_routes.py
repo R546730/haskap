@@ -28,7 +28,7 @@ from typing import ClassVar
 
 import pytest
 
-from harness.entries import broker, registry
+from harness.entries import broker, install, registry
 from harness.entries import run as entry_run
 from harness.entries.contract import LaunchPlan
 from harness.paths import harness_root
@@ -62,6 +62,18 @@ def _claude(tmp_path, monkeypatch, connection: str, model: str, pack: str = PACK
 
 def _routes(pack: str = PACK):
     return registry.get(pack).manifest.pack.tool_routes
+
+
+# A run of Claude Code with the pack prepares the pack's MCP server, which is in its
+# installation: those tests need it installed as pinned, and are skipped where it is not.
+def _pack_installed(pack: str = PACK) -> bool:
+    e = registry.get(pack)
+    return e is not None and install.installed(e) is not None
+
+
+NEEDS_PACK = pytest.mark.skipif(
+    not _pack_installed(), reason="Scientific Skills is not installed as pinned here "
+                                  "(harness entries install scientific-skills)")
 
 
 def _shell(env: dict, command: str) -> dict:
@@ -116,6 +128,7 @@ def test_the_tool_shell_gives_routes_and_keeps_the_hosts_grant_out(tmp_path):
 
 # Over OpenRouter (Claude Code re-hosted on the run's OpenRouter grant), scientific-skills'
 # Anthropic route has a grant of its own on the person's Anthropic key: each keeps its own.
+@NEEDS_PACK
 def test_over_openrouter_the_pack_gets_its_own_anthropic_grant_beside_claude_codes(
         tmp_path, monkeypatch):
     runner, plan = _claude(tmp_path, monkeypatch, "openrouter", "openrouter/z-ai/glm-5")
@@ -132,6 +145,7 @@ def test_over_openrouter_the_pack_gets_its_own_anthropic_grant_beside_claude_cod
 
 
 # On an Anthropic key the run's grant is the route's too: nothing changes for either.
+@NEEDS_PACK
 def test_on_an_anthropic_key_both_are_the_runs_grant(tmp_path, monkeypatch):
     runner, plan = _claude(tmp_path, monkeypatch, "api_key", "anthropic/claude-sonnet-5")
     given = entry_run.with_routes("Scientific Skills", plan, _routes(),
@@ -144,6 +158,7 @@ def test_on_an_anthropic_key_both_are_the_runs_grant(tmp_path, monkeypatch):
 
 # On the Claude plan Claude Code uses its own sign-in: the route's address and key never reach
 # it (they would take over its sign-in), only the commands it runs.
+@NEEDS_PACK
 def test_on_the_claude_plan_claude_code_keeps_its_sign_in(tmp_path, monkeypatch):
     runner, plan = _claude(tmp_path, monkeypatch, "claude_sub", "claude_sub/claude-sonnet-5")
     assert not {"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"} & set(plan.env)
@@ -228,6 +243,7 @@ class _Allow:
 
 
 @pytest.mark.skipif(_claude_binary() is None, reason="the pinned Claude Code is not installed")
+@NEEDS_PACK
 @pytest.mark.skipif(sys.platform == "win32", reason="Haskap's tool shell, which gives a pack's "
                     "routes to its commands, is a Linux one; on Windows Claude Code's own scrub "
                     "keeps every Anthropic key out of its commands")

@@ -23,11 +23,11 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-# Returns the lower-cased package names pinned with "==" in requirements.lock.
-def _pinned() -> set[str]:
-    lock = (ROOT / "requirements.lock").read_text(encoding="utf-8")
-    pins = re.finditer(r"^([A-Za-z0-9._-]+)==", lock, re.MULTILINE)
-    return {m.group(1).lower() for m in pins}
+# Returns {lower-cased package name: version} pinned with "==" in the lock file named.
+def _pinned(name: str = "requirements.lock") -> dict[str, str]:
+    lock = (ROOT / name).read_text(encoding="utf-8")
+    pins = re.finditer(r"^([A-Za-z0-9._-]+)==([^\s\\;]+)", lock, re.MULTILINE)
+    return {m.group(1).lower(): m.group(2) for m in pins}
 
 
 # Checks the Apache-2.0 licence in pyproject.toml (PEP 639 expression, no licence
@@ -60,6 +60,31 @@ def test_the_lock_holds_no_catalog_entrys_packages():
     assert "sources" not in project.get("tool", {}).get("uv", {})
 
 
+# Checks that the lock ./setup.sh and the desktop app install holds the runtime alone:
+# the development packages (ruff, and the KeyGate tests' Google/gRPC clients with the
+# ASN.1 packages only they needed) are in requirements-dev.lock and not in
+# requirements.lock, while pytest and websockets, which Haskap itself imports
+# (harness.extract.clone, harness.runtime.browser_relay), stay in the runtime; and
+# every runtime package is in the development lock at the same version, so the two
+# locks are one tested matrix, not two.
+def test_the_runtime_lock_holds_no_development_packages():
+    runtime = _pinned()
+    dev = _pinned("requirements-dev.lock")
+    for name in ("ruff", "grpcio", "google-auth", "pyasn1", "pyasn1-modules"):
+        assert name not in runtime and name in dev, name
+    for name in ("pytest", "websockets", "hatchling", "editables"):
+        assert name in runtime, name
+    assert runtime.items() <= dev.items()
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    declared = " ".join(project["dependencies"])
+    assert "pytest==" in declared and "websockets==" in declared
+    notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text()
+    assert f"Python packages in `requirements.lock` ({len(runtime)})" in notices
+    dev_extra = " ".join(project["optional-dependencies"]["dev"])
+    for name in ("ruff==", "grpcio==", "google-auth=="):
+        assert name in dev_extra, name
+
+
 # Returns {name: requirement} of config/lock-overrides.txt's lines (no comments).
 def _overrides() -> dict[str, str]:
     lines = (ROOT / "config/lock-overrides.txt").read_text(encoding="utf-8").splitlines()
@@ -82,8 +107,9 @@ def test_the_lock_holds_its_overrides_and_setup_installs_it_as_it_is():
         assert re.fullmatch(r"[0-9][0-9A-Za-z.]*", version), req
         assert re.search(rf"^{re.escape(name)}=={re.escape(version)} ", lock, re.MULTILINE), req
         assert f"{name}=={version}" in declared, req
-    header = lock.splitlines()[1]
-    assert "--overrides config/lock-overrides.txt" in header
+    for name in ("requirements.lock", "requirements-dev.lock"):
+        header = (ROOT / name).read_text(encoding="utf-8").splitlines()[1]
+        assert "--overrides config/lock-overrides.txt" in header, name
     lock_target = (ROOT / "Makefile").read_text(encoding="utf-8").split("\nlock:", 1)[1].split("\n\n", 1)[0]
     assert "--overrides config/lock-overrides.txt" in lock_target
     script = (ROOT / "setup.sh").read_text(encoding="utf-8")

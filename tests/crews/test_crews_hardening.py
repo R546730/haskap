@@ -261,7 +261,8 @@ def test_leaving_while_the_host_is_away_sticks_and_the_host_hears_later(haskaps)
     sam.node.deliver()
     until(lambda: sam.id not in {m["id"] for m in ray.crew(crew_id)["members"]})
     assert ray.crew(crew_id)["lead"] == ray.id     # the lead went back to the host
-    assert "Sam left Hack-26." in [m["text"] for m in ray.conv(cid)["messages"]]
+    # The host saves the membership change before writing the notice to the conversation.
+    until(lambda: "Sam left Hack-26." in notices(ray, cid))
     until(lambda: not sam.crew(crew_id).get("leaving"))
     assert sam.crew(crew_id)["state"] == "left"
     # An invite while it is leaving is refused; once the host heard, bringing them back works.

@@ -22,6 +22,16 @@ from tests.haskap_agents.test_group_floor import (
 )
 
 
+# These scenarios script who speaks when, so the floor joins agents by their words alone: an
+# installed search model (whose semantic pass also lets an agent join on its area) would add
+# speakers they do not script (harness.haskap_agents.floor._area_embedder).
+@pytest.fixture(autouse=True)
+def _lexical_floor(monkeypatch):
+    from harness.haskap_agents import tool_search
+
+    monkeypatch.setattr(tool_search, "model_embedder", lambda: (None, "not installed here"))
+
+
 def _asks(tmp_path, cid):
     return [m["asks"] for m in planner.get(cid, root=tmp_path)["messages"] if m.get("asks")]
 

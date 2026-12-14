@@ -223,6 +223,117 @@ def release_mark(mark):
             pass
 
 
+# The named grant "apple-devices": added only to the jail of a skill pack's entry point that
+# builds an app with this Mac's Xcode and installs and drives it on the person's iPhone or iPad
+# (EntryPoint.apple_devices: gstack's ios-qa, ios-fix and ios-design-review), on a Mac, never
+# to another entry point, pack or tool (harness.entries.broker._apple_devices_run). The rest of
+# such a run is given by the broker (_apple_device_launch): the person's provisioning profiles,
+# keychains and keychain search list read-only, linked under the jail's own home, where Xcode
+# and codesign look (in a jail they take the home from $HOME, the account database not being
+# reachable: that also keeps Xcode's DerivedData, SwiftPM's caches and its other per-user data in
+# the run's own home), USER (Xcode stops without a user name for its per-user project data:
+# "ownerName should be a non-empty string"), and Haskap's xcodebuild first on PATH, which tells
+# SwiftPM not to start its own sandbox-exec (Seatbelt does not nest: "sandbox_apply: Operation
+# not permitted"). The Xcode bundle and the Command Line Tools are already readable
+# (developer_readable).
+# Each rule was found on GitHub's macOS runners (macos-latest: Apple silicon, macOS 26.7,
+# Xcode 26.6; macos-15-intel: Xcode 16.4) by running `xcodebuild -version`, `xcrun devicectl
+# list devices`, `swift --version`, an xcodebuild build of a SwiftUI app and of gstack's
+# DebugBridge Swift package for generic/platform=iOS, and codesign with an identity in a
+# keychain of the user's search list: first under a policy that reported every operation it
+# allowed ("(with report)"), then under this one with each rule taken out in turn, the failing
+# step and its denials noted for each (tests/native_runtime/test_macos_apple_devices.py runs
+# them under the real jail). Rules that a build asked for but did without (FSEvents,
+# DiskArbitration, configd, logd, CoreSimulator's service, the Metal toolchain's cryptex, the
+# system keychains, the MDS database) are not given.
+# * /Library/Developer, read: what Xcode installs beside itself and loads from there, the
+#   same for every user (no person's data): CoreDevice's and CoreSimulator's frameworks
+#   (devicectl links CoreDevice.framework: "Library not loaded"; xcodebuild loads
+#   IDESimulatorFoundation, which links CoreSimulator: "xcodebuild failed to load a required
+#   plug-in"), the device types and developer disk images.
+# * CoreDevice's service, the XPC service inside CoreDevice.framework, which reaches the device
+#   through remoted and its USB tunnel itself, outside the jail: devicectl's list, launch, copy
+#   and install. Denied, devicectl stops ("Timed out waiting for CoreDeviceService to fully
+#   initialize").
+# * LaunchServices' database (lsd.mapdb, coreservicesd): xcodebuild tells a Swift package by its
+#   type; denied, "does not contain an Xcode project, workspace or package".
+# * Preferences, read only (cfprefsd, its shared memory; Xcode's, xcodebuild's and the global
+#   domains): Xcode's own settings, among them the Apple accounts and teams a signed build for
+#   the device is made with. A runner has no Apple account, so this one is read back (`defaults
+#   read com.apple.dt.Xcode` in the jail) rather than shown signing.
+# * The Security server (com.apple.SecurityServer, securityd's XPC service) and the system's
+#   keychain settings: codesign with the person's identity, whose private key the Security
+#   server uses and the jail never reads (each denied: "no identity found"). This reaches
+#   keychain items over IPC, the one thing other policies never grant (NAMED_GRANTS'
+#   tls-trust): only for this entry point, whose work is a signed build for the device.
+# * dirhelper and a temporary folder and a cache folder of the run's own: the run is given
+#   DIRHELPER_USER_DIR_SUFFIX (libSystem's own setting, which App Sandbox uses to give each app
+#   folders of its own), so a tool in it that asks the system for this user's temporary or cache
+#   folder (confstr's DARWIN_USER_TEMP_DIR and DARWIN_USER_CACHE_DIR) gets a folder named for
+#   this run inside it (T/<suffix>, C/<suffix>), made by libSystem in the process that first
+#   asks, and xcrun gives the tools it starts that one as TMPDIR: the build service's atomic-write
+#   folders and files, dsymutil's and the compiler's temporary files, the result bundles. Those
+#   two are readable and writable (apple_devices_grant), and two names beside the person's own
+#   files: xcodebuild and xcrun themselves do not take the setting (found on the runners with a
+#   policy that reported every operation under /var/folders), and the swift-driver that SwiftPM
+#   starts inside xcodebuild to compile a package manifest makes its folder there
+#   (TemporaryDirectory.<6 random>: without it, "Could not resolve package dependencies:
+#   permissionDenied"), Xcode 16's compiler its temporary file as LLVM names one (<name>-<6
+#   random>.<ext>: "unable to make temporary file"). What remains, and is accepted for this entry
+#   point only: a folder or file of those names that this user's own SwiftPM or compiler makes at
+#   the same time can be reached from the jail. Not
+#   reachable: xcrun's tool cache (xcrun_db, which this user's own xcrun trusts) and Xcode's
+#   plug-in caches, which xcrun and xcodebuild do without (they keep them in memory), the other
+#   temporary files there, and clang's shared module cache (C/clang/ModuleCache), which this
+#   user's own builds read: the compiler SwiftPM starts is given a cache in the run's home instead
+#   (SwiftPM's SWIFTPM_MODULECACHE_OVERRIDE). The broker removes the run's two folders when it
+#   ends (harness.entries.broker.apple_run_dirs).
+# * The ports of gstack's daemon (gstack-ios-qa-daemon, loopback 9099: the skill's requests to
+#   it, its listener) and of the app's StateServer on the device (9999), which the daemon
+#   reaches at the tunnel's address (an IPv6 address CoreDevice gives, fd00::/8). Seatbelt names
+#   a remote host only as "*" or "localhost", so the device's port is allowed to any address,
+#   and the daemon's listener could be bound on any interface (as the Kimi server's notes
+#   above say, a bound port cannot be held to loopback); no other port and no DNS.
+_FOLDERS = r"^/private/var/folders/[^/]+/[^/]+/"
+# Six random letters or digits, as LLVM names a temporary file (Seatbelt's regex has no {6}).
+_RANDOM = "[A-Za-z0-9]" * 6
+APPLE_DEVICES = rf'''
+(allow file-read* (subpath "/Library/Developer"))
+(allow mach-lookup (xpc-service-name "com.apple.CoreDevice.CoreDeviceService"))
+(allow mach-lookup (global-name "com.apple.lsd.mapdb") (global-name "com.apple.CoreServices.coreservicesd"))
+(allow mach-lookup (global-name "com.apple.cfprefsd.agent") (global-name "com.apple.cfprefsd.daemon"))
+(allow ipc-posix-shm-read-data (ipc-posix-name-prefix "apple.cfprefs."))
+(allow user-preference-read (preference-domain "com.apple.dt.Xcode")
+  (preference-domain "com.apple.dt.xcodebuild") (preference-domain ".GlobalPreferences")
+  (preference-domain "kCFPreferencesAnyApplication"))
+(allow mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc"))
+(allow file-read* (literal "/Library/Preferences/com.apple.security.plist")
+  (literal "/Library/Preferences/com.apple.security.systemidentities.plist"))
+(allow mach-lookup (global-name "com.apple.bsd.dirhelper"))
+(allow file-read* file-write* (regex #"{_FOLDERS}[TC]/@RUN_DIRS@(/|$)"))
+(allow file-read* file-write* (regex #"{_FOLDERS}T/TemporaryDirectory\.[^/]+(/|$)")
+  (regex #"{_FOLDERS}T/[A-Za-z0-9_+]+-{_RANDOM}\.[a-z]+$"))
+(allow network-bind network-inbound (local tcp "localhost:9099"))
+(allow network-outbound (remote tcp "localhost:9099"))
+(allow network-outbound (remote tcp "*:9999"))
+'''
+
+
+# The setting naming a run's own temporary and cache folders (APPLE_DEVICES), and what its value
+# may be: Haskap's prefix and a random part, nothing a path could be made of.
+RUN_DIRS_ENV = "DIRHELPER_USER_DIR_SUFFIX"
+RUN_DIRS = re.compile(r"haskap-[0-9a-f]{12}")
+
+
+# Returns: APPLE_DEVICES for a run whose own temporary and cache folders are named ``suffix``
+#   (its RUN_DIRS_ENV; the grant is named "apple-devices:<suffix>": harness.runtime.macos_jail).
+# Errors: ValueError when ``suffix`` is not one Haskap makes.
+def apple_devices_grant(suffix: str) -> str:
+    if not RUN_DIRS.fullmatch(suffix or ""):
+        raise ValueError(f"no folders of its own named for an Apple devices run ({suffix!r})")
+    return APPLE_DEVICES.replace("@RUN_DIRS@", suffix)
+
+
 # Extra grants a launch may name (LaunchPlan.mac_grants), each for one program that cannot
 # start without it; nothing else can be added to a jail's policy.
 # * "codex-preferences": Codex (0.160.1) loads managed preferences through CFPreferences at
@@ -244,6 +355,7 @@ NAMED_GRANTS = {
 (allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo"))
 (allow user-preference-read (preference-domain "com.openai.codex"))
 ''',
+    "apple-devices": APPLE_DEVICES,
 }
 
 

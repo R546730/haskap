@@ -19,6 +19,7 @@ import pytest
 
 from harness.entries import broker, install, packs, registry
 from tests.entries.test_pr_agent_adapter import OPEN
+from tests.support.sources import assert_source
 
 
 def _entry() -> registry.Entry:
@@ -31,7 +32,8 @@ def test_it_is_a_sound_pack_of_the_pinned_cli():
     e = _entry()
     m = e.manifest
     assert m.upstream.commit == "d1e716f1aef2c2417772366b3869bbaee7b385c6"
-    assert m.upstream.licence == "MIT" and e.source_refusal() == ""
+    assert m.upstream.licence == "MIT"
+    assert_source(e)
     assert packs.problems(e) == [] and list(m.pack.hosts) == ["claude-code", "codex", "opencode"]
     assert m.install.method == "npm-ci" and m.compute.machine is True
     assert set(m.pack.tools) == {"excalidraw"}
@@ -123,4 +125,4 @@ def test_codex_draws_an_editable_diagram_in_the_jail(tmp_path):
     assert "Xiaolai" in svg
     assert artifacts.check_file("image", out / "diagram.png") == ""
     assert any("excalidraw mermaid" in c for c in Checker.asked)
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())

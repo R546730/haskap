@@ -121,8 +121,8 @@ def add(usd: float | None) -> None:
         usd = float(usd or 0.0)
     except (TypeError, ValueError):
         return
-    if not usd > 0:
-        return
+    if not math.isfinite(usd) or not usd > 0:
+        return          # a NaN is not > 0 either; an infinity is not a cost
     with contextlib.suppress(Exception), private_json.locked(DAY_LOCK):
         _count(_today(), usd, 1)
 
@@ -131,8 +131,17 @@ def add(usd: float | None) -> None:
 # settled, the check and the count made together, across every process.
 # Returns: ((day, usd), "") or (None, why it may not be sent: as refusal).
 def hold(usd: float | None) -> tuple[tuple[str, float] | None, str]:
-    if usd is None:
-        return None, refusal(None) or "this search's cost cannot be estimated; not sent"
+    try:
+        amount = None if usd is None else float(usd)
+    except (TypeError, ValueError):
+        amount = None
+    if amount is None or not math.isfinite(amount) or amount < 0:
+        # No estimate, or one that is not a number of dollars: counted as held it
+        # would poison the day's record (a NaN total reads back as $0 spent), so it
+        # is refused whether or not a cap stands.
+        return None, refusal(amount, estimate=True) or \
+            "this search's cost cannot be estimated; not sent"
+    usd = amount
     with private_json.locked(DAY_LOCK):
         why = refusal(usd, estimate=True)
         if why:
@@ -146,8 +155,16 @@ def hold(usd: float | None) -> tuple[tuple[str, float] | None, str]:
 def settle(held: tuple[str, float] | None, usd: float | None) -> None:
     if not held:
         return
+    try:
+        amount, was_held = float(usd or 0.0), float(held[1])
+    except (TypeError, ValueError):
+        return
+    if not (math.isfinite(amount) and math.isfinite(was_held)):
+        # Not a number of dollars: the held estimate stays counted rather than the
+        # day's record being rewritten from a NaN (which reads back as $0 spent).
+        return
     with contextlib.suppress(Exception), private_json.locked(DAY_LOCK):
-        _count(held[0], float(usd or 0.0) - held[1], 0)
+        _count(held[0], amount - was_held, 0)
 
 
 # Adds ``usd`` and ``n`` requests to the record of ``day``; DAY_LOCK is held.
@@ -155,8 +172,12 @@ def settle(held: tuple[str, float] | None, usd: float | None) -> None:
 #   left as it is, never written over from $0, so refusal keeps refusing while a cap is set
 #   (add and settle pass the error over).
 def _count(day: str, usd: float, n: int) -> None:
+    if not math.isfinite(usd):
+        return          # never a NaN-derived total: it would read back as $0 spent
     p = _day_dir() / f"{day}.json"
     before = spent(day)
+    if not math.isfinite(before + usd):
+        return
     try:
         had = int((json.loads(p.read_text(encoding="utf-8")) or {}).get("requests") or 0)
     except (OSError, ValueError, AttributeError):
@@ -180,17 +201,23 @@ def refusal(worst_usd: float | None, estimate: bool = False) -> str:
     except (OSError, ValueError):
         return ("today's spending on keys could not be read, so the spending cap for pay-per-use "
                 "keys cannot be checked; not sent")
-    if worst_usd is not None and float(worst_usd) <= 0:
+    try:
+        worst = None if worst_usd is None else float(worst_usd)
+    except (TypeError, ValueError):
+        worst = None
+    if worst is not None and not math.isfinite(worst):
+        worst = None     # a NaN or an infinity bounds nothing: as unbounded, below
+    if worst is not None and worst <= 0:
         return ""        # it costs nothing (a local server): nothing to cap
-    if worst_usd is None:
+    if worst is None:
         return (f"this request's cost cannot be bounded, and pay-per-use keys are capped at "
                 f"${limit:,.2f} a day; not sent")
-    if today + float(worst_usd) > limit + 1e-9:
+    if today + worst > limit + 1e-9:
         return (f"the spending cap for pay-per-use keys (${limit:,.2f} a day) would be passed: "
                 f"${today:,.2f} spent today and this "
                 + ("search is expected to cost about " if estimate else
                    "request could cost up to ") +
-                f"${float(worst_usd):,.2f}; not sent. Raise the cap in Settings, Models, or wait "
+                f"${worst:,.2f}; not sent. Raise the cap in Settings, Models, or wait "
                 "until tomorrow")
     return ""
 

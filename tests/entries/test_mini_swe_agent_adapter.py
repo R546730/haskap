@@ -27,6 +27,7 @@ from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker
 from tests.support import no_windows_build
+from tests.support.sources import assert_source
 
 SCRIPT = [
     ("bash", {"command": "printf 'hello from mini\\n' > hello.txt && cat hello.txt"}),
@@ -92,7 +93,7 @@ def scenario(run_dir: Path) -> tuple[entry_run.Outcome, list[dict]]:
 
 def test_its_manifest_and_upstream_copy():
     e = registry.entries()["mini-swe-agent"]
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert e.manifest.controls["risky_commands"] == "environment-shim"
     here = no_windows_build.refusal(e.manifest)
     assert support.refusal(e.manifest, "api_key") == here

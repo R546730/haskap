@@ -171,8 +171,8 @@ def projects_page(state, q: str = "", sort: str = "recent", offset: int = 0,
     given = [r["name"] for r in rows if not r["left_out"]]
     query = " ".join(str(q or "").split())[:200]
     if query:
-        low, hits = query.lower(), memory.store().matching(query)
-        rows = [r for r in rows if low in r["name"].lower() or low in r["path"].lower()
+        low, hits = query.casefold(), memory.store().matching(query)
+        rows = [r for r in rows if low in r["name"].casefold() or low in r["path"].casefold()
                 or r["project"] in hits]
     if sort == "name":
         rows.sort(key=lambda r: (r["name"].lower(), r["path"]))

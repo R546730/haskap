@@ -30,6 +30,7 @@ import pytest
 from adapters._shared.injail import unix_client
 from harness.entries import broker, install, packs, registry
 from harness.runtime import winsock_unix
+from tests.support.sources import assert_source
 
 # Modules the offered skills' scripts import that the main environment and its extras layer
 # do not hold: Selenium (etetoolkit's rendering), transformers (deepchem's transfer learning
@@ -124,7 +125,8 @@ def _entry() -> registry.Entry:
 def test_every_account_free_skill_is_offered_and_each_left_out_says_why():
     e = _entry()
     m = e.manifest
-    assert e.source_refusal() == "" and packs.problems(e) == []
+    assert_source(e)
+    assert packs.problems(e) == []
     offered = {s.name for s in m.pack.skills}
     kept = {p.name for p in (e.source_dir / "skills").iterdir() if p.is_dir()}
     # Every skill but the three not free is kept; those not offered are each named in its

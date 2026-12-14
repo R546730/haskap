@@ -2,8 +2,9 @@
 // Purpose: Settings, System, Language (harness/runtime/language.py, GET/POST /api/language): the
 //   language Haskap's agents answer in and voice input listens for. Automatic follows this
 //   browser's language; the line under the menu says the one in force and what it covers. Each
-//   language listed is one Haskap's page is translated into. Choosing a language whose calls need voices Kokoro has none for (German, Korean, Arabic,
-//   Indonesian: Supertonic's licence; Hebrew: the non-commercial word) offers them in a dialog;
+//   language listed is one Haskap's page is translated into. With voice calls on (the Experiments), choosing a language whose calls need voices Kokoro has
+//   none for (German, Korean, Arabic, Indonesian: Supertonic's licence; Hebrew: the non-commercial
+//   word) offers them in a dialog (turning calls on later offers them then);
 //   then, when the page's own language changes, a dialog says Haskap restarts in it and the page
 //   reloads by itself.
 // Used by: index.html drawSystemSection.
@@ -61,11 +62,16 @@ function languageDialog(heading, parts, buttons){
 
 // Offers, in a dialog, the call voices language ``code`` needs when they are not here yet
 //   (German, Korean, Arabic, Indonesian: Supertonic, its licence to accept; Hebrew: its voice,
-//   with the person's word that their use is non-commercial). Returns once it is closed (at once
-//   when nothing is needed); a download goes on after it closes.
-async function languageVoices(code){
+//   with the person's word that their use is non-commercial), only when voice calls are on (the
+//   Experiments; ``opts.calls``: being turned on now). Returns once it is closed (at once when
+//   nothing is needed); a download goes on after it closes.
+async function languageVoices(code, opts){
   const supertonic = ['de', 'ko', 'ar', 'id'].includes(code), hebrew = code === 'he';
   if (!supertonic && !hebrew) return;
+  // Only for someone who has voice calls (one of the Experiments): without them no voice is
+  // ever spoken, so none is asked about (turning them on asks then: experiments.js).
+  const calls = (opts && opts.calls) || (typeof experimentsOn === 'function' && experimentsOn());
+  if (!calls) return;
   const v = await api('/api/voice/voices').catch(() => null);
   const st = v && (hebrew ? v.hebrew : v.supertonic);
   if (!st || ['ready', 'installing', 'not_pinned'].includes(st.state)) return;

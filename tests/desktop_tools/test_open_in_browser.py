@@ -21,8 +21,8 @@ def test_the_settings_card_opens_exactly_the_hosts_allowed_action():
     assert "requestDesktopAction('haskap://app/open-browser')" in index
     # requestDesktopAction (system_settings.js) opens the action in a new tab.
     assert "link.target = '_blank'" in page
-    # The host policy allows exactly that address: host 'app', path '/open-browser',
-    # no query, no fragment, and nothing else.
+    # The host policy allows that address as-is: host 'app', path '/open-browser',
+    # no query, no fragment (the full allowed set is pinned by the parity test below).
     assert "hostname!=='app'" in policy
     assert "pathname==='/open-browser'&&!url.search" in policy
     # The host menu opens the trusted workspace origin, and the card names the
@@ -36,15 +36,23 @@ def test_the_settings_card_opens_exactly_the_hosts_allowed_action():
 def test_the_page_never_opens_wider_addresses():
     page = (ROOT / "harness/ui/page/system_settings.js").read_text(encoding="utf-8")
     index = (ROOT / "harness/ui/index.html").read_text(encoding="utf-8")
+    updates = (ROOT / "harness/ui/page/updates.js").read_text(encoding="utf-8")
+    notes = (ROOT / "harness/ui/page/notifications.js").read_text(encoding="utf-8")
     policy = (ROOT / "desktop/electron/policy.cjs").read_text(encoding="utf-8")
     # Only the fixed action addresses are opened, and the host policy allows exactly
-    # the same set: open-browser (Access & devices) plus the two removal modes (System).
+    # the same set: open-browser (Access & devices), the Claude sign-in terminal (the Claude
+    # card, claudeTerminal: on its first click and on Open the terminal again),
+    # update/update-check (the update card), notify/tray (notifications), and the two
+    # removal modes (System).
     import re
-    # index.html opens only the open-browser address (Access & devices) and the Claude card's
-    # Sign in with Claude (claude-signin, f9b816a2), each a fixed address the policy allows alone.
-    assert set(re.findall(r"requestDesktopAction\('([^']+)'", index)) == {
-        "haskap://app/open-browser", "haskap://app/claude-signin"}
-    assert "url.pathname==='/claude-signin'&&!url.search" in policy
+    # index.html opens the Claude sign-in terminal (twice: Sign in, and its retry) and
+    # Access & devices' open-browser address, nothing else, each bare.
+    assert re.findall(r"requestDesktopAction\('([^']+)'", index) == [
+        "haskap://app/claude-signin", "haskap://app/claude-signin", "haskap://app/open-browser"]
+    assert "pathname==='/claude-signin'&&!url.search" in policy
+    # The update card asks the host to install its verified update, or to look again.
+    assert re.findall(r"requestDesktopAction\('([^']+)'", updates) == [
+        "haskap://app/update", "haskap://app/update-check"]
     # system_settings.js opens only the removal address, one fixed template over its two modes.
     opened = re.findall(r"requestDesktopAction\('([^']+)'", page)
     assert opened == ["haskap://app/remove?mode="]
@@ -59,6 +67,15 @@ def test_the_page_never_opens_wider_addresses():
     # source checkout keeps the downloadable-helper flow.
     assert "if (desktopHost) {" in page
     assert "removal-helper" in page, "a source checkout keeps the helper flow"
+    # Parity: every action the page can ask for (requestDesktopAction, plus the
+    # notifications page's direct window.open of its two fixed addresses) is one the
+    # host policy allows, and the policy allows no action the page never asks for.
+    asked = set()
+    for src in (index, page, updates):
+        asked |= set(re.findall(r"requestDesktopAction\('haskap://app/([a-z-]+)", src))
+    asked |= set(re.findall(r"\('haskap://app/([a-z-]+)\?", notes))
+    allowed = set(re.findall(r"url\.pathname==='/([a-z-]+)'", policy))
+    assert asked == allowed, (sorted(asked), sorted(allowed))
 
 
 def test_the_native_linux_desktop_is_a_desktop_host():

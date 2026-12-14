@@ -2768,5 +2768,19 @@
  "It takes no sign-ins from your browser.": "Он не берёт входы из вашего браузера.",
  "That browser profile's cookies could not be read.": "Не удалось прочитать cookie этого профиля браузера.",
  "Choose at least one site.": "Выберите хотя бы один сайт.",
- "That browser profile does not have cookies for every site chosen.": "В этом профиле браузера нет cookie для каждого выбранного сайта."
+ "That browser profile does not have cookies for every site chosen.": "В этом профиле браузера нет cookie для каждого выбранного сайта.",
+ "It cannot be upgraded here.": "Его нельзя обновить здесь.",
+ "It has no upgrade to install.": "Нет обновления для установки.",
+ "Its upgrade is being installed; wait until it finishes.": "Его обновление устанавливается; дождитесь окончания.",
+ "gstack {tag} is being installed already; the next runs use it once it is.": "gstack {tag} уже устанавливается; следующие запуски будут использовать его, когда он будет готов.",
+ "Haskap could not read gstack's newest release from GitHub ({error}); nothing was changed.": "Haskap не смог прочитать новейший выпуск gstack с GitHub ({error}); ничего не изменено.",
+ "You're on gstack {tag}, its newest release.": "У вас gstack {tag}, его новейший выпуск.",
+ "Upgrade gstack from {old} to {new}, its newest release? Haskap fetches that release from GitHub at its exact commit, with what it needs that {old} does not (a newer Bun by the sha256 gstack records, a newer Chrome for its browser, its sha256 recorded when Haskap first fetches it), and builds it on this computer from gstack's own lockfile. This run stays on {old}; the next runs use {new} once it is installed. Skills it adds ask you every time until Haskap reviews them. gstack's Setup can take you back to {shipped}, the version this Haskap ships.": "Обновить gstack с {old} до {new}, его новейшего выпуска? Haskap загружает этот выпуск с GitHub точно на его коммите, вместе с тем, что ему нужно и чего нет у {old} (более новый Bun по sha256, который записывает gstack, более новый Chrome для его браузера, sha256 которого Haskap записывает при первой загрузке), и собирает его на этом компьютере из lockfile gstack. Этот запуск остаётся на {old}; следующие будут использовать {new}, когда он установится. Навыки, которые он добавляет, будут каждый раз спрашивать вас, пока Haskap их не проверит. В настройке gstack можно вернуться к {shipped}, версии, которую поставляет этот Haskap.",
+ "Upgrade": "Обновить",
+ "Not now": "Не сейчас",
+ "The person did not approve the upgrade; gstack stays on {tag}.": "Человек не одобрил обновление; gstack остаётся на {tag}.",
+ "The upgrade could not start ({error}); gstack stays on {tag}.": "Обновление не удалось начать ({error}); gstack остаётся на {tag}.",
+ "Approved: Haskap is installing gstack {new} on this computer. This run stays on {old}; the next runs use {new} once it is installed (gstack's Setup says how it goes).": "Одобрено: Haskap устанавливает gstack {new} на этот компьютер. Этот запуск остаётся на {old}; следующие будут использовать {new}, когда он установится (настройка gstack показывает ход).",
+ "{name}'s {point} {why}": "{point} из {name} {why}",
+ "needs a Mac with Xcode and your iPhone or iPad plugged in: it builds your app with Xcode and installs it on the device": "нужен Mac с Xcode и подключённый iPhone или iPad: он собирает ваше приложение в Xcode и устанавливает его на устройство"
 }

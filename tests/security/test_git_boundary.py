@@ -16,8 +16,16 @@ from pathlib import Path
 import pytest
 
 from harness.runtime import confine, git_ops, host_git
+from tests.support.sources import needs_supported_git
 
 pytestmark = pytest.mark.skipif(confine.abi() < 6, reason="no Landlock ABI 6")
+
+# Every test here runs the real git through the harness, which refuses a git older
+# than 2.45.1: where this checkout has neither a new enough git nor Haskap's own
+# build (a fresh clone before ./setup.sh), they skip instead of failing.
+@pytest.fixture(autouse=True)
+def _supported_git():
+    needs_supported_git()
 
 
 # Runs git in `repo` and returns its stripped stdout; raises CalledProcessError

@@ -340,7 +340,10 @@ def test_the_answers_set_up_the_run_and_its_modifiers(ui, world):  # noqa: F811
     form = call(ui, "GET", f"/api/agents/c/{cid}/plan")[1]
     assert form["setup"]["model"] == CLAUDE and form["setup"]["max_usd"] == 3.0
     assert set(form["setup"]["from_answers"]) == {"model", "max_usd", "memory"}
-    assert form["setup_line"].endswith("up to $3.00 · from your answers")
+    # The answered limit is kept (max_usd above, --max-usd below), but a model on a plan cannot
+    # spend money, so the line names no dollar figure (host_runs.may_spend, 27c5ec05).
+    assert form["setup_line"].endswith("works on a copy of your project · from your answers")
+    assert "$" not in form["setup_line"]
     assert form["setup_line"].startswith("claude-haiku-5-5 on Claude")
     assert form["chips"] == ["Spread models", "Project memory"]
     status, out = call(ui, "POST", f"/api/agents/c/{cid}/start",

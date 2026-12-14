@@ -27,6 +27,7 @@ import pytest
 
 from harness.entries import broker, install, registry, support
 from tests.support import grant_probe
+from tests.support.sources import assert_source
 
 OPEN = re.compile(r"\b(MIT|MIT-0|bzip2-1\.0\.6|Apache-2\.0|BSD-[123]-Clause|ISC|Zlib|"
                   r"Unicode-3\.0|"
@@ -47,7 +48,7 @@ def test_its_manifest_pin_and_controls():
     assert m.upstream.commit == "e62a656f460d6399b34c747014d810727ff70b05"
     assert m.upstream.tag == "v1.59.1" and m.upstream.licence == "Apache-2.0"
     assert "Apache License" in (e.source_dir / "LICENSE").read_text(encoding="utf-8")
-    assert e.source_refusal() == ""
+    assert_source(e)
     b = m.install.release["linux-x64"]
     assert b.sha256 == "04c08900ab2ae78b8e2f556f1ed535a91b61c080a3ff62e9fd8b280cceb544ef"
     assert m.controls["risky_commands"] == "execve-audit"
@@ -181,7 +182,7 @@ def test_the_jail_runs_goose_and_the_kernel_refuses_what_haskap_refuses(tmp_path
                for s in ScriptedModel.seen)
     # Its folders are the scratch's, nothing of the person's.
     assert (tmp_path / "scratch" / "config").is_dir()
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())
 
 
 # Its default platform tools, the task's recipe, params, extra built-ins and instructions; a

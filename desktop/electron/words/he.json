@@ -248,6 +248,7 @@
  "Automatic (this computer’s language)": "אוטומטית (השפה של המחשב הזה)",
  "Choose your language": "בחרו את השפה שלכם",
  "Could not check for updates": "לא ניתן לבדוק עדכונים",
+ "Haskap could not read the release information from GitHub. Try again later.": "לא ניתן היה לקרוא את פרטי הגרסה של Haskap מ־GitHub. נסו שוב מאוחר יותר.",
  "Finish the current backend action, then choose Update again.": "יש לסיים את פעולת השרת הנוכחית ואז לבחור שוב עדכון.",
  "Haskap downloads the update and checks its signature, then opens it in your software installer, which asks for your password.": "Haskap מוריד את העדכון ובודק את החתימה שלו, ואז פותח אותו במתקין התוכנות שלך, שמבקש את הסיסמה שלך.",
  "Haskap downloads the update, checks its signature, then restarts. Running agents stop; your data is kept.": "Haskap מוריד את העדכון, בודק את החתימה שלו ואז מופעל מחדש. הסוכנים שרצים ייעצרו; הנתונים שלך נשמרים.",

@@ -30,6 +30,7 @@ from harness.entries.contract import RunContext
 from harness.runtime import proxy
 from tests.entries import test_opencode_adapter as oc
 from tests.support import grant_probe
+from tests.support.sources import assert_source
 
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason=(
     "Copilot CLI runs only on Linux, its terminal through Haskap's POSIX checked bash"))
@@ -81,7 +82,7 @@ def test_its_manifest_pins_haskaps_binary_and_opens_every_connection():
     assert (m.upstream.tag, m.upstream.licence) == ("v1.0.119", "LicenseRef-GitHub-Copilot-CLI")
     # Its source record is its repository's (its licence, README and changelog), non-free.
     assert m.source.path == "nonfree_upstream/copilot-cli"
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())
     assert areas.area(m) == areas.NON_FREE
     # The binary is Haskap's pinned Copilot CLI, at the release the record names.
     assert (m.install.method, m.install.toolchain) == ("binary", "copilot")

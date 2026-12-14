@@ -59,6 +59,19 @@ def _setup(*args: str, timeout: float = 120) -> subprocess.CompletedProcess:
                           env=env, capture_output=True, text=True, timeout=timeout, check=False)
 
 
+# ./setup.sh is what the README and CONTRIBUTING tell people to run, and the desktop build
+# runs stage_runtime.py the same way: Git records them executable (mode 100755), so a clone
+# can run them. An edit saved by a tool that drops the bit (a 0644 rewrite, as the preflight
+# change of 2026-12-13 did) fails here, not on a person's first ./setup.sh.
+@pytest.mark.parametrize("name", ["setup.sh", "desktop/electron/stage_runtime.py"])
+def test_the_scripts_people_run_stay_executable_in_git(name):
+    if not (ROOT / ".git").exists():
+        pytest.skip("not a Git checkout")
+    staged = subprocess.run(["git", "ls-files", "-s", "--", name], cwd=ROOT, check=True,
+                            capture_output=True, text=True).stdout.split()
+    assert staged and staged[0] == "100755", f"{name} is {staged[:1]} in Git, not 100755"
+
+
 # Checks that `setup run` starts Haskap once with a first-run owner link and saves
 # the port, and, with no browser opened, says how to reach the link through an SSH
 # tunnel on that port; that a second run finds it and replaces the link, that the
@@ -316,7 +329,7 @@ def test_setup_sh_installs_missing_system_packages_with_apt_and_sudo(tmp_path):
                          capture_output=True, text=True, timeout=60, check=False)
     assert out.returncode == 1
     assert "iproute2" in out.stdout and "bubblewrap" in out.stdout, "names what it installs"
-    assert asked.read_text(encoding="utf-8").splitlines() == ["-v", "apt-get update -qq"], "it stops when apt does"
+    assert asked.read_text(encoding="utf-8").splitlines() == ["-v", "apt-get -o DPkg::Lock::Timeout=120 update -qq"], "it stops when apt does"
     assert "Check the connection" in out.stderr
     assert sorted(p.name for p in root.rglob("*")) == before, "nothing else changed"
     assert not (tmp_path / "home").exists()
@@ -356,7 +369,8 @@ def test_setup_sh_shows_apt_output_only_when_apt_fails(tmp_path):
 
     out = setup()
     said = out.stdout + out.stderr
-    assert any("apt-get install" in a for a in asked.read_text(encoding="utf-8").splitlines()), said
+    assert any("apt-get -o DPkg::Lock::Timeout=120 install" in a
+               for a in asked.read_text(encoding="utf-8").splitlines()), said
     assert "Installing" in out.stdout and "bubblewrap" in out.stdout
     for noise in ("Hit:1", "Selecting previously", "Unpacking", "Setting up bubblewrap"):
         assert noise not in said, noise
@@ -466,7 +480,7 @@ def test_setup_sh_installs_and_sets_up_incus_itself(tmp_path):
         pytest.skip("needs a Debian 13+ or Ubuntu 24.04+ without Incus installed")
     out, asked = _setup_with_sudo(tmp_path)
     said = out.stdout + out.stderr
-    assert any(a.startswith("env DEBIAN_FRONTEND=noninteractive apt-get install") and
+    assert any(a.startswith("env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120 install") and
                a.split()[-1] == "incus" for a in asked), (asked, said)
     assert "incus admin init --minimal" in asked, asked
     assert "usermod -aG incus nobody-here" in asked, asked

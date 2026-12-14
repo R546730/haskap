@@ -22,6 +22,7 @@ import pytest
 from harness.entries import broker, install, manifest, packs, registry, support
 from harness.entries import kinds as artifacts
 from harness.runtime import winsock_unix
+from tests.support.sources import assert_source
 
 APP = ("<html><head><title>Haskap Demo</title></head><body><h1>Hello</h1>"
        "<button onclick=\"document.getElementById('m').textContent='clicked'\">Go</button>"
@@ -70,7 +71,7 @@ def test_it_is_a_sound_pack_on_its_hosts():
     assert m.kind == "skill-pack" and m.models is None
     assert m.outcome == "Test my app in a browser"
     assert m.upstream.licence == "Apache-2.0" and (e.source_dir / "LICENSE").is_file()
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert packs.problems(e) == []
     assert m.pack.tools == {"playwright": "packages/node_modules/playwright/cli.js",
                             "node": "node/bin/node"}
@@ -187,7 +188,7 @@ def test_the_hosts_jail_runs_playwright_test_against_an_app_it_started(tmp_path)
     shot = outputs / "screenshots" / "the-button.png"
     assert artifacts.check_file("image", shot) == ""
     assert artifacts.check_file("data", outputs / "report.json") == ""
-    assert _pw().source_refusal() == ""
+    assert_source(_pw())
 
 
 # A scripted Anthropic Messages model for Claude Code: its first request offering Bash is
@@ -302,4 +303,7 @@ def test_its_host_runs_it_under_the_exec_check_and_reports_with_screenshots(tmp_
     audit = [json.loads(line) for line in
              (run / execve_guard.RECORD_NAME).read_text(encoding="utf-8").splitlines()]
     assert any("chrome-headless-shell" in str(r.get("program")) for r in audit)
-    assert all(r.get("decision") == "allow" for r in audit)
+    # (A program that became another before the check saw it, as the tool shell becomes bash at
+    # once, is checked again as it now is: changed-allow is that second check allowing it.)
+    assert all(r.get("decision") in ("allow", "changed-allow") for r in audit), \
+        [r for r in audit if r.get("decision") not in ("allow", "changed-allow")]

@@ -1,0 +1,144 @@
+#!/bin/bash
+# adapters/gstack_adapter/shim/gh: GitHub's gh in a gstack run (copied into its installation at
+# install, bin/gh, on PATH as `gh`; the pinned gh is gh/bin/gh beside it). Every read goes
+# straight to gh. A command that changes a repository on GitHub (merging, editing, commenting on
+# or closing a pull request or an issue, dispatching, rerunning or cancelling a workflow, a
+# release, a write through `gh api`) runs only while the person has allowed writes to that
+# repository on the run page (the allow_github_writes tool of gstack's MCP server, shim/gstack-mcp.ts,
+# records each yes as ${TMPDIR:-/tmp}/haskap-github-writes/<until>-<id>, its first line the
+# repository); otherwise it is refused, saying so. So captain's merges, trains and gate runs
+# (gstack-ship-queue's own gh calls among them) go through the person's approval.
+# Used by: the agent of a gstack run and gstack's programs (pack.tools gh),
+#   tests/entries/test_gstack_capy.py. bash 3.2 or newer; no other program but gh and git.
+self=$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")
+real="$(cd "$(dirname "$self")/.." && pwd -P)/gh/bin/gh"
+
+# Prints the repository (owner/name, lowercase) of git URL $1, or nothing for one that is not.
+url_repo() {
+  local u=$1 rest path
+  case "$u" in
+    *://*) rest=${u#*://}; rest=${rest#*@}; path=${rest#*/} ;;
+    *:*) path=${u#*:} ;;
+    *) return 0 ;;
+  esac
+  path=${path%/}; path=${path%.git}; path=${path#/}
+  printf '%s' "$path" | tr 'A-Z' 'a-z'
+}
+
+# Prints the repository gh would act on here: GH_REPO, else the origin remote of this working copy.
+here_repo() {
+  if [ -n "$GH_REPO" ]; then norm_repo "$GH_REPO"; return; fi
+  url_repo "$(git remote get-url origin 2>/dev/null)"
+}
+
+# Prints repository argument $1 (OWNER/REPO, HOST/OWNER/REPO or a URL) as owner/name, lowercase.
+norm_repo() {
+  local r=$1
+  case "$r" in
+    *://*) url_repo "$r"; return ;;
+  esac
+  r=${r%.git}
+  case "$r" in */*/*) r=${r#*/} ;; esac
+  printf '%s' "$r" | tr 'A-Z' 'a-z'
+}
+
+# Whether the person allowed writes to repository $1 and that window is still open.
+granted() {
+  local dir="${TMPDIR:-/tmp}/haskap-github-writes" now f until r
+  now=$(date +%s)
+  for f in "$dir"/*; do
+    [ -f "$f" ] && [ -O "$f" ] || continue
+    until=${f##*/}; until=${until%%-*}
+    case "$until" in ''|*[!0-9]*) continue ;; esac
+    [ "$until" -gt "$now" ] || continue
+    r=; IFS= read -r r < "$f"
+    [ -n "$1" ] && [ "$r" = "$1" ] && return 0
+  done
+  return 1
+}
+
+# Whether `gh api` arguments $@ make a write: a method other than GET, or fields or an input
+# (a POST) other than a GraphQL query that holds no mutation.
+api_writes() {
+  local method="" fields=0 input="" endpoint="" mutation=0 v
+  while [ $# -gt 0 ]; do
+    v=""
+    case "$1" in
+      -X|--method) method=$2; shift ;;
+      -X*) method=${1#-X} ;;
+      --method=*) method=${1#--method=} ;;
+      -f|-F|--field|--raw-field) fields=1; v=$2; shift ;;
+      --field=*|--raw-field=*) fields=1; v=${1#*=} ;;
+      -f*|-F*) fields=1; v=${1#-?} ;;
+      --input) input=$2; shift ;;
+      --input=*) input=${1#--input=} ;;
+      -H|--header|-q|--jq|-t|--template|--hostname|--cache|-p|--preview) shift ;;
+      -*) ;;
+      *) [ -z "$endpoint" ] && endpoint=$1 ;;
+    esac
+    case "$v" in
+      query=@-) mutation=1 ;;
+      query=@*) grep -qw mutation "${v#query=@}" 2>/dev/null && mutation=1 ;;
+      query=*) case "${v#query=}" in *mutation*) mutation=1 ;; esac ;;
+    esac
+    shift
+  done
+  method=$(printf '%s' "$method" | tr 'a-z' 'A-Z')
+  if [ -n "$method" ] && [ "$method" != GET ]; then return 0; fi
+  if [ "${endpoint#/}" = graphql ]; then
+    [ "$input" = - ] && return 0
+    [ -n "$input" ] && grep -qw mutation "$input" 2>/dev/null && return 0
+    [ "$mutation" = 1 ]; return
+  fi
+  [ -n "$method" ] && return 1
+  [ "$fields" = 1 ] || [ -n "$input" ]
+}
+
+# Prints the repository a write with arguments $@ acts on (its --repo/-R, a repos/OWNER/NAME
+# endpoint, else the one here).
+target_repo() {
+  local a prev=""
+  for a in "$@"; do
+    case "$prev" in -R|--repo) norm_repo "$a"; return ;; esac
+    case "$a" in
+      --repo=*) norm_repo "${a#--repo=}"; return ;;
+      -R?*) norm_repo "${a#-R}"; return ;;
+    esac
+    prev=$a
+  done
+  if [ "$1" = api ]; then
+    for a in "${@:2}"; do
+      case "$a" in
+        repos/\{owner\}/\{repo\}*|/repos/\{owner\}/\{repo\}*) break ;;
+        repos/*/*|/repos/*/*) a=${a#/}; a=${a#repos/}; a=${a%%\?*}
+          printf '%s/%s' "${a%%/*}" "$(printf '%s' "${a#*/}" | cut -d/ -f1)" | tr 'A-Z' 'a-z'; return ;;
+      esac
+    done
+  fi
+  here_repo
+}
+
+read_only=0
+case "$1" in
+  ""|-h|--help|help|--version|version|completion|status|search|browse|config|alias|auth|extension)
+    read_only=1 ;;
+  pr) case "$2" in view|list|checks|diff|status|checkout) read_only=1 ;; esac ;;
+  issue) case "$2" in view|list|status) read_only=1 ;; esac ;;
+  run) case "$2" in view|list|download|watch) read_only=1 ;; esac ;;
+  workflow) case "$2" in view|list) read_only=1 ;; esac ;;
+  repo) case "$2" in view|list|clone) read_only=1 ;; esac ;;
+  release) case "$2" in view|list|download) read_only=1 ;; esac ;;
+  gist) case "$2" in view|list|clone) read_only=1 ;; esac ;;
+  label|cache|secret|org|ssh-key|gpg-key|codespace) case "$2" in list|view) read_only=1 ;; esac ;;
+  variable) case "$2" in list|get) read_only=1 ;; esac ;;
+  ruleset) case "$2" in list|view|check) read_only=1 ;; esac ;;
+  project) case "$2" in view|list|field-list|item-list) read_only=1 ;; esac ;;
+  attestation) case "$2" in verify|download) read_only=1 ;; esac ;;
+  api) api_writes "${@:2}" || read_only=1 ;;
+esac
+[ "$read_only" = 1 ] && exec "$real" "$@"
+repo=$(target_repo "$@")
+granted "$repo" && exec "$real" "$@"
+printf 'Haskap held this command: `gh %s` changes %s on GitHub, which in a Haskap run needs the person'"'"'s approval first. Ask with the allow_github_writes tool (gstack'"'"'s MCP server), naming %s and the commands; once they allow it, run it again.\n' \
+  "$*" "${repo:-a repository}" "${repo:-the repository}" >&2
+exit 1

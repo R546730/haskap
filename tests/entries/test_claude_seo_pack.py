@@ -31,6 +31,7 @@ from harness.entries import install, packs, registry, search_service
 from harness.runtime import proxy, run_env
 from tests.entries.test_entry_fetch import Pages, site  # noqa: F401 - the fixture
 from tests.entries.test_entry_search import _post
+from tests.support.sources import assert_source
 
 HERE = Path(__file__).resolve().parents[2]
 SERVER = HERE / "adapters" / "_shared" / "injail" / "haskap_web_mcp.py"
@@ -185,7 +186,8 @@ def test_claude_seo_is_a_sound_pack_that_reads_pages_through_haskap():
     assert m.upstream.commit == "2e40a5fa6220fc846fcc56d666831fd1315bedc7"
     assert m.upstream.tag == "v2.6.1" and m.upstream.licence == "MIT"
     assert "MIT License" in (e.source_dir / "LICENSE").read_text(encoding="utf-8")
-    assert e.source_refusal() == "" and packs.problems(e) == []
+    assert_source(e)
+    assert packs.problems(e) == []
     offered = [s.name for s in m.pack.skills]
     # Every one of its skills, and its agents on every host.
     upstream = {d.name for d in (e.source_dir / "skills").iterdir() if (d / "SKILL.md").is_file()}
@@ -237,7 +239,7 @@ def test_its_own_checks_run_on_a_page_saved_through_the_tool(fetching, tmp_path)
          "--json"], cwd=ws, env=run_env, capture_output=True, text=True, timeout=120,
         check=True)
     assert json.loads(parsed.stdout)["title"] == "Haskap breeding"
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="claude-seo runs only on Linux and macOS")
@@ -408,7 +410,7 @@ def test_codex_jailed_reads_a_page_through_haskap_and_runs_claude_seos_checks(
     assert (ws / "page.html").read_text(encoding="utf-8") == PAGE
     assert "missing-meta-description" in said, said
     assert (out / "report.md").is_file()
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())
 
 
 class _Allow:

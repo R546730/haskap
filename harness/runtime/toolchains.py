@@ -98,6 +98,22 @@ def resolve(decl, tag: str):
 # whose stat gives the file's creation and not its last change, its contents too); only parsing
 # identical contents is cached. Each caller owns its result, including nested declarations.
 def declared() -> dict:
+    return deepcopy(_declared())
+
+
+# Returns: One declaration of config/toolchains.yaml by name ({} when none), resolved for
+#   this machine, as declared() gives it. Only that declaration is copied: declared()
+#   copies the whole file (every toolchain's every platform), and the catalog asks for
+#   one declaration at a time hundreds of times an answer (each entry's pinned Python,
+#   build tools and model section), which was most of what was left of its cost.
+def declared_one(name: str) -> dict:
+    got = _declared().get(name)
+    return deepcopy(got) if isinstance(got, dict) else {}
+
+
+# Returns: declared()'s mapping itself, kept until the file changes; never handed out
+#   (declared and declared_one copy what they give), so no caller can change another's.
+def _declared() -> dict:
     import yaml
 
     path = harness_root() / DECLARED
@@ -109,7 +125,7 @@ def declared() -> dict:
         stamp = (str(path), st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, platform_tag(), text)
         hit = _DECLARED.get("hit")
         if hit is not None and hit[0] == stamp:
-            return deepcopy(hit[1])
+            return hit[1]
         doc = deepcopy(_parsed(path.read_text(encoding="utf-8") if text is None else text))
     except (OSError, ValueError, yaml.YAMLError):
         return {}
@@ -118,7 +134,7 @@ def declared() -> dict:
     tag = platform_tag()
     out = {key: resolve(decl, tag) for key, decl in doc.items()}
     _DECLARED["hit"] = (stamp, out)
-    return deepcopy(out)
+    return out
 
 
 # declared()'s last answer, with what it was read from.
@@ -660,7 +676,7 @@ def ffmpeg() -> Path | None:
 #   environment is built from (config/toolchains.yaml entry_python_<major>_<minor>), resolved
 #   for this machine, or {} when none is pinned for that version.
 def entry_python_decl(version: str) -> dict:
-    return dict(declared().get("entry_python_" + version.replace(".", "_")) or {})
+    return declared_one("entry_python_" + version.replace(".", "_"))
 
 
 # Returns: The folder of the pinned entry Python ``decl`` (cpython-<version>+<release>-<tag>).

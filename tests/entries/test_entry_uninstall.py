@@ -299,3 +299,190 @@ def test_what_view_workflow_says_under_its_risk_word():
     assert said["godogen"].startswith("It can change things outside its sandbox that you can "
                                       "undo. Its host runs Godot")
     assert "crates.io, npm and NuGet, whose" in said["godogen"]
+
+
+# A pin folder of ``entry`` beside its current one, holding its marker for ``commit``,
+# aged ``days`` (its marker's mtime). Returns: the folder.
+def _pin_folder(entry, name: str, commit: str, days: float = 8) -> Path:
+    folder = install.install_dir(entry).parent / name
+    folder.mkdir(parents=True)
+    (folder / "part").write_bytes(b"x" * 8192)
+    marker = folder / install.MARKER
+    marker.write_text(json.dumps({"id": entry.id, "commit": commit,
+                                  "method": "pip-venv", "lockfile_sha256": "0" * 64}))
+    old = time.time() - days * 24 * 3600
+    os.utime(marker, (old, old))
+    return folder
+
+
+def test_a_superseded_pin_is_reclaimed_once_aged_and_never_before(two_installed, monkeypatch):
+    import fcntl
+
+    from harness.entries import local_pins
+
+    w = two_installed
+    echo = w["echo"]
+    aged = _pin_folder(echo, "bbbbbbbbbbbb-111111111111", "b" * 40)
+    young = _pin_folder(echo, "cccccccccccc-222222222222", "c" * 40, days=1)
+    local = _pin_folder(echo, "dddddddddddd-333333333333", "d" * 40)
+    held = _pin_folder(echo, "eeeeeeeeeeee-444444444444", "e" * 40)
+    other = _pin_folder(w["talk"], "ffffffffffff-555555555555", "f" * 40)
+    # Another entry's marker in echo's folder, and a link, are never touched.
+    stray = _pin_folder(echo, "999999999999-666666666666", "9" * 40)
+    marker = json.loads((stray / install.MARKER).read_text())
+    (stray / install.MARKER).write_text(json.dumps({**marker, "id": "talk-agent"}))
+    os.utime(stray / install.MARKER, (time.time() - 8 * 86400,) * 2)
+    cache = install.install_dir(echo).parent / "cache"
+    cache.mkdir()
+    (cache / "model").write_bytes(b"x" * 8192)
+    # The local upgrade's pin is kept however old (going back to it is at once), and a
+    # folder whose .live lock a process holds is in use, however old.
+    monkeypatch.setattr(local_pins, "read",
+                        lambda entry_id: {"commit": "d" * 40, "state": "ready"})
+    live = os.open(held / ".live", os.O_RDWR | os.O_CREAT, 0o600)
+    fcntl.flock(live, fcntl.LOCK_EX)
+    try:
+        line = install.install(echo)
+    finally:
+        os.close(live)
+    assert "reclaimed" in line and "earlier pin" in line, line
+    assert not aged.exists()
+    for kept in (young, local, held, stray, cache, other,
+                 install.install_dir(echo), install.install_dir(w["talk"])):
+        assert kept.exists(), kept
+    assert install.installed(echo) is not None
+    # Once the lock is free, a later install reclaims the held one too; the young,
+    # local and stray folders stay.
+    assert install.reclaim_superseded(echo) > 0
+    assert not held.exists() and young.exists() and local.exists() and stray.exists()
+
+
+# Two entries sharing a data file and a container image; echo-agent also has a release
+# download, an optional data set and a data file of its own. Their installations, the
+# shared store, stopped downloads, optional sets and pulled images are written as the
+# installer writes them. Returns: the entries and every path the test judges.
+@pytest.fixture
+def gc_world(tmp_path, monkeypatch):
+    import hashlib
+
+    tc = tmp_path / "toolchains"
+    monkeypatch.setattr(toolchains, "install_root", lambda: tc)
+    co = tmp_path / "co"
+    adapters = co / "adapters"
+    adapters.mkdir(parents=True)
+    ids = ["echo-agent", "talk-agent"]
+    (adapters / "index.yaml").write_text(yaml.safe_dump({"entries": ids}))
+
+    def sha(word: str) -> str:
+        return hashlib.sha256(word.encode()).hexdigest()
+
+    shas = {w: sha(w) for w in ("data", "optional", "shared", "release")}
+    image = "sha256:" + "b" * 64
+    download = lambda s, to: {"url": f"https://example.org/{to}", "sha256": s,
+                              "unpack": "file", "to": to, "size": 4}
+    for i in ids:
+        a = adapters / (i.replace("-", "_") + "_adapter")
+        a.mkdir()
+        data = _m(id=i, name=i.replace("-", " ").capitalize(),
+                  source={"path": f"catalog_upstream/{i}"},
+                  sandbox={"needs": ["container"],
+                           "image": {"ref": "docker.io/library/echo", "digest": image}})
+        if i == "echo-agent":
+            data["install"] = {
+                "method": "release", "program": "echo-bin",
+                "release": {install.platform_key(): {
+                    "url": "https://example.org/echo.tar.gz", "sha256": shas["release"],
+                    "unpack": "tar.gz"}},
+                "data": [download(shas["data"], "data.bin")],
+                "optional_data": {"weights": {"why": "Weights, a test's.", "files": [
+                    download(shas["optional"], "weights.bin"),
+                    download(shas["shared"], "shared.bin")]}}}
+        else:
+            data["install"]["data"] = [download(shas["shared"], "shared.bin")]
+        (a / "manifest.yaml").write_text(yaml.safe_dump(data))
+        (a / "requirements.lock").write_text("echodep==1.0 --hash=sha256:" + "0" * 64 + "\n")
+        src = co / "catalog_upstream" / i
+        src.mkdir(parents=True)
+        (src / "main.py").write_text("print('hi')\n")
+        upstream.write_record(src, repo=f"https://github.com/example/{i}", commit=COMMIT,
+                              tag="v1", licence="MIT", imported="2026-11-13")
+    found = registry.entries(co)
+    store = install.data_store()
+    store.mkdir(parents=True)
+    for s in shas.values():
+        (store / s).write_bytes(b"data")
+        (store / s).chmod(0o444)
+    incoming = store / "incoming"
+    incoming.mkdir()
+    for s in (shas["release"], shas["shared"]):
+        (incoming / s).write_bytes(b"part")
+        (incoming / f"{s}.part").write_bytes(b"part")
+    echo_dest = install.install_dir(found["echo-agent"])
+    echo_dest.mkdir(parents=True)
+    (echo_dest / "echo-bin").write_bytes(b"bin!")
+    os.link(store / shas["data"], echo_dest / "data.bin")
+    install._write_marker(found["echo-agent"], echo_dest, {})
+    talk_dest = install.install_dir(found["talk-agent"])
+    talk_dest.mkdir(parents=True)
+    os.link(store / shas["shared"], talk_dest / "shared.bin")
+    install._write_marker(found["talk-agent"], talk_dest, {})
+    optional = install.optional_dir(found["echo-agent"], "weights")
+    optional.mkdir(parents=True)
+    os.link(store / shas["optional"], optional / "weights.bin")
+    os.link(store / shas["shared"], optional / "shared.bin")
+    (optional / install.OPTIONAL_MARK).write_text("Weights\n")
+    older_optional = optional.with_name(optional.name.rpartition("-")[0] + "-aaaaaaaaaaaa")
+    older_optional.mkdir()
+    (older_optional / "weights.bin").write_bytes(b"old!")
+    images = tc / "images"
+    digests = {"shared": image, "superseded": "sha256:" + "c" * 64,
+               "young": "sha256:" + "d" * 64, "base": "sha256:" + "e" * 64,
+               "assembled": "sha256:" + "f" * 64}
+    for name, digest in digests.items():
+        folder = images / digest.removeprefix("sha256:")
+        (folder / "rootfs").mkdir(parents=True)
+        marker = {"ref": "docker.io/library/echo", "digest": digest, "config": {}}
+        if name == "assembled":
+            marker["assembled"] = {"lock": "adapters/x.json", "sha256": "0" * 64,
+                                   "base": {"ref": "docker.io/library/base",
+                                            "digest": digests["base"]}}
+        (folder / "pinned.json").write_text(json.dumps(marker))
+        if name in ("superseded", "base", "assembled"):
+            old = time.time() - 8 * 24 * 3600
+            os.utime(folder / "pinned.json", (old, old))
+    assert all(install.installed(found[i]) is not None for i in ids)
+    return {"echo": found["echo-agent"], "talk": found["talk-agent"], "store": store,
+            "shas": shas, "incoming": incoming, "optional": optional,
+            "older_optional": older_optional, "images": images, "digests": digests}
+
+
+def test_uninstall_reclaims_optional_release_and_images_nothing_else_pins(gc_world):
+    w = gc_world
+    store, shas, images = w["store"], w["shas"], w["images"]
+
+    def image(name):
+        return images / w["digests"][name].removeprefix("sha256:")
+
+    # Talk first: the image and the shared file are echo's too, so both stay; the aged
+    # image no listed entry pins goes, the young one and an assembled image's base stay.
+    assert install.uninstall(w["talk"]) is not None
+    assert image("shared").is_dir() and (store / shas["shared"]).is_file()
+    assert (w["incoming"] / f"{shas['shared']}.part").is_file()
+    assert not image("superseded").exists() and image("young").is_dir()
+    assert image("base").is_dir() and not image("assembled").exists()
+
+    # Echo last: its optional sets (current and an earlier digest), its own store
+    # files and its release download's stopped parts all go. What talk-agent still
+    # pins as a listed entry (the shared file, its stopped part, the image) stays,
+    # as a data file another listed entry pins always has: reinstalling it reuses them.
+    assert install.uninstall(w["echo"]) is not None
+    assert not w["optional"].exists() and not w["older_optional"].exists()
+    for word in ("data", "optional"):
+        assert not (store / shas[word]).exists(), word
+    assert (store / shas["shared"]).is_file()
+    assert not (w["incoming"] / shas["release"]).exists()
+    assert not (w["incoming"] / f"{shas['release']}.part").exists()
+    assert (w["incoming"] / f"{shas['shared']}.part").is_file()
+    assert image("shared").is_dir() and image("young").is_dir()
+    # The assembled image is gone, so its base is no longer kept for it either.
+    assert not image("base").exists()

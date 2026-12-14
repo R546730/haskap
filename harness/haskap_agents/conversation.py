@@ -127,6 +127,13 @@ def store(root: Path | None = None) -> Path:
     return private_json.config_dir() / "haskap-agents"
 
 
+# Returns: Conversation records of this kind. Crews keeps translations beside the record
+#   under the same name with ".translations" before ".json".
+def record_files(kind: str, root: Path | None = None) -> list[Path]:
+    return [f for f in store(root).glob(f"{kind}-*.json")
+            if not f.name.endswith(".translations.json")]
+
+
 def _now() -> float:
     return round(time.time(), 3)
 
@@ -973,8 +980,7 @@ def load(cls, cid: str, root: Path | None = None) -> Conversation:
 #   runs (the runs started from its plan: [{run_id, at}]).
 def listing(kind: str, root: Path | None = None) -> list[dict]:
     out = []
-    folder = store(root)
-    for f in folder.glob(f"{kind}-*.json") if folder.is_dir() else ():
+    for f in record_files(kind, root):
         try:
             doc = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):

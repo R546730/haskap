@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import subprocess
@@ -256,6 +257,42 @@ def test_empty_automatic_projects_go_and_a_persons_project_takes_the_repository(
     assert conv.read_all(root)["declined"] == []
 
 
+# A long chain may arrive newest first. Count id lookups instead of timing the test.
+def test_group_follows_a_reversed_chain_without_rescanning_it(tmp_path):
+    class Run(dict):
+        reads = 0
+
+        # Count how often grouping goes back to a run for its id.
+        def __getitem__(self, key):
+            if key == "id":
+                Run.reads += 1
+            return super().__getitem__(key)
+
+    ids = [f"run-{i}" for i in range(100)]
+    found = [Run(id=cid, kind="run", origin=parent, relation="resumed",
+                 of={"kind": "run", "id": parent}) for parent, cid in itertools.pairwise(ids)]
+    found.reverse()
+    found.append(Run(id=ids[0], kind="run", repo="octo/calc"))
+    assert conv.group(tmp_path, found) == ids
+    assert Run.reads < 30 * len(ids)
+    recs = conv.read_all(tmp_path)["conversations"]
+    assert len({recs[cid]["project_id"] for cid in ids}) == 1
+    assert conv.group(tmp_path, found) == []
+
+
+# Previously recorded relations follow a newly grouped origin. Cycles stay ungrouped.
+def test_group_follows_known_relations_when_the_origin_gains_a_project(tmp_path):
+    links = [{"id": cid, "kind": "run", "origin": parent, "relation": "resumed",
+              "of": {"kind": "run", "id": parent}}
+             for cid, parent in (("end", "mid"), ("mid", "start"), ("a", "b"), ("b", "a"))]
+    assert conv.group(tmp_path, links) == []
+    links.append({"id": "start", "kind": "run", "repo": "octo/calc"})
+    assert conv.group(tmp_path, links) == ["start", "mid", "end"]
+    recs = conv.read_all(tmp_path)["conversations"]
+    assert recs["end"]["project_id"] == recs["start"]["project_id"]
+    assert not recs["a"]["project_id"] and not recs["b"]["project_id"]
+
+
 # A revision run and a resumed run started with no conversation join the project of the run they
 # came from and record that relation, even when their own working copy names no repository.
 def test_revision_and_resumed_runs_join_the_original_project(state, tmp_path):
@@ -340,6 +377,34 @@ def test_projects_and_titles_survive_a_restart(state, tmp_path):
     assert projects[pid]["name"] == "Caching work" and projects[pid]["collapsed"] is True
     assert rows[a]["title"] == "Cache layer" and rows[a]["project_id"] == pid
     assert rows[a]["pinned"] is True and rows[a]["last_activity"] == "2026-10-19T08:30:00Z"
+
+
+# Reading a damaged file leaves it alone. The next edit keeps its exact bytes for recovery.
+@pytest.mark.parametrize("data", [
+    b'{"v":1,"projects":{"name":"\xff"}}',
+    b'{"v":1,"projects":["unexpected"]}',
+    b'{"v":1,"conversations":"unexpected"}',
+    b'{"v":1,"declined":42}',
+])
+def test_damaged_conversation_store_is_preserved_on_the_next_edit(tmp_path, data):
+    path = conv.store_path(tmp_path)
+    path.write_bytes(data)
+    store = conv.read_all(tmp_path)
+    assert store["problem"] and not store["projects"] and not store["conversations"]
+    assert path.read_bytes() == data
+    pid = conv.create_project(tmp_path, "Fresh")["id"]
+    assert conv.read_all(tmp_path)["projects"][pid]["name"] == "Fresh"
+    assert [p.read_bytes() for p in tmp_path.glob("conversations.json.damaged-*")] == [data]
+
+
+# A broken list of related runs affects only that field, even across a later edit.
+def test_bad_relations_keep_the_conversation_title_and_pin(tmp_path):
+    conv.store_path(tmp_path).write_text(json.dumps({
+        "v": 1, "projects": None, "declined": None, "conversations": {"planner-one": {
+            "title": "My title", "title_source": "user", "pinned": True, "relations": 42}}}))
+    conv.create_project(tmp_path, "Fresh")
+    row = conv.get(tmp_path, "planner-one")
+    assert row["title"] == "My title" and row["pinned"] and row["relations"] == []
 
 
 # A write that fails between reading and replacing the store (the process killed in the middle)

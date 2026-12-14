@@ -40,6 +40,7 @@ from harness.entries.manifest import CONNECTIONS, Download
 from harness.runtime import winsock_unix
 from harness.runtime.toolchain_install import InstallError
 from tests.entries.test_run_entry import _bwrap_works
+from tests.support.sources import assert_source
 
 ENTRY = "graphviz"
 GOOD = ('digraph G {\n  rankdir=LR;\n  user -> api [label="request"];\n  api -> db;\n'
@@ -142,7 +143,7 @@ def test_its_manifest_calls_no_model_and_draws_typed_pictures():
     e = _entry()
     assert e is not None, "graphviz is not listed in adapters/index.yaml"
     m = e.manifest
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert m.upstream.licence == "EPL-2.0" and m.upstream.tag == "16.1.1"
     assert m.upstream.repo == "https://gitlab.com/graphviz/graphviz"
     assert m.models.protocol == "none"

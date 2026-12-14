@@ -56,7 +56,7 @@ os encadeia em um único pipeline que você executa a partir de uma conversa.
   Researcher, ou agentes que você mesmo criou. Nada começa até você mandar
   ([Agentes](../../guides/agents.md)).
 - **Um plano montado a partir do catálogo.** Descreva o que você quer. O Haskap pergunta o que
-  precisa e propõe um fluxo de trabalho com base em 117 entradas do catálogo: agentes de programação
+  precisa e propõe um fluxo de trabalho com base em 111 entradas do catálogo: agentes de programação
   (OpenCode, Codex, OpenHands, Aider e outros), scanners de segurança (Trivy, Gitleaks,
   OSV-Scanner, Opengrep), ferramentas de pesquisa, documentação e mídia, e pacotes de skills. Cada
   uma é fixada em uma versão e executada exatamente como seus autores a fizeram ([Entradas do
@@ -121,7 +121,7 @@ cd haskap
 O `setup.sh` instala o que estiver faltando, confere cada download com o hash fixado e
 abre o Haskap no seu navegador. Execute-o de novo a qualquer momento para continuar ou reparar uma
 instalação. `./setup.sh --required-only` pula as entradas do catálogo, e
-`./setup.sh check` mostra o que está instalado. Detalhes: [Primeiros passos](../../install/getting-started.md).
+`./setup.sh status` mostra o que está instalado. Detalhes: [Primeiros passos](../../install/getting-started.md).
 
 ## Primeira inicialização
 

@@ -248,6 +248,7 @@
  "Automatic (this computer’s language)": "自动（这台电脑的语言）",
  "Choose your language": "选择你的语言",
  "Could not check for updates": "无法检查更新",
+ "Haskap could not read the release information from GitHub. Try again later.": "Haskap 无法读取 GitHub 上的版本发布信息。请稍后重试。",
  "Finish the current backend action, then choose Update again.": "请先完成当前的后端操作，然后再次选择“更新”。",
  "Haskap downloads the update and checks its signature, then opens it in your software installer, which asks for your password.": "Haskap 会下载更新并检查其签名，然后在你的软件安装程序中打开它；安装程序会要求输入密码。",
  "Haskap downloads the update, checks its signature, then restarts. Running agents stop; your data is kept.": "Haskap 会下载更新、检查其签名，然后重新启动。正在运行的智能体会停止；你的数据会保留。",

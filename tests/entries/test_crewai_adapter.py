@@ -29,6 +29,7 @@ from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from tests.support import crewai_world as cw
 from tests.support import grant_probe
+from tests.support.sources import assert_source
 
 jailed = pytest.mark.skipif(not cw.ready(), reason="crewAI is not installed here, or no sandbox")
 URL = "https://example.org/yield"
@@ -45,7 +46,7 @@ def role_of(body: dict) -> str:
 
 def test_its_manifest_upstream_copy_and_lockfile():
     e = cw.entry()
-    assert e.source_refusal() == ""
+    assert_source(e)
     m = e.manifest
     assert (m.upstream.tag, m.upstream.licence) == ("1.15.45", "MIT")
     assert m.shelf == "software" and m.group == "teams"

@@ -84,6 +84,9 @@ def run_outputs(run_dir: Path) -> list[dict]:
     if not ((host / "run.json").is_file() or (host / "workflow.json").is_file()):
         return []
     latest: dict[tuple[str, str, str], tuple[dict, dict]] = {}
+    # The last audit record naming an output wins, even if the clock repeated or went
+    # back. One record can give several files for the same output.
+    newest: dict[tuple[str, str], dict] = {}
     # How the run ended (its last host_ended's kind), "" while it has not, or it went on after.
     ended = ""
     try:
@@ -105,6 +108,7 @@ def run_outputs(run_dir: Path) -> list[dict]:
                     if isinstance(o, dict) and o.get("path"):
                         key = (str(e.get("state") or ""), str(o.get("name") or ""),
                                str(o["path"]))
+                        newest[key[:2]] = e
                         latest.pop(key, None)
                         latest[key] = (e, o)
     except OSError:
@@ -113,11 +117,6 @@ def run_outputs(run_dir: Path) -> list[dict]:
         # It ended without its result (its checks did not pass, it was rejected, a step failed):
         # its page says nothing was kept, so nothing of it is in the Library.
         return []
-    # Only each step's newest version of an output: an earlier run of the step made way for it.
-    # Of two with the same time (Windows' clock moves in steps of about 15 ms), the later line.
-    newest: dict[tuple[str, str], tuple[str, int]] = {}
-    for i, ((node, name, _path), (e, _o)) in enumerate(latest.items()):
-        newest[(node, name)] = max(newest.get((node, name), ("", -1)), (str(e.get("ts") or ""), i))
     settings = _json(host / "run.json")
     started = _json(run_dir.parent / ".ui" / run_dir.name / "started.json")
     plan = started.get("plan") if isinstance(started.get("plan"), dict) else {}
@@ -125,8 +124,8 @@ def run_outputs(run_dir: Path) -> list[dict]:
     rid = run_dir.name
     root = run_dir.resolve()
     rows = []
-    for i, ((node, name, path), (e, o)) in enumerate(latest.items()):
-        if (str(e.get("ts") or ""), i) != newest[(node, name)]:
+    for (node, name, path), (e, o) in latest.items():
+        if e is not newest[(node, name)]:
             continue
         p = (run_dir / path).resolve()
         if not p.is_relative_to(root):
@@ -221,12 +220,14 @@ def mark_replaced(row: dict, by: dict) -> dict:
     return line
 
 
-# Brings back a replaced entry whose bytes (``sha256``) were uploaded again.
-def unreplace(sha256: str) -> None:
+# An accepted upload brings the bytes back without erasing the record of a deletion.
+def restore_upload(sha256: str) -> None:
+    restored = {"event": "library_restored", "sha256": sha256,
+                "at": datetime.now(UTC).isoformat(timespec="seconds")}
     if sha256 in replaced():
-        jsonl.append(private_json.config_dir() / REPLACED,
-                     {"event": "library_restored", "sha256": sha256,
-                      "at": datetime.now(UTC).isoformat(timespec="seconds")})
+        jsonl.append(private_json.config_dir() / REPLACED, restored)
+    if any(row["sha256"] == sha256 for row in tombstones()):
+        jsonl.append(private_json.config_dir() / TOMBSTONES, restored)
 
 
 def used_bytes() -> int:
@@ -236,13 +237,21 @@ def used_bytes() -> int:
     return sum(row["size"] for row in index(roots, tickets))
 
 
+# Returns: Deletions still in effect, in journal order. A re-upload can happen in the
+#   same second as a deletion, so the order of the records decides which came last.
 def tombstones() -> list[dict]:
     path = private_json.config_dir() / TOMBSTONES
-    return jsonl.read_jsonl(path) if path.is_file() else []
-
-
-def tombstone(sha256: str) -> dict | None:
-    return next((row for row in reversed(tombstones()) if row.get("sha256") == sha256), None)
+    deleted = {}
+    if path.is_file():
+        for row in jsonl.read_jsonl(path):
+            sha = row.get("sha256")
+            if not isinstance(sha, str):
+                continue
+            if row.get("event") == "library_deleted":
+                deleted[sha] = row
+            elif row.get("event") == "library_restored":
+                deleted.pop(sha, None)
+    return list(deleted.values())
 
 
 def active_uses(runs_roots: list[Path], row: dict) -> list[str]:

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import os
 
 import pytest
 
@@ -27,6 +28,21 @@ def server_words(tmp_path, monkeypatch):
     words._SERVER_CACHE.clear()
     yield folder
     words._SERVER_CACHE.clear()
+
+
+# A translation replaced within the same filesystem clock tick still changes size.
+@pytest.mark.parametrize("folder,read", [("SERVER", words.server_catalogue),
+                                         ("CATALOG", words.catalog_catalogue)])
+def test_catalogue_refreshes_when_only_its_size_changes(tmp_path, monkeypatch, folder, read):
+    monkeypatch.setattr(words, folder, tmp_path)
+    path = tmp_path / "fr.json"
+    path.write_text(json.dumps({"Hello": "Salut"}))
+    before = path.stat()
+    first = read("fr")
+    assert first["Hello"] == "Salut" and read("fr") is first
+    path.write_text(json.dumps({"Hello": "Bonjour"}))
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    assert read("fr")["Hello"] == "Bonjour"
 
 
 def test_english_is_as_written_and_a_translation_fills_its_placeholders(server_words, monkeypatch):

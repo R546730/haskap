@@ -19,6 +19,7 @@ import pytest
 
 from harness.entries import broker, install, packs, registry
 from tests.entries.test_pr_agent_adapter import OPEN
+from tests.support.sources import assert_source
 
 
 def _entry() -> registry.Entry:
@@ -32,7 +33,8 @@ def test_it_is_a_sound_pack_of_the_pinned_cli():
     m = e.manifest
     assert m.upstream.commit == "7c07e0584ba8a92bf55c869cef4dabfbac00197c"
     assert m.upstream.tag == "v4.5.1"
-    assert m.upstream.licence == "MIT" and e.source_refusal() == ""
+    assert m.upstream.licence == "MIT"
+    assert_source(e)
     assert packs.problems(e) == [] and list(m.pack.hosts) == ["claude-code", "codex", "opencode"]
     assert m.install.method == "npm-ci" and m.compute.machine is True
     assert set(m.pack.tools) == {"marp"}
@@ -129,4 +131,4 @@ def test_codex_converts_a_deck_in_the_jail(tmp_path):
     html = (ws / "slides.html").read_text(encoding="utf-8")
     assert "Haskap Berries" in html and "<svg" in html
     assert any("marp slides.md" in c for c in Checker.asked)
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())

@@ -37,6 +37,7 @@ import json
 import os
 import re
 import uuid
+from collections import deque
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -108,7 +109,8 @@ def _stamp(v: object) -> str:
 def _conversation(cid: str, raw: object, kind: str = "planner") -> dict:
     raw = raw if isinstance(raw, dict) else {}
     rels = []
-    for r in raw.get("relations") or []:
+    relations = raw.get("relations")
+    for r in relations if isinstance(relations, list) else ():
         of = r.get("of") if isinstance(r, dict) else None
         if isinstance(of, dict) and r.get("kind") in RELATIONS and of.get("kind") in KINDS \
                 and isinstance(of.get("id"), str) and _ID.match(of["id"]):
@@ -156,29 +158,33 @@ def _project(pid: str, raw: object) -> dict:
 def _load(tickets_root: Path | str) -> dict:
     path = store_path(tickets_root)
     try:
-        text = file_lock.read_text(path, encoding="utf-8")
+        raw = json.loads(file_lock.read_text(path, encoding="utf-8"))
     except FileNotFoundError:
         return _blank()
     except OSError as exc:
         raise ConversationError(f"{STORE_NAME} cannot be read: {exc}") from exc
-    try:
-        raw = json.loads(text)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise ConversationError(f"{STORE_NAME} is not JSON") from exc
     if not isinstance(raw, dict) or raw.get("v") != FORMAT_VERSION:
+        raise ConversationError(f"{STORE_NAME} is not a version {FORMAT_VERSION} store")
+    projects = raw.get("projects") or {}
+    conversations = raw.get("conversations") or {}
+    declined = raw.get("declined") or []
+    if not isinstance(projects, dict) or not isinstance(conversations, dict) \
+            or not isinstance(declined, list):
         raise ConversationError(f"{STORE_NAME} is not a version {FORMAT_VERSION} store")
     doc = _blank()
     settings = raw.get("settings") if isinstance(raw.get("settings"), dict) else {}
     doc["settings"].update(settings)
     doc["settings"]["auto_group"] = settings.get("auto_group", True) is not False
-    for pid, p in (raw.get("projects") or {}).items():
+    for pid, p in projects.items():
         if isinstance(pid, str) and _PID.match(pid):
             doc["projects"][pid] = _project(pid, p)
     # Grouping keys of projects a person deleted ("repo:<owner/name>", "workspace:<path>"):
     # automatic grouping leaves their conversations Ungrouped.
-    doc["declined"] = sorted({k for k in raw.get("declined") or []
+    doc["declined"] = sorted({k for k in declined
                               if isinstance(k, str) and k.startswith(("repo:", "workspace:"))})
-    for cid, c in (raw.get("conversations") or {}).items():
+    for cid, c in conversations.items():
         if isinstance(cid, str) and _ID.match(cid):
             rec = _conversation(cid, c)
             if rec["project_id"] and rec["project_id"] not in doc["projects"]:
@@ -313,7 +319,10 @@ def set_title(tickets_root: Path | str, cid: str, title: str, *, kind: str = "pl
 
     def change(doc):
         rec = _entry(doc, cid, kind)
-        rec.update(title=flat, title_source="user" if flat else "")
+        # Manual changes restart the inactivity period, just as pinning does.
+        source = "user" if flat else ""
+        if (rec["title"], rec["title_source"]) != (flat, source):
+            rec.update(title=flat, title_source=source, last_activity=now())
         return dict(rec)
     return _change(tickets_root, change)
 
@@ -331,7 +340,8 @@ def set_project(tickets_root: Path | str, cid: str, project_id: str, *, kind: st
         if project_id and project_id not in doc["projects"]:
             raise ConversationError("That project does not exist any more.")
         rec = _entry(doc, cid, kind)
-        rec.update(project_id=project_id or "", project_source="manual")
+        if rec["project_id"] != (project_id or "") or rec["project_source"] != "manual":
+            rec.update(project_id=project_id or "", project_source="manual", last_activity=now())
         if project_id:
             p = doc["projects"][project_id]
             p["updated"] = now()
@@ -453,7 +463,8 @@ def set_use_context(tickets_root: Path | str, cid: str, on: bool, *, kind: str =
 
     def change(doc):
         rec = _entry(doc, cid, kind)
-        rec["use_context"] = on
+        if rec["use_context"] != on:
+            rec.update(use_context=on, last_activity=now())
         return dict(rec)
     return _change(tickets_root, change)
 
@@ -669,8 +680,8 @@ def group(tickets_root: Path | str, found: list[dict]) -> list[str]:
     convs = cur["conversations"]
 
     # True when f could change something: never decided, with a signal not yet acted on (an
-    # origin counts when it is in a project, is placed in this pass, or the relation is new).
-    def open_(f, placing=()):
+    # origin counts when it is in a project or the relation is new).
+    def open_(f):
         rec = convs.get(f["id"]) or {}
         if rec.get("project_source"):
             return False
@@ -679,24 +690,40 @@ def group(tickets_root: Path | str, found: list[dict]) -> list[str]:
             known = any(r["of"] == {"kind": of.get("kind"), "id": of.get("id")}
                         for r in rec.get("relations") or [])
             return bool((convs.get(f["origin"]) or {}).get("project_id")) \
-                or f["origin"] in placing or (bool(of) and not known)
+                or (bool(of) and not known)
         sig = signal_of(f.get("repo"), f.get("workspace"))
         # (One never placed whose key is no longer declined is open again: a person accepted
         # the repository back by moving another of its conversations into a project.)
         return bool(sig) and (rec.get("signal") != sig or (
             not rec.get("project_id") and sig not in cur["declined"]))
-    usable = [f for f in found if _ID.match(str(f.get("id") or ""))]
-    placing = {f["id"] for f in usable if not f.get("origin") and open_(f)}
-    # A chain (a resumed run of a revision of a run) is followed to its end.
-    while True:
-        more = {f["id"] for f in usable if f.get("origin") and f["id"] not in placing
-                and open_(f, placing)}
-        if not more:
-            break
-        placing |= more
-    todo = [f for f in usable if f["id"] in placing]
-    if not todo:
+    usable = {f["id"]: f for f in found if _ID.match(str(f.get("id") or ""))}
+    # Index the followers once. Even a known relation needs another look when its
+    # origin gains a project in this pass. Never follow through a manual placement.
+    followers: dict[str, list[str]] = {}
+    for cid, f in usable.items():
+        if f.get("origin") and not (convs.get(cid) or {}).get("project_source"):
+            followers.setdefault(f["origin"], []).append(cid)
+    placing = {cid for cid, f in usable.items() if open_(f)}
+    if not placing:
         return []
+    pending = list(placing)
+    while pending:
+        for cid in followers.get(pending.pop(), ()):
+            if cid not in placing:
+                placing.add(cid)
+                pending.append(cid)
+
+    # Start with the conversations that have a signal of their own, then visit each
+    # origin before its followers. A cycle has no first member, so keep its input order.
+    todo = {cid: f for cid, f in usable.items() if cid in placing}
+    ready = deque(cid for cid, f in todo.items() if not f.get("origin"))
+    ready.extend(cid for cid, f in todo.items() if f.get("origin") and f["origin"] not in todo)
+    order = []
+    while ready:
+        cid = ready.popleft()
+        order.append(todo.pop(cid))
+        ready.extend(followers.get(cid, ()))
+    order.extend(todo.values())
 
     def change(doc):
         if not doc["settings"].get("auto_group", True):
@@ -705,16 +732,6 @@ def group(tickets_root: Path | str, found: list[dict]) -> list[str]:
         by_repo = {p["repo"]: pid for pid, p in doc["projects"].items() if p["repo"]}
         by_ws = {p["workspace"]: pid for pid, p in doc["projects"].items() if p["workspace"]}
         names = {p["name"].lower() for p in doc["projects"].values()}
-        # Conversations with a signal of their own first, then the ones that follow another,
-        # again until none is left to place, so an origin is placed before what follows it.
-        own = [f for f in todo if not f.get("origin")]
-        rest = [f for f in todo if f.get("origin")]
-        order = list(own)
-        while rest:
-            ready = [f for f in rest if f["origin"] not in {x["id"] for x in rest}]
-            ready = ready or rest
-            order += ready
-            rest = [f for f in rest if f not in ready]
         for f in order:
             rec = _entry(doc, f["id"], f.get("kind") or "planner")
             if rec["project_source"]:
