@@ -24,6 +24,7 @@ import time
 from dataclasses import dataclass, field
 
 from harness.runtime import private_json, request_settings
+from harness.ui.words import tr
 
 KEY = "request_limit"
 RECOMMENDED = "recommended"
@@ -186,15 +187,16 @@ def lowered(limit: Limit, n: int | None, recommended: int | None) -> Limit:
 # Side effects: Holds request_settings.LOCK; rewrites the file with every other key kept.
 def save(value, *, entry: str = "", confirmed: bool = False) -> dict:
     if entry and not _ENTRY.match(str(entry)):
-        return {"ok": False, "error": "There is no such entry in the catalog."}
+        return {"ok": False, "error": tr("There is no such entry in the catalog.")}
     c = None
     if value is not None or not entry:
         c = choice(value)
         if c is None:
-            return {"ok": False, "error": f"{LABEL}: choose Recommended, No limit, or a whole "
-                                          f"number from {MIN} to {MAX:,}"}
+            return {"ok": False, "error": tr(
+                "Model requests per run: choose Recommended, No limit, or a whole number "
+                "from {min} to {max}", min=MIN, max=f"{MAX:,}")}
     if c == NONE and confirmed is not True:
-        return {"ok": False, "confirm": True, "error": f"{LABEL}: confirm No limit first"}
+        return {"ok": False, "confirm": True, "error": tr("Model requests per run: confirm No limit first")}
     with private_json.locked(request_settings.LOCK):
         doc = _file()
         s = _of(doc.get(KEY))

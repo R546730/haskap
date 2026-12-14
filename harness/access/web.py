@@ -55,6 +55,7 @@ from harness.access.sessions import (
     browser_summary,
     default_store,
 )
+from harness.ui.words import tr
 
 
 # An HTTP status and its JSON body.
@@ -87,7 +88,7 @@ def _one(source: dict | None, name: str) -> str:
 
 # Returns: The 401 Result for a request without a valid session.
 def _signed_out() -> Result:
-    return Result(401, {"error": "This browser is not signed in. Sign in again.",
+    return Result(401, {"error": tr("This browser is not signed in. Sign in again."),
                         "reason": "signed_out", "locked": True})
 
 
@@ -140,7 +141,7 @@ class Access:
     # Returns: 200 with the challenge view and binding, or the LoginError's Result.
     def sign_in(self, body: dict, *, client: str, origin: str) -> Result:
         if not all(_encodable(v) for v in (body or {}).values()):
-            return Result(400, {"error": "That sign-in has characters that cannot be sent.",
+            return Result(400, {"error": tr("That sign-in has characters that cannot be sent."),
                                 "reason": "input"})
         try:
             out = self.logins.sign_in(_one(body, "email"), _one(body, "password"),
@@ -165,8 +166,8 @@ class Access:
         current = owner.load()
         if current is None or owner.subject(current) != c.subject:
             # The owner changed while the code was on its way.
-            return Result(403, {"error": "The owner of this Haskap changed meanwhile. Sign in "
-                                         "again.", "reason": "ended"})
+            return Result(403, {"error": tr("The owner of this Haskap changed meanwhile. Sign in "
+                                            "again."), "reason": "ended"})
         if c.mail is not None:
             # A repaired sign-in: the app password worked and the owner
             # entered its code, so it is saved now.
@@ -197,8 +198,8 @@ class Access:
         current = owner.load()
         sender = login.mail_repair(current) if current is not None else ""
         if not sender:
-            return Result(409, {"error": "The mail settings are repaired on the computer that "
-                                         "runs Haskap: ./setup.sh recover-owner.",
+            return Result(409, {"error": tr("The mail settings are repaired on the computer that "
+                                            "runs Haskap: ./setup.sh recover-owner."),
                                 "reason": "no_repair"})
         try:
             secret = config.app_password(_one(body, "app_password"))
@@ -206,7 +207,7 @@ class Access:
             return Result(400, {"error": str(exc).capitalize() + ".", "reason": "mail",
                                 "field": "app_password"})
         if not secret:
-            return Result(400, {"error": "Paste the new Gmail app password.", "reason": "mail",
+            return Result(400, {"error": tr("Paste the new Gmail app password."), "reason": "mail",
                                 "field": "app_password"})
         try:
             view = self.logins.repair(_one(body, "pending"), _one(body, "binding"),
@@ -246,7 +247,7 @@ class Access:
             return _signed_out()
         what = _one(body, "what")
         if what not in CHANGES or what not in purposes:
-            return Result(400, {"error": "Choose what to change.", "reason": "input"})
+            return Result(400, {"error": tr("Choose what to change."), "reason": "input"})
         try:
             right = self.logins.check_current_password(
                 _one(body, "current_password"), current.password_hash, client=client,
@@ -254,7 +255,7 @@ class Access:
         except LoginError as exc:
             return _error(exc)
         if not right:
-            return Result(401, {"error": "The current password is not correct.",
+            return Result(401, {"error": tr("The current password is not correct."),
                                 "reason": "wrong"})
         to = [("owner", current.email)]
         data: dict = {}
@@ -276,9 +277,9 @@ class Access:
         else:
             new_email = config.normalise_email(_one(body, "new_email"))
             if not config.valid_email(new_email):
-                return Result(400, {"error": "Enter the new email address.", "reason": "input"})
+                return Result(400, {"error": tr("Enter the new email address."), "reason": "input"})
             if new_email.lower() == current.email.lower():
-                return Result(400, {"error": "That is already the owner's address.",
+                return Result(400, {"error": tr("That is already the owner's address."),
                                     "reason": "input"})
             to.append(("new", new_email))
             data["email"] = new_email
@@ -310,7 +311,7 @@ class Access:
             return _error(exc)
         current = owner.load()
         if current is None or owner.subject(current) != c.subject:
-            return Result(409, {"error": "The owner changed meanwhile; nothing was changed.",
+            return Result(409, {"error": tr("The owner changed meanwhile; nothing was changed."),
                                 "reason": "ended"})
         try:
             if c.purpose == "crews":
@@ -368,7 +369,7 @@ class Access:
             n = self.sessions.revoke_all()
             return Result(200, {"revoked": n, "signed_out": True, "devices": []})
         if not device or not self.sessions.revoke(device):
-            return Result(404, {"error": "No signed-in device has that name; reload the list.",
+            return Result(404, {"error": tr("No signed-in device has that name; reload the list."),
                                 "reason": "no_device"})
         return Result(200, {"revoked": 1, "signed_out": device == current.device,
                             "devices": self.owner_devices(session_id)})

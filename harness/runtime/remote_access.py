@@ -39,6 +39,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from harness.paths import config_dir
+from harness.ui.words import tr
 
 
 # Returns the setting's path, <settings folder>/remote-access.json.
@@ -418,15 +419,16 @@ def save_caddyfile(origin: str, upstream_port: int, extra: list[str] | tuple[str
     path = Path(found["path"])
     write_trust_files()
     ensure_server_cert([origin, *extra])
-    restart = f"Restart the gateway to use it: docker restart {CONTAINER}"
+    restart = tr("Restart the gateway to use it: {command}", command=f"docker restart {CONTAINER}")
     if found["state"] == "customised":
         return {"ok": False, **found,
-                "detail": f"{path} was changed after Haskap wrote it (or Haskap did not write "
-                          "it), so Haskap left it as it is. To update it, copy the changes you "
-                          "want from the configuration shown here into that file, or move that "
-                          f"file away and save again. {restart}."}
+                "detail": tr("{path} was changed after Haskap wrote it (or Haskap did not write "
+                             "it), so Haskap left it as it is. To update it, copy the changes you "
+                             "want from the configuration shown here into that file, or move "
+                             "that file away and save again. {restart}.", path=path,
+                             restart=restart)}
     if found["state"] == "current":
-        return {"ok": True, **found, "detail": f"{path} is already this configuration."}
+        return {"ok": True, **found, "detail": tr("{path} is already this configuration.", path=path)}
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".tmp-", dir=path.parent)
     try:
@@ -438,8 +440,9 @@ def save_caddyfile(origin: str, upstream_port: int, extra: list[str] | tuple[str
         Path(tmp).unlink(missing_ok=True)
         raise
     if found["state"] == "absent":
-        return {"ok": True, **found, "detail": f"Saved as {path}."}
-    return {"ok": True, **found, "detail": f"Updated {path}. {restart}."}
+        return {"ok": True, **found, "detail": tr("Saved as {path}.", path=path)}
+    return {"ok": True, **found, "detail": tr("Updated {path}. {restart}.", path=path,
+                                                     restart=restart)}
 
 
 # Restarts the gateway's container so it reads its trust files again. The generated
@@ -456,29 +459,29 @@ def reload_gateway(timeout: float = 60.0) -> dict:
     docker = shutil.which("docker")
     if not docker:
         return {"reloaded": False, "state": "no_docker",
-                "detail": "Docker is not on this computer. If you run the gateway yourself, "
-                          "restart it so it uses the new list of device certificates."}
+                "detail": tr("Docker is not on this computer. If you run the gateway yourself, "
+                             "restart it so it uses the new list of device certificates.")}
     env = subprocess_env()
     try:
         got = subprocess.run([docker, "inspect", "-f", "{{.State.Running}}", CONTAINER],
                              capture_output=True, text=True, timeout=20, env=env, check=False)
         if got.returncode != 0 or got.stdout.strip() != "true":
             return {"reloaded": False, "state": "not_running",
-                    "detail": "The gateway is not running. It uses the new list of device "
-                              "certificates when it starts."}
+                    "detail": tr("The gateway is not running. It uses the new list of device "
+                                 "certificates when it starts.")}
         done = subprocess.run([docker, "restart", "-t", "5", CONTAINER], capture_output=True,
                               text=True, timeout=timeout, env=env, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"reloaded": False, "state": "failed",
-                "detail": f"The gateway could not be restarted ({exc}). Run docker restart "
-                          f"{CONTAINER}."}
+                "detail": tr("The gateway could not be restarted ({why}). Run {command}.",
+                             why=exc, command=f"docker restart {CONTAINER}")}
     if done.returncode != 0:
         why = (done.stderr or done.stdout).strip()[:300]
         return {"reloaded": False, "state": "failed",
-                "detail": f"The gateway could not be restarted ({why}). Run docker restart "
-                          f"{CONTAINER}."}
+                "detail": tr("The gateway could not be restarted ({why}). Run {command}.",
+                             why=why, command=f"docker restart {CONTAINER}")}
     return {"reloaded": True, "state": "restarted",
-            "detail": "The gateway was restarted and uses the new list of device certificates."}
+            "detail": tr("The gateway was restarted and uses the new list of device certificates.")}
 
 
 # After a device certificate was made or revoked: writes the trust files again, when the
@@ -798,7 +801,7 @@ def start_gateway(origin: str, upstream_port: int, wait: float = 90.0,
     state = gateway_state()
     if state == "no_docker":
         return {"ok": False, "state": "no_docker",
-                "detail": "Docker is not on this computer. Install Docker, then press Turn on again."}
+                "detail": tr("Docker is not on this computer. Install Docker, then press Turn on again.")}
     data = data_volume((gateway_dir() / ROOT_FILE).read_bytes())
     if state != "absent":
         # A container made for another authority (or before there was one) is made again.
@@ -817,15 +820,16 @@ def start_gateway(origin: str, upstream_port: int, wait: float = 90.0,
         code, said = _docker(["restart", "-t", "5", CONTAINER], 60)
     if code != 0:
         return {"ok": False, "state": "failed", "kept": kept,
-                "detail": f"The gateway did not start ({said})."}
+                "detail": tr("The gateway did not start ({why}).", why=said)}
     root = gateway_dir() / ROOT_FILE
     deadline = time.monotonic() + wait
-    last = {"detail": "The gateway did not answer."}
+    last = {"detail": tr("The gateway did not answer.")}
     while True:
         last = check_gateway(origin, str(root), timeout=5)
         if last.get("ok"):
             return {"ok": True, "state": "running", "kept": kept,
-                    "detail": "The gateway is running for " + normalise_origin(origin) + "."}
+                    "detail": tr("The gateway is running for {origin}.",
+                                 origin=normalise_origin(origin))}
         if time.monotonic() >= deadline:
             return {"ok": False, "state": "no_answer", "kept": kept, "detail": last["detail"]}
         time.sleep(0.5)
@@ -940,7 +944,8 @@ def check_gateway(origin: str, ca_file: str = "", timeout: float = 8.0) -> dict:
         ctx = ssl.create_default_context(cafile=ca_file or None)
     except (OSError, ValueError) as exc:
         return {"ok": False, "verified": False,
-                "detail": f"The certificate file {ca_file} could not be read ({exc})."}
+                "detail": tr("The certificate file {path} could not be read ({why}).",
+                             path=ca_file, why=exc)}
     if not ca_file:
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
@@ -951,7 +956,7 @@ def check_gateway(origin: str, ca_file: str = "", timeout: float = 8.0) -> dict:
         ctx.load_cert_chain(str(crt), str(key))
     except (OSError, ValueError, ssl.SSLError) as exc:
         return {"ok": False, "verified": False,
-                "detail": f"Haskap's check certificate could not be used ({exc})."}
+                "detail": tr("Haskap's check certificate could not be used ({why}).", why=exc)}
     u = urlsplit(o)
     req = urllib.request.Request(o + "/healthz", method="GET")
     # Requested from the execution computer: the name is resolved here, as
@@ -966,14 +971,18 @@ def check_gateway(origin: str, ca_file: str = "", timeout: float = 8.0) -> dict:
             body = None
         ok = isinstance(body, dict) and bool(body.get("ok"))
         return {"ok": ok, "verified": verified,
-                "detail": ("The gateway answered for " + o + " and Haskap is running behind it."
-                           if ok else "The gateway answered, but not with Haskap.")
-                          + ("" if verified else " The certificate was not verified from the execution computer.")}
+                "detail": (tr("The gateway answered for {origin} and Haskap is running behind "
+                              "it.", origin=o) if ok
+                           else tr("The gateway answered, but not with Haskap."))
+                          + ("" if verified else " " + tr(
+                              "The certificate was not verified from the execution computer."))}
     except urllib.error.HTTPError as exc:
         if exc.code in (502, 503, 504):
             return {"ok": False, "verified": verified,
-                    "detail": f"The gateway is running for {o}, but Haskap did not answer it (HTTP {exc.code})."}
-        return {"ok": False, "verified": verified, "detail": f"The gateway answered HTTP {exc.code}."}
+                    "detail": tr("The gateway is running for {origin}, but Haskap did not answer it "
+                                 "(HTTP {code}).", origin=o, code=exc.code)}
+        return {"ok": False, "verified": verified, "detail": tr("The gateway answered HTTP {code}.",
+                                                                     code=exc.code)}
     except ssl.SSLError as exc:
         return {"ok": False, "verified": verified, "detail": _tls_failure(exc)}
     except (urllib.error.URLError, OSError) as exc:
@@ -981,8 +990,9 @@ def check_gateway(origin: str, ca_file: str = "", timeout: float = 8.0) -> dict:
         if isinstance(reason, ssl.SSLError):
             return {"ok": False, "verified": verified, "detail": _tls_failure(reason)}
         return {"ok": False, "verified": verified,
-                "detail": f"Nothing answered at {u.hostname}:{u.port or 443} ({reason}). Start the "
-                          "gateway, or check the address."}
+                "detail": tr("Nothing answered at {address} ({why}). Start the gateway, or "
+                             "check the address.", address=f"{u.hostname}:{u.port or 443}",
+                             why=reason)}
 
 
 # Returns: What a TLS failure says: the gateway refused Haskap's check certificate (it runs
@@ -991,7 +1001,7 @@ def _tls_failure(exc: ssl.SSLError) -> str:
     why = str(exc.reason or exc)
     if any(w in why.upper() for w in ("CERTIFICATE_REQUIRED", "BAD_CERTIFICATE",
                                       "UNKNOWN_CA", "CERTIFICATE_UNKNOWN")):
-        return (f"The gateway refused Haskap's check certificate ({why}). It may be running "
-                f"with older trust files: save its file again and run docker restart "
-                f"{CONTAINER}.")
-    return f"The gateway's certificate was not accepted ({why})."
+        return tr("The gateway refused Haskap's check certificate ({why}). It may be running "
+                  "with older trust files: save its file again and run {command}.", why=why,
+                  command=f"docker restart {CONTAINER}")
+    return tr("The gateway's certificate was not accepted ({why}).", why=why)

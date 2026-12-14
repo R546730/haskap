@@ -26,6 +26,7 @@ import time
 from dataclasses import dataclass, field
 
 from harness.runtime import private_json
+from harness.ui.words import tr
 
 NAME = "web-search.json"
 LOCK = "web-search.lock"
@@ -259,19 +260,20 @@ def save_paid(on=None, connection=None, confirm: bool = False, rts=None) -> dict
     from harness.providers.search import refusals, routes
 
     if on is not None and not isinstance(on, bool):
-        return {"ok": False, "error": "Paid web search must be on or off."}
+        return {"ok": False, "error": tr("Paid web search must be on or off.")}
     if connection is not None and (not isinstance(connection, str) or (
             connection and connection not in routes.PAID_ROUTES)):
-        return {"ok": False, "error": "That key has no search Haskap can use."}
+        return {"ok": False, "error": tr("That key has no search Haskap can use.")}
     with private_json.locked(LOCK):
         doc = _read()
         now = _of(doc)
         if on and not now.paid_on and confirm is not True:
-            return {"ok": False, "error": "Confirm that it bills your key first."}
+            return {"ok": False, "error": tr("Confirm that it bills your key first.")}
         if connection and not routes.route_for(connection, rts, with_refusal=False).available:
             r = routes.route_for(connection, rts, with_refusal=False)
-            return {"ok": False, "error": f"{r.name} can't be used: "
-                                          f"{(r.reason or 'it cannot search now').rstrip('.')}."}
+            return {"ok": False, "error": tr(
+                "{name} can't be used: {why}.", name=r.name,
+                why=(r.reason or tr("it cannot search now")).rstrip("."))}
         paid = doc.get("paid") if isinstance(doc.get("paid"), dict) else {}
         paid = {**paid, "connection": now.paid_connection if connection is None else connection}
         if on is not None:

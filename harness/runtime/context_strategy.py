@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 
 from harness.catalog import capabilities
 from harness.runtime import private_json
+from harness.ui.words import tr
 
 NAME = "context-management.json"
 LOCK = "context-management.lock"
@@ -193,7 +194,7 @@ def save_profile(profile_id: str, mode: str) -> dict:
     if profile_id not in ap.BY_ID:
         return {"ok": False, "error": f"no agent profile {profile_id!r}"}
     if mode not in MODES:
-        return {"ok": False, "error": "Context management must be auto, quality or conserve"}
+        return {"ok": False, "error": tr("Context management must be auto, quality or conserve")}
     with private_json.locked(LOCK):
         doc = _read()
         raw = doc.get("profiles")

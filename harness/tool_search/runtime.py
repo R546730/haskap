@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from harness.runtime import toolchains
+from harness.ui.words import tr
 
 PREFIX = "tool-search-"
 # Changes when the installed folder's layout changes (a new folder then).
@@ -115,20 +116,20 @@ def find() -> Runtime | None:
 def preflight() -> dict:
     decl = declared()
     if not decl:
-        return {"state": "unavailable", "detail": "This Haskap pins no search model.",
+        return {"state": "unavailable", "detail": tr("This Haskap pins no search model."),
                 "fix": "", "home": "", "model": ""}
     if toolchains.unavailable(decl):
-        return {"state": "unavailable", "detail": f"Tool search uses keyword matching: "
-                                                  f"{toolchains.unavailable(decl)}.",
+        return {"state": "unavailable", "detail": tr("Tool search uses keyword matching: {why}.",
+                                                     why=toolchains.unavailable(decl)),
                 "fix": "", "home": "", "model": ""}
     rt = find()
     if rt is None:
         return {"state": "not_installed",
-                "detail": f"The search model is not installed, so tool search uses keyword "
-                          f"matching. Run {INSTALL_HINT} to install it (about 2 GB; nothing is "
-                          "sent anywhere when Haskap searches).",
+                "detail": tr("The search model is not installed, so tool search uses keyword "
+                             "matching. Run {command} to install it (about 2 GB; nothing is "
+                             "sent anywhere when Haskap searches).", command=INSTALL_HINT),
                 "fix": INSTALL_HINT, "home": str(home_dir(decl)), "model": ""}
-    return {"state": "ready", "detail": "Tool search: ready.", "fix": "", "home": str(rt.home),
+    return {"state": "ready", "detail": tr("Tool search: ready."), "fix": "", "home": str(rt.home),
             "model": rt.name}
 
 
