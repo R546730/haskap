@@ -48,7 +48,27 @@ function appAction(raw){
   }catch{}
   return null;
 }
-function redact(text){return String(text).replace(/(#(?:setup|token|grant)=)[^\s]+/gi,'$1[private]').replace(/([?&](?:token|access_token|code|password)=)[^\s&]+/gi,'$1[private]');}
+// What may be shown of backend output, error text and the startup log tail: the same text
+// with anything secret-shaped replaced. The patterns are anchored to shapes a secret
+// actually takes (an Authorization header, a known key prefix, userinfo in a URL, a named
+// query/fragment parameter, a PEM block), so an ordinary log line passes through untouched.
+// Over-redacting a log line is acceptable; showing a credential is not.
+function redact(text){
+  return String(text)
+    .replace(/-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----[\s\S]*?(?:-----END (?:[A-Z]+ )*PRIVATE KEY-----|$)/g,'[private]')
+    .replace(/(#(?:setup|token|grant)=)[^\s]+/gi,'$1[private]')
+    .replace(/([?&](?:token|access_token|refresh_token|id_token|api_key|apikey|secret|client_secret|password|passwd|code|grant|auth|session|sid|signature|sig)=)[^\s&]+/gi,'$1[private]')
+    .replace(/\b(Authorization\s*:\s*)(?:Bearer|Basic|Token)\s+[^\s"',;]+/gi,'$1[private]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/g,'Bearer [private]')
+    .replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@:]+(?::[^\s/@]*)?@/gi,'$1[private]@')
+    .replace(/\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}/g,'[private]')
+    .replace(/\bgh[pousr]_[A-Za-z0-9]{20,}/g,'[private]')
+    .replace(/\bgithub_pat_[A-Za-z0-9_]{20,}/g,'[private]')
+    .replace(/\bAKIA[0-9A-Z]{16}\b/g,'[private]')
+    .replace(/\bxox[baprs]-[A-Za-z0-9-]{10,}/g,'[private]')
+    .replace(/\bAIza[0-9A-Za-z_-]{35}\b/g,'[private]')
+    .replace(/\bglpat-[A-Za-z0-9_-]{20,}/g,'[private]');
+}
 function bootLink(text){const candidates=String(text).match(/http:\/\/127\.0\.0\.1:\d+(?:\/[^\s<>"']*)?/g)||[];for(const raw of candidates.reverse()){const value=/^http:\/\/127\.0\.0\.1:\d+$/.test(raw)?raw+'/':raw;const url=backendURL(value);if(url&&url.pathname==='/'&&!url.search)return url.href;}return null;}
 // Fixed scripts use existing UI controls, never a renderer bridge or backend command.
 function clickWorkspaceControl(selector){
