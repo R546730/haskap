@@ -642,10 +642,23 @@ class Acceptance(_Strict):
         return self
 
 
+# How an entry is installed (Install.method).
+_METHOD = Literal["pip-venv", "npm-ci", "binary", "release", "none"]
+
+
 class Install(_Strict):
     # "none": nothing to install, only for a skill pack (its skills are read from its
-    #   pinned source; its host entry is installed on its own).
-    method: Literal["pip-venv", "npm-ci", "binary", "release", "none"]
+    #   pinned source; its host entry is installed on its own). Where ``platform_method`` names
+    #   this computer's platform, its method there (``_here``).
+    method: _METHOD
+    # Its method on a platform where it is installed otherwise, by platform: a skill pack whose
+    #   programs run on a pinned container image on Linux and are a release of its own on
+    #   Windows (MLT: "none" with its image; on Windows, Shotcut's own build of melt, from
+    #   ``release``) names that platform with its method there. Read when the manifest is read
+    #   (``_here``): every platform is then named, the others with ``method`` as declared, and
+    #   ``method`` is this computer's, so every reader of it (installing, sizes, the broker)
+    #   sees this computer's. A release given this way names only platforms installed as one.
+    platform_method: dict[str, _METHOD] = Field(default_factory=dict)
     # pip-venv and npm-ci: the hash-locked lockfile, relative to the adapter folder. A
     #   release may have one too (with ``python``): a Python environment of its own beside
     #   its downloads, built the same way (an MCP server a pack gives its host).
@@ -748,6 +761,25 @@ class Install(_Strict):
     source_builds: str = ""
     source_build_requirements: str = ""
 
+    # Returns: ``data`` with ``platform_method`` naming every platform (``method`` as declared
+    #   for those it leaves out) and this platform's as its ``method``; unchanged without one.
+    # Errors: ValueError for a platform that is not one of PLATFORMS.
+    @model_validator(mode="before")
+    @classmethod
+    def _here(cls, data):
+        if not isinstance(data, dict) or not data.get("platform_method"):
+            return data
+        given = data["platform_method"]
+        unknown = [p for p in given if p not in PLATFORMS]
+        if unknown:
+            raise ValueError(f"install.platform_method names unknown platforms {unknown}")
+        every = {p: given.get(p, data.get("method")) for p in PLATFORMS}
+        return dict(data, platform_method=every, method=every[_platform_key()])
+
+    # Returns: Its method on platform ``plat`` (``platform_method``'s, else ``method``).
+    def method_on(self, plat: str) -> str:
+        return self.platform_method.get(plat, self.method)
+
     @field_validator("toolchains")
     @classmethod
     def _tools(cls, v: tuple[str, ...]) -> tuple[str, ...]:
@@ -810,9 +842,15 @@ class Install(_Strict):
             raise ValueError("install.method binary needs the toolchain it is pinned in")
         if self.build and self.method != "npm-ci":
             raise ValueError("install.build is for install.method npm-ci only")
-        if self.method == "release":
+        # The platforms it is a release on (its method there; every platform for a release).
+        releasing = {p for p in PLATFORMS if self.method_on(p) == "release"}
+        if self.method == "release" or releasing:
             if not self.release:
                 raise ValueError("install.method release needs a download for a platform")
+            unknown = [p for p in self.release if p in PLATFORMS and p not in releasing]
+            if unknown:
+                raise ValueError(f"install.release names platforms not installed as a release "
+                                 f"there (install.platform_method): {unknown}")
             unknown = [p for p in self.release if p not in PLATFORMS]
             if unknown:
                 raise ValueError(f"unknown release platforms {unknown} (known: "
@@ -2916,6 +2954,22 @@ class EntryManifest(_Strict):
             raise ValueError("; ".join(bad))
         return self
 
+    # Returns: ``data`` without its skill pack's container tools where this platform's needs
+    #   (sandbox.platform_needs) leave the container engine out, as its engine images are
+    #   (Sandbox._here): there its programs are its own installation's (pack.platform_tools).
+    @model_validator(mode="before")
+    @classmethod
+    def _containers_here(cls, data):
+        if not isinstance(data, dict):
+            return data
+        sandbox, pack = data.get("sandbox"), data.get("pack")
+        here = (sandbox or {}).get("platform_needs", {}) if isinstance(sandbox, dict) else {}
+        if not isinstance(pack, dict) or not pack.get("container_tools") \
+                or not isinstance(here, dict) or _platform_key() not in here \
+                or "container-engine" in (here[_platform_key()] or ()):
+            return data
+        return dict(data, pack={k: v for k, v in pack.items() if k != "container_tools"})
+
     # Returns: self when its graph's own entry points are entry points it has.
     @model_validator(mode="after")
     def _graph_points(self) -> EntryManifest:
@@ -2960,8 +3014,9 @@ class EntryManifest(_Strict):
             if p.max_connections is not None and p.max_connections >= most:
                 raise ValueError(f"entry point {p.id!r}: max_connections narrows its entry's "
                                  f"({most}), so it is less")
-        if self.install.method == "release" and self.compute.platforms:
-            extra = [p for p in self.compute.platforms if p not in self.install.release]
+        if self.compute.platforms:
+            extra = [p for p in self.compute.platforms if p not in self.install.release
+                     and self.install.method_on(p) == "release"]
             if extra:
                 raise ValueError(f"compute.platforms {extra} have no release build")
         return self
@@ -3236,12 +3291,19 @@ class EntryManifest(_Strict):
             # pinned: a release (an engine, and the environment its MCP server runs in), or,
             # for an engine that is Python alone, a hash-locked Python environment, or for one
             # that is Node packages, npm ci from its lockfile (the Excalidraw CLI).
-            if self.install.method not in ("release", "pip-venv", "npm-ci"):
+            # (On each platform it gives them on: its tools and servers everywhere, its
+            # platform_tools on their own platforms, each where install.platform_method says.)
+            on = (self.platforms if self.pack.tools or self.pack.mcp or self.pack.python
+                  or mounted else tuple(self.pack.platform_tools))
+            if any(self.install.method_on(p) not in ("release", "pip-venv", "npm-ci")
+                   for p in on):
                 raise ValueError("a skill pack with tools installs them as a release "
                                  "(install.method: release), a Python environment "
                                  "(pip-venv) or Node packages (npm-ci)")
+            released = self.install.method == "release" \
+                or "release" in self.install.platform_method.values()
             for plat, prog in ({"": self.install.program, **self.install.programs}.items()
-                               if self.install.method == "release" and not mode else ()):
+                               if released and not mode else ()):
                 # Its program on each platform is one of its tools there (an own client's is
                 # its own program, run by its own entry points). (An MCP server's command on
                 # Windows is its Windows build: the name with .exe.)
