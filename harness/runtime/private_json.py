@@ -33,7 +33,7 @@ def number(v: object) -> float:
         return 0.0
     try:
         f = float(v)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 0.0
     return f if math.isfinite(f) else 0.0
 
