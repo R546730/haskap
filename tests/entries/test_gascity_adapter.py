@@ -122,6 +122,15 @@ def test_its_manifest_pins_and_routes():
     assert m.controls["risky_commands"] == "hooks"
     assert m.controls["pause"] == "proxy-hold-and-stop"
     assert m.install.program == "gascity/gc"
+    # No Windows build: its release builds gc for Linux and macOS alone, gc locks its files
+    # with syscall.Flock (which Go has not on Windows), and its sessions run in tmux; so
+    # Windows is refused for that alone.
+    source = ROOT / m.source.path
+    release = (source / ".goreleaser.yml").read_text(encoding="utf-8")
+    assert re.findall(r"goos:\n((?:\s+- \w+\n)+)", release) == ["      - linux\n      - darwin\n"]
+    assert "syscall.Flock(" in (source / "cmd" / "gc" / "controller.go").read_text(
+        encoding="utf-8")
+    assert not any(p.startswith("windows") for p in m.platforms)
     for platform, extra in m.install.extra.items():
         names = [Path(d.url).name for d in extra]
         assert any(n.startswith("beads_1.3.2_") for n in names), platform
