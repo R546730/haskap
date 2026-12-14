@@ -375,6 +375,16 @@ def mirror_of(cid: str) -> dict | None:
     return doc if doc and doc.get("role") == "member" else None
 
 
+# Returns: The conversation whose invited agents can be mentioned alongside people.
+def _conversation(node, cid: str) -> dict:
+    from harness.crews import chat
+
+    try:
+        return chat._read(node.conversations, cid)
+    except (OSError, ValueError):
+        return {}
+
+
 # Returns: (status, answer) for a chat box message in a member's mirror: it goes to the
 #   crew's host (it waits in the outbox, shown as sending, until the host takes it).
 def say_in_mirror(crew_doc: dict, text: str) -> tuple[int, dict]:
@@ -386,7 +396,8 @@ def say_in_mirror(crew_doc: dict, text: str) -> tuple[int, dict]:
     # People of yours it @mentions who are not in the crew yet: brought in (introduced to the
     # host by you), when the crew lets you.
     brought, problems = [], []
-    for p in chat.mentioned(text, node.place.people()):
+    agents = chat.agent_names(_conversation(node, crew_doc["conversation"])) if "@" in text else []
+    for p in chat.mentioned(text, node.place.people(), agents):
         if crew_mod.member(crew_doc, p["id"]) is not None:
             continue
         try:
@@ -433,13 +444,13 @@ def host_say(cid: str, text: str) -> dict | None:
     doc = node.crew_of_conversation(cid)
     if doc is not None and doc.get("role") != "host":
         return None
-    hits = chat.mentioned(text, node.place.people())
+    if doc is None and "@" not in text:
+        return None
+    conv = _conversation(node, cid) if "@" in text else {}
+    agents = chat.agent_names(conv)
+    hits = chat.mentioned(text, node.place.people(), agents)
     if doc is None and not hits:
         return None
-    try:
-        conv = chat._read(node.conversations, cid)
-    except (OSError, ValueError):
-        conv = {}
     brought, problems = [], []
     if doc is None:
         title = ((conv.get("task") or {}).get("title") or (conv.get("workflow") or {}).get("name")
@@ -461,7 +472,7 @@ def host_say(cid: str, text: str) -> dict | None:
     me = node.place.my_id()
     names = [m["name"] for m in doc.get("members") or [] if m["id"] != me]
     return {"crew": doc["id"], "brought": brought, "problems": problems,
-            "only_people": chat.only_for_people(text, names, chat.agent_names(conv))}
+            "only_people": chat.only_for_people(text, names, agents)}
 
 
 # Says ``text`` (yours) in your crew conversation ``cid`` with no turn of Haskap's: a message

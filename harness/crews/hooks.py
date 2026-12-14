@@ -95,7 +95,7 @@ def teammate_says(node, doc: dict, peer: str, name: str, text: str, mid: str) ->
         try:
             with chat.speaking_as(peer, name):
                 conv = groupchat._load_conv(Planner, cid, root)
-                conv.run(chat.without_people(text, people))
+                conv.run(chat.without_people(text, people, agents))
             return
         except conversation.Busy:
             # Someone is speaking: Haskap answers when they finish (as a message of yours waits).
