@@ -60,7 +60,10 @@ STANDIN_PREFIX = "HASKAP_KIMI_STANDIN_"
 OAUTH_HOST_ENV = "KIMI_CODE_OAUTH_HOST"
 BASE_URL_ENV = "KIMI_CODE_BASE_URL"
 IDLE_SECONDS = 900
-START_SECONDS = 60
+# Seconds a sandboxed start (its token's rotation, its server's first healthy answer) may take.
+# On Windows a jail's launch first waits for the one lock every Haskap process on the computer
+# takes to change an access list (windows_sandbox), which other launches may hold for a minute.
+START_SECONDS = 180 if sys.platform == "win32" else 60
 # Seconds the server has to end after SIGTERM before SIGKILL (``_kill``).
 KILL_GRACE = 5.0
 TIMEOUT_S = 15.0
@@ -628,7 +631,8 @@ def token() -> str:
 
 # Makes the CLI issue a new server token (``kimi web rotate-token``), so a token from
 # an earlier start stops working. Its printed output is not read.
-# Errors: ServerError ``start_failed`` when it fails; subprocess.TimeoutExpired after 60 s.
+# Errors: ServerError ``start_failed`` when it fails; subprocess.TimeoutExpired after
+#   START_SECONDS.
 def _rotate(found: dict, home: Path, workdir: Path) -> None:
     argv, ro = cli_argv(found, "web", "rotate-token")
     from harness.runtime.run_env import subprocess_env
@@ -636,8 +640,8 @@ def _rotate(found: dict, home: Path, workdir: Path) -> None:
     # No network: it only writes the token file.
     proc = subprocess.run(jail_argv(argv, ro=ro, home=home, workdir=workdir, network=False),
                           env=subprocess_env(_env(home), harness_tools=False),
-                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, check=False,
-                          stdin=subprocess.DEVNULL, cwd=workdir)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=START_SECONDS,
+                          check=False, stdin=subprocess.DEVNULL, cwd=workdir)
     # The token is printed; it is not read from here, and never logged.
     if proc.returncode != 0 or not (cli_home() / "server.token").is_file():
         raise ServerError("start_failed", "The Kimi Code CLI could not make a server token.",

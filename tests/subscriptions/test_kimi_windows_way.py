@@ -86,3 +86,26 @@ def test_a_real_process_reaches_kimi_through_the_kimi_gate(monkeypatch):
     assert way.hosts == frozenset(h.lower() for h in KIMI_HOSTS) and way.target_port == 443
     assert env["HTTPS_PROXY"] == f"http://127.0.0.1:{cc.STANDIN_PORT}" and env["NO_PROXY"] == ""
     assert forward.socket == way.path
+
+
+# A sandboxed start of the CLI (its token's rotation, its server's first answer, its ACP
+# session's initialize) waits as long as a Windows launch may take: the launch first waits on
+# the one access-list lock every Haskap process on the computer takes, held by others for up
+# to a minute or more.
+def test_a_sandboxed_start_waits_as_long_as_a_windows_launch_may(monkeypatch, tmp_path):
+    import subprocess
+
+    assert ks.START_SECONDS >= 180
+    seen: dict = {}
+
+    def run(argv, **kw):
+        seen["timeout"] = kw.get("timeout")
+        return subprocess.CompletedProcess(argv, 1, "", "")
+
+    monkeypatch.setattr(ks, "cli_argv", lambda found, *a: (["kimi", *a], ()))
+    monkeypatch.setattr(ks, "jail_argv", lambda argv, **kw: argv)
+    monkeypatch.setattr(ks, "_env", lambda home, **kw: {})
+    monkeypatch.setattr(ks.subprocess, "run", run)
+    with pytest.raises(ks.ServerError):
+        ks._rotate({}, tmp_path, tmp_path)
+    assert seen["timeout"] == ks.START_SECONDS
