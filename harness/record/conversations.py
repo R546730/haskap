@@ -315,7 +315,10 @@ def set_title(tickets_root: Path | str, cid: str, title: str, *, kind: str = "pl
 
     def change(doc):
         rec = _entry(doc, cid, kind)
-        rec.update(title=flat, title_source="user" if flat else "")
+        # Manual changes restart the inactivity period, just as pinning does.
+        source = "user" if flat else ""
+        if (rec["title"], rec["title_source"]) != (flat, source):
+            rec.update(title=flat, title_source=source, last_activity=now())
         return dict(rec)
     return _change(tickets_root, change)
 
@@ -333,7 +336,8 @@ def set_project(tickets_root: Path | str, cid: str, project_id: str, *, kind: st
         if project_id and project_id not in doc["projects"]:
             raise ConversationError("That project does not exist any more.")
         rec = _entry(doc, cid, kind)
-        rec.update(project_id=project_id or "", project_source="manual")
+        if rec["project_id"] != (project_id or "") or rec["project_source"] != "manual":
+            rec.update(project_id=project_id or "", project_source="manual", last_activity=now())
         if project_id:
             p = doc["projects"][project_id]
             p["updated"] = now()
@@ -455,7 +459,8 @@ def set_use_context(tickets_root: Path | str, cid: str, on: bool, *, kind: str =
 
     def change(doc):
         rec = _entry(doc, cid, kind)
-        rec["use_context"] = on
+        if rec["use_context"] != on:
+            rec.update(use_context=on, last_activity=now())
         return dict(rec)
     return _change(tickets_root, change)
 

@@ -277,6 +277,29 @@ def get_status(ui, path):
         return exc.code, json.loads(exc.read())
 
 
+# Organizing an old conversation is activity. Automatic grouping should leave its age alone.
+def test_cleanup_waits_after_organizing_a_conversation(ui, monkeypatch):
+    st = ui["state"]
+    root = st.tickets_root
+    now = ct.now_utc().replace(microsecond=0)
+    monkeypatch.setattr(conv, "now", lambda: ct.stamp(now))
+    renamed, moved, context, automatic = [
+        hr.planner(f"planner-{i:016x}") for i in range(1, 5)]
+    project = conv.create_project(root, "Active work")
+    assert care.eligible(st, 7, now) == [renamed, moved, context, automatic]
+    assert post(ui, f"/api/conversation/{renamed}/rename", {"title": "New title"})[0] == 200
+    assert post(ui, f"/api/conversation/{moved}/move", {"project_id": project["id"]})[0] == 200
+    assert post(ui, f"/api/conversation/{context}/context", {"use_context": False})[0] == 200
+    conv.group(root, [{"id": automatic, "kind": "planner", "repo": "octo/calc"}])
+    assert care.eligible(st, 7, now + 6 * DAY) == [automatic]
+    # Replaying an unchanged setting must not keep postponing cleanup.
+    monkeypatch.setattr(conv, "now", lambda: ct.stamp(now + 6 * DAY))
+    conv.set_title(root, renamed, "New title")
+    conv.set_project(root, moved, project["id"])
+    conv.set_use_context(root, context, False)
+    assert care.eligible(st, 7, now + 7 * DAY) == [renamed, moved, context, automatic]
+
+
 # Pin takes true or false only; automatic cleanup is saved and read back; it moves a conversation
 # with Haskap idle for its days to Trash, never a pinned one, and its preview counts them; the
 # retention then deletes it 30 days later.
