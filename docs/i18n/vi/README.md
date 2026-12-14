@@ -56,7 +56,7 @@ chuyện.
   Researcher, hoặc các agent bạn tự tạo. Không có gì bắt đầu cho đến khi bạn lên tiếng
   ([Agent](../../guides/agents.md)).
 - **Kế hoạch dựng từ danh mục.** Mô tả điều bạn muốn. Haskap hỏi những gì nó cần và đề xuất một
-  workflow từ 117 mục trong danh mục: agent lập trình (OpenCode, Codex, OpenHands, Aider và nhiều
+  workflow từ 111 mục trong danh mục: agent lập trình (OpenCode, Codex, OpenHands, Aider và nhiều
   agent khác), trình quét bảo mật (Trivy, Gitleaks, OSV-Scanner, Opengrep), công cụ nghiên cứu, tài
   liệu và đa phương tiện, cùng các bộ skill. Mỗi mục được ghim vào một phiên bản và chạy đúng như
   tác giả đã làm ra ([Các mục trong danh mục](../../guides/entries.md)).
@@ -119,7 +119,7 @@ cd haskap
 `setup.sh` cài những gì còn thiếu, kiểm tra mọi bản tải xuống với mã băm đã ghim, và
 mở Haskap trong trình duyệt của bạn. Chạy lại bất cứ lúc nào để tiếp tục hoặc sửa một
 bản cài. `./setup.sh --required-only` bỏ qua các mục trong danh mục, và
-`./setup.sh check` cho biết những gì đã cài. Chi tiết: [Bắt đầu](../../install/getting-started.md).
+`./setup.sh status` cho biết những gì đã cài. Chi tiết: [Bắt đầu](../../install/getting-started.md).
 
 ## Lần khởi động đầu
 

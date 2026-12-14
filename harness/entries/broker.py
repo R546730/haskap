@@ -383,7 +383,7 @@ def apple_run_dirs(suffix: str) -> list[Path]:
     for name in ("DARWIN_USER_TEMP_DIR", "DARWIN_USER_CACHE_DIR"):
         # (Python's os.confstr does not know these names: getconf does.)
         try:
-            base = subprocess.run(["/usr/bin/getconf", name], capture_output=True, text=True,
+            base = subprocess.run(["/usr/bin/getconf", name], check=False, capture_output=True, text=True,
                                   timeout=10, env={"PATH": "/usr/bin:/bin"}).stdout.strip()
         except (OSError, subprocess.SubprocessError):
             continue

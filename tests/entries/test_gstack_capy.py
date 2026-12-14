@@ -140,7 +140,7 @@ def _server(capy: Capy):
             if self.headers.get("Authorization") != f"Bearer {KEY}":
                 return self._send(401, {"_tag": "capy/Unauthorized"})
             p = u.path.removeprefix("/api/v1")
-            one = lambda k: (q.get(k) or [None])[0]  # noqa: E731
+            one = lambda k: (q.get(k) or [None])[0]
             m = re.fullmatch(r"/threads/([^/]+)(/.*)?", p)
             if p == "/projects" and method == "GET":
                 return self._send(200, {"items": [{"id": "proj_1", "name": "Widgets", "code": "WID",
@@ -180,8 +180,8 @@ def _server(capy: Capy):
             if p == "/usage/series" and method == "GET":
                 tid = one("threadIds")
                 i, o = capy.tokens.get(tid, (0, 0))
-                half = lambda n: n // 2  # noqa: E731 - two daily buckets
-                row = lambda n_i, n_o, day: {"start": f"2026-12-{day}T00:00:00.000Z", "end": "x", "dimensions": {"threadId": tid},  # noqa: E731
+                half = lambda n: n // 2  # two daily buckets
+                row = lambda n_i, n_o, day: {"start": f"2026-12-{day}T00:00:00.000Z", "end": "x", "dimensions": {"threadId": tid},
                                              "llmDollars": 1, "imageDollars": 0, "vmDollars": 0, "standaloneTokenFeeDollars": 0, "billedDollars": 1,
                                              "referenceDollars": {"connectedSubscription": 0, "byok": 0},
                                              "tokens": {"inputTokens": n_i, "outputTokens": n_o, "cacheReadTokens": 0, "cacheWriteTokens": 0}}
@@ -232,7 +232,7 @@ def _env(tmp_path: Path, capy: Capy | None = None, **more) -> dict:
 
 def _run(program: str, env: dict, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run([_bun(), "--no-env-file", "--config=/dev/null", str(SHIM / "capy-run.ts"), *args],
-                          input=program, capture_output=True, text=True, env=env, timeout=120)
+                          check=False, input=program, capture_output=True, text=True, env=env, timeout=120)
 
 
 def _crew(env: dict, *ids: str) -> None:
@@ -329,7 +329,7 @@ def test_the_key_reaches_capy_s_host_alone(tmp_path, capy):
     # Capy's own API by default; another host is refused before any request is made.
     out = subprocess.run([_bun(), "--no-env-file", "--config=/dev/null", "-e",
                           f"import {{ apiBase }} from {json.dumps(str(SHIM / 'capy.ts'))}; console.log(apiBase({{}}))"],
-                         capture_output=True, text=True, timeout=60)
+                         check=False, capture_output=True, text=True, timeout=60)
     assert out.stdout.strip() == "https://api.capy.ai/api/v1"
     for elsewhere in ("https://evil.example/api/v1", "http://10.0.0.5:8080/api/v1", "ftp://127.0.0.1/x"):
         n = len(capy.requests)
@@ -376,7 +376,7 @@ def test_the_key_reaches_capy_s_host_alone(tmp_path, capy):
 
 def _runaway_program() -> str:
     text = (registry.load_one("gstack").source_dir / "runaway-stopper" / "SKILL.md").read_text()
-    return re.search(r"## 1\. Detect.*?```js\n(.*?)```", text, re.S).group(1)
+    return re.search(r"## 1\. Detect.*?```js\n(.*?)```", text, re.DOTALL).group(1)
 
 
 def test_runaway_stopper_s_own_program_runs_through_the_bridge(tmp_path, capy):
@@ -451,7 +451,7 @@ def test_the_gh_gate_lets_reads_through_and_writes_only_once_allowed(tmp_path):
     subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", "https://github.com/Acme/Widgets.git"], check=True)
 
     def gh(*args, **more):
-        return subprocess.run(["gh", *args], cwd=repo, capture_output=True, text=True, env={**env, **more})
+        return subprocess.run(["gh", *args], check=False, cwd=repo, capture_output=True, text=True, env={**env, **more})
 
     for read in (("pr", "view", "41", "--json", "headRefOid"), ("run", "list"), ("api", "repos/acme/widgets/pulls/41"),
                  ("api", "graphql", "-f", "query=query { viewer { login } }"), ("auth", "status"), ("repo", "view")):
@@ -492,7 +492,7 @@ def test_the_git_gate_holds_pushes_to_a_server_until_allowed(tmp_path):
         subprocess.run(["git", "-C", str(repo), *args], check=True)
 
     def git(*args):
-        return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, env=env)
+        return subprocess.run(["git", *args], check=False, cwd=repo, capture_output=True, text=True, env=env)
 
     # Not a push (a commit message that says push included): the jail's git, at once.
     assert git("log", "--oneline", "-1").stdout.strip().endswith("push this")
@@ -546,7 +546,7 @@ def _mcp(env: dict, *calls: dict) -> list[dict]:
              {"jsonrpc": "2.0", "method": "notifications/initialized"}]
     lines += [{"jsonrpc": "2.0", "id": i + 1, **c} for i, c in enumerate(calls)]
     p = subprocess.run([_bun(), "--no-env-file", "--config=/dev/null", str(SHIM / "gstack-mcp.ts")],
-                       input="".join(json.dumps(x) + "\n" for x in lines), capture_output=True, text=True, env=env, timeout=120)
+                       check=False, input="".join(json.dumps(x) + "\n" for x in lines), capture_output=True, text=True, env=env, timeout=120)
     got = sorted((json.loads(x) for x in p.stdout.splitlines() if x.strip()), key=lambda m: m["id"])
     assert len(got) == len(calls) + 1, p.stderr
     return got

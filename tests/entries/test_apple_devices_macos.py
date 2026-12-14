@@ -23,10 +23,10 @@ from pathlib import Path
 import pytest
 
 from harness.entries import broker, install, manifest, registry, support
-from harness.runtime import jail, macos_jail, macos_seatbelt
-# (Imported before a test stands in for the account database: it names its marks' folder from
-# the home it reads when first imported.)
-from harness.runtime import macos_process  # noqa: F401
+
+# (macos_process imported before a test stands in for the account database: it names its marks'
+# folder from the home it reads when first imported.)
+from harness.runtime import jail, macos_jail, macos_process, macos_seatbelt  # noqa: F401
 
 GRANT = macos_seatbelt.NAMED_GRANTS[broker.APPLE_DEVICES_GRANT]
 
