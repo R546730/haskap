@@ -13,8 +13,59 @@ async function hostFixture(launch=async()=> 'http://127.0.0.1:8765/#setup=privat
  const electron={app,BrowserWindow:Window,Menu:{buildFromTemplate:x=>x,setApplicationMenu:value=>{menu=value;}},dialog:{showMessageBox:async()=>({response:0})},ipcMain:{handle:(name,fn)=>handlers.set(name,fn),on:(name,fn)=>handlers.set(name,fn)},protocol:{registerSchemesAsPrivileged(){},handle(){}},shell:{openExternal:async url=>{openedExternally.push(url);throw Error('No external link should open');}}};
  const runtime={backendFor:()=>backend,stopLocal:()=>{stopCalls++;return stopLocalImpl();},prepareRoot:()=>'/packaged/source',launch:async(root,action,options)=>{launches.push({root,action});return launch(root,action,options);}};
  const main=path.join(__dirname,'../main.cjs');const context={require:name=>name==='electron'?electron:name==='./runtime.cjs'?runtime:name==='./policy.cjs'?require('../policy.cjs'):name==='./updater.cjs'?require('../updater.cjs'):name==='./removal.cjs'?removalStub:name==='./legacy.cjs'?{offerRemoval:async()=>'skipped'}:name==='./words.cjs'?require('../words.cjs'):name==='./setup_flow.cjs'?require('../setup_flow.cjs'):name==='./signin.cjs'?{...require('../signin.cjs'),openTerminal:signinOpen}:require(name),__dirname:path.dirname(main),process:{platform,on:(sig,fn)=>signals.set(sig,fn),env:{...process.env,HASKAP_QUIT_GRACE_MS:'20'},resourcesPath:process.resourcesPath,execPath:process.execPath,pid:1234},setTimeout,URL,Response,console};vm.runInNewContext(fs.readFileSync(main,'utf8'),context,{filename:'main.cjs'});await Promise.resolve();await Promise.resolve();
- return{setStop:fn=>{stopLocalImpl=fn;},signals,exits,windows,handlers,launches,messages,scripts,clicks,ui,app,openedExternally,removalCalls,get stopCalls(){return stopCalls;},get quits(){return quits;},get menu(){return menu;},start:()=>handlers.get('haskap:start')({sender:windows[0].webContents,senderFrame:windows[0].webContents.mainFrame})};
+ return{context,electron,setStop:fn=>{stopLocalImpl=fn;},signals,exits,windows,handlers,launches,messages,scripts,clicks,ui,app,openedExternally,removalCalls,get stopCalls(){return stopCalls;},get quits(){return quits;},get menu(){return menu;},start:()=>handlers.get('haskap:start')({sender:windows[0].webContents,senderFrame:windows[0].webContents.mainFrame})};
 }
+test('retrying a failed update check within 30 seconds never reports up to date',async t=>{
+ const host=await hostFixture(),updater=require('../updater.cjs'),states=[],dialogs=[];
+ await host.start();
+ const page=host.windows[1].webContents;
+ page.executeJavaScript=async script=>vm.runInNewContext(script,{window:{HaskapUpdates:{set:s=>states.push(s.state)}}});
+ host.electron.dialog.showMessageBox=async(_owner,options)=>{dialogs.push(options.type);return{response:0};};
+ host.app.getVersion=()=> '0.7.0-alpha.1';
+ let now=Date.now(),offline=true;
+ host.context.Date={now:()=>now};
+ t.mock.method(updater,'enabled',()=>true);
+ const check=t.mock.method(updater,'check',async({current})=>{
+   if(offline)throw Error('Offline');
+   return{state:'none',current};
+ });
+ const manual=()=>host.context.checkForUpdates({manual:true});
+
+ page.emit('did-finish-load');
+ assert.deepEqual(states,[]);
+ await manual();
+ now+=updater.MANUAL_GAP_MS-1;
+ await manual();
+ page.emit('did-finish-load');
+ assert.equal(check.mock.callCount(),1);
+ assert.deepEqual(dialogs,['warning']);
+ assert.deepEqual(states,[]);
+
+ now+=1;offline=false;
+ await manual();
+ await manual();
+ assert.equal(check.mock.callCount(),2);
+ assert.deepEqual(dialogs,['warning','info']);
+ assert.deepEqual(states,['none','none']);
+
+ // A later failure also invalidates the earlier successful answer.
+ now+=updater.MANUAL_GAP_MS;offline=true;
+ await manual();
+ await manual();
+ page.emit('did-finish-load');
+ assert.equal(check.mock.callCount(),3);
+ assert.deepEqual(dialogs,['warning','info','warning']);
+ assert.deepEqual(states,['none','none']);
+
+ // A failed background check must leave a verified update available.
+ check.mock.mockImplementationOnce(async({current})=>({state:'available',version:'0.7.0',current,offer:{}}));
+ await host.context.checkForUpdates();
+ await host.context.checkForUpdates();
+ await manual();
+ assert.equal(check.mock.callCount(),5);
+ assert.deepEqual(dialogs,['warning','info','warning']);
+ assert.deepEqual(states,['none','none','available','available']);
+});
 test('opening app creates startup only; explicit trusted Start creates isolated workspace',async()=>{
  const host=await hostFixture(),{windows,launches,handlers}=host;
  assert.equal(windows.length,1);assert.equal(launches.length,0);assert.equal(windows[0].url,'haskap://startup/index.html');assert(windows[0].options.webPreferences.preload.endsWith('preload.cjs'));
