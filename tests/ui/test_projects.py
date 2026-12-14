@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import subprocess
@@ -269,7 +270,7 @@ def test_group_follows_a_reversed_chain_without_rescanning_it(tmp_path):
 
     ids = [f"run-{i}" for i in range(100)]
     found = [Run(id=cid, kind="run", origin=parent, relation="resumed",
-                 of={"kind": "run", "id": parent}) for parent, cid in zip(ids, ids[1:])]
+                 of={"kind": "run", "id": parent}) for parent, cid in itertools.pairwise(ids)]
     found.reverse()
     found.append(Run(id=ids[0], kind="run", repo="octo/calc"))
     assert conv.group(tmp_path, found) == ids

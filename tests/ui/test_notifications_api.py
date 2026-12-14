@@ -175,9 +175,9 @@ def test_watcher_distinguishes_a_stop_from_an_unexpected_exit(tmp_path, monkeypa
     stopped, crashed = "host-20261019-000000-00aa01", "host-20261019-000000-00aa02"
     for rid in (stopped, crashed):
         hr.write_run(state.host_runs_root, rid, status={"status": "waiting"})
-    monkeypatch.setattr(watch, "_planner", lambda: {})
+    monkeypatch.setattr(watch, "_planner", dict)
     monkeypatch.setattr(watch, "_services", lambda after: None)
-    monkeypatch.setattr(watch, "_crew_invites", lambda: {})
+    monkeypatch.setattr(watch, "_crew_invites", dict)
     assert len(watch.scan(state, force=True)) == 2
     assert store.view()["needs"] == 2
 
