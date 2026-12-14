@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import posixpath
 import re
+import threading
 from pathlib import Path
 from typing import Literal
 
@@ -3166,17 +3167,42 @@ class EntryManifest(_Strict):
                              "its sandbox.engine_images")
 
 
+# Parsed manifests by (path, mtime, size): a manifest is frozen once checked, and the
+# catalog asks for the same ones thousands of times a request (every card's hosts, needs
+# and requirements look other entries up), so each file is parsed and validated once until
+# it changes on disk. A changed file (a newer pin, a test's own manifest) is read again.
+_LOADED: dict[tuple[str, int, int], EntryManifest] = {}
+_LOADED_LOCK = threading.Lock()
+
+
 # Returns: The manifest in ``path``, checked.
 # Errors: ValueError naming the file and every problem (a pydantic ValidationError is a
 #   ValueError), or for a file that is not a YAML mapping.
 def load(path: Path) -> EntryManifest:
-    data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    path = Path(path)
+    try:
+        st = path.stat()
+    except OSError:
+        st = None  # the read below raises as it always has
+    key = (str(path), st.st_mtime_ns, st.st_size) if st is not None else None
+    if key is not None:
+        with _LOADED_LOCK:
+            got = _LOADED.get(key)
+        if got is not None:
+            return got
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError(f"{path}: not a manifest (a YAML mapping)")  # noqa: TRY004
     try:
-        return EntryManifest.model_validate(data)
+        made = EntryManifest.model_validate(data)
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from exc
+    if key is not None:
+        with _LOADED_LOCK:
+            if len(_LOADED) > 512:
+                _LOADED.clear()
+            _LOADED[key] = made
+    return made
 
 
 # Returns: Where part ``name`` of manifest ``m`` (its nonfree_parts) keeps its pinned source,

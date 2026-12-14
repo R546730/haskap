@@ -43,11 +43,10 @@ STEP_TIMEOUT_S = 5400
 # Returns: What pins the tools ``entry``'s builds run with, every platform's: each pinned
 #   tool's version and sha256 as config/toolchains.yaml declares it.
 def tools_pin(entry) -> dict[str, dict[str, str]]:
-    decl = toolchains.declared()
     names = sorted({t for bs in entry.manifest.install.builds.values() for b in bs
                     for t in b.toolchains})
-    return {n: {"version": str((decl.get(n) or {}).get("version", "")),
-                "sha256": str((decl.get(n) or {}).get("sha256", ""))} for n in names}
+    return {n: {"version": str(toolchains.declared_one(n).get("version", "")),
+                "sha256": str(toolchains.declared_one(n).get("sha256", ""))} for n in names}
 
 
 # Returns: ``value`` with "{install}" and "{source}" filled in.

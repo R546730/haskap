@@ -134,8 +134,7 @@ def declared() -> dict:
     memo = pin_memo()
     if memo is not None and "local_llm_declared" in memo:
         return memo["local_llm_declared"]
-    d = toolchains.declared().get(SECTION)
-    d = d if isinstance(d, dict) else {}
+    d = toolchains.declared_one(SECTION)
     if memo is not None:
         memo["local_llm_declared"] = d
     return d

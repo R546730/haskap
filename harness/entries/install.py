@@ -116,8 +116,7 @@ def not_installed(entry: Entry) -> str:
 
 # Returns: The version config/toolchains.yaml pins for binary ``toolchain``, or "".
 def declared_version(toolchain: str) -> str:
-    return str((toolchains.declared().get(_DECLARED.get(toolchain, "")) or {})
-               .get("version") or "")
+    return str(toolchains.declared_one(_DECLARED.get(toolchain, "")).get("version") or "")
 
 
 def _refuse(message: str):
@@ -298,12 +297,11 @@ def _environments_pin(entry: Entry) -> dict:
         if env.builds:
             from harness.entries import py_source_build
 
-            decl = toolchains.declared()
-            one["build_tools"] = {t: (decl.get(t) or {}).get("sha256", "")
+            one["build_tools"] = {t: toolchains.declared_one(t).get("sha256", "")
                                   for t in py_source_build.TOOLS}
             if py_source_build.uses_node(entry.adapter_dir / env.builds):
                 # A web client built with the pinned Node (a builds line's --npm).
-                one["build_tools"]["node"] = (decl.get("node") or {}).get("sha256", "")
+                one["build_tools"]["node"] = toolchains.declared_one("node").get("sha256", "")
             one["cmake_toolchain"] = hashlib.sha256(
                 py_source_build.CMAKE_TOOLCHAIN.read_bytes()).hexdigest()
         if env.cuda:
@@ -319,14 +317,14 @@ def _environments_pin(entry: Entry) -> dict:
         # Its main environment's own source builds.
         from harness.entries import py_source_build
 
-        decl = toolchains.declared()
         out["(main)"] = {
             "builds": hashlib.sha256((entry.adapter_dir / m.source_builds).read_bytes()
                                      ).hexdigest(),
             "build_requirements": hashlib.sha256(
                 (entry.adapter_dir / m.source_build_requirements).read_bytes()).hexdigest()
             if m.source_build_requirements else "",
-            "build_tools": {t: (decl.get(t) or {}).get("sha256", "") for t in py_source_build.TOOLS},
+            "build_tools": {t: toolchains.declared_one(t).get("sha256", "")
+                            for t in py_source_build.TOOLS},
             "cmake_toolchain": hashlib.sha256(py_source_build.CMAKE_TOOLCHAIN.read_bytes()
                                               ).hexdigest()}
     return out

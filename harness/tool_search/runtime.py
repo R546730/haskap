@@ -47,7 +47,7 @@ class Runtime:
 
 # Returns: The tool_search section of config/toolchains.yaml ({} when none).
 def declared() -> dict:
-    return toolchains.declared().get("tool_search") or {}
+    return toolchains.declared_one("tool_search")
 
 
 # Returns: The sha256 hex digest of the pins: the section, LAYOUT and the files it names (the
