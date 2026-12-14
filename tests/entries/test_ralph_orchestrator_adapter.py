@@ -26,6 +26,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import tomllib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -111,6 +112,17 @@ def test_its_release_is_the_projects_own_published_build():
         assert "/releases/download/v2.12.0/ralph-cli-" in d.url and d.strip == 1
         assert published[d.url.rsplit("ralph-cli-", 1)[1].removesuffix(".tar.xz")] == d.sha256
     assert (SOURCE / "LICENSE").read_text(encoding="utf-8").startswith("MIT License")
+    # No Windows build: the project builds none ("Windows excluded: Ralph requires Unix PTY
+    # and signal handling"), and its adapters crate needs nix, a Unix-only crate, everywhere;
+    # so Windows is refused for that alone.
+    cargo = tomllib.loads((SOURCE / "Cargo.toml").read_text(encoding="utf-8"))
+    targets = cargo["workspace"]["metadata"]["dist"]["targets"]
+    assert targets and not any("windows" in t for t in targets)
+    assert "Windows excluded" in (SOURCE / "Cargo.toml").read_text(encoding="utf-8")
+    adapters = tomllib.loads((SOURCE / "crates" / "ralph-adapters" / "Cargo.toml").read_text(
+        encoding="utf-8"))
+    assert "nix" in adapters["dependencies"]
+    assert not any(p.startswith("windows") for p in m.platforms)
     inst = _installed("ralph-orchestrator")
     if inst is None:
         pytest.skip("Ralph Orchestrator is not installed here")
