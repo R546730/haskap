@@ -1242,6 +1242,11 @@ class KeyGate:
                 headers = [(k, v) for k, v in headers if k.lower() != "sec-websocket-extensions"]
             chunked = "chunked" in low.get("transfer-encoding", "").lower()
             length = int(low.get("content-length") or 0) if not chunked else -1
+            if not chunked and length < 0:
+                # A negative length is no framing at all: reading it as no body (or as
+                # read-to-the-end) would leave the body's bytes to be taken for the next
+                # request, so the connection is dropped instead.
+                raise ValueError("negative content-length")
             if signer and not ws and (length > MAX_BODY or (chunked and (
                     _by_hash(low) or low.get("x-amz-content-sha256", "").startswith(
                         key_sign._STREAMING)))):
@@ -1559,24 +1564,47 @@ def _h2_body(body: bytes, ctype: str, swaps, used) -> bytes:
     return body
 
 
+# Returns: Exactly ``n`` bytes read from ``f``.
+# Errors: OSError when ``f`` ends first: a short body is not a complete one, and what
+#   followed it would be taken for the next request or answer.
+def _exact(f, n: int) -> bytes:
+    out = []
+    while n > 0:
+        data = f.read(n)
+        if not data:
+            raise OSError("closed")
+        out.append(data)
+        n -= len(data)
+    return b"".join(out)
+
+
 # Returns: A request body read from ``f``: ``length`` bytes, or its chunks decoded.
-# Errors: ValueError for one larger than MAX_BODY.
+# Errors: ValueError for a negative size or one larger than MAX_BODY (checked before the
+#   bytes are read, so an oversized chunk is never taken into memory); OSError when ``f``
+#   ends before the body its framing promised.
 def _read_body(f, chunked: bool, length: int) -> bytes:
     if not chunked:
-        if length > MAX_BODY:
-            raise ValueError("body too large")
-        return f.read(length)
+        if length < 0 or length > MAX_BODY:
+            raise ValueError("body too large" if length > MAX_BODY else "negative length")
+        return _exact(f, length)
     body = b""
     while True:
-        size = int(f.readline(1024).split(b";", 1)[0].strip() or b"0", 16)
+        line = f.readline(1024)
+        if not line:
+            raise OSError("closed")
+        size = int(line.split(b";", 1)[0].strip() or b"0", 16)
+        if size < 0 or size > MAX_BODY - len(body):
+            raise ValueError("body too large" if size > 0 else "negative chunk size")
         if size == 0:
-            while f.readline(1024) not in (b"\r\n", b"\n", b""):
-                pass
-            return body
-        body += f.read(size)
-        f.readline(1024)
-        if len(body) > MAX_BODY:
-            raise ValueError("body too large")
+            while True:
+                trailer = f.readline(1024)
+                if trailer in (b"\r\n", b"\n"):
+                    return body
+                if not trailer:
+                    raise OSError("closed")
+        body += _exact(f, size)
+        if not f.readline(1024):
+            raise OSError("closed")
 
 
 # The largest request body spooled to disk here to be signed again (S3's limit on one PUT): one
@@ -1612,14 +1640,20 @@ def _spool_chunked(f, spool) -> tuple[str, object, int]:
             if not line:
                 raise OSError("closed")
             size = int(line.split(b";", 1)[0].strip() or b"0", 16)
+            if size < 0 or size > SPOOL_MAX - n:
+                # Checked before a byte of the chunk is read: a negative size would
+                # otherwise count the spool down and let it grow past SPOOL_MAX.
+                raise ValueError("body too large" if size > 0 else "negative chunk size")
             if size == 0:
-                while f.readline(MAX_HEAD) not in (b"\r\n", b"\n", b""):
-                    pass
+                while True:
+                    trailer = f.readline(MAX_HEAD)
+                    if trailer in (b"\r\n", b"\n"):
+                        break
+                    if not trailer:
+                        raise OSError("closed")
                 out.seek(0)
                 return h.hexdigest(), out, n
             n += size
-            if n > SPOOL_MAX:
-                raise ValueError("body too large")
             left = size
             while left:
                 data = f.read1(min(left, 1 << 20))
@@ -1628,7 +1662,8 @@ def _spool_chunked(f, spool) -> tuple[str, object, int]:
                 h.update(data)
                 out.write(data)
                 left -= len(data)
-            f.readline(1024)
+            if not f.readline(1024):
+                raise OSError("closed")
     except BaseException:
         out.close()
         raise
@@ -1730,6 +1765,9 @@ class _Unchunked:
                 raise OSError("closed")
             self.started = True
             self.left = int(line.split(b";", 1)[0].strip() or b"0", 16)
+            if self.left < 0:
+                # A negative chunk would make read1 ask the file for -1 bytes: all of it.
+                raise OSError("not HTTP chunks")
             if self.left == 0:
                 lines = []
                 while True:
@@ -1793,7 +1831,10 @@ class _Chunker:
 # they are (with their sizes and trailer).
 def _relay_body(f, to, chunked: bool, length: int) -> None:
     if not chunked:
-        left = max(0, length)
+        if length < 0:
+            # Sent on as no body, its bytes would be taken for the next request or answer.
+            raise ValueError("negative length")
+        left = length
         while left:
             data = f.read1(min(left, 65536))
             if not data:
@@ -1805,8 +1846,10 @@ def _relay_body(f, to, chunked: bool, length: int) -> None:
         line = f.readline(1024)
         if not line:
             raise OSError("closed")
-        to.sendall(line)
         size = int(line.split(b";", 1)[0].strip() or b"0", 16)
+        if size < 0:
+            raise ValueError("negative chunk size")
+        to.sendall(line)
         if size == 0:
             while True:
                 t = f.readline(MAX_HEAD)
@@ -1912,6 +1955,8 @@ def _relay_answer(sf, cli, method: str, swaps=()) -> tuple[int, bool]:
     fields = {k.strip().lower(): v.strip() for k, _, v in
               (ln.partition(":") for ln in raw.decode("latin-1").split("\r\n")[1:] if ln)}
     keep = first.startswith("HTTP/1.1") and "close" not in fields.get("connection", "").lower()
+    if "content-length" in fields and int(fields["content-length"] or 0) < 0:
+        raise ValueError("negative content-length")
     if method.upper() == "HEAD" or status in (204, 304):
         cli.sendall(raw)
         return status, keep
@@ -1940,7 +1985,7 @@ def _relay_answer(sf, cli, method: str, swaps=()) -> tuple[int, bool]:
         length = int(fields["content-length"] or 0)
         if all(len(r) == len(p) for r, p in pairs):
             cli.sendall(raw)
-            left = max(0, length)
+            left = length
             while left:
                 data = sf.read1(min(left, 65536))
                 if not data:
@@ -1980,6 +2025,8 @@ def _relay_chunks_scrubbed(f, to, sc: _Scrub) -> None:
         if not line:
             raise OSError("closed")
         size = int(line.split(b";", 1)[0].strip() or b"0", 16)
+        if size < 0:
+            raise ValueError("negative chunk size")
         if size == 0:
             chunk(sc.end())
             to.sendall(b"0\r\n")

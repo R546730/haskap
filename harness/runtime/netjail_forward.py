@@ -295,20 +295,40 @@ def _read_request(f):
     body = b""
     if "chunked" in fields.get("transfer-encoding", "").lower():
         while True:
-            size = int(f.readline(1024).split(b";", 1)[0].strip() or b"0", 16)
+            line = f.readline(1024)
+            if not line:
+                return None
+            size = int(line.split(b";", 1)[0].strip() or b"0", 16)
+            # Checked before the chunk is read: a negative size read as -1 would take
+            # the rest of the connection, and an oversized one the memory for it.
+            if size < 0 or size > MAX_BODY - len(body):
+                return None
             if size == 0:
-                while f.readline(1024) not in (b"\r\n", b"\n", b""):
-                    pass
+                while True:
+                    trailer = f.readline(1024)
+                    if trailer in (b"\r\n", b"\n"):
+                        break
+                    if not trailer:
+                        return None
                 break
-            body += f.read(size)
-            f.readline(1024)
-            if len(body) > MAX_BODY:
+            chunk = b""
+            while len(chunk) < size:
+                data = f.read(size - len(chunk))
+                if not data:
+                    return None          # short: not the body its framing promised
+                chunk += data
+            body += chunk
+            if not f.readline(1024):
                 return None
     else:
         n = int(fields.get("content-length") or 0)
-        if n > MAX_BODY:
+        if n < 0 or n > MAX_BODY:
             return None
-        body = f.read(n) if n else b""
+        while len(body) < n:
+            data = f.read(n - len(body))
+            if not data:
+                return None              # short: not the body its framing promised
+            body += data
     return lines, body
 
 

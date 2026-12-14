@@ -519,6 +519,95 @@ def test_the_answer_relay_takes_every_form_of_the_key_out(real):
     assert cli.out == framings["length"]
 
 
+
+# A body whose framing lies about its size is refused, never read as another size: a
+# negative Content-Length or chunk size (read(-1) would take the rest of the
+# connection), a chunk past the cap (checked before its bytes are read into memory),
+# and a body that ends before its framing promised (its shortfall would be taken for
+# the next request). The same in the jail's own relay (netjail_forward._read_request,
+# which refuses by returning None) and in the spool a signed body is held in.
+def test_a_body_whose_framing_lies_about_its_size_is_refused(tmp_path):
+    import io
+
+    from harness.runtime import netjail_forward
+
+    big = intercept.MAX_BODY + 1
+    # Content-Length: negative, oversized and short.
+    f = io.BytesIO(b"hello world")
+    with pytest.raises(ValueError):
+        intercept._read_body(f, False, -1)
+    assert f.tell() == 0                       # nothing was drained
+    with pytest.raises(ValueError):
+        intercept._read_body(io.BytesIO(b"x"), False, big)
+    with pytest.raises(OSError):
+        intercept._read_body(io.BytesIO(b"hi"), False, 5)
+    assert intercept._read_body(io.BytesIO(b"hello"), False, 5) == b"hello"
+    # Chunks: negative, oversized (refused before the chunk's bytes are read), short,
+    # and a last chunk with no closing line after its trailers.
+    with pytest.raises(ValueError):
+        intercept._read_body(io.BytesIO(b"-1\r\nhello\r\n0\r\n\r\n"), True, -1)
+    line = f"{big:x}\r\n".encode()
+    f = io.BytesIO(line + b"x" * 64)
+    with pytest.raises(ValueError):
+        intercept._read_body(f, True, -1)
+    assert f.tell() == len(line)
+    with pytest.raises(OSError):
+        intercept._read_body(io.BytesIO(b"5\r\nhi"), True, -1)
+    with pytest.raises(OSError):
+        intercept._read_body(io.BytesIO(b"2\r\nhi\r\n0\r\nX-T: 1\r\n"), True, -1)
+    assert intercept._read_body(
+        io.BytesIO(b"2\r\nhi\r\n0\r\nX-T: 1\r\n\r\n"), True, -1) == b"hi"
+    # The spool a signed body is held in: the same refusals at SPOOL_MAX.
+    with pytest.raises(ValueError):
+        intercept._spool_chunked(io.BytesIO(b"-1\r\nhi\r\n0\r\n\r\n"), tmp_path)
+    with pytest.raises(ValueError):
+        intercept._spool_chunked(
+            io.BytesIO(f"{intercept.SPOOL_MAX + 1:x}\r\n".encode() + b"x" * 8), tmp_path)
+    with pytest.raises(OSError):
+        intercept._spool_chunked(io.BytesIO(b"5\r\nhi"), tmp_path)
+    _digest, held, n = intercept._spool_chunked(
+        io.BytesIO(b"2\r\nhi\r\n0\r\n\r\n"), tmp_path)
+    assert n == 2 and held.read() == b"hi"
+    held.close()
+    # Relayed on as it comes: a negative length or chunk size sends nothing on.
+    class _To:
+        def __init__(self):
+            self.out = b""
+
+        def sendall(self, data):
+            self.out += data
+
+    for chunked, length, raw in ((False, -1, b"hello"), (True, 0, b"-1\r\nhello")):
+        to = _To()
+        with pytest.raises(ValueError):
+            intercept._relay_body(io.BytesIO(raw), to, chunked, length)
+        assert to.out == b""
+    with pytest.raises(OSError):
+        intercept._relay_body(io.BytesIO(b"5\r\nhi"), _To(), True, 0)
+    to = _To()
+    raw = b"2\r\nhi\r\n0\r\nX-T: 1\r\n\r\n"
+    intercept._relay_body(io.BytesIO(raw), to, True, 0)
+    assert to.out == raw
+    # Read unframed for aws-chunked signing: a negative chunk is not read-to-the-end.
+    with pytest.raises(OSError):
+        intercept._Unchunked(io.BytesIO(b"-1\r\nhello")).read1()
+    # The jail's relay reads the request whole or not at all.
+    def request(head: bytes, body: bytes = b""):
+        return netjail_forward._read_request(io.BytesIO(head + body))
+
+    assert request(b"POST / HTTP/1.1\r\nContent-Length: -1\r\n\r\n", b"hello") is None
+    assert request(f"POST / HTTP/1.1\r\nContent-Length: {big}\r\n\r\n".encode(),
+                   b"x") is None
+    assert request(b"POST / HTTP/1.1\r\nContent-Length: 5\r\n\r\n", b"hi") is None
+    chunked_head = b"POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n"
+    assert request(chunked_head, b"-1\r\nhello\r\n0\r\n\r\n") is None
+    assert request(chunked_head, f"{big:x}\r\n".encode() + b"x" * 8) is None
+    assert request(chunked_head, b"5\r\nhi") is None
+    lines, body = request(chunked_head, b"2\r\nhi\r\n0\r\nX-T: 1\r\n\r\n")
+    assert body == b"hi" and lines[0].startswith("POST")
+    lines, body = request(b"POST / HTTP/1.1\r\nContent-Length: 5\r\n\r\n", b"hello")
+    assert body == b"hello"
+
 def test_a_websocket_message_takes_the_key_in_its_documented_field(gate):
     ph = gate.given["DISCORD_BOT_TOKEN"]
     t = _connect(gate, "gateway.discord.gg")

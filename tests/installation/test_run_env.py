@@ -321,9 +321,6 @@ REVIEWED = {
     # (PATH/HOME/TMPDIR into its own temporary folder) plus FIXTURE_ENVIRONMENT;
     # nothing from os.environ is inherited.
     ("harness/runtime/macos_seatbelt.py", "_controls"),
-    # _mac_tool() runs Apple's own system tools (codesign, spctl, hdiutil) with the
-    # installer's environment; argv is fixed commands plus a pinned download path.
-    ("harness/runtime/toolchain_install.py", "_mac_tool"),
     # run_turn() starts the Seatbelt-jailed Claude CLI with the command and env
     # self._command() built (its own minimal policy env; no inherited credentials).
     ("harness/subscription/claude_runtime.py", "run_turn"),

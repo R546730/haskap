@@ -95,6 +95,21 @@ def test_each_secret_shape_is_removed_from_free_text(name):
     assert out.startswith("before ") and "redacted" in out
 
 
+# A private key larger than a small bound (a large RSA or post-quantum key armours to
+# tens of thousands of characters) is removed whole, ended or not: no part of its body
+# is shown past where a shorter pattern would have stopped matching.
+@pytest.mark.parametrize("size", [9000, 100000])
+@pytest.mark.parametrize("ended", [True, False])
+def test_a_large_private_key_block_is_removed_whole(size, ended):
+    body = ("PlantedLargeKeyBody0123456789+/\n" * (size // 32 + 1))[:size]
+    text = ("before -----BEGIN RSA PRIVATE KEY-----\n" + body
+            + ("\n-----END RSA PRIVATE KEY----- after" if ended else ""))
+    out = redaction.redact(text)
+    assert "PlantedLargeKeyBody" not in out
+    assert "[redacted private_key_block]" in out
+    assert out.startswith("before ")
+
+
 # Checks that ordinary text that looks like secrets (missing keys, counts, digests, ids,
 #   error codes) is left unchanged.
 def test_ordinary_text_is_left_alone():

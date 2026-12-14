@@ -35,6 +35,7 @@ import contextlib
 import json
 import os
 import re
+import tempfile
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -213,9 +214,16 @@ def remember(host_dir: Path, row: dict) -> None:
         rows = []
     rows = (rows if isinstance(rows, list) else []) + [row]
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp")
-    tmp.write_text(json.dumps(rows, indent=1), encoding="utf-8")
-    os.replace(tmp, path)
+    # A name mkstemp makes up and creates itself: a link planted at a guessed
+    # temporary name is never written through onto its target.
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(rows, indent=1))
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
     with contextlib.suppress(OSError, Exception):
         from harness import paths
 
