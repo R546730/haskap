@@ -68,6 +68,12 @@ from harness.runtime.jail import JailSpec
 # The mount group that gives a launch a desktop of its own (its display: harness.runtime.display
 # WindowsDesktop.mounts), where a Linux jail is given its X display's socket.
 DESKTOP_MOUNT = "--haskap-desktop"
+# The mount group ("--haskap-serve", SOCKET, PORT) that serves a Unix socket of Haskap's (the
+# browser relay's: harness.runtime.browser_relay) to the jail's programs at 127.0.0.1:PORT, where
+# a Linux jail binds the socket in and runs a forwarder of its own in front of the program: here
+# a forwarder in the container (harness.runtime.windows_forward), on a port of this launch's own
+# that every string naming PORT is rewritten to.
+SERVE_MOUNT = "--haskap-serve"
 # The places a Linux jail makes for itself, mapped to folders of this launch.
 JAIL_ROOTS = ("/run", "/tmp")
 # The loopback port a Linux jail's forwarder listens on (harness.entries.broker.PROXY_PORT):
@@ -463,6 +469,8 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
     dirs: list[Path] = []
     net = True
     desktop = False
+    # (socket, the port it is named by) of each SERVE_MOUNT.
+    served: list[tuple[str, int]] = []
 
     def mapped(named: str) -> Path:
         for root, private in sorted(roots.items(), key=lambda r: -len(r[0])):
@@ -528,6 +536,8 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
         elif op == DESKTOP_MOUNT and len(g) == 1:
             # Its display (harness.runtime.display.WindowsDesktop): a desktop of its own.
             desktop = True
+        elif op == SERVE_MOUNT and len(g) == 3 and str(g[2]).isdigit():
+            served.append((g[1], int(g[2])))
         else:
             raise Unsupported(f"the jail asks for {' '.join(g[:1])}, which has no Windows "
                               "sandbox form" + (" (a device: the GPU)" if op == "--dev-bind"
@@ -579,6 +589,22 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
         loopback[int(p)] = free_port()
         for host in ("127.0.0.1", "localhost"):
             aliases[f"{host}:{int(p)}"] = f"{host}:{loopback[int(p)]}"
+    # Each Unix socket served on loopback (SERVE_MOUNT): a forwarder in the container on a port
+    # of its own, named where the jail names the port it stands for.
+    serves: list[dict] = []
+    for sock, wanted in served:
+        from harness.runtime import windows_forward
+
+        real = os.path.realpath(sock)
+        if not os.path.exists(real):
+            raise Unsupported(f"the socket {real} it is to be served is not there")
+        grant(real, "use")
+        script = os.path.realpath(windows_forward.__file__)
+        grant(os.path.dirname(script), "read")
+        loopback[wanted] = free_port()
+        serves.append({"port": loopback[wanted], "socket": real, "script": script})
+        for host in ("127.0.0.1", "localhost"):
+            aliases[f"{host}:{wanted}"] = f"{host}:{loopback[wanted]}"
     if loopback:
         # And for a Python program, wherever it read the address (its sitecustomize).
         env["HASKAP_LOOPBACK_PORTS"] = ",".join(f"{p}={q}" for p, q in loopback.items())
@@ -657,6 +683,8 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
     }
     if desktop:
         plan["desktop"] = True
+    if serves:
+        plan["serves"] = serves
     from harness.runtime import windows_launch
 
     plan_path = scratch / PLAN_NAME

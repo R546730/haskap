@@ -216,6 +216,38 @@ def test_the_way_out_is_the_granted_socket_on_a_port_of_the_launchs_own(place):
         srv.close()
 
 
+# A Unix socket of Haskap's served to the jail on loopback (windows_jail.SERVE_MOUNT: the
+# browser relay's): the socket alone granted, a forwarder of its own in the container on a port
+# of the launch's own, and every name of the port it stands for rewritten to that one.
+def test_a_served_socket_is_given_a_forwarder_on_a_port_of_the_launchs_own(place):
+    sock = place.tmp / "cdp.sock"
+    srv = winsock_unix.unix_listen(str(sock))
+    try:
+        layout = jail.JailSpec(chdir=place.work, mounts=(
+            jail.rw(place.work), (windows_jail.SERVE_MOUNT, str(sock), "9222")))
+        made = build(place, layout, inner=("prog.exe", "--cdp", "http://127.0.0.1:9222"))
+        try:
+            (served,) = made.plan["serves"]
+            assert served["socket"] == os.path.realpath(sock)
+            assert served["script"].endswith("windows_forward.py")
+            port = served["port"]
+            assert port != 9222 and made.loopback == {9222: port}
+            assert made.plan["argv"][2] == f"http://127.0.0.1:{port}"
+            assert grants(made)[os.path.realpath(sock)] == "use"
+            env = made.rewrite_env({"HASKAP_BROWSER_CDP": "http://127.0.0.1:9222"})
+            assert env["HASKAP_BROWSER_CDP"] == f"http://127.0.0.1:{port}"
+            # (And for a Python program that names the port itself: its sitecustomize.)
+            assert made.plan["env"]["HASKAP_LOOPBACK_PORTS"] == f"9222={port}"
+            assert made.plan["forward"] is None
+        finally:
+            made.close()
+        plain = build(place, jail.JailSpec(chdir=place.work, mounts=(jail.rw(place.work),)))
+        assert "serves" not in plain.plan
+        plain.close()
+    finally:
+        srv.close()
+
+
 def test_no_network_means_no_way_out_and_no_capability(place):
     sock = place.tmp / "p.sock"
     sock.write_bytes(b"")
@@ -329,7 +361,8 @@ def test_an_entry_on_every_default_platform_declares_no_platform_limit():
     assert limited(one)
 
 
-def test_every_need_but_a_display_is_refused_on_windows_with_its_reason(monkeypatch):
+def test_every_need_but_a_display_and_a_browser_is_refused_on_windows_with_its_reason(
+        monkeypatch):
     import sys
 
     from harness.entries import needs
@@ -337,8 +370,9 @@ def test_every_need_but_a_display_is_refused_on_windows_with_its_reason(monkeypa
     monkeypatch.setattr(sys, "platform", "win32")
     for need in needs.NEEDS:
         why = needs.problem(need)
-        if need == "display":
-            # A desktop of the launch's own (display.WindowsDesktop): nothing to refuse.
+        if need in ("display", "browser"):
+            # A desktop of the launch's own (display.WindowsDesktop), and the relay's browser
+            # in an AppContainer of its own (browser_relay): nothing to refuse.
             assert why == ""
             continue
         assert why and ("Windows" in why or "AppContainer" in why), need
@@ -644,6 +678,64 @@ def test_python_reaches_a_carried_port_through_the_way_out_by_name(tmp_path, mon
     assert p.returncode == 0, (p.stdout, p.stderr[-1500:])
     assert p.stdout.split("\n")[:5] == ["answer to example.org", "answer to again", "refused",
                                         "not carried", "3"], (p.stdout, p.stderr[-1500:])
+
+
+# Checks, in a real AppContainer of this PC, that a program reaches a Unix socket of Haskap's the
+# jail is given to serve (windows_jail.SERVE_MOUNT, as the browser relay's) at the loopback
+# address its environment names, through the forwarder in its container, with no network.
+@pytest.mark.skipif(sys.platform != "win32" or bool(windows_jail.problem()),
+                    reason="Windows' sandbox")
+def test_a_served_socket_answers_in_the_jail_at_its_named_port(tmp_path):
+    import shutil
+    import subprocess
+    import tempfile
+    import threading
+
+    work = tmp_path / "w"
+    work.mkdir()
+    short = Path(tempfile.mkdtemp(prefix="hs-", dir=str(windows_jail.scratch_root())))
+    sock = short / "s.sock"
+    srv = winsock_unix.unix_listen(str(sock))
+
+    def answer():
+        while True:
+            try:
+                c, _ = srv.accept()
+            except OSError:
+                return
+            head = b""
+            while b"\r\n\r\n" not in head:
+                more = c.recv(4096)
+                if not more:
+                    break
+                head += more
+            body = b'{"Browser": "stand-in", "asked": "' + head.split(b" ")[1] + b'"}'
+            c.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
+                      + str(len(body)).encode() + b"\r\nConnection: close\r\n\r\n" + body)
+            c.close()
+
+    threading.Thread(target=answer, daemon=True).start()
+    code = ("import json, os, urllib.request\n"
+            "u = os.environ['HASKAP_BROWSER_CDP'] + '/json/version'\n"
+            "print(json.load(urllib.request.urlopen(u, timeout=20)))\n"
+            "print(u.endswith(':9222/json/version'))\n")
+    try:
+        layout = jail.JailSpec(chdir=work, mounts=(
+            jail.rw(work), ("--unshare-net",), (windows_jail.SERVE_MOUNT, str(sock), "9222"),
+            ("--setenv", "HASKAP_BROWSER_CDP", "http://127.0.0.1:9222")))
+        argv = jail.argv(layout, ["/usr/bin/python3", "-c", code],
+                         missing=RuntimeError("no sandbox"))
+        env = {k: os.environ[k] for k in ("SystemRoot", "LOCALAPPDATA") if k in os.environ}
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=1800, env=env, cwd=work,
+                           check=False)
+    finally:
+        srv.close()
+        shutil.rmtree(short, ignore_errors=True)
+    assert p.returncode == 0, (p.stdout, p.stderr[-1500:])
+    lines = p.stdout.splitlines()
+    assert lines[0] == "{'Browser': 'stand-in', 'asked': '/json/version'}", p.stdout
+    # (Its own port, not the one named: Windows' ports are this PC's.)
+    assert lines[1] == "False", p.stdout
 
 
 # Checks, in a real AppContainer of this PC, that appdirs (whose Windows lookup asks the shell

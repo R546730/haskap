@@ -147,6 +147,7 @@ def run(plan_path: Path) -> int:
     container = None
     grants: list = []
     forwarder = None
+    serving: list = []
     started = None
     guard = None
     desktop = None
@@ -197,19 +198,18 @@ def run(plan_path: Path) -> int:
         job = "Local\\" + plan["name"]
         fwd = plan.get("forward")
         if fwd:
-            r, w = os.pipe()
-            import msvcrt
-
-            more = ["--intercept", fwd["intercept"]] if fwd.get("intercept") else []
-            forwarder = windows_sandbox.start(
-                [plan["python"], "-I", fwd["script"], str(fwd["port"]), fwd["socket"], *more],
-                container=container, cwd=os.path.dirname(fwd["script"]),
-                env=_base_env(env), limits=limits, job_name=job,
-                stdout=msvcrt.get_osfhandle(w))
-            os.close(w)
-            if not _ready(r, FORWARD_WAIT):
+            forwarder = _forwarder(plan, fwd, container, env, limits, job)
+            if forwarder is None:
                 print("haskap: the jail's way out did not start", file=sys.stderr)
                 return SETUP_FAILED
+        for one in plan.get("serves") or ():
+            # A Unix socket of Haskap's served on the container's loopback (windows_jail
+            # SERVE_MOUNT: the browser relay's), in the same job as the program.
+            served = _forwarder(plan, one, container, env, limits, job)
+            if served is None:
+                print("haskap: a service of the jail did not start", file=sys.stderr)
+                return SETUP_FAILED
+            serving.append(served)
         check = plan.get("exec_check")
         if check:
             # Every program the jail starts is checked before it runs: this thread is the
@@ -222,11 +222,13 @@ def run(plan_path: Path) -> int:
         started = windows_sandbox.start(plan["argv"], container=container, cwd=plan["cwd"],
                                         env=env, limits=limits, job_name=job,
                                         debug=guard is not None,
-                                        desktop=desktop.path if desktop else "")
+                                        desktop=desktop.path if desktop else "",
+                                        inherit=tuple(int(h) for h in plan.get("inherit") or ()))
         listed = _list_preview_ports(plan.get("preview"), started)
         try:
             if guard is not None:
-                code = guard.run(started, exempt=forwarder.pids() if forwarder else ())
+                code = guard.run(started, exempt=[p for s in (forwarder, *serving) if s
+                                                  for p in s.pids()])
             else:
                 code = started.wait()
         finally:
@@ -239,7 +241,7 @@ def run(plan_path: Path) -> int:
         if guard is not None:
             with contextlib.suppress(Exception):
                 guard.close()
-        for s in (started, forwarder):
+        for s in (started, forwarder, *serving):
             if s is not None:
                 with contextlib.suppress(Exception):
                     s.kill()
@@ -317,6 +319,29 @@ def _list_preview_ports(preview, started):
                      args=(preview["dir"], ports, lambda: not done.is_set()),
                      daemon=True).start()
     return done
+
+
+# Returns: The forwarder ``fwd`` of ``plan`` (its "forward", the way out, or one of its "serves")
+#   started in ``container`` in the launch's job ``job`` once it says it listens, or None when it
+#   does not say so in time (FORWARD_WAIT).
+def _forwarder(plan: dict, fwd: dict, container, env: dict[str, str], limits, job: str):
+    import msvcrt
+
+    from harness.runtime import windows_sandbox
+
+    r, w = os.pipe()
+    more = ["--intercept", fwd["intercept"]] if fwd.get("intercept") else []
+    try:
+        started = windows_sandbox.start(
+            [plan["python"], "-I", fwd["script"], str(fwd["port"]), fwd["socket"], *more],
+            container=container, cwd=os.path.dirname(fwd["script"]),
+            env=_base_env(env), limits=limits, job_name=job, stdout=msvcrt.get_osfhandle(w))
+    finally:
+        os.close(w)
+    if not _ready(r, FORWARD_WAIT):
+        started.close()
+        return None
+    return started
 
 
 # Returns: The environment the forwarder starts with: only what Windows needs to start a

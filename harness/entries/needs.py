@@ -31,9 +31,10 @@
 # (its Unix socket, reached from the entry's AppContainer by the in-container forwarder,
 # harness.runtime.windows_jail), and so do the public web and interception (its proxy, the
 # AppContainer having no other network); a display is a desktop of the launch's own
-# (harness.runtime.display.WindowsDesktop); every other need Windows cannot give is refused,
-# each with its reason (WINDOWS_REFUSALS). Haskap never uses an administrator,
-# a helper service, Docker, WSL or a virtual machine for an entry on Windows.
+# (harness.runtime.display.WindowsDesktop), and a browser the relay's pinned Chrome Headless Shell
+# in an AppContainer of its own (harness.runtime.browser_relay); every other need Windows
+# cannot give is refused, each with its reason (WINDOWS_REFUSALS). Haskap never uses an
+# administrator, a helper service, Docker, WSL or a virtual machine for an entry on Windows.
 #
 # Each reason is its English, keeping its saying (harness.runtime.language.kept): code that
 # matches its words (harness.ui.entries_routes._need_blocks), a model and a log read the English
@@ -231,15 +232,13 @@ WINDOWS_REFUSALS = {
                         "Haskap does not use on Windows"),
     "gpu": N_("needs a GPU passed into its sandbox, and Haskap's Windows sandbox (an "
               "AppContainer) is given no GPU access"),
-    "browser": N_("needs a browser in a sandbox of its own, which Haskap's Windows sandbox does "
-                  "not give yet: a browser in an AppContainer needs its own way to the relay, not "
-                  "built yet"),
 }
 
 
 # Returns: Why this Windows PC cannot give ``need`` ("" when it can): a display is a desktop
-#   of the launch's own, which the Windows sandbox makes wherever it runs; every other need is
-#   refused for now (WINDOWS_REFUSALS).
+#   of the launch's own, and a browser the pinned Chrome Headless Shell in an AppContainer of its
+#   own behind the relay (harness.runtime.browser_relay), which the Windows sandbox makes
+#   wherever it runs; every other need is refused for now (WINDOWS_REFUSALS).
 # Errors: ValueError for a need Haskap does not have.
 def windows_problem(need: str) -> str:
     if need not in NEEDS:
