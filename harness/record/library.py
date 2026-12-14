@@ -220,12 +220,14 @@ def mark_replaced(row: dict, by: dict) -> dict:
     return line
 
 
-# Brings back a replaced entry whose bytes (``sha256``) were uploaded again.
-def unreplace(sha256: str) -> None:
+# An accepted upload brings the bytes back without erasing the record of a deletion.
+def restore_upload(sha256: str) -> None:
+    restored = {"event": "library_restored", "sha256": sha256,
+                "at": datetime.now(UTC).isoformat(timespec="seconds")}
     if sha256 in replaced():
-        jsonl.append(private_json.config_dir() / REPLACED,
-                     {"event": "library_restored", "sha256": sha256,
-                      "at": datetime.now(UTC).isoformat(timespec="seconds")})
+        jsonl.append(private_json.config_dir() / REPLACED, restored)
+    if any(row["sha256"] == sha256 for row in tombstones()):
+        jsonl.append(private_json.config_dir() / TOMBSTONES, restored)
 
 
 def used_bytes() -> int:
@@ -235,9 +237,21 @@ def used_bytes() -> int:
     return sum(row["size"] for row in index(roots, tickets))
 
 
+# Returns: Deletions still in effect, in journal order. A re-upload can happen in the
+#   same second as a deletion, so the order of the records decides which came last.
 def tombstones() -> list[dict]:
     path = private_json.config_dir() / TOMBSTONES
-    return jsonl.read_jsonl(path) if path.is_file() else []
+    deleted = {}
+    if path.is_file():
+        for row in jsonl.read_jsonl(path):
+            sha = row.get("sha256")
+            if not isinstance(sha, str):
+                continue
+            if row.get("event") == "library_deleted":
+                deleted[sha] = row
+            elif row.get("event") == "library_restored":
+                deleted.pop(sha, None)
+    return list(deleted.values())
 
 
 def active_uses(runs_roots: list[Path], row: dict) -> list[str]:

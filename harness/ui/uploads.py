@@ -57,6 +57,7 @@ def _unsent(tickets_root: Path, sha: str, usable: bool = True) -> list[dict]:
         except (OSError, ValueError):
             continue
         if isinstance(rec, dict) and rec.get("sha256") == sha and not rec.get("session_id") \
+                and (d / "original").is_file() \
                 and (not usable or rec.get("state") in ("ready", "partial", "processing")):
             out.append(rec)
     return sorted(out, key=lambda r: str(r.get("uploaded") or ""), reverse=True)
@@ -123,6 +124,7 @@ def answer(state, length: int, stream) -> tuple[int, dict]:
             rows = []
         same = next((r for r in rows if r.get("sha256") == sha), None)
         if same is not None:
+            library.restore_upload(sha)
             unsent = _unsent(state.tickets_root, sha)
             return 200, {"same": True, "message": tr("That file is already in your Library."),
                          "item": _chip(same),
@@ -141,13 +143,13 @@ def answer(state, length: int, stream) -> tuple[int, dict]:
                 rec = attachments.start(state.tickets_root, new, data, limits)
             except attachments.AttachmentError as exc:
                 return 415, {"error": str(exc), "kind": "attachment"}
-            library.unreplace(sha)
+            library.restore_upload(sha)
             return 202, {**rec, "renamed": {"from": clean, "to": new, "auto": not ask}}
         try:
             rec = attachments.start(state.tickets_root, clean, data, limits)
         except attachments.AttachmentError as exc:
             return 415, {"error": str(exc), "kind": "attachment"}
-        library.unreplace(sha)
+        library.restore_upload(sha)
         if dups and choice == "replace":
             for r in dups:
                 _replace(state, r, rec)
