@@ -71,17 +71,85 @@ INDEX = HERE / "index.html"
 PAGE_PARTS = HERE / "page"
 
 
-# Returns the page as served: index.html with each page/*.js part (in name order) added
-# as an inline script before </body> ("</script" inside a part escaped), and every
-# asset reference versioned by digest (asset_version.versioned). A demo's sentence
-# (`demo`, escaped) is its banner, in the page before the first paint: nothing moves
-# when the page's own script runs.
+# The page as served, kept by (demo banner, language, signature of its files): building
+# it re-reads index.html and page/*.js (about 2.6 MB), re-serialises the language's
+# catalogue into it and re-versions every asset reference, which took 60-200 ms on
+# every load. The signature is each input file's path, size and mtime (the pattern
+# words.catalogue and asset_version.digest use), so editing a page file, a part, the
+# catalogue or an asset while the server runs is picked up on the next load, as
+# before. A few pages are kept (the languages and demo banners in use), each with the
+# ETag of its bytes; the gzip variant's ETag is kept beside it once compressed.
+_PAGE_CACHE: dict[tuple, tuple[bytes, str]] = {}
+_PAGE_GZIP_ETAGS: dict[str, str] = {}
+_PAGE_CACHE_LOCK = threading.Lock()
+
+
+# Returns: (path, size, mtime_ns) for signature purposes, size -1 when it cannot be
+# stat'ed (a missing catalogue is the English page; a missing page file still raises
+# when the page is built, as before).
+def _stamp(path: Path) -> tuple[str, int, int]:
+    try:
+        st = path.stat()
+    except OSError:
+        return (str(path), -1, -1)
+    return (str(path), st.st_size, st.st_mtime_ns)
+
+
+# Returns: the signature of everything page_bytes reads for lang: index.html, the
+# page/*.js parts, lang's catalogue file, every asset file whose digest versions a
+# reference, and the derived assets' version (the logo SVG's digest).
+def _page_signature(lang: str) -> tuple:
+    from harness.ui import words
+
+    parts = sorted(PAGE_PARTS.glob("*.js")) if PAGE_PARTS.is_dir() else []
+    catalogue = words.WORDS / f"{lang}.json" if lang and lang != "en" else None
+    try:
+        derived = tuple(sorted(_derived_versions().items()))
+    except OSError:
+        derived = ()
+    return (_stamp(INDEX), tuple(_stamp(p) for p in parts),
+            _stamp(catalogue) if catalogue is not None else None,
+            tuple((name, _stamp(path)) for name, path in sorted(ASSET_FILES.items())),
+            derived)
+
+
+# Returns: body's ETag, a quoted hash of the bytes actually sent.
+def _etag(body: bytes) -> str:
+    import hashlib
+
+    return '"' + hashlib.blake2b(body, digest_size=16).hexdigest() + '"'
+
+
+# Returns: whether an If-None-Match header names etag (a list, weak tags and *
+# included, as browsers and caches send them).
+def _etag_matches(header: str, etag: str) -> bool:
+    for candidate in header.split(","):
+        candidate = candidate.strip()
+        if candidate == "*" or candidate.removeprefix("W/") == etag:
+            return True
+    return False
+
+
+# Returns: (the page as served, its ETag): index.html with each page/*.js part (in
+# name order) added as an inline script before </body> ("</script" inside a part
+# escaped), and every asset reference versioned by digest
+# (asset_version.versioned). A demo's sentence (`demo`, escaped) is its banner, in
+# the page before the first paint: nothing moves when the page's own script runs.
+# Kept in _PAGE_CACHE while its files' signature stands (see above); a page whose
+# files changed while it was being built is served but not kept.
 # Errors: OSError through read_bytes when a page file cannot be read.
-def page_bytes(demo: str = "", lang: str = "") -> bytes:
+def _page_with_etag(demo: str = "", lang: str = "") -> tuple[bytes, str]:
     import html as _html
 
     from harness.ui import asset_version, words
 
+    signature = _page_signature(lang)
+    key = (demo, lang, signature)
+    with _PAGE_CACHE_LOCK:
+        hit = _PAGE_CACHE.pop(key, None)
+        if hit is not None:
+            _PAGE_CACHE[key] = hit            # most recently used, kept longest
+            return hit
     # (In the language in force, when the page is translated into it: harness.ui.words.)
     html = words.localise(INDEX.read_bytes(), lang)
     if demo:
@@ -91,12 +159,44 @@ def page_bytes(demo: str = "", lang: str = "") -> bytes:
         html = html[:at] + banner + html[at:] if at >= 0 else html
     parts = sorted(PAGE_PARTS.glob("*.js")) if PAGE_PARTS.is_dir() else []
     if not parts:
-        return asset_version.versioned(html, ASSET_FILES, _derived_versions())
-    extra = b"".join(b"<script>\n" + b"<\\/script".join(p.read_bytes().split(b"</script"))
-                     + b"\n</script>\n" for p in parts)
-    at = html.rfind(b"</body>")
-    return asset_version.versioned(html[:at] + extra + html[at:] if at >= 0 else html + extra,
-                                   ASSET_FILES, _derived_versions())
+        page = asset_version.versioned(html, ASSET_FILES, _derived_versions())
+    else:
+        extra = b"".join(b"<script>\n" + b"<\\/script".join(p.read_bytes().split(b"</script"))
+                         + b"\n</script>\n" for p in parts)
+        at = html.rfind(b"</body>")
+        page = asset_version.versioned(html[:at] + extra + html[at:] if at >= 0
+                                       else html + extra,
+                                       ASSET_FILES, _derived_versions())
+    got = (page, _etag(page))
+    if _page_signature(lang) == signature:
+        with _PAGE_CACHE_LOCK:
+            while len(_PAGE_CACHE) >= 8:
+                del _PAGE_CACHE[next(iter(_PAGE_CACHE))]
+            _PAGE_CACHE[key] = got
+    return got
+
+
+# Returns the page as served (see _page_with_etag).
+# Errors: OSError through read_bytes when a page file cannot be read.
+def page_bytes(demo: str = "", lang: str = "") -> bytes:
+    return _page_with_etag(demo, lang)[0]
+
+
+# Returns: the ETag of page's gzip variant (the hash of the compressed bytes sent),
+# kept by the plain page's ETag so it is hashed once per page, not per load.
+def _page_gzip_etag(plain_etag: str, compressed: bytes) -> str:
+    with _PAGE_CACHE_LOCK:
+        got = _PAGE_GZIP_ETAGS.get(plain_etag)
+    if got is None:
+        got = _etag(compressed)
+        with _PAGE_CACHE_LOCK:
+            while len(_PAGE_GZIP_ETAGS) >= 8:
+                del _PAGE_GZIP_ETAGS[next(iter(_PAGE_GZIP_ETAGS))]
+            _PAGE_GZIP_ETAGS[plain_etag] = got
+    return got
+
+
+
 # A body compressed (gzip), by the body's own bytes: compressing the page takes about
 # 85 ms, so each body (the page per language, demo banner and edit of its files; a frame
 # file such as pdf.js or three.js, Handler._send_frame) is compressed once. The few most
@@ -1949,13 +2049,17 @@ class Handler(BaseHTTPRequestHandler):
     # sniffing, no referrer, the given Cache-Control) and policy as its
     # Content-Security-Policy when given; encoding names payload's Content-Encoding. The status is kept for do_POST (_sent_status).
     def _send(self, status: int, payload: bytes, ctype: str, *, policy: str = "",
-              cache: str = "no-store", encoding: str = "") -> None:
+              cache: str = "no-store", encoding: str = "", etag: str = "",
+              vary: str = "") -> None:
         self._sent_status = status
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         if encoding:
             self.send_header("Content-Encoding", encoding)
-            self.send_header("Vary", "Accept-Encoding")
+        if vary or encoding:
+            self.send_header("Vary", vary or "Accept-Encoding")
+        if etag:
+            self.send_header("ETag", etag)
         self.send_header("Content-Length", str(len(payload)))
         # Nothing here is meant to be embedded anywhere else, sniffed as
         # another type, or to leak its URL onward.
@@ -2271,13 +2375,38 @@ class Handler(BaseHTTPRequestHandler):
             if not self.headers.get(language.HEADER):
                 first = str(self.headers.get("Accept-Language") or "").split(",")[0]
                 language.note_browser(first.split(";")[0].strip())
-            page = page_bytes(self.state.demo, language.current())
+            page, etag = _page_with_etag(self.state.demo, language.current())
+            # The page holds no per-user data (its only inputs are the demo banner
+            # and the language in force, both in its ETag), so a browser may keep
+            # it and revalidate: no-cache with an ETag of the bytes sent, the gzip
+            # variant's ETag its own, and a bodyless 304 while nothing changed
+            # instead of the whole page again on every reload.
+            vary = f"Accept-Encoding, Accept-Language, {language.HEADER}"
             if "gzip" in str(self.headers.get("Accept-Encoding") or "").lower():
                 # (Compressed: a phone or another computer on a slow link loads 0.7 MB, not
                 # 2.5 MB. The page holds no data, so compressing it reveals nothing.)
-                return self._send(200, _gzipped(page), "text/html; charset=utf-8",
-                                  policy=PAGE_POLICY, encoding="gzip")
-            return self._send(200, page, "text/html; charset=utf-8", policy=PAGE_POLICY)
+                body, encoding = _gzipped(page), "gzip"
+                etag = _page_gzip_etag(etag, body)
+            else:
+                body, encoding = page, ""
+            if _etag_matches(str(self.headers.get("If-None-Match") or ""), etag):
+                self._sent_status = 304
+                self.send_response(304)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                if encoding:
+                    self.send_header("Content-Encoding", encoding)
+                self.send_header("Vary", vary)
+                self.send_header("ETag", etag)
+                self.send_header("X-Frame-Options", "DENY")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Content-Security-Policy", PAGE_POLICY)
+                self.end_headers()
+                return None
+            return self._send(200, body, "text/html; charset=utf-8",
+                              policy=PAGE_POLICY, cache="no-cache", encoding=encoding,
+                              etag=etag, vary=vary)
 
         if path == "/favicon.ico" or path.startswith("/assets/"):
             name = "favicon.ico" if path == "/favicon.ico" else path[len("/assets/"):]
