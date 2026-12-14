@@ -71,6 +71,29 @@ def _journal(ui):
     return [(r["event"], r["id"], r["by"]) for r in ct.journal(ui["state"].tickets_root)]
 
 
+# An interrupted line must not swallow the next permanent deletion. The run folder
+# survives deletion, so the journal is how the list knows to keep that run hidden.
+def test_deletion_after_an_interrupted_trash_record_stays_hidden(tmp_path):
+    now = ct.now_utc()
+    first = ct.record(tmp_path, "trashed", "run-one", at=now, by=ct.BY_YOU)
+    with ct.journal_path(tmp_path).open("ab") as fh:
+        fh.write(b'{"event":"resto')
+    deleted = ct.record(tmp_path, "deleted", "run-one", at=now, by=ct.BY_YOU)
+    assert ct.journal(tmp_path) == [first, deleted]
+    assert ct.hidden_ids(tmp_path) == {"run-one"}
+
+
+# A short write still records the whole change before record returns.
+def test_trash_record_finishes_a_short_write(tmp_path, monkeypatch):
+    import os
+
+    write = os.write
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "write", lambda fd, data: write(fd, data[:11]))
+        row = ct.record(tmp_path, "deleted", "run-one", at=ct.now_utc(), by=ct.BY_YOU)
+    assert ct.journal(tmp_path) == [row]
+
+
 # Moving to Trash leaves the conversation's record in place; Undo (restore) brings it back to its
 # project; permanent deletion asks for confirmation, works only from Trash, removes its record
 # and its store entry, and keeps a journal line.
