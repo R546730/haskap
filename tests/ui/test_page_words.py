@@ -1,5 +1,5 @@
 # tests/ui/test_page_words.py
-# Purpose: Checks the page's translation layer: every T( in the page's script is given a plain English literal (a closing {#hint} for its translators never shown); each catalogue (harness/ui/words/<code>.json) translates only texts the page has, keeps each one's placeholders and tags, and covers nearly all of them; the server puts the catalogue of the language in force into the page with its lang and dir, and English is the page as written.
+# Purpose: Checks the page's translation layer: every T( in the page's script is given a plain English literal (a closing {#hint} for its translators never shown); each catalogue (harness/ui/words/<code>.json) translates only texts the page has, keeps each one's placeholders and tags, and covers every one of them; the server puts the catalogue of the language in force into the page with its lang and dir, and English is the page as written.
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations
@@ -13,9 +13,6 @@ from harness.runtime import language
 from harness.ui import server, words
 
 ROOT = Path(__file__).resolve().parents[2]
-
-# The least share of the page's texts a shipped catalogue translates.
-COVERAGE = 0.95
 
 
 def test_every_text_given_to_T_is_a_plain_literal():
@@ -38,7 +35,9 @@ def test_each_catalogue_matches_the_page(code):
             assert words.placeholders(form) == words.placeholders(en), (code, en, form)
             assert words.tags(form) == words.tags(en), (code, en, form)
         assert isinstance(tr, str) or "{n}" in en, (code, en, "plural forms for a text with no {n}")
-    assert len(cat) >= COVERAGE * len(keys), f"{code}: {len(cat)} of {len(keys)} texts"
+    # (Every text: a language offered is translated whole, never mostly.)
+    missing = sorted(keys - set(cat))
+    assert not missing, f"{code}: {len(missing)} texts not translated: {missing[:10]}"
     assert code in {c for c, _en, _own in language.LANGUAGES}
 
 

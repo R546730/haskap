@@ -192,3 +192,12 @@ def test_the_command_line_says_so_when_there_is_nothing_to_remove(left, capsys):
     assert "left nothing" in out.err and "removed" not in out.out
     assert cli.main(["entries", "remove", "burp-suite"]) == 0
     assert "burp-suite" in capsys.readouterr().out
+
+
+# What a removed entry left is named as the entry was ("OSV-Scanner MCP", not "Osv Scanner
+# Mcp"), and every name kept is of an entry no longer in the catalog.
+def test_a_removed_entry_keeps_its_proper_name():
+    assert leftovers.name_of("osv-scanner-mcp") == "OSV-Scanner MCP"
+    assert leftovers.name_of("pdf-math-translate-mcp") == "PDFMathTranslate MCP"
+    assert leftovers.name_of("some-new-thing") == "Some New Thing"
+    assert not set(leftovers.RETIRED) & set(registry.listed())

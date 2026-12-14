@@ -39,7 +39,7 @@ async function drawStorageSettings(page){
   };
   const row = setRow(T('Library'), desc, field, status);
   row.dataset.part = 'storage-row';
-  row.title = data.note || T('Haskap checks at write and hand-off boundaries; one large command write can briefly overshoot.');
+  row.title = T('Haskap checks at write and hand-off boundaries; one large command write can briefly overshoot.');
   card.append(row);
   // Uploads whose name is already in the Library (harness.ui.uploads): asked about, or kept under
   // the next free number and said in the corner notification.

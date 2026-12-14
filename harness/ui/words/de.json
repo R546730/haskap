@@ -5270,5 +5270,33 @@
  "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this computer.": "{tag}, die Version, die Haskap mitliefert. Ein Upgrade, das du in einem Lauf genehmigst, installiert eine neuere Version auf diesem Computer.",
  "{new}, upgraded on this computer (Haskap ships {shipped}).": "{new}, auf diesem Computer aktualisiert (Haskap liefert {shipped}).",
  "Upgrading to {new} on this computer. Runs use {old} until it is installed.": "Upgrade auf {new} auf diesem Computer. Läufe verwenden {old}, bis es installiert ist.",
- "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "Das Upgrade auf {new} wurde nicht abgeschlossen: {error} Läufe verwenden {shipped}."
+ "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "Das Upgrade auf {new} wurde nicht abgeschlossen: {error} Läufe verwenden {shipped}.",
+ "1 hour{#until the next update check}": "1 Stunde",
+ "{n} hours{#until the next update check}": {
+  "one": "{n} Stunde",
+  "other": "{n} Stunden"
+ },
+ "1 minute{#until the next update check}": "1 Minute",
+ "{n} minutes{#until the next update check}": {
+  "one": "{n} Minute",
+  "other": "{n} Minuten"
+ },
+ "1 second{#until the next update check}": "1 Sekunde",
+ "{n} seconds{#until the next update check}": {
+  "one": "{n} Sekunde",
+  "other": "{n} Sekunden"
+ },
+ "GitHub's rate limit was reached.{#why an update check failed}": "Die Ratenbegrenzung von GitHub wurde erreicht.",
+ "The connection's certificate could not be verified.{#why an update check failed}": "Das Zertifikat der Verbindung konnte nicht überprüft werden.",
+ "GitHub's name could not be looked up.{#why an update check failed}": "Der Name von GitHub konnte nicht aufgelöst werden.",
+ "GitHub did not answer in time.{#why an update check failed}": "GitHub hat nicht rechtzeitig geantwortet.",
+ "GitHub answered {code}.{#why an update check failed}": "GitHub hat mit {code} geantwortet.",
+ "You can check again in {when}.": "Du kannst in {when} erneut prüfen.",
+ "Haskap will check again in {when}.": "Haskap prüft in {when} erneut.",
+ "Not offered on this Mac.": "Auf diesem Mac nicht angeboten.",
+ "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this Mac.": "{tag}, die Version, die Haskap mitliefert. Ein Upgrade, das du in einem Lauf genehmigst, installiert eine neuere Version auf diesem Mac.",
+ "{new}, upgraded on this Mac (Haskap ships {shipped}).": "{new}, auf diesem Mac aktualisiert (Haskap liefert {shipped}).",
+ "Upgrading to {new} on this Mac. Runs use {old} until it is installed.": "Upgrade auf {new} auf diesem Mac. Läufe verwenden {old}, bis es installiert ist.",
+ "Its setup-browser-cookies imports your sign-ins to the sites you choose here, from your browser on this Mac. A run is given those sites’ cookies alone, under a key of its own: never your keyring’s password or any other site’s.": "Sein setup-browser-cookies übernimmt deine Anmeldungen bei den hier gewählten Websites aus deinem Browser auf diesem Mac. Ein Lauf erhält nur die Cookies dieser Websites, unter einem eigenen Schlüssel: nie das Passwort deines Schlüsselbunds und nie die einer anderen Website.",
+ "No browser with cookies was found on this Mac. gstack reads Chrome, Chromium, Brave and Edge, and on a Mac Arc and Comet too.": "Auf diesem Mac wurde kein Browser mit Cookies gefunden. gstack liest Chrome, Chromium, Brave und Edge, auf einem Mac auch Arc und Comet."
 }

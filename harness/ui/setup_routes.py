@@ -127,13 +127,14 @@ def status(mode: str, token: str, *, origin: str) -> dict:
         "mail": {**mail.public(), "ready": config.mail_ready(mail),
                  "problems": config.mail_problems(mail),
                  "preset": mail.preset or (mail_presets.guess(mail.host) if mail.host else ""),
-                 "presets": mail_presets.PRESETS},
+                 "presets": [mail_presets.shown(p) for p in mail_presets.PRESETS]},
         # The first run's Gmail form: the address an app password is saved
         # for (so it may be left empty), or the other service whose working
         # settings are kept.
         "gmail": {"saved_for": mail.sender if gmail and config.mail_ready(mail) else "",
                   "app_passwords_url": mail_presets.APP_PASSWORDS_URL},
-        "kept_mail": ({"service": preset["name"] if preset else "", "sender": mail.sender}
+        "kept_mail": ({"service": mail_presets.shown(preset)["name"] if preset else "",
+                       "sender": mail.sender}
                       if other else None),
         "draft": {"email": str(d.get("email") or ""), "new_email": str(d.get("new_email") or ""),
                   "password_saved": bool(d.get("password"))},

@@ -5270,5 +5270,33 @@
  "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this computer.": "{tag}, הגרסה ש-Haskap מגיע איתה. שדרוג שתאשרו בהרצה מתקין גרסה חדשה יותר במחשב הזה.",
  "{new}, upgraded on this computer (Haskap ships {shipped}).": "{new}, שודרג במחשב הזה (Haskap מגיע עם {shipped}).",
  "Upgrading to {new} on this computer. Runs use {old} until it is installed.": "משדרג אל {new} במחשב הזה. ההרצות משתמשות ב-{old} עד שההתקנה תסתיים.",
- "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "השדרוג אל {new} לא הסתיים: {error} ההרצות משתמשות ב-{shipped}."
+ "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "השדרוג אל {new} לא הסתיים: {error} ההרצות משתמשות ב-{shipped}.",
+ "1 hour{#until the next update check}": "שעה אחת",
+ "{n} hours{#until the next update check}": {
+  "one": "{n} שעה",
+  "other": "{n} שעות"
+ },
+ "1 minute{#until the next update check}": "דקה אחת",
+ "{n} minutes{#until the next update check}": {
+  "one": "{n} דקה",
+  "other": "{n} דקות"
+ },
+ "1 second{#until the next update check}": "שנייה אחת",
+ "{n} seconds{#until the next update check}": {
+  "one": "{n} שנייה",
+  "other": "{n} שניות"
+ },
+ "GitHub's rate limit was reached.{#why an update check failed}": "הגעת למגבלת הקצב של GitHub.",
+ "The connection's certificate could not be verified.{#why an update check failed}": "לא ניתן היה לאמת את האישור של החיבור.",
+ "GitHub's name could not be looked up.{#why an update check failed}": "לא ניתן היה לאתר את השם של GitHub.",
+ "GitHub did not answer in time.{#why an update check failed}": "GitHub לא ענה בזמן.",
+ "GitHub answered {code}.{#why an update check failed}": "GitHub ענה {code}.",
+ "You can check again in {when}.": "אפשר לבדוק שוב בעוד {when}.",
+ "Haskap will check again in {when}.": "Haskap יבדוק שוב בעוד {when}.",
+ "Not offered on this Mac.": "לא מוצעות ב-Mac הזה.",
+ "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this Mac.": "{tag}, הגרסה ש-Haskap מגיע איתה. שדרוג שתאשרו בהרצה מתקין גרסה חדשה יותר ב-Mac הזה.",
+ "{new}, upgraded on this Mac (Haskap ships {shipped}).": "{new}, שודרג ב-Mac הזה (Haskap מגיע עם {shipped}).",
+ "Upgrading to {new} on this Mac. Runs use {old} until it is installed.": "משדרג אל {new} ב-Mac הזה. ההרצות משתמשות ב-{old} עד שההתקנה תסתיים.",
+ "Its setup-browser-cookies imports your sign-ins to the sites you choose here, from your browser on this Mac. A run is given those sites’ cookies alone, under a key of its own: never your keyring’s password or any other site’s.": "ה-setup-browser-cookies שלו מייבא את הכניסות שלך לאתרים שבוחרים כאן, מהדפדפן שלך ב-Mac הזה. הרצה מקבלת רק את קובצי ה-Cookie של האתרים האלה, תחת מפתח משלה: לעולם לא את הסיסמה של מחזיק המפתחות שלך ולא של אתר אחר.",
+ "No browser with cookies was found on this Mac. gstack reads Chrome, Chromium, Brave and Edge, and on a Mac Arc and Comet too.": "לא נמצא ב-Mac הזה דפדפן עם קובצי Cookie. ‏gstack קורא את Chrome,‏ Chromium,‏ Brave ו-Edge, וב-Mac גם את Arc ו-Comet."
 }

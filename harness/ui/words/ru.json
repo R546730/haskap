@@ -6260,5 +6260,39 @@
  "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this computer.": "{tag} — версия, которую поставляет Haskap. Обновление, одобренное вами в запуске, устанавливает более новый выпуск на этот компьютер.",
  "{new}, upgraded on this computer (Haskap ships {shipped}).": "{new}, обновлено на этом компьютере (Haskap поставляет {shipped}).",
  "Upgrading to {new} on this computer. Runs use {old} until it is installed.": "Обновление до {new} на этом компьютере. Запуски используют {old}, пока оно не установлено.",
- "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "Обновление до {new} не завершилось: {error} Запуски используют {shipped}."
+ "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "Обновление до {new} не завершилось: {error} Запуски используют {shipped}.",
+ "1 hour{#until the next update check}": "1 час",
+ "{n} hours{#until the next update check}": {
+  "one": "{n} час",
+  "few": "{n} часа",
+  "many": "{n} часов",
+  "other": "{n} часа"
+ },
+ "1 minute{#until the next update check}": "1 минуту",
+ "{n} minutes{#until the next update check}": {
+  "one": "{n} минуту",
+  "few": "{n} минуты",
+  "many": "{n} минут",
+  "other": "{n} минуты"
+ },
+ "1 second{#until the next update check}": "1 секунду",
+ "{n} seconds{#until the next update check}": {
+  "one": "{n} секунду",
+  "few": "{n} секунды",
+  "many": "{n} секунд",
+  "other": "{n} секунды"
+ },
+ "GitHub's rate limit was reached.{#why an update check failed}": "Достигнут лимит запросов GitHub.",
+ "The connection's certificate could not be verified.{#why an update check failed}": "Не удалось проверить сертификат соединения.",
+ "GitHub's name could not be looked up.{#why an update check failed}": "Не удалось найти адрес GitHub по имени.",
+ "GitHub did not answer in time.{#why an update check failed}": "GitHub не ответил вовремя.",
+ "GitHub answered {code}.{#why an update check failed}": "GitHub ответил кодом {code}.",
+ "You can check again in {when}.": "Проверить снова можно через {when}.",
+ "Haskap will check again in {when}.": "Haskap проверит снова через {when}.",
+ "Not offered on this Mac.": "На этом Mac недоступны.",
+ "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this Mac.": "{tag} — версия, которую поставляет Haskap. Обновление, одобренное вами в запуске, устанавливает более новый выпуск на этот Mac.",
+ "{new}, upgraded on this Mac (Haskap ships {shipped}).": "{new}, обновлено на этом Mac (Haskap поставляет {shipped}).",
+ "Upgrading to {new} on this Mac. Runs use {old} until it is installed.": "Обновление до {new} на этом Mac. Запуски используют {old}, пока оно не установлено.",
+ "Its setup-browser-cookies imports your sign-ins to the sites you choose here, from your browser on this Mac. A run is given those sites’ cookies alone, under a key of its own: never your keyring’s password or any other site’s.": "Его setup-browser-cookies переносит ваши входы на выбранные здесь сайты из вашего браузера на этом Mac. Запуск получает только cookie этих сайтов, под собственным ключом: никогда пароль вашей связки ключей и никогда cookie других сайтов.",
+ "No browser with cookies was found on this Mac. gstack reads Chrome, Chromium, Brave and Edge, and on a Mac Arc and Comet too.": "На этом Mac не найден браузер с cookie. gstack читает Chrome, Chromium, Brave и Edge, а на Mac также Arc и Comet."
 }

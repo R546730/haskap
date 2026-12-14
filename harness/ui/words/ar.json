@@ -5270,5 +5270,33 @@
  "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this computer.": "{tag}، الإصدار الذي يأتي مع Haskap. الترقية التي توافق عليها في تشغيل تثبّت إصدارًا أحدث على هذا الحاسوب.",
  "{new}, upgraded on this computer (Haskap ships {shipped}).": "{new}، تمت ترقيته على هذا الحاسوب (يأتي Haskap مع {shipped}).",
  "Upgrading to {new} on this computer. Runs use {old} until it is installed.": "جارٍ الترقية إلى {new} على هذا الحاسوب. تستخدم عمليات التشغيل {old} حتى يكتمل التثبيت.",
- "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "لم تكتمل الترقية إلى {new}: {error} تستخدم عمليات التشغيل {shipped}."
+ "The upgrade to {new} did not finish: {error} Runs use {shipped}.": "لم تكتمل الترقية إلى {new}: {error} تستخدم عمليات التشغيل {shipped}.",
+ "1 hour{#until the next update check}": "ساعة واحدة",
+ "{n} hours{#until the next update check}": {
+  "one": "{n} ساعة",
+  "other": "{n} من الساعات"
+ },
+ "1 minute{#until the next update check}": "دقيقة واحدة",
+ "{n} minutes{#until the next update check}": {
+  "one": "{n} دقيقة",
+  "other": "{n} من الدقائق"
+ },
+ "1 second{#until the next update check}": "ثانية واحدة",
+ "{n} seconds{#until the next update check}": {
+  "one": "{n} ثانية",
+  "other": "{n} من الثواني"
+ },
+ "GitHub's rate limit was reached.{#why an update check failed}": "تم بلوغ حد معدل الطلبات في GitHub.",
+ "The connection's certificate could not be verified.{#why an update check failed}": "تعذّر التحقق من شهادة الاتصال.",
+ "GitHub's name could not be looked up.{#why an update check failed}": "تعذّر العثور على اسم GitHub.",
+ "GitHub did not answer in time.{#why an update check failed}": "لم يُجب GitHub في الوقت المحدد.",
+ "GitHub answered {code}.{#why an update check failed}": "أجاب GitHub بالرمز {code}.",
+ "You can check again in {when}.": "يمكنك التحقق مرة أخرى بعد {when}.",
+ "Haskap will check again in {when}.": "سيتحقق Haskap مرة أخرى بعد {when}.",
+ "Not offered on this Mac.": "غير متاحة على جهاز Mac هذا.",
+ "{tag}, the version Haskap ships. An upgrade you approve in a run installs a newer release on this Mac.": "{tag}، الإصدار الذي يأتي مع Haskap. الترقية التي توافق عليها في تشغيل تثبّت إصدارًا أحدث على جهاز Mac هذا.",
+ "{new}, upgraded on this Mac (Haskap ships {shipped}).": "{new}، تمت ترقيته على جهاز Mac هذا (يأتي Haskap مع {shipped}).",
+ "Upgrading to {new} on this Mac. Runs use {old} until it is installed.": "جارٍ الترقية إلى {new} على جهاز Mac هذا. تستخدم عمليات التشغيل {old} حتى يكتمل التثبيت.",
+ "Its setup-browser-cookies imports your sign-ins to the sites you choose here, from your browser on this Mac. A run is given those sites’ cookies alone, under a key of its own: never your keyring’s password or any other site’s.": "يستورد setup-browser-cookies الخاص به تسجيلات دخولك إلى المواقع التي تختارها هنا، من متصفحك على جهاز Mac هذا. لا يُعطى التشغيل إلا ملفات تعريف الارتباط لهذه المواقع، بمفتاح خاص به: لا كلمة مرور سلسلة مفاتيحك أبدًا ولا ملفات أي موقع آخر.",
+ "No browser with cookies was found on this Mac. gstack reads Chrome, Chromium, Brave and Edge, and on a Mac Arc and Comet too.": "لم يُعثر على متصفح فيه ملفات تعريف ارتباط على جهاز Mac هذا. يقرأ gstack متصفحات Chrome وChromium وBrave وEdge، وعلى جهاز Mac أيضًا Arc وComet."
 }

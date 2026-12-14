@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from harness.runtime import private_json, toolchains
-from harness.ui.words import tr
+from harness.ui.words import catalog_text, tr
 from harness.voice import runtime
 
 # The id of the model the pins name (voice.model): the default where one is installed already;
@@ -630,7 +630,8 @@ def overview() -> dict:
         state = ("downloaded" if have else "downloading" if st.get("state") == "installing"
                  else "failed" if st.get("state") == "failed" else "not_downloaded")
         total = int(st.get("total") or 0)
-        rows.append({"id": c.id, "name": c.name, "summary": c.summary, "good_at": c.good_at,
+        rows.append({"id": c.id, "name": c.name, "summary": catalog_text(c.summary),
+                     "good_at": c.good_at,
                      "languages": c.languages, "size": c.size, "memory_mb": c.memory_mb,
                      "licence": c.licence, "source": c.source, "default": c.default,
                      "kind": c.kind, "installed": have, "state": state,

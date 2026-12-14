@@ -34,7 +34,7 @@ import time
 from pathlib import Path
 
 from harness.entries.refusals import EntryRefused
-from harness.ui.words import saying, saying_text, tr
+from harness.ui.words import catalog_text, saying, saying_text, tr
 
 NAME = "entry-services.json"
 LOCK = "entry-services.lock"
@@ -191,9 +191,10 @@ def background() -> list[tuple]:
     return out
 
 
-# Returns: What a person calls service ``point`` ("messaging gateway"; its id when not said).
+# Returns: What a person calls service ``point`` ("messaging gateway", in their language; its id
+#   when not said).
 def service_name(point) -> str:
-    return getattr(point, "service_name", "") or point.id
+    return catalog_text(getattr(point, "service_name", "")) or point.id
 
 
 # Returns: The service's name as its words say it ("Hermes" for Hermes Agent).
@@ -214,21 +215,24 @@ def _platform(name: str) -> str:
     return re.sub(r"\s+(bot|app|account)$", "", short, flags=re.IGNORECASE).strip() or name
 
 
-# Returns: ``items`` listed with ``last``, or, past four, the first three and how many more
-#   ("Telegram, Discord, Slack or one of 23 more").
-def listed_short(items, last: str = "or") -> str:
+# Returns: ``items`` listed with "or", or, past four, the first three and how many more
+#   ("Telegram, Discord, Slack or one of 23 more"), in the person's language.
+def listed_short(items) -> str:
     items = [str(x) for x in items if x]
     if len(items) <= 4:
-        return listed(items, last)
-    return f"{', '.join(items[:3])} {last} one of {len(items) - 3} more"
+        return listed(items, "or")
+    return tr("{names} or one of {n} more", names=", ".join(items[:3]), n=len(items) - 3)
 
 
-# Returns: ``items`` as a person lists them: "A", "A and B", "A, B and C" (``last`` the word).
+# Returns: ``items`` as a person lists them, in their language: "A", "A and B", "A, B and C"
+#   (``last``: "and" or "or").
 def listed(items, last: str = "and") -> str:
     items = [str(x) for x in items if x]
     if len(items) <= 1:
         return "".join(items)
-    return ", ".join(items[:-1]) + f" {last} " + items[-1]
+    rest = ", ".join(items[:-1])
+    return (tr("{list} or {last}", list=rest, last=items[-1]) if last == "or"
+            else tr("{list} and {last}", list=rest, last=items[-1]))
 
 
 # Returns: What the service needs and has: {"accounts": [{"id", "name", "platform", "state":
@@ -508,7 +512,7 @@ def status(state, entry, point, now: float | None = None) -> dict:
     platforms = [a["platform"] for a in need["accounts"]]
     # (Its words are the person's: in their language.)
     what = (tr("Message {name} from {platforms}.", name=name,
-               platforms=listed_short(platforms, "or")) if platforms
+               platforms=listed_short(platforms)) if platforms
             else tr("{name} answers as a service.", name=name))
     ready = need["ready"]
     who = sorted({w for a in need["accounts"] if a["state"] == "ready" for w in a["who"]})
