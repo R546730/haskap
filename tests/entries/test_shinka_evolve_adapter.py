@@ -28,6 +28,7 @@ from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.runtime import risk_checker
 from tests.support import grant_probe
+from tests.support.sources import assert_source
 
 ENTRY = "shinka-evolve"
 ROOT = Path(__file__).resolve().parents[2]
@@ -88,7 +89,7 @@ def test_its_manifest_checks_every_program_it_runs():
     assert m.upstream.licence == "Apache-2.0" and m.upstream.tag == "v0.0.8"
     assert m.controls["risky_commands"] == "execve-audit" and m.risk.tier == "R1"
     assert m.install.method == "pip-venv" and m.install.source_use == "path"
-    assert e.source_refusal() == ""
+    assert_source(e)
     lock = (ROOT / "adapters" / "shinka_evolve_adapter" / "requirements.lock").read_text()
     pins = [ln for ln in lock.splitlines() if "==" in ln and not ln.startswith(" ")]
     assert pins and all("--hash=sha256:" in lock.split(p, 1)[1].split("\n", 2)[1]

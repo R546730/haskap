@@ -98,10 +98,11 @@ sandbox-check:
 # the test files, longest first. Tests marked browser or toolchain skip where
 # Chrome, Node, the Codex runtime, the Kimi Code CLI or Claude Code is missing, and the
 # tests that need the agents' sandbox skip without bubblewrap and Landlock ABI 6,
-# except under test-release and test-browser, which fail instead (./setup.sh
-# installs all but Chrome). websockets comes with requirements.lock.
+# and tests that need an entry's pinned upstream source (or a git Haskap runs) skip
+# where it is not fetched, except under test-release and test-browser, which fail
+# instead (./setup.sh installs all but Chrome). websockets comes with requirements.lock.
 RUN_TESTS := $(PYTHON) scripts/run_tests.py $(if $(N),-n $(N),)
-TOOLS_REQUIRED := HASKAP_SANDBOX_TESTS=required HASKAP_BROWSER_TESTS=required HASKAP_NODE_TESTS=required HASKAP_CODEX_TESTS=required HASKAP_KIMI_TESTS=required HASKAP_CLAUDE_TESTS=required
+TOOLS_REQUIRED := HASKAP_SOURCES=required HASKAP_SANDBOX_TESTS=required HASKAP_BROWSER_TESTS=required HASKAP_NODE_TESTS=required HASKAP_CODEX_TESTS=required HASKAP_KIMI_TESTS=required HASKAP_CLAUDE_TESTS=required
 # The release check also runs the SSH and HTTPS-gateway journeys against real
 # OpenSSH and Caddy in Docker (lscr.io/linuxserver/openssh-server, caddy:2),
 # and fails if Docker or an image is missing instead of skipping.

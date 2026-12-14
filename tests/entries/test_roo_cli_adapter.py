@@ -39,6 +39,7 @@ from harness.entries.contract import RunContext
 from harness.runtime import proxy
 from tests.entries import test_opencode_adapter as oc
 from tests.support import grant_probe
+from tests.support.sources import assert_source
 
 ENTRY = "roo-cli"
 ADAPTER = Path(__file__).resolve().parents[2] / "adapters" / "roo_cli_adapter"
@@ -88,7 +89,7 @@ def test_its_manifest_pins_its_release_and_opens_every_connection():
     assert (m.upstream.tag, m.upstream.licence) == ("cli-v0.1.17", "Apache-2.0")
     assert m.upstream.commit == "3e237e60616a1ea9c0b8477de3a74ba942de7af2"
     assert m.source.path == "catalog_upstream/roo-cli"
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())
     assert areas.area(m) == areas.MAIN
     # Its Node packages: the release's own package.json, byte for byte, locked.
     assert (m.install.method, m.install.lockfile, m.install.node) == ("npm-ci",

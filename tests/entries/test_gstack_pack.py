@@ -28,6 +28,7 @@ from harness.entries import (
     support,
     upstream,
 )
+from tests.support.sources import assert_source, needs_source
 
 ID = "gstack"
 COMMIT = "306ff23b9d2bd7951b7f6c408c7376f3237520c9"
@@ -63,7 +64,8 @@ def test_its_pin_its_licence_and_its_whole_source():
     e = _entry()
     m = e.manifest
     assert ID in registry.listed()
-    assert e.source_refusal() == "" and packs.problems(e) == []
+    assert_source(e)
+    assert packs.problems(e) == []
     assert (m.upstream.repo, m.upstream.commit, m.upstream.tag, m.upstream.licence) == (
         "https://github.com/garrytan/gstack", COMMIT, "v1.104.1.0", "MIT")
     assert areas.is_free(m.upstream.licence) and areas.area(m) == areas.MAIN
@@ -81,6 +83,7 @@ def test_its_pin_its_licence_and_its_whole_source():
 
 
 def test_it_offers_every_skill_but_the_ones_left_out_for_their_reasons():
+    needs_source(ID)
     e = _entry()
     offered = {s.name: s.path for s in e.manifest.pack.skills}
     its = _its_skills(e.source_dir)
@@ -125,6 +128,7 @@ def test_its_ios_device_skills_run_on_a_mac_on_their_own_entry_point(monkeypatch
 
 
 def test_it_is_installed_as_its_setup_builds_it():
+    needs_source(ID)
     m = _entry().manifest
     i = m.install
     assert i.method == "release" and i.program == "bun/bun"
@@ -178,6 +182,7 @@ def test_its_skills_find_their_install_and_its_state_is_kept():
 
 
 def test_captain_runs_on_the_person_s_capy_account_and_merges_only_with_their_yes():
+    needs_source(ID)
     e = _entry()
     m = e.manifest
     captain = next(s for s in m.pack.skills if s.name == "captain")

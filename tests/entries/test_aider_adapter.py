@@ -25,6 +25,7 @@ from harness.entries.contract import RunContext
 from harness.runtime import proxy
 from tests.entries import test_opencode_adapter as oc
 from tests.support import grant_probe
+from tests.support.sources import assert_source
 
 ENTRY = "aider"
 
@@ -57,7 +58,7 @@ TOKEN = "hx-" + "g" * 32
 def test_its_manifest_pins_its_release_and_opens_every_connection():
     m = _entry().manifest
     assert (m.upstream.tag, m.upstream.licence) == ("v0.86.2", "Apache-2.0")
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())
     assert m.models.protocol == "openai-chat"
     assert m.controls["risky_commands"] == "execve-audit"
     lock = (_entry().adapter_dir / "requirements.lock").read_text()

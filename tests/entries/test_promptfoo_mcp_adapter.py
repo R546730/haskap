@@ -31,6 +31,7 @@ from types import SimpleNamespace
 import pytest
 
 from harness.entries import broker, install, manifest, packs, registry
+from tests.support.sources import assert_source
 
 HERE = Path(__file__).resolve().parents[2]
 TOOLS = ("list_evaluations", "get_evaluation_details", "run_evaluation",
@@ -332,7 +333,7 @@ def test_the_jail_serves_its_tools_and_validates_a_config(tmp_path, monkeypatch)
     assert "eval-" in json.dumps(evals["result"]), evals
     # Its database of evals is in its HOME (the run's), never the pinned source.
     assert (ws / ".promptfoo").is_dir()
-    assert _entry().source_refusal() == "", "the jail wrote into the pinned source"
+    assert_source(_entry(), "the jail wrote into the pinned source")
 
 
 def _codex_ready() -> bool:
@@ -404,7 +405,7 @@ def test_codex_jailed_validates_a_config_with_promptfoos_server(tmp_path, monkey
     assert "run_evaluation" in first
     assert re.search(r'isValid[\\"]*: true', said), said[-1500:]
     assert (out / "report.md").is_file()
-    assert _entry().source_refusal() == "", "the jail wrote into the pinned source"
+    assert_source(_entry(), "the jail wrote into the pinned source")
 
 
 # ------------------------------------------------------------------ promptfoo Cloud

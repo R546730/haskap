@@ -25,6 +25,7 @@ import pytest
 from harness import memory
 from harness.memory import settings as ms
 from harness.memory.store import Fact, SqliteStore, words
+from tests.support.sources import needs_source, needs_sources
 
 
 @pytest.fixture
@@ -266,6 +267,7 @@ def test_remember_keeps_only_the_persons_own_words_from_a_message_asking_to(tmp_
 
 
 def test_the_planner_is_given_the_facts_and_each_step_its_facts_in_its_task(tmp_path, db):
+    needs_sources("superpowers", "gitleaks")
     from harness.haskap_agents import planner
     from harness.ui import plan_runs
     from tests.haskap_agents.test_haskap_agents import opener
@@ -434,6 +436,9 @@ def test_a_host_agent_gets_its_own_notes_file_and_your_claude_md_and_agents_md_a
     e = registry.get(host)
     if e is None:
         pytest.skip(f"{host} is not listed here")
+    if host == "codex":
+        # Its runner reads Codex's bundled model catalogue from the pinned source.
+        needs_source(e)
     binary = tmp_path / "bin" / "agent"
     binary.parent.mkdir()
     binary.touch()

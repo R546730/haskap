@@ -20,6 +20,7 @@ import pytest
 
 from harness.entries import broker, manifest, packs, registry, support, upstream
 from tests.entries.test_skill_packs import _codex_ready
+from tests.support.sources import assert_source
 
 ID = "pm-claude-skills"
 REPO = "https://github.com/mohitagw15856/pm-claude-skills"
@@ -32,7 +33,8 @@ def test_one_entry_with_every_skill_of_its_library():
     listed = set(registry.listed())
     assert ID in listed and not {"plan-critique", "explain-simply"} & listed
     assert [i for i in listed if registry.load_one(i).manifest.upstream.repo == REPO] == [ID]
-    assert e.source_refusal() == "" and packs.problems(e) == []
+    assert_source(e)
+    assert packs.problems(e) == []
     assert (m.upstream.repo, m.upstream.commit, m.upstream.tag, m.upstream.licence) == (
         REPO, PIN, "v84.0.0", "MIT")
     # Every SKILL.md of skills/, under its folder's name, its own name too.
@@ -155,4 +157,4 @@ def test_codex_jailed_follows_a_pack_skill(tmp_path, point, skill, wrote):
     assert any(f"name: {skill}" in o for o in outputs)
     assert any("Read-only file system" in o or "rc=1" in o for o in outputs)
     assert (tmp_path / "ws" / wrote).is_file()
-    assert registry.entries()[pack_id].source_refusal() == ""
+    assert_source(registry.entries()[pack_id])

@@ -21,6 +21,7 @@ import pytest
 
 from harness.entries import broker, install, packs, registry
 from tests.entries.test_pr_agent_adapter import OPEN
+from tests.support.sources import assert_source
 
 # Packages whose licence the OPEN pattern does not name, each open: argparse's Python-2.0
 # (the PSF's), caniuse-lite's data (CC-BY-4.0), the Twemoji icon collection (CC-BY-4.0),
@@ -42,7 +43,8 @@ def test_it_is_a_sound_pack_of_the_pinned_cli():
     m = e.manifest
     assert m.upstream.commit == "b547b48fe86b60bd3a502d4217b33840273667dd"
     assert m.upstream.tag == "v53.1.0"
-    assert m.upstream.licence == "MIT" and e.source_refusal() == ""
+    assert m.upstream.licence == "MIT"
+    assert_source(e)
     assert packs.problems(e) == [] and list(m.pack.hosts) == ["claude-code", "codex", "opencode"]
     assert [s.name for s in m.pack.skills] == ["slidev"]
     assert m.install.method == "npm-ci" and m.compute.machine is True
@@ -160,4 +162,4 @@ def test_codex_exports_and_builds_a_deck_in_the_jail(tmp_path):
     assert len(pictures) == 2 and all(artifacts.check_file("image", p) == "" for p in pictures)
     assert (ws / "dist" / "index.html").is_file() and (ws / ".vite-cache").is_dir()
     assert any("slidev export" in c for c in Checker.asked)
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())

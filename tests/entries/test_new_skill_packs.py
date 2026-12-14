@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from harness.entries import areas, manifest, packs, registry, support
+from tests.support.sources import assert_source
 
 # id: (repo, commit, licence, shelf, group, risk tier, how many skills it offers)
 PACKS = {
@@ -60,7 +61,8 @@ def test_its_pin_licence_shelf_and_skills(pack_id):
     e = registry.entries()[pack_id]
     m = e.manifest
     assert pack_id in registry.listed()
-    assert e.source_refusal() == "" and packs.problems(e) == []
+    assert_source(e)
+    assert packs.problems(e) == []
     assert (m.upstream.repo, m.upstream.commit, m.upstream.licence) == (repo, commit, licence)
     assert m.kind == "skill-pack" and (m.shelf, m.group) == (shelf, group)
     assert m.risk.tier == tier and m.pack.tier <= tier and m.network.search == "none"

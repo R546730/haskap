@@ -33,6 +33,7 @@ from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from tests.entries.test_run_entry import _bwrap_works
 from tests.entries.test_scanner_entries import _tree, scan
+from tests.support.sources import assert_source
 
 ENTRIES = ("pandoc", "syft", "trivy")
 ROOT = Path(__file__).resolve().parents[2]
@@ -129,7 +130,7 @@ def test_its_upstream_record_is_pinned_and_says_what_its_manifest_says(entry_id)
     assert re.fullmatch(r"[0-9a-f]{40}", up.commit)
     assert SHA256.match(record["tree_sha256"])
     if not upstream.missing_source(e.source_dir):
-        assert e.source_refusal() == ""
+        assert_source(e)
         for name in up.licence_files:
             assert (e.source_dir / name).is_file(), name
 

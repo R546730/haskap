@@ -21,6 +21,7 @@ from typing import ClassVar
 import pytest
 
 from harness.entries import broker, install, manifest, packs, registry
+from tests.support.sources import assert_source
 
 
 def _entry() -> registry.Entry:
@@ -44,7 +45,7 @@ def test_ppt_master_is_a_sound_pack_on_claude_code_or_codex():
     assert m.upstream.tag == "v6.9.0" and m.upstream.licence == "MIT"
     for f in ("LICENSE", "skills/ppt-master/LICENSE"):
         assert "Hugo He" in (e.source_dir / f).read_text()
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert packs.problems(e) == []
     for host in m.pack.hosts:
         assert m.controls == registry.get(host).manifest.controls
@@ -257,7 +258,7 @@ def test_codex_jailed_makes_a_deck_with_ppt_masters_own_scripts(tmp_path):
     got = deck_preview.handle({"path": str(deck), "out": str(tmp_path / "prev")})
     assert got["ok"] and got["slides"][0]["text"] == "Haskap berries"
     assert any("svg_to_pptx.py" in c for c in Checker.asked)
-    assert _entry().source_refusal() == "", "the jail wrote into the pinned source"
+    assert_source(_entry(), "the jail wrote into the pinned source")
 
 
 # Its Gemini and OpenRouter picture backends reach Haskap's routes on the run's grants (their

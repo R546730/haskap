@@ -22,6 +22,7 @@ import pytest
 
 from harness.entries import broker, install, packs, registry
 from tests.entries.test_pr_agent_adapter import OPEN
+from tests.support.sources import assert_source
 
 
 def _entry() -> registry.Entry:
@@ -35,7 +36,8 @@ def test_it_is_a_sound_pack_of_the_pinned_release():
     m = e.manifest
     assert m.upstream.commit == "e735a995aa738ca682feb4204a39ee7db7b5d279"
     assert m.upstream.tag == "v3.17.2"
-    assert m.upstream.licence == "MIT" and e.source_refusal() == ""
+    assert m.upstream.licence == "MIT"
+    assert_source(e)
     assert packs.problems(e) == [] and list(m.pack.hosts) == ["claude-code", "codex", "opencode"]
     assert m.install.method == "npm-ci" and m.compute.machine is True
     assert set(m.pack.tools) == {"node", "vite", "tsc", "chromium"}
@@ -155,4 +157,4 @@ def test_codex_renders_a_video_in_the_jail_as_the_brief_says(tmp_path):
     assert artifacts.check_file("image", out / "still.png") == ""
     assert (out / "project.mp4").stat().st_size > 10_000
     assert any("node render.mjs" in c for c in Checker.asked)
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())

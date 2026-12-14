@@ -28,6 +28,7 @@ from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
 from harness.runtime import browser_relay, proxy, risk_checker
 from tests.support import grant_probe
+from tests.support.sources import assert_source
 
 
 class Site(BaseHTTPRequestHandler):
@@ -137,7 +138,7 @@ class Checker:
 
 def test_its_manifest_upstream_copy_lockfile_and_support():
     e = registry.entries()["browser-use"]
-    assert e.source_refusal() == ""
+    assert_source(e)
     m = e.manifest
     assert (m.upstream.tag, m.upstream.licence, m.upstream.commit[:8]) == ("1.0.5", "MIT",
                                                                            "e717df18")

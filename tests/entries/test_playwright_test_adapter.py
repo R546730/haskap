@@ -22,6 +22,7 @@ import pytest
 
 from harness.entries import broker, install, manifest, packs, registry, support
 from harness.entries import kinds as artifacts
+from tests.support.sources import assert_source
 
 APP = ("<html><head><title>Haskap Demo</title></head><body><h1>Hello</h1>"
        "<button onclick=\"document.getElementById('m').textContent='clicked'\">Go</button>"
@@ -70,7 +71,7 @@ def test_it_is_a_sound_pack_on_its_hosts():
     assert m.kind == "skill-pack" and m.models is None
     assert m.outcome == "Test my app in a browser"
     assert m.upstream.licence == "Apache-2.0" and (e.source_dir / "LICENSE").is_file()
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert packs.problems(e) == []
     assert m.pack.tools == {"playwright": "packages/node_modules/playwright/cli.js",
                             "node": "node/bin/node"}
@@ -188,7 +189,7 @@ def test_the_hosts_jail_runs_playwright_test_against_an_app_it_started(tmp_path)
     shot = outputs / "screenshots" / "the-button.png"
     assert artifacts.check_file("image", shot) == ""
     assert artifacts.check_file("data", outputs / "report.json") == ""
-    assert _pw().source_refusal() == ""
+    assert_source(_pw())
 
 
 # A scripted Anthropic Messages model for Claude Code: its first request offering Bash is

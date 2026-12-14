@@ -24,6 +24,7 @@ import pytest
 
 from harness.entries import broker, install, packs, registry
 from tests.entries.test_pr_agent_adapter import OPEN
+from tests.support.sources import assert_source
 
 
 def _entry() -> registry.Entry:
@@ -37,7 +38,8 @@ def test_it_is_a_sound_pack_of_the_pinned_packages():
     m = e.manifest
     assert m.upstream.repo == "https://codeberg.org/uzu/strudel.git"
     assert m.upstream.commit == "f610965f4332837febe45743105da170e8b331ed"
-    assert m.upstream.licence == "AGPL-3.0-or-later" and e.source_refusal() == ""
+    assert m.upstream.licence == "AGPL-3.0-or-later"
+    assert_source(e)
     assert (e.source_dir / "LICENSE").read_text().lstrip().startswith(
         "GNU AFFERO GENERAL PUBLIC LICENSE")
     assert packs.problems(e) == [] and list(m.pack.hosts) == ["claude-code", "codex", "opencode"]
@@ -169,4 +171,4 @@ def test_codex_renders_a_pattern_in_the_jail(tmp_path):
     assert max(abs(s) for s in samples) > 1000, "the render is silent"
     assert (ws / "pattern.js").is_file()
     assert any("haskap-render.mjs" in c for c in Checker.asked)
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())

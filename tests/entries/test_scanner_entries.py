@@ -36,6 +36,7 @@ from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from tests.entries.test_run_entry import _bwrap_works
+from tests.support.sources import assert_source
 
 SCANNERS = ("gitleaks", "opengrep", "osv-scanner", "lychee")
 # What each writes to its outputs folder.
@@ -164,7 +165,7 @@ def test_its_manifest_calls_no_model_and_runs_no_commands(entry_id):
     assert m.network.web == ("public" if entry_id == "lychee" else "none")
     # (OSV-Scanner's audit is its agent mode, run on a host in a writable copy.)
     assert all(p.check is not None for p in m.entry_points if p.workspace != "rw")
-    assert e.source_refusal() == ""
+    assert_source(e)
 
 
 # An entry that calls no model needs no connection, so it works on every one

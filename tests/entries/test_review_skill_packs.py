@@ -16,6 +16,7 @@ import re
 import pytest
 
 from harness.entries import accounts, areas, packs, registry, upstream
+from tests.support.sources import assert_source
 
 PINS = {
     "sentry-skills": ("https://github.com/getsentry/skills",
@@ -42,7 +43,8 @@ def test_its_pin_licence_and_every_skill(pack_id):
     m = e.manifest
     assert (m.upstream.repo, m.upstream.commit, m.upstream.tag) == (repo, commit, tag)
     assert m.upstream.licence == licence and areas.area(m) == areas.MAIN
-    assert e.source_refusal() == "" and packs.problems(e) == []
+    assert_source(e)
+    assert packs.problems(e) == []
     assert m.pack.hosts == ("claude-code", "codex", "opencode")
     skills = sorted((e.source_dir / folder).glob("*/SKILL.md"))
     assert len(skills) == count == len(m.pack.skills)

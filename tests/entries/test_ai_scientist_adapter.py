@@ -32,6 +32,7 @@ import pytest
 from harness.entries import broker, install, registry, rendered_skills, support
 from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker
+from tests.support.sources import assert_source
 
 GOOD = "---\nname: edit-program\ndescription: Edit the program.\n---\nEdit program.py.\n"
 
@@ -44,7 +45,7 @@ def _entry():
 def test_its_manifest_pins_and_support():
     e = _entry()
     m = e.manifest
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert (m.upstream.commit[:12], m.upstream.licence) == ("df8313889a00", "Apache-2.0")
     # Its agents as upstream offers them that Haskap hosts: Claude Code, Codex and OpenCode.
     assert m.agents == ("claude-code", "codex", "opencode", "pi", "gemini-cli")

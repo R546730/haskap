@@ -20,6 +20,7 @@ import pytest
 
 from harness.entries import areas, install, manifest, registry
 from harness.haskap_agents import planner
+from tests.support.sources import assert_source
 
 
 def _entry() -> registry.Entry:
@@ -34,7 +35,8 @@ def test_it_is_non_free_kept_apart_labelled_and_asked_about():
     assert m.upstream.licence == "LicenseRef-GitHub-CodeQL-Terms"
     assert areas.area(m) == areas.NON_FREE
     assert areas.licence_line(m) == "GitHub CodeQL Terms · non-free"
-    assert e.source_dir.parent.name == "nonfree_upstream" and e.source_refusal() == ""
+    assert e.source_dir.parent.name == "nonfree_upstream"
+    assert_source(e)
     assert "GitHub CodeQL Terms and Conditions" in (e.source_dir / "LICENSE.md").read_text()
     # Haskap asks before a plan uses it whether the work is within its terms.
     q, why = planner.licence_question("codeql")

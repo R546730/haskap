@@ -26,6 +26,7 @@ from harness.entries import run as entry_run
 from harness.entries.manifest import CONNECTIONS
 from tests.entries.test_mac_catalog import on_a_mac  # noqa: F401 (a fixture)
 from tests.entries.test_run_entry import _bwrap_works
+from tests.support.sources import assert_source
 
 ROOT = Path(__file__).resolve().parents[2]
 COMMIT = "a4d96cdb312ee2c5647ad3ecc2bd7b6cdb49aeb5"
@@ -43,7 +44,8 @@ def test_it_is_a_sound_pack_of_the_pinned_release():
     e = _entry()
     m = e.manifest
     assert m.upstream.commit == COMMIT and m.upstream.tag == "v0.9.85"
-    assert m.upstream.licence == "Apache-2.0" and e.source_refusal() == ""
+    assert m.upstream.licence == "Apache-2.0"
+    assert_source(e)
     assert packs.problems(e) == [] and list(m.pack.hosts) == ["claude-code", "codex", "opencode"]
     assert m.install.method == "npm-ci" and m.compute.machine is True
     assert m.platforms == ("linux-x64", "linux-arm64", "darwin-arm64") and m.risk.tier == "R1"

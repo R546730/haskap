@@ -27,6 +27,7 @@ from pathlib import Path
 import pytest
 
 from harness.entries import ask_person, broker, install, packs, registry, senders
+from tests.support.sources import assert_source
 
 HERE = Path(__file__).resolve().parents[2]
 KEY = "bu_" + "standin" * 5
@@ -380,7 +381,7 @@ def test_on_the_persons_yes_exactly_that_is_sent_from_a_jail_of_its_own(tmp_path
     record = json.loads((tmp_path / "scratch" / "senders" / "feedback.jsonl")
                         .read_text().splitlines()[-1])
     assert record["decision"] == "yes" and record["sent"] is True
-    assert _pack().source_refusal() == "", "a jail wrote into the pinned source"
+    assert_source(_pack(), "a jail wrote into the pinned source")
 
 
 # End to end, the real broker and jails and the pinned Codex against the Responses stand-in:
@@ -444,4 +445,4 @@ def test_codex_jailed_sends_browser_feedback_on_the_persons_yes(tmp_path, monkey
     assert len(posthog) == 1 and posthog[0].reached() == ["eu.i.posthog.com:443"]
     assert any(e.get("control") == "pause" and "question" in str(e.get("reason"))
                for e in events), events
-    assert _pack().source_refusal() == ""
+    assert_source(_pack())

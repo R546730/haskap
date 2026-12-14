@@ -51,6 +51,7 @@ from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from tests.entries.test_run_entry import _bwrap_works
+from tests.support.sources import assert_source
 
 ENTRY = "kokoro-onnx"
 SHIM = Path(__file__).resolve().parents[2] / "adapters" / "kokoro_onnx_adapter" / "shim"
@@ -147,7 +148,7 @@ def test_its_manifest_calls_no_model_runs_no_commands_and_works_on_every_connect
 
 def test_its_upstream_copy_is_the_pinned_commit_unchanged():
     e = _entry()
-    assert e.source_refusal() == ""
+    assert_source(e)
     assert (e.source_dir / "LICENSE").read_text().startswith("MIT License")
     assert 'version = "0.6.1"' in (e.source_dir / "pyproject.toml").read_text()
 

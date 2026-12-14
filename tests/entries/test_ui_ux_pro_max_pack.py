@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from harness.entries import broker, packs, registry
+from tests.support.sources import assert_source
 
 
 def _entry() -> registry.Entry:
@@ -35,7 +36,8 @@ def test_it_is_a_sound_pack_of_all_its_skills():
     e = _entry()
     m = e.manifest
     assert m.upstream.commit == "a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5"
-    assert m.upstream.licence == "MIT" and e.source_refusal() == ""
+    assert m.upstream.licence == "MIT"
+    assert_source(e)
     found = {p.parent.name for p in (e.source_dir / ".claude/skills").glob("*/SKILL.md")}
     assert packs.problems(e) == [] and {s.name for s in m.pack.skills} == found
     assert len(found) == 7 and m.compute.machine is True
@@ -144,4 +146,4 @@ def test_codex_runs_its_search_tool_in_the_jail(tmp_path):
     assert "#" in (ws / "palette.txt").read_text()
     assert 'class="primary"' in (ws / "index.html").read_text()
     assert any("search.py" in c for c in Checker.asked)
-    assert _entry().source_refusal() == ""
+    assert_source(_entry())
