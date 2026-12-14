@@ -90,9 +90,14 @@ def test_a_script_tool_gets_a_program_of_its_name_that_runs_in_the_jail(tmp_path
     mounts = [("--ro-bind", str(root), str(root)),
               ("--symlink", str(tool), f"{packs.TOOLS_INSIDE}/greet"),
               ("--symlink", str(shell), f"{packs.TOOLS_INSIDE}/count")]
-    got = broker._windows_tool_programs(_pack(root), mounts, tmp_path / "ptmp")
+    made: dict[str, str] = {}
+    got = broker._windows_tool_programs(_pack(root), mounts, tmp_path / "ptmp", made)
     folder = tmp_path / "ptmp.pack-tools" / "toolpack"
     assert ("--symlink", str(folder / "greet.exe"), f"{packs.TOOLS_INSIDE}/greet") in got
+    # Each by its tool's own file, for a setting of the pack's that names that file
+    # (Agent Skills' CHROME_TEST_PATH, its bin/chrome script).
+    assert made == {broker._program_key(str(tool)): str(folder / "greet.exe"),
+                    broker._program_key(str(shell)): str(folder / "count.exe")}
     assert ("--ro-bind", str(folder), str(folder)) in got
     assert broker._tools_path(got) == [str(folder)]
     work = tmp_path / "w"
@@ -113,3 +118,16 @@ def test_a_script_tool_gets_a_program_of_its_name_that_runs_in_the_jail(tmp_path
                        cwd=work, check=False)
     assert p.returncode == 0, (p.stdout, p.stderr[-1500:])
     assert p.stdout.split() == ["hello", "you", "n=2"], (p.stdout, p.stderr[-1500:])
+
+
+# A brief's Windows sections are given only on Windows and its others only elsewhere, each
+# marker's line left out (Game Dev Skills' brief says how its engines' commands differ there).
+def test_a_brief_gives_each_platform_its_own_sections():
+    text = ("# Here\n<!-- not windows -->\n- `ln -sfn a b`\n<!-- /not windows -->\n"
+            "<!-- windows -->\n- a preset's `custom_template/release`\n- PowerShell\n"
+            "<!-- /windows -->\nThe end.\n")
+    assert packs.platform_sections(text, windows=True) == (
+        "# Here\n- a preset's `custom_template/release`\n- PowerShell\nThe end.\n")
+    assert packs.platform_sections(text, windows=False) == "# Here\n- `ln -sfn a b`\nThe end.\n"
+    plain = "# No sections\n"
+    assert packs.platform_sections(plain, True) == packs.platform_sections(plain, False) == plain

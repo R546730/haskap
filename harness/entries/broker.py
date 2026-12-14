@@ -1094,9 +1094,12 @@ class Broker:
         # A pack that gives its host an engine's programs (harness.entries.packs.tools): its
         # installation read-only, and a link per program first on PATH.
         pack_entry, pack_mounts = _pack_tool_mounts(req, self.base)
+        # (Windows: each tool that is no .exe of its name, a program of its own; by the path of
+        # the tool's own file, for its settings that name it, below.)
+        tool_programs: dict[str, str] = {}
         if sys.platform == "win32" and pack_entry is not None:
-            # (Windows: each tool that is no .exe of its name, a program of its own.)
-            pack_mounts = _windows_tool_programs(pack_entry, pack_mounts, self.private_tmp)
+            pack_mounts = _windows_tool_programs(pack_entry, pack_mounts, self.private_tmp,
+                                                 tool_programs)
         writable = list(self.writable)
         if req.get("signin") and entry.manifest.sandbox.signin and remote:
             raise Refused(f"{entry.manifest.name} uses the plan's own sign-in, which never "
@@ -1317,6 +1320,10 @@ class Broker:
                     v = v.replace("{install}", str(inst.resolve()))
                     if whole:
                         v = _windows_build(v)
+                        # On Windows a setting naming one of its tools that is a script
+                        # (Agent Skills' Chrome for axe's ChromeDriver and pa11y's Puppeteer,
+                        # which start it as a program) names that tool's program instead.
+                        v = tool_programs.get(_program_key(v), v)
                     if whole and not Path(v).exists():
                         continue
                 env.setdefault(k, v)
@@ -3807,8 +3814,11 @@ def _windows_system_folders() -> list[Path]:
 #   a program of the tool's name (harness.runtime.windows_launcher) that runs it as its #! line
 #   says (packs.windows_command), written in a folder beside ``private_tmp`` for that pack,
 #   read-only in the jail.
+#   ``made_for``, when given, is filled with each program written, by its tool's file
+#   (_program_key).
 # Errors: Refused when a tool has no Windows form.
-def _windows_tool_programs(pack, mounts, private_tmp: Path) -> list[tuple[str, ...]]:
+def _windows_tool_programs(pack, mounts, private_tmp: Path,
+                           made_for: dict[str, str] | None = None) -> list[tuple[str, ...]]:
     from harness.entries import packs
     from harness.runtime import windows_launcher
 
@@ -3832,6 +3842,8 @@ def _windows_tool_programs(pack, mounts, private_tmp: Path) -> list[tuple[str, .
         except (ValueError, windows_launcher.LauncherMissing) as exc:
             raise Refused(str(exc)) from exc
         out.append(("--symlink", str(exe), m[2]))
+        if made_for is not None:
+            made_for[_program_key(str(program))] = str(exe)
         made = True
     if made:
         out.append(("--ro-bind", str(folder), str(folder)))
@@ -3843,6 +3855,12 @@ def _windows_tool_programs(pack, mounts, private_tmp: Path) -> list[tuple[str, .
                 d = Path(extra) if Path(extra).is_dir() else Path(extra).parent
                 out.append(("--ro-bind", str(d), str(d)))
     return out
+
+
+# Returns: How a program's path is compared with another's: its real path, case folded as
+#   Windows compares names.
+def _program_key(path: str) -> str:
+    return os.path.normcase(os.path.realpath(path))
 
 
 # Returns: The folders a jail's PATH names for the tools ``mounts`` link (each a "--symlink"
