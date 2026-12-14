@@ -267,6 +267,11 @@ run says so: on Linux they run through Haskap's checked shell and server.
 - Google Chrome must be installed by hand.
 - Roo Code CLI: Roo Code publishes no Windows build (its releases have Linux and macOS
   tarballs only, and its `install.sh` refuses Windows), and its repository is archived.
+- Ralph Orchestrator: its project publishes no Windows build ("Windows excluded: Ralph requires
+  Unix PTY and signal handling"), and its source does not build for Windows (it needs the
+  Unix-only nix crate on every platform).
+- Gas City: its project publishes no Windows build, its `gc` locks files with `flock`, which Go
+  has not on Windows, and every session of a city runs in tmux, which has no Windows build.
 - Running an entry on a saved machine: the machine agent is a Linux program (bubblewrap,
   Linux's resource limits), and a machine is given this PC's installation of the entry, which
   is a Windows one, so a Linux machine refuses it.
