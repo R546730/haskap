@@ -155,22 +155,13 @@ def _planner_runs(sid: str) -> list[str]:
 #   going (starting, running, waiting for you, paused).
 def _planner_blockers(state, sid: str) -> list[dict]:
     from harness.haskap_agents import conversation
+    from harness.ui import host_runs
     from harness.ui.words import tr
 
     out = ct.blockers([], turn_running=conversation._lock(sid).locked())
-    mine = set(_planner_runs(sid))
-    if not mine:
-        return out
-    try:
-        from harness.ui import host_runs
-
-        listed = host_runs.listing(state).get("runs") or []
-    except Exception:  # noqa: BLE001 - its runs are then taken as finished
-        listed = []
-    for r in listed:
-        if r.get("run_id") in mine and r.get("state") in ("starting", "running", "waiting",
-                                                            "paused"):
-            out.append({"state": "running", "run_id": r["run_id"],
+    for rid in dict.fromkeys(_planner_runs(sid)):
+        if host_runs.unfinished(state, rid):
+            out.append({"state": "running", "run_id": rid,
                         "words": tr("A run started from this conversation is still going."),
                         "todo": tr("Stop it, or let it finish.")})
     return out
