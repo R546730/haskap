@@ -108,6 +108,10 @@ desktop/windows/icon.ico
 /catalog_upstream/*/
 /system_upstream/*/
 /nonfree_upstream/*/
+# A restore's lock file beside each source (harness.entries.upstream).
+/catalog_upstream/.lock-*
+/system_upstream/.lock-*
+/nonfree_upstream/.lock-*
 
 # Crash dumps from test runs; they can hold process memory, so never commit them.
 /core.[0-9]*
