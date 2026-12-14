@@ -20,9 +20,6 @@ from harness.record import saved_workflows as sw
 from harness.ui import agents_page as ap
 from tests.ui.test_plan_graph import OWN
 
-# The listing the module has, before a test replaces it.
-LISTED = ap._listed_docs
-
 # OWN with what a run sets on its steps: models, a machine, tests, reviewers' models, notes.
 WITH_RUN = copy.deepcopy(OWN)
 WITH_RUN["nodes"][0].update(model="anthropic/claude-opus-5", machine="local", notes="Our notes.")
@@ -69,19 +66,37 @@ def test_an_import_is_previewed_then_kept_without_what_a_run_sets():
 # Export all workflows is one file of every listed workflow, without what a run sets (and says
 # so); imported again, it gives the same workflows.
 def test_export_all_workflows_leaves_out_what_a_run_sets_and_imports_again(monkeypatch):
-    monkeypatch.setattr(ap, "_listed_docs", lambda state: [copy.deepcopy(WITH_RUN)])
-    out = ap.export_workflows(None)
+    with monkeypatch.context() as patch:
+        patch.setattr(ap, "_listed", lambda: [{"workflow": copy.deepcopy(WITH_RUN)}])
+        out = ap.export_workflows(None)
     f = out["file"]
+    assert "inputs" not in f
     assert (f["format"], f["version"], len(f["workflows"])) == (ap.WORKFLOWS_FORMAT, 1, 1)
     assert out["name"].endswith(".haskap-workflows.json")
     assert _run_only_keys(f["workflows"][0]) == [], f
     assert any("its machine" in x for x in out["left_out"]), out["left_out"]
-    monkeypatch.setattr(ap, "_listed_docs", LISTED)
     status, _ = ap.import_workflows({"file": f, "confirm": True})
     assert status == 200 and len(ap.imported()) == 1
     again = ap.export_workflows(None)["file"]["workflows"]
     assert [w["name"] for w in again] == ["Build and scan until clean"]
     assert again[0] == sw.strip_run_only(planner.checked(f["workflows"][0])[0])[0]
+
+
+# Another window may change the list during export. Keep each workflow with the inputs
+# it had when it was read, even if two workflows have the same name.
+@pytest.mark.parametrize("change", ["reorder", "remove"])
+def test_export_keeps_inputs_with_the_workflows_it_read(monkeypatch, change):
+    from unittest.mock import Mock
+
+    asks = [{"name": "Topic", "hint": "What to study", "default": "Orchards"}]
+    rows = [{"workflow": {**OWN, "description": "First"}, "inputs": asks},
+            {"workflow": {**OWN, "description": "Second"}, "inputs": []}]
+    listing = Mock(side_effect=[rows, rows[::-1] if change == "reorder" else rows[1:]])
+    monkeypatch.setattr(sw, "every", listing)
+    exported = ap.export_workflows(None)["file"]
+    assert [doc["description"] for doc in exported["workflows"]] == ["First", "Second"]
+    assert exported["inputs"] == [asks, []]
+    assert listing.call_count == 1
 
 
 # A file that is not exactly a workflows file, a run's modifiers in it, or a workflow Haskap's
