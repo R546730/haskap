@@ -316,9 +316,8 @@ def _pin_folder(entry, name: str, commit: str, days: float = 8) -> Path:
 
 
 def test_a_superseded_pin_is_reclaimed_once_aged_and_never_before(two_installed, monkeypatch):
-    import fcntl
-
     from harness.entries import local_pins
+    from harness.runtime import file_lock
 
     w = two_installed
     echo = w["echo"]
@@ -340,7 +339,7 @@ def test_a_superseded_pin_is_reclaimed_once_aged_and_never_before(two_installed,
     monkeypatch.setattr(local_pins, "read",
                         lambda entry_id: {"commit": "d" * 40, "state": "ready"})
     live = os.open(held / ".live", os.O_RDWR | os.O_CREAT, 0o600)
-    fcntl.flock(live, fcntl.LOCK_EX)
+    file_lock.flock(live, file_lock.LOCK_EX)
     try:
         line = install.install(echo)
     finally:
