@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -43,7 +44,9 @@ def test_index_deduplicates_by_sha_and_delete_leaves_tombstone(tmp_path, monkeyp
     monkeypatch.setattr(library, "active_uses", lambda _roots, _row: [])
     out = library.delete([run_dir.parent], [rows[0]["id"]])
     assert out["freed"] == 10 and out["tombstones"][0]["name"] == "report.md"
-    assert library.tombstone(rows[0]["sha256"])["size"] == 10
+    assert library.tombstones()[-1] == out["tombstones"][0]
+    assert out["tombstones"][0]["sha256"] == rows[0]["sha256"]
+    assert out["tombstones"][0]["size"] == 10
     state = SimpleNamespace(host_runs_root=run_dir.parent, tickets_root=tmp_path / "tickets")
     assert library_view.answer(state)["items"][0]["deleted"] is True
 
@@ -72,6 +75,28 @@ def test_library_answer_filters_and_sorts(tmp_path, monkeypatch):
     assert library_view.answer(state, search="nothing")["items"] == []
     with pytest.raises(ValueError, match="Recent or Biggest"):
         library_view.answer(state, sort="oldest")
+
+
+# Filtering the Library must not rebuild the index for the total or read the deletion
+# history separately for each match.
+def test_library_search_reads_the_index_and_deletion_history_once(tmp_path, monkeypatch):
+    run_dir, _attachment = _world(tmp_path, monkeypatch)
+    state = SimpleNamespace(host_runs_root=run_dir.parent, tickets_root=tmp_path / "tickets")
+    for name in ("match-one.txt", "match-two.txt"):
+        attachments.create(state.tickets_root, name, name.encode(), attachments.Limits())
+    index = Mock(wraps=library.index)
+    tombstones = Mock(wraps=library.tombstones)
+    monkeypatch.setattr(library, "index", index)
+    monkeypatch.setattr(library, "tombstones", tombstones)
+
+    answer = library_view.answer(state, search="match")
+    assert {row["name"] for row in answer["items"]} == {"match-one.txt", "match-two.txt"}
+    assert answer["storage"]["used"] == 10 + len("match-one.txt") + len("match-two.txt")
+    assert (index.call_count, tombstones.call_count) == (1, 1)
+
+    empty = library_view.answer(state, search="nothing")
+    assert not empty["items"] and empty["storage"]["used"] == answer["storage"]["used"]
+    assert (index.call_count, tombstones.call_count) == (2, 1)
 
 
 def test_upload_limit_is_refused_before_bytes_are_written(tmp_path, monkeypatch):
