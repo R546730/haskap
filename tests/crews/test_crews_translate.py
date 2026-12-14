@@ -93,6 +93,33 @@ def test_a_crew_line_is_shown_in_each_members_language(haskaps, in_japanese):
         "SamさんがHack-26に参加しました。"
 
 
+# Only the conversation itself belongs in either list.
+def test_translation_files_are_not_conversations(tmp_path, monkeypatch):
+    from harness.haskap_agents import conversation
+    from harness.ui import conversation_list
+
+    monkeypatch.setattr(conversation, "store", lambda root=None: tmp_path)
+    cid = "planner-0123456789abcdef"
+    doc = {"id": cid, "kind": "planner", "updated": 5.0}
+    (tmp_path / f"{cid}.json").write_text(json.dumps(doc), encoding="utf-8")
+    translate._keep(tmp_path, cid, "ja", {translate.key("hello"): "こんにちは"})
+
+    assert [r["id"] for r in conversation.listing("planner")] == [cid]
+    assert [r["id"] for r in conversation_list._planner_found(None)] == [cid]
+
+
+# Even forty newer translations leave room for the reader's own conversation.
+def test_translation_files_do_not_crowd_out_the_readers_connection(tmp_path):
+    import os
+
+    path = tmp_path / "planner-0123456789abcdef.json"
+    path.write_text(json.dumps({"connection": "codex/gpt-x", "updated": 5.0}), encoding="utf-8")
+    os.utime(path, (1, 1))
+    for i in range(40):
+        translate._keep(tmp_path, f"planner-{i:016x}", "ja", {})
+    assert translate._own_connection(tmp_path) == "codex/gpt-x"
+
+
 # Whose messages a reader has translated: on the host, the teammates'; on a member's copy, the
 # host's person's, Haskap's and its agents'; never the reader's own, a crew's line, or one still
 # sending.

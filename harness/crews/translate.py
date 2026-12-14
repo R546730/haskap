@@ -295,10 +295,11 @@ def read_answer(text: str, n: int) -> list[str | None] | None:
 # Returns: The connection of this person's newest conversation of their own (not a crew
 #   member's copy), "" when there is none: what a member's copy is translated with.
 def _own_connection(root: Path) -> str:
+    from harness.haskap_agents import conversation
+
     best, when = "", 0.0
-    folder = Path(root)
-    files = sorted(folder.glob("planner-*.json"), key=lambda p: p.stat().st_mtime,
-                   reverse=True)[:40] if folder.is_dir() else []
+    files = sorted(conversation.record_files("planner", root),
+                   key=lambda p: p.stat().st_mtime, reverse=True)[:40]
     for f in files:
         try:
             d = json.loads(f.read_text(encoding="utf-8"))

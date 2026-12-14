@@ -452,7 +452,7 @@ def eligible(state, days: int, now, rows: list[dict] | None = None) -> list[str]
     root = state.tickets_root
     recs = conversations.read_all(root).get("conversations") or {}
     try:
-        files = sorted(conversation.store().glob("planner-*.json"))
+        files = sorted(conversation.record_files("planner"))
     except OSError:
         return []
     gone = ct.deleted_ids(root)
