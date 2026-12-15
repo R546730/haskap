@@ -68,7 +68,7 @@ def test_agents_and_workflows(world, tmp_path, monkeypatch, width, height):  # n
         said = page.js("""const out = [...document.querySelectorAll('[data-part=agent-card]')].map(c =>
               [c.id, [...c.querySelectorAll('[data-part=catalog-feature-need]')].map(x => x.textContent)]);
             const card = document.querySelector('#agent-card-researcher [data-part=catalog-feature-need]');
-            const mark = getComputedStyle(card, '::before').content, shown = getComputedStyle(card).display;
+            const mark = getComputedStyle(card, '::before').maskImage === getComputedStyle(document.documentElement).getPropertyValue('--mk-more').trim(), shown = getComputedStyle(card).display;
             document.querySelector('#agent-card-researcher [data-part=view-agent]').click();
             const m = await until(() => document.querySelector('.modal.aw-agent'), 5000);
             const row = m.querySelector('[data-part=agent-optional]');
@@ -85,7 +85,7 @@ def test_agents_and_workflows(world, tmp_path, monkeypatch, width, height):  # n
             ("Web search needs a ChatGPT or Claude plan, or paid web search turned on (your OpenAI "
             "API key: $10 per 1,000 searches, plus tokens).")], said
         assert all(not v for k, v in said["cards"].items() if k != "agent-card-researcher"), said
-        assert "*" in said["mark"] and said["shown"] == "flex" and said["name"] == "Needs", said
+        assert said["mark"] and said["shown"] == "flex" and said["name"] == "Needs", said
         assert said["line"] == (
             "Web search needs a ChatGPT or Claude plan, or paid web search turned on (your OpenAI "
             "API key: $10 per 1,000 searches, plus tokens). Researcher can't answer without it. "

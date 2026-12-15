@@ -2622,7 +2622,7 @@
  "The search model is not installed, so tool search uses keyword matching. Run {command} to install it (about 2 GB; nothing is sent anywhere when Haskap searches).": "Model penelusuran belum terinstal, jadi penelusuran alat menggunakan pencocokan kata kunci. Jalankan {command} untuk menginstalnya (sekitar 2 GB; tidak ada yang dikirim ke mana pun saat Haskap menelusuri).",
  "A machine you add, with Docker": "Mesin yang Anda tambahkan, dengan Docker",
  "Haskap runs {name} on a disposable machine you add in Settings, Machines.": "Haskap menjalankan {name} di mesin sementara yang Anda tambahkan di Setelan, Mesin.",
- "Runs on a machine you add": "Berjalan di mesin yang Anda tambahkan",
+ "Needs from you: a machine with Docker": "Dibutuhkan dari Anda: mesin dengan Docker",
  "a machine with a container daemon of its own (real Docker) for its appliance": "mesin dengan container daemon sendiri (Docker asli) untuk aplikasinya",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance": "memerlukan mesin dengan container daemon sendiri (Docker asli) untuk menjalankan aplikasinya",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance, which Haskap places on a machine you add in Machines": "memerlukan mesin dengan container daemon sendiri (Docker asli) untuk menjalankan aplikasinya, yang akan Haskap tempatkan di mesin yang Anda tambahkan di Mesin",

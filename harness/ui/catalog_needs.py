@@ -1,6 +1,6 @@
 # harness/ui/catalog_needs.py
 # Purpose: What each catalog entry can't work without, in short plain words for its card's
-#   amber "!" badge and View workflow's "Needs from you before it can run" box ("Needs from
+#   amber badge and View workflow's "Needs from you before it can run" box ("Needs from
 #   you: a Steam account", "Needs from you: accept the Android SDK licence", "This computer
 #   needs a GPU"), each with whether it is met now ("✓ Steam account connected") and what
 #   Haskap holds back until it is ("Haskap won't start a plan that uses SteamCMD until this is
@@ -80,9 +80,9 @@ def _cap(s: str) -> str:
 
 # Returns: Every hard requirement of manifest ``m``, in the order its card shows them: [{"kind"
 #   ("signin" | "account" | "licence" | "machine" | "gpu" | "computer"), "from_you" (the person
-#   gives it: a sign-in, an account, a licence accepted; a machine, a GPU or what the computer
+#   gives it: a sign-in, an account, a licence accepted, a machine; a GPU or what the computer
 #   can't give is not),
-#   "text" (the badge: "Needs from you: a Steam account", "Runs on a machine you add", "This
+#   "text" (the badge: "Needs from you: a Steam account", "Needs from you: a machine with Docker", "This
 #   computer needs a GPU"), "thing"
 #   (the row in View workflow's box: "A Steam account", "Accept the Android SDK licence"),
 #   "met" (it is met now), "done" (met: "✓ Steam account connected"; "" for a kind that is
@@ -137,11 +137,11 @@ def needs_of(m, *, signin: dict | None = None, licence: dict | None = None,
                                  "accepted.", name=m.name, licence=whose))})
     if not getattr(m.compute, "local", True) and getattr(m.compute, "machine", False):
         # It runs only on a machine (ARTEX: its appliance needs a machine's own real Docker), so it
-        # runs on a disposable machine you add, not on this computer. Not "from you" and not the
-        # amber "!" of an account: its own calm mark says the entry needs a machine, met once a
-        # machine it could run on is added and ready (its card turns the badge quiet then).
-        out.append({"kind": "machine", "from_you": False,
-                    "text": tr("Runs on a machine you add"),
+        # runs on a disposable machine you add, not on this computer: something it needs from the
+        # person, shown as every other such need, met once a machine it could run on is added and
+        # ready (its card turns the badge quiet then).
+        out.append({"kind": "machine", "from_you": True,
+                    "text": tr("Needs from you: a machine with Docker"),
                     "thing": tr("A machine you add, with Docker"),
                     "met": bool(machine_ready),
                     "done": tr("✓ Machine ready"),

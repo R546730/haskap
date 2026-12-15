@@ -2,7 +2,7 @@
 # Purpose: Checks in a real Chrome the catalog-wide Setup rules where a person sees them
 #   (page/catalog.js, page/plan.js, page/entry_setup.js): on the Catalog, a card that cannot be
 #   installed here says why without also listing where its entry runs (only a machine-only entry
-#   carries a "Runs on a machine you add" badge, which test_catalog_needs_ui covers), and an entry
+#   carries a "Needs from you: a machine with Docker" badge, which test_catalog_needs_ui covers), and an entry
 #   this computer cannot run has Install off with the reason beside it
 #   before it is pressed (the longer one in its View workflow's footer); the "Works best with" line on a card and in View workflow (a GPU, a
 #   companion entry linked to its page); a Proposed plan card whose stand-in vendor's step waits
@@ -50,9 +50,9 @@ def _scheme(page, scheme):
 # The Catalog on a Mac (stand-in platform): Linux-only entries have Install off with the short
 # reason beside it, naming this computer only, and View workflow's footer the longer one; the
 # card says why Install is off without also listing where its entry runs (a machine-only entry's
-# own "Runs on a machine you add" badge is the one place a card says that, tested in
+# own "Needs from you: a machine with Docker" badge is the one place a card says that, tested in
 # test_catalog_needs_ui); Godogen's card has the GPU line, Game Dev Skills' its
-# Android export's starred optional line, whose link opens Android Skills' page; the old
+# Android export's optional line, whose link opens Android Skills' page; the old
 # android-sdk address opens it too.
 def test_cards_turn_install_off_without_listing_where_they_run(journey, tmp_path, monkeypatch):
     monkeypatch.setattr(install, "platform_key", lambda: "darwin-arm64")

@@ -2622,7 +2622,7 @@
  "The search model is not installed, so tool search uses keyword matching. Run {command} to install it (about 2 GB; nothing is sent anywhere when Haskap searches).": "搜索模型未安装，因此工具搜索使用关键词匹配。运行 {command} 安装它（约 2 GB；Haskap 搜索时不会向任何地方发送内容）。",
  "A machine you add, with Docker": "你添加的机器，带有 Docker",
  "Haskap runs {name} on a disposable machine you add in Settings, Machines.": "Haskap 会在你在“设置”-“机器”中添加的临时机器上运行 {name}。",
- "Runs on a machine you add": "在你添加的机器上运行",
+ "Needs from you: a machine with Docker": "需要你提供：一台装有 Docker 的机器",
  "a machine with a container daemon of its own (real Docker) for its appliance": "用于其应用，需要拥有自身容器服务（真正的 Docker）的机器",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance": "需要一台拥有自身容器服务（真正的 Docker）的机器来运行其应用",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance, which Haskap places on a machine you add in Machines": "需要一台拥有自身容器服务（真正的 Docker）的机器来运行其应用，Haskap 会将其放在你在“机器”中添加的机器上",

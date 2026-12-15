@@ -196,7 +196,7 @@ compute:
 # ARTEX runs only on a machine (compute.local false, compute.machine true): its appliance needs a
 # machine's own real Docker. That is a declared category of where it runs, like the platforms it
 # runs on (harness.entries.support.compute_refusal), not a per-connection exception — its card
-# marks "Runs on a machine you add", its page's This PC row says it runs on a machine, and it works
+# marks "Needs from you: a machine with Docker", its page's This PC row says it runs on a machine, and it works
 # on every connection on a machine. So it lists no exceptions.
 controls:
   pause: proxy-hold-and-stop

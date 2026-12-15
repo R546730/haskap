@@ -315,7 +315,7 @@ def card(e) -> dict:
           if getattr(p, "service", False) and getattr(p, "service_accounts", ())}
     ways = search_service.ways() if m.network.search == "haskap" else {"plans": ()}
     # For an entry that runs only on a machine (compute.local false): whether a machine it could
-    # run on is added and ready, so its "Runs on a machine you add" badge turns quiet once there
+    # run on is added and ready, so its "Needs from you: a machine with Docker" badge turns quiet once there
     # is one. Read only for such an entry, so the catalog does not probe the machines per card.
     machine_ready = False
     if not m.compute.local and m.compute.machine:

@@ -107,9 +107,8 @@ For `machine-appliance` specifically, and as the template for future capabilitie
   `kernel.apparmor_restrict_unprivileged_userns=0`).
 - **Marked on the card, not hidden.** The capability is surfaced through Haskap's existing entry
   marking (`harness/ui/catalog_needs.py`), which already shows "Needs from you: a Tavily account"
-  and "This computer needs a GPU." A machine-required entry gets its own badge kind with its own
-  symbol — "Runs on a machine you add" — in a calm informational tone (not the amber "!" of an
-  account need), met once a suitable machine is added, alongside the entry's existing risk badge
+  and "This computer needs a GPU." A machine-required entry shows the same amber badge as
+  every other need — "Needs from you: a machine with Docker" — met once a suitable machine is added, alongside the entry's existing risk badge
   (ARTEX is R3 / High). Transparency replaces gating: the person sees exactly what the entry needs
   and chooses to add a machine for it.
 

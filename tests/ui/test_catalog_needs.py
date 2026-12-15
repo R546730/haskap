@@ -149,15 +149,16 @@ def test_a_required_account_and_a_gpu():
 
 
 # An entry that runs only on a machine (compute.local false: ARTEX, whose appliance needs a
-# machine's own real Docker) says "Runs on a machine you add" — its own requirement, not "from
-# you" and so not the amber "!" of an account — met once a machine it can run on is added. An
+# machine's own real Docker) says "Needs from you: a machine with Docker", as every other need
+# is said, met once a machine it can run on is added. An
 # entry that also runs on this computer shows no such badge.
 def test_a_machine_only_entry_says_it_runs_on_a_machine():
     m = SimpleNamespace(name="Stand-in",
                         compute=SimpleNamespace(local=False, machine=True, gpu="none"),
                         sandbox=SimpleNamespace(needs=("machine-appliance",)))
     (n,) = catalog_needs.needs_of(m)
-    assert n == {"kind": "machine", "from_you": False, "text": "Runs on a machine you add",
+    assert n == {"kind": "machine", "from_you": True,
+                 "text": "Needs from you: a machine with Docker",
                  "thing": "A machine you add, with Docker", "met": False,
                  "done": "✓ Machine ready",
                  "until": ("Haskap runs Stand-in on a disposable machine you add in Settings, "
@@ -177,7 +178,7 @@ def test_the_catalog_card_marks_artex_runs_on_a_machine(world, monkeypatch):
 
     monkeypatch.setattr(placement, "any_ready", lambda: "no machine is added")
     (n,) = [x for x in _needs("artex") if x["kind"] == "machine"]
-    assert n["text"] == "Runs on a machine you add" and n["from_you"] is False and not n["met"]
+    assert n["text"] == "Needs from you: a machine with Docker" and n["from_you"] is True and not n["met"]
     monkeypatch.setattr(placement, "any_ready", lambda: "")
     (n,) = [x for x in _needs("artex") if x["kind"] == "machine"]
     assert n["met"] is True

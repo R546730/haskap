@@ -2625,7 +2625,7 @@
  "The search model is not installed, so tool search uses keyword matching. Run {command} to install it (about 2 GB; nothing is sent anywhere when Haskap searches).": "El modelo de búsqueda no está instalado, así que la búsqueda de herramientas usa coincidencia de palabras clave. Ejecuta {command} para instalarlo (unos 2 GB; no se envía nada a ningún sitio cuando Haskap busca).",
  "A machine you add, with Docker": "Una máquina que añades, con Docker",
  "Haskap runs {name} on a disposable machine you add in Settings, Machines.": "Haskap ejecuta {name} en una máquina temporal que añades en Ajustes, Máquinas.",
- "Runs on a machine you add": "Se ejecuta en una máquina que añades",
+ "Needs from you: a machine with Docker": "Necesita de ti: una máquina con Docker",
  "a machine with a container daemon of its own (real Docker) for its appliance": "una máquina con su propio servicio de contenedores (Docker real) para su appliance",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance": "necesita una máquina con su propio servicio de contenedores (Docker real) para ejecutar su appliance",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance, which Haskap places on a machine you add in Machines": "necesita una máquina con su propio servicio de contenedores (Docker real) para ejecutar su appliance, que Haskap coloca en una máquina que añades en Máquinas",

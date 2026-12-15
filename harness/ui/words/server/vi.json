@@ -2622,7 +2622,7 @@
  "The search model is not installed, so tool search uses keyword matching. Run {command} to install it (about 2 GB; nothing is sent anywhere when Haskap searches).": "Model tìm kiếm chưa được cài, nên tìm kiếm công cụ dùng khớp từ khóa. Hãy chạy {command} để cài nó (khoảng 2 GB; không có gì được gửi đi đâu khi Haskap tìm kiếm).",
  "A machine you add, with Docker": "Một máy bạn thêm, có Docker",
  "Haskap runs {name} on a disposable machine you add in Settings, Machines.": "Haskap chạy {name} trên một máy dùng một lần bạn thêm trong Cài đặt, Máy.",
- "Runs on a machine you add": "Chạy trên một máy bạn thêm",
+ "Needs from you: a machine with Docker": "Cần từ bạn: một máy có Docker",
  "a machine with a container daemon of its own (real Docker) for its appliance": "một máy có container daemon riêng (Docker thật) cho thiết bị của nó",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance": "cần một máy có container daemon riêng (Docker thật) để chạy thiết bị của nó",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance, which Haskap places on a machine you add in Machines": "cần một máy có container daemon riêng (Docker thật) để chạy thiết bị của nó, Haskap sẽ đặt trên một máy bạn thêm trong phần Máy",

@@ -40,9 +40,10 @@ button.notif-bell[aria-expanded=true]{background:var(--panel);color:var(--ink)}
   font-size:10.5px;font-weight:700;line-height:16px;text-align:center;color:var(--st-on,#fff);background:var(--accent-fill);font-style:normal}
 .notif-count.needs{background:var(--st-warning)}
 .notif-count[hidden]{display:none}
-/* The "needs you" mark: amber, a filled warning triangle, "!" (as View workflow's Needs from you). */
-.notif-mark{width:20px;height:20px;clip-path:polygon(50% 0,100% 100%,0 100%);flex:none;display:grid;place-items:center;font-size:11px;font-weight:800;box-sizing:border-box;padding-top:4px;
-  color:var(--st-on,#fff);background:var(--st-warning);margin-top:1px;line-height:1}
+/* The "needs you" mark: the amber warning triangle of a catalog card's Needs from you (--mk-warn,
+   page/catalog.js). */
+.notif-mark{width:22px;height:22px;flex:none;margin-top:1px;background:var(--st-warning);
+  -webkit-mask:var(--mk-warn) center/contain no-repeat;mask:var(--mk-warn) center/contain no-repeat}
 .notif-ok{width:20px;height:20px;flex:none;display:grid;place-items:center;margin-top:1px}
 .notif-ok i{width:8px;height:8px;border-radius:var(--r-dot,50%);background:var(--st-completed)}
 .notif-ok.bad i{background:var(--st-failed)}
@@ -242,7 +243,7 @@ function notifWhen(at){
 const notifOpenNeeds = () => NOTIF.items.filter(i => i.kind === 'needs' && !i.done);
 // Returns: item it's mark: the amber "!" for what needs you, else a dot (red when it went wrong).
 function notifMark(it){
-  if (it.kind === 'needs' && !it.done) { const m = el('span', 'notif-mark', '!'); m.setAttribute('aria-hidden', 'true'); return m; }
+  if (it.kind === 'needs' && !it.done) { const m = el('span', 'notif-mark'); m.setAttribute('aria-hidden', 'true'); return m; }
   const m = el('span', 'notif-ok' + (it.bad ? ' bad' : '')); m.setAttribute('aria-hidden', 'true'); m.append(el('i')); return m;
 }
 // Draws the bell's count and label, the open panel and the page's title.

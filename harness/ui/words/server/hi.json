@@ -2625,7 +2625,7 @@
  "The search model is not installed, so tool search uses keyword matching. Run {command} to install it (about 2 GB; nothing is sent anywhere when Haskap searches).": "सर्च मॉडल इंस्टॉल नहीं है, इसलिए टूल सर्च कीवर्ड मिलान का उपयोग करता है। इसे इंस्टॉल करने के लिए {command} चलाएँ (लगभग 2 GB; Haskap के सर्च करते समय कुछ भी कहीं नहीं भेजा जाता)।",
  "A machine you add, with Docker": "एक मशीन जो आप जोड़ते हैं, Docker के साथ",
  "Haskap runs {name} on a disposable machine you add in Settings, Machines.": "Haskap {name} को एक अस्थायी मशीन पर चलाता है जिसे आप सेटिंग्स, मशीनें में जोड़ते हैं।",
- "Runs on a machine you add": "आपके द्वारा जोड़ी गई मशीन पर चलता है",
+ "Needs from you: a machine with Docker": "आपसे चाहिए: Docker वाली एक मशीन",
  "a machine with a container daemon of its own (real Docker) for its appliance": "अपनी एप्लायंस के लिए एक मशीन जिसमें खुद का कंटेनर डेमॉन (असली Docker) हो",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance": "अपनी एप्लायंस चलाने के लिए ऐसी मशीन चाहिए जिसमें खुद का कंटेनर डेमॉन (असली Docker) हो",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance, which Haskap places on a machine you add in Machines": "अपनी एप्लायंस चलाने के लिए ऐसी मशीन चाहिए जिसमें खुद का कंटेनर डेमॉन (असली Docker) हो, जिसे Haskap मशीनें में जोड़ी गई मशीन पर रखता है",

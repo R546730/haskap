@@ -967,7 +967,7 @@ function entryBeforeRows(e, s, accounts, signin, redraw){
     if (n.kind === 'signin' && signin) { out.push(signin); continue; }
     const tag = setTag(met ? T('Done') : n.from_you ? T('Needed') : T('Not on this computer'), met ? 'ok' : 'warn');
     const act = met || typeof catalogNeedAction !== 'function' ? [] : catalogNeedAction(e, n);
-    const r = esItem('catalog-need-row', met ? String(n.done || '').replace(/^✓\s*/, '') : (n.thing || n.text), '', '', [tag, ...act]);
+    const r = esItem('catalog-need-row', met ? catalogDone(n.done) : (n.thing || n.text), '', '', [tag, ...act]);
     r.dataset.kind = n.kind || ''; r.dataset.met = String(met);
     out.push(r);
   }

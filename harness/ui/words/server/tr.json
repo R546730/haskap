@@ -2622,7 +2622,7 @@
  "The search model is not installed, so tool search uses keyword matching. Run {command} to install it (about 2 GB; nothing is sent anywhere when Haskap searches).": "Arama modeli yüklü değil, bu yüzden araç arama anahtar kelime eşleştirmesi kullanıyor. Yüklemek için {command} komutunu çalıştırın (yaklaşık 2 GB; Haskap arama yaparken hiçbir yere bir şey gönderilmez).",
  "A machine you add, with Docker": "Eklediğiniz bir makine, Docker ile",
  "Haskap runs {name} on a disposable machine you add in Settings, Machines.": "Haskap, {name} öğesini Ayarlar, Makineler'de eklediğiniz geçici bir makinede çalıştırır.",
- "Runs on a machine you add": "Eklediğiniz bir makinede çalışır",
+ "Needs from you: a machine with Docker": "Sizden gereken: Docker kurulu bir makine",
  "a machine with a container daemon of its own (real Docker) for its appliance": "appliance'ı için kendi kapsayıcı daemon'una (gerçek Docker) sahip bir makine",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance": "appliance'ını çalıştırmak için kendi kapsayıcı daemon'una (gerçek Docker) sahip bir makine gerektiriyor",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance, which Haskap places on a machine you add in Machines": "appliance'ını çalıştırmak için kendi kapsayıcı daemon'una (gerçek Docker) sahip bir makine gerektiriyor; Haskap bunu Makineler'e eklediğiniz bir makinede çalıştırır",

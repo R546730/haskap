@@ -2622,7 +2622,7 @@
  "The search model is not installed, so tool search uses keyword matching. Run {command} to install it (about 2 GB; nothing is sent anywhere when Haskap searches).": "検索モデルがインストールされていないため、ツール検索はキーワード照合を使用しています。{command} を実行してインストールしてください（約 2 GB。Haskap が検索するときに何も外部に送信されません）。",
  "A machine you add, with Docker": "Docker を搭載した追加マシン",
  "Haskap runs {name} on a disposable machine you add in Settings, Machines.": "Haskap は「設定」の「マシン」で追加した使い捨てマシン上で {name} を実行します。",
- "Runs on a machine you add": "追加したマシンで実行",
+ "Needs from you: a machine with Docker": "あなたに必要な対応: Docker を搭載したマシンの追加",
  "a machine with a container daemon of its own (real Docker) for its appliance": "アプライアンス用に独自のコンテナデーモン（本物の Docker）を持つマシン",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance": "アプライアンスを実行するには、独自のコンテナデーモン（本物の Docker）を持つマシンが必要です",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance, which Haskap places on a machine you add in Machines": "アプライアンス実行には独自のコンテナデーモン（本物の Docker）を持つマシンが必要で、Haskap が「マシン」で追加したマシンに配置します",

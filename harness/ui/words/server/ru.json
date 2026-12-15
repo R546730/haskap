@@ -2922,7 +2922,7 @@
  "The search model is not installed, so tool search uses keyword matching. Run {command} to install it (about 2 GB; nothing is sent anywhere when Haskap searches).": "Модель поиска не установлена, поэтому поиск инструментов использует сопоставление по ключевым словам. Запустите {command}, чтобы установить её (около 2 ГБ; при поиске Haskap ничего никуда не отправляет).",
  "A machine you add, with Docker": "Машина, которую вы добавили, с Docker",
  "Haskap runs {name} on a disposable machine you add in Settings, Machines.": "Haskap запускает {name} на временной машине, которую вы добавили в Настройках, Машины.",
- "Runs on a machine you add": "Запускается на добавленной вами машине",
+ "Needs from you: a machine with Docker": "От вас нужно: машина с Docker",
  "a machine with a container daemon of its own (real Docker) for its appliance": "машина с собственным демоном контейнеров (настоящий Docker) для своего апплайанса",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance": "нужна машина с собственным демоном контейнеров (настоящий Docker) для запуска своего апплайанса",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance, which Haskap places on a machine you add in Machines": "нужна машина с собственным демоном контейнеров (настоящий Docker) для запуска своего апплайанса; Haskap размещает его на машине, добавленной в раздел Машины",
