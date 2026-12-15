@@ -1008,7 +1008,6 @@
  "{name} takes one connection on a machine: with two, its agents each run in a jail of their own, which Haskap gives only on this Mac so far": "{name} nimmt auf einer Maschine nur eine Verbindung: Mit zweien läuft jeder seiner Agenten in einem eigenen Jail, das Haskap bisher nur auf diesem Mac bietet",
  "skills from the working copy are offered only on this Mac so far, not on a machine": "Skills aus der Arbeitskopie werden bisher nur auf diesem Mac angeboten, nicht auf einer Maschine",
  "{name} on {connection} runs Codex's terminal, whose commands Haskap checks through a login shell of its own, given only on this Mac so far": "{name} auf {connection} führt das Terminal von Codex aus, dessen Befehle Haskap über eine eigene Login-Shell prüft, was bisher nur auf diesem Mac geht",
- "{name} does not run on this Mac": "{name} läuft nicht auf diesem Mac",
  "{name} checks every command before it runs, which needs Linux seccomp user notification; macOS has no equivalent Haskap can use without root": "{name} prüft jeden Befehl vor seiner Ausführung, wofür die seccomp-Benutzerbenachrichtigung von Linux nötig ist; macOS hat nichts Gleichwertiges, das Haskap ohne root nutzen kann",
  "{name} {why}, which Haskap gives only on this Mac so far": "{name} {why}, was Haskap bisher nur auf diesem Mac bietet",
  "Install a macOS sandbox.": "Installiere eine macOS-Sandbox.",
@@ -2035,7 +2034,6 @@
  "{name} on {connection} {why}": "{name} mit {connection} {why}",
  "{name} does not work on {connection} on a machine: {reason}": "{name} funktioniert auf einer Maschine nicht mit {connection}: {reason}",
  "{name}'s adapter does not run it on a machine": "Der Adapter von {name} führt ihn nicht auf einer Maschine aus",
- "{name} does not run on this computer": "{name} läuft nicht auf diesem Computer",
  "{name} checks every command at exec, which needs Linux seccomp user notification, and this computer's kernel does not offer it": "{name} prüft jeden Befehl beim exec, wofür die seccomp-Benutzerbenachrichtigung von Linux nötig ist, und der Kernel dieses Computers bietet sie nicht",
  "{name} {why}, which Haskap gives only on this computer so far": "{name} {why}, was Haskap bisher nur auf diesem Computer bietet",
  "{name}'s model client speaks {protocol}, which Haskap does not carry to {providers} on {connection} yet": "Der Modell-Client von {name} spricht {protocol}, das Haskap mit {connection} noch nicht zu {providers} weiterleitet",
@@ -2624,5 +2622,16 @@
  "Tool search: ready.": "Tool-Suche: bereit.",
  "This Haskap pins no search model.": "Dieses Haskap legt kein Suchmodell fest.",
  "Tool search uses keyword matching: {why}.": "Die Tool-Suche nutzt Stichwortabgleich: {why}.",
- "The search model is not installed, so tool search uses keyword matching. Run {command} to install it (about 2 GB; nothing is sent anywhere when Haskap searches).": "Das Suchmodell ist nicht installiert, daher nutzt die Tool-Suche Stichwortabgleich. Führe {command} aus, um es zu installieren (etwa 2 GB; bei Haskaps Suche wird nichts irgendwohin gesendet)."
+ "The search model is not installed, so tool search uses keyword matching. Run {command} to install it (about 2 GB; nothing is sent anywhere when Haskap searches).": "Das Suchmodell ist nicht installiert, daher nutzt die Tool-Suche Stichwortabgleich. Führe {command} aus, um es zu installieren (etwa 2 GB; bei Haskaps Suche wird nichts irgendwohin gesendet).",
+ "A machine you add, with Docker": "Eine von dir hinzugefügte Maschine mit Docker",
+ "Haskap runs {name} on a disposable machine you add in Settings, Machines.": "Haskap führt {name} auf einer temporären Maschine aus, die du unter Einstellungen, Maschinen hinzufügst.",
+ "Runs on a machine you add": "Läuft auf einer von dir hinzugefügten Maschine",
+ "a machine with a container daemon of its own (real Docker) for its appliance": "eine Maschine mit eigenem Container-Daemon (echtes Docker) für ihr Appliance",
+ "needs a machine with a container daemon of its own (real Docker) to run its appliance": "braucht eine Maschine mit eigenem Container-Daemon (echtes Docker), um ihr Appliance auszuführen",
+ "needs a machine with a container daemon of its own (real Docker) to run its appliance, which Haskap places on a machine you add in Machines": "braucht eine Maschine mit eigenem Container-Daemon (echtes Docker), um ihr Appliance auszuführen; Haskap platziert es auf einer von dir unter Maschinen hinzugefügten Maschine",
+ "needs a machine with a container daemon of its own (real Docker) to run its appliance, which is not built yet": "braucht eine Maschine mit eigenem Container-Daemon (echtes Docker), um ihr Appliance auszuführen, was noch nicht gebaut ist",
+ "needs a machine with a container daemon of its own (real Docker) to run its appliance; add a Linux machine in Machines and Haskap runs it there, as Windows runs no Linux containers without WSL or a virtual machine, which Haskap does not use on Windows": "braucht eine Maschine mit eigenem Container-Daemon (echtes Docker), um ihr Appliance auszuführen; füge eine Linux-Maschine unter Maschinen hinzu, dann führt Haskap sie dort aus, da Windows keine Linux-Container ohne WSL oder virtuelle Maschine unterstützt (was Haskap unter Windows nicht nutzt)",
+ "needs a machine with a container daemon of its own (real Docker) to run its appliance; add a Linux machine in Machines and Haskap runs it there, as this Mac runs no Linux containers natively": "braucht eine Maschine mit eigenem Container-Daemon (echtes Docker), um ihr Appliance auszuführen; füge eine Linux-Maschine unter Maschinen hinzu, dann läuft sie dort, da dieser Mac keine Linux-Container nativ ausführen kann",
+ "{name} runs on a machine you add, not on this computer": "{name} läuft auf einer von dir hinzugefügten Maschine, nicht auf diesem Computer",
+ "✓ Machine ready": "✓ Maschine bereit"
 }

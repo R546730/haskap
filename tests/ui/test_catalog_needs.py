@@ -148,6 +148,41 @@ def test_a_required_account_and_a_gpu():
     assert catalog_needs._a("itch.io account") == "an itch.io account"
 
 
+# An entry that runs only on a machine (compute.local false: ARTEX, whose appliance needs a
+# machine's own real Docker) says "Runs on a machine you add" — its own requirement, not "from
+# you" and so not the amber "!" of an account — met once a machine it can run on is added. An
+# entry that also runs on this computer shows no such badge.
+def test_a_machine_only_entry_says_it_runs_on_a_machine():
+    m = SimpleNamespace(name="Stand-in",
+                        compute=SimpleNamespace(local=False, machine=True, gpu="none"),
+                        sandbox=SimpleNamespace(needs=("machine-appliance",)))
+    (n,) = catalog_needs.needs_of(m)
+    assert n == {"kind": "machine", "from_you": False, "text": "Runs on a machine you add",
+                 "thing": "A machine you add, with Docker", "met": False,
+                 "done": "✓ Machine ready",
+                 "until": ("Haskap runs Stand-in on a disposable machine you add in Settings, "
+                           "Machines.")}
+    met = catalog_needs.needs_of(m, machine_ready=True)[0]
+    assert met["met"] is True and met["done"] == "✓ Machine ready"
+    both = SimpleNamespace(name="X",
+                           compute=SimpleNamespace(local=True, machine=True, gpu="none"),
+                           sandbox=SimpleNamespace(needs=()))
+    assert catalog_needs.needs_of(both) == []
+
+
+# The catalog card marks the real ARTEX entry as running on a machine, met once one is ready: the
+# card wires machine_ready from the machines (placement.any_ready) only for such an entry.
+def test_the_catalog_card_marks_artex_runs_on_a_machine(world, monkeypatch):
+    from harness.machines import placement
+
+    monkeypatch.setattr(placement, "any_ready", lambda: "no machine is added")
+    (n,) = [x for x in _needs("artex") if x["kind"] == "machine"]
+    assert n["text"] == "Runs on a machine you add" and n["from_you"] is False and not n["met"]
+    monkeypatch.setattr(placement, "any_ready", lambda: "")
+    (n,) = [x for x in _needs("artex") if x["kind"] == "machine"]
+    assert n["met"] is True
+
+
 # A display, container or browser its sandbox needs that this computer can't give is what the
 # computer needs, beside Install's own reason; on a computer that gives it, it is none. On a
 # computer of another platform only Install's reason says so, naming no platform list, and no

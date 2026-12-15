@@ -293,6 +293,13 @@ class Launch:
     # its images, steps, MCP gate and the stand-in path its socket is bound where, its egress
     # gate's socket here and the list its events are added to); None for none.
     stack: dict | None = None
+    # Its appliance on the machine's OWN container daemon (sandbox.needs "machine-appliance"): the
+    # machine's real Docker gives each container its own user, which Haskap's single-UID daemon
+    # cannot. The agent pulls every image named here on the machine's daemon, by digest, before
+    # the jail, and binds that daemon's socket into the jail so the entry's launcher drives it
+    # ({"images": {ref: digest}, "socket": the machine daemon socket bound at the jail's stand-in
+    # path, "memory_mb"}); the launcher brings up nothing not named. None for none.
+    appliance: dict | None = None
     # What its jail there is given of its accounts (harness.entries.intercept.KeyPlan: the keys
     # replaced in what is shipped, what the run records of each account, and the KeyGate its
     # way out's tunnel leads to, when it has one); kept here, never sent. None for none.
@@ -397,6 +404,10 @@ class Machine:
         if launch.display and launch.display_pinned is None and not f.get("xvfb"):
             return (f"{launch.entry_name} needs a virtual display, and the machine has no "
                     "Xvfb (Ubuntu: sudo apt install xvfb)")
+        if launch.appliance is not None and not f.get("docker"):
+            return (f"{launch.entry_name} runs its appliance on the machine's own container "
+                    "daemon (real Docker), and the machine has none this user may use (install "
+                    "Docker Engine there and add the machine's user to the docker group)")
         return ""
 
     # Returns: Whether the exec check can run there.
@@ -741,6 +752,13 @@ def _map_mounts(m: Machine, launch: Launch, run_dir: str) -> _Plan:
             # Its container engine's socket there, made by the agent before the jail.
             plan.mounts.append((op, f"{run_dir}/esock/e.sock", *group[2:]))
             continue
+        if getattr(launch, "appliance", None) is not None and str(src) == launch.appliance["socket"]:
+            # The machine's OWN container daemon socket (its real Docker, which gives each
+            # container its own user): bound straight into the jail so the entry's launcher drives
+            # it. Its path on the machine is what the machine's probe reports (remote_agent.probe
+            # "docker"); the launch was refused already if the machine has none (Machine.problem).
+            plan.mounts.append((op, m.probe()["docker"], *group[2:]))
+            continue
         if launch.stack is not None and launch.stack.get("gate") \
                 and str(src) == launch.stack["gate"]:
             # Its stack's MCP gate's socket there, made by the agent before the jail.
@@ -1023,6 +1041,29 @@ def _run(m: Machine, launch: Launch, run_dir: str, send, ops, on_start, jail,
         plan.forwards.append((f"{run_dir}/pull.sock", str(pull.path)))
     engine = _engine_request(m, launch, plan, run_dir) if launch.engine is not None else None
     stack = _stack_request(m, launch, plan, run_dir) if launch.stack is not None else None
+    appliance = _appliance_request(m, launch, run_dir) if launch.appliance is not None else None
+    appliance_env: dict[str, str] = {}
+    if appliance is not None:
+        # A machine-side home for the appliance, bound into the jail at the SAME path, so the
+        # launcher uses one path both to read and write ARTEX's data and as the source of the
+        # Docker -v mounts its containers need (the daemon resolves -v against the machine's own
+        # files, not the jail's). The machine's own Docker socket path is given the same way, for
+        # the one container ARTEX gives the daemon so it can start its per-task containers.
+        ahome = f"{run_dir}/appliance-home"
+        m.sh(f"mkdir -p -m 700 -- {shlex.quote(ahome)}")
+        plan.mounts.append(("--bind", ahome, ahome))
+        appliance_env = {"HASKAP_APPLIANCE_HOME": ahome,
+                         "HASKAP_APPLIANCE_DOCKER": appliance["docker_host"]}
+        if appliance["egress"] and appliance["proxy_port"]:
+            # The appliance's own way out: a reverse tunnel home to the run's way-out socket, kept
+            # separate from the launcher's jail (the launcher keeps the machine network it needs to
+            # drive the appliance). Its containers reach it through the machine's host gateway,
+            # where the agent's relay carries them to this tunnel (remote_agent
+            # ._appliance_egress_relay). The launcher points ARTEX there (HASKAP_APPLIANCE_PROXY).
+            there = f"{run_dir}/appliance-proxy.sock"
+            plan.forwards.append((there, launch.appliance["way_out_here"]))
+            appliance["way_out"] = there
+            appliance_env["HASKAP_APPLIANCE_PROXY"] = f"host.docker.internal:{appliance['proxy_port']}"
     # Its environment reaches its program through a descriptor there too (ENV_FD), behind the
     # forwarder or env_exec (shipped like any tree), never in the start environment of
     # bubblewrap or the forwarder there (harness.runtime.env_exec).
@@ -1075,14 +1116,15 @@ def _run(m: Machine, launch: Launch, run_dir: str, send, ops, on_start, jail,
 
     # Bubblewrap there starts with START_ENV; the program's environment is written to ENV_FD.
     request = {"kit": kit, "argv": sent, "view_at": view_at, "env": dict(START_ENV),
-               "program_env": _env_without_keys(launch.env, launch.keys), "env_fd": ENV_FD,
+               "program_env": {**_env_without_keys(launch.env, launch.keys), **appliance_env},
+               "env_fd": ENV_FD,
                # Its login shell, named in a passwd the machine writes for its own user.
                "login": ({"shell": launch.login_shell, "prefix": f"{run_dir}/login"}
                          if launch.login_shell else None),
                "gpu": launch.gpu, "sockets": [there for there, _ in plan.forwards],
                "netjail": netjail,
                "guard": guard, "display": display, "daemon": daemon, "engine": engine,
-               "stack": stack,
+               "stack": stack, "appliance": appliance,
                # Another machine's programs it runs (install.emulators): each emulator, shipped
                # as a pinned tree of its own, registered there by the kit's binfmt_jail in a
                # binfmt_misc of the jail's own user namespace before its network and bubblewrap
@@ -1232,6 +1274,24 @@ def _transparent_for_machine(m: Machine, cmd: list[str], jail) -> list[str]:
 #   folder; its way out the run's (the same tunnel home its jail has); and, at the paths the
 #   run's programs name them by, the machine's copies of the run's read-only and writable
 #   places and the run's service sockets (tunnels home), as its jail has them.
+# Returns: What the agent is told to make ready for an appliance (sandbox.needs
+#   "machine-appliance"): the images to pull on the machine's own container daemon, by digest, and
+#   that daemon's socket (the machine's, from its probe). The socket itself is bound into the jail
+#   by _map_mounts; here it names the daemon the agent pulls on. When the appliance has egress and
+#   the run has a way out, it also names the way-out socket on the machine (the reverse tunnel home)
+#   and the port the agent's egress relay listens on for its containers. No sandbox is built here:
+#   the machine's daemon is the sandbox, and the entry's launcher brings the containers up on it.
+def _appliance_request(m: Machine, launch: Launch, run_dir: str) -> dict:
+    # The way out (``way_out``) and whether it is wired (``egress``) are filled by _run, which has
+    # the run's way-out socket and sets up the appliance's own reverse tunnel to it.
+    return {"images": dict(launch.appliance.get("images") or {}),
+            "docker_host": m.probe()["docker"],
+            "memory_mb": int(launch.appliance.get("memory_mb") or 0),
+            "egress": bool(launch.appliance.get("egress"))
+            and bool(launch.appliance.get("way_out_here")),
+            "way_out": "", "proxy_port": int(launch.appliance.get("proxy_port") or 0)}
+
+
 def _daemon_request(m: Machine, launch: Launch, plan: _Plan, run_dir: str) -> dict:
     from harness.entries import ask_person, meter_service, rendered_skills, signin_hold
     from harness.entries.broker import DOCKER_INSIDE, PROXY_PORT, RISK_INSIDE

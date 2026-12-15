@@ -162,8 +162,8 @@ def test_cards_and_view_workflow_say_what_they_need(journey, tmp_path, world):
             return {order: cards.map(c => c.dataset.entry), unity: badge('example-vendor'), sdk: badge('android-skills'),
                     godogen: badge('godogen'),
                     underName: first[0].tagName === 'H4' && first[1].dataset.part === 'catalog-needs',
-                    runsOn: /Runs on/.test(document.querySelector('[data-part=catalog]').textContent)
-                      || !!document.querySelector('[data-part=catalog-runs-on]')}""")
+                    runsOn: /Runs on/.test(grid.textContent)
+                      || !!grid.querySelector('[data-part=catalog-runs-on]')}""")
         # (SteamCMD, the Unity CLI and Unreal Engine, in the catalog since 2026-11-26, each
         # needing its vendor's terms or the person's own install, after every entry that needs
         # nothing: as tests/ui/test_catalog_needs.py's test_the_catalog_orders_each_group.)
@@ -201,6 +201,22 @@ def test_cards_and_view_workflow_say_what_they_need(journey, tmp_path, world):
         assert got["line"] == "Optional: " + HERMES_LINE[0].lower() + HERMES_LINE[1:], got
         assert "*" in got["mark"] and got["color"] == got["accent"] and got["bg"] == got["soft"], got
         _sweep(page, "hermes-card", "[data-part=catalog-card][data-entry=hermes-agent]")
+        # ARTEX runs only on a machine: its card's "Runs on a machine you add" badge uses its own
+        # calm mark — an outlined box in the --link tone — not the account badge's filled amber "!".
+        page.js("catalogSelect('secure', false);"
+                " await until(() => document.querySelector('[data-part=catalog-card][data-entry=artex]'), 15000); return 1")
+        got = page.js("""const c = document.querySelector('[data-part=catalog-card][data-entry=artex]');
+            const b = c.querySelector('[data-part=catalog-need][data-kind=machine]');
+            const p = getComputedStyle(b, '::before');
+            return {text: b.textContent, met: b.dataset.met, content: p.content,
+                    round: p.borderTopLeftRadius, width: p.width, mark: p.borderTopStyle,
+                    disc: p.backgroundColor}""")
+        assert got["text"] == "Runs on a machine you add" and got["met"] == "false", got
+        # A different symbol from the amber "!": no "!", an outlined box (a border, not a filled
+        # disc), not the 16px 50%-round account mark.
+        assert "!" not in got["content"] and got["mark"] == "solid", got
+        assert got["round"] == "3px" and got["width"] == "15px", got
+        _sweep(page, "artex-card", "[data-part=catalog-card][data-entry=artex]")
         # The stand-in's View workflow: its needs in its Setup's first group, Before it can run, in
         # the warning look, not again above its facts; Sign in to Example off until it is
         # installed, said why; what Haskap holds back; no Needs or Runs on.

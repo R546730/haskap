@@ -825,6 +825,17 @@ LangSmith tracing is never turned on.
   (Charmbracelet's Bubble Tea, Bubbles, Lip Gloss and others, MIT; golang.org/x/sys and x/text,
   BSD-3-Clause). Its terminal: ttyd 1.7.7 (Shuanglei Tao, MIT), the project's static builds by
   sha256.
+* **ARTEX** v0.7.1 (https://github.com/BaaRai/ARTEX, commit
+  6479ed70f339057118e32b93df238850eed658b7, the v0.7.1 tag). AGPL-3.0 (LICENSE); a community
+  continuation of Autumn-27/ARTEX. Kept unmodified in catalog_upstream/artex and run from there.
+  ARTEX's own images are pulled on the machine's Docker by their image-index digest and never
+  changed, each AGPL-3.0, not redistributed by Haskap: `ghcr.io/baarai/artex` (the panel, with its
+  Next.js UI embedded), `ghcr.io/baarai/artex-runner`, `ghcr.io/baarai/artex-worker` and
+  `ghcr.io/baarai/artex-egress-proxy`, all v0.7.1. Its database is PostgreSQL 16-alpine
+  (`docker.io/library/postgres`, the PostgreSQL License), pulled by its digest and never changed,
+  not redistributed. The adapter's launcher (haskap_artex) is Haskap's own and uses the standard
+  library only (`adapters/artex_adapter/requirements.lock` pins nothing). ARTEX's telemetry and
+  update check are off.
 * **OWASP ZAP** 2.17.0 (https://github.com/zaproxy/zaproxy, commit
   8a1bff313f4d183dba5aa154ecbe89ad751c9153, the v2.17.0 tag). Copyright © 2010-2024 ZAP
   Development Team (its LEGALNOTICE.md). Apache-2.0 (LICENSE). Its LICENSE, LEGALNOTICE.md and

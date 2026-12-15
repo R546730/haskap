@@ -1008,7 +1008,6 @@
  "{name} takes one connection on a machine: with two, its agents each run in a jail of their own, which Haskap gives only on this Mac so far": "يأخذ {name} اتصالًا واحدًا على جهاز: مع اتصالين يعمل كل من وكلائه في بيئة معزولة خاصة به، ولا يوفرها Haskap حتى الآن إلا على جهاز Mac هذا",
  "skills from the working copy are offered only on this Mac so far, not on a machine": "المهارات من النسخة العاملة تُعرض حتى الآن على جهاز Mac هذا فقط، وليس على جهاز",
  "{name} on {connection} runs Codex's terminal, whose commands Haskap checks through a login shell of its own, given only on this Mac so far": "يشغّل {name} على {connection} طرفية Codex، ويفحص Haskap أوامرها عبر صدفة تسجيل دخول خاصة به، وهذا لا يُتاح حتى الآن إلا على جهاز Mac هذا",
- "{name} does not run on this Mac": "لا يعمل {name} على جهاز Mac هذا",
  "{name} checks every command before it runs, which needs Linux seccomp user notification; macOS has no equivalent Haskap can use without root": "يفحص {name} كل أمر قبل تشغيله، وهذا يحتاج إلى إشعارات المستخدم في seccomp على Linux؛ وليس في macOS مكافئ يستطيع Haskap استخدامه دون root",
  "{name} {why}, which Haskap gives only on this Mac so far": "{name} {why}، ولا يوفر Haskap ذلك حتى الآن إلا على جهاز Mac هذا",
  "Install a macOS sandbox.": "ثبّت بيئة معزولة لنظام macOS.",
@@ -2035,7 +2034,6 @@
  "{name} on {connection} {why}": "{name} على {connection} {why}",
  "{name} does not work on {connection} on a machine: {reason}": "لا يعمل {name} على {connection} على جهاز: {reason}",
  "{name}'s adapter does not run it on a machine": "لا يشغّل محوّل {name} العنصر على جهاز",
- "{name} does not run on this computer": "لا يعمل {name} على هذا الكمبيوتر",
  "{name} checks every command at exec, which needs Linux seccomp user notification, and this computer's kernel does not offer it": "يفحص {name} كل أمر عند التنفيذ، وهذا يحتاج إلى إشعارات المستخدم في seccomp على Linux، ونواة هذا الكمبيوتر لا توفرها",
  "{name} {why}, which Haskap gives only on this computer so far": "{name} {why}، ولا يوفر Haskap ذلك حتى الآن إلا على هذا الكمبيوتر",
  "{name}'s model client speaks {protocol}, which Haskap does not carry to {providers} on {connection} yet": "يتحدث عميل النماذج في {name} بروتوكول {protocol}، الذي لا يحمله Haskap إلى {providers} على {connection} بعد",
@@ -2624,5 +2622,16 @@
  "Tool search: ready.": "البحث عن الأدوات: جاهز.",
  "This Haskap pins no search model.": "لا يثبّت Haskap هذا أي نموذج بحث.",
  "Tool search uses keyword matching: {why}.": "يستخدم البحث عن الأدوات مطابقة الكلمات المفتاحية: {why}.",
- "The search model is not installed, so tool search uses keyword matching. Run {command} to install it (about 2 GB; nothing is sent anywhere when Haskap searches).": "نموذج البحث غير مثبّت، لذا يستخدم البحث عن الأدوات مطابقة الكلمات المفتاحية. شغّل {command} لتثبيته (نحو 2 GB؛ لا يُرسل أي شيء إلى أي مكان عندما يبحث Haskap)."
+ "The search model is not installed, so tool search uses keyword matching. Run {command} to install it (about 2 GB; nothing is sent anywhere when Haskap searches).": "نموذج البحث غير مثبّت، لذا يستخدم البحث عن الأدوات مطابقة الكلمات المفتاحية. شغّل {command} لتثبيته (نحو 2 GB؛ لا يُرسل أي شيء إلى أي مكان عندما يبحث Haskap).",
+ "A machine you add, with Docker": "جهاز تضيفه مزوّد بـ Docker",
+ "Haskap runs {name} on a disposable machine you add in Settings, Machines.": "يشغّل Haskap ‏{name} على جهاز مؤقت تضيفه في الإعدادات، الأجهزة.",
+ "Runs on a machine you add": "يعمل على جهاز تضيفه",
+ "a machine with a container daemon of its own (real Docker) for its appliance": "جهاز يحتوي على خادم حاويات خاص به (Docker الحقيقي) لتشغيل أداته",
+ "needs a machine with a container daemon of its own (real Docker) to run its appliance": "يحتاج إلى جهاز يحتوي على خادم حاويات خاص به (Docker الحقيقي) لتشغيل أداته",
+ "needs a machine with a container daemon of its own (real Docker) to run its appliance, which Haskap places on a machine you add in Machines": "يحتاج إلى جهاز يحتوي على خادم حاويات خاص به (Docker الحقيقي) لتشغيل أداته، حيث يضعها Haskap على جهاز تضيفه في الأجهزة",
+ "needs a machine with a container daemon of its own (real Docker) to run its appliance, which is not built yet": "يحتاج إلى جهاز يحتوي على خادم حاويات خاص به (Docker الحقيقي) لتشغيل أداته، وهذا غير مبني بعد",
+ "needs a machine with a container daemon of its own (real Docker) to run its appliance; add a Linux machine in Machines and Haskap runs it there, as Windows runs no Linux containers without WSL or a virtual machine, which Haskap does not use on Windows": "يحتاج إلى جهاز يحتوي على خادم حاويات خاص به (Docker الحقيقي) لتشغيل أداته؛ أضف جهاز Linux في الأجهزة وسيشغّله Haskap هناك، لأن Windows لا يشغّل حاويات Linux إلا بواسطة WSL أو جهاز افتراضي، وهو ما لا يستخدمه Haskap على Windows",
+ "needs a machine with a container daemon of its own (real Docker) to run its appliance; add a Linux machine in Machines and Haskap runs it there, as this Mac runs no Linux containers natively": "يحتاج إلى جهاز يحتوي على خادم حاويات خاص به (Docker الحقيقي) لتشغيل أداته؛ أضف جهاز Linux في الأجهزة وسيشغّله Haskap هناك، حيث أن هذا Mac لا يشغّل حاويات Linux بشكلٍ أصلي",
+ "{name} runs on a machine you add, not on this computer": "{name} يعمل على جهاز تضيفه، وليس على هذا الكمبيوتر",
+ "✓ Machine ready": "✓ الجهاز جاهز"
 }

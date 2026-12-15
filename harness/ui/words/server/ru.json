@@ -724,7 +724,6 @@
  "{name} does not work on {connection} on a machine: {reason}": "{name} не работает с {connection} на машине: {reason}",
  "{name}'s adapter does not run it on a machine": "адаптер {name} не запускает его на машине",
  "{name}: {why}": "{name}: {why}",
- "{name} does not run on this computer": "{name} не работает на этом компьютере",
  "{name} checks every command at exec, which needs Linux seccomp user notification, and this computer's kernel does not offer it": "{name} проверяет каждую команду при exec, а для этого нужен Linux seccomp user notification, которого ядро этого компьютера не предоставляет",
  "{name} {why}, which Haskap gives only on this computer so far": "{name} {why}, а это Haskap пока даёт только на этом компьютере",
  "{name}'s model client speaks {protocol}, which Haskap does not carry to {providers} on {connection} yet": "клиент моделей {name} говорит на {protocol}, а его Haskap пока не передаёт в {providers} через {connection}",
@@ -2664,7 +2663,6 @@
  "{name} takes one connection on a machine: with two, its agents each run in a jail of their own, which Haskap gives only on this Mac so far": "{name} использует одно подключение на машине: с двумя его агенты работают каждый в своей изоляции, которую Haskap пока даёт только на этом Mac",
  "skills from the working copy are offered only on this Mac so far, not on a machine": "навыки из рабочей копии пока предлагаются только на этом Mac, не на машине",
  "{name} on {connection} runs Codex's terminal, whose commands Haskap checks through a login shell of its own, given only on this Mac so far": "{name} на {connection} запускает терминал Codex, команды которого Haskap проверяет через собственную login-оболочку, доступную пока только на этом Mac",
- "{name} does not run on this Mac": "{name} не работает на этом Mac",
  "{name} checks every command before it runs, which needs Linux seccomp user notification; macOS has no equivalent Haskap can use without root": "{name} проверяет каждую команду перед выполнением, а для этого нужны уведомления seccomp в Linux; в macOS нет аналога, который Haskap может использовать без root",
  "{name} {why}, which Haskap gives only on this Mac so far": "{name} {why}, что Haskap пока даёт только на этом Mac",
  "Install a macOS sandbox.": "Установите песочницу macOS.",
@@ -2921,5 +2919,16 @@
  "Tool search: ready.": "Поиск инструментов: готов.",
  "This Haskap pins no search model.": "В этом Haskap не закреплена модель поиска.",
  "Tool search uses keyword matching: {why}.": "Поиск инструментов использует сопоставление по ключевым словам: {why}.",
- "The search model is not installed, so tool search uses keyword matching. Run {command} to install it (about 2 GB; nothing is sent anywhere when Haskap searches).": "Модель поиска не установлена, поэтому поиск инструментов использует сопоставление по ключевым словам. Запустите {command}, чтобы установить её (около 2 ГБ; при поиске Haskap ничего никуда не отправляет)."
+ "The search model is not installed, so tool search uses keyword matching. Run {command} to install it (about 2 GB; nothing is sent anywhere when Haskap searches).": "Модель поиска не установлена, поэтому поиск инструментов использует сопоставление по ключевым словам. Запустите {command}, чтобы установить её (около 2 ГБ; при поиске Haskap ничего никуда не отправляет).",
+ "A machine you add, with Docker": "Машина, которую вы добавили, с Docker",
+ "Haskap runs {name} on a disposable machine you add in Settings, Machines.": "Haskap запускает {name} на временной машине, которую вы добавили в Настройках, Машины.",
+ "Runs on a machine you add": "Запускается на добавленной вами машине",
+ "a machine with a container daemon of its own (real Docker) for its appliance": "машина с собственным демоном контейнеров (настоящий Docker) для своего апплайанса",
+ "needs a machine with a container daemon of its own (real Docker) to run its appliance": "нужна машина с собственным демоном контейнеров (настоящий Docker) для запуска своего апплайанса",
+ "needs a machine with a container daemon of its own (real Docker) to run its appliance, which Haskap places on a machine you add in Machines": "нужна машина с собственным демоном контейнеров (настоящий Docker) для запуска своего апплайанса; Haskap размещает его на машине, добавленной в раздел Машины",
+ "needs a machine with a container daemon of its own (real Docker) to run its appliance, which is not built yet": "нужна машина с собственным демоном контейнеров (настоящий Docker) для запуска своего апплайанса, что ещё не реализовано",
+ "needs a machine with a container daemon of its own (real Docker) to run its appliance; add a Linux machine in Machines and Haskap runs it there, as Windows runs no Linux containers without WSL or a virtual machine, which Haskap does not use on Windows": "нужна машина с собственным демоном контейнеров (настоящий Docker) для запуска своего апплайанса; добавьте Linux-машину в разделе Машины, и Haskap запустит его там, так как Windows не запускает Linux-контейнеры без WSL или виртуальной машины, а Haskap не использует их в Windows",
+ "needs a machine with a container daemon of its own (real Docker) to run its appliance; add a Linux machine in Machines and Haskap runs it there, as this Mac runs no Linux containers natively": "нужна машина с собственным демоном контейнеров (настоящий Docker) для запуска своего апплайанса; добавьте Linux-машину в разделе Машины, и Haskap запустит его там, так как этот Mac не умеет нативно запускать Linux-контейнеры",
+ "{name} runs on a machine you add, not on this computer": "{name} запускается на добавленной вами машине, не на этом компьютере",
+ "✓ Machine ready": "✓ Машина готова"
 }

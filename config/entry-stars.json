@@ -1,678 +1,684 @@
 {
- "entries": {
-  "academic-research-skills": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "Imbad0202/academic-research-skills",
-   "stars": 57825
-  },
-  "agent-skills": {
-   "forge": "github",
-   "read": "2026-11-24",
-   "repo": "addyosmani/agent-skills",
-   "stars": 120167
-  },
-  "ai-scientist-v3": {
-   "forge": "github",
-   "read": "2026-11-25",
-   "repo": "SakanaAI/AI-Scientist-v3",
-   "stars": 757
-  },
-  "aide": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "WecoAI/aideml",
-   "stars": 1627
-  },
-  "aider": {
-   "forge": "github",
-   "read": "2026-11-26",
-   "repo": "Aider-AI/aider",
-   "stars": 50266
-  },
-  "android-skills": {
-   "forge": "github",
-   "read": "2026-11-24",
-   "repo": "android/skills",
-   "stars": 10743
-  },
-  "anthropic-skills": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "anthropics/skills",
-   "stars": 197830
-  },
-  "auto-editor": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "WyattBlue/auto-editor",
-   "stars": 6016
-  },
-  "axe-core": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "dequelabs/axe-core",
-   "stars": 7861
-  },
-  "bambooai": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "pgalko/BambooAI",
-   "stars": 848
-  },
-  "bandit": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "PyCQA/bandit",
-   "stars": 8396
-  },
-  "bernstein": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "sipyourdrink-ltd/bernstein",
-   "stars": 1216
-  },
-  "blender-mcp": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "ahujasid/mcp-for-blender",
-   "stars": 35087
-  },
-  "browser-use": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "browser-use/browser-use",
-   "stars": 121555
-  },
-  "claude-bughunter": {
-   "forge": "github",
-   "read": "2026-11-25",
-   "repo": "elementalsouls/Claude-BugHunter",
-   "stars": 21826
-  },
-  "claude-code": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "anthropics/claude-code",
-   "stars": 156377
-  },
-  "claude-code-game-studios": {
-   "forge": "github",
-   "read": "2026-11-24",
-   "repo": "Donchitos/Claude-Code-Game-Studios",
-   "stars": 40815
-  },
-  "claude-seo": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "AgriciDaniel/claude-seo",
-   "stars": 31004
-  },
-  "claude-skills": {
-   "forge": "github",
-   "read": "2026-12-13",
-   "repo": "jeffallan/claude-skills",
-   "stars": 12680
-  },
-  "cloudflare-security-audit": {
-   "forge": "github",
-   "read": "2026-12-13",
-   "repo": "cloudflare/security-audit-skill",
-   "stars": 86435
-  },
-  "codeql": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "github/codeql-cli-binaries",
-   "stars": 1024
-  },
-  "codex": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "openai/codex",
-   "stars": 135937
-  },
-  "codex-security": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "openai/codex-security",
-   "stars": 14203
-  },
-  "copilot-cli": {
-   "forge": "github",
-   "read": "2026-11-26",
-   "repo": "github/copilot-cli",
-   "stars": 11477
-  },
-  "crewai": {
-   "forge": "github",
-   "read": "2026-11-24",
-   "repo": "crewAIInc/crewAI",
-   "stars": 61228
-  },
-  "d2": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "d2lang/d2",
-   "stars": 25867
-  },
-  "devops-skills": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "wshobson/agents",
-   "stars": 42717
-  },
-  "docling": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "docling-project/docling",
-   "stars": 70804
-  },
-  "duckdb": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "duckdb/duckdb",
-   "stars": 43199
-  },
-  "excalidraw-cli": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "excalidraw/cli",
-   "stars": 361
-  },
-  "frontend-slides": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "zarazhangrui/frontend-slides",
-   "stars": 32658
-  },
-  "gamedev-skills": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "gamedev-skills/awesome-gamedev-agent-skills",
-   "stars": 9617
-  },
-  "gascity": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "gastownhall/gascity",
-   "stars": 1554
-  },
-  "gemini-cli": {
-   "forge": "github",
-   "read": "2026-11-26",
-   "repo": "google-gemini/gemini-cli",
-   "stars": 109142
-  },
-  "gitleaks": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "gitleaks/gitleaks",
-   "stars": 31205
-  },
-  "godogen": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "htdt/godogen",
-   "stars": 7372
-  },
-  "godot-ai": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "hi-godot/godot-ai",
-   "stars": 3620
-  },
-  "goose": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "aaif-goose/goose",
-   "stars": 56806
-  },
-  "gpt-researcher": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "assafelovic/gpt-researcher",
-   "stars": 30791
-  },
-  "gptr-mcp": {
-   "forge": "github",
-   "read": "2026-11-26",
-   "repo": "assafelovic/gptr-mcp",
-   "stars": 379
-  },
-  "graphviz": {
-   "forge": "gitlab",
-   "read": "2026-11-20",
-   "repo": "graphviz/graphviz",
-   "stars": 1473
-  },
-  "gstack": {
-   "forge": "github",
-   "read": "2026-11-28",
-   "repo": "garrytan/gstack",
-   "stars": 142820
-  },
-  "guarddog": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "DataDog/guarddog",
-   "stars": 1260
-  },
-  "hermes-agent": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "NousResearch/hermes-agent",
-   "stars": 264965
-  },
-  "hyperframes": {
-   "forge": "github",
-   "read": "2026-11-24",
-   "repo": "heygen-com/hyperframes",
-   "stars": 89463
-  },
-  "impeccable": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "pbakaus/impeccable",
-   "stars": 113970
-  },
-  "kimi-cli": {
-   "forge": "github",
-   "read": "2026-11-26",
-   "repo": "MoonshotAI/kimi-cli",
-   "stars": 11400
-  },
-  "knowledge-work": {
-   "forge": "github",
-   "read": "2026-12-13",
-   "repo": "anthropics/knowledge-work-plugins",
-   "stars": 37982
-  },
-  "kokoro-onnx": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "thewh1teagle/kokoro-onnx",
-   "stars": 2907
-  },
-  "lighthouse-ci": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "GoogleChrome/lighthouse-ci",
-   "stars": 7158
-  },
-  "lychee": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "lycheeverse/lychee",
-   "stars": 4147
-  },
-  "markdownlint-cli2": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "DavidAnson/markdownlint-cli2",
-   "stars": 985
-  },
-  "marketing-skills": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "coreyhaines31/marketingskills",
-   "stars": 61578
-  },
-  "marp": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "marp-team/marp-cli",
-   "stars": 3940
-  },
-  "matt-pocock-skills": {
-   "forge": "github",
-   "read": "2026-11-24",
-   "repo": "mattpocock/skills",
-   "stars": 332064
-  },
-  "mermaid-cli": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "mermaid-js/mermaid-cli",
-   "stars": 5179
-  },
-  "mini-swe-agent": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "SWE-agent/mini-swe-agent",
-   "stars": 9877
-  },
-  "mlt": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "mltframework/mlt",
-   "stars": 1880
-  },
-  "modern-web-guidance": {
-   "forge": "github",
-   "read": "2026-11-25",
-   "repo": "GoogleChrome/modern-web-guidance",
-   "stars": 25874
-  },
-  "motherduck": {
-   "forge": null,
-   "read": "2026-11-26",
-   "repo": "",
-   "stars": 0,
-   "why": "It has no repository to read stars from (its upstream is its maker's terms), so it is ordered last in its group and is not installed by default."
-  },
-  "motion-canvas": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "motion-canvas/motion-canvas",
-   "stars": 20085
-  },
-  "mutmut": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "boxed/mutmut",
-   "stars": 1549
-  },
-  "ocrmypdf": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "ocrmypdf/OCRmyPDF",
-   "stars": 35361
-  },
-  "opencode": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "anomalyco/opencode",
-   "stars": 228119
-  },
-  "opengrep": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "opengrep/opengrep",
-   "stars": 3365
-  },
-  "opengrep-rules": {
-   "forge": "github",
-   "read": "2026-11-26",
-   "repo": "opengrep/opengrep-rules",
-   "stars": 6
-  },
-  "openhands": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "OpenHands/software-agent-sdk",
-   "stars": 1414
-  },
-  "osv-scanner": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "google/osv-scanner",
-   "stars": 11570
-  },
-  "pandoc": {
-   "forge": "github",
-   "read": "2026-11-23",
-   "repo": "jgm/pandoc",
-   "stars": 40000
-  },
-  "paper-qa": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "Future-House/paper-qa",
-   "stars": 9627
-  },
-  "paper2all": {
-   "forge": null,
-   "read": "2026-11-26",
-   "repo": "github/choosealicense.com/c2a822fb9f7fdc045b5e5364213a797fe07d4cbd/no-permission.md",
-   "stars": 0,
-   "why": "Its upstream record is choosealicense.com's page on having no licence, not a repository this reads (Paper2All itself has no licence), so it is ordered last in its group and is not installed by default."
-  },
-  "pdf-math-translate": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "PDFMathTranslate/PDFMathTranslate",
-   "stars": 38548
-  },
-  "penpot": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "penpot/penpot",
-   "stars": 62564
-  },
-  "pi": {
-   "forge": "github",
-   "read": "2026-11-26",
-   "repo": "earendil-works/pi",
-   "stars": 123904
-  },
-  "playwright-test": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "microsoft/playwright",
-   "stars": 100635
-  },
-  "pm-claude-skills": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "mohitagw15856/pm-claude-skills",
-   "stars": 1579
-  },
-  "pm-skills": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "phuryn/pm-skills",
-   "stars": 28190
-  },
-  "ppt-master": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "hugohe3/ppt-master",
-   "stars": 78728
-  },
-  "pr-agent": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "The-PR-Agent/pr-agent",
-   "stars": 16462
-  },
-  "premortem": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "PabloNAX/premortem-skill",
-   "stars": 34
-  },
-  "promptfoo": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "promptfoo/promptfoo",
-   "stars": 27480
-  },
-  "pynguin": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "se2p/pynguin",
-   "stars": 1395
-  },
-  "qwen-code": {
-   "forge": "github",
-   "read": "2026-11-26",
-   "repo": "QwenLM/qwen-code",
-   "stars": 30949
-  },
-  "ralph-orchestrator": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "mikeyobrien/ralph-orchestrator",
-   "stars": 3205
-  },
-  "rea": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "morluto/rea",
-   "stars": 470519
-  },
-  "roo-cli": {
-   "forge": "github",
-   "read": "2026-11-26",
-   "repo": "RooCodeInc/Roo-Code",
-   "stars": 24237
-  },
-  "ruff": {
-   "forge": "github",
-   "read": "2026-11-23",
-   "repo": "astral-sh/ruff",
-   "stars": 45000
-  },
-  "scientific-skills": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "K-Dense-AI/scientific-agent-skills",
-   "stars": 57886
-  },
-  "scientific-writer": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "K-Dense-AI/claude-scientific-writer",
-   "stars": 2589
-  },
-  "sentry-skills": {
-   "forge": "github",
-   "read": "2026-12-13",
-   "repo": "getsentry/skills",
-   "stars": 1247
-  },
-  "shellcheck": {
-   "forge": "github",
-   "read": "2026-11-23",
-   "repo": "koalaman/shellcheck",
-   "stars": 38000
-  },
-  "shinka-evolve": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "SakanaAI/ShinkaEvolve",
-   "stars": 1527
-  },
-  "slidev": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "slidevjs/slidev",
-   "stars": 49578
-  },
-  "spec-kit": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "github/spec-kit",
-   "stars": 150747
-  },
-  "steamcmd": {
-   "forge": null,
-   "read": "2026-11-26",
-   "repo": "OpenTermsArchive/contrib-versions/70b40b5ea16f152a30f852587da7a5057a2fd2ab/Steam/Terms%20of%20Service.md",
-   "stars": 0,
-   "why": "It has no repository to read stars from (its upstream is its maker's terms, as Open Terms Archive recorded them), so it is ordered last in its group and is not installed by default."
-  },
-  "strix": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "usestrix/strix",
-   "stars": 76737
-  },
-  "strudel": {
-   "forge": "codeberg",
-   "read": "2026-11-20",
-   "repo": "uzu/strudel",
-   "stars": 1301
-  },
-  "superpowers": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "obra/superpowers",
-   "stars": 322345
-  },
-  "syft": {
-   "forge": "github",
-   "read": "2026-11-23",
-   "repo": "anchore/syft",
-   "stars": 7500
-  },
-  "text-to-cad": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "earthtojake/text-to-cad",
-   "stars": 26943
-  },
-  "trail-of-bits-skills": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "trailofbits/skills",
-   "stars": 8308
-  },
-  "trivy": {
-   "forge": "github",
-   "read": "2026-11-23",
-   "repo": "aquasecurity/trivy",
-   "stars": 30000
-  },
-  "typos": {
-   "forge": "github",
-   "read": "2026-11-23",
-   "repo": "crate-ci/typos",
-   "stars": 3500
-  },
-  "typst": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "typst/typst",
-   "stars": 57306
-  },
-  "ui-ux-pro-max": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
-   "stars": 151924
-  },
-  "unity-cli": {
-   "forge": null,
-   "read": "2026-11-26",
-   "repo": "legal/terms-of-service",
-   "stars": 0,
-   "why": "It has no repository to read stars from (its upstream is its maker's terms), so it is ordered last in its group and is not installed by default."
-  },
-  "unreal-engine": {
-   "forge": null,
-   "read": "2026-11-26",
-   "repo": "web/20260301073606id_/https://www.unrealengine.com/en-US/eula/unreal",
-   "stars": 0,
-   "why": "It has no repository to read stars from (its upstream is its maker's terms), so it is ordered last in its group and is not installed by default."
-  },
-  "vale": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "vale-cli/vale",
-   "stars": 6411
-  },
-  "vhs": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "charmbracelet/vhs",
-   "stars": 21348
-  },
-  "videolingo": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "Huanshere/VideoLingo",
-   "stars": 19330
-  },
-  "zaproxy": {
-   "forge": "github",
-   "read": "2026-11-20",
-   "repo": "zaproxy/zaproxy",
-   "stars": 16234
-  }
- },
- "format": 1,
- "note": "Each catalog entry's star count on its repository's forge (GitHub unless it says otherwise), read from the forge's public API without a token on the day it says. Written by scripts/entry_stars.py; read by harness.entries.stars (the Catalog's order within a group, and which entries setup installs by default).",
- "read": "2026-12-13"
+  "entries": {
+    "academic-research-skills": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "Imbad0202/academic-research-skills",
+      "stars": 57825
+    },
+    "agent-skills": {
+      "forge": "github",
+      "read": "2026-11-24",
+      "repo": "addyosmani/agent-skills",
+      "stars": 120167
+    },
+    "ai-scientist-v3": {
+      "forge": "github",
+      "read": "2026-11-25",
+      "repo": "SakanaAI/AI-Scientist-v3",
+      "stars": 757
+    },
+    "aide": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "WecoAI/aideml",
+      "stars": 1627
+    },
+    "aider": {
+      "forge": "github",
+      "read": "2026-11-26",
+      "repo": "Aider-AI/aider",
+      "stars": 50266
+    },
+    "artex": {
+      "forge": "github",
+      "read": "2026-12-14",
+      "repo": "BaaRai/ARTEX",
+      "stars": 41391
+    },
+    "android-skills": {
+      "forge": "github",
+      "read": "2026-11-24",
+      "repo": "android/skills",
+      "stars": 10743
+    },
+    "anthropic-skills": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "anthropics/skills",
+      "stars": 197830
+    },
+    "auto-editor": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "WyattBlue/auto-editor",
+      "stars": 6016
+    },
+    "axe-core": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "dequelabs/axe-core",
+      "stars": 7861
+    },
+    "bambooai": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "pgalko/BambooAI",
+      "stars": 848
+    },
+    "bandit": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "PyCQA/bandit",
+      "stars": 8396
+    },
+    "bernstein": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "sipyourdrink-ltd/bernstein",
+      "stars": 1216
+    },
+    "blender-mcp": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "ahujasid/mcp-for-blender",
+      "stars": 35087
+    },
+    "browser-use": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "browser-use/browser-use",
+      "stars": 121555
+    },
+    "claude-bughunter": {
+      "forge": "github",
+      "read": "2026-11-25",
+      "repo": "elementalsouls/Claude-BugHunter",
+      "stars": 21826
+    },
+    "claude-code": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "anthropics/claude-code",
+      "stars": 156377
+    },
+    "claude-code-game-studios": {
+      "forge": "github",
+      "read": "2026-11-24",
+      "repo": "Donchitos/Claude-Code-Game-Studios",
+      "stars": 40815
+    },
+    "claude-seo": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "AgriciDaniel/claude-seo",
+      "stars": 31004
+    },
+    "claude-skills": {
+      "forge": "github",
+      "read": "2026-12-13",
+      "repo": "jeffallan/claude-skills",
+      "stars": 12680
+    },
+    "cloudflare-security-audit": {
+      "forge": "github",
+      "read": "2026-12-13",
+      "repo": "cloudflare/security-audit-skill",
+      "stars": 86435
+    },
+    "codeql": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "github/codeql-cli-binaries",
+      "stars": 1024
+    },
+    "codex": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "openai/codex",
+      "stars": 135937
+    },
+    "codex-security": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "openai/codex-security",
+      "stars": 14203
+    },
+    "copilot-cli": {
+      "forge": "github",
+      "read": "2026-11-26",
+      "repo": "github/copilot-cli",
+      "stars": 11477
+    },
+    "crewai": {
+      "forge": "github",
+      "read": "2026-11-24",
+      "repo": "crewAIInc/crewAI",
+      "stars": 61228
+    },
+    "d2": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "d2lang/d2",
+      "stars": 25867
+    },
+    "devops-skills": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "wshobson/agents",
+      "stars": 42717
+    },
+    "docling": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "docling-project/docling",
+      "stars": 70804
+    },
+    "duckdb": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "duckdb/duckdb",
+      "stars": 43199
+    },
+    "excalidraw-cli": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "excalidraw/cli",
+      "stars": 361
+    },
+    "frontend-slides": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "zarazhangrui/frontend-slides",
+      "stars": 32658
+    },
+    "gamedev-skills": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "gamedev-skills/awesome-gamedev-agent-skills",
+      "stars": 9617
+    },
+    "gascity": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "gastownhall/gascity",
+      "stars": 1554
+    },
+    "gemini-cli": {
+      "forge": "github",
+      "read": "2026-11-26",
+      "repo": "google-gemini/gemini-cli",
+      "stars": 109142
+    },
+    "gitleaks": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "gitleaks/gitleaks",
+      "stars": 31205
+    },
+    "godogen": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "htdt/godogen",
+      "stars": 7372
+    },
+    "godot-ai": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "hi-godot/godot-ai",
+      "stars": 3620
+    },
+    "goose": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "aaif-goose/goose",
+      "stars": 56806
+    },
+    "gpt-researcher": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "assafelovic/gpt-researcher",
+      "stars": 30791
+    },
+    "gptr-mcp": {
+      "forge": "github",
+      "read": "2026-11-26",
+      "repo": "assafelovic/gptr-mcp",
+      "stars": 379
+    },
+    "graphviz": {
+      "forge": "gitlab",
+      "read": "2026-11-20",
+      "repo": "graphviz/graphviz",
+      "stars": 1473
+    },
+    "gstack": {
+      "forge": "github",
+      "read": "2026-11-28",
+      "repo": "garrytan/gstack",
+      "stars": 142820
+    },
+    "guarddog": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "DataDog/guarddog",
+      "stars": 1260
+    },
+    "hermes-agent": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "NousResearch/hermes-agent",
+      "stars": 264965
+    },
+    "hyperframes": {
+      "forge": "github",
+      "read": "2026-11-24",
+      "repo": "heygen-com/hyperframes",
+      "stars": 89463
+    },
+    "impeccable": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "pbakaus/impeccable",
+      "stars": 113970
+    },
+    "kimi-cli": {
+      "forge": "github",
+      "read": "2026-11-26",
+      "repo": "MoonshotAI/kimi-cli",
+      "stars": 11400
+    },
+    "knowledge-work": {
+      "forge": "github",
+      "read": "2026-12-13",
+      "repo": "anthropics/knowledge-work-plugins",
+      "stars": 37982
+    },
+    "kokoro-onnx": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "thewh1teagle/kokoro-onnx",
+      "stars": 2907
+    },
+    "lighthouse-ci": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "GoogleChrome/lighthouse-ci",
+      "stars": 7158
+    },
+    "lychee": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "lycheeverse/lychee",
+      "stars": 4147
+    },
+    "markdownlint-cli2": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "DavidAnson/markdownlint-cli2",
+      "stars": 985
+    },
+    "marketing-skills": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "coreyhaines31/marketingskills",
+      "stars": 61578
+    },
+    "marp": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "marp-team/marp-cli",
+      "stars": 3940
+    },
+    "matt-pocock-skills": {
+      "forge": "github",
+      "read": "2026-11-24",
+      "repo": "mattpocock/skills",
+      "stars": 332064
+    },
+    "mermaid-cli": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "mermaid-js/mermaid-cli",
+      "stars": 5179
+    },
+    "mini-swe-agent": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "SWE-agent/mini-swe-agent",
+      "stars": 9877
+    },
+    "mlt": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "mltframework/mlt",
+      "stars": 1880
+    },
+    "modern-web-guidance": {
+      "forge": "github",
+      "read": "2026-11-25",
+      "repo": "GoogleChrome/modern-web-guidance",
+      "stars": 25874
+    },
+    "motherduck": {
+      "forge": null,
+      "read": "2026-11-26",
+      "repo": "",
+      "stars": 0,
+      "why": "It has no repository to read stars from (its upstream is its maker's terms), so it is ordered last in its group and is not installed by default."
+    },
+    "motion-canvas": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "motion-canvas/motion-canvas",
+      "stars": 20085
+    },
+    "mutmut": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "boxed/mutmut",
+      "stars": 1549
+    },
+    "ocrmypdf": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "ocrmypdf/OCRmyPDF",
+      "stars": 35361
+    },
+    "opencode": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "anomalyco/opencode",
+      "stars": 228119
+    },
+    "opengrep": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "opengrep/opengrep",
+      "stars": 3365
+    },
+    "opengrep-rules": {
+      "forge": "github",
+      "read": "2026-11-26",
+      "repo": "opengrep/opengrep-rules",
+      "stars": 6
+    },
+    "openhands": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "OpenHands/software-agent-sdk",
+      "stars": 1414
+    },
+    "osv-scanner": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "google/osv-scanner",
+      "stars": 11570
+    },
+    "pandoc": {
+      "forge": "github",
+      "read": "2026-11-23",
+      "repo": "jgm/pandoc",
+      "stars": 40000
+    },
+    "paper-qa": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "Future-House/paper-qa",
+      "stars": 9627
+    },
+    "paper2all": {
+      "forge": null,
+      "read": "2026-11-26",
+      "repo": "github/choosealicense.com/c2a822fb9f7fdc045b5e5364213a797fe07d4cbd/no-permission.md",
+      "stars": 0,
+      "why": "Its upstream record is choosealicense.com's page on having no licence, not a repository this reads (Paper2All itself has no licence), so it is ordered last in its group and is not installed by default."
+    },
+    "pdf-math-translate": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "PDFMathTranslate/PDFMathTranslate",
+      "stars": 38548
+    },
+    "penpot": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "penpot/penpot",
+      "stars": 62564
+    },
+    "pi": {
+      "forge": "github",
+      "read": "2026-11-26",
+      "repo": "earendil-works/pi",
+      "stars": 123904
+    },
+    "playwright-test": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "microsoft/playwright",
+      "stars": 100635
+    },
+    "pm-claude-skills": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "mohitagw15856/pm-claude-skills",
+      "stars": 1579
+    },
+    "pm-skills": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "phuryn/pm-skills",
+      "stars": 28190
+    },
+    "ppt-master": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "hugohe3/ppt-master",
+      "stars": 78728
+    },
+    "pr-agent": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "The-PR-Agent/pr-agent",
+      "stars": 16462
+    },
+    "premortem": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "PabloNAX/premortem-skill",
+      "stars": 34
+    },
+    "promptfoo": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "promptfoo/promptfoo",
+      "stars": 27480
+    },
+    "pynguin": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "se2p/pynguin",
+      "stars": 1395
+    },
+    "qwen-code": {
+      "forge": "github",
+      "read": "2026-11-26",
+      "repo": "QwenLM/qwen-code",
+      "stars": 30949
+    },
+    "ralph-orchestrator": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "mikeyobrien/ralph-orchestrator",
+      "stars": 3205
+    },
+    "rea": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "morluto/rea",
+      "stars": 470519
+    },
+    "roo-cli": {
+      "forge": "github",
+      "read": "2026-11-26",
+      "repo": "RooCodeInc/Roo-Code",
+      "stars": 24237
+    },
+    "ruff": {
+      "forge": "github",
+      "read": "2026-11-23",
+      "repo": "astral-sh/ruff",
+      "stars": 45000
+    },
+    "scientific-skills": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "K-Dense-AI/scientific-agent-skills",
+      "stars": 57886
+    },
+    "scientific-writer": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "K-Dense-AI/claude-scientific-writer",
+      "stars": 2589
+    },
+    "sentry-skills": {
+      "forge": "github",
+      "read": "2026-12-13",
+      "repo": "getsentry/skills",
+      "stars": 1247
+    },
+    "shellcheck": {
+      "forge": "github",
+      "read": "2026-11-23",
+      "repo": "koalaman/shellcheck",
+      "stars": 38000
+    },
+    "shinka-evolve": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "SakanaAI/ShinkaEvolve",
+      "stars": 1527
+    },
+    "slidev": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "slidevjs/slidev",
+      "stars": 49578
+    },
+    "spec-kit": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "github/spec-kit",
+      "stars": 150747
+    },
+    "steamcmd": {
+      "forge": null,
+      "read": "2026-11-26",
+      "repo": "OpenTermsArchive/contrib-versions/70b40b5ea16f152a30f852587da7a5057a2fd2ab/Steam/Terms%20of%20Service.md",
+      "stars": 0,
+      "why": "It has no repository to read stars from (its upstream is its maker's terms, as Open Terms Archive recorded them), so it is ordered last in its group and is not installed by default."
+    },
+    "strix": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "usestrix/strix",
+      "stars": 76737
+    },
+    "strudel": {
+      "forge": "codeberg",
+      "read": "2026-11-20",
+      "repo": "uzu/strudel",
+      "stars": 1301
+    },
+    "superpowers": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "obra/superpowers",
+      "stars": 322345
+    },
+    "syft": {
+      "forge": "github",
+      "read": "2026-11-23",
+      "repo": "anchore/syft",
+      "stars": 7500
+    },
+    "text-to-cad": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "earthtojake/text-to-cad",
+      "stars": 26943
+    },
+    "trail-of-bits-skills": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "trailofbits/skills",
+      "stars": 8308
+    },
+    "trivy": {
+      "forge": "github",
+      "read": "2026-11-23",
+      "repo": "aquasecurity/trivy",
+      "stars": 30000
+    },
+    "typos": {
+      "forge": "github",
+      "read": "2026-11-23",
+      "repo": "crate-ci/typos",
+      "stars": 3500
+    },
+    "typst": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "typst/typst",
+      "stars": 57306
+    },
+    "ui-ux-pro-max": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "stars": 151924
+    },
+    "unity-cli": {
+      "forge": null,
+      "read": "2026-11-26",
+      "repo": "legal/terms-of-service",
+      "stars": 0,
+      "why": "It has no repository to read stars from (its upstream is its maker's terms), so it is ordered last in its group and is not installed by default."
+    },
+    "unreal-engine": {
+      "forge": null,
+      "read": "2026-11-26",
+      "repo": "web/20260301073606id_/https://www.unrealengine.com/en-US/eula/unreal",
+      "stars": 0,
+      "why": "It has no repository to read stars from (its upstream is its maker's terms), so it is ordered last in its group and is not installed by default."
+    },
+    "vale": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "vale-cli/vale",
+      "stars": 6411
+    },
+    "vhs": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "charmbracelet/vhs",
+      "stars": 21348
+    },
+    "videolingo": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "Huanshere/VideoLingo",
+      "stars": 19330
+    },
+    "zaproxy": {
+      "forge": "github",
+      "read": "2026-11-20",
+      "repo": "zaproxy/zaproxy",
+      "stars": 16234
+    }
+  },
+  "format": 1,
+  "note": "Each catalog entry's star count on its repository's forge (GitHub unless it says otherwise), read from the forge's public API without a token on the day it says. Written by scripts/entry_stars.py; read by harness.entries.stars (the Catalog's order within a group, and which entries setup installs by default).",
+  "read": "2026-12-13"
 }

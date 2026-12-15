@@ -79,9 +79,11 @@ def _cap(s: str) -> str:
 
 
 # Returns: Every hard requirement of manifest ``m``, in the order its card shows them: [{"kind"
-#   ("signin" | "account" | "licence" | "gpu" | "computer"), "from_you" (the person gives it:
-#   a sign-in, an account, a licence accepted; a GPU or what the computer can't give is not),
-#   "text" (the badge: "Needs from you: a Steam account", "This computer needs a GPU"), "thing"
+#   ("signin" | "account" | "licence" | "machine" | "gpu" | "computer"), "from_you" (the person
+#   gives it: a sign-in, an account, a licence accepted; a machine, a GPU or what the computer
+#   can't give is not),
+#   "text" (the badge: "Needs from you: a Steam account", "Runs on a machine you add", "This
+#   computer needs a GPU"), "thing"
 #   (the row in View workflow's box: "A Steam account", "Accept the Android SDK licence"),
 #   "met" (it is met now), "done" (met: "✓ Steam account connected"; "" for a kind that is
 #   never met here), "until" (what Haskap holds back until it is met: "Haskap won't start a
@@ -91,9 +93,11 @@ def _cap(s: str) -> str:
 #   licence: {"title", "accepted", "name" (whose it is)} of the licence it asks accepted, or None; accounts: its card's
 #   accounts ({"id", "name", "connected", "required"}); cannot_give: the words of each need its
 #   sandbox has that this computer can't give ("a virtual display"); gpu_here: whether this
-#   computer has a GPU, for an entry that needs one.
+#   computer has a GPU, for an entry that needs one; machine_ready: whether a machine it could run
+#   on is added and ready, for an entry that runs only on a machine (compute.local false).
 def needs_of(m, *, signin: dict | None = None, licence: dict | None = None,
-             accounts=(), cannot_give=(), gpu_here: bool = False) -> list[dict]:
+             accounts=(), cannot_give=(), gpu_here: bool = False,
+             machine_ready: bool = False) -> list[dict]:
     from harness.entries import needs
 
     plan = tr("Haskap won't start a plan that uses {name} until this is done.", name=m.name)
@@ -131,6 +135,18 @@ def needs_of(m, *, signin: dict | None = None, licence: dict | None = None,
                               if whose == m.name else
                               tr("Haskap won't install {name} until the {licence} licence is "
                                  "accepted.", name=m.name, licence=whose))})
+    if not getattr(m.compute, "local", True) and getattr(m.compute, "machine", False):
+        # It runs only on a machine (ARTEX: its appliance needs a machine's own real Docker), so it
+        # runs on a disposable machine you add, not on this computer. Not "from you" and not the
+        # amber "!" of an account: its own calm mark says the entry needs a machine, met once a
+        # machine it could run on is added and ready (its card turns the badge quiet then).
+        out.append({"kind": "machine", "from_you": False,
+                    "text": tr("Runs on a machine you add"),
+                    "thing": tr("A machine you add, with Docker"),
+                    "met": bool(machine_ready),
+                    "done": tr("✓ Machine ready"),
+                    "until": tr("Haskap runs {name} on a disposable machine you add in Settings, "
+                                "Machines.", name=m.name)})
     if needs.gpu_mode(m) == "required":
         out.append({"kind": "gpu", "from_you": False, "text": tr("This computer needs a GPU"),
                     "thing": tr("A GPU on this computer"), "met": bool(gpu_here),

@@ -500,7 +500,7 @@
    "default": false,
    "bytes": 171769618636,
    "needs_bytes": 182374879436,
-   "unknown_entries": 5,
+   "unknown_entries": 6,
    "parts": [
     {
      "id": "haskap",
@@ -529,7 +529,7 @@
     },
     {
      "id": "entries",
-     "name": "Catalog entries (111)",
+     "name": "Catalog entries (112)",
      "bytes": 167563075584
     }
    ],
@@ -1037,6 +1037,11 @@
     {
      "id": "strix",
      "name": "Strix",
+     "area": "main"
+    },
+    {
+     "id": "artex",
+     "name": "ARTEX",
      "area": "main"
     },
     {

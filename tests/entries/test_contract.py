@@ -74,8 +74,11 @@ def test_its_page_shows_its_exceptions_and_declared_refusals(entry_id):
 
 
 def test_the_known_exceptions_are_the_deliberate_ones():
-    # None today. (The container daemon, the container engine for ZAP, Strix and MLT's
-    # programs, and Penpot's server stack are given on a machine too.)
+    # None today. ARTEX runs only on a machine (its appliance needs a machine's own real Docker,
+    # sandbox.needs machine-appliance), but that is a declared category of where it runs
+    # (compute.local false: support.compute_refusal), not a per-connection exception — it works on
+    # every connection on a machine. (The container daemon, the container engine for ZAP, Strix and
+    # MLT's programs, and Penpot's server stack are given on a machine too.)
     listed = {(i, x.connection, k) for i in LISTED for x in _manifest(i).exceptions
               for k in x.compute}
     # (Bernstein, Ralph, AI-Scientist-v3 and Gas City run OpenCode re-hosted on the plan

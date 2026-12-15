@@ -33,6 +33,11 @@ def add_parser(sub) -> None:
                      help="no Incus there: each step runs in its bubblewrap sandbox as a user of "
                           "its own (it needs systemd; containers such as RunPod pods, Vast.ai "
                           "and Modal are not supported)")
+    add.add_argument("--appliances", action="store_true",
+                     help="with --without-incus: let Haskap's user there reach the machine's own "
+                          "Docker, for an entry whose appliance runs on it (such as ARTEX). This "
+                          "is root-equivalent on that machine, so use it only on a disposable "
+                          "machine you keep for appliances")
     new = a.add_parser("new", help="print the cloud-init snippet for a machine you are about to "
                                    "create")
     new.add_argument("--name", default="")
@@ -40,6 +45,10 @@ def add_parser(sub) -> None:
                      help="the snippet sets the machine up for bubblewrap steps (no Incus); "
                           "then: harness machines add haskap-steps@ADDRESS --without-incus "
                           "--prepared")
+    new.add_argument("--appliances", action="store_true",
+                     help="the snippet also lets Haskap's user there reach the machine's own "
+                          "Docker, for an entry whose appliance runs on it (root-equivalent "
+                          "there; use a disposable machine you keep for appliances)")
     fin = a.add_parser("finish", help="finish adding a new machine once it is up")
     fin.add_argument("join", help="the join id `new` printed")
     fin.add_argument("address", help="user@host (the user is haskap)")
@@ -96,8 +105,12 @@ def run(args: argparse.Namespace) -> int:
                 from harness.machines import ssh_machine
 
                 m = ssh_machine.add(args.name, user, host, args.port,
-                                    ask_sudo=args.ask_sudo_password, prepared=args.prepared)
+                                    ask_sudo=args.ask_sudo_password, prepared=args.prepared,
+                                    appliances=args.appliances)
             else:
+                if args.appliances:
+                    raise SystemExit("--appliances needs --without-incus (an appliance runs on "
+                                     "the machine's own Docker, not in an Incus instance)")
                 m = join.add_existing(args.name, user, host, args.port,
                                       ask_sudo=args.ask_sudo_password)
             print(f"{m['id']}: {m['label']} added")
@@ -106,10 +119,11 @@ def run(args: argparse.Namespace) -> int:
             if args.without_incus:
                 from harness.machines import ssh_machine
 
-                started = ssh_machine.start_new(args.name)
+                started = ssh_machine.start_new(args.name, appliances=args.appliances)
                 print(started["user-data"])
                 print(f"# Once it is up: harness machines add {started['user']}@ADDRESS "
-                      "--without-incus --prepared", file=sys.stderr)
+                      "--without-incus --prepared"
+                      + (" --appliances" if args.appliances else ""), file=sys.stderr)
                 return 0
             started = join.start_new(args.name)
             print(started["user-data"])

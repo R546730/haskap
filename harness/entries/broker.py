@@ -637,6 +637,11 @@ class _Launch:
     # stack (remote.Launch.stack), whose way out (``closers``: its egress gate) stays here.
     machine_engine: dict | None = None
     machine_stack: dict | None = None
+    # On a machine, for an entry that needs a machine appliance (sandbox.needs
+    # "machine-appliance"): what the machine's agent makes ready there (remote.Launch.appliance:
+    # the images to pull on the machine's own Docker by digest, the stand-in path that daemon's
+    # socket is bound where in its jail, its memory limit), or None.
+    machine_appliance: dict | None = None
     # On a machine, for an entry or its skill pack with accounts: what its jail there is given
     # of them and the run's KeyGate (harness.entries.intercept.KeyPlan, remote.Launch.keys),
     # or None.
@@ -1597,7 +1602,7 @@ class Broker:
                     # this name, which the jail's environment gives where it really is.
                     env[signin_hold.SOCKET_ENV] = signin_hold.SOCKET_INSIDE
         engine = None
-        daemon_req = machine_engine = machine_stack = None
+        daemon_req = machine_engine = machine_stack = machine_appliance = None
         closers: list = []
         if "container-engine" in _needs(entry.manifest) and not remote:
             engine = self._engine_for(entry, risk, proxy_sock)
@@ -1666,6 +1671,35 @@ class Broker:
 
                 if TOOLS_INSIDE not in env["PATH"].split(":"):
                     env["PATH"] = f"{TOOLS_INSIDE}:{env['PATH']}"
+        if "machine-appliance" in sandbox_needs:
+            # An appliance on the machine's OWN container daemon (sandbox.needs
+            # "machine-appliance"): for an upstream project whose containers run as several
+            # non-root users (a database that drops to its own user, workers that run as an
+            # unprivileged uid), which Haskap's single-UID daemon here cannot give. Only on a
+            # machine, which is the sandbox boundary: the machine's agent pulls the appliance's
+            # pinned images there by digest (harness.entries.remote_agent._start_appliance), and
+            # that daemon's socket is bound into the jail so the entry's launcher brings the
+            # containers up on it and drives them. The launcher runs nothing not named here.
+            if engine is not None or machine_engine is not None or daemon_req is not None:
+                raise Refused(f"{entry.manifest.name} needs two container engines")
+            if not remote:
+                raise Refused(f"{entry.manifest.name} runs its appliance on a machine's own "
+                              "Docker, which Haskap gives only on a machine you add in Machines")
+            appliance_m = entry.manifest.sandbox.appliance
+            stand = Path(self.private_tmp) / f"appliance-{os.urandom(6).hex()}.sock"
+            machine_appliance = {"images": {i.ref: i.digest for i in appliance_m.images},
+                                 "socket": str(stand),
+                                 "memory_mb": int(appliance_m.memory_mb),
+                                 # Its containers' way out: the agent relays this port on the
+                                 # machine to the run's way out, which reaches it through a reverse
+                                 # tunnel of its own (remote._run), kept separate from the
+                                 # launcher's own jail so the launcher keeps the machine network it
+                                 # needs to drive the appliance on the machine's loopback.
+                                 "egress": bool(appliance_m.egress) and proxy_sock is not None,
+                                 "proxy_port": PROXY_PORT,
+                                 "way_out_here": str(proxy_sock) if proxy_sock is not None else ""}
+            mounts.append(("--bind", str(stand), DOCKER_INSIDE))
+            env.setdefault("DOCKER_HOST", f"unix://{DOCKER_INSIDE}")
         if reads_web and root is not None:
             raise Refused(f"{entry.manifest.name} reads the public web, which Haskap gives "
                           "only to an entry on this computer's system places so far")
@@ -1719,13 +1753,23 @@ class Broker:
             raise Refused("its service hosts' ports are not TCP ports")
         service_ports = tuple(sorted({*asked, *((25,) if mail else ())}))
         transparent = reads_web or whois or bool(service_ports) or intercept_dir is not None
+        appliance_launch = "machine-appliance" in sandbox_needs
         forward = None if proxy_sock is None else jail.Forward(
             socket=proxy_sock,
             forwarder=Path(netjail_forward.__file__) if transparent else FORWARDER,
             port=PROXY_PORT, python=_system_python(), inside=PROXY_INSIDE,
             transparent=transparent, intercept=intercept_dir, whois=whois,
             extra_ports=service_ports)
-        if forward is None:
+        if appliance_launch:
+            # The appliance's launcher (trusted Haskap code) keeps the machine's own network: it
+            # drives the appliance on the machine's loopback, and reads nothing from the public
+            # web. Its untrusted part -- the appliance's containers -- reaches the run's way out
+            # through the agent's egress relay instead (remote._run), and the appliance's own
+            # controls (ARTEX's egress-proxy and scope gates) apply inside. So no jail way out and
+            # no network namespace of its own here; the run's way-out socket still goes to the
+            # appliance (machine_appliance "way_out_here") for that relay.
+            forward = None
+        elif forward is None:
             mounts.append(("--unshare-net",))
         # Its covers, after every other bind: folders it must see empty and cannot write
         # (with the jail's root read-only), and folders it may read but never change.
@@ -1911,7 +1955,8 @@ class Broker:
                        signin=signin, login_shell=login if remote else "",
                        cache=cache, cache_report=cache_report, endpoints=tuple(endpoints),
                        daemon=daemon_req, machine_engine=machine_engine,
-                       machine_stack=machine_stack, machine_keys=machine_keys,
+                       machine_stack=machine_stack, machine_appliance=machine_appliance,
+                       machine_keys=machine_keys,
                        machine_own=tuple(machine_own), closers=tuple(closers))
 
     # Returns: The KeyPlan of a launch of ``entry`` (with skill pack ``pack_m``, or None) on a
@@ -2850,7 +2895,7 @@ class Broker:
                 memory_mb=got.memory_mb, tasks_max=got.tasks_max,
                 need_mb=int(got.entry.manifest.compute.memory_mb),
                 login_shell=got.login_shell, daemon=got.daemon, engine=got.machine_engine,
-                stack=got.machine_stack, keys=got.machine_keys,
+                stack=got.machine_stack, appliance=got.machine_appliance, keys=got.machine_keys,
                 own_programs=list(got.machine_own),
                 tunnels=(*((browser.socket,) if browser is not None else ()), *got.tunnels))
             if browser is not None:

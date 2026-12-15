@@ -193,13 +193,31 @@ def test_its_script_is_sound_shell_and_weakens_nothing():
         assert must in s, must
     # No sysctl, no AppArmor change, no setuid bubblewrap, no sudo for the user.
     code = "\n".join(ln for ln in s.splitlines() if not ln.lstrip().startswith("#"))
-    for never in ("sysctl", "apparmor", "chmod u+s", "sudoers", "usermod -aG"):
+    for never in ("sysctl", "apparmor", "chmod u+s", "sudoers"):
         assert never not in code, never
+    # The one weakening is opt-in and only there: with --appliances (APPLIANCES set) the user is
+    # added to the docker group, so an entry whose appliance runs on the machine's own Docker can
+    # reach it. It never happens otherwise.
+    assert 'if [ -n "$APPLIANCES" ]' in code and "usermod -aG docker" in code
+    assert "usermod" not in code.split('if [ -n "$APPLIANCES" ]')[0]
     assert os.access(path, os.X_OK)
     book = yaml.safe_load((ROOT / ssh_machine.PLAYBOOK).read_text())
     assert book[0]["become"] is True and book[0]["gather_facts"] is False
     assert "ansible.builtin.raw" in book[0]["tasks"][0]
     assert "ansible.builtin.script" in book[0]["tasks"][1]
+    # The playbook passes --appliances through to the script as its fourth argument.
+    assert "haskap_appliances" in book[0]["tasks"][1]["ansible.builtin.script"]["cmd"]
+
+
+def test_appliances_passes_the_flag_through_to_the_script():
+    # With --appliances the playbook var and the cloud-init snippet carry "1" to prepare_ssh.sh
+    # (which then adds the user to the docker group); off, they do not.
+    keys = ["ssh-ed25519 AAAA you"]
+    assert ssh_machine.playbook_vars(keys, appliances=True)["haskap_appliances"] == "1"
+    assert ssh_machine.playbook_vars(keys)["haskap_appliances"] == ""
+    run_on = yaml.safe_load(ssh_machine.cloud_init("box", keys, appliances=True))["runcmd"][0]
+    run_off = yaml.safe_load(ssh_machine.cloud_init("box", keys))["runcmd"][0]
+    assert run_on[-1] == "1" and len(run_on) == len(run_off) + 1 and run_off[-1] != "1"
 
 
 # The person's keys are root's, outside the user's home (which the user, and so its steps, can
@@ -227,7 +245,7 @@ def test_adding_one_pins_its_keys_sets_it_up_and_probes_it_as_haskaps_user(tmp_p
     theirs = _theirs(tmp_path, monkeypatch)
     seen, setups = [], []
 
-    def playbook(admin, keys, ask_sudo=False):
+    def playbook(admin, keys, ask_sudo=False, appliances=False):
         # Its host keys are pinned before the playbook's first login.
         assert "[box.example.org]:2222" in tunnel.known_hosts().read_text()
         setups.append((admin["ssh"]["user"], keys))
@@ -343,7 +361,7 @@ def test_the_cli_and_the_page_add_one_without_incus(monkeypatch, capsys):
 
     asked = []
 
-    def fake_add(label, user, host, port=22, ask_sudo=False, prepared=False):
+    def fake_add(label, user, host, port=22, ask_sudo=False, prepared=False, appliances=False):
         asked.append((label, user, host, port, ask_sudo))
         return registry.add(_record(label=label or host))
 
@@ -459,7 +477,7 @@ def test_the_cli_and_the_page_make_a_snippet_and_add_a_prepared_machine(monkeypa
     assert "--prepared" in out.err and registry.joins() == []
     asked = []
 
-    def fake_add(label, user, host, port=22, ask_sudo=False, prepared=False):
+    def fake_add(label, user, host, port=22, ask_sudo=False, prepared=False, appliances=False):
         asked.append((label, user, host, port, prepared))
         return registry.add(_record(label=label or host))
 

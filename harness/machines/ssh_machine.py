@@ -188,7 +188,7 @@ SCRIPT_THERE = "/usr/local/lib/haskap/prepare_ssh.sh"
 #   pinned from the person's own login: add(..., prepared=True)), so it can be used again.
 #   Nothing else is changed there.
 # Errors: MachineError when no key is given (the person would have no way in).
-def cloud_init(label: str, keys: list[str]) -> str:
+def cloud_init(label: str, keys: list[str], appliances: bool = False) -> str:
     import yaml
 
     from harness.paths import harness_root
@@ -198,11 +198,16 @@ def cloud_init(label: str, keys: list[str]) -> str:
                            "Add your key to it (ssh-add), then make the snippet again.")
     script = (harness_root() / SCRIPT).read_bytes()
     keys_b64 = base64.b64encode("".join(f"{k}\n" for k in keys).encode()).decode()
+    # With --appliances, the script also adds the steps user to the machine's docker group, so an
+    # entry whose appliance runs on the machine's own Docker can reach it (prepare_ssh.sh).
+    run = ["/bin/sh", SCRIPT_THERE, STEPS_USER, keys_b64]
+    if appliances:
+        run.append("1")
     doc = {
         "write_files": [{"path": SCRIPT_THERE, "permissions": "0700", "owner": "root:root",
                          "encoding": "b64",
                          "content": base64.b64encode(script).decode("ascii")}],
-        "runcmd": [["/bin/sh", SCRIPT_THERE, STEPS_USER, keys_b64]],
+        "runcmd": [run],
     }
     head = ("#cloud-config\n"
             f"# Made by Haskap for a new machine{' (' + label + ')' if label else ''}, "
@@ -218,25 +223,29 @@ def cloud_init(label: str, keys: list[str]) -> str:
 # Starts adding a machine the person is about to create.
 # Returns: {"user-data": the snippet, "user": STEPS_USER}.
 # Errors: MachineError when their SSH agent holds no key.
-def start_new(label: str = "", *, keys: list[str] | None = None) -> dict:
+def start_new(label: str = "", *, keys: list[str] | None = None,
+              appliances: bool = False) -> dict:
     keys = setup.agent_keys() if keys is None else keys
-    return {"user-data": cloud_init((label or "").strip()[:60], keys), "user": STEPS_USER}
+    return {"user-data": cloud_init((label or "").strip()[:60], keys, appliances),
+            "user": STEPS_USER}
 
 
-# Returns: The playbook's variables for STEPS_USER and the person's public ``keys``.
-def playbook_vars(keys: list[str]) -> dict:
+# Returns: The playbook's variables for STEPS_USER and the person's public ``keys``; with
+#   ``appliances``, haskap_appliances "1" so the script adds the user to the docker group.
+def playbook_vars(keys: list[str], appliances: bool = False) -> dict:
     from harness.paths import harness_root
 
     return {"haskap_script": str(harness_root() / SCRIPT), "haskap_steps_user": STEPS_USER,
-            "haskap_keys": base64.b64encode("".join(f"{k}\n" for k in keys).encode()).decode()}
+            "haskap_keys": base64.b64encode("".join(f"{k}\n" for k in keys).encode()).decode(),
+            "haskap_appliances": "1" if appliances else ""}
 
 
 # Sets machine ``admin`` (the person's own SSH address there) up with the playbook.
 # Returns: Ansible's last lines.
 # Errors: MachineError as setup.run_with's.
-def run_setup(admin: dict, keys: list[str], *, ask_sudo: bool = False,
+def run_setup(admin: dict, keys: list[str], *, ask_sudo: bool = False, appliances: bool = False,
               runner=subprocess.run) -> str:
-    return setup.run_with(admin, playbook_vars(keys), PLAYBOOK, ask_sudo=ask_sudo,
+    return setup.run_with(admin, playbook_vars(keys, appliances), PLAYBOOK, ask_sudo=ask_sudo,
                           runner=runner, again=FLAG)
 
 
@@ -290,7 +299,7 @@ def _drop_keys(host: str, port: int) -> None:
 # same way and it is probed as STEPS_USER.
 def add(label: str, owner: str, host: str, port: int = 22, *, ask_sudo: bool = False,
         theirs=None, keys: list[str] | None = None, playbook=run_setup, ssh_run=tunnel.run,
-        prober=None, prepared: bool = False) -> dict:
+        prober=None, prepared: bool = False, appliances: bool = False) -> dict:
     owner, host, port = registry.check_address(STEPS_USER if prepared else owner, host, port)
     admin = {"ssh": {"user": owner, "host": host, "port": port}}
     tunnel.pin(host, port, tunnel.their_keys(host, port, theirs))
@@ -306,7 +315,7 @@ def add(label: str, owner: str, host: str, port: int = 22, *, ask_sudo: bool = F
                 raise MachineError("Your SSH agent holds no key, so Haskap's user on that "
                                    "machine would let no one in. Add your key to it "
                                    "(ssh-add), then add the machine again.")
-            playbook(admin, keys, ask_sudo=ask_sudo)
+            playbook(admin, keys, ask_sudo=ask_sudo, appliances=appliances)
         record = {"id": "m-" + uuid.uuid4().hex[:10], "kind": KIND,
                   "label": (label or host).strip()[:60],
                   "ssh": {"user": STEPS_USER, "host": host, "port": port}, "owner": owner}

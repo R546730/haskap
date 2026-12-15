@@ -5,7 +5,7 @@ an adapter written and tested ahead of time. The project does the work; Haskap g
 same controls as every other entry: a sandbox, your connections and limits, a check before
 every command, checks on what it produced, your approval, and credit to the project.
 
-`harness entries list` lists the 111 catalog entries in `adapters/index.yaml`; every
+`harness entries list` lists the 112 catalog entries in `adapters/index.yaml`; every
 adapter folder is one of them, or a vendor program one needs (`tests/entries/
 test_manifest_and_registry.py` checks no other is kept). The catalog puts each one on the shelf
 (and group) its manifest names; within a group the cards are ordered by their GitHub stars, most first
@@ -115,6 +115,7 @@ test_manifest_and_registry.py` checks no other is kept). The catalog puts each o
 | [Codex Security](https://github.com/openai/codex-security) npm-v0.8.3 | Scan my code for vulnerabilities: each finding validated with a model, reported as SARIF with severity and evidence; its other commands, its GitHub alert import, its SonarQube Cloud issue import and its Linear publication on your own accounts, and its Codex Security Cloud publication on your ChatGPT plan (each upload shown to you and sent only on your yes); and its $cloud-findings skill, reading your Codex Security Cloud findings, reports and scan status in Codex on your ChatGPT plan (reads only) | Apache-2.0 | Yes |
 | [OWASP ZAP](https://github.com/zaproxy/zaproxy) v2.17.0 | Check my web app for vulnerabilities: ZAP's passive baseline scan (missing security headers, insecure cookies, information leaks), its full active scan, API scans and Automation Framework plans when you ask; or ZAP itself as a daemon (its API in your browser) or with its full desktop interface in your browser, reaching only your app; Proxy: point your own browser's HTTP and HTTPS proxy at the address the run's page shows (Copy address; also in zap-api.json; this computer's loopback, while the run lasts, also when the run is on a machine), trust zap-root-ca.pem from its outputs once (ZAP keeps the same root certificate for its later proxy runs here) (in a browser profile you keep for ZAP, removed afterwards), and the pages you open are reached on the public web, each connection recorded; `view: gui` shows ZAP's desktop in the preview | Apache-2.0 | Yes |
 | [Strix](https://github.com/usestrix/strix) v1.7.1 | Test my app for security vulnerabilities: an AI penetration tester that runs tools against the target and reports each finding with evidence; its runs kept, so `strix: --resume <run name>` picks one up, and `strix: --config <file>` reads its config file | Apache-2.0 | Yes (Linux x86-64 and arm64) |
+| [ARTEX](https://github.com/BaaRai/ARTEX) v0.7.1 | Test my app for security vulnerabilities (autonomous): an AI penetration tester that decomposes a goal into intents, runs real tools in per-task containers against the target, and reports each finding with the request and response that prove it; its multi-service appliance runs on a machine's own Docker, driven headless by Haskap | AGPL-3.0 | Yes (Linux x86-64 and arm64, on a machine) |
 | [REA](https://github.com/morluto/rea) rea-agents-6.9.0 (skill pack) | Reverse-engineer this binary or app: REA's analysis tools over MCP for native binaries, .NET assemblies, Android APKs, Electron apps, firmware and packet captures, in the sandbox only | MIT | Yes (Linux, macOS) |
 | [Strudel](https://codeberg.org/uzu/strudel.git) @strudel/repl@1.3.0 (skill pack) | Make music with code: a Strudel pattern rendered to an audio file | AGPL-3.0-or-later (run unmodified) | Yes |
 | [Slidev](https://github.com/slidevjs/slidev) v53.1.0 (skill pack) | Make developer slides: a Slidev Markdown deck exported to PDF and PowerPoint and built as a web app | MIT | Yes |
@@ -322,6 +323,13 @@ Some refusals are not a cell, and each is declared and shown on the entry page t
   names them (`platforms` in `pack.skills`: Scientific Skills' 28 Linux x86-64 skills): it is
   offered only there, and the entry's page lists such skills by platform, saying when this
   computer does not offer them.
+* **Where it runs:** ARTEX runs only on a machine (`compute.local: false`, `compute.machine:
+  true`): its multi-service appliance needs a machine's own real Docker, with several non-root
+  users at once, which Haskap's single-UID daemon cannot give (`sandbox.needs:
+  machine-appliance`). Like the platforms above, that is a declared category of where it runs, not
+  a per-connection exception — it works on every connection on a machine, its card marks "Runs on
+  a machine you add", and its page's This PC row says it runs on a machine you add. See the
+  [machine-appliance RFC](../proposals/machine-appliance.md).
 
 What this computer lacks is never counted as an adapter's gap: no machine set up here,
 no Xvfb, a kernel without seccomp user notification. The matrix names it, and

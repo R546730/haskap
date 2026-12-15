@@ -75,6 +75,12 @@
    "pin": "e4bb5d960d87-cf49ea3dc507",
    "source": 13393920
   },
+  "artex": {
+   "basis": "unknown",
+   "bytes": null,
+   "measured": "2026-12-14",
+   "why": "Its appliance runs on a machine's own Docker; its size there has not been measured yet."
+  },
   "auto-editor": {
    "basis": "measured",
    "bytes": 85069824,

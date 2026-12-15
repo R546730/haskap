@@ -156,6 +156,14 @@ const CATALOG_CSS = `
   background:var(--st-warning);color:var(--st-on);font-size:11px;font-weight:700;line-height:1}
 .cat-need.met{border-color:var(--line-soft);background:transparent;color:var(--dim);font-weight:500;padding-inline-start:10px}
 .cat-need.met::before{display:none}
+/* "Runs on a machine you add": an entry that runs only on a machine (ARTEX) needs one, which is a
+   place it runs on, not a problem with this computer or a warning to fix. So it reads in the
+   theme's calm info tone (--link) with a small outlined monitor mark, not the amber filled "!"; once
+   a machine it can run on is added, the quiet "✓ Machine ready" chip like every other met need. */
+.cat-need[data-kind=machine]:not(.met){border-color:color-mix(in srgb,var(--link) 55%,var(--line));
+  background:color-mix(in srgb,var(--link) 13%,var(--raised));color:color-mix(in srgb,var(--link) 45%,var(--ink))}
+.cat-need[data-kind=machine]:not(.met)::before{content:"";content:""/"";background:none;border:1.6px solid var(--link);
+  border-radius:3px;width:15px;height:12px;box-sizing:border-box}
 /* Its Setup's "Before it can run" group while a need is unmet (page/entry_setup.js): a box in
    the warning tone, its heading with the badge's "!". */
 .es-group.cat-needbox{padding:12px 14px;border:1.5px solid color-mix(in srgb,var(--st-warning) 70%,var(--line));border-radius:var(--r-box);
