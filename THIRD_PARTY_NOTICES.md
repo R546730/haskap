@@ -834,9 +834,13 @@ LangSmith tracing is never turned on.
   `ghcr.io/baarai/artex-egress-proxy`, all v0.7.1. Its database is PostgreSQL 16-alpine
   (`docker.io/library/postgres`, the PostgreSQL License), pulled by its digest and never changed,
   not redistributed. ARTEX's optional Ghidra reverse-engineering sidecar
-  (`docker.io/biniamfd/ghidra-headless-rest` 1.2.1, which packages the NSA's Ghidra framework,
-  Apache-2.0) is used only by the `test-binaries` entry point, pulled by its digest (linux/amd64)
-  and never changed, not redistributed. The adapter's launcher (haskap_artex) is Haskap's own and
+  (`docker.io/biniamfd/ghidra-headless-rest` 1.2.1) is used only by the `test-binaries` entry
+  point, pinned and pulled by its digest (linux/amd64) and never changed, not redistributed. The
+  image bundles the NSA's Ghidra framework (Apache-2.0); the thin REST wrapper around it, a
+  single-maintainer project (github.com/biniamf/ai-reverse-engineering), states no licence of its
+  own, so only its Ghidra payload is covered. Haskap neither bundles nor redistributes the image: it
+  is pulled to run on the person's own machine, reproducing ARTEX's own default overlay, which pins
+  the same digest. The adapter's launcher (haskap_artex) is Haskap's own and
   uses the standard library only (`adapters/artex_adapter/requirements.lock` pins nothing). ARTEX's
   telemetry and update check are off.
 * **OWASP ZAP** 2.17.0 (https://github.com/zaproxy/zaproxy, commit

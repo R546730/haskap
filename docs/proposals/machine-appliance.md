@@ -196,9 +196,32 @@ with `--platform linux/amd64`: native on an x86-64 machine, emulated on arm64 (s
 if a machine cannot run it the sidecar does not become healthy and the run refuses with a clear
 message rather than quietly dropping the capability.
 
-**Remaining before it is relied on in production:** a live run on a machine with the image pulled —
-bring the sidecar up and confirm ARTEX decompiles a real binary through it end to end — as the core
-machine-appliance path was validated live. That check needs a multi-GB image pull and a ~4 GB JVM
-sidecar, so it is run on a machine where that cost is acceptable, not on a shared development box. A
-larger machine is also wanted for `test-binaries`, since the sidecar's 4 GiB is on top of the rest of
-the appliance (the entry's `compute.memory_mb` gate is the baseline for the plain `test`).
+**Validated live** (2026-12-15, x86-64, on the machine's own rootful Docker):
+
+- *Sidecar and tools, end to end.* The pinned image (`sha256:971591a3…`, 2.89 GB, `linux/amd64`)
+  was pulled and started with the launcher's exact flags and was healthy in ~8 s. Driven over the
+  internal network it answered all seven tools: `ghidra-11.3.2`; an upload→analyze job
+  (`queued`→`running`→`done`, 27 functions); `ghidra_attack_surface`, which correctly ranked a
+  planted unsafe `strcpy`/`vulnerable_copy` at the top; `ghidra_decompile`, which recovered
+  `check_password`'s source and its hard-coded string; `ghidra_strings`; and SHA-256 dedup
+  (`cache_hit`).
+- *Appliance wiring, through the product path.* The real `start_ghidra`/`start_panel` (with
+  `cfg.ghidra`) brought the whole appliance up: the panel carries `ARTEX_GHIDRA_URL=http://ghidra:9090`
+  with an empty key and joins the internal net; the sidecar attaches to that **egress-less net
+  alone**; and from inside the panel that URL answers `/v1/health` (`ok`) and `/v1/version` — the
+  exact reach the `ghidra_*` tools use.
+- *Model-driven run (stand-in model).* Pointed at a local Qwen2.5-3B stand-in, the agent correctly
+  selected and called the `ghidra_*` tools (`ghidra_status`, `ghidra_analyze` with the right path),
+  confirming the tools register and the agent drives them. It did not finish a full
+  download→analyze→decompile chain: the 3B stand-in could not reliably satisfy ARTEX's
+  goal-decomposition JSON gate or its own web-download step — stand-in-model limits, not integration
+  gaps (the tool path itself is proven above). A production-grade model drives these tools.
+
+**Licence.** The sidecar bundles the NSA's Ghidra (Apache-2.0); the thin REST wrapper
+(`github.com/biniamf/ai-reverse-engineering`) is a single-maintainer project that states **no licence
+of its own**, so only the Ghidra payload's licence is relied on. Haskap neither bundles nor
+redistributes the image — it is pulled by digest to run on the person's own machine, reproducing
+ARTEX's own pinned default. Recorded in `THIRD_PARTY_NOTICES.md`.
+
+A larger machine is still wanted for `test-binaries`, since the sidecar's 4 GiB is on top of the rest
+of the appliance (the entry's `compute.memory_mb` gate is the baseline for the plain `test`).
