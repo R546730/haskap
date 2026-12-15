@@ -170,3 +170,29 @@ If adopted: land `machine-appliance` as **baseline** (on by default), with the c
 support model and the machine-required card badge, and ARTEX as the reference entry — usable once
 the person adds an `--appliances` machine. Iterate through the normal review process. Nothing is
 hidden behind a gate; the card tells the person what the entry needs.
+
+## 9. Known follow-up: ARTEX's optional Ghidra sidecar
+
+ARTEX ships an **opt-in** Ghidra static-analysis sidecar (`docker-compose.ghidra.yml`) that powers
+its seven `ghidra_*` binary-analysis tools (`ghidra_analyze`, `ghidra_decompile`,
+`ghidra_attack_surface`, …). It is **off in ARTEX's default deployment** — the base and GHCR compose
+files do not start it, and there the tools report "not configured". This adapter reproduces that
+default faithfully, so Haskap matches ARTEX's out-of-box behaviour; what it does not yet offer is a
+way to *enable* the sidecar, which upstream exposes by layering the overlay.
+
+Offering it is a self-contained follow-up (its own change, with its own live validation, as the
+core was validated). The wiring is mapped: the panel runs the tools and reaches the sidecar at
+`http://ghidra:9090` on an **internal, egress-less** network (`ghidra-internal`); the worker never
+touches it (ARTEX forbids panel→worker forwarding of `ARTEX_*`, and the sidecar attaches to that
+network alone). So Haskap would pin `biniamfd/ghidra-headless-rest` by digest, start it on an
+internal appliance network with the overlay's hardening (read-only root; `/tmp`, `/var/tmp`,
+`/home/ghidra` tmpfs with `uid=10001`; `cap_drop ALL`; `no-new-privileges`; `pids_limit`,
+`mem_limit`, `cpus`; `MAX_CONCURRENT_ANALYSES=1`), set `ARTEX_GHIDRA_URL` on the panel, and connect
+the panel to it. Two things make it its own piece of work rather than part of this change:
+
+- **Opt-in, to match upstream's default.** The Ghidra image is large and the sidecar holds ~4 GB;
+  forcing its pull and run on every ARTEX run would diverge from ARTEX's own default-off posture.
+  It should be a per-machine or per-run choice, surfaced like any optional feature.
+- **Cross-platform + live validation.** The published image is `linux/amd64` only (emulated on
+  arm64), so enabling it must degrade cleanly where a machine cannot run it, and the panel→sidecar
+  path should be live-validated against a real binary before it is relied on.
