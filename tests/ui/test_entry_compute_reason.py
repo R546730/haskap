@@ -35,7 +35,7 @@ def test_a_machine_only_entry_points_at_the_machine(monkeypatch):
     m = registry.get("artex").manifest
     assert m.compute.local is False and m.compute.machine is True
     monkeypatch.setattr(incus, "local_socket", lambda: None)
-    monkeypatch.setattr(resources, "list_resources", lambda: [])
+    monkeypatch.setattr(resources, "list_resources", list)
     monkeypatch.setattr(placement, "any_ready", lambda: "needs a machine, and none is added")
     rows = entries_routes.compute_of(m)
     local, machine = rows[0], rows[1]

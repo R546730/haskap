@@ -144,8 +144,6 @@ sandbox:
       - ref: docker.io/library/postgres
         digest: "sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6"
         tag: "16-alpine"
-    # PostgreSQL, the panel, the runner and a task's worker and egress-proxy containers at once.
-    memory_mb: 8192
     # Its containers reach the target and the run's model proxy through the run's one way out, so
     # Haskap sees and limits what they reach; ARTEX's own recording egress-proxy applies inside.
     egress: true

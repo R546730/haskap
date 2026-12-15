@@ -1563,8 +1563,6 @@ class Appliance(_Strict):
     # verifies every image named here, by digest, on it before the launcher runs — the launcher
     # brings up nothing this does not name.
     images: tuple[Image, ...]
-    # The memory the appliance is held to on the machine (the instance's own limit).
-    memory_mb: int = Field(ge=512, le=65536, default=8192)
     # Whether its containers reach the hosts network.hosts names (and a confirmed target app)
     # through the run's one way out, so Haskap sees and limits what they reach; False: no way out.
     egress: bool = False

@@ -117,21 +117,6 @@ def sign_in(base: str, home: Path, container: str) -> str:
     return out["token"]
 
 
-# Tests the model path ARTEX will use (POST /api/llm/test with the same OpenAI-compatible
-# config the launcher wires into ARTEX's containers): one small real request from a container,
-# through the daemon's way out, to the run's model proxy. Returns: (ok, detail).
-def test_llm(base: str, token: str, model_base: str, api_key: str, model: str) -> tuple[bool, str]:
-    try:
-        out = api(base, "POST", "/api/llm/test", token, timeout=120, body={
-            "provider": "openai", "base_url": model_base, "api_key": api_key, "model": model})
-    except DriveError as exc:
-        return False, str(exc)
-    if isinstance(out, dict):
-        ok = bool(out.get("ok", out.get("success", out.get("valid", False))))
-        return ok, json.dumps(out)[:400]
-    return True, str(out)[:400]
-
-
 # Creates and activates an ARTEX LLM profile for the run's model connection, so every
 # OpenAI-compatible model the person connects works, not only the older ones the env default fits.
 # OpenAI's current API deprecates max_tokens in favour of max_completion_tokens, which its
@@ -213,8 +198,8 @@ def watch(base: str, token: str, tid: str, *, is_stopped, deadline: float,
 # export that is not ready yet is skipped, not fatal). Returns the names written.
 def export_findings(base: str, token: str, outputs: Path) -> list[str]:
     written: list[str] = []
-    for params, name, binary in (("scope=all&format=json", "findings.json", False),
-                                 ("scope=all&format=md-single", "report.md", False)):
+    for params, name in (("scope=all&format=json", "findings.json"),
+                         ("scope=all&format=md-single", "report.md")):
         try:
             data = api(base, "GET", f"/api/exploration/findings/export?{params}", token,
                        timeout=120)

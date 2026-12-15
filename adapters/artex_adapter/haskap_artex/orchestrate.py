@@ -276,7 +276,7 @@ def teardown() -> None:
     for name in (PANEL_C, RUNNER_C, PG):
         subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=False, timeout=60)
     ps = subprocess.run(["docker", "ps", "-aq", "--filter", "label=artex", "--filter",
-                         f"name=artex-task"], capture_output=True, text=True, check=False)
+                         "name=artex-task"], capture_output=True, text=True, check=False)
     for cid in (ps.stdout or "").split():
         subprocess.run(["docker", "rm", "-f", cid], capture_output=True, check=False, timeout=60)
     nets = subprocess.run(["docker", "network", "ls", "--format", "{{.Name}}"],

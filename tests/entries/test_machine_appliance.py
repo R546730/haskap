@@ -14,7 +14,6 @@ from __future__ import annotations
 import shutil
 import subprocess
 import threading
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -32,16 +31,15 @@ ALPINE_DIGEST = "sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6
 
 def test_appliance_request_names_the_images_and_the_machine_daemon():
     # remote._appliance_request tells the agent which images to pull and on which daemon (the
-    # machine's own, from its probe), the memory limit, and whether the appliance has egress (which
-    # needs the run to have a way out). The way-out socket itself is filled by _run.
+    # machine's own, from its probe), and whether the appliance has egress (which needs the run to
+    # have a way out). The way-out socket itself is filled by _run.
     launch = SimpleNamespace(
         appliance={"images": {ALPINE: ALPINE_DIGEST}, "socket": "/stand.sock",
-                   "memory_mb": 4096, "egress": True, "proxy_port": 18080,
-                   "way_out_here": "/home/proxy.sock"})
+                   "egress": True, "proxy_port": 18080, "way_out_here": "/home/proxy.sock"})
     machine = SimpleNamespace(probe=lambda: {"docker": "/run/docker.sock"})
     req = remote._appliance_request(machine, launch, "/r/runs/x")
     assert req == {"images": {ALPINE: ALPINE_DIGEST}, "docker_host": "/run/docker.sock",
-                   "memory_mb": 4096, "egress": True, "way_out": "", "proxy_port": 18080}
+                   "egress": True, "way_out": "", "proxy_port": 18080}
     # No way out from home => the appliance has no egress to relay, even if it asked for it.
     launch.appliance["way_out_here"] = ""
     assert remote._appliance_request(machine, launch, "/r/runs/x")["egress"] is False
@@ -79,7 +77,7 @@ def test_map_mounts_binds_the_machines_own_docker_socket(monkeypatch):
     launch = SimpleNamespace(
         entry_name="A", daemon=None, engine=None, stack=None, risk=None, tunnels=(),
         writable=[], keys=None,
-        appliance={"images": {}, "socket": stand, "memory_mb": 0},
+        appliance={"images": {}, "socket": stand},
         spec=SimpleNamespace(mounts=(("--bind", stand, "/run/haskap-docker.sock"),)))
     machine = SimpleNamespace(probe=lambda: {"docker": "/var/run/docker.sock", "root": "/r"})
     plan = remote._map_mounts(machine, launch, "/r/runs/x")
@@ -198,7 +196,7 @@ def test_an_appliance_runs_on_this_computers_docker_through_the_remote_path(tmp_
         argv=["/usr/bin/python3", "-I", str(src / "check.py")],
         env={"PATH": "/usr/bin:/bin", "OUT": str(out), "DOCKER_HOST": "unix:///run/haskap-docker.sock"},
         writable=[out],
-        appliance={"images": {ALPINE: ALPINE_DIGEST}, "socket": stand, "memory_mb": 0},
+        appliance={"images": {ALPINE: ALPINE_DIGEST}, "socket": stand},
         spec=jail.JailSpec(chdir="/tmp", mounts=(
             ("--ro-bind", str(src), str(src)), ("--bind", str(out), str(out)),
             ("--bind", stand, "/run/haskap-docker.sock"), ("--unshare-net",))))

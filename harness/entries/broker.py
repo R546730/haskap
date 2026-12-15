@@ -1689,7 +1689,6 @@ class Broker:
             stand = Path(self.private_tmp) / f"appliance-{os.urandom(6).hex()}.sock"
             machine_appliance = {"images": {i.ref: i.digest for i in appliance_m.images},
                                  "socket": str(stand),
-                                 "memory_mb": int(appliance_m.memory_mb),
                                  # Its containers' way out: the agent relays this port on the
                                  # machine to the run's way out, which reaches it through a reverse
                                  # tunnel of its own (remote._run), kept separate from the

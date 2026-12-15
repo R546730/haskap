@@ -298,7 +298,7 @@ class Launch:
     # cannot. The agent pulls every image named here on the machine's daemon, by digest, before
     # the jail, and binds that daemon's socket into the jail so the entry's launcher drives it
     # ({"images": {ref: digest}, "socket": the machine daemon socket bound at the jail's stand-in
-    # path, "memory_mb"}); the launcher brings up nothing not named. None for none.
+    # path}); the launcher brings up nothing not named. None for none.
     appliance: dict | None = None
     # What its jail there is given of its accounts (harness.entries.intercept.KeyPlan: the keys
     # replaced in what is shipped, what the run records of each account, and the KeyGate its
@@ -1267,13 +1267,6 @@ def _transparent_for_machine(m: Machine, cmd: list[str], jail) -> list[str]:
             out[i + 1] = str(facts.get("uid" if a == "--uid" else "gid", out[i + 1]))
     return out
 
-# Returns: The container daemon part of a run's request (harness.runtime.podman_engine's
-#   settings and sandbox, built here by the same code as on this computer, for the machine's
-#   paths): the pinned Podman release shipped like any tree; its image store the machine's own
-#   for this entry (kept between its runs there); its work folder and socket in the run's
-#   folder; its way out the run's (the same tunnel home its jail has); and, at the paths the
-#   run's programs name them by, the machine's copies of the run's read-only and writable
-#   places and the run's service sockets (tunnels home), as its jail has them.
 # Returns: What the agent is told to make ready for an appliance (sandbox.needs
 #   "machine-appliance"): the images to pull on the machine's own container daemon, by digest, and
 #   that daemon's socket (the machine's, from its probe). The socket itself is bound into the jail
@@ -1286,12 +1279,18 @@ def _appliance_request(m: Machine, launch: Launch, run_dir: str) -> dict:
     # the run's way-out socket and sets up the appliance's own reverse tunnel to it.
     return {"images": dict(launch.appliance.get("images") or {}),
             "docker_host": m.probe()["docker"],
-            "memory_mb": int(launch.appliance.get("memory_mb") or 0),
             "egress": bool(launch.appliance.get("egress"))
             and bool(launch.appliance.get("way_out_here")),
             "way_out": "", "proxy_port": int(launch.appliance.get("proxy_port") or 0)}
 
 
+# Returns: The container daemon part of a run's request (harness.runtime.podman_engine's
+#   settings and sandbox, built here by the same code as on this computer, for the machine's
+#   paths): the pinned Podman release shipped like any tree; its image store the machine's own
+#   for this entry (kept between its runs there); its work folder and socket in the run's
+#   folder; its way out the run's (the same tunnel home its jail has); and, at the paths the
+#   run's programs name them by, the machine's copies of the run's read-only and writable
+#   places and the run's service sockets (tunnels home), as its jail has them.
 def _daemon_request(m: Machine, launch: Launch, plan: _Plan, run_dir: str) -> dict:
     from harness.entries import ask_person, meter_service, rendered_skills, signin_hold
     from harness.entries.broker import DOCKER_INSIDE, PROXY_PORT, RISK_INSIDE
