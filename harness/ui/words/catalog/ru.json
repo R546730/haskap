@@ -3642,5 +3642,6 @@
  "When a worker confirms a vulnerability.": "Когда рабочий подтверждает уязвимость.",
  "If it confirms one": "Если подтверждена уязвимость",
  "Until the task budget is spent": "Пока не исчерпан бюджет задачи",
- "Its facts: the next round": "Новые факты: следующий этап"
+ "Its facts: the next round": "Новые факты: следующий этап",
+ "The same autonomous test, with ARTEX's Ghidra reverse-engineering sidecar switched on so it can decompile and analyse native binaries it finds (firmware, APK or JAR native libraries, desktop executables). Haskap pulls a large analysis image onto the machine and runs the hardened sidecar there; the panel stays open as an optional preview you can watch.": "То же автономное тестирование, но с включённым сайдкаром обратной разработки Ghidra в ARTEX, чтобы он мог декомпилировать и анализировать найденные нативные бинарные файлы (прошивки, нативные библиотеки APK или JAR, настольные исполняемые файлы). Haskap загружает большой образ для анализа на машину и запускает там усиленный сайдкар; панель остаётся открытой для просмотра хода проверки."
 }

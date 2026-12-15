@@ -3642,5 +3642,6 @@
  "When a worker confirms a vulnerability.": "Wenn ein Worker eine Schwachstelle bestätigt.",
  "If it confirms one": "Wenn bestätigt",
  "Until the task budget is spent": "Bis das Aufgabenbudget aufgebraucht ist",
- "Its facts: the next round": "Seine Fakten: die nächste Runde"
+ "Its facts: the next round": "Seine Fakten: die nächste Runde",
+ "The same autonomous test, with ARTEX's Ghidra reverse-engineering sidecar switched on so it can decompile and analyse native binaries it finds (firmware, APK or JAR native libraries, desktop executables). Haskap pulls a large analysis image onto the machine and runs the hardened sidecar there; the panel stays open as an optional preview you can watch.": "Derselbe autonome Test, jedoch mit aktiviertem Ghidra-Reverse-Engineering-Sidecar von ARTEX, sodass gefundene native Binärdateien (Firmware, native APK- oder JAR-Bibliotheken, Desktop-Programme) dekompiliert und analysiert werden können. Haskap lädt ein großes Analyse-Image auf die Maschine und führt den gehärteten Sidecar dort aus; das Panel bleibt als optionale Vorschau offen."
 }

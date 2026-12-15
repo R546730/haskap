@@ -3642,5 +3642,6 @@
  "When a worker confirms a vulnerability.": "כשפועל מאשר פגיעות.",
  "If it confirms one": "אם מאשר פגיעות",
  "Until the task budget is spent": "עד שתקציב המשימה נגמר",
- "Its facts: the next round": "העובדות שלו: הסיבוב הבא"
+ "Its facts: the next round": "העובדות שלו: הסיבוב הבא",
+ "The same autonomous test, with ARTEX's Ghidra reverse-engineering sidecar switched on so it can decompile and analyse native binaries it finds (firmware, APK or JAR native libraries, desktop executables). Haskap pulls a large analysis image onto the machine and runs the hardened sidecar there; the panel stays open as an optional preview you can watch.": "אותה בדיקה אוטונומית, אך עם הפעלת ה-sidecar של Ghidra להנדסה הפוכה ב-ARTEX, כדי שיוכל לפענח ולנתח קבצים בינאריים מקומיים שהוא מוצא (קושחה, ספריות מקומיות של APK או JAR, קובצי הפעלה לשולחן העבודה). Haskap מוריד דימוי ניתוח גדול אל המכונה ומריץ שם את ה-sidecar המוקשח; הפאנל נשאר פתוח כתצוגה מקדימה אופציונלית לצפייה."
 }

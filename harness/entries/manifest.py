@@ -1563,6 +1563,13 @@ class Appliance(_Strict):
     # verifies every image named here, by digest, on it before the launcher runs — the launcher
     # brings up nothing this does not name.
     images: tuple[Image, ...]
+    # Optional images the launcher brings up only for a run that asks for them (ARTEX's Ghidra
+    # reverse-engineering sidecar, its `test-binaries` entry point): off in the upstream project's
+    # default deployment and here, so the machine's agent does not pull them with ``images`` on
+    # every run -- the launcher pulls one by digest on the machine's own Docker when the run enables
+    # it. Recorded here so every image the appliance can run is pinned and audited, as ``images``
+    # are.
+    optional_images: tuple[Image, ...] = ()
     # Whether its containers reach the hosts network.hosts names (and a confirmed target app)
     # through the run's one way out, so Haskap sees and limits what they reach; False: no way out.
     egress: bool = False
@@ -1572,6 +1579,10 @@ class Appliance(_Strict):
         refs = [i.ref for i in self.images]
         if not refs or len(set(refs)) != len(refs):
             raise ValueError("sandbox.appliance.images names each pinned image once")
+        opt = [i.ref for i in self.optional_images]
+        if len(set(opt)) != len(opt) or set(opt) & set(refs):
+            raise ValueError("sandbox.appliance.optional_images names each extra pinned image "
+                             "once, none already in images")
         return self
 
 

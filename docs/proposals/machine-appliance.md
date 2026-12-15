@@ -171,28 +171,34 @@ support model and the machine-required card badge, and ARTEX as the reference en
 the person adds an `--appliances` machine. Iterate through the normal review process. Nothing is
 hidden behind a gate; the card tells the person what the entry needs.
 
-## 9. Known follow-up: ARTEX's optional Ghidra sidecar
+## 9. ARTEX's optional Ghidra sidecar (now offered)
 
 ARTEX ships an **opt-in** Ghidra static-analysis sidecar (`docker-compose.ghidra.yml`) that powers
 its seven `ghidra_*` binary-analysis tools (`ghidra_analyze`, `ghidra_decompile`,
 `ghidra_attack_surface`, …). It is **off in ARTEX's default deployment** — the base and GHCR compose
-files do not start it, and there the tools report "not configured". This adapter reproduces that
-default faithfully, so Haskap matches ARTEX's out-of-box behaviour; what it does not yet offer is a
-way to *enable* the sidecar, which upstream exposes by layering the overlay.
+files do not start it, and there the tools report "not configured". The entry keeps that default for
+the plain `test` entry point, and now offers the feature through a second entry point,
+`test-binaries`, which matches upstream's own "layer the overlay" choice: a per-run decision, so a
+run that does not need reverse engineering pays none of its cost.
 
-Offering it is a self-contained follow-up (its own change, with its own live validation, as the
-core was validated). The wiring is mapped: the panel runs the tools and reaches the sidecar at
-`http://ghidra:9090` on an **internal, egress-less** network (`ghidra-internal`); the worker never
-touches it (ARTEX forbids panel→worker forwarding of `ARTEX_*`, and the sidecar attaches to that
-network alone). So Haskap would pin `biniamfd/ghidra-headless-rest` by digest, start it on an
-internal appliance network with the overlay's hardening (read-only root; `/tmp`, `/var/tmp`,
-`/home/ghidra` tmpfs with `uid=10001`; `cap_drop ALL`; `no-new-privileges`; `pids_limit`,
-`mem_limit`, `cpus`; `MAX_CONCURRENT_ANALYSES=1`), set `ARTEX_GHIDRA_URL` on the panel, and connect
-the panel to it. Two things make it its own piece of work rather than part of this change:
+When `test-binaries` is chosen, the launcher reproduces `docker-compose.ghidra.yml` on the machine's
+Docker: it pins `biniamfd/ghidra-headless-rest` by the overlay's exact digest
+(`sandbox.appliance.optional_images`, so the image is pinned and audited but **not** pre-pulled with
+the appliance's images), pulls it by digest, and starts it on an **internal, egress-less** network
+(`--internal`; no host port) with the overlay's hardening (read-only root; `/tmp`, `/var/tmp`,
+`/home/ghidra` tmpfs with `uid=10001`; `--cap-drop ALL`; `no-new-privileges`; `--pids-limit 256`;
+`--memory 4g`; `--cpus 2.0`; `MAX_CONCURRENT_ANALYSES=1`; uploads capped at 512 MiB). The panel runs
+the tools, is pointed at the sidecar with `ARTEX_GHIDRA_URL=http://ghidra:9090`, and joins that
+network; the worker never touches it (ARTEX forbids panel→worker forwarding of `ARTEX_*`, and the
+sidecar attaches to that network alone). The sidecar and its net are torn down with the rest of the
+appliance when the run ends. The published image is `linux/amd64` only, so the launcher starts it
+with `--platform linux/amd64`: native on an x86-64 machine, emulated on arm64 (slower, but working);
+if a machine cannot run it the sidecar does not become healthy and the run refuses with a clear
+message rather than quietly dropping the capability.
 
-- **Opt-in, to match upstream's default.** The Ghidra image is large and the sidecar holds ~4 GB;
-  forcing its pull and run on every ARTEX run would diverge from ARTEX's own default-off posture.
-  It should be a per-machine or per-run choice, surfaced like any optional feature.
-- **Cross-platform + live validation.** The published image is `linux/amd64` only (emulated on
-  arm64), so enabling it must degrade cleanly where a machine cannot run it, and the panel→sidecar
-  path should be live-validated against a real binary before it is relied on.
+**Remaining before it is relied on in production:** a live run on a machine with the image pulled —
+bring the sidecar up and confirm ARTEX decompiles a real binary through it end to end — as the core
+machine-appliance path was validated live. That check needs a multi-GB image pull and a ~4 GB JVM
+sidecar, so it is run on a machine where that cost is acceptable, not on a shared development box. A
+larger machine is also wanted for `test-binaries`, since the sidecar's 4 GiB is on top of the rest of
+the appliance (the entry's `compute.memory_mb` gate is the baseline for the plain `test`).

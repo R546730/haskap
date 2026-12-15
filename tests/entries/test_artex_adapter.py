@@ -51,7 +51,7 @@ def test_manifest_is_a_machine_appliance_pentest_entry():
     assert m.models.protocol == "openai-chat"
     assert m.network.target == "app"
     points = {e.id for e in m.entry_points}
-    assert points == {"test", "smoke"}
+    assert points == {"test", "test-binaries", "smoke"}
 
 
 def test_machine_appliance_is_supported_on_a_machine_not_locally():
@@ -73,13 +73,15 @@ def test_machine_appliance_is_supported_on_a_machine_not_locally():
 def test_image_pins_are_digest_pinned_indexes():
     from haskap_artex import pins
 
-    for pin in pins.ALL:
+    for pin in (*pins.ALL, pins.GHIDRA):
         ref, digest = pin
         assert ref and digest.startswith("sha256:") and len(digest) == 71
         assert pins.ref(pin) == f"{ref}@{digest}"
-    # The three it runs plus the two the runner instantiates per task.
+    # The three it runs plus the two the runner instantiates per task; the optional Ghidra sidecar
+    # is pinned separately (not in ALL: it is pulled only for a `test-binaries` run).
     assert len(pins.ALL) == 5
     assert pins.PANEL in pins.ALL and pins.WORKER in pins.ALL
+    assert pins.GHIDRA not in pins.ALL
 
 
 def test_pins_match_the_manifest_appliance_images():
@@ -89,6 +91,9 @@ def test_pins_match_the_manifest_appliance_images():
 
     m = registry.load_one("artex").manifest
     assert {(i.ref, i.digest) for i in m.sandbox.appliance.images} == set(pins.ALL)
+    # The optional Ghidra sidecar is recorded on its own (optional_images), so it too is pinned and
+    # audited, and the launcher and the manifest cannot drift on it.
+    assert {(i.ref, i.digest) for i in m.sandbox.appliance.optional_images} == {pins.GHIDRA}
 
 
 def _ctx(tmp: Path) -> RunContext:
@@ -128,6 +133,77 @@ def test_prepare_builds_the_launch_plan_and_run_config():
         assert cfg["model"] == MODEL_NAME and cfg["proxy_token"] == "grant-xyz"
         assert cfg["model_base"] == "" and cfg["model_key"] == ""
         assert cfg["target_file"].endswith("target.txt") and cfg["deadline_s"] > 0
+
+
+def test_prepare_turns_ghidra_on_only_for_the_binaries_entry_point():
+    # `test-binaries` tells the launcher to bring ARTEX's Ghidra sidecar up; the plain `test` runs
+    # without it, as ARTEX's default deployment does. The launcher reads this from the run config.
+    import dataclasses
+
+    from runner import RUNNER
+
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        base = _ctx(tmp)
+        entry = base.entry
+        for point_id, want in (("test", False), ("test-binaries", True)):
+            point = next(e for e in entry.manifest.entry_points if e.id == point_id)
+            ctx = dataclasses.replace(base, entry_point=point)
+            plan = RUNNER.prepare(ctx)
+            cfg = json.loads((ctx.scratch / "haskap_artex_config.json").read_text())
+            assert cfg["ghidra"] is want
+            # The chosen point is carried through to the launcher's argv.
+            assert plan.argv[1:] == ("-m", "haskap_artex", point_id)
+
+
+def test_launcher_wires_the_ghidra_sidecar_like_the_overlay(monkeypatch, tmp_path):
+    # The launcher reproduces docker-compose.ghidra.yml on the machine's Docker: an internal,
+    # egress-less network, the pinned sidecar by digest with the overlay's hardening, and the panel
+    # pointed at http://ghidra:9090 and joined to that net. Pure unit check: every `docker` call is
+    # recorded, none run.
+    from haskap_artex import orchestrate, pins
+
+    calls: list[tuple[str, ...]] = []
+
+    def fake_docker(*args: str, timeout: float = 600.0) -> str:
+        calls.append(args)
+        return ""  # network ls => "", so a network is always (re)created
+
+    monkeypatch.setattr(orchestrate, "docker", fake_docker)
+    monkeypatch.setattr(orchestrate, "wait_health", lambda *a, **k: None)
+    monkeypatch.setattr(orchestrate, "say", lambda *a, **k: None)
+
+    cfg = orchestrate.Config.__new__(orchestrate.Config)
+    cfg.home = tmp_path
+    cfg.ghidra = True
+    cfg.model = "haskap-run-model"
+    cfg.appliance_proxy = ""
+    cfg.model_base = "http://proxy/v1"
+    cfg.model_key = "grant"
+    cfg.proxy_token = "grant"
+
+    orchestrate.start_ghidra(cfg)
+    run = next(a for a in calls if a[:2] == ("run", "-d") and orchestrate.GHIDRA_C in a)
+    assert ("network", "create", "--internal", orchestrate.NET_GHIDRA) in calls
+    assert ("pull", "--platform", "linux/amd64", pins.ref(pins.GHIDRA)) in calls
+    # The overlay's isolation and hardening, unchanged.
+    assert run[run.index("--platform") + 1] == "linux/amd64"
+    assert run[run.index("--network") + 1] == orchestrate.NET_GHIDRA
+    assert run[run.index("--network-alias") + 1] == "ghidra"
+    assert "--read-only" in run and run[run.index("--cap-drop") + 1] == "ALL"
+    assert run[run.index("--security-opt") + 1] == "no-new-privileges:true"
+    assert run[run.index("--pids-limit") + 1] == "256" and run[run.index("--memory") + 1] == "4g"
+    assert pins.ref(pins.GHIDRA) == run[-1]
+    # The sidecar never publishes a host port (reachable only on the internal net).
+    assert "-p" not in run
+
+    # The panel is pointed at the sidecar and joins its net.
+    calls.clear()
+    orchestrate.start_panel(cfg, "pgpw", "rtok", "secret")
+    panel = next(a for a in calls if a[:2] == ("run", "-d") and orchestrate.PANEL_C in a)
+    assert f"ARTEX_GHIDRA_URL=http://ghidra:{orchestrate.GHIDRA_PORT}" in panel
+    assert "ARTEX_GHIDRA_API_KEY=" in panel
+    assert ("network", "connect", orchestrate.NET_GHIDRA, orchestrate.PANEL_C) in calls
 
 
 def test_prepare_refuses_without_a_model_or_target():

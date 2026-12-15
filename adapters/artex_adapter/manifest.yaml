@@ -21,7 +21,11 @@
 #   export its findings). The panel is surfaced as a preview for anyone who wants to watch, but
 #   Haskap drives ARTEX, so the person never has to use its console. ARTEX's data lives in the
 #   run's scratch (a fresh ARTEX per run); everything is torn down when the run ends and the
-#   findings are exported to the run's outputs.
+#   findings are exported to the run's outputs. ARTEX's optional Ghidra reverse-engineering sidecar
+#   (docker-compose.ghidra.yml) is off in its default deployment and in the plain `test`; the
+#   `test-binaries` entry point brings it up too (pinned in pins.py GHIDRA and
+#   sandbox.appliance.optional_images), so ARTEX's ghidra_* tools can decompile and analyse native
+#   binaries the run finds.
 #
 #   The target must be the person's own app, started inside the run or confirmed by the person;
 #   every run asks for that confirmation (R3 / always-ask) before anything starts. ARTEX keeps its
@@ -76,6 +80,25 @@ entry_points:
       # ARTEX's own findings export (server/findings_export: its JSON and its markdown report,
       # with the request and response that prove each finding), and its run evidence (task
       # workspaces and the recording proxy's egress audit).
+      - {name: findings, kind: data, glob: findings.json, required: false}
+      - {name: report, kind: data, glob: report.md, required: false}
+      - {name: evidence, kind: data, glob: "artex/**/*", required: false}
+    timeout_s: 28800
+  - id: test-binaries
+    summary: >-
+      The same autonomous test, with ARTEX's Ghidra reverse-engineering sidecar switched on so it
+      can decompile and analyse native binaries it finds (firmware, APK or JAR native libraries,
+      desktop executables). Haskap pulls a large analysis image onto the machine and runs the
+      hardened sidecar there; the panel stays open as an optional preview you can watch.
+    # The same launcher as `test`, told to bring ARTEX's optional Ghidra sidecar up alongside the
+    # appliance (docker-compose.ghidra.yml) and point the panel at it, so its ghidra_* tools work.
+    # Off in ARTEX's default deployment and in the plain `test`; here it is this entry point's
+    # choice, so a run that does not need reverse engineering pays none of its cost.
+    argv: [python, -m, haskap_artex, test-binaries]
+    inputs:
+      - {name: target, kind: task}
+      - {name: library, kind: files, required: false}
+    outputs:
       - {name: findings, kind: data, glob: findings.json, required: false}
       - {name: report, kind: data, glob: report.md, required: false}
       - {name: evidence, kind: data, glob: "artex/**/*", required: false}
@@ -144,6 +167,14 @@ sandbox:
       - ref: docker.io/library/postgres
         digest: "sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6"
         tag: "16-alpine"
+    # ARTEX's optional Ghidra reverse-engineering sidecar (docker-compose.ghidra.yml), brought up
+    # only for the `test-binaries` entry point and so not pre-pulled with the images above. Pinned
+    # by the exact digest the upstream overlay pins; linux/amd64 only (emulated on an arm64
+    # machine). Kept in step with haskap_artex/pins.py GHIDRA.
+    optional_images:
+      - ref: docker.io/biniamfd/ghidra-headless-rest
+        digest: "sha256:971591a3a8448d8ed969079b452306e806f36079c3ddd298f4a618d6e2f1442d"
+        tag: "1.2.1"
     # Its containers reach the target and the run's model proxy through the run's one way out, so
     # Haskap sees and limits what they reach; ARTEX's own recording egress-proxy applies inside.
     egress: true

@@ -833,9 +833,12 @@ LangSmith tracing is never turned on.
   Next.js UI embedded), `ghcr.io/baarai/artex-runner`, `ghcr.io/baarai/artex-worker` and
   `ghcr.io/baarai/artex-egress-proxy`, all v0.7.1. Its database is PostgreSQL 16-alpine
   (`docker.io/library/postgres`, the PostgreSQL License), pulled by its digest and never changed,
-  not redistributed. The adapter's launcher (haskap_artex) is Haskap's own and uses the standard
-  library only (`adapters/artex_adapter/requirements.lock` pins nothing). ARTEX's telemetry and
-  update check are off.
+  not redistributed. ARTEX's optional Ghidra reverse-engineering sidecar
+  (`docker.io/biniamfd/ghidra-headless-rest` 1.2.1, which packages the NSA's Ghidra framework,
+  Apache-2.0) is used only by the `test-binaries` entry point, pulled by its digest (linux/amd64)
+  and never changed, not redistributed. The adapter's launcher (haskap_artex) is Haskap's own and
+  uses the standard library only (`adapters/artex_adapter/requirements.lock` pins nothing). ARTEX's
+  telemetry and update check are off.
 * **OWASP ZAP** 2.17.0 (https://github.com/zaproxy/zaproxy, commit
   8a1bff313f4d183dba5aa154ecbe89ad751c9153, the v2.17.0 tag). Copyright © 2010-2024 ZAP
   Development Team (its LEGALNOTICE.md). Apache-2.0 (LICENSE). Its LICENSE, LEGALNOTICE.md and

@@ -3642,5 +3642,6 @@
  "When a worker confirms a vulnerability.": "Khi worker xác nhận một lỗ hổng.",
  "If it confirms one": "Nếu xác nhận được",
  "Until the task budget is spent": "Cho đến khi hết ngân sách tác vụ",
- "Its facts: the next round": "Các bằng chứng: vòng tiếp theo"
+ "Its facts: the next round": "Các bằng chứng: vòng tiếp theo",
+ "The same autonomous test, with ARTEX's Ghidra reverse-engineering sidecar switched on so it can decompile and analyse native binaries it finds (firmware, APK or JAR native libraries, desktop executables). Haskap pulls a large analysis image onto the machine and runs the hardened sidecar there; the panel stays open as an optional preview you can watch.": "Vẫn là kiểm thử tự động đó, nhưng bật sidecar dịch ngược Ghidra của ARTEX để nó có thể dịch ngược và phân tích các tệp nhị phân gốc mà nó tìm thấy (firmware, thư viện gốc của APK hoặc JAR, tệp thực thi trên máy tính để bàn). Haskap tải một image phân tích lớn về máy và chạy sidecar đã được tăng cường bảo mật ở đó; bảng điều khiển có thể để mở để bạn theo dõi nếu muốn."
 }

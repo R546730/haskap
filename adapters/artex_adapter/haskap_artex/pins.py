@@ -37,3 +37,17 @@ def ref(pin: tuple[str, str]) -> str:
 # The images the launcher pulls before it starts the appliance: the three it runs itself and
 # the two the runner instantiates per task (so the runner finds them in the image store).
 ALL = (PANEL, RUNNER, WORKER, EGRESS_PROXY, POSTGRES)
+
+# ARTEX's optional Ghidra static-analysis sidecar (docker-compose.ghidra.yml), which powers its
+# seven ghidra_* reverse-engineering tools. Off in ARTEX's default deployment (and here): it is
+# pulled and started only for the `test-binaries` entry point, so it is NOT part of ALL and the
+# machine's agent does not pre-pull it with the appliance's images -- the launcher pulls it by
+# digest on the machine's own Docker when the run asks for it. The upstream overlay pins this
+# exact digest; unlike the index pins above it is linux/amd64 only, so on an arm64 machine Docker
+# runs it under emulation (slower but working) and the launcher starts it with --platform
+# linux/amd64. Kept in step with the manifest's sandbox.appliance.optional_images.
+GHIDRA = ("docker.io/biniamfd/ghidra-headless-rest",
+          "sha256:971591a3a8448d8ed969079b452306e806f36079c3ddd298f4a618d6e2f1442d")
+# The release the Ghidra sidecar image is tagged with (docker-compose.ghidra.yml); its own
+# version, not ARTEX's.
+GHIDRA_TAG = "1.2.1"

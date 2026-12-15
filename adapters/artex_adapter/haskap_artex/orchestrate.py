@@ -7,7 +7,8 @@
 #   to its own user, the worker and egress-proxy run as uid 10001), which Haskap's single-UID daemon
 #   cannot give. In order it:
 #     1. creates ARTEX's three networks (panel<->PostgreSQL, an internal panel<->runner net, and
-#        the egress net the runner attaches a task's worker to);
+#        the egress net the runner attaches a task's worker to), plus, for a `test-binaries` run,
+#        an internal egress-less net for ARTEX's optional Ghidra reverse-engineering sidecar;
 #     2. starts PostgreSQL, the runner and the panel on the machine's daemon, each waited on until
 #        healthy, ARTEX's model endpoint pointed at the run's model proxy (reached by the
 #        containers at $HASKAP_APPLIANCE_PROXY, the machine-side relay of the run's way out) so
@@ -47,15 +48,25 @@ NET_EGRESS = f"{PROJECT}-egress-net"    # the runner attaches a task's worker to
 PG = f"{PROJECT}-postgres"
 RUNNER_C = f"{PROJECT}-runner"
 PANEL_C = f"{PROJECT}-panel"
+# ARTEX's optional Ghidra sidecar (docker-compose.ghidra.yml): its own internal, egress-less
+# network and the container the panel reaches at http://ghidra:9090. Brought up only for the
+# `test-binaries` entry point.
+NET_GHIDRA = f"{PROJECT}-ghidra-net"    # panel <-> ghidra (internal: no way out)
+GHIDRA_C = f"{PROJECT}-ghidra"
 # ARTEX's ports in the panel container: its web console, and its event/stream port.
 PANEL_PORT = 8787
 STREAM_PORT = 8788
 # The runner's internal execution API (compose: artex-runner:8789).
 RUNNER_PORT = 8789
+# The Ghidra sidecar's REST port inside its container (docker-compose.ghidra.yml: http://ghidra:9090).
+GHIDRA_PORT = 9090
 # How long each service may take to come up.
 PG_TIMEOUT_S = 90
 RUNNER_TIMEOUT_S = 120
 PANEL_TIMEOUT_S = 120
+# The Ghidra sidecar is a heavy JVM service and, on an arm64 machine, runs under amd64 emulation
+# (several times slower to start), so it is given a long grace to become healthy.
+GHIDRA_TIMEOUT_S = 300
 
 
 # One run's wiring, as runner.py wrote it to $HASKAP_ARTEX_CONFIG plus what the machine's side of
@@ -86,6 +97,11 @@ class Config:
         self.target_file = Path(raw["target_file"]) if raw.get("target_file") else None
         # The whole run's deadline (seconds from now), from the entry point's timeout.
         self.deadline_s = float(raw.get("deadline_s", 8 * 3600))
+        # Whether this run asked for ARTEX's optional Ghidra reverse-engineering sidecar (the
+        # `test-binaries` entry point): the launcher brings the sidecar up and points the panel at
+        # it, so ARTEX's ghidra_* tools can decompile and analyse native binaries it finds. Off by
+        # default, as in ARTEX's own default deployment.
+        self.ghidra = bool(raw.get("ghidra"))
 
     # Returns: (base_url, api_key) ARTEX's panel reaches the model with. Through the run's way out
     # (its machine-side relay) with the grant token when egress is wired; else the config's own.
@@ -124,6 +140,42 @@ def create_networks() -> None:
         docker("network", "create", "--internal", NET_RUNNER)
     if NET_EGRESS not in have:
         docker("network", "create", NET_EGRESS)
+
+
+# Starts ARTEX's optional Ghidra sidecar (docker-compose.ghidra.yml) for a `test-binaries` run,
+# reproducing the upstream overlay on the machine's Docker: its own internal, egress-less network
+# (no host port, no way out -- the sidecar has no authentication of its own), the pinned image by
+# digest (--platform linux/amd64: native on an x86-64 machine, emulated on arm64), and the
+# overlay's hardening (read-only root with bounded tmpfs scratch, all capabilities dropped,
+# no-new-privileges, a pids limit, a 4 GiB memory bound, two CPUs, one analysis at a time). The
+# panel reaches it at http://ghidra:9090 (start_panel sets ARTEX_GHIDRA_URL and joins this net).
+# Pulled by digest first so a pull that would not resolve fails with a clear message rather than
+# mid-start. Errors: SystemExit when the image will not pull or the sidecar is not healthy in time.
+def start_ghidra(cfg: Config) -> None:
+    if NET_GHIDRA not in docker("network", "ls", "--format", "{{.Name}}").split():
+        docker("network", "create", "--internal", NET_GHIDRA)
+    docker("pull", "--platform", "linux/amd64", pins.ref(pins.GHIDRA), timeout=1800)
+    (cfg.home / "ghidra").mkdir(parents=True, exist_ok=True)
+    docker("run", "-d", "--name", GHIDRA_C, "--platform", "linux/amd64",
+           "--network", NET_GHIDRA, "--network-alias", "ghidra",
+           "--label", f"{PROJECT}=ghidra",
+           # The overlay's trust boundary and resource bounds, unchanged: no capabilities, no new
+           # privileges, a read-only root with bounded tmpfs scratch (the image runs as uid 10001
+           # with HOME=/home/ghidra), one analysis at a time, uploads capped at 512 MiB.
+           "--read-only",
+           "--tmpfs", "/tmp:rw,noexec,nosuid,size=512m",
+           "--tmpfs", "/var/tmp:rw,noexec,nosuid,size=128m",
+           "--tmpfs", "/home/ghidra:rw,nosuid,size=128m,uid=10001,gid=10001,mode=0700",
+           "--cap-drop", "ALL",
+           "--security-opt", "no-new-privileges:true",
+           "--pids-limit", "256", "--memory", "4g", "--cpus", "2.0",
+           "-e", "MAX_CONCURRENT_ANALYSES=1", "-e", "MAX_UPLOAD_SIZE=536870912",
+           # Analysis projects persist in the run's own scratch (a fresh Ghidra per run, torn down
+           # with the appliance), as PostgreSQL's data does.
+           "-v", f"{cfg.home / 'ghidra'}:/data/ghidra_projects",
+           pins.ref(pins.GHIDRA))
+    wait_health(GHIDRA_C, GHIDRA_TIMEOUT_S)
+    say("the Ghidra sidecar is ready")
 
 
 # Starts PostgreSQL on the panel<->PostgreSQL net and waits until it answers.
@@ -178,7 +230,8 @@ def start_runner(cfg: Config, runner_token: str) -> None:
 
 # Starts the panel, its model endpoint pointed at the run's model proxy (or, in a local
 # validation, straight at the configured provider), publishing its console on the machine's
-# loopback, which the launcher's jail shares. On both the panel<->PostgreSQL and panel<->runner nets.
+# loopback, which the launcher's jail shares. On both the panel<->PostgreSQL and panel<->runner nets
+# (and, for a `test-binaries` run, the panel<->Ghidra net, with ARTEX pointed at the sidecar).
 def start_panel(cfg: Config, pg_password: str, runner_token: str, secret_key: str) -> None:
     (cfg.home / "data").mkdir(parents=True, exist_ok=True)
     (cfg.home / "keys").mkdir(parents=True, exist_ok=True)
@@ -197,6 +250,13 @@ def start_panel(cfg: Config, pg_password: str, runner_token: str, secret_key: st
             "-e", "ARTEX_SANDBOX=required", "-e", "ARTEX_UPDATE_CHECK=0",
             "-e", f"ARTEX_RUNNER_URL=http://artex-runner:{RUNNER_PORT}",
             "-e", f"ARTEX_RUNNER_TOKEN={runner_token}"]
+    # The Ghidra sidecar, when this run asked for it (docker-compose.ghidra.yml): the panel runs
+    # the ghidra_* tools and reaches the sidecar at http://ghidra:9090 on the internal net it joins
+    # below. The bundled sidecar has no authentication of its own (it is reachable only on that
+    # egress-less net), so the key is empty, as the overlay leaves it.
+    if cfg.ghidra:
+        args += ["-e", f"ARTEX_GHIDRA_URL=http://ghidra:{GHIDRA_PORT}",
+                 "-e", "ARTEX_GHIDRA_API_KEY="]
     # Reach the run's model proxy relay on the machine (when egress is wired) through the host
     # gateway, as ARTEX's containers cannot see the jail's own loopback.
     if cfg.appliance_proxy:
@@ -208,6 +268,10 @@ def start_panel(cfg: Config, pg_password: str, runner_token: str, secret_key: st
     docker(*args)
     # The panel joins the runner net too (compose: default + runner-net).
     docker("network", "connect", NET_RUNNER, PANEL_C)
+    # And the Ghidra net when this run asked for it (overlay: default + ghidra-internal), so it
+    # resolves and reaches the sidecar at http://ghidra:9090.
+    if cfg.ghidra:
+        docker("network", "connect", NET_GHIDRA, PANEL_C)
 
 
 # Waits until the panel's console answers on the machine's loopback (the launcher's jail shares the
@@ -273,7 +337,7 @@ def export(cfg: Config) -> None:
 # Removes the appliance's containers and networks (a task's worker/egress-proxy containers are the
 # runner's, torn down with it; left-over per-task nets are removed too).
 def teardown() -> None:
-    for name in (PANEL_C, RUNNER_C, PG):
+    for name in (PANEL_C, RUNNER_C, GHIDRA_C, PG):
         subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=False, timeout=60)
     ps = subprocess.run(["docker", "ps", "-aq", "--filter", "label=artex", "--filter",
                          "name=artex-task"], capture_output=True, text=True, check=False)
@@ -281,7 +345,8 @@ def teardown() -> None:
         subprocess.run(["docker", "rm", "-f", cid], capture_output=True, check=False, timeout=60)
     nets = subprocess.run(["docker", "network", "ls", "--format", "{{.Name}}"],
                           capture_output=True, text=True, check=False).stdout.split()
-    for net in [NET_RUNNER, NET_DEFAULT, NET_EGRESS, *(n for n in nets if n.startswith("artex-task-"))]:
+    for net in [NET_RUNNER, NET_DEFAULT, NET_EGRESS, NET_GHIDRA,
+                *(n for n in nets if n.startswith("artex-task-"))]:
         subprocess.run(["docker", "network", "rm", net], capture_output=True, check=False, timeout=60)
 
 
@@ -294,6 +359,9 @@ def say(line: str) -> None:
 # just checks the model path is wired and tears down (``point`` "smoke").
 def run(point: str = "test") -> int:
     cfg = load_config()
+    # The `test-binaries` entry point enables the Ghidra sidecar even when the config did not say
+    # so (a local validation that runs `python -m haskap_artex test-binaries` directly).
+    cfg.ghidra = cfg.ghidra or point == "test-binaries"
     pg_password = secrets.token_urlsafe(24)
     runner_token = secrets.token_urlsafe(24)
     secret_key = secrets.token_hex(32)
@@ -310,6 +378,10 @@ def run(point: str = "test") -> int:
         create_networks()
         start_postgres(cfg, pg_password)
         start_runner(cfg, runner_token)
+        # ARTEX's optional Ghidra sidecar, for a `test-binaries` run, before the panel that
+        # depends on it (overlay: depends_on ghidra healthy).
+        if cfg.ghidra:
+            start_ghidra(cfg)
         start_panel(cfg, pg_password, runner_token, secret_key)
         wait_panel()
         # Haskap drives ARTEX from here: no one needs to touch its console (the preview is only

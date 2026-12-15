@@ -329,7 +329,11 @@ Some refusals are not a cell, and each is declared and shown on the entry page t
   machine-appliance`). Like the platforms above, that is a declared category of where it runs, not
   a per-connection exception — it works on every connection on a machine, its card marks "Runs on
   a machine you add", and its page's This PC row says it runs on a machine you add. See the
-  [machine-appliance RFC](../proposals/machine-appliance.md).
+  [machine-appliance RFC](../proposals/machine-appliance.md). Its `test-binaries` entry point adds
+  ARTEX's optional Ghidra reverse-engineering sidecar (off in ARTEX's default deployment and in the
+  plain `test`), so its `ghidra_*` tools can decompile and analyse native binaries a run finds; the
+  sidecar image is pinned in `sandbox.appliance.optional_images` and pulled only for that entry
+  point.
 
 What this computer lacks is never counted as an adapter's gap: no machine set up here,
 no Xvfb, a kernel without seccomp user notification. The matrix names it, and

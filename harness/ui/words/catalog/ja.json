@@ -3642,5 +3642,6 @@
  "When a worker confirms a vulnerability.": "ワーカーが脆弱性を確認した際に記録。",
  "If it confirms one": "確認した場合のみ",
  "Until the task budget is spent": "タスク予算が尽きるまで",
- "Its facts: the next round": "発見内容：次のラウンドへ"
+ "Its facts: the next round": "発見内容：次のラウンドへ",
+ "The same autonomous test, with ARTEX's Ghidra reverse-engineering sidecar switched on so it can decompile and analyse native binaries it finds (firmware, APK or JAR native libraries, desktop executables). Haskap pulls a large analysis image onto the machine and runs the hardened sidecar there; the panel stays open as an optional preview you can watch.": "同じ自動テストに、ARTEXのGhidraリバースエンジニアリング用サイドカーを有効化したもの。検出したネイティブバイナリ（ファームウェア、APKやJARのネイティブライブラリ、デスクトップ実行ファイル）を逆コンパイルして解析できます。Haskapは大きな解析用イメージをマシンに取得し、要塞化したサイドカーをそこで実行します。パネルは任意でプレビューとして表示できます。"
 }

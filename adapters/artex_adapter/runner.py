@@ -57,6 +57,11 @@ class _Runner:
             "model_key": "",
             "target_file": str(target),
             "deadline_s": max(60, int(timeout) - WIND_DOWN_S),
+            # The `test-binaries` entry point asks the launcher to bring up ARTEX's optional Ghidra
+            # reverse-engineering sidecar, so its ghidra_* tools can decompile and analyse native
+            # binaries the run finds. The plain `test` (and `smoke`) run without it, as ARTEX's own
+            # default deployment does.
+            "ghidra": point == "test-binaries",
         }
         config_path = ctx.scratch / "haskap_artex_config.json"
         config_path.write_text(json.dumps(config), encoding="utf-8")

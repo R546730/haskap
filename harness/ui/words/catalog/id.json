@@ -3642,5 +3642,6 @@
  "When a worker confirms a vulnerability.": "Ketika worker mengonfirmasi adanya kerentanan.",
  "If it confirms one": "Jika ditemukan kerentanan",
  "Until the task budget is spent": "Sampai anggaran tugas habis",
- "Its facts: the next round": "Fakta-faktanya: putaran berikutnya"
+ "Its facts: the next round": "Fakta-faktanya: putaran berikutnya",
+ "The same autonomous test, with ARTEX's Ghidra reverse-engineering sidecar switched on so it can decompile and analyse native binaries it finds (firmware, APK or JAR native libraries, desktop executables). Haskap pulls a large analysis image onto the machine and runs the hardened sidecar there; the panel stays open as an optional preview you can watch.": "Pengujian otomatis yang sama, dengan sidecar rekayasa balik Ghidra milik ARTEX diaktifkan sehingga dapat mendekompilasi dan menganalisis biner native yang ditemukannya (firmware, pustaka native APK atau JAR, executable desktop). Haskap mengunduh image analisis berukuran besar ke mesin dan menjalankan sidecar yang diperkuat di sana; panel tetap terbuka sebagai pratinjau opsional yang dapat Anda pantau."
 }

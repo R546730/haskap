@@ -3642,5 +3642,6 @@
  "When a worker confirms a vulnerability.": "عند تأكيد العامل لثغرة.",
  "If it confirms one": "إذا تم تأكيد واحدة",
  "Until the task budget is spent": "حتى تُستهلك ميزانية المهمة",
- "Its facts: the next round": "حقائقه: الجولة التالية"
+ "Its facts: the next round": "حقائقه: الجولة التالية",
+ "The same autonomous test, with ARTEX's Ghidra reverse-engineering sidecar switched on so it can decompile and analyse native binaries it finds (firmware, APK or JAR native libraries, desktop executables). Haskap pulls a large analysis image onto the machine and runs the hardened sidecar there; the panel stays open as an optional preview you can watch.": "نفس الاختبار الذاتي، مع تشغيل حاوية Ghidra للهندسة العكسية في ARTEX بحيث يمكنه فك وتحليل الملفات الثنائية الأصلية التي يعثر عليها (البرامج الثابتة، ومكتبات APK أو JAR الأصلية، والملفات التنفيذية لسطح المكتب). يسحب Haskap صورة تحليل كبيرة إلى الجهاز ويشغّل الحاوية المحصّنة هناك؛ تظل اللوحة مفتوحة كمُعاينة اختيارية يمكنك متابعتها."
 }

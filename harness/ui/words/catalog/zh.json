@@ -3642,5 +3642,6 @@
  "When a worker confirms a vulnerability.": "当工作单元确认存在漏洞时。",
  "If it confirms one": "如确认存在",
  "Until the task budget is spent": "直到任务预算耗尽",
- "Its facts: the next round": "发现事实：进入下一轮"
+ "Its facts: the next round": "发现事实：进入下一轮",
+ "The same autonomous test, with ARTEX's Ghidra reverse-engineering sidecar switched on so it can decompile and analyse native binaries it finds (firmware, APK or JAR native libraries, desktop executables). Haskap pulls a large analysis image onto the machine and runs the hardened sidecar there; the panel stays open as an optional preview you can watch.": "与上述自主测试相同，但启用了 ARTEX 的 Ghidra 逆向工程 sidecar，使其能够反编译并分析发现的原生二进制文件（固件、APK 或 JAR 的原生库、桌面可执行文件）。Haskap 会将较大的分析镜像拉取到机器上并在那里运行经过加固的 sidecar；控制面板保持打开，方便实时预览进度。"
 }

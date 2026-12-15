@@ -3642,5 +3642,6 @@
  "When a worker confirms a vulnerability.": "जब कोई कार्यकर्ता किसी कमजोरी की पुष्टि करता है।",
  "If it confirms one": "यदि यह पुष्टि होती है",
  "Until the task budget is spent": "जब तक टास्क का बजट समाप्त न हो",
- "Its facts: the next round": "इसके तथ्य: अगला चक्र"
+ "Its facts: the next round": "इसके तथ्य: अगला चक्र",
+ "The same autonomous test, with ARTEX's Ghidra reverse-engineering sidecar switched on so it can decompile and analyse native binaries it finds (firmware, APK or JAR native libraries, desktop executables). Haskap pulls a large analysis image onto the machine and runs the hardened sidecar there; the panel stays open as an optional preview you can watch.": "वही स्वायत्त जांच, पर ARTEX के Ghidra रिवर्स-इंजीनियरिंग साइडकार के साथ, ताकि वह मिलने वाली नेटिव बाइनरी (फर्मवेयर, APK या JAR की नेटिव लाइब्रेरी, डेस्कटॉप एक्ज़िक्यूटेबल) को डीकंपाइल और विश्लेषित कर सके। Haskap मशीन पर एक बड़ी विश्लेषण इमेज डाउनलोड करता है और वहीं सुरक्षित-किया साइडकार चलाता है; पैनल एक वैकल्पिक पूर्वावलोकन के रूप में खुला रहता है जिसे आप देख सकते हैं।"
 }
