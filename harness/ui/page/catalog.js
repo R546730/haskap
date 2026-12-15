@@ -23,7 +23,7 @@
 //   View workflow's footer (install_block_why). Two looks, never mixed: an entry that can't
 //   work without something (a sign-in, an account, a licence to accept, a GPU: its needs,
 //   harness.ui.catalog_needs) has an amber "Needs from you: a Steam account" badge under its
-//   name (the theme's warning tone), quiet with a green check once met, drawn from
+//   name (the theme's warning tone), quiet with a ringed check once met, drawn from
 //   the same needs as its Setup's "Before it can run" group, where each unmet need has its
 //   action (Sign in to Steam, Connect, the licence's Accept) and what Haskap holds back until it
 //   is done (catalogNeeds; page/entry_setup.js entryBeforeGroup); what one feature needs
@@ -44,19 +44,20 @@
 
 // The badges' marks as CSS masks, each shape with its glyph cut out of it (as page/status.js draws a
 // state's), so the mark takes the colour it is painted in and the glyph is the ground behind it, in
-// every theme: warn, a round-cornered triangle with "!"; check, the disc with the start page's own
-// check (index.html doneCheck: Connect GitHub and Choose a repository once done); more, a ring with
-// a plus, for something optional that can be added. They are custom properties (--mk-warn,
+// every theme: warn, a round-cornered triangle with "!"; check, a ring with the start page's
+// own check (index.html doneCheck: Connect GitHub and Choose a repository once done); more, the same
+// ring with a plus, for something optional that can be added. The ringed two are in their line's own
+// text colour. They are custom properties (--mk-warn,
 // --mk-check, --mk-more), which page/notifications.js's "needs you" mark uses too.
 const BADGE_MARKS = (() => {
   const url = (shape, cut) => 'url("data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'>"
     + "<mask id='m' maskUnits='userSpaceOnUse' x='0' y='0' width='24' height='24'><rect width='24' height='24' fill='#fff'/><g fill='none' stroke='#000' stroke-linecap='round' stroke-linejoin='round'>" + cut + '</g></mask>'
     + "<g mask='url(#m)'>" + shape + '</g></svg>').replace(/'/g, '%27') + '")';
-  const disc = "<circle cx='12' cy='12' r='11'/>";
+  const ring = glyph => url("<circle cx='12' cy='12' r='11'/>", "<circle cx='12' cy='12' r='9' fill='#000' stroke='none'/>" + glyph);
   return {
     warn: url("<path d='M12 4.2L21 20H3Z' stroke='#000' stroke-width='4.4' stroke-linejoin='round'/>", "<path d='M12 8v6.1M12 18.7v.01' stroke-width='3.3'/>"),
-    check: url(disc, "<path d='M4.5 12.9L9.7 18 19.6 6.2' stroke-width='3.2' transform='translate(12 12) scale(.66) translate(-12 -12.1)'/>"),
-    more: url(disc, "<circle cx='12' cy='12' r='9' fill='#000' stroke='none'/><path d='M12 7.6v8.8M7.6 12h8.8' stroke='#fff' stroke-width='2.2'/>"),
+    check: ring("<path d='M4.5 12.9L9.7 18 19.6 6.2' stroke='#fff' stroke-width='3.6' transform='translate(12 12) scale(.6) translate(-12 -12.1)'/>"),
+    more: ring("<path d='M12 7.6v8.8M7.6 12h8.8' stroke='#fff' stroke-width='2.2'/>"),
   };
 })();
 const CATALOG_CSS = `
@@ -166,7 +167,7 @@ const CATALOG_CSS = `
    warning triangle (--mk-warn), on a card and as View workflow's box; its words are ink mixed with
    the warning tone on an opaque amber tint, so they read in every theme. Every kind of need looks
    the same (ARTEX's machine too). The mark keeps clear of the pill's round end. Once met, a quiet
-   chip with the green check (--mk-check: "Unity account connected") and quiet rows; a box with
+   chip with the ringed check (--mk-check: "Unity account connected") and quiet rows; a box with
    every need met turns quiet too. */
 .cat-needs{display:flex;flex-wrap:wrap;gap:5px;min-width:0}
 .cat-need{display:inline-flex;align-items:center;gap:8px;max-width:100%;box-sizing:border-box;padding-block:2px;padding-inline:10px 12px;border:1px solid color-mix(in srgb,var(--st-warning) 70%,var(--line));
@@ -174,7 +175,7 @@ const CATALOG_CSS = `
 .cat-need::before,.cat-needbox>summary>h5::before,.cat-optional::before{content:"";flex:none;width:20px;height:20px;background:var(--st-warning);
   -webkit-mask:var(--mk-warn) center/contain no-repeat;mask:var(--mk-warn) center/contain no-repeat}
 .cat-need.met{border-color:var(--line-soft);background:transparent;color:var(--dim);font-weight:500}
-.cat-need.met::before{width:16px;background:var(--st-completed);-webkit-mask-image:var(--mk-check);mask-image:var(--mk-check)}
+.cat-need.met::before{width:16px;background:currentColor;-webkit-mask-image:var(--mk-check);mask-image:var(--mk-check)}
 @media(forced-colors:active){.cat-need::before,.cat-needbox>summary>h5::before,.cat-optional::before,.notif-mark{forced-color-adjust:none;background:CanvasText!important}}
 /* Its Setup's "Before it can run" group while a need is unmet (page/entry_setup.js): a box in
    the warning tone, its heading with the badge's triangle. */
@@ -186,13 +187,13 @@ const CATALOG_CSS = `
 /* Optional ("Optional: messaging from your phone needs a Telegram bot, …"): what one feature
    needs, never the whole entry, in the theme's highlight colour (its accent, a third ink so it
    reads at 4.5:1 on its soft tint in every theme, Terminal's and Parchment's too), marked with a
-   ringed plus (--mk-more), and with the green check once one is connected; the mark is centred on
+   ringed plus (--mk-more), and with the ringed check once one is connected; the mark is centred on
    the first line. */
 .cat-card p.cat-optional,.cat-entry .cat-optional,.aw-card p.cat-optional,.aw-agent .cat-optional{display:flex;gap:8px;align-items:flex-start;margin:0;padding:6px 9px;border-radius:min(8px,var(--r-cap));background:var(--accent-soft);
   color:color-mix(in srgb,var(--accent) 65%,var(--ink));font-size:12.5px;line-height:1.45;overflow-wrap:anywhere;min-width:0}
 .cat-card.cat-card-off>p.cat-optional{color:color-mix(in srgb,var(--accent) 65%,var(--ink))}
 .cat-optional::before{width:16px;height:1lh;background:currentColor;-webkit-mask-image:var(--mk-more);mask-image:var(--mk-more)}
-.cat-optional.met::before{background:var(--st-completed);-webkit-mask-image:var(--mk-check);mask-image:var(--mk-check)}
+.cat-optional.met::before{-webkit-mask-image:var(--mk-check);mask-image:var(--mk-check)}
 .cat-card p.cat-runby,.cat-entry p.cat-runby{color:var(--dim);font-size:12.5px;line-height:1.45;margin:2px 0 0;text-wrap:pretty}
 .cat-entry .cat-optional,.aw-agent .cat-optional{padding:8px 10px;font-size:13.5px;line-height:1.5}.cat-optional>span{min-width:0}
 .cat-optional .cat-optional-go{font:inherit;font-weight:600;color:inherit;background:none;border:0;padding:0;min-height:0;text-decoration:underline;cursor:pointer}
@@ -293,13 +294,13 @@ function catalogWorksBest(e, full){
 }
 
 // A met need's words (harness.ui.catalog_needs "done": "✓ Steam account connected") without the
-// typed tick: the badge draws the green check itself.
+// typed tick: the badge draws the check itself.
 function catalogDone(text){ return String(text || '').replace(/^✓\s*/, ''); }
 
 // The card's badges of what entry e can't work without (its needs, harness.ui.catalog_needs):
 // "Needs from you: a Steam account" in amber (its triangle drawn by CSS, so the words are the
 // badge's text), "This computer needs a GPU" for what the computer needs, or, once met, a quiet
-// "Steam account connected" with the green check. Returns the element, or null for an entry that needs nothing.
+// "Steam account connected" with the ringed check. Returns the element, or null for an entry that needs nothing.
 function catalogNeeds(e){
   const needs = e.needs || [];
   if (!needs.length) return null;

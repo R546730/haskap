@@ -3,7 +3,7 @@
 #   harness.ui.catalog_needs): Needs from you, an amber badge (the theme's warning tone) with a
 #   warning triangle under the name of each card with a hard requirement ("Needs from you: a
 #   Example account" (a stand-in entry: tests/support/vendor_standin.py), "Needs from you: accept the Android SDK licence"), a quiet "Steam account
-#   connected" with a green check once met, and in View workflow its Setup's first group, Before it can run, in
+#   connected" with a ringed check once met, and in View workflow its Setup's first group, Before it can run, in
 #   the same amber look while a need is unmet, each need once with its action there (installed,
 #   its own Sign in or Connect; before then off, said why; the licence's text and Accept) and
 #   what Haskap holds back until it is done, quiet once every need is met; Optional, Hermes's bots as a line with a ringed plus in the theme's highlight colour (accent on
@@ -177,19 +177,19 @@ def test_cards_and_view_workflow_say_what_they_need(journey, tmp_path, world):
         assert got["sdk"] == [["Needs from you: accept the Android SDK licence", "false"]], got
         assert got["godogen"] == [] and got["underName"] and not got["runsOn"], got
         # Amber: the badge's mark is the warning triangle in the theme's warning tone, clear of the
-        # pill's round end; the met one is a quiet chip with the green check.
+        # pill's round end; the met one is a quiet chip with the ringed check in its own text colour.
         look = page.js("""const b = document.querySelector('[data-entry=example-vendor] [data-part=catalog-need]');
             const m = document.querySelector('[data-entry=gptr-mcp] [data-part=catalog-need]');
             const probe = document.createElement('i'); probe.style.color = 'var(--st-warning)'; document.body.append(probe);
-            const warn = getComputedStyle(probe).color; probe.style.color = 'var(--st-completed)'; const ok = getComputedStyle(probe).color; probe.remove();
+            const warn = getComputedStyle(probe).color; probe.remove();
             const root = getComputedStyle(document.documentElement), mk = k => root.getPropertyValue(k).trim().slice(0, 900);
             const p = getComputedStyle(b, '::before'), q = getComputedStyle(m, '::before');
-            return {mark: p.backgroundColor, warn, ok, shape: p.maskImage === mk('--mk-warn'),
+            return {mark: p.backgroundColor, warn, metInk: getComputedStyle(m).color, shape: p.maskImage === mk('--mk-warn'),
                     width: p.width, gap: getComputedStyle(b).paddingLeft, border: getComputedStyle(b).borderTopStyle,
                     metMark: q.backgroundColor, metShape: q.maskImage === mk('--mk-check'), metText: m.textContent, metBg: getComputedStyle(m).backgroundColor}""")
         assert look["mark"] == look["warn"] and look["shape"] and look["border"] == "solid", look
         assert look["width"] == "20px" and look["gap"] == "10px", look
-        assert look["metMark"] == look["ok"] and look["metShape"] and "✓" not in look["metText"], look
+        assert look["metMark"] == look["metInk"] and look["metShape"] and "✓" not in look["metText"], look
         assert look["metBg"] in ("rgba(0, 0, 0, 0)", "transparent"), look
         _sweep(page, "games-cards", "[data-part=catalog-card][data-entry=godot-ai]")
         # Hermes: its optional line (a ringed plus) on its card, in the accent on its tint, after the meta
