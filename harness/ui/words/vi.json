@@ -1215,6 +1215,8 @@
  "Uninstalling {name}…": "Đang gỡ cài đặt {name}…",
  "{name} could not be uninstalled.": "Không thể gỡ cài đặt {name}.",
  "Installed": "Đã cài",
+ "Installed · {size}": "Đã cài · {size}",
+ "{size} on its machine": "{size} trên máy chạy nó",
  "Not installed · {size}": "Chưa cài · {size}",
  "size not known": "không rõ kích thước",
  "Risk: {risk}": "Rủi ro: {risk}",

@@ -554,16 +554,22 @@ function catalogCardRedraw(e, focus){
   if (f) f.focus();
 }
 
-// The words of an entry's state on this computer: "Installed", or "Not installed · about 2.1 GB"
-// ("· size not known" when it was never measured).
+// The words of an entry's state on this computer and its size, said alike on every card:
+// "Installed · about 2.1 GB" or "Not installed · about 2.1 GB" ("· size not known" when it was
+// never measured), with what its machine pulls for one that has an appliance ("Not installed ·
+// about 23 MB · about 9.5 GB on its machine": ARTEX).
 function entryInstallWords(e){
-  if (e.installed) return T('Installed');
-  const s = e.size || {};
-  return T('Not installed · {size}', {size: s.words || T('size not known')});
+  const s = e.size || {}, size = (s.words || T('size not known')) + entryMachineSize(s);
+  return e.installed ? T('Installed · {size}', {size}) : T('Not installed · {size}', {size});
+}
+// Returns: " · about 9.5 GB on its machine" for size s (harness.entries.sizes estimate) of an entry
+// whose images the machine it runs on pulls, else ''.
+function entryMachineSize(s){
+  return s.machine_words ? ' · ' + T('{size} on its machine', {size: s.machine_words}) : '';
 }
 
 // One entry's card on a shelf: name, its amber "Needs from you" badges under it (catalogNeeds),
-// what it does, credit, its risk ("Risk: Low") and whether installed (with its size when not, and
+// what it does, credit, its risk ("Risk: Low") and whether installed, with its size (and
 // a quiet Uninstall after "Installed" when it can be), its optional line (catalogFeatureNeeds),
 // with View workflow and View graph (each a pop-up; View graph disabled, said why, when it is not
 // drawn), and Install (Install again once uninstalled here) for one not installed, its progress

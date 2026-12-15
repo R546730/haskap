@@ -82,15 +82,18 @@ def credit(entry) -> dict:
 
 # Returns: Whether ``entry`` is installed on this computer, as Haskap is told it:
 #   {"installed": True}, or {"installed": False, "size": its size in words ("about 2.1 GB", or
-#   "size not known"), "installing": its install's state when one is under way or failed
-#   ("queued", "installing" with its percent, "failed")} (harness.entries.install_queue).
+#   "size not known"; with what its machine pulls for an entry that has an appliance: "about
+#   23 MB here, about 9.5 GB on its machine"), "installing": its install's state when one is
+#   under way or failed ("queued", "installing" with its percent, "failed")} (harness.entries.install_queue).
 def install_state(entry) -> dict:
     from harness.entries import install_queue
 
     st = install_queue.state_of(entry)
     if st["installed"]:
         return {"installed": True}
-    out = {"installed": False, "size": st["size"]["words"] or "size not known"}
+    size = st["size"]
+    out = {"installed": False, "size": (size["words"] or "size not known")
+           + (f" here, {size['machine_words']} on its machine" if size.get("machine_words") else "")}
     job = st["job"]
     if job and job["state"] != "installed":
         out["installing"] = job["state"] + (f" {job['percent']}%" if job["state"] == "installing"

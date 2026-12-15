@@ -1232,6 +1232,8 @@
  "Uninstalling {name}…": "Désinstallation de {name}…",
  "{name} could not be uninstalled.": "{name} n’a pas pu être désinstallé.",
  "Installed": "Installé",
+ "Installed · {size}": "Installé · {size}",
+ "{size} on its machine": "{size} sur sa machine",
  "Not installed · {size}": "Non installé · {size}",
  "size not known": "taille inconnue",
  "Risk: {risk}": "Risque : {risk}",

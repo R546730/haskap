@@ -119,17 +119,23 @@ def estimate(entry_id: str, here: bool = False, model: bool = True) -> dict:
     gpu = count(row.get("gpu"))
     if gpu:
         out.update(gpu_bytes=gpu, gpu_words=words(gpu), gpu_here=_nvidia_here())
+    # Its appliance's images (sandbox.appliance: ARTEX), which the machine it runs on pulls into
+    # its own Docker: beside the size above, never counted in it, as this computer gets none.
+    machine = count(row.get("machine"))
+    if machine:
+        out.update(machine_bytes=machine, machine_words=words(machine))
     return out
 
 
-# Returns: An estimate (estimate()) as the page shows it: its words, why and GPU words in the
+# Returns: An estimate (estimate()) as the page shows it: its words, why, GPU and machine words in the
 #   person's language (harness.runtime.language.shown); anything else (None) as it is.
 def shown(est):
     from harness.runtime import language
 
     if not isinstance(est, dict):
         return est
-    return {k: language.shown(v) if k in ("words", "frees", "why", "gpu_words") else v
+    return {k: language.shown(v) if k in ("words", "frees", "why", "gpu_words",
+                                              "machine_words") else v
             for k, v in est.items()}
 
 

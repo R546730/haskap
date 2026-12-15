@@ -1232,6 +1232,8 @@
  "Uninstalling {name}…": "正在卸载 {name}…",
  "{name} could not be uninstalled.": "无法卸载 {name}。",
  "Installed": "已安装",
+ "Installed · {size}": "已安装 · {size}",
+ "{size} on its machine": "在其运行的机器上{size}",
  "Not installed · {size}": "未安装 · {size}",
  "size not known": "大小未知",
  "Risk: {risk}": "风险：{risk}",

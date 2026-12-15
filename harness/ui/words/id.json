@@ -1232,6 +1232,8 @@
  "Uninstalling {name}…": "Menghapus instalan {name}…",
  "{name} could not be uninstalled.": "Instalan {name} tidak dapat dihapus.",
  "Installed": "Terinstal",
+ "Installed · {size}": "Terinstal · {size}",
+ "{size} on its machine": "{size} di mesinnya",
  "Not installed · {size}": "Belum terinstal · {size}",
  "size not known": "ukuran tidak diketahui",
  "Risk: {risk}": "Risiko: {risk}",

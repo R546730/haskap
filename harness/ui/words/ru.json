@@ -1280,6 +1280,8 @@
  "Uninstalling {name}…": "Удаление {name}…",
  "{name} could not be uninstalled.": "Не удалось удалить {name}.",
  "Installed": "Установлено",
+ "Installed · {size}": "Установлено · {size}",
+ "{size} on its machine": "{size} на его машине",
  "Not installed · {size}": "Не установлено · {size}",
  "size not known": "размер неизвестен",
  "Risk: {risk}": "Риск: {risk}",

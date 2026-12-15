@@ -1232,6 +1232,8 @@
  "Uninstalling {name}…": "מסיר את {name}…",
  "{name} could not be uninstalled.": "לא ניתן היה להסיר את {name}.",
  "Installed": "מותקן",
+ "Installed · {size}": "מותקן · {size}",
+ "{size} on its machine": "{size} במכונה שלו",
  "Not installed · {size}": "לא מותקן · {size}",
  "size not known": "הגודל לא ידוע",
  "Risk: {risk}": "סיכון: {risk}",

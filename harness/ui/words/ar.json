@@ -1232,6 +1232,8 @@
  "Uninstalling {name}…": "جارٍ إلغاء تثبيت {name}…",
  "{name} could not be uninstalled.": "تعذّر إلغاء تثبيت {name}.",
  "Installed": "مثبّت",
+ "Installed · {size}": "مثبّت · {size}",
+ "{size} on its machine": "{size} على جهازه",
  "Not installed · {size}": "غير مثبّت · {size}",
  "size not known": "الحجم غير معروف",
  "Risk: {risk}": "المخاطر: {risk}",

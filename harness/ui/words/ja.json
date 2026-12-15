@@ -1232,6 +1232,8 @@
  "Uninstalling {name}…": "{name} をアンインストールしています…",
  "{name} could not be uninstalled.": "{name} をアンインストールできませんでした。",
  "Installed": "インストール済み",
+ "Installed · {size}": "インストール済み · {size}",
+ "{size} on its machine": "実行先のマシンに{size}",
  "Not installed · {size}": "未インストール · {size}",
  "size not known": "サイズ不明",
  "Risk: {risk}": "リスク: {risk}",

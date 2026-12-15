@@ -1232,6 +1232,8 @@
  "Uninstalling {name}…": "{name} अनइंस्टॉल हो रहा है…",
  "{name} could not be uninstalled.": "{name} अनइंस्टॉल नहीं हो सका।",
  "Installed": "इंस्टॉल है",
+ "Installed · {size}": "इंस्टॉल है · {size}",
+ "{size} on its machine": "इसकी मशीन पर {size}",
  "Not installed · {size}": "इंस्टॉल नहीं है · {size}",
  "size not known": "आकार पता नहीं",
  "Risk: {risk}": "जोखिम: {risk}",

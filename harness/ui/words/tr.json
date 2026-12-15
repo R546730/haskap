@@ -1223,6 +1223,8 @@
  "Uninstalling {name}…": "{name} kaldırılıyor…",
  "{name} could not be uninstalled.": "{name} kaldırılamadı.",
  "Installed": "Yüklü",
+ "Installed · {size}": "Yüklü · {size}",
+ "{size} on its machine": "makinesinde {size}",
  "Not installed · {size}": "Yüklü değil · {size}",
  "size not known": "boyut bilinmiyor",
  "Risk: {risk}": "Risk: {risk}",

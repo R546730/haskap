@@ -1232,6 +1232,8 @@
  "Uninstalling {name}…": "{name} 제거하는 중…",
  "{name} could not be uninstalled.": "{name}을(를) 제거할 수 없습니다.",
  "Installed": "설치됨",
+ "Installed · {size}": "설치됨 · {size}",
+ "{size} on its machine": "실행 머신에 {size}",
  "Not installed · {size}": "설치되지 않음 · {size}",
  "size not known": "크기 알 수 없음",
  "Risk: {risk}": "위험도: {risk}",

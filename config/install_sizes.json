@@ -10,8 +10,8 @@
   "light": {
    "name": "Light",
    "default": false,
-   "bytes": 11740503539,
-   "needs_bytes": 13326292467,
+   "bytes": 11751010508,
+   "needs_bytes": 13336799436,
    "unknown_entries": 0,
    "parts": [
     {
@@ -37,7 +37,7 @@
     {
      "id": "entries",
      "name": "Catalog entries (16)",
-     "bytes": 7537388839
+     "bytes": 7547895808
     }
    ],
    "components": [
@@ -151,9 +151,9 @@
   "medium": {
    "name": "Medium",
    "default": true,
-   "bytes": 35338288627,
-   "needs_bytes": 37224734195,
-   "unknown_entries": 1,
+   "bytes": 38792949964,
+   "needs_bytes": 40727730380,
+   "unknown_entries": 0,
    "parts": [
     {
      "id": "haskap",
@@ -183,7 +183,7 @@
     {
      "id": "entries",
      "name": "Catalog entries (56)",
-     "bytes": 31131745575
+     "bytes": 34586406912
     }
    ],
    "components": [
@@ -498,9 +498,9 @@
   "full": {
    "name": "Full",
    "default": false,
-   "bytes": 171769618636,
-   "needs_bytes": 182374879436,
-   "unknown_entries": 6,
+   "bytes": 176282661068,
+   "needs_bytes": 186887921868,
+   "unknown_entries": 0,
    "parts": [
     {
      "id": "haskap",
@@ -530,7 +530,7 @@
     {
      "id": "entries",
      "name": "Catalog entries (112)",
-     "bytes": 167563075584
+     "bytes": 172076118016
     }
    ],
    "components": [
@@ -1109,7 +1109,7 @@
    "sources": []
   }
  },
- "min_needs_bytes": 13326292467,
+ "min_needs_bytes": 13336799436,
  "experiments": {
   "id": "experiments",
   "name": "Experiments: Crews and voice calls",

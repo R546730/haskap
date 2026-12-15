@@ -641,9 +641,13 @@ installation, its pinned source and its pinned container images, a file shared b
 counted once. It is measured from the copies installed on a computer, with the date measured,
 by `scripts/entry_sizes.py`; an entry not installed there is measured from an earlier pin of
 it when one is, else its size is unknown and the file says why (a lockfile pins hashes, not
-sizes, and an image's size is known only once it is pulled). On 26 November 2026, all 105
-(the 104 entries and the Android SDK) were measured (about 148 GB in all). Run the script again after installing the
-others, or after a pin changes.
+sizes, and an image's size is known only once it is pulled). Every entry is measured before it
+ships, so every card says a size, installed or not (`tests/entries/test_install_queue.py`
+checks it). An entry whose appliance runs on a machine's own Docker (ARTEX) has a second figure,
+what its images take there, said beside its own ("about 23 MB · about 9.5 GB on its machine")
+and never counted in this computer's space. On 15 December 2026, all 113 (the 112 entries and
+the Android SDK) had been measured (about 172 GB in all). Run the script again after a pin
+changes, then `scripts/install_sizes.py`.
 
 **Files installations share are kept once.** Many entries install the same files (the same
 torch, numpy or Node packages, the same pinned runtime). After each installation is made,
