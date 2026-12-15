@@ -70,7 +70,7 @@ Which search a call uses is decided from one record
 
 | Connection | Search | Billing |
 |---|---|---|
-| ChatGPT plan (Codex) | Codex's own web search, in `cached` mode (OpenAI's index) by default and `live` when the task needs current evidence. | OpenAI documents no separate charge; Haskap assumes it uses the plan's usage. |
+| ChatGPT plan (Codex) | OpenAI's hosted `web_search` tool, inside the request Codex sends on the plan, in `cached` mode (OpenAI's index) by default and `live` when the task needs current evidence. Results are the links OpenAI cites. OpenAI [says](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) web search is subject to model and account or workspace policy. | OpenAI documents no separate charge; Haskap assumes it uses the plan's usage. |
 | Claude subscription (Claude Code) | Claude Code's `WebSearch` (titles and URLs; `WebFetch` stays off). | Anthropic documents no separate charge on a subscription; Haskap assumes it uses the plan's usage. |
 | Kimi Code (Kimi Code CLI) | The CLI's `WebSearch` (`FetchURL` stays off). | Kimi documents no separate charge; Haskap assumes it uses the membership's usage. With Extra Usage on, searches past the membership limit may be charged to its Extra Usage balance; Haskap cannot read that setting. |
 | GLM Coding Plan (Claude Code) | Z.ai's `web-search-prime` MCP server (tool `web_search_prime`). | Included in the plan; Z.ai counts each search against the plan. |

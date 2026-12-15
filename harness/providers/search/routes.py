@@ -700,8 +700,8 @@ HELPER_MAX_REQUESTS = 4
 # which serves both its coding endpoint and its search MCP server).
 EGRESS = {
     CHATGPT: (("api.openai.com",),
-              ("Codex sends a standalone search to /v1/alpha/search on the ChatGPT plan's own "
-               "Responses host, with the plan's sign-in")),
+              ("OpenAI's hosted web_search runs inside the Responses request Codex sends with the "
+               "plan's sign-in")),
     CLAUDE: (("api.anthropic.com",),
              ("Claude Code's WebSearch is a server tool run by Anthropic inside a Messages "
               "request on the Claude sign-in")),
