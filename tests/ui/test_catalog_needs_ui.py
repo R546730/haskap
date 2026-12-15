@@ -1,7 +1,7 @@
 # tests/ui/test_catalog_needs_ui.py
 # Purpose: Checks in a real Chrome the Catalog's two looks, never mixed up (page/catalog.js,
 #   harness.ui.catalog_needs): Needs from you, an amber badge (the theme's warning tone) with a
-#   filled round "!" under the name of each card with a hard requirement ("Needs from you: a
+#   filled triangle "!" under the name of each card with a hard requirement ("Needs from you: a
 #   Example account" (a stand-in entry: tests/support/vendor_standin.py), "Needs from you: accept the Android SDK licence"), a quiet "✓ Steam account
 #   connected" once met, and in View workflow its Setup's first group, Before it can run, in
 #   the same amber look while a need is unmet, each need once with its action there (installed,
@@ -173,18 +173,18 @@ def test_cards_and_view_workflow_say_what_they_need(journey, tmp_path, world):
         assert got["unity"] == [["Needs from you: an Example account", "false"]], got
         assert got["sdk"] == [["Needs from you: accept the Android SDK licence", "false"]], got
         assert got["godogen"] == [] and got["underName"] and not got["runsOn"], got
-        # Amber: the badge's "!" is a filled round mark in the theme's warning tone; the met one
+        # Amber: the badge's "!" is a filled warning triangle in the theme's warning tone; the met one
         # is a quiet chip with no mark.
         look = page.js("""const b = document.querySelector('[data-entry=example-vendor] [data-part=catalog-need]');
             const m = document.querySelector('[data-entry=gptr-mcp] [data-part=catalog-need]');
             const probe = document.createElement('i'); probe.style.color = 'var(--st-warning)'; document.body.append(probe);
             const warn = getComputedStyle(probe).color; probe.remove();
             const p = getComputedStyle(b, '::before');
-            return {content: p.content, disc: p.backgroundColor, warn, round: p.borderTopLeftRadius,
+            return {content: p.content, disc: p.backgroundColor, warn, clip: p.clipPath,
                     width: p.width, border: getComputedStyle(b).borderTopStyle,
                     metContent: getComputedStyle(m, '::before').display, metBg: getComputedStyle(m).backgroundColor}""")
         assert "!" in look["content"] and look["disc"] == look["warn"], look
-        assert look["round"] == "50%" and look["width"] == "16px" and look["border"] == "solid", look
+        assert look["clip"].startswith("polygon") and look["width"] == "16px" and look["border"] == "solid", look
         assert look["metContent"] == "none" and look["metBg"] in ("rgba(0, 0, 0, 0)", "transparent"), look
         _sweep(page, "games-cards", "[data-part=catalog-card][data-entry=godot-ai]")
         # Hermes: its "*" optional line on its card, in the accent on its tint, after the meta

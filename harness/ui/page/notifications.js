@@ -40,8 +40,8 @@ button.notif-bell[aria-expanded=true]{background:var(--panel);color:var(--ink)}
   font-size:10.5px;font-weight:700;line-height:16px;text-align:center;color:var(--st-on,#fff);background:var(--accent-fill);font-style:normal}
 .notif-count.needs{background:var(--st-warning)}
 .notif-count[hidden]{display:none}
-/* The "needs you" mark: amber, filled, "!" (as View workflow's Needs from you). */
-.notif-mark{width:20px;height:20px;border-radius:var(--r-dot,50%);flex:none;display:grid;place-items:center;font-size:12px;font-weight:800;
+/* The "needs you" mark: amber, a filled warning triangle, "!" (as View workflow's Needs from you). */
+.notif-mark{width:20px;height:20px;clip-path:polygon(50% 0,100% 100%,0 100%);flex:none;display:grid;place-items:center;font-size:11px;font-weight:800;box-sizing:border-box;padding-top:4px;
   color:var(--st-on,#fff);background:var(--st-warning);margin-top:1px;line-height:1}
 .notif-ok{width:20px;height:20px;flex:none;display:grid;place-items:center;margin-top:1px}
 .notif-ok i{width:8px;height:8px;border-radius:var(--r-dot,50%);background:var(--st-completed)}

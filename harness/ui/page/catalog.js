@@ -145,15 +145,15 @@ const CATALOG_CSS = `
 /* A notice in an entry's View workflow: what to know before using it. */
 .cat-notice{margin:10px 0 0;padding:10px 12px;border:1px solid color-mix(in srgb,var(--st-warning) 40%,var(--line));border-radius:var(--r-box);background:color-mix(in srgb,var(--st-warning) 7%,transparent);font-size:13px;line-height:1.5}
 /* Needs from you ("! Needs from you: a Steam account"): amber, the theme's warning tone, with a
-   filled round "!" (its glyph in --st-on, as on a status disc), on a card and as View
+   filled "!" warning triangle (its glyph in --st-on), on a card and as View
    workflow's box; its words are ink mixed with the warning tone on an opaque amber tint, so
    they read in every theme. Once met, a quiet chip ("✓ Unity account connected") and quiet
    rows; a box with every need met turns quiet too. */
 .cat-needs{display:flex;flex-wrap:wrap;gap:5px;min-width:0}
 .cat-need{display:inline-flex;align-items:center;gap:7px;max-width:100%;box-sizing:border-box;padding-block:2px;padding-inline:3px 10px;border:1px solid color-mix(in srgb,var(--st-warning) 70%,var(--line));
   border-radius:min(999px,var(--r-pill));background:color-mix(in srgb,var(--st-warning) 14%,var(--raised));color:color-mix(in srgb,var(--st-warning) 40%,var(--ink));font-size:12.5px;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
-.cat-need::before,.cat-needbox>summary>h5::before{content:"!";content:"!"/"";flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:var(--r-dot);
-  background:var(--st-warning);color:var(--st-on);font-size:11px;font-weight:700;line-height:1}
+.cat-need::before,.cat-needbox>summary>h5::before{content:"!";content:"!"/"";flex:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:16px;height:16px;padding-top:2px;clip-path:polygon(50% 0,100% 100%,0 100%);
+  background:var(--st-warning);color:var(--st-on);font-size:9.5px;font-weight:700;line-height:1}
 .cat-need.met{border-color:var(--line-soft);background:transparent;color:var(--dim);font-weight:500;padding-inline-start:10px}
 .cat-need.met::before{display:none}
 /* "Runs on a machine you add": an entry that runs only on a machine (ARTEX) needs one, which is a
@@ -162,7 +162,7 @@ const CATALOG_CSS = `
    a machine it can run on is added, the quiet "✓ Machine ready" chip like every other met need. */
 .cat-need[data-kind=machine]:not(.met){border-color:color-mix(in srgb,var(--link) 55%,var(--line));
   background:color-mix(in srgb,var(--link) 13%,var(--raised));color:color-mix(in srgb,var(--link) 45%,var(--ink))}
-.cat-need[data-kind=machine]:not(.met)::before{content:"";content:""/"";background:none;border:1.6px solid var(--link);
+.cat-need[data-kind=machine]:not(.met)::before{content:"";content:""/"";background:none;border:1.6px solid var(--link);clip-path:none;padding-top:0;
   border-radius:3px;width:15px;height:12px;box-sizing:border-box}
 /* Its Setup's "Before it can run" group while a need is unmet (page/entry_setup.js): a box in
    the warning tone, its heading with the badge's "!". */
