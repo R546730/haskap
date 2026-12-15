@@ -237,9 +237,10 @@ def feature_needs_of(m, accounts=(), *, installed: bool = False, on: dict | None
 
 # Returns: The line of what web search through Haskap needs, as a feature need's
 #   (feature_needs_of): {"kind": "feature", "text", "without" ("Hermes works without it"),
-#   "accounts": [], "met" (a plan that can search is connected), "done" ("✓ Web search: Claude plan
-#   connected"), "state": "", "setup" ("plan": connected in Settings, Models; "paid": Paid web
-#   search there; "" once met), "bills" (a search now is billed to a key)}, with "optional": False
+#   "accounts": [], "met" (a plan that can search is connected), "done" ("✓ Web search: uses
+#   your Claude plan"), "state" (a plan whose provider refused search, said: "OpenAI refused web
+#   search on your ChatGPT plan."), "setup" ("plan": connected in Settings, Models; "paid": Paid web
+#   search there; "search": the plan chosen, or asked again, in Web search there), "bills" (a search now is billed to a key)}, with "optional": False
 #   (and "the Researcher can't answer without it") for one that does nothing without search (``required``),
 #   said without "Optional". The text, from the routes (``paid``, search_service.ways):
 #   on a key            "Web search bills your OpenAI API key: $10 per 1,000 searches, plus tokens"
@@ -257,7 +258,9 @@ def search_need(name: str, plans, *, required: bool = False, paid: dict | None =
     which = _or([p["name"] for p in plans])
     plan = tr("an {plans} plan", plans=which) if _an(which) else tr("a {plans} plan", plans=which)
     text = tr("Web search needs {plan}", plan=plan)
-    setup = "" if connected else "plan"
+    choice = paid.get("plan") or {}
+    refused = choice.get("refused") or []
+    setup = "search" if connected or refused else "plan"
     if key:
         text = tr("Web search bills your {name} key: {words}", name=key["name"],
                   words=key["words"])
@@ -274,9 +277,12 @@ def search_need(name: str, plans, *, required: bool = False, paid: dict | None =
     return {"kind": "feature", "text": text,
             "without": tr("{name} can't answer without it", name=name) if required
             else tr("{name} works without it", name=name),
-            "accounts": [], "met": bool(connected), "state": "", "setup": setup,
+            "accounts": [], "met": bool(connected), "setup": setup,
+            "state": " ".join(tr("{who} refused web search on your {plan} plan.", who=r["who"],
+                                 plan=r["name"]) for r in refused),
             "bills": bool(key),
-            "done": tr("✓ Web search: {plans} plan connected", plans=_or(connected))
+            "done": tr("✓ Web search: uses your {plans} plan",
+                       plans=_or(choice.get("uses") or connected))
             if connected else "",
             **({"optional": False} if required else {})}
 

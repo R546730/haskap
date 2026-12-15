@@ -1,16 +1,13 @@
 # harness/ui/search_settings_view.py
-# Purpose: Builds and saves the search connection settings (no page shows them now: Settings'
-#   Web search section was removed with the search limits, 2026-11-20).
-# Used by: harness.ui.server.
+# Purpose: Settings, Models, Web search: the plan web searches go through (Automatic, or a connected
+#   plan), with a plan its provider refused search on and why; and which agent profiles search.
+# Used by: harness.ui.server (GET and POST /api/web-search, drawn by page/search.js searchPlanRow;
+#   capable_profiles for the profiles' list).
 #
-# Settings > Web search and each agent profile's Web search setting, as the pages show
-# them. GET /api/web-search (view) returns the preferred fallback search connection
-# (Automatic or a subscription's search, each with whether it can be chosen now), paid
-# search, and every agent profile's Web search (On for all) with whether its role has web
-# tools at all. Web search has no search limit and no Strict search limits. The retired global switch is
-# neither returned nor read.
-# POST /api/web-search saves the settings through harness.runtime.search_settings. Nothing here
-# sends a request to a provider or starts a search.
+# The choice is kept as harness.runtime.search_settings' "fallback" and applied by
+# harness.entries.search_service.route_for: the chosen plan searches for every run, whatever plan
+# the run's model is on, while it can search; else Automatic. Reads local records only; saving
+# sends nothing to any provider and starts no search.
 
 from __future__ import annotations
 
@@ -33,46 +30,51 @@ def capable_profiles() -> set[str]:
     return out
 
 
-# Builds the GET /api/web-search body.
-# Inputs: rts are the connections the routes are judged with (default accounts.routes()).
-# Returns: search_settings.current().view() plus "fallbacks" (Automatic and each
-#   subscription search route with "label", "line" and "selectable"; the saved fallback
-#   stays selectable), "profiles" rows each with "capable", and the "paid_line" text.
+# Returns: The line of plan ``conn``, its provider having refused search on it: who and which plan, the
+#   provider's own words, and what Check again does.
+def _refused_line(conn: str, name: str) -> str:
+    from harness.providers.search import refusals
+    from harness.ui.words import tr
+
+    said = refusals.own_words(str((refusals.current(conn) or {}).get("reason") or "")).rstrip(".")
+    return " ".join(x for x in (
+        tr("{who} refused web search on your {plan} plan.", who=refusals.who(conn), plan=name),
+        f"({said})" if said else "", tr("Check again sends one search.")) if x)
+
+
+# Returns: {"chosen" ("" for Automatic), "plans" ([{"id", "name" ("ChatGPT"), "available",
+#   "search" (when its provider refused search: search_view.card, its line naming the plan; else
+#   None)}]: each connected plan that has web search, and the chosen one), "uses" (the plans a
+#   search can go through now, by name), "notice" (a saved value that could not be used; "")}.
+#   rts are the connections (default accounts.routes()).
 def view(rts=None) -> dict:
-    from harness.runtime import agent_profiles as ap
+    from harness.entries import search_service
+    from harness.providers import accounts, plan_names
     from harness.ui import search_view
 
-    if rts is None:
-        from harness.providers import accounts
-
-        rts = accounts.routes()
-    s = search_settings.current()
-    v = s.view()
-    capable = capable_profiles()
-    fallbacks = [{"id": "", "label": "Automatic",
-                  "line": "The agent's own subscription search; else a subscription that can "
-                          "search. Never paid.", "selectable": True}]
+    rts = accounts.routes() if rts is None else rts
+    choice = search_service.plan_choice(rts)
+    rows = []
     for c in routes.SUBSCRIPTION_ROUTES:
         r = routes.route_for(c, rts)
-        row = search_view.row(r)
-        fallbacks.append({"id": c, "label": r.name, "selectable": r.selectable or c == s.fallback,
-                          "line": row["billing_line"] if r.selectable else row["reason_line"]})
-    v["fallbacks"] = fallbacks
-    v["profiles"] = [{"id": p.id, "name": p.name, "group": p.group, **v["profiles"][p.id],
-                      "capable": p.id in capable} for p in ap.PROFILES]
-    v["paid_line"] = ("Kimi Platform search is billed per search. With this on, it can be "
-                      "chosen for a run, and runs only with that run's API spending approval "
-                      "and a cap above zero.")
-    return v
+        if r.status == routes.DISCONNECTED and c != choice["chosen"]:
+            continue
+        name = plan_names.PROVIDER.get(c, c)
+        rows.append({"id": c, "name": name, "available": r.available,
+                     "search": {**search_view.card(c, rts), "line": _refused_line(c, name)}
+                     if r.status == routes.REFUSED else None})
+    return {"chosen": choice["chosen"], "plans": rows, "uses": choice["uses"],
+            "notice": " ".join(p for p in search_settings.current().problems
+                               if "plan chosen for web search" in p)}
 
 
-# Saves the web search settings for POST /api/web-search through search_settings.save.
-# Returns: (400, the refusal with its reasons) when a value is refused and nothing is
-#   written; else (200, the saved settings with the fresh view() as "web_search").
+# Saves {"plan": "" for Automatic, or a connected plan that can search now}.
+# Returns: (200, {"ok", "web_search": view()}) or (422, {"ok": False, "error"}), nothing written.
 # Side effects: Writes the search settings file.
 def save(body) -> tuple[int, dict]:
-    out = search_settings.save(body if isinstance(body, dict) else {})
+    plan = body.get("plan") if isinstance(body, dict) else None
+    out = search_settings.save({"fallback": plan})
     if not out["ok"]:
-        return 400, out
-    return 200, {**out, "web_search": view()}
-
+        return 422, {"ok": False, "error": (out.get("errors") or {}).get("fallback")
+                     or out["error"]}
+    return 200, {"ok": True, "web_search": view()}

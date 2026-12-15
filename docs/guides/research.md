@@ -53,8 +53,13 @@ any entry's search. The grant token in that path is never written to a record.
 
 ## Who may search
 
-Web search is on for every agent that can search. Settings has no Web search
-section, and agent profiles and workflow steps have no Web search choice. A
+Web search is on for every agent that can search; agent profiles and workflow
+steps have no Web search choice. **Web search** in Settings, Models chooses the
+plan searches go through. **Automatic** uses the plan a run is on when it can
+search, else another connected plan that can. A plan you choose serves every
+run, whatever plan its model is on; while it can't search, Automatic is used. A
+plan its provider refused search on is named there with the provider's reason and
+**Check again**, which sends one search. A
 custom agent searches only once it has the **Web access** tool. Every search is
 recorded in the run's Activity with its query and results.
 

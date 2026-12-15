@@ -785,7 +785,7 @@ def test_the_search_line_says_each_state_from_the_routes(world, monkeypatch):
         w = search_service.ways()
         return catalog_needs.search_need("Researcher", w["plans"], paid=w, required=required)
 
-    assert line("claude-code", *VENDORS)["done"] == "✓ Web search: Claude plan connected"
+    assert line("claude-code", *VENDORS)["done"] == "✓ Web search: uses your Claude plan"
     got = line("openai")
     assert got["bills"] and not got["met"] and got["setup"] == "paid"
     assert got["text"] == ("Web search bills your OpenAI API key: $10 per 1,000 searches, plus "

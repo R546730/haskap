@@ -3594,8 +3594,8 @@ async function goSection(id){
 }
 // Settings, Models: what is connected (one row each, opening to its models, plan, warning and
 // actions), what can be connected (one line each; Connect opens a pop-up with the real sign-in
-// or key field), and the spending cap for pay-per-use keys. Web search has no settings: it is on
-// for every agent that can search, each connection's fact said by its tag.
+// or key field), the spending cap for pay-per-use keys, and the plan web searches go through (it is
+// on for every agent that can search; page/search.js searchPlanRow).
 // (Usage limits for plans are gone: Haskap does not cap a plan. "When a model refuses a step"
 // has no switch: a step its model declines always moves to another family, harness.host.refusals.)
 async function drawModelsSettings(page, mine, tab){
@@ -3606,6 +3606,7 @@ async function drawModelsSettings(page, mine, tab){
   page.append(more);
   if (typeof keySpendCapRow === 'function') more.append(await keySpendCapRow());
   if (typeof requestLimitRow === 'function') more.append(await requestLimitRow());
+  if (typeof searchPlanRow === 'function') { const row = await searchPlanRow(tab); if (row) more.append(row); }
   if (typeof paidSearchRow === 'function') more.append(await paidSearchRow(tab));
 }
 // Settings, System: Conversations (asking before deleting, moving inactive ones to Trash,

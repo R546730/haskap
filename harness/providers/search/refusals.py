@@ -48,6 +48,13 @@ _WHO = {"chatgpt": ("OpenAI", "ChatGPT sign-in", "Codex", "codex"),
         "openrouter": ("OpenRouter", "API key", "", ""),
         "openai": ("OpenAI", "API key", "", ""), "anthropic": ("Anthropic", "API key", "", "")}
 
+
+
+# Returns: who refuses a search on ``connection``, by name ("OpenAI"); "" for an unknown one.
+def who(connection: str) -> str:
+    return _WHO.get(connection, ("",))[0]
+
+
 # A refusal kept in this process when the state could not be written (a
 # sandboxed run): for the rest of the run only.
 _HERE: dict[str, dict] = {}

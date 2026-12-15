@@ -265,8 +265,8 @@ def test_what_searches_says_which_plans_can(world):
     assert gptr["needs"] == []
     world["searching"] |= {"Claude", "GLM Coding"}
     [f] = entries_routes.card(registry.get("gpt-researcher"))["feature_needs"]
-    assert f["met"] and f["setup"] == ""
-    assert f["done"] == "✓ Web search: Claude or GLM Coding plan connected"
+    assert f["met"] and f["setup"] == "search" and f["state"] == ""
+    assert f["done"] == "✓ Web search: uses your Claude or GLM Coding plan"
 
 
 # The plans that can search are the search routes' own (harness.providers.search.routes), each by

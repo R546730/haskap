@@ -407,7 +407,8 @@ function catalogOptionalName(e){ return (e.feature_needs || []).every(f => f.opt
 // is (never that it is running: it starts on its own only with a bot and who may use it). A plan
 // that can search is connected in Settings, whether or not e is installed ("Connect one in
 // Settings" closes the pop-up and opens Models); paid web search is turned on or changed there too
-// (its row). One whose search bills a key now says so without "Optional".
+// (its row), and the plan searches go through is chosen there ("Web search: uses your Claude plan.
+// OpenAI refused web search on your ChatGPT plan. Change it in Settings"). One whose search bills a key now says so without "Optional".
 // Returns the element, or null when no feature needs anything.
 function catalogOptional(e){
   const fs = e.feature_needs || [];
@@ -418,10 +419,10 @@ function catalogOptional(e){
     const p = el('p', 'cat-optional' + (met ? ' met' : '')); p.dataset.part = 'catalog-optional-line'; p.dataset.met = String(met);
     const s = el('span', null, (met ? catalogDone(f.done) : f.text) + '.' + (f.state ? ' ' + f.state : '') + (met || !f.without ? '' : ' ' + f.without + '.'));
     const go = CATALOG_OPTIONAL_GO[f.setup];
-    if (f.setup === 'plan' || f.setup === 'paid') {
-      const paid = f.setup === 'paid';
-      const a = el('button', 'cat-optional-go', paid ? (f.bills ? T('Change it in Settings') : T('Turn it on in Settings')) : T('Connect one in Settings')); a.type = 'button'; a.dataset.part = 'catalog-optional-go';
-      a.onclick = () => { if (catalogPop) catalogPop.dismiss(false); const m = a.closest('.modal'); if (m) m.remove(); open('settings', 'models', paid ? 'paid-search' : undefined); };
+    if (f.setup === 'plan' || f.setup === 'paid' || f.setup === 'search') {
+      const paid = f.setup === 'paid', search = f.setup === 'search';
+      const a = el('button', 'cat-optional-go', search ? T('Change it in Settings') : paid ? (f.bills ? T('Change it in Settings') : T('Turn it on in Settings')) : T('Connect one in Settings')); a.type = 'button'; a.dataset.part = 'catalog-optional-go';
+      a.onclick = () => { if (catalogPop) catalogPop.dismiss(false); const m = a.closest('.modal'); if (m) m.remove(); open('settings', 'models', paid ? 'paid-search' : search ? 'web-search' : undefined); };
       s.append(' ', a);
     } else if (go && (e.installed || f.setup === 'connect' || f.setup === 'choose')) {
       // An account is connected whenever (its Setup shows it before the entry is installed too),
