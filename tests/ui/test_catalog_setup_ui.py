@@ -1,7 +1,9 @@
 # tests/ui/test_catalog_setup_ui.py
 # Purpose: Checks in a real Chrome the catalog-wide Setup rules where a person sees them
-#   (page/catalog.js, page/plan.js, page/entry_setup.js): on the Catalog, no card says where its
-#   entry runs, and an entry this computer cannot run has Install off with the reason beside it
+#   (page/catalog.js, page/plan.js, page/entry_setup.js): on the Catalog, a card that cannot be
+#   installed here says why without also listing where its entry runs (only a machine-only entry
+#   carries a "Runs on a machine you add" badge, which test_catalog_needs_ui covers), and an entry
+#   this computer cannot run has Install off with the reason beside it
 #   before it is pressed (the longer one in its View workflow's footer); the "Works best with" line on a card and in View workflow (a GPU, a
 #   companion entry linked to its page); a Proposed plan card whose stand-in vendor's step waits
 #   for "Sign in to Example first." with its steps and Sign in, whose MoneyPrinterTurbo step's own task needs
@@ -46,8 +48,10 @@ def _scheme(page, scheme):
 
 
 # The Catalog on a Mac (stand-in platform): Linux-only entries have Install off with the short
-# reason beside it, naming this computer only, and View workflow's footer the longer one; no
-# card or page says where an entry runs; Godogen's card has the GPU line, Game Dev Skills' its
+# reason beside it, naming this computer only, and View workflow's footer the longer one; the
+# card says why Install is off without also listing where its entry runs (a machine-only entry's
+# own "Runs on a machine you add" badge is the one place a card says that, tested in
+# test_catalog_needs_ui); Godogen's card has the GPU line, Game Dev Skills' its
 # Android export's starred optional line, whose link opens Android Skills' page; the old
 # android-sdk address opens it too.
 def test_cards_turn_install_off_without_listing_where_they_run(journey, tmp_path, monkeypatch):
@@ -68,7 +72,7 @@ def test_cards_turn_install_off_without_listing_where_they_run(journey, tmp_path
             return {disabled: b.disabled, why: why ? why.textContent : '',
                     described: b.getAttribute('aria-describedby') === (why || {}).id,
                     runs: document.querySelectorAll('[data-part=catalog-runs-on]').length,
-                    text: /Runs on/.test(document.querySelector('[data-part=catalog]').textContent)}""")
+                    text: /Runs on/.test(c.textContent)}""")
         assert got["disabled"] and got["why"] == "Not available on Mac (Apple silicon) yet" and got["described"], got
         assert got["runs"] == 0 and not got["text"], got
         # Its View workflow: the longer reason in its footer, no Runs on row.
