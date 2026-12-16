@@ -61,8 +61,9 @@ FORMATS = {"syft-json": "syft.json", "syft-table": "table.txt", "table": "table.
            "syft-text": "txt", "text": "txt", "github-json": "github.json",
            "spdx-tag-value": "spdx", "spdx": "spdx", "cyclonedx-xml": "cdx.xml",
            "cyclonedx": "cdx.xml", "purls": "purls.txt"}
-# Its options the task may not give: the run's outputs and configuration.
-REFUSED = ("-o", "--output", "--file", "--config", "-c")
+# Its options the task may not give: the run's outputs and configuration (its "template:" line
+#   names the Go template, so -t/--template is Haskap's to set for the run).
+REFUSED = ("-o", "--output", "--file", "--config", "-c", "-t", "--template")
 CHECK_REFUSED = ("--exclude", "--select-catalogers", "--override-default-catalogers",
                  "--base-path", "--scope", "-s")
 IMAGE_SUFFIXES = (".tar", ".tar.gz", ".tgz", ".oci")
@@ -139,8 +140,26 @@ SHIM = Path(__file__).resolve().parent / "shim" / "haskap_cosign.py"
 PYTHON = "/usr/bin/python3"
 
 
-# Returns: The formats the task's "formats:" line adds, as -o arguments to the outputs folder.
-# Errors: ValueError for one syft does not write.
+# Returns: The Go template file a "template:" line names (a file of the working copy), by its
+#   absolute path, for the "template" output format; "" when there is no such line.
+# Errors: ValueError when it is not a file of the working copy.
+def template_file(ctx) -> str:
+    task = (getattr(ctx, "inputs", None) or {}).get("task")
+    text = Path(task).read_text(encoding="utf-8") if task is not None else ""
+    m = re.search(r"^\s*template:\s*(\S.*?)\s*$", text, re.MULTILINE | re.IGNORECASE)
+    if not m:
+        return ""
+    ws = Path(ctx.workspace).resolve()
+    path = (ws / m.group(1)).resolve()
+    if not path.is_relative_to(ws) or not path.is_file():
+        raise ValueError(f"the template {m.group(1)!r} is not a file of the working copy")
+    return str(path)
+
+
+# Returns: The formats the task's "formats:" line adds, as -o arguments to the outputs folder,
+#   with -t <template> when it names syft's "template" format (its Go template, from a
+#   "template:" line naming a file of the working copy, as gitleaks and Trivy take one).
+# Errors: ValueError for a format syft does not write, or "template" without a "template:" line.
 def extra_outputs(ctx) -> list[str]:
     import re
 
@@ -150,11 +169,21 @@ def extra_outputs(ctx) -> list[str]:
     out: list[str] = []
     for name in [f.strip() for f in m.group(1).split(",") if f.strip()] if m else []:
         base, _, version = name.partition("@")
+        folder = ctx.outputs_dir / "formats"
+        if base == "template":
+            path = template_file(ctx)
+            if not path:
+                raise ValueError("formats: template needs a template: line naming a Go "
+                                 "template file of the working copy (syft's -t)")
+            stem = Path(path).name.removesuffix(".tmpl").removesuffix(".tpl")
+            ext = stem.rsplit(".", 1)[1] if "." in stem else "txt"
+            folder.mkdir(parents=True, exist_ok=True)
+            out += ["-o", f"template={folder / f'sbom.{ext}'}", "-t", path]
+            continue
         if base not in FORMATS and base not in ("spdx-json", "cyclonedx-json"):
             raise ValueError(f"syft writes no format {name!r} ({', '.join(sorted(FORMATS))})")
         ext = FORMATS.get(base, "spdx.json" if base == "spdx-json" else "cdx.json")
         suffix = f"-{version}" if version else ""
-        folder = ctx.outputs_dir / "formats"
         folder.mkdir(parents=True, exist_ok=True)
         out += ["-o", f"{name}={folder / f'sbom{suffix}.{ext}'}"]
     return out

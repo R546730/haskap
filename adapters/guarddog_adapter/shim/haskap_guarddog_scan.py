@@ -134,8 +134,10 @@ def _remote(remote: dict, tmp: Path) -> list[dict]:
                     f"exited with status {done.returncode}"])[-1]}}
         except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
             result = {"issues": 0, "errors": {"scan": str(exc)}, "results": {}}
+        # A local folder the task names carries its own uri (the folder's own path, not the
+        # jail's); a registry package or archive URL is named by what the task gave.
         rows.append({"ecosystem": p["ecosystem"], "path": "",
-                     "uri": (p["name"] if url else f"{p['ecosystem']}:{p['name']}")
+                     "uri": p.get("uri") or (p["name"] if url else f"{p['ecosystem']}:{p['name']}")
                             + (f"@{p['version']}" if p.get("version") else ""),
                      "archive": url, "sandboxed": sandbox, "result": result})
     return rows

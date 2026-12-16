@@ -291,6 +291,11 @@ network:
   #   osv-scalibr's enricher/reachability/java: MavenBaseURL) fetches each dependency's jar.
   # Any other host (a private Maven registry a pom.xml names, a private Go module's or a git
   # dependency's repository) is refused and recorded.
+  # And, for its offline mode (--offline-vulnerabilities --download-offline-databases, or
+  # --offline), the osv.dev vulnerability database's downloads: <ECOSYSTEM>/all.zip from
+  # osv-vulnerabilities.storage.googleapis.com (pkg/osvscanner/scan.go: RemoteHost), kept in
+  # the entry's home across runs (--local-db-path, the runner) so a later offline run reaches
+  # no host at all.
   hosts:
     - api.osv.dev
     - api.deps.dev
@@ -300,8 +305,12 @@ network:
     - index.crates.io
     - static.crates.io
     - repo1.maven.org
+    - osv-vulnerabilities.storage.googleapis.com
 sandbox:
   workspace: ro
+  # Its offline vulnerability database (--download-offline-databases), kept across runs as its
+  # own cache keeps it, in a folder of the entry's home the runner points --local-db-path at.
+  home: true
 compute:
   local: true
   machine: true

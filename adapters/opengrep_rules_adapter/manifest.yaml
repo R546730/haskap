@@ -170,6 +170,11 @@ models:
 network:
   models: proxy-only
   search: none
+  # It shares the opengrep entry's runner: a --config rule set the task names may be an
+  # https:// URL, its host added to the plan for that run alone (LaunchPlan.hosts), reached
+  # through the jail's one way out. Registry packs (p/, auto) stay refused (semgrep.dev,
+  # non-free).
+  input_hosts: true
 sandbox:
   workspace: ro
 compute:

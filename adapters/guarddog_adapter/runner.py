@@ -50,27 +50,50 @@ MARKETPLACE = "marketplace.visualstudio.com"
 
 # Returns: The registry packages the task's "package: <ecosystem> <name> [version]" lines name,
 #   as [{"ecosystem", "name", "version"}]; a name may be an archive's http(s) URL instead (its
-#   `guarddog <ecosystem> scan <url>`: downloaded, unpacked and scanned; no version), or an
-#   S3 object or prefix (s3://bucket/key: downloaded on the person's AWS account; no version).
+#   `guarddog <ecosystem> scan <url>`: downloaded, unpacked and scanned; no version), an
+#   S3 object or prefix (s3://bucket/key: downloaded on the person's AWS account; no version),
+#   or a folder of the working copy or the person's Library (resolved to its absolute path in
+#   the jail and scanned in place, `guarddog <ecosystem> scan <folder>`, with "local": True and
+#   a "uri" that is the folder's own path, not the jail's; no version).
 # Errors: ValueError for a line it cannot read, or an ecosystem it does not scan by name.
 def remote_packages(ctx) -> list[dict]:
     import re
 
     task = (getattr(ctx, "inputs", None) or {}).get("task")
     text = Path(task).read_text(encoding="utf-8") if task is not None else ""
+    ws = Path(ctx.workspace).resolve()
+    library = (getattr(ctx, "inputs", None) or {}).get("library")
     out = []
     for m in re.finditer(r"^\s*package:\s*(.+?)\s*$", text, re.MULTILINE | re.IGNORECASE):
         parts = m.group(1).split()
         if len(parts) not in (2, 3) or parts[0].lower().replace("-", "_") not in REMOTE:
             raise ValueError(f"a package: line is '<ecosystem> <name> [version]' ({', '.join(REMOTE)})"
                              f", not {m.group(1)!r}")
+        eco = parts[0].lower().replace("-", "_")
+        folder = _local_folder(ws, library, parts[1]) if "://" not in parts[1] else ("", "")
+        if len(parts) == 2 and folder[0]:
+            out.append({"ecosystem": eco, "name": folder[0], "version": None,
+                        "local": True, "uri": f"{eco}:{folder[1]}"})
+            continue
         if "://" in parts[1] and (len(parts) == 3 or not (url_host(parts[1])
                                                            or s3_bucket(parts[1]))):
             raise ValueError("a package: line's archive is an http(s) URL or an s3:// path, "
                              f"with no version, not {m.group(1)!r}")
-        out.append({"ecosystem": parts[0].lower().replace("-", "_"), "name": parts[1],
+        out.append({"ecosystem": eco, "name": parts[1],
                     "version": parts[2] if len(parts) == 3 else None})
     return out
+
+
+# Returns: (the absolute path of the folder ``name`` names inside the working copy ``ws`` or the
+#   person's ``library``, the path it is named by relative to that root), or ("", "") when it
+#   is not an existing folder of either (then the package: line names a registry package).
+def _local_folder(ws: Path, library, name: str) -> tuple[str, str]:
+    roots = [ws, *((Path(library).resolve(),) if library is not None else ())]
+    for root in roots:
+        p = (root / name).resolve()
+        if (p == root or root in p.parents) and p.is_dir():
+            return str(p), p.relative_to(root).as_posix() or "."
+    return "", ""
 
 
 # Returns: The host an archive's http(s) URL ``url`` is downloaded from (a github.com /blob/
@@ -151,6 +174,8 @@ def remote_hosts(remote: list[dict], region: str = AWS_REGION,
 
     hosts: list[str] = []
     for p in remote:
+        if p.get("local"):
+            continue
         if p["ecosystem"] == "extension":
             publisher = p["name"].split(".", 1)[0].lower()
             if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", publisher):
@@ -235,6 +260,43 @@ def targets(ws: Path) -> tuple[list[dict], list[str]]:
     if len(found) > MAX_TARGETS:
         raise ValueError(f"the working copy holds over {MAX_TARGETS} packages")
     return found, locks
+
+
+# The ecosystems GuardDog's verify has a project scanner for (guarddog.scanners
+# get_project_scanner): a "verify:" line may name a dependency file for any of them, written
+# as GuardDog's own enum spells it (github-action, not github_action).
+VERIFY_ECOSYSTEMS = ("pypi", "npm", "go", "crates", "rubygems", "github-action")
+
+
+# Returns: The dependency files the task's "verify: <ecosystem> <file>" lines name, as
+#   [{"ecosystem", "path", "uri"}]: a file of the working copy ``ws`` or the person's
+#   ``library`` whose name is not one of the defaults (requirements/base.txt, a renamed
+#   package.json), so GuardDog's verify reads it as its CLI does `guarddog <ecosystem> verify
+#   <file>`.
+# Errors: ValueError for a line it cannot read, an ecosystem its verify has no scanner for, or
+#   a file that is not one of the working copy or the Library.
+def verify_lines(ctx, ws: Path, library) -> list[dict]:
+    import re
+
+    task = (getattr(ctx, "inputs", None) or {}).get("task")
+    text = Path(task).read_text(encoding="utf-8") if task is not None else ""
+    roots = [Path(ws).resolve(), *((Path(library).resolve(),) if library is not None else ())]
+    out = []
+    for m in re.finditer(r"^\s*verify:\s*(.+?)\s*$", text, re.MULTILINE | re.IGNORECASE):
+        parts = m.group(1).split()
+        eco = parts[0].lower().replace("_", "-") if parts else ""
+        if len(parts) != 2 or eco not in VERIFY_ECOSYSTEMS:
+            raise ValueError("a verify: line is '<ecosystem> <dependency file>' "
+                             f"({', '.join(VERIFY_ECOSYSTEMS)}), not {m.group(1)!r}")
+        for root in roots:
+            p = (root / parts[1]).resolve()
+            if (root in p.parents) and p.is_file():
+                out.append({"ecosystem": eco, "path": str(p), "uri": p.relative_to(root).as_posix()})
+                break
+        else:
+            raise ValueError(f"verify: names {parts[1]!r}, not a file of the working copy or "
+                             "your Library")
+    return out
 
 
 # Returns: The dependency files in ``ws`` GuardDog's verify reads: [{"ecosystem", "path",
@@ -367,6 +429,11 @@ class _Runner:
             more, more_locks = targets(Path(library))
             found, locks = [*found, *more], [*locks, *more_locks]
             deps = [*deps, *dependency_files(Path(library))]
+        # And any dependency file the task's "verify:" lines name by a non-default path
+        # (a file found by its default name is not verified twice).
+        seen_deps = {d["path"] for d in deps}
+        deps = [*deps, *(d for d in verify_lines(ctx, ctx.workspace, library)
+                         if d["path"] not in seen_deps)]
         listed = ctx.scratch / "targets.json"
         listed.write_text(json.dumps(found, indent=1), encoding="utf-8")
         remote = remote_packages(ctx)

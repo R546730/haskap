@@ -183,6 +183,38 @@ entry_points:
       - {name: reports, kind: document, glob: "reports/*", required: false}
     timeout_s: 3600
     check: {findings: findings}
+  - id: rootfs
+    summary: >-
+      Scans an unpacked root filesystem from your Library (a folder) for known vulnerabilities
+      and secrets, with Trivy's vulnerability database.
+    argv: [trivy, rootfs]
+    inputs:
+      # Optional "trivy:" lines (--scanners, --severity, --pkg-types...); rootfs has no
+      # --compliance report.
+      - {name: task, kind: task, required: false}
+      # The unpacked root filesystem, a folder from your Library.
+      - {name: library, kind: files, required: false}
+    outputs:
+      - {name: findings, kind: scan-findings, glob: findings.sarif.json}
+      - {name: reports, kind: document, glob: "reports/*", required: false}
+    timeout_s: 3600
+    check: {findings: findings}
+  - id: vm
+    summary: >-
+      Scans a virtual machine disk image from your Library (a raw, VMDK, VHD or QCOW2 image)
+      for its packages' known vulnerabilities and its secrets, with Trivy's vulnerability
+      database.
+    argv: [trivy, vm]
+    inputs:
+      # Optional "trivy:" lines (--scanners, --severity, --compliance, --pkg-types...).
+      - {name: task, kind: task, required: false}
+      # The disk image, a file from your Library.
+      - {name: library, kind: files, required: false}
+    outputs:
+      - {name: findings, kind: scan-findings, glob: findings.sarif.json}
+      - {name: reports, kind: document, glob: "reports/*", required: false}
+    timeout_s: 3600
+    check: {findings: findings}
 models:
   protocol: none
   connections:

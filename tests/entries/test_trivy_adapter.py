@@ -59,7 +59,8 @@ def test_its_manifest_gives_every_scan_its_reports_and_the_web_for_what_it_pulls
     if e is None:
         pytest.skip("trivy is not listed in this checkout")
     m = e.manifest
-    assert [p.id for p in m.entry_points] == ["scan", "fs", "repo", "sbom", "image"]
+    assert [p.id for p in m.entry_points] == ["scan", "fs", "repo", "sbom", "image",
+                                              "rootfs", "vm"]
     for p in m.entry_points:
         assert [(o.name, o.kind, o.glob, o.required) for o in p.outputs] == [
             ("findings", "scan-findings", scanner.FINDINGS, True),
@@ -310,6 +311,74 @@ def test_its_way_out_reaches_the_servers_host_on_its_port(monkeypatch):
                       ("http://192.168.1.20:8080/", {"192.168.1.20": (8080,)})):
         monkeypatch.setattr(accounts, "env_for", lambda _m, u=url: {"TRIVY_SERVER_URL": u})
         assert entry_run.account_services(m) == want, url
+
+
+# ------------------------------------------------------------------ compliance, report options
+
+# Returns: The inner scan command the shim runs (after its own "--").
+def _inner(argv: list[str]) -> list[str]:
+    return argv[argv.index("--") + 1:]
+
+
+def test_a_compliance_line_writes_its_report_and_the_findings_from_a_plain_scan(tmp_path):
+    ctx = _ctx("trivy", tmp_path, task="trivy: --compliance docker-cis-1.6.0\nformats: table\n")
+    argv = list(trivy.RUNNER.prepare(ctx).argv)
+    # The shim runs (a compliance report is JSON or table, never the SARIF Haskap makes).
+    assert argv[:3] == [trivy.PYTHON, "-I", str(trivy.SHIM)]
+    reports = ctx.outputs_dir / trivy.REPORTS
+    assert _after(argv, "--compliance") == "docker-cis-1.6.0"
+    assert _after(argv, "--compliance-json") == str(reports / "trivy-compliance.json")
+    assert _after(argv, "--compliance-table") == str(reports / "trivy-compliance.table.txt")
+    # The findings are a plain scan's (no --compliance on it), written to its JSON then SARIF.
+    assert _after(argv, "--sarif") == str(ctx.outputs_dir / scanner.FINDINGS)
+    scan = _inner(argv)
+    assert "--compliance" not in scan and scan[-4:-2] == ["--format", "json"]
+    # Without a formats: table line, only the compliance JSON is written.
+    ctx = _ctx("trivy", tmp_path, task="trivy: --compliance docker-cis-1.6.0\n")
+    argv = list(trivy.RUNNER.prepare(ctx).argv)
+    assert "--compliance-json" in argv and "--compliance-table" not in argv
+
+
+def test_table_render_options_move_to_the_table_convert_not_the_scan(tmp_path):
+    ctx = _ctx("trivy", tmp_path, task="formats: table\ntrivy: --table-mode detailed "
+                                       "--dependency-tree --list-all-pkgs --show-suppressed\n")
+    argv = list(trivy.RUNNER.prepare(ctx).argv)
+    table = [argv[i + 1] for i, a in enumerate(argv) if a == "--table-option"]
+    assert "--table-mode" in table and "detailed" in table
+    assert "--dependency-tree" in table and "--list-all-pkgs" in table
+    scan = _inner(argv)
+    # --table-mode and --dependency-tree are off the scan (Trivy refuses --table-mode on any
+    # format but table); --list-all-pkgs and --show-suppressed stay on it (they fill the JSON
+    # report) and are given to the table convert too.
+    assert "--table-mode" not in scan and "--dependency-tree" not in scan
+    assert "--list-all-pkgs" in scan and "--show-suppressed" in scan
+    assert "--list-all-pkgs" in table and "--show-suppressed" in table
+    # They render the table report, so a formats: table line is needed.
+    with pytest.raises(ValueError, match="formats: table"):
+        trivy.RUNNER.prepare(_ctx("trivy", tmp_path, task="trivy: --table-mode detailed\n"))
+
+
+def test_rootfs_scans_a_library_folder_and_vm_a_disk_image(tmp_path, monkeypatch):
+    monkeypatch.setattr(homes, "home", lambda _i: tmp_path / "home")
+    lib = tmp_path / "library"
+    (lib / "etc").mkdir(parents=True)
+    ctx = dataclasses.replace(_ctx("trivy", tmp_path, point="rootfs"), inputs={"library": lib})
+    argv = list(trivy.RUNNER.prepare(ctx).argv)
+    assert argv[1:3] == ["rootfs", str(lib)]
+    assert _after(argv, "--db-repository") == trivy.DB
+    assert _after(argv, "--checks-bundle-repository") == trivy.CHECKS
+    # vm takes the Library's one disk image (which may have no standard extension).
+    disk = tmp_path / "disk"
+    disk.mkdir()
+    (disk / "image.qcow2").write_bytes(b"")
+    ctx = dataclasses.replace(_ctx("trivy", tmp_path, point="vm"), inputs={"library": disk})
+    assert list(trivy.RUNNER.prepare(ctx).argv)[1:3] == ["vm", str(disk / "image.qcow2")]
+    # rootfs has no compliance report (Trivy disables --compliance there).
+    ctx = dataclasses.replace(
+        _ctx("trivy", tmp_path, point="rootfs", task="trivy: --compliance docker-cis-1.6.0\n"),
+        inputs={"task": tmp_path / "task.md", "library": lib})
+    with pytest.raises(ValueError, match="no --compliance"):
+        trivy.RUNNER.prepare(ctx)
 
 
 # ------------------------------------------------------------------ jailed real runs
