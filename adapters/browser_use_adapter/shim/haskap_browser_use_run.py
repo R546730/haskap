@@ -14,6 +14,9 @@
 #   With ``browser: cloud`` (its options' "browser") its browser is its own default, a Browser
 #   Use Cloud browser on the person's account (Browser() with its cloud options), reached
 #   through the run's one way out (its adapter sets it up).
+#   Its secret values (Agent(sensitive_data=...)) come from --sensitive (a JSON mapping the
+#   adapter wrote): the model types each with type_secret("name") and only ever sees
+#   <secret:name>; the values travel to the REPL worker over that worker's loopback channel.
 #   Writes its answer (result.md) and its record (run.json: status, steps, usage, error,
 #   downloads, searches, browser) to the outputs folder.
 # Used by: adapters/browser_use_adapter/runner.py (the entry point's command).
@@ -108,6 +111,10 @@ async def _run(args) -> int:
     # Its own options from the task (its adapter checked them): the Browser's, the Agent's.
     given = json.loads(Path(args.options).read_text(encoding="utf-8")) if args.options else {}
     options = dict(given.get("options") or {})
+    # Its secret values (its adapter checked their shape): referenced by name in the task, typed
+    # with type_secret(), never shown to the model (browser-use redacts them).
+    sensitive = (json.loads(Path(args.sensitive).read_text(encoding="utf-8"))
+                 if args.sensitive else None)
     browser_opts = {k: options.pop(k) for k in ("allowed_domains", "prohibited_domains",
                                                 "block_ip_addresses", "cloud_profile_id",
                                                 "cloud_proxy_country_code", "cloud_timeout",
@@ -123,7 +130,8 @@ async def _run(args) -> int:
     agent = Agent(task, llm=model_for(args.model, args.provider),
                   browser=(Browser(**browser_opts) if kind == "cloud" else
                            Browser(cdp_url=os.environ["HASKAP_BROWSER_CDP"], **browser_opts)),
-                  workspace=args.workspace, web_search=search is not None, **options)
+                  workspace=args.workspace, web_search=search is not None,
+                  sensitive_data=sensitive, **options)
     result = await agent.run(max_steps=args.max_steps, timeout=args.timeout)
     final = result.final_result() or ""
     (out / "result.md").write_text((final.strip() or "(browser-use gave no answer)") + "\n",
@@ -166,6 +174,7 @@ def main() -> int:
     ap.add_argument("--max-steps", type=int, default=25)
     ap.add_argument("--timeout", type=float, default=1500)
     ap.add_argument("--options", default="")
+    ap.add_argument("--sensitive", default="")
     args = ap.parse_args()
     try:
         return asyncio.run(_run(args))

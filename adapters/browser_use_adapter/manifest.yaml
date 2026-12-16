@@ -150,6 +150,12 @@ entry_points:
       # turns, 25 by default) and its own options ("mode: ultrafast", "reasoning: high",
       # "judge: off", "allowed-domains: example.com"...: adapters/browser_use_adapter/runner.py).
       - {name: task, kind: task}
+      # Secret values for this run (browser-use's sensitive_data): a JSON mapping
+      # {"name": "value"} (or {"https://site": {"name": "value"}} to type a value only on that
+      # site). The task names each secret; its model types one with type_secret("name") and
+      # never sees it (<secret:name> everywhere browser-use shows the model text). Read here,
+      # never from the task (adapters/browser_use_adapter/runner.py sensitive_of).
+      - {name: sensitive, kind: data, required: false}
       # Files from your Library, read-only (harness.entries.run).
       - {name: library, kind: files, required: false}
     outputs:
