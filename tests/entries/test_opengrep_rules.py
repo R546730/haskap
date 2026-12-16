@@ -164,6 +164,89 @@ def test_its_own_run_gives_each_of_its_rule_folders(tmp_path, monkeypatch):
     assert inst in plan.ro
 
 
+# ------------------------------------------------------------------ the opengrep entry's gaps
+
+def _og_ctx(tmp_path: Path, task: str = "", point: str = "scan") -> RunContext:
+    from harness.entries import install
+
+    e = _e("opengrep")
+    inst = tmp_path / "inst"
+    prog = install.program(e, inst)
+    prog.parent.mkdir(parents=True, exist_ok=True)
+    prog.write_text("#!/bin/sh\n")
+    ctx = _ctx("opengrep", tmp_path, inst)
+    pt = next(p for p in e.manifest.entry_points if p.id == point)
+    inputs: dict = {}
+    if task:
+        (tmp_path / "task.md").write_text(task)
+        inputs["task"] = tmp_path / "task.md"
+    return dataclasses.replace(ctx, entry_point=pt, inputs=inputs)
+
+
+def test_a_config_url_is_allowed_and_its_host_added_but_a_registry_pack_is_refused(tmp_path):
+    mod = _runner("opengrep")
+    ctx = _og_ctx(tmp_path, "opengrep: --config https://example.com/rules.yaml\n")
+    plan = mod.RUNNER.prepare(ctx)
+    assert plan.hosts == ("example.com",)
+    assert "--config" in plan.argv and "https://example.com/rules.yaml" in plan.argv
+    # Its manifest lets the way out reach the hosts its run names.
+    assert _e("opengrep").manifest.network.input_hosts is True
+    # A registry pack (semgrep.dev, non-free) and an http:// URL stay refused.
+    for bad in ("opengrep: --config p/python\n", "opengrep: --config auto\n",
+                "opengrep: --config http://example.com/r.yaml\n",
+                "opengrep: --config https://user@example.com/r.yaml\n"):
+        with pytest.raises(ValueError):
+            mod.RUNNER.prepare(_og_ctx(tmp_path, bad))
+
+
+def test_the_test_entry_point_keeps_opengreps_rule_tests_as_a_report(tmp_path):
+    mod = _runner("opengrep")
+    plan = mod.RUNNER.prepare(_og_ctx(tmp_path, "opengrep: --config myrules\n", point="test"))
+    argv = list(plan.argv)
+    # It captures opengrep's own output (no SARIF findings file) to the report.
+    report = str(tmp_path / "out" / "reports" / mod.TEST_REPORT)
+    assert argv[:3] == ["/bin/sh", "-c", 'exec "$@" > "$HASKAP_OPENGREP_TEST"']
+    assert plan.env["HASKAP_OPENGREP_TEST"] == report
+    assert "--test" in argv and "--sarif-output" not in argv
+    assert (tmp_path / "out" / "reports").is_dir()
+    # --validate validates the rule files instead, with no scan target.
+    v = list(mod.RUNNER.prepare(_og_ctx(tmp_path, "opengrep: --validate --config r\n",
+                                        point="test")).argv)
+    assert "--validate" in v and "--test" not in v and v[-1] != "."
+    # Its outcome: a report kept means it ran (failing tests are still a completed run).
+    (tmp_path / "out" / "reports").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "out" / "reports" / mod.TEST_REPORT).write_text("1/1 passed\n")
+    ctx = _og_ctx(tmp_path, point="test")
+    assert mod.RUNNER.interpret(ctx, 0, (), ()).status == "completed"
+    assert mod.RUNNER.interpret(ctx, 1, (), ()).status == "completed"
+    assert mod.RUNNER.interpret(ctx, 2, (), ()).status == "failed"
+
+
+def test_baseline_commit_runs_on_a_writable_copy_with_its_git(tmp_path, monkeypatch):
+    from harness.runtime import host_git, own_git
+
+    mod = _runner("opengrep")
+    monkeypatch.setattr(host_git, "git_binary", lambda: "/usr/bin/git")
+    monkeypatch.setattr(own_git, "read_roots", list)
+    ws = tmp_path / "ws"
+    (ws / ".git").mkdir(parents=True)
+    (ws / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+    (ws / "app.py").write_text("x = 1\n")
+    plan = mod.RUNNER.prepare(_og_ctx(tmp_path, "opengrep: --config r --baseline-commit HEAD~1\n"))
+    copy = tmp_path / "scratch" / mod.BASELINE_COPY
+    # The scan runs in the copy (its .git is writable there for `git worktree add`), not the
+    # read-only working copy; git is on its PATH.
+    assert plan.chdir == copy and (copy / ".git" / "HEAD").is_file()
+    assert (copy / "app.py").is_file() and plan.argv[-1] == "."
+    assert plan.env["PATH"].startswith("/usr/bin:")
+    # A working copy without git is told so.
+    (tmp_path / "ws2").mkdir()
+    bad = dataclasses.replace(_og_ctx(tmp_path, "opengrep: --baseline-commit HEAD~1\n"),
+                              workspace=tmp_path / "ws2")
+    with pytest.raises(ValueError, match="git repository"):
+        mod.RUNNER.prepare(bad)
+
+
 # ------------------------------------------------------------------ jailed
 
 def _ready() -> bool:

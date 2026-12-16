@@ -9,6 +9,12 @@
 #   --hidden, --no-ignore, --binary, --type, --exclude...); acting as a check
 #   (RunContext.as_check) it runs with --isolated, so a scanned repository cannot add words to
 #   its dictionary or exclude files.
+#   The task's "formats:" line adds its other reports beside the SARIF findings, in reports/:
+#   json, brief and long (its --format). typos writes one format a run to its standard output,
+#   so the check runs once for the SARIF findings and once for each report
+#   (adapters/_shared/injail/each_format.py). On the fix entry point a "typos: --diff" line
+#   writes a preview of its corrections (a unified diff, reports/typos.diff) and leaves the
+#   working copy unchanged, since typos refuses --diff together with --write-changes.
 # Used by: harness.entries.run (loaded from this file as RUNNER).
 
 from __future__ import annotations
@@ -16,8 +22,16 @@ from __future__ import annotations
 import shutil
 
 from adapters._shared import lint, scanner
+from adapters.gitleaks_adapter.runner import SHIM, asked_formats, each_format
 
 RAW = "typos.sarif.json"
+# Its other reports a formats: line may ask for (its --format), in the outputs' reports/
+# folder: {name: the file's extension}; each is one its own run writes to its standard output.
+# Its sarif is the findings', and silent writes nothing.
+REPORTS = "reports"
+FORMATS = {"json": "json", "brief": "brief.txt", "long": "long.txt"}
+# The diff preview the fix entry point writes when a typos: line gives --diff.
+DIFF = "typos.diff"
 # Its own exit codes: 0 no typos, 2 typos found (the check ran either way); 1 an error.
 RAN = frozenset({0, 2})
 FAILED = {1: "it could not run (an error of its own)", 64: "a bad option or path"}
@@ -41,23 +55,57 @@ class _Runner:
 
     def prepare(self, ctx):
         own = scanner.honours_project(ctx)
-        options = scanner.task_options(ctx, "typos", REFUSED + (() if own else CHECK_REFUSED))
+        point = getattr(getattr(ctx, "entry_point", None), "id", "")
+        refused = REFUSED + (() if own else CHECK_REFUSED)
+        # On the fix entry point --diff is allowed (a preview of its corrections instead of
+        # writing them); it stays refused elsewhere.
+        if point == "fix":
+            refused = tuple(r for r in refused if r != "--diff")
+        options = scanner.task_options(ctx, "typos", refused)
         controls = [] if own else ["--isolated"]
-        if getattr(getattr(ctx, "entry_point", None), "id", "") == "fix":
+        asked = asked_formats(ctx, FORMATS, name="typos")
+        if asked and point != "check":
+            raise ValueError("typos's other reports (formats:) are its check's")
+        if point == "fix":
+            if "--diff" in options:
+                # A preview, not a change: --diff writes a unified diff to its standard output
+                # and the working copy is left as it is (typos refuses --diff with
+                # --write-changes).
+                options = [o for o in options if o != "--diff"]
+                report = ctx.outputs_dir / REPORTS / DIFF
+                report.parent.mkdir(parents=True, exist_ok=True)
+                argv = lint.to_file(report, [scanner.program(ctx), *controls, "--diff",
+                                             *options, "."])
+                return scanner.plan(ctx, argv, scanner.env(ctx))
             argv = [scanner.program(ctx), *controls, "--write-changes", *options, "."]
             return scanner.plan(ctx, argv, scanner.env(ctx), writes=True)
-        argv = lint.to_file(ctx.scratch / RAW, [scanner.program(ctx), *controls, *options,
-                                                "--format", "sarif", *scanner.targets(ctx)])
-        return scanner.plan(ctx, argv, scanner.env(ctx))
+        if not asked:
+            argv = lint.to_file(ctx.scratch / RAW, [scanner.program(ctx), *controls, *options,
+                                                    "--format", "sarif", *scanner.targets(ctx)])
+            return scanner.plan(ctx, argv, scanner.env(ctx))
+        # Its other reports, as the task's formats: line asks, in reports/: each its own run,
+        # the SARIF findings first, every one written to its standard output (typos has no
+        # output-file option), through the shim that runs a program once for each format.
+        folder = ctx.outputs_dir / REPORTS
+        folder.mkdir(parents=True, exist_ok=True)
+        command = [scanner.program(ctx), *controls, *options, "--format", "{format}",
+                   *scanner.targets(ctx)]
+        runs = [("sarif", str(ctx.scratch / RAW), []),
+                *((n, str(folder / f"typos.{FORMATS[n]}"), []) for n in asked)]
+        argv = each_format(command, runs, RAN, stdout=("sarif", *asked))
+        return scanner.plan(ctx, argv, scanner.env(ctx), ro=(SHIM,))
 
     def interpret(self, ctx, returncode, outputs, problems):
         if getattr(getattr(ctx, "entry_point", None), "id", "") == "fix":
             from harness.entries.contract import Outcome
 
-            # (It exits 2 when it found typos, which it then corrected.)
+            # (It exits 2 when it found typos, which it then corrected, or wrote a diff of.)
+            diff = (ctx.outputs_dir / REPORTS / DIFF).is_file()
             if returncode in RAN and not problems:
                 return Outcome(status="completed", outputs=outputs,
-                               detail="typos corrected the working copy's typos.")
+                               detail="typos wrote a diff preview of its corrections (the "
+                                      "working copy is unchanged)." if diff else
+                                      "typos corrected the working copy's typos.")
             return Outcome(status="failed", outputs=outputs, problems=problems,
                            detail=f"typos exited with status {returncode}: "
                                   + FAILED.get(returncode, "it could not run") + ".")

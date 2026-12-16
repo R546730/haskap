@@ -5,13 +5,18 @@
 #   answer record (answer.json: status, answer, references, the evidence it used and from
 #   which file). PaperQA's own command line only logs its answer, so this is how its answer
 #   becomes a file; nothing of PaperQA is changed. Every setting is a documented one: its
-#   models (answer, evidence summaries, agent, enrichment) one LiteLLM model at the given base
-#   URL, its embeddings its preset's at Haskap's embeddings route (routed), its metadata
+#   models (answer, evidence summaries, agent, enrichment) the run's model at the given base
+#   URL, or a model a task named for the summary, agent or enrichment role (--summary-llm,
+#   --agent-llm, --enrichment-llm), each its own LiteLLM client at that same base URL; its
+#   embeddings its preset's at Haskap's embeddings route (routed), its metadata
 #   lookups only with --details, its pictures and tables parsed as its own default does
 #   (multimodal, described by its enrichment model), its index in the given folder, its
 #   PDFs read by the reader --reader names (its own packages: pypdf, its default; pypdf with
 #   pdfplumber's figures and tables, "pypdf-enhanced"; PyMuPDF; Docling; Nvidia's
-#   nemotron-parse), as its parsing.parse_pdf setting. With --web (a run with a search
+#   nemotron-parse), as its parsing.parse_pdf setting. With --search it searches the papers'
+#   index for the words instead of answering; with --answers-index too, it searches the index
+#   of prior answers PaperQA keeps as it answers (its `pqa --index answers search`), so a later
+#   search reuses earlier work. With --web (a run with a search
 #   grant), it first searches the web once for the question through Haskap's search service
 #   (HASKAP_SEARCH_URL), has Haskap open each page found (HASKAP_FETCH_URL; both on the run's one way out, counted against the run's
 #   search and fetch limits) and writes each page's text as a text paper (web-<n>.txt,
@@ -40,6 +45,8 @@ from pathlib import Path
 # The most results one search asks for, and the most of a page's text a paper keeps.
 WEB_RESULTS = 5
 PAGE_CHARS = 200_000
+# The most of a prior answer's text a "index: answers" search shows under its question.
+ANSWER_SNIPPET = 500
 
 # Its PDF readers (its packages/), by the name a task gives one: the function its
 # parsing.parse_pdf setting names. pypdf is the one a plain install of PaperQA reads with
@@ -128,34 +135,46 @@ def web_papers(question: str, papers: Path) -> dict[str, dict]:
 
 
 # Returns: PaperQA's Settings for these arguments.
-def settings_for(args: argparse.Namespace):
-    from paperqa import Settings
-
-    # Its LLM client's wait for each answer (fhlmi's router_kwargs, over its default of 60
-    # seconds, lmi.utils.get_litellm_retrying_config), its three retries kept.
-    params = {"model": args.model, "api_base": args.api_base}
-    if args.model.startswith("openai/"):
+# Returns: A LiteLLM router config for one ``model`` at Haskap's proxy (``api_base``): its wait
+#   for each answer (fhlmi's router_kwargs, over its default of 60 seconds,
+#   lmi.utils.get_litellm_retrying_config), its three retries kept.
+def _llm_config(model: str, api_base: str, timeout: float) -> dict:
+    params = {"model": model, "api_base": api_base}
+    if model.startswith("openai/"):
         # Its own tool calls' parameters, sent on the OpenAI-compatible route for a model newer
         # than this LiteLLM's list knows (it refuses tool_choice for gpt-5.5); on the Anthropic
         # route LiteLLM translates them itself.
         params["allowed_openai_params"] = ["tools", "tool_choice"]
-    config = {"model_list": [{"model_name": args.model, "litellm_params": params}],
-              "router_kwargs": {"timeout": args.timeout, "num_retries": 3}}
+    return {"model_list": [{"model_name": model, "litellm_params": params}],
+            "router_kwargs": {"timeout": timeout, "num_retries": 3}}
+
+
+def settings_for(args: argparse.Namespace):
+    from paperqa import Settings
+
+    config = _llm_config(args.model, args.api_base, args.timeout)
+    # Its model roles: the run's model, or the one the task named for a role (--summary-llm,
+    # --agent-llm, --enrichment-llm), each its own client at Haskap's proxy.
+    summary = args.summary_llm or args.model
+    agent_llm = args.agent_llm or args.model
+    enrichment = args.enrichment_llm or args.model
     # Its preset (its configs/: high_quality, fast, wikicrow...), then the run's model in every
     # place one is named, the task's settings, its embeddings at Haskap's proxy (routed), and
     # its metadata lookups when asked for.
     base = Settings.from_name(args.preset) if args.preset else Settings()
     doc = base.model_dump(mode="python")
-    doc.update(llm=args.model, llm_config=config, summary_llm=args.model,
-               summary_llm_config=config)
+    doc.update(llm=args.model, llm_config=config, summary_llm=summary,
+               summary_llm_config=_llm_config(summary, args.api_base, args.timeout))
     doc.setdefault("answer", {})["max_concurrent_requests"] = args.max_concurrent
     parsing = doc.setdefault("parsing", {})
     # Its pictures and tables read as its own default does (multimodal, enriched by its
-    # enrichment model: the run's), unless the task's settings say otherwise.
-    parsing.update(use_doc_details=bool(args.details), enrichment_llm=args.model,
-                   enrichment_llm_config=config, parse_pdf=READERS[args.reader])
+    # enrichment model: the run's, or the one the task named), unless the task's settings say so.
+    parsing.update(use_doc_details=bool(args.details), enrichment_llm=enrichment,
+                   enrichment_llm_config=_llm_config(enrichment, args.api_base, args.timeout),
+                   parse_pdf=READERS[args.reader])
     agent = doc.setdefault("agent", {})
-    agent.update(agent_llm=args.model, agent_llm_config=config)
+    agent.update(agent_llm=agent_llm,
+                 agent_llm_config=_llm_config(agent_llm, args.api_base, args.timeout))
     agent.setdefault("index", {}).update(paper_directory=args.papers,
                                           index_directory=args.index)
     for item in args.setting or ():
@@ -223,13 +242,23 @@ def files_of(session, papers: Path) -> dict[str, str]:
 
 
 # Its `pqa search`: the papers' index (built, or brought up to date with the folder, as its
-# own get_directory_index does) searched for ``words`` with its full-text search; writes
-# report.md (each matching paper, best first) and search.json.
+# own get_directory_index does) searched for ``words`` with its full-text search; or, with
+# --answers-index, the index of prior answers PaperQA keeps as it answers (its `pqa --index
+# answers search`), so a later question reuses earlier work. Writes report.md (each match, best
+# first) and search.json.
 # Returns: 0 with matches, 3 with none.
 def search(words: str, args) -> int:
     import asyncio
 
     from paperqa.agents.main import index_search
+
+    if args.answers_index:
+        # Its prior-answers index ("answers"), in the index folder kept for the papers (every
+        # earlier ask wrote its answer there, agent_query.answers_index): searched on its own,
+        # no papers index built.
+        found = asyncio.run(index_search(words, index_name="answers",
+                                         index_directory=args.index))
+        return _write_answers(words, found, Path(args.out))
     from paperqa.agents.search import get_directory_index
 
     settings = settings_for(args)
@@ -250,6 +279,35 @@ def search(words: str, args) -> int:
                                                  "results": rows}, indent=2) + "\n",
                                      encoding="utf-8")
     print(f"{len(rows)} paper(s) match")
+    return 0 if rows else 3
+
+
+# Writes the prior answers ``found`` (its answers index's hits for ``words``: each an
+# AnswerResponse and its file) to report.md (the question, then its answer's start) and
+# search.json, in ``out``.
+# Returns: 0 with matches, 3 with none.
+def _write_answers(words: str, found, out: Path) -> int:
+    rows = []
+    for response, filename in found:
+        session = getattr(response, "session", None)
+        rows.append({"file": filename,
+                     "question": (getattr(session, "question", "") or "").strip(),
+                     "answer": (getattr(session, "answer", "") or "").strip()})
+    out.mkdir(parents=True, exist_ok=True)
+    lines = [f"# Prior answers matching: {words}", ""]
+    if rows:
+        for n, r in enumerate(rows, 1):
+            snippet = r["answer"][:ANSWER_SNIPPET] + ("…" if len(r["answer"]) > ANSWER_SNIPPET
+                                                      else "")
+            lines += [f"{n}. **{r['question'] or '(question)'}**", "",
+                      snippet or "(no answer)", ""]
+    else:
+        lines.append("No prior answer matches.")
+    (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (out / "search.json").write_text(json.dumps({"query": words, "index": "answers",
+                                                 "results": rows}, indent=2) + "\n",
+                                     encoding="utf-8")
+    print(f"{len(rows)} prior answer(s) match")
     return 0 if rows else 3
 
 
@@ -345,6 +403,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--index", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--model", required=True)
+    # A model the task named for one of its roles (else the run's model, --model), in LiteLLM
+    # form; the run's grant stands each for itself at Haskap's proxy (its role models).
+    ap.add_argument("--summary-llm", default="")
+    ap.add_argument("--agent-llm", default="")
+    ap.add_argument("--enrichment-llm", default="")
     ap.add_argument("--api-base", required=True)
     ap.add_argument("--max-concurrent", type=int, default=4)
     ap.add_argument("--timeout", type=float, default=60.0)
@@ -358,6 +421,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="first add the pages a web search finds as text papers")
     ap.add_argument("--search", action="store_true",
                     help="its `pqa search`: the papers' index searched for the words")
+    ap.add_argument("--answers-index", action="store_true",
+                    help="search its index of prior answers, not the papers (with --search)")
     ap.add_argument("--zotero", default="",
                     help="its Zotero papers: ZoteroDB.iterate's options, as JSON")
     ap.add_argument("--zotero-storage", default="",

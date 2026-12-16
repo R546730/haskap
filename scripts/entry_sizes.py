@@ -13,6 +13,9 @@
 # (its lockfile pins hashes, not sizes, and its image's size is known only once it is pulled).
 # A vendor program entries need (adapters/index.yaml requirements) has a row of its own, counted
 # in with each entry that needs it (sizes.estimate).
+# An entry whose appliance runs on a machine's own Docker (sandbox.appliance: ARTEX) also gets
+# "machine", what its images take there, measured from this computer's Docker when it holds them all
+# (else the earlier figure is kept); it is apart from its size, which is what this computer gets.
 # Nothing is downloaded. The output is sorted, so a refresh's diff shows only what changed.
 
 from __future__ import annotations
@@ -20,6 +23,8 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -45,6 +50,37 @@ def earlier_pin(entry) -> Path | None:
     except OSError:
         return None
     return max(found, key=lambda p: p.stat().st_mtime) if found else None
+
+
+# Returns: The bytes the images of ``entry``'s appliance (sandbox.appliance.images, not the
+#   optional ones) take in this computer's Docker, a layer several share counted once; None when
+#   it has no appliance, or Docker or one of the images is not here.
+def machine_bytes(entry) -> int | None:
+    appliance = getattr(entry.manifest.sandbox, "appliance", None)
+    docker = shutil.which("docker")
+    if appliance is None or not appliance.images or docker is None:
+        return None
+
+    def ask(*args: str) -> str:
+        return subprocess.run([docker, *args], capture_output=True, text=True, check=True,
+                              timeout=60).stdout
+
+    total, seen = 0, set()
+    for img in appliance.images:
+        ref = f"{img.ref}@{img.digest}"
+        try:
+            got = json.loads(ask("image", "inspect", ref))[0]
+            steps = ask("history", "--no-trunc", "--human=false", "--format", "{{.Size}}", ref)
+        except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+            return None
+        layers = got["RootFS"]["Layers"]
+        # Newest first, a step that made no layer 0: the rest are the layers' sizes, unpacked.
+        made = [int(s) for s in reversed(steps.split()) if int(s)]
+        total += int(got["Size"])
+        if len(made) == len(layers):
+            total -= sum(n for layer, n in zip(layers, made, strict=True) if layer in seen)
+        seen.update(layers)
+    return total
 
 
 # Returns: Entry ``entry``'s row of the estimates, as measured on this computer now.
@@ -100,6 +136,11 @@ def main(argv: list[str] | None = None) -> int:
             # Its GPU environments' size, measured on a computer with an NVIDIA GPU, is kept
             # where this one has none to measure.
             r["gpu"] = sizes.data(args.out)["entries"][e.id]["gpu"]
+        machine = machine_bytes(e) or ((sizes.data(args.out).get("entries") or {})
+                                       .get(e.id, {}).get("machine")
+                                       if getattr(e.manifest.sandbox, "appliance", None) else None)
+        if machine:
+            r["machine"] = machine
         if r["basis"] == "unknown" and before.get(e.id, {}).get("bytes") is not None:
             r = {**before[e.id], "note": "kept from an earlier measurement"}
         else:

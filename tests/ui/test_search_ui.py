@@ -204,7 +204,7 @@ def test_a_refused_routes_card_says_why_and_check_again_is_the_one_search(world,
                       " const p = document.getElementById('search-chatgpt');"
                       " return {text: p.innerText, status: p.dataset.status,"
                       " button: !!document.getElementById('search-check-chatgpt'),"
-                      " others: [...document.querySelectorAll('[data-part=search-check]')].length}")
+                      " others: [...document.querySelectorAll('[data-part=search-check]')].filter(b => !b.closest('#web-search')).length}")
         assert got["status"] == "refused" and got["button"] and got["others"] == 1
         assert got["text"].startswith("Web search is not available: OpenAI refused search for "
                                       "this ChatGPT sign-in on Codex")

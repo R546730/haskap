@@ -72,6 +72,55 @@ def test_package_lines_name_every_ecosystem_its_cli_scans_and_archive_urls(tmp_p
             mod.remote_packages(_ctx(tmp_path, bad))
 
 
+def test_a_package_line_may_name_a_folder_of_the_working_copy_or_library(tmp_path):
+    # A folder the line names is scanned in place (guarddog <ecosystem> scan <folder>), with
+    # its absolute path in the jail and a uri that is its own path, not the jail's.
+    (tmp_path / "triage" / "sneaky").mkdir(parents=True)
+    got = mod.remote_packages(_ctx(tmp_path, "package: pypi ./triage\n"))
+    assert got == [{"ecosystem": "pypi", "name": str((tmp_path / "triage").resolve()),
+                    "version": None, "local": True, "uri": "pypi:triage"}]
+    # A local folder needs no network, so it adds no host (unlike an archive URL or an
+    # extension's Marketplace).
+    assert mod.remote_hosts(got) == () and mod.http_hosts(got) == ()
+    # An extension folder is a local scan too (no Marketplace look-up).
+    (tmp_path / "ext").mkdir()
+    ext = mod.remote_packages(_ctx(tmp_path, "package: extension ext\n"))
+    assert ext[0]["local"] and mod.remote_hosts(ext) == ()
+    # A bare name that is not a folder stays a registry package.
+    reg = mod.remote_packages(_ctx(tmp_path, "package: pypi requests\n"))
+    assert reg == [{"ecosystem": "pypi", "name": "requests", "version": None}]
+    # A folder of the person's Library resolves there too.
+    lib = tmp_path / "lib"
+    (lib / "vendored").mkdir(parents=True)
+    ctx = dataclasses.replace(_ctx(tmp_path, "package: npm vendored\n"),
+                              inputs={"task": tmp_path / "task.md", "library": lib})
+    out = mod.remote_packages(ctx)
+    assert out[0] == {"ecosystem": "npm", "name": str((lib / "vendored").resolve()),
+                      "version": None, "local": True, "uri": "npm:vendored"}
+
+
+def test_a_verify_line_checks_a_dependency_file_by_a_non_default_name(tmp_path):
+    (tmp_path / "requirements").mkdir()
+    (tmp_path / "requirements" / "base.txt").write_text("requests==2.19.0\n")
+    ctx = _ctx(tmp_path, "verify: pypi requirements/base.txt\n")
+    assert mod.verify_lines(ctx, ctx.workspace, None) == [
+        {"ecosystem": "pypi", "path": str((tmp_path / "requirements" / "base.txt").resolve()),
+         "uri": "requirements/base.txt"}]
+    # github_action is spelled as GuardDog's enum does (github-action).
+    (tmp_path / "ci.yml").write_text("on: push\n")
+    got = mod.verify_lines(_ctx(tmp_path, "verify: github_action ci.yml\n"), ctx.workspace, None)
+    assert got[0]["ecosystem"] == "github-action"
+    # A file of the person's Library is read too.
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    (lib / "prod.txt").write_text("flask==1.0\n")
+    assert mod.verify_lines(_ctx(tmp_path, "verify: pypi prod.txt\n"), ctx.workspace, lib)[0][
+        "uri"] == "prod.txt"
+    for bad in ("verify: maven pom.xml\n", "verify: pypi missing.txt\n", "verify: pypi\n"):
+        with pytest.raises(ValueError):
+            mod.verify_lines(_ctx(tmp_path, bad), ctx.workspace, None)
+
+
 def test_guarddog_lines_give_its_metadata_and_zip_password(tmp_path):
     rules, _settings = mod.guarddog_options(["--zip-password", "s3cret", "--metadata=m.json",
                                              "-x", "typosquatting"])

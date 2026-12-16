@@ -77,3 +77,11 @@ test('the spellchecker follows Haskap\'s language: its own dictionary, else a re
   for(const code of ['zh','ja','','x','fr-CA','../fr'])assert.deepEqual(p.spellLanguages(code,avail),[],code);assert.deepEqual(p.spellLanguages('fr',null),[]);
   const main=fs.readFileSync(path.join(__dirname,'../main.cjs'),'utf8');assert(main.includes('x-haskap-language-in-force'));assert(main.includes("process.platform!=='darwin'"));
 });
+
+test('the page a run built is shown only from its own address, on the backend\'s port',()=>{
+  const origin='http://127.0.0.1:8765',token='0123456789abcdef0123456789abcdef',page='http://'+token+'.localhost:8765/';
+  assert(p.sitePage(page,origin));assert(p.sitePage(page+'assets/a.js?x=1',origin));
+  for(const url of ['http://'+token+'.localhost:8766/','https://'+token+'.localhost:8765/','http://'+token+'.localhost.evil.com:8765/','http://'+token+'.evil.com:8765/','http://x.localhost:8765/','http://localhost:8765/','http://a@'+token+'.localhost:8765/','http://'+token+'.localhost:8765','javascript:1',null])assert(!p.sitePage(url,origin),String(url));
+  assert(!p.sitePage(page,null));assert(!p.backendNavigation(page,origin));assert(!p.backendResource(page,origin));assert.equal(p.externalURL(page),null);
+  assert(!p.workspacePermission('clipboard-sanitized-write',page,origin));assert(!p.workspacePermission('media',page,origin,['audio']));
+});

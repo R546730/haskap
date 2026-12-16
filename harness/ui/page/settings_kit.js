@@ -93,17 +93,17 @@ pre.code.set-code{white-space:pre;overflow:auto;max-width:100%;max-height:260px;
 /* Every <details> in the page: the same chevron, no filled triangle. */
 details>summary{list-style:none}
 details>summary::-webkit-details-marker{display:none}
-details>summary:not(:has(svg)):not(.no-chev):not(.er-dd>summary)::before{content:"";display:inline-block;width:12px;height:12px;margin-inline-end:7px;vertical-align:-1px;flex:none;background:currentColor;opacity:.65;
+details>summary:not(:has(svg)):not(.no-chev)::before{content:"";display:inline-block;width:12px;height:12px;margin-inline-end:7px;vertical-align:-1px;flex:none;background:currentColor;opacity:.65;
   -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M4.5 3l3 3-3 3' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M4.5 3l3 3-3 3' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
   transition:transform .18s ease}
-details[open]>summary:not(:has(svg)):not(.no-chev):not(.er-dd>summary)::before{transform:rotate(90deg)}
+details[open]>summary:not(:has(svg)):not(.no-chev)::before{transform:rotate(90deg)}
 @media(prefers-reduced-motion:reduce){details>summary::before{transition:none}}
 /* Right to left, a closed chevron points left (toward the inline end, mirrored by scale, which
    composes with the transform that turns it); open, it still turns down. */
-[dir=rtl] .ui-chev,[dir=rtl] .cmp-mm-chev,[dir=rtl] details>summary:not(:has(svg)):not(.no-chev):not(.er-dd>summary)::before{scale:-1 1}
+[dir=rtl] .ui-chev,[dir=rtl] .cmp-mm-chev,[dir=rtl] details>summary:not(:has(svg)):not(.no-chev)::before{scale:-1 1}
 .proj-toggle>.ui-chev{width:12px;height:12px}
-@media(forced-colors:active){details>summary:not(:has(svg)):not(.no-chev):not(.er-dd>summary)::before{background:CanvasText}}
+@media(forced-colors:active){details>summary:not(:has(svg)):not(.no-chev)::before{background:CanvasText}}
 /* A list in a fold: one line each, with its state on the right. */
 .set-ask{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap;border:1px solid var(--line);background:var(--panel);border-radius:min(12px,var(--r-cap));padding:10px 12px}
 .set-ask b{font-weight:600}

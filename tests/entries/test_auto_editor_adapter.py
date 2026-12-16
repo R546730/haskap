@@ -179,6 +179,65 @@ def _runner_prepare_export(tmp_path):
         _runner().RUNNER.prepare(ctx)
 
 
+def _prepare(r, tmp_path, task_text, media_name="in.mp4"):
+    from unittest import mock
+
+    from adapters._shared import scanner
+    from harness.entries.contract import RunContext
+
+    e = _entry()
+    ws = tmp_path / "ws"
+    ws.mkdir(parents=True, exist_ok=True)
+    (ws / media_name).write_bytes(b"x")
+    task = tmp_path / "t.md"
+    task.write_text(task_text)
+    ctx = RunContext(entry=e, entry_point=e.manifest.entry_points[0], install_dir=tmp_path,
+                     workspace=ws, outputs_dir=tmp_path / "o", scratch=tmp_path / "s",
+                     inputs={"task": task}, connection="api_key", model="", proxy_port=0,
+                     proxy_token="")
+    with mock.patch.object(scanner, "program", lambda c: "/x/auto-editor"):
+        return r.RUNNER.prepare(ctx)
+
+
+# The output container and type are the task's to choose (output:), written as edited.<ext>; a
+# container it does not write is refused.
+def test_the_output_container_comes_from_the_task(tmp_path):
+    r = _runner()
+    for ext in ("mkv", "mov", "webm", "gif", "mp3", "wav"):
+        plan = _prepare(r, tmp_path / ext, f"output: {ext}\n")
+        argv = list(plan.argv)
+        assert argv[argv.index("-o") + 1].endswith(f"/edited.{ext}"), (ext, argv)
+    # A bare video input with no output: line still writes edited.mp4, as before.
+    plan = _prepare(r, tmp_path / "default", "margin: 0.1s\n")
+    argv = list(plan.argv)
+    assert argv[argv.index("-o") + 1].endswith("/edited.mp4")
+    with pytest.raises(ValueError, match="names a container"):
+        _prepare(r, tmp_path / "bad", "output: xyz\n")
+
+
+# An exported timeline is taken as the input (auto-editor re-renders it): found in the working
+# copy by its own extension, or named outright (then any, including the generic .json).
+def test_a_timeline_can_be_the_input(tmp_path):
+    r = _runner()
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "edit.v3").write_text("{}")
+    assert r.media(SimpleNamespace(inputs={}, workspace=ws)) == [ws / "edit.v3"]
+    assert r.video(SimpleNamespace(inputs={}, workspace=ws)) == ws / "edit.v3"
+    # A real video beside a timeline is preferred (the timeline is only a fallback).
+    (ws / "clip.mp4").write_bytes(b"x")
+    assert r.media(SimpleNamespace(inputs={}, workspace=ws)) == [ws / "clip.mp4"]
+    # Named outright, a generic .json timeline is accepted (not found by scanning a folder).
+    j = tmp_path / "edit.json"
+    j.write_text("{}")
+    assert r.media(SimpleNamespace(inputs={"media": j}, workspace=ws)) == [j]
+    only_json = tmp_path / "jsons"
+    only_json.mkdir()
+    (only_json / "notes.json").write_text("{}")
+    with pytest.raises(ValueError, match="none was given"):
+        r.media(SimpleNamespace(inputs={"media": only_json}, workspace=ws))
+
+
 # Several media given: joined into one edit, as its own command line joins the files it is
 # given.
 def test_several_media_are_joined_into_one_edit(tmp_path):

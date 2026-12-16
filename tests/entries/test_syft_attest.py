@@ -169,6 +169,30 @@ def test_a_converted_sbom_is_read_for_its_packages(tmp_path):
     assert got.status == "completed" and "converted the SBOM (1 package)" in got.detail
 
 
+# ------------------------------------------------------------------ its own Go template
+
+def test_formats_template_writes_the_sbom_through_a_working_copy_template(tmp_path):
+    # formats: template, with a template: line naming the Go template, writes it through -t
+    # (its output under formats/, its extension from the template's name), as Trivy does.
+    ctx = _ctx(tmp_path, "sbom", task="formats: template\ntemplate: sbom.csv.tmpl\n")
+    (ctx.workspace / "sbom.csv.tmpl").write_text("{{range .Artifacts}}{{.Name}}\n{{end}}")
+    argv = list(syft.RUNNER.prepare(ctx).argv)
+    template = str((ctx.workspace / "sbom.csv.tmpl").resolve())
+    assert f"template={ctx.outputs_dir / 'formats' / 'sbom.csv'}" in argv
+    assert argv[argv.index("-t") + 1] == template
+    # template: must name a file of the working copy, and the line is required for the format.
+    (tmp_path / "task.md").write_text("formats: template\ntemplate: ../outside.tmpl\n")
+    with pytest.raises(ValueError, match="not a file of the working copy"):
+        syft.RUNNER.prepare(ctx)
+    (tmp_path / "task.md").write_text("formats: template\n")
+    with pytest.raises(ValueError, match="needs a template: line"):
+        syft.RUNNER.prepare(ctx)
+    # Haskap sets -t for the run, so a syft: line may not.
+    (tmp_path / "task.md").write_text("syft: -t sbom.csv.tmpl\n")
+    with pytest.raises(ValueError, match="Haskap sets"):
+        syft.RUNNER.prepare(ctx)
+
+
 # ------------------------------------------------------------------ attest: its plan
 
 def test_attest_signs_with_the_library_key_on_the_persons_login_for_that_registry_only(

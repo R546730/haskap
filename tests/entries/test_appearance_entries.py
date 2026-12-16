@@ -99,6 +99,40 @@ def test_axe_core_reaches_the_web_only_for_the_public_pages_the_task_names(tmp_p
     assert ("--web" in argv) is web, argv
 
 
+# A "target" input (the person's own running app) is checked first, reached through the jail's
+# one way out (network.target: app), so axe can check an app that has no HTML file on disk.
+def test_axe_core_checks_the_running_app_a_target_names(tmp_path):
+    import json
+
+    from adapters.axe_core_adapter import runner
+    from harness.entries.contract import RunContext
+
+    e = _entry("axe-core")
+    if e is None:
+        pytest.skip("axe-core is not listed")
+    inst = tmp_path / "inst"
+    for rel in (runner.NODE, runner.BROWSER, runner.AXE):
+        (inst / rel).parent.mkdir(parents=True, exist_ok=True)
+        (inst / rel).write_text("")
+    ws, out, scratch = _site(tmp_path), tmp_path / "out", tmp_path / "scratch"
+    out.mkdir()
+    scratch.mkdir()
+    (tmp_path / "target.txt").write_text("http://127.0.0.1:3000/app\n")
+    (tmp_path / "task.md").write_text("url: https://example.org/\n")
+    ctx = RunContext(entry=e, entry_point=e.manifest.entry_points[0], install_dir=inst,
+                     workspace=ws, outputs_dir=out, scratch=scratch,
+                     inputs={"target": tmp_path / "target.txt", "task": tmp_path / "task.md"},
+                     connection="api_key", model="", proxy_port=0, proxy_token="")
+    argv = list(runner.RUNNER.prepare(ctx).argv)
+    assert "--web" in argv
+    listed = json.loads((scratch / "pages.json").read_text())
+    assert listed[0] == "http://127.0.0.1:3000/app" and "https://example.org/" in listed
+    # A target that is not a web address is refused.
+    (tmp_path / "target.txt").write_text("not-a-url\n")
+    with pytest.raises(ValueError):
+        runner.RUNNER.prepare(ctx)
+
+
 @pytest.mark.skipif(not _ready("axe-core"), reason="axe-core is not installed, or no sandbox")
 def test_axe_core_finds_the_accessibility_violations_offline(tmp_path):
     ws = _site(tmp_path)

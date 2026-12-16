@@ -5,9 +5,11 @@
 #   variables its model clients read:
 #   * the task's description is its desc_file, the data folder (the ``data`` input, else
 #     the workspace) its data_dir, copied into its own workspace in the run's scratch;
-#   * its code, feedback and report models are all the run's model, at Haskap's proxy with
-#     the run's grant token: a Claude model through its Anthropic client
-#     (ANTHROPIC_BASE_URL), any other through its OpenAI-compatible client
+#   * each of its three model roles (code agent.code.model, feedback agent.feedback.model,
+#     report report.model) is the run's model, or a different model the task names for that
+#     role on its own leading line (code:, feedback:, report:); every role runs on the run's
+#     own connection, at Haskap's proxy with the run's grant token: a Claude model through its
+#     Anthropic client (ANTHROPIC_BASE_URL), any other through its OpenAI-compatible client
 #     (OPENAI_BASE_URL, Chat Completions);
 #   * its logs (journal.json, report.md, tree_plot.html, best_solution.py) go to the
 #     outputs folder; the best solution is also put into the workspace as the change;
@@ -16,8 +18,8 @@
 #     Chat Completions, which its OpenAI library refuses, so the shim gives that library's
 #     Chat Completions call the same limit as max_completion_tokens (AIDE's own files
 #     unchanged).
-#   A task may start with settings lines (steps:, drafts:, timeout:) before its
-#   description.
+#   A task may start with settings lines (steps:, drafts:, timeout:, and a model for each
+#   role, code:, feedback:, report:) before its description.
 #   Its web UI (the "webui" entry point: aide/webui/app.py, Streamlit, as its README starts
 #   it) runs by the same shim in the same environment, on loopback in the jail for Haskap's
 #   preview, from a copy of its package in the run's scratch (it saves what is uploaded to it
@@ -39,6 +41,11 @@
 # model under a name of Haskap's (MODEL_NAME) that its own rule sends to its
 # OpenAI-compatible client at OPENAI_BASE_URL, the proxy, and the proxy reads that name back
 # as the run's model on this run's grant alone (LaunchPlan.model_names).
+#
+# A role the task sets to a different such model (a provider-address model that is not the
+# run's) gets its own Haskap name (ROLE_SENTINEL), the same way, but mapped to that role's
+# model on the run's connection (LaunchPlan.role_models, checked against it at launch), not to
+# the run's model.
 
 from __future__ import annotations
 
@@ -64,10 +71,22 @@ _OWN_ADDRESS = re.compile(r"^(gpt-.*|o\d+(-.*)?|codex-mini-latest|gemini-.*)$")
 # script).
 _SETTING = re.compile(r"^\s*(steps|drafts|timeout)\s*:\s*(\d+)\s*$", re.IGNORECASE)
 BOUNDS = {"steps": (1, 100), "drafts": (1, 20), "timeout": (10, 3600)}
+# A model a task may name for one of AIDE's three roles, one per line, before its description:
+# code (agent.code.model), feedback (agent.feedback.model), report (report.model). The value is
+# a model id of the run's connection, kept exactly as written (never lower-cased), served by the
+# run's own connection and checked against it at launch (LaunchPlan.role_models).
+_MODEL_SETTING = re.compile(r"^\s*(code|feedback|report)\s*:\s*(\S.*?)\s*$", re.IGNORECASE)
 # The name AIDE is given for a model it would otherwise send to its provider's own address:
 # none of its own patterns match it, so with OPENAI_BASE_URL set its determine_provider
 # sends it to its OpenAI-compatible client (Chat Completions) at the proxy.
 MODEL_NAME = "haskap-run-model"
+# The name AIDE is given for a role whose model is not the run's own and is one AIDE would
+# otherwise send to its provider's own address (_OWN_ADDRESS): one sentinel per role, none
+# matching _OWN_ADDRESS, so each such model keeps to Haskap's proxy and the proxy reads each name
+# back as its role's model on this run's grant (LaunchPlan.role_models). Distinct per role, so
+# two roles may hold two such models at once.
+ROLE_SENTINEL = {"code": "haskap-code-model", "feedback": "haskap-feedback-model",
+                 "report": "haskap-report-model"}
 # AIDE's own defaults, but for the time each script may run (its default is an hour; the
 # entry point's whole run is bounded by its manifest's timeout).
 DEFAULTS = {"steps": 20, "drafts": 5, "timeout": 600}
@@ -95,24 +114,42 @@ def task_config(text: str) -> list[str]:
     return out
 
 
-# Returns: (the task's description, its settings) from the task's text: leading
-#   ``steps:``, ``drafts:`` and ``timeout:`` lines, then the description.
-# Errors: ValueError for no description or a setting out of its bounds.
-def parse_task(text: str) -> tuple[str, dict[str, int]]:
-    rows = text.replace("\r\n", "\n").split("\n")
+# Returns: (the steps/drafts/timeout settings, the per-role models) read off the front of
+#   ``rows`` (mutated: each blank, setting or role-model line popped), where any task may set
+#   them (the experiment run and the web UI). A model id keeps its case; a role no line names is
+#   absent, so it keeps the run's model.
+# Errors: ValueError for a steps/drafts/timeout out of its bounds.
+def _leading_settings(rows: list[str]) -> tuple[dict[str, int], dict[str, str]]:
     settings = dict(DEFAULTS)
-    while rows and (not rows[0].strip() or _SETTING.match(rows[0])):
-        m = _SETTING.match(rows.pop(0))
+    models: dict[str, str] = {}
+    while rows and (not rows[0].strip() or _SETTING.match(rows[0])
+                    or _MODEL_SETTING.match(rows[0])):
+        row = rows.pop(0)
+        m = _SETTING.match(row)
         if m:
             name, value = m.group(1).lower(), int(m.group(2))
             low, high = BOUNDS[name]
             if not low <= value <= high:
                 raise ValueError(f"{name}: must be from {low} to {high}")
             settings[name] = value
+            continue
+        role = _MODEL_SETTING.match(row)
+        if role:
+            models[role.group(1).lower()] = role.group(2).strip()
+    return settings, models
+
+
+# Returns: (the task's description, its settings, its per-role models) from the task's text:
+#   leading ``steps:``, ``drafts:``, ``timeout:`` and per-role ``code:``/``feedback:``/
+#   ``report:`` lines, then the description.
+# Errors: ValueError for no description or a setting out of its bounds.
+def parse_task(text: str) -> tuple[str, dict[str, int], dict[str, str]]:
+    rows = text.replace("\r\n", "\n").split("\n")
+    settings, models = _leading_settings(rows)
     desc = "\n".join(rows).strip()
     if not desc:
         raise ValueError("the task has no description of what to model")
-    return desc, settings
+    return desc, settings, models
 
 
 # Returns: (the model name AIDE is given for ``ctx.model``, {that name: the run's model}
@@ -126,6 +163,41 @@ def aide_model(ctx) -> tuple[str, dict[str, str]]:
     if _OWN_ADDRESS.match(bare):
         return MODEL_NAME, {MODEL_NAME: bare}
     return bare, {}
+
+
+# Returns: (the agent.code.model, agent.feedback.model and report.model options for AIDE, the
+#   names its model client is given for the run's model (LaunchPlan.model_names), the other
+#   models its roles use on the run's own connection (LaunchPlan.role_models)) for ``ctx`` and
+#   the per-role models ``models`` a task chose ({"code"|"feedback"|"report": a model id}). A
+#   role a task leaves unset, or sets to the run's own model, keeps the run's model (today's
+#   behaviour: its bare name, or MODEL_NAME when the run's model is one AIDE would send to its
+#   provider's address). A role set to another model is given it on the run's connection
+#   (role_models, checked against it at launch); when that model is one AIDE would otherwise
+#   send to its provider's own address, the role is given its own Haskap sentinel
+#   (ROLE_SENTINEL), which none of AIDE's rules match, so it keeps to the proxy and the proxy
+#   reads the sentinel back as that role's model.
+# Errors: ValueError for no model.
+def model_options(ctx, models: dict[str, str]) -> tuple[list[str], dict[str, str],
+                                                        dict[str, str]]:
+    run_name, run_names = aide_model(ctx)
+    bare = ctx.model.split("/", 1)[1] if "/" in ctx.model else ctx.model
+    options: list[str] = []
+    names: dict[str, str] = {}
+    roles: dict[str, str] = {}
+    for role, key in (("code", "agent.code.model"), ("feedback", "agent.feedback.model"),
+                      ("report", "report.model")):
+        chosen = (models.get(role) or "").strip()
+        if not chosen or chosen == bare:
+            name = run_name
+            names.update(run_names)
+        elif _OWN_ADDRESS.match(chosen):
+            name = ROLE_SENTINEL[role]
+            roles[name] = chosen
+        else:
+            name = chosen
+            roles[chosen] = chosen
+        options.append(f"{key}={name}")
+    return options, names, roles
 
 
 # Returns: The data folder: the ``data`` input, else the workspace.
@@ -209,11 +281,11 @@ class _Runner:
         if task is None:
             raise ValueError("AIDE needs a task: what to model and how it is scored")
         text = Path(task).read_text(encoding="utf-8")
-        desc, settings = parse_task(text)
+        desc, settings, models = parse_task(text)
         # (Its aide: lines are its configuration, not its description.)
         desc = "\n".join(line for line in desc.splitlines()
                          if not re.match(r"^\s*aide\s*:", line, re.IGNORECASE)).strip()
-        model, names = aide_model(ctx)
+        option_models, names, roles = model_options(ctx, models)
         data = data_dir(ctx)
         desc_file = ctx.scratch / "task.md"
         desc_file.write_text(desc + "\n", encoding="utf-8")
@@ -225,8 +297,7 @@ class _Runner:
             f"agent.steps={settings['steps']}",
             f"agent.search.num_drafts={settings['drafts']}",
             f"exec.timeout={settings['timeout']}",
-            f"agent.code.model={model}", f"agent.feedback.model={model}",
-            f"report.model={model}",
+            *option_models,
             "generate_report=True",
             *task_config(text),
         ]
@@ -242,16 +313,23 @@ class _Runner:
         # holds the token (grant_env.GUARDS: same-process; its Risk line says so).
         return grant_env.guard_python(
             LaunchPlan(argv=argv, env=env, chdir=ctx.scratch, ro=tuple(ro),
-                       rw=(ctx.workspace, ctx.outputs_dir, ctx.scratch), model_names=names),
+                       rw=(ctx.workspace, ctx.outputs_dir, ctx.scratch), model_names=names,
+                       role_models=roles),
             forked=True)
 
     # Returns: The launch of its web UI (aide/webui/app.py) by Streamlit on loopback, from a
-    #   copy of its package in the run's scratch, its models the run's, its logs the outputs.
-    # Errors: ValueError without a model, or for an aide: line it may not set.
+    #   copy of its package in the run's scratch, each role's model the run's (or the one the
+    #   task names for it), its logs the outputs.
+    # Errors: ValueError without a model, for an aide: line it may not set, or a setting out of
+    #   its bounds.
     def _webui(self, ctx):
         task = ctx.inputs.get("task")
-        config = task_config(Path(task).read_text(encoding="utf-8")) if task is not None else []
-        model, names = aide_model(ctx)
+        text = Path(task).read_text(encoding="utf-8") if task is not None else ""
+        config = task_config(text) if task is not None else []
+        # Its per-role models, if the task names any (leading code:/feedback:/report: lines), as
+        # the experiment run reads them; unset, each role keeps the run's model as before.
+        models = _leading_settings(text.replace("\r\n", "\n").split("\n"))[1] if task else {}
+        option_models, names, roles = model_options(ctx, models)
         # Its package as pinned, copied: the web UI writes the files uploaded to it into
         # input/ beside it (its project root, three folders up from app.py).
         root = ctx.scratch / "aide"
@@ -260,8 +338,7 @@ class _Runner:
         app = root / "aide" / "webui" / "app.py"
         options = [
             f"log_dir={ctx.outputs_dir}", f"workspace_dir={ctx.scratch / 'workspaces'}",
-            f"agent.code.model={model}", f"agent.feedback.model={model}",
-            f"report.model={model}",
+            *option_models,
             *config,
         ]
         python = ctx.install_dir / "venv" / "bin" / "python"
@@ -277,7 +354,8 @@ class _Runner:
         # As its README starts it: from its own folder (cd aide/webui).
         return grant_env.guard_python(
             LaunchPlan(argv=argv, env=env, chdir=app.parent, ro=tuple(ro),
-                       rw=(ctx.workspace, ctx.outputs_dir, ctx.scratch), model_names=names),
+                       rw=(ctx.workspace, ctx.outputs_dir, ctx.scratch), model_names=names,
+                       role_models=roles),
             forked=True)
 
     # Returns: Completed when AIDE finished, kept a best solution and at least one of its

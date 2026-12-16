@@ -19,9 +19,11 @@
 #     hf:// or their huggingface.co address), saved to its database as upstream does; each
 #     issue it found a SARIF finding.
 #   * command: another of its own commands, by a "command:" line (COMMANDS: list, show,
-#     export, import, delete, cache clear, validate, retry, logs, debug; share on the person's
-#     promptfoo Cloud account), on its database in its home; `delete eval all` asks the person
-#     first, through Haskap's ask tool, what upstream asks on its terminal (its shim answers it).
+#     export, import, delete, cache clear, validate, optimize, retry, logs, debug; share on the
+#     person's promptfoo Cloud account), on its database in its home; `optimize` tunes one of a
+#     config's prompts against a configured provider, driving models on the run's connections
+#     (its providers' tool routes) as an eval does; `delete eval all` asks the person first,
+#     through Haskap's ask tool, what upstream asks on its terminal (its shim answers it).
 #   The remote test data an eval's config names (remote_tests: its Google Sheets, CSV files on
 #   SharePoint, Azure blobs) is reached through its way out for that run alone (LaunchPlan.hosts
 #   and host_patterns): a sheet on the person's Google service account when it is not public; a
@@ -83,9 +85,12 @@ CODEX = "node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/b
 # the Python it runs on and its packages; on another platform scan-model is refused.
 MODELAUDIT_SETS = {"linux-x64": "modelaudit-linux-x64"}
 # Its own commands the command entry point runs (COMMANDS), and its options a command: line
-# may not give (its keys are Haskap's to give; sharing is the person's account's).
-COMMANDS = ("list", "show", "export", "import", "delete", "cache", "validate", "retry",
-            "logs", "debug", "share")
+# may not give (its keys are Haskap's to give; sharing is the person's account's). optimize
+# drives models (the config's provider it optimizes, and promptfoo's own suggestion and grading
+# providers), each through the run's proxy on the run's grant by its providers' tool routes
+# (the manifest's tool_routes), never an external key, as an eval's providers are.
+COMMANDS = ("list", "show", "export", "import", "delete", "cache", "validate", "optimize",
+            "retry", "logs", "debug", "share")
 COMMAND_REFUSED = ("--env-file", "--env-path")
 # promptfoo's own switches for everything that could reach out, and where it keeps its state.
 QUIET = {"PROMPTFOO_DISABLE_TELEMETRY": "1", "PROMPTFOO_DISABLE_UPDATE": "1",
@@ -259,7 +264,8 @@ def _scan_models(ctx, ro: list[Path], env: dict[str, str]) -> list[str]:
 
 # Returns: The shim's arguments for one of its own commands, by the task's "command:" line
 #   (COMMANDS), with ``ro`` the files it reads: import's files (the files input's JSON files,
-#   when the line names none), validate's config (the config input, else the working copy's).
+#   when the line names none), validate's and optimize's config (the config input, else the
+#   working copy's, when the line gives no -c).
 #   A path it writes (export's -o) is a name in the outputs folder, where the command runs.
 # Errors: ValueError for no command: line, one not offered, an option Haskap sets, a path out
 #   of the outputs folder, or share without the person's promptfoo Cloud account.
@@ -296,13 +302,18 @@ def _command(ctx, ro: list[Path]) -> list[str]:
             raise ValueError("import needs the eval files to import (the files input)")
         args += [str(p) for p in found]
         ro.append(Path(given))
-    if args[0] == "validate" and not {"-c", "--config"} & set(args):
+    if args[0] in ("validate", "optimize") and not {"-c", "--config"} & set(args):
         cfg = ctx.inputs.get("config")
         config = Path(cfg) if cfg is not None else next(
             (ctx.workspace / c for c in CONFIGS if (ctx.workspace / c).is_file()), None)
         if config is not None:
             args += ["-c", str(config)]
             ro.append(config.parent)
+        elif args[0] == "optimize":
+            # optimize has nothing to optimize without a config (the prompt and provider it
+            # works on are in it): fail here, as its own run would, rather than start.
+            raise ValueError("optimize needs a promptfooconfig.yaml (its config input or the "
+                             "working copy's): the prompt and provider it optimizes are in it")
     return ["--command", json.dumps(args)]
 
 

@@ -26,6 +26,10 @@
 #     ``allowed-domains: a.com, *.b.org``, ``prohibited-domains: ...``, ``block-ip: on``;
 #   * the person's Library files are put in its workspace's library/ folder, which its
 #     browser may be given files from (LaunchPlan.browser_uploads: its upload_file());
+#   * secret values for the run (its Agent's sensitive_data) come from the ``sensitive`` input,
+#     a JSON mapping (sensitive_of), never the task: the task names each secret, its model
+#     types one with type_secret and only ever sees <secret:name>; the values reach the
+#     browser's REPL worker over that worker's own loopback channel, never the model's proxy;
 #   * a task line ``profile: <name>`` keeps its browser's profile (its user_data_dir: cookies,
 #     logins, local storage, history) across runs, under that name, in the home Haskap keeps
 #     for it (manifest sandbox.home), given to its browser's own jail by the relay
@@ -356,6 +360,45 @@ def with_profile(ctx, plan: LaunchPlan, name: str) -> LaunchPlan:
     return dataclasses.replace(plan, browser_profile=folder)
 
 
+# Returns: The secret values a run gives browser-use (its Agent's sensitive_data), {} when
+#   none: a JSON mapping {"name": "value"}, or {"https://site" (or "*.site"): {"name":
+#   "value"}} for a value typed only on pages that match the pattern (browser_use/repl/session
+#   .py scoped_secrets). Read from the ``sensitive`` input, never the task: the task names each
+#   secret, its model types one with type_secret("name") and only ever sees <secret:name>
+#   (browser-use redacts the values everywhere it shows the model text). The values reach its
+#   browser's REPL worker over that worker's own loopback channel, not the model's proxy, so
+#   Haskap's grant guard, which keeps the run's grant token out of that worker, is unaffected.
+# Errors: ValueError for anything but that shape (as browser-use's own scoped_secrets raises).
+def sensitive_of(ctx) -> dict:
+    given = (getattr(ctx, "inputs", None) or {}).get("sensitive")
+    if given is None:
+        return {}
+    try:
+        doc = json.loads(Path(given).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError('the sensitive values must be a JSON mapping {"name": "value"}: '
+                         f"{exc}") from None
+    # The shape upstream accepts (a wrong one is an input problem, raised below as ValueError).
+    why = ""
+    if not isinstance(doc, dict):
+        why = ('sensitive is a JSON mapping {"name": "value"} (or {"https://site": '
+               '{"name": "value"}} to type a value only on that site)')
+    else:
+        for key, value in doc.items():
+            if isinstance(value, dict):
+                bad = next((n for n, v in value.items() if not isinstance(v, str)), None)
+                why = f"the sensitive value {key} -> {bad} must be text" if bad is not None \
+                    else ""
+            elif not isinstance(value, str):
+                why = (f"the sensitive value {key} is text, or a mapping "
+                       '{"name": "value"} for the site pattern it names')
+            if why:
+                break
+    if why:
+        raise ValueError(why)
+    return doc
+
+
 # Returns: (the task, its max_steps) from the task's text: a first line ``steps: N``, if any,
 #   sets how many model turns it may take (1 to ``most``); else ``steps``.
 def task_of(text: str, steps: int, most: int = MOST_STEPS) -> tuple[str, int]:
@@ -480,9 +523,14 @@ class _Runner:
                               else bound)
         if not task:
             raise ValueError("the task is empty")
+        # Its secret values (its Agent's sensitive_data), given out of band, never in the task.
+        sensitive = sensitive_of(ctx)
         ctx.scratch.mkdir(parents=True, exist_ok=True)
         told = ctx.scratch / "browser-task.md"
         told.write_text(task + "\n", encoding="utf-8")
+        sensitive_file = ctx.scratch / "browser-sensitive.json"
+        if sensitive:
+            sensitive_file.write_text(json.dumps(sensitive), encoding="utf-8")
         workspace = ctx.scratch / "workspace"
         workspace.mkdir(parents=True, exist_ok=True)
         # The Library's files, in its workspace's library/ folder: what it may upload.
@@ -498,7 +546,8 @@ class _Runner:
                 "--out", str(ctx.outputs_dir), "--workspace", str(workspace),
                 "--model", bare, "--provider", provider_of(ctx), "--max-steps", str(steps),
                 "--timeout", str(max(60, int(ctx.entry_point.timeout_s) - 120)),
-                "--options", str(options_file))
+                "--options", str(options_file),
+                *(("--sensitive", str(sensitive_file)) if sensitive else ()))
         env, hosts, patterns = _env(ctx, model=True), (), ()
         if cloud:
             env, hosts, patterns = {**env, **cloud_browser_env(ctx)}, (CLOUD_API,), \

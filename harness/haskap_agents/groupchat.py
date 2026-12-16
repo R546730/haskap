@@ -28,7 +28,7 @@
 #   and give one verdict card (agree, concerns or disagree, a summary, points);
 #   it cannot edit the task or start runs. Only the card reaches the planner, on its next turn.
 #   One speaker at a time: a guest's turn holds the conversation's lock as the planner's does.
-# Used by: harness.ui.agents_routes (the chat box, the chips strip),
+# Used by: harness.ui.agents_routes (the chat box, the In this chat button),
 #   harness.voice.call, harness.ui.host_runs (a step finishing), tests/haskap_agents,
 #   scripts/live_haskap_agents.py.
 #
@@ -158,7 +158,7 @@ def find(name: str) -> Guest | None:
 #
 # A person's saved agent (harness.catalog.custom) with "Available to @mention in chats" on joins
 # a conversation as a guest does when it is @mentioned: the same invitation, floor, ledger rows,
-# chips strip, × and coming back, under the same controls (its session is a host agent's with
+# In this chat button, Remove and coming back, under the same controls (its session is a host agent's with
 # Haskap's MCP tools as its only tools). It is a guest of kind "agent": it speaks with its own
 # instructions and the skills it carries (harness.host.saved_agents.notes, as a workflow step
 # is given them), on its own roster of models (spread.choose_guest, as every guest), within its
@@ -2033,7 +2033,7 @@ def _entry_name(eid: str) -> str:
 
 # ----------------------------------------------------------------- who's here
 
-# Returns: The chips strip of conversation view ``v``: {"haskap": {"name", "model"}, "agents":
+# Returns: Who the In this chat button lists for conversation view ``v``: {"haskap": {"name", "model"}, "agents":
 #   [{"id", "name", "model" (its model's name, "Opus 5.5"), "connection", "kind"}] in the order
 #   they joined}.
 def here(v: dict, *, root: Path | None = None) -> dict:

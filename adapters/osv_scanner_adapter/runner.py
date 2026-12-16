@@ -34,6 +34,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 from adapters._shared import scanner
@@ -60,12 +61,19 @@ FAILED = {127: "it could not finish the scan (osv.dev or deps.dev not reachable 
           128: "it found no packages"}
 
 
-# Its options the task may not give: the run's report; and, acting as a check, what would read
-# the repository's configuration or leave vulnerabilities out.
+# Its options the task may not give: the run's report and the offline database's location
+# (Haskap keeps it in the entry's home); and, acting as a check, what would read the
+# repository's configuration or leave vulnerabilities out.
 REFUSED = ("--format", "-f", "--output-file", "--output", "--serve", "--port",
-           "--maven-registry", "--data-source")
+           "--maven-registry", "--data-source", "--local-db-path")
 CHECK_REFUSED = ("--config", "--no-ignore", "--experimental-exclude", "--ignore-vulns",
-                 "--min-severity", "--ignore-dev", "--offline", "--offline-vulnerabilities")
+                 "--min-severity", "--ignore-dev", "--offline", "--offline-vulnerabilities",
+                 "--download-offline-databases")
+# Its offline-mode options (cmd/osv-scanner/internal/helper/flags.go): with any of them it uses
+# a local vulnerability database instead of osv.dev's live API (--offline turns on the others).
+# Haskap keeps that database in the entry's home so it is downloaded once and reused.
+OFFLINE = ("--offline", "--offline-vulnerabilities", "--download-offline-databases")
+OFFLINE_DB = "offline-db"
 # What its fix remediates, at the top of the working copy, by its strategy.
 LOCKFILES = ("package-lock.json",)
 MANIFESTS = ("package.json", "pom.xml")
@@ -265,6 +273,21 @@ def call_analysis_plan(ctx, targets: list[str], options: list[str]):
     return out, env, tuple(ro), copies
 
 
+# Returns: (its --local-db-path option pointing at the entry's home, the folder to bind
+#   read-write) when the task asks for offline mode (OFFLINE), else ([], None). The database is
+#   kept in the entry's home across runs (sandbox.home), downloaded once from
+#   osv-vulnerabilities.storage.googleapis.com and reused, so a later --offline run reaches no
+#   host.
+def offline_db(ctx, options: list[str]):
+    if not any(a.split("=", 1)[0] in OFFLINE for a in options):
+        return [], None
+    from harness.entries import homes
+
+    db = homes.home(ctx.entry.id) / OFFLINE_DB
+    db.mkdir(parents=True, exist_ok=True)
+    return ["--local-db-path", str(db)], db
+
+
 class _Runner:
 
     # Returns: The launch plan: the pinned osv-scanner over the working copy, read-only,
@@ -289,14 +312,17 @@ class _Runner:
             from adapters.trivy_adapter.runner import library_file
 
             image = library_file(ctx, IMAGE_SUFFIXES, "image archive (docker save)")
-            argv = [scanner.program(ctx), "scan", "image", "--archive", *config, *options,
-                    "--format", "sarif",
+            db_opt, db = offline_db(ctx, options)
+            argv = [scanner.program(ctx), "scan", "image", "--archive", *config, *db_opt,
+                    *options, "--format", "sarif",
                     "--output-file", str(ctx.outputs_dir / scanner.FINDINGS),
                     "--verbosity", "warn", str(image)]
             argv, shim = with_reports(ctx, argv, len(argv) - 7)
-            return scanner.plan(ctx, argv, scanner.env(ctx), ro=(CONFIG, image.parent, *shim))
+            plan = scanner.plan(ctx, argv, scanner.env(ctx), ro=(CONFIG, image.parent, *shim))
+            return plan if db is None else dataclasses.replace(plan, rw=(*plan.rw, db))
         targets, env, more, copies = call_analysis_plan(ctx, scanner.targets(ctx), options)
-        argv = [scanner.program(ctx), "scan", "source", *config,
+        db_opt, db = offline_db(ctx, options)
+        argv = [scanner.program(ctx), "scan", "source", *config, *db_opt,
                 "--allow-no-lockfiles", "--recursive", *options,
                 "--format", "sarif",
                 "--output-file", str(ctx.outputs_dir / scanner.FINDINGS),
@@ -306,7 +332,8 @@ class _Runner:
         # In the working copy's copy, when it is built: an option's relative path is then the
         # copy's, as it would be the working copy's.
         here = next((c for c, real in copies if real == Path(ctx.workspace).resolve()), None)
-        return scanner.plan(ctx, argv, env, ro=(CONFIG, *more, *shim), chdir=here)
+        plan = scanner.plan(ctx, argv, env, ro=(CONFIG, *more, *shim), chdir=here)
+        return plan if db is None else dataclasses.replace(plan, rw=(*plan.rw, db))
 
     # Returns: Completed when the scan ran (findings or none) and wrote a SARIF log;
     #   failed otherwise (adapters._shared.scanner.interpret).

@@ -17,8 +17,10 @@
 #   * scan-model: its `scan-model` (ModelAudit) over the model files and Hugging Face models
 #     given, each issue a SARIF result (critical an error, warning a warning, info a note);
 #   * command: another of its own commands (list, show, export, import, delete, cache,
-#     validate, retry, logs, debug, share), its output in OUT/output.txt; `delete eval all` on a
-#     pseudo-terminal of its own, its confirmation asked of the person (delete_all).
+#     validate, optimize, retry, logs, debug, share), its output in OUT/output.txt; optimize
+#     tunes a config's prompt against a configured provider, its models on the run's tool
+#     routes (the proxy) like an eval's; `delete eval all` on a pseudo-terminal of its own, its
+#     confirmation asked of the person (delete_all).
 #   Node loads Haskap's module hooks first (--preload: shim/haskap_node_preload.mjs), so its
 #   optional packages (Transformers.js, the Claude Agent SDK, the Codex SDK) run in its jail.
 #   Everything else of promptfoo's that could reach out is off by its own settings (telemetry,

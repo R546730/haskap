@@ -126,6 +126,36 @@ def task_options(ctx) -> tuple[str, list[str]]:
     return mode, options
 
 
+# OCRmyPDF options that name a file of the working copy (a word list, a pattern list).
+FILE_OPTIONS = ("--user-words", "--user-patterns")
+
+
+# Returns: ``options`` with each FILE_OPTIONS value resolved to its absolute path in the working
+#   copy, so OCRmyPDF (which runs from the scratch) finds a file given by a relative name; in
+#   either "--opt value" or "--opt=value" form. The working copy is already read-only to the run.
+# Errors: ValueError for such a file outside the working copy.
+def resolve_files(options: list[str], workspace: Path) -> list[str]:
+    ws = workspace.resolve()
+
+    def abs_in(value: str) -> str:
+        p = (ws / value).resolve() if not Path(value).is_absolute() else Path(value)
+        if not p.is_relative_to(ws):
+            raise ValueError(f"an ocrmypdf: {FILE_OPTIONS} file must be in the working copy")
+        return str(p)
+
+    out = list(options)
+    i = 0
+    while i < len(out):
+        key, eq, value = out[i].partition("=")
+        if key in FILE_OPTIONS and eq:
+            out[i] = f"{key}={abs_in(value)}"
+        elif out[i] in FILE_OPTIONS and i + 1 < len(out):
+            out[i + 1] = abs_in(out[i + 1])
+            i += 1
+        i += 1
+    return out
+
+
 # Returns: The folder of Tesseract's data in the installation ``inst``: its package's own
 #   (its configs), with the pinned language data put there.
 def tessdata(inst: Path) -> Path:
@@ -322,6 +352,9 @@ class _Runner:
         out = ctx.outputs_dir
         kind = output_type(ctx)
         mode, options = task_options(ctx)
+        # A word or pattern list named by a relative path is in the working copy; make it
+        # absolute so OCRmyPDF finds it from the scratch it runs in.
+        options = resolve_files(options, ctx.workspace)
         ocr = engine(ctx, options)
         lang = language(ctx, ocr)
         data, fetched = language_data(ctx, lang) if ocr == "tesseract" else (tessdata(inst), [])
@@ -333,7 +366,12 @@ class _Runner:
         # PDF/A through its internal backend, unless the task names Ghostscript's options.
         pdfa = ["--pdfa-backend", "internal"] if (kind in PDFA or kind == "auto") and not any(
             a.split("=", 1)[0] in GHOSTSCRIPT_OPTIONS for a in options) else []
-        common = ["--language", lang, "--rotate-pages", "--deskew", "--output-type", kind,
+        # Pages rotated and deskewed to read them better, unless the task's mode cannot (strip
+        # removes the text layer without rasterizing, so OCRmyPDF refuses them: _validation.py
+        # check_options_strip) or the task sets its own rotation or deskew.
+        straighten = [] if mode == "strip" or any(
+            a.split("=", 1)[0] in ("--rotate-pages", "--deskew") for a in options)             else ["--rotate-pages", "--deskew"]
+        common = ["--language", lang, *straighten, "--output-type", kind,
                   *pdfa, "--jobs", "2", *(("--mode", mode) if mode else ()), *picks, *options]
         target = os.devnull if kind == "none" else str(out / OUTPUT)
         if len(files) == 1:

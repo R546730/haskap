@@ -2,9 +2,10 @@
 # Purpose: Runs inside Graphviz's jail (with the system's python3, standard library only):
 #   draws each DOT source it is given with the pinned dot program, unmodified, once per
 #   output format (dot writes one format per run), and writes a summary of what was drawn.
-#   The sources are the *.dot and *.gv files of a folder, or else the ```dot (```graphviz,
-#   ```gv) blocks of the task. Each dot is held to an address-space limit (on Linux: macOS
-#   does not hold a process to one) and a time limit. A source dot could not draw leaves no
+#   The sources are the *.dot and *.gv files of a folder (and the GraphML, GML, GXL and Matrix
+#   Market files it turns into DOT first with Graphviz's own converters), or else the ```dot
+#   (```graphviz, ```gv) blocks of the task. Each dot is held to an address-space limit (on
+#   Linux: macOS does not hold a process to one) and a time limit. A source dot could not draw leaves no
 #   file (a partial one is removed) and is named, with dot's own words, in the summary.
 #   With --libs (a build whose programs carry no run path and whose plugins have no
 #   configuration: Debian's arm64 packages), each program finds the build's libraries
@@ -32,7 +33,10 @@ from pathlib import Path
 
 SUMMARY = "render.json"
 GRAPHS = "graphs"
-SUFFIXES = (".dot", ".gv")
+# The graph files dot draws from directly (DOT), and those Graphviz's own converters (beside
+# dot) turn into DOT first: GraphML, GML, GXL and Matrix Market.
+CONVERTERS = {".graphml": "graphml2gv", ".gml": "gml2gv", ".gxl": "gxl2gv", ".mtx": "mm2gv"}
+SUFFIXES = (".dot", ".gv", *CONVERTERS)
 # A fenced DOT block in Markdown: ```dot, ```graphviz or ```gv on a line of its own, up to
 # the closing fence.
 FENCE = re.compile(r"^[ \t]*```[ \t]*(?:dot|graphviz|gv)[ \t]*\n(.*?)^[ \t]*```[ \t]*$",
@@ -135,8 +139,10 @@ def draw(dot: str, root: Path, rel: str, name: str, out: Path, formats: list[str
     made: list[str] = []
     warnings: list[str] = []
     for fmt in formats:
-        final = stem.with_name(stem.name + f".{fmt}")
-        stage = out / f".stage-{fmt}" / final
+        # A format may name a renderer (png:cairo); the file keeps the format's own extension.
+        ext = fmt.split(":", 1)[0]
+        final = stem.with_name(stem.name + f".{ext}")
+        stage = out / f".stage-{ext}" / final
         stage.parent.mkdir(parents=True, exist_ok=True)
         try:
             done = subprocess.run([dot, *options, f"-T{fmt}", "-o", str(stage), str(src)],
@@ -154,7 +160,7 @@ def draw(dot: str, root: Path, rel: str, name: str, out: Path, formats: list[str
         if ok:
             (out / final).parent.mkdir(parents=True, exist_ok=True)
             stage.replace(out / final)
-        shutil.rmtree(out / f".stage-{fmt}", ignore_errors=True)
+        shutil.rmtree(out / f".stage-{ext}", ignore_errors=True)
         if not ok:
             for p in made:
                 (out / p).unlink(missing_ok=True)
@@ -187,6 +193,25 @@ def piped(tools: Path, src: Path, pipe: list[list[str]], timeout: int, memory_mb
                                         [f"exit status {done.returncode}"])[-1][:300]
         data = done.stdout
     return data, ""
+
+
+# Returns: (the DOT that converter ``converter`` (beside dot) makes from source ``src``, "") or
+#   (None, why not): the converter reads the graph file (GraphML, GML, GXL or Matrix Market) and
+#   writes DOT to its standard output, with ``env`` (runtime_env's; None: this one).
+def convert(tools: Path, src: Path, converter: str, timeout: int, memory_mb: int,
+            env: dict | None = None):
+    try:
+        done = subprocess.run([str(tools / converter), str(src)], cwd=str(src.parent),
+                              capture_output=True, text=True, timeout=timeout + 30,
+                              check=False, env=env, preexec_fn=_limits(memory_mb, timeout))
+    except subprocess.TimeoutExpired:
+        return None, f"{converter} did not finish within {timeout} s"
+    except OSError as exc:
+        return None, f"{converter} could not start: {exc}"
+    if done.returncode != 0 or not done.stdout.strip():
+        return None, f"{converter}: " + (done.stderr.strip().splitlines() or
+                                         [f"exit status {done.returncode}"])[-1][:300]
+    return done.stdout, ""
 
 
 # Draws every source and writes the summary.
@@ -225,20 +250,38 @@ def main(argv: list[str] | None = None) -> int:
         env = runtime_env(args.dot, args.libs, args.timeout, args.memory_mb) if rels else None
     except RuntimeError as exc:
         setup = str(exc)
-    if setup:
-        # Its plugins could not be set up: no source can be drawn, each says why.
-        rows = [{"source": rel, "status": "failed", "outputs": [], "warnings": "",
-                 "error": setup} for rel in rels]
-    elif pipe:
-        # Each source through the tools in order (its result kept as graphs/<name>.piped.gv),
-        # then drawn from what they made.
-        import tempfile
+    import tempfile
 
-        piped_root = Path(tempfile.mkdtemp(prefix="haskap-piped-"))
-        tools = Path(args.dot).parent
-        rows = []
-        for rel in rels:
-            got, why = piped(tools, root / rel, pipe, args.timeout, args.memory_mb, env)
+    tools = Path(args.dot).parent
+    # A source that is not DOT is turned into DOT first by its converter (graphml2gv and the
+    # rest), into a folder of this run's; a DOT source is drawn where it is, so a graph's own
+    # relative references (an image= attribute) still resolve. The tools pipe (if any) and the
+    # kept piped graph go in another.
+    source_root = Path(tempfile.mkdtemp(prefix="haskap-gvin-"))
+    piped_root = Path(tempfile.mkdtemp(prefix="haskap-piped-"))
+    rows = []
+    for rel in rels:
+        if setup:
+            # Its plugins could not be set up: no source can be drawn, each says why.
+            rows.append({"source": rel, "status": "failed", "outputs": [], "warnings": "",
+                         "error": setup})
+            continue
+        src_root = root
+        converter = CONVERTERS.get(Path(rel).suffix.lower())
+        if converter is not None:
+            got, why = convert(tools, root / rel, converter, args.timeout, args.memory_mb, env)
+            if got is None:
+                rows.append({"source": rel, "status": "failed", "outputs": [], "warnings": "",
+                             "error": why})
+                continue
+            dest = source_root / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(got, encoding="utf-8")
+            src_root = source_root
+        if pipe:
+            # The source through the tools in order (its result kept as graphs/<name>.piped.gv),
+            # then drawn from what they made.
+            got, why = piped(tools, src_root / rel, pipe, args.timeout, args.memory_mb, env)
             if got is None:
                 rows.append({"source": rel, "status": "failed", "outputs": [], "warnings": "",
                              "error": why})
@@ -254,9 +297,9 @@ def main(argv: list[str] | None = None) -> int:
             if row["status"] == "rendered":
                 row["outputs"].append(kept.relative_to(args.out).as_posix())
             rows.append(row)
-    else:
-        rows = [draw(args.dot, root, rel, names[rel], args.out, formats, args.timeout,
-                     args.memory_mb, args.opt, env) for rel in rels]
+        else:
+            rows.append(draw(args.dot, src_root, rel, names[rel], args.out, formats,
+                             args.timeout, args.memory_mb, args.opt, env))
     drawn = sum(r["status"] == "rendered" for r in rows)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / SUMMARY).write_text(json.dumps(

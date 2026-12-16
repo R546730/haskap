@@ -469,13 +469,15 @@ entry_points:
   - id: command
     summary: >-
       Runs another of its own commands on the evals it keeps for you: list, show, export (to a
-      file of your outputs), import, delete, cache clear, validate a config, retry an eval's
+      file of your outputs), import, delete, cache clear, validate a config, optimize one of a
+      config's prompts against a configured provider (on your own connections), retry an eval's
       errors, logs, debug; share an eval on your promptfoo Cloud account.
     argv: [python3, -I, shim/haskap_promptfoo.py]
     inputs:
       # A "command: <its command and options>" line (list evals; show <id>; export eval <id> -o
       # results.json; import; delete eval <id>; delete eval all, which asks you first, as it
-      # asks on its terminal; cache clear; validate; retry <id>; share <id>).
+      # asks on its terminal; cache clear; validate; optimize (on the config input or the
+      # working copy's); retry <id>; share <id>).
       - {name: task, kind: task}
       # import's eval files (JSON); validate's config is the config input or the working copy's.
       - {name: files, kind: files, required: false}

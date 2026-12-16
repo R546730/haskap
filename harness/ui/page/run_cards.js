@@ -186,13 +186,13 @@ function rcBody(v, ctx){
   if (v.failure) return set('failure', ...rcFailure(v, v.failure, ctx));
   // A run never starts again from its own card: Haskap starts runs from the conversation
   // (ask it there to try again).
-  if (v.state === 'not_started') return set('not-started', el('p', 'problem', T('It did not start. What it printed is in Activity.')));
+  if (v.state === 'not_started') return set('not-started', el('p', 'problem', T('It did not start. What it printed is in Terminal.')));
   if (v.state === 'ended') {
     const row = el('div', 'rc-acts');
     row.append(rcButton(T('Look at what it made'), 'primary small', () => ctx.select('deliverables'), {part: 'entry-run-look'}));
     return set('ended', el('p', 'rc-text', sentence(v.outcome === 'completed' ? T('Finished.') : (v.detail || entryRunStateWords(v.state, v.outcome)))), row);
   }
-  // (Starting: the run's strip at the top says so, the one thing shown; no card besides.)
+  // (Starting: the Workspace button says so, the one thing shown; no card besides.)
   if (v.state === 'starting') return null;
   if (v.state === 'running' && (v.asking || []).length && v.pause_asked) return set('running', el('p', 'rc-text', T('After you answer, it stays paused until you resume it.')));
   if (v.state === 'running' && v.pause_asked) return set('running', el('p', 'rc-text', T('It pauses when the step running now ends.')));
@@ -583,7 +583,7 @@ function crFinishParts(v, f, ctx){
   const foot = t => el('p', 'rc-foot', t);
   const p = f.pr || {}, n = '#' + p.number;
   const gh = () => { const a = rcLink(T('{pr} on GitHub', {pr: n}), p.url || '#', null, 'rc-pr-link'); a.classList.add('rc-right'); return a; };
-  const see = () => rcLink(T('See the change'), '', () => ctx.select('deliverables'), 'rc-see-change');
+  const see = () => rcLink(T('See the change'), '', () => ctx.select('changes'), 'rc-see-change');
   const row = (...xs) => { const r = el('div', 'rc-acts'); r.append(...xs.filter(Boolean)); return r; };
   switch (f.stage) {
     case 'done': {

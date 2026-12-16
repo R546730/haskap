@@ -17,13 +17,18 @@
 #   5. keeps that user's systemd manager running between logins (loginctl enable-linger), so a
 #      step's memory and process limit is a scope there.
 #   Nothing else is changed (sshd's setting for every other user is checked to be as it
-#   was): no sysctl, no AppArmor profile, no sandbox setting is weakened.
-# Usage: prepare_ssh.sh STEPS_USER KEYS_BASE64
+#   was): no sysctl, no AppArmor profile, no sandbox setting is weakened. The ONE exception is
+#   opt-in: with APPLIANCES ("1"), given only when the person adds the machine for appliance
+#   entries (`machines add --appliances`), the user is added to the `docker` group so an entry
+#   whose appliance runs on the machine's own Docker (sandbox.needs "machine-appliance", such as
+#   ARTEX) can reach that daemon. Docker-group membership is control of Docker, so root-equivalent
+#   on this machine: use it only on a disposable machine you keep for appliances.
+# Usage: prepare_ssh.sh STEPS_USER KEYS_BASE64 [APPLIANCES]
 # Used by: setup_ssh.yml (ansible.builtin.script).
 # Running it again is safe: what is done is left as it is, and the keys are written again.
 set -eu
 
-STEPS="$1"; KEYS="$2"
+STEPS="$1"; KEYS="$2"; APPLIANCES="${3:-}"
 case "$STEPS" in haskap-*) ;; *) echo "not Haskap's user name: $STEPS" >&2; exit 2;; esac
 [ "$(id -u)" = 0 ] || { echo "prepare_ssh.sh runs as root" >&2; exit 2; }
 
@@ -55,6 +60,9 @@ if id "$STEPS" >/dev/null 2>&1; then
   for g in $(id -nG "$STEPS"); do
     case "$g" in
       "$STEPS") ;;
+      docker) [ -n "$APPLIANCES" ] || { echo "$STEPS is in the group docker here; Haskap's user" \
+                "must be in none but its own (unless the machine is added with --appliances)" >&2
+              exit 7 ; } ;;
       *) echo "$STEPS is in the group $g here; Haskap's user must be in none but its own" >&2
          exit 7 ;;
     esac
@@ -63,6 +71,19 @@ else
   useradd -m -U -s /bin/sh "$STEPS"
 fi
 passwd -l "$STEPS" >/dev/null
+# Opt-in only (--appliances): let the user reach the machine's own Docker, for an entry whose
+# appliance runs there (sandbox.needs "machine-appliance"). This is control of Docker, so
+# root-equivalent on this machine; it is given only on a machine the person keeps for appliances.
+if [ -n "$APPLIANCES" ]; then
+  if ! command -v docker >/dev/null 2>&1 || ! getent group docker >/dev/null 2>&1; then
+    echo "--appliances needs Docker Engine installed here (its 'docker' group), so an appliance" \
+         "entry can run on this machine's own Docker; install it and run this again" >&2
+    exit 9
+  fi
+  usermod -aG docker "$STEPS"
+  echo "$STEPS was added to the docker group (--appliances): an appliance entry can use this" \
+       "machine's own Docker. This is root-equivalent here; keep this machine for appliances."
+fi
 # The keys are root's, outside the user's home: sshd reads them for this user alone from
 # /etc/ssh/haskap/<user> (a Match block in a drop-in of its own), never from ~/.ssh, which the
 # user (and so what its steps run) can change. Root never writes, follows or changes the

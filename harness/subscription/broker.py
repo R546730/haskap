@@ -384,7 +384,8 @@ class Session:
             raise PlanSessionError(classify.Failure(kind, refusal))
         self._adopt(copilot_runtime.CopilotRuntime(
             instructions=self.instructions, tools_socket=self.tools_socket, on_item=self._item,
-            search=self.search, context=self.context))
+            search=self.search, search_cap=self.search_cap, search_budget=self.search_budget,
+            context=self.context))
         try:
             self.server.start()
         except codex_runtime.RuntimeUnavailable as exc:

@@ -145,11 +145,17 @@ entry_points:
       # each in the task).
       - {name: library, kind: files, required: false}
     outputs:
-      # The tape it writes stays in the working copy, to be changed and recorded again.
-      - {name: gif, kind: image, glob: "*.gif"}
-      - {name: video, kind: video, glob: "*.mp4"}
-      # Stills of moments the tape chose (its Screenshot command).
-      - {name: stills, kind: image, glob: "*.png", required: false}
+      # The tape it writes stays in the working copy, to be changed and recorded again. The
+      # tape decides which recordings it writes (its Output lines), so each is optional: a GIF,
+      # an MP4, a WebM, or the text (ASCII) golden files VHS writes for a command demo.
+      - {name: gif, kind: image, glob: "*.gif", required: false}
+      - {name: video, kind: video, glob: "*.mp4", required: false}
+      - {name: webm, kind: video, glob: "*.webm", required: false}
+      - {name: text, kind: data, glob: "*.txt", required: false}
+      - {name: ascii, kind: data, glob: "*.ascii", required: false}
+      # Stills of moments the tape chose (its Screenshot command) and the frames of an
+      # "Output frames/" (one PNG per frame, in a folder).
+      - {name: stills, kind: image, glob: "**/*.png", required: false}
     timeout_s: 1800
 network:
   models: proxy-only

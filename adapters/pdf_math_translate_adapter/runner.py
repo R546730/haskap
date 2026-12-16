@@ -179,6 +179,31 @@ def task_service(ctx, text: str, bare: str) -> tuple[str, list[str]]:
     return (service or f"openai:{bare}"), options
 
 
+# Returns: ``options`` with a "--prompt <file>" (or "--prompt=<file>") value resolved to its
+#   absolute path in the working copy, so pdf2zh reads it though its working directory is the
+#   scratch, not the working copy. The working copy is already read-only to the run.
+# Errors: ValueError for a prompt file outside the working copy.
+def resolve_prompt(options: list[str], workspace: Path) -> list[str]:
+    ws = workspace.resolve()
+    out = list(options)
+    for i, opt in enumerate(out):
+        value, joined = None, opt.startswith("--prompt=")
+        if joined:
+            value = opt[len("--prompt="):]
+        elif opt == "--prompt" and i + 1 < len(out):
+            value = out[i + 1]
+        if not value:
+            continue
+        resolved = (ws / value).resolve() if not Path(value).is_absolute() else Path(value)
+        if not resolved.is_relative_to(ws):
+            raise ValueError("a pdf2zh: --prompt file must be in the working copy")
+        if joined:
+            out[i] = f"--prompt={resolved}"
+        else:
+            out[i + 1] = str(resolved)
+    return out
+
+
 # Returns: The folder of the pinned Argos Translate package for ``source`` -> ``target``
 #   (its optional data set: the .argosmodel and its source language's MiniSBD model), fetched
 #   into Haskap's data store the first time a run asks for it.
@@ -258,6 +283,9 @@ class _Runner:
         rehosted = ctx.entry.manifest.models.connections.get(ctx.connection) == "rehost"
         python = ctx.install_dir / "venv" / "bin" / "python"
         service, options = task_service(ctx, Path(task).read_text(encoding="utf-8"), bare)
+        # A "--prompt <file>" names a file of the working copy; make it absolute so pdf2zh finds
+        # it from the scratch it runs in.
+        options = resolve_prompt(options, ctx.workspace)
         # Argos Translate: its pinned package for the pair, fetched now if it is not here yet.
         argos = [argos_set(ctx, source, target)] if service == "argos" else []
         argv = (str(python), "-m", "pdf2zh.pdf2zh", *(str(p) for p in pdfs),

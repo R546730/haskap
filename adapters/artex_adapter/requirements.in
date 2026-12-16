@@ -1,0 +1,7 @@
+# adapters/artex_adapter/requirements.in
+# Purpose: The Python packages Haskap's ARTEX launcher (haskap_artex) needs. It uses only the
+#   standard library (it drives ARTEX over HTTP with urllib and the daemon with the pinned
+#   `docker` CLI), so there are none: the pip-venv install builds an empty environment that
+#   gives the jail a pinned Python to run the launcher with. ARTEX itself is its pinned
+#   container images (haskap_artex/pins.py), not a Python package.
+# Used by: scripts that compile requirements.lock; see install in adapters/artex_adapter/manifest.yaml.

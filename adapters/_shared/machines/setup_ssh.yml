@@ -7,7 +7,8 @@
 #   file (harness.machines.setup.run_with: a one-host inventory, Haskap's SSH options, its
 #   pinned host keys, the person's own SSH agent) and these variables in a file (-e @vars.json):
 #   haskap_script (this folder's prepare_ssh.sh), haskap_steps_user, haskap_keys (the person's
-#   public keys, base64).
+#   public keys, base64), and haskap_appliances ("1" when the machine is added with --appliances,
+#   so its steps user may reach the machine's own Docker for appliance entries, else "").
 # The script module needs no Python on the machine; gathering facts is off for the same reason.
 # Becoming root is the machine's own sudo for that user (with its password when it asks:
 # `harness machines add --without-incus --ask-sudo-password` in a terminal).
@@ -27,6 +28,7 @@
           {{ haskap_script | quote }}
           {{ haskap_steps_user | quote }}
           {{ haskap_keys | quote }}
+          {{ haskap_appliances | default('') | quote }}
       register: haskap_prepared
 
     - name: Say it is ready

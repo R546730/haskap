@@ -49,7 +49,10 @@ def test_every_entry_declares_copilot_and_none_is_refused_where_rehosting_works(
         kimi = support.adapter_matrix(m)["kimi_sub"]
         assert cells == {k: v.replace("a Kimi Code plan", "a GitHub Copilot plan")
                          for k, v in kimi.items()}, eid
-        assert not cells["local"], (eid, cells["local"])
+        # It works on Copilot where it runs: this computer, or (a machine-appliance entry) only a
+        # machine.
+        compute = "local" if m.compute.local else "machine"
+        assert not cells[compute], (eid, cells[compute])
 
 
 # An entry's own client (Chat Completions here) is answered through the GitHub Copilot CLI: the

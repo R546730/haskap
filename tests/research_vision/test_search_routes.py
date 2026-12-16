@@ -32,9 +32,9 @@ def rts_of(monkeypatch, connected=ALL, **over):
 # tool; only the paid route warns about API spending, and API connections without a
 # usable search say why.
 def test_each_connection_has_one_route_with_its_billing_and_its_one_tool(monkeypatch):
-    rts = rts_of(monkeypatch)
+    rts = rts_of(monkeypatch, (*ALL, "copilot"))
     got = routes.routes(rts)
-    assert list(got) == ["chatgpt", "claude-code", "kimi-code", "glm-coding", "kimi"]
+    assert list(got) == ["chatgpt", "claude-code", "kimi-code", "glm-coding", "copilot", "kimi"]
     included = {c: (r.billing, r.executes, r.tool, r.needs_approval, r.max_cost_usd)
                 for c, r in got.items()}
     assert included == {
@@ -42,6 +42,7 @@ def test_each_connection_has_one_route_with_its_billing_and_its_one_tool(monkeyp
         "claude-code": ("included", "runtime", "WebSearch", False, 0.0),
         "kimi-code": ("included", "runtime", "WebSearch", False, 0.0),
         "glm-coding": ("included", "runtime", "mcp__web-search-prime__web_search_prime", False, 0.0),
+        "copilot": ("included", "runtime", "github-mcp-server/web_search", False, 0.0),
         "kimi": ("api", "haskap", "web_search", True, 0.002)}
     assert all(r.available for r in got.values())
     # The paid route alone carries the warning, and its words say API spending.
@@ -56,7 +57,7 @@ def test_each_connection_has_one_route_with_its_billing_and_its_one_tool(monkeyp
         assert r.billing == routes.API and r.executes == routes.HASKAP and r.needs_approval
         assert c not in got and not routes.resolve(
             "claude-code", selected=c, paid_approved=True, cap_usd=9.0, rts=rts).ok
-    for c in ("gemini", "qwen", "copilot", "local"):
+    for c in ("gemini", "qwen", "local"):
         r = routes.route_for(c, rts)
         assert r.status == routes.UNSUPPORTED and r.reason and not r.selectable
 
@@ -327,10 +328,12 @@ def test_claude_turns_accept_its_search_tool_only_when_granted_and_unknown_tools
     glm = cr.ClaudeRuntime(instructions="i", profile=cc.GLM_CODING, search=True)
     assert not init(glm, ["mcp__haskap__x", "mcp__web-search-prime__web_search_prime"],
                     ("haskap", "web-search-prime")).boundary_broken
-    # Exactly the name Z.ai's live server lists: the documented camel-case
-    # name, or any other tool of that server, is not Haskap's to allow.
-    assert init(glm, ["mcp__haskap__x", "mcp__web-search-prime__webSearchPrime"],
-                ("haskap", "web-search-prime")).boundary_broken
+    # Either name of that one search: the live server's, or its page's. Any other tool of that
+    # server is not Haskap's to allow.
+    assert not init(glm, ["mcp__haskap__x", "mcp__web-search-prime__webSearchPrime"],
+                    ("haskap", "web-search-prime")).boundary_broken
+    assert init(cr.ClaudeRuntime(instructions="i", search=True), [
+        "mcp__haskap__x", "mcp__web-search-prime__webSearchPrime"]).boundary_broken
     assert init(glm, ["mcp__haskap__x", "mcp__web-search-prime__web_reader"],
                 ("haskap", "web-search-prime")).boundary_broken
     assert init(glm, ["mcp__haskap__x", "WebSearch"]).boundary_broken

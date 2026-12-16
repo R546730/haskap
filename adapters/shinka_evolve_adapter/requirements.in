@@ -6,8 +6,9 @@
 #     --prerelease allow --overrides overrides.txt requirements.in -o requirements.lock
 #   Everything as it was on PyPI the day after v0.0.8 was released (2026-11-13). Left out:
 #   moviepy (only its lineage animation imports it, which the entry does not make), boto3
-#   (Bedrock, imported nowhere), adjustText and dill (imported nowhere), and its optional
-#   wandb (its W&B logging stays off). Hydra is overridden to a release published as wheels
+#   (Bedrock, imported nowhere), adjustText and dill (imported nowhere). Its optional wandb is
+#   included so the person can log a run to their own Weights & Biases account (the wandb
+#   account; off unless connected). Hydra is overridden to a release published as wheels
 #   (overrides.txt says why).
 # Used by: maintainers, when the pin moves. The source itself is run from catalog_upstream/shinka-evolve
 #   (source_use: path).
@@ -33,3 +34,4 @@ aiofiles
 google-genai>=2.13,<3
 psutil
 httpx>=0.27
+wandb>=0.19

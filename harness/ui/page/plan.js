@@ -656,7 +656,9 @@ function hostPlanDraw(v, f, node, loading, {say, scope = '', picture = false}){
   const why = el('div', 'warn-note'), installsShown = new Set();
   for (const st of f.steps || []) {
     const li = el('li'); li.dataset.entry = st.entry;
-    li.append(el('b', null, st.name), st.was ? ' ' + T('(was {name})', {name: st.was}) + ' ' : ' ', st.does || st.entry_point);
+    const was = st.was ? ' ' + T('(was {name})', {name: st.was}) + ' ' : ' ';
+    if (st.title) li.append(el('b', null, st.title), ' ', el('span', 'dim', st.name), was, el('div', 'plan-does', st.does || st.entry_point));
+    else li.append(el('b', null, st.name), was, st.does || st.entry_point);
     const c = st.credit || {}, cr = el('div', 'plan-credit');
     if (c.repo) { const a = el('a', null, c.repo); a.href = c.repo; a.target = '_blank'; a.rel = 'noopener noreferrer'; cr.append(a); }
     if (st.saved_agent) {
@@ -838,15 +840,15 @@ function hostPlanDraw(v, f, node, loading, {say, scope = '', picture = false}){
   go.disabled = blocked || ticks.some(t => !t.box.checked);
   for (const t of ticks) t.box.onchange = () => { go.disabled = blocked || ticks.some(x => !x.box.checked); };
   const out = el('div', 'dim'); out.dataset.part = 'plan-start-said'; out.setAttribute('role', 'status');
-  // This version of the plan running now: its run is above (its strip and notes), not started twice.
+  // This version of the plan running now: its run is above (its notes), not started twice.
   const rows = typeof entryRunRows === 'object' ? entryRunRows : {};
   if ((f.runs || []).some(r => r.task_version === f.task_version
       && ['running', 'starting', 'waiting', 'paused', undefined].includes((rows[r.run_id] || {}).state))) {
-    go.disabled = true; out.textContent = T('This plan is running now. Its progress is above.');
+    go.disabled = true; out.textContent = T('This plan is running now. Its progress is in Workspace, at the top.');
     for (const t of ticks) t.box.disabled = true;
   }
   go.onclick = async () => {
-    // (Nothing said here while it starts: the run's strip at the top appears and says so.)
+    // (Nothing said here while it starts: the Workspace button says so.)
     go.disabled = true; out.textContent = '';
     // How it runs is what Haskap's questions set up (the start form's setup); only the version
     // read, the workflow shown and this card's request id are sent.
@@ -856,8 +858,8 @@ function hostPlanDraw(v, f, node, loading, {say, scope = '', picture = false}){
     const r = await post('/api/agents/c/' + encodeURIComponent(cid) + '/start', body).catch(e => reachError(e));
     // Refused (a plan revised meanwhile among the reasons): said here; nothing started.
     if (!r || r.error || !r.run_id) { go.disabled = false; out.textContent = (r && r.error) || T('It could not be started.'); return; }
-    // The run lives in this conversation (page/conversation_run.js): its strip appears at the top
-    // and its progress below; nothing opens elsewhere.
+    // The run lives in this conversation (page/conversation_run.js): the Workspace button says how
+    // it is doing; nothing opens elsewhere.
     ch.rid = requestId(); out.textContent = '';
     if (typeof npRefresh === 'function' && npRefresh) npRefresh();
   };

@@ -1,8 +1,10 @@
 # adapters/auto_editor_adapter/runner.py
 # Purpose: How Haskap starts auto-editor as a catalog entry (its project's own pinned release
 #   build, unmodified) and reads how it ended. Everything is set through its documented
-#   options: the one video or audio file given, read-only; the edited media written to the
-#   outputs folder (edited.mp4, or the audio's own format); nothing opened afterwards; no
+#   options: the one video, audio file or exported timeline given (.v3, Premiere/Resolve .xml,
+#   .fcpxml, .edl: it re-renders the timeline), read-only; the edited media written to the
+#   outputs folder (edited.mp4, the audio's own format, or the container an "output:" line
+#   names, as edited.<ext>); nothing opened afterwards; no
 #   progress bar; the settings the task names (margin, edit, silent speed), each checked to be
 #   a value and never an option; an "export:" line its timeline export for an editor
 #   (premiere, resolve, final-cut-pro, shotcut, kdenlive, premiere-otio, edl, clip-sequence,
@@ -23,6 +25,15 @@ from harness.entries.contract import Outcome
 OUTPUT = "edited.mp4"
 VIDEO_SUFFIXES = frozenset({".mp4", ".mov", ".mkv", ".webm", ".m4v"})
 AUDIO_SUFFIXES = frozenset({".wav", ".mp3", ".m4a", ".flac", ".ogg", ".opus", ".aac"})
+# The containers and types an "output:" line may name for the edited media (as "edited.<ext>"):
+# any video or audio container it writes, or an animated GIF.
+OUTPUT_SUFFIXES = VIDEO_SUFFIXES | AUDIO_SUFFIXES | frozenset({".gif"})
+# Exported timelines auto-editor re-renders or converts as its input (src/conductor.nim): its
+# own v1/v3, Premiere and Resolve XML, Final Cut's and an EDL. The generic .json and .xml are
+# taken only when named as the single media input, not found by scanning a folder.
+TIMELINE_SUFFIXES = frozenset({".v1", ".v2", ".v3", ".json", ".xml", ".fcpxml", ".fcpxmld",
+                               ".edl", ".otio", ".mlt", ".kdenlive"})
+SCAN_TIMELINE = TIMELINE_SUFFIXES - {".json", ".xml"}
 # Its exports for an editor (src/conductor.nim, parseExportString) and the file each writes.
 EXPORTS = {"premiere": ".xml", "resolve-fcp7": ".xml", "final-cut-pro": ".fcpxml",
            "resolve": ".fcpxml", "shotcut": ".mlt", "kdenlive": ".kdenlive",
@@ -54,7 +65,7 @@ def settings(text: str) -> list[tuple[str, str]]:
             continue
         name, sep, value = line.partition(":")
         name, value = name.strip().lower(), value.strip()
-        if sep and name in ("export", "auto-editor"):
+        if sep and name in ("export", "auto-editor", "output"):
             continue
         if not sep or name not in SETTINGS:
             raise ValueError(f"auto-editor takes the settings {', '.join(SETTINGS)}, export: "
@@ -73,17 +84,20 @@ def settings(text: str) -> list[tuple[str, str]]:
 # Errors: ValueError when there is none.
 def media(ctx) -> list[Path]:
     given = ctx.inputs.get("media")
+    # A single file named outright (any video, audio or exported timeline) is edited as given.
     if given is not None and Path(given).is_file():
         return [Path(given)]
     folder = Path(given) if given is not None else ctx.workspace
     found = sorted(p for p in folder.rglob("*") if p.is_file()
-                   and p.suffix.lower() in VIDEO_SUFFIXES | AUDIO_SUFFIXES
+                   and p.suffix.lower() in VIDEO_SUFFIXES | AUDIO_SUFFIXES | SCAN_TIMELINE
                    and not p.is_symlink())
     videos = [p for p in found if p.suffix.lower() in VIDEO_SUFFIXES]
-    found = videos or [p for p in found if p.suffix.lower() in AUDIO_SUFFIXES]
+    audios = [p for p in found if p.suffix.lower() in AUDIO_SUFFIXES]
+    # A timeline is a fallback, only when there is no media of its own to edit beside it.
+    found = videos or audios or [p for p in found if p.suffix.lower() in SCAN_TIMELINE]
     if not found:
-        raise ValueError("auto-editor edits videos (MP4, MOV, MKV or WebM) or audio files; "
-                         "none was given")
+        raise ValueError("auto-editor edits videos (MP4, MOV, MKV or WebM), audio files, or an "
+                         "exported timeline (.v3, .xml, .fcpxml, .edl); none was given")
     return found
 
 
@@ -106,12 +120,13 @@ def video(ctx) -> Path:
     else:
         folder = Path(given) if given is not None else ctx.workspace
         found = sorted(p for p in folder.rglob("*") if p.is_file()
-                       and p.suffix.lower() in VIDEO_SUFFIXES | AUDIO_SUFFIXES
+                       and p.suffix.lower() in VIDEO_SUFFIXES | AUDIO_SUFFIXES | SCAN_TIMELINE
                        and not p.is_symlink())
-    videos = [p for p in found if p.suffix.lower() in VIDEO_SUFFIXES]
+    videos = [p for p in found if p.suffix.lower() in VIDEO_SUFFIXES | TIMELINE_SUFFIXES]
     found = videos or [p for p in found if p.suffix.lower() in AUDIO_SUFFIXES]
     if len(found) != 1:
-        raise ValueError("auto-editor edits one video (MP4, MOV, MKV or WebM) or audio file; "
+        raise ValueError("auto-editor edits one video (MP4, MOV, MKV or WebM), audio file or "
+                         "exported timeline; "
                          + (f"{len(found)} were given" if found else "none was given"))
     return found[0]
 
@@ -143,10 +158,18 @@ class _Runner:
         kind = export.split(":", 1)[0]
         if export and kind not in EXPORTS:
             raise ValueError(f"auto-editor exports {', '.join(EXPORTS)}, not {kind!r}")
+        # The container and type of the edited media: an "output:" line names its extension
+        # (a video or audio container, or a GIF), else the audio's own, else MP4 for a video.
+        o = re.search(r"^\s*output:\s*(\S+)\s*$", text, re.MULTILINE | re.IGNORECASE)
+        out_ext = "." + o.group(1).strip().lower().rsplit(".", 1)[-1] if o else ""
+        if out_ext and out_ext not in OUTPUT_SUFFIXES:
+            raise ValueError(f"output: names a container it writes ({', '.join(sorted(s[1:] for s in OUTPUT_SUFFIXES))})")
         if export:
             # Its timeline for an editor, by the extension its export writes; a clip sequence
             # is a folder of clips.
             out = ctx.outputs_dir / (f"edited{EXPORTS[kind]}" if EXPORTS[kind] else "edited")
+        elif out_ext:
+            out = ctx.outputs_dir / f"edited{out_ext}"
         else:
             audio = src.suffix.lower() in AUDIO_SUFFIXES
             out = ctx.outputs_dir / (f"edited{src.suffix.lower()}" if audio else OUTPUT)

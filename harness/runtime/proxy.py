@@ -255,6 +255,9 @@ def _rehost_plans() -> dict:
 def _client_model(grant: Grant, name: str) -> str:
     if name in grant.model_names:
         return grant.model_names[name]
+    roles = getattr(grant, "role_models", None) or {}
+    if name in roles:
+        return roles[name]
     if grant.client == "gemini" and grant.model_names:
         return next(iter(grant.model_names.values()))
     return name
@@ -366,6 +369,14 @@ class Grant:
     # to OpenAI's own), so it is given a name that keeps it on Haskap's proxy. Only the
     # run's model can be named, so a name can never choose another. {} for most.
     model_names: dict = field(default_factory=dict)
+    # The other models its entry uses, each on this grant's own connection ({the name its
+    # client asks for: the model it stands for, bare}): an entry with several model roles (a
+    # fast model for summaries, a strong one for planning) names each, and a request naming
+    # one is forwarded to that model on the same connection, not rewritten to the run's
+    # model. Each value is a model the connection serves (ProxyState.name_role_models checks
+    # it). The run's spending limit and request bound still hold whatever model answers. {}
+    # for most.
+    role_models: dict = field(default_factory=dict)
     # The run's own model ("provider/model"), which a model listing on the grant (GET
     # /v1/models) names: what an entry's client asks for to learn its model's limits (Roo Code
     # CLI's context window); "" for a grant with none set (ProxyState.set_model).
@@ -423,11 +434,25 @@ def model_row(grant) -> dict:
     full = grant.model
     bare = full.split("/", 1)[1] if "/" in full else full
     context = output = 0
+    tags: list[str] = []
+    route = grant.rehost or grant.adapter
     with contextlib.suppress(Exception):
         from harness.catalog import capabilities
 
-        lim = capabilities.limits(grant.rehost or grant.adapter, bare) or {}
+        lim = capabilities.limits(route, bare) or {}
         context, output = int(lim.get("context") or 0), int(lim.get("max_output") or 0)
+    # Its vision and reasoning (read on its own, so an unknown limit does not lose them), so a
+    # client that reads them from the listing (Roo Code's ``tags``: vision, reasoning) sees what
+    # the model can do, not a text-only default.
+    with contextlib.suppress(Exception):
+        from harness.catalog import capabilities
+
+        cap = capabilities.capability(route, bare)
+        if cap is not None:
+            if "vision" in cap.caps:
+                tags.append("vision")
+            if cap.reasoning in ("in_output", "reasons"):
+                tags.append("reasoning")
     if not context or not output:
         with contextlib.suppress(Exception):
             from harness.providers import models_dev
@@ -439,7 +464,7 @@ def model_row(grant) -> dict:
             "owned_by": full.split("/", 1)[0] if "/" in full else "haskap", "name": bare,
             "description": f"The run's model, through Haskap ({full})",
             "context_window": context, "max_tokens": output, "type": "language",
-            "pricing": {"input": "0", "output": "0"}}
+            "tags": tags, "pricing": {"input": "0", "output": "0"}}
 
 
 HOSTED_TOOLS = ("web_search", "web_fetch", "code_execution", "file_search",
@@ -844,6 +869,37 @@ class ProxyState:
                     return True
         return False
 
+    # Gives the live grant named ``grant_id`` the other models its entry uses, each on its own
+    # connection (Grant.role_models: {the name its client asks for: the model it stands for,
+    # bare}): an entry with several model roles, so each role has its own model on the run's
+    # connection. Unlike name_models, a value may be a model other than the run's; each is
+    # checked to be a model the connection serves (capabilities.models_on), so a name can never
+    # reach a model off the connection the person connected.
+    # Returns: Whether a live grant was given them.
+    # Errors: ValueError for an empty name, or a model the connection is recorded to serve but
+    #   does not include (a model the registry does not know for the connection is allowed: the
+    #   adapter has already checked it, and the registry may not list every model).
+    def name_role_models(self, grant_id: str, roles: dict[str, str]) -> bool:
+        from harness.catalog import capabilities
+
+        with self._lock:
+            grant = next((g for g in self._grants.values()
+                          if g.grant_id == grant_id and not g.revoked), None)
+            route = (grant.rehost or grant.adapter) if grant is not None else ""
+        try:
+            served = {str(m) for m in capabilities.models_on(route)} if route else set()
+        except Exception:  # noqa: BLE001 - an unreadable registry: fall back to the adapter's own check
+            served = set()
+        bad = sorted(n for n, m in roles.items() if not n or not m
+                     or (served and m not in served))
+        if bad:
+            raise ValueError(f"these are not models the connection serves: {bad}")
+        if grant is None:
+            return False
+        with self._lock:
+            grant.role_models = dict(roles)
+        return True
+
     # Re-hosts the live grant named ``grant_id`` on plan ``connection`` (Grant.rehost), set
     #   after it was minted: an orchestrator's, once its agent is known to reach the plan
     #   re-hosted. Returns: whether a live grant was re-hosted.
@@ -1211,15 +1267,17 @@ def one_output_per_call(doc: Any) -> bool:
 # Returns: ``body`` with its model read as the run's when it names it by one of the names
 #   ``grant``'s entry was given for it (Grant.model_names); ``body`` unchanged otherwise.
 def _named_model(grant: Grant, body: bytes) -> bytes:
-    if not grant.model_names or not body:
+    roles = getattr(grant, "role_models", None) or {}
+    if (not grant.model_names and not roles) or not body:
         return body
     try:
         doc = json.loads(body)
     except (ValueError, RecursionError):
         return body
-    if not isinstance(doc, dict) or doc.get("model") not in grant.model_names:
+    mapped = {**grant.model_names, **roles}
+    if not isinstance(doc, dict) or doc.get("model") not in mapped:
         return body
-    doc["model"] = grant.model_names[doc["model"]]
+    doc["model"] = mapped[doc["model"]]
     return json.dumps(doc).encode()
 
 
@@ -1613,8 +1671,9 @@ class _Handler(BaseHTTPRequestHandler):
             doc = None
         if not isinstance(doc, dict):
             return self._reject(400, "the request is not a JSON object", call)
-        if grant.model_names and doc.get("model") in grant.model_names:
-            doc["model"] = grant.model_names[doc["model"]]
+        mapped = {**grant.model_names, **(getattr(grant, "role_models", None) or {})}
+        if mapped and doc.get("model") in mapped:
+            doc["model"] = mapped[doc["model"]]
             body = json.dumps(doc).encode()
         protocol = rehost.protocol_of(self.path)
         if self._steer_into(grant, call, protocol, doc=doc):

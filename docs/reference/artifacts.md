@@ -2,7 +2,7 @@
 
 Every run of a plan writes its records into `host-runs/<run_id>/` in the data
 folder (`haskap-data/` in a source checkout, `~/.config/Haskap/backend-data/` in
-the desktop app, or `$HASKAP_HOME`). The run's **Activity** panel is read from
+the desktop app, or `$HASKAP_HOME`). The run's **Activity** (the Workspace panel) is read from
 these files. This page says what each file is.
 
 The shapes are code: audit events are the classes in `harness/record/events.py`,

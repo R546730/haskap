@@ -129,10 +129,10 @@ def test_its_settings_and_npx_stand_in(tmp_path):
     shim = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(shim)
     words, got, hydra = shim.settings_of(
-        "example: circpack\nideas: 2\npaper: off\ninvestigation.execution.workers=2\n"
-        "+preset=grpo\nPack circles.")
+        "example: circpack\nideas: 2\npaper: off\nopenalex: you@example.org\n"
+        "investigation.execution.workers=2\n+preset=grpo\nPack circles.")
     assert words == "Pack circles." and got == {"example": "circpack", "ideas": "2",
-                                                "paper": "off"}
+                                                "paper": "off", "openalex": "you@example.org"}
     # Any Hydra override of its own, except what Haskap sets for the run.
     assert hydra == ["investigation.execution.workers=2", "+preset=grpo"]
     for owned in ("agent.model=x", "container.enabled=false", "run_id=mine"):
@@ -341,10 +341,20 @@ def test_its_agents_run_through_headless_and_haskaps_wrapper_with_checked_skills
 @needs_it
 def test_its_pipeline_checks_its_configuration_in_its_jail(tmp_path, monkeypatch):
     from adapters.ai_scientist_v3_adapter import runner
+    from harness.entries import accounts
+
+    # The person's Semantic Scholar key, connected, maps to S2_API_KEY in the orchestrator's
+    # environment, and S2_API_KEY and OPENALEX_EMAIL are passed into its agents' containers.
+    monkeypatch.setattr(accounts, "env_for",
+                        lambda m: {"SEMANTIC_SCHOLAR_API_KEY": "s2-test-key"})
+    seen = {}
 
     class Dry(runner._Runner):
         def prepare(self, ctx):
             p = super().prepare(ctx)
+            seen["env"] = p.env
+            seen["containers"] = json.loads(
+                (ctx.scratch / "bin" / runner.CONTAINERS).read_text())
             return dataclasses.replace(p, env={**p.env, "HASKAP_AGSCI_DRY_RUN": "1"})
 
     ptmp = Path(tempfile.mkdtemp(prefix="hxad-", dir="/tmp"))
@@ -352,7 +362,8 @@ def test_its_pipeline_checks_its_configuration_in_its_jail(tmp_path, monkeypatch
     (tmp_path / "ws").mkdir()
     (tmp_path / "rec").mkdir()
     task = tmp_path / "task.md"
-    task.write_text("example: circpack\nideas: 2\nreplications: 1\nanalyses: 1\nPack circles.\n")
+    task.write_text("example: circpack\nideas: 2\nreplications: 1\nanalyses: 1\n"
+                    "openalex: you@example.org\nPack circles.\n")
     try:
         outcome = entry_run.run_entry(
             "ai-scientist-v3", "study", proxy_state=proxy.ProxyState({}, generations={}),
@@ -372,6 +383,10 @@ def test_its_pipeline_checks_its_configuration_in_its_jail(tmp_path, monkeypatch
     # Its own default phases, the container-only ones too: its task drafting (here checking the
     # example's task) and the sealed final evaluation.
     assert "execution.task_only=true" in log and "-m src.final_evaluation.cli" in log
+    # The Semantic Scholar key reached the orchestrator's environment (its literature search),
+    # and both it and the OpenAlex email are passed into its agents' containers.
+    assert seen["env"]["S2_API_KEY"] == "s2-test-key"
+    assert {"S2_API_KEY", "OPENALEX_EMAIL"} <= set(seen["containers"]["pass"])
 
 
 

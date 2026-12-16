@@ -47,13 +47,23 @@ def test_the_checkout_s_estimates_cover_every_entry_with_the_day_measured():
     listed = set(registry.entries())
     assert listed <= set(d["entries"]), listed - set(d["entries"])
     for i, row in d["entries"].items():
-        if row["bytes"] is None:
-            # Unknown is said, with why.
-            assert row["basis"] == "unknown" and row["why"], i
-        else:
-            assert row["basis"] in ("measured", "earlier-pin") and row["measured"], i
+        # Every card says a size, so every entry is measured before it ships
+        # (scripts/entry_sizes.py).
+        assert row["bytes"] and row["basis"] in ("measured", "earlier-pin") and row["measured"], i
     # (godogen with its pinned tools, generators' weights and Tripo CLI: measured.)
     assert sizes.estimate("godogen")["words"] == "about 6.6 GB"
+
+
+# An entry whose appliance a machine's own Docker runs (ARTEX): what its images take there is beside
+# its size, never in it, so this computer is not asked for room it does not need.
+def test_an_appliance_s_images_are_sized_on_its_machine_apart():
+    rows = json.loads(sizes.DATA.read_text())["entries"]
+    for e in registry.entries().values():
+        assert bool(e.manifest.sandbox.appliance) == bool(rows[e.id].get("machine")), e.id
+    got = sizes.estimate("artex")
+    assert got["words"] == "about 23 MB" and got["machine_words"] == "about 9.5 GB"
+    assert got["bytes"] == rows["artex"]["bytes"] < got["machine_bytes"]
+    assert "machine_words" not in sizes.estimate("godogen")
 
 
 def test_an_unknown_size_says_why(tmp_path, monkeypatch):

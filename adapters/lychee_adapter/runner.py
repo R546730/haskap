@@ -11,7 +11,12 @@
 #   --root-dir, --exclude, --include, --accept, --remap, --header, --fallback-extensions,
 #   --index-files, --max-redirects, --timeout, --user-agent, --suggest...); with the person's
 #   GitHub account connected, its token is lychee's (GITHUB_TOKEN), so github.com links are
-#   checked on it. Its mail checks (check-web: lychee: --include-mail, or include_mail in its
+#   checked on it. The task's "formats:" line adds its other reports beside the JSON summary,
+#   in reports/: markdown (what lychee-action posts), junit, detailed and compact (its
+#   --format; one format a run, so it runs once for each: adapters/_shared/injail/each_format.py).
+#   A "target" input (check-web) names the person's own app or intranet page
+#   (http://127.0.0.1:3000/), the one private or loopback origin its jail may reach besides the
+#   public web (network.target: app), checked first and confirmed by the person at approval. Its mail checks (check-web: lychee: --include-mail, or include_mail in its
 #   lychee.toml) ask each address's mail server as lychee does (its mailify-lib: the domain's
 #   MX look-up, then EHLO, MAIL FROM and RCPT TO on port 25, no message sent), through the way
 #   out (manifest network.mail: the MX look-up by its resolver, port 25 to the mail servers it
@@ -28,9 +33,15 @@ import json
 
 from adapters._shared import outputs as collect_outputs
 from adapters._shared import scanner
+from adapters.gitleaks_adapter.runner import SHIM, asked_formats, each_format
 from harness.entries.contract import Outcome
 
 REPORT = "links.json"
+# Its other reports a formats: line may ask for (its --format), in the outputs' reports/
+# folder: {name: the file's extension}; json is the findings' own summary (REPORT).
+REPORTS = "reports"
+FORMATS = {"markdown": "md", "junit": "junit.xml", "detailed": "detailed.txt",
+           "compact": "compact.txt"}
 # lychee's own exit codes: 0 every link works, 2 some are broken (the check ran either way);
 # 1 an unexpected error, 3 its configuration could not be read.
 RAN = frozenset({0, 2})
@@ -65,10 +76,14 @@ class _Runner:
             raise ValueError("lychee's mail checks (--include-mail) need its way out to carry "
                              "them (MX look-ups and port 25 to those mail servers: manifest "
                              "network.mail), which this Haskap does not have yet")
-        targets = urls or scanner.targets(ctx, str(ctx.workspace))
-        argv = [scanner.program(ctx), *(() if web else ("--offline",)), "--include-fragments",
-                "--no-progress", "--cache=false", "--max-concurrency", "8", *options,
-                "--format", "json", "--output", str(ctx.outputs_dir / REPORT), *targets]
+        # The person's own app or intranet page, confirmed by them (network.target: app), is
+        # checked first: lychee reaches that one private or loopback origin through the gate.
+        target = target_app(ctx) if web else None
+        asked = asked_formats(ctx, FORMATS, name="lychee")
+        targets = ([target] if target else []) + (urls or scanner.targets(
+            ctx, str(ctx.workspace)))
+        common = [scanner.program(ctx), *(() if web else ("--offline",)), "--include-fragments",
+                  "--no-progress", "--cache=false", "--max-concurrency", "8", *options]
         env = scanner.env(ctx)
         if web:
             from harness.entries import accounts
@@ -76,7 +91,20 @@ class _Runner:
             token = accounts.env_for(ctx.entry.manifest).get("GH_TOKEN", "")
             if token:
                 env["GITHUB_TOKEN"] = token
-        return scanner.plan(ctx, argv, env, chdir=ctx.workspace if own else ctx.scratch)
+        chdir = ctx.workspace if own else ctx.scratch
+        if not asked:
+            argv = [*common, "--format", "json", "--output", str(ctx.outputs_dir / REPORT),
+                    *targets]
+            return scanner.plan(ctx, argv, env, chdir=chdir)
+        # Its other reports, as the task's formats: line asks, in reports/: each its own run,
+        # its JSON summary first (the findings), through the shim that runs it once per format.
+        folder = ctx.outputs_dir / REPORTS
+        folder.mkdir(parents=True, exist_ok=True)
+        command = [*common, "--format", "{format}", "--output", "{report}", *targets]
+        runs = [("json", str(ctx.outputs_dir / REPORT), []),
+                *((n, str(folder / f"lychee.{FORMATS[n]}"), []) for n in asked)]
+        argv = each_format(command, runs, RAN)
+        return scanner.plan(ctx, argv, env, chdir=chdir, ro=(SHIM,))
 
     def interpret(self, ctx, returncode, outputs, problems):
         if returncode not in RAN:
@@ -104,6 +132,25 @@ class _Runner:
                            detail="lychee ran but its findings could not be written.")
         return Outcome(status="completed", outputs=outputs,
                        detail=f"lychee checked {total} links: {broken} broken.")
+
+
+# Returns: The person's own app or intranet page the run's "target" input names (its first
+#   non-empty line, an http(s) address: the one private or loopback origin its jail may reach
+#   besides the public web, network.target: app), or None without one.
+# Errors: ValueError for a target that is not a web address.
+def target_app(ctx) -> str | None:
+    import re
+    from pathlib import Path
+
+    given = (getattr(ctx, "inputs", None) or {}).get("target")
+    if given is None:
+        return None
+    url = next((ln.strip() for ln in Path(given).read_text(encoding="utf-8").splitlines()
+                if ln.strip()), "")
+    if not re.fullmatch(r"https?://[^/\s?#]+(?:[/?#]\S*)?", url):
+        raise ValueError(f"its target is your app's address (http://127.0.0.1:3000/), "
+                         f"not {url[:80]!r}")
+    return url
 
 
 # Returns: Whether manifest ``m``'s way out carries lychee's mail checks (network.mail: its MX

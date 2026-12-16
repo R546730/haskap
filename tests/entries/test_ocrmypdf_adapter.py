@@ -187,6 +187,20 @@ def test_rapidocr_gets_a_model_folder_of_its_pinned_models(tmp_path, monkeypatch
         r.RUNNER.prepare(run)
 
 
+# A word or pattern list named by a relative path is resolved to the working copy (OCRmyPDF
+# runs from the scratch), in either form; one outside the working copy is refused.
+def test_a_word_or_pattern_list_is_resolved_to_the_working_copy(tmp_path):
+    r = _runner()
+    ws = tmp_path / "ws"
+    (ws / "d").mkdir(parents=True)
+    assert r.resolve_files(["--user-words", "d/words.txt", "--clean"], ws) == [
+        "--user-words", str(ws / "d" / "words.txt"), "--clean"]
+    assert r.resolve_files(["--user-patterns=pat.txt"], ws) == [
+        f"--user-patterns={ws / 'pat.txt'}"]
+    with pytest.raises(ValueError, match="in the working copy"):
+        r.resolve_files(["--user-words", "../etc/words.txt"], ws)
+
+
 # PDF/A by its internal backend by default; by its own choice (auto: Ghostscript when needed)
 # when the task names --pdfa-backend or a Ghostscript-only option.
 def test_pdfa_is_internal_unless_the_task_names_ghostscript(tmp_path, monkeypatch):
@@ -390,6 +404,41 @@ def test_the_jail_makes_a_searchable_pdfa_without_ghostscript(tmp_path):
                                                                  xmp), xmp[:2000]
     assert "/OutputIntents" in root
     assert "HASKAP" in (out / "text.txt").read_text().upper()
+
+
+# OCRmyPDF straightens pages by default, but strip mode removes the text layer without
+# rasterizing and refuses --rotate-pages/--deskew, and the task may set its own: so neither is
+# forced then (a bug before: strip mode always failed, and the person could not turn them off).
+def test_strip_mode_and_a_persons_own_rotation_drop_the_forced_straightening(tmp_path):
+    from adapters.ocrmypdf_adapter import runner
+
+    e = _entry()
+    inst = install.installed(e)
+    if inst is None:
+        pytest.skip("OCRmyPDF is not installed here")
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "scan.pdf").write_bytes(b"%PDF-1.4")
+
+    def argv_for(task_text):
+        task = tmp_path / "task.md"
+        task.write_text(task_text)
+        ctx = RunContext(entry=e, entry_point=e.manifest.entry_points[0], install_dir=inst,
+                         workspace=ws, outputs_dir=tmp_path / "out", scratch=tmp_path / "s",
+                         inputs={"task": task}, connection="api_key", model="", proxy_port=0,
+                         proxy_token="")
+        return list(runner.RUNNER.prepare(ctx).argv)
+
+    # By default it straightens.
+    base = argv_for("")
+    assert "--rotate-pages" in base and "--deskew" in base
+    # strip mode: neither is forced (OCRmyPDF would refuse them), and the mode still reaches it.
+    strip = argv_for("mode: strip\n")
+    assert "--rotate-pages" not in strip and "--deskew" not in strip
+    assert strip[strip.index("--mode") + 1] == "strip"
+    # The task's own rotation wins, not forced twice.
+    own = argv_for("ocrmypdf: --rotate-pages --rotate-pages-threshold 8\n")
+    assert own.count("--rotate-pages") == 1 and "--deskew" not in own
 
 
 def test_its_mode_and_its_own_options_come_from_the_task_and_an_image_is_taken(tmp_path):

@@ -104,10 +104,13 @@ entry_points:
       # 0.2s,1sec), edit: (what counts as active, such as audio:-19dB or motion:0.02),
       # silent-speed: (speed the quiet parts up instead of cutting them, such as 4); export:
       # (premiere, resolve, final-cut-pro, shotcut, kdenlive, edl...: a timeline for an
-      # editor); auto-editor: <its other options> (--when-active, --smooth, -res, -anorm...).
+      # editor); output: (the container the edited media takes, such as mkv, mov, webm, gif,
+      # mp3 or wav; MP4 by default for a video); auto-editor: <its other options>
+      # (--when-active, --smooth, -res, -anorm...).
       - {name: task, kind: task, required: false}
-      # The video (MP4, MOV, MKV or WebM), or a folder holding exactly one; without it, the
-      # one video in its workspace.
+      # The video (MP4, MOV, MKV or WebM), audio file, or an exported timeline it re-renders
+      # (.v3, .xml, .fcpxml, .edl); or a folder holding exactly one; without it, the one in its
+      # workspace.
       - {name: media, kind: files, required: false}
       # Files from your Library, read-only (harness.entries.run).
       - {name: library, kind: files, required: false}

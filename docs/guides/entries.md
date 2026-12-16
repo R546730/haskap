@@ -5,7 +5,7 @@ an adapter written and tested ahead of time. The project does the work; Haskap g
 same controls as every other entry: a sandbox, your connections and limits, a check before
 every command, checks on what it produced, your approval, and credit to the project.
 
-`harness entries list` lists the 111 catalog entries in `adapters/index.yaml`; every
+`harness entries list` lists the 112 catalog entries in `adapters/index.yaml`; every
 adapter folder is one of them, or a vendor program one needs (`tests/entries/
 test_manifest_and_registry.py` checks no other is kept). The catalog puts each one on the shelf
 (and group) its manifest names; within a group the cards are ordered by their GitHub stars, most first
@@ -115,6 +115,7 @@ test_manifest_and_registry.py` checks no other is kept). The catalog puts each o
 | [Codex Security](https://github.com/openai/codex-security) npm-v0.8.3 | Scan my code for vulnerabilities: each finding validated with a model, reported as SARIF with severity and evidence; its other commands, its GitHub alert import, its SonarQube Cloud issue import and its Linear publication on your own accounts, and its Codex Security Cloud publication on your ChatGPT plan (each upload shown to you and sent only on your yes); and its $cloud-findings skill, reading your Codex Security Cloud findings, reports and scan status in Codex on your ChatGPT plan (reads only) | Apache-2.0 | Yes |
 | [OWASP ZAP](https://github.com/zaproxy/zaproxy) v2.17.0 | Check my web app for vulnerabilities: ZAP's passive baseline scan (missing security headers, insecure cookies, information leaks), its full active scan, API scans and Automation Framework plans when you ask; or ZAP itself as a daemon (its API in your browser) or with its full desktop interface in your browser, reaching only your app; Proxy: point your own browser's HTTP and HTTPS proxy at the address the run's page shows (Copy address; also in zap-api.json; this computer's loopback, while the run lasts, also when the run is on a machine), trust zap-root-ca.pem from its outputs once (ZAP keeps the same root certificate for its later proxy runs here) (in a browser profile you keep for ZAP, removed afterwards), and the pages you open are reached on the public web, each connection recorded; `view: gui` shows ZAP's desktop in the preview | Apache-2.0 | Yes |
 | [Strix](https://github.com/usestrix/strix) v1.7.1 | Test my app for security vulnerabilities: an AI penetration tester that runs tools against the target and reports each finding with evidence; its runs kept, so `strix: --resume <run name>` picks one up, and `strix: --config <file>` reads its config file | Apache-2.0 | Yes (Linux x86-64 and arm64) |
+| [ARTEX](https://github.com/BaaRai/ARTEX) v0.7.1 | Test my app for security vulnerabilities (autonomous): an AI penetration tester that decomposes a goal into intents, runs real tools in per-task containers against the target, and reports each finding with the request and response that prove it; its multi-service appliance runs on a machine's own Docker, driven headless by Haskap | AGPL-3.0 | Yes (Linux x86-64 and arm64, on a machine) |
 | [REA](https://github.com/morluto/rea) rea-agents-6.9.0 (skill pack) | Reverse-engineer this binary or app: REA's analysis tools over MCP for native binaries, .NET assemblies, Android APKs, Electron apps, firmware and packet captures, in the sandbox only | MIT | Yes (Linux, macOS) |
 | [Strudel](https://codeberg.org/uzu/strudel.git) @strudel/repl@1.3.0 (skill pack) | Make music with code: a Strudel pattern rendered to an audio file | AGPL-3.0-or-later (run unmodified) | Yes |
 | [Slidev](https://github.com/slidevjs/slidev) v53.1.0 (skill pack) | Make developer slides: a Slidev Markdown deck exported to PDF and PowerPoint and built as a web app | MIT | Yes |
@@ -322,6 +323,17 @@ Some refusals are not a cell, and each is declared and shown on the entry page t
   names them (`platforms` in `pack.skills`: Scientific Skills' 28 Linux x86-64 skills): it is
   offered only there, and the entry's page lists such skills by platform, saying when this
   computer does not offer them.
+* **Where it runs:** ARTEX runs only on a machine (`compute.local: false`, `compute.machine:
+  true`): its multi-service appliance needs a machine's own real Docker, with several non-root
+  users at once, which Haskap's single-UID daemon cannot give (`sandbox.needs:
+  machine-appliance`). Like the platforms above, that is a declared category of where it runs, not
+  a per-connection exception — it works on every connection on a machine, its card marks "Runs on
+  a machine you add", and its page's This PC row says it runs on a machine you add. See the
+  [machine-appliance RFC](../proposals/machine-appliance.md). Its `test-binaries` entry point adds
+  ARTEX's optional Ghidra reverse-engineering sidecar (off in ARTEX's default deployment and in the
+  plain `test`), so its `ghidra_*` tools can decompile and analyse native binaries a run finds; the
+  sidecar image is pinned in `sandbox.appliance.optional_images` and pulled only for that entry
+  point.
 
 What this computer lacks is never counted as an adapter's gap: no machine set up here,
 no Xvfb, a kernel without seccomp user notification. The matrix names it, and
@@ -629,9 +641,13 @@ installation, its pinned source and its pinned container images, a file shared b
 counted once. It is measured from the copies installed on a computer, with the date measured,
 by `scripts/entry_sizes.py`; an entry not installed there is measured from an earlier pin of
 it when one is, else its size is unknown and the file says why (a lockfile pins hashes, not
-sizes, and an image's size is known only once it is pulled). On 26 November 2026, all 105
-(the 104 entries and the Android SDK) were measured (about 148 GB in all). Run the script again after installing the
-others, or after a pin changes.
+sizes, and an image's size is known only once it is pulled). Every entry is measured before it
+ships, so every card says a size, installed or not (`tests/entries/test_install_queue.py`
+checks it). An entry whose appliance runs on a machine's own Docker (ARTEX) has a second figure,
+what its images take there, said beside its own ("about 23 MB · about 9.5 GB on its machine")
+and never counted in this computer's space. On 15 December 2026, all 113 (the 112 entries and
+the Android SDK) had been measured (about 172 GB in all). Run the script again after a pin
+changes, then `scripts/install_sizes.py`.
 
 **Files installations share are kept once.** Many entries install the same files (the same
 torch, numpy or Node packages, the same pinned runtime). After each installation is made,
@@ -752,8 +768,11 @@ scanners reach servers, through the run's way out. It attaches Iceberg REST cata
 'warehouse' AS cat (TYPE iceberg, ENDPOINT 'https://…')`: Polaris, Lakekeeper, R2 Data Catalog,
 S3 Tables, Glue) and Unity Catalog ones (`CREATE SECRET (TYPE uc, TOKEN …, ENDPOINT …)` then
 `ATTACH 'cat' (TYPE uc_catalog)`) on the hosts your SQL names, on port 443. Its project's own
-command-line build runs offline with its settings fixed before your SQL, and SQL that changes
-those settings fails. It reads the data folder only. Its extensions that work on local files
+command-line build runs offline with its extension settings fixed before your SQL. Your own
+`SET` and `PRAGMA` at the very top of the SQL (`threads`, `memory_limit`, `TimeZone`, and on
+MotherDuck its `motherduck_*` settings) run first and take effect; SQL that changes which
+extensions, repositories or signatures DuckDB trusts still fails, wherever it is. It reads the
+data folder only. Its extensions that work on local files
 with no account are pinned in its installation, each by sha256 for each platform: httpfs,
 aws, azure, the postgres and mysql scanners, unity_catalog and ui, and avro, delta, ducklake,
 encodings, excel, fts, iceberg, inet, lance, spatial, sqlite_scanner, tpcds, tpch, vortex and
@@ -1234,8 +1253,9 @@ while installing (`install.method: release`).
 `network.web: public` in its manifest. It is never on by default. Today these use it:
 
 * lychee's `check-web`;
-* axe-core and Lighthouse CI: pages named by `url:` lines in the task, and what any page
-  loads;
+* axe-core and Lighthouse CI: pages named by `url:` lines in the task, what any page loads,
+  and your own running app its `target` input names (a loopback or private address, through the
+  same way out: `network.target: app`);
 * Mermaid: pictures a diagram names.
 
 Its jail gets a network of its own that needs no proxy setting (`harness.runtime.netjail`,
@@ -1711,7 +1731,7 @@ wheels: python-pptx, skia-pathops, uharfbuzz, edge-tts, flask and the rest).
 **Excalidraw** gives its host Excalidraw's own CLI. Its host writes the diagram as Mermaid,
 the CLI turns it into an editable `.excalidraw` scene (open it in Excalidraw to keep editing)
 and renders it as SVG and PNG in the pinned Chrome Headless Shell. Its Excalidraw+ features
-(sharing, its API) need an account and a key and are never given one; its update notice is
+(sharing, its API) work once you connect your Excalidraw+ key in its Setup; its update notice is
 off. Its renders use Excalidraw's own fonts, Chinese, Japanese and Korean included, from a
 pinned copy in its installation, with nothing fetched.
 
@@ -2207,6 +2227,10 @@ What an entry ends with is a deliverable:
   a findings table, a 3D model) or only offer it to download;
 * the verdict of Haskap's check of it.
 
+With each step come what its agent said as it ended and, where it built a web page, that page
+as it left it (`harness/host/sites.py`), which the person's browser shows on an address of its
+own (`harness/ui/site_view.py`).
+
 **Modifiers** (`harness/host/modifiers.py`). A modifier changes how one run goes, for the
 whole run or one step, without changing its workflow. Haskap attaches them from your answers
 (`harness host run --modifiers JSON|@FILE`). They are kept with the run (`host/run.json`, a
@@ -2460,7 +2484,7 @@ and is never written by hand:
   result checked; a change to your files gets the change checks; anything else a second
   review by another model family, and a report's quotations checked against their sources);
 * **Your decision**: your approval, when the checks pass;
-* **Deliverables**: the entry point's outputs, to the run's Deliverables.
+* **Deliverables**: the entry point's outputs, to the run's Deliverables (the Workspace panel's tab).
 
 Every entry listed in `adapters/index.yaml` has its graph: tests/entries/test_entry_graph.py
 fails for a listed entry without `graph:` unless it is one of the test's explicit exceptions

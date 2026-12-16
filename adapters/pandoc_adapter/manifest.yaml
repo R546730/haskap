@@ -760,6 +760,9 @@ entry_points:
     library_as: documents
     outputs:
       - {name: document, kind: document, glob: "converted/*"}
+      # The media pandoc extracts into a folder beside the document (--extract-media), which the
+      # document links by a relative path from itself.
+      - {name: media, kind: data, glob: "converted/*/**/*", required: false}
       - {name: log, kind: data, glob: pandoc-log.json}
     timeout_s: 1200
 models:
@@ -802,7 +805,8 @@ risk:
     - "A filter, template, reference document or defaults file runs or is read only when a pandoc line of the task names it; the working copy's own (its documents' metadata) never makes it run a script."
 tests:
   offline: [tests/entries/test_sbom_config_doc_entries.py,
-            tests/entries/test_pandoc_tex_languages.py]
+            tests/entries/test_pandoc_tex_languages.py,
+            tests/entries/test_pandoc_adapter.py]
 # Its own steps, from pandoc's conversion (pandoc-cli/src/pandoc.hs; src/Text/Pandoc/App.hs:
 # convertWithOpts; Readers/Markdown and Commonmark; Writers/Docx, HTML, EPUB; Class/Sandbox;
 # SelfContained for --embed-resources), as this adapter runs it (runner.py: GitHub-flavoured

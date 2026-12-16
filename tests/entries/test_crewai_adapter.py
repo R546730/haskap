@@ -104,7 +104,8 @@ def test_its_settings_and_a_run_tasks_inputs():
     with pytest.raises(ValueError, match="on or off"):
         runner.settings_of("memory: maybe\nWhy?")
     assert runner.run_task("project: crews/news\nhaskap berries") == {
-        "project": "crews/news", "inputs": {}, "words": "haskap berries", "command": []}
+        "project": "crews/news", "inputs": {}, "words": "haskap berries", "command": [],
+        "models": []}
     # Its own commands (its command line's), with their arguments.
     assert runner.run_task("command: train 3\nproject: crews/news\nx")["command"] == [
         "train", "3"]
@@ -114,9 +115,18 @@ def test_its_settings_and_a_run_tasks_inputs():
                 "command: replay a;b\nx"):
         with pytest.raises(ValueError):
             runner.run_task(bad)
+    # A "models:" line names the per-role models a crew gives its agents, manager or
+    # function-calling LLM (comma- or space-separated), beside "project:" and "command:".
+    assert runner.run_task("models: gpt-4.1, openai/o3\nproject: crews/news\nx")["models"] == [
+        "gpt-4.1", "openai/o3"]
+    assert runner.run_task("models: a b a c\nx")["models"] == ["a", "b", "c"]
+    for bad in ("models: bad*char\nx", "models: " + " ".join(f"m{i}" for i in range(21)) + "\nx"):
+        with pytest.raises(ValueError):
+            runner.run_task(bad)
     assert runner.run_task('{"topic": "x", "n": 2}')["inputs"] == {"topic": "x", "n": 2}
     got = runner.run_task('Do it.\n```json\n{"topic": "x"}\n```')
-    assert got == {"project": ".", "inputs": {"topic": "x"}, "words": "Do it.", "command": []}
+    assert got == {"project": ".", "inputs": {"topic": "x"}, "words": "Do it.", "command": [],
+                   "models": []}
     with pytest.raises(ValueError, match="not JSON"):
         runner.run_task("{topic}")
     with pytest.raises(ValueError, match="JSON object"):
@@ -195,6 +205,60 @@ def test_a_run_works_on_a_copy_without_the_projects_keys(tmp_path):
     copy = tmp_path / "scratch" / "project"
     assert sorted(p.name for p in copy.rglob("*")) == [".env.example", "crew.py", "sub"]
     assert (ctx.workspace / ".env").read_text() == "OPENAI_API_KEY=sk-secret\n"
+
+
+# A "models:" line gives a person's crew a different model for its agents, its manager or its
+# function-calling LLM, each one its own connection serves: granted as itself (role_models,
+# which run.py checks) and built at the proxy by the shim's overlay; the run's own model needs
+# neither.
+def test_run_per_role_models_are_each_on_the_runs_connection(tmp_path):
+    from adapters.crewai_adapter import runner
+
+    ctx = _ctx(tmp_path, "run", 'models: gpt-4.1, openai/o3, gpt-x\n{"topic": "x"}')
+    (ctx.workspace / "crew.py").write_text("")
+    plan = runner.RUNNER.prepare(ctx)
+    # The run's grant stands each named model (but its own, gpt-x) for itself on the connection.
+    assert plan.role_models == {"gpt-4.1": "gpt-4.1", "o3": "o3"}
+    s = json.loads((tmp_path / "scratch" / "haskap-crewai.json").read_text())
+    # The overlay builds each at the proxy (its hosted_vllm provider), and a request may name it.
+    assert s["roles"] == {"model:gpt-4.1": "hosted_vllm/gpt-4.1", "model:o3": "hosted_vllm/o3"}
+    assert s["allowed"] == ["gpt-4.1", "o3"]
+    # With no "models:" line, the crew runs on the run's own model alone (no role models).
+    plain = runner.RUNNER.prepare(_ctx(tmp_path, "run", '{"topic": "x"}'))
+    assert plain.role_models == {}
+    s2 = json.loads((tmp_path / "scratch" / "haskap-crewai.json").read_text())
+    assert s2["roles"] == {} and s2["allowed"] == []
+    # The report crew is Haskap's own: it is always the run's model, with no role models.
+    report = runner.RUNNER.prepare(_ctx(tmp_path, "report", "Why?"))
+    assert report.role_models == {}
+
+
+# crewAI's hosted platform (CrewAI AMP) is an account the person connects once in Setup; its
+# token reaches a run under every name crewAI's enterprise and platform tools read it by.
+def test_the_crewai_amp_account_is_wired_for_a_run(tmp_path, monkeypatch):
+    from adapters.crewai_adapter import runner
+    from harness.entries import accounts
+
+    amp = accounts.ACCOUNTS["crewai-amp"]
+    assert amp.name == "CrewAI AMP" and amp.fields[0].env == "CREWAI_ENTERPRISE_TOOLS_TOKEN"
+    assert set(amp.fields[0].also) == {"CREWAI_ENTERPRISE_ACTION_AUTH_TOKEN",
+                                       "CREWAI_PLATFORM_INTEGRATION_TOKEN"}
+    m = cw.entry().manifest
+    assert "crewai-amp" in m.accounts and "crewai-amp" in m.account_use
+    # Connected through a stand-in store (never the real service).
+    monkeypatch.setattr(accounts, "_read", lambda: {"crewai-amp": {
+        "CREWAI_ENTERPRISE_TOOLS_TOKEN": "PK_stand_in",
+        "CREWAI_PERSONAL_ACCESS_TOKEN": "pat_stand_in"}})
+    ctx = _ctx(tmp_path, "run", '{"topic": "x"}')
+    (ctx.workspace / "crew.py").write_text("")
+    env = runner.RUNNER.prepare(ctx).env
+    assert env["CREWAI_ENTERPRISE_TOOLS_TOKEN"] == "PK_stand_in"
+    assert env["CREWAI_ENTERPRISE_ACTION_AUTH_TOKEN"] == "PK_stand_in"
+    assert env["CREWAI_PLATFORM_INTEGRATION_TOKEN"] == "PK_stand_in"
+    assert env["CREWAI_PERSONAL_ACCESS_TOKEN"] == "pat_stand_in"
+    # The report crew is Haskap's own and is given no account.
+    report_env = runner.RUNNER.prepare(_ctx(tmp_path, "report", "Why?")).env
+    assert "CREWAI_ENTERPRISE_TOOLS_TOKEN" not in report_env
 
 
 # ---------------------------------------------------------------- its own crew

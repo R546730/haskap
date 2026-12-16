@@ -7,7 +7,8 @@
 # The search settings, kept in <config dir>/web-search.json, apart from the profiles' models
 # (agent-profiles.json). The file:
 #     {"version": 1,
-#      "fallback": "",               # preferred fallback search connection; "" = Automatic
+#      "fallback": "",               # the plan web searches go through (Web search in Settings,
+#                                    # Models), while it can search; "" = Automatic
 #      "paid": {"enabled": false,    # searches may be sent on an API key (Paid web search in
 #                                    # Settings, Models: off until the person turns it on)
 #               "confirmed": true,   # the person was told it bills the key and turned it on
@@ -139,7 +140,7 @@ def _of(doc: dict, source: str = "file") -> Settings:
     fallback = doc.get("fallback", "")
     if not (isinstance(fallback, str) and (fallback == "" or fallback in
                                            routes.SUBSCRIPTION_ROUTES)):
-        problems.append("The fallback search connection is not one Haskap can use, so "
+        problems.append("The plan chosen for web search is not one Haskap can search with, so "
                         "Automatic is used")
         fallback = ""
     # The retired per-profile Web search choices, kept as saved and never applied (mode_of).
@@ -226,7 +227,7 @@ def save(changes: dict, rts=None) -> dict:
             conn = changes["fallback"]
             conn = conn.strip() if isinstance(conn, str) else None
             if conn is None:
-                errors["fallback"] = "must be a connection id, or empty for Automatic"
+                errors["fallback"] = tr("Choose Automatic or one of your plans.")
             elif conn and conn == routes.KIMI_PLATFORM:
                 errors["fallback"] = ("Paid Kimi Platform search is never a fallback; it is "
                                       "chosen per run, with that run's API spending cap.")
@@ -234,8 +235,9 @@ def save(changes: dict, rts=None) -> dict:
                 errors["fallback"] = "That connection has no search Haskap can use."
             elif conn and conn != before.fallback and not routes.route_for(conn, rts).selectable:
                 r = routes.route_for(conn, rts)
-                errors["fallback"] = (f"{r.name} cannot be chosen: "
-                                      f"{(r.reason or 'it cannot be used now').rstrip('.')}.")
+                errors["fallback"] = tr(
+                    "{name} can't be used: {why}.", name=r.name,
+                    why=(r.reason or tr("it cannot search now")).rstrip("."))
             else:
                 new["fallback"] = conn
         if errors:

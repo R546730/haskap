@@ -39,6 +39,10 @@ DEFAULT_PHASES = "task_drafting,investigation,ablations,final_evaluation,posthoc
 _LINE = re.compile(r"^\s*(ideas|replications|analyses|ablations|repairs|refs|paper|example|agent|"
                    r"phases)\s*:\s*([\w.,-]+)\s*$",
                    re.IGNORECASE)
+# Its OpenAlex polite-pool email (a plain contact address, not a key): its literature search
+# sends it so OpenAlex serves the run from its faster pool (src/orchestrator/semantic_scholar.py,
+# OPENALEX_EMAIL). A separate matcher because an email's @ is not in _LINE's value class.
+_OPENALEX = re.compile(r"^\s*openalex\s*:\s*(\S+@\S+\.\S+)\s*$", re.IGNORECASE)
 # A Hydra override of its own (`investigation.execution.workers=2`, `paper.review_rounds=1`,
 # `+preset=grpo`), as a leading line of the task.
 _OVERRIDE = re.compile(r"^\s*([+~]?[A-Za-z_][\w-]*(?:\.[\w-]+)*=\S.*?)\s*$")
@@ -59,6 +63,8 @@ def settings_of(text: str) -> tuple[str, dict[str, str], list[str]]:
     while lines:
         if m := _LINE.match(lines[0]):
             got[m.group(1).lower()] = m.group(2)
+        elif m := _OPENALEX.match(lines[0]):
+            got["openalex"] = m.group(1)
         elif m := _OVERRIDE.match(lines[0]):
             key = m.group(1).split("=", 1)[0].lstrip("+~")
             if any(key == o or key.startswith(o + ".") for o in OWNED):
@@ -159,6 +165,10 @@ def main() -> int:
     except (OSError, ValueError) as exc:
         print(f"AI-Scientist-v3 could not start: {exc}", file=sys.stderr)
         return 2
+    # The task's OpenAlex contact email (openalex:), for its literature search's faster pool;
+    # in the orchestrator's environment and, by the containers' pass list, its agents' too.
+    if settings.get("openalex"):
+        os.environ["OPENALEX_EMAIL"] = settings["openalex"]
     image = os.environ.get("HASKAP_AGSCI_IMAGE", "")
     # (Its own dry run, which starts nothing, needs no image built.)
     if image and os.environ.get("HASKAP_AGSCI_DRY_RUN") != "1":

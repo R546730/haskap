@@ -286,6 +286,10 @@ def library_note(folder: Path) -> str:
             + "\n".join(lines))
 
 
+# The most of an agent's closing message that is recorded, in characters.
+SAID_MAX = 12_000
+
+
 # Runs ``entry_point_id`` of ``entry_id`` and waits for it.
 # Inputs: proxy_state and provider: the run's ProxyState and the provider route its
 #   grant goes to; proxy_port is the run's proxy port; workspace, outputs_dir, scratch
@@ -672,6 +676,15 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
             bare = model.split("/", 1)[1] if "/" in model else model
             try:
                 proxy_state.name_models(grant_id, plan.model_names, bare)
+            except ValueError as exc:
+                raise EntryRefused("{name} cannot run this: {error}", name=m.name,
+                                   error=getattr(exc, "say", None) or str(exc)) from exc
+        if plan.role_models and grant_id and hasattr(proxy_state, "name_role_models"):
+            # The other models an entry with several model roles uses, each on the run's own
+            # connection: the proxy forwards a request naming one to that model, checked to be
+            # one the connection serves (the run's spending limit still holds).
+            try:
+                proxy_state.name_role_models(grant_id, plan.role_models)
             except ValueError as exc:
                 raise EntryRefused("{name} cannot run this: {error}", name=m.name,
                                    error=getattr(exc, "say", None) or str(exc)) from exc
@@ -1190,7 +1203,8 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
           "status": outcome.status, "detail": outcome.detail,
           "outputs": [{"name": o.name, "kind": o.kind, "path": str(o.path),
                        "sha256": o.sha256} for o in outcome.outputs],
-          "problems": list(outcome.problems), "grant_id": grant_id})
+          "problems": list(outcome.problems), "grant_id": grant_id,
+          **({"said": outcome.said[:SAID_MAX]} if outcome.said else {})})
     return outcome
 
 

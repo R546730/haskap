@@ -99,6 +99,19 @@ entry_points:
       - {name: findings, kind: scan-findings, glob: findings.sarif.json}
       - {name: reports, kind: document, glob: "reports/*", required: false}
     timeout_s: 1800
+  - id: test
+    summary: >-
+      Runs opengrep's own rule tests and validation (opengrep scan --test, --validate) on the
+      working copy's rule folders, keeping its output as a report.
+    argv: [opengrep, scan, --test]
+    inputs:
+      # Optional: "opengrep: <its options>" lines (--config rules/ of the working copy to test,
+      # --validate to validate the rule files instead of running their tests).
+      - {name: task, kind: task, required: false}
+    outputs:
+      # Its rule-test and validation output (not findings: --test writes no output file).
+      - {name: report, kind: document, glob: "reports/*"}
+    timeout_s: 1800
 models:
   protocol: none
   connections:
@@ -113,6 +126,11 @@ models:
 network:
   models: proxy-only
   search: none
+  # A --config rule set may be an https:// URL (the task names it); its host is added to the
+  # plan for that run alone (LaunchPlan.hosts), reached through the jail's one way out, so
+  # opengrep downloads the rules as it does without Haskap. Registry packs (p/, auto) stay
+  # refused (semgrep.dev, non-free).
+  input_hosts: true
 sandbox:
   workspace: ro
 compute:

@@ -17,7 +17,8 @@ from harness.providers.search import routes
 
 # What pays for an included search, by connection: "Included in your <plan> usage."
 PLAN = {routes.CHATGPT: "ChatGPT plan", routes.CLAUDE: "Claude subscription",
-        routes.KIMI_CODE: "Kimi Code membership", routes.GLM_CODING: "GLM Coding Plan"}
+        routes.KIMI_CODE: "Kimi Code membership", routes.GLM_CODING: "GLM Coding Plan",
+        routes.COPILOT: "GitHub Copilot plan"}
 
 
 # Returns text with whitespace collapsed, capitalised and ending in one full stop ("" stays "").

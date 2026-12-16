@@ -63,7 +63,7 @@ def world(monkeypatch, tmp_path):
     monkeypatch.setattr(entries_routes, "_need_blocks", blocks)
     monkeypatch.setattr(search_service, "plans", lambda rts=None: [
         {"name": n, "available": n in state["searching"]}
-        for n in ("ChatGPT", "Claude", "Kimi Code", "GLM Coding")])
+        for n in ("ChatGPT", "Claude", "Kimi Code", "GLM Coding", "GitHub Copilot")])
     monkeypatch.setattr(entries_routes, "support_of", lambda m: [])
     monkeypatch.setattr(entries_routes, "images_of", lambda m: None)
     return state
@@ -148,6 +148,42 @@ def test_a_required_account_and_a_gpu():
     assert catalog_needs._a("itch.io account") == "an itch.io account"
 
 
+# An entry that runs only on a machine (compute.local false: ARTEX, whose appliance needs a
+# machine's own real Docker) says "Needs from you: a machine with Docker", as every other need
+# is said, met once a machine it can run on is added. An
+# entry that also runs on this computer shows no such badge.
+def test_a_machine_only_entry_says_it_runs_on_a_machine():
+    m = SimpleNamespace(name="Stand-in",
+                        compute=SimpleNamespace(local=False, machine=True, gpu="none"),
+                        sandbox=SimpleNamespace(needs=("machine-appliance",)))
+    (n,) = catalog_needs.needs_of(m)
+    assert n == {"kind": "machine", "from_you": True,
+                 "text": "Needs from you: a machine with Docker",
+                 "thing": "A machine you add, with Docker", "met": False,
+                 "done": "✓ Machine ready",
+                 "until": ("Haskap runs Stand-in on a disposable machine you add in Settings, "
+                           "Machines.")}
+    met = catalog_needs.needs_of(m, machine_ready=True)[0]
+    assert met["met"] is True and met["done"] == "✓ Machine ready"
+    both = SimpleNamespace(name="X",
+                           compute=SimpleNamespace(local=True, machine=True, gpu="none"),
+                           sandbox=SimpleNamespace(needs=()))
+    assert catalog_needs.needs_of(both) == []
+
+
+# The catalog card marks the real ARTEX entry as running on a machine, met once one is ready: the
+# card wires machine_ready from the machines (placement.any_ready) only for such an entry.
+def test_the_catalog_card_marks_artex_runs_on_a_machine(world, monkeypatch):
+    from harness.machines import placement
+
+    monkeypatch.setattr(placement, "any_ready", lambda: "no machine is added")
+    (n,) = [x for x in _needs("artex") if x["kind"] == "machine"]
+    assert n["text"] == "Needs from you: a machine with Docker" and n["from_you"] is True and not n["met"]
+    monkeypatch.setattr(placement, "any_ready", lambda: "")
+    (n,) = [x for x in _needs("artex") if x["kind"] == "machine"]
+    assert n["met"] is True
+
+
 # A display, container or browser its sandbox needs that this computer can't give is what the
 # computer needs, beside Install's own reason; on a computer that gives it, it is none. On a
 # computer of another platform only Install's reason says so, naming no platform list, and no
@@ -188,7 +224,7 @@ def test_a_feature_need_is_an_optional_line_not_a_need(world):
         "without": "Hermes works without it", "state": "", "setup": "connect"}, {
         "kind": "feature", "accounts": [], "met": False, "done": "", "state": "", "setup": "plan",
         "bills": False,
-        "text": ("Web search needs a ChatGPT, Claude, Kimi Code or GLM Coding plan, or paid web "
+        "text": ("Web search needs a ChatGPT, Claude, Kimi Code, GLM Coding or GitHub Copilot plan, or paid web "
                  "search on an Anthropic, GLM, Kimi, OpenAI or OpenRouter key"),
         "without": "Hermes works without it"}]
     accounts.save("telegram", {"TELEGRAM_BOT_TOKEN": "stand-in-0000"})
@@ -216,7 +252,7 @@ def test_a_feature_need_is_an_optional_line_not_a_need(world):
 # and keys can search, from the search routes themselves; met once one is connected, saying which. Vane,
 # which does nothing without search, says so and is not called optional; it is no hard need.
 def test_what_searches_says_which_plans_can(world):
-    line = ("Web search needs a ChatGPT, Claude, Kimi Code or GLM Coding plan, or paid web search "
+    line = ("Web search needs a ChatGPT, Claude, Kimi Code, GLM Coding or GitHub Copilot plan, or paid web search "
             "on an Anthropic, GLM, Kimi, OpenAI or OpenRouter key")
     for i, e in registry.entries().items():
         found = [f for f in entries_routes.card(e)["feature_needs"] if "Web search" in f["text"]]
@@ -229,8 +265,8 @@ def test_what_searches_says_which_plans_can(world):
     assert gptr["needs"] == []
     world["searching"] |= {"Claude", "GLM Coding"}
     [f] = entries_routes.card(registry.get("gpt-researcher"))["feature_needs"]
-    assert f["met"] and f["setup"] == ""
-    assert f["done"] == "✓ Web search: Claude or GLM Coding plan connected"
+    assert f["met"] and f["setup"] == "search" and f["state"] == ""
+    assert f["done"] == "✓ Web search: uses your Claude or GLM Coding plan"
 
 
 # The plans that can search are the search routes' own (harness.providers.search.routes), each by

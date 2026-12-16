@@ -79,7 +79,10 @@ def test_each_mechanism_is_really_there():
             assert (manifest.get("controls") or {}).get("risky_commands") == "no-commands" \
                 or "no command or code of its model" in risk, eid
         elif mechanism == "container":
-            assert "container-engine" in ((manifest.get("sandbox") or {}).get("needs") or []), eid
+            # The sandbox gives it real containers: Haskap's own container engine, or (for a
+            # machine-appliance like ARTEX) the machine's own daemon.
+            assert set((manifest.get("sandbox") or {}).get("needs") or []) \
+                & {"container-engine", "machine-appliance"}, eid
             assert (manifest.get("controls") or {}).get("risky_commands") != "no-commands", eid
         elif mechanism == "program-scrub":
             assert "not confined by Haskap" in risk, (f"{eid}: its Risk line must say its "

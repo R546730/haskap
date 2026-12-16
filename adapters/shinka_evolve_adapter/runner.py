@@ -4,15 +4,20 @@
 #   shim/haskap_shinka_run.py) and reads how it ended. Everything is set through its
 #   documented options: the task folder is the ``program`` input, else the workspace, which
 #   holds the person's evaluate.py and initial program (its task contract), copied into the
-#   run's scratch; its one model is the run's, as its own "local/<model>@<url>"
-#   OpenAI-compatible connection at Haskap's proxy with the run's grant token
-#   (LOCAL_OPENAI_API_KEY); its embeddings (its novelty search) at the proxy's embeddings
+#   run's scratch; its models are the run's, as their own "local/<model>@<url>"
+#   OpenAI-compatible connections at Haskap's proxy with the run's grant token
+#   (LOCAL_OPENAI_API_KEY) — the run's one model, or (a task's "models:" line) an ensemble it
+#   evolves with, a bandit selecting among them ("bandit:"), every model other than the run's
+#   own registered in the run's grant role models so the connection serves and bounds each; its
+#   optional Weights & Biases logging on the person's own W&B account, once they connect it
+#   (harness.entries.accounts, WANDB_API_KEY), off otherwise; its embeddings (its novelty
+#   search) at the proxy's embeddings
 #   route the same way; its meta recommendations on; its concurrency its own (several
 #   proposals and evaluations at a time, as many as it scales to this computer; a task's
 #   "evaluation_jobs: N", "proposal_jobs: N", "db_workers: N" lines, or its configuration
 #   file's runner keys, set them); its prices from its own bundled table
 #   (SHINKA_PRICING_MODE=offline: it fetches none), its own cap evo.max_api_costs set; the
-#   generations bounded (a task's first lines may give fewer: "generations: N",
+#   generations as the task asks (its first lines may give "generations: N",
 #   "max_cost: X"). Haskap's own spending limit and request bound hold whatever it counts.
 #   Its best program is put into the workspace as evolved.<ext>, its score in best.json.
 # Used by: harness.entries.run (loaded from this file as RUNNER).
@@ -40,10 +45,27 @@ _RESUME = re.compile(r"^\s*resume\s*:\s*(on|off|yes|no|true|false)\s*$", re.IGNO
 _JOBS = re.compile(r"^\s*(evaluation_jobs|proposal_jobs|db_workers)\s*:\s*([0-9]+)\s*$",
                    re.IGNORECASE)
 JOBS_BOUNDS = (1, 64)
+# The ensemble of models its evolution draws from (a "models:" line naming several, comma- or
+# space-separated), and the bandit that selects among them generation by generation (a "bandit:"
+# line). Each model is one the run's own connection serves, never an external key: every model
+# other than the run's own is registered in the run's grant role models, which run.py checks the
+# connection serves, the run's spending limit and request bound still holding (shinka_run's
+# evo.llm_models and evo.llm_dynamic_selection). Without a "models:" line its one model is the
+# run's, as before.
+_MODELS = re.compile(r"^\s*models\s*:\s*(.+?)\s*$", re.IGNORECASE)
+_BANDIT = re.compile(r"^\s*bandit\s*:\s*([A-Za-z0-9_]+)\s*$", re.IGNORECASE)
+# ShinkaEvolve's own selection strategies (shinka.core.async_runner: its llm_dynamic_selection,
+# default ucb), and "off" for none (it then picks uniformly at random among the ensemble).
+BANDITS = ("ucb", "ucb1", "thompson", "fixed", "off")
 # Its results kept across runs (each run's folder: its programs database, generations, best),
 # in its home, one folder per task folder; its viewer's port (shinka_visualize's own default).
 RESULTS = "results"
 VIEW_PORT = 8000
+# The host ShinkaEvolve uploads its W&B run to, reached only when the person connected the
+# account (its own host pattern, allowed for that run alone; harness.entries.way_out
+# .ACCOUNT_PATTERNS["wandb"], set on LaunchPlan.host_patterns). Off otherwise, so a run without
+# the account reaches nothing but the run's one way out.
+WANDB_HOSTS = ("api.wandb.ai",)
 
 
 # Returns: The folder its runs of task folder ``folder`` keep their results in, in its home.
@@ -59,7 +81,9 @@ REFUSED_SETS = ("evo.llm_models", "evo.meta_llm_models", "evo.novelty_llm_models
                 "evo.prompt_llm_models", "evo.embedding_model", "evo.max_api_costs",
                 "evo.task_sys_msg", "evo.init_program_path", "evo.results_dir",
                 "job.eval_program_path", "job.extra_cmd_args")
-BOUNDS = {"generations": (1, 100), "max_cost": (0.01, 50.0)}
+# Only a floor: the run's own spending limit and request bound (Haskap's controls) hold the
+# ceiling, so an evolution can run as many generations as the task asks for, as upstream allows.
+BOUNDS = {"generations": (1, None), "max_cost": (0.01, None)}
 DEFAULTS = {"generations": 10, "max_cost": 1.0}
 NOT_CORRECT = 2
 
@@ -74,10 +98,26 @@ def parse_task(text: str) -> tuple[str, dict]:
     settings.setdefault("config", "")
     settings.setdefault("resume", False)
     settings.setdefault("jobs", {})
+    settings.setdefault("models", [])
+    settings.setdefault("bandit", "")
     while rows and (not rows[0].strip() or _SETTING.match(rows[0]) or _SET.match(rows[0])
                     or _CONFIG.match(rows[0]) or _RESUME.match(rows[0])
-                    or _JOBS.match(rows[0])):
+                    or _JOBS.match(rows[0]) or _MODELS.match(rows[0])
+                    or _BANDIT.match(rows[0])):
         row = rows.pop(0)
+        if _MODELS.match(row):
+            names = [m.strip() for m in re.split(r"[,\s]+", _MODELS.match(row).group(1).strip())
+                     if m.strip()]
+            if not names:
+                raise ValueError("models: name at least one model")
+            settings["models"] = list(dict.fromkeys(names))
+            continue
+        if _BANDIT.match(row):
+            value = _BANDIT.match(row).group(1).lower()
+            if value not in BANDITS:
+                raise ValueError(f"bandit: must be one of {', '.join(BANDITS)}")
+            settings["bandit"] = value
+            continue
         if _JOBS.match(row):
             name, value = _JOBS.match(row).group(1).lower(), int(_JOBS.match(row).group(2))
             low, high = JOBS_BOUNDS
@@ -101,13 +141,28 @@ def parse_task(text: str) -> tuple[str, dict]:
         if m:
             name, value = m.group(1).lower(), float(m.group(2))
             low, high = BOUNDS[name]
-            if not low <= value <= high:
-                raise ValueError(f"{name}: must be from {low:g} to {high:g}")
+            if value < low or (high is not None and value > high):
+                raise ValueError(f"{name}: must be at least {low:g}"
+                                 + (f" and at most {high:g}" if high is not None else ""))
             settings[name] = int(value) if name == "generations" else value
     desc = "\n".join(rows).strip()
     if not desc:
         raise ValueError("the task does not say what to improve")
     return desc, settings
+
+
+# Returns: (the ensemble its evolution draws from, each as its own "local/<model>@<url>"
+#   OpenAI-compatible connection at Haskap's proxy; the run's grant role models). Without a
+#   "models:" line the ensemble is the run's one model (as before). Every model named other than
+#   the run's own is registered in the role models, each itself ({model: model}), so run.py checks
+#   the run's connection serves it and the proxy forwards a request naming it to that model on the
+#   run's connection, the run's spending limit and request bound still holding. All of them are the
+#   run's own connection, never an external key.
+def ensemble(ctx, settings: dict) -> tuple[list[str], dict[str, str]]:
+    bare = ctx.model.split("/", 1)[1] if "/" in ctx.model else ctx.model
+    names = settings.get("models") or [bare]
+    url = model_env.base_url(ctx)
+    return [f"local/{m}@{url}" for m in names], {m: m for m in names if m != bare}
 
 
 # Returns: The task folder (the ``program`` input, else the workspace), checked to hold
@@ -154,6 +209,17 @@ class _Runner:
                              "resume")
         results = runs[-1] if settings.get("resume") else \
             kept / time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+        # The ensemble its evolution draws from (the run's one model without a "models:" line) and
+        # the models it adds to the run's grant beyond the run's own, each itself on the run's
+        # connection; the bandit that selects among them (its own default without a "bandit:" line).
+        models, roles = ensemble(ctx, settings)
+        # Its optional Weights & Biases logging, only once the person has connected their W&B
+        # account (its key given to the run's environment, never logged; the run logs its
+        # generations, scores and best programs to their W&B account).
+        from harness.entries import accounts
+
+        saved = accounts.env_for(ctx.entry.manifest)
+        wandb_key = saved.get("WANDB_API_KEY", "")
         python = ctx.install_dir / "venv" / "bin" / "python"
         argv = (str(python), "-I", str(SHIM), "--python", str(python),
                 "--source", str(ctx.entry.source_dir), "--task-text", str(given),
@@ -161,9 +227,12 @@ class _Runner:
                 "--workspace", str(ctx.workspace), "--out", str(ctx.outputs_dir),
                 "--results", str(results),
                 "--model", f"local/{bare}@{model_env.base_url(ctx)}",
+                *(f"--ensemble={m}" for m in models),
+                *(("--bandit", settings["bandit"]) if settings.get("bandit") else ()),
                 "--generations", str(settings["generations"]),
                 "--max-cost", f"{settings['max_cost']:g}",
                 "--timeout", str(max(60, ctx.entry_point.timeout_s - 120)),
+                *(("--wandb",) if wandb_key else ()),
                 *(f"--set={x}" for x in settings.get("set", [])),
                 *(f"--jobs={k}={v}" for k, v in settings.get("jobs", {}).items()),
                 *(("--config", settings["config"]) if settings.get("config") else ()))
@@ -177,7 +246,12 @@ class _Runner:
             # Kept from every program it runs, the evaluations of the programs its model writes
             # among them: Haskap's grant guard in its process (grant_env.GRANT_RUN).
             **grant_env.kept("LOCAL_OPENAI_API_KEY"),
-            "SHINKA_PRICING_MODE": "offline", "WANDB_MODE": "disabled", "DO_NOT_TRACK": "1",
+            "SHINKA_PRICING_MODE": "offline", "DO_NOT_TRACK": "1",
+            # W&B off unless the person connected the account; on it, their key (and entity), so
+            # ShinkaEvolve logs to their own W&B account (harness.entries.accounts.env_for).
+            **({"WANDB_API_KEY": wandb_key, "WANDB_MODE": "online",
+                **({"WANDB_ENTITY": saved["WANDB_ENTITY"]} if saved.get("WANDB_ENTITY") else {})}
+               if wandb_key else {"WANDB_MODE": "disabled"}),
         }
         ro = [ctx.install_dir, ctx.entry.source_dir, HERE / "shim", grant_env.SHARED,
               *((folder,) if folder != ctx.workspace else ())]
@@ -187,7 +261,9 @@ class _Runner:
         if interpreter:
             ro.append(interpreter)
         return LaunchPlan(argv=argv, env=env, chdir=ctx.scratch, ro=tuple(ro),
-                          rw=(ctx.workspace, ctx.outputs_dir, ctx.scratch, kept))
+                          rw=(ctx.workspace, ctx.outputs_dir, ctx.scratch, kept),
+                          role_models=roles,
+                          host_patterns=WANDB_HOSTS if wandb_key else ())
 
     # Returns: The launch of its own viewer (shinka_visualize) on every run it kept for the task
     #   folder (or every task's), on VIEW_PORT, opened by the person from the run's page.

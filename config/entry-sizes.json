@@ -75,6 +75,16 @@
    "pin": "e4bb5d960d87-cf49ea3dc507",
    "source": 13393920
   },
+  "artex": {
+   "basis": "measured",
+   "bytes": 23093248,
+   "images": 0,
+   "install": 90112,
+   "machine": 9463354605,
+   "measured": "2026-12-15",
+   "pin": "6479ed70f339-8f6669f9e4cf",
+   "source": 23003136
+  },
   "auto-editor": {
    "basis": "measured",
    "bytes": 85069824,
@@ -175,16 +185,22 @@
    "source": 3137536
   },
   "claude-skills": {
-   "basis": "unknown",
-   "bytes": null,
-   "measured": "2026-12-13",
-   "why": "It is not installed on the computer its size was measured on, and its pinned downloads give no unpacked size."
+   "basis": "measured",
+   "bytes": 97411072,
+   "images": 0,
+   "install": 90710016,
+   "measured": "2026-12-15",
+   "pin": "c2ab1d07c2ff-1fe37f480095",
+   "source": 6701056
   },
   "cloudflare-security-audit": {
-   "basis": "unknown",
-   "bytes": null,
-   "measured": "2026-12-13",
-   "why": "It is not installed on the computer its size was measured on, and its pinned downloads give no unpacked size."
+   "basis": "measured",
+   "bytes": 179752960,
+   "images": 0,
+   "install": 177856512,
+   "measured": "2026-12-15",
+   "pin": "b76cf16b6b6b-2a6fa67c548c",
+   "source": 1896448
   },
   "codeql": {
    "basis": "measured",
@@ -435,11 +451,13 @@
    "source": 20766720
   },
   "knowledge-work": {
-   "basis": "unknown",
-   "bytes": null,
-   "measured": "2026-12-13",
-   "source": 8059458,
-   "why": "It is not installed on the computer its size was measured on, and its pinned downloads give no unpacked size."
+   "basis": "measured",
+   "bytes": 3444154368,
+   "images": 0,
+   "install": 3430641664,
+   "measured": "2026-12-15",
+   "pin": "ac1fedc80c31-23e5b4d06add",
+   "source": 13512704
   },
   "kokoro-onnx": {
    "basis": "measured",
@@ -689,11 +707,13 @@
    "source": 188416
   },
   "pm-claude-skills": {
-   "basis": "unknown",
-   "bytes": null,
-   "measured": "2026-12-13",
-   "source": 9137447,
-   "why": "It is not installed on the computer its size was measured on, and its pinned downloads give no unpacked size."
+   "basis": "measured",
+   "bytes": 197500928,
+   "images": 0,
+   "install": 177856512,
+   "measured": "2026-12-15",
+   "pin": "e0009a385c48-2a6fa67c548c",
+   "source": 19644416
   },
   "pm-skills": {
    "basis": "measured",
@@ -813,10 +833,13 @@
    "source": 3731456
   },
   "sentry-skills": {
-   "basis": "unknown",
-   "bytes": null,
-   "measured": "2026-12-13",
-   "why": "It is not installed on the computer its size was measured on, and its pinned downloads give no unpacked size."
+   "basis": "measured",
+   "bytes": 571129856,
+   "images": 0,
+   "install": 569495552,
+   "measured": "2026-12-15",
+   "pin": "c6bfe453920f-a731c24f67a5",
+   "source": 1634304
   },
   "shellcheck": {
    "basis": "measured",
@@ -1013,5 +1036,5 @@
  "format": 1,
  "measured": "2026-11-27",
  "note": "Each catalog entry's disk space once installed (its installation, its pinned source and its pinned container images, a shared file counted once), measured from the copies installed on the computer this was made on, on the day it says. Written by scripts/entry_sizes.py; read by harness.entries.sizes.",
- "total_bytes": 164469501952
+ "total_bytes": 172076118016
 }

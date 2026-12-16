@@ -269,7 +269,9 @@ it there to end the sign-in on Kimi's side.
 
 Models: `k3.1-pro`, `k3.1-pro-highspeed`, `k3`, `k3-256k`, `kimi-for-coding`
 and `kimi-for-coding-highspeed`, Kimi Code's own ids (not the Platform's). Some need a minimum membership tier
-([Usage and plan tier](#usage-and-plan-tier)).
+([Usage and plan tier](#usage-and-plan-tier)). Kimi retires `k3` and `k3-256k` from the plan on
+18 December 2026 and names `k3.1-pro` in their place: from that day they are unavailable here,
+and a recommended setup no longer proposes them.
 
 Extra Usage is a setting in your Kimi account that can charge use past the
 membership limit. The card's **Warning** says so; Haskap cannot read or change

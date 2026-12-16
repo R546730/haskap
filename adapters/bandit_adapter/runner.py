@@ -6,7 +6,13 @@
 #   project's own .bandit file and `# nosec` comments are read as Bandit reads them, and the
 #   task's "bandit:" lines give its other options (-t, -s, -p, --severity-level,
 #   --confidence-level, -a, -n, -c pyproject.toml, -b baseline.json...), files they name read
-#   from the working copy. Acting as a check (RunContext.as_check) the scanned repository
+#   from the working copy. The person's own `-x`/`--exclude` and the `.bandit` file's `exclude`
+#   are kept too: Bandit lets a command-line --exclude replace the one in the .bandit, so this
+#   adapter merges the person's, the project's and Haskap's own into the one --exclude it
+#   passes. When the project's .bandit names `targets`, or the bandit: line gives paths, the
+#   scan is limited to those (inside the working copy) instead of the whole copy, and the
+#   .bandit is named with --ini so its skips, tests and profile are read either way.
+#   Acting as a check (RunContext.as_check) the scanned repository
 #   cannot hide code from it: its `# nosec` comments are not honoured (--ignore-nosec), and a
 #   .bandit file it holds is not read (Haskap's own, empty one is given instead); its
 #   pyproject settings are read only when named, and never are.
@@ -158,6 +164,53 @@ def project_baseline(workspace: Path, scratch: Path) -> tuple[str | None, Path |
     return baseline, copy
 
 
+# Bandit's options that take a value (so the token after them is not a scan target); -x,
+# --exclude, -b, --baseline and --msg-template are already taken out before this is used.
+VALUE_FLAGS = frozenset({"-c", "--configfile", "-p", "--profile", "-a", "--aggregate", "-n",
+                         "--number", "-t", "--tests", "-s", "--skip", "--severity-level",
+                         "--confidence-level", "--ini"})
+
+
+# Returns: ``csv`` as its comma-separated items (Bandit splits --exclude on commas), without
+#   the empty ones; [] for None or "".
+def split_csv(csv: str | None) -> list[str]:
+    return [p.strip() for p in (csv or "").split(",") if p.strip()]
+
+
+# Returns: (the exclude patterns, the targets) the project's one .bandit file names in its
+#   [bandit] section (its `exclude` and `targets`, comma-separated, as Bandit reads them);
+#   ([], []) when there is no single .bandit file or it names neither.
+def project_scope(workspace: Path) -> tuple[list[str], list[str]]:
+    found = [p for p in Path(workspace).rglob(".bandit") if p.is_file()]
+    if len(found) != 1:
+        return [], []
+    config = configparser.ConfigParser()
+    try:
+        config.read(found[0], encoding="utf-8")
+        exclude = config.get("bandit", "exclude", fallback="")
+        targets = config.get("bandit", "targets", fallback="")
+    except (configparser.Error, UnicodeDecodeError):
+        return [], []
+    return split_csv(exclude), split_csv(targets)
+
+
+# Returns: The scan targets the bandit: line's ``options`` name (its bare, non-option
+#   arguments, the token after a value-taking flag left out), in order; [] for none.
+def positional_targets(options: list[str]) -> list[str]:
+    out: list[str] = []
+    skip = False
+    for a in options:
+        if skip:
+            skip = False
+            continue
+        if a.startswith("-"):
+            if a.split("=", 1)[0] in VALUE_FLAGS and "=" not in a:
+                skip = True
+            continue
+        out.append(a)
+    return out
+
+
 # Returns: The baseline file ``named`` (as Bandit opens it, from the working copy where it
 #   starts), by its absolute path.
 # Errors: ValueError when it is not a file of the working copy.
@@ -258,6 +311,15 @@ class _Runner:
                 ctx.install_dir, ctx.workspace, source, *((root,) if root else ())))
         options, baseline = take(options, "-b", "--baseline")
         options, template = take(options, "--msg-template")
+        # The person's own -x/--exclude (own run only; a check refuses it): merged below with
+        # the project's and Haskap's, since Bandit would let it replace, not add to, the rest.
+        person_excludes: list[str] = []
+        proj_excludes, proj_targets, positionals = [], [], []
+        if own:
+            options, person_x = take(options, "-x", "--exclude")
+            person_excludes = split_csv(person_x)
+            proj_excludes, proj_targets = project_scope(ctx.workspace)
+            positionals = positional_targets(options)
         asked = asked_formats(ctx, FORMATS, name="Bandit")
         if template is not None and "custom" not in asked:
             raise ValueError("--msg-template is its custom report's (formats: custom)")
@@ -278,14 +340,28 @@ class _Runner:
             if bad:
                 raise ValueError(f"Bandit writes no {', '.join(bad)} report with a baseline "
                                  f"(only {', '.join(BASELINE_FORMATS)})")
+        # The scan's targets: the project's .bandit targets, or the bandit: line's paths,
+        # inside the working copy, else the whole working copy (and the Library's files). When
+        # the scan is limited, name the .bandit with --ini so its skips, tests and profile are
+        # read even though Bandit would not find it by walking a subfolder.
+        if own and proj_targets and not positionals:
+            scan = [str(Path(ctx.workspace) / t) for t in proj_targets]
+        elif own and positionals:
+            scan = []  # the paths are already in options, which Bandit scans
+        else:
+            scan = list(scanner.targets(ctx, str(ctx.workspace)))
+        if own and (proj_targets or positionals) and not any(c == "--ini" for c in controls):
+            single = [p for p in Path(ctx.workspace).rglob(".bandit") if p.is_file()]
+            if len(single) == 1:
+                controls = ["--ini", str(single[0])]
+        excludes = excluded(ctx.workspace, ctx.outputs_dir, ctx.scratch) + person_excludes \
+            + proj_excludes
         reports = bool(asked) or baseline is not None
         findings = str(ctx.outputs_dir / scanner.FINDINGS)
         argv = [str(python), "-m", "bandit", "--recursive", *controls, "--quiet", *options,
-                "--exclude",
-                ",".join(excluded(ctx.workspace, ctx.outputs_dir, ctx.scratch)),
+                "--exclude", ",".join(excludes),
                 "--format", "{format}" if reports else "sarif",
-                "--output", "{report}" if reports else findings,
-                *scanner.targets(ctx, str(ctx.workspace))]
+                "--output", "{report}" if reports else findings, *scan]
         if reports:
             folder = ctx.outputs_dir / REPORTS
             if asked:

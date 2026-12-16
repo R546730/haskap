@@ -212,51 +212,53 @@ def test_the_timeline_is_live_then_folds_and_the_workspace_panel_has_its_tabs(tw
         assert steps[0].startswith("Wrote notes/findings.md") and steps[3].startswith("Read 3 files"), steps
         assert steps[5].startswith("Ran for i in 1 2 3") and "exit 0" in steps[5], steps
         _shot(page, "unfolded-1280-light.png")
-        # A chip opens the Workspace panel on Changes, that change first.
+        # A chip opens the Workspace panel on Changes, that change marked.
         page.js("""document.querySelector('[data-part=np-timeline] [data-part=np-tl-head]').click();
             await until(() => document.querySelector('[data-part=np-tl-file][data-tone=changed]'), 5000);
             document.querySelector('[data-part=np-tl-file][data-tone=changed]').click();
-            await until(() => document.querySelector('[data-part=ws-changes]'), 10000); return 1""")
+            await until(() => document.querySelector('[data-part=ws-change][data-picked=true]'), 10000); return 1""")
         p = page.js(PANEL)
-        assert p["tabs"] == ["Activity · 10", "Files · 3", "Changes · 4*", "Terminal · 3"], p
+        assert p["tabs"] == ["Activity", "Changes*", "Terminal", "Haskap’s notes"], p
         picked = page.js("""const c = document.querySelector('[data-part=ws-change][data-picked=true]');
             return [c.querySelector('.ws-change-when').innerText, c.querySelector('.er-diff-path').innerText,
                     document.querySelectorAll('[data-part=ws-change]').length]""")
         assert picked[0].startswith("Edited by Haskap at ") and picked[1] == "notes/findings.md", picked
         assert picked[2] == 4, picked
-        # Activity: every call, reads included.
+        # Activity: what was asked, then what Haskap did in one line, which opens to every call, reads included.
         act = page.js("""document.querySelector('[data-part=ws-tab][data-tab=activity]').click();
-            const s = await until(() => document.querySelector('[data-part=ws-activity]'), 5000);
-            return {turns: [...s.querySelectorAll('[data-part=ws-turn]')].map(t => t.innerText),
+            const s = document.querySelector('[data-part=ws-activity]'), few = s.querySelectorAll('[data-part=np-step]').length;
+            const lines = [...s.querySelectorAll('[data-part=activity-line]')].map(l => [l.dataset.kind, l.innerText.replace(/\\s+/g, ' ').trim()]);
+            s.querySelector('[data-kind=turn] [data-part=activity-open]').click();
+            return {few, lines, chips: [...s.querySelectorAll('[data-part=activity-filters] [data-filter]')].map(c => c.innerText),
                     steps: [...s.querySelectorAll('[data-part=np-step]')].map(x => x.dataset.kind + ':' + x.dataset.state)}""")
-        assert len(act["turns"]) == 1 and act["turns"][0].startswith("HASKAP · ") or \
-            act["turns"][0].lower().startswith("haskap · "), act
-        assert [s.split(":")[0] for s in act["steps"]] == ["write", "write", "write", "read", "read",
-                                                           "read", "edit", "run", "run", "run"], act
-        # Files: by folder, newest first, marked New.
-        files = page.js("""document.querySelector('[data-part=ws-tab][data-tab=files]').click();
+        assert [x[0] for x in act["lines"]] == ["you", "turn"] and act["few"] == 0, act
+        assert act["lines"][1][1].startswith("Haskap") and "2 problems" in act["lines"][1][1], act
+        assert act["chips"] == ["Everything", "Problems 2"], act
+        assert [s.split(":")[0] for s in act["steps"]] == ["write", "write", "write", "read", "read", "read",
+                                                           "edit", "run", "run", "run"], act
+        # Haskap's notes: by folder, newest first, marked New.
+        files = page.js("""document.querySelector('[data-part=ws-tab][data-tab=deliverables]').click();
             await until(() => document.querySelectorAll('[data-part=ws-file]').length === 3, 10000);
             return {folders: [...document.querySelectorAll('[data-part=ws-folder]')].map(f => f.innerText),
                     rows: [...document.querySelectorAll('[data-part=ws-file]')].map(r => r.dataset.path + ':' + ((r.querySelector('[data-part=ws-mark]') || {}).innerText || ''))}""")
         assert sorted(files["folders"]) == ["frames/", "notes/"], files
         assert sorted(files["rows"]) == ["frames/desktop.csv:New", "frames/laptop.csv:New",
                                          "notes/findings.md:New"], files
-        # Terminal: every command, the refusal included.
+        # Terminal: every command with its output, oldest first, the refusal included.
         term = page.js("""document.querySelector('[data-part=ws-tab][data-tab=terminal]').click();
-            const s = await until(() => document.querySelector('[data-part=ws-terminal]'), 5000);
+            const s = document.querySelector('[data-part=ws-terminal]');
             return {refused: [...s.querySelectorAll('[data-part=ws-refused]')].map(r => r.innerText.replace(/\\s+/g, ' ').trim()),
                     exits: [...s.querySelectorAll('[data-part=np-exit]')].map(e => e.innerText),
-                    tail: s.querySelector('[data-part=np-term-body]') ? s.querySelectorAll('[data-part=np-term-body]')[1].innerText : ''}""")
-        assert len(term["refused"]) == 1 and term["refused"][0].startswith("Refused: pip install matplotlib"), term
-        assert term["exits"] == ["exit 1", "exit 0"], term
+                    tail: s.querySelector('[data-part=np-term-body]') ? s.querySelectorAll('[data-part=np-term-body]')[0].innerText : ''}""")
+        assert len(term["refused"]) == 1 and term["refused"][0].startswith("$ pip install matplotlib Refused"), term
+        assert term["exits"] == ["exit 0", "exit 1"], term
         assert "frame 12 33.3 ms" in term["tail"], term
         for scheme in ("light", "dark"):
             _media(page, scheme)
             for w, h in SIZES:
                 page.size(w, h)
-                for tab in ("activity", "files", "changes", "terminal"):
-                    page.js(f"document.querySelector('[data-part=ws-tab][data-tab={tab}]').click();"
-                            " await new Promise(r => setTimeout(r, 250)); return 1")
+                for tab in ("activity", "changes", "terminal", "deliverables"):
+                    page.js(f"document.querySelector('[data-part=ws-tab][data-tab={tab}]').click(); await new Promise(r => setTimeout(r, 250)); return 1")
                     got = page.js(PANEL)
                     assert got["box"]["left"] >= 0 and got["box"]["right"] <= got["iw"] + 1, (w, tab, got)
                     assert got["sw"] <= got["iw"] + 1, (w, tab, got)
@@ -301,9 +303,10 @@ def test_a_guests_turn_is_in_the_activity_tab_not_the_chat(journey, tmp_path,
         act = page.js("""document.querySelector('[data-part=ws-open]').click();
             (await until(() => document.querySelector('[data-part=ws-tab][data-tab=activity]'), 10000)).click();
             const s = await until(() => document.querySelector('[data-part=ws-activity]'), 5000);
-            return {turns: [...s.querySelectorAll('[data-part=ws-turn]')].map(t => t.innerText.toLowerCase()),
+            for (let b; (b = s.querySelector('[data-part=activity-open][aria-expanded=false]'));) b.click();
+            return {turns: [...s.querySelectorAll('[data-part=activity-line][data-kind=turn] .pa-name')].map(t => t.innerText),
                     kinds: [...s.querySelectorAll('[data-part=np-step]')].map(x => x.dataset.kind)}""")
-        assert [t.split(" · ")[0] for t in act["turns"]] == ["haskap", "researcher"], act
+        assert act["turns"] == ["Haskap", "Researcher"], act
         # (The question asked of its engine is drawn as any web search is, naming no engine.)
         assert act["kinds"] == ["write", "web_search", "give_answer"], act
         for scheme in ("light", "dark"):

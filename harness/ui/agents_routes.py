@@ -41,7 +41,7 @@
 # GET  /api/agents/job/<job>                {state: running|done|failed, id, error}
 # GET  /api/agents/c/<id>                   the view (+ roster, + error, + the
 #                                           plan's limit now when its stop is a plan_limit,
-#                                           + here: the chips strip, who's on what, idle
+#                                           + here: the In this chat button, who's on what, idle
 #                                           agents; + floor: who speaks, who waits;
 #                                           + workspace: {exists, files} of Haskap's own
 #                                           workspace, whose panel harness.ui.
@@ -276,7 +276,7 @@ def view(cid: str) -> tuple[int, dict]:
         # A guest the person deleted (in Trash) cannot be invited: it is not on the roster.
         gone = agent_trash.removed_guests()
         out["roster"] = [g for g in groupchat.roster(cid) if g["id"] not in gone]
-        # Who's here (the chips strip, who's on what, the agents to ask about in the corner
+        # Who's here (the In this chat button, who's on what, the agents to ask about in the corner
         # notification) and the floor (who speaks now, who waits: harness.haskap_agents.floor).
         from harness.haskap_agents import floor
 

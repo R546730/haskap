@@ -10,8 +10,10 @@
 #   default does without a Typesafe key (CONTEXT_FILTER=keyword), or by embeddings with a
 #   "context: embeddings" task line (its OpenAI-compatible embeddings, text-embedding-3-small,
 #   at Haskap's proxy's embeddings route: OpenAI's on an OpenAI API key, else Haskap's own
-#   embedding model; harness.runtime.embeddings), or not at all ("context: none"), its three models the
-#   run's model at Haskap's proxy with the run's grant token, its PDF and Word copies of the
+#   embedding model; harness.runtime.embeddings), or not at all ("context: none"), its three model
+#   roles (FAST_LLM, SMART_LLM, STRATEGIC_LLM) the run's model at Haskap's proxy with the run's
+#   grant token, or a model a "fast:", "smart:" or "strategic:" task line names for a role, any
+#   model the run's own connection serves (role_models, checked at launch), its PDF and Word copies of the
 #   report (its md2pdf with WeasyPrint, and htmldocx, as its command line makes them), and every
 #   telemetry, tracing and model-map download off. Settings on the task's first lines
 #   (settings_of): ``arxiv: on`` adds its arXiv retriever (export.arxiv.org and arxiv.org,
@@ -55,10 +57,14 @@ DOCUMENT_TYPES = frozenset({"pdf", "txt", "html", "htm", "md", "doc", "docx", "p
 SETTINGS = {"arxiv": False, "images": False, "pdf": True, "docx": True,
             "pubmed": False, "semantic-scholar": False, "openalex": False,
             "report": "research_report", "tone": "objective", "domains": "",
-            "context": "keyword"}
+            "context": "keyword", "fast": "", "smart": "", "strategic": ""}
 _SETTING = re.compile(r"^\s*(arxiv|images|pdf|docx|pubmed|semantic-scholar|openalex)\s*:\s*"
                       r"(on|off|yes|no|true|false|google|modelslab)\s*$", re.IGNORECASE)
-_VALUE = re.compile(r"^\s*(report|tone|domains|context)\s*:\s*(\S.*?)\s*$", re.IGNORECASE)
+# Its three model roles (gpt_researcher's FAST_LLM, SMART_LLM, STRATEGIC_LLM): a task may name a
+# model for each, any model the run's own connection serves (checked at launch); unset, each
+# stays the run's model, as before.
+_VALUE = re.compile(r"^\s*(report|tone|domains|context|fast|smart|strategic)\s*:\s*(\S.*?)\s*$",
+                    re.IGNORECASE)
 # How it ranks its passages (its CONTEXT_FILTER; jev needs Typesafe's key, which it has not).
 CONTEXTS = ("keyword", "embeddings", "none")
 # Its embeddings for "context: embeddings": its own OpenAI-compatible client ("custom", which
@@ -101,7 +107,8 @@ def settings_of(text: str) -> tuple[str, dict]:
                 raise ValueError(f"its tones are {', '.join(TONES)}")
             if key == "context" and value.lower() not in CONTEXTS:
                 raise ValueError(f"context: is {', '.join(CONTEXTS)}")
-            out[key] = value if key == "domains" else value.lower()
+            # Model ids and domains keep their case; the fixed-choice settings are lowercased.
+            out[key] = value if key in ("domains", "fast", "smart", "strategic") else value.lower()
             lines = lines[1:]
             continue
         key, value = (g.lower() for g in _SETTING.match(lines[0]).groups())
@@ -337,6 +344,37 @@ def _llm(ctx) -> tuple[str, dict[str, str]]:
     return f"openai:{bare}", model_env.for_manifest(ctx)
 
 
+# The provider prefix its model roles name a model with (anthropic: for a connection that speaks
+# Messages, else openai:), the same one ``_llm`` picks for the run's model.
+def _role_provider(ctx) -> str:
+    rehosted = ctx.entry.manifest.models.connections.get(ctx.connection) == "rehost"
+    return "anthropic" if (not rehosted and _protocol(ctx.model) == "anthropic_messages") \
+        else "openai"
+
+
+# Returns: (the FAST_LLM/SMART_LLM/STRATEGIC_LLM overrides for the models ``settings`` names for
+#   its roles, the run's role models for its grant). A role the task leaves unset is not here, so
+#   it keeps the run's model (its default in _env). Each named model is sent to the proxy by its
+#   own name and stood for itself in the grant's role models (harness.runtime.proxy.Grant.role_
+#   models), which run.py checks the run's connection serves; the proxy forwards a request naming
+#   it to that model, the run's spending limit and request bound still holding. A role set to the
+#   run's own model needs no entry: it is already the run's model.
+def role_models(ctx, settings: dict) -> tuple[dict[str, str], dict[str, str]]:
+    bare = ctx.model.split("/", 1)[1] if "/" in ctx.model else ctx.model
+    provider = _role_provider(ctx)
+    env: dict[str, str] = {}
+    roles: dict[str, str] = {}
+    for role, var in (("fast", "FAST_LLM"), ("smart", "SMART_LLM"),
+                      ("strategic", "STRATEGIC_LLM")):
+        model = (settings.get(role) or "").strip()
+        if not model:
+            continue
+        env[var] = f"{provider}:{model}"
+        if model != bare:
+            roles[model] = model
+    return env, roles
+
+
 # Returns: The environment every run of it has: its folders, its retriever plugin and source, its
 #   three models at the proxy with the run's grant token, Haskap's search when the run has it, and
 #   every telemetry, tracing and download off.
@@ -474,6 +512,9 @@ class _Runner:
             **({"IMAGE_GENERATION_PROVIDER": "modelslab",
                 "HASKAP_GPTR_ACCOUNTS": str(accounts_file)} if accounts_file else {}),
         }
+        # A different model for each role (fast/smart/strategic), all on the run's connection.
+        role_env, roles = role_models(ctx, settings)
+        env.update(role_env)
         from harness.entries import install
 
         interpreter = install.interpreter_root(ctx.install_dir)
@@ -486,7 +527,7 @@ class _Runner:
         # With Haskap's grant guard in its process: no program it starts holds, or can read,
         # the grant token (it runs no command or code of its model's).
         return grant_env.guard_python(LaunchPlan(argv=argv, env=env, chdir=ctx.outputs_dir, ro=tuple(ro),
-                          rw=(ctx.outputs_dir, ctx.scratch), hosts=hosts))
+                          rw=(ctx.outputs_dir, ctx.scratch), hosts=hosts, role_models=roles))
 
     # Returns: The launch of its quick answer (shim/haskap_gptr_quick.py) on ``question``.
     # Errors: ValueError without a question or without web search.

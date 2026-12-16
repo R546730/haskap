@@ -61,17 +61,28 @@ FORMATS = {"syft-json": "syft.json", "syft-table": "table.txt", "table": "table.
            "syft-text": "txt", "text": "txt", "github-json": "github.json",
            "spdx-tag-value": "spdx", "spdx": "spdx", "cyclonedx-xml": "cdx.xml",
            "cyclonedx": "cdx.xml", "purls": "purls.txt"}
-# Its options the task may not give: the run's outputs and configuration.
-REFUSED = ("-o", "--output", "--file", "--config", "-c", "--source-name")
+# Its options the task may not give: the run's outputs and configuration (its "template:" line
+#   names the Go template, so -t/--template is Haskap's to set for the run).
+REFUSED = ("-o", "--output", "--file", "--config", "-c", "-t", "--template")
 CHECK_REFUSED = ("--exclude", "--select-catalogers", "--override-default-catalogers",
                  "--base-path", "--scope", "-s")
 IMAGE_SUFFIXES = (".tar", ".tar.gz", ".tgz", ".oci")
+
+
+# The --source-name Haskap gives the SBOM's root (the source as Haskap names it), left out when
+#   the task set its own (a syft: --source-name line, or SYFT_SOURCE_NAME), so a released SBOM can
+#   carry the project's real name.
+def named(options, env, default):
+    if "SYFT_SOURCE_NAME" in env or any(
+            a == "--source-name" or a.startswith("--source-name=") for a in options):
+        return ()
+    return ("--source-name", default)
 # Its config-only settings a "syft:" line may give as its own variables, except those Haskap
 #   sets for the run (its update check, configuration, outputs, logging, the attestation's key
 #   and password, the registry login).
 SETTING = re.compile(r"^SYFT_[A-Z0-9_]+=")
 SETTINGS_REFUSED = ("SYFT_CHECK_FOR_APP_UPDATE", "SYFT_CONFIG", "SYFT_OUTPUT", "SYFT_FILE",
-                    "SYFT_SOURCE_NAME", "SYFT_LOG", "SYFT_QUIET", "SYFT_VERBOSITY",
+                    "SYFT_LOG", "SYFT_QUIET", "SYFT_VERBOSITY",
                     "SYFT_DEV", "SYFT_ATTEST", "SYFT_REGISTRY_AUTH")
 # The key management services a syft: line's --key may name (cosign's own KMS providers, by
 #   their URI scheme), each with the account it signs on and the variables it is given from it
@@ -129,8 +140,26 @@ SHIM = Path(__file__).resolve().parent / "shim" / "haskap_cosign.py"
 PYTHON = "/usr/bin/python3"
 
 
-# Returns: The formats the task's "formats:" line adds, as -o arguments to the outputs folder.
-# Errors: ValueError for one syft does not write.
+# Returns: The Go template file a "template:" line names (a file of the working copy), by its
+#   absolute path, for the "template" output format; "" when there is no such line.
+# Errors: ValueError when it is not a file of the working copy.
+def template_file(ctx) -> str:
+    task = (getattr(ctx, "inputs", None) or {}).get("task")
+    text = Path(task).read_text(encoding="utf-8") if task is not None else ""
+    m = re.search(r"^\s*template:\s*(\S.*?)\s*$", text, re.MULTILINE | re.IGNORECASE)
+    if not m:
+        return ""
+    ws = Path(ctx.workspace).resolve()
+    path = (ws / m.group(1)).resolve()
+    if not path.is_relative_to(ws) or not path.is_file():
+        raise ValueError(f"the template {m.group(1)!r} is not a file of the working copy")
+    return str(path)
+
+
+# Returns: The formats the task's "formats:" line adds, as -o arguments to the outputs folder,
+#   with -t <template> when it names syft's "template" format (its Go template, from a
+#   "template:" line naming a file of the working copy, as gitleaks and Trivy take one).
+# Errors: ValueError for a format syft does not write, or "template" without a "template:" line.
 def extra_outputs(ctx) -> list[str]:
     import re
 
@@ -140,11 +169,21 @@ def extra_outputs(ctx) -> list[str]:
     out: list[str] = []
     for name in [f.strip() for f in m.group(1).split(",") if f.strip()] if m else []:
         base, _, version = name.partition("@")
+        folder = ctx.outputs_dir / "formats"
+        if base == "template":
+            path = template_file(ctx)
+            if not path:
+                raise ValueError("formats: template needs a template: line naming a Go "
+                                 "template file of the working copy (syft's -t)")
+            stem = Path(path).name.removesuffix(".tmpl").removesuffix(".tpl")
+            ext = stem.rsplit(".", 1)[1] if "." in stem else "txt"
+            folder.mkdir(parents=True, exist_ok=True)
+            out += ["-o", f"template={folder / f'sbom.{ext}'}", "-t", path]
+            continue
         if base not in FORMATS and base not in ("spdx-json", "cyclonedx-json"):
             raise ValueError(f"syft writes no format {name!r} ({', '.join(sorted(FORMATS))})")
         ext = FORMATS.get(base, "spdx.json" if base == "spdx-json" else "cdx.json")
         suffix = f"-{version}" if version else ""
-        folder = ctx.outputs_dir / "formats"
         folder.mkdir(parents=True, exist_ok=True)
         out += ["-o", f"{name}={folder / f'sbom{suffix}.{ext}'}"]
     return out
@@ -327,7 +366,7 @@ class _Runner:
                 kind = "oci-archive" if image.suffix == ".oci" else "docker-archive"
                 source, ro = f"{kind}:{image}", (image.parent,)
             argv = [scanner.program(ctx), "scan", source, *controls, "--quiet",
-                    *options, "--source-name", "image",
+                    *options, *named(options, env, "image"),
                     "-o", f"spdx-json={ctx.outputs_dir / SPDX}",
                     "-o", f"cyclonedx-json={ctx.outputs_dir / CYCLONEDX}", *extra]
             return scanner.plan(ctx, argv, env, ro=ro, chdir=chdir)
@@ -335,7 +374,7 @@ class _Runner:
         # SBOMs, the Library's as sbom-library.spdx.json and sbom-library.cdx.json.
         argv, ro = scanner.each_target(ctx, [
             scanner.program(ctx), "scan", "dir:{target}", *controls,
-            "--quiet", *options, "--source-name", "{name}",
+            "--quiet", *options, *named(options, env, "{name}"),
             "-o", f"spdx-json={ctx.outputs_dir / SPDX.replace('sbom', 'sbom{tag}', 1)}",
             "-o", f"cyclonedx-json={ctx.outputs_dir / CYCLONEDX.replace('sbom', 'sbom{tag}', 1)}",
             *extra])

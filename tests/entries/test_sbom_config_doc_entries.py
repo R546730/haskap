@@ -415,6 +415,19 @@ def test_syft_is_told_not_to_phone_home_and_reads_no_configuration_of_the_workin
     assert not any(k.startswith(("SYFT_CONFIG", "SYFT_ATTEST")) for k in plan.env)
 
 
+# The person can name the SBOM's root for a release: their own --source-name wins over Haskap's
+# default, and SYFT_SOURCE_NAME reaches the run (before, both were refused).
+def test_syft_takes_the_persons_own_source_name(tmp_path):
+    ctx = _ctx("syft", tmp_path, task="syft: --source-name my-app --source-version 1.2.3\n")
+    argv = list(syft.RUNNER.prepare(ctx).argv)
+    assert argv[argv.index("--source-name") + 1] == "my-app"
+    assert "--source-version" in argv and argv.count("--source-name") == 1
+
+    plan = syft.RUNNER.prepare(_ctx("syft", tmp_path, task="syft: SYFT_SOURCE_NAME=from-env\n"))
+    assert plan.env.get("SYFT_SOURCE_NAME") == "from-env"
+    assert "--source-name" not in plan.argv
+
+
 def test_syfts_sboms_are_read_for_their_packages():
     cdx = {"bomFormat": "CycloneDX", "components": [
         {"type": "library", "name": "requests"}, {"type": "library", "name": "left-pad"},

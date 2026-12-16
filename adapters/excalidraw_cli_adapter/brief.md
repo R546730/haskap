@@ -22,6 +22,12 @@ To make an editable diagram:
    and again with `--out {outputs}/diagram.png`; add `--fonts-url {install}/excalidraw-fonts/`
    to each render (Excalidraw's own fonts, Chinese, Japanese and Korean included, from the
    installation: nothing is fetched).
+4. To render the frames of a scene on their own (a deck's slides, or one frame of a drawing a
+   person gave you in their Library), write them to `{outputs}/frames/`: `excalidraw render
+   <scene> --all-frames --out {outputs}/frames/` renders every frame to its own numbered file
+   in presentation order, and `--frame-id <id>` renders just one. Add `--fonts-url
+   {install}/excalidraw-fonts/` here too. A scene with no frames has none to export, so this is
+   for a drawing that uses them.
 
 Its browser (`chromium`, a pinned Chrome) is on your PATH; leave `--browser-path` unset.
 Finish with a one-paragraph summary of what the diagram shows.

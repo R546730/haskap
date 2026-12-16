@@ -4,8 +4,10 @@
 #   folder of their data (the data input, else the working copy, read-only), after settings
 #   that keep it offline and fixed: its extensions only from its pinned installation's
 #   extensions/ folder (read-only; a known one loaded when a query needs it, or by LOAD),
-#   nothing ever installed, no community extension, the configuration then locked so the SQL
-#   cannot change it. Its last statement's rows are written as result.csv; its agent mode is
+#   nothing ever installed, no community extension; the task's own leading SET/PRAGMA (threads,
+#   memory_limit, TimeZone, motherduck_* and the rest) then run, and the configuration is
+#   locked, so the SQL can still set what it needs but cannot loosen the extension controls
+#   (UNSAFE_SETTINGS, which the lock keeps fixed). Its last statement's rows are written as result.csv; its agent mode is
 #   off (plain output). It runs in a folder of its own whose entries are the data folder's
 #   (each a link to it, read-only), so the SQL reads its files by their own names, and a file
 #   the SQL writes there (COPY ... TO 'out.parquet', EXPORT DATABASE 'dump') is kept with the
@@ -28,6 +30,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from adapters._shared import scanner
@@ -35,6 +38,24 @@ from harness.entries.contract import Outcome
 
 OUTPUT = "result.csv"
 WORK = "work"
+# The settings that keep untrusted or unpinned extensions out: where extensions load from, the
+# repositories they install from, and the signature and metadata checks. The task may not change
+# any of these (DuckDB cannot turn allow_community_extensions or allow_unsigned_extensions back
+# on once set, but autoinstall and the directories it could, so the locked configuration must
+# stay); one of them, left in the SQL, is refused there by the lock.
+UNSAFE_SETTINGS = frozenset({
+    "allow_community_extensions", "allow_unsigned_extensions", "allow_extension_repositories",
+    "allow_extensions_metadata_mismatch", "allow_parser_override_extension",
+    "active_grammar_extensions", "autoinstall_known_extensions",
+    "autoinstall_extension_repository", "custom_extension_repository", "extension_directories",
+    "extension_repository_directory", "lock_configuration"})
+# A leading SET (or a PRAGMA that assigns a value) names the setting it changes.
+_SET = re.compile(r"""^\s*set\s+(?:global\s+|session\s+|local\s+)?(?:variable\s+)?
+                      ("(?:[^"]|"")+"|'(?:[^']|'')+'|[A-Za-z_]\w*)\s*(?:=|\bto\b)""",
+                  re.IGNORECASE | re.VERBOSE)
+_PRAGMA = re.compile(r"""^\s*pragma\s+
+                         ("(?:[^"]|"")+"|'(?:[^']|'')+'|[A-Za-z_]\w*)\s*=""",
+                     re.IGNORECASE | re.VERBOSE)
 # Its start in its folder: a link to each entry of the data folder ($1) that is not there yet,
 # then DuckDB (the rest), then those links removed; its status is DuckDB's.
 LINKED = ('d="$1"; shift; for f in "$d"/* "$d"/.[!.]*; do n="${f##*/}"; '
@@ -55,6 +76,85 @@ def settings(install_dir: Path) -> tuple[str, ...]:
             "SET lock_configuration = true;")
 
 
+# Returns: The index just past the ``;`` that ends the statement at ``i`` in ``s`` (or len(s)
+#   when there is none), passing over single- and double-quoted strings and -- and /* */
+#   comments so a semicolon inside one does not end it.
+def _statement_end(s: str, i: int) -> int:
+    n = len(s)
+    while i < n:
+        c = s[i]
+        if c in "'\"":
+            i += 1
+            while i < n:
+                if s[i] == c:
+                    if i + 1 < n and s[i + 1] == c:
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                i += 1
+        elif c == "-" and s[i + 1:i + 2] == "-":
+            j = s.find("\n", i)
+            i = n if j < 0 else j + 1
+        elif c == "/" and s[i + 1:i + 2] == "*":
+            j = s.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+        elif c == ";":
+            return i + 1
+        else:
+            i += 1
+    return n
+
+
+# Returns: The index of the first non-blank in ``s`` from ``i``, skipping whitespace and -- and
+#   /* */ comments.
+def _skip_blank(s: str, i: int) -> int:
+    n = len(s)
+    while i < n:
+        c = s[i]
+        if c.isspace():
+            i += 1
+        elif c == "-" and s[i + 1:i + 2] == "-":
+            j = s.find("\n", i)
+            i = n if j < 0 else j + 1
+        elif c == "/" and s[i + 1:i + 2] == "*":
+            j = s.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+        else:
+            break
+    return i
+
+
+# Returns: The lower-cased setting a statement assigns (a SET, or a PRAGMA written as
+#   name=value), or None (anything else: a PRAGMA command, or not a SET/PRAGMA at all).
+def _setting_assigned(stmt: str) -> str | None:
+    m = _SET.match(stmt) or _PRAGMA.match(stmt)
+    return m.group(1).strip("\"'").lower() if m else None
+
+
+# Returns: (the task's leading SET/PRAGMA assignments that are safe to apply before the
+#   configuration is locked, each ending with ';', in order; the rest of the SQL). The walk
+#   stops at the first statement that is not a safe assignment -- a SET of a fixed setting
+#   (UNSAFE_SETTINGS), a SET that is not at the top, or any other statement -- so the person's
+#   own threads, memory_limit, TimeZone and the like work, while a change to a fixed setting
+#   stays in the SQL, where the lock refuses it.
+def split_leading_settings(sql: str) -> tuple[list[str], str]:
+    moved: list[str] = []
+    i, n = 0, len(sql)
+    while True:
+        j = _skip_blank(sql, i)
+        if j >= n:
+            i = j
+            break
+        end = _statement_end(sql, j)
+        name = _setting_assigned(sql[j:end])
+        if name is None or name in UNSAFE_SETTINGS:
+            break
+        moved.append(sql[j:end].strip().rstrip(";").strip() + ";")
+        i = end
+    return moved, sql[i:]
+
+
 # Its local web UI's port (its ui extension's ui_local_port default).
 UI_PORT = 4213
 
@@ -63,6 +163,10 @@ class _Runner:
     # Its command line's own options before the rest: plain output, its agent mode off (a
     # DuckDB 2 option; MotherDuck's DuckDB 1.5.6 has no agent mode).
     FLAGS: tuple[str, ...] = ("-no-agent",)
+    # Extensions loaded in the preamble (before the lock) when the task has its own leading
+    # settings, so settings those extensions register (SET motherduck_* ...) can be set then;
+    # none for DuckDB, whose core settings need no extension.
+    PRELOAD: tuple[str, ...] = ()
 
     # Returns: Its environment: Haskap's own for the run (``extra`` too), after the saved
     #   fields of the accounts its manifest declares that the person connected (their database
@@ -130,8 +234,16 @@ class _Runner:
         if folder.is_file():
             folder = folder.parent
         script = ctx.scratch / "query.sql"
-        script.write_text("\n".join([*settings(ctx.install_dir), ".mode csv", f".output {ctx.outputs_dir / OUTPUT}",
-                                     sql, ""]), encoding="utf-8")
+        # The task's own leading SET/PRAGMA (threads, memory_limit, TimeZone, motherduck_* ...)
+        # run after the extension settings and before the lock, so they take effect while the
+        # configuration that keeps extensions pinned still gets locked. An extension whose
+        # settings they name is loaded first (PRELOAD).
+        base = settings(ctx.install_dir)
+        moved, body = split_leading_settings(sql)
+        preamble = [*base[:-1], *(self.PRELOAD if moved else ()), *moved, base[-1]]
+        script.write_text("\n".join([*preamble, ".mode csv",
+                                     f".output {ctx.outputs_dir / OUTPUT}", body, ""]),
+                          encoding="utf-8")
         database, kept = ":memory:", ()
         if m:
             from harness.entries import homes

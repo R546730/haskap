@@ -28,6 +28,7 @@ import contextlib
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import threading
@@ -63,8 +64,8 @@ FEATURES_OFF = (
     "plugin_sharing", "plugins", "realtime_conversation", "remote_plugin", "shell_snapshot",
     "shell_tool", "skill_mcp_dependency_install", "skill_search", "sleep_tool",
     "system_proxy_fallback", "tool_call_mcp_elicitation", "tool_suggest", "unified_exec",
-    "unified_exec_tty", "unbounded_connection_retries", "view_image", "workspace_dependencies",
-    "worktrees", "write_stdin_approval",
+    "unified_exec_tty", "unbounded_connection_retries", "workspace_dependencies",
+    "worktrees", "write_stdin_approval", "view_image",
 )
 TOOL_TIMEOUT_SECONDS = 1800
 # A turn's items that are not a tool call: any other started item means the
@@ -187,14 +188,16 @@ def _base_env(home: Path, **extra: str) -> dict[str, str]:
 
 # The catalog Codex is given: its own bundled one (``codex debug models --bundled``,
 # offline), with each model's code mode, sub-agents and tool search off and its
-# extra usage instructions dropped. Written once per version into ``home``.
+# extra usage instructions dropped. Written once per version into ``home``. ``hosted``: each
+# model sent as a standard Responses request (``use_responses_lite`` off), in which Codex offers
+# OpenAI's own ``web_search`` tool (``config_args``); Codex leaves it out of a Lite one.
 # Returns: The catalog file's path.
 # Errors: RuntimeUnavailable when Codex cannot list its models, does not within
 #   CATALOG_SECONDS, or lists them as something other than a JSON object whose "models"
 #   (when given) is a list of objects; through ``binary``. Nothing is written then.
-def model_catalog(home: Path) -> Path:
+def model_catalog(home: Path, *, hosted: bool = False) -> Path:
     home.mkdir(parents=True, exist_ok=True)
-    out = home / f"haskap-models-{version()}.json"
+    out = home / f"haskap-models-{version()}{'-hosted' if hosted else ''}.json"
     if out.is_file():
         return out
     try:
@@ -217,7 +220,8 @@ def model_catalog(home: Path) -> Path:
     for m in catalog.get("models") or []:
         m.update(tool_mode=None, multi_agent_version=None, apply_patch_tool_type=None,
                  supports_search_tool=False, include_skills_usage_instructions=False,
-                 include_apps_usage_instructions=False, include_plugin_usage_instructions=False)
+                 include_apps_usage_instructions=False, include_plugin_usage_instructions=False,
+                 **({"use_responses_lite": False} if hosted else {}))
         messages = m.get("model_messages")
         if isinstance(messages, dict):
             for k in ("multi_agent", "collaboration_modes", "auto_review", "guardian_v2",
@@ -318,10 +322,17 @@ def _toml(value) -> str:
 
 # Web search, only for a session it was granted to (harness.providers.search.routes):
 # Codex's own search on the ChatGPT plan, run by Codex with the plan's sign-in.
-# Its catalogue's lighter models search through the provider's standalone
-# endpoint, which a custom provider advertises with
-# ``supports_standalone_web_search`` (POST {base_url}/alpha/search); the others
-# get the hosted ``web_search`` tool. ``cached`` keeps it to OpenAI's index;
+# It is OpenAI's hosted ``web_search`` tool, inside the model's own Responses request:
+# what OpenAI documents for an app's Sign in with ChatGPT ("Web search remains subject to
+# model and account/workspace policy",
+# developers.openai.com/siwc/token-sharing-open-source/preview-limitations, read
+# 2026-12-15). Its results are the links OpenAI cites in the answer (``_cited``).
+# Codex has a second way, which its catalogue's models use by themselves: a standalone
+# endpoint (POST {base_url}/alpha/search), advertised with
+# ``supports_standalone_web_search``. OpenAI refuses it to that sign-in (401,
+# ``rejected_by_hardened_oauth_boundary``, seen 2026-12-12), so it is used only in a session
+# with a search allowance to keep (``search_cap``, ``search_budget``, ``search_strict``):
+# it is the only one Codex asks Haskap's hook before. ``cached`` keeps it to OpenAI's index;
 # ``live`` lets it reach pages as they are now (``external_web_access``), for
 # a run whose research must have current evidence (``routes.CODEX_LIVE``).
 # Without a grant it is ``disabled`` and the provider advertises nothing.
@@ -364,6 +375,21 @@ def _search_error(output) -> str:
             or "the search failed and Codex gave no reason")
 
 
+# The links OpenAI cited in an assistant message's record (its ``url_citation`` annotations),
+# [{"title", "url"}], each once, without the ``utm_source=openai`` OpenAI adds.
+def _cited(message: dict) -> list[dict]:
+    out: dict[str, dict] = {}
+    for part in message.get("content") or []:
+        for a in (part.get("annotations") if isinstance(part, dict) else None) or []:
+            if not isinstance(a, dict) or a.get("type") != "url_citation":
+                continue
+            url = re.sub(r"([?&])utm_source=openai(&|$)",
+                         lambda m: m.group(1) if m.group(2) else "", str(a.get("url") or ""))
+            if url.startswith(("http://", "https://")):
+                out.setdefault(url, {"title": str(a.get("title") or ""), "url": url})
+    return list(out.values())
+
+
 GATE_TOOL = "webrun"
 GATE_HOOK = Path(__file__).resolve().with_name("search_gate_hook.py")
 GATE_DIR = "search-gate"
@@ -376,13 +402,14 @@ GATE_HOOK_TIMEOUT = 120
 # MCP server when ``mcp`` is given.
 # Inputs: ``search`` grants web search in ``search_mode`` (``SEARCH_MODES``; default
 #   ``SEARCH_MODE``), else search is disabled; ``gate`` is the search hook's command
-#   (only with ``search``: turns the ``hooks`` feature on for that one hook).
+#   (only with ``search``: turns the ``hooks`` feature on for that one hook); ``hosted``
+#   searches with OpenAI's hosted tool, so the standalone endpoint is not advertised.
 # Returns: The argument list (``-c`` pairs).
 #   ``provider`` and ``provider_name`` name the model provider (the ChatGPT plan's by default;
 #   Haskap's proxy for harness.haskap_agents.gateway).
 def config_args(*, base_url: str, catalog: Path, mcp: dict | None,
                 search: bool = False, search_mode: str = "", gate: str = "",
-                compaction: dict | None = None, provider: str = PROVIDER_ID,
+                hosted: bool = False, compaction: dict | None = None, provider: str = PROVIDER_ID,
                 provider_name: str = "ChatGPT plan") -> list[str]:
     mode = search_mode if search_mode in SEARCH_MODES else SEARCH_MODE
     gate = gate if search else ""
@@ -394,7 +421,7 @@ def config_args(*, base_url: str, catalog: Path, mcp: dict | None,
             f"{p}.stream_max_retries=0",
             'approval_policy="never"', 'sandbox_mode="read-only"',
             f'web_search="{mode if search else "disabled"}"',
-            f"{p}.supports_standalone_web_search={'true' if search else 'false'}",
+            f"{p}.supports_standalone_web_search={'true' if search and not hosted else 'false'}",
             # Codex's own sub-agents, whatever a feature or the model's
             # catalog entry says.
             "agents.enabled=false",
@@ -497,6 +524,12 @@ class AppServer:
         # them (``_allowed``, ``harness.subscription.search_cap``).
         # ``search_budget``: the run's searches left, shared.
         self.search = bool(search)
+        # OpenAI's hosted search, unless there is an allowance to keep before a search is sent.
+        self.hosted = self.search and search_cap is None and search_budget is None \
+            and not search_strict
+        # The links OpenAI cited this turn, and the hosted searches they are the results of.
+        self._citations: list[dict] = []
+        self._hosted_done: list[str] = []
         from harness.subscription import search_cap as _cap
 
         self.allowance = _cap.Allowance(search_cap if search else None,
@@ -599,10 +632,10 @@ class AppServer:
             native_codex.require_ready()
         if native_codex.enabled() and self.search:
             self.withdrawn = "Native Codex provider search is unavailable until its hook boundary is verified."
-            self.search = False
+            self.search = self.hosted = False
         self.home.mkdir(parents=True, exist_ok=True)
         self.workdir.mkdir(parents=True, exist_ok=True)
-        catalog = model_catalog(self.home)
+        catalog = model_catalog(self.home, hosted=self.hosted)
         # Haskap's own configuration file, so nothing else in the runtime's
         # home can add a server, a hook or a provider to what it is given.
         (self.home / "config.toml").write_text(CONFIG_TOML)
@@ -626,7 +659,7 @@ class AppServer:
             if native_codex.enabled():
                 mcp = {"command": "/usr/bin/env", "args": ["-i", system_python(), "-I", str(bridge), str(self.tools_socket)]}
         gate = ""
-        if self.search:
+        if self.search and not self.hosted:
             # Haskap's search hook, in the runtime's home (all it sees of
             # Haskap), asking in its gate directory (``_gate``).
             import shlex
@@ -654,7 +687,7 @@ class AppServer:
         argv = self._jail([str(exe), "app-server", "--listen", "stdio://",
                            *config_args(base_url=self._base_url, catalog=catalog, mcp=mcp,
                                         search=self.search, search_mode=self.search_mode,
-                                        gate=gate,
+                                        gate=gate, hosted=self.hosted,
                                         compaction=(self.context.settings
                                                     if self.context is not None else None),
                                         provider=self.PROVIDER,
@@ -1062,7 +1095,7 @@ class AppServer:
         self._seen = {"messages": 0, "foreign_updates": 0}
         self.boundary.pop("idle", None)
         self._searching: dict[str, dict] = {}
-        self._unsettled = {}
+        self._unsettled, self._citations, self._hosted_done = {}, [], []
         # Only what this turn adds to the thread's record is read (``_settle``).
         record = self._records.get(str(thread_id))
         if record is not None:
@@ -1147,7 +1180,10 @@ class AppServer:
     # ``path``): a ``function_call_output`` whose ``output`` is a list of content items when
     # the search ran, and the error text when it did not (ext/web-search/src/output.rs,
     # protocol FunctionCallOutputBody); a hosted search is a ``web_search_call`` with its
-    # ``status``. Each item settled here is passed to ``on_item`` then, once.
+    # ``status``, and Codex drops its results: the links OpenAI cited are in the answer's
+    # record (``url_citation`` annotations), so one that ran is settled at the turn's end,
+    # with them as its results (the turn's first one's; none is ever read from the answer's
+    # text). Each item settled here is passed to ``on_item`` then, once.
     # Inputs: ``wait`` seconds to wait for the record to say; ``final``: what is still not
     #   said after that is recorded as failed, never as a search that ran.
     def _settle(self, thread_id: str, *, wait: float = 0.0, final: bool = False) -> None:
@@ -1164,13 +1200,28 @@ class AppServer:
                         self._settled(cid, ran, "" if ran else _search_error(output))
                 elif kind == "web_search_call":
                     cid, status = str(payload.get("id") or ""), str(payload.get("status") or "")
-                    if cid in self._unsettled and status:
-                        self._settled(cid, status == "completed",
-                                      f"OpenAI's hosted search ended {status}")
-            if not self._unsettled or time.monotonic() >= deadline:
+                    if cid in self._unsettled and status == "completed":
+                        if cid not in self._hosted_done:
+                            self._hosted_done.append(cid)
+                    elif cid in self._unsettled and status:
+                        self._settled(cid, False, f"OpenAI's hosted search ended {status}")
+                elif kind == "message" and payload.get("role") == "assistant":
+                    self._citations += _cited(payload)
+            left = set(self._unsettled) - set(self._hosted_done)
+            if time.monotonic() >= deadline or (
+                    not left and (self._citations or not self._hosted_done)):
                 break
             time.sleep(0.05)
         if final:
+            from harness.providers.search import native
+
+            # (A page the model opened within the hosted tool is no search: no results of its own.)
+            first = next((c for c in self._hosted_done
+                          if native.is_search(self._unsettled.get(c) or {})), "")
+            if first:
+                self._unsettled[first]["results"] = list(self._citations)
+            for cid in self._hosted_done:
+                self._settled(cid, True, "")
             for cid in list(self._unsettled):
                 self._settled(cid, False, "Codex reported this search with no results and "
                                           "recorded no outcome for it")

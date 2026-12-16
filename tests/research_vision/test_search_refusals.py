@@ -68,7 +68,8 @@ def test_a_sandboxed_run_says_the_refusals_its_supervisor_knew(monkeypatch):
     rts = rts_of(monkeypatch)
     _name, version = refusals.runtime_of("chatgpt")
     monkeypatch.setenv(refusals.ENV, json.dumps({"chatgpt": {
-        "runtime": "Codex", "runtime_version": version, "reason": REASON}}))
+        "runtime": "Codex", "runtime_version": version, "reason": REASON,
+        "way": "hosted"}}))
     assert routes.route_for("chatgpt", rts).status == routes.REFUSED
     monkeypatch.setenv(refusals.ENV, "{}")
     assert routes.route_for("chatgpt", rts).status == routes.AVAILABLE

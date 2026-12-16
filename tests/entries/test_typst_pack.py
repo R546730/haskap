@@ -44,11 +44,13 @@ def test_it_is_a_sound_pack_of_the_pinned_compiler():
     assert m.network.hosts == ("packages.typst.org",) and m.network.web == "none"
     point = m.entry_points[0]
     assert point.id == "typeset" and point.uses == "change"
+    # Typst's experimental HTML export is collected too, beside the PDF, PNG and SVG.
     assert {(o.kind, o.glob, o.required) for o in point.outputs} >= {
-        ("pdf", "*.pdf", True), ("image", "*.png", False)}
+        ("pdf", "*.pdf", True), ("image", "*.png", False), ("document", "*.html", False)}
     text = packs.brief(e, Path("/out"))
     assert "typst compile main.typ /out/document.pdf" in text
     assert '"/out/page-{p}.png"' in text and "packages.typst.org" in text
+    assert "--features html" in text
     assert "API key" in text and "{source}" not in text
 
 

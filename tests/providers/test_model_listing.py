@@ -63,3 +63,25 @@ def test_the_row_has_every_field_roos_model_list_requires():
     g = proxy_mod.Grant(grant_id="g", role="entry:roo-cli", adapter="openai", model="openai/gpt-5")
     row = proxy_mod.model_row(g)
     assert required and required <= set(row), required - set(row)
+
+
+# The row carries the model's vision and reasoning as Roo reads them (src/api/providers/fetchers/
+# roo.ts: tags.includes("vision"/"reasoning")), from Haskap's capability registry, so a model that
+# can see images or reason is not served as a text-only default.
+def test_the_row_tags_vision_and_reasoning_from_the_registry(monkeypatch):
+    from dataclasses import dataclass
+
+    @dataclass
+    class _Cap:
+        caps: frozenset
+        reasoning: str
+
+    from harness.catalog import capabilities
+
+    monkeypatch.setattr(capabilities, "capability",
+                        lambda route, model: _Cap(frozenset({"vision", "tool_calls"}), "in_output"))
+    g = proxy_mod.Grant(grant_id="g", role="entry:roo-cli", adapter="openai", model="openai/gpt-5")
+    assert set(proxy_mod.model_row(g)["tags"]) == {"vision", "reasoning"}
+    monkeypatch.setattr(capabilities, "capability",
+                        lambda route, model: _Cap(frozenset({"tool_calls"}), "none"))
+    assert proxy_mod.model_row(g)["tags"] == []

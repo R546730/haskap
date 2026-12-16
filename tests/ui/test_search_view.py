@@ -61,8 +61,7 @@ def test_provider_cards_say_search_from_the_record(world):
                      ("openai", "$10 per 1,000 searches, plus tokens")):
         line = search_view.card(c, rts)["line"]
         assert price in line and "billed to this key" in line and "Paid web search is on" in line
-    for c, why in (("gemini", "Google's terms"), ("qwen", "documents no limit"),
-                   ("copilot", "can't be limited or checked")):
+    for c, why in (("gemini", "Google's terms"), ("qwen", "documents no limit")):
         line = search_view.card(c, rts)["line"]
         assert line.startswith("No web search: ") and why in line
 
