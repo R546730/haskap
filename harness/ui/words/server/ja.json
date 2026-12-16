@@ -2632,5 +2632,7 @@
  "needs a machine with a container daemon of its own (real Docker) to run its appliance; add a Linux machine in Machines and Haskap runs it there, as Windows runs no Linux containers without WSL or a virtual machine, which Haskap does not use on Windows": "アプライアンスを実行するには独自のコンテナデーモン（本物の Docker）を持つマシンが必要です。「マシン」で Linux マシンを追加し、Haskap がそこで実行します。Windows では WSL や仮想マシンなしで Linux コンテナは動作せず、Haskap は Windows でこれらを使いません。",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance; add a Linux machine in Machines and Haskap runs it there, as this Mac runs no Linux containers natively": "アプライアンスを実行するには独自のコンテナデーモン（本物の Docker）を持つマシンが必要です。「マシン」で Linux マシンを追加し、Haskap がそこで実行します。この Mac では Linux コンテナはネイティブに動作しません。",
  "{name} runs on a machine you add, not on this computer": "{name} はこのコンピューターではなく、追加したマシンで実行されます",
- "✓ Machine ready": "✓ マシンの準備ができました"
+ "✓ Machine ready": "✓ マシンの準備ができました",
+ "It can be shown only on the computer Haskap runs on.": "Haskap が動作しているコンピューターでのみ表示できます。",
+ "This step left no page to show.": "このステップは表示できるページを残しませんでした。"
 }

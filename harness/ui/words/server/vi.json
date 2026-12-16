@@ -2632,5 +2632,7 @@
  "needs a machine with a container daemon of its own (real Docker) to run its appliance; add a Linux machine in Machines and Haskap runs it there, as Windows runs no Linux containers without WSL or a virtual machine, which Haskap does not use on Windows": "cần một máy có container daemon riêng (Docker thật) để chạy thiết bị của nó; thêm máy Linux trong phần Máy và Haskap sẽ chạy ở đó, vì Windows không chạy được container Linux nếu không có WSL hoặc máy ảo, mà Haskap không sử dụng trên Windows",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance; add a Linux machine in Machines and Haskap runs it there, as this Mac runs no Linux containers natively": "cần một máy có container daemon riêng (Docker thật) để chạy thiết bị của nó; thêm máy Linux trong phần Máy và Haskap sẽ chạy ở đó, vì máy Mac này không chạy được container Linux một cách tự nhiên",
  "{name} runs on a machine you add, not on this computer": "{name} chạy trên một máy bạn thêm, không phải trên máy tính này",
- "✓ Machine ready": "✓ Máy đã sẵn sàng"
+ "✓ Machine ready": "✓ Máy đã sẵn sàng",
+ "It can be shown only on the computer Haskap runs on.": "Chỉ có thể hiển thị trên máy tính nơi Haskap đang chạy.",
+ "This step left no page to show.": "Bước này không để lại trang nào để hiển thị."
 }

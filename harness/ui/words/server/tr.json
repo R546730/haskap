@@ -2632,5 +2632,7 @@
  "needs a machine with a container daemon of its own (real Docker) to run its appliance; add a Linux machine in Machines and Haskap runs it there, as Windows runs no Linux containers without WSL or a virtual machine, which Haskap does not use on Windows": "appliance'ını çalıştırmak için kendi kapsayıcı daemon'una (gerçek Docker) sahip bir makine gerektiriyor; Makineler'e bir Linux makinesi ekleyin, Haskap onu orada çalıştırır, çünkü Windows, Haskap'ın kullanmadığı WSL ya da sanal makine olmadan Linux kapsayıcılarını çalıştıramaz",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance; add a Linux machine in Machines and Haskap runs it there, as this Mac runs no Linux containers natively": "appliance'ını çalıştırmak için kendi kapsayıcı daemon'una (gerçek Docker) sahip bir makine gerektiriyor; Makineler'e bir Linux makinesi ekleyin, Haskap onu orada çalıştırır, çünkü bu Mac Linux kapsayıcılarını yerel olarak çalıştıramaz",
  "{name} runs on a machine you add, not on this computer": "{name} eklediğiniz bir makinede çalışır, bu bilgisayarda değil",
- "✓ Machine ready": "✓ Makine hazır"
+ "✓ Machine ready": "✓ Makine hazır",
+ "It can be shown only on the computer Haskap runs on.": "Yalnızca Haskap'ın çalıştığı bilgisayarda gösterilebilir.",
+ "This step left no page to show.": "Bu adım gösterilecek bir sayfa bırakmadı."
 }

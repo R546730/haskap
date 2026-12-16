@@ -2932,5 +2932,7 @@
  "needs a machine with a container daemon of its own (real Docker) to run its appliance; add a Linux machine in Machines and Haskap runs it there, as Windows runs no Linux containers without WSL or a virtual machine, which Haskap does not use on Windows": "нужна машина с собственным демоном контейнеров (настоящий Docker) для запуска своего апплайанса; добавьте Linux-машину в разделе Машины, и Haskap запустит его там, так как Windows не запускает Linux-контейнеры без WSL или виртуальной машины, а Haskap не использует их в Windows",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance; add a Linux machine in Machines and Haskap runs it there, as this Mac runs no Linux containers natively": "нужна машина с собственным демоном контейнеров (настоящий Docker) для запуска своего апплайанса; добавьте Linux-машину в разделе Машины, и Haskap запустит его там, так как этот Mac не умеет нативно запускать Linux-контейнеры",
  "{name} runs on a machine you add, not on this computer": "{name} запускается на добавленной вами машине, не на этом компьютере",
- "✓ Machine ready": "✓ Машина готова"
+ "✓ Machine ready": "✓ Машина готова",
+ "It can be shown only on the computer Haskap runs on.": "Это можно показать только на компьютере, где работает Haskap.",
+ "This step left no page to show.": "Этот шаг не оставил страницы для показа."
 }

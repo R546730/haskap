@@ -2632,5 +2632,7 @@
  "needs a machine with a container daemon of its own (real Docker) to run its appliance; add a Linux machine in Machines and Haskap runs it there, as Windows runs no Linux containers without WSL or a virtual machine, which Haskap does not use on Windows": "需要一台拥有自身容器服务（真正的 Docker）的机器来运行其应用；请在“机器”中添加一台 Linux 机器，Haskap 会在该机器上运行，因为 Windows 若无 WSL 或虚拟机无法运行 Linux 容器，而 Haskap 在 Windows 上不使用这些方式",
  "needs a machine with a container daemon of its own (real Docker) to run its appliance; add a Linux machine in Machines and Haskap runs it there, as this Mac runs no Linux containers natively": "需要一台拥有自身容器服务（真正的 Docker）的机器来运行其应用；请在“机器”中添加一台 Linux 机器，Haskap 会在该机器上运行，因为此 Mac 无法原生运行 Linux 容器",
  "{name} runs on a machine you add, not on this computer": "{name} 会在你添加的机器上运行，而不是在这台电脑上运行",
- "✓ Machine ready": "✓ 机器已就绪"
+ "✓ Machine ready": "✓ 机器已就绪",
+ "It can be shown only on the computer Haskap runs on.": "只能在运行 Haskap 的电脑上显示。",
+ "This step left no page to show.": "这一步没有留下可显示的页面。"
 }
