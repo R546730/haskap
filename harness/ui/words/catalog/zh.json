@@ -1264,7 +1264,6 @@
  "The skills it writes for its agents are checked before they are offered, and offered read-only; each file is recorded with its sha256.": "它为其智能体编写的技能在提供之前会经过检查，并以只读方式提供；每个文件都连同其 sha256 一起记录。",
  "An evolutionary search over programs: starting from your program and your evaluator, a model proposes edits generation by generation, each scored by your evaluator, and the best program and its score are kept.": "对程序进行进化搜索：从你的程序和评估器出发，模型一代代地提出修改，每次修改都由你的评估器打分，并保留最佳程序及其得分。",
  "Improve a measured result": "改进一个可度量的结果",
- "Evolves your program against your evaluator and keeps the best: evolved.<ext> in the workspace and its score in best.json. First task lines may give \"generations: N\" (default 10, at most 100), \"max_cost: X\" (its own cap in USD, default 1), and \"evaluation_jobs: N\", \"proposal_jobs: N\", \"db_workers: N\" (its concurrency; default its own, scaled to this computer).": "根据你的评估器进化你的程序并保留最佳的：工作区中的 evolved.<ext> 以及 best.json 中的得分。任务开头几行可以给出 \"generations: N\"（默认 10，最多 100）、\"max_cost: X\"（它自己的上限，单位为美元，默认 1），以及 \"evaluation_jobs: N\"、\"proposal_jobs: N\"、\"db_workers: N\"（它的并发数；默认使用它自己的值，按这台电脑调整）。",
  "Opens its own viewer (shinka_visualize) while it runs: the evolution tree, programs and scores of every run it kept for the task folder.": "在运行期间打开它自己的查看器（shinka_visualize）：它为任务文件夹保留的每次运行的进化树、程序和得分。",
  "Runs the programs its model writes, scored by your evaluator, inside the sandbox; every program they start is checked at the kernel first.": "在沙箱中运行其模型编写的程序，并由你的评估器打分；它们启动的每个程序都会先在内核层面经过检查。",
  "Its jail has no network of its own; its model is reached only through Haskap's proxy, on the run's grant, spending limit and request bound, beside its own cost cap.": "它的隔离环境自身没有网络；它的模型只能通过 Haskap 的代理访问，受运行的授权、支出上限和请求上限约束，此外还有它自己的费用上限。",
@@ -2904,7 +2903,6 @@
  "Keep": "保留",
  "Keeps the best": "保留最佳",
  "In its archive": "在它的存档中",
- "Stores the program and its score and keeps the best correct one; it stops after 10 generations (a task sets 1 to 100) or at its cost cap.": "存储程序及其分数，并保留最好的正确程序；10 代后停止（任务可设为 1 到 100），或在达到费用上限时停止。",
  "Best program": "最佳程序",
  "evolved.<ext>, best.json": "evolved.<ext>、best.json",
  "Writes the best correct program into your working copy and its score in best.json.": "把最好的正确程序写入你的工作副本，分数写入 best.json。",
@@ -3644,5 +3642,12 @@
  "Until the task budget is spent": "直到任务预算耗尽",
  "Its facts: the next round": "发现事实：进入下一轮",
  "The same autonomous test, with ARTEX's Ghidra reverse-engineering sidecar switched on so it can decompile and analyse native binaries it finds (firmware, APK or JAR native libraries, desktop executables). Haskap pulls a large analysis image onto the machine and runs the hardened sidecar there; the panel stays open as an optional preview you can watch.": "与上述自主测试相同，但启用了 ARTEX 的 Ghidra 逆向工程 sidecar，使其能够反编译并分析发现的原生二进制文件（固件、APK 或 JAR 的原生库、桌面可执行文件）。Haskap 会将较大的分析镜像拉取到机器上并在那里运行经过加固的 sidecar；控制面板保持打开，方便实时预览进度。",
- "Reviews the code changes with Codex's own code review (codex exec review): by default the uncommitted changes, or, from a task line, against a base branch or a commit, or your own review instructions; it writes up what it found and changes nothing.": "用 Codex 自带的代码审查（codex exec review）审查代码改动：默认审查未提交的改动，或按任务行针对某个基准分支或某次提交，或按你自己的审查说明；它会写出发现的问题，且不做任何改动。"
+ "Reviews the code changes with Codex's own code review (codex exec review): by default the uncommitted changes, or, from a task line, against a base branch or a commit, or your own review instructions; it writes up what it found and changes nothing.": "用 Codex 自带的代码审查（codex exec review）审查代码改动：默认审查未提交的改动，或按任务行针对某个基准分支或某次提交，或按你自己的审查说明；它会写出发现的问题，且不做任何改动。",
+ "Evolves your program against your evaluator and keeps the best: evolved.<ext> in the workspace and its score in best.json. First task lines may give \"generations: N\" (default 10), \"max_cost: X\" (its own cap in USD, default 1), and \"evaluation_jobs: N\", \"proposal_jobs: N\", \"db_workers: N\" (its concurrency; default its own, scaled to this computer).": "根据你的评估器进化你的程序并保留最佳的：工作区中的 evolved.<ext> 以及 best.json 中的得分。任务开头几行可以给出 \"generations: N\"（默认 10）、\"max_cost: X\"（它自己的上限，单位为美元，默认 1），以及 \"evaluation_jobs: N\"、\"proposal_jobs: N\"、\"db_workers: N\"（它的并发数；默认使用它自己的值，按这台电脑调整）。",
+ "Stores the program and its score and keeps the best correct one; it stops after 10 generations (a task sets how many) or at its cost cap.": "存储程序及其分数，并保留最好的正确程序；10 代后停止（任务可设定代数），或在达到费用上限时停止。",
+ "Its literature search's reference lookups on Semantic Scholar's API with your own key, at its higher rate limit (its paper phase asks for many references).": "用你自己的密钥在 Semantic Scholar 的 API 上为它的文献检索查询参考文献，享有更高的速率上限（它的论文阶段需要许多参考文献）。",
+ "Runs opengrep's own rule tests and validation (opengrep scan --test, --validate) on the working copy's rule folders, keeping its output as a report.": "在工作副本的规则文件夹上运行 opengrep 自带的规则测试和校验（opengrep scan --test、--validate），并把输出保留为报告。",
+ "Runs the test cases kept beside a style's rules in the working copy and reports which passed and failed (vale test).": "运行工作副本中与某个样式规则放在一起的测试用例，并报告哪些通过、哪些失败（vale test）。",
+ "Scans a virtual machine disk image from your Library (a raw, VMDK, VHD or QCOW2 image) for its packages' known vulnerabilities and its secrets, with Trivy's vulnerability database.": "扫描来自你的资料库的虚拟机磁盘镜像（raw、VMDK、VHD 或 QCOW2 镜像），用 Trivy 的漏洞数据库查找其软件包的已知漏洞和其中的密钥。",
+ "Scans an unpacked root filesystem from your Library (a folder) for known vulnerabilities and secrets, with Trivy's vulnerability database.": "扫描来自你的资料库的已解包根文件系统（一个文件夹），用 Trivy 的漏洞数据库查找已知漏洞和密钥。"
 }

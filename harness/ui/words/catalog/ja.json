@@ -1264,7 +1264,6 @@
  "The skills it writes for its agents are checked before they are offered, and offered read-only; each file is recorded with its sha256.": "エージェント用に書いたスキルは、提供前にチェックされ、読み取り専用で提供されます。各ファイルは sha256 とともに記録されます。",
  "An evolutionary search over programs: starting from your program and your evaluator, a model proposes edits generation by generation, each scored by your evaluator, and the best program and its score are kept.": "プログラムの進化的探索。あなたのプログラムと評価器から始め、モデルが世代ごとに編集を提案し、それぞれを評価器で採点して、最良のプログラムとそのスコアを残します。",
  "Improve a measured result": "測定可能な結果を改善する",
- "Evolves your program against your evaluator and keeps the best: evolved.<ext> in the workspace and its score in best.json. First task lines may give \"generations: N\" (default 10, at most 100), \"max_cost: X\" (its own cap in USD, default 1), and \"evaluation_jobs: N\", \"proposal_jobs: N\", \"db_workers: N\" (its concurrency; default its own, scaled to this computer).": "評価器に照らしてプログラムを進化させ、最良のものを残します。ワークスペースの evolved.<ext> と、best.json のスコアです。タスクの最初の数行で \"generations: N\"（既定 10、最大 100）、\"max_cost: X\"（独自の上限、米ドル、既定 1）、\"evaluation_jobs: N\"、\"proposal_jobs: N\"、\"db_workers: N\"（並行数。既定は独自の値で、このコンピューターに合わせて調整）を指定できます。",
  "Opens its own viewer (shinka_visualize) while it runs: the evolution tree, programs and scores of every run it kept for the task folder.": "実行中に独自のビューアー（shinka_visualize）を開きます。タスクフォルダについて保存したすべての実行の進化ツリー、プログラム、スコアを表示します。",
  "Runs the programs its model writes, scored by your evaluator, inside the sandbox; every program they start is checked at the kernel first.": "モデルが書いたプログラムをサンドボックス内で実行し、評価器で採点します。それらが起動するプログラムはすべてまずカーネルでチェックされます。",
  "Its jail has no network of its own; its model is reached only through Haskap's proxy, on the run's grant, spending limit and request bound, beside its own cost cap.": "隔離環境には独自のネットワークがありません。モデルには、独自の費用上限に加えて、実行の許可、支出上限、リクエスト上限のもとで、Haskap のプロキシ経由でのみアクセスします。",
@@ -2904,7 +2903,6 @@
  "Keep": "保持",
  "Keeps the best": "最良のものを残す",
  "In its archive": "アーカイブ内",
- "Stores the program and its score and keeps the best correct one; it stops after 10 generations (a task sets 1 to 100) or at its cost cap.": "プログラムとスコアを保存し、正しいものの中で最良のものを残します。10 世代（タスクで 1〜100 を指定可能）またはコスト上限で止まります。",
  "Best program": "最良のプログラム",
  "evolved.<ext>, best.json": "evolved.<ext>、best.json",
  "Writes the best correct program into your working copy and its score in best.json.": "正しいものの中で最良のプログラムを作業コピーに書き、スコアを best.json に書きます。",
@@ -3644,5 +3642,12 @@
  "Until the task budget is spent": "タスク予算が尽きるまで",
  "Its facts: the next round": "発見内容：次のラウンドへ",
  "The same autonomous test, with ARTEX's Ghidra reverse-engineering sidecar switched on so it can decompile and analyse native binaries it finds (firmware, APK or JAR native libraries, desktop executables). Haskap pulls a large analysis image onto the machine and runs the hardened sidecar there; the panel stays open as an optional preview you can watch.": "同じ自動テストに、ARTEXのGhidraリバースエンジニアリング用サイドカーを有効化したもの。検出したネイティブバイナリ（ファームウェア、APKやJARのネイティブライブラリ、デスクトップ実行ファイル）を逆コンパイルして解析できます。Haskapは大きな解析用イメージをマシンに取得し、要塞化したサイドカーをそこで実行します。パネルは任意でプレビューとして表示できます。",
- "Reviews the code changes with Codex's own code review (codex exec review): by default the uncommitted changes, or, from a task line, against a base branch or a commit, or your own review instructions; it writes up what it found and changes nothing.": "Codex 独自のコードレビュー（codex exec review）で変更をレビューします。既定では未コミットの変更を、またはタスク行からベースブランチやコミットとの比較、あるいはあなた自身のレビュー指示に従ってレビューし、見つけた内容を書き出すだけで何も変更しません。"
+ "Reviews the code changes with Codex's own code review (codex exec review): by default the uncommitted changes, or, from a task line, against a base branch or a commit, or your own review instructions; it writes up what it found and changes nothing.": "Codex 独自のコードレビュー（codex exec review）で変更をレビューします。既定では未コミットの変更を、またはタスク行からベースブランチやコミットとの比較、あるいはあなた自身のレビュー指示に従ってレビューし、見つけた内容を書き出すだけで何も変更しません。",
+ "Evolves your program against your evaluator and keeps the best: evolved.<ext> in the workspace and its score in best.json. First task lines may give \"generations: N\" (default 10), \"max_cost: X\" (its own cap in USD, default 1), and \"evaluation_jobs: N\", \"proposal_jobs: N\", \"db_workers: N\" (its concurrency; default its own, scaled to this computer).": "評価器に照らしてプログラムを進化させ、最良のものを残します。ワークスペースの evolved.<ext> と、best.json のスコアです。タスクの最初の数行で \"generations: N\"（既定 10）、\"max_cost: X\"（独自の上限、米ドル、既定 1）、\"evaluation_jobs: N\"、\"proposal_jobs: N\"、\"db_workers: N\"（並行数。既定は独自の値で、このコンピューターに合わせて調整）を指定できます。",
+ "Stores the program and its score and keeps the best correct one; it stops after 10 generations (a task sets how many) or at its cost cap.": "プログラムとスコアを保存し、正しいものの中で最良のものを残します。10 世代（タスクで世代数を指定可能）またはコスト上限で止まります。",
+ "Its literature search's reference lookups on Semantic Scholar's API with your own key, at its higher rate limit (its paper phase asks for many references).": "文献検索の参考文献検索を、あなた自身のキーで Semantic Scholar の API を使い、より高いレート制限で行います（論文フェーズは多くの参考文献を必要とします）。",
+ "Runs opengrep's own rule tests and validation (opengrep scan --test, --validate) on the working copy's rule folders, keeping its output as a report.": "作業コピーのルールフォルダーに対して opengrep 自身のルールテストと検証（opengrep scan --test、--validate）を実行し、その出力をレポートとして保存します。",
+ "Runs the test cases kept beside a style's rules in the working copy and reports which passed and failed (vale test).": "作業コピーでスタイルのルールと一緒に置かれたテストケースを実行し、どれが成功しどれが失敗したかを報告します（vale test）。",
+ "Scans a virtual machine disk image from your Library (a raw, VMDK, VHD or QCOW2 image) for its packages' known vulnerabilities and its secrets, with Trivy's vulnerability database.": "ライブラリ内の仮想マシンのディスクイメージ（raw、VMDK、VHD、QCOW2 イメージ）を、Trivy の脆弱性データベースでパッケージの既知の脆弱性とシークレットについてスキャンします。",
+ "Scans an unpacked root filesystem from your Library (a folder) for known vulnerabilities and secrets, with Trivy's vulnerability database.": "ライブラリ内の展開済みルートファイルシステム（フォルダー）を、Trivy の脆弱性データベースで既知の脆弱性とシークレットについてスキャンします。"
 }
