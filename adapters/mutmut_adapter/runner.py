@@ -9,7 +9,9 @@
 #   the entry's memory and time limits. The project's own dependencies (what it declares, or
 #   its lockfile's pins) are installed for mutmut's Python first (adapters/_shared/
 #   project_deps.py: confined, registries only, kept in its home); a project's own environment
-#   (.venv, Python 3.12) is added after mutmut's packages too, read-only. A task's "mutants:"
+#   (.venv, Python 3.12) is added after mutmut's packages too, read-only. A type checker the
+#   project declares and its mutmut type_check_command names (mypy, pyrefly or ty) is among
+#   those dependencies, its console script on PATH, so mutmut's type-check filter runs it. A task's "mutants:"
 #   lines choose the mutants to run (their names, or patterns as mutmut's own run takes
 #   them), "workers: N" its test workers. Its own results (its mutants/ folder) are kept in
 #   its home for each working copy and given back to it at the next run, so it re-tests only
@@ -104,6 +106,17 @@ def runnable_ttyd(ctx) -> Path:
     return ttyd
 
 
+# Returns: ``path`` (the jail's PATH) with the console scripts of the project's own
+#   dependencies first, when project_deps installed any: it puts them in a bin/ beside the site
+#   folder its environment (``deps_env``) names under project_deps.ENV. So a type checker the
+#   project declares and its mutmut type_check_command runs (mypy, pyrefly or ty: run as a
+#   program, not imported) is found, as it is on the person's own machine. ``path`` unchanged
+#   when the project declares none or they could not be installed.
+def path_with_project_scripts(path: str, deps_env: dict[str, str]) -> str:
+    site = deps_env.get(project_deps.ENV)
+    return f"{Path(site) / 'bin'}:{path}" if site else path
+
+
 class _Runner:
 
     def prepare(self, ctx):
@@ -148,7 +161,12 @@ class _Runner:
             # A real terminal (ttyd gives its program TERM=xterm-256color as well).
             env.update({"TERM": "xterm-256color", "COLORTERM": "truecolor"})
             env.pop("NO_COLOR", None)
-        env.update(project_deps.env(deps, env["PYTHONPATH"]))
+        deps_env = project_deps.env(deps, env["PYTHONPATH"])
+        env.update(deps_env)
+        # A type checker the project declares and its mutmut type_check_command runs (mypy,
+        # pyrefly or ty) is installed among those dependencies; put their console scripts on
+        # PATH so mutmut finds it, as it would on the person's own machine.
+        env["PATH"] = path_with_project_scripts(env["PATH"], deps_env)
         from harness.entries import install
 
         root = install.interpreter_root(ctx.install_dir)
