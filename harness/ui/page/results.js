@@ -1,5 +1,5 @@
 // harness/ui/page/results.js
-// Purpose: The run page's Results tab: each result a catalog entry made, shown by its own viewer
+// Purpose: The viewers of a run's results: each result a catalog entry made, shown by its own viewer
 //   (report, code change, image, audio, video, findings table, data, a slide deck as a picture of
 //   each slide (Haskap's preview) with its download, a glTF
 //   3D model in a sandboxed 3D viewer (other 3D formats downloaded), a PDF in a sandboxed PDF
@@ -15,7 +15,7 @@
 // short-lived address whose own policy forbids any network request.
 
 const RESULTS_CSS = `
-.res-list{display:grid;gap:14px}.res-card{border:1px solid var(--line);border-radius:var(--r-card);padding:12px;background:var(--raised);display:grid;gap:8px;min-width:0}
+.res-card{border:1px solid var(--line);border-radius:var(--r-card);padding:12px;background:var(--raised);display:grid;gap:8px;min-width:0}
 .res-head{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}.res-head h3{margin:0;font-size:15px;overflow-wrap:anywhere}.res-head .dim{font-size:12.5px}
 .res-body img{max-width:100%;max-height:520px;object-fit:contain;background:var(--panel);border-radius:var(--r-box)}
 .res-body audio,.res-body video{width:100%;max-height:520px}
@@ -257,14 +257,4 @@ function resultCard(runId, x){
   const body = el('div', 'res-body'); c.append(body);
   resultViewer(runId, x, body).catch(e => { if (e.message !== 'locked') body.append(el('p', 'res-problem', String(e.message || e))); });
   return c;
-}
-
-// The Results tab: every result the run's entries recorded, each in its viewer.
-function resultsPanel(lv, panel){
-  const list = el('div', 'res-list'); list.dataset.part = 'results'; panel.append(list);
-  api('/api/run/' + encodeURIComponent(lv.run_id) + '/results').then(out => {
-    const xs = out.results || [];
-    if (!xs.length) { list.append(el('p', 'dim', T('This run recorded no results of its own.'))); return; }
-    for (const x of xs) list.append(resultCard(lv.run_id, x));
-  }).catch(e => { if (e.message !== 'locked') list.append(el('div', 'problem', T('Could not load the results: {error}', {error: e.message}))); });
 }

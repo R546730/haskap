@@ -168,7 +168,7 @@ def test_the_scenario_cards_and_their_first_buttons(journey, tmp_path, monkeypat
         page.js("document.querySelector('[data-part=rc-ask-changes]').click(); return 1")
         assert page.js("return !!document.querySelector('[data-part=entry-run-note]').offsetParent")
         page.js("document.querySelector('[data-decision=approve]').click();"
-                " await until(() => document.querySelector('[data-part=run-strip-said]').textContent !== '…', 10000); return 1")
+                " await until(() => document.querySelector('[data-part=run-said]').textContent !== '…', 10000); return 1")
         assert seen[-1][seen[-1].index("--decision") + 1] == "approve"
 
         got = _card(page, budget.name, "budget")
@@ -179,7 +179,7 @@ def test_the_scenario_cards_and_their_first_buttons(journey, tmp_path, monkeypat
         assert page.js("return document.querySelector('[data-part=entry-run-usd]').value") == "7"
         _looks(page, "budget")
         page.js("document.querySelector('[data-part=rc-raise]').click();"
-                " await until(() => document.querySelector('[data-part=run-strip-said]').textContent !== '…', 10000); return 1")
+                " await until(() => document.querySelector('[data-part=run-said]').textContent !== '…', 10000); return 1")
         assert seen[-1][seen[-1].index("--max-usd") + 1] == "7"
 
         got = _card(page, limited.name, "plan-limit")
@@ -202,11 +202,11 @@ def test_the_scenario_cards_and_their_first_buttons(journey, tmp_path, monkeypat
         assert got["primary"] == ["Fix it and try again"], got
         _looks(page, "failure")
         page.js("document.querySelector('[data-part=rc-show-printed]').click();"
-                " await until(() => document.querySelector('[data-part=run-side]:not([hidden]) [data-part=entry-run-activity]:not([hidden])'), 10000);"
-                " document.querySelector('[data-part=run-side-close]').click(); return 1")
+                " await until(() => document.querySelector('[data-part=ws-side] [data-part=ws-activity]:not([hidden])'), 10000);"
+                " document.querySelector('[data-part=ws-close]').click(); return 1")
         page.js("document.querySelector('[data-part=rc-stop-here]').click(); return 1")
         got = _card(page, failed.name, "left")
-        assert got["text"].startswith("Left as it is. What it made is in Deliverables."), got
+        assert got["text"].startswith("Left as it is. What it made is in Files."), got
 
         got = _card(page, stopped.name, "stopped")
         assert got["text"].startswith("Stopped, with its whole sandbox."), got
@@ -263,7 +263,7 @@ def test_a_browser_at_a_login_and_its_screen(journey, tmp_path):
                 " ? document.querySelector('[data-part=rc-screen] .x, [data-part=rc-screen] [data-part=pop-close]').click()"
                 " : document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'})); return 1")
         page.js("document.querySelector('[data-part=run-state-card] [data-decision=approve]').click();"
-                " await until(() => /Approved/.test(document.querySelector('[data-part=run-strip-said]').innerText), 20000); return 1")
+                " await until(() => /Approved/.test(document.querySelector('[data-part=run-said]').innerText), 20000); return 1")
         assert browser_approval.take(d, "b1-abc")["decision"] == "approve"
         assert not page.errors, page.errors
     finally:

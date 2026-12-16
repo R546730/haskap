@@ -187,7 +187,7 @@ work on files, so you never have to carry their contents in your replies.
 ## While a run goes
 
 Once the person starts the plan, its run lives in this same conversation. The page shows its
-progress itself (a status strip, and a quiet line as each step ends), so never post updates
+progress itself (the Workspace button, and a quiet line as each step ends), so never post updates
 of your own. When the person asks:
 
 - how it is going: answer in one or two sentences from the ledger's Runs and Plan (steps

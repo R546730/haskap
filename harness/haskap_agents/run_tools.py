@@ -88,7 +88,7 @@ def specs(conv) -> list[tools.Spec]:
         if not any(s["id"] == got["id"] and s["run_id"] == folder.name for s in shows):
             shows.append({"run_id": folder.name, **got})
         return (f"Shown beneath your reply: {got['name']} ({got['kind']}, version "
-                f"{got['version']}), in its own viewer with Open in Deliverables. Say in one "
+                f"{got['version']}), in its own viewer with Open in Files. Say in one "
                 "sentence what it is; do not copy its contents into your reply."), False
 
     def propose_change(a: dict) -> tuple[str, bool]:

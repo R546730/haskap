@@ -195,7 +195,7 @@ def test_a_call_with_a_run_on_the_stage(auth, world, tmp_path):
                 "'[data-part=agent-conversation]'), 30000); window.HaskapCall.start("
                 f"'{cid}'); return 1", timeout=60)
         _until(page, "document.querySelectorAll('.vcall .vc-tile').length === 2")
-        # The top bar says where the conversation's run is, in the strip's words.
+        # The top bar says where the conversation's run is, in the run's own words.
         status = _until(page, "(document.querySelector('[data-part=vc-run-status]:not([hidden])') "
                               "|| {}).textContent || ''", 20000)
         assert status.startswith("Running · step 1 of "), status
@@ -260,7 +260,7 @@ def test_a_call_with_a_run_on_the_stage(auth, world, tmp_path):
         # call small in the corner.
         page.click(".vcall [data-part=graph-step-watch]")
         _until(page, "document.querySelector('.vcall').hidden && !!document.querySelector('[data-part=vc-mini]')"
-                     " && !!document.querySelector('[data-part=run-side]:not([hidden]) [data-part=entry-run-activity]:not([hidden])')", 15000)
+                     " && !!document.querySelector('[data-part=ws-side] [data-part=ws-activity]:not([hidden])')", 15000)
         _shot(page, "watch-output-light-1280")
         page.click("[data-part=vc-mini] [data-vc=back]")
         _until(page, "!document.querySelector('.vcall').hidden")

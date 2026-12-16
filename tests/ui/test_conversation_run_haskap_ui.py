@@ -2,7 +2,7 @@
 # Purpose: Checks in a real Chrome that Haskap during a run is the same Haskap in the same
 #   conversation (page/conversation_run.js, harness.haskap_agents.run_tools): "How's it going?"
 #   is answered from the ledger the turn starts with; a deliverable Haskap shows is drawn beneath
-#   its reply in its own viewer (a report as formatted Markdown) with Open in Deliverables, which
+#   its reply in its own viewer (a report as formatted Markdown) with Open in Files, which
 #   opens the Deliverables panel beside the chat; a change Haskap proposes to the running plan is
 #   a card that applies when you press Apply (the run's workflow then has the step on the other
 #   machine) and leaves a quiet note.
@@ -53,7 +53,7 @@ def _conversation(page, folder):
     planner.record_run(cid, {"run_id": folder.name, "folder": str(folder), "task_version": 1,
                              "at": time.time()})
     page.js(f"location.hash = '#planner/{cid}';"
-            " await until(() => document.querySelector('[data-part=run-strip]:not([hidden])'), 30000);"
+            " await until(() => document.querySelector('[data-part=ws-open][data-state]'), 30000);"
             " return 1")
     return cid
 
@@ -70,7 +70,7 @@ def _say(page, text: str, until: str) -> None:
 
 
 # "How's it going?" is answered from the ledger; "Show me the report" draws it beneath Haskap's
-# reply as formatted Markdown, and Open in Deliverables opens that panel beside the chat.
+# reply as formatted Markdown, and Open in Files opens that panel beside the chat.
 def test_progress_and_a_deliverable_shown_in_the_chat(journey, tmp_path, monkeypatch):
     from tests.support import planner_standin
 
@@ -95,10 +95,10 @@ def test_progress_and_a_deliverable_shown_in_the_chat(journey, tmp_path, monkeyp
               inReply: c.closest('.np-msg').dataset.who, reply: c.closest('.np-msg').innerText}""")
         _shot(page, "deliverable-inline-desktop.png")
         page.js("document.querySelector('[data-part=run-shown-open]').click();"
-                " await until(() => document.querySelector('[data-part=run-side]:not([hidden]) [data-part=entry-run-deliverables]:not([hidden]) .er-dv-row[aria-selected=true]'), 20000); return 1")
-        opened = page.js("return [location.hash, document.querySelector('[data-part=run-side] .er-dv-row[aria-selected=true]').innerText]")
+                " await until(() => document.querySelector('[data-part=ws-side] [data-part=ws-files]:not([hidden]) .er-dv-row[data-picked=true]'), 20000); return 1")
+        opened = page.js("return [location.hash, document.querySelector('[data-part=ws-side] .er-dv-row[data-picked=true]').innerText]")
         page.size(390, 844)
-        page.js("document.querySelector('[data-part=run-side-close]').click(); await new Promise(r => setTimeout(r, 300)); return 1")
+        page.js("document.querySelector('[data-part=ws-close]').click(); await new Promise(r => setTimeout(r, 300)); return 1")
         assert not page.js("return document.documentElement.scrollWidth > innerWidth + 1")
         _shot(page, "deliverable-inline-phone.png", 390)
         assert not page.errors, page.errors
@@ -108,8 +108,8 @@ def test_progress_and_a_deliverable_shown_in_the_chat(journey, tmp_path, monkeyp
     assert asked.rstrip().endswith("How's it going?")
     assert shown["inReply"] == "planner" and "Here it is. It found nothing." in shown["reply"]
     assert shown["h3"] == "Report" and "All good." in shown["text"], shown
-    assert "report" in shown["head"] and "Open in Deliverables" in shown["head"], shown
-    assert opened[0].endswith("/deliverables") and "report" in opened[1], opened
+    assert "report" in shown["head"] and "Open in Files" in shown["head"], shown
+    assert opened[0].endswith("/files") and "report" in opened[1], opened
 
 
 # "Run the tests step on PC 2": Haskap's card beneath its reply; Apply moves the step in the
@@ -147,6 +147,6 @@ def test_a_change_haskap_proposes_applies_from_its_card(journey, tmp_path, monke
         page.close()
     assert "Run “tests” on PC 2" in card and "Apply" in card and "Not now" in card, card
     assert "Applied." in after["card"], after
-    assert "✓ You moved “tests” to PC 2 · the Workflow shows it there" in after["notes"], after
+    assert "✓ You moved “tests” to PC 2" in after["notes"], after
     wf = json.loads((run / "host" / "workflow.json").read_text())
     assert next(n for n in wf["nodes"] if n["id"] == "s2-gitleaks")["machine"] == "pc2"

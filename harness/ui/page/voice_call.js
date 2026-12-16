@@ -26,7 +26,7 @@
 //   What is shown is the chat's own card, and its buttons work as they do there (the same
 //   functions, the same questions first); what a card says to Haskap, and "Ask Haskap about it"
 //   on a step, is asked of Haskap on the call.
-//   The top bar says where the run is ("Running · step 2 of 4", the strip's words); an approval
+//   The top bar says where the run is ("Running · step 2 of 4", page/conversation_run.js crStatus's words); an approval
 //   or run change the person said, which Haskap said back and waits on, shows with Yes and No.
 //   What a member does in the workspace shows on its tile, under its name (the call's poll gives
 //   the running turn: harness.haskap_agents.activity running): "Reading page/plan.js", "Running
@@ -939,7 +939,7 @@
       this.titleEl = mk('span', 'vc-title', T('Voice call')); this.timeEl = mk('span', 'vc-time', '0:00'); this.timeEl.dataset.part = 'vc-timer';
       this.countEl = mk('span', 'vc-pill2', ''); this.countEl.dataset.part = 'vc-count';
       this.ccPill = mk('span', 'vc-pill2', T('Captions on'));
-      // Where the conversation's run is, in the strip's words ("Running · step 2 of 4").
+      // Where the conversation's run is, in the run's own words ("Running · step 2 of 4").
       this.runEl = mk('span', 'vc-pill2 vc-run'); this.runEl.dataset.part = 'vc-run-status'; this.runEl.hidden = true;
       const rec = mk('span', 'vc-rec'); rec.setAttribute('aria-hidden', 'true');
       top.append(rec, this.titleEl, this.timeEl, this.runEl, mk('span', 'vc-sp'), this.countEl, this.ccPill);
@@ -1613,9 +1613,7 @@
     // Returns: where the chat behind the call is (its address and the run panel open beside it),
     // to tell whether a press on the stage opened something there.
     chatPlace() {
-      const side = document.querySelector('.cr-side:not([hidden])');
-      const panel = side && side.querySelector('.er-panel:not([hidden])');
-      return location.hash + '|' + (side ? side.dataset.run + ':' + ((panel && panel.dataset.part) || '') : '');
+      return location.hash + '|' + (typeof wsPanel !== 'undefined' && wsPanel ? ((wsRunShown() || {}).rid || '') + ':' + wsPanel.tab : '');
     }
     // Says text to Haskap on the call (as if typed in the call's chat): a card's words for Haskap
     // ("Use alternative 2 instead", "Tell me about the tests step") are answered aloud.
@@ -1684,7 +1682,7 @@
         out.push(lib2 || mk('div', null, (st.name || '') + (st.label ? ' · ' + st.label : '')));
       }
       else if (st.kind === 'graph') {
-        // The run's live graph, as its Workflow panel draws it (its own poll moves its steps).
+        // The run's live graph, as its Progress draws it (its own poll moves its steps).
         const v = await call('/api/entry-runs/' + encodeURIComponent(st.run_id)).catch(() => null);
         if (!current()) return;
         if (v && !v.error) this.runViews[st.run_id] = v;
@@ -1752,11 +1750,10 @@
     // Returns: what of run v a pull request card shows that can change (its stage and state).
     prKey(v) { return JSON.stringify([v.finish, v.state, v.busy, v.decision, v.failure, v.budget]); }
     // Opens run rid's Activity beside the chat showing step s's output only (Watch its output, as
-    // the Workflow panel's: page/conversation_run.js), the call small in the corner.
+    // the graph's in Progress: page/conversation_run.js), the call small in the corner.
     watchStep(rid, s) {
       this.openRunPanel('activity', rid);
-      setTimeout(() => { const c = typeof crConvs !== 'undefined' ? crConvs.get(this.cid) : null;
-        if (c && c.live && c.live.rid === rid && c.live.act && c.live.act.only) c.live.act.only(s.node, s.name); }, 300);
+      setTimeout(() => { if (typeof wsOpen === 'function' && wsPanel) wsOpen('activity', {node: s.node, name: s.name}); }, 300);
     }
     // Fills box with run v's card (page/run_cards.js crCard): the finish card and its pull request,
     // its buttons the chat's own (Approve, Merge, Fix it, Show me, See the change...): what it says
@@ -1805,7 +1802,7 @@
         }
       } finally { this.watching = false; }
     }
-    // The top bar's run status: the strip's words (page/conversation_run.js crStrip), amber while
+    // The top bar's run status: its words (page/conversation_run.js crStatus), amber while
     // the run waits for the person; hidden while the conversation has no run.
     drawRun() {
       const v = this.runId && this.runViews[this.runId], e = this.runEl;
@@ -1825,7 +1822,7 @@
     // Opens share st in the chat: the call goes on, small, in the corner; the conversation shows
     // the item (the plan card, the run's line, the run's page, the Library).
     openInChat(st) {
-      if (st.kind === 'graph' || st.kind === 'deliverable') { this.openRunPanel(st.kind === 'graph' ? 'workflow' : 'deliverables', st.run_id, st.kind === 'deliverable' ? st.dv : undefined); return; }
+      if (st.kind === 'graph' || st.kind === 'deliverable') { this.openRunPanel(st.kind === 'graph' ? 'progress' : 'files', st.run_id, st.kind === 'deliverable' ? st.dv : undefined); return; }
       this.minimize(true);
       const go = () => {
         let el2 = null;

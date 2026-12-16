@@ -838,15 +838,15 @@ function hostPlanDraw(v, f, node, loading, {say, scope = '', picture = false}){
   go.disabled = blocked || ticks.some(t => !t.box.checked);
   for (const t of ticks) t.box.onchange = () => { go.disabled = blocked || ticks.some(x => !x.box.checked); };
   const out = el('div', 'dim'); out.dataset.part = 'plan-start-said'; out.setAttribute('role', 'status');
-  // This version of the plan running now: its run is above (its strip and notes), not started twice.
+  // This version of the plan running now: its run is above (its notes), not started twice.
   const rows = typeof entryRunRows === 'object' ? entryRunRows : {};
   if ((f.runs || []).some(r => r.task_version === f.task_version
       && ['running', 'starting', 'waiting', 'paused', undefined].includes((rows[r.run_id] || {}).state))) {
-    go.disabled = true; out.textContent = T('This plan is running now. Its progress is above.');
+    go.disabled = true; out.textContent = T('This plan is running now. Its progress is in Workspace, at the top.');
     for (const t of ticks) t.box.disabled = true;
   }
   go.onclick = async () => {
-    // (Nothing said here while it starts: the run's strip at the top appears and says so.)
+    // (Nothing said here while it starts: the Workspace button says so.)
     go.disabled = true; out.textContent = '';
     // How it runs is what Haskap's questions set up (the start form's setup); only the version
     // read, the workflow shown and this card's request id are sent.
@@ -856,8 +856,8 @@ function hostPlanDraw(v, f, node, loading, {say, scope = '', picture = false}){
     const r = await post('/api/agents/c/' + encodeURIComponent(cid) + '/start', body).catch(e => reachError(e));
     // Refused (a plan revised meanwhile among the reasons): said here; nothing started.
     if (!r || r.error || !r.run_id) { go.disabled = false; out.textContent = (r && r.error) || T('It could not be started.'); return; }
-    // The run lives in this conversation (page/conversation_run.js): its strip appears at the top
-    // and its progress below; nothing opens elsewhere.
+    // The run lives in this conversation (page/conversation_run.js): the Workspace button says how
+    // it is doing; nothing opens elsewhere.
     ch.rid = requestId(); out.textContent = '';
     if (typeof npRefresh === 'function' && npRefresh) npRefresh();
   };
@@ -1054,7 +1054,7 @@ function hostPlanStarted(r){
   // Its Workflow beside the chat, in this conversation (page/conversation_run.js).
   const go = el('a', null, T('Open the run')); go.href = '#entryrun/' + r.run_id; go.dataset.part = 'plan-started-open';
   go.onclick = e => { e.preventDefault();
-    if (typeof crOpenPanel === 'function' && typeof view !== 'undefined' && view.kind === 'planner') crOpenPanel(view.id, 'workflow', r.run_id);
+    if (typeof crOpenPanel === 'function' && typeof view !== 'undefined' && view.kind === 'planner') crOpenPanel(view.id, 'progress', r.run_id);
     else open('entryrun', r.run_id); };
   box.append(what, el('span', 'dim', res.join(' · ')), go);
   return box;

@@ -51,8 +51,8 @@ Haskap: its **host** holds the conversation, its **lead** sets its rules. See
 the pinned runtimes.
 
 **Deliverable.** A concrete output of a run, for example a changed file, a
-document, measurements or review findings. A run's **Deliverables** panel shows
-them.
+document, measurements or review findings. The Workspace panel's **Files** shows
+a run's.
 
 **Egress proxy.** Haskap's local proxy for model requests. An entry or agent
 sends its requests to the proxy on its run's grant and never holds a provider

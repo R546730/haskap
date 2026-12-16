@@ -63,14 +63,14 @@ def test_the_button_is_in_the_top_bar_from_the_start_and_changes_in_place(pw, tm
         page.js("await until(() => document.querySelector('[data-part=ws-open]') && agentViews.get(view.id), 30000); return 1")
         empty = page.js(BUTTON)
         shot(page, "empty-desktop-light.png")
-        # An empty panel says there is nothing yet, on each tab.
+        # An empty panel says there is nothing yet, on each tab (no run: no Progress).
         page.click("[data-part=ws-open]")
         page.js("await until(() => document.querySelector('[data-part=ws-side] .ws-facts'), 5000); await new Promise(r => setTimeout(r, 400)); return 1")
         opened = page.js(BUTTON)
-        said = page.js("""const out = {}; for (const t of ['activity', 'files', 'changes', 'terminal']) {
+        said = page.js("""const out = {}; for (const t of ['activity', 'files']) {
             document.querySelector(`[data-part=ws-tab][data-tab=${t}]`).click();
-            await until(() => (document.querySelector('[data-part=ws-side] .ws-facts') || {}).innerText, 5000);
-            out[t] = document.querySelector('[data-part=ws-side] .ws-facts').innerText; } return out""")
+            await until(() => (document.querySelector(`[data-part=ws-${t}] .ws-facts`) || {}).innerText, 5000);
+            out[t] = document.querySelector(`[data-part=ws-${t}] .ws-facts`).innerText; } return out""")
         shot(page, "panel-empty-desktop-light.png")
         page.press("Escape")
         page.js("document.querySelector('[data-part=ws-close]') && document.querySelector('[data-part=ws-close]').focus(); return 1")
@@ -114,7 +114,7 @@ def test_the_button_is_in_the_top_bar_from_the_start_and_changes_in_place(pw, tm
                 " await new Promise(r => setTimeout(r, 500)); return 1")
         followed = page.js(BUTTON)
         page.js("document.querySelector('[data-part=ws-open]').click(); return 1")
-        whose = page.js("return wsOpenPanel.cid")
+        whose = page.js("return wsPanel && wsNow.cid")
         page.js(f"location.hash = '#planner/{cid}'; await until(() => view.id === '{cid}' && document.querySelector('[data-part=ws-count]').innerText.trim() === '2 files', 10000);"
                 " await new Promise(r => setTimeout(r, 300)); return 1")
         back = page.js("return [!!document.querySelector('[data-part=ws-side]')]")

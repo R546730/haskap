@@ -7,7 +7,7 @@
 //   tagged with who asks and the step; numbered answers and a typed Other on every question,
 //   ‹ n of N ›, × to reject Haskap's, no skipping; Send and voice off while it is open; Haskap's
 //   answers posted together as your message, an entry's at once to it), the run of its plan,
-//   which lives here (page/conversation_run.js: its strip, panels, quiet notes, what Haskap
+//   which lives here (page/conversation_run.js: its Progress, quiet notes, what Haskap
 //   showed and proposed), the Proposed plan card (page/plan.js hostPlanChat, one for each version of the
 //   plan, where it was proposed: one document of the goal, the
 //   steps, the workflow and its graph, one line of how it runs from your answers, the modifiers
@@ -747,7 +747,7 @@ function npTerm(cid, a){
   else {
     if (o.saved) foot.append(T('The whole output ({n} lines) is kept in {path}.', {n: (o.total || lines.length).toLocaleString(viewerLocale()), path: o.saved}));
     else if (a.meta) foot.append(a.meta);
-    if (cid && typeof wsOpen === 'function') { const b = el('button', 'link small', T('Open in Workspace')); b.type = 'button'; b.dataset.part = 'np-term-open'; b.onclick = () => wsOpen(cid, 'terminal'); foot.append(b); }
+    if (cid && typeof wsOpen === 'function') { const b = el('button', 'link small', T('Open in Workspace')); b.type = 'button'; b.dataset.part = 'np-term-open'; b.onclick = () => wsOpen('activity', {filter: 'commands'}); foot.append(b); }
   }
   box.append(foot);
   requestAnimationFrame(() => { body.scrollTop = body.scrollHeight; });
@@ -930,7 +930,7 @@ function npTimeline(cid, t, o){
       const words = f.path + ' · ' + (f.change === 'new' ? T('new') : f.change === 'deleted' ? T('deleted') : (d.added || d.removed ? '+' + (d.added || 0) + ' −' + (d.removed || 0) : T('changed')));
       const c = el('button', 'np-tl-chip np-tl-chip-btn', words); c.type = 'button'; c.dataset.tone = f.change; c.dataset.part = 'np-tl-file';
       c.title = T('Show this change in the Workspace');
-      c.onclick = () => { if (typeof wsOpen === 'function') wsOpen(cid, 'changes', a.id); };
+      c.onclick = () => { if (typeof wsOpen === 'function') wsOpen('activity', {filter: 'changes', pick: a.id}); };
       row.append(c);
     }
     box.append(row);
@@ -1591,7 +1591,7 @@ async function renderAgentConversation(cid){
     // Haskap's own workspace: its button in the top bar, and its panel kept up to date
     // (page/workspace_panel.js).
     if (typeof wsDraw === 'function') wsDraw(cid, v);
-    // The run of its plan lives here: its strip, its notes and Haskap's card for it.
+    // The run of its plan lives here: its notes and Haskap's card for it.
     if (typeof crDraw === 'function') crDraw(cid, v, page, msgs);
     if (plans && !holdPlan) {
       const first = planDrawn === null;

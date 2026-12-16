@@ -4,7 +4,7 @@
 #   (harness.entries.ask_person) shows there tagged with who asks and the step it is for, never as
 #   a card; two at once are pages of one panel ("1 of 2"), answered in any order (the keys 1–9 and
 #   ← →, or a typed Other), each answer reaching the entry that asked; while one waits the chat
-#   box's Send is off and the strip is amber; a run started from an entry's page (no
+#   box's Send is off and the Workspace button is amber; a run started from an entry's page (no
 #   conversation) shows its question in the same panel above its own chat box. Phone width too.
 # Used by: pytest (scripts/run_tests.py collects it). HASKAP_TEST_SHOTS names a directory for
 #   screenshots.
@@ -55,8 +55,8 @@ PANEL = """const p = document.getElementById('np-survey');
     above: p.parentElement.matches('#composer .inner, [data-part=run-ask-dock]'),
     send: (document.getElementById('send') || {}).disabled, place: (document.getElementById('input') || {}).placeholder,
     cards: document.querySelectorAll('[data-part=entry-run-question]').length,
-    wait: (document.querySelector('[data-part=run-strip]') || {dataset: {}}).dataset.wait || '',
-    strip: (document.querySelector('[data-part=run-strip-state]') || {}).innerText || '',
+    wait: (document.querySelector('[data-part=ws-open]') || {dataset: {}}).dataset.tone || '',
+    strip: (document.querySelector('[data-part=ws-open]') || {}).innerText || '',
     note: [...document.querySelectorAll('[data-part=run-note][data-tone=live]')].map(n => n.innerText),
     wide: document.documentElement.scrollWidth, win: innerWidth} : null"""
 
@@ -123,7 +123,7 @@ def test_two_questions_page_and_each_answer_reaches_its_asker(journey, tmp_path,
     assert one["q"] == "Which folders should it scan?" and not one["reject"] and one["above"], one
     assert one["keys"].startswith("Next: semgrep asks: “Which report format?”") and "1–3 to choose" in one["keys"], one
     assert one["send"] is True and one["place"] == "Answer the questions above to go on", one
-    assert one["cards"] == 0 and one["wait"] == "1" and one["strip"].startswith("Waiting for your answer"), one
+    assert one["cards"] == 0 and one["wait"] == "wait" and one["strip"].strip() == "Needs you", one
     assert one["note"] == ["● gitleaks and semgrep each have a question · the run waits for your answers"], one
     assert two["tag"] == "semgrep asks" and two["count"] == "2 of 2" and "step 1" in two["who"], two
     assert left["tag"] == "gitleaks asks", left

@@ -103,10 +103,12 @@ def test_a_steps_live_details(journey, tmp_path, monkeypatch):
             time.sleep(0.1)
         planner.record_run(cid, {"run_id": RID, "at": time.time(), "task_version": 1})
         assert [r["run_id"] for r in planner.get(cid)["runs"]] == [RID]
-        # The run's old address opens its conversation with the Workflow beside the chat.
+        # The run's old address opens its conversation with its Progress beside the chat; the same as a graph.
         page.js(f"location.hash = '#entryrun/{RID}';"
                 f" await until(() => location.hash.startsWith('#planner/{cid}')"
-                f" && document.querySelector('[data-part=run-side] .g-node[data-node^=\"{WRITE}/\"]'), 30000);"
+                f" && document.querySelector('[data-part=run-steps] [data-node=\"{WRITE}\"]'), 30000);"
+                " document.querySelector('[data-part=run-as-graph]').click();"
+                f" await until(() => document.querySelector('[data-part=ws-side] .g-node[data-node^=\"{WRITE}/\"]'), 30000);"
                 " return 1", timeout=60)
         # The step working now: every field.
         _click(page, WRITE)
@@ -131,34 +133,31 @@ def test_a_steps_live_details(journey, tmp_path, monkeypatch):
         assert f["Spent"] == "$0.00 billed · 5 requests on your plan · plan at 62% of its 5-hour limit"
         # Watch its output: Activity, showing this step only, until Show everything.
         page.js("document.querySelector('[data-part=graph-step-watch]').click(); return 1")
-        act = page.js("""await until(() => document.getElementById('er-tab-activity').getAttribute('aria-selected') === 'true', 5000);
-          const feed = [...document.querySelectorAll('[data-part=entry-run-activity-feed] li')];
-          return {only: document.querySelector('[data-part=entry-run-activity-only]').innerText,
-                   shown: feed.filter(li => !li.hidden).map(li => li.dataset.node),
-                   hidden: feed.filter(li => li.hidden).length,
-                   focus: document.activeElement.dataset.part || ''}""")
+        act = page.js("""await until(() => document.getElementById('ws-tab-activity').getAttribute('aria-selected') === 'true', 5000);
+          const groups = [...document.querySelectorAll('[data-part=activity-group]')];
+          return {only: document.querySelector('[data-part=activity-only]').innerText,
+                   shown: groups.map(g => g.dataset.node || ''), rows: document.querySelectorAll('[data-part=activity-list] li').length}""")
         assert act["only"].startswith("Showing Claude Code only."), act
-        assert act["shown"] and set(act["shown"]) == {WRITE} and act["hidden"] >= 1, act
-        assert act["focus"] == "entry-run-activity-all"
-        page.js("document.querySelector('[data-part=entry-run-activity-all]').click(); return 1")
-        assert page.js("return [...document.querySelectorAll('[data-part=entry-run-activity-feed] li')].filter(li => li.hidden).length") == 0
-        assert page.js("return document.querySelector('[data-part=entry-run-activity-only]').hidden")
+        assert act["shown"] == [WRITE] and act["rows"], act
+        page.js("document.querySelector('[data-part=activity-all]').click(); return 1")
+        assert page.js("return document.querySelectorAll('[data-part=activity-group]').length") > 1
+        assert page.js("return document.querySelector('[data-part=activity-only]').hidden")
         # Ask Haskap about it: the question in the conversation's chat box, not sent; the
-        # Workflow stays beside the chat.
+        # graph stays beside the chat.
         before = len(planner.get(cid).get("messages") or [])
-        page.js("document.getElementById('er-tab-workflow').click();"
+        page.js("document.getElementById('ws-tab-progress').click();"
                 " await until(() => document.querySelector('[data-part=graph-step-ask]'), 5000);"
                 " document.querySelector('[data-part=graph-step-ask]').click(); return 1")
         ask = page.js("""const box = document.getElementById('input');
           return {value: box.value, focused: document.activeElement === box,
-                  side: !document.querySelector('[data-part=run-side]').hidden,
+                  side: !!document.querySelector('[data-part=ws-side]'),
                   thread: document.getElementById('thread').innerText}""")
         assert ask["value"] == "Tell me about the Claude Code step" and ask["focused"] and ask["side"], ask
         time.sleep(1)
         assert "Tell me about" not in page.js("return document.getElementById('thread').innerText")
         assert len(planner.get(cid).get("messages") or []) == before
         page.js("const i = document.getElementById('input'); i.value = ''; i.dispatchEvent(new Event('input', {bubbles: true}));"
-                " document.getElementById('er-tab-workflow').click(); return 1")
+                " document.getElementById('ws-tab-progress').click(); return 1")
         # The step still to run: where the plan put it, and the standing request behind it.
         _click(page, SCAN)
         f = _facts(page)["facts"]
@@ -204,7 +203,7 @@ def test_a_steps_live_details(journey, tmp_path, monkeypatch):
         # chat box with the question is in view.
         page.js("document.querySelector('[data-part=graph-step-ask]').click(); return 1")
         ask = page.js("""const box = document.getElementById('input'), r = box.getBoundingClientRect();
-          return {value: box.value, side: !document.querySelector('[data-part=run-side]').hidden,
+          return {value: box.value, side: !!document.querySelector('[data-part=ws-side]'),
                   seen: r.bottom > 0 && r.top < innerHeight}""")
         assert ask == {"value": "Tell me about the Claude Code step", "side": False, "seen": True}, ask
         if SHOTS.name:

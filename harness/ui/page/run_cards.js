@@ -174,7 +174,7 @@ function rcBody(v, ctx){
   if (v.busy && !['running', 'starting'].includes(v.state)) return set('busy', uiWorkingLine('p', T('Haskap is acting on your last choice…')));
   if (v.browser_approval) return set('browser', ...rcBrowser(v, ctx));
   if (v.state === 'waiting' && v.can && v.can.decide) return set('step', ...rcStep(v, ctx));
-  if (v.left) return set('left', el('p', 'rc-text', T('Left as it is. What it made is in Deliverables.')));
+  if (v.left) return set('left', el('p', 'rc-text', T('Left as it is. What it made is in Files.')));
   if (v.scheduled) return set('scheduled', el('p', 'rc-text', T('It goes on at {when} by itself.', {when: v.scheduled.said})));
   if (v.plan_limit) return set('plan-limit', ...rcPlanLimit(v, v.plan_limit, ctx));
   if (v.budget) return set('budget', ...rcBudget(v, v.budget, ctx));
@@ -189,10 +189,10 @@ function rcBody(v, ctx){
   if (v.state === 'not_started') return set('not-started', el('p', 'problem', T('It did not start. What it printed is in Activity.')));
   if (v.state === 'ended') {
     const row = el('div', 'rc-acts');
-    row.append(rcButton(T('Look at what it made'), 'primary small', () => ctx.select('deliverables'), {part: 'entry-run-look'}));
+    row.append(rcButton(T('Look at what it made'), 'primary small', () => ctx.select('files'), {part: 'entry-run-look'}));
     return set('ended', el('p', 'rc-text', sentence(v.outcome === 'completed' ? T('Finished.') : (v.detail || entryRunStateWords(v.state, v.outcome)))), row);
   }
-  // (Starting: the run's strip at the top says so, the one thing shown; no card besides.)
+  // (Starting: the Workspace button says so, the one thing shown; no card besides.)
   if (v.state === 'starting') return null;
   if (v.state === 'running' && (v.asking || []).length && v.pause_asked) return set('running', el('p', 'rc-text', T('After you answer, it stays paused until you resume it.')));
   if (v.state === 'running' && v.pause_asked) return set('running', el('p', 'rc-text', T('It pauses when the step running now ends.')));
@@ -583,7 +583,7 @@ function crFinishParts(v, f, ctx){
   const foot = t => el('p', 'rc-foot', t);
   const p = f.pr || {}, n = '#' + p.number;
   const gh = () => { const a = rcLink(T('{pr} on GitHub', {pr: n}), p.url || '#', null, 'rc-pr-link'); a.classList.add('rc-right'); return a; };
-  const see = () => rcLink(T('See the change'), '', () => ctx.select('deliverables'), 'rc-see-change');
+  const see = () => rcLink(T('See the change'), '', () => ctx.select('files'), 'rc-see-change');
   const row = (...xs) => { const r = el('div', 'rc-acts'); r.append(...xs.filter(Boolean)); return r; };
   switch (f.stage) {
     case 'done': {
@@ -606,7 +606,7 @@ function crFinishParts(v, f, ctx){
       text(sentence(f.why) + (f.recovery ? ' ' + sentence(f.recovery) : '')),
       row(rcButton(T('Try again'), 'primary small', b => { b.disabled = true; rcFinish(v, {action: 'retry_open'}, ctx); }, {part: 'rc-retry-open'}), see())];
     case 'kept': return [head(T('Approved. The change is on branch {branch}.', {branch: f.branch})),
-      text(f.why ? sentence(f.why) : f.open_pr ? T('Nothing was sent to GitHub.') : T('Nothing was sent to GitHub. You can open a pull request from Deliverables.')), row(see())];
+      text(f.why ? sentence(f.why) : f.open_pr ? T('Nothing was sent to GitHub.') : T('Nothing was sent to GitHub. You can open a pull request from Files.')), row(see())];
     case 'open': {
       const st = el('div', 'rc-state'); st.dataset.part = 'rc-pr-checks';
       const dot = el('span', 'er-dot'); dot.dataset.state = 'waiting'; dot.setAttribute('aria-hidden', 'true');

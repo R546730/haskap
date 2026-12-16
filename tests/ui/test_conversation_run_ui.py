@@ -1,11 +1,11 @@
 # tests/ui/test_conversation_run_ui.py
 # Purpose: Checks in a real Chrome that a run lives in the conversation it was started from
 #   (page/conversation_run.js, page/new_planner.js, page/plan.js): Start run on Haskap's plan
-#   card stays in the same conversation, whose top shows the run's status strip (where it is,
-#   "step 2 of 2", its spend of its limit, amber while it waits for you); its progress is quiet
+#   card stays in the same conversation, whose Workspace button says how the run is doing (amber,
+#   "Needs you", while it waits for you); its progress is quiet
 #   one-line notes under a "Run started" divider, and Haskap's last card says what you can do (the
 #   finish card: Done, with Approve);
-#   Workflow, Deliverables and Activity open beside the chat from the strip and close again, the
+#   Progress, Files and Activity open beside the chat from the button and close again, the
 #   chat staying in view (a full-screen sheet with Close at phone width); an old run page's
 #   address opens the conversation with that run's panel; the sidebar has one row for the
 #   conversation, showing the run's state, and none for the run; a later round (Ask for changes,
@@ -64,21 +64,21 @@ def _ready(journey, tmp_path, monkeypatch):
     return state, seen, standin
 
 
-STRIP = """const s = document.querySelector('[data-part=run-strip]'), c = document.getElementById('chat');
-  const side = document.querySelector('[data-part=run-side]');
-  return {hash: location.hash, strip: s ? s.innerText : '', wait: s ? s.dataset.wait || '' : '',
-    stuck: s ? getComputedStyle(s).position : '', panels: s ? [...s.querySelectorAll('[data-panel]')].map(b => [b.dataset.panel, b.getAttribute('aria-pressed')]) : [],
+STRIP = """const s = document.querySelector('[data-part=ws-open]'), c = document.getElementById('chat');
+  const side = document.querySelector('[data-part=ws-side]');
+  return {hash: location.hash, button: s ? s.innerText.replace(/\\s+/g, ' ').trim() : '', tone: s ? s.dataset.tone || '' : '',
+    pressed: s ? s.getAttribute('aria-pressed') : '', mark: s ? ((s.querySelector('.st-ic') || {dataset: {}}).dataset.st || '') : '', bar: document.querySelectorAll('.cr-strip').length,
     notes: [...document.querySelectorAll('[data-part=run-note]')].map(n => n.innerText),
     dividers: [...document.querySelectorAll('[data-part=run-divider]')].map(n => n.innerText),
     card: (document.querySelector('[data-part=run-state-card]') || {}).innerText || '',
     logo: (x => x ? getComputedStyle(x, '::before').backgroundImage : '')(document.querySelector('[data-part=run-state-card]')),
-    side: !!side && !side.hidden, sideBox: side && !side.hidden ? (r => [r.left, r.width])(side.getBoundingClientRect()) : null,
+    side: !!side, sideBox: side ? (r => [r.left, r.width])(side.getBoundingClientRect()) : null,
     chatBox: (r => [r.left, r.right, r.width])(c.getBoundingClientRect()),
     wide: document.documentElement.scrollWidth, win: innerWidth}"""
 
 
-# Start run keeps the conversation: its strip at the top, quiet notes under a divider, Haskap's
-# card with the decision; the panels open beside the chat and close; an old run page's address
+# Start run keeps the conversation: the Workspace button says how it is doing, quiet notes under a divider, Haskap's
+# card with the decision; the panel opens beside the chat and closes; an old run page's address
 # opens the conversation with its panel; the sidebar has the conversation's row only.
 def test_a_plan_started_in_a_conversation_stays_in_it(journey, tmp_path, monkeypatch):
     from tests.support import planner_standin
@@ -91,42 +91,52 @@ def test_a_plan_started_in_a_conversation_stays_in_it(journey, tmp_path, monkeyp
             location.hash = '#planner/' + r.id;
             await until(() => document.querySelector('#plan-card #plan-start') && !document.getElementById('plan-start').disabled, 30000);
             document.getElementById('plan-start').click();
-            await until(() => document.querySelector('[data-part=run-strip]:not([hidden])')
+            await until(() => document.querySelector('[data-part=ws-open][data-state]')
               && document.querySelector('[data-part=run-state-card] [data-part=entry-run-decide]'), 30000);
             await until(() => document.querySelectorAll('[data-part=run-note]').length >= 2, 20000);
             return r.id""", timeout=120)
         rid = seen[0][seen[0].index("--run-id") + 1]
         got = page.js(STRIP)
-        _shot(page, "strip-desktop.png")
+        _shot(page, "button-desktop.png")
         assert got["hash"] == "#planner/" + cid, got["hash"]
-        assert got["strip"].startswith("Waiting for your decision · step 2 of 2"), got["strip"]
-        # (A run on plans alone spends no money: no dollar figure in its strip.)
-        assert "$" not in got["strip"] and got["wait"] == "1" and got["stuck"] == "sticky", got
-        # One Monitor button opens the run's panel (its Workflow, Deliverables and Activity tabs).
-        assert [p for p, _ in got["panels"]] == ["monitor"]
+        # The button in the top bar, amber with the waiting mark; no bar over the chat.
+        assert got["button"] == "Needs you" and got["tone"] == "wait" and got["mark"] == "waiting", got
+        assert got["bar"] == 0 and got["pressed"] == "false", got
         assert got["notes"][:2] == ["✓ gitleaks finished · 1 s", "✓ Haskap’s checks passed"], got["notes"]
         assert got["dividers"] == ["Run started"], got["dividers"]
         assert "is done. Everything passed." in got["card"] and "Approve" in got["card"], got["card"]
         assert "haskap-oss.svg" in got["logo"], got["logo"]
         assert not page.js("return !!document.querySelector('.er-av') || /(^|\\n)H(\\n|$)/.test(document.getElementById('thread').innerText)")
-        # Workflow beside the chat: the chat stays in view, to its left.
-        page.js("(s => { if (s.hidden) document.querySelector('[data-part=run-strip] [data-panel=monitor]').click(); })(document.querySelector('[data-part=run-side]')); document.querySelector('[data-part=run-side] [data-tab=workflow]').click();"
-                " await until(() => /gitleaks/.test((document.querySelector('[data-part=run-side] [data-part=entry-run-graph] svg') || {}).textContent || ''), 20000);"
+        # It opens on Progress: where the run is, then its steps, Haskap's check and your decision
+        # among them, each with its state. (A run on plans alone spends no money: no dollar figure.)
+        page.js("document.querySelector('[data-part=ws-open]').click(); return 1")
+        prog = page.js("""const p = document.querySelector('[data-part=ws-progress]');
+            return {tabs: [...document.querySelectorAll('[data-part=ws-tab]')].map(t => t.innerText), status: p.querySelector('[data-part=run-status]').innerText,
+              steps: [...p.querySelectorAll('[data-part=run-step]')].map(s => [s.querySelector('.cr-step-name').innerText, s.dataset.state])}""")
+        assert prog["tabs"] == ["Progress", "Files", "Activity"], prog
+        assert prog["status"].startswith("Waiting for your decision") and "$" not in prog["status"], prog
+        assert prog["steps"] == [["gitleaks", "completed"], ["Haskap’s checks", "completed"],
+                                 ["Your decision", "waiting"]], prog
+        _shot(page, "progress-panel-desktop.png")
+        # The same as a graph, beside the chat: the chat stays in view, to its left.
+        page.js("wsPanel || document.querySelector('[data-part=ws-open]').click(); document.querySelector('[data-part=ws-tab][data-tab=progress]').click(); document.querySelector('[data-part=run-as-graph]').click();"
+                " await until(() => /gitleaks/.test((document.querySelector('[data-part=ws-side] [data-part=entry-run-graph] svg') || {}).textContent || ''), 20000);"
                 " await new Promise(r => setTimeout(r, 600)); return 1")
         wf = page.js(STRIP)
-        assert wf["side"] and wf["hash"] == f"#planner/{cid}/workflow", wf
-        assert ["monitor", "true"] in wf["panels"]
+        assert wf["side"] and wf["hash"] == f"#planner/{cid}/progress", wf
+        assert wf["pressed"] == "true"
         assert wf["chatBox"][2] >= 400 and wf["chatBox"][1] <= wf["sideBox"][0] + 1, wf
-        _shot(page, "workflow-panel-desktop.png")
-        page.js("(s => { if (s.hidden) document.querySelector('[data-part=run-strip] [data-panel=monitor]').click(); })(document.querySelector('[data-part=run-side]')); document.querySelector('[data-part=run-side] [data-tab=deliverables]').click();"
-                " await until(() => document.querySelector('[data-part=run-side] [data-part=entry-run-deliverable-view] [data-part=entry-run-deliverable-open]'), 20000); return 1")
-        dv = page.js("return document.querySelector('[data-part=run-side] [data-part=entry-run-deliverables]').innerText")
-        assert "report" in dv and "gitleaks" in dv, dv
-        _shot(page, "deliverables-panel-desktop.png")
-        page.js("(s => { if (s.hidden) document.querySelector('[data-part=run-strip] [data-panel=monitor]').click(); })(document.querySelector('[data-part=run-side]')); document.querySelector('[data-part=run-side] [data-tab=activity]').click();"
-                " await until(() => document.querySelector('[data-part=run-side] [data-part=entry-run-activity-feed] li'), 20000); return 1")
+        _shot(page, "graph-panel-desktop.png")
+        page.js("wsPanel || document.querySelector('[data-part=ws-open]').click(); document.querySelector('[data-part=ws-tab][data-tab=files]').click();"
+                " await until(() => document.querySelector('[data-part=ws-side] [data-part=run-file-open]'), 20000); return 1")
+        dv = page.js("return document.querySelector('[data-part=ws-files]').innerText")
+        # What it made, then what is still to come.
+        assert "Made by the run" in dv and "report" in dv and "gitleaks" in dv and "Still to come" in dv, dv
+        _shot(page, "files-panel-desktop.png")
+        page.js("wsPanel || document.querySelector('[data-part=ws-open]').click(); document.querySelector('[data-part=ws-tab][data-tab=activity]').click();"
+                " await until(() => document.querySelector('[data-part=ws-side] [data-part=activity-list] li'), 20000); return 1")
         _shot(page, "activity-panel-desktop.png")
-        page.js("document.querySelector('[data-part=run-side-close]').click(); return 1")
+        page.js("document.querySelector('[data-part=ws-close]').click(); return 1")
         closed = page.js(STRIP)
         assert not closed["side"] and closed["hash"] == "#planner/" + cid, closed
         assert not page.js("return document.querySelector('.main').classList.contains('cr-open')")
@@ -139,32 +149,30 @@ def test_a_plan_started_in_a_conversation_stays_in_it(journey, tmp_path, monkeyp
         assert row["runs"] == 0, row
         # An old run page's address opens the conversation with the run's panel.
         page.js(f"location.hash = '#entryrun/{rid}';"
-                f" await until(() => location.hash === '#planner/{cid}/workflow'"
-                "   && document.querySelector('[data-part=run-side]:not([hidden]) [data-part=entry-run-graph]')"
-                # (The panel opens at once; the strip is drawn once the run has been read.)
-                "   && (document.querySelector('[data-part=run-strip]') || {}).innerText, 30000); return 1")
+                f" await until(() => location.hash === '#planner/{cid}/progress'"
+                "   && document.querySelector('[data-part=ws-progress] [data-part=run-step]'), 30000); return 1")
         old = page.js(STRIP)
-        assert old["side"] and old["strip"], old
+        assert old["side"] and old["button"] == "Needs you", old
         # Dark, then a phone: the panel is a full-screen sheet with Close.
         page.js("document.documentElement.setAttribute('data-theme', 'dark'); await new Promise(r => setTimeout(r, 300)); return 1")
-        _shot(page, "workflow-panel-dark.png")
+        _shot(page, "progress-panel-dark.png")
         page.size(390, 844)
         page.js("await new Promise(r => setTimeout(r, 400)); return 1")
         phone = page.js(STRIP)
         assert phone["sideBox"] == [0, 390], phone["sideBox"]
-        _shot(page, "workflow-panel-phone-dark.png", 390)
-        page.js("document.querySelector('[data-part=run-side-close]').click(); await new Promise(r => setTimeout(r, 300)); return 1")
+        _shot(page, "progress-panel-phone-dark.png", 390)
+        page.js("document.querySelector('[data-part=ws-close]').click(); await new Promise(r => setTimeout(r, 300)); return 1")
         phone = page.js(STRIP)
         assert not phone["side"] and phone["wide"] <= phone["win"] + 1, phone
-        _shot(page, "strip-phone-dark.png", 390)
+        _shot(page, "button-phone-dark.png", 390)
         page.js("document.documentElement.setAttribute('data-theme', 'light'); await new Promise(r => setTimeout(r, 300)); return 1")
-        _shot(page, "strip-phone-light.png", 390)
+        _shot(page, "button-phone-light.png", 390)
         page.size(1280, 900)
-        # Approve on Haskap's card ends it as Finished, in the strip and the sidebar row.
+        # Approve on Haskap's card ends it, in the button and the sidebar row.
         page.js("document.querySelector('[data-part=run-state-card] [data-decision=approve]').click();"
-                " await until(() => /^Finished/.test(document.querySelector('[data-part=run-strip-state]').innerText), 20000); return 1")
+                " await until(() => document.querySelector('[data-part=ws-open]').dataset.state === 'completed', 20000); return 1")
         done = page.js(STRIP)
-        assert not done["wait"] and done["hash"].startswith("#planner/" + cid), done
+        assert done["button"].startswith("Run done") and done["mark"] == "completed" and not done["tone"] and done["hash"].startswith("#planner/" + cid), done
         assert not page.errors, page.errors
     finally:
         page.close()
@@ -204,6 +212,14 @@ def test_later_rounds_are_dividers_in_the_same_conversation(journey, tmp_path, m
         got = page.js("""const m = document.querySelector('[data-part=np-messages]');
             return [...m.querySelectorAll(':scope > .cr-divider, :scope > .cr-note')].map(x => x.innerText)""")
         _shot(page, "rounds-desktop.png")
+        # An earlier run opened (Open the run, Open in Files): its panel, staying as the conversation is
+        # read again; closed, the button opens the latest's.
+        shown = "return [wsRunShown().rid, document.querySelector('[data-part=run-status]').dataset.run, document.querySelectorAll('[data-part=run-step]').length]"
+        page.js(f"crOpenPanel('{cid}', 'progress', '{first.name}'); await until(() => document.querySelector('[data-part=run-step]'), 15000);"
+                " npRefresh(); await new Promise(r => setTimeout(r, 2500)); return 1")
+        assert page.js(shown) == [first.name, first.name, 3], page.js(shown)
+        page.js("wsClose(); document.querySelector('[data-part=ws-open]').click(); await until(() => document.querySelector('[data-part=run-step]'), 15000); return 1")
+        assert page.js(shown) == [second.name, second.name, 3], page.js(shown)
         assert not page.errors, page.errors
     finally:
         page.close()

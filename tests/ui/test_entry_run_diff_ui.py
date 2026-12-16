@@ -118,11 +118,12 @@ def test_a_code_change_opens_as_its_diff(journey, tmp_path):
     try:
         _signed_in(page, journey)
         page.js("location.hash = '#entryrun/" + RID + "';"
-                " await until(() => document.getElementById('er-tab-deliverables'), 20000);"
-                " document.getElementById('er-tab-deliverables').click();"
-                " await until(() => document.querySelector('[data-part=entry-run-deliverable-view] [data-part=entry-run-deliverable-open]'), 20000);"
+                " await until(() => document.querySelector('[data-part=ws-open][data-state]'), 20000);"
+                " document.querySelector('[data-part=ws-open]').click();"
+                " document.getElementById('ws-tab-files').click();"
+                " await until(() => document.querySelector('[data-part=run-file-open]'), 20000);"
                 " return 1", timeout=60)
-        view = page.js("return document.querySelector('[data-part=entry-run-deliverable-view]').innerText")
+        view = page.js("return document.querySelector('[data-part=run-file]').innerText")
         assert "Code change" in view and "Open" in view, view
         shots = []
         for scheme in ("light", "dark"):
@@ -130,7 +131,7 @@ def test_a_code_change_opens_as_its_diff(journey, tmp_path):
                       features=[{"name": "prefers-color-scheme", "value": scheme}])
             for width, height in ((1280, 900), (390, 844)):
                 page.size(width, height)
-                page.js("document.querySelector('[data-part=entry-run-deliverable-view] [data-part=entry-run-deliverable-open]').click();"
+                page.js("document.querySelector('[data-part=run-file-open]').click();"
                         " await until(() => document.querySelectorAll('[data-part=entry-run-diff-file]').length === 4, 20000);"
                         " await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); return 1")
                 got = page.js(POP)

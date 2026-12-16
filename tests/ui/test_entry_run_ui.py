@@ -1,9 +1,9 @@
 # tests/ui/test_entry_run_ui.py
 # Purpose: Checks in a real Chrome starting a run from Haskap's plan card and the run's parts
 #   (page/plan.js, page/conversation_run.js, page/entry_run.js): Start run keeping the
-#   conversation, with the run's strip and Haskap's card for the decision it waits for; its
-#   panels beside the chat (Workflow's live graph, Deliverables by entry opened in a pop-up,
-#   Activity with its totals); a request for changes needing a note, Approve ending it; a run
+#   conversation, with the run's state in the Workspace button and Haskap's card for the decision it
+#   waits for; its panel beside the chat (Progress as the live graph, Files opened in a pop-up,
+#   Activity); a request for changes needing a note, Approve ending it; a run
 #   started from an entry's page on a page of its own (notes to a step, an agent put in); a
 #   browser's login to approve; Connect in place; and the Results viewer drawing a .glb result
 #   in the sealed 3D viewer frame (WebGL on SwiftShader). Nothing scrolls sideways on a phone.
@@ -83,11 +83,11 @@ def _fake_host(state, root: Path) -> list[list[str]]:
 
 
 # Start run on Haskap's plan card (runs start only from Haskap's plan) keeps the conversation: its
-# status strip at the top, Haskap's card at the end with the decision it waits for (why, from the
+# state in the Workspace button, Haskap's card at the end with the decision it waits for (why, from the
 # approval mode); Deliverables beside the chat has its report by entry, opened in a centred pop-up
 # as the Catalog's and downloadable from its viewer; Activity every signal with its totals;
 # Workflow its live graph. Asking for changes needs a note; Approve ends it as Finished, in the
-# strip and on the conversation's row in the sidebar. The sidebar's Catalog is not marked.
+# button and on the conversation's row in the sidebar. The sidebar's Catalog is not marked.
 def test_start_a_plan_and_decide_on_its_run(journey, tmp_path, monkeypatch):
     from harness.entries import install
     from harness.runtime import child_reaper
@@ -120,29 +120,28 @@ def test_start_a_plan_and_decide_on_its_run(journey, tmp_path, monkeypatch):
         assert seen[0][seen[0].index("host") + 1] == "run"
         got = page.js("""const c = document.querySelector('[data-part=run-state-card]');
             return {state: c.querySelector('[data-part=entry-run-state]').innerText,
-              strip: document.querySelector('[data-part=run-strip]').innerText, hash: location.hash,
+              button: document.querySelector('[data-part=ws-open]').innerText.trim(), hash: location.hash,
               nav: document.getElementById('nav-catalog').getAttribute('aria-current'),
               start: document.getElementById('plan-start').disabled,
               startSaid: document.querySelector('[data-part=plan-start-said]').innerText}""")
         assert got["hash"] == "#planner/" + cid, got
         assert "is done. Everything passed." in got["state"] and "Approve" in got["state"], got
-        assert "Waiting for your decision" in got["strip"], got
+        assert got["button"] == "Needs you", got
         # (This version of the plan is running: Start run is not offered twice.)
         assert got["start"] and "running now" in got["startSaid"], got
         # A run belongs to its conversation: the sidebar's Catalog is not marked on its page.
         assert got["nav"] is None, got["nav"]
-        # Deliverables: grouped by entry, the report Haskap shows, opened in a pop-up; Download.
-        page.js("(s => { if (s.hidden) document.querySelector('[data-part=run-strip] [data-panel=monitor]').click(); })(document.querySelector('[data-part=run-side]')); document.querySelector('[data-part=run-side] [data-tab=deliverables]').click();"
-                " await until(() => document.querySelector('[data-part=entry-run-deliverable-view] [data-part=entry-run-deliverable-open]'), 20000);"
+        # Files: what it made, the report Haskap shows, opened in a pop-up; Download; what is to come.
+        page.js("wsPanel || document.querySelector('[data-part=ws-open]').click(); document.querySelector('[data-part=ws-tab][data-tab=files]').click();"
+                " await until(() => document.querySelector('[data-part=run-file-open]'), 20000);"
                 " return 1")
-        dv = page.js("""const p = document.querySelector('[data-part=entry-run-deliverables]');
-            return {list: p.querySelector('.er-dv-list').innerText, totals: p.querySelector('[data-part=entry-run-deliverables-totals]').innerText,
-              download: !!p.querySelector('[data-part=entry-run-deliverable-view] [data-part=result-download]'),
-              menu: p.querySelectorAll('[data-part=entry-run-deliverables-show]').length}""")
+        dv = page.js("""const p = document.querySelector('[data-part=ws-files]');
+            return {list: p.querySelector('[data-part=run-made]').innerText, next: p.querySelector('[data-part=run-to-come]').innerText,
+              rows: p.querySelectorAll('[data-part=run-file]').length, download: !!p.querySelector('[data-part=run-file] [data-part=result-download]')}""")
         assert "gitleaks" in dv["list"] and "report" in dv["list"], dv
         # (Its findings, declared and not made by this stand-in run, are still to come.)
-        assert dv["totals"].startswith("1 of 2 deliverables so far") and dv["download"] and dv["menu"] == 1
-        page.js("document.querySelector('[data-part=entry-run-deliverable-open]').click();"
+        assert dv["rows"] == 1 and "findings" in dv["next"] and dv["download"], dv
+        page.js("document.querySelector('[data-part=run-file-open]').click();"
                 " await until(() => /All good\\./.test((document.querySelector('[data-part=entry-run-deliverable-popup] [data-part=result]') || {}).innerText || ''), 20000); return 1")
         pop = page.js("""const w = document.querySelector('[data-part=entry-run-deliverable-popup]'), r = w.querySelector('.sheet').getBoundingClientRect();
             const card = w.querySelector('[data-part=result]');
@@ -153,39 +152,38 @@ def test_start_a_plan_and_decide_on_its_run(journey, tmp_path, monkeypatch):
               foot: [...w.querySelectorAll('.foot2 button')].filter(b => b.getClientRects().length).map(b => b.innerText)}""")
         assert "All good." in pop["text"] and pop["centred"], pop
         # The Catalog's pop-up: the name and Close in one row, what it is under it, the report itself
-        # with no box round it and no bar of buttons at the foot (Download is in the viewer beside).
+        # with no box round it and no bar of buttons at the foot (Download is in its row).
         assert pop["head"] == ["report", "Close"] and "gitleaks" in pop["by"], pop
         assert pop["box"] == "none" and pop["foot"] == [], pop
         _shot(page, "deliverable-popup.png")
         page.js("document.querySelector('[data-part=entry-run-deliverable-popup] [data-part=pop-close]').click(); return 1")
-        _shot(page, "deliverables.png")
-        # Activity: every signal, newest first, with its totals and one Show menu.
-        page.js("(s => { if (s.hidden) document.querySelector('[data-part=run-strip] [data-panel=monitor]').click(); })(document.querySelector('[data-part=run-side]')); document.querySelector('[data-part=run-side] [data-tab=activity]').click();"
-                " await until(() => document.querySelector('[data-part=entry-run-activity-feed] li'), 20000); return 1")
-        act = page.js("""const p = document.querySelector('[data-part=entry-run-activity]');
-            return {feed: [...p.querySelectorAll('[data-part=entry-run-activity-feed] li')].map(l => l.dataset.kind),
-              totals: p.querySelector('[data-part=entry-run-activity-totals]').innerText,
-              events: [...p.querySelectorAll('[data-part=entry-run-events] li')].map(l => l.textContent)}""")
-        assert "check" in act["feed"] and "Haskap checks" in act["totals"], act
+        _shot(page, "files.png")
+        # Activity: every signal in its step's group, and what happened to the run.
+        page.js("wsPanel || document.querySelector('[data-part=ws-open]').click(); document.querySelector('[data-part=ws-tab][data-tab=activity]').click();"
+                " await until(() => document.querySelector('[data-part=activity-list] li'), 20000); return 1")
+        act = page.js("""const p = document.querySelector('[data-part=ws-activity]');
+            return {feed: [...p.querySelectorAll('[data-part=activity-list] li')].map(l => l.dataset.kind),
+              events: [...p.querySelectorAll('[data-part=activity-list] li[data-event]')].map(l => l.textContent)}""")
+        assert "check" in act["feed"] and "run" in act["feed"], act
         assert any("Haskap's checks passed" in e for e in act["events"])
         _shot(page, "activity.png")
-        # Workflow: the live graph.
-        page.js("(s => { if (s.hidden) document.querySelector('[data-part=run-strip] [data-panel=monitor]').click(); })(document.querySelector('[data-part=run-side]')); document.querySelector('[data-part=run-side] [data-tab=workflow]').click();"
+        # Progress as a graph: the live one.
+        page.js("wsPanel || document.querySelector('[data-part=ws-open]').click(); document.querySelector('[data-part=ws-tab][data-tab=progress]').click(); document.querySelector('[data-part=run-as-graph]').click();"
                 " await until(() => /gitleaks/.test((document.querySelector('[data-part=entry-run-graph] svg') || {}).textContent || ''), 20000);"
                 " await new Promise(r => setTimeout(r, 800)); return 1")
         graph = page.js("return document.querySelector('[data-part=entry-run-graph]').parentElement.innerText")
         assert "Sign in" not in graph and "could not" not in graph, graph
         _shot(page, "workflow.png")
-        page.js("document.querySelector('[data-part=run-side-close]').click();"
+        page.js("document.querySelector('[data-part=ws-close]').click();"
                 " document.querySelector('[data-part=run-state-card] [data-decision=revise]').click(); return 1")
-        assert "Say what to change" in page.js("return document.querySelector('[data-part=run-strip-said]').innerText")
+        assert "Say what to change" in page.js("return document.querySelector('[data-part=run-said]').innerText")
         assert len(seen) == 1
         page.size(390, 844)
         assert not page.js("return document.documentElement.scrollWidth > innerWidth + 1")
         _shot(page, "chat-phone.png", 390)
         page.size(1280, 900)
         page.js("document.querySelector('[data-part=run-state-card] [data-decision=approve]').click();"
-                " await until(() => /^Finished/.test(document.querySelector('[data-part=run-strip-state]').innerText), 20000); return 1")
+                " await until(() => document.querySelector('[data-part=ws-open]').dataset.state === 'completed', 20000); return 1")
         assert _arg(seen[-1], "--decision") == "approve"
         # Its conversation's row in the sidebar: where the run is now (not "Started" for ever);
         # never its id, and no row of its own.
@@ -202,7 +200,7 @@ def test_start_a_plan_and_decide_on_its_run(journey, tmp_path, monkeypatch):
 
 
 # A run started from an entry's page has no conversation: its page is the same parts (its title,
-# the strip, its quiet notes, Haskap's card). A note from its chat box goes to the step that runs
+# the Workspace button, its quiet notes, Haskap's card). A note from its chat box goes to the step that runs
 # next, as a note card; an @mention asks Haskap to put that agent in, a card with Apply and Not
 # now; applied, the run's workflow has it.
 def test_a_catalog_runs_page_takes_notes_and_an_agent(journey, tmp_path):
@@ -215,11 +213,11 @@ def test_a_catalog_runs_page_takes_notes_and_an_agent(journey, tmp_path):
                 " await until(() => document.querySelector('[data-part=run-state-card] [data-part=entry-run-decide]'), 20000); return 1")
         got = page.js("""const p = document.querySelector('[data-part=entry-run]');
             return {title: p.querySelector('[data-part=entry-run-title]').innerText, hash: location.hash,
-              strip: p.querySelector('[data-part=run-strip]').innerText,
+              button: document.querySelector('[data-part=ws-open]').innerText.trim(),
               notes: [...p.querySelectorAll('[data-part=run-note]')].map(n => n.innerText),
               composer: !!p.querySelector('[data-part=entry-run-composer] .box textarea')}""")
         assert got["hash"] == f"#entryrun/{d.name}" and got["title"] == "gitleaks", got
-        assert got["strip"].startswith("Waiting for your decision") and got["composer"], got
+        assert got["button"] == "Needs you" and got["composer"], got
         assert "✓ gitleaks finished · 1 s" in got["notes"], got
         say = """const box = document.querySelector('[data-part=entry-run-composer] textarea');
             box.value = TEXT; box.dispatchEvent(new Event('input', {bubbles: true}));
@@ -253,7 +251,7 @@ def test_a_glb_result_is_drawn_in_the_sealed_viewer(journey, tmp_path):
     page = _page(journey, tmp_path, GL)
     try:
         # The Results panel as a run's page draws it (page/results.js, the host run page's).
-        page.js("const p = document.createElement('div'); document.getElementById('thread').append(p); resultsPanel({run_id: 'run-g1'}, p);"
+        page.js("const p = document.createElement('div'); document.getElementById('thread').append(p); const got = await api('/api/run/run-g1/results'); for (const x of got.results) p.append(resultCard('run-g1', x));"
                 " await until(() => document.querySelector('[data-part=result-model3d][data-drawn]'), 60000); return 1")
         got = page.js("""const f = document.querySelector('[data-part=result-model3d]');
             return {drawn: f.dataset.drawn, sandbox: f.getAttribute('sandbox'), src: f.getAttribute('src'),
@@ -300,11 +298,12 @@ def test_a_running_runs_browser_pages_and_its_approval(journey, tmp_path):
     try:
         page.js(f"location.hash = '#entryrun/{d.name}';"
                 " await until(() => document.querySelector('[data-part=entry-run-browser-approval]'), 20000);"
-                " (s => { if (s.hidden) document.querySelector('[data-part=run-strip] [data-panel=monitor]').click(); })(document.querySelector('[data-part=run-side]')); document.querySelector('[data-part=run-side] [data-tab=activity]').click();"
+                " wsPanel || document.querySelector('[data-part=ws-open]').click(); document.querySelector('[data-part=ws-tab][data-tab=activity]').click();"
+                " (await until(() => document.querySelector('[data-part=activity-filters] [data-filter=searches]'), 20000)).click();"
                 " await until(() => document.querySelector('[data-part=entry-run-browser]'), 20000); return 1")
         got = page.js("""return {ask: document.querySelector('[data-part=run-state-card] [data-part=entry-run-state]').innerText,
             pages: [...document.querySelectorAll('[data-part=entry-run-browser] li')].map(l => l.innerText),
-            head: document.querySelector('[data-part=entry-run-browser] h4').innerText}""")
+            head: document.querySelector('[data-part=entry-run-browser] h3').innerText}""")
         assert got["ask"].startswith("browser-use wants to sign in to shop.example."), got["ask"]
         assert "Allow" in got["ask"] and "Decline" in got["ask"] and "Watch its screen" in got["ask"]
         assert "Pages its browser visited (1 of the 20 left to the run)" in got["head"]
@@ -315,7 +314,7 @@ def test_a_running_runs_browser_pages_and_its_approval(journey, tmp_path):
         assert not page.js("return document.documentElement.scrollWidth > innerWidth + 1")
         page.size(1280, 900)
         page.js("document.querySelector('[data-part=entry-run-browser-approval] [data-decision=approve]').click();"
-                " await until(() => /Approved/.test(document.querySelector('[data-part=run-strip-said]').innerText), 20000); return 1")
+                " await until(() => /Approved/.test(document.querySelector('[data-part=run-said]').innerText), 20000); return 1")
         assert browser_approval.take(d, "b1-abc")["decision"] == "approve"
         assert not page.errors, page.errors
     finally:
@@ -326,10 +325,10 @@ def test_a_running_runs_browser_pages_and_its_approval(journey, tmp_path):
 
 # A running run whose entry exposes a port to this computer (ZAP's proxy for the person's own
 # browser: harness.entries.inbound serve_exposed's exposed.json in its step's preview folder)
-# shows that address in its strip, with Copy, beside Open for its live preview (a server in its
+# shows that address in its Progress, with Copy, beside Open for its live preview (a server in its
 # jail), while each is said; once its jail is gone, neither is shown. Nothing scrolls sideways
 # on a phone.
-def test_a_running_runs_exposed_address_and_live_preview_are_in_its_strip(journey, tmp_path):
+def test_a_running_runs_exposed_address_and_live_preview_are_in_its_progress(journey, tmp_path):
     import subprocess
     import sys
     import time
@@ -352,8 +351,10 @@ def test_a_running_runs_exposed_address_and_live_preview_are_in_its_strip(journe
     page = _page(journey, tmp_path)
     try:
         page.js(f"location.hash = '#entryrun/{d.name}';"
-                " await until(() => document.querySelector('[data-part=run-strip] [data-part=run-exposed]'), 20000); return 1")
-        got = page.js("""const s = document.querySelector('[data-part=run-strip]');
+                " await until(() => document.querySelector('[data-part=ws-open][data-state]'), 20000);"
+                " document.querySelector('[data-part=ws-open]').click();"
+                " await until(() => document.querySelector('[data-part=run-status] [data-part=run-exposed]'), 20000); return 1")
+        got = page.js("""const s = document.querySelector('[data-part=run-status]');
             const x = s.querySelector('[data-part=run-exposed]');
             return {row: x.innerText, address: x.dataset.address, code: x.querySelector('code').innerText,
               copy: [...x.querySelectorAll('button')].map(b => b.innerText),
@@ -369,7 +370,7 @@ def test_a_running_runs_exposed_address_and_live_preview_are_in_its_strip(journe
         # Its jail gone (its bridge's list and its address no longer said): neither is offered.
         (where / "ports.json").write_text(json.dumps({"ports": [8080], "at": 1}))
         (where / "exposed.json").write_text(json.dumps({**said, "at": 1}))
-        page.js("await until(() => !document.querySelector('[data-part=run-strip] [data-part=run-live]'), 20000); return 1")
+        page.js("await until(() => !document.querySelector('[data-part=run-status] [data-part=run-live]'), 20000); return 1")
         assert not page.errors, page.errors
     finally:
         page.close()

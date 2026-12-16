@@ -34,14 +34,14 @@
   transition:opacity .1s cubic-bezier(.4,0,1,1),transform .1s cubic-bezier(.4,0,1,1);pointer-events:none}
 @media (prefers-reduced-motion:reduce){.ui-menu-from,.ui-menu-out{transform:none}}
 /* Rows ease into their hover and selected highlight; the tick fades in. */
-.cmp-apm-opt,.cmp-mention-opt,.cmp-mm-opt,.menu-item,.aw-menu button,.er-dd-opt,.as-visibility-menu button{
+.cmp-apm-opt,.cmp-mention-opt,.cmp-mm-opt,.menu-item,.aw-menu button,.as-visibility-menu button{
   transition:background-color 80ms ease-out,box-shadow 80ms ease-out,color 80ms ease-out}
 .cmp-apm-opt .cmp-apm-tick,.cmp-mm-opt .cmp-mm-tick{opacity:0;transition:opacity .12s ease-out,visibility 0s linear .12s}
 .cmp-apm-opt[aria-selected=true] .cmp-apm-tick,.cmp-mm-opt[aria-selected=true] .cmp-mm-tick{opacity:1;transition:opacity .12s ease-out,visibility 0s}
 /* The chips that open a menu give a little when pressed. */
-.box-bar .cmp-approval,.box-bar .cmp-model,.aw-split > button,.er-dd > summary{
+.box-bar .cmp-approval,.box-bar .cmp-model,.aw-split > button{
   transition:background .16s ease-out,border-color .16s ease-out,box-shadow .16s ease-out,transform 80ms ease-out}
-.box-bar .cmp-approval:active,.box-bar .cmp-model:active,.aw-split > button:active:not(:disabled),.er-dd > summary:active{transform:scale(.97)}
+.box-bar .cmp-approval:active,.box-bar .cmp-model:active,.aw-split > button:active:not(:disabled){transform:scale(.97)}
 `;
   const style = document.createElement('style'); style.id = 'ui-menu-css'; style.textContent = CSS; document.head.append(style);
 
