@@ -112,6 +112,25 @@ def test_its_import_map_shares_one_strudel_build():
     assert '"@strudel/repl/prebake.mjs"' in text and "renderPatternAudio" in text
 
 
+# The renderer serves a pattern's own samples from the working copy (samples('./my-samples')),
+# only when the path stays inside it, so the person's own sounds can be used.
+def test_the_renderer_serves_the_working_copys_own_samples():
+    text = (_entry().adapter_dir / "render.mjs").read_text()
+    assert "--workdir" in text and 'resolve(workRoot, "." + path)' in text
+    # It never serves a path that leaves the working copy, nor one outside the packages.
+    assert "local.startsWith(workRoot)" in text and "mod.startsWith(modulesRoot)" in text
+    # The brief tells the host the person's own samples work.
+    brief = (_entry().adapter_dir / "brief.md").read_text()
+    assert "samples('./my-samples')" in brief
+
+
+@pytest.mark.skipif(_node() is None, reason="Strudel is not installed here")
+def test_the_renderer_accepts_a_workdir_for_samples(tmp_path):
+    # --workdir is a known option (a missing pattern then fails for another reason, not for it).
+    got = _run_render(tmp_path, "nope.js", "--out", "x.wav", "--workdir", str(tmp_path))
+    assert "unknown option" not in got.stderr, got.stderr
+
+
 def _ready() -> bool:
     from harness.runtime import toolchains
     from tests.entries.test_run_entry import _bwrap_works

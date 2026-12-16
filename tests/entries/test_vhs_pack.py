@@ -48,8 +48,11 @@ def test_it_is_a_sound_pack_of_the_pinned_release():
     # Only VHS's own switch for Chrome without its own sandbox (the jail confines it).
     assert m.pack.env == {"VHS_NO_SANDBOX": "true"}
     assert (m.shelf, m.group) == ("content", "video")
+    # The tape decides which recordings it writes, so each is optional (a GIF, MP4, WebM, or
+    # the text/ASCII golden files), and the frames of an "Output frames/" are collected too.
     assert [(o.kind, o.glob, o.required) for o in m.entry_points[0].outputs] == [
-        ("image", "*.gif", True), ("video", "*.mp4", True), ("image", "*.png", False)]
+        ("image", "*.gif", False), ("video", "*.mp4", False), ("video", "*.webm", False),
+        ("data", "*.txt", False), ("data", "*.ascii", False), ("image", "**/*.png", False)]
     # No host of its own: `vhs publish` has no way out.
     assert m.network.hosts == () and m.network.search == "none"
     hashes = {Path(d.url).name: d.sha256 for d in m.install.extra["linux-x64"]}

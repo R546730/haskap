@@ -93,6 +93,8 @@ entry_points:
       - {name: document, kind: pdf, glob: "*.pdf"}
       - {name: pages, kind: image, glob: "*.png", required: false}
       - {name: vector, kind: image, glob: "*.svg", required: false}
+      # An HTML page, when the document uses Typst's experimental --features html export.
+      - {name: html, kind: document, glob: "*.html", required: false}
     timeout_s: 1800
 network:
   models: proxy-only

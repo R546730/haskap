@@ -29,6 +29,10 @@ IMPL_VERSION = "v1.5.6-2026-11-616"
 class _MotherDuck(_Runner):
     # DuckDB 1.5.6's command line has no agent mode to turn off.
     FLAGS = ()
+    # MotherDuck's settings (SET motherduck_saas_mode, motherduck_attach_mode ...) exist only
+    # once its extension is loaded, so when the task sets any leading setting its extension is
+    # loaded in the preamble (offline, from the pinned build) before those settings run.
+    PRELOAD = ("LOAD motherduck;",)
 
     def environment(self, ctx, **extra) -> dict[str, str]:
         return {**super().environment(ctx, **extra), "motherduck_ext_version": IMPL_VERSION}

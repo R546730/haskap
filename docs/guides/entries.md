@@ -768,8 +768,11 @@ scanners reach servers, through the run's way out. It attaches Iceberg REST cata
 'warehouse' AS cat (TYPE iceberg, ENDPOINT 'https://…')`: Polaris, Lakekeeper, R2 Data Catalog,
 S3 Tables, Glue) and Unity Catalog ones (`CREATE SECRET (TYPE uc, TOKEN …, ENDPOINT …)` then
 `ATTACH 'cat' (TYPE uc_catalog)`) on the hosts your SQL names, on port 443. Its project's own
-command-line build runs offline with its settings fixed before your SQL, and SQL that changes
-those settings fails. It reads the data folder only. Its extensions that work on local files
+command-line build runs offline with its extension settings fixed before your SQL. Your own
+`SET` and `PRAGMA` at the very top of the SQL (`threads`, `memory_limit`, `TimeZone`, and on
+MotherDuck its `motherduck_*` settings) run first and take effect; SQL that changes which
+extensions, repositories or signatures DuckDB trusts still fails, wherever it is. It reads the
+data folder only. Its extensions that work on local files
 with no account are pinned in its installation, each by sha256 for each platform: httpfs,
 aws, azure, the postgres and mysql scanners, unity_catalog and ui, and avro, delta, ducklake,
 encodings, excel, fts, iceberg, inet, lance, spatial, sqlite_scanner, tpcds, tpch, vortex and

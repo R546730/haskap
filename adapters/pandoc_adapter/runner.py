@@ -83,6 +83,17 @@ REFUSED = frozenset({"-o", "--output", "--log", "--version", "-v", "--help", "-h
 # working copy's Markdown files when the task names no file and no reader.
 READER = "gfm+footnotes+yaml_metadata_block"
 MARKDOWN = frozenset({".md", ".markdown"})
+# Pandoc options that name a file of the working copy and that pandoc opens relative to its
+# working directory, not through --resource-path (unlike --template, -H, --css, --bibliography
+# and --csl, which the resource path finds). For a PDF pandoc runs in its scratch, so a relative
+# one of these would be looked for there and not found; they are resolved against the working
+# copy here, so they work wherever pandoc runs.
+FILE_OPTIONS = frozenset({"--lua-filter", "--filter", "-F", "--defaults", "-d",
+                          "--metadata-file"})
+# The option that writes the media a document embeds or links (--extract-media=DIR); pandoc
+# creates DIR relative to its working directory, so a convert run that uses it starts in the
+# outputs folder (below), where the media lands beside the converted document and is collected.
+EXTRACT_MEDIA = "--extract-media"
 # Folders whose Markdown is not the working copy's own.
 SKIP = frozenset({"node_modules", "vendor", "site-packages"})
 # Its PDF engines' folders in its installation (install.extra), first on its PATH, so
@@ -134,6 +145,42 @@ def read_task(ctx) -> dict:
         options += args
     found["options"] = options
     return found
+
+
+# Returns: ``value`` made absolute against ``root`` when it is a relative path to a file of the
+#   working copy; unchanged otherwise (already absolute, or not a file there, which pandoc then
+#   reports itself).
+def _against(value: str, root: Path) -> str:
+    if Path(value).is_absolute():
+        return value
+    cand = (root / value).resolve()
+    if cand.is_file() and cand.is_relative_to(Path(root).resolve()):
+        return str(cand)
+    return value
+
+
+# Returns: ``options`` with each FILE_OPTIONS value made absolute against ``root`` (the working
+#   copy), so pandoc finds it wherever it runs; every other option unchanged.
+def resolve_file_options(options: list[str], root: Path) -> list[str]:
+    out: list[str] = []
+    i = 0
+    while i < len(options):
+        a = options[i]
+        flag, sep, value = a.partition("=")
+        if sep and flag in FILE_OPTIONS:
+            out.append(f"{flag}={_against(value, root)}")
+        elif a in FILE_OPTIONS and i + 1 < len(options):
+            out += [a, _against(options[i + 1], root)]
+            i += 1
+        else:
+            out.append(a)
+        i += 1
+    return out
+
+
+# Returns: Whether the task's options ask pandoc to extract a document's media (--extract-media).
+def extracts_media(options: list[str]) -> bool:
+    return any(a == EXTRACT_MEDIA or a.startswith(EXTRACT_MEDIA + "=") for a in options)
 
 
 # Returns: ``name`` (a reader or writer with its +/- extensions) when its base is in ``names``.
@@ -342,6 +389,9 @@ class _Runner:
         # The convert entry point's document in a folder of its own (any extension).
         out = ctx.outputs_dir / CONVERTED if ctx.entry_point.id not in FORMATS else ctx.outputs_dir
         out.mkdir(parents=True, exist_ok=True)
+        # The files a pandoc: line names (a Lua filter, a defaults or metadata file) made the
+        # working copy's, so pandoc finds them wherever it runs.
+        options = resolve_file_options(task["options"], root)
         argv = [scanner.program(ctx), *(("--from", reader) if reader else ()),
                 # A PDF as pandoc makes one (its default, pdflatex, or the --pdf-engine a
                 # pandoc: line names, found on its PATH). Typst reads the pictures pandoc
@@ -350,15 +400,18 @@ class _Runner:
                 *(("--pdf-engine-opt=--root=/",) if pdf and Path(
                     pdf_engine(task["options"]) or "").name == "typst" else ()),
                 "--wrap=none", *extra, *meta, "--resource-path", ":".join(resources),
-                *task["options"],
+                *options,
                 "--log", str(ctx.outputs_dir / LOG),
                 "--output", str(out / f"{name}.{ext}"),
                 *(map(str, files) if files else (url,))]
         # A home and data folder of its own, empty: no user data directory, templates or
         # defaults of the person's are read.
-        # Started in the working copy (the files its options name are the working copy's);
-        # a PDF in its scratch, where pandoc writes its PDF engine's intermediate file.
-        return scanner.plan(ctx, argv, environment(ctx), chdir=ctx.scratch if pdf else root,
+        # Where it starts: a PDF in its scratch, where it writes its PDF engine's intermediate
+        # file; a convert that extracts media in the outputs folder, so a relative
+        # --extract-media path lands beside the document (collected, read as a relative link);
+        # otherwise the working copy (the files its options name are the working copy's).
+        chdir = ctx.scratch if pdf else (out if extracts_media(options) else root)
+        return scanner.plan(ctx, argv, environment(ctx), chdir=chdir,
                             ro=(Path(documents),) if documents is not None else ())
 
     def interpret(self, ctx, returncode, outputs, problems):

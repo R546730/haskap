@@ -30,8 +30,11 @@ Its sounds are the Strudel REPL's defaults: its synths (`sine`, `sawtooth`, `squ
 `triangle`, noises, `supersaw`, FM, ZZFX), the drum machines (`.bank('RolandTR909')` and the
 rest), Dirt-Samples, VCSL instruments, the `piano` (and `.piano()`), the General MIDI
 soundfonts (`gm_acoustic_bass`, `gm_epiano1`, ...), and Csound instruments (`loadCsound`,
-`loadOrc`). A sample pack on GitHub can be loaded with `samples('github:<user>/<repo>')`.
-Samples at any other address, and Shabda, cannot be reached. Strudel's MIDI and OSC output,
+`loadOrc`). Your own sounds work too: put a sample folder in the working copy with a
+`strudel.json` map (as Strudel's `samples.mdx` describes) and load it with
+`samples('./my-samples')`, naming any path inside the working copy. A sample pack on GitHub can
+be loaded with `samples('github:<user>/<repo>')`. Samples at any other web address, and Shabda,
+cannot be reached. Strudel's MIDI and OSC output,
 Hydra visuals and drawings have no use here: only the sound is rendered.
 
 Finish with a one-paragraph summary of the music and which files you made.

@@ -655,6 +655,50 @@ def test_its_formats_and_options_come_from_the_task(tmp_path):
         runner.RUNNER.prepare(ctx)
 
 
+# Its other -T output formats, and a renderer named per format (png:cairo), are accepted from a
+# formats: line; a format this release no longer has is refused with dot's real list.
+def test_it_accepts_other_output_formats_and_a_renderer_choice(tmp_path):
+    from adapters.graphviz_adapter import runner
+    from tests.entries.test_sbom_config_doc_entries import _ctx
+
+    ctx = _ctx("graphviz", tmp_path, task="formats: ascii, dot_json, png:cairo\n")
+    (ctx.workspace / "a.dot").write_text("digraph { a -> b }\n")
+    argv = list(runner.RUNNER.prepare(ctx).argv)
+    assert argv[argv.index("--formats") + 1] == "ascii,dot_json,png:cairo"
+    assert "ascii" in runner.ALL_FORMATS and "svg_inline" in runner.ALL_FORMATS
+    # vdx, vml and mp are gone from this Graphviz, so the allow-list no longer offers them.
+    assert not {"vdx", "vml", "mp"} & set(runner.ALL_FORMATS)
+    (tmp_path / "task.md").write_text("formats: vdx\n")
+    with pytest.raises(ValueError, match="dot writes no vdx"):
+        runner.RUNNER.prepare(ctx)
+
+
+# A GraphML sample, which Graphviz's graphml2gv converter turns into DOT before dot draws it.
+GRAPHML = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+           '<graphml xmlns="http://graphml.graphdrawing.org/xmlns">\n'
+           '  <graph id="G" edgedefault="directed">\n'
+           '    <node id="web"/><node id="db"/>\n'
+           '    <edge source="web" target="db"/>\n'
+           '  </graph>\n</graphml>\n')
+
+
+# A graph file that is not DOT (GraphML here) is turned into DOT by its converter, in the jail,
+# then drawn like any other source; the runner and shim agree on the formats they accept.
+@needs_graphviz
+def test_it_draws_a_graphml_file_through_its_converter(tmp_path):
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "g.graphml").write_text(GRAPHML)
+    task = tmp_path / "task.md"
+    task.write_text("formats: svg\n")
+    outcome, out, _ = render(ws, tmp_path, {"task": task})
+    assert outcome.status == "completed", outcome
+    assert "drew 1 of 1" in outcome.detail
+    svg = (out / "graphs" / "g.svg").read_text()
+    assert "<svg" in svg
+    assert {".graphml", ".gml", ".gxl", ".mtx"} <= set(_module("runner.py").SUFFIXES)
+
+
 # Graphviz's own tools as "pipe:" lines, in order, before dot draws the result (kept as
 # <name>.piped.gv); only its tools, never one writing elsewhere, a gvpr program of the working
 # copy alone.
