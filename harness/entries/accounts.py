@@ -680,6 +680,26 @@ ACCOUNTS.update({i: Account(
     tuple(Field(env, env.replace("_", " ").title(), secret=secret, required=required)
           for env, secret, required in fields), url)
     for i, name, tool, fields, url in _CREWAI_TOOLS})
+# crewAI's hosted platform, CrewAI AMP (app.crewai.com), for a person's own crew: its enterprise
+# tools, its connected integrations and its automations (crewai_tools' CrewaiEnterpriseTools,
+# CrewaiPlatformTools and its automation generator). One Enterprise Action Auth token (PK_...)
+# drives the tools and integrations under every variable they read it by (also:
+# CREWAI_ENTERPRISE_ACTION_AUTH_TOKEN, CREWAI_PLATFORM_INTEGRATION_TOKEN); the Personal Access
+# Token reaches the AMP API; a self-hosted AMP deployment is named by its URL (CREWAI_PLUS_URL).
+ACCOUNTS["crewai-amp"] = Account(
+    "crewai-amp", "CrewAI AMP",
+    "Your own crew uses crewAI's hosted platform (CrewAI AMP): its enterprise tools, your "
+    "connected integrations and its automations, on your CrewAI AMP account.",
+    (Field("CREWAI_ENTERPRISE_TOOLS_TOKEN", "Enterprise Action Auth token (starts with PK_)",
+           also=("CREWAI_ENTERPRISE_ACTION_AUTH_TOKEN", "CREWAI_PLATFORM_INTEGRATION_TOKEN")),
+     Field("CREWAI_PERSONAL_ACCESS_TOKEN", "Personal Access Token (for the AMP API)",
+           required=False),
+     Field("CREWAI_PLUS_URL", "Your AMP address, for a self-hosted deployment "
+           "(https://app.crewai.com by default)", secret=False, required=False)),
+    "https://app.crewai.com",
+    ("In CrewAI AMP, open Tools & Integrations and create an Enterprise Action Auth token.",
+     ("Paste it here; for the AMP API, also add a Personal Access Token from your account "
+      "settings.")))
 # Hermes Agent's other messaging platforms (its gateway's platform plugins, catalog_upstream/
 # hermes-agent/plugins/platforms/*/plugin.yaml: each its requires_env, then its optional_env,
 # with their prompts; Telegram, Discord and Slack are the accounts above). Its A2A server's
@@ -1027,6 +1047,13 @@ ACCOUNTS.update({a.id: a for a in (
             "promptfoo's remote generation for its probes.",
             (Field("PROMPTFOO_API_KEY", "promptfoo Cloud API key"),),
             "https://www.promptfoo.app/welcome"),
+    Account("wandb", "Weights & Biases",
+            "ShinkaEvolve logs its evolution run (its generations, scores and best programs) to "
+            "your Weights & Biases account.",
+            (Field("WANDB_API_KEY", "W&B API key"),
+             Field("WANDB_ENTITY", "W&B entity (your team or username), when not your default",
+                   secret=False, required=False)),
+            "https://wandb.ai/authorize"),
     Account("excalidraw-plus", "Excalidraw+",
             "Excalidraw CLI's Excalidraw+ features (your scenes and workspaces) with your key.",
             (Field("EXCALIDRAW_API_KEY", "Excalidraw+ API key"),),
@@ -1341,7 +1368,7 @@ _BILLED = frozenset({
     "synthesia", "runway", "kling", "aisa", "fish-audio", "302ai", "azure-speech", "composio",
     "tavily", "brave-search", "serpapi", "serply", "linkup", "spider", "scrapfly", "scrapegraph",
     "browserbase", "hyperbrowser", "apify", "bright-data", "oxylabs", "multion", "patronus",
-    "e2b", "daytona", "minds", "krea", "keenable", "browser-use-cloud", "azure-translator",
+    "e2b", "daytona", "minds", "crewai-amp", "krea", "keenable", "browser-use-cloud", "azure-translator",
     "tencent-tmt", "aws-sagemaker", "ahrefs", "airops", "apollo", "clay", "cloro", "coupler", "dataforseo", "firecrawl", "hunter", "keywords-everywhere", "rankparse", "semrush", "similarweb", "snov", "supermetrics", "zoominfo",
     "tiledb-cloud", "latch"})
 ACCOUNTS = {i: replace(a, billed=True) if i in _BILLED else a for i, a in ACCOUNTS.items()}
