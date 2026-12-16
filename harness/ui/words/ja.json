@@ -5312,5 +5312,10 @@
  "See what went wrong": "何が問題だったかを見る",
  "This run made nothing": "この実行では何も作られませんでした",
  "What each step makes shows here as it is made.": "各ステップが作ったものは、できしだいここに表示されます。",
- "What it would have made": "作られるはずだったもの"
+ "What it would have made": "作られるはずだったもの",
+ "Computer": "パソコン",
+ "Open it big": "大きく開く",
+ "Phone": "スマートフォン",
+ "This browser can’t show the page here. Open Haskap in Chrome, Edge or Firefox to see it.": "このブラウザではここにページを表示できません。Chrome、Edge、Firefox で Haskap を開くと表示できます。",
+ "What it looks like": "実際の見た目"
 }

@@ -2223,6 +2223,10 @@ What an entry ends with is a deliverable:
   a findings table, a 3D model) or only offer it to download;
 * the verdict of Haskap's check of it.
 
+With each step come what its agent said as it ended and, where it built a web page, that page
+as it left it (`harness/host/sites.py`), which the person's browser shows on an address of its
+own (`harness/ui/site_view.py`).
+
 **Modifiers** (`harness/host/modifiers.py`). A modifier changes how one run goes, for the
 whole run or one step, without changing its workflow. Haskap attaches them from your answers
 (`harness host run --modifiers JSON|@FILE`). They are kept with the run (`host/run.json`, a

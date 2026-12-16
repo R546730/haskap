@@ -5312,5 +5312,10 @@
  "See what went wrong": "Lihat apa yang salah",
  "This run made nothing": "Proses ini tidak membuat apa pun",
  "What each step makes shows here as it is made.": "Hasil tiap langkah muncul di sini begitu dibuat.",
- "What it would have made": "Yang seharusnya dibuat"
+ "What it would have made": "Yang seharusnya dibuat",
+ "Computer": "Komputer",
+ "Open it big": "Buka besar",
+ "Phone": "Ponsel",
+ "This browser can’t show the page here. Open Haskap in Chrome, Edge or Firefox to see it.": "Browser ini tidak dapat menampilkan halamannya di sini. Buka Haskap di Chrome, Edge, atau Firefox untuk melihatnya.",
+ "What it looks like": "Seperti apa tampilannya"
 }

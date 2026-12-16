@@ -120,14 +120,14 @@ def _item(o: dict, run_dir: Path) -> dict:
 
 
 # Returns: GET /api/entry-runs/<id>/deliverables of run folder ``run_dir``: {"groups": [{"node",
-#   "entry", "entry_name", "state", "said" (_said), "check", "check_words", "deliverables": [{"id", "name"
+#   "entry", "entry_name", "state", "said" (_said), "site" (the web page it built: harness.host.sites.of, or None), "check", "check_words", "deliverables": [{"id", "name"
 #   (the output's), "kind", "kind_name", "entry", "node", "version", "versions" (how many),
 #   "set", "items" ([{"name", "path", "sha256", "size"}]), "progress" ({"made", "expected"}),
 #   "view", "view_words", "renderable", "check", "check_words", "check_detail", "earlier"
 #   ([{"version", "items", "check"}]), "in_progress"}]}], "total", "ready"}.
 def of_run(run_dir: Path, expected: dict | None = None) -> dict:
     from harness.entries import leftovers, registry
-    from harness.host import graph
+    from harness.host import graph, sites
 
     run_dir = Path(run_dir)
     wf = graph.read_json(run_dir / graph.HOST_DIR / graph.WORKFLOW) or {}
@@ -239,7 +239,7 @@ def of_run(run_dir: Path, expected: dict | None = None) -> dict:
                  else "waiting")
         groups.append({"node": nid, "entry": eid, "entry_name": m.name if m else leftovers.name_of(eid),
                        "state": state, "said": _said(finished[-1]) if finished and not running else "",
-                       "check": verdict, "check_words": CHECK_WORDS.get(
+                       "site": sites.of(run_dir, nid), "check": verdict, "check_words": CHECK_WORDS.get(
                            verdict, verdict), "deliverables": dels})
     return {"groups": groups, "total": total, "ready": ready}
 

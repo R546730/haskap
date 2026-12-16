@@ -5321,5 +5321,10 @@
  "See what went wrong": "Ver o que deu errado",
  "This run made nothing": "Esta execução não produziu nada",
  "What each step makes shows here as it is made.": "O que cada etapa produz aparece aqui assim que fica pronto.",
- "What it would have made": "O que teria produzido"
+ "What it would have made": "O que teria produzido",
+ "Computer": "Computador",
+ "Open it big": "Abrir em tamanho grande",
+ "Phone": "Celular",
+ "This browser can’t show the page here. Open Haskap in Chrome, Edge or Firefox to see it.": "Este navegador não consegue mostrar a página aqui. Abra o Haskap no Chrome, Edge ou Firefox para vê-la.",
+ "What it looks like": "Como ficou"
 }

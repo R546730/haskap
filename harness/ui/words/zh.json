@@ -5312,5 +5312,10 @@
  "See what went wrong": "查看出了什么问题",
  "This run made nothing": "这次运行没有产出任何内容",
  "What each step makes shows here as it is made.": "每个步骤产出的内容会随时显示在这里。",
- "What it would have made": "原本会产出的内容"
+ "What it would have made": "原本会产出的内容",
+ "Computer": "电脑",
+ "Open it big": "放大打开",
+ "Phone": "手机",
+ "This browser can’t show the page here. Open Haskap in Chrome, Edge or Firefox to see it.": "此浏览器无法在这里显示该页面。请在 Chrome、Edge 或 Firefox 中打开 Haskap 查看。",
+ "What it looks like": "实际效果"
 }

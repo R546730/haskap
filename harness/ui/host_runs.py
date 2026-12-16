@@ -49,6 +49,7 @@
 #                                           reports it now (?method= for a merge's checks)
 # GET  /api/entry-runs/<id>/live?after=  its live signals since the cursor given
 #                                           (harness.entries.signals.stream)
+# POST /api/entry-runs/<id>/site {node}  the address the page a step built is shown at (harness.ui.site_view)
 # GET  /api/entry-runs/<id>/deliverables  its deliverables by entry (harness.host.deliverables)
 # GET  /api/entry-runs/<id>/change        its code change as a diff, from what the run recorded
 #                                           (harness.host.deliverables.change_of)
@@ -2251,7 +2252,7 @@ def publish_step(state, run_id: str, body: dict) -> tuple[int, dict]:
 
 _RUN = re.compile(r"^/api/entry-runs/([^/]+)(?:/(decide|pause|resume|stop|publish|"
                   r"approve-action|answer|live|deliverables|change|steer|hold|graph|propose|"
-                  r"proposal))?$")
+                  r"proposal|site))?$")
 
 
 # What each node of a host workflow is called when it has run, by how it ended.
@@ -2488,6 +2489,20 @@ def deliverables(state, run_id: str) -> tuple[int, dict]:
     return 200, out
 
 
+# Returns: (status, the answer of POST /api/entry-runs/<id>/site): {node}: the address the page that step built is shown
+#   at ({"url", "token"}: harness.ui.site_view); {token}: whether this browser could open it ({"seen"}).
+def site(handler, run_id: str, body: dict) -> tuple[int, dict]:
+    from harness.ui import site_view
+
+    folder = run_dir(handler.state, run_id)
+    if folder is None:
+        return 404, {"error": tr("There is no such run.")}
+    if body.get("token"):
+        return 200, {"seen": site_view.seen(str(body["token"]))}
+    return site_view.open_site(folder, str(body.get("node") or ""), "" if not handler._is_local()
+                               else handler.headers.get("Host") or "")
+
+
 # Returns: (status, GET /api/entry-runs/<id>/change): its code change as a diff
 #   (harness.host.deliverables.change_of), or 404.
 def change(state, run_id: str) -> tuple[int, dict]:
@@ -2657,6 +2672,8 @@ def post(handler, path: str, body: dict) -> bool:
             handler._json(*propose(handler.state, rid, body))
         elif act == "proposal":
             handler._json(*answer_proposal(handler.state, rid, body))
+        elif act == "site":
+            handler._json(*site(handler, rid, body))
         elif act in ("live", "deliverables", "change", "graph"):
             handler._json(405, {"error": tr("Read it with GET.")})
         else:

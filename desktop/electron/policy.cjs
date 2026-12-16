@@ -9,6 +9,13 @@ const STARTUP_TYPES=Object.freeze({'/index.html':'text/html','/startup.css':'tex
 function startupContentType(raw){try{const url=new URL(raw);return url.protocol==='haskap:'&&url.host==='startup'&&!url.username&&!url.password&&!url.search&&!url.hash&&Object.hasOwn(STARTUP_TYPES,url.pathname)?STARTUP_TYPES[url.pathname]:null;}catch{return null;}}
 function startupURL(raw){return startupContentType(raw)!==null;}
 function backendNavigation(raw,origin){const url=backendURL(raw);return Boolean(url&&url.origin===origin);}
+// The page a run's step built, which the backend serves on an address of its own: http://<32 hex>.localhost on the
+// backend's own port (harness/ui/site_view.py). Shown in a frame of the workspace and opened in the person's browser;
+// never the window's own page, and it is asked no permission and saves no file.
+function sitePage(raw,origin){
+  const m=typeof raw==='string'&&/^http:\/\/[0-9a-f]{32}\.localhost:(\d+)\//.exec(raw),home=origin&&backendURL(origin+'/');
+  return Boolean(m&&home&&m[1]===home.port);
+}
 function backendResource(raw,origin){if(backendNavigation(raw,origin))return true;if(typeof raw==='string'&&raw.startsWith('blob:'))return backendNavigation(raw.slice(5),origin);return typeof raw==='string'&&raw.startsWith('data:');}
 function externalURL(raw){try{const url=new URL(raw);return url.protocol==='https:'&&!url.username&&!url.password?url:null;}catch{return null;}}
 // Application actions the workspace page may request: exactly these URLs and nothing
@@ -121,4 +128,4 @@ function spellLanguages(code,available){
   const english=list.find(a=>a==='en-US')||list.find(a=>a.toLowerCase().startsWith('en'));
   return english&&english!==own&&key!=='en'?[own,english]:[own];
 }
-module.exports={spellLanguages,workspacePermission,STARTUP,REMOVE,backendURL,startupURL,startupContentType,backendNavigation,backendResource,externalURL,appAction,redact,bootLink,WORKSPACE_PREFERENCES,workspaceCommandScript,notificationPayload,notificationClickScript};
+module.exports={spellLanguages,workspacePermission,STARTUP,REMOVE,backendURL,startupURL,startupContentType,backendNavigation,sitePage,backendResource,externalURL,appAction,redact,bootLink,WORKSPACE_PREFERENCES,workspaceCommandScript,notificationPayload,notificationClickScript};

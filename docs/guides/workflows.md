@@ -185,7 +185,9 @@ limit: "Workspace · Running 2 of 4 · $1.84 of $5.00", with **Stop** beside it,
   step that made something is a section: what it was for, who did it, what it says
   it made, then the thing itself on the page: the report, the pictures, the video or
   3D model, the files a code change touched. Press one to open it whole; each has
-  **Download**. The steps still to come, or that made nothing, follow by name. With
+  **Download**. Where a step built a web page, the page itself is there, running, as
+  that step left it: press it to use it, as on a computer or a phone, or open it in
+  your browser (see below). The steps still to come, or that made nothing, follow by name. With
   more than eight there is a search. Last, folded, are **Haskap's notes**, the files
   it keeps for itself.
 * **Activity**: everything that happened, oldest first as the chat reads, from the
@@ -207,6 +209,16 @@ double-click the edge to reset it. While you arrange the page (hold a part of it
 press Ctrl+Shift+Space), drag the **Workspace** button or the agents' button to the
 other side of the top bar, or use the arrow keys: what each opens then opens on that
 side. This browser remembers it.
+
+**The page a step built.** When a step ends, Haskap looks in the run's copy of the
+project for a page a browser can open: a build's folder (`dist`, `build`, `out` and
+the like) or a plain site's `index.html`. If the step changed it, a copy is kept with
+the run. Haskap builds nothing for it, so a project whose agent did not build it shows
+its files alone, and a site that needs a server or a database of its own may show only
+in part. The page runs in your browser on an address of its own on this computer, sealed
+off: it can load its own files and nothing else, so fonts and pictures it takes from the
+internet are missing, and it can reach neither the internet nor Haskap. It is shown on the
+computer Haskap runs on, not through remote access.
 
 Each step that ends is a short line in the chat.
 

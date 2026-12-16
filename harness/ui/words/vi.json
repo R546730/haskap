@@ -5312,5 +5312,10 @@
  "See what went wrong": "Xem đã có lỗi gì",
  "This run made nothing": "Lần chạy này không tạo ra gì",
  "What each step makes shows here as it is made.": "Những gì mỗi bước tạo ra sẽ hiện ở đây ngay khi có.",
- "What it would have made": "Những gì lẽ ra được tạo"
+ "What it would have made": "Những gì lẽ ra được tạo",
+ "Computer": "Máy tính",
+ "Open it big": "Mở lớn",
+ "Phone": "Điện thoại",
+ "This browser can’t show the page here. Open Haskap in Chrome, Edge or Firefox to see it.": "Trình duyệt này không hiển thị được trang ở đây. Hãy mở Haskap trong Chrome, Edge hoặc Firefox để xem.",
+ "What it looks like": "Trông như thế nào"
 }

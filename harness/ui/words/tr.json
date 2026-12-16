@@ -5312,5 +5312,10 @@
  "See what went wrong": "Neyin ters gittiğini gör",
  "This run made nothing": "Bu çalıştırma hiçbir şey üretmedi",
  "What each step makes shows here as it is made.": "Her adımın ürettiği şey, hazır oldukça burada görünür.",
- "What it would have made": "Üretecekleri"
+ "What it would have made": "Üretecekleri",
+ "Computer": "Bilgisayar",
+ "Open it big": "Büyük aç",
+ "Phone": "Telefon",
+ "This browser can’t show the page here. Open Haskap in Chrome, Edge or Firefox to see it.": "Bu tarayıcı sayfayı burada gösteremiyor. Görmek için Haskap’ı Chrome, Edge veya Firefox’ta açın.",
+ "What it looks like": "Nasıl görünüyor"
 }

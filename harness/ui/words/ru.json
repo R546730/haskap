@@ -6332,5 +6332,10 @@
  "See what went wrong": "Посмотреть, что пошло не так",
  "This run made nothing": "Этот запуск ничего не создал",
  "What each step makes shows here as it is made.": "Результат каждого шага появляется здесь, как только он готов.",
- "What it would have made": "Что было бы создано"
+ "What it would have made": "Что было бы создано",
+ "Computer": "Компьютер",
+ "Open it big": "Открыть крупно",
+ "Phone": "Телефон",
+ "This browser can’t show the page here. Open Haskap in Chrome, Edge or Firefox to see it.": "Этот браузер не может показать страницу здесь. Откройте Haskap в Chrome, Edge или Firefox, чтобы увидеть её.",
+ "What it looks like": "Как это выглядит"
 }

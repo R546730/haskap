@@ -5312,5 +5312,10 @@
  "See what went wrong": "देखें क्या गड़बड़ हुई",
  "This run made nothing": "इस रन ने कुछ नहीं बनाया",
  "What each step makes shows here as it is made.": "हर चरण जो बनाता है, वह बनते ही यहाँ दिखता है।",
- "What it would have made": "यह क्या बनाता"
+ "What it would have made": "यह क्या बनाता",
+ "Computer": "कंप्यूटर",
+ "Open it big": "बड़ा करके खोलें",
+ "Phone": "फ़ोन",
+ "This browser can’t show the page here. Open Haskap in Chrome, Edge or Firefox to see it.": "यह ब्राउज़र पेज को यहाँ नहीं दिखा सकता। इसे देखने के लिए Haskap को Chrome, Edge या Firefox में खोलें।",
+ "What it looks like": "यह कैसा दिखता है"
 }

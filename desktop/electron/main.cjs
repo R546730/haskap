@@ -72,13 +72,13 @@ async function openExternal(raw){const url=policy.externalURL(raw);if(!url)retur
 function guardWindow(window,session,origin=null){
   const allowed=raw=>origin?policy.backendNavigation(raw,origin):policy.startupURL(raw);
   window.webContents.on('will-navigate',(event,url)=>{if(!allowed(event.url||url)){event.preventDefault();void openExternal(event.url||url);}});
-  window.webContents.on('will-frame-navigate',(event,details)=>{const url=typeof details==='string'?details:(details?.url||event.url);if(!allowed(url))event.preventDefault();});
+  window.webContents.on('will-frame-navigate',(event,details)=>{const url=typeof details==='string'?details:(details?.url||event.url);const main=details&&typeof details==='object'&&'isMainFrame' in details?details.isMainFrame:event.isMainFrame;if(!allowed(url)&&!(main===false&&policy.sitePage(url,origin)))event.preventDefault();});
   window.webContents.on('will-redirect',(event,url)=>{if(!allowed(event.url||url))event.preventDefault();});
-  window.webContents.setWindowOpenHandler(details=>{const {url}=details;const action=policy.appAction(url);if(action){void runAppAction(action,{window,referrer:details.referrer&&details.referrer.url});return{action:'deny'};}if(origin&&policy.backendNavigation(url,origin)){void window.loadURL(url);}else void openExternal(url);return{action:'deny'};});
+  window.webContents.setWindowOpenHandler(details=>{const {url}=details;const action=policy.appAction(url);if(action){void runAppAction(action,{window,referrer:details.referrer&&details.referrer.url});return{action:'deny'};}if(origin&&policy.backendNavigation(url,origin)){void window.loadURL(url);}else if(policy.sitePage(url,origin))void shell.openExternal(url);else void openExternal(url);return{action:'deny'};});
   window.webContents.on('will-attach-webview',event=>event.preventDefault());
   session.setPermissionRequestHandler((contents,permission,callback,details)=>callback(policy.workspacePermission(permission,(details&&details.requestingUrl)||contents.getURL(),origin,details&&details.mediaTypes)));
   session.setPermissionCheckHandler((contents,permission,requestingOrigin,details)=>policy.workspacePermission(permission,requestingOrigin+'/',origin,details&&details.mediaType));
-  session.webRequest.onBeforeRequest((details,callback)=>{const permitted=origin?policy.backendResource(details.url,origin):policy.startupURL(details.url);callback({cancel:!permitted});});
+  session.webRequest.onBeforeRequest((details,callback)=>{const permitted=origin?policy.backendResource(details.url,origin)||policy.sitePage(details.url,origin):policy.startupURL(details.url);callback({cancel:!permitted});});
   // The app's own words and the spellchecker follow Haskap's language in force (Settings, System, Language), which each JSON
   // answer of the backend names (X-Haskap-Language-In-Force). On macOS the system's spellchecker picks the language itself.
   if(origin)session.webRequest.onHeadersReceived((details,callback)=>{

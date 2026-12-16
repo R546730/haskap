@@ -4,7 +4,8 @@
 //   short name as the plan has them, who made it, what it said it made in its own words (its last message,
 //   harness.host.deliverables said), and then the thing itself: a document's first part, pictures, a video or
 //   sound to play, a 3D model, slides or a PDF, the first rows of what was found, the files a code change
-//   touched. Pressed, each opens whole in its viewer. Then, by name alone, the steps still to come, or once the
+//   touched, and the web page it built, running
+//   (harness.ui.site_view). Pressed, each opens whole in its viewer. Then, by name alone, the steps still to come, or once the
 //   run is over those that made nothing. A run that made nothing at all says so once, with where to see why.
 //   Each heading folds its deliverable; with many, the latest are open and they can be searched.
 // Used by: page/conversation_run.js (dlDraw, each time what the run made was read: page/entry_run.js
@@ -38,6 +39,11 @@ const DL_CSS = `
 .dl-pic .dl-left{position:absolute;inset:0;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 72%,transparent);color:var(--ink);font-weight:650;font-size:16px}
 .dl-files{list-style:none;margin:0;padding:6px 0}.dl-files li{display:flex;gap:10px;align-items:baseline;padding:4px 16px;font-size:12.5px;min-width:0}.dl-files .dl-path{font-family:var(--mono);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dl-files .add{color:var(--st-completed)}.dl-files .del{color:var(--st-failed)}
 .dl-files button{border:0;background:none;padding:0;min-height:0;font:inherit;color:inherit;text-align:start;cursor:pointer}.dl-files button:hover{text-decoration:underline;text-underline-offset:3px}
+.dl-site-stage{position:relative;aspect-ratio:16/10;background:#fff}.dl-site{direction:ltr;position:relative;overflow:hidden;background:#fff;min-width:0}.dl-site-stage > .dl-site{position:absolute;inset:0}.dl-site iframe{display:block;border:0;transform-origin:0 0;background:#fff}
+.dl-site-cover{position:absolute;inset:0;width:100%;height:100%;min-height:0;padding:0;border:0;border-radius:0;background:transparent;cursor:zoom-in}.dl-site-cover:hover{background:transparent}.dl-site-no{margin:0;padding:24px;color:#555}
+.modal.er-pop.dl-site-pop .sheet{width:min(1360px,100%);max-width:none;height:min(920px,94vh);max-height:94vh;display:flex;flex-direction:column}.modal.er-pop.dl-site-pop .sheet > .body{flex:1;min-height:0;display:grid;justify-items:center;overflow:hidden}
+.dl-site-pop .dl-site{width:100%;height:100%;min-height:0;border:1px solid var(--line);border-radius:min(12px,var(--r-cap))}.dl-site-pop .dl-site[data-width=phone]{width:min(390px,100%);height:min(844px,100%)}
+.dl-site-bar{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;padding:4px 20px 0;font-size:13px}.dl-site-bar .link{margin-inline-start:auto}.dl-site-width{border:0;background:none;padding:0;min-height:32px;color:var(--dim);font:inherit;cursor:pointer}.dl-site-width:hover{background:none;color:var(--ink)}.dl-site-width[aria-pressed=true]{color:var(--ink);font-weight:600}
 .dl-now{display:flex;gap:8px;align-items:center;margin:0;color:var(--dim);font-size:13px}.dl-now .st-ic{width:16px;height:16px}
 .dl-rest{padding:16px 0 4px}.dl-rest h3{margin:0 0 6px;font-size:13px;font-weight:600;color:var(--dim)}.dl-rest ol{list-style:none;margin:0;padding:0}.dl-rest li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;padding:3px 0;color:var(--dim);font-size:13.5px;overflow-wrap:anywhere}
 .dl-none{display:grid;justify-items:start;gap:6px;padding:8px 0 14px}.dl-none h3{margin:0;font-size:16px}.dl-none p{margin:0 0 6px;color:var(--dim)}
@@ -80,7 +86,7 @@ function dlDraw(box, me, over){
   const keep = new Map(); let at = b.list.firstChild;
   for (const x of shown) {
     const open = wsFolds.get(key(x)), code = x.g.deliverables.some(d => d.view === 'code-diff') ? erStepChange(me, x.g.node) : null;
-    const sig = JSON.stringify([x.n, x.s && crStageHead(me.v, x.s), x.g.said, x.g.state, x.g.check, over, open, code && [code.n, code.added, code.removed, code.lines, (code.files || []).map(f => [f.path, f.added, f.removed])],
+    const sig = JSON.stringify([x.n, x.s && crStageHead(me.v, x.s), x.g.said, (x.g.site || {}).digest, x.g.state, x.g.check, over, open, code && [code.n, code.added, code.removed, code.lines, (code.files || []).map(f => [f.path, f.added, f.removed])],
       x.g.deliverables.map(d => [d.id, d.version, d.in_progress, d.pending, d.earlier.length, d.progress, d.items.map(i => [i.n, i.sha256, i.name])])]);
     const was = b.kept.get(x.g.node); let e = was && was.sig === sig ? was.e : dlStep(me, x, code, {open, over, key: key(x), turn: () => { wsSetOpen(key(x), !wsFolds.get(key(x))); again(); wsFocusKey(b.list, key(x)); }});
     keep.set(x.g.node, {sig, e});
@@ -131,11 +137,65 @@ function dlStep(me, x, code, o){
   b.append(el('span', 'dl-n', String(x.n)), el('b', null, title), uiChevron()); if (by.childNodes.length) b.append(by); h.append(b); sec.append(h, body);
   body.hidden = !o.open; if (!o.open) return sec;
   if (g.said) { const p = el('div', 'dl-said'); p.dataset.part = 'run-said-made'; p.append(md(g.said)); body.append(p); dlFold(p); }
+  if (g.site && DL_HERE) body.append(dlSite(me, g, title));
   const going = g.state === 'working' && !o.over, dels = g.deliverables.filter(d => erReady(d) || (d.in_progress && !o.over && (d.items.length || (d.view === 'code-diff' && code && code.n))));
   // (A step that may change code and did not says nothing of it beside what it did make.)
   for (const d of dels) if (d.view !== 'code-diff' || (code && code.n) || dels.length === 1) body.append(dlThing(me, g, d, code));
   if (going) { const p = el('p', 'dl-now'); p.dataset.part = 'run-now'; p.append(window.HaskapStatus.icon('running'), T('Working now')); body.append(p); }
   return sec;
+}
+
+// Whether this browser is on the computer Haskap runs on: only there can a step's page be shown (its address, a name
+// under localhost, is that computer).
+const DL_HERE = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+// The widths a page is shown at, in pixels: a computer's and a phone's.
+const DL_WIDE = 1280, DL_PHONE = 390;
+
+// Asks for the address of the page step node of run id built. Returns {url, token}, or {error}.
+const dlSiteAt = (id, node) => post('/api/entry-runs/' + encodeURIComponent(id) + '/site', {node}).catch(e => ({error: String(e.message || e)}));
+
+// Puts the page at (dlSiteAt's) in view, as a window of width pixels made as small as view is, named title; a browser
+// that cannot open its address says so in view. Returns {stop()} (the page is taken out, and runs no more).
+function dlSiteIn(view, id, at, width, title){
+  const f = el('iframe'); f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-pointer-lock'); f.referrerPolicy = 'no-referrer'; f.title = title; f.dataset.part = 'run-site-frame';
+  const fit = () => { const w = view.clientWidth, h = view.clientHeight; if (!w || !h) return; const by = Math.min(1, w / width), wide = width === DL_WIDE ? Math.max(width, w) : width; f.style.width = wide + 'px'; f.style.height = Math.round(h / by) + 'px'; f.style.transform = 'scale(' + by + ')'; };
+  const size = new ResizeObserver(fit); size.observe(view); f.src = at.url; view.replaceChildren(f); fit();
+  const late = setTimeout(async () => {
+    const r = await post('/api/entry-runs/' + encodeURIComponent(id) + '/site', {token: at.token}).catch(() => null);
+    if (r && r.seen === false && f.isConnected) { size.disconnect(); view.replaceChildren(el('p', 'dim dl-site-no', T('This browser can’t show the page here. Open Haskap in Chrome, Edge or Firefox to see it.'))); }
+  }, 6000);
+  return {stop: () => { clearTimeout(late); size.disconnect(); f.remove(); }};
+}
+
+// The web page step g of run me built, running, small: it runs only while it is in view, and a press opens it big.
+function dlSite(me, g, title){
+  const box = el('div', 'dl-thing'), cap = el('p', 'dl-cap'), show = el('div', 'dl-show'), view = el('div', 'dl-site'), b = dlAll(T('Open it big'), () => dlSiteBig(me.rid, g.node, title));
+  box.dataset.part = 'run-site'; view.setAttribute('inert', ''); cap.append(el('b', null, T('What it looks like'))); b.dataset.part = 'run-site-open';
+  const cover = el('button', 'dl-site-cover'); cover.type = 'button'; cover.setAttribute('aria-label', T('Open it big')); cover.tabIndex = -1; cover.onclick = b.onclick;
+  const stage = el('div', 'dl-site-stage'); stage.append(view, cover); show.append(stage, b); box.append(cap, show);
+  let on = null, asked = false;
+  new IntersectionObserver(async (es, io) => {
+    const seen = es[es.length - 1].isIntersecting;
+    if (!seen) { asked = false; if (on) { on.stop(); on = null; } if (!box.isConnected && box.was) io.disconnect(); return; }
+    box.was = true; if (on || asked) return;
+    asked = true; const at = await dlSiteAt(me.rid, g.node);
+    if (!asked || on) return;
+    if (at.error) { box.remove(); io.disconnect(); return; }
+    on = dlSiteIn(view, me.rid, at, DL_WIDE, title);
+  }, {rootMargin: '200px'}).observe(stage);
+  return box;
+}
+
+// Opens the page step node of run id built in a pop-up, to use: as on a computer or a phone, or in the browser.
+async function dlSiteBig(id, node, title){
+  const s = erPop(title, 'wide er-pop dl-site-pop'), bar = el('div', 'dl-site-bar'), view = el('div', 'dl-site'); bar.dataset.part = 'run-site-bar'; view.dataset.part = 'run-site-big';
+  s.head.after(bar); s.body.append(view);
+  const at = await dlSiteAt(id, node); if (at.error) { view.replaceWith(el('p', 'problem', at.error)); return; }
+  let on = null;
+  const turn = width => { if (on) on.stop(); view.dataset.width = width === DL_PHONE ? 'phone' : 'wide'; on = dlSiteIn(view, id, at, width, title); for (const x of bar.querySelectorAll('[data-width]')) x.setAttribute('aria-pressed', String(Number(x.dataset.width) === width)); };
+  for (const [w, words] of [[DL_WIDE, T('Computer')], [DL_PHONE, T('Phone')]]) { const x = el('button', 'dl-site-width', words); x.type = 'button'; x.dataset.width = w; x.onclick = () => turn(w); bar.append(x); }
+  const out = el('button', 'link small', T('Open in your browser')); out.type = 'button'; out.dataset.part = 'run-site-browser'; out.onclick = () => window.nativeOpen(at.url, '_blank', 'noopener'); bar.append(out);
+  turn(DL_WIDE);
 }
 
 // Folds what a step said, p, to its first part when it is long, with Show more after it.
@@ -158,7 +218,7 @@ function dlThing(me, g, d, code){
   if (d.earlier.length && d.view !== 'code-diff') { const b = el('button', 'link small', T('Earlier versions ({n})', {n: d.earlier.length})); b.type = 'button'; b.dataset.part = 'run-file-earlier'; b.onclick = () => erOpenSet(id, d, true); cap.append(b); }
   if (!many && item.n != null) cap.append(wsIconButton(resultDownload(id, {n: item.n, file: item.name}), 'save', T('Download {name}', {name: item.name})));
   box.append(cap);
-  if (d.view === 'code-diff') { if (code && code.n) box.append(dlCode(me, g, d, code)); return box; }
+  if (d.view === 'code-diff') { const v = code && code.n ? dlCode(me, g, d, code) : null; if (v && v.childNodes.length) box.append(v); return box; }
   const got = me.dv.results || new Map(), x = got.get(item.n);
   if (d.view === 'image' || (x && x.viewer === 'image')) box.append(dlPictures(id, d));
   else if (many || !x) box.append(dlFiles(id, d));

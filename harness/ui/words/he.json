@@ -5321,5 +5321,10 @@
  "See what went wrong": "מה השתבש",
  "This run made nothing": "ההרצה הזו לא יצרה דבר",
  "What each step makes shows here as it is made.": "מה שכל שלב יוצר מופיע כאן ברגע שהוא מוכן.",
- "What it would have made": "מה שהיה נוצר"
+ "What it would have made": "מה שהיה נוצר",
+ "Computer": "מחשב",
+ "Open it big": "פתיחה בגדול",
+ "Phone": "טלפון",
+ "This browser can’t show the page here. Open Haskap in Chrome, Edge or Firefox to see it.": "הדפדפן הזה לא יכול להציג כאן את הדף. כדי לראות אותו יש לפתוח את Haskap ב-Chrome, ב-Edge או ב-Firefox.",
+ "What it looks like": "איך זה נראה"
 }

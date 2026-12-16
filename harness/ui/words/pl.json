@@ -6602,5 +6602,10 @@
  "See what went wrong": "Zobacz, co poszło nie tak",
  "This run made nothing": "To uruchomienie nic nie utworzyło",
  "What each step makes shows here as it is made.": "To, co tworzy każdy krok, pojawia się tutaj na bieżąco.",
- "What it would have made": "Co by powstało"
+ "What it would have made": "Co by powstało",
+ "Computer": "Komputer",
+ "Open it big": "Otwórz w dużym rozmiarze",
+ "Phone": "Telefon",
+ "This browser can’t show the page here. Open Haskap in Chrome, Edge or Firefox to see it.": "Ta przeglądarka nie może tu pokazać strony. Otwórz Haskap w Chrome, Edge lub Firefoksie, aby ją zobaczyć.",
+ "What it looks like": "Jak to wygląda"
 }
