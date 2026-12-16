@@ -45,6 +45,7 @@ OWN, HELPER, PAID = "own", "helper", "paid"
 
 CHATGPT, CLAUDE, KIMI_CODE, GLM_CODING, KIMI_PLATFORM = (
     "chatgpt", "claude-code", "kimi-code", "glm-coding", "kimi")
+COPILOT = "copilot"
 ANTHROPIC_API, OPENAI_API, OPENROUTER, GLM_API = "anthropic", "openai", "openrouter", "glm"
 
 # The exact tool each runtime is allowed when search is granted, and nothing
@@ -54,10 +55,14 @@ CODEX_TOOL = "web_search"
 CLAUDE_TOOL = "WebSearch"
 KIMI_CODE_TOOL = "WebSearch"
 GLM_MCP_SERVER = "web-search-prime"
-# The name Z.ai's live server lists (its page says ``webSearchPrime``).
+# The name Z.ai's live server lists; its page's ``webSearchPrime`` is allowed too
+# (harness.subscription.claude_runtime.GLM_SEARCH_TOOLS).
 GLM_TOOL = f"mcp__{GLM_MCP_SERVER}__web_search_prime"
 GLM_MCP_URL = "https://api.z.ai/api/mcp/web_search_prime/mcp"
 KIMI_PLATFORM_TOOL = "web_search"
+# GitHub's own MCP server's, built into the Copilot CLI: the one tool of it a session granted search
+# is given (harness.subscription.copilot_runtime).
+COPILOT_TOOL = "github-mcp-server/web_search"
 # Codex's search mode: "cached" (OpenAI's index) unless a run needs live pages.
 CODEX_MODE = "cached"
 CODEX_LIVE = "live"
@@ -78,6 +83,8 @@ PAID_WARNING = ("Kimi Platform search uses the Kimi Platform API and counts agai
 BILLING_NOTES = {
     KIMI_CODE: ("If Extra Usage is on in your Kimi account, searches past the membership limit "
                 "may be charged to its Extra Usage balance; Haskap can't read that setting."),
+    COPILOT: ("Each search is one prompt on your Copilot plan, on the model that uses the least of "
+              "it; past the plan, GitHub charges it where you allowed paid usage."),
 }
 # How a run's search limit is kept on each route (``ENFORCEMENT`` below,
 # docs/guides/research.md "Search limits"), in the words of its Model providers card.
@@ -93,6 +100,8 @@ LIMIT_NOTES = {
              "search, but one search may run up to 8 backend searches inside Anthropic's "
              "request, which Haskap cannot cap; it shows how many Claude Code reports."),
     GLM_CODING: "Search limit: hard. Claude Code asks Haskap before each search.",
+    COPILOT: ("Search limit: best effort. The Copilot CLI does not ask Haskap before a search; "
+              "Haskap counts each as it starts and ends the turn at the first one past the limit."),
     KIMI_PLATFORM: "Search limit: hard. Haskap sends each search itself, within the run's limit.",
     **{c: ("Search limit: hard. Haskap sends each search itself, one a request, within the run's "
            "spending limit.") for c in (ANTHROPIC_API, OPENAI_API, OPENROUTER, GLM_API)},
@@ -192,6 +201,8 @@ _FACTS: dict[str, tuple[str, str, str, str, str, str, float]] = {
                 "membership", INCLUDED, RUNTIME, KIMI_CODE_TOOL, 0.0),
     GLM_CODING: ("zai-web-search-prime", "GLM Coding Plan search (Z.ai Web Search MCP)",
                  "mcp", INCLUDED, RUNTIME, GLM_TOOL, 0.0),
+    COPILOT: ("copilot-web-search", "GitHub Copilot plan search (Copilot CLI)", "mcp", INCLUDED,
+              RUNTIME, COPILOT_TOOL, 0.0),
     KIMI_PLATFORM: ("kimi-platform", "Kimi Platform web search (paid API)", "api", API,
                     HASKAP, KIMI_PLATFORM_TOOL, 0.002),
     # (What a search on these is held at depends on the model it runs on:
@@ -205,15 +216,13 @@ _FACTS: dict[str, tuple[str, str, str, str, str, str, float]] = {
     ANTHROPIC_API: ("anthropic-web-search", "Anthropic web search (your Anthropic API key)",
                     "api", API, HASKAP, "web_search", 0.01),
 }
-SUBSCRIPTION_ROUTES = (CHATGPT, CLAUDE, KIMI_CODE, GLM_CODING)
+SUBSCRIPTION_ROUTES = (CHATGPT, CLAUDE, KIMI_CODE, GLM_CODING, COPILOT)
 # The API keys a search can be sent on, in the order Automatic takes them: the lowest known price
 # first (key_search.price); at one price, the one billed for the search alone before those billed
 # for a model's tokens too, then the one whose search is held at less.
 PAID_ROUTES = (KIMI_PLATFORM, OPENROUTER, GLM_API, OPENAI_API, ANTHROPIC_API)
 # Connections that cannot search through Haskap, and why (plain words).
 _NO_SEARCH = {
-    "copilot": "the GitHub Copilot CLI's web search can't be limited or checked by Haskap, so it "
-               "stays off",
     "local": "a local model has no web search of its own",
 }
 
@@ -334,6 +343,11 @@ ENFORCEMENT: tuple[Enforcement, ...] = (
                 "that search, and any other the same response started, may already have been "
                 "sent (recorded sent: \"unknown\"); how many backend searches one runs is not "
                 "bounded", CODEX_TOOL, backend_max=None),
+    Enforcement(COPILOT, "every model", BEST_EFFORT,
+                "nothing asks before the Copilot CLI sends a search to GitHub; Haskap counts it as "
+                "the CLI reports it starting and ends the turn at the first one past the limit",
+                "that search may already have been sent (recorded sent: \"unknown\")",
+                COPILOT_TOOL, backend_max=None),
     Enforcement(KIMI_PLATFORM, "every model", HARD,
                 "Haskap sends each search itself, taken from the run's limit and held against "
                 "the API spending cap before it is sent", "none", KIMI_PLATFORM_TOOL),
@@ -711,6 +725,9 @@ EGRESS = {
     GLM_CODING: (("api.z.ai",),
                  ("the web-search-prime MCP server is at api.z.ai/api/mcp/web_search_prime/mcp, "
                   "the host the GLM sandbox's allow-list already carries")),
+    COPILOT: (("api.githubcopilot.com",),
+              ("the Copilot CLI sends web_search to GitHub's own MCP server, "
+               "api.githubcopilot.com/mcp, on the host and with the sign-in its model requests use")),
     KIMI_PLATFORM: (("api.moonshot.ai", "api.moonshot.cn"),
                     ("Kimi Platform search is sent by Haskap with the Kimi Platform key, "
                      "through its leased connection")),
@@ -727,9 +744,22 @@ EGRESS = {
 
 
 # Returns the model a helper search turn on a connection runs on (HELPER_MODELS; "" for a
-# connection without one).
+# connection without one). A Copilot plan's models are the ones its client lists for the account:
+# the one that calls tools and uses the least of the plan (its premium-request multiplier), the
+# first listed of equals; "" (the CLI's default) before a list was read.
 def helper_model(connection: str) -> str:
-    return HELPER_MODELS.get(connection, "")
+    if connection != COPILOT:
+        return HELPER_MODELS.get(connection, "")
+    from harness.subscription import copilot_signin
+
+    rows = [r for r in (copilot_signin.account() or {}).get("model_rows") or []
+            if isinstance(r, dict) and r.get("id") and r.get("tools", True)
+            and not r.get("needs_enabling")]
+    if not rows:
+        return ""
+    best = min(rows, key=lambda r: r["multiplier"] if isinstance(r.get("multiplier"), int | float)
+               else 1.0)
+    return f"copilot/{best['id']}"
 
 
 # Says why a helper search turn on a connection is not used under Strict search limits:

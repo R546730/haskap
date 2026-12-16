@@ -63,7 +63,7 @@ def world(monkeypatch, tmp_path):
     monkeypatch.setattr(entries_routes, "_need_blocks", blocks)
     monkeypatch.setattr(search_service, "plans", lambda rts=None: [
         {"name": n, "available": n in state["searching"]}
-        for n in ("ChatGPT", "Claude", "Kimi Code", "GLM Coding")])
+        for n in ("ChatGPT", "Claude", "Kimi Code", "GLM Coding", "GitHub Copilot")])
     monkeypatch.setattr(entries_routes, "support_of", lambda m: [])
     monkeypatch.setattr(entries_routes, "images_of", lambda m: None)
     return state
@@ -224,7 +224,7 @@ def test_a_feature_need_is_an_optional_line_not_a_need(world):
         "without": "Hermes works without it", "state": "", "setup": "connect"}, {
         "kind": "feature", "accounts": [], "met": False, "done": "", "state": "", "setup": "plan",
         "bills": False,
-        "text": ("Web search needs a ChatGPT, Claude, Kimi Code or GLM Coding plan, or paid web "
+        "text": ("Web search needs a ChatGPT, Claude, Kimi Code, GLM Coding or GitHub Copilot plan, or paid web "
                  "search on an Anthropic, GLM, Kimi, OpenAI or OpenRouter key"),
         "without": "Hermes works without it"}]
     accounts.save("telegram", {"TELEGRAM_BOT_TOKEN": "stand-in-0000"})
@@ -252,7 +252,7 @@ def test_a_feature_need_is_an_optional_line_not_a_need(world):
 # and keys can search, from the search routes themselves; met once one is connected, saying which. Vane,
 # which does nothing without search, says so and is not called optional; it is no hard need.
 def test_what_searches_says_which_plans_can(world):
-    line = ("Web search needs a ChatGPT, Claude, Kimi Code or GLM Coding plan, or paid web search "
+    line = ("Web search needs a ChatGPT, Claude, Kimi Code, GLM Coding or GitHub Copilot plan, or paid web search "
             "on an Anthropic, GLM, Kimi, OpenAI or OpenRouter key")
     for i, e in registry.entries().items():
         found = [f for f in entries_routes.card(e)["feature_needs"] if "Web search" in f["text"]]

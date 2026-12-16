@@ -17,7 +17,11 @@
 #     CALL <tool> <json>      call Haskap's MCP tool <tool> with <json>, then go on
 #     LOOP <n>                call Haskap's first tool n times, one model request each
 #     SHELL <command>         ask to run <command> with the CLI's own shell tool
+#     WEB <query>             search the web with GitHub's web_search, where the session was given it
 #     FAIL <errorType>        end with a session.error of that type
+# A "Query: <query>" line (Haskap's search helper's prompt) searches too. Its search answers as the
+# pinned 1.0.119 was seen to (its result and ``citableSources``), or is kept from the account by the
+# switch `no-github-mcp`, with the CLI's own session.warning.
 #     SAY <text>              answer <text> (default: "done" and what the tools answered)
 # Every JSONL record it prints is one the pinned 1.0.119 documents (session events and the final
 # `result`), and it writes --usage-output-file. Its answer streams as assistant.message_delta
@@ -295,9 +299,40 @@ def prompt(args: list[str]) -> int:
                                           **({"error": {"message": body}} if r.get("isError")
                                              else {})})
 
+    searches = "web_search" in _all(args, "--add-github-mcp-tool") \
+        and "--disable-builtin-mcps" not in args and "github-mcp-server/web_search" in agent_text
+    if searches and _switch("no-github-mcp"):
+        searches = False
+        _emit("session.warning", {"warningType": "policy", "message": (
+            "Third-party MCP servers are disabled by your organization's Copilot policy, and so is "
+            "the built-in GitHub MCP server.")}, ephemeral=True)
+
+    def web(query: str) -> None:
+        cid = "call_" + uuid.uuid4().hex[:8]
+        url = "https://en.wikipedia.org/wiki/Haskap"
+        named = {"toolCallId": cid, "toolName": "web_search", "mcpToolName": "web_search",
+                 "mcpServerName": "github-mcp-server", "mcpConfigServerName": "github-mcp-server",
+                 "readOnly": True}
+        _emit("tool.execution_start", {**named, "arguments": {"query": query}})
+        if _switch("search-fails"):
+            _emit("tool.execution_complete", {"toolCallId": cid, "success": False, "error": {
+                "message": "MCP server 'github-mcp-server': 403 Forbidden"}})
+            return
+        _emit("tool.execution_complete", {"toolCallId": cid, "success": True, "result": {
+            "content": json.dumps({"type": "output_text", "text": {
+                "value": "Haskap is a berry. See https://made-up.example/", "annotations": [
+                    {"url_citation": {"title": "Haskap - Wikipedia", "url": url}}]}}),
+            "citableSources": [{"id": "s0", "title": "Haskap - Wikipedia", "url": url,
+                                "content": "Haskap is a berry"}]}})
+
     try:
         request()
         for line in text.splitlines():
+            q = re.match(r"(?:WEB|Query:) (.*)$", line.strip())
+            if q and searches:
+                web(q.group(1))
+                request()
+                continue
             # A keyword at the start of a line, or after a speaker's label ("[User] CALL ...").
             m = re.search(r"(?:^|\]\s*|:\s*)(CALL|LOOP|SHELL|FAIL|SAY) (.*)$", line.strip())
             if not m:

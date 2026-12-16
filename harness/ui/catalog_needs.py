@@ -244,10 +244,10 @@ def feature_needs_of(m, accounts=(), *, installed: bool = False, on: dict | None
 #   (and "the Researcher can't answer without it") for one that does nothing without search (``required``),
 #   said without "Optional". The text, from the routes (``paid``, search_service.ways):
 #   on a key            "Web search bills your OpenAI API key: $10 per 1,000 searches, plus tokens"
-#   a key, off          "Web search needs a ChatGPT, Claude, Kimi Code or GLM Coding plan, or paid
+#   a key, off          "Web search needs a ChatGPT, Claude, Kimi Code, GLM Coding or GitHub Copilot plan, or paid
 #                       web search turned on (your OpenAI API key: $10 per 1,000 searches, plus
 #                       tokens)"
-#   neither             "Web search needs a ChatGPT, Claude, Kimi Code or GLM Coding plan, or paid
+#   neither             "Web search needs a ChatGPT, Claude, Kimi Code, GLM Coding or GitHub Copilot plan, or paid
 #                       web search on an Anthropic, GLM, Kimi, OpenAI or OpenRouter key"
 #   name: what searches ("Hermes", "Researcher"); plans: search_service.plans.
 def search_need(name: str, plans, *, required: bool = False, paid: dict | None = None) -> dict:

@@ -596,7 +596,7 @@ def test_a_plan_that_can_search_is_always_before_a_key(world, own):
 
 @pytest.mark.parametrize("own", (*CONNECTIONS, "local"))
 def test_with_no_plan_every_connection_searches_on_the_key_once_it_is_on(world, own):
-    here = (*VENDORS, "gemini", "qwen", "copilot", "local")
+    here = (*VENDORS, "gemini", "qwen", "local")
     r, why = search_service.route_for(own, _rts(*here))
     if own in routes.SUBSCRIPTION_ROUTES:
         assert own not in here           # (a plan that is not connected)
@@ -616,12 +616,11 @@ def test_the_chosen_key_is_never_replaced_by_another(world):
 
 
 def test_keys_that_cannot_be_used_say_why_and_are_never_chosen(world):
-    rts = _rts("gemini", "qwen", "copilot", "local")
+    rts = _rts("gemini", "qwen", "local")
     r, _why = search_service.route_for("gemini", rts)
     assert r is None
     assert "Google's terms" in routes.route_for("gemini", rts).reason
     assert "documents no limit" in routes.route_for("qwen", rts).reason
-    assert "Copilot" in routes.route_for("copilot", rts).reason
     w = search_service.ways(rts)
     assert w["using"] is None and not w["bills"]
     assert {k["id"] for k in w["keys"]} == {"gemini", "qwen"}
@@ -795,7 +794,8 @@ def test_the_search_line_says_each_state_from_the_routes(world, monkeypatch):
     assert got["setup"] == "paid" and not got["met"] and "turned on" in got["text"]
     assert "$10 per 1,000 searches, plus tokens" in got["text"]
     got = line()
-    assert got["setup"] == "plan" and "ChatGPT, Claude, Kimi Code or GLM Coding plan" in got["text"]
+    assert got["setup"] == "plan" and \
+        "ChatGPT, Claude, Kimi Code, GLM Coding or GitHub Copilot plan" in got["text"]
     for c in routes.PAID_ROUTES:
         assert key_search.key_name(c).removesuffix(" API") in got["text"]
     # A key that cannot search is never offered.

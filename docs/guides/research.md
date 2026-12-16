@@ -73,12 +73,13 @@ Which search a call uses is decided from one record
 | ChatGPT plan (Codex) | OpenAI's hosted `web_search` tool, inside the request Codex sends on the plan, in `cached` mode (OpenAI's index) by default and `live` when the task needs current evidence. Results are the links OpenAI cites. OpenAI [says](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) web search is subject to model and account or workspace policy. | OpenAI documents no separate charge; Haskap assumes it uses the plan's usage. |
 | Claude subscription (Claude Code) | Claude Code's `WebSearch` (titles and URLs; `WebFetch` stays off). | Anthropic documents no separate charge on a subscription; Haskap assumes it uses the plan's usage. |
 | Kimi Code (Kimi Code CLI) | The CLI's `WebSearch` (`FetchURL` stays off). | Kimi documents no separate charge; Haskap assumes it uses the membership's usage. With Extra Usage on, searches past the membership limit may be charged to its Extra Usage balance; Haskap cannot read that setting. |
-| GLM Coding Plan (Claude Code) | Z.ai's `web-search-prime` MCP server (tool `web_search_prime`). | Included in the plan; Z.ai counts each search against the plan. |
+| GLM Coding Plan (Claude Code) | Z.ai's `web-search-prime` MCP server (tool `web_search_prime`, or `webSearchPrime` as its page names it). | Included in the plan; Z.ai counts each search against the plan. |
+| GitHub Copilot plan (Copilot CLI) | GitHub's own `web_search`, the one tool of the CLI's built-in GitHub MCP server a search session is given. Results are the sources the CLI reports (`citableSources`). Not on an account whose organization turns that server off. | Each search is one prompt on the plan, on the model the account offers that uses the least of it; GitHub may charge past the plan where paid usage is allowed. |
 | Kimi Platform (paid API) | Kimi Platform web search, sent by Haskap with the API key. | Paid per search ([Paid search](#paid-search)). |
 
 | API keys (Kimi, GLM, OpenRouter, OpenAI, Anthropic) | The vendor's own web search, sent by Haskap with the key. | Billed to the key, only when no plan can search and Paid web search is on ([Paid search](#paid-search)). |
 
-A Gemini key, a Qwen key, a GitHub Copilot plan and a local model have no search
+A Gemini key, a Qwen key and a local model have no search
 route ([Connections that cannot search](#connections-that-cannot-search)). An
 agent on any of them searches through a connected plan that can, or a key. A
 selected route is used as it is or refused, never replaced by another, and a
@@ -160,9 +161,6 @@ what the model wrote. Each result is shown as a link to its source, as OpenAI an
   no limit to set, so its cost cannot be held. Its Chat Completions answer does not
   return sources, and its Anthropic-compatible tool works only with Claude Code's
   own client identifier.
-* **GitHub Copilot.** The CLI's web search is a tool of GitHub's remote MCP server,
-  or one the model's provider runs inside its request. Haskap can neither ask
-  before each search nor read its results.
 * **Local model.** It has no search of its own.
 
 ## Network controls

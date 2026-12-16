@@ -42,6 +42,7 @@ _WHO = {"chatgpt": ("OpenAI", "ChatGPT sign-in", "Codex", "codex"),
         "claude-code": ("Anthropic", "Claude sign-in", "Claude Code", "claude_code"),
         "kimi-code": ("Kimi", "Kimi Code sign-in", "Kimi Code CLI", "kimi_code"),
         "glm-coding": ("Z.ai", "GLM Coding Plan key", "Claude Code", "claude_code"),
+        "copilot": ("GitHub", "Copilot sign-in", "GitHub Copilot CLI", "copilot"),
         # An API key's (harness.providers.search.key_search): no runtime runs it, so a refusal
         # stands until the key changes or the person chooses it again in Settings.
         "kimi": ("Kimi", "API key", "", ""), "glm": ("Z.ai", "API key", "", ""),
@@ -106,6 +107,12 @@ def signin_of(connection: str) -> str:
 
             fp = glm_coding.fingerprint()
             fields = {"key": fp} if fp else {}
+        elif connection == "copilot":
+            from harness.subscription import copilot_signin
+
+            acc = copilot_signin.account() or {}
+            fields = {k: acc.get(k) for k in ("account", "plan", "sku", "connected_at")
+                      } if acc else {}
         elif not _WHO.get(connection, ("", "", "", ""))[3]:
             from harness.runtime import provider_keys
 
@@ -202,7 +209,8 @@ def kind_of(message: str) -> str:
         return "quota"
     if any(w in m for w in ("cancel", "interrupt", "stopped")):
         return "cancelled"
-    if any(w in m for w in ("denied", "refused", "not allowed", "permission")):
+    if any(w in m for w in ("denied", "refused", "not allowed", "permission",
+                             "disabled by your organization")):
         return "refused"
     return "failed"
 
