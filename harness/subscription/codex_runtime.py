@@ -65,7 +65,7 @@ FEATURES_OFF = (
     "shell_tool", "skill_mcp_dependency_install", "skill_search", "sleep_tool",
     "system_proxy_fallback", "tool_call_mcp_elicitation", "tool_suggest", "unified_exec",
     "unified_exec_tty", "unbounded_connection_retries", "workspace_dependencies",
-    "worktrees", "write_stdin_approval",
+    "worktrees", "write_stdin_approval", "view_image",
 )
 TOOL_TIMEOUT_SECONDS = 1800
 # A turn's items that are not a tool call: any other started item means the

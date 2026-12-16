@@ -113,7 +113,7 @@ HOOK_TIMEOUT = 120
 # off (its arguments are encrypted, which Haskap's proxy cannot read).
 KEPT_ON = ("hooks", "shell_tool", "unified_exec", "unified_exec_tty", "shell_snapshot",
            "write_stdin_approval", "code_mode", "code_mode_only", "code_mode_host",
-           "multi_agent")
+           "multi_agent", "view_image")
 # The variable its provider reads the run's grant token from (env_key; its manifest's
 # models.env.key): a name of its own, never OPENAI_API_KEY, which a skill pack's tools may read
 # as their own (a tool route of the pack's, on its own grant: harness.entries.run).
