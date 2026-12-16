@@ -100,6 +100,32 @@ def test_its_configuration_is_one_provider_at_the_proxy_and_nothing_of_its_own()
         assert {"--no-extensions", "--no-skills", "--no-approve"} <= set(runner.QUIET_FLAGS)
 
 
+# pi reasons and reads images where the model can (its models.json "reasoning" and "input"),
+# from Haskap's capability registry, not its text-only, no-thinking default.
+def test_pi_models_carry_reasoning_and_image_input_from_the_registry(monkeypatch):
+    from dataclasses import dataclass
+
+    from adapters.pi_adapter import runner
+    from harness.catalog import capabilities
+
+    @dataclass
+    class _Cap:
+        caps: frozenset
+        reasoning: str
+        context: int = 200000
+        max_output: int = 64000
+
+    with tempfile.TemporaryDirectory() as d:
+        monkeypatch.setattr(capabilities, "capability",
+                            lambda route, model: _Cap(frozenset({"vision"}), "in_output"))
+        m = runner.models(_ctx(Path(d), "openai/gpt-5", "api_key"))["providers"]["haskap"]["models"][0]
+        assert m["reasoning"] is True and m["input"] == ["text", "image"]
+        monkeypatch.setattr(capabilities, "capability",
+                            lambda route, model: _Cap(frozenset(), "none"))
+        m2 = runner.models(_ctx(Path(d), "openai/gpt-5", "api_key"))["providers"]["haskap"]["models"][0]
+        assert m2["reasoning"] is False and m2["input"] == ["text"]
+
+
 @pytest.mark.skipif(oc._node() is None, reason="no Node to load the extension module with")
 def test_its_extension_blocks_what_the_check_refuses_and_fails_closed(tmp_path):
     # Loaded outside pi: its import of pi's own package resolves from the installation.

@@ -127,8 +127,10 @@ def _wire(ctx) -> tuple[str, str]:
     return "openai-completions", base
 
 
-# Returns: The token limits Haskap's catalogue records for ``ctx.model`` on its route, as its
-#   model fields ({"contextWindow", "maxTokens"}), or {}.
+# Returns: The model fields Haskap's catalogue records for ``ctx.model`` on its route, in pi's
+#   own shape ({"contextWindow", "maxTokens", "reasoning", "input"}; "input" is ["text", "image"]
+#   for a model that sees images, else ["text"]): so pi reasons and reads images where the model
+#   can, instead of its text-only, no-thinking default. {} when the model is not recorded.
 def _limits(ctx) -> dict:
     from harness.catalog import capabilities
 
@@ -137,9 +139,15 @@ def _limits(ctx) -> dict:
         c = capabilities.capability(route, bare)
     except Exception:
         return {}
-    if c is None or not c.context:
+    if c is None:
         return {}
-    return {"contextWindow": c.context, **({"maxTokens": c.max_output} if c.max_output else {})}
+    out: dict = {"reasoning": c.reasoning in ("in_output", "reasons"),
+                 "input": ["text", "image"] if "vision" in c.caps else ["text"]}
+    if c.context:
+        out["contextWindow"] = c.context
+        if c.max_output:
+            out["maxTokens"] = c.max_output
+    return out
 
 
 # Returns: Its models.json for the run: the one provider at Haskap's proxy, the run's model.

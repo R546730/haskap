@@ -111,11 +111,20 @@ def config_text(ctx, hook: str) -> str:
     from harness.catalog import capabilities
 
     context = model_env.context_window(ctx) or DEFAULT_CONTEXT
+    # What the model can do, as Kimi's own model capabilities (src/kimi_cli/llm.py: "thinking"
+    # lets it reason, "image_in" lets ReadMediaFile show it an image), from Haskap's registry: so
+    # Kimi reasons and reads images where the model can, not its text-only, no-thinking default.
+    cap_list: list[str] = []
     try:
-        reasons = capabilities.reasons(ctx.model)
+        if capabilities.reasons(ctx.model):
+            cap_list.append("thinking")
+        route = ctx.model.split("/", 1)[0]
+        c = capabilities.capability(route, _bare(ctx))
+        if c is not None and "vision" in c.caps:
+            cap_list.append("image_in")
     except Exception:
-        reasons = None
-    caps = '\ncapabilities = ["thinking"]' if reasons else ""
+        cap_list = []
+    caps = ("\ncapabilities = [" + ", ".join(_q(x) for x in cap_list) + "]") if cap_list else ""
     return "\n".join([
         "# Written by Haskap for this run (adapters/kimi_cli_adapter/runner.py), read-only.",
         f"default_model = {_q(PROVIDER)}",

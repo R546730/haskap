@@ -83,7 +83,7 @@ def test_it_keeps_its_shell_code_mode_and_hooks_and_nothing_else():
     from adapters.codex_adapter import runner
 
     for kept in ("shell_tool", "unified_exec", "hooks", "code_mode", "code_mode_only",
-                 "multi_agent"):
+                 "multi_agent", "view_image"):
         assert kept not in runner.FEATURES_OFF
     for off in ("image_generation", "apps", "plugins", "browser_use", "computer_use",
                 "memories", "multi_agent_v2"):

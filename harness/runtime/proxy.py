@@ -423,11 +423,25 @@ def model_row(grant) -> dict:
     full = grant.model
     bare = full.split("/", 1)[1] if "/" in full else full
     context = output = 0
+    tags: list[str] = []
+    route = grant.rehost or grant.adapter
     with contextlib.suppress(Exception):
         from harness.catalog import capabilities
 
-        lim = capabilities.limits(grant.rehost or grant.adapter, bare) or {}
+        lim = capabilities.limits(route, bare) or {}
         context, output = int(lim.get("context") or 0), int(lim.get("max_output") or 0)
+    # Its vision and reasoning (read on its own, so an unknown limit does not lose them), so a
+    # client that reads them from the listing (Roo Code's ``tags``: vision, reasoning) sees what
+    # the model can do, not a text-only default.
+    with contextlib.suppress(Exception):
+        from harness.catalog import capabilities
+
+        cap = capabilities.capability(route, bare)
+        if cap is not None:
+            if "vision" in cap.caps:
+                tags.append("vision")
+            if cap.reasoning in ("in_output", "reasons"):
+                tags.append("reasoning")
     if not context or not output:
         with contextlib.suppress(Exception):
             from harness.providers import models_dev
@@ -439,7 +453,7 @@ def model_row(grant) -> dict:
             "owned_by": full.split("/", 1)[0] if "/" in full else "haskap", "name": bare,
             "description": f"The run's model, through Haskap ({full})",
             "context_window": context, "max_tokens": output, "type": "language",
-            "pricing": {"input": "0", "output": "0"}}
+            "tags": tags, "pricing": {"input": "0", "output": "0"}}
 
 
 HOSTED_TOOLS = ("web_search", "web_fetch", "code_execution", "file_search",

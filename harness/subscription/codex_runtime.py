@@ -64,7 +64,7 @@ FEATURES_OFF = (
     "plugin_sharing", "plugins", "realtime_conversation", "remote_plugin", "shell_snapshot",
     "shell_tool", "skill_mcp_dependency_install", "skill_search", "sleep_tool",
     "system_proxy_fallback", "tool_call_mcp_elicitation", "tool_suggest", "unified_exec",
-    "unified_exec_tty", "unbounded_connection_retries", "view_image", "workspace_dependencies",
+    "unified_exec_tty", "unbounded_connection_retries", "workspace_dependencies",
     "worktrees", "write_stdin_approval",
 )
 TOOL_TIMEOUT_SECONDS = 1800
