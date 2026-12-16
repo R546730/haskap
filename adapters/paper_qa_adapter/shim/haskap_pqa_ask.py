@@ -13,7 +13,10 @@
 #   (multimodal, described by its enrichment model), its index in the given folder, its
 #   PDFs read by the reader --reader names (its own packages: pypdf, its default; pypdf with
 #   pdfplumber's figures and tables, "pypdf-enhanced"; PyMuPDF; Docling; Nvidia's
-#   nemotron-parse), as its parsing.parse_pdf setting. With --web (a run with a search
+#   nemotron-parse), as its parsing.parse_pdf setting. With --search it searches the papers'
+#   index for the words instead of answering; with --answers-index too, it searches the index
+#   of prior answers PaperQA keeps as it answers (its `pqa --index answers search`), so a later
+#   search reuses earlier work. With --web (a run with a search
 #   grant), it first searches the web once for the question through Haskap's search service
 #   (HASKAP_SEARCH_URL), has Haskap open each page found (HASKAP_FETCH_URL; both on the run's one way out, counted against the run's
 #   search and fetch limits) and writes each page's text as a text paper (web-<n>.txt,
@@ -42,6 +45,8 @@ from pathlib import Path
 # The most results one search asks for, and the most of a page's text a paper keeps.
 WEB_RESULTS = 5
 PAGE_CHARS = 200_000
+# The most of a prior answer's text a "index: answers" search shows under its question.
+ANSWER_SNIPPET = 500
 
 # Its PDF readers (its packages/), by the name a task gives one: the function its
 # parsing.parse_pdf setting names. pypdf is the one a plain install of PaperQA reads with
@@ -237,13 +242,23 @@ def files_of(session, papers: Path) -> dict[str, str]:
 
 
 # Its `pqa search`: the papers' index (built, or brought up to date with the folder, as its
-# own get_directory_index does) searched for ``words`` with its full-text search; writes
-# report.md (each matching paper, best first) and search.json.
+# own get_directory_index does) searched for ``words`` with its full-text search; or, with
+# --answers-index, the index of prior answers PaperQA keeps as it answers (its `pqa --index
+# answers search`), so a later question reuses earlier work. Writes report.md (each match, best
+# first) and search.json.
 # Returns: 0 with matches, 3 with none.
 def search(words: str, args) -> int:
     import asyncio
 
     from paperqa.agents.main import index_search
+
+    if args.answers_index:
+        # Its prior-answers index ("answers"), in the index folder kept for the papers (every
+        # earlier ask wrote its answer there, agent_query.answers_index): searched on its own,
+        # no papers index built.
+        found = asyncio.run(index_search(words, index_name="answers",
+                                         index_directory=args.index))
+        return _write_answers(words, found, Path(args.out))
     from paperqa.agents.search import get_directory_index
 
     settings = settings_for(args)
@@ -264,6 +279,35 @@ def search(words: str, args) -> int:
                                                  "results": rows}, indent=2) + "\n",
                                      encoding="utf-8")
     print(f"{len(rows)} paper(s) match")
+    return 0 if rows else 3
+
+
+# Writes the prior answers ``found`` (its answers index's hits for ``words``: each an
+# AnswerResponse and its file) to report.md (the question, then its answer's start) and
+# search.json, in ``out``.
+# Returns: 0 with matches, 3 with none.
+def _write_answers(words: str, found, out: Path) -> int:
+    rows = []
+    for response, filename in found:
+        session = getattr(response, "session", None)
+        rows.append({"file": filename,
+                     "question": (getattr(session, "question", "") or "").strip(),
+                     "answer": (getattr(session, "answer", "") or "").strip()})
+    out.mkdir(parents=True, exist_ok=True)
+    lines = [f"# Prior answers matching: {words}", ""]
+    if rows:
+        for n, r in enumerate(rows, 1):
+            snippet = r["answer"][:ANSWER_SNIPPET] + ("…" if len(r["answer"]) > ANSWER_SNIPPET
+                                                      else "")
+            lines += [f"{n}. **{r['question'] or '(question)'}**", "",
+                      snippet or "(no answer)", ""]
+    else:
+        lines.append("No prior answer matches.")
+    (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (out / "search.json").write_text(json.dumps({"query": words, "index": "answers",
+                                                 "results": rows}, indent=2) + "\n",
+                                     encoding="utf-8")
+    print(f"{len(rows)} prior answer(s) match")
     return 0 if rows else 3
 
 
@@ -377,6 +421,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="first add the pages a web search finds as text papers")
     ap.add_argument("--search", action="store_true",
                     help="its `pqa search`: the papers' index searched for the words")
+    ap.add_argument("--answers-index", action="store_true",
+                    help="search its index of prior answers, not the papers (with --search)")
     ap.add_argument("--zotero", default="",
                     help="its Zotero papers: ZoteroDB.iterate's options, as JSON")
     ap.add_argument("--zotero-storage", default="",
