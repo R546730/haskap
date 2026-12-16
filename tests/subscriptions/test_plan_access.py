@@ -40,7 +40,7 @@ from tests.support.limit_world import connect
 
 HS = "kimi-code/kimi-for-coding-highspeed"
 KFC = "kimi-code/kimi-for-coding"
-ALL = ("k3", "k3-256k", "kimi-for-coding", "kimi-for-coding-highspeed")
+ALL = ("k3.1-pro", "k3", "k3-256k", "kimi-for-coding", "kimi-for-coding-highspeed")
 # Kimi's answer in the live run, with the trailer its text carried there.
 REFUSED = ("Your current subscription does not have access to kimi-for-coding-highspeed. "
            "Upgrade to higher-tier Kimi Code plans. Upgrade: Upgrade: https://www.kimi.com/code")

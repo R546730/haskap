@@ -68,15 +68,14 @@ def _judge(route: str, refs) -> dict:
 
 # ------------------------------------------------------------------------------ Kimi Code
 
-K3, K3_256, KFC, HS = ("kimi-code/k3", "kimi-code/k3-256k", "kimi-code/kimi-for-coding",
-                       "kimi-code/kimi-for-coding-highspeed")
+KFC, HS = "kimi-code/kimi-for-coding", "kimi-code/kimi-for-coding-highspeed"
 K31, K31_HS = "kimi-code/k3.1-pro", "kimi-code/k3.1-pro-highspeed"
-KIMI = (K31, K31_HS, K3, K3_256, KFC, HS)
-# "Plus and above" (Moderato on the legacy ladder): K3.1 Pro, K3, K3 256K, Kimi for Coding;
+KIMI = (K31, K31_HS, KFC, HS)
+# "Plus and above" (Moderato on the legacy ladder): K3.1 Pro, Kimi for Coding;
 # the two Highspeed models "Pro and above" (Allegretto).
-PLUS = frozenset({K31, K3, K3_256, KFC})
+PLUS = frozenset({K31, KFC})
 EVERY = frozenset(KIMI)
-# tier: (the models Kimi says it includes, the window of K3 and K3.1 Pro there).
+# tier: (the models Kimi says it includes, the window of K3.1 Pro there).
 KIMI_TIERS = {
     "Go": (frozenset(), None), "Plus": (PLUS, 262144), "Pro": (EVERY, 1048576),
     "Max": (EVERY, 1048576), "Ultra": (EVERY, 1048576),
@@ -105,11 +104,11 @@ CN_TIERS.update({"Plus会员": (PLUS, 262144), "Allegretto 会员": (EVERY, 1048
 # Every Kimi Code tier, as the Kimi Code CLI reports it (userLevelName) and Continue with Kimi
 # keeps it, on an international and on a mainland China account: shown as "Kimi Code · <tier>",
 # the connection ready, each model Available exactly where Kimi documents it and otherwise
-# not_in_plan naming the tier; K3's and K3.1 Pro's window by tier.
+# not_in_plan naming the tier; K3.1 Pro's window by tier.
 @pytest.mark.parametrize("tier,region", [(t, "global") for t in KIMI_TIERS]
                          + [(t, "REGION_CN") for t in CN_TIERS])
 def test_every_kimi_code_tier(monkeypatch, tier, region):
-    included, k3_window = (KIMI_TIERS if region == "global" else CN_TIERS)[tier]
+    included, k31_window = (KIMI_TIERS if region == "global" else CN_TIERS)[tier]
     monkeypatch.setattr(kimi_server, "installed", lambda: {"version": "t", "standin": True})
     # The CLI server's userinfo answer, as Continue with Kimi reads it.
     # The fields Kimi's own userinfo fixture has beside the name (a numeric userLevel and the
@@ -127,9 +126,26 @@ def test_every_kimi_code_tier(monkeypatch, tier, region):
     assert {m for m, a in got.items() if a["available"]} == included, got
     for m in set(KIMI) - included:
         assert got[m]["kind"] == "not_in_plan" and f"({tier})" in got[m]["reason"], got[m]
-    for m in (K3, K31):
-        if m in included:
-            assert got[m].get("context") == k3_window, got[m]
+    if K31 in included:
+        assert got[K31].get("context") == k31_window, got[K31]
+
+
+# K3 and K3 256K leave the Kimi Code plan on 18 December 2026 (Kimi's models page): offered until
+# that day and unavailable from it, said with the day; never proposed in a recommended setup, before
+# it either; K3.1 Pro, which Kimi names in their place, and the Kimi Platform's own K3 stay.
+def test_k3_leaves_the_kimi_code_plan_on_its_day_and_is_not_recommended_before():
+    import datetime as dt
+
+    from harness.runtime import model_orders
+
+    for ref in ("kimi-code/k3", "kimi-code/k3-256k"):
+        assert availability.catalogue_refusal("kimi-code", ref, dt.date(2026, 12, 17)) is None
+        kind, why = availability.catalogue_refusal("kimi-code", ref, dt.date(2026, 12, 18))
+        assert kind == "retired" and "18 Dec 2026" in why
+        assert not any(ref in tier for kinds in model_orders.ORDERS.values() for tier in kinds)
+    later = dt.date(2027, 6, 1)
+    assert availability.catalogue_refusal("kimi-code", K31, later) is None
+    assert availability.catalogue_refusal("kimi", "kimi/kimi-k3", later) is None
 
 
 # Not signed in, the Kimi Code card asks for the sign-in Kimi uses for a subscription (its own CLI
