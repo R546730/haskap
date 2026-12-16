@@ -35,8 +35,9 @@ MECHANISMS = {
     # line says so.
     "same-process": "model-written code shares the model client's process",
     # The model's commands run only in containers of the engine Haskap gives the program
-    # (harness.runtime.container_engine): each a sandbox of its own whose environment is its
-    # image's alone, with none of the program's processes in sight.
+    # (harness.runtime.container_engine, or the machine's own daemon for a machine-appliance):
+    # each a sandbox of its own whose environment is its image's alone, with none of the
+    # program's processes in sight.
     "container": "commands run in Haskap's container sandboxes",
     # The program runs no command and no code of the model's (its own fixed programs only),
     # which the jail's own protections cover.
@@ -129,6 +130,11 @@ GUARDS: dict[str, tuple[str, str]] = {
                        "its shell environment policy excludes OPENAI_API_KEY (shim/codex)")),
     "strix": ("container", ("its model's commands run only in its containers, each checked by "
               "the engine Haskap gives it")),
+    "artex": ("container", ("its appliance runs as containers on the machine's own Docker daemon "
+              "Haskap gives it (sandbox.needs machine-appliance); the model's commands run in "
+              "per-task worker containers (their own user and egress net) that hold no grant, and "
+              "the grant token reaches only its panel container, which drives the model through "
+              "the machine-side relay of the run's way out and runs no command of the model's")),
     "pdf-math-translate": ("no-model-code", "runs no command"),
     "hermes-agent": ("confined-shell", ("the bash its terminal runs is Haskap's confined shell "
                      "(first on its PATH, and its SHELL); every program its processes holding "
