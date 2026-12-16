@@ -337,12 +337,14 @@ function crSteps(list, me){
     const g = ((me.dv || {}).groups || []).find(x => x.node === s.id), made = g ? g.deliverables.filter(erReady) : [];
     if (made.length) {
       const box = el('div', 'cr-step-made');
-      for (const d of made) {
+      for (const d of made.length > CR_MADE + 1 ? made.slice(-CR_MADE) : made) {
         const b = el('button', 'cr-made'); b.type = 'button'; b.dataset.part = 'run-step-made'; b.dataset.dv = d.id; b.dataset.key = d.id; b.title = T('Open in Deliverables');
         b.append(d.view === 'code-diff' ? T('Code change') : d.name);
         if (d.view === 'code-diff') { const c = erStepChange(me, g.node); if (c.lines) b.append(el('span', 'add', '+' + c.added), el('span', 'del', '−' + c.removed)); }
         b.onclick = () => wsOpen('deliverables', {dv: d.id}); box.append(b);
       }
+      if (made.length > CR_MADE + 1) { const b = el('button', 'cr-made', T('Show all {n}', {n: made.length})); b.type = 'button'; b.dataset.part = 'run-step-made-all'; b.dataset.key = 'all:' + s.id;
+        b.onclick = () => wsOpen('deliverables', {dv: made[0].id}); box.append(b); }
       li.append(box);
     }
     list.append(li);
@@ -383,6 +385,8 @@ function crLive(v, say){
   return box;
 }
 
+// How many of the things a step made Workflow names, the newest; all of them are in Deliverables.
+const CR_MADE = 3;
 // Workflow's view, steps or graph, as the person chose it last.
 let crView = 'steps';
 

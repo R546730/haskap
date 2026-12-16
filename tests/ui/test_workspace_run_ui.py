@@ -262,15 +262,23 @@ def test_the_panel_while_a_run_goes_and_after_it_failed(journey, tmp_path):
         page.click("[data-part=run-kind][data-kind=code-diff]")
         assert page.js("return [...document.querySelectorAll('[data-part=run-group]')].filter(g => !g.hidden).map(g => g.dataset.node)") == ["home", "shop"]
         page.click("[data-part=run-kind][data-kind='']")
-        # Changes: file by file, each with who changed it; a long one a press away.
+        # Changes: more than a few files are a list, each with who changed it; one opens by a press,
+        # all of them by Expand all, and a long one shows more by another.
         _tab(page, "changes")
         page.js("await until(() => document.querySelector('[data-part=run-changes] [data-part=entry-run-diff-file]'), 15000); return 1")
         ch = page.js("""const s = document.querySelector('[data-part=run-changes]');
-            return {text: s.innerText, files: [...s.querySelectorAll('[data-part=entry-run-diff-file]')].map(f => [f.dataset.path, (f.querySelector('[data-part=diff-by]') || {}).innerText, f.querySelectorAll('.er-diff-lines > div').length])}""")
+            return {text: s.innerText, by: [...s.querySelectorAll('[data-part=diff-by]')].map(b => b.innerText), files: [...s.querySelectorAll('[data-part=entry-run-diff-file]')].map(f => [f.dataset.path, f.querySelector('.er-diff-fhead').innerText, f.querySelectorAll('.er-diff-lines > div').length])}""")
         assert "Your repository changes only after you approve" in ch["text"] and "4 files +422 −2" in ch["text"].replace("\n", " "), ch
-        assert [f[0] for f in ch["files"]] == list(CHANGED) and {f[1] for f in ch["files"]} == {"Claude Code · Home page"}, ch
-        assert ch["files"][1][2] == 30, ch
+        assert [f[0] for f in ch["files"]] == list(CHANGED) and ch["by"] == ["Claude Code · Home page"], ch
+        assert "−" not in ch["files"][1][1] and "+420" in ch["files"][1][1], ch
+        assert [f[2] for f in ch["files"]] == [0, 0, 0, 0] and "Expand all" in ch["text"], ch
         _looks(page, "changes-running")
+        page.click("[data-path='app.py'] [data-part=diff-fold]")
+        one = page.js("return [[...document.querySelectorAll('[data-part=run-changes] [data-part=diff-fold]')].map(b => b.getAttribute('aria-expanded')), document.activeElement.closest('[data-path]').dataset.path]")
+        assert one == [["true", "false", "false", "false"], "app.py"], one
+        page.click("[data-part=run-changes] [data-part=fold-all]")
+        assert page.js("return [document.querySelectorAll('[data-path=\"docs/long.md\"] .er-diff-lines > div').length, document.activeElement.innerText]") == [30, "Collapse all"]
+        _looks(page, "changes-open")
         page.click("[data-path='docs/long.md'] [data-part=entry-run-diff-more] button, [data-path='docs/long.md'] button[data-part=entry-run-diff-more]")
         assert page.js("return document.querySelectorAll('[data-path=\"docs/long.md\"] .er-diff-lines > div').length") > 100
         # (Read again, a file whose lines are the same stays as it was opened.)
@@ -348,6 +356,113 @@ def test_the_panel_while_a_run_goes_and_after_it_failed(journey, tmp_path):
         page.size(390, 844)
         page.js("await new Promise(r => setTimeout(r, 300)); return 1")
         assert page.js(BUTTON)["text"] == "Run failed"
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+        if driver.poll() is None:
+            driver.kill()
+            driver.wait()
+
+
+# A run whose second step changed forty files and ran forty commands.
+def _big_run(root, rid: str):
+    d, at = _site_run(root, rid)
+    folder = d / "host" / "candidates" / "abc123def456"
+    (folder / "change.patch").write_text("".join(
+        f"diff --git a/src/{i:02}.ts b/src/{i:02}.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/{i:02}.ts\n"
+        "@@ -0,0 +1,50 @@\n" + "".join(f"+export const v{n} = {n};\n" for n in range(50)) for i in range(40)))
+    with (d / "audit.jsonl").open("a") as fh:
+        for i in range(40):
+            fh.write(json.dumps({"ts": at(91), "event": "adapter_signal", "state": "shop" if i else "home", "signal": "file",
+                                 "path": f"workspace/src/{i:02}.ts", "change": "added", "size": 9, "lines_added": 50}) + "\n")
+    t0 = datetime.now(UTC).timestamp() - 180
+    (d / "risk-checks.jsonl").write_text("".join(json.dumps(
+        {"ts": t0 + s, "agent": "claude-code", "decision": "allow", "reason": "", "action": {"command": f"npm test -- {n}"}}) + "\n"
+        for n, s in [*((i, 10 + i) for i in range(20)), *((i, 70 + i / 2) for i in range(40))]))
+    return d
+
+
+# Draws ``call`` (a tab's drawing function on made-up data) in a box in the panel, and returns what
+# ``look`` says of it.
+def _drawn(page, setup: str, look: str):
+    return page.js("const box = document.createElement('div'); box.id = 'made-up'; document.querySelector('#made-up')?.remove();"
+                   " document.querySelector('.cr-side-body').append(box); " + setup + "; " + look)
+
+
+# A long run floods no tab: the files of its change are a list that can be searched, only the latest
+# commands and deliverables are open, a long chat shows its latest lines, and each tab opens or folds
+# everything at once. What the person folded stays so as the run is read again.
+@pytest.mark.browser
+@pytest.mark.skipif(CHROME is None, reason="no headless Chrome here")
+@pytest.mark.skipif(not CAN, reason=f"no sandbox here: {WHY}")
+@pytest.mark.skipif(confine.abi() < 6, reason="no Landlock ABI 6")
+def test_a_long_run_floods_no_tab(journey, tmp_path):
+    state = journey["state"]
+    state.host_runs_root = tmp_path / "host-runs"
+    d = _big_run(state.host_runs_root, "host-20261121-100000-dddddd")
+    driver = _running(d)
+    page = _page(journey, tmp_path)
+    try:
+        page.js(f"location.hash = '#entryrun/{d.name}';"
+                " await until(() => document.querySelector('[data-part=ws-open][data-state=running]'), 30000); return 1", timeout=60)
+        page.click("[data-part=ws-open]")
+        _tab(page, "changes")
+        page.js("await until(() => document.querySelectorAll('[data-part=run-changes] [data-part=entry-run-diff-file]').length === 20, 15000); return 1")
+        assert page.js("return [...document.querySelectorAll('[data-part=run-changes] .er-diff-fhead [data-part=diff-by]')].slice(0, 2).map(b => b.innerText)") == ["Claude Code · Home page", "Claude Code · Collection page"]
+        assert page.js("return [document.querySelectorAll('[data-part=run-changes] .er-diff-lines').length, document.querySelector('[data-part=changes-more]').innerText]") == [0, "20 more files"]
+        # With more than one step's files each says whose it is; with one's, it is said once.
+        _looks(page, "long-changes")
+        page.js("const q = document.querySelector('[data-part=changes-search]'); q.focus(); q.value = '/3'; q.dispatchEvent(new Event('input')); return 1")
+        found = page.js("return [[...document.querySelectorAll('[data-part=run-changes] [data-path]')].map(f => f.dataset.path), document.activeElement.dataset.part]")
+        assert found == [[f"src/{i}.ts" for i in range(30, 40)], "changes-search"], found
+        page.js("const q = document.querySelector('[data-part=changes-search]'); q.value = ''; q.dispatchEvent(new Event('input')); return 1")
+        # Far down an open file its name is in view, under the bar, and folds it.
+        page.click("[data-part=run-changes] [data-part=fold-all]")
+        page.js("const b = document.querySelector('.cr-side-body'), f = document.querySelector('[data-path=\"src/05.ts\"]'); b.scrollTop += f.getBoundingClientRect().top - b.getBoundingClientRect().top + 300; await new Promise(r => setTimeout(r, 200)); return 1")
+        seen = page.js("""const bar = document.querySelector('[data-part=run-changes] .ws-bar').getBoundingClientRect(), h = document.querySelector('[data-path="src/05.ts"] .er-diff-fhead').getBoundingClientRect(),
+            side = document.querySelector('.cr-side-body').getBoundingClientRect(); return [Math.round(bar.top - side.top), Math.round(h.top - bar.bottom), h.height > 20]""")
+        assert abs(seen[0]) <= 15 and -12 <= seen[1] <= 2 and seen[2], seen
+        _looks(page, "long-changes-open")
+        page.click("[data-path='src/05.ts'] [data-part=diff-fold]")
+        page.js("await new Promise(r => setTimeout(r, 4500)); return 1")
+        shut = page.js("""const f = document.querySelector('[data-path="src/05.ts"]'), r = f.getBoundingClientRect(), s = document.querySelector('.cr-side-body').getBoundingClientRect();
+            return [f.dataset.open, r.top >= s.top && r.bottom <= s.bottom, document.querySelector('[data-path="src/06.ts"]').dataset.open]""")
+        assert shut == ["false", True, "true"], shut
+        # Terminal: the step before says how many commands it ran; the latest shows its last ones.
+        _tab(page, "terminal")
+        look = """return [...document.querySelectorAll('[data-part=terminal-group]')].map(g => [g.dataset.group, g.querySelector('[data-part=fold]').getAttribute('aria-expanded'), g.querySelector('.ws-fold-n').innerText, g.querySelectorAll('[data-part=run-command]').length])"""
+        assert page.js(look) == [["step:home", "false", "20 commands", 0], ["step:shop", "true", "40 commands", 30]]
+        _looks(page, "long-terminal")
+        page.click("[data-part=ws-terminal] [data-part=fold-all]")
+        assert [g[3] for g in page.js(look)] == [20, 30]
+        page.click("[data-group='step:shop'] [data-part=fold]")
+        assert [g[3] for g in page.js(look)] == [20, 0]
+        # Activity opens and folds every line at once.
+        _tab(page, "activity")
+        page.click("[data-part=activity-filters] [data-part=fold-all]")
+        assert page.js("return [document.querySelectorAll('[data-part=ws-activity] .pa-rows').length, document.activeElement.innerText]") == [2, "Collapse all"]
+        _looks(page, "long-activity-open")
+        page.click("[data-part=activity-filters] [data-part=fold-all]")
+        assert page.js("return document.querySelectorAll('[data-part=ws-activity] .pa-rows').length") == 0
+        # A long chat: its latest lines, the ones before a press away.
+        chat = "const on = {cid: 'c', run: null, v: {messages: Array.from({length: 150}, (_, i) => ({who: 'person', at: 1.7e9 + i, text: 'm' + i})), activity: {turns: []}}}; paDraw(box, on)"
+        seen = _drawn(page, chat, "const n = () => box.querySelectorAll('[data-part=activity-line]').length, a = n(), e = box.querySelector('[data-part=activity-earlier]').innerText; box.querySelector('[data-part=activity-earlier]').click(); return [a, e, n(), box.innerText.includes('m149')]")
+        assert seen == [60, "90 earlier", 120, True], seen
+        # A turn of many commands: what they printed shows for the last and for one that failed.
+        turn = """const run = (i, code) => ({id: 'x' + i, kind: 'run', state: 'done', target: 'ls ' + i, t0: 1.7e9 + i, out: {code, lines: ['out ' + i]}});
+            const on = {cid: 'c', run: null, v: {messages: [], activity: {turns: [{id: 't', who: 'haskap', t0: 1.7e9, actions: [0, 1, 2, 3, 4, 5].map(i => run(i, i === 2 ? 1 : 0))}]}}}; chTerminal(box, on)"""
+        seen = _drawn(page, turn, "const out = () => [...box.querySelectorAll('.np-term-body')].map(x => x.innerText.trim()), a = out(); box.querySelector('[data-action=x0] [data-part=term-fold]').click(); return [a, out()]")
+        assert seen == [["out 2", "out 5"], ["out 0", "out 2", "out 5"]], seen
+        # Many deliverables: the last step that made some is open; a kind finds them in every step.
+        made = """const dv = (g, i, view) => ({id: g + i, name: g + ' file ' + i, view, version: 1, earlier: [], items: [{n: i, name: i + '.md', size: 5}]});
+            const me = {rid: 'r', v: {stages: []}, pick: '', kind: '', act: {all: []}, dv: {others: [], groups: ['a', 'b', 'c'].map(g => ({node: g, entry_name: g, state: 'completed', deliverables: Array.from({length: 6}, (_, i) => dv(g, i, i ? 'document' : 'image'))}))}}; erFiles(box, me, true)"""
+        seen = _drawn(page, made, """const open = () => [...box.querySelectorAll('[data-part=run-group] > ul')].filter(u => u.offsetHeight).length, a = open(); const heads = [...box.querySelectorAll('.ws-fold-n')].map(x => x.innerText);
+            box.querySelector('[data-part=run-kind]:nth-child(2)').click(); const k = open(); box.querySelector('[data-part=run-kind]').click(); box.querySelector('[data-part=fold-all]').click(); return [a, heads[0], k, open()]""")
+        assert seen == [1, "6 of 6 ready", 3, 3], seen
+        # Right to left.
+        page.js("document.querySelector('#made-up').remove(); document.documentElement.dir = 'rtl'; return 1")
+        _tab(page, "changes")
+        _looks(page, "long-changes-rtl")
         assert not page.errors, page.errors
     finally:
         page.close()

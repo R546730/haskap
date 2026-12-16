@@ -62,6 +62,10 @@ const WS_CSS = `
 .ws-h{margin:0;font-size:13.5px;font-weight:600;display:flex;align-items:baseline;gap:8px}.ws-h span{color:var(--dim);font-weight:400}
 .ws-fold{display:flex;align-items:center;gap:10px}.ws-fold .ws-h{flex:1;min-width:0}
 [data-part=ws-own][data-fold]{border-top:1px solid var(--line-soft);padding-top:14px}.ws-list[hidden]{display:none}
+.ws-fold-head{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-height:28px;padding:2px 0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer;scroll-margin-top:50px}.ws-fold-head:hover{background:none}.ws-fold-head:hover b{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--dim)}
+.ws-fold-head .ws-fold-n{margin-inline-start:auto;white-space:nowrap;font-size:12.5px;font-variant-numeric:tabular-nums}.ws-fold-all{flex:none;white-space:nowrap}
+/* What a long tab holds, with Expand all, stays in view above it. */
+.ws-bar{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;position:sticky;top:-14px;z-index:2;margin:-14px 0 0;padding:14px 0 8px;background:var(--bg)}.ws-bar .ws-fold-all{margin-inline-start:auto}
 .ws-facts{margin:0;color:var(--dim);font-size:13px}.ws-facts:empty{display:none}
 .ws-list{list-style:none;margin:0;padding:0;border:1px solid var(--line-soft);border-radius:min(12px,var(--r-cap));background:var(--raised);overflow:hidden}
 .ws-list:empty{display:none}
@@ -100,6 +104,9 @@ let wsTab = '';
 // Whether Haskap's notes are open under a run's deliverables, as the person left them.
 let wsNotes = false;
 const WS_TABS = [['workflow', T('Workflow')], ['deliverables', T('Deliverables')], ['activity', T('Activity')], ['changes', T('Changes')], ['terminal', T('Terminal')]];
+// How many rows (deliverables, notes, commands) a tab shows whole; with more, only what is newest or under way
+// opens by itself.
+const WS_LONG = 12;
 // The tabs with no run.
 const WS_TABS_CHAT = [['activity', T('Activity')], ['changes', T('Changes')], ['terminal', T('Terminal')], ['deliverables', T('Haskap’s notes')]];
 
@@ -266,6 +273,8 @@ function wsOpen(tab, o = {}){
   const run = wsRunShown();
   if (o.dv && run) run.pick = o.dv;
   if (tab === 'activity') paAsk(o);
+  if (o.pick) { wsSetOpen('a:' + o.pick, true); wsPanel.parts.terminal.chHit = ''; }
+  if (wsPanel.tab !== tab) { for (const k of wsAuto) wsFolds.delete(k); wsAuto.clear(); }
   if (o.pick || wsPanel.tab !== tab) { wsPanel.pick = o.pick || ''; wsPanel.sought = false; }
   if (wsPanel.tab !== tab) { wsPanel.body.scrollTop = 0; wsPanel.end = !o.node && !o.pick; }
   wsPanel.tab = wsPanel.side.dataset.tab = tab;
@@ -347,6 +356,42 @@ function wsShow(){
   }
 }
 
+// What is open and what is folded in the panel's tabs, by key (a file of a change, a command, a step, a
+// folder), as the person left it. A long list starts folded; what a tab opened by itself (wsAuto) stays
+// open while the person is there and is forgotten when the tab is opened again.
+const wsFolds = new Map(), wsAuto = new Set();
+// Whether key is open; by: whether it opens by itself while the person has not said.
+function wsIsOpen(key, by){
+  if (!wsFolds.has(key) || (wsAuto.has(key) && by)) { wsFolds.set(key, !!by); wsAuto.add(key); }
+  return wsFolds.get(key);
+}
+// Opens or folds key, as the person asked.
+function wsSetOpen(key, open){ wsFolds.set(key, open); wsAuto.delete(key); }
+// The button that opens everything of keys in box, or folds it once everything is open; again() draws box
+// anew. Returns it, or null when there are fewer than two.
+function wsFoldAll(box, keys, again){
+  if (keys.length < 2) return null;
+  const all = keys.every(k => wsFolds.get(k)), b = el('button', 'link small ws-fold-all', all ? T('Collapse all') : T('Expand all')); b.type = 'button'; b.dataset.part = 'fold-all';
+  b.onclick = () => { for (const k of keys) wsSetOpen(k, !all); again(); const n = box.querySelector('[data-part=fold-all]'); if (n) n.focus({preventScroll: true}); };
+  return b;
+}
+// Makes heading h (its children) the button that opens or folds key in box; again() draws box anew.
+function wsFoldHead(box, h, key, again){
+  const open = !!wsFolds.get(key), b = el('button', 'ws-fold-head'); b.type = 'button'; b.dataset.part = 'fold'; b.dataset.key = key; b.setAttribute('aria-expanded', String(open));
+  b.append(uiChevron(), ...h.childNodes); h.append(b);
+  b.onclick = () => { wsSetOpen(key, !open); again(); wsFocusKey(box, key); };
+}
+// Gives the focus to what has key in box, after it was drawn anew, in view.
+function wsFocusKey(box, key){
+  const n = [...box.querySelectorAll('[data-key]')].find(x => x.dataset.key === key); if (!n) return;
+  n.focus({preventScroll: true}); n.scrollIntoView({block: 'nearest'});
+}
+// Draws (draw()) what shows more above what is in view, which stays where it is.
+function wsMoreAbove(draw){
+  const b = wsPanel && wsPanel.body, h = b ? b.scrollHeight : 0, at = b ? b.scrollTop : 0;
+  draw(); if (b) b.scrollTop = at + b.scrollHeight - h;
+}
+
 // The address of workspace file path of conversation cid (download: to save it).
 function wsSrc(cid, path, download){
   return '/api/agents/c/' + encodeURIComponent(cid) + '/workspace/file?path=' + encodeURIComponent(path) + (download ? '&download=1' : '');
@@ -386,7 +431,7 @@ async function wsList(){
   const fold = () => { p.list.hidden = run && !wsNotes; };
   if (run) p.fold.append(wsHead(T('Haskap’s notes'), v.count));
   if (run) { const b = el('button', 'link small', wsNotes ? T('Hide') : T('Show')); b.type = 'button'; b.dataset.part = 'ws-notes-show'; b.setAttribute('aria-expanded', String(wsNotes));
-    b.onclick = () => { wsNotes = !wsNotes; b.textContent = wsNotes ? T('Hide') : T('Show'); b.setAttribute('aria-expanded', String(wsNotes)); fold(); }; p.fold.append(b); }
+    b.onclick = () => { wsNotes = !wsNotes; b.textContent = wsNotes ? T('Hide') : T('Show'); b.setAttribute('aria-expanded', String(wsNotes)); fold(); const x = p.fold.querySelector('[data-part=fold-all]'); if (x) x.hidden = !wsNotes; }; p.fold.append(b); }
   fold();
   p.own.hidden = run && !v.count && !m.gone.length;
   p.facts.textContent = v.count ? T('Files Haskap keeps for itself. Not part of your project.') + (v.in_trash ? ' · ' + T('in Trash with this conversation') : '') : T('Nothing here yet. Haskap keeps its own files here: what it extracts, notes and results.');
@@ -395,8 +440,12 @@ async function wsList(){
   const byDir = new Map();
   for (const f of v.files) { const d = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/') + 1) : ''; if (!byDir.has(d)) byDir.set(d, []); byDir.get(d).push(f); }
   const newest = fs => Math.max(...fs.map(f => Number(f.modified || 0)));
-  for (const [d, fs] of [...byDir.entries()].sort((a, b) => newest(b[1]) - newest(a[1]))) {
-    if (d) { const h = el('li', 'ws-folder', d); h.dataset.part = 'ws-folder'; p.list.append(h); }
+  const dirs = [...byDir.entries()].sort((a, b) => newest(b[1]) - newest(a[1])), long = v.files.length > WS_LONG, again = () => { p.sig = ''; return wsList(); }, keyOf = d => 'n:' + cid + ':' + d;
+  dirs.forEach(([d, fs], i) => wsIsOpen(keyOf(d), !d || !long || !i || fs.some(f => f.path === p.opened)));
+  const every = long && wsFoldAll(p.own, dirs.filter(([d]) => d).map(([d]) => keyOf(d)), again); if (every) { p.fold.append(every); if (run) every.hidden = !wsNotes; }
+  for (const [d, fs] of dirs) {
+    if (d) { const h = el('li', 'ws-folder', long ? '' : d); h.dataset.part = 'ws-folder'; p.list.append(h); if (long) { h.append(el('b', null, d), el('span', 'ws-fold-n', String(fs.length))); wsFoldHead(p.own, h, keyOf(d), again); } }
+    if (!wsFolds.get(keyOf(d))) continue;
     for (const f of fs.sort((a, b) => Number(b.modified || 0) - Number(a.modified || 0))) {
       const folder = m.folders.filter(([x]) => f.path.startsWith(x)).pop();
       p.list.append(wsRow(p, cid, f, v.in_trash, m.marks.get(f.path) || (folder && folder[1] !== 'deleted' ? folder[1] : '')));

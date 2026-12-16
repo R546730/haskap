@@ -23,6 +23,7 @@ const PA_CSS = `
 .pa-chip[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent-ring);color:var(--ink);font-weight:600}
 .pa-chip[data-filter=problems]{color:var(--st-failed);border-color:color-mix(in srgb,var(--st-failed) 45%,var(--line))}
 .pa-bar .pa-find:not([hidden]){margin-inline-start:auto;width:32px;min-height:30px;padding:0;display:grid;place-items:center}
+.pa-bar .ws-fold-all{margin-inline-start:auto}.pa-bar:has(.ws-fold-all) .pa-find:not([hidden]){margin-inline-start:0}
 .pa-find svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 .pa-bar input[type=search]{flex:1 1 100%;min-width:0}.pa-bar input[hidden]{display:none}
 .pa-only{margin:0;font-size:13px}.pa-only[hidden]{display:none}
@@ -55,6 +56,8 @@ button.pa-head{cursor:pointer}button.pa-head:hover{background:none}button.pa-hea
 
 // How many rows an open line shows before "N earlier", and how many more each press shows.
 const PA_ROWS = 20, PA_MORE = 100;
+// How many lines the story shows, the latest, and how many more each press of "N earlier" shows.
+const PA_LINES = 60;
 // What is shown: {filter (all, searches, model or problems), q (the search), find (whether its box shows),
 // node and name (one step of the run alone), open (line key -> whether it is open, as the person left it), more
 // (line key -> rows shown)}; whose it is in paOf.
@@ -219,11 +222,16 @@ function paDraw(box, on){
   b.list.textContent = '';
   const text = st.q.trim().toLowerCase(), story = el('ol', 'pa-story');
   if (st.filter === 'searches' && rv && !st.node) for (const x of [erSearches(rv), erPages(rv)]) if (x && (!text || x.textContent.toLowerCase().includes(text))) b.list.append(x);
-  for (const g of lines) {
-    if (st.node && g.node !== st.node) continue;
-    if (st.filter === 'searches' && !g.turn && !st.node) continue;
-    const x = paLine(g, on, text, again); if (x) story.append(x);
-  }
+  // (Found from the latest back, so a long story is drawn only as far as it is shown.)
+  const most = st.filter !== 'all' || text ? Infinity : st.more.story || PA_LINES, under = lines.filter(g => !(st.node && g.node !== st.node) && !(st.filter === 'searches' && !g.turn && !st.node));
+  let i = under.length;
+  while (i > 0 && story.childElementCount < most) { const x = paLine(under[--i], on, text, again); if (x) story.prepend(x); }
+  if (i > 0) { const e = el('button', 'link small pa-more', T('{n} earlier', {n: i})); e.type = 'button'; e.dataset.part = 'activity-earlier'; e.dataset.key = 'm:story';
+    e.onclick = () => wsMoreAbove(() => { st.more.story = most + PA_LINES; again(); }); b.list.append(e); }
+  // Everything opened or folded at once (what a filter or a search found is open as it is).
+  const opens = st.filter === 'all' && !text ? under.slice(i).filter(g => g.rows.length) : [];
+  if (opens.length > 1) { const isOpen = g => st.open[g.key] == null ? !!st.node : st.open[g.key], every = opens.every(isOpen), a = el('button', 'link small ws-fold-all', every ? T('Collapse all') : T('Expand all'));
+    a.type = 'button'; a.dataset.part = 'fold-all'; a.dataset.key = 'fold-all'; a.onclick = () => { for (const g of opens) st.open[g.key] = !every; again(); }; b.chips.append(a); }
   if (story.childElementCount) b.list.append(story);
   if (!b.list.childElementCount) b.list.append(el('p', 'ws-facts', lines.length ? T('Nothing here matches.') : T('Nothing yet. Each call Haskap or a guest makes is listed here as it runs.')));
   if (focus) { const f = [...box.querySelectorAll('[data-key]')].find(x => x.dataset.key === focus); if (f) f.focus({preventScroll: true}); }

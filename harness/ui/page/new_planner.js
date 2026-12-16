@@ -7,7 +7,7 @@
 //   tagged with who asks and the step; numbered answers and a typed Other on every question,
 //   ‹ n of N ›, × to reject Haskap's, no skipping; Send and voice off while it is open; Haskap's
 //   answers posted together as your message, an entry's at once to it), the run of its plan,
-//   which lives here (page/conversation_run.js: its Progress, quiet notes, what Haskap
+//   which lives here (page/conversation_run.js: its workflow, quiet notes, what Haskap
 //   showed and proposed), the Proposed plan card (page/plan.js hostPlanChat, one for each version of the
 //   plan, where it was proposed: one document of the goal, the
 //   steps, the workflow and its graph, one line of how it runs from your answers, the modifiers
@@ -199,6 +199,7 @@ button.np-tl-head:hover{background:var(--accent-soft);color:var(--ink)}
 .np-tl-failed{border-inline-start:3px solid var(--st-failed);padding:6px 10px;background:color-mix(in srgb,var(--st-failed) 8%,transparent);border-start-start-radius:0;border-start-end-radius:min(8px,var(--r-cap));border-end-end-radius:min(8px,var(--r-cap));border-end-start-radius:0;overflow-wrap:anywhere}
 .np-term{border-radius:min(8px,var(--r-cap));background:var(--code);color:var(--code-ink);font-family:var(--mono);font-size:12px;line-height:1.5;min-width:0;overflow:hidden}
 .np-term-head{display:flex;gap:8px;align-items:center;padding:6px 10px;border-bottom:1px solid color-mix(in srgb,var(--code-ink) 14%,transparent);flex-wrap:wrap}
+button.np-term-head{width:100%;justify-content:flex-start;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer;min-height:34px;scroll-margin-top:50px}button.np-term-head[aria-expanded=true]{border-bottom:1px solid color-mix(in srgb,var(--code-ink) 14%,transparent)}
 .np-term-head .np-term-cmd{flex:1;min-width:0;overflow-wrap:anywhere}
 .np-term-body{margin:0;padding:6px 10px;max-height:200px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
 .np-term-body .np-term-err{color:var(--st-failed)}
@@ -727,15 +728,17 @@ const npTlOpensItself = a => (a.kind === 'run' && a.state === 'running') || (a.k
 
 // A command's terminal: its command, its exit, its output's tail (live while it runs), and where the
 // whole of it is kept. cid: the conversation (Open in Workspace opens its Terminal tab).
-function npTerm(cid, a){
+// (fold: {open, key, toggle()}: its line is a button that opens and folds what it printed.)
+function npTerm(cid, a, fold){
   const box = el('div', 'np-term'); box.dataset.part = 'np-term';
-  const head = el('div', 'np-term-head'); head.append(el('span', 'np-term-cmd', '$ ' + (a.target || '')));
+  const head = el(fold ? 'button' : 'div', 'np-term-head');
+  if (fold) { head.type = 'button'; head.dataset.part = 'term-fold'; head.dataset.key = fold.key; head.setAttribute('aria-expanded', String(fold.open)); head.onclick = fold.toggle; head.append(uiChevron()); } head.append(el('span', 'np-term-cmd', '$ ' + (a.target || '')));
   const o = a.out || {};
   const ex = el('span', 'np-exit'); ex.dataset.part = 'np-exit';
   ex.dataset.ok = a.state === 'running' ? 'run' : a.state === 'refused' ? 'false' : String(o.code === 0 && !o.timed_out);
   ex.textContent = a.state === 'running' ? T('running') : a.state === 'refused' ? T('not run') : o.timed_out ? T('time limit') : o.code == null ? T('ended') : T('exit {code}', {code: o.code});
   head.append(ex); box.append(head);
-  if (a.state === 'refused') return box;
+  if (a.state === 'refused' || (fold && !fold.open)) return box;
   const body = el('pre', 'np-term-body'); body.dataset.part = 'np-term-body';
   const lines = o.lines || [];
   if (o.more) body.append(el('span', 'np-term-more', (o.total ? T('… {n} earlier lines', {n: (o.total - lines.length).toLocaleString(viewerLocale())}) : T('… earlier lines')) + '\n'));
@@ -754,18 +757,19 @@ function npTerm(cid, a){
   return box;
 }
 // An edit's diff (page/entry_run.js erDiffFile), with the whole of it on demand when it was cut.
-function npTlDiff(cid, a){
+// (fold: as erDiffFile's {open, key, toggle}.)
+function npTlDiff(cid, a, fold = {}){
   const d = a.diff || {};
   if (d.status === 'removed') { const n = d.files || 1;
     const p = el('p', 'dim', plural(n, T('{n} file deleted for good: the workspace keeps no copies.', {n}), T('{n} files deleted for good: the workspace keeps no copies.', {n}))); p.dataset.part = 'np-tl-deleted'; return p; }
   if (typeof erDiffFile !== 'function') return null;
   const wrap = el('div'); wrap.dataset.part = 'np-tl-diff';
-  wrap.append(erDiffFile({binary: false, ...d, status: d.status === 'added' ? 'added' : 'changed'}));
-  if (d.cut && d.whole && cid) {
+  wrap.append(erDiffFile({binary: false, ...d, status: d.status === 'added' ? 'added' : 'changed'}, fold));
+  if (d.cut && d.whole && cid && fold.open !== false) {
     const b = el('button', 'ghost small', T('Show the whole change')); b.type = 'button'; b.dataset.part = 'np-tl-whole';
     b.onclick = async () => { b.disabled = true;
       const r = await api('/api/agents/c/' + encodeURIComponent(cid) + '/workspace/diff?action=' + encodeURIComponent(a.id)).catch(e => ({error: e.message}));
-      if (r && r.diff) { wrap.textContent = ''; wrap.append(erDiffFile({binary: false, ...r.diff, status: d.status === 'added' ? 'added' : 'changed'})); }
+      if (r && r.diff) { wrap.textContent = ''; wrap.append(erDiffFile({binary: false, ...r.diff, status: d.status === 'added' ? 'added' : 'changed'}, fold)); }
       else { b.disabled = false; b.after(el('span', 'np-problem', ' ' + ((r && r.error) || T('It could not be read.')))); } };
     wrap.append(b);
   }

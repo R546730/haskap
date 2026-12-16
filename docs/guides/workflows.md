@@ -192,6 +192,12 @@ limit: "Workspace · Running 2 of 4 · $1.84 of $5.00", with **Stop** beside it,
   and the commands run in the chat, with what they printed. A run's commands are
   recorded without their output.
 
+Nothing long opens by itself. A change of more than three files starts as the list
+of its files, with a search once there are more than eight; with many deliverables or
+commands, only the steps working now and the latest are open, and the others say how
+many they hold. Press a heading to open or fold it, or use **Expand all** and
+**Collapse all**; what you open or fold stays so while the run goes on.
+
 Each step that ends is a short line in the chat.
 
 Each entry runs as its makers published it, at its pinned version, under the

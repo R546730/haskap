@@ -696,7 +696,7 @@ def test_results_tab_shows_each_viewer(journey, tmp_path):
     page = _page(journey, tmp_path)
     try:
         page.js("const p = document.createElement('div'); document.getElementById('thread').append(p);"
-                " resultsPanel({run_id: 'run-r1'}, p);"
+                " for (const x of (await api('/api/run/run-r1/results')).results) p.append(resultCard('run-r1', x));"
                 " await until(() => document.querySelectorAll('[data-part=result]').length === 6, 20000);"
                 " await until(() => document.querySelector('[data-viewer=findings] table'), 15000);"
                 " await until(() => document.querySelector('[data-viewer=image] img[src^=\"blob:\"]'), 15000);"

@@ -69,6 +69,11 @@ const ENTRY_RUN_CSS = `
 .er-diff-file{border:1px solid var(--line);border-radius:var(--r-box);min-width:0;background:var(--raised);overflow:hidden}
 .er-diff-file + .er-diff-file{margin-top:4px}
 .er-diff-fhead{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;padding:8px 12px;border-bottom:1px solid var(--line-soft);background:var(--panel);border-radius:var(--r-box) var(--r-box) 0 0;font-size:13px}
+button.er-diff-fhead{width:100%;border:0;border-bottom:1px solid var(--line-soft);color:inherit;font:inherit;font-size:13px;text-align:start;justify-content:flex-start;cursor:pointer;min-height:36px;align-items:center;scroll-margin-top:50px}button.er-diff-fhead:hover{background:var(--raised)}
+.er-diff-file[data-open=false] .er-diff-fhead{border-bottom:0;border-radius:var(--r-box)}.er-diff-n:empty{display:none}button.er-diff-fhead .er-diff-n{margin-inline-start:auto}.er-diff-list{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}.er-diff-list .er-diff-file{margin:0}
+/* (In the panel an open file's name stays in view while its lines go by, so it can be folded from anywhere.) */
+.cr-side .er-diff-file[data-open=true]{overflow:clip}.cr-side .er-diff-file[data-open=true] .er-diff-fhead{position:sticky;top:var(--ch-bar,28px);z-index:1}
+@media (max-width:620px){button.er-diff-fhead [data-part=diff-by]{order:1;flex-basis:100%;padding-inline-start:24px}}
 .er-diff-path{font-family:var(--mono);font-size:12.5px;color:var(--ink);font-weight:600;overflow-wrap:anywhere;min-width:0}
 .er-diff-state{color:var(--dim)}
 .er-diff-lines{overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.5;color:var(--code-ink);background:var(--code)}
@@ -91,7 +96,7 @@ const ENTRY_RUN_CSS = `
 .er-graph{height:min(640px,72vh);min-height:360px;display:flex;flex-direction:column;min-width:0}
 .er-totals{margin:0;font-size:13px}
 /* What each step made, a row each (page/workspace_panel.js .ws-row), and what is still to come. */
-.er-dv-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.er-dv-bar .er-dv-ready{margin-inline-start:auto;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
+.ws-bar.er-dv-bar .ws-fold-all{margin-inline-start:0}.er-dv-bar .er-dv-ready{margin-inline-start:auto;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
 .ws-h.er-dv-head{align-items:center}.er-dv-head .st-ic{width:16px;height:16px;flex:none}.er-dv-head b{font-weight:600;overflow-wrap:anywhere}
 .er-dv-row[data-picked=true]{background:var(--accent-soft)}
 .er-dv-check{grid-column:2;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--dim)}.er-dv-row .er-dv-check .st-ic{width:14px;height:14px}
@@ -325,26 +330,33 @@ function erFiles(box, me, over){
   const had = document.activeElement, focus = had && box.contains(had) ? had.dataset.key : '';
   box.textContent = '';
   const groups = me.dv.groups.filter(g => (g.deliverables || []).length), all = groups.flatMap(g => g.deliverables), ready = all.filter(erReady).length;
-  const rows = [], secs = [];
+  const rows = [], secs = [], long = all.length > WS_LONG, keyOf = g => 'd:' + id + ':' + g.node, again = () => erFiles(box, me, over);
+  // (With many, the steps working now and the last that made something are open; the others say how much they hold.)
+  const last = groups.filter(g => g.deliverables.some(erReady)).pop();
+  for (const g of groups) wsIsOpen(keyOf(g), !long || g === last || (g.state === 'working' && !over) || g.deliverables.some(d => d.id === me.pick));
+  if (me.pick) for (const g of groups) if (g.deliverables.some(d => d.id === me.pick)) wsFolds.set(keyOf(g), true);
   for (const g of groups) {
     const stage = (me.v.stages || []).find(x => x.id === g.node), label = stage ? crStageFor(me.v, stage) : '';
     const sec = el('section', 'ws-sec er-dv-group'), head = el('h3', 'ws-h er-dv-head'), ul = el('ul', 'ws-list'); sec.dataset.part = 'run-group'; sec.dataset.node = g.node;
     head.append(window.HaskapStatus.icon(stage ? stage.state : 'planned'), el('b', null, g.entry_name)); if (label) head.append(el('span', null, label));
     for (const d of g.deliverables) { const r = !erReady(d) ? erNext(d, g, over) : d.view === 'code-diff' ? erCodeRow(me, d, g) : erRow(id, d, g); r.dataset.kind = d.view; rows.push(r); ul.append(r); }
+    const n = el('span', 'ws-fold-n', T('{ready} of {total} ready', {ready: g.deliverables.filter(erReady).length, total: g.deliverables.length})); if (long) head.append(n);
+    wsFoldHead(box, head, keyOf(g), again);
     sec.append(head, ul); secs.push(sec);
   }
   // By kind where there is more than one, and how many are ready.
   const kinds = ER_KINDS.filter(([k]) => all.some(d => d.view === k)); if (!kinds.some(([k]) => k === me.kind)) me.kind = '';
-  const bar = el('div', 'er-dv-bar'), text = () => (i ? i.value : '').trim().toLowerCase();
+  const bar = el('div', 'er-dv-bar ws-bar'), text = () => (i ? i.value : '').trim().toLowerCase();
   let i = null;
   const filter = () => {
     for (const r of rows) r.hidden = (!!me.kind && r.dataset.kind !== me.kind) || (!!text() && !(r.textContent + ' ' + r.closest('.er-dv-group').querySelector('h3').textContent).toLowerCase().includes(text()));
-    for (const s of secs) s.hidden = ![...s.querySelectorAll('li')].some(r => !r.hidden);
+    // (What a kind or the search finds shows whatever is folded.)
+    for (const s of secs) { s.hidden = ![...s.querySelectorAll('li')].some(r => !r.hidden); s.querySelector('ul').hidden = !me.kind && !text() && !wsFolds.get('d:' + id + ':' + s.dataset.node); }
     for (const b of bar.querySelectorAll('[data-kind]')) b.setAttribute('aria-pressed', String(b.dataset.kind === (me.kind || '')));
   };
   if (kinds.length > 1) for (const [k, words] of [['', T('All')], ...kinds]) {
     const b = el('button', 'pa-chip', words); b.type = 'button'; b.dataset.part = 'run-kind'; b.dataset.kind = k; b.dataset.key = 'k:' + k; b.onclick = () => { me.kind = k; filter(); }; bar.append(b); }
-  if (all.length) { const n = el('span', 'er-dv-ready', T('{ready} of {total} ready', {ready, total: all.length})); n.dataset.part = 'run-ready'; bar.append(n); box.append(bar); }
+  if (all.length) { const n = el('span', 'er-dv-ready', T('{ready} of {total} ready', {ready, total: all.length})); n.dataset.part = 'run-ready'; bar.append(n); const x = wsFoldAll(box, groups.map(keyOf), again); if (x) bar.append(x); box.append(bar); }
   if (rows.length > ER_SEARCH_OVER) {
     i = el('input'); i.type = 'search'; i.placeholder = T('Search deliverables'); i.setAttribute('aria-label', T('Search deliverables')); i.value = q; i.dataset.part = 'run-files-search';
     i.oninput = filter; box.append(i); if (typing) requestAnimationFrame(() => i.focus());
@@ -447,21 +459,28 @@ async function erOpen(id, d, n){
 // How many lines of one file a code change's pop-up shows before "Show more", and how many more
 // each press shows.
 const ER_DIFF_FOLD = 300;
+// A change of no more files than this shows their lines at once; a longer one starts as the list of its files.
+const ER_DIFF_OPEN = 3;
 // What each kind of file change is called.
 const ER_DIFF_STATE = {added: T('New file'), removed: T('Deleted'), changed: T('Changed')};
+
+// Returns: how many lines x added and removed, as "+12 −3"; a side with none is left out.
+const erLines = x => [...(x.added ? [el('span', 'add', '+' + x.added)] : []), ...(x.added && x.removed ? [' '] : []), ...(x.removed ? [el('span', 'del', '−' + x.removed)] : [])];
 
 // One file of a code change (GET .../change: {path, old_path, status, binary, added, removed,
 // hunks: [{header, lines: [[kind, old, new, text]]}], cut}) as a section: its path, what happened
 // to it and how many lines, then its lines numbered (the first fold of them, by default ER_DIFF_FOLD;
-// "Show more" shows ER_DIFF_FOLD more at a time). by: who changed it, said beside it. Returns the element.
-function erDiffFile(f, {fold = ER_DIFF_FOLD, by = ''} = {}){
+// "Show more" shows ER_DIFF_FOLD more at a time). by: who changed it, said beside it. With toggle its head is a
+// button that calls it, and its lines are there only when open. Returns the element.
+function erDiffFile(f, {fold = ER_DIFF_FOLD, by = '', open = true, toggle = null, key = ''} = {}){
   const sec = el('section', 'er-diff-file'); sec.dataset.part = 'entry-run-diff-file'; sec.dataset.path = f.path;
-  const head = el('div', 'er-diff-fhead');
+  const head = el(toggle ? 'button' : 'div', 'er-diff-fhead');
+  if (toggle) { head.type = 'button'; head.dataset.part = 'diff-fold'; head.dataset.key = key; head.setAttribute('aria-expanded', String(open)); head.onclick = toggle; head.append(uiChevron()); sec.dataset.open = String(open); }
   const name = f.status === 'removed' ? f.old_path || f.path : f.path;
   head.append(el('span', 'er-diff-path', name), el('span', 'er-diff-state', ER_DIFF_STATE[f.status] || T('Changed')));
-  if (!f.binary) head.append(el('span', 'add', '+' + f.added), el('span', 'del', '−' + f.removed));
   if (by) { const b = el('span', 'er-diff-state', by); b.dataset.part = 'diff-by'; head.append(b); }
-  sec.append(head);
+  if (!f.binary) { const n = el('span', 'er-diff-n'); n.append(...erLines(f)); head.append(n); }
+  sec.append(head); if (!open) return sec;
   if (f.binary) { sec.append(el('p', 'dim er-diff-said', T('A binary file: it cannot be shown as lines.'))); return sec; }
   const rows = [];
   for (const h of f.hunks || []) {
@@ -511,7 +530,16 @@ async function erOpenDiff(id, d, g){
   if (d.shared) meta.append(el('span', null, T('Other steps changed some of these files too; their lines are here as well.')));
   if (out.source_words) meta.append(el('span', null, out.source_words));
   if (!files.length) { s.body.append(el('p', 'dim', out.why || T('It changed no file.'))); return; }
-  for (const f of files) s.body.append(erDiffFile(f));
+  const key = f => 'p:' + id + ':' + f.path, kept = new Map();
+  for (const f of files) wsSetOpen(key(f), files.length <= ER_DIFF_OPEN);
+  const list = el('div', 'er-diff-list'); s.body.append(list);
+  const draw = () => {
+    const old = meta.querySelector('[data-part=fold-all]'), all = wsFoldAll(meta, files.map(key), draw); if (old) old.remove(); if (all) meta.append(all);
+    list.textContent = '';
+    for (const f of files) { const k = key(f), open = wsFolds.get(k), was = kept.get(k);
+      const e = was && was.open === open ? was.e : erDiffFile(f, {open, key: k, toggle: () => { wsSetOpen(k, !open); draw(); wsFocusKey(list, k); }}); kept.set(k, {open, e}); list.append(e); }
+  };
+  draw();
   if (out.truncated) s.body.append(el('p', 'dim', T('The change is longer than Haskap shows here; the rest is in the run’s patch.')));
 }
 
