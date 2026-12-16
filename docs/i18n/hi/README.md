@@ -96,6 +96,8 @@ support प्रायोगिक है और opt-in है; देखें
 sudo apt install ./Haskap-0.7.0-alpha.1-linux-amd64.deb
 ```
 
+या source code की copy से `make deb` चलाकर package खुद build करें; [Packages build करना](../../install/desktop-app.md#build-the-packages) देखें।
+
 अपने application menu से **Haskap OSS** खोलें। पहली बार शुरू होने पर यह इस कंप्यूटर की जाँच करता है और
 पूछता है कि कौन-सा size install करना है (**Light**, **Medium** या **Full**); जब तक आप चुनते नहीं, कुछ भी
 install नहीं होता। फिर यह आपसे owner सेट अप करने को कहता है। इसे हटाने के लिए: `sudo apt remove haskap-desktop`।

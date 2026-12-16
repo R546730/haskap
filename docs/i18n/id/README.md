@@ -99,6 +99,8 @@ Unduh `.deb` dari [Releases](https://github.com/haskap-oss/haskap/releases), lal
 sudo apt install ./Haskap-0.7.0-alpha.1-linux-amd64.deb
 ```
 
+Atau bangun sendiri paketnya dari salinan kode sumber dengan `make deb`; lihat [Membangun paket](../../install/desktop-app.md#build-the-packages).
+
 Buka **Haskap OSS** dari menu aplikasi Anda. Saat pertama kali dimulai, aplikasi ini memeriksa komputer ini dan
 menanyakan ukuran yang akan diinstal (**Light**, **Medium**, atau **Full**); tidak ada yang diinstal sampai Anda
 memilih. Kemudian aplikasi meminta Anda menyiapkan pemilik. Untuk menghapusnya: `sudo apt remove haskap-desktop`.

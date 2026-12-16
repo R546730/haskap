@@ -98,6 +98,8 @@ desteği deneyseldir ve isteğe bağlı olarak açılır; bkz. [Windows](../../i
 sudo apt install ./Haskap-0.7.0-alpha.1-linux-amd64.deb
 ```
 
+Ya da paketi kaynak kodun bir kopyasından `make deb` ile kendiniz derleyin; bkz. [Paketleri derleme](../../install/desktop-app.md#build-the-packages).
+
 Uygulama menünüzden **Haskap OSS**'yi açın. İlk başlatmada bu bilgisayarı kontrol eder ve
 hangi boyutun yükleneceğini sorar (**Light**, **Medium** veya **Full**); siz seçene kadar hiçbir şey
 yüklenmez. Ardından sahibi kurmanızı ister. Kaldırmak için: `sudo apt remove haskap-desktop`.

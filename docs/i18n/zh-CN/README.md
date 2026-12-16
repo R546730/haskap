@@ -83,6 +83,8 @@ Mac 应用请参见 [macOS](../../install/macos.md)。原生 Windows 支持仍�
 sudo apt install ./Haskap-0.7.0-alpha.1-linux-amd64.deb
 ```
 
+也可以在源代码检出目录中运行 `make deb` 自行构建；请参见[构建安装包](../../install/desktop-app.md#build-the-packages)。
+
 从应用程序菜单中打开 **Haskap OSS**。首次启动时，它会检查这台电脑，并询问要安装哪种规模
 （**Light**、**Medium** 或 **Full**）；在你做出选择之前不会安装任何东西。随后它会请你设置所有者。
 卸载方法：`sudo apt remove haskap-desktop`。

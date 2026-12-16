@@ -96,6 +96,8 @@ Tải tệp `.deb` từ [Releases](https://github.com/haskap-oss/haskap/releases
 sudo apt install ./Haskap-0.7.0-alpha.1-linux-amd64.deb
 ```
 
+Hoặc tự build gói từ một bản sao mã nguồn bằng `make deb`; xem [Build các gói](../../install/desktop-app.md#build-the-packages).
+
 Mở **Haskap OSS** từ menu ứng dụng. Ở lần khởi động đầu, nó kiểm tra máy tính này và
 hỏi bạn muốn cài kích thước nào (**Light**, **Medium** hoặc **Full**); không có gì được cài cho đến khi bạn
 chọn. Sau đó nó nhờ bạn thiết lập chủ sở hữu. Để gỡ: `sudo apt remove haskap-desktop`.

@@ -90,6 +90,8 @@
 sudo apt install ./Haskap-0.7.0-alpha.1-linux-amd64.deb
 ```
 
+או בנו את החבילה בעצמכם מעותק של קוד המקור עם `make deb`; ראו [בניית החבילות](../../install/desktop-app.md#build-the-packages).
+
 פתחו את **Haskap OSS** מתפריט היישומים. בהפעלה הראשונה הוא בודק את המחשב הזה
 ושואל איזה גודל להתקין (**Light**, **Medium** או **Full**); שום דבר לא מותקן עד
 שבוחרים. אחר כך הוא מבקש להגדיר את הבעלים. כדי להסיר אותו: `sudo apt remove haskap-desktop`.

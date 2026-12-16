@@ -81,6 +81,8 @@ Linux에서는 커널 6.12 이상의 x86-64가 필요합니다. ARM64는 소스�
 sudo apt install ./Haskap-0.7.0-alpha.1-linux-amd64.deb
 ```
 
+또는 소스 코드를 체크아웃한 폴더에서 `make deb`로 패키지를 직접 빌드하세요. [패키지 빌드](../../install/desktop-app.md#build-the-packages)를 참고하세요.
+
 애플리케이션 메뉴에서 **Haskap OSS**를 여세요. 처음 시작하면 이 컴퓨터를 점검하고
 어떤 크기로 설치할지(**Light**, **Medium** 또는 **Full**) 묻습니다. 선택하기 전에는 아무것도
 설치되지 않습니다. 그다음 소유자를 설정하라고 요청합니다. 제거하려면: `sudo apt remove haskap-desktop`.

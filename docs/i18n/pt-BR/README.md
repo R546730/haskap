@@ -98,6 +98,8 @@ Baixe o `.deb` em [Releases](https://github.com/haskap-oss/haskap/releases) e en
 sudo apt install ./Haskap-0.7.0-alpha.1-linux-amd64.deb
 ```
 
+Ou compile você mesmo o pacote a partir de uma cópia do código-fonte com `make deb`; veja [Compilar os pacotes](../../install/desktop-app.md#build-the-packages).
+
 Abra o **Haskap OSS** pelo menu de aplicativos. Na primeira inicialização, ele verifica este computador e
 pergunta qual tamanho instalar (**Light**, **Medium** ou **Full**); nada é instalado até você
 escolher. Depois, ele pede que você configure o proprietário. Para removê-lo: `sudo apt remove haskap-desktop`.
