@@ -15,8 +15,11 @@
 #     command line; its self-upgrade, its MCP server and another init are not among them (a
 #     workflow's run is the workflow entry point's);
 #   POSIX shell scripts, no prompts, merging into the working copy (--force), and no check for
-#   the agent's own program (it is not in the sandbox). It reads no environment of the
-#   person's (none of its SPECKIT_* catalogue addresses, no GitHub token).
+#   the agent's own program (it is not in the sandbox). It reads none of its SPECKIT_*
+#   catalogue addresses from the person's environment. The GitHub, GitHub Enterprise Server
+#   and Bitbucket tokens the person connected are written into its ~/.specify/auth.json
+#   (write_auth) so its catalogue downloads carry them; nothing is connected, it downloads
+#   unauthenticated as it does without Haskap.
 #   Its workflow entry point runs `specify workflow run` (or `specify workflow resume`), its
 #   own workflow engine, as an orchestrator (WORKFLOW_LINES):
 #   * its prompt and command steps start the integration's agent CLI by name from PATH
@@ -92,6 +95,46 @@ _LINE = re.compile(r"^\s*(?:integration|agent)\s*:\s*(\S+)\s*$", re.IGNORECASE |
 _ANY_LINE = re.compile(r"^\s*([A-Za-z][A-Za-z-]*)\s*:\s*(.*?)\s*$", re.MULTILINE)
 # What specify init makes in the project for every integration.
 SPECIFY_DIR = ".specify"
+
+
+# Effect: Writes ~/.specify/auth.json into the jail ``home`` from the accounts the person
+#   connected (harness.entries.accounts.env_for), so spec-kit's catalogue downloads are
+#   authenticated (catalog_upstream/spec-kit authentication/http.py, config.py: one provider
+#   entry a host, each with its token). github's GH_TOKEN is sent to github.com on a Bearer
+#   header (a higher rate limit and the person's private repositories); github-enterprise's
+#   token to their GH_HOST; bitbucket's BITBUCKET_TOKEN to their BITBUCKET_HOST (Basic with
+#   the Atlassian account email where one is given for a Bitbucket Cloud API token, else
+#   Bearer). The file is 0600, and its token is never logged. No account connected: no file,
+#   and spec-kit downloads unauthenticated as it does without Haskap.
+def write_auth(home: Path, manifest) -> None:
+    from harness.entries import accounts
+
+    env = accounts.env_for(manifest)
+    providers: list[dict] = []
+    if env.get("GH_TOKEN"):
+        providers.append({"hosts": ["github.com", "api.github.com"], "provider": "github",
+                          "auth": "bearer", "token": env["GH_TOKEN"]})
+    gh_host = (env.get("GH_HOST") or "").strip().lower()
+    gh_token = env.get("GH_ENTERPRISE_TOKEN") or env.get("GITHUB_ENTERPRISE_TOKEN")
+    if gh_host and gh_token:
+        providers.append({"hosts": [gh_host], "provider": "github", "auth": "bearer",
+                          "token": gh_token})
+    bb_host = (env.get("BITBUCKET_HOST") or "").strip().lower()
+    if bb_host and env.get("BITBUCKET_TOKEN"):
+        entry: dict = {"hosts": [bb_host], "provider": "bitbucket",
+                       "token": env["BITBUCKET_TOKEN"]}
+        if env.get("BITBUCKET_USERNAME"):
+            entry["auth"], entry["username"] = "basic", env["BITBUCKET_USERNAME"]
+        else:
+            entry["auth"] = "bearer"
+        providers.append(entry)
+    target = home / SPECIFY_DIR / "auth.json"
+    if not providers:
+        target.unlink(missing_ok=True)
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps({"providers": providers}, indent=1), encoding="utf-8")
+    target.chmod(0o600)
 
 
 # Returns: The integration key the task names (DEFAULT when it names none).
@@ -358,6 +401,9 @@ class _Runner:
             raise ValueError("spec-kit's specify is not in its installation")
         home = ctx.scratch / "home"
         home.mkdir(parents=True, exist_ok=True)
+        # The person's GitHub, GitHub Enterprise and Bitbucket tokens for its catalogue
+        # downloads (none connected: no file, unauthenticated as without Haskap).
+        write_auth(home, ctx.entry.manifest)
         env = {"HOME": str(home), "TMPDIR": str(ctx.scratch), "LANG": "C.UTF-8",
                "TERM": "dumb", "NO_COLOR": "1", "COLUMNS": "120",
                "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1",
@@ -461,6 +507,9 @@ class _Runner:
             encoding="utf-8")
         home = ctx.scratch / "home"
         home.mkdir(parents=True, exist_ok=True)
+        # The person's GitHub, GitHub Enterprise and Bitbucket tokens for the catalogue
+        # downloads of a `specify:` line or a project not yet set up (none connected: no file).
+        write_auth(home, ctx.entry.manifest)
         env = {
             # The grant token its agents' wrappers read (never written into them).
             **{k: v for h in inside for k, v in h.orchestrator_env.items()},

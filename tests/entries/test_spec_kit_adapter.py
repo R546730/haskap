@@ -170,6 +170,56 @@ def test_an_agent_spec_kit_has_no_integration_for_is_refused(tmp_path):
         _runner().prepare(_ctx(tmp_path, "integration: frobnicate"))
 
 
+# The person's GitHub, GitHub Enterprise Server and Bitbucket tokens, written into its
+# ~/.specify/auth.json so its catalogue downloads carry them, and the way out to the person's
+# own enterprise and Bitbucket hosts (manifest network.account_ports). Nothing connected: no
+# file, and no way out to anyone's server, so it downloads unauthenticated as without Haskap.
+def test_the_github_and_bitbucket_accounts_are_written_into_auth_json_when_connected(
+        tmp_path, monkeypatch):
+    from harness.entries import accounts
+    from harness.entries import run as entry_run
+
+    runner = _runner_module()
+    m = _entry().manifest
+    monkeypatch.setattr(accounts, "config_dir", lambda: tmp_path / "config")
+    home = tmp_path / "home"
+    home.mkdir()
+    auth = home / ".specify" / "auth.json"
+
+    # Nothing connected: no auth.json, and no way out to anyone's enterprise/Bitbucket host.
+    runner.write_auth(home, m)
+    assert not auth.exists()
+    assert entry_run.account_services(m) == {}
+
+    # github connected: its token on github.com, as a Bearer header, in a 0600 file.
+    accounts.save("github", {"GH_TOKEN": "gh-standin-token"})
+    runner.write_auth(home, m)
+    doc = json.loads(auth.read_text())
+    assert [p for p in doc["providers"] if p["provider"] == "github"] == [
+        {"hosts": ["github.com", "api.github.com"], "provider": "github", "auth": "bearer",
+         "token": "gh-standin-token"}]
+    assert oct(auth.stat().st_mode & 0o777) == "0o600"
+
+    # The GitHub Enterprise Server account: a provider entry for its host, and a way out to it.
+    accounts.save("github-enterprise", {"GH_HOST": "github.example.com",
+                                        "GH_ENTERPRISE_TOKEN": "ghe-standin-token"})
+    runner.write_auth(home, m)
+    doc = json.loads(auth.read_text())
+    assert {"hosts": ["github.example.com"], "provider": "github", "auth": "bearer",
+            "token": "ghe-standin-token"} in doc["providers"]
+    assert entry_run.account_services(m).get("github.example.com") == (443,)
+
+    # Bitbucket (a Cloud API token: Basic with the Atlassian email), and a way out to its host.
+    accounts.save("bitbucket", {"BITBUCKET_TOKEN": "bb-standin-token",
+                                "BITBUCKET_HOST": "bitbucket.org",
+                                "BITBUCKET_USERNAME": "me@example.com"})
+    runner.write_auth(home, m)
+    doc = json.loads(auth.read_text())
+    assert {"hosts": ["bitbucket.org"], "provider": "bitbucket", "auth": "basic",
+            "token": "bb-standin-token", "username": "me@example.com"} in doc["providers"]
+    assert entry_run.account_services(m).get("bitbucket.org") == (443,)
+
+
 # Every one of spec-kit's own integrations is offered, each with the folder it writes.
 def test_every_integration_of_spec_kits_is_offered():
     runner = _runner_module()
