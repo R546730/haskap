@@ -187,6 +187,20 @@ def test_rapidocr_gets_a_model_folder_of_its_pinned_models(tmp_path, monkeypatch
         r.RUNNER.prepare(run)
 
 
+# A word or pattern list named by a relative path is resolved to the working copy (OCRmyPDF
+# runs from the scratch), in either form; one outside the working copy is refused.
+def test_a_word_or_pattern_list_is_resolved_to_the_working_copy(tmp_path):
+    r = _runner()
+    ws = tmp_path / "ws"
+    (ws / "d").mkdir(parents=True)
+    assert r.resolve_files(["--user-words", "d/words.txt", "--clean"], ws) == [
+        "--user-words", str(ws / "d" / "words.txt"), "--clean"]
+    assert r.resolve_files(["--user-patterns=pat.txt"], ws) == [
+        f"--user-patterns={ws / 'pat.txt'}"]
+    with pytest.raises(ValueError, match="in the working copy"):
+        r.resolve_files(["--user-words", "../etc/words.txt"], ws)
+
+
 # PDF/A by its internal backend by default; by its own choice (auto: Ghostscript when needed)
 # when the task names --pdfa-backend or a Ghostscript-only option.
 def test_pdfa_is_internal_unless_the_task_names_ghostscript(tmp_path, monkeypatch):
