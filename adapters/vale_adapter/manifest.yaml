@@ -894,7 +894,7 @@ risk:
   reasons:
     - Reads a copy of the working copy's prose and writes only its findings; calls no model and runs no command of its own beyond the pinned converters it reads other markup formats through (Docutils' rst2html with file insertion off, Asciidoctor in its secure mode, the DITA Open Toolkit, xsltproc, typst2vast, which never evaluates), each on the copy in its jail. It reaches the network only for a project whose own configuration names Vale packages, in a person's own run, to download those style packages (rules as YAML, never run) from GitHub or the URL the configuration names. Its fix changes only the prose files it was asked to fix, in a copy of the working copy.
 tests:
-  offline: [tests/entries/test_code_quality_entries.py]
+  offline: [tests/entries/test_code_quality_entries.py, tests/entries/test_vale_adapter.py]
 # Its own steps, from Vale's linter (cmd/vale/main.go: doLint; internal/lint/lint.go: Lint,
 # lintFiles (5 files at a time), lintBlock; internal/lint/md.go; internal/check/manager.go:
 # loadStyles; cmd/vale/sync.go: sync), as this adapter runs it (runner.py: the files of every
