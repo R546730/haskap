@@ -2,7 +2,9 @@
 # Purpose: How Haskap starts PaperQA (unmodified, its pinned release on its pinned
 #   installation, asked through its documented Python API by shim/haskap_pqa_ask.py) and
 #   reads how it ended. Its models are the run's model through LiteLLM at Haskap's proxy
-#   with the run's grant token; its embeddings are its preset's own (dense, hybrid or sparse;
+#   with the run's grant token, or a model a "summary:", "agent:" or "enrichment:" task line
+#   names for that role, any model the run's own connection serves (role_models, checked at
+#   launch); its embeddings are its preset's own (dense, hybrid or sparse;
 #   an "embedding:" task line chooses another), the dense ones at Haskap's proxy's embeddings
 #   route (harness.runtime.embeddings: OpenAI's own models on an OpenAI API key, any other
 #   case Haskap's own embedding model on this computer); it looks up no paper metadata
@@ -273,18 +275,25 @@ def task_sources(text: str) -> tuple[dict | None, dict | None]:
 #   first lines "preset: high_quality", "details: on", "paperqa: answer.evidence_k=15",
 #   "reader: docling", the question what follows.
 # Errors: ValueError for a preset or reader it does not have, or a setting it may not set.
-def task_settings(text: str) -> tuple[str, str, bool, list[str], str]:
+def task_settings(text: str) -> tuple[str, str, bool, list[str], str, dict[str, str]]:
     lines = text.strip().splitlines()
     preset, details, settings, reader = "", False, [], ""
+    # A model the task names for one of its roles (summary_llm, agent_llm, enrichment_llm), any
+    # model the run's own connection serves; unset, each role stays the run's model.
+    roles: dict[str, str] = {}
     while lines:
-        m = re.match(r"^\s*(preset|details|paperqa|embedding|reader|zotero|qdrant)\s*:"
-                     r"\s*(.+?)\s*$", lines[0], re.IGNORECASE)
+        m = re.match(r"^\s*(preset|details|paperqa|embedding|reader|zotero|qdrant"
+                     r"|summary|agent|enrichment)\s*:\s*(.+?)\s*$", lines[0], re.IGNORECASE)
         if not m:
             break
         key, value = m.group(1).lower(), m.group(2)
         if key in ("zotero", "qdrant"):
             # Where its papers and vectors come from (task_sources).
             pass
+        elif key in ("summary", "agent", "enrichment"):
+            # A model id (kept with its own case), for its summary_llm, agent_llm or
+            # enrichment_llm role.
+            roles[key] = value
         elif key == "reader":
             if value.lower() not in READERS:
                 raise ValueError(f"PaperQA's PDF readers are {', '.join(READERS)}")
@@ -314,7 +323,7 @@ def task_settings(text: str) -> tuple[str, str, bool, list[str], str]:
                                  f"parsing, prompts or agent settings, not {value!r}")
             settings.append(value)
         lines = lines[1:]
-    return "\n".join(lines).strip(), preset, details, settings, reader
+    return "\n".join(lines).strip(), preset, details, settings, reader, roles
 
 
 # Returns: The settings ``settings`` (section.key=value, each value JSON or text) give,
@@ -465,7 +474,7 @@ class _Runner:
         if task is None:
             raise ValueError("PaperQA needs a question (the task)")
         text = Path(task).read_text(encoding="utf-8")
-        question, preset, details, settings, reader = task_settings(text)
+        question, preset, details, settings, reader, roles = task_settings(text)
         if not question:
             raise ValueError("the question is empty")
         searching = getattr(getattr(ctx, "entry_point", None), "id", "") == SEARCH
@@ -502,6 +511,24 @@ class _Runner:
             d.mkdir(parents=True, exist_ok=True)
         python = ctx.install_dir / "venv" / "bin" / "python"
         rehosted = ctx.entry.manifest.models.connections.get(ctx.connection) == "rehost"
+        # A different model for the task's named roles (summary_llm, agent_llm, enrichment_llm),
+        # all on the run's connection: each in LiteLLM form with the run model's own provider
+        # prefix (one connection, one protocol), and stood for itself in the grant's role models
+        # (run.py checks the connection serves each; the proxy forwards a request naming it).
+        run_litellm = model_env.litellm_model(ctx, _protocol(ctx.model))
+        prefix = run_litellm.split("/", 1)[0] + "/"
+        run_bare = ctx.model.split("/", 1)[1] if "/" in ctx.model else ctx.model
+        role_args: list[str] = []
+        role_models: dict[str, str] = {}
+        for role, flag in (("summary", "--summary-llm"), ("agent", "--agent-llm"),
+                           ("enrichment", "--enrichment-llm")):
+            named = roles.get(role)
+            if not named:
+                continue
+            bare = named.split("/", 1)[1] if "/" in named else named
+            role_args += [flag, prefix + bare]
+            if bare != run_bare:
+                role_models[bare] = bare
         argv = (str(python), "-m", "haskap_pqa_ask", "--question", question,
                 "--papers", str(papers), "--index", str(index),
                 "--out", str(ctx.outputs_dir),
@@ -521,7 +548,8 @@ class _Runner:
                 *(("--zotero", json.dumps(zotero), "--zotero-storage",
                    str(kept / ("zotero-desktop" if zotero.get("desktop") else "zotero")))
                   if zotero is not None else ()),
-                *(("--qdrant", json.dumps(qdrant)) if qdrant is not None else ()))
+                *(("--qdrant", json.dumps(qdrant)) if qdrant is not None else ()),
+                *role_args)
         env = {
             "HOME": str(ctx.scratch), "TMPDIR": str(ctx.scratch), "LANG": "C.UTF-8",
             "TERM": "dumb", "NO_COLOR": "1", "PYTHONDONTWRITEBYTECODE": "1",
@@ -656,7 +684,7 @@ class _Runner:
                           rw=(ctx.outputs_dir, ctx.scratch,
                               *(() if index.is_relative_to(ctx.scratch) else (index,)),
                               *writable),
-                          hosts=tuple(dict.fromkeys(hosts)))
+                          hosts=tuple(dict.fromkeys(hosts)), role_models=role_models)
 
     # Returns: Completed when PaperQA answered and its report cites at least one paper;
     #   failed when it answered that the papers do not answer the question (exit 3), or

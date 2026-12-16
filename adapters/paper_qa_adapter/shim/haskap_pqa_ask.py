@@ -5,8 +5,10 @@
 #   answer record (answer.json: status, answer, references, the evidence it used and from
 #   which file). PaperQA's own command line only logs its answer, so this is how its answer
 #   becomes a file; nothing of PaperQA is changed. Every setting is a documented one: its
-#   models (answer, evidence summaries, agent, enrichment) one LiteLLM model at the given base
-#   URL, its embeddings its preset's at Haskap's embeddings route (routed), its metadata
+#   models (answer, evidence summaries, agent, enrichment) the run's model at the given base
+#   URL, or a model a task named for the summary, agent or enrichment role (--summary-llm,
+#   --agent-llm, --enrichment-llm), each its own LiteLLM client at that same base URL; its
+#   embeddings its preset's at Haskap's embeddings route (routed), its metadata
 #   lookups only with --details, its pictures and tables parsed as its own default does
 #   (multimodal, described by its enrichment model), its index in the given folder, its
 #   PDFs read by the reader --reader names (its own packages: pypdf, its default; pypdf with
@@ -128,34 +130,46 @@ def web_papers(question: str, papers: Path) -> dict[str, dict]:
 
 
 # Returns: PaperQA's Settings for these arguments.
-def settings_for(args: argparse.Namespace):
-    from paperqa import Settings
-
-    # Its LLM client's wait for each answer (fhlmi's router_kwargs, over its default of 60
-    # seconds, lmi.utils.get_litellm_retrying_config), its three retries kept.
-    params = {"model": args.model, "api_base": args.api_base}
-    if args.model.startswith("openai/"):
+# Returns: A LiteLLM router config for one ``model`` at Haskap's proxy (``api_base``): its wait
+#   for each answer (fhlmi's router_kwargs, over its default of 60 seconds,
+#   lmi.utils.get_litellm_retrying_config), its three retries kept.
+def _llm_config(model: str, api_base: str, timeout: float) -> dict:
+    params = {"model": model, "api_base": api_base}
+    if model.startswith("openai/"):
         # Its own tool calls' parameters, sent on the OpenAI-compatible route for a model newer
         # than this LiteLLM's list knows (it refuses tool_choice for gpt-5.5); on the Anthropic
         # route LiteLLM translates them itself.
         params["allowed_openai_params"] = ["tools", "tool_choice"]
-    config = {"model_list": [{"model_name": args.model, "litellm_params": params}],
-              "router_kwargs": {"timeout": args.timeout, "num_retries": 3}}
+    return {"model_list": [{"model_name": model, "litellm_params": params}],
+            "router_kwargs": {"timeout": timeout, "num_retries": 3}}
+
+
+def settings_for(args: argparse.Namespace):
+    from paperqa import Settings
+
+    config = _llm_config(args.model, args.api_base, args.timeout)
+    # Its model roles: the run's model, or the one the task named for a role (--summary-llm,
+    # --agent-llm, --enrichment-llm), each its own client at Haskap's proxy.
+    summary = args.summary_llm or args.model
+    agent_llm = args.agent_llm or args.model
+    enrichment = args.enrichment_llm or args.model
     # Its preset (its configs/: high_quality, fast, wikicrow...), then the run's model in every
     # place one is named, the task's settings, its embeddings at Haskap's proxy (routed), and
     # its metadata lookups when asked for.
     base = Settings.from_name(args.preset) if args.preset else Settings()
     doc = base.model_dump(mode="python")
-    doc.update(llm=args.model, llm_config=config, summary_llm=args.model,
-               summary_llm_config=config)
+    doc.update(llm=args.model, llm_config=config, summary_llm=summary,
+               summary_llm_config=_llm_config(summary, args.api_base, args.timeout))
     doc.setdefault("answer", {})["max_concurrent_requests"] = args.max_concurrent
     parsing = doc.setdefault("parsing", {})
     # Its pictures and tables read as its own default does (multimodal, enriched by its
-    # enrichment model: the run's), unless the task's settings say otherwise.
-    parsing.update(use_doc_details=bool(args.details), enrichment_llm=args.model,
-                   enrichment_llm_config=config, parse_pdf=READERS[args.reader])
+    # enrichment model: the run's, or the one the task named), unless the task's settings say so.
+    parsing.update(use_doc_details=bool(args.details), enrichment_llm=enrichment,
+                   enrichment_llm_config=_llm_config(enrichment, args.api_base, args.timeout),
+                   parse_pdf=READERS[args.reader])
     agent = doc.setdefault("agent", {})
-    agent.update(agent_llm=args.model, agent_llm_config=config)
+    agent.update(agent_llm=agent_llm,
+                 agent_llm_config=_llm_config(agent_llm, args.api_base, args.timeout))
     agent.setdefault("index", {}).update(paper_directory=args.papers,
                                           index_directory=args.index)
     for item in args.setting or ():
@@ -345,6 +359,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--index", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--model", required=True)
+    # A model the task named for one of its roles (else the run's model, --model), in LiteLLM
+    # form; the run's grant stands each for itself at Haskap's proxy (its role models).
+    ap.add_argument("--summary-llm", default="")
+    ap.add_argument("--agent-llm", default="")
+    ap.add_argument("--enrichment-llm", default="")
     ap.add_argument("--api-base", required=True)
     ap.add_argument("--max-concurrent", type=int, default=4)
     ap.add_argument("--timeout", type=float, default=60.0)

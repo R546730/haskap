@@ -311,12 +311,16 @@ def test_its_preset_details_and_settings_come_from_the_task():
         "haskap_test_pqa_runner", registry.get("paper-qa").adapter_dir / "runner.py")
     r = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(r)
-    q, preset, details, settings, reader = r.task_settings(
+    q, preset, details, settings, reader, roles = r.task_settings(
         "preset: high_quality\ndetails: on\npaperqa: answer.evidence_k=15\nreader: Docling\n"
         "What do haskap berries need?")
-    assert (q, preset, details, settings, reader) == (
+    assert (q, preset, details, settings, reader, roles) == (
         "What do haskap berries need?", "high_quality", True, ["answer.evidence_k=15"],
-        "docling")
+        "docling", {})
+    # Its three model roles, each a model on the run's connection, kept with their own case.
+    _q, _p, _d, _s, _r, roles = r.task_settings(
+        "summary: gpt-4.1-mini\nagent: GPT-4.1\nenrichment: o3\nQ")
+    assert roles == {"summary": "gpt-4.1-mini", "agent": "GPT-4.1", "enrichment": "o3"}
     for bad in ("preset: turbo\nQ", "paperqa: llm=gpt-x\nQ", "paperqa: agent.agent_llm=x\nQ",
                 "reader: grobid\nQ"):
         with pytest.raises(ValueError):
@@ -357,7 +361,7 @@ def test_its_local_embeddings_zotero_papers_and_qdrant_come_from_the_task():
     text = ('embedding: hybrid-st-all-MiniLM-L6-v2\nzotero: q="haskap berries" limit=10 '
             "qmode=everything\nqdrant: https://abc.eu-central.aws.cloud.qdrant.io:443 berries\n"
             "What do haskap berries need?")
-    q, _, _, settings, _ = r.task_settings(text)
+    q, _, _, settings, _, _ = r.task_settings(text)
     assert q == "What do haskap berries need?"
     assert settings == ["embedding=hybrid-st-all-MiniLM-L6-v2"]
     assert r.st_model("st-sentence-transformers/all-MiniLM-L6-v2") == r.st_model(
@@ -706,6 +710,14 @@ def test_its_shim_deletes_the_runs_account_file_once_read(tmp_path, monkeypatch)
     assert os.environ["NVIDIA_API_KEY"] == "nv-test" and os.environ["PATH"] == path
     monkeypatch.delenv("NVIDIA_API_KEY")
     assert not f.exists() and "HASKAP_PQA_ACCOUNTS" not in os.environ
+    # Each model role gets its own LiteLLM config at Haskap's proxy; an OpenAI-route model keeps
+    # its tool-call parameters, an Anthropic-route one does not need them.
+    oai = mod._llm_config("openai/gpt-4.1-mini", "http://127.0.0.1:9/v1", 60.0)
+    assert oai["model_list"][0]["litellm_params"] == {
+        "model": "openai/gpt-4.1-mini", "api_base": "http://127.0.0.1:9/v1",
+        "allowed_openai_params": ["tools", "tool_choice"]}
+    ant = mod._llm_config("anthropic/claude-x", "http://127.0.0.1:9", 60.0)
+    assert "allowed_openai_params" not in ant["model_list"][0]["litellm_params"]
 
 
 # Its Zotero papers reach Zotero's web API itself, through the run's one way out: a key that
