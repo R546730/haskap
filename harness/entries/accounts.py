@@ -1115,6 +1115,23 @@ ACCOUNTS.update({a.id: a for a in (
             ("In SonarQube Cloud, open My Account, Security, and generate a user token.",
              "Paste it here with your organization's key.")),
 )})
+
+# The person's own SweatStack OAuth application (its client id and secret, the person's own
+# registration with SweatStack): it turns BambooAI's SweatStack data source on and lets the
+# person sign in to SweatStack in its web app to load their training data (catalog_upstream/
+# bambooai web_app/integrations/sweatstack.py: SWEATSTACK_CLIENT_ID and SWEATSTACK_CLIENT_SECRET
+# gate the integration and sign the person in at app.sweatstack.no).
+ACCOUNTS.update({a.id: a for a in (
+    Account("sweatstack", "SweatStack",
+            "BambooAI loads your training data from SweatStack, which you sign in to in its "
+            "web app with your own SweatStack OAuth application.",
+            (Field("SWEATSTACK_CLIENT_ID", "SweatStack OAuth client ID", secret=False),
+             Field("SWEATSTACK_CLIENT_SECRET", "SweatStack OAuth client secret")),
+            "https://app.sweatstack.no",
+            (("Register an OAuth application in your SweatStack account, with its redirect URL "
+              "set to BambooAI's web app address and its /sweatstack/oauth-callback path."),
+             "Paste the application's client ID and client secret here.")),
+)})
 ACCOUNTS.update({a.id: a for a in (
     # A KServe v2 inference server of the person's own (NVIDIA Triton, KServe) serving an OCR
     # model, which Docling's KServe v2 OCR engine calls (KserveV2OcrOptions: url, transport,
@@ -2061,6 +2078,28 @@ ACCOUNTS.update({a.id: a for a in (
              ("Enter the server's host name and paste the token here. If its certificate is "
              "from your organisation's own certificate authority, paste that authority's "
              "certificate (PEM) too."))),
+)})
+
+# The person's Bitbucket (Cloud or Data Center) access token, which Spec Kit writes into its
+# ~/.specify/auth.json so its catalogue downloads from the person's Bitbucket host carry it
+# (catalog_upstream/spec-kit authentication/bitbucket.py: a Bearer access token, or Basic with
+# the Atlassian account email for a Bitbucket Cloud API token). Its host is reached on 443
+# through the entry's network.account_ports (BITBUCKET_HOST).
+ACCOUNTS.update({a.id: a for a in (
+    Account("bitbucket", "Bitbucket",
+            "Spec Kit downloads an extension, preset or integration from your private "
+            "Bitbucket repositories with your access token.",
+            (Field("BITBUCKET_TOKEN", "Bitbucket access token"),
+             Field("BITBUCKET_HOST", "Your Bitbucket host (bitbucket.org for Bitbucket Cloud, "
+                   "or your Data Center server's host)", secret=False),
+             Field("BITBUCKET_USERNAME", "Your Atlassian account email (only for a Bitbucket "
+                   "Cloud API token, which signs in with Basic auth)", secret=False,
+                   required=False)),
+            "https://support.atlassian.com/bitbucket-cloud/docs/create-an-access-token/",
+            (("In Bitbucket, create a repository, project or workspace access token (Bitbucket "
+              "Cloud) or an HTTP access token (Data Center) with read access."),
+             ("Enter your Bitbucket host and paste the token here. For a Bitbucket Cloud API "
+              "token, also enter the Atlassian account email it belongs to."))),
 )})
 
 # The person's Semantic Scholar API key (adapters/paper_qa_adapter): PaperQA's metadata lookups
