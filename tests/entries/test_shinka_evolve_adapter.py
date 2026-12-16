@@ -95,10 +95,10 @@ def test_its_manifest_checks_every_program_it_runs():
     assert pins and all("--hash=sha256:" in lock.split(p, 1)[1].split("\n", 2)[1]
                         for p in pins[:5])
     assert "hydra-core==1.4.0rc3" in lock and "antlr4" not in lock
-    # Its optional wandb is declared (so a run can log to the person's own W&B account); the lock
-    # is regenerated from requirements.in by a maintainer (its documented uv pip compile command).
+    # Its optional wandb (so a run can log to the person's own W&B account) is declared and
+    # locked; its egress is gated on the account (test_the_wandb_account_is_wired...).
     reqs_in = (ROOT / "adapters" / "shinka_evolve_adapter" / "requirements.in").read_text()
-    assert "wandb" in reqs_in
+    assert "wandb" in reqs_in and "wandb==" in lock
 
 
 def test_a_task_names_its_settings_first():

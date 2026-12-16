@@ -29,7 +29,7 @@ install:
   python: "3.12"
   # Run from the read-only upstream copy (its `shinka_run`, python -m shinka.cli.run);
   # nothing is built. Its declared dependencies as wheels (requirements.in says which are
-  # left out and why, and overrides.txt why Hydra is 1.4.0rc3): 89 wheels, every one
+  # left out and why, and overrides.txt why Hydra is 1.4.0rc3): 102 wheels, every one
   # hash-pinned.
   source_use: path
 entry_points:
