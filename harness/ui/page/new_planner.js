@@ -12,8 +12,8 @@
 //   plan, where it was proposed: one document of the goal, the
 //   steps, the workflow and its graph, one line of how it runs from your answers, the modifiers
 //   for this run and Start run), agents brought in by @mention or Haskap and their replies (they
-//   stay: the "In this chat" strip at the top has a chip for Haskap and each agent with its model
-//   and ×, npHere; an agent's words say when it joined in by itself; quiet lines say when one stopped to let you speak or left), a chat box that takes voice (with Stop
+//   stay: the "In this chat" button at the start of the top bar, with their marks, lists Haskap and
+//   each agent with its model and Remove, npHere; an agent's words say when it joined in by itself; quiet lines say when one stopped to let you speak or left), a chat box that takes voice (with Stop
 //   while a turn runs), a turn that did not finish said plainly with its retry (a plan's usage
 //   limit and when it resets, the conversation's model requests or spending limit, your Stop), a
 //   guest that could not answer with its own retry (at a plan's limit: when it resets, in your
@@ -94,7 +94,6 @@ const NEWPLAN_CSS = `
 .np-msgs > .np-msg[data-who=guest]::before,.np-msgs > .np-msg[data-who=card]::before{background:var(--panel);color:var(--agent-color,var(--st-warning));border:1.5px solid var(--agent-color,var(--st-warning))}
 /* An agent's picture in its mark, in place of its letter; its color stays as the ring. */
 .np-msgs > .np-msg[data-avatar]::before{content:'';background:var(--agent-avatar) center/cover no-repeat,var(--panel);border-width:2px}
-.np-chip-mark[data-avatar]{color:transparent;background:var(--agent-avatar) center/cover no-repeat,var(--panel)}
 .np-notice{display:flex;align-items:center;gap:12px;margin:6px 0;color:var(--dim);font-size:12.5px;text-align:center}
 .np-notice::before,.np-notice::after{content:'';flex:1;height:1px;background:var(--line)}
 .np-quiet{margin:0;text-align:center;color:var(--dim);font-size:12.5px;line-height:1.5}
@@ -103,22 +102,23 @@ const NEWPLAN_CSS = `
 .np-ask{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 10px;margin:4px 0;font-size:13px;color:var(--ink)}
 .np-ask > .np-ask-words{font-weight:600}
 .np-ask > .dim{font-size:12.5px}
-/* Who's here (the mockup's "In this chat" strip): at the top of a conversation with agents in it,
-   kept in view as the chat scrolls; chips for Haskap and each agent with its model and ×. One row however many agents there are: the chips scroll sideways. */
-.np-here{position:sticky;top:0;z-index:3;display:flex;flex-wrap:nowrap;align-items:center;gap:8px;padding:8px 12px;background:var(--raised);border:1px solid var(--line);border-radius:min(12px,var(--r-cap));box-shadow:var(--shadow-sm,none);min-width:0}
-.np-here-chips{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;min-width:0;flex:1;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;padding-block:2px}
-.np-here-chips > .np-chip{flex:none}
-.np-here-label{flex:none;font-size:12px;color:var(--dim);margin-inline-end:2px;white-space:nowrap}
-.np-chip{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding-block:2px;padding-inline:9px 4px;border:1px solid var(--line);border-radius:min(999px,var(--r-cap));background:var(--panel);font-size:13px;color:var(--ink);max-width:100%;min-width:0}
-.np-chip[data-agent=haskap]{padding-inline-end:10px}
-.np-chip > span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.np-chip-logo{width:16px;height:16px;flex:none;background:url("/assets/haskap-oss.svg") center/contain no-repeat}
-.np-chip-mark{display:inline-grid;place-items:center;width:18px;height:18px;flex:none;border-radius:min(50%,var(--r-cap));font-size:11px;font-weight:700;background:var(--panel);color:var(--agent-color,var(--st-warning));border:1.5px solid var(--agent-color,var(--st-warning))}
-.np-chip-model{color:var(--dim);font-size:12px}
-.np-chip-x{display:inline-grid;place-items:center;min-width:24px;min-height:24px;width:24px;height:24px;padding:0;border:0;border-radius:min(50%,var(--r-cap));background:transparent;color:var(--dim);font-size:15px;line-height:1;cursor:pointer}
-.np-chip-x:hover,.np-chip-x:focus-visible{background:var(--accent-soft);color:var(--ink)}
-/* At phone width it scrolls with the chat: kept in view it would take a quarter of the screen. */
-@media (max-width:640px){.np-here{position:static}}
+/* Who's here: a button at the start of the top bar, across from Workspace, with each agent's mark
+   overlapping the one before and how many there are; its list says each one's name and model. */
+.hdr .np-here{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:0 11px 0 7px;white-space:nowrap;flex:none}
+[dir=rtl] .hdr .np-here{padding:0 7px 0 11px}
+.np-here[hidden]{display:none}
+.np-here[aria-expanded=true]{background:var(--accent-soft);border-color:var(--accent-ring)}
+.np-here-marks{display:inline-flex;align-items:center}
+.np-here-marks > *{box-shadow:0 0 0 1.5px var(--bg)}.np-here-marks > * + *{margin-inline-start:-3px}
+.np-here-mark{display:inline-grid;place-items:center;width:20px;height:20px;flex:none;border-radius:min(50%,var(--r-cap));font-size:11px;font-weight:700;background:var(--panel);color:var(--agent-color,var(--st-warning));border:1.5px solid var(--agent-color,var(--st-warning));box-sizing:border-box}
+.np-here-mark[data-agent=haskap]{border:0;background:url("/assets/haskap-oss.svg") center/contain no-repeat}
+.np-here-mark[data-avatar]{color:transparent;background:var(--agent-avatar) center/cover no-repeat,var(--panel)}
+.np-here-mark[data-more]{color:var(--dim);border-color:var(--line);font-size:10px}
+.np-here-list{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.np-here-list li{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:0 10px;align-items:center;min-height:44px}
+.np-here-list li + li{border-top:1px solid var(--line-soft)}
+.np-here-list b{font-weight:600;overflow-wrap:anywhere}.np-here-list .dim{display:block;font-size:12.5px;overflow-wrap:anywhere}
+@media (max-width:640px){.hdr .np-here{min-height:44px;margin-inline-start:4px}.np-here-words{display:none}.np-here-list button{min-height:40px}}
 /* The quiet line about an agent not used in a while: its words, then Remove and Keep. Not a
    message: nothing in it is told to Haskap or the agents. */
 /* An agent not used for a while: asked as every ask in the chat is (.np-ask). */
@@ -947,7 +947,7 @@ function npTint(node, id, v){
   if (id === 'haskap') return;
   if (key) { node.style.setProperty('--agent-color', agentColorCss(key)); node.dataset.color = key; }
   const ver = (here.avatars || {})[id];
-  if (ver && typeof agentAvatarOn === 'function') agentAvatarOn(node.classList.contains('np-chip') ? node.querySelector('.np-chip-mark') || node : node, id, ver);
+  if (ver && typeof agentAvatarOn === 'function') agentAvatarOn(node, id, ver);
 }
 
 // An agent writing now (not Haskap): one quiet line, its mark, its name and what it does now (its
@@ -1352,43 +1352,73 @@ function npAskPanel(holder, pages, opts){
 let npSurveyKeys = null;
 document.addEventListener('keydown', e => { if (npSurveyKeys) npSurveyKeys(e); });
 
-// Who's here (v.here, harness.haskap_agents.groupchat.here): the strip at the top of a conversation
-// with agents in it: "In this chat", a chip for Haskap and one for each agent with its model and ×
-// (POST /api/agents/c/<id>/dismiss: it leaves, said as a quiet line "Critic left · you removed
-// it"). Returns the element, or null when no agent is here.
-const npHereScroll = new Map();
-function npHere(cid, v, refresh){
-  const h = v.here || {}, agents = h.agents || [];
-  if (!agents.length) return null;
-  const bar = el('div', 'np-here'); bar.dataset.part = 'np-here';
-  bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', T('In this chat'));
-  const chips = el('div', 'np-here-chips'); chips.dataset.part = 'np-here-chips';
-  bar.append(el('span', 'np-here-label', T('In this chat')));
-  // Where the chips were scrolled to, kept as the strip is drawn again.
-  chips.onscroll = () => npHereScroll.set(cid, chips.scrollLeft);
-  requestAnimationFrame(() => { chips.scrollLeft = npHereScroll.get(cid) || 0; });
-  const hk = el('span', 'np-chip'); hk.dataset.agent = 'haskap'; hk.dataset.part = 'np-chip';
-  const logo = el('span', 'np-chip-logo'); logo.setAttribute('aria-hidden', 'true');
-  hk.append(logo, el('span', null, 'Haskap'));
-  if ((h.haskap || {}).model) hk.append(el('span', 'np-chip-model', '· ' + h.haskap.model));
-  chips.append(hk);
-  for (const a of agents) {
-    const c = el('span', 'np-chip'); c.dataset.agent = a.id; c.dataset.part = 'np-chip';
-    const mark = el('b', 'np-chip-mark', (a.name || '?')[0].toUpperCase()); mark.setAttribute('aria-hidden', 'true');
-    c.append(mark, el('span', null, a.name)); npTint(c, a.id, v);
-    if (a.model) c.append(el('span', 'np-chip-model', '· ' + a.model));
-    const x = el('button', 'np-chip-x', '×'); x.type = 'button'; x.dataset.part = 'np-chip-remove';
-    x.setAttribute('aria-label', T('Remove {name} from this chat', {name: a.name})); x.title = T('Remove {name} from this chat', {name: a.name});
-    x.onclick = async () => {
-      x.disabled = true;
-      const r = await post('/api/agents/c/' + cid + '/dismiss', {guest: a.id}).catch(e => reachError(e));
-      if (!r || r.error) { x.disabled = false; if (typeof announce === 'function') announce(T('Not removed: {error}', {error: (r && r.error) || T('something went wrong')})); }
-      refresh();
+// Who's here (v.here, harness.haskap_agents.groupchat.here), while a conversation has agents in it: one
+// button at the start of the top bar, made once: {b, marks, words, cid, sig, pop (its open list)}.
+let npHereBar = null;
+// How many agents' marks the button shows before "+2".
+const NP_HERE_MARKS = 4;
+
+// The mark of agent a of view v (Haskap's logo, or its first letter in its colour, or its picture).
+function npHereMark(a, v){
+  const m = el('span', 'np-here-mark', a.id === 'haskap' ? '' : (a.name || '?')[0].toUpperCase()); m.dataset.agent = a.id; m.setAttribute('aria-hidden', 'true');
+  npTint(m, a.id, v); return m;
+}
+
+// Brings the button up to conversation cid's view v ('' or no agent in it: the button goes). Pressed, it
+// lists Haskap and each agent with its model, and Remove (POST /api/agents/c/<id>/dismiss: it leaves,
+// said as a quiet line "Critic left · you removed it").
+function npHere(cid, v){
+  const h = (v || {}).here || {}, agents = (cid && h.agents) || [], title = document.getElementById('title');
+  let w = npHereBar;
+  if (!agents.length || !title) { if (w) { if (w.pop) w.pop.close(); w.b.remove(); w.cid = w.sig = ''; } return; }
+  if (!w) {
+    const b = el('button', 'ghost small np-here'); b.type = 'button'; b.dataset.part = 'np-here'; b.setAttribute('aria-expanded', 'false'); b.title = T('In this chat');
+    const marks = el('span', 'np-here-marks'), words = el('span', 'np-here-words'); b.append(marks, words);
+    w = npHereBar = {b, marks, words, cid: '', sig: '', pop: null, v: null};
+    b.onclick = () => {
+      if (w.pop && w.pop.body.isConnected && b.getAttribute('aria-expanded') === 'true') { w.pop.close(); return; }
+      w.pop = popover(b, T('In this chat')); npHereList(w);
     };
-    c.append(x); chips.append(c);
   }
-  bar.append(chips);
-  return bar;
+  if (w.cid !== cid && w.pop) { w.pop.close(); w.pop = null; }
+  // (Before the title, which takes the room between: at the start at phone width too.)
+  if (!w.b.isConnected) title.before(w.b);
+  const sig = JSON.stringify([cid, h.haskap, agents, h.colors, h.avatars]);
+  w.cid = cid; w.v = v;
+  if (w.sig === sig) return;
+  w.sig = sig;
+  const left = agents.length - NP_HERE_MARKS;
+  w.marks.replaceChildren(...(left > 0 ? agents.slice(0, NP_HERE_MARKS - 1) : agents).map(a => npHereMark(a, v)));
+  if (left > 0) { const m = el('span', 'np-here-mark', '+' + (left + 1)); m.dataset.more = ''; m.setAttribute('aria-hidden', 'true'); w.marks.append(m); }
+  w.words.textContent = plural(agents.length, T('{n} agent', {n: agents.length}), T('{n} agents', {n: agents.length}));
+  w.b.setAttribute('aria-label', T('In this chat') + ': ' + w.words.textContent);
+  if (w.pop && w.pop.body.isConnected) npHereList(w);
+}
+
+// Fills the open list of w (npHereBar) with who is in its conversation.
+function npHereList(w){
+  const h = w.v.here || {}, ul = el('ul', 'np-here-list'); ul.dataset.part = 'np-here-list';
+  for (const a of [{id: 'haskap', name: 'Haskap', model: (h.haskap || {}).model}, ...h.agents]) {
+    const li = el('li'), who = el('span'); li.dataset.agent = a.id; li.dataset.part = 'np-here-agent';
+    who.append(el('b', null, a.name)); if (a.model) who.append(el('span', 'dim', a.model));
+    li.append(npHereMark(a, w.v), who);
+    if (a.id !== 'haskap') {
+      const x = el('button', 'ghost small', T('Remove')); x.type = 'button'; x.dataset.part = 'np-here-remove';
+      x.setAttribute('aria-label', T('Remove {name} from this chat', {name: a.name})); x.title = T('Remove {name} from this chat', {name: a.name});
+      x.onclick = async () => {
+        x.disabled = true;
+        const r = await post('/api/agents/c/' + w.cid + '/dismiss', {guest: a.id}).catch(e => reachError(e));
+        if (!r || r.error) { x.disabled = false; if (typeof announce === 'function') announce(T('Not removed: {error}', {error: (r && r.error) || T('something went wrong')})); }
+        if (npRefresh) npRefresh();
+      };
+      li.append(x);
+    }
+    ul.append(li);
+  }
+  const had = w.pop.body.contains(document.activeElement);
+  w.pop.body.replaceChildren(ul);
+  // (The one removed had the focus: the next one to remove takes it.)
+  if (had) { const f = ul.querySelector('button') || w.b; f.focus({preventScroll: true}); }
 }
 
 // While an agent of the group chat speaks, the chat box sends again as soon as something is typed:
@@ -1480,8 +1510,8 @@ async function renderAgentConversation(cid){
     // A member's copy says so on the page: its plan is started on the host's Haskap.
     const crew = typeof crewStrip === 'function' ? crewStrip(cid, v, refresh) : null; if (crew) body.append(crew);
     page.dataset.crewRole = (v.crew_info && v.crew_info.role) || '';
-    // Who's here: the chips strip and who's on what, at the top (npHere).
-    const here = npHere(cid, v, refresh); if (here) body.append(here);
+    // Who's here: the button at the start of the top bar (npHere).
+    npHere(cid, v);
     const msgs = el('div', 'np-msgs'); msgs.dataset.part = 'np-messages';
     const all = v.messages || [];
     // What each turn did (v.activity), drawn in the message it led to (npTimeline): the first

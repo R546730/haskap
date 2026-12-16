@@ -6,32 +6,21 @@
 //   scrolled to the very top, nor at the bottom when it is at the very bottom: each eases over its
 //   first pixels of scrolling. A chat that grows while its bottom is in view (a reply streaming in)
 //   shows the bottom edge only once it has stayed behind (CHAT_FADE_HOLD), and then eases it in, so
-//   one that follows its bottom never flickers. What
-//   stays put at the top ("In this chat") comes to the chat's very top edge:
-//   its own rounded shape is kept whole, nothing of what scrolls shows above, beside or around it, and
-//   the fade starts under it. The scrollbar, and a control with the keyboard's focus ring, are kept
-//   solid too. Off while a graph
-//   is full screen or its details cover the page, in print, forced colours and higher contrast.
+//   one that follows its bottom never flickers. The scrollbar, and a control with the
+//   keyboard's focus ring, are kept solid. Off while a graph is full screen or its details cover the
+//   page, in print, forced colours and higher contrast.
 // Used by: index.html (render: chatFade, on for a conversation with Haskap, off everywhere else).
 
 const CHAT_FADE = 24;
 // How long the chat must stay behind its growing bottom before that edge shows, in milliseconds, and
 // how much of it comes each frame from then.
 const CHAT_FADE_HOLD = 160, CHAT_FADE_STEP = .1;
-// Over how much scrolling the fade's start moves down to under "In this chat" once it stays put (less
-// than the room there is below it).
-const CHAT_FADE_OVER = 14;
-// The mask's layers: the scrollbar's column, a focused control's rows, then for "In this
-// chat" its rounded shape (the rows between its corners, the columns between them, and the four corners), then
-// the edges. Each is [image, size, position].
+// The mask's layers: the scrollbar's column, a focused control's rows, then the edges.
+// Each is [image, size, position].
 function chatFadeLayers(){
   const solid = 'linear-gradient(#000,#000)', out = [[solid, 'var(--cf-bar,0px) 100%', '100% 0'], [solid, '100% var(--cf-fh,0px)', '0 var(--cf-fy,0px)']];
-  const v = k => `var(--cf-${k},0px)`, x = v('x'), y = v('y0'), w = v('w'), h = v('h'), r = v('r');
-  out.push([solid, `${w} calc(${h} - 2*${r})`, `${x} calc(${y} + ${r})`], [solid, `calc(${w} - 2*${r}) ${h}`, `calc(${x} + ${r}) ${y}`]);
-  const disc = `radial-gradient(circle,#000 calc(${r} - 1px),transparent ${r})`;
-  for (const cx of [x, `calc(${x} + ${w} - 2*${r})`]) for (const cy of [y, `calc(${y} + ${h} - 2*${r})`]) out.push([disc, `calc(2*${r}) calc(2*${r})`, `${cx} ${cy}`]);
-  const f = CHAT_FADE, at = px => `calc(var(--cf-y,0px) + ${px}px)`, up = px => `calc(100% - ${px}px)`, a = (k, n) => `rgb(0 0 0/calc(1 - var(${k})*${n}))`;
-  out.push([`linear-gradient(${a('--cf', 1)} 0 ${at(0)},${a('--cf', .4)} ${at(f / 2)},#000 ${at(f)},#000 ${up(f)},${a('--cf-b', .4)} ${up(f / 2)},${a('--cf-b', 1)})`, '100% 100%', '0 0']);
+  const f = CHAT_FADE, up = px => `calc(100% - ${px}px)`, a = (k, n) => `rgb(0 0 0/calc(1 - var(${k})*${n}))`;
+  out.push([`linear-gradient(${a('--cf', 1)} 0,${a('--cf', .4)} ${f / 2}px,#000 ${f}px,#000 ${up(f)},${a('--cf-b', .4)} ${up(f / 2)},${a('--cf-b', 1)})`, '100% 100%', '0 0']);
   return out;
 }
 const CHAT_FADE_CSS = `
@@ -42,8 +31,6 @@ const CHAT_FADE_CSS = `
 }
 /* (A graph's details are a sheet fixed to the window there.) */
 @media (max-width:640px){#chat[data-fade]:has(.g-panel:not([hidden])){-webkit-mask-image:none!important;mask-image:none!important}}
-/* What stays put: at the chat's own top edge, not its padding below it. */
-[data-part=agent-conversation] .np-here{top:calc(-1*var(--cf-pad,0px))}
 `;
 (() => { const s = document.createElement('style'); s.id = 'chat-fade-css'; s.textContent = CHAT_FADE_CSS; document.head.append(s); })();
 
@@ -74,40 +61,18 @@ function chatFadeSet(chat, k, v){
   chatFadeNow.set.set(k, v); chat.style.setProperty(k, v);
 }
 
-// What stays put at the chat's top, "In this chat": {e, past (how far it was scrolled past the chat's
-// top, negative while it has not come there)} or null.
-function chatFadeHere(chat){
-  const e = chat.querySelector('.np-here');
-  // (On a phone "In this chat" scrolls with the messages.)
-  if (!e || !e.offsetHeight || getComputedStyle(e).position !== 'sticky') return null;
-  // Where it would be without staying put: after what comes before it, or at its parent's top.
-  const p = e.previousElementSibling, own = p && p.offsetHeight ? p.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(e.parentNode).rowGap) || 0) : e.parentNode.getBoundingClientRect().top;
-  return {e, past: chat.getBoundingClientRect().top - own};
-}
-
-// Brings both edges up to where the chat is scrolled and what stays put at its top.
+// Brings both edges up to where the chat is scrolled.
 function chatFadeDraw(now = performance.now()){
   chatFadeNow.queued = false;
   const chat = document.getElementById('chat');
   if (!chat || !chatFadeNow.on) return;
-  const pad = parseFloat(getComputedStyle(chat).paddingTop) || 0;
-  chatFadeSet(chat, '--cf-pad', pad + 'px');
-  const here = chatFadeHere(chat);
   const top = chat.scrollTop, f = Math.max(0, Math.min(1, top / CHAT_FADE)), b = chatFadeLow(chat.scrollHeight - chat.clientHeight - top, top, now);
   if (!f && !b) { delete chat.dataset.fade; return; }
   const r = chat.getBoundingClientRect(), px = n => Math.round(n * 100) / 100 + 'px';
-  // Its own shape, whole; the fade starts under it while it stays put.
-  const q = here && here.e.getBoundingClientRect(), near = !!q && q.top - r.top < pad + 1 + CHAT_FADE && q.bottom > r.top;
-  const rad = near ? Math.min(parseFloat(getComputedStyle(here.e).borderTopLeftRadius) || 0, q.height / 2) : 0;
-  const set = {x: near ? q.left - r.left : 0, y0: near ? q.top - r.top : 0, w: near ? q.width : 0, h: near ? q.height : 0, r: rad};
-  for (const n of Object.keys(set)) chatFadeSet(chat, '--cf-' + n, px(set[n]));
-  const y = near ? (q.bottom - r.top) * Math.max(0, Math.min(1, here.past / CHAT_FADE_OVER)) : 0;
-  chatFadeSet(chat, '--cf-y', px(y));
-  // A control with a focus ring near either edge, whole (not its rows behind "In this chat").
-  const a = document.activeElement, focus = a && a !== chat && chat.contains(a) && a.matches(':focus-visible')
-    && !(here && here.e.contains(a)) ? a.getBoundingClientRect() : null;
-  const fy = focus ? Math.max(y, focus.top - r.top - 8) : 0, fh = focus ? focus.bottom - r.top + 8 - fy : 0;
-  const ring = fh > 0 && fy < r.height && (fy < y + CHAT_FADE + 8 || r.bottom - focus.bottom < CHAT_FADE + 8);
+  // A control with a focus ring near either edge, whole.
+  const a = document.activeElement, focus = a && a !== chat && chat.contains(a) && a.matches(':focus-visible') ? a.getBoundingClientRect() : null;
+  const fy = focus ? Math.max(0, focus.top - r.top - 8) : 0, fh = focus ? focus.bottom - r.top + 8 - fy : 0;
+  const ring = fh > 0 && fy < r.height && (fy < CHAT_FADE + 8 || r.bottom - focus.bottom < CHAT_FADE + 8);
   chatFadeSet(chat, '--cf-fy', px(ring ? fy : 0)); chatFadeSet(chat, '--cf-fh', px(ring ? fh : 0));
   chatFadeSet(chat, '--cf-bar', (chat.offsetWidth - chat.clientWidth) + 'px');
   chatFadeSet(chat, '--cf', String(Math.round(f * 100) / 100));

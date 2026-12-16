@@ -5,9 +5,7 @@
 #   background picture; the bottom one never flickers while a chat that follows its bottom grows, and
 #   is right as the message box, the questions panel, the plan's cards, the window and the panel
 #   beside the chat change the room there is; no scroll position is changed; clicks pass, a focus
-#   ring near an edge is whole; what stays put at the top ("In this chat")
-#   comes to the very edge and is whole, with nothing showing above, beside or around it, and nothing
-#   jumps on the way; the scrollbar, a full-screen graph, a graph's details sheet on a phone and the
+#   ring near an edge is whole; the scrollbar, a full-screen graph, a graph's details sheet on a phone and the
 #   panel beside the chat are whole; none on other pages, in print, forced colours and higher
 #   contrast; a long chat with graphs scrolls as smoothly with it as without; desktop and phone
 #   width, light, dark and a theme of the person's own with a picture and Match text to the
@@ -198,86 +196,6 @@ def test_the_focus_ring_full_screen_and_panels_are_whole(pw, tmp_path):  # noqa:
     assert without > 8 and ring and with_ring <= 2, (without, ring, with_ring)
     assert scrolled["mask"] and not full["mask"] and over and after["mask"], (scrolled, full, over, after)
     assert side and phone["mask"] and not sheet["mask"] and low[2], (phone, sheet, low)
-
-
-HERE = """const c = document.getElementById('chat').getBoundingClientRect(), r = document.querySelector('.np-here').getBoundingClientRect();
-  return {top: r.top - c.top, bottom: r.bottom - c.top, left: r.left, x: r.left - c.left, w: r.width, h: r.height, at: c.top}"""
-# Hides what scrolls (not what stays put), or shows it again.
-HIDE = "for (const e of document.querySelectorAll('[data-part=agent-conversation] .np-msgs, [data-part=agent-conversation] .np-page > :not(.np-here):not(.np-msgs)')) e.style.visibility = '%s';"
-
-
-# The rows from the chat's top to bottom, as they are and with nothing scrolling there: the largest
-# difference (up to 12 of 255: the antialiased corner pixels of its own outline).
-def behind_here(page, bottom: int) -> int:
-    s = page.js(STATE)
-    box = (s["left"], s["edge"], s["w"], bottom)
-    here = pixels(page, *box)
-    page.js(HIDE % "hidden" + FRAMES + " return 1")
-    bare = pixels(page, *box)
-    page.js(HIDE % "" + FRAMES + " return 1")
-    return differ(here, bare, 0, bottom)
-
-
-# "In this chat" comes to the chat's very top edge and stays there: nothing that scrolls shows above,
-# beside or around it, it is whole, what is below it fades in; on the way there and back nothing jumps;
-# a run started has no bar there (it is the Workspace button's: page/workspace_panel.js). On a phone it
-# scrolls with the messages.
-def test_in_this_chat_stays_at_the_edge_with_nothing_around_it(pw, tmp_path):  # noqa: F811
-    cid = long_one(pw)
-    page = Page(tmp_path / "chrome", width=1280, height=860)
-    here = f"""document.querySelector('[data-part=agent-conversation] > .np-page').prepend(npHere('{cid}', {{here: {{haskap: {{model: 'Opus'}}, agents: [{{id: 'critic', name: 'Critic', model: 'Opus'}}]}}}}, () => {{}}));"""
-    got: dict = {}
-    try:
-        media(page)
-        open_at(page, pw, cid, 1)
-        page.click("#plan-start")
-        page.js("await until(() => document.querySelector('[data-part=ws-open][data-state]'), 30000); await new Promise(r => setTimeout(r, 1500)); return 1")
-        bars = page.js("return document.querySelectorAll('#chat .cr-status, #chat .cr-strip').length")
-        page.js(here + FRAMES + " return 1")
-        for look in ("light", "dark", "own"):
-            media(page, "dark" if look == "dark" else "light")
-            if look == "own":
-                assert page.js(OWN) == "st-own12345"
-                page.js(PICTURE, timeout=60)
-            scroll(page, 0)
-            # (The controls' own colour changes settled.)
-            page.js("await new Promise(r => setTimeout(r, 700)); return 1")
-            rest, slivers = page.js(HERE), []
-            for y in (45, 60, 700, 1300):
-                scroll(page, y)
-                k = page.js(HERE)
-                slivers.append((y, k["top"], behind_here(page, int(k["bottom"]))))
-            page.js("await new Promise(r => setTimeout(r, 400)); return 1")
-            shot(page, f"in-this-chat-{look}.png")
-            s, k = page.js(STATE), page.js(HERE)
-            inner = (k["left"] + 14, k["at"] + k["top"] + 1, k["w"] - 28, k["h"] - 2)
-            solid = differ(pixels(page, *inner), plain(page, *inner), 0, int(k["h"]) - 2)
-            under = (s["left"], s["edge"] + k["bottom"], s["w"], 60)
-            a, b = pixels(page, *under), plain(page, *under)
-            got[look] = {"rest": rest["top"], "slivers": slivers, "solid": solid, "fades": differ(a, b, 0, 12), "below": differ(a, b, 27, 60)}
-            if look == "own":
-                page.js("HaskapAppearance.choose('pearl'); HaskapBackdrop.apply({effect: 'off'}); await new Promise(r => setTimeout(r, 400)); return 1")
-        # On the way and back: its top follows the scroll to the edge and stays; the messages move with
-        # the scroll alone.
-        media(page)
-        path = []
-        for y in [*range(0, 64, 3), *range(60, -1, -4)]:
-            scroll(page, y)
-            path.append((y, *page.js("const t = document.getElementById('chat').getBoundingClientRect().top; return [document.querySelector('.np-here').getBoundingClientRect().top - t, document.querySelector('[data-part=np-messages]').getBoundingClientRect().top - t]")))
-        page.size(390, 844)
-        scroll(page, 900)
-        phone = page.js("return getComputedStyle(document.querySelector('.np-here')).position")
-        assert not page.errors, page.errors
-    finally:
-        page.close()
-    assert bars == 0 and phone == "static", (bars, phone)
-    for k, g in got.items():
-        assert all(abs(t) <= 0.6 and d <= 12 for _y, t, d in g["slivers"]), (k, g)
-        assert g["solid"] <= 2 and g["below"] <= 2, (k, g)
-    assert any(g["fades"] > 8 for g in got.values()), got
-    rest, first = path[0][1], path[0][2]
-    for y, top, msgs in path:
-        assert abs(top - max(0, rest - y)) <= 0.6 and abs(msgs - (first - y)) <= 0.6, (y, top, msgs, path)
 
 
 # In a theme of the person's own with a picture behind the page (Match text to the background on), at

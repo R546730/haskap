@@ -198,7 +198,7 @@ def test_the_panel_while_a_run_goes_and_after_it_failed(journey, tmp_path):
         page.js(f"location.hash = '#entryrun/{d.name}';"
                 " await until(() => document.querySelector('[data-part=ws-open][data-state=running]'), 30000); return 1", timeout=60)
         going = page.js(BUTTON)
-        assert going["text"] == "Running 2 of 4" and not going["tone"], going
+        assert going["text"] == "Workspace · Running 2 of 4" and not going["tone"], going
         assert going["name"] == "Workspace, Running, 2 of 4", going
         # Progress: where it is, and what the step working now does.
         page.click("[data-part=ws-open]")
@@ -256,7 +256,7 @@ def test_the_panel_while_a_run_goes_and_after_it_failed(journey, tmp_path):
         driver.wait()
         page.js("await until(() => document.querySelector('[data-part=ws-open][data-state=failed]'), 30000); return 1", timeout=60)
         failed = page.js(BUTTON)
-        assert failed["text"] == "Run failed" and failed["tone"] == "bad", failed
+        assert failed["text"] == "Workspace · Run failed" and failed["tone"] == "bad", failed
         _tab(page, "progress")
         got = page.js("""const w = document.querySelector('[data-part=run-why]');
             return {hidden: w.hidden, text: w.innerText, status: document.querySelector('[data-part=run-status-state]').innerText}""")

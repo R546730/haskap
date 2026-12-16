@@ -120,13 +120,13 @@ def test_start_a_plan_and_decide_on_its_run(journey, tmp_path, monkeypatch):
         assert seen[0][seen[0].index("host") + 1] == "run"
         got = page.js("""const c = document.querySelector('[data-part=run-state-card]');
             return {state: c.querySelector('[data-part=entry-run-state]').innerText,
-              button: document.querySelector('[data-part=ws-open]').innerText.trim(), hash: location.hash,
+              button: document.querySelector('[data-part=ws-open]').innerText.replace(/\\s+/g, ' ').trim(), hash: location.hash,
               nav: document.getElementById('nav-catalog').getAttribute('aria-current'),
               start: document.getElementById('plan-start').disabled,
               startSaid: document.querySelector('[data-part=plan-start-said]').innerText}""")
         assert got["hash"] == "#planner/" + cid, got
         assert "is done. Everything passed." in got["state"] and "Approve" in got["state"], got
-        assert got["button"] == "Needs you", got
+        assert got["button"] == "Workspace · Needs you", got
         # (This version of the plan is running: Start run is not offered twice.)
         assert got["start"] and "running now" in got["startSaid"], got
         # A run belongs to its conversation: the sidebar's Catalog is not marked on its page.
@@ -213,11 +213,11 @@ def test_a_catalog_runs_page_takes_notes_and_an_agent(journey, tmp_path):
                 " await until(() => document.querySelector('[data-part=run-state-card] [data-part=entry-run-decide]'), 20000); return 1")
         got = page.js("""const p = document.querySelector('[data-part=entry-run]');
             return {title: p.querySelector('[data-part=entry-run-title]').innerText, hash: location.hash,
-              button: document.querySelector('[data-part=ws-open]').innerText.trim(),
+              button: document.querySelector('[data-part=ws-open]').innerText.replace(/\\s+/g, ' ').trim(),
               notes: [...p.querySelectorAll('[data-part=run-note]')].map(n => n.innerText),
               composer: !!p.querySelector('[data-part=entry-run-composer] .box textarea')}""")
         assert got["hash"] == f"#entryrun/{d.name}" and got["title"] == "gitleaks", got
-        assert got["button"] == "Needs you" and got["composer"], got
+        assert got["button"] == "Workspace · Needs you" and got["composer"], got
         assert "✓ gitleaks finished · 1 s" in got["notes"], got
         say = """const box = document.querySelector('[data-part=entry-run-composer] textarea');
             box.value = TEXT; box.dispatchEvent(new Event('input', {bubbles: true}));

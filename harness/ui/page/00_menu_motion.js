@@ -1,8 +1,7 @@
 // harness/ui/page/00_menu_motion.js
 // Purpose: How every small menu opens and closes, in one place: the composer's approval and model
 //   pop-ups and its @ list (page/composer.js), the page's popovers and ⋯ menus (index.html
-//   popover, actionMenu), New agent ▾ (page/myagents.js), the run page's "Show: … ▾" menus
-//   (page/entry_run.js), the sidebar's conversation menu (page/trash.js) and the header's Hidden
+//   popover, actionMenu), New agent ▾ (page/myagents.js), the sidebar's conversation menu (page/trash.js) and the header's Hidden
 //   sections menu (page/appearance_studio.js). A menu fades in with a small rise (or drop) and
 //   scale from the side of the control that opened it (about 150ms, ease-out); it closes with a
 //   quicker fade (about 100ms) and is removed only then. With reduced motion (index.html stills

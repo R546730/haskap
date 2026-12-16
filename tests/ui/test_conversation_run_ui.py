@@ -100,7 +100,7 @@ def test_a_plan_started_in_a_conversation_stays_in_it(journey, tmp_path, monkeyp
         _shot(page, "button-desktop.png")
         assert got["hash"] == "#planner/" + cid, got["hash"]
         # The button in the top bar, amber with the waiting mark; no bar over the chat.
-        assert got["button"] == "Needs you" and got["tone"] == "wait" and got["mark"] == "waiting", got
+        assert got["button"] == "Workspace · Needs you" and got["tone"] == "wait" and got["mark"] == "waiting", got
         assert got["bar"] == 0 and got["pressed"] == "false", got
         assert got["notes"][:2] == ["✓ gitleaks finished · 1 s", "✓ Haskap’s checks passed"], got["notes"]
         assert got["dividers"] == ["Run started"], got["dividers"]
@@ -131,7 +131,7 @@ def test_a_plan_started_in_a_conversation_stays_in_it(journey, tmp_path, monkeyp
                 " await until(() => document.querySelector('[data-part=ws-side] [data-part=run-file-open]'), 20000); return 1")
         dv = page.js("return document.querySelector('[data-part=ws-files]').innerText")
         # What it made, then what is still to come.
-        assert "Made by the run" in dv and "report" in dv and "gitleaks" in dv and "Still to come" in dv, dv
+        assert "Results" in dv and "report" in dv and "gitleaks" in dv and "Still to come" in dv, dv
         _shot(page, "files-panel-desktop.png")
         page.js("wsPanel || document.querySelector('[data-part=ws-open]').click(); document.querySelector('[data-part=ws-tab][data-tab=activity]').click();"
                 " await until(() => document.querySelector('[data-part=ws-side] [data-part=activity-list] li'), 20000); return 1")
@@ -152,7 +152,7 @@ def test_a_plan_started_in_a_conversation_stays_in_it(journey, tmp_path, monkeyp
                 f" await until(() => location.hash === '#planner/{cid}/progress'"
                 "   && document.querySelector('[data-part=ws-progress] [data-part=run-step]'), 30000); return 1")
         old = page.js(STRIP)
-        assert old["side"] and old["button"] == "Needs you", old
+        assert old["side"] and old["button"] == "Workspace · Needs you", old
         # Dark, then a phone: the panel is a full-screen sheet with Close.
         page.js("document.documentElement.setAttribute('data-theme', 'dark'); await new Promise(r => setTimeout(r, 300)); return 1")
         _shot(page, "progress-panel-dark.png")
@@ -172,7 +172,7 @@ def test_a_plan_started_in_a_conversation_stays_in_it(journey, tmp_path, monkeyp
         page.js("document.querySelector('[data-part=run-state-card] [data-decision=approve]').click();"
                 " await until(() => document.querySelector('[data-part=ws-open]').dataset.state === 'completed', 20000); return 1")
         done = page.js(STRIP)
-        assert done["button"].startswith("Run done") and done["mark"] == "completed" and not done["tone"] and done["hash"].startswith("#planner/" + cid), done
+        assert done["button"].startswith("Workspace · Run done") and done["mark"] == "completed" and not done["tone"] and done["hash"].startswith("#planner/" + cid), done
         assert not page.errors, page.errors
     finally:
         page.close()

@@ -1,8 +1,8 @@
 // harness/ui/page/activity_panel.js
 // Purpose: The Workspace panel's Activity tab (page/workspace_panel.js): everything that happened in a
-//   conversation and its run, one list. Newest first, in groups: each step of the run (every model
+//   conversation and its run: The run, then The chat, each newest first, in groups: each step of the run (every model
 //   request, tool call, command, file, Haskap check and note: its live signals, harness.entries.signals),
-//   with the state's mark, its time and, when it failed, why; the run itself (started, stopped, checked,
+//   with the state's mark, its time and, when it failed, why; the run's key moments (started, stopped, checked,
 //   decided: harness.ui.host_runs.events_of); and each turn of Haskap's or a guest's in the chat
 //   (harness.haskap_agents.activity), its steps as in the chat's Timeline. A group shows its newest few,
 //   with the rest a press away. Filters: Commands (the chat's with their output), Changes (the chat's as
@@ -24,6 +24,7 @@ const PA_CSS = `
 .pa-bar input[type=search]{flex:1 1 100%;min-width:0}.pa-bar input[hidden]{display:none}
 .pa-only{margin:0;font-size:13px}.pa-only[hidden]{display:none}
 .pa-list{display:grid;min-width:0}
+.pa-part{margin:0;padding:0 0 12px;font-size:15px;font-weight:650}.pa-group + .pa-part{padding-top:18px;border-top:1px solid var(--line)}.pa-part + .pa-group{padding-top:0}
 .pa-group{display:grid;gap:8px;min-width:0;padding:14px 0}.pa-group + .pa-group{border-top:1px solid var(--line-soft)}.pa-group:first-child{padding-top:0}
 .pa-head{display:flex;align-items:center;gap:10px;min-width:0}.pa-group .pa-head .st-ic{width:18px;height:18px;flex:none}
 .pa-head h3{margin:0;font-size:14px;font-weight:600;min-width:0;overflow-wrap:anywhere;flex:1}.pa-head .dim{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -171,15 +172,23 @@ function paDraw(box, on){
   b.list.textContent = '';
   const text = st.q.trim().toLowerCase();
   if (st.filter === 'searches' && rv && !st.node) for (const x of [erSearches(rv), erPages(rv)]) if (x && (!text || x.textContent.toLowerCase().includes(text))) { const g = el('div', 'pa-group'); g.append(x); b.list.append(g); }
-  for (const g of groups) {
-    if (st.node && g.node !== st.node) continue;
+  const draw = (g, into) => {
+    if (st.node && g.node !== st.node) return;
     // (The run's searches and pages are the lists above, with what they found.)
-    if (st.filter === 'searches' && !g.turn && !st.node) continue;
-    const x = paGroup(g, on, text, again); if (x) b.list.append(x);
-  }
+    if (st.filter === 'searches' && !g.turn && !st.node) return;
+    const x = paGroup(g, on, text, again); if (x) into.append(x);
+  };
+  for (const g of groups) if (!g.turn) draw(g, b.list);
   if (rv && rv.output && st.filter === 'all' && !st.node && !text) { const g = el('section', 'pa-group'); g.dataset.part = 'entry-run-output'; g.append(el('h3', 'ws-h', T('What it printed')), el('pre', 'er-output', rv.output));
     // (A run that did not start did nothing else.)
     if (rv.state === 'not_started') b.list.prepend(g); else b.list.append(g); }
+  // The run, then the chat, each under its name where there is both a run and a conversation.
+  const parts = rv && on.cid, chat = document.createDocumentFragment();
+  for (const g of groups) if (g.turn) draw(g, chat);
+  const part = words => { const h = el('h2', 'pa-part', words); h.dataset.part = 'activity-part'; return h; };
+  if (parts && b.list.childElementCount) b.list.prepend(part(T('The run')));
+  if (parts && chat.childElementCount) b.list.append(part(T('The chat')));
+  b.list.append(chat);
   if (!b.list.childElementCount) b.list.append(el('p', 'ws-facts', n.all ? T('Nothing here matches.') : T('Nothing yet. Each call Haskap or a guest makes is listed here as it runs.')));
   if (focus) { const f = [...box.querySelectorAll('[data-key]')].find(x => x.dataset.key === focus); if (f) f.focus({preventScroll: true}); }
   const picked = st.pick && b.list.querySelector('[data-picked=true]');
@@ -193,14 +202,14 @@ function paGroup(g, on, text, again){
   let rows = g.rows;
   if (f !== 'all') rows = g.run ? [] : rows.filter(r => (g.turn ? paUnderChat(r) : paUnder(r)).includes(f));
   const words = r => g.turn ? [r.target, r.meta, r.why, r.kind, r.name].join(' ') : (r.text || '') + ' ' + (PA_KIND[r.kind] || '');
-  const name = g.run ? T('The run') : g.turn ? g.turn.name || 'Haskap' : g.name;
+  const name = g.run ? T('Key moments') : g.turn ? g.turn.name || 'Haskap' : g.name;
   if (text && !name.toLowerCase().includes(text)) rows = rows.filter(r => words(r).toLowerCase().includes(text));
   const why = g.why && (f === 'all' || f === 'problems') && (!text || (name + ' ' + g.why).toLowerCase().includes(text));
   if (!rows.length && !why) return null;
   const sec = el('section', 'pa-group'); sec.dataset.part = 'activity-group'; sec.dataset.group = g.key; if (g.node) sec.dataset.node = g.node;
   const head = el('div', 'pa-head'), side = el('span', 'dim');
   const state = g.turn ? {working: 'running', failed: 'failed', stopped: 'stopped'}[g.turn.state] || 'completed' : g.state;
-  if (g.turn) { const at = new Date(g.at * 1000); side.textContent = T('in the chat') + ' · ' + String(at.getHours()).padStart(2, '0') + ':' + String(at.getMinutes()).padStart(2, '0'); }
+  if (g.turn) { const at = new Date(g.at * 1000); side.textContent = String(at.getHours()).padStart(2, '0') + ':' + String(at.getMinutes()).padStart(2, '0'); }
   else if (g.state === 'running' && g.began) side.append(npTimer(g.began));
   else if (g.began && g.ended) side.textContent = crDur(g.ended - g.began);
   head.append(window.HaskapStatus.icon(state), el('h3', null, name), side); sec.append(head);

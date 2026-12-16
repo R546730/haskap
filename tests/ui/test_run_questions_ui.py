@@ -123,7 +123,7 @@ def test_two_questions_page_and_each_answer_reaches_its_asker(journey, tmp_path,
     assert one["q"] == "Which folders should it scan?" and not one["reject"] and one["above"], one
     assert one["keys"].startswith("Next: semgrep asks: “Which report format?”") and "1–3 to choose" in one["keys"], one
     assert one["send"] is True and one["place"] == "Answer the questions above to go on", one
-    assert one["cards"] == 0 and one["wait"] == "wait" and one["strip"].strip() == "Needs you", one
+    assert one["cards"] == 0 and one["wait"] == "wait" and one["strip"].replace("\n", " ").strip() == "Workspace · Needs you", one
     assert one["note"] == ["● gitleaks and semgrep each have a question · the run waits for your answers"], one
     assert two["tag"] == "semgrep asks" and two["count"] == "2 of 2" and "step 1" in two["who"], two
     assert left["tag"] == "gitleaks asks", left

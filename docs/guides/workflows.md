@@ -71,11 +71,11 @@ run was started from stays above that run. A conversation keeps its last 20
 earlier versions.
 
 **Workspace.** **Workspace**, in the bar at the top of a conversation with
-Haskap, opens one panel beside the chat: **Files**, Haskap's own for this
-conversation, and **Activity**, everything it and its guests did, with their
-commands and changes. It is there from the start, says "working" while a turn
-runs and then how many files there are. Once a run is started it says how the
-run is doing instead ([Execution](#execution)). Where there is
+Haskap, opens one panel beside the chat: **Files**, the notes Haskap keeps for
+itself (never part of the project), and **Activity**, everything it and its
+guests did, with their commands and changes. It is there from the start, says
+"working" while a turn runs and then how many files there are. Once a run is
+started it says how the run is doing as well ([Execution](#execution)). Where there is
 more of the conversation above or below, its edge fades out softly under that bar
 or over the message box.
 
@@ -168,19 +168,20 @@ work are never moved.
 ## Execution
 
 A run lives in the conversation it was started from. The **Workspace** button at
-the top of the conversation says how it is doing: "Running 2 of 4", "Needs you"
-in amber while it waits for the owner, "Paused", "Run failed" or "Run done". It
-opens the panel beside the chat, with three tabs:
+the top of the conversation says how it is doing: "Workspace · Running 2 of 4",
+"Needs you" in amber while it waits for the owner, "Paused", "Run failed" or
+"Run done". It opens the panel beside the chat, with three tabs:
 
 * **Progress**: how long the run has taken and what it has spent of its limit,
   with **Pause**, **Stop** or **Resume** as the run allows; why it failed, with
   what can be done; and its steps, each with its state, its time and what it is
   doing now. **Show as a graph** draws them as the live workflow.
-* **Files**: what the run made, ready to open or download (the steps' code
-  changes are one change), what is still to come, Haskap's checks, and Haskap's
-  own files.
-* **Activity**: everything that happened, newest first, by step, with filters for
-  commands, changes, searches, model requests and problems, and a search.
+* **Files**: **Results**, what the run made, ready to open or download (the
+  steps' code changes are one change), what is still to come, Haskap's checks,
+  and **Haskap's notes**, the files it keeps for itself.
+* **Activity**: everything that happened, newest first: **The run**, by step,
+  then **The chat**, with filters for commands, changes, searches, model requests
+  and problems, and a search.
 
 Each step that ends is a short line in the chat.
 

@@ -3,13 +3,13 @@
 //   full-screen sheet at phone width). The button is there for as long as a conversation with Haskap
 //   is open, the empty one too, and on a run's own page. With no run it is "Workspace", with
 //   "working" while a turn runs and "14 files" once Haskap's workspace (harness.haskap_agents.workspace)
-//   has files, tinted briefly when there are more. With a run it says how the run is doing, with the
-//   state's own mark (page/status.js): "Running 4 of 8", "Needs you", "Paused", "Run failed", "Run done
-//   2 files". At phone width it is its mark and the count, with the
-//   words only when it needs you or failed.
+//   has files, tinted briefly when there are more. With a run it keeps its name and says
+//   how the run is doing, with the state's own mark (page/status.js): "Workspace · Running 4 of 8", "Needs
+//   you", "Paused", "Run failed", "Run done 2 files". At phone width it is the mark and the count, with
+//   the state's words only when it needs you or failed.
 //   The panel has three tabs. Progress, with a run only: where it is, with Pause, Resume and Stop, and
 //   its steps (page/conversation_run.js). Files: what the run made and what is still to come
-//   (page/entry_run.js erFiles), then Haskap's own files by folder, newest first, each marked New,
+//   (page/entry_run.js erFiles), then Haskap's notes, the files it keeps for itself, by folder, newest first, each marked New,
 //   Changed or Deleted by what Haskap did, with its kind, size and age, Open in the page's own viewers
 //   (page/results.js resultViewer), Download and Delete. Activity: everything that happened, the run's
 //   and the chat's (page/activity_panel.js). Haskap's work in its workspace is also a quiet one-line
@@ -29,6 +29,7 @@ const WS_CSS = `
 .ws-open .ws-mk{display:inline-flex}.hdr .ws-open .ws-mk .st-ic{width:16px;height:16px}
 .ws-open .ws-live{display:inline-flex;align-items:center;gap:5px;color:var(--link)}
 .ws-open .ws-live .ui-twin-mini{width:14px;height:14px}.ws-open .ws-live .ui-twin-mini .ui-arc-a{width:14px;height:14px}.ws-open .ws-live .ui-twin-mini .ui-arc-b{width:9px;height:9px}
+.ws-open .ws-sep{color:var(--dim)}.ws-open .ws-state,.ws-open .ws-word{font-weight:inherit}
 .ws-open .ws-of{color:var(--dim);font-weight:400;font-variant-numeric:tabular-nums}
 .ws-open .ws-count{padding:0 8px;border:1px solid var(--line);border-radius:min(999px,var(--r-cap));background:var(--panel);color:var(--dim);font-size:12px;line-height:18px;transition:background .5s ease,color .5s ease,border-color .5s ease}
 .ws-open .ws-count[data-up]{background:color-mix(in srgb,var(--berry) 28%,var(--panel));border-color:color-mix(in srgb,var(--berry) 45%,var(--line));color:var(--ink);transition:none}
@@ -71,7 +72,7 @@ const WS_CSS = `
 .ws-view .res-card{border:0;padding:0;background:none}
 .ws-empty,.ws-gone{color:var(--dim);font-size:12.5px;margin:0;padding:8px 12px;overflow-wrap:anywhere}
 @media (max-width:620px){.hdr .ws-open{min-width:44px;min-height:44px;padding:0 10px;justify-content:center;gap:6px}.ws-open .ws-icon,.hdr .ws-open .ws-mk .st-ic{width:18px;height:18px}
-  .ws-open:not([data-tone]) .ws-word,.ws-open .ws-count-word,.ws-open .ws-live-word{display:none}.ws-open .ws-count{padding:0 6px}.ws-acts button{min-height:40px;min-width:40px}}
+  .ws-open .ws-word,.ws-open .ws-sep,.ws-open[data-state] .ws-icon,.ws-open:not([data-tone]) .ws-state,.ws-open .ws-count-word,.ws-open .ws-live-word{display:none}.ws-open .ws-count{padding:0 6px}.ws-acts button{min-height:40px;min-width:40px}}
 `;
 (() => { const s = document.createElement('style'); s.id = 'workspace-panel-css'; s.textContent = WS_CSS; document.head.append(s); })();
 
@@ -129,7 +130,7 @@ function wsHead(words, n){ const h = el('h3', 'ws-h', words); if (n) h.append(el
 
 // How long the count is tinted when it goes up, in milliseconds.
 const WS_TINT_MS = 1400;
-// The one Workspace button, made once: {b, icon, mk (a run's mark), word, of ("4 of 8"), live, count, n,
+// The one Workspace button, made once: {b, sep, mk (a run's mark), state (its words), of ("4 of 8"), live, count, n,
 // unit, cid (whose it is now), files (shown; null while not known), tint}.
 let wsButton = null;
 
@@ -138,11 +139,11 @@ function wsMake(){
   const b = el('button', 'ghost small ws-open'); b.type = 'button'; b.dataset.part = 'ws-open';
   b.innerHTML = WS_ICON;
   const live = el('span', 'ws-live'); live.dataset.part = 'ws-working'; live.append(uiWorkingArcs(), el('span', 'ws-live-word', T('working')));
-  const mk = el('span', 'ws-mk'), word = el('span', 'ws-word'), of = el('span', 'ws-of'); mk.hidden = of.hidden = true; of.dataset.part = 'ws-of';
+  const sep = el('span', 'ws-sep', '·'), mk = el('span', 'ws-mk'), state = el('span', 'ws-state'), of = el('span', 'ws-of'); sep.hidden = mk.hidden = state.hidden = of.hidden = true; sep.setAttribute('aria-hidden', 'true'); of.dataset.part = 'ws-of';
   const count = el('span', 'ws-count'), n = el('span'), unit = el('span', 'ws-count-word'); count.dataset.part = 'ws-count'; count.hidden = true; count.append(n, unit);
-  b.append(mk, word, of, count);
+  b.append(el('span', 'ws-word', T('Workspace')), sep, mk, state, of, count);
   b.onclick = () => wsPanel ? wsClose() : wsOpen();
-  return {b, icon: b.querySelector('.ws-icon'), mk, word, of, live, count, n, unit, cid: null, files: null, tint: 0};
+  return {b, sep, mk, state, of, live, count, n, unit, cid: null, files: null, tint: 0};
 }
 
 // Puts the Workspace button in the top bar for conversation cid ('': it goes, on a page with neither a
@@ -168,13 +169,12 @@ function wsSay(){
   const w = wsButton; if (!w) return;
   const v = wsNow.v || {}, run = wsNow.run && wsNow.run.v ? wsNow.run : null;
   const files = Number((v.workspace || {}).files || 0), working = !run && !!v.speaking;
-  const face = run ? crFace(run) : {words: T('Workspace'), of: '', tone: ''};
+  const face = run ? crFace(run) : {words: '', of: '', tone: ''};
   const put = (e, text) => { if (e.textContent !== text) e.textContent = text; e.hidden = !text; };
-  w.icon.toggleAttribute('hidden', !!run); w.icon.style.display = run ? 'none' : '';
   const was = w.mk.firstChild;
   if (run) { if (!was || was.dataset.st !== face.state) { const mk = window.HaskapStatus.icon(face.state, face.words); mk.setAttribute('aria-hidden', 'true'); mk.removeAttribute('title'); w.mk.replaceChildren(mk); } }
   else if (was) was.remove();
-  w.mk.hidden = !run; put(w.word, face.words); put(w.of, face.of);
+  w.sep.hidden = w.mk.hidden = !run; put(w.state, face.words); put(w.of, face.of);
   if (face.tone) w.b.dataset.tone = face.tone; else delete w.b.dataset.tone;
   if (run) w.b.dataset.state = face.state; else delete w.b.dataset.state;
   if (w.files !== files) {
@@ -187,10 +187,10 @@ function wsSay(){
   }
   w.count.hidden = !!run || !w.files;
   if (working !== !!w.live.parentNode) { if (working) w.b.insertBefore(w.live, w.count); else w.live.remove(); }
-  const name = [run ? T('Workspace') : '', face.words, face.of, working ? T('working') : '',
+  const name = [T('Workspace'), face.words, face.of, working ? T('working') : '',
     !run && w.files ? plural(w.files, T('{n} file', {n: w.files}), T('{n} files', {n: w.files})) : ''].filter(Boolean).join(', ');
   if (w.b.getAttribute('aria-label') !== name) w.b.setAttribute('aria-label', name);
-  const tip = run ? T('The run’s progress, files and activity') : T('Haskap’s own files for this conversation, and what it did');
+  const tip = run ? T('The run’s progress, files and activity') : T('Haskap’s notes for this conversation, and what it did');
   if (w.b.title !== tip) w.b.title = tip;
 }
 
@@ -303,7 +303,7 @@ function wsShow(){
     if (!p.list) {
       const sec = p.own = el('section', 'ws-sec'); sec.dataset.part = 'ws-own';
       p.facts = el('p', 'ws-facts'); p.facts.dataset.part = 'ws-facts'; p.facts.setAttribute('role', 'status');
-      p.list = el('ul', 'ws-list'); p.list.dataset.part = 'ws-files-list'; p.list.setAttribute('aria-label', T('Haskap’s own files'));
+      p.list = el('ul', 'ws-list'); p.list.dataset.part = 'ws-files-list'; p.list.setAttribute('aria-label', T('Haskap’s notes'));
       sec.append(p.facts, p.list); box.append(sec);
     }
     wsList();
@@ -343,12 +343,11 @@ async function wsList(){
   const sig = JSON.stringify([run, v.files.map(f => [f.path, f.size, f.modified]), v.in_trash, [...m.marks], m.folders]);
   if (p.sig === sig) return;
   p.sig = sig;
-  // Beside a run's files they have a heading of their own, and nothing is said of none.
+  // (Beside a run's files, nothing is said of none.)
   const h = p.own.querySelector('.ws-h'); if (h) h.remove();
-  if (run) p.own.prepend(wsHead(T('Haskap’s own files'), v.count));
+  if (v.count) p.own.prepend(wsHead(T('Haskap’s notes'), v.count));
   p.own.hidden = run && !v.count && !m.gone.length;
-  p.facts.textContent = run && v.count && !v.in_trash ? '' : v.count ? plural(v.count, T('{n} file', {n: v.count}), T('{n} files', {n: v.count})) + ' · ' + wsBytes(v.bytes)
-    + (v.in_trash ? ' · ' + T('in Trash with this conversation') : '') : T('Nothing here yet. Haskap keeps its own files here: what it extracts, notes and results.');
+  p.facts.textContent = v.count ? T('Files Haskap keeps for itself. Not part of your project.') + (v.in_trash ? ' · ' + T('in Trash with this conversation') : '') : T('Nothing here yet. Haskap keeps its own files here: what it extracts, notes and results.');
   p.list.textContent = '';
   // Folders together, the folder with the newest file first; files newest first in each.
   const byDir = new Map();
@@ -408,7 +407,7 @@ function wsRow(p, cid, f, inTrash, mark){
     } catch (e) { if (e.message !== 'locked') p.facts.textContent = e.message; }
   };
   del.onclick = async () => {
-    if (!confirm(T('Delete {path} from Haskap’s workspace? This cannot be undone.', {path: f.path}))) return;
+    if (!confirm(T('Delete {path} from Haskap’s notes? This cannot be undone.', {path: f.path}))) return;
     del.disabled = true;
     const r = await post('/api/agents/c/' + encodeURIComponent(cid) + '/workspace/delete', {path: f.path}).catch(e => reachError(e));
     if (!r || r.error) { del.disabled = false; p.facts.textContent = (r && r.error) ? T('Not deleted: {error}', {error: r.error}) : T('Not deleted: try again.'); return; }

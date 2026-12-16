@@ -130,7 +130,7 @@ def test_haskap_extracts_a_zip_and_the_workspace_panel_lists_opens_and_deletes(w
                 " (await until(() => document.querySelector('[data-part=ws-tab][data-tab=files]'), 10000)).click();"
                 " await until(() => document.querySelectorAll('[data-part=ws-file]').length === 5, 20000); return 1")
         p = page.js(PANEL)
-        assert p["facts"].startswith("5 files · "), p
+        assert p["facts"] == "Files Haskap keeps for itself. Not part of your project.", p
         assert set(p["files"]) == {"budget.zip", "budget/totals.csv", "budget/notes.md",
                                    "budget/readme.txt", "notes/totals.md"}, p["files"]
         assert any(m.startswith("Data · ") and "ago" in m or "just now" in m for m in p["metas"]), p

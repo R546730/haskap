@@ -313,7 +313,7 @@ function erFiles(box, me, over){
   for (const [d, g] of rest) rows.push(erRow(id, d, g));
   if (rows.length) {
     const sec = el('section', 'ws-sec'), ul = el('ul', 'ws-list'); sec.dataset.part = 'run-made'; ul.append(...rows);
-    sec.append(wsHead(T('Made by the run'), rows.length));
+    sec.append(wsHead(T('Results'), rows.length), el('p', 'ws-facts', T('What the run made.')));
     if (rows.length > ER_SEARCH_OVER) {
       const i = el('input'); i.type = 'search'; i.placeholder = T('Search files'); i.setAttribute('aria-label', T('Search files')); i.value = q; i.dataset.part = 'run-files-search';
       i.oninput = () => { const t = i.value.trim().toLowerCase(); for (const r of rows) r.hidden = !!t && !r.textContent.toLowerCase().includes(t); };
