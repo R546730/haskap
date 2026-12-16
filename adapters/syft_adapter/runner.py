@@ -62,16 +62,26 @@ FORMATS = {"syft-json": "syft.json", "syft-table": "table.txt", "table": "table.
            "spdx-tag-value": "spdx", "spdx": "spdx", "cyclonedx-xml": "cdx.xml",
            "cyclonedx": "cdx.xml", "purls": "purls.txt"}
 # Its options the task may not give: the run's outputs and configuration.
-REFUSED = ("-o", "--output", "--file", "--config", "-c", "--source-name")
+REFUSED = ("-o", "--output", "--file", "--config", "-c")
 CHECK_REFUSED = ("--exclude", "--select-catalogers", "--override-default-catalogers",
                  "--base-path", "--scope", "-s")
 IMAGE_SUFFIXES = (".tar", ".tar.gz", ".tgz", ".oci")
+
+
+# The --source-name Haskap gives the SBOM's root (the source as Haskap names it), left out when
+#   the task set its own (a syft: --source-name line, or SYFT_SOURCE_NAME), so a released SBOM can
+#   carry the project's real name.
+def named(options, env, default):
+    if "SYFT_SOURCE_NAME" in env or any(
+            a == "--source-name" or a.startswith("--source-name=") for a in options):
+        return ()
+    return ("--source-name", default)
 # Its config-only settings a "syft:" line may give as its own variables, except those Haskap
 #   sets for the run (its update check, configuration, outputs, logging, the attestation's key
 #   and password, the registry login).
 SETTING = re.compile(r"^SYFT_[A-Z0-9_]+=")
 SETTINGS_REFUSED = ("SYFT_CHECK_FOR_APP_UPDATE", "SYFT_CONFIG", "SYFT_OUTPUT", "SYFT_FILE",
-                    "SYFT_SOURCE_NAME", "SYFT_LOG", "SYFT_QUIET", "SYFT_VERBOSITY",
+                    "SYFT_LOG", "SYFT_QUIET", "SYFT_VERBOSITY",
                     "SYFT_DEV", "SYFT_ATTEST", "SYFT_REGISTRY_AUTH")
 # The key management services a syft: line's --key may name (cosign's own KMS providers, by
 #   their URI scheme), each with the account it signs on and the variables it is given from it
@@ -327,7 +337,7 @@ class _Runner:
                 kind = "oci-archive" if image.suffix == ".oci" else "docker-archive"
                 source, ro = f"{kind}:{image}", (image.parent,)
             argv = [scanner.program(ctx), "scan", source, *controls, "--quiet",
-                    *options, "--source-name", "image",
+                    *options, *named(options, env, "image"),
                     "-o", f"spdx-json={ctx.outputs_dir / SPDX}",
                     "-o", f"cyclonedx-json={ctx.outputs_dir / CYCLONEDX}", *extra]
             return scanner.plan(ctx, argv, env, ro=ro, chdir=chdir)
@@ -335,7 +345,7 @@ class _Runner:
         # SBOMs, the Library's as sbom-library.spdx.json and sbom-library.cdx.json.
         argv, ro = scanner.each_target(ctx, [
             scanner.program(ctx), "scan", "dir:{target}", *controls,
-            "--quiet", *options, "--source-name", "{name}",
+            "--quiet", *options, *named(options, env, "{name}"),
             "-o", f"spdx-json={ctx.outputs_dir / SPDX.replace('sbom', 'sbom{tag}', 1)}",
             "-o", f"cyclonedx-json={ctx.outputs_dir / CYCLONEDX.replace('sbom', 'sbom{tag}', 1)}",
             *extra])
