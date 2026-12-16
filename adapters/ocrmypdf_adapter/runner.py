@@ -333,7 +333,12 @@ class _Runner:
         # PDF/A through its internal backend, unless the task names Ghostscript's options.
         pdfa = ["--pdfa-backend", "internal"] if (kind in PDFA or kind == "auto") and not any(
             a.split("=", 1)[0] in GHOSTSCRIPT_OPTIONS for a in options) else []
-        common = ["--language", lang, "--rotate-pages", "--deskew", "--output-type", kind,
+        # Pages rotated and deskewed to read them better, unless the task's mode cannot (strip
+        # removes the text layer without rasterizing, so OCRmyPDF refuses them: _validation.py
+        # check_options_strip) or the task sets its own rotation or deskew.
+        straighten = [] if mode == "strip" or any(
+            a.split("=", 1)[0] in ("--rotate-pages", "--deskew") for a in options)             else ["--rotate-pages", "--deskew"]
+        common = ["--language", lang, *straighten, "--output-type", kind,
                   *pdfa, "--jobs", "2", *(("--mode", mode) if mode else ()), *picks, *options]
         target = os.devnull if kind == "none" else str(out / OUTPUT)
         if len(files) == 1:

@@ -1727,7 +1727,7 @@ wheels: python-pptx, skia-pathops, uharfbuzz, edge-tts, flask and the rest).
 **Excalidraw** gives its host Excalidraw's own CLI. Its host writes the diagram as Mermaid,
 the CLI turns it into an editable `.excalidraw` scene (open it in Excalidraw to keep editing)
 and renders it as SVG and PNG in the pinned Chrome Headless Shell. Its Excalidraw+ features
-(sharing, its API) need an account and a key and are never given one; its update notice is
+(sharing, its API) work once you connect your Excalidraw+ key in its Setup; its update notice is
 off. Its renders use Excalidraw's own fonts, Chinese, Japanese and Korean included, from a
 pinned copy in its installation, with nothing fetched.
 

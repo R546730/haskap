@@ -392,6 +392,41 @@ def test_the_jail_makes_a_searchable_pdfa_without_ghostscript(tmp_path):
     assert "HASKAP" in (out / "text.txt").read_text().upper()
 
 
+# OCRmyPDF straightens pages by default, but strip mode removes the text layer without
+# rasterizing and refuses --rotate-pages/--deskew, and the task may set its own: so neither is
+# forced then (a bug before: strip mode always failed, and the person could not turn them off).
+def test_strip_mode_and_a_persons_own_rotation_drop_the_forced_straightening(tmp_path):
+    from adapters.ocrmypdf_adapter import runner
+
+    e = _entry()
+    inst = install.installed(e)
+    if inst is None:
+        pytest.skip("OCRmyPDF is not installed here")
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "scan.pdf").write_bytes(b"%PDF-1.4")
+
+    def argv_for(task_text):
+        task = tmp_path / "task.md"
+        task.write_text(task_text)
+        ctx = RunContext(entry=e, entry_point=e.manifest.entry_points[0], install_dir=inst,
+                         workspace=ws, outputs_dir=tmp_path / "out", scratch=tmp_path / "s",
+                         inputs={"task": task}, connection="api_key", model="", proxy_port=0,
+                         proxy_token="")
+        return list(runner.RUNNER.prepare(ctx).argv)
+
+    # By default it straightens.
+    base = argv_for("")
+    assert "--rotate-pages" in base and "--deskew" in base
+    # strip mode: neither is forced (OCRmyPDF would refuse them), and the mode still reaches it.
+    strip = argv_for("mode: strip\n")
+    assert "--rotate-pages" not in strip and "--deskew" not in strip
+    assert strip[strip.index("--mode") + 1] == "strip"
+    # The task's own rotation wins, not forced twice.
+    own = argv_for("ocrmypdf: --rotate-pages --rotate-pages-threshold 8\n")
+    assert own.count("--rotate-pages") == 1 and "--deskew" not in own
+
+
 def test_its_mode_and_its_own_options_come_from_the_task_and_an_image_is_taken(tmp_path):
     from adapters.ocrmypdf_adapter import runner
 
