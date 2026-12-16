@@ -153,6 +153,15 @@ class LaunchPlan:
     # .model_names): for a client that picks a provider's own address by the model's name.
     # Only the run's model can be named. {} for most.
     model_names: dict[str, str] = field(default_factory=dict)
+    # The other models an entry with several model roles uses, each on the run's own
+    # connection ({the name its client asks for: the model it stands for, bare}): for an
+    # entry that would run several models (a fast one for summaries, a strong one for
+    # planning), so the person can give each role its own model instead of the run's one
+    # model everywhere. Haskap's proxy forwards a request naming one of these to that model
+    # on the run's connection (harness.runtime.proxy.Grant.role_models), validated against
+    # the models the connection serves; the run's spending limit and request bound still
+    # hold. The adapter builds it from the task's choices. {} for most.
+    role_models: dict[str, str] = field(default_factory=dict)
     # For an entry whose browser runs in a jail of its own (manifest sandbox.needs
     # "browser"): the folders a page may be given files from (bound read-only in the
     # browser's jail at the same paths; each among the run's writable places). () for most.

@@ -679,6 +679,15 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
             except ValueError as exc:
                 raise EntryRefused("{name} cannot run this: {error}", name=m.name,
                                    error=getattr(exc, "say", None) or str(exc)) from exc
+        if plan.role_models and grant_id and hasattr(proxy_state, "name_role_models"):
+            # The other models an entry with several model roles uses, each on the run's own
+            # connection: the proxy forwards a request naming one to that model, checked to be
+            # one the connection serves (the run's spending limit still holds).
+            try:
+                proxy_state.name_role_models(grant_id, plan.role_models)
+            except ValueError as exc:
+                raise EntryRefused("{name} cannot run this: {error}", name=m.name,
+                                   error=getattr(exc, "say", None) or str(exc)) from exc
         if plan.plan_rehosted and grant_id:
             # Its agent reaches the plan re-hosted (OpenCode on it, where the plan's own client
             # cannot go): its grant is re-hosted there, as the agent's own run's would be.
