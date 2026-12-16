@@ -447,7 +447,7 @@ class _Runner:
         if returncode == 0 and not problems and result and not result.get("is_error"):
             return Outcome(status="completed", outputs=outputs,
                            detail=f"Claude Code finished its task{said}.{_not_given(ctx)}"
-                                  + tail)
+                                  + tail, said=last)
         why = str(result.get("subtype") or result.get("result") or "")[:500]
         return Outcome(status="failed", outputs=outputs, problems=problems,
                        detail=f"Claude Code exited with status {returncode}{said}"

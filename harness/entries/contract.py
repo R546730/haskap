@@ -278,6 +278,8 @@ class Outcome:
     outputs: tuple[OutputFile, ...] = ()
     detail: str = ""
     problems: tuple[str, ...] = field(default_factory=tuple)
+    # What its agent said as it ended, in its own words ("" for a tool, or one that said nothing).
+    said: str = ""
 
 
 # What every adapter's runner implements.

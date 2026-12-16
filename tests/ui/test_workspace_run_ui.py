@@ -556,18 +556,18 @@ def test_deliverables_show_the_things_themselves(journey, tmp_path):
     for n in range(9):
         _picture(out / "tests-1" / "outputs" / "screenshots" / f"page-{n}.png", n)
         shots.append({"name": "screenshots", "kind": "image", "path": f"host/nodes/tests-1/outputs/screenshots/page-{n}.png"})
-    said = ("Claude Code finished its task in 9 model requests. Its last message: \u201cBuilt the home page: a turning "
-            "3D watch at the top, then the collection.\n\n- Hands show the real time\n- A still picture where 3D is off\u201d")
+    said = ("Built the home page: a turning 3D watch at the top, then the collection.\n\n- Hands show the real time\n"
+            "- A still picture where 3D is off\n\n" + "Each watch is drawn from the same data as its page. " * 40)
     rows = [{"ts": at(0), "event": "host_started", "resumed": False}]
     for k, (n, detail, outputs) in enumerate((
             ("look", "GPT Researcher answered, citing 4 of the 10 links its searches returned.",
              [{"name": "answer", "kind": "report", "path": "host/nodes/look-1/outputs/answer.md"}]),
-            ("home", said, []), ("tests", "Playwright Test ran 24 tests: 24 passed.", shots))):
+            ("home", "Claude Code finished its task in 9 model requests.", []), ("tests", "Playwright Test ran 24 tests: 24 passed.", shots))):
         e = {"entry_id": nodes[k]["entry"], "entry_point": nodes[k]["entry_point"], "state": n}
         rows += [{"ts": at(10 * k + 1), "event": "adapter_started", **e},
                  *([{"ts": at(12), "event": "adapter_signal", "state": n, "signal": "file", "path": f"workspace/{p}",
                      "change": "changed", "size": 9, "lines_added": 1} for p in CHANGED] if n == "home" else []),
-                 {"ts": at(10 * k + 9), "event": "adapter_finished", **e, "status": "completed", "detail": detail, "outputs": outputs}]
+                 {"ts": at(10 * k + 9), "event": "adapter_finished", **e, "status": "completed", "detail": detail, "outputs": outputs, "said": said if n == "home" else ""}]
     (d / "audit.jsonl").write_text("".join(json.dumps(x) + "\n" for x in rows))
     driver = _running(d)
     page = _page(journey, tmp_path)
@@ -584,6 +584,10 @@ def test_deliverables_show_the_things_themselves(journey, tmp_path):
         assert [g["head"] for g in got[:3]] == ["1 What buyers look for GPT Researcher", "2 The home page Claude Code", "3 Browser tests Playwright Test"], got
         assert "see the watch move" in got[0]["text"] and "citing 4 of the 10" in got[0]["said"], got[0]
         assert "Hands show the real time" in got[1]["said"] and "finished its task" not in got[1]["text"] and "docs/long.md" in got[1]["text"], got[1]
+        # What it said is long: its first part, the rest by a press.
+        page.js("await until(() => document.querySelector('.dl-step[data-node=home] [data-part=run-said-more]'), 10000); return 1")
+        fold = page.js("const p = document.querySelector('.dl-step[data-node=home] [data-part=run-said-made]'), a = p.offsetHeight, b = document.querySelector('[data-part=run-said-more]'); b.click(); return [a <= 180, p.offsetHeight > 230, !b.isConnected]")
+        assert fold == [True, True, True], fold
         assert got[2]["pics"] == 6 and "+3" in got[2]["text"] and "24 passed" in got[2]["said"], got[2]
         _looks(page, "things")
         page.js("document.querySelector('.dl-step[data-node=tests]').scrollIntoView(); return 1")

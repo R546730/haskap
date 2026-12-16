@@ -389,7 +389,8 @@ class AdapterControl(AuditEvent):
 class AdapterFinished(AuditEvent):
     """How a catalog entry's run ended and what it produced: each output by name and
     artifact kind, where it is kept (relative to the run directory) and its sha256, and
-    the problems found checking them. Its grant is revoked by then."""
+    the problems found checking them, and what its agent said as it ended, in its own words.
+    Its grant is revoked by then."""
 
     EVENT = "adapter_finished"
     ticket_id: str
@@ -401,6 +402,7 @@ class AdapterFinished(AuditEvent):
     outputs: list[dict[str, str]] = Field(default_factory=list)
     problems: list[str] = Field(default_factory=list)
     grant_id: str
+    said: str = ""
 
 
 class AdapterGrantRevoked(AuditEvent):

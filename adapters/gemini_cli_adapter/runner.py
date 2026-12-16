@@ -338,6 +338,8 @@ class _Runner:
     # Returns: completed when its result says success; failed otherwise, saying what it
     #   reported.
     def interpret(self, ctx, returncode, outputs, problems):
+        from adapters._shared import closing
+
         seen = events(ctx.scratch / EVENTS)
         result = next((e for e in reversed(seen) if e.get("type") == "result"), {})
         tools = sum(1 for e in seen if e.get("type") == "tool_use")
@@ -347,7 +349,9 @@ class _Runner:
         if returncode == 0 and not problems and result.get("status") == "success":
             return Outcome(status="completed", outputs=outputs,
                            detail=f"Gemini CLI finished its task{detail}."
-                                  + withheld_said(ctx.scratch))
+                                  + withheld_said(ctx.scratch),
+                           said=closing.after(seen, lambda e: e.get("type") == "tool_use", lambda e: (
+                               e.get("content") if e.get("role") == "assistant" else "")))
         why = str((result.get("error") or {}).get("message") or next(
             (e.get("message") for e in reversed(seen) if e.get("type") == "error"
              and e.get("severity") == "error"), "") or "")[:500]

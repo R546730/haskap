@@ -40,10 +40,8 @@ CHECK_WORDS = {"passed": "Checks passed", "failed": "Checks did not pass",
                "running": "Checked when it is done", "": "Not checked yet"}
 
 
-# An agent's last message in its step's record (adapters/claude_code_adapter/runner.py), and a line that
-# says no more than that the step finished.
-_LAST_MESSAGE = re.compile("Its last message: \u201c(.*)\u201d", re.DOTALL)
-_ONLY_DONE = re.compile(r"^(done|completed|ok)?\.?$|\bfinished its task\b", re.IGNORECASE)
+# A line that says no more than that the step finished.
+_ONLY_DONE = re.compile(r"^(done|completed|ok)?\.?$|\bfinished its (task|turn)\b", re.IGNORECASE)
 
 
 # Returns: The name of kind ``kid`` in the person's language (the catalog's words), or the id.
@@ -99,15 +97,14 @@ def _verdict(nid: str, wf: dict, steps: list[dict], checks: list[dict]) -> tuple
 
 
 # Returns: What a step that ended with record ``f`` (adapter_finished) said it made: its agent's
-#   last message where its record holds one, else its tool's own line ("DuckDB ran the query: 12
+#   closing message, else its tool's own line ("DuckDB ran the query: 12
 #   rows."); "" for one that says only that it finished, or did not.
 def _said(f: dict) -> str:
     detail = str(f.get("detail") or "").strip()
     if f.get("status") != "completed":
         return ""
-    m = _LAST_MESSAGE.search(detail)
-    if m:
-        return m.group(1).strip()
+    if f.get("said"):
+        return str(f["said"]).strip()
     line = detail.splitlines()[0].strip() if detail else ""
     return "" if _ONLY_DONE.search(line) else line[:400]
 

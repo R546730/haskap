@@ -536,6 +536,8 @@ class _Runner:
     # Returns: completed when it exited 0 with no error event and every output present;
     #   failed otherwise, saying what it reported.
     def interpret(self, ctx, returncode, outputs, problems):
+        from adapters._shared import closing
+
         seen = events(ctx.scratch / EVENTS)
         steps = sum(1 for e in seen if e.get("type") == "step_finish")
         errors = [e for e in seen if e.get("type") == "error"]
@@ -543,7 +545,9 @@ class _Runner:
         if returncode == 0 and not problems and not errors and steps:
             return Outcome(status="completed", outputs=outputs,
                            detail=f"OpenCode finished its task{said}."
-                                  + withheld_said(ctx.scratch))
+                                  + withheld_said(ctx.scratch),
+                           said=closing.after(seen, lambda e: e.get("type") == "tool_use", lambda e: (
+                               (e.get("part") or {}).get("text") if e.get("type") == "text" else "")))
         why = ""
         if errors:
             err = errors[-1].get("error")

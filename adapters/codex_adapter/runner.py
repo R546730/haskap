@@ -525,9 +525,12 @@ class _Runner:
                           model_names={n: bare for n in others})
 
     def interpret(self, ctx, returncode, outputs, problems):
+        from adapters._shared import closing
+
         if returncode == 0 and not problems:
             return Outcome(status="completed", outputs=outputs,
-                           detail="Codex finished its turn." + withheld_said(ctx.scratch))
+                           detail="Codex finished its turn." + withheld_said(ctx.scratch),
+                           said=closing.of_file(ctx.outputs_dir / "last_message.md"))
         return Outcome(status="failed", outputs=outputs, problems=problems,
                        detail=f"Codex exited with status {returncode}."
                               + withheld_said(ctx.scratch))

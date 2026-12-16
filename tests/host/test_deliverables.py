@@ -190,16 +190,15 @@ def test_a_long_change_is_cut_and_a_run_without_a_copy_says_so(tmp_path, monkeyp
     assert got["source"] == "" and got["files"] == [] and "no copy" in got["why"]
 
 
-# What a step says it made: its agent's own last message where the record holds one, else its tool's
+# What a step says it made: its agent's own closing message, however long, else its tool's
 # line; nothing for one that says only that it finished, or that failed.
 def test_what_a_step_says_it_made():
-    def said(detail, status="completed"):
-        return dv._said({"status": status, "detail": detail})
+    def said(detail, status="completed", own=""):
+        return dv._said({"status": status, "detail": detail, "said": own})
 
-    assert said("Claude Code finished its task in 12 model requests. Its last message: "
-                "\u201cBuilt the home page.\n\n- A hero with the watch.\u201d") == (
-        "Built the home page.\n\n- A hero with the watch.")
+    own = "Built the home page.\n\n- A hero with the watch. " + "Every page has it. " * 200
+    assert said("Claude Code finished its task in 12 model requests.", own=own) == own.strip()
     assert said("DuckDB ran the query: 12 rows.") == "DuckDB ran the query: 12 rows."
     assert said("Claude Code finished its task in 12 model requests.") == ""
-    assert said("done") == "" and said("") == ""
-    assert said("It broke. Its last message: \u201cSorry\u201d", "failed") == ""
+    assert said("Codex finished its turn.") == "" and said("done") == "" and said("") == ""
+    assert said("It broke.", "failed", own="Sorry") == ""

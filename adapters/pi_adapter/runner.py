@@ -384,6 +384,8 @@ class _Runner:
     # Returns: completed when it exited 0 having ended its turns with no error; failed otherwise,
     #   saying what it reported.
     def interpret(self, ctx, returncode, outputs, problems):
+        from adapters._shared import closing
+
         seen = events(ctx.scratch / EVENTS)
         said = [e["message"] for e in seen if e.get("type") == "message_end"
                 and isinstance(e.get("message"), dict) and e["message"].get("role") == "assistant"]
@@ -394,7 +396,8 @@ class _Runner:
         detail = f" in {steps} model requests" if steps else ""
         if returncode == 0 and not problems and ended and steps and not bad:
             return Outcome(status="completed", outputs=outputs,
-                           detail=f"pi finished its task{detail}." + withheld_said(ctx.scratch))
+                           detail=f"pi finished its task{detail}." + withheld_said(ctx.scratch),
+                           said=closing.text_of(last.get("content")))
         why = str(last.get("errorMessage") or "")[:500]
         return Outcome(status="failed", outputs=outputs, problems=problems,
                        detail=f"pi exited with status {returncode}{detail}"

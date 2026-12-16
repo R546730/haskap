@@ -21,6 +21,7 @@ const DL_CSS = `
 .dl-who{grid-column:2;color:var(--dim);font-size:12.5px;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}.dl-who .er-dv-check{grid-column:auto}
 .dl-body{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:10px 0 0 32px;min-width:0}.dl-body[hidden]{display:none}[dir=rtl] .dl-body{padding:10px 32px 0 0}
 .dl-said{font-size:14px;min-width:0;overflow-wrap:anywhere}.dl-said .md > :first-child,.dl-show .md > :first-child{margin-top:0}.dl-said .md > :last-child{margin-bottom:0}.dl-show .md :is(h1,h2,h3,h4){font-size:15px;font-weight:650;margin-bottom:4px}
+.dl-said[data-more]{max-height:180px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)}
 .dl-thing{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0}.dl-thing[data-picked=true] .dl-show{border-color:var(--accent-ring);box-shadow:0 0 0 3px var(--accent-soft)}
 .dl-cap{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin:0;font-size:12.5px;color:var(--dim);min-height:26px}.dl-cap > b{color:var(--ink);font-weight:600}
 .dl-cap .ws-ib{margin-inline-start:auto;border:0;background:none;min-height:26px;min-width:30px;padding:0}.dl-cap .add{color:var(--st-completed)}.dl-cap .del{color:var(--st-failed)}
@@ -45,6 +46,8 @@ const DL_CSS = `
 
 // How many pictures, files of a change and files of a set are shown before "Show all".
 const DL_PICS = 6, DL_FILES = 5;
+// How tall what a step said may be, in pixels, before it is folded.
+const DL_SAID = 230;
 // More deliverables than this, and they can be searched.
 const DL_FIND = 8;
 
@@ -127,12 +130,21 @@ function dlStep(me, x, code, o){
   if (who) by.append(el('span', null, who)); if (check) by.append(check);
   b.append(el('span', 'dl-n', String(x.n)), el('b', null, title), uiChevron()); if (by.childNodes.length) b.append(by); h.append(b); sec.append(h, body);
   body.hidden = !o.open; if (!o.open) return sec;
-  if (g.said) { const p = el('div', 'dl-said'); p.dataset.part = 'run-said-made'; p.append(md(g.said)); body.append(p); }
+  if (g.said) { const p = el('div', 'dl-said'); p.dataset.part = 'run-said-made'; p.append(md(g.said)); body.append(p); dlFold(p); }
   const going = g.state === 'working' && !o.over, dels = g.deliverables.filter(d => erReady(d) || (d.in_progress && !o.over && (d.items.length || (d.view === 'code-diff' && code && code.n))));
   // (A step that may change code and did not says nothing of it beside what it did make.)
   for (const d of dels) if (d.view !== 'code-diff' || (code && code.n) || dels.length === 1) body.append(dlThing(me, g, d, code));
   if (going) { const p = el('p', 'dl-now'); p.dataset.part = 'run-now'; p.append(window.HaskapStatus.icon('running'), T('Working now')); body.append(p); }
   return sec;
+}
+
+// Folds what a step said, p, to its first part when it is long, with Show more after it.
+function dlFold(p){
+  dlWhenSeen(p, () => {
+    if (p.offsetHeight <= DL_SAID) return;
+    p.dataset.more = ''; const b = el('button', 'link small', T('Show more')); b.type = 'button'; b.dataset.part = 'run-said-more'; b.style.justifySelf = 'start';
+    b.onclick = () => { delete p.dataset.more; b.remove(); }; p.after(b);
+  });
 }
 
 // Deliverable d of step g's: its name with its size or count, its earlier versions and Download, then the
