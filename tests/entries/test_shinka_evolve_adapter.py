@@ -106,6 +106,12 @@ def test_a_task_names_its_settings_first():
     assert r.parse_task("Make it bigger.")[1] == {**r.DEFAULTS, "set": [], "config": "",
                                                   "resume": False, "jobs": {}}
     assert r.parse_task("resume: on\nGo on.")[1]["resume"] is True
+    # No upper cap on generations or cost: Haskap's own spending limit and request bound hold
+    # the ceiling, so a long evolution (hundreds of generations) is allowed.
+    assert r.parse_task("generations: 500\nmax_cost: 200\nGo.")[1]["generations"] == 500
+    assert r.parse_task("generations: 500\nmax_cost: 200\nGo.")[1]["max_cost"] == 200
+    with pytest.raises(ValueError):
+        r.parse_task("generations: 0\nGo.")
     # Its own settings and configuration file; its models and costs are the run's.
     desc, s = r.parse_task("set: evo.num_islands=4\nset: db.archive_size=20\n"
                            "config: shinka.yaml\nMake it bigger.")
@@ -113,8 +119,6 @@ def test_a_task_names_its_settings_first():
     assert s["set"] == ["evo.num_islands=4", "db.archive_size=20"]
     with pytest.raises(ValueError, match="the run's"):
         r.parse_task("set: evo.llm_models=[\"gpt-x\"]\nx")
-    with pytest.raises(ValueError, match="generations"):
-        r.parse_task("generations: 500\nx")
     # Its concurrency: its own unless a line sets it.
     assert r.parse_task("evaluation_jobs: 3\nproposal_jobs: 2\ndb_workers: 1\nGo.")[1][
         "jobs"] == {"evaluation_jobs": 3, "proposal_jobs": 2, "db_workers": 1}

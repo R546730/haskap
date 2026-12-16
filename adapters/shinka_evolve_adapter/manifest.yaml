@@ -37,7 +37,7 @@ entry_points:
     summary: >-
       Evolves your program against your evaluator and keeps the best: evolved.<ext> in the
       workspace and its score in best.json. First task lines may give "generations: N"
-      (default 10, at most 100), "max_cost: X" (its own cap in USD, default 1), and
+      (default 10), "max_cost: X" (its own cap in USD, default 1), and
       "evaluation_jobs: N", "proposal_jobs: N", "db_workers: N" (its concurrency; default its
       own, scaled to this computer).
     argv: [python, -I, shim/haskap_shinka_run.py]
@@ -137,10 +137,10 @@ usage:
 # _proposal_coordinator_task, _job_monitor_task, _generate_evolved_proposal, _run_patch_async,
 # _run_fix_patch_async, _update_best_solution_async; database/async_dbase.py; core/config.py:
 # patch types diff, full and cross at 0.6, 0.3 and 0.1, up to 3 resamples), as this adapter runs
-# it (shim/haskap_shinka_run.py: shinka.cli.run with 10 generations by default (a task sets 1
-# to 100), its own concurrency (up to 6 proposals, 4 evaluations and 2 database workers at a
+# it (shim/haskap_shinka_run.py: shinka.cli.run with 10 generations by default (a task sets more),
+# its own concurrency (up to 6 proposals, 4 evaluations and 2 database workers at a
 # time, scaled to the computer; a task's evaluation_jobs:, proposal_jobs: and db_workers: lines
-# set them), its own cost cap ($1 by default), its embedding novelty search and its meta
+# set it), its own cost cap ($1 by default), its embedding novelty search and its meta
 # recommendations). Generation 0 is your initial program.
 graph:
   rows:
@@ -194,7 +194,7 @@ graph:
           note: In its archive
           does: >-
             Stores the program and its score and keeps the best correct one; it stops after 10
-            generations (a task sets 1 to 100) or at its cost cap.
+            generations (a task sets how many) or at its cost cap.
     - id: deliver
       label: Deliver
       steps:

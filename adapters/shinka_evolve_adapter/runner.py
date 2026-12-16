@@ -12,7 +12,7 @@
 #   "evaluation_jobs: N", "proposal_jobs: N", "db_workers: N" lines, or its configuration
 #   file's runner keys, set them); its prices from its own bundled table
 #   (SHINKA_PRICING_MODE=offline: it fetches none), its own cap evo.max_api_costs set; the
-#   generations bounded (a task's first lines may give fewer: "generations: N",
+#   generations as the task asks (its first lines may give "generations: N",
 #   "max_cost: X"). Haskap's own spending limit and request bound hold whatever it counts.
 #   Its best program is put into the workspace as evolved.<ext>, its score in best.json.
 # Used by: harness.entries.run (loaded from this file as RUNNER).
@@ -59,7 +59,9 @@ REFUSED_SETS = ("evo.llm_models", "evo.meta_llm_models", "evo.novelty_llm_models
                 "evo.prompt_llm_models", "evo.embedding_model", "evo.max_api_costs",
                 "evo.task_sys_msg", "evo.init_program_path", "evo.results_dir",
                 "job.eval_program_path", "job.extra_cmd_args")
-BOUNDS = {"generations": (1, 100), "max_cost": (0.01, 50.0)}
+# Only a floor: the run's own spending limit and request bound (Haskap's controls) hold the
+# ceiling, so an evolution can run as many generations as the task asks for, as upstream allows.
+BOUNDS = {"generations": (1, None), "max_cost": (0.01, None)}
 DEFAULTS = {"generations": 10, "max_cost": 1.0}
 NOT_CORRECT = 2
 
@@ -101,8 +103,9 @@ def parse_task(text: str) -> tuple[str, dict]:
         if m:
             name, value = m.group(1).lower(), float(m.group(2))
             low, high = BOUNDS[name]
-            if not low <= value <= high:
-                raise ValueError(f"{name}: must be from {low:g} to {high:g}")
+            if value < low or (high is not None and value > high):
+                raise ValueError(f"{name}: must be at least {low:g}"
+                                 + (f" and at most {high:g}" if high is not None else ""))
             settings[name] = int(value) if name == "generations" else value
     desc = "\n".join(rows).strip()
     if not desc:
