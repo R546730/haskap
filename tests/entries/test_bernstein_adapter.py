@@ -114,6 +114,22 @@ def test_its_manifest_routes_and_controls():
     assert support.refusal(m, "local") == ""
 
 
+# A task may ask for more attempts and turn its review off with leading "attempts:"/"review:"
+# lines, in any order; the task keeps the rest. Out-of-range or bad values are refused.
+def test_the_attempts_and_review_lines():
+    from adapters.bernstein_adapter import runner
+
+    assert runner.settings_of("Build it.") == ("Build it.", runner.ATTEMPTS, "on")
+    assert runner.settings_of("attempts: 5\nreview: off\nBuild it.\n") == ("Build it.", 5, "off")
+    assert runner.settings_of("review: off\nattempts: 3\nBuild it.") == ("Build it.", 3, "off")
+    with pytest.raises(ValueError, match="between 1 and"):
+        runner.settings_of(f"attempts: {runner.MAX_ATTEMPTS + 1}\nx")
+    with pytest.raises(ValueError, match="attempts line must give a number"):
+        runner.settings_of("attempts: lots\nx")
+    with pytest.raises(ValueError, match="review: is on or off"):
+        runner.settings_of("review: maybe\nx")
+
+
 def test_its_agents_must_be_host_agents():
     from harness.entries import manifest
 
