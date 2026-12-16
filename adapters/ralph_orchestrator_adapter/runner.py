@@ -31,9 +31,10 @@
 #   "codex" only ask Haskap to start the agent there.
 #   The program is shim/haskap_ralph_review.py, which gives the reviewers the change (the
 #   diff given, else the working copy's), starts `ralph run` and checks what it left.
-#   "Build in milestones" (the build entry point) runs Ralph's own built-in code-assist hats,
-#   unmodified (-H builtin:code-assist: a Planner, a test-first Builder, a Fresh-Eyes Critic
-#   and a Finalizer over a task queue of milestones), every hat on the one connection's
+#   "Build in milestones" (the build entry point) runs one of Ralph's own built-in hat
+#   collections, unmodified (code-assist by default: a Planner, a test-first Builder, a
+#   Fresh-Eyes Critic and a Finalizer over a task queue of milestones; or another a "hats:" task
+#   line names, BUILD_HATS), every hat on the one connection's
 #   agent, in the working copy (writable), by shim/haskap_ralph_build.py.
 # Used by: harness.entries.run (loaded from this file as RUNNER).
 
@@ -230,18 +231,44 @@ BUILD_SHIM = HERE / "shim" / "haskap_ralph_build.py"
 
 # Returns: (the task without its settings line, the iterations it asks for).
 # Errors: ValueError for an iterations line out of range.
-def build_settings(text: str) -> tuple[str, int]:
+# Ralph's own built-in hat collections (presets/, embedded in its binary) that give every hat
+# the one backend from the config (the run's wrapped agent): their hats name no backend of their
+# own, so each runs on the run's model, as code-assist already does. "code-assist-multimodel"
+# (a different model per hat) and "merge-loop" (its internal merge loop) are not among them: the
+# first needs per-hat backends Haskap would have to wrap one by one (its own review entry point
+# already does this for two connections), the second is not a build workflow.
+BUILD_HATS = ("code-assist", "debug", "research", "autoresearch", "pdd-to-code-assist",
+              "review", "wave-review", "hatless-baseline")
+
+
+# Returns: (the task without its leading settings, how many iterations, the hat collection to
+#   run as "builtin:<name>") from the task's first lines: "iterations: N" and "hats: <name>"
+#   (one of BUILD_HATS, bare or as "builtin:<name>"), in any order.
+# Errors: ValueError for a bad number, or a hat collection Haskap does not run on one connection.
+def build_settings(text: str) -> tuple[str, int, str]:
     lines = text.splitlines()
-    first = lines[0].strip().lower() if lines else ""
-    if first.startswith("iterations:"):
-        try:
-            n = int(first.split(":", 1)[1])
-        except ValueError:
-            raise ValueError("the task's iterations line must give a number") from None
-        if not 1 <= n <= BUILD_MAX_ITERATIONS:
-            raise ValueError(f"iterations must be between 1 and {BUILD_MAX_ITERATIONS}")
-        return "\n".join(lines[1:]).strip(), n
-    return text.strip(), BUILD_ITERATIONS
+    n, hats = BUILD_ITERATIONS, "builtin:code-assist"
+    while lines:
+        first = lines[0].strip()
+        low = first.lower()
+        if low.startswith("iterations:"):
+            try:
+                n = int(first.split(":", 1)[1])
+            except ValueError:
+                raise ValueError("the task's iterations line must give a number") from None
+            if not 1 <= n <= BUILD_MAX_ITERATIONS:
+                raise ValueError(f"iterations must be between 1 and {BUILD_MAX_ITERATIONS}")
+        elif low.startswith("hats:"):
+            name = first.split(":", 1)[1].strip().removeprefix("builtin:").strip()
+            if name not in BUILD_HATS:
+                raise ValueError(f"Ralph's build hat collections are {', '.join(BUILD_HATS)} "
+                                 "(each on the run's model); a collection with a model of its "
+                                 "own per hat, or one of your own, is not run this way")
+            hats = f"builtin:{name}"
+        else:
+            break
+        lines = lines[1:]
+    return "\n".join(lines).strip(), n, hats
 
 
 # Returns: Ralph's configuration for the build: its own code-assist hats come from its binary
@@ -408,13 +435,13 @@ class _Runner:
         from adapters._shared import agent_project
 
         # (Its agents' trust lines are Haskap's to read, never their prompt.)
-        text, iterations = build_settings(agent_project.without_trust_lines(
+        text, iterations, hats = build_settings(agent_project.without_trust_lines(
             Path(task).read_text(encoding="utf-8")))
         if not text:
             raise ValueError("the task is empty")
         if ctx.more:
-            raise ValueError("Ralph's build hats run on one connection: its own code-assist "
-                             "collection gives no hat a backend of its own")
+            raise ValueError("Ralph's build hats run on one connection: its own hat "
+                             "collections give no hat a backend of its own")
         bin_dir = ctx.scratch / "bin"
         host = host_agents.choose(ctx, ctx.entry.manifest.agents)
         bound = host_agents.meter_bound(ctx, [(host, ctx.connection)])
@@ -431,7 +458,7 @@ class _Runner:
         argv = ["/usr/bin/python3", "-I", str(BUILD_SHIM), "--ralph", str(program),
                 "--config", str(cfg), "--task", str(given), "--workspace", str(ctx.workspace),
                 "--state", str(ctx.scratch / "ralph-state"), "--out", str(ctx.outputs_dir),
-                "--record", str(ctx.scratch / "build.json"),
+                "--record", str(ctx.scratch / "build.json"), "--hats", hats,
                 "--max-iterations", str(iterations), "--timeout", str(runtime + 60)]
         if bound:
             argv += ["--meter", meter_service.SOCKET_INSIDE]
