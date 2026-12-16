@@ -771,6 +771,25 @@ def test_mutmut_keeps_its_results_and_applies_a_mutant(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(not _ready("pynguin"), reason="Pynguin is not installed here, or no sandbox")
+# Every module the task names is kept (none dropped), however many; without a "module:" line
+# the project's own modules are used, capped at MAX_MODULES so a large repo stays bounded.
+def test_pynguin_keeps_every_module_the_task_names(tmp_path):
+    from types import SimpleNamespace
+
+    from adapters.pynguin_adapter import runner
+
+    names = [f"pkg.m{i}" for i in range(runner.MAX_MODULES + 5)]
+    task = tmp_path / "task.md"
+    task.write_text("\n".join(f"module: {n}" for n in names) + "\nGenerate tests.\n")
+    assert runner.modules(SimpleNamespace(inputs={"task": task}), tmp_path) == names
+    proj = tmp_path / "proj" / "src"
+    proj.mkdir(parents=True)
+    for i in range(runner.MAX_MODULES + 3):
+        (proj / f"mod{i}.py").write_text("x = 1\n")
+    found = runner.modules(SimpleNamespace(inputs={}), tmp_path / "proj")
+    assert len(found) == runner.MAX_MODULES
+
+
 def test_pynguin_writes_tests_that_pass_into_the_working_copy(tmp_path):
     ws = _sample(tmp_path / "ws", {"src/calc.py": PROJECT["src/calc.py"]})
     task = tmp_path / "task.md"
