@@ -61,7 +61,7 @@ def test_the_run_page_shows_haskaps_checks_in_a_section_of_their_own(journey, tm
     try:
         page.js("location.hash = '#entryrun/host-checks1';"
                 " await until(() => document.querySelector('[data-part=ws-open][data-state]'), 20000);"
-                " wsPanel || document.querySelector('[data-part=ws-open]').click(); document.querySelector('[data-part=ws-tab][data-tab=files]').click();"
+                " wsPanel || document.querySelector('[data-part=ws-open]').click(); document.querySelector('[data-part=ws-tab][data-tab=deliverables]').click();"
                 " await until(() => document.querySelector('[data-part=entry-run-checks] li'), 20000);"
                 " return 1")
         got = page.js("""const p = document;

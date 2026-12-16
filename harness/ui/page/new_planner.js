@@ -747,7 +747,7 @@ function npTerm(cid, a){
   else {
     if (o.saved) foot.append(T('The whole output ({n} lines) is kept in {path}.', {n: (o.total || lines.length).toLocaleString(viewerLocale()), path: o.saved}));
     else if (a.meta) foot.append(a.meta);
-    if (cid && typeof wsOpen === 'function') { const b = el('button', 'link small', T('Open in Workspace')); b.type = 'button'; b.dataset.part = 'np-term-open'; b.onclick = () => wsOpen('activity', {filter: 'commands'}); foot.append(b); }
+    if (cid && typeof wsOpen === 'function') { const b = el('button', 'link small', T('Open in Workspace')); b.type = 'button'; b.dataset.part = 'np-term-open'; b.onclick = () => wsOpen('terminal', {pick: a.id}); foot.append(b); }
   }
   box.append(foot);
   requestAnimationFrame(() => { body.scrollTop = body.scrollHeight; });
@@ -930,7 +930,7 @@ function npTimeline(cid, t, o){
       const words = f.path + ' · ' + (f.change === 'new' ? T('new') : f.change === 'deleted' ? T('deleted') : (d.added || d.removed ? '+' + (d.added || 0) + ' −' + (d.removed || 0) : T('changed')));
       const c = el('button', 'np-tl-chip np-tl-chip-btn', words); c.type = 'button'; c.dataset.tone = f.change; c.dataset.part = 'np-tl-file';
       c.title = T('Show this change in the Workspace');
-      c.onclick = () => { if (typeof wsOpen === 'function') wsOpen('activity', {filter: 'changes', pick: a.id}); };
+      c.onclick = () => { if (typeof wsOpen === 'function') wsOpen('changes', {pick: a.id}); };
       row.append(c);
     }
     box.append(row);

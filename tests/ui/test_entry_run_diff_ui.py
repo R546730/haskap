@@ -120,7 +120,7 @@ def test_a_code_change_opens_as_its_diff(journey, tmp_path):
         page.js("location.hash = '#entryrun/" + RID + "';"
                 " await until(() => document.querySelector('[data-part=ws-open][data-state]'), 20000);"
                 " document.querySelector('[data-part=ws-open]').click();"
-                " document.getElementById('ws-tab-files').click();"
+                " document.getElementById('ws-tab-deliverables').click();"
                 " await until(() => document.querySelector('[data-part=run-file-open]'), 20000);"
                 " return 1", timeout=60)
         view = page.js("return document.querySelector('[data-part=run-file]').innerText")

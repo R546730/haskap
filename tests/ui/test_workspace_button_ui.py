@@ -63,11 +63,11 @@ def test_the_button_is_in_the_top_bar_from_the_start_and_changes_in_place(pw, tm
         page.js("await until(() => document.querySelector('[data-part=ws-open]') && agentViews.get(view.id), 30000); return 1")
         empty = page.js(BUTTON)
         shot(page, "empty-desktop-light.png")
-        # An empty panel says there is nothing yet, on each tab (no run: no Progress).
+        # An empty panel says there is nothing yet, on each tab (no run: no Workflow).
         page.click("[data-part=ws-open]")
         page.js("await until(() => document.querySelector('[data-part=ws-side] .ws-facts'), 5000); await new Promise(r => setTimeout(r, 400)); return 1")
         opened = page.js(BUTTON)
-        said = page.js("""const out = {}; for (const t of ['activity', 'files']) {
+        said = page.js("""const out = {}; for (const t of ['activity', 'deliverables', 'changes', 'terminal']) {
             document.querySelector(`[data-part=ws-tab][data-tab=${t}]`).click();
             await until(() => (document.querySelector(`[data-part=ws-${t}] .ws-facts`) || {}).innerText, 5000);
             out[t] = document.querySelector(`[data-part=ws-${t}] .ws-facts`).innerText; } return out""")

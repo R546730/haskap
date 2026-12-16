@@ -9,14 +9,14 @@
 //   in the question panel, and last, Haskap's card for where the run is and what you can do (one
 //   per scenario, and the finish card that follows its pull request: page/run_cards.js). Here too are
 //   parts of the panel both kinds of run open beside the chat (page/workspace_panel.js): the run's
-//   workflow as a live graph (Progress, Show as a graph), and in Files what the run made, ready to open
-//   or download (every step's code change as the one change it is, a set as one row, each in its
-//   viewer), what is still to come or was not made, Haskap's checks of them, and publishing an
-//   approved change to GitHub by hand: push the branch, open the pull request, mark it ready and merge
-//   it, each only when you press it.
+//   workflow as a live graph (Workflow, Graph), and in Deliverables what each step made, in the
+//   workflow's order, ready to open or download (a code change as its diff, a set as one row, each in
+//   its viewer), with what it is still to make or did not make, by kind and with a search when there are
+//   many, Haskap's checks of them, and publishing an approved change to GitHub by hand: push the
+//   branch, open the pull request, mark it ready and merge it, each only when you press it.
 // Used by: index.html render (view kind "entryrun"), page/plan.js and page/entry_setup.js
 //   (Open the run), page/conversation_run.js (the panel's parts), page/activity_panel.js
-//   (entryRunEstimate, erSearches, erPages), page/run_cards.js (entryRunAct), page/voice_call.js; reads
+//   (entryRunEstimate, erSearches, erPages), page/changes_panel.js (erDiffFile), page/run_cards.js (entryRunAct), page/voice_call.js; reads
 //   GET /api/entry-runs/<id> and POSTs its decide, pause, resume and stop (harness.ui.host_runs);
 //   publishing reads GET /api/entry-runs/<id>/publish and POSTs one step to it; results come from
 //   /api/run/<id>/results (page/results.js resultCard).
@@ -90,11 +90,13 @@ const ENTRY_RUN_CSS = `
 .er-page > .er-dock:empty{display:none}
 .er-graph{height:min(640px,72vh);min-height:360px;display:flex;flex-direction:column;min-width:0}
 .er-totals{margin:0;font-size:13px}
-/* What a run made, a row each (page/workspace_panel.js .ws-row), and what is still to come. */
+/* What each step made, a row each (page/workspace_panel.js .ws-row), and what is still to come. */
+.er-dv-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.er-dv-bar .er-dv-ready{margin-inline-start:auto;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
+.ws-h.er-dv-head{align-items:center}.er-dv-head .st-ic{width:16px;height:16px;flex:none}.er-dv-head b{font-weight:600;overflow-wrap:anywhere}
 .er-dv-row[data-picked=true]{background:var(--accent-soft)}
 .er-dv-check{grid-column:2;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--dim)}.er-dv-row .er-dv-check .st-ic{width:14px;height:14px}
 .er-dv-stat .add{color:var(--st-completed)}.er-dv-stat .del{color:var(--st-failed)}
-.er-dv-next{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:9px 12px}
+.er-dv-next{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:9px 12px}.er-dv-next[hidden],.er-dv-row[hidden],.er-dv-group[hidden]{display:none}
 .ws-list .er-dv-next .st-ic{width:16px;height:16px}.er-dv-next b{font-weight:500}.er-dv-next .dim{font-size:13px}.er-dv-next b + .dim{margin-inline-start:4px}
 .er-dv-prog{display:block;height:4px;grid-column:2 / -1;background:var(--line-soft);border-radius:min(2px,var(--r-cap));overflow:hidden}.er-dv-prog > span{display:block;height:100%;background:var(--accent)}
 .er-items{list-style:none;margin:0;padding:0}.er-items li{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line-soft)}
@@ -110,9 +112,9 @@ function entryRunStateWords(state, outcome){
 }
 
 // #entryrun/<id>. A run lives in the conversation it was started from: a plan's run opens that
-// conversation with the run's Progress beside the chat (page/conversation_run.js). A run started from
+// conversation with the run's Workflow beside the chat (page/conversation_run.js). A run started from
 // an entry's page has no conversation, so its page is made of the same parts: its title, the Workspace
-// button in the top bar with the run's panel (Progress, Files, Activity), its quiet notes and Haskap's
+// button in the top bar with the run's panel (Workflow, Deliverables, Activity, Changes, Terminal), its quiet notes and Haskap's
 // card for where it is and what you can do, your notes to a step and Haskap's proposals (from the chat
 // box: a note goes to the step working now, an @mention proposes putting that agent in), and the
 // question panel above the chat box.
@@ -125,8 +127,8 @@ async function renderEntryRun(id){
   if (mine !== renderSeq) return;
   if (v && v.plan && v.plan.conversation) {
     const k = crConvs.get(v.plan.conversation) || {};
-    k.want = {panel: 'progress', run: id}; if (!crConvs.has(v.plan.conversation)) crConvs.set(v.plan.conversation, k);
-    view = {kind: 'planner', id: v.plan.conversation, tab: 'progress', task: ''};
+    k.want = {panel: 'workflow', run: id}; if (!crConvs.has(v.plan.conversation)) crConvs.set(v.plan.conversation, k);
+    view = {kind: 'planner', id: v.plan.conversation, tab: 'workflow', task: ''};
     history.replaceState(null, '', hashOf(view));
     render(); loadSidebar();
     return;
@@ -247,7 +249,7 @@ function erNoteCard(step, text, where){
   return c;
 }
 
-// Progress as a graph: the run's workflow as a live graph (page/graph.js, GET .../graph, read again
+// Workflow as a graph: the run's workflow as a live graph (page/graph.js, GET .../graph, read again
 // while it runs); a step clicked shows in the graph's details panel what it is doing now, with
 // Watch its output and Ask Haskap about it (hooks.watchStep, hooks.askAbout: the page's).
 function erGraph(panel, id, hooks){
@@ -267,81 +269,105 @@ const ER_ICON = {'code-diff': 'code', image: 'image', video: 'media', audio: 'me
 // More rows than this, and what a run made can be searched.
 const ER_SEARCH_OVER = 8;
 
-// Reads what run rid (its view v) made and is still to make (GET .../deliverables), with the size of
-// its code change (GET .../change) and any result it recorded that none of them holds (GET
-// /api/run/<id>/results). Returns: {groups, change, others}, or null when it cannot be read.
-async function erFilesRead(rid, v){
-  const e = encodeURIComponent(rid);
+// The kinds of deliverable the filter names, by Haskap's viewer.
+const ER_KINDS = [['code-diff', T('Code')], ['document', T('Documents')], ['image', T('Images')], ['video', T('Videos')], ['audio', T('Sound{#audio files}')],
+  ['build', T('Builds')], ['findings', T('Findings')], ['3d-model', T('3D models')], ['download', T('Files')]];
+
+// Reads what run me (its crRun) made and is still to make (GET .../deliverables), with its code change so
+// far (GET .../change, again only when its files changed) and any result it recorded that none of them
+// holds (GET /api/run/<id>/results). Returns: {groups, change, changeKey, others}, or null when it cannot
+// be read.
+async function erFilesRead(me){
+  const e = encodeURIComponent(me.rid), v = me.v, was = me.dv || {};
   let out;
   try { out = await api('/api/entry-runs/' + e + '/deliverables'); } catch (err) { return null; }
-  const all = (out.groups || []).flatMap(g => g.deliverables || []);
-  const change = all.some(d => d.view === 'code-diff' && erReady(d)) ? await api('/api/entry-runs/' + e + '/change').catch(() => null) : null;
+  const all = (out.groups || []).flatMap(g => g.deliverables || []), code = all.filter(d => d.view === 'code-diff' && !d.pending);
+  const key = JSON.stringify([v.state, v.applied, code.map(d => [d.id, d.version, d.in_progress]), me.act.all.filter(x => x.kind === 'file').length]);
+  const change = !code.length ? null : was.changeKey === key && was.change ? was.change : await api('/api/entry-runs/' + e + '/change').catch(() => null);
   let others = [];
   if ((v.events || []).some(x => x.event === 'adapter_finished')) {
     const held = new Set(all.flatMap(d => [...d.items, ...d.earlier.flatMap(x => x.items)]).map(i => i.n).filter(n => n != null));
     const got = await api('/api/run/' + e + '/results').catch(() => ({}));
     others = (got.results || []).filter(x => !held.has(x.n) && x.present && x.inside !== false);
   }
-  return {groups: out.groups || [], change, others};
+  return {groups: out.groups || [], change, changeKey: key, others};
 }
 // Whether deliverable d is made (a set still being made is not).
 const erReady = d => !d.pending && !d.in_progress && d.items.length > 0;
-// Returns: names ("Claude Code and gitleaks", "Claude Code and 3 more").
-function erNames(xs){
-  xs = [...new Set(xs.filter(Boolean))];
-  return xs.length < 2 ? xs[0] || '' : xs.length === 2 ? T('{list} and {last}', {list: xs[0], last: xs[1]}) : T('{name} and {n} more', {name: xs[0], n: xs.length - 1});
+
+// Returns: which files of run me's code each step touched, by its signals: Map(path -> [node, ...]).
+function erTouched(me){
+  const out = new Map();
+  for (const e of me.act.all) if (e.kind === 'file' && e.node && /^workspace\//.test(e.path || '')) {
+    const p = e.path.slice(10); if (!out.has(p)) out.set(p, []); if (!out.get(p).includes(e.node)) out.get(p).push(e.node); }
+  return out;
+}
+// Returns: step node's part of run me's code change: {files (the change's files it touched; null: which ones is
+// not known), n (how many files), added, removed, lines (whether those lines are its alone: no other step
+// touched the same files), shared}.
+function erStepChange(me, node){
+  const all = ((me.dv || {}).change || {}).files || [], touched = erTouched(me);
+  const coders = ((me.dv || {}).groups || []).filter(g => g.deliverables.some(d => d.view === 'code-diff' && !d.pending));
+  const by = f => [...(touched.get(f.path) || []), ...(touched.get(f.old_path) || [])];
+  const files = coders.length === 1 ? all : all.filter(f => by(f).includes(node));
+  const own = [...touched.values()].filter(x => x.includes(node)).length;
+  if (!files.length) return {files: null, n: own, added: 0, removed: 0, lines: false, shared: false};
+  const shared = coders.length > 1 && files.some(f => by(f).some(x => x !== node)), sum = k => files.reduce((a, f) => a + (f[k] || 0), 0);
+  return {files, n: files.length, added: sum('added'), removed: sum('removed'), lines: !shared, shared};
 }
 
-// Draws in box what run me (its crRun: me.dv as erFilesRead gave it, me.pick a deliverable to show) made,
-// a row each, then what is still to come (over: the run makes nothing more, so it was not made): the
-// steps' code changes are the one change they make together, and a step's outputs of one name are one
-// row. Returns how many rows it made.
+// Draws in box what run me (its crRun: me.dv as erFilesRead gave it, me.pick a deliverable to show, me.kind the
+// kind shown) made, by the step that made it, in the workflow's order: each step with its state's mark, a
+// row for each thing it made, then what it is still to make (over: the run makes nothing more, so it was not
+// made). Returns how many it made.
 function erFiles(box, me, over){
-  const id = me.rid, groups = me.dv.groups, q0 = box.querySelector('input[type=search]'), q = q0 ? q0.value : '', typing = q0 && document.activeElement === q0;
+  const id = me.rid, q0 = box.querySelector('input[type=search]'), q = q0 ? q0.value : '', typing = q0 && document.activeElement === q0;
+  const had = document.activeElement, focus = had && box.contains(had) ? had.dataset.key : '';
   box.textContent = '';
-  const ready = [], next = new Map();
-  for (const g of groups) for (const d of g.deliverables || []) {
-    if (erReady(d)) { ready.push([d, g]); continue; }
-    const name = d.view === 'code-diff' ? T('Code change') : d.name, key = g.entry_name + '|' + name;
-    if (!next.has(key)) next.set(key, {who: g.entry_name, name, n: 0, working: false, made: 0, expected: 0});
-    const x = next.get(key); x.n += 1; x.working = x.working || g.state === 'working';
-    if (d.set) { x.made += d.progress.made; x.expected += d.progress.expected || 0; }
+  const groups = me.dv.groups.filter(g => (g.deliverables || []).length), all = groups.flatMap(g => g.deliverables), ready = all.filter(erReady).length;
+  const rows = [], secs = [];
+  for (const g of groups) {
+    const stage = (me.v.stages || []).find(x => x.id === g.node), label = stage ? crStageFor(me.v, stage) : '';
+    const sec = el('section', 'ws-sec er-dv-group'), head = el('h3', 'ws-h er-dv-head'), ul = el('ul', 'ws-list'); sec.dataset.part = 'run-group'; sec.dataset.node = g.node;
+    head.append(window.HaskapStatus.icon(stage ? stage.state : 'planned'), el('b', null, g.entry_name)); if (label) head.append(el('span', null, label));
+    for (const d of g.deliverables) { const r = !erReady(d) ? erNext(d, g, over) : d.view === 'code-diff' ? erCodeRow(me, d, g) : erRow(id, d, g); r.dataset.kind = d.view; rows.push(r); ul.append(r); }
+    sec.append(head, ul); secs.push(sec);
   }
-  const code = ready.filter(([d]) => d.view === 'code-diff'), rest = ready.filter(([d]) => d.view !== 'code-diff');
-  const rows = [];
-  if (code.length) rows.push(erCodeRow(id, code, me.dv.change));
-  for (const [d, g] of rest) rows.push(erRow(id, d, g));
-  if (rows.length) {
-    const sec = el('section', 'ws-sec'), ul = el('ul', 'ws-list'); sec.dataset.part = 'run-made'; ul.append(...rows);
-    sec.append(wsHead(T('Results'), rows.length), el('p', 'ws-facts', T('What the run made.')));
-    if (rows.length > ER_SEARCH_OVER) {
-      const i = el('input'); i.type = 'search'; i.placeholder = T('Search files'); i.setAttribute('aria-label', T('Search files')); i.value = q; i.dataset.part = 'run-files-search';
-      i.oninput = () => { const t = i.value.trim().toLowerCase(); for (const r of rows) r.hidden = !!t && !r.textContent.toLowerCase().includes(t); };
-      sec.append(i); i.oninput(); if (typing) requestAnimationFrame(() => i.focus());
-    }
-    sec.append(ul);
-    if (me.dv.others.length) { const b = el('button', 'link small', T('Other results ({n})', {n: me.dv.others.length})); b.type = 'button'; b.style.justifySelf = 'start'; b.dataset.part = 'run-others';
-      b.onclick = () => { const s = erPop(T('Other results')); for (const x of me.dv.others) s.body.append(resultCard(id, x)); }; sec.append(b); }
-    box.append(sec);
+  // By kind where there is more than one, and how many are ready.
+  const kinds = ER_KINDS.filter(([k]) => all.some(d => d.view === k)); if (!kinds.some(([k]) => k === me.kind)) me.kind = '';
+  const bar = el('div', 'er-dv-bar'), text = () => (i ? i.value : '').trim().toLowerCase();
+  let i = null;
+  const filter = () => {
+    for (const r of rows) r.hidden = (!!me.kind && r.dataset.kind !== me.kind) || (!!text() && !(r.textContent + ' ' + r.closest('.er-dv-group').querySelector('h3').textContent).toLowerCase().includes(text()));
+    for (const s of secs) s.hidden = ![...s.querySelectorAll('li')].some(r => !r.hidden);
+    for (const b of bar.querySelectorAll('[data-kind]')) b.setAttribute('aria-pressed', String(b.dataset.kind === (me.kind || '')));
+  };
+  if (kinds.length > 1) for (const [k, words] of [['', T('All')], ...kinds]) {
+    const b = el('button', 'pa-chip', words); b.type = 'button'; b.dataset.part = 'run-kind'; b.dataset.kind = k; b.dataset.key = 'k:' + k; b.onclick = () => { me.kind = k; filter(); }; bar.append(b); }
+  if (all.length) { const n = el('span', 'er-dv-ready', T('{ready} of {total} ready', {ready, total: all.length})); n.dataset.part = 'run-ready'; bar.append(n); box.append(bar); }
+  if (rows.length > ER_SEARCH_OVER) {
+    i = el('input'); i.type = 'search'; i.placeholder = T('Search deliverables'); i.setAttribute('aria-label', T('Search deliverables')); i.value = q; i.dataset.part = 'run-files-search';
+    i.oninput = filter; box.append(i); if (typing) requestAnimationFrame(() => i.focus());
   }
-  if (next.size) {
-    const sec = el('section', 'ws-sec'), ul = el('ul', 'ws-list'); sec.dataset.part = over ? 'run-not-made' : 'run-to-come';
-    sec.append(wsHead(over ? T('Not made') : T('Still to come'), next.size), ul);
-    for (const x of next.values()) {
-      const li = el('li', 'er-dv-next'); li.dataset.part = 'run-next';
-      const what = el('span'); what.append(el('b', null, x.who), ' ', el('span', 'dim', x.name + (x.n > 1 ? ' · ' + T('{n} steps', {n: x.n}) : '')));
-      const going = x.working && !over;
-      li.append(window.HaskapStatus.icon(going ? 'running' : over ? 'not_reached' : 'planned'), what,
-        el('span', 'dim', x.made ? (x.expected ? T('{n} of {of}', {n: x.made, of: x.expected}) : T('{n} so far', {n: x.made})) : going ? T('Working now') : ''));
-      if (x.expected) { const pr = el('span', 'er-dv-prog'), f = el('span'); f.style.width = Math.min(100, Math.round(100 * x.made / x.expected)) + '%'; pr.append(f); li.append(pr); }
-      ul.append(li);
-    }
-    box.append(sec);
-  }
-  if (!rows.length && !next.size) box.append(el('p', 'dim', T('Nothing yet.')));
-  if (me.pick) { const r = rows.find(x => x.dataset.dv.split(' ').includes(me.pick)); me.pick = '';
-    if (r) { r.dataset.picked = 'true'; requestAnimationFrame(() => r.scrollIntoView({block: 'nearest'})); } }
-  return rows.length;
+  box.append(...secs); filter();
+  if (me.dv.others.length) { const b = el('button', 'link small', T('Other results ({n})', {n: me.dv.others.length})); b.type = 'button'; b.style.justifySelf = 'start'; b.dataset.part = 'run-others';
+    b.onclick = () => { const s = erPop(T('Other results')); for (const x of me.dv.others) s.body.append(resultCard(id, x)); }; box.append(b); }
+  if (!rows.length && !me.dv.others.length) box.append(el('p', 'dim', T('Nothing yet.')));
+  if (focus) { const f = [...box.querySelectorAll('[data-key]')].find(x => x.dataset.key === focus); if (f) f.focus({preventScroll: true}); }
+  if (me.pick) { const r = rows.find(x => x.dataset.dv === me.pick); me.pick = '';
+    if (r) { if (r.hidden) { me.kind = ''; if (i) i.value = ''; filter(); } r.dataset.picked = 'true'; requestAnimationFrame(() => r.scrollIntoView({block: 'nearest'})); } }
+  return ready;
+}
+
+// The row of deliverable d of group g that is not made yet: being made now (a set with how many so far), still
+// to come, or, once the run is over, not made.
+function erNext(d, g, over){
+  const li = el('li', 'er-dv-next'), going = g.state === 'working' && !over, pr = d.progress || {}; li.dataset.part = 'run-next'; li.dataset.dv = d.id;
+  li.dataset.state = going ? 'working' : over ? 'not_made' : 'to_come';
+  li.append(window.HaskapStatus.icon(going ? 'running' : over ? 'not_reached' : 'planned'), el('span', null, d.view === 'code-diff' ? T('Code change') : d.name),
+    el('span', 'dim', d.set && pr.made ? (pr.expected ? T('{n} of {of}', {n: pr.made, of: pr.expected}) : T('{n} so far', {n: pr.made})) : going ? T('Working now') : over ? T('Not made') : T('Still to come')));
+  if (d.set && pr.expected) { const bar = el('span', 'er-dv-prog'), f = el('span'); f.style.width = Math.min(100, Math.round(100 * pr.made / pr.expected)) + '%'; bar.append(f); li.append(bar); }
+  return li;
 }
 
 // What Haskap's checks said of a deliverable, with its mark (check: passed, failed, not_reviewed or
@@ -353,28 +379,26 @@ function erCheck(check, words){
   s.append(mk, words); return s;
 }
 
-// The row of what the run's steps changed in the code: one change, whichever steps made it (code:
-// [[deliverable, group]]; change: GET .../change), opened as its diff, file by file.
-function erCodeRow(id, code, change){
-  const li = el('li', 'ws-row er-dv-row'); li.dataset.part = 'run-file'; li.dataset.kind = 'code-diff'; li.dataset.dv = code.map(([d]) => d.id).join(' ');
-  const files = (change && change.files) || [], who = erNames(code.map(([, g]) => g.entry_name));
-  const meta = el('span', 'ws-meta er-dv-stat'); meta.append(who);
-  if (files.length) meta.append(' · ' + plural(files.length, T('{n} file', {n: files.length}), T('{n} files', {n: files.length})) + ' ', el('span', 'add', '+' + change.added), ' ', el('span', 'del', '−' + change.removed));
-  else if (change) meta.append(' · ' + T('no file changed'));
+// The row of the code change d of group g of run me: how many files the step changed, with their lines where
+// they are its alone, opened as the diff of those files.
+function erCodeRow(me, d, g){
+  const li = el('li', 'ws-row er-dv-row'); li.dataset.part = 'run-file'; li.dataset.dv = d.id;
+  const c = erStepChange(me, g.node), meta = el('span', 'ws-meta er-dv-stat');
+  meta.append(c.n ? plural(c.n, T('{n} file', {n: c.n}), T('{n} files', {n: c.n})) : T('no file changed'));
+  if (c.lines) meta.append(' ', el('span', 'add', '+' + c.added), ' ', el('span', 'del', '−' + c.removed));
   const acts = el('span', 'ws-acts'), o = el('button', 'ghost small', T('Open')); o.type = 'button'; o.dataset.part = 'run-file-open';
-  o.onclick = () => erOpenDiff(id, {name: T('Code change'), version: code.length === 1 ? code[0][0].version : 0}, {entry_name: who});
+  o.onclick = () => erOpenDiff(me.rid, {name: T('Code change'), version: d.version, only: c.files && c.files.map(f => f.path), shared: c.shared}, g);
   acts.append(o); li.append(wsIcon('code'), el('span', 'ws-name', T('Code change')), acts, meta);
-  // (Haskap's checks look at the change as it came last.)
-  const last = code[code.length - 1][0], check = erCheck(last.check, last.check_words); if (check) li.append(check);
+  const check = erCheck(d.check, d.check_words); if (check) li.append(check);
   return li;
 }
 
-// The row of deliverable d of group g: its name, who made it, its file and size (a set: how many), what
+// The row of deliverable d of group g: its name, its file and size (a set: how many), what
 // Haskap's checks said, Open in its viewer and Download; a set's, and earlier versions, in a pop-up.
 function erRow(id, d, g){
   const li = el('li', 'ws-row er-dv-row'); li.dataset.part = 'run-file'; li.dataset.kind = d.view; li.dataset.dv = d.id;
   const item = d.items[d.items.length - 1] || {}, many = d.items.length > 1;
-  const meta = el('span', 'ws-meta', [g.entry_name, many ? T('{n} files', {n: d.items.length + (d.more_items || 0)}) : item.name, many ? '' : resultBytes(item.size),
+  const meta = el('span', 'ws-meta', [many ? T('{n} files', {n: d.items.length + (d.more_items || 0)}) : item.name, many ? '' : resultBytes(item.size),
     d.version > 1 ? T('Version {n}', {n: d.version}) : ''].filter(Boolean).join(' · '));
   if (d.earlier.length) { const b = el('button', 'link small', T('Earlier versions ({n})', {n: d.earlier.length})); b.type = 'button'; b.dataset.part = 'run-file-earlier'; b.onclick = () => erOpenSet(id, d, true); meta.append(' · ', b); }
   const acts = el('span', 'ws-acts');
@@ -428,14 +452,15 @@ const ER_DIFF_STATE = {added: T('New file'), removed: T('Deleted'), changed: T('
 
 // One file of a code change (GET .../change: {path, old_path, status, binary, added, removed,
 // hunks: [{header, lines: [[kind, old, new, text]]}], cut}) as a section: its path, what happened
-// to it and how many lines, then its lines numbered (the first ER_DIFF_FOLD; "Show more" shows the
-// rest a fold at a time). Returns the element.
-function erDiffFile(f){
+// to it and how many lines, then its lines numbered (the first fold of them, by default ER_DIFF_FOLD;
+// "Show more" shows ER_DIFF_FOLD more at a time). by: who changed it, said beside it. Returns the element.
+function erDiffFile(f, {fold = ER_DIFF_FOLD, by = ''} = {}){
   const sec = el('section', 'er-diff-file'); sec.dataset.part = 'entry-run-diff-file'; sec.dataset.path = f.path;
   const head = el('div', 'er-diff-fhead');
   const name = f.status === 'removed' ? f.old_path || f.path : f.path;
   head.append(el('span', 'er-diff-path', name), el('span', 'er-diff-state', ER_DIFF_STATE[f.status] || T('Changed')));
   if (!f.binary) head.append(el('span', 'add', '+' + f.added), el('span', 'del', '−' + f.removed));
+  if (by) { const b = el('span', 'er-diff-state', by); b.dataset.part = 'diff-by'; head.append(b); }
   sec.append(head);
   if (f.binary) { sec.append(el('p', 'dim er-diff-said', T('A binary file: it cannot be shown as lines.'))); return sec; }
   const rows = [];
@@ -464,15 +489,16 @@ function erDiffFile(f){
     }
     more.hidden = left <= 0;
   };
-  draw(ER_DIFF_FOLD);
+  draw(fold);
   sec.append(box, more);
   if (f.cut) sec.append(el('p', 'dim er-diff-said', plural(f.cut, T('{n} more line of this file are too many to show here.', {n: f.cut}),
     T('{n} more lines of this file are too many to show here.', {n: f.cut}))));
   return sec;
 }
 
-// Opens run id's code change d ({name, version}, made by g's entry_name) in a centred pop-up: its diff from what
-// the run recorded (GET .../change), one section per file; Escape or a click outside closes it.
+// Opens run id's code change d ({name, version, only (the paths of the step's files; null: all the run changed),
+// shared (another step changed some of them too)}, made by g's entry_name) in a centred pop-up: its diff from
+// what the run recorded (GET .../change), one section per file; Escape or a click outside closes it.
 async function erOpenDiff(id, d, g){
   const s = erPop(d.name, 'er-pop er-diff-pop');
   const meta = el('p', 'er-pop-meta er-diff-sum'); meta.dataset.part = 'entry-run-diff-summary'; s.head.after(meta);
@@ -480,8 +506,9 @@ async function erOpenDiff(id, d, g){
   let out;
   try { out = await api('/api/entry-runs/' + encodeURIComponent(id) + '/change'); }
   catch (e) { s.body.append(el('p', 'problem', String(e.message || e))); return; }
-  const files = out.files || [];
-  if (files.length) meta.append(el('span', null, plural(files.length, T('{n} file', {n: files.length}), T('{n} files', {n: files.length}))), el('span', 'add', '+' + out.added), el('span', 'del', '−' + out.removed));
+  const files = (out.files || []).filter(f => !d.only || d.only.includes(f.path)), sum = k => files.reduce((a, f) => a + (f[k] || 0), 0);
+  if (files.length) meta.append(el('span', null, plural(files.length, T('{n} file', {n: files.length}), T('{n} files', {n: files.length}))), el('span', 'add', '+' + sum('added')), el('span', 'del', '−' + sum('removed')));
+  if (d.shared) meta.append(el('span', null, T('Other steps changed some of these files too; their lines are here as well.')));
   if (out.source_words) meta.append(el('span', null, out.source_words));
   if (!files.length) { s.body.append(el('p', 'dim', out.why || T('It changed no file.'))); return; }
   for (const f of files) s.body.append(erDiffFile(f));

@@ -3,7 +3,7 @@
 #   light and dark (page/workspace_panel.js, page/results.js, index.html addFiles, page/
 #   storage_settings.js): Haskap copies a zip from the Library into its workspace and extracts
 #   it, the chat shows each step in the turn's Timeline (page/new_planner.js; its own quiet lines
-#   are for a turn with none), the Workspace button opens a panel whose Files tab lists the files
+#   are for a turn with none), the Workspace button opens a panel whose Haskap's notes tab lists the files
 #   (name, kind, size, age) where one opens in its viewer and one is deleted (said in the chat as a
 #   quiet line); an upload whose name is in the Library asks Keep both, Replace or Cancel, with "Do
 #   this for all N" for several; the same bytes are said to be in the Library already and reused;
@@ -92,7 +92,7 @@ PANEL = """const s = document.querySelector('[data-part=ws-side]');
 
 
 # Haskap copies budget.zip from the Library and extracts it; the turn's Timeline says each step; the
-# Workspace panel's Files tab lists the files, opens one in its viewer and deletes one, at desktop
+# Workspace panel's Haskap's notes tab lists the files, opens one in its viewer and deletes one, at desktop
 # and phone width, light and dark.
 def test_haskap_extracts_a_zip_and_the_workspace_panel_lists_opens_and_deletes(ww, tmp_path):
     page = Page(tmp_path / "chrome", width=1280, height=860)
@@ -127,7 +127,7 @@ def test_haskap_extracts_a_zip_and_the_workspace_panel_lists_opens_and_deletes(w
         assert button == "Workspace 5 files", button
         _shot(page, "notes-1280-light.png")
         page.js("document.querySelector('[data-part=ws-open]').click();"
-                " (await until(() => document.querySelector('[data-part=ws-tab][data-tab=files]'), 10000)).click();"
+                " (await until(() => document.querySelector('[data-part=ws-tab][data-tab=deliverables]'), 10000)).click();"
                 " await until(() => document.querySelectorAll('[data-part=ws-file]').length === 5, 20000); return 1")
         p = page.js(PANEL)
         assert p["facts"] == "Files Haskap keeps for itself. Not part of your project.", p

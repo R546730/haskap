@@ -206,7 +206,7 @@ def test_the_scenario_cards_and_their_first_buttons(journey, tmp_path, monkeypat
                 " document.querySelector('[data-part=ws-close]').click(); return 1")
         page.js("document.querySelector('[data-part=rc-stop-here]').click(); return 1")
         got = _card(page, failed.name, "left")
-        assert got["text"].startswith("Left as it is. What it made is in Files."), got
+        assert got["text"].startswith("Left as it is. What it made is in Deliverables."), got
 
         got = _card(page, stopped.name, "stopped")
         assert got["text"].startswith("Stopped, with its whole sandbox."), got

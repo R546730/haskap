@@ -3,17 +3,20 @@
 //   full-screen sheet at phone width). The button is there for as long as a conversation with Haskap
 //   is open, the empty one too, and on a run's own page. With no run it is "Workspace", with
 //   "working" while a turn runs and "14 files" once Haskap's workspace (harness.haskap_agents.workspace)
-//   has files, tinted briefly when there are more. With a run it keeps its name and says
-//   how the run is doing, with the state's own mark (page/status.js): "Workspace · Running 4 of 8", "Needs
-//   you", "Paused", "Run failed", "Run done 2 files". At phone width it is the mark and the count, with
-//   the state's words only when it needs you or failed.
-//   The panel has three tabs. Progress, with a run only: where it is, with Pause, Resume and Stop, and
-//   its steps (page/conversation_run.js). Files: what the run made and what is still to come
-//   (page/entry_run.js erFiles), then Haskap's notes, the files it keeps for itself, by folder, newest first, each marked New,
-//   Changed or Deleted by what Haskap did, with its kind, size and age, Open in the page's own viewers
-//   (page/results.js resultViewer), Download and Delete. Activity: everything that happened, the run's
-//   and the chat's (page/activity_panel.js). Haskap's work in its workspace is also a quiet one-line
-//   note among the messages ("Extracted budget.zip · 14 files") where a turn has no Timeline.
+//   has files, tinted briefly when there are more. With a run it keeps its name and says how the run is
+//   doing, with the state's own mark (page/status.js) and what it spent of its limit: "Workspace ·
+//   Running 4 of 8 · $1.84 of $5.00", "Needs you", "Paused", "Run failed", "Run done 2 files"; Stop is
+//   beside it while the run can be stopped. At phone width it is the mark and the count, with the
+//   state's words only when it needs you or failed.
+//   The panel has a tab for each question. Workflow, with a run only: where it is, with Pause, Resume and
+//   Stop, and its steps or their graph (page/conversation_run.js). Deliverables: what each step made and
+//   what is still to come (page/entry_run.js erFiles), then, folded, Haskap's notes: the files it keeps
+//   for itself, by folder, newest first, each marked New, Changed or Deleted by what Haskap did, with its
+//   kind, size and age, Open in the page's own viewers (page/results.js resultViewer), Download and Delete.
+//   With no run that tab is Haskap's notes alone. Activity: what happened, from the first message through
+//   the run (page/activity_panel.js). Changes: what changed in the code. Terminal: what was run (both:
+//   page/changes_panel.js). Haskap's work in its workspace is also a quiet one-line note among the
+//   messages ("Extracted budget.zip · 14 files") where a turn has no Timeline.
 // Used by: index.html (render: wsHeader, wsLeave); page/new_planner.js (npMessage: wsNote;
 //   renderAgentConversation's draw: wsDraw; the Timeline's chips and terminals: wsOpen);
 //   page/conversation_run.js (crDraw, crRun, crOpenPanel: wsRun, wsRunRead, wsEarlier, wsOpen);
@@ -33,7 +36,11 @@ const WS_CSS = `
 .ws-open .ws-of{color:var(--dim);font-weight:400;font-variant-numeric:tabular-nums}
 .ws-open .ws-count{padding:0 8px;border:1px solid var(--line);border-radius:min(999px,var(--r-cap));background:var(--panel);color:var(--dim);font-size:12px;line-height:18px;transition:background .5s ease,color .5s ease,border-color .5s ease}
 .ws-open .ws-count[data-up]{background:color-mix(in srgb,var(--berry) 28%,var(--panel));border-color:color-mix(in srgb,var(--berry) 45%,var(--line));color:var(--ink);transition:none}
-.ws-open [hidden]{display:none}
+.ws-open [hidden],.hdr .ws-stop[hidden]{display:none}.ws-open .ws-cost{color:var(--dim);font-weight:400;font-variant-numeric:tabular-nums}
+.hdr .ws-stop{min-height:32px;flex:none}
+/* Beside the open panel there is little room, and Workflow says what it spent and has its own Stop. */
+.main.cr-open .ws-open .ws-cost,.main:has(> .cr-side[data-tab=workflow]) .hdr .ws-stop{display:none}
+.cr-side .add,.cr-side .del{direction:ltr;unicode-bidi:isolate}
 /* The bar is a row of its own above the conversation there (title_gutter.js lets a page without it
    run to the top), so the button covers nothing of what scrolls; beside an open panel, not under it. */
 @media (min-width:861px){.main.gutter-title:has(> .hdr .ws-open) > .hdr{position:relative}}
@@ -41,7 +48,8 @@ const WS_CSS = `
 .cr-side{--cr-pad:14px;position:absolute;top:0;inset-inline-end:0;bottom:0;width:var(--cr-w);box-sizing:border-box;display:flex;flex-direction:column;
   background:var(--bg);border-inline-start:1px solid var(--line);z-index:30;min-width:0}
 .cr-side-head{display:flex;align-items:center;gap:8px;padding:10px var(--cr-pad);border-bottom:1px solid var(--line-soft)}
-.cr-side-head .er-tabs{flex:1;min-width:0}.cr-side-head .er-tab{flex:1}
+.cr-side-head .er-tabs{flex:1;min-width:0;gap:0}.cr-side-head .er-tab{flex:1 1 auto;padding:0 8px}
+.cr-side-head .ws-x{width:36px;min-height:36px;padding:0;display:grid;place-items:center;flex:none}.ws-x svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
 .cr-side-body{flex:1;min-height:0;overflow:auto;padding:14px var(--cr-pad) 18px;display:grid;align-content:start;gap:12px;font-size:14px}
 .cr-side-body > section{display:grid;gap:14px;min-width:0}.cr-side-body > section[hidden]{display:none}
 :root{--cr-w:clamp(360px,40vw,620px)}
@@ -52,6 +60,8 @@ const WS_CSS = `
 /* One list of the panel: a heading with how many, then rows in one box. */
 .ws-sec{display:grid;gap:8px;min-width:0}.ws-sec[hidden]{display:none}
 .ws-h{margin:0;font-size:13.5px;font-weight:600;display:flex;align-items:baseline;gap:8px}.ws-h span{color:var(--dim);font-weight:400}
+.ws-fold{display:flex;align-items:center;gap:10px}.ws-fold .ws-h{flex:1;min-width:0}
+[data-part=ws-own][data-fold]{border-top:1px solid var(--line-soft);padding-top:14px}.ws-list[hidden]{display:none}
 .ws-facts{margin:0;color:var(--dim);font-size:13px}.ws-facts:empty{display:none}
 .ws-list{list-style:none;margin:0;padding:0;border:1px solid var(--line-soft);border-radius:min(12px,var(--r-cap));background:var(--raised);overflow:hidden}
 .ws-list:empty{display:none}
@@ -72,7 +82,9 @@ const WS_CSS = `
 .ws-view .res-card{border:0;padding:0;background:none}
 .ws-empty,.ws-gone{color:var(--dim);font-size:12.5px;margin:0;padding:8px 12px;overflow-wrap:anywhere}
 @media (max-width:620px){.hdr .ws-open{min-width:44px;min-height:44px;padding:0 10px;justify-content:center;gap:6px}.ws-open .ws-icon,.hdr .ws-open .ws-mk .st-ic{width:18px;height:18px}
-  .ws-open .ws-word,.ws-open .ws-sep,.ws-open[data-state] .ws-icon,.ws-open:not([data-tone]) .ws-state,.ws-open .ws-count-word,.ws-open .ws-live-word{display:none}.ws-open .ws-count{padding:0 6px}.ws-acts button{min-height:40px;min-width:40px}}
+  .ws-open .ws-word,.ws-open .ws-sep,.ws-open[data-state] .ws-icon,.ws-open:not([data-tone]) .ws-state,.ws-open .ws-count-word,.ws-open .ws-live-word,.ws-open .ws-cost{display:none}.hdr .ws-stop{min-height:44px}
+  /* (The five tabs on one line, the rest a swipe away in a longer language.) */
+  .cr-side{--cr-pad:10px}.cr-side-head{gap:6px}.cr-side-head .er-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:3px}.cr-side-head .er-tab{padding:0 5px;font-size:12.5px;min-height:40px}.cr-side-head .ws-x{width:40px;min-height:44px}.ws-open .ws-count{padding:0 6px}.ws-acts button{min-height:40px;min-width:40px}}
 `;
 (() => { const s = document.createElement('style'); s.id = 'workspace-panel-css'; s.textContent = WS_CSS; document.head.append(s); })();
 
@@ -83,9 +95,13 @@ const wsNow = {cid: '', v: {}, run: null, earlier: null, fresh: true};
 // The open panel: {side, tabs, body, parts (each tab's section), tab, opened (the workspace file open in
 // a viewer), list, facts, sig, count}; null while closed.
 let wsPanel = null;
-// The tab the panel opens on, as the person left it ('': Progress with a run, else Activity).
+// The tab the panel opens on, as the person left it ('': Workflow with a run, else Activity).
 let wsTab = '';
-const WS_TABS = [['progress', T('Progress')], ['files', T('Files')], ['activity', T('Activity')]];
+// Whether Haskap's notes are open under a run's deliverables, as the person left them.
+let wsNotes = false;
+const WS_TABS = [['workflow', T('Workflow')], ['deliverables', T('Deliverables')], ['activity', T('Activity')], ['changes', T('Changes')], ['terminal', T('Terminal')]];
+// The tabs with no run.
+const WS_TABS_CHAT = [['activity', T('Activity')], ['changes', T('Changes')], ['terminal', T('Terminal')], ['deliverables', T('Haskap’s notes')]];
 
 const wsBytes = n => (typeof libraryBytes === 'function' ? libraryBytes(n) : (n || 0) + ' B');
 // How long ago epoch seconds s was, in words.
@@ -130,8 +146,8 @@ function wsHead(words, n){ const h = el('h3', 'ws-h', words); if (n) h.append(el
 
 // How long the count is tinted when it goes up, in milliseconds.
 const WS_TINT_MS = 1400;
-// The one Workspace button, made once: {b, sep, mk (a run's mark), state (its words), of ("4 of 8"), live, count, n,
-// unit, cid (whose it is now), files (shown; null while not known), tint}.
+// The one Workspace button, made once: {b, sep, mk (a run's mark), state (its words), of ("4 of 8"), cost,
+// stop (the button beside it), live, count, n, unit, cid (whose it is now), files (shown; null while not known), tint}.
 let wsButton = null;
 
 // Makes the button.
@@ -141,9 +157,13 @@ function wsMake(){
   const live = el('span', 'ws-live'); live.dataset.part = 'ws-working'; live.append(uiWorkingArcs(), el('span', 'ws-live-word', T('working')));
   const sep = el('span', 'ws-sep', '·'), mk = el('span', 'ws-mk'), state = el('span', 'ws-state'), of = el('span', 'ws-of'); sep.hidden = mk.hidden = state.hidden = of.hidden = true; sep.setAttribute('aria-hidden', 'true'); of.dataset.part = 'ws-of';
   const count = el('span', 'ws-count'), n = el('span'), unit = el('span', 'ws-count-word'); count.dataset.part = 'ws-count'; count.hidden = true; count.append(n, unit);
-  b.append(el('span', 'ws-word', T('Workspace')), sep, mk, state, of, count);
+  const cost = el('span', 'ws-cost'); cost.dataset.part = 'ws-cost'; cost.hidden = true;
+  const stop = el('button', 'ghost small danger ws-stop', T('Stop')); stop.type = 'button'; stop.dataset.part = 'ws-stop'; stop.hidden = true;
+  stop.title = T('Ends it now, with its whole sandbox. Its records stay.');
+  stop.onclick = () => { const run = wsNow.run; if (run && run.v) crStop(run.v, stop, run.said, run.again); };
+  b.append(el('span', 'ws-word', T('Workspace')), sep, mk, state, of, cost, count);
   b.onclick = () => wsPanel ? wsClose() : wsOpen();
-  return {b, sep, mk, state, of, live, count, n, unit, cid: null, files: null, tint: 0};
+  return {b, sep, mk, state, of, cost, stop, live, count, n, unit, cid: null, files: null, tint: 0};
 }
 
 // Puts the Workspace button in the top bar for conversation cid ('': it goes, on a page with neither a
@@ -153,12 +173,12 @@ function wsMake(){
 function wsHeader(cid){
   const bar = document.getElementById('hdrright');
   if (wsNow.cid !== cid) { wsNow.cid = cid; wsNow.run = wsNow.earlier = null; wsNow.v = (typeof agentViews !== 'undefined' && agentViews.get(cid)) || {}; }
-  if ((!cid && !wsNow.run) || !bar) { if (wsButton) { wsButton.b.remove(); wsButton.cid = null; } return; }
+  if ((!cid && !wsNow.run) || !bar) { if (wsButton) { wsButton.b.remove(); wsButton.stop.remove(); wsButton.cid = null; } return; }
   const w = wsButton = wsButton || wsMake();
   if (w.cid !== cid) { w.cid = cid; w.files = null; clearTimeout(w.tint); delete w.count.dataset.up; }
   wsSay();
   // Before More, at the bar's end.
-  if (w.b.parentNode !== bar) bar.prepend(w.b);
+  if (w.b.parentNode !== bar) bar.prepend(w.b, w.stop);
   w.b.setAttribute('aria-pressed', String(!!wsPanel));
 }
 
@@ -169,12 +189,13 @@ function wsSay(){
   const w = wsButton; if (!w) return;
   const v = wsNow.v || {}, run = wsNow.run && wsNow.run.v ? wsNow.run : null;
   const files = Number((v.workspace || {}).files || 0), working = !run && !!v.speaking;
-  const face = run ? crFace(run) : {words: '', of: '', tone: ''};
+  const face = run ? crFace(run) : {words: '', of: '', cost: '', tone: ''};
   const put = (e, text) => { if (e.textContent !== text) e.textContent = text; e.hidden = !text; };
   const was = w.mk.firstChild;
   if (run) { if (!was || was.dataset.st !== face.state) { const mk = window.HaskapStatus.icon(face.state, face.words); mk.setAttribute('aria-hidden', 'true'); mk.removeAttribute('title'); w.mk.replaceChildren(mk); } }
   else if (was) was.remove();
-  w.sep.hidden = w.mk.hidden = !run; put(w.state, face.words); put(w.of, face.of);
+  w.sep.hidden = w.mk.hidden = !run; put(w.state, face.words); put(w.of, face.of); put(w.cost, face.cost && '· ' + face.cost);
+  const can = !!(run && run.v.can && run.v.can.stop); if (w.stop.hidden === can) { w.stop.hidden = !can; w.stop.disabled = false; }
   if (face.tone) w.b.dataset.tone = face.tone; else delete w.b.dataset.tone;
   if (run) w.b.dataset.state = face.state; else delete w.b.dataset.state;
   if (w.files !== files) {
@@ -187,10 +208,10 @@ function wsSay(){
   }
   w.count.hidden = !!run || !w.files;
   if (working !== !!w.live.parentNode) { if (working) w.b.insertBefore(w.live, w.count); else w.live.remove(); }
-  const name = [T('Workspace'), face.words, face.of, working ? T('working') : '',
+  const name = [T('Workspace'), face.words, face.of, face.cost, working ? T('working') : '',
     !run && w.files ? plural(w.files, T('{n} file', {n: w.files}), T('{n} files', {n: w.files})) : ''].filter(Boolean).join(', ');
   if (w.b.getAttribute('aria-label') !== name) w.b.setAttribute('aria-label', name);
-  const tip = run ? T('The run’s progress, files and activity') : T('Haskap’s notes for this conversation, and what it did');
+  const tip = run ? T('The run’s workflow, deliverables and activity') : T('Haskap’s notes for this conversation, and what it did');
   if (w.b.title !== tip) w.b.title = tip;
 }
 
@@ -206,7 +227,7 @@ function wsDraw(cid, v){
 }
 
 // Makes run (its crRun, page/conversation_run.js; null: none) the page's: the button says how it is
-// doing and the panel has its Progress. The first time the panel opens for a run, it opens there.
+// doing and the panel has its Workflow. The first time the panel opens for a run, it opens there.
 function wsRun(run){
   const another = run && wsNow.run !== run;
   wsNow.run = run; if (another) { wsNow.earlier = null; wsTab = ''; }
@@ -221,35 +242,38 @@ const wsRunShown = () => wsNow.earlier || wsNow.run;
 // Whether the page has a run, read or not yet.
 const wsHasRun = () => !!wsRunShown() || ((wsNow.v || {}).runs || []).some(r => r && r.run_id);
 
-// Opens the panel beside the chat on tab (progress, files or activity; by default the last one chosen).
-// o: {dv (a deliverable to show in Files), filter (what Activity shows: page/activity_panel.js), pick (the
-// action whose change it shows first), node and name (one step of the run, shown alone)}.
+// Opens the panel beside the chat on tab (workflow, deliverables, activity, changes or terminal; by default
+// the last one chosen). o: {dv (a deliverable to show), pick (an action of the chat's whose change or
+// command is shown first), node and name (one step of the run, its activity shown alone)}.
 function wsOpen(tab, o = {}){
   const has = wsHasRun();
-  tab = tab || wsTab || (has ? 'progress' : 'activity');
-  if (tab === 'progress' && !has) tab = 'activity';
+  tab = tab || wsTab || (has ? 'workflow' : 'activity');
+  if (tab === 'workflow' && !has) tab = 'activity';
   wsTab = tab;
   if (!wsPanel) {
     const side = el('aside', 'cr-side'); side.dataset.part = 'ws-side'; side.setAttribute('aria-label', T('Workspace'));
     const head = el('div', 'cr-side-head'), tabs = el('div', 'er-tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', T('Workspace'));
-    const x = el('button', 'ghost small', T('Close')); x.type = 'button'; x.dataset.part = 'ws-close'; x.onclick = () => wsClose();
+    const x = el('button', 'ghost small ws-x'); x.type = 'button'; x.dataset.part = 'ws-close'; x.setAttribute('aria-label', T('Close')); x.title = T('Close');
+    x.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>'; x.onclick = () => wsClose();
     const body = el('div', 'cr-side-body'), parts = {};
     for (const [k] of WS_TABS) { const p = parts[k] = el('section'); p.dataset.part = 'ws-' + k; p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', 'ws-tab-' + k); p.hidden = true; body.append(p); }
     head.append(tabs, x); side.append(head, body);
     side.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); wsClose(); } });
     const main = document.querySelector('.main'); if (main) { main.append(side); main.classList.add('cr-open'); }
-    wsPanel = {side, tabs, body, parts, tab, opened: '', sig: ''};
+    wsPanel = {side, tabs, body, parts, tab: '', opened: '', sig: ''};
     if (wsButton) wsButton.b.setAttribute('aria-pressed', 'true');
   }
-  if (wsPanel.tab !== tab) wsPanel.body.scrollTop = 0;
-  wsPanel.tab = tab;
-  wsAddress(tab);
   const run = wsRunShown();
   if (o.dv && run) run.pick = o.dv;
   if (tab === 'activity') paAsk(o);
+  if (o.pick || wsPanel.tab !== tab) { wsPanel.pick = o.pick || ''; wsPanel.sought = false; }
+  if (wsPanel.tab !== tab) { wsPanel.body.scrollTop = 0; wsPanel.end = !o.node && !o.pick; }
+  wsPanel.tab = wsPanel.side.dataset.tab = tab;
+  wsAddress(tab);
   wsShow();
   if (run && o.dv) run.drawFiles();
   const t = wsPanel.tabs.querySelector('[aria-selected=true]'); if (t && !wsPanel.side.contains(document.activeElement)) t.focus({preventScroll: true});
+  if (t) t.scrollIntoView({block: 'nearest', inline: 'nearest'});
 }
 
 // Keeps the open tab in the conversation's address (tab '': closed), so a reload opens it again.
@@ -270,10 +294,9 @@ function wsClose(quiet){
 // The page is left or drawn anew (index.html render): nothing of it stays.
 function wsLeave(){ wsClose(true); wsNow.run = null; wsNow.fresh = true; if (wsButton) wsSay(); }
 
-// The panel's tabs: Progress only with a run.
+// The panel's tabs: with a run, or with none.
 function wsTabs(){
-  const p = wsPanel, has = wsHasRun();
-  const want = WS_TABS.filter(([k]) => k !== 'progress' || has);
+  const p = wsPanel, has = wsHasRun(), want = has ? WS_TABS : WS_TABS_CHAT;
   if (p.tabs.childElementCount !== want.length) {
     p.tabs.textContent = '';
     for (const [k, words] of want) {
@@ -285,26 +308,40 @@ function wsTabs(){
   for (const t of p.tabs.children) t.setAttribute('aria-selected', String(t.dataset.tab === p.tab));
 }
 
+// The tabs that read from the first thing to the last, as the chat does: they open at their end, and stay
+// there as more comes while the person is there.
+const WS_ENDS = ['activity', 'terminal'];
+
 // Draws the open tab.
 function wsShow(){
   const p = wsPanel; if (!p) return;
   wsTabs();
+  const b = p.body, end = WS_ENDS.includes(p.tab) && (p.end || b.scrollHeight - b.scrollTop - b.clientHeight < 40);
   for (const [k, s] of Object.entries(p.parts)) s.hidden = k !== p.tab;
-  const run = wsRunShown(), box = p.parts[p.tab];
-  // (A run keeps its own elements, so its graph and what is open in them stay across tabs and runs.)
-  const mine = run && {progress: run.progress, files: run.made}[p.tab];
-  if (p.tab !== 'activity') {
+  const run = wsRunShown(), box = p.parts[p.tab], on = {cid: wsNow.cid, v: wsNow.v || {}, run, pick: p.pick || ''};
+  if (p.tab === 'activity') paDraw(box, on);
+  else if (p.tab === 'changes') chChanges(box, on);
+  else if (p.tab === 'terminal') chTerminal(box, on);
+  else {
+    // (A run keeps its own elements, so its graph and what is open in them stay across tabs and runs.)
+    const mine = run && {workflow: run.workflow, deliverables: run.made}[p.tab];
     for (const x of [...box.children]) if ((x.dataset.run && x !== mine) || x.dataset.part === 'ws-reading') x.remove();
     if (mine && mine.parentNode !== box) box.prepend(mine);
+    if (mine && p.tab === 'workflow') run.shown();
     if (!mine && wsHasRun()) { const r = uiWorkingLine('p', T('Reading the run…'), 'dim'); r.dataset.part = 'ws-reading'; box.prepend(r); }
   }
-  if (p.tab === 'activity') paDraw(box, {cid: wsNow.cid, v: wsNow.v || {}, run});
-  if (p.tab === 'files' && wsNow.cid) {
+  // (A change or command asked for is brought into view once.)
+  const picked = p.pick && !p.sought && box.querySelector('[data-picked=true]');
+  if (picked) { p.sought = true; requestAnimationFrame(() => picked.scrollIntoView({block: 'start'})); }
+  else if (end) b.scrollTop = b.scrollHeight;
+  if (end && box.childElementCount) p.end = false;
+  if (p.tab === 'deliverables' && wsNow.cid) {
     if (!p.list) {
       const sec = p.own = el('section', 'ws-sec'); sec.dataset.part = 'ws-own';
+      p.fold = el('div', 'ws-fold');
       p.facts = el('p', 'ws-facts'); p.facts.dataset.part = 'ws-facts'; p.facts.setAttribute('role', 'status');
       p.list = el('ul', 'ws-list'); p.list.dataset.part = 'ws-files-list'; p.list.setAttribute('aria-label', T('Haskap’s notes'));
-      sec.append(p.facts, p.list); box.append(sec);
+      sec.append(p.fold, p.facts, p.list); box.append(sec);
     }
     wsList();
   }
@@ -333,19 +370,24 @@ function wsMarks(v){
 
 // Reads the workspace again and draws its files, by folder.
 async function wsList(){
-  const p = wsPanel, cid = wsNow.cid; if (!p || p.tab !== 'files') return;
+  const p = wsPanel, cid = wsNow.cid; if (!p || p.tab !== 'deliverables') return;
   let v;
   try { v = await api('/api/agents/c/' + encodeURIComponent(cid) + '/workspace'); }
   catch (e) { if (e.message !== 'locked') p.facts.textContent = T('Could not read the workspace: {error}', {error: e.message}); return; }
-  if (p !== wsPanel || p.tab !== 'files' || cid !== wsNow.cid) return;
+  if (p !== wsPanel || p.tab !== 'deliverables' || cid !== wsNow.cid) return;
   if (v.error) { p.facts.textContent = v.error; return; }
   const m = wsMarks(wsNow.v || {}), run = wsHasRun();
   const sig = JSON.stringify([run, v.files.map(f => [f.path, f.size, f.modified]), v.in_trash, [...m.marks], m.folders]);
   if (p.sig === sig) return;
   p.sig = sig;
-  // (Beside a run's files, nothing is said of none.)
-  const h = p.own.querySelector('.ws-h'); if (h) h.remove();
-  if (v.count) p.own.prepend(wsHead(T('Haskap’s notes'), v.count));
+  // (Under a run's deliverables they have a heading, are folded until asked for, and nothing is said of none.)
+  p.fold.textContent = '';
+  if (run) p.own.dataset.fold = ''; else delete p.own.dataset.fold;
+  const fold = () => { p.list.hidden = run && !wsNotes; };
+  if (run) p.fold.append(wsHead(T('Haskap’s notes'), v.count));
+  if (run) { const b = el('button', 'link small', wsNotes ? T('Hide') : T('Show')); b.type = 'button'; b.dataset.part = 'ws-notes-show'; b.setAttribute('aria-expanded', String(wsNotes));
+    b.onclick = () => { wsNotes = !wsNotes; b.textContent = wsNotes ? T('Hide') : T('Show'); b.setAttribute('aria-expanded', String(wsNotes)); fold(); }; p.fold.append(b); }
+  fold();
   p.own.hidden = run && !v.count && !m.gone.length;
   p.facts.textContent = v.count ? T('Files Haskap keeps for itself. Not part of your project.') + (v.in_trash ? ' · ' + T('in Trash with this conversation') : '') : T('Nothing here yet. Haskap keeps its own files here: what it extracts, notes and results.');
   p.list.textContent = '';

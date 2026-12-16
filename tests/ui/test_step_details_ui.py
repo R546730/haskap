@@ -103,11 +103,11 @@ def test_a_steps_live_details(journey, tmp_path, monkeypatch):
             time.sleep(0.1)
         planner.record_run(cid, {"run_id": RID, "at": time.time(), "task_version": 1})
         assert [r["run_id"] for r in planner.get(cid)["runs"]] == [RID]
-        # The run's old address opens its conversation with its Progress beside the chat; the same as a graph.
+        # The run's old address opens its conversation with its Workflow beside the chat; the same as a graph.
         page.js(f"location.hash = '#entryrun/{RID}';"
                 f" await until(() => location.hash.startsWith('#planner/{cid}')"
                 f" && document.querySelector('[data-part=run-steps] [data-node=\"{WRITE}\"]'), 30000);"
-                " document.querySelector('[data-part=run-as-graph]').click();"
+                " document.querySelector('[data-part=run-view] [data-view=graph]').click();"
                 f" await until(() => document.querySelector('[data-part=ws-side] .g-node[data-node^=\"{WRITE}/\"]'), 30000);"
                 " return 1", timeout=60)
         # The step working now: every field.
@@ -134,18 +134,18 @@ def test_a_steps_live_details(journey, tmp_path, monkeypatch):
         # Watch its output: Activity, showing this step only, until Show everything.
         page.js("document.querySelector('[data-part=graph-step-watch]').click(); return 1")
         act = page.js("""await until(() => document.getElementById('ws-tab-activity').getAttribute('aria-selected') === 'true', 5000);
-          const groups = [...document.querySelectorAll('[data-part=activity-group]')];
+          const groups = [...document.querySelectorAll('[data-part=activity-line]')];
           return {only: document.querySelector('[data-part=activity-only]').innerText,
-                   shown: groups.map(g => g.dataset.node || ''), rows: document.querySelectorAll('[data-part=activity-list] li').length}""")
+                   shown: groups.map(g => g.dataset.node || ''), rows: document.querySelectorAll('[data-part=activity-list] .pa-rows li').length}""")
         assert act["only"].startswith("Showing Claude Code only."), act
         assert act["shown"] == [WRITE] and act["rows"], act
         page.js("document.querySelector('[data-part=activity-all]').click(); return 1")
-        assert page.js("return document.querySelectorAll('[data-part=activity-group]').length") > 1
+        assert page.js("return document.querySelectorAll('[data-part=activity-line]').length") > 1
         assert page.js("return document.querySelector('[data-part=activity-only]').hidden")
         # Ask Haskap about it: the question in the conversation's chat box, not sent; the
         # graph stays beside the chat.
         before = len(planner.get(cid).get("messages") or [])
-        page.js("document.getElementById('ws-tab-progress').click();"
+        page.js("document.getElementById('ws-tab-workflow').click();"
                 " await until(() => document.querySelector('[data-part=graph-step-ask]'), 5000);"
                 " document.querySelector('[data-part=graph-step-ask]').click(); return 1")
         ask = page.js("""const box = document.getElementById('input');
@@ -157,7 +157,7 @@ def test_a_steps_live_details(journey, tmp_path, monkeypatch):
         assert "Tell me about" not in page.js("return document.getElementById('thread').innerText")
         assert len(planner.get(cid).get("messages") or []) == before
         page.js("const i = document.getElementById('input'); i.value = ''; i.dispatchEvent(new Event('input', {bubbles: true}));"
-                " document.getElementById('ws-tab-progress').click(); return 1")
+                " document.getElementById('ws-tab-workflow').click(); return 1")
         # The step still to run: where the plan put it, and the standing request behind it.
         _click(page, SCAN)
         f = _facts(page)["facts"]

@@ -153,7 +153,7 @@ def test_a_plan_from_the_conversation_box_runs_on_the_host(world, tmp_path, monk
         record = page.js("return document.querySelector('#plan-card [data-part=plan-runs]').innerText")
         # Open the run: its Progress beside the chat, in the same conversation.
         page.js("document.querySelector('#plan-card [data-part=plan-started-open]').click();"
-                " await until(() => document.querySelector('[data-part=ws-side] [data-part=ws-progress]:not([hidden])'), 20000); return 1")
+                " await until(() => document.querySelector('[data-part=ws-side] [data-part=ws-workflow]:not([hidden])'), 20000); return 1")
         opened = page.js("return location.hash")
         assert not page.errors, page.errors
     finally:
@@ -178,7 +178,7 @@ def test_a_plan_from_the_conversation_box_runs_on_the_host(world, tmp_path, monk
     # The run lives in the conversation: the Workspace button says how it is doing, the plan's record of it.
     assert run["hash"].startswith("#planner/planner-") and run["button"], run
     assert "Started host-" in record and "Open the run" in record
-    assert opened.endswith("/progress"), opened
+    assert opened.endswith("/workflow"), opened
 
 
 # ---- A licence answer remembered for the project

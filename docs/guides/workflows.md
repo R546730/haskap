@@ -71,9 +71,10 @@ run was started from stays above that run. A conversation keeps its last 20
 earlier versions.
 
 **Workspace.** **Workspace**, in the bar at the top of a conversation with
-Haskap, opens one panel beside the chat: **Files**, the notes Haskap keeps for
-itself (never part of the project), and **Activity**, everything it and its
-guests did, with their commands and changes. It is there from the start, says
+Haskap, opens one panel beside the chat: **Activity**, what the owner, Haskap and
+its guests did; **Changes** and **Terminal**, what Haskap changed in its own notes
+and the commands it ran; and **Haskap's notes**, the files it keeps for itself
+(never part of the project). It is there from the start, says
 "working" while a turn runs and then how many files there are. Once a run is
 started it says how the run is doing as well ([Execution](#execution)). Where there is
 more of the conversation above or below, its edge fades out softly under that bar
@@ -168,20 +169,28 @@ work are never moved.
 ## Execution
 
 A run lives in the conversation it was started from. The **Workspace** button at
-the top of the conversation says how it is doing: "Workspace · Running 2 of 4",
+the top of the conversation says how it is doing and what it has spent of its
+limit: "Workspace · Running 2 of 4 · $1.84 of $5.00", with **Stop** beside it,
 "Needs you" in amber while it waits for the owner, "Paused", "Run failed" or
-"Run done". It opens the panel beside the chat, with three tabs:
+"Run done". It opens the panel beside the chat, with five tabs:
 
-* **Progress**: how long the run has taken and what it has spent of its limit,
+* **Workflow**: how long the run has taken and what it has spent of its limit,
   with **Pause**, **Stop** or **Resume** as the run allows; why it failed, with
-  what can be done; and its steps, each with its state, its time and what it is
-  doing now. **Show as a graph** draws them as the live workflow.
-* **Files**: **Results**, what the run made, ready to open or download (the
-  steps' code changes are one change), what is still to come, Haskap's checks,
-  and **Haskap's notes**, the files it keeps for itself.
-* **Activity**: everything that happened, newest first: **The run**, by step,
-  then **The chat**, with filters for commands, changes, searches, model requests
-  and problems, and a search.
+  what can be done; and its steps, each with its state, its model, its time, what
+  it is doing now and what it made. **Graph** draws them as the live workflow.
+* **Deliverables**: what each step made, in the workflow's order, ready to open or
+  download, and what is still to come; by kind, with a search when there are
+  many; Haskap's checks; and, folded, **Haskap's notes**, the files it keeps for
+  itself.
+* **Activity**: everything that happened, oldest first as the chat reads, from the
+  owner's first message through the run. Each turn and each step is one line
+  that opens to show everything in it. It filters to searches, model requests
+  and problems, and has a search.
+* **Changes**: what changed in the code so far, file by file, with the step that
+  changed each; then what Haskap changed in its own notes.
+* **Terminal**: the commands each step ran, and those Haskap refused, with why;
+  and the commands run in the chat, with what they printed. A run's commands are
+  recorded without their output.
 
 Each step that ends is a short line in the chat.
 
@@ -280,7 +289,7 @@ no code ends with **Look at what it made**.
 For a project on GitHub, **Approve** pushes the change to a new branch (named
 `haskap/...`) and opens a pull request, unless **When you approve, open a pull
 request** (Settings, Machines & keys) is off: then the change stays on a branch on this
-computer, and a pull request can be opened later from Files. Nothing is
+computer, and a pull request can be opened later from Deliverables. Nothing is
 pushed to the default branch, and nothing is force-pushed.
 
 **Commit author.** The commit's author and committer are the connected GitHub

@@ -1,12 +1,15 @@
 # tests/ui/test_workspace_run_ui.py
 # Purpose: Checks the Workspace button and panel for a run (page/workspace_panel.js, page/
-#   conversation_run.js, page/entry_run.js, page/activity_panel.js): every step with its state
-#   (harness.ui.host_runs.stages_of), under way, waiting, done, failed, stopped and cut off; and in a
-#   real Chrome the button's words and mark as the run goes ("Running 2 of 5", "Run failed", "Run
-#   done"), Progress with its steps, what the one working does now, and why a run failed with what can
-#   be done; Files with the steps' code changes as one change, what is still to come and, once the run
-#   is over, what was not made; Activity by step, newest first, a few rows at a time, with its filters
-#   and its search. Desktop and phone width, light and dark, and right to left.
+#   conversation_run.js, page/entry_run.js, page/activity_panel.js, page/changes_panel.js): every step
+#   with its state and whether it works on a model (harness.ui.host_runs.stages_of), under way, waiting,
+#   done, failed, stopped and cut off; and in a real Chrome the button's words, mark and cost as the run
+#   goes ("Running 2 of 4 · $0.42 of $5.00", "Run failed"), with Stop beside it; Workflow with its steps,
+#   each step's model, what the one working does now, what each made, its graph, and why a run failed
+#   with what can be done; Deliverables by the step that made them, by kind, with what is still to come
+#   and, once the run is over, what was not made; Activity as one story, oldest first, a line each that
+#   opens, with its filters and its search, a later round apart from the one before; Changes file by file
+#   with who changed each; Terminal with what ran and what was refused. Desktop and phone width, light
+#   and dark, and right to left.
 # Used by: pytest (scripts/run_tests.py collects it). HASKAP_TEST_SHOTS names a directory for
 #   screenshots.
 #
@@ -35,6 +38,9 @@ WHY_FAILED = "npm run build ended with exit 1: src/pages/collection.tsx is missi
 def _shot(page, name: str, width: int = 1280) -> None:
     if SHOTS.name:
         page.screenshot(SHOTS / name, width)
+
+# The files of the run's change, which its first step changed.
+CHANGED = ("app.py", "docs/long.md", "old.txt", "logo.png")
 
 
 # The run's workflow: two steps of Claude Code's, gitleaks, Haskap's checks, your decision.
@@ -70,6 +76,7 @@ def _site_run(root, rid: str, ago: int = 180):
     (d / "host" / "run.json").write_text(json.dumps({"run_id": rid, "model": "openai/gpt-6-luna",
                                                      "max_usd": 5, "started": at(0)}))
     (d / "host" / "status.json").write_text(json.dumps({"status": "running"}))
+    (d / "host" / "ledger.json").write_text(json.dumps({"usd": 0.42}))
     (folder / "change.patch").write_text(_patch())
     (d / "host" / "candidate.json").write_text(json.dumps({"id": "abc123def456",
                                                            "folder": str(folder)}))
@@ -79,7 +86,10 @@ def _site_run(root, rid: str, ago: int = 180):
             {"ts": at(1), **begun, "state": "home", "grant_id": "g1"},
             *({"ts": at(5 + i), "event": "adapter_signal", "state": "home", "signal": "file",
                "path": f"workspace/src/home/{i}.tsx", "change": "added", "size": 100,
-               "lines_added": 10 + i} for i in range(8)),
+               "lines_added": 10 + i} for i in range(4)),
+            *({"ts": at(20 + i), "event": "adapter_signal", "state": "home", "signal": "file",
+               "path": f"workspace/{p}", "change": "changed", "size": 100, "lines_added": 1}
+              for i, p in enumerate(CHANGED)),
             {"ts": at(60), "event": "adapter_finished", "entry_id": "claude-code", "state": "home",
              "entry_point": "change", "status": "completed", "detail": "done", "outputs": []},
             {"ts": at(60), "event": "host_step", "node": "home", "node_type": "entry",
@@ -133,6 +143,12 @@ def test_every_step_has_its_state(tmp_path):
     home = host_runs.stages_of(d, wf, "running")[0]
     assert (home["entry"], home["label"], home["ended"] > home["began"]) == (
         "Claude Code", "Home page", True)
+    # Claude Code works on a model; a scan, Haskap's checks and you do not.
+    assert [s["calls_model"] for s in host_runs.stages_of(d, wf, "running")] == [
+        True, True, False, False, False]
+    # Each event says which step it is about; the run's own are no step's.
+    events = host_runs.events_of(d)
+    assert {e["node"] for e in events} == {"", "home", "shop"}, events
     # Between steps the next one is said to work, a check too (its record comes when it ends).
     with (d / "audit.jsonl").open("a") as fh:
         fh.write("".join(json.dumps({"ts": at(s), "event": "host_step", "node": n,
@@ -159,10 +175,11 @@ def test_every_step_has_its_state(tmp_path):
     assert [s["state"] for s in host_runs.stages_of(e, wf, "ended", "completed")][2] == "skipped"
 
 
-BUTTON = """const b = document.querySelector('[data-part=ws-open]');
-  return {text: b.innerText.replace(/\\s+/g, ' ').trim(), state: b.dataset.state, tone: b.dataset.tone || '', name: b.getAttribute('aria-label')}"""
+BUTTON = """const b = document.querySelector('[data-part=ws-open]'), s = document.querySelector('[data-part=ws-stop]');
+  return {text: b.innerText.replace(/\\s+/g, ' ').trim(), state: b.dataset.state, tone: b.dataset.tone || '', name: b.getAttribute('aria-label'), stop: !!s && s.offsetParent !== null}"""
 STEPS = """return [...document.querySelectorAll('[data-part=run-step]')].map(s => [s.querySelector('.cr-step-name').innerText, s.dataset.state,
-  (s.querySelector('.cr-step-what') || {}).innerText || ''])"""
+  (s.querySelector('.cr-step-what') || {}).innerText || '', (s.querySelector('[data-part=run-step-model]') || {}).innerText || ''])"""
+LINES = """return [...document.querySelectorAll('[data-part=activity-line]')].map(l => [l.dataset.line.replace(/^run:.*/, 'run'), l.innerText.replace(/\\s+/g, ' ').trim()])"""
 
 
 # Presses tab ``k`` of the panel.
@@ -198,85 +215,133 @@ def test_the_panel_while_a_run_goes_and_after_it_failed(journey, tmp_path):
         page.js(f"location.hash = '#entryrun/{d.name}';"
                 " await until(() => document.querySelector('[data-part=ws-open][data-state=running]'), 30000); return 1", timeout=60)
         going = page.js(BUTTON)
-        assert going["text"] == "Workspace · Running 2 of 4" and not going["tone"], going
-        assert going["name"] == "Workspace, Running, 2 of 4", going
-        # Progress: where it is, and what the step working now does.
+        assert going["text"] == "Workspace · Running 2 of 4 · $0.42 of $5.00" and not going["tone"], going
+        assert going["name"] == "Workspace, Running, 2 of 4, $0.42 of $5.00" and going["stop"], going
+        # A later round of the same step is a line of its own, after the one before it.
+        rounds = page.js("""const at = s => new Date(1.7e12 + s * 1000).toISOString(), ev = (s, o) => ({id: 'a:' + s, at: at(s), node: 'home', ...o});
+            const run = {v: {stages: [{id: 'home', type: 'entry', entry: 'Claude Code', label: 'Home page', state: 'running', began: at(50)}], rounds: [{at: at(40)}], events: [], flow: []},
+              act: {all: [ev(1, {kind: 'step', state: 'working'}), ev(2, {kind: 'model'}), ev(9, {kind: 'step', state: 'completed'}), ev(50, {kind: 'step', state: 'working'}), ev(51, {kind: 'model'})]}};
+            return paRounds(run).steps.map(g => [g.key, g.state, g.rows.length, Math.round(g.ended - g.began) === 8])""")
+        assert rounds == [["step:home", "completed", 1, True], ["step:home:1", "running", 1, False]], rounds
+        # Workflow: where it is, each step's model, what the one working now does, what one made.
         page.click("[data-part=ws-open]")
-        page.js("await until(() => document.querySelectorAll('[data-part=run-step]').length === 5, 15000); return 1")
+        page.js("await until(() => document.querySelectorAll('[data-part=run-step]').length === 5 && document.querySelector('[data-part=run-step-made]'), 15000); return 1")
+        tabs = page.js("return [...document.querySelectorAll('[data-part=ws-tab]')].map(t => t.innerText)")
+        assert tabs == ["Workflow", "Deliverables", "Activity", "Changes", "Terminal"], tabs
         steps = page.js(STEPS)
         assert [s[:2] for s in steps] == [["Claude Code", "completed"], ["Claude Code", "running"],
                                           ["gitleaks", "planned"], ["Haskap’s checks", "planned"],
                                           ["Your decision", "planned"]], steps
         assert steps[0][2] == "Home page" and "collection.tsx" in steps[1][2], steps
+        assert [s[3] for s in steps] == ["gpt-6-luna", "gpt-6-luna", "", "", ""], steps
         status = page.js("return document.querySelector('[data-part=run-status]').innerText")
-        assert status.startswith("Running") and "up to $5.00" in status and "Pause" in status and "Stop" in status, status
+        assert status.startswith("Running") and "$0.42 of $5.00" in status and "Pause" in status and "Stop" in status, status
         assert page.js("return document.querySelector('[data-part=run-why]').hidden")
-        _looks(page, "progress-running")
-        # Files: both steps' changes are one, made so far by the first; the rest is still to come.
-        _tab(page, "files")
+        _looks(page, "workflow-running")
+        # Steps or their graph: the choice stays as the tabs change.
+        page.click("[data-part=run-view] [data-view=graph]")
+        page.js("await until(() => document.querySelector('[data-part=entry-run-graph]') && document.querySelector('[data-part=entry-run-graph]').offsetHeight > 200, 15000); return 1")
+        assert page.js("return document.querySelector('[data-part=run-steps]').hidden")
+        _tab(page, "changes")
+        _tab(page, "workflow")
+        assert page.js("return document.querySelector('[data-part=run-view] [data-view=graph]').getAttribute('aria-pressed')") == "true"
+        page.click("[data-part=run-view] [data-view=steps]")
+        # What a step made opens in Deliverables: by step, in the workflow's order, the rest to come.
+        page.click("[data-part=run-steps] [data-node=home] [data-part=run-step-made]")
         page.js("await until(() => document.querySelector('[data-part=run-file]'), 15000); return 1")
-        files = page.js("""return {made: [...document.querySelectorAll('[data-part=run-file]')].map(r => r.innerText.replace(/\\s+/g, ' ')),
-            next: [...document.querySelectorAll('[data-part=run-to-come] [data-part=run-next]')].map(r => r.innerText.replace(/\\s+/g, ' ').trim())}""")
-        assert len(files["made"]) == 1 and files["made"][0].startswith("Code change"), files
-        assert "4 files" in files["made"][0] and "+42" in files["made"][0], files
-        assert any(n.startswith("Claude Code Code change") and "Working now" in n for n in files["next"]), files
-        assert any(n.startswith("gitleaks") for n in files["next"]), files
-        _looks(page, "files-running")
-        # Activity: the steps newest first, a few rows each; filters; search.
+        files = page.js("""return {groups: [...document.querySelectorAll('[data-part=run-group]')].map(g => [g.dataset.node, g.querySelector('h3').innerText.replace(/\\s+/g, ' ').trim(), [...g.querySelectorAll('li')].map(r => r.innerText.replace(/\\s+/g, ' ').trim())]),
+            ready: document.querySelector('[data-part=run-ready]').innerText, picked: document.querySelector('[data-part=run-file]').dataset.picked,
+            kinds: [...document.querySelectorAll('[data-part=run-kind]')].map(b => b.innerText)}""")
+        assert [g[0] for g in files["groups"]] == ["home", "shop", "scan"], files
+        home, shop, scan = files["groups"]
+        assert home[1] == "Claude Code Home page" and "4 files +422 −2" in home[2][0], files
+        assert shop[2][0] == "Code change Working now" and all("Still to come" in r for r in scan[2]), files
+        assert files["ready"] == f"1 of {2 + len(scan[2])} ready" and files["picked"] == "true", files
+        assert files["kinds"][:2] == ["All", "Code"], files
+        _looks(page, "deliverables-running")
+        page.click("[data-part=run-kind][data-kind=code-diff]")
+        assert page.js("return [...document.querySelectorAll('[data-part=run-group]')].filter(g => !g.hidden).map(g => g.dataset.node)") == ["home", "shop"]
+        page.click("[data-part=run-kind][data-kind='']")
+        # Changes: file by file, each with who changed it; a long one a press away.
+        _tab(page, "changes")
+        page.js("await until(() => document.querySelector('[data-part=run-changes] [data-part=entry-run-diff-file]'), 15000); return 1")
+        ch = page.js("""const s = document.querySelector('[data-part=run-changes]');
+            return {text: s.innerText, files: [...s.querySelectorAll('[data-part=entry-run-diff-file]')].map(f => [f.dataset.path, (f.querySelector('[data-part=diff-by]') || {}).innerText, f.querySelectorAll('.er-diff-lines > div').length])}""")
+        assert "Your repository changes only after you approve" in ch["text"] and "4 files +422 −2" in ch["text"].replace("\n", " "), ch
+        assert [f[0] for f in ch["files"]] == list(CHANGED) and {f[1] for f in ch["files"]} == {"Claude Code · Home page"}, ch
+        assert ch["files"][1][2] == 30, ch
+        _looks(page, "changes-running")
+        page.click("[data-path='docs/long.md'] [data-part=entry-run-diff-more] button, [data-path='docs/long.md'] button[data-part=entry-run-diff-more]")
+        assert page.js("return document.querySelectorAll('[data-path=\"docs/long.md\"] .er-diff-lines > div').length") > 100
+        # (Read again, a file whose lines are the same stays as it was opened.)
+        page.js("await new Promise(r => setTimeout(r, 4500)); return 1")
+        assert page.js("return document.querySelectorAll('[data-path=\"docs/long.md\"] .er-diff-lines > div').length") > 100
+        # Terminal: what ran, and what was refused with why.
+        _tab(page, "terminal")
+        cmds = page.js("""return {note: document.querySelector('[data-part=ws-terminal] .ws-facts').innerText, groups: [...document.querySelectorAll('[data-part=terminal-group]')].map(g => g.dataset.group),
+            cmds: [...document.querySelectorAll('[data-part=run-command]')].map(c => [c.innerText.replace(/\\s+/g, ' ').trim(), c.dataset.refused || ''])}""")
+        assert cmds["groups"] == ["step:shop"] and "without what they printed" in cmds["note"], cmds
+        assert cmds["cmds"][0] == ["$ npm install embla-carousel", ""], cmds
+        assert cmds["cmds"][1][1] == "1" and "Runs a script from the network" in cmds["cmds"][1][0], cmds
+        _looks(page, "terminal-running")
+        # Activity: one story, oldest first, a line each, that opens; filters; search.
         _tab(page, "activity")
-        act = page.js("""return {groups: [...document.querySelectorAll('[data-part=activity-group]')].map(g => [g.dataset.group, g.querySelector('h3').innerText, g.querySelectorAll('li').length]),
-            chips: [...document.querySelectorAll('[data-part=activity-filters] [data-filter]')].map(c => c.innerText),
-            first: document.querySelector('[data-group="step:shop"] li').innerText,
-            more: (document.querySelector('[data-group="step:home"] [data-part=activity-more]') || {}).innerText || ''}""")
-        assert [g[0] for g in act["groups"]] == ["step:shop", "step:home", "run"], act
-        assert act["groups"][0][1] == "Claude Code · Collection page" and act["groups"][1][2] == 5, act
-        assert "collection.tsx" in act["first"] and act["more"] == "4 more", act
-        assert act["chips"] == ["All", "Commands 2", "Changes 9", "Model 2", "Problems 1"], act
+        lines = page.js(LINES)
+        assert [x[0] for x in lines] == ["run", "step:home", "step:shop"], lines
+        assert lines[0][1].startswith("Run started") and not page.js("return document.querySelectorAll('[data-part=activity-part]').length"), lines
+        assert "1 model request · 8 files · 59 s" in lines[1][1] and "1 model request · 2 commands · 1 file · 1 problem" in lines[2][1], lines
+        assert page.js("return document.querySelectorAll('[data-part=activity-list] .pa-rows').length") == 0
+        chips = page.js("return [...document.querySelectorAll('[data-part=activity-filters] [data-filter]')].map(c => c.innerText)")
+        assert chips == ["Everything", "Model requests 2", "Problems 1"], chips
         _looks(page, "activity-running")
-        page.click("[data-group='step:home'] [data-part=activity-more]")
-        assert page.js("return document.querySelectorAll('[data-group=\"step:home\"] li').length") == 9
+        page.click("[data-line='step:home'] [data-part=activity-open]")
+        rows = page.js("return [...document.querySelectorAll('[data-line=\"step:home\"] .pa-rows li')].map(l => l.innerText.replace(/\\s+/g, ' '))")
+        assert len(rows) == 11 and "app.py" in " ".join(rows) and "started in its sandbox" in rows[0], rows
+        page.js("await new Promise(r => setTimeout(r, 2500)); return 1")
+        assert page.js("return document.activeElement.dataset.part") == "activity-open"
+        _looks(page, "activity-open")
         page.click("[data-part=activity-filters] [data-filter=problems]")
-        bad = page.js("return [...document.querySelectorAll('[data-part=activity-list] li')].map(l => l.innerText)")
+        bad = page.js("return [...document.querySelectorAll('[data-part=activity-list] .pa-rows li')].map(l => l.innerText)")
         assert len(bad) == 1 and "example.com/x.sh" in bad[0], bad
         page.click("[data-part=activity-filters] [data-filter=all]")
         page.click("[data-part=activity-find]")
         page.js("const q = document.querySelector('[data-part=activity-search]'); q.value = 'embla'; q.dispatchEvent(new Event('input')); return 1")
-        found = page.js("return {rows: [...document.querySelectorAll('[data-part=activity-list] li')].map(l => l.innerText), focus: document.activeElement.dataset.part}")
+        found = page.js("return {rows: [...document.querySelectorAll('[data-part=activity-list] .pa-rows li')].map(l => l.innerText), focus: document.activeElement.dataset.part}")
         assert len(found["rows"]) == 1 and "embla-carousel" in found["rows"][0] and found["focus"] == "activity-search", found
         page.js("const q = document.querySelector('[data-part=activity-search]'); q.value = ''; q.dispatchEvent(new Event('input')); return 1")
-        # A step of Progress opens what it did, alone.
-        _tab(page, "progress")
-        page.click("[data-part=run-steps] [data-node=home] button")
-        only = page.js("return [document.querySelector('[data-part=activity-only]').innerText, [...document.querySelectorAll('[data-part=activity-group]')].map(g => g.dataset.group)]")
-        assert only[0].startswith("Showing Claude Code only.") and only[1] == ["step:home"], only
+        # A step of Workflow opens what it did, alone.
+        _tab(page, "workflow")
+        page.click("[data-part=run-steps] [data-node=home] button.cr-step")
+        only = page.js("return [document.querySelector('[data-part=activity-only]').innerText, [...document.querySelectorAll('[data-part=activity-line]')].map(g => g.dataset.line), document.querySelectorAll('.pa-rows li').length]")
+        assert only[0].startswith("Showing Claude Code only.") and only[1] == ["step:home"] and only[2] == 11, only
         page.click("[data-part=activity-all]")
-        # It fails: the button says so, Progress says why and what can be done, Files what was not made.
+        # It fails: the button says so, Workflow says why and what can be done, Deliverables what was not made.
         _fail(d, at)
         driver.kill()
         driver.wait()
         page.js("await until(() => document.querySelector('[data-part=ws-open][data-state=failed]'), 30000); return 1", timeout=60)
         failed = page.js(BUTTON)
-        assert failed["text"] == "Workspace · Run failed" and failed["tone"] == "bad", failed
-        _tab(page, "progress")
+        assert failed["text"] == "Workspace · Run failed" and failed["tone"] == "bad" and not failed["stop"], failed
+        _tab(page, "workflow")
         got = page.js("""const w = document.querySelector('[data-part=run-why]');
             return {hidden: w.hidden, text: w.innerText, status: document.querySelector('[data-part=run-status-state]').innerText}""")
         assert not got["hidden"] and got["status"] == "Failed", got
         assert "missing an import" in got["text"] and "Try again as it is" in got["text"], got
         assert [s[1] for s in page.js(STEPS)] == ["completed", "failed", "not_reached", "not_reached", "not_reached"]
-        _looks(page, "progress-failed")
+        _looks(page, "workflow-failed")
         # Right to left: mirrored, nothing cut off.
         page.js("document.documentElement.dir = 'rtl'; await new Promise(r => setTimeout(r, 300)); return 1")
         assert page.js("const p = document.querySelector('[data-part=ws-side]').getBoundingClientRect(); return p.left < innerWidth / 2")
-        _looks(page, "progress-failed-rtl")
+        _looks(page, "workflow-failed-rtl")
         _tab(page, "activity")
         _looks(page, "activity-failed-rtl")
         page.js("document.documentElement.dir = 'ltr'; return 1")
-        _tab(page, "files")
-        page.js("await until(() => document.querySelector('[data-part=run-not-made]'), 15000); return 1")
-        assert not page.js("return !!document.querySelector('[data-part=run-to-come]')")
-        _looks(page, "files-failed")
+        _tab(page, "deliverables")
+        page.js("await until(() => document.querySelector('[data-part=run-next][data-state=not_made]'), 15000); return 1")
+        assert not page.js("return !!document.querySelector('[data-part=run-next]:not([data-state=not_made])')")
+        _looks(page, "deliverables-failed")
         _tab(page, "activity")
-        assert "missing an import" in page.js("return document.querySelector('[data-group=\"step:shop\"] [data-part=activity-why]').innerText")
+        assert "missing an import" in page.js("return document.querySelector('[data-line=\"step:shop\"] [data-part=activity-why]').innerText")
         # Closed: the button has the focus, and says the same.
         page.press("Escape")
         assert page.js("return !document.querySelector('[data-part=ws-side]') && document.activeElement.dataset.part === 'ws-open'")

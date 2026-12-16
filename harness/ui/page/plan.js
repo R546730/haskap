@@ -1054,7 +1054,7 @@ function hostPlanStarted(r){
   // Its Workflow beside the chat, in this conversation (page/conversation_run.js).
   const go = el('a', null, T('Open the run')); go.href = '#entryrun/' + r.run_id; go.dataset.part = 'plan-started-open';
   go.onclick = e => { e.preventDefault();
-    if (typeof crOpenPanel === 'function' && typeof view !== 'undefined' && view.kind === 'planner') crOpenPanel(view.id, 'progress', r.run_id);
+    if (typeof crOpenPanel === 'function' && typeof view !== 'undefined' && view.kind === 'planner') crOpenPanel(view.id, 'workflow', r.run_id);
     else open('entryrun', r.run_id); };
   box.append(what, el('span', 'dim', res.join(' · ')), go);
   return box;

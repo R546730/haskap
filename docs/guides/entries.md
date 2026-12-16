@@ -2476,7 +2476,7 @@ and is never written by hand:
   result checked; a change to your files gets the change checks; anything else a second
   review by another model family, and a report's quotations checked against their sources);
 * **Your decision**: your approval, when the checks pass;
-* **Deliverables**: the entry point's outputs, to the run's Files (the Workspace panel's tab).
+* **Deliverables**: the entry point's outputs, to the run's Deliverables (the Workspace panel's tab).
 
 Every entry listed in `adapters/index.yaml` has its graph: tests/entries/test_entry_graph.py
 fails for a listed entry without `graph:` unless it is one of the test's explicit exceptions

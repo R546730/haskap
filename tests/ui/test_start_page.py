@@ -53,7 +53,8 @@ STATE = """
   return {welcome: !!w, heading: w ? w.querySelector('h2').textContent : '',
     steps: steps.map(li => ({key: li.dataset.key, state: li.dataset.state,
       title: (li.querySelector('.step-title') || li.querySelector('.what > div')).textContent,
-      check: li.querySelector('.n').textContent === '✓' && getComputedStyle(li.querySelector('.n')).backgroundColor === ok,
+      // (A check drawn in the theme's green, its ring or its disc.)
+      check: !!li.querySelector('.n svg') && getComputedStyle(li.querySelector('.n')).borderTopColor === ok,
       detail: (li.querySelector('.what .dim') || {textContent: ''}).textContent,
       shown: li.getBoundingClientRect().height > 0 && getComputedStyle(li).visibility !== 'hidden',
       buttons: [...li.querySelectorAll('button')].map(b => b.textContent),

@@ -2,7 +2,7 @@
 # Purpose: Checks in a real Chrome starting a run from Haskap's plan card and the run's parts
 #   (page/plan.js, page/conversation_run.js, page/entry_run.js): Start run keeping the
 #   conversation, with the run's state in the Workspace button and Haskap's card for the decision it
-#   waits for; its panel beside the chat (Progress as the live graph, Files opened in a pop-up,
+#   waits for; its panel beside the chat (Workflow as the live graph, a deliverable opened in a pop-up,
 #   Activity); a request for changes needing a note, Approve ending it; a run
 #   started from an entry's page on a page of its own (notes to a step, an agent put in); a
 #   browser's login to approve; Connect in place; and the Results viewer drawing a .glb result
@@ -131,12 +131,12 @@ def test_start_a_plan_and_decide_on_its_run(journey, tmp_path, monkeypatch):
         assert got["start"] and "running now" in got["startSaid"], got
         # A run belongs to its conversation: the sidebar's Catalog is not marked on its page.
         assert got["nav"] is None, got["nav"]
-        # Files: what it made, the report Haskap shows, opened in a pop-up; Download; what is to come.
-        page.js("wsPanel || document.querySelector('[data-part=ws-open]').click(); document.querySelector('[data-part=ws-tab][data-tab=files]').click();"
+        # Deliverables: what it made, the report Haskap shows, opened in a pop-up; Download; what is to come.
+        page.js("wsPanel || document.querySelector('[data-part=ws-open]').click(); document.querySelector('[data-part=ws-tab][data-tab=deliverables]').click();"
                 " await until(() => document.querySelector('[data-part=run-file-open]'), 20000);"
                 " return 1")
-        dv = page.js("""const p = document.querySelector('[data-part=ws-files]');
-            return {list: p.querySelector('[data-part=run-made]').innerText, next: p.querySelector('[data-part=run-to-come]').innerText,
+        dv = page.js("""const p = document.querySelector('[data-part=ws-deliverables]');
+            return {list: p.querySelector('[data-part=run-group]').innerText, next: [...p.querySelectorAll('[data-part=run-next]')].map(r => r.innerText).join(' '),
               rows: p.querySelectorAll('[data-part=run-file]').length, download: !!p.querySelector('[data-part=run-file] [data-part=result-download]')}""")
         assert "gitleaks" in dv["list"] and "report" in dv["list"], dv
         # (Its findings, declared and not made by this stand-in run, are still to come.)
@@ -157,18 +157,19 @@ def test_start_a_plan_and_decide_on_its_run(journey, tmp_path, monkeypatch):
         assert pop["box"] == "none" and pop["foot"] == [], pop
         _shot(page, "deliverable-popup.png")
         page.js("document.querySelector('[data-part=entry-run-deliverable-popup] [data-part=pop-close]').click(); return 1")
-        _shot(page, "files.png")
-        # Activity: every signal in its step's group, and what happened to the run.
+        _shot(page, "deliverables.png")
+        # Activity: a line for each step, opened: every signal of it, and what happened to it.
         page.js("wsPanel || document.querySelector('[data-part=ws-open]').click(); document.querySelector('[data-part=ws-tab][data-tab=activity]').click();"
-                " await until(() => document.querySelector('[data-part=activity-list] li'), 20000); return 1")
+                " await until(() => document.querySelector('[data-part=activity-list] li'), 20000);"
+                " for (let b; (b = document.querySelector('[data-part=activity-open][aria-expanded=false]'));) b.click(); return 1")
         act = page.js("""const p = document.querySelector('[data-part=ws-activity]');
             return {feed: [...p.querySelectorAll('[data-part=activity-list] li')].map(l => l.dataset.kind),
               events: [...p.querySelectorAll('[data-part=activity-list] li[data-event]')].map(l => l.textContent)}""")
-        assert "check" in act["feed"] and "run" in act["feed"], act
+        assert "step" in act["feed"] and "run" in act["feed"], act
         assert any("Haskap's checks passed" in e for e in act["events"])
         _shot(page, "activity.png")
-        # Progress as a graph: the live one.
-        page.js("wsPanel || document.querySelector('[data-part=ws-open]').click(); document.querySelector('[data-part=ws-tab][data-tab=progress]').click(); document.querySelector('[data-part=run-as-graph]').click();"
+        # Workflow as a graph: the live one.
+        page.js("wsPanel || document.querySelector('[data-part=ws-open]').click(); document.querySelector('[data-part=ws-tab][data-tab=workflow]').click(); document.querySelector('[data-part=run-view] [data-view=graph]').click();"
                 " await until(() => /gitleaks/.test((document.querySelector('[data-part=entry-run-graph] svg') || {}).textContent || ''), 20000);"
                 " await new Promise(r => setTimeout(r, 800)); return 1")
         graph = page.js("return document.querySelector('[data-part=entry-run-graph]').parentElement.innerText")
@@ -325,7 +326,7 @@ def test_a_running_runs_browser_pages_and_its_approval(journey, tmp_path):
 
 # A running run whose entry exposes a port to this computer (ZAP's proxy for the person's own
 # browser: harness.entries.inbound serve_exposed's exposed.json in its step's preview folder)
-# shows that address in its Progress, with Copy, beside Open for its live preview (a server in its
+# shows that address in its Workflow, with Copy, beside Open for its live preview (a server in its
 # jail), while each is said; once its jail is gone, neither is shown. Nothing scrolls sideways
 # on a phone.
 def test_a_running_runs_exposed_address_and_live_preview_are_in_its_progress(journey, tmp_path):

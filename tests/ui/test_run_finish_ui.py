@@ -1,7 +1,7 @@
 # tests/ui/test_run_finish_ui.py
 # Purpose: Checks in a real Chrome the simple finish (page/run_cards.js, harness.ui.run_finish):
 #   one card that changes in place, never a second card: Done (what changed, the checks, Approve
-#   and Ask for changes, See the change opening Files, Reject in ⋯), then Approve opening
+#   and Ask for changes, See the change opening Changes, Reject in ⋯), then Approve opening
 #   the pull request ("Pull request #1 is open. GitHub's checks are running.", the checks counted
 #   as GitHub reports them), then Ready with Merge (how to merge it, among the methods the
 #   repository allows, and the message Haskap drafted, folded under its title and editable;
@@ -115,9 +115,9 @@ def test_the_finish_card_changes_in_place_from_done_to_merged(journey, tmp_path,
         assert menu == ["Reject", "Explain this"], menu
         _shot(page, "done-menu.png")
         page.js("document.querySelector('[data-part=rc-more]').click(); return 1")
-        # See the change opens Files beside the chat.
+        # See the change opens Changes beside the chat.
         page.js("document.querySelector('[data-part=rc-see-change]').click();"
-                " await until(() => document.querySelector('[data-part=ws-side] [data-part=ws-files]:not([hidden])'), 20000);"
+                " await until(() => document.querySelector('[data-part=ws-side] [data-part=ws-changes]:not([hidden])'), 20000);"
                 " document.querySelector('[data-part=ws-close]').click(); return 1")
         # Ask for changes asks what to change, in the card.
         page.js("document.querySelector('[data-part=rc-ask-changes]').click(); return 1")

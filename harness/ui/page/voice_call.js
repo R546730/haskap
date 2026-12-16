@@ -1682,7 +1682,7 @@
         out.push(lib2 || mk('div', null, (st.name || '') + (st.label ? ' · ' + st.label : '')));
       }
       else if (st.kind === 'graph') {
-        // The run's live graph, as its Progress draws it (its own poll moves its steps).
+        // The run's live graph, as its Workflow draws it (its own poll moves its steps).
         const v = await call('/api/entry-runs/' + encodeURIComponent(st.run_id)).catch(() => null);
         if (!current()) return;
         if (v && !v.error) this.runViews[st.run_id] = v;
@@ -1750,7 +1750,7 @@
     // Returns: what of run v a pull request card shows that can change (its stage and state).
     prKey(v) { return JSON.stringify([v.finish, v.state, v.busy, v.decision, v.failure, v.budget]); }
     // Opens run rid's Activity beside the chat showing step s's output only (Watch its output, as
-    // the graph's in Progress: page/conversation_run.js), the call small in the corner.
+    // the graph's in Workflow: page/conversation_run.js), the call small in the corner.
     watchStep(rid, s) {
       this.openRunPanel('activity', rid);
       setTimeout(() => { if (typeof wsOpen === 'function' && wsPanel) wsOpen('activity', {node: s.node, name: s.name}); }, 300);
@@ -1822,7 +1822,7 @@
     // Opens share st in the chat: the call goes on, small, in the corner; the conversation shows
     // the item (the plan card, the run's line, the run's page, the Library).
     openInChat(st) {
-      if (st.kind === 'graph' || st.kind === 'deliverable') { this.openRunPanel(st.kind === 'graph' ? 'progress' : 'files', st.run_id, st.kind === 'deliverable' ? st.dv : undefined); return; }
+      if (st.kind === 'graph' || st.kind === 'deliverable') { this.openRunPanel(st.kind === 'graph' ? 'workflow' : 'deliverables', st.run_id, st.kind === 'deliverable' ? st.dv : undefined); return; }
       this.minimize(true);
       const go = () => {
         let el2 = null;

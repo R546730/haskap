@@ -40,7 +40,7 @@ def test_publish_an_approved_change_from_its_run_page(journey, tmp_path, monkeyp
     try:
         page.js(f"location.hash = '#entryrun/{w.run_id}';"
                 " (await until(() => document.querySelector('[data-part=ws-open][data-state]'), 20000)).click();"
-                " document.querySelector('[data-part=ws-tab][data-tab=files]').click();"
+                " document.querySelector('[data-part=ws-tab][data-tab=deliverables]').click();"
                 " await until(() => document.querySelector('[data-publish=open_pr]'), 20000);"
                 " return 1")
         got = page.js("""const b = document.querySelector('[data-part=entry-run-publish]');
@@ -83,7 +83,7 @@ def test_publish_an_approved_change_from_its_run_page(journey, tmp_path, monkeyp
                 "   && !document.querySelector('[data-publish=merge]'), 30000); return 1")
         (merge,) = g["fake"].merges
         assert merge["method"] == "squash"
-        page.js("document.querySelector('[data-part=ws-tab][data-tab=activity]').click(); const m = document.querySelector('[data-group=run] [data-part=activity-more]'); if (m) m.click(); return 1")
+        page.js("document.querySelector('[data-part=ws-tab][data-tab=activity]').click(); return 1")
         events = page.js("return [...document.querySelectorAll('[data-part=activity-list] li[data-event]')]"
                          ".map(l => l.innerText).join('\\n')")
         assert "You opened pull request #1" in events and "You merged pull request #1" in events

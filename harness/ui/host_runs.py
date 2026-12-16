@@ -1362,8 +1362,8 @@ def asking_of(folder: Path) -> list[dict]:
     return out
 
 
-# Returns: The run's events in words, oldest first: [{"at", "event", "text"}], at most
-#   MAX_EVENTS (the latest).
+# Returns: The run's events in words, oldest first: [{"at", "event", "text", "node" (the
+#   step it is about, "" for the run's own)}], at most MAX_EVENTS (the latest).
 def events_of(folder: Path, calls_model: bool = True) -> list[dict]:
     from harness.record.jsonl import read_jsonl
 
@@ -1375,7 +1375,8 @@ def events_of(folder: Path, calls_model: bool = True) -> list[dict]:
     for r in raw:
         text = event_words(r, calls_model)
         if text:
-            out.append({"at": str(r.get("ts") or ""), "event": str(r.get("event")), "text": text})
+            out.append({"at": str(r.get("ts") or ""), "event": str(r.get("event")), "text": text,
+                        "node": str(r.get("state") or r.get("node") or "")})
     return out[-MAX_EVENTS:]
 
 
@@ -1723,12 +1724,28 @@ def flow_of(wf) -> list[dict]:
     return out
 
 
+# Returns: Whether step ``n`` (a node of a host workflow) works on a model: one of your agents does,
+#   an entry when its entry point calls one (harness.entries.manifest.calls_model).
+def _step_calls(n: dict) -> bool:
+    if n.get("type") != "entry":
+        return n.get("type") in ("agent", "extracted")
+    from harness.entries import registry
+    from harness.entries.manifest import calls_model
+
+    try:
+        e = registry.ran(str(n.get("entry") or ""))
+    except ValueError:
+        e = None
+    return e is not None and calls_model(e.manifest, str(n.get("entry_point") or "") or None)
+
+
 # Returns: Every step of run ``folder`` (its workflow's data ``wf``, the run now in ``state``) as
-#   its Progress lists them, Haskap's checks included, in order: [{"id", "type", "label",
-#   "entry", "state" (planned | running | waiting | paused | stopped | interrupted | completed |
-#   warning | failed | skipped | not_reached: page/status.js), "began", "ended" (ISO times, ""
-#   when not known), "detail" (why it failed, "" else)}]. Only the round under way counts: the
-#   records after the last time the person asked for changes.
+#   its Workflow lists them, Haskap's checks included, in order: [{"id", "type", "label",
+#   "entry", "model" (its own, "" for the run's), "calls_model", "state" (planned | running |
+#   waiting | paused | stopped | interrupted | completed | warning | failed | skipped |
+#   not_reached: page/status.js), "began", "ended" (ISO times, "" when not known), "detail" (why
+#   it failed, "" else)}]. Only the round under way counts: the records after the last time the
+#   person asked for changes.
 def stages_of(folder: Path, wf, state: str, outcome: str = "") -> list[dict]:
     from harness.record.jsonl import read_jsonl
 
@@ -1768,8 +1785,9 @@ def stages_of(folder: Path, wf, state: str, outcome: str = "") -> list[dict]:
             now = ("planned" if state in ("running", "starting", "waiting", "paused")
                    else "skipped" if outcome == "completed" else "not_reached")
         out.append({"id": nid, "type": str(n.get("type")), "label": str(n.get("label") or ""),
-                    "entry": str(name or n.get("entry") or n.get("agent") or ""), "state": now,
-                    "began": began.get(nid, ""),
+                    "entry": str(name or n.get("entry") or n.get("agent") or ""),
+                    "model": str(n.get("model") or ""), "calls_model": _step_calls(n),
+                    "state": now, "began": began.get(nid, ""),
                     "ended": ended.get(nid, "") if now != "running" else "",
                     "detail": why.get(nid, "") if now in ("failed", "warning") else ""})
     # (A check says only when it ends, and an entry's sandbox takes a moment to start: while the
