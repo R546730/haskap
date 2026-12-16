@@ -166,6 +166,8 @@ ACCOUNT_PATTERNS: dict[str, tuple[str, ...]] = {
                           "*.s3.*.amazonaws.com"),
     "aws": ("*.s3.*.amazonaws.com", "s3.*.amazonaws.com"),
     "wandb": ("api.wandb.ai",),
+    # BambooAI's web app signs the person in to SweatStack and loads their training data from it.
+    "sweatstack": ("app.sweatstack.no",),
 }
 # Its service's own fixed hosts, given beside those patterns to a pack whose MCP server's
 # account-only tools need them (pack.mcp by_account): Browser Use Cloud's API.

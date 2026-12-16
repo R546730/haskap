@@ -410,6 +410,44 @@ def test_its_web_app_runs_on_the_runs_model_in_its_kept_home(tmp_path, monkeypat
     assert done.status == "completed"
 
 
+# Its web app's SweatStack data source, only once the person has connected their own SweatStack
+# OAuth application: its client id and secret turn the integration on and sign them in at
+# app.sweatstack.no. Without the account the keys are not in the run and no way out reaches
+# SweatStack, so the web app still runs (the data source stays off).
+def test_the_sweatstack_account_is_wired_into_the_web_app_when_connected(tmp_path, monkeypatch):
+    from adapters.bambooai_adapter import runner
+    from harness.entries import accounts, homes, way_out
+    from harness.entries.contract import RunContext
+
+    monkeypatch.setattr(homes, "home", lambda entry_id: tmp_path / "home" / entry_id)
+    monkeypatch.setattr(accounts, "config_dir", lambda: tmp_path / "config")
+    e = registry.entries()["bambooai"]
+    point = next(p for p in e.manifest.entry_points if p.id == "app")
+    for d in ("ws", "out", "scratch"):
+        (tmp_path / d).mkdir()
+
+    def _plan():
+        return runner.RUNNER.prepare(RunContext(
+            entry=e, entry_point=point, install_dir=tmp_path / "inst",
+            workspace=tmp_path / "ws", outputs_dir=tmp_path / "out", scratch=tmp_path / "scratch",
+            inputs={}, connection="openrouter", model="openrouter/qwen/qwen3-coder",
+            proxy_port=broker.PROXY_PORT, proxy_token="hx-grant"))
+
+    # Without the account: the integration's keys are not in the run, and no way out to it.
+    plan = _plan()
+    assert "SWEATSTACK_CLIENT_ID" not in plan.env and "SWEATSTACK_CLIENT_SECRET" not in plan.env
+    assert plan.host_patterns == ()
+
+    # Connected: its OAuth application is given to the web app, and its host is reachable for
+    # that run alone, by the pattern the account declares (way_out.ACCOUNT_PATTERNS).
+    accounts.save("sweatstack", {"SWEATSTACK_CLIENT_ID": "ss-standin-id",
+                                 "SWEATSTACK_CLIENT_SECRET": "ss-standin-secret"})
+    plan = _plan()
+    assert plan.env["SWEATSTACK_CLIENT_ID"] == "ss-standin-id"
+    assert plan.env["SWEATSTACK_CLIENT_SECRET"] == "ss-standin-secret"
+    assert plan.host_patterns == runner.SWEATSTACK_HOSTS == way_out.ACCOUNT_PATTERNS["sweatstack"]
+
+
 # Its own options in a headless run: its other data files as its auxiliary datasets (three),
 # the Library's documents attached to its thread, its custom prompts file from the working
 # copy (prompts:), and the memory its web app builds, kept in its home and recalled here.

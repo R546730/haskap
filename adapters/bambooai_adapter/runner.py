@@ -59,6 +59,10 @@ SEARCHES = ("haskap", "gemini")
 # Its own Gemini search's model (its "Google Search Executor" seat), priced on Haskap's Gemini
 # route (config/gemini-prices.yaml).
 GEMINI_SEARCH_MODEL = "gemini-3-flash-preview"
+# SweatStack's host, reached only from its web app and only while the person's SweatStack
+# account is connected (its OAuth sign-in and its data; way_out.ACCOUNT_PATTERNS["sweatstack"],
+# set on the web app's LaunchPlan.host_patterns). Off otherwise, so the data source stays off.
+SWEATSTACK_HOSTS = ("app.sweatstack.no",)
 
 
 # Returns: The data file to analyse: the first data file of the ``data`` input, else of the
@@ -278,7 +282,7 @@ class _Runner:
     #   in the home Haskap keeps for it, its analysis kernel local (no Docker in the jail),
     #   opened by the person from the run's page (Haskap's preview of its loopback port).
     def _app(self, ctx):
-        from harness.entries import homes
+        from harness.entries import accounts, homes
 
         provider = provider_of(ctx)
         bare = ctx.model.split("/", 1)[1] if "/" in ctx.model else ctx.model
@@ -289,6 +293,12 @@ class _Runner:
         argv = (str(python), "-m", "bambooai.cli", "serve", "--home", str(home),
                 "--host", "127.0.0.1", "--port", str(APP_PORT), "--no-browser",
                 "--compute", "local")
+        # Its SweatStack data source, only once the person has connected their own SweatStack
+        # OAuth application: its client id and secret turn the integration on and sign them in
+        # at app.sweatstack.no (harness.entries.accounts.env_for). Off otherwise, so the data
+        # source stays hidden and no way out reaches SweatStack.
+        sweat = {k: v for k, v in accounts.env_for(ctx.entry.manifest).items()
+                 if k.startswith("SWEATSTACK_")}
         env = {
             "HOME": str(ctx.scratch), "TMPDIR": str(ctx.scratch), "LANG": "C.UTF-8",
             "TERM": "dumb", "NO_COLOR": "1", "PYTHONDONTWRITEBYTECODE": "1",
@@ -299,6 +309,7 @@ class _Runner:
             **model_env.for_manifest(ctx),
             "ANTHROPIC_BASE_URL": model_env.base_url(ctx), "ANTHROPIC_API_KEY": ctx.proxy_token,
             **search_env.for_run(ctx),
+            **sweat,
         }
         from harness.entries import install
 
@@ -306,7 +317,8 @@ class _Runner:
         ro = [ctx.install_dir, ctx.entry.source_dir, *((interpreter,) if interpreter else ())]
         return grant_env.guard_python(LaunchPlan(
             argv=argv, env=env, chdir=ctx.scratch, ro=tuple(ro),
-            rw=(ctx.outputs_dir, ctx.scratch, home.parent), preview_exclude=()))
+            rw=(ctx.outputs_dir, ctx.scratch, home.parent), preview_exclude=(),
+            host_patterns=SWEATSTACK_HOSTS if sweat.get("SWEATSTACK_CLIENT_ID") else ()))
 
     # Returns: Completed when it answered with a report and its replay reproduced what the
     #   report cites; failed when it ended on a question to the person (exit 3), without a
