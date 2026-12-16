@@ -92,6 +92,7 @@
     "artifactName": "Haskap-${version}-${os}-${arch}.${ext}",
     "linux": {
       "executableName": "haskap-desktop",
+      "synopsis": "An open-source software factory.",
       "syncDesktopName": true,
       "target": [
         "AppImage",
