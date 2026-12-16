@@ -28,8 +28,8 @@ install:
   python: "3.12"
   # Run from the read-only upstream copy (its library, its web app, by the adapter's shim).
   # Its declared environment (requirements.in), with its "analysis" extra: 148 wheels, every
-  # one hash-pinned; newspaper3k's three dependencies published only as source are built
-  # into wheels at install with no network (source-builds.txt).
+  # one hash-pinned; the four dependencies published only as source (newspaper3k's three, and
+  # its executor's fitparse) are built into wheels at install with no network (source-builds.txt).
   source_use: path
   source_builds: source-builds.txt
   source_build_requirements: build-requirements.lock
@@ -110,7 +110,7 @@ sandbox:
 compute:
   local: true
   machine: true
-  # Linux x86-64: the three dependencies published as source alone (install.source_builds)
+  # Linux x86-64: the four dependencies published as source alone (install.source_builds)
   # are built in the install's jail, which is Linux's, and its lock is compiled for it.
   platforms: [linux-x64]
   gpu: none

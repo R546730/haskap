@@ -55,5 +55,12 @@ python-docx
 # Its "analysis" extra.
 geopandas
 yfinance
+# Its executor service (containers/executor/code_executor_api.py), which the web app (the app
+# entry point) runs its analysis and its integrations' data fetch in, needs fitparse (for the
+# Intervals.icu FIT files), a hard import. Published only as source, so it is built from source
+# like newspaper3k's three (overrides.txt, source-builds.txt). Every other library the executor
+# needs is already above. (It also enables numexpr and bottleneck when present, pandas
+# accelerators that only speed it up; it runs the same without them, so they are not pinned.)
+fitparse
 # feedfinder2 and jieba3k's own dependency (they are built from source: overrides.txt).
 six

@@ -102,8 +102,10 @@ GUARDS: dict[str, tuple[str, str]] = {
     "mini-swe-agent": ("grant-guard", ("its environment class installs the guard in its "
                        "process")),
     "openhands": ("grant-guard", "its shim installs the guard before OpenHands starts"),
-    "bambooai": ("grant-guard", ("started by GRANT_RUN; its model's Python runs in its kernel's "
-                 "worker process")),
+    "bambooai": ("grant-guard", ("started by GRANT_RUN; the Python its model writes runs in a "
+                 "grant-free child it starts, confined in a Landlock domain of its own: the "
+                 "analyse run's kernel worker process, or the web app's executor service "
+                 "(containers/executor/code_executor_api.py), spawned without the grant")),
     "browser-use": ("grant-guard", ("started by GRANT_RUN; its model's Python runs in its "
                     "REPL worker process")),
     "shinka-evolve": ("grant-guard", ("shinka_run started by GRANT_RUN; the programs its model "
