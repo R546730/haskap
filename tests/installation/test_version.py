@@ -85,7 +85,7 @@ def test_setup_sh_shows_it_before_it_changes_anything(tmp_path):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for name in ("bash", "uname", "id", "dirname", "cat", "cut", "sort", "head", "awk", "sed",
-                 "python3", "printf", "env", "tr", "apt-get"):
+                 "python3", "printf", "env", "tr", "apt-get", "rm"):
         if shutil.which(name):
             (bin_dir / name).symlink_to(shutil.which(name))
     out = subprocess.run(["bash", str(root / "setup.sh")], cwd=tmp_path, stdin=subprocess.DEVNULL,
