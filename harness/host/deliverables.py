@@ -6,7 +6,7 @@
 #   show it (a document, an image, a video, a sound, a build, a code change, a findings table,
 #   a 3D model) or only offer it to download, and the verdict of Haskap's check of it. Grouped
 #   by the entry that made it, in the workflow's order; earlier versions kept and listed behind
-#   the latest; while a step still runs, the files it has written so far of an output (its live
+#   the latest, with what the step said it made in its own words; while a step still runs, the files it has written so far of an output (its live
 #   signals' file events) are its deliverable in progress. A code change is shown as its diff
 #   (``change_of``), read from what the run recorded: the patch of the change Haskap's checks
 #   took (its candidate's change.patch), else the run's working copy against its base; never
@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import fnmatch
+import re
 from pathlib import Path
 
 # How Haskap shows each output kind on the run page; a kind not named is only downloaded.
@@ -37,6 +38,12 @@ VIEW_WORDS = {"document": "Shown here", "image": "Shown here", "video": "Played 
 CHECK_WORDS = {"passed": "Checks passed", "failed": "Checks did not pass",
                "not_reviewed": "Checked, not reviewed by another model family",
                "running": "Checked when it is done", "": "Not checked yet"}
+
+
+# An agent's last message in its step's record (adapters/claude_code_adapter/runner.py), and a line that
+# says no more than that the step finished.
+_LAST_MESSAGE = re.compile("Its last message: \u201c(.*)\u201d", re.DOTALL)
+_ONLY_DONE = re.compile(r"^(done|completed|ok)?\.?$|\bfinished its task\b", re.IGNORECASE)
 
 
 # Returns: The name of kind ``kid`` in the person's language (the catalog's words), or the id.
@@ -91,6 +98,20 @@ def _verdict(nid: str, wf: dict, steps: list[dict], checks: list[dict]) -> tuple
             str(last.get("detail") or "")[:400])
 
 
+# Returns: What a step that ended with record ``f`` (adapter_finished) said it made: its agent's
+#   last message where its record holds one, else its tool's own line ("DuckDB ran the query: 12
+#   rows."); "" for one that says only that it finished, or did not.
+def _said(f: dict) -> str:
+    detail = str(f.get("detail") or "").strip()
+    if f.get("status") != "completed":
+        return ""
+    m = _LAST_MESSAGE.search(detail)
+    if m:
+        return m.group(1).strip()
+    line = detail.splitlines()[0].strip() if detail else ""
+    return "" if _ONLY_DONE.search(line) else line[:400]
+
+
 def _item(o: dict, run_dir: Path) -> dict:
     p = Path(run_dir) / str(o.get("path") or "")
     try:
@@ -102,7 +123,7 @@ def _item(o: dict, run_dir: Path) -> dict:
 
 
 # Returns: GET /api/entry-runs/<id>/deliverables of run folder ``run_dir``: {"groups": [{"node",
-#   "entry", "entry_name", "state", "check", "check_words", "deliverables": [{"id", "name"
+#   "entry", "entry_name", "state", "said" (_said), "check", "check_words", "deliverables": [{"id", "name"
 #   (the output's), "kind", "kind_name", "entry", "node", "version", "versions" (how many),
 #   "set", "items" ([{"name", "path", "sha256", "size"}]), "progress" ({"made", "expected"}),
 #   "view", "view_words", "renderable", "check", "check_words", "check_detail", "earlier"
@@ -220,7 +241,8 @@ def of_run(run_dir: Path, expected: dict | None = None) -> dict:
         state = ("working" if running else str(finished[-1].get("status")) if finished
                  else "waiting")
         groups.append({"node": nid, "entry": eid, "entry_name": m.name if m else leftovers.name_of(eid),
-                       "state": state, "check": verdict, "check_words": CHECK_WORDS.get(
+                       "state": state, "said": _said(finished[-1]) if finished and not running else "",
+                       "check": verdict, "check_words": CHECK_WORDS.get(
                            verdict, verdict), "deliverables": dels})
     return {"groups": groups, "total": total, "ready": ready}
 

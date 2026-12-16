@@ -36,11 +36,16 @@ const CONV_RUN_CSS = `
 .cr-live-acts{display:flex;flex-wrap:wrap;gap:6px}
 /* Why it failed. */
 .cr-why{display:grid;gap:8px;padding:12px;border:1px solid color-mix(in srgb,var(--st-failed) 50%,var(--line));border-radius:min(12px,var(--r-cap));background:color-mix(in srgb,var(--st-failed) 10%,var(--raised))}
-.cr-why[hidden]{display:none}.cr-why p{margin:0;overflow-wrap:anywhere}
+.cr-why[hidden]{display:none}
+/* On the step that failed: its reason and what can be done, beside a bar in its colour. */
+.cr-steps .cr-why{margin:0 2px 14px 32px;padding:2px 0 2px 14px;border:0;border-inline-start:3px solid var(--st-failed);border-radius:0;background:none}[dir=rtl] .cr-steps .cr-why{margin:0 32px 14px 2px;padding:2px 14px 2px 0}
+.cr-steps .cr-why [data-part=needs-you] > b{display:none}.cr-steps .cr-why .rc-acts{gap:6px 14px}.cr-steps .cr-why .rc-acts > .ghost{border:0;background:none;padding:0;color:var(--link);font-weight:400}.cr-steps .cr-why .rc-acts > .ghost:hover{text-decoration:underline;text-underline-offset:3px}.cr-why p{margin:0;overflow-wrap:anywhere}
 /* Its steps. */
 .cr-progress{display:grid;gap:14px;min-width:0}
 .cr-steps{list-style:none;margin:0;padding:0}.cr-steps[hidden]{display:none}
-.cr-steps > li + li{border-top:1px solid var(--line-soft)}
+/* One line from the first step to the last, the part that is done in the colour of done. */
+.cr-steps > li{position:relative}.cr-steps > [data-part=run-step]:not(:last-child)::before{content:"";position:absolute;inset-inline-start:10px;top:33px;bottom:-9px;width:2px;border-radius:1px;background:var(--line)}.cr-steps > li[data-state=completed]:not(:last-child)::before{background:var(--st-completed)}
+.cr-steps > li[data-state=not_reached] .cr-step,.cr-steps > li[data-state=skipped] .cr-step{color:var(--dim)}
 .cr-step{display:grid;grid-template-columns:20px minmax(0,1fr) auto 14px;gap:1px 12px;width:100%;padding:10px 2px;border:0;background:none;color:inherit;font:inherit;text-align:start;align-items:start;min-height:0;border-radius:min(8px,var(--r-cap))}
 button.cr-step{cursor:pointer}button.cr-step:hover{background:var(--panel)}
 .cr-steps .cr-step .st-ic{width:18px;height:18px;margin-top:2px}
@@ -51,10 +56,10 @@ button.cr-step{cursor:pointer}button.cr-step:hover{background:var(--panel)}
 .cr-steps > .cr-then{padding:11px 2px 4px 32px;color:var(--dim);font-size:13px}[dir=rtl] .cr-steps > .cr-then{padding:11px 32px 4px 2px}
 .cr-step-model{grid-column:2 / -1;color:var(--dim);font-size:12.5px;overflow-wrap:anywhere}
 .cr-step-made{display:flex;flex-wrap:wrap;gap:6px;padding:0 2px 11px 32px}[dir=rtl] .cr-step-made{padding:0 32px 11px 2px}
-.cr-made{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;border:1px solid var(--line);border-radius:min(9px,var(--r-cap));background:var(--raised);color:var(--ink);font:inherit;font-size:12.5px;font-weight:550;cursor:pointer;max-width:100%;overflow-wrap:anywhere;text-align:start}
-.cr-made:hover{border-color:var(--accent-ring)}.cr-made .add{color:var(--st-completed)}.cr-made .del{color:var(--st-failed)}
-.cr-view{display:flex;gap:6px;align-items:center}.cr-view .ws-fold-all{margin-inline-start:auto}.cr-view .ws-fold-all[hidden]{display:none}.cr-view button[data-view]{min-height:30px;padding:0 13px;border:1px solid var(--line);border-radius:min(999px,var(--r-cap));background:transparent;color:var(--dim);font:inherit;font-size:13px;cursor:pointer}
-.cr-view button[data-view]:hover{color:var(--ink)}.cr-view button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent-ring);color:var(--ink);font-weight:600}
+.cr-made{display:inline-flex;align-items:center;gap:6px;min-height:24px;padding:0;margin-inline-end:8px;border:0;background:none;color:var(--link);font:inherit;font-size:13px;cursor:pointer;max-width:100%;overflow-wrap:anywhere;text-align:start}
+.cr-made:hover{background:none;text-decoration:underline;text-underline-offset:3px}.cr-made .add{color:var(--st-completed)}.cr-made .del{color:var(--st-failed)}
+.cr-view{display:flex;gap:6px;align-items:center}.cr-view .ws-fold-all{margin-inline-start:auto}.cr-view .ws-fold-all[hidden]{display:none}.cr-view button[data-view]{min-height:30px;padding:0;margin-inline-end:10px;border:0;background:transparent;color:var(--dim);font:inherit;font-size:13px;cursor:pointer}
+.cr-view button[data-view]:hover{color:var(--ink)}.cr-view button[data-view]:hover{background:transparent}.cr-view button[aria-pressed=true]{color:var(--ink);font-weight:600}
 .cr-step-what{grid-column:2 / -1;color:var(--dim);font-size:13px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .cr-steps li[data-state=failed] .cr-step-what{color:var(--st-failed);-webkit-line-clamp:4}
 .cr-side-body .er-graph{height:min(calc(100dvh - 250px),760px);min-height:320px}
@@ -329,7 +334,8 @@ function crStageModel(v, s, act){
 // long it took (ticking while it works) or that it was not reached, what it is for, what it does now or why it
 // failed, and what it made, each opening in Deliverables. A step that did something opens its Activity.
 function crSteps(list, me){
-  const v = me.v, act = me.act, had = document.activeElement, focus = had && list.contains(had) ? had.dataset.key : '';
+  const v = me.v, act = me.act, had = document.activeElement, focus = had && list.contains(had) ? had.dataset.key : '', inWhy = had && me.why && me.why.contains(had) && list.contains(had) ? had : null;
+  if (me.why && list.contains(me.why)) me.whyAt.after(me.why);
   list.textContent = '';
   const did = new Set(), now = {};
   for (const e of act.all) if (e.node && !['step', 'control'].includes(e.kind)) { did.add(e.node); if (e.kind !== 'note') now[e.node] = paWords(e).map(w => w[0]).join(' '); }
@@ -346,15 +352,17 @@ function crSteps(list, me){
     const when = el('span', 'cr-step-when');
     if (s.state === 'running' && s.began) when.append(npTimer(crSecs(s.began)));
     else if (s.state === 'failed') when.textContent = T('Failed');
-    else if (s.state === 'not_reached') when.textContent = T('Not reached');
     else if (s.state === 'skipped') when.textContent = T('Skipped');
     else if (s.began && s.ended) when.textContent = crDur(crSecs(s.ended) - crSecs(s.began));
     row.append(window.HaskapStatus.icon(s.state), el('span', 'cr-step-name', name), when); if (asked) row.append(uiChevron());
     const model = [who, crStageModel(v, s, act)].filter(Boolean).join(' · ');
     if (model) { const m = el('span', 'cr-step-model', model); m.dataset.part = 'run-step-model'; row.append(m); }
-    const what = s.state === 'failed' && s.detail ? sentence(s.detail) : s.state === 'running' && now[s.id] ? now[s.id] : '';
+    // (Why the run failed is on the step that failed, with what can be done.)
+    const why = crView === 'steps' && me.why && !me.why.hidden && v.failure && v.failure.node === s.id ? me.why : null;
+    const what = why ? '' : s.state === 'failed' && s.detail ? sentence(s.detail) : s.state === 'running' && now[s.id] ? now[s.id] : '';
     if (what) row.append(el('span', 'cr-step-what', what));
     li.append(row);
+    if (why) li.append(why);
     if (open) { const b = el('div', 'cr-step-asked'); b.dataset.part = 'run-step-asked'; b.append(md(asked));
       if (did.has(s.id)) { const x = el('button', 'link small', T('Show what it did')); x.type = 'button'; x.dataset.part = 'run-step-did'; x.dataset.key = 'did:' + s.id; x.onclick = shows; b.append(x); }
       li.append(b); }
@@ -363,7 +371,7 @@ function crSteps(list, me){
       const box = el('div', 'cr-step-made');
       for (const d of made.length > CR_MADE + 1 ? made.slice(-CR_MADE) : made) {
         const b = el('button', 'cr-made'); b.type = 'button'; b.dataset.part = 'run-step-made'; b.dataset.dv = d.id; b.dataset.key = d.id; b.title = T('Open in Deliverables');
-        b.append(d.view === 'code-diff' ? T('Code change') : d.name);
+        b.append(dlName(d));
         if (d.view === 'code-diff') { const c = erStepChange(me, g.node); if (c.lines) b.append(el('span', 'add', '+' + c.added), el('span', 'del', '−' + c.removed)); }
         b.onclick = () => wsOpen('deliverables', {dv: d.id}); box.append(b);
       }
@@ -378,6 +386,7 @@ function crSteps(list, me){
   const bar = me.workflow && me.workflow.querySelector('[data-part=run-view]'), old = bar && bar.querySelector('[data-part=fold-all]'), every = bar && wsFoldAll(bar, opens, again);
   if (old) old.remove(); if (every) { every.hidden = crView !== 'steps'; bar.append(every); }
   if (focus) { const f = [...list.querySelectorAll('[data-key]')].find(x => x.dataset.key === focus); if (f) f.focus({preventScroll: true}); }
+  else if (inWhy) inWhy.focus({preventScroll: true});
 }
 
 // While run view v runs: the ports its entries expose to this computer for your own programs
@@ -441,10 +450,10 @@ function crRun(rid, hooks){
   for (const [k, words] of [['steps', T('Steps')], ['graph', T('Graph')]]) { const b = el('button', null, words); b.type = 'button'; b.dataset.view = k; b.onclick = () => { crView = k; me.shown(); }; views.append(b); }
   me.shown = () => {
     for (const b of views.children) { if (b.dataset.view) b.setAttribute('aria-pressed', String(b.dataset.view === crView)); else b.hidden = crView !== 'steps'; }
-    steps.hidden = crView !== 'steps'; graph.hidden = crView !== 'graph';
+    steps.hidden = crView !== 'steps'; graph.hidden = crView !== 'graph'; if (me.v && views.dataset.on !== crView) { views.dataset.on = crView; crSteps(steps, me); }
     if (crView === 'graph') erGraph(graph, rid, graphHooks);
   };
-  flow.append(status, why, views, steps, graph);
+  me.why = why; me.whyAt = status; flow.append(status, why, views, steps, graph);
   // What a press in Workflow did, and what one in its failure did.
   const psaid = el('span', 'cr-said'), wsaid = el('span', 'cr-said');
   for (const x of [psaid, wsaid]) { x.setAttribute('role', 'status'); x.dataset.part = 'run-status-said'; }
@@ -469,7 +478,7 @@ function crRun(rid, hooks){
     }};
   // Whether the run can still make something.
   const going = () => ['running', 'starting', 'waiting', 'paused'].includes((me.v || {}).state);
-  me.drawFiles = () => { if (!me.dv) return; me.dvReady = erFiles(delivered, me, !going()); crSteps(steps, me); wsRunRead(me); };
+  me.drawFiles = () => { if (!me.dv) return; me.dvReady = dlDraw(delivered, me, !going()); crSteps(steps, me); wsRunRead(me); };
   me.stop = () => { me.stopped = true; };
   let lastKey = '', liveKey = '', dvKey = '', note = '';
   me.again = () => { lastKey = ''; setTimeout(tick, 300); };

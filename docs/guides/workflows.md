@@ -181,10 +181,13 @@ limit: "Workspace · Running 2 of 4 · $1.84 of $5.00", with **Stop** beside it,
   made; press one to read its instructions whole. Haskap's checks and your decision
   are said in a line after the steps, and become steps once they are reached.
   **Graph** draws them as the live workflow.
-* **Deliverables**: what each step made, in the workflow's order, ready to open or
-  download, and what is still to come; by kind, with a search when there are
-  many; Haskap's checks; and, folded, **Haskap's notes**, the files it keeps for
-  itself.
+* **Deliverables**: what the run made, read from the first step to the last. Each
+  step that made something is a section: what it was for, who did it, what it says
+  it made, then the thing itself on the page: the report, the pictures, the video or
+  3D model, the files a code change touched. Press one to open it whole; each has
+  **Download**. The steps still to come, or that made nothing, follow by name. With
+  more than eight there is a search. Last, folded, are **Haskap's notes**, the files
+  it keeps for itself.
 * **Activity**: everything that happened, oldest first as the chat reads, from the
   owner's first message through the run. Each turn and each step is one line
   that opens to show everything in it. It filters to searches, model requests
@@ -197,11 +200,13 @@ limit: "Workspace · Running 2 of 4 · $1.84 of $5.00", with **Stop** beside it,
 
 Nothing long opens by itself. A change of more than three files starts as the list
 of its files, with a search once there are more than eight; with many deliverables or
-commands, only the steps working now and the latest are open, and the others say how
-many they hold. Press a heading to open or fold it, or use **Expand all** and
+commands, only the latest are open. Press a heading to open or fold it, or use **Expand all** and
 **Collapse all**; what you open or fold stays so while the run goes on. Drag the
 panel's edge to make it wider or narrower (or focus it and use the arrow keys);
-double-click the edge to reset it.
+double-click the edge to reset it. While you arrange the page (hold a part of it, or
+press Ctrl+Shift+Space), drag the **Workspace** button or the agents' button to the
+other side of the top bar, or use the arrow keys: what each opens then opens on that
+side. This browser remembers it.
 
 Each step that ends is a short line in the chat.
 

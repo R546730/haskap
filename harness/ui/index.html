@@ -3466,7 +3466,7 @@ async function render(){
   const th = $('#thread'); th.textContent = ''; th.classList.remove('wide');
   const bar = $('#actionbar'); bar.textContent = ''; bar.hidden = true;
   // (The Workspace button stays while a conversation with Haskap is open: page/workspace_panel.js.)
-  for (const x of [...$('#hdrright').children]) if (x.dataset.part !== 'ws-open' || view.kind !== 'planner') x.remove();
+  for (const x of [...$('#hdrright').children]) if (!['ws-open', 'ws-stop', 'np-here'].includes(x.dataset.part) || view.kind !== 'planner') x.remove();
   if (typeof wsHeader === 'function') wsHeader(view.kind === 'planner' ? view.id : '');
   // Who is in the conversation, at the bar's other end (page/new_planner.js).
   if (typeof npHere === 'function') npHere(view.kind === 'planner' ? view.id : '', agentViews.get(view.id));

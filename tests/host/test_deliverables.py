@@ -188,3 +188,18 @@ def test_a_long_change_is_cut_and_a_run_without_a_copy_says_so(tmp_path, monkeyp
     (tmp_path / graph.HOST_DIR).mkdir()
     got = dv.change_of(tmp_path)
     assert got["source"] == "" and got["files"] == [] and "no copy" in got["why"]
+
+
+# What a step says it made: its agent's own last message where the record holds one, else its tool's
+# line; nothing for one that says only that it finished, or that failed.
+def test_what_a_step_says_it_made():
+    def said(detail, status="completed"):
+        return dv._said({"status": status, "detail": detail})
+
+    assert said("Claude Code finished its task in 12 model requests. Its last message: "
+                "\u201cBuilt the home page.\n\n- A hero with the watch.\u201d") == (
+        "Built the home page.\n\n- A hero with the watch.")
+    assert said("DuckDB ran the query: 12 rows.") == "DuckDB ran the query: 12 rows."
+    assert said("Claude Code finished its task in 12 model requests.") == ""
+    assert said("done") == "" and said("") == ""
+    assert said("It broke. Its last message: \u201cSorry\u201d", "failed") == ""

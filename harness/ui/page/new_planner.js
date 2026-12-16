@@ -1385,8 +1385,7 @@ function npHere(cid, v){
     };
   }
   if (w.cid !== cid && w.pop) { w.pop.close(); w.pop = null; }
-  // (Before the title, which takes the room between: at the start at phone width too.)
-  if (!w.b.isConnected) title.before(w.b);
+  npHerePlace(true);
   const sig = JSON.stringify([cid, h.haskap, agents, h.colors, h.avatars]);
   w.cid = cid; w.v = v;
   if (w.sig === sig) return;
@@ -1397,6 +1396,18 @@ function npHere(cid, v){
   w.words.textContent = plural(agents.length, T('{n} agent', {n: agents.length}), T('{n} agents', {n: agents.length}));
   w.b.setAttribute('aria-label', T('In this chat') + ': ' + w.words.textContent);
   if (w.pop && w.pop.body.isConnected) npHereList(w);
+}
+
+// Puts the button on the side of the top bar the person dragged it to while arranging the page (page/
+// appearance_studio.js): at its start, or at its end before the Workspace button; its list opens there. show:
+// put it in the bar if it is not there.
+function npHerePlace(show){
+  const w = npHereBar, bar = document.getElementById('hdrright'), title = document.getElementById('title'); if (!w || !bar || !title || (!show && !w.b.isConnected)) return;
+  const end = document.documentElement.dataset.agentsSide === 'right';
+  if (w.b.isConnected && end === bar.contains(w.b)) return;
+  if (w.pop) { w.pop.close(); w.pop = null; }
+  // (At the start before the title, which takes the room between, and before Workspace: at phone width too.)
+  if (end) bar.prepend(w.b); else document.getElementById('menu').after(w.b);
 }
 
 // Fills the open list of w (npHereBar) with who is in its conversation.

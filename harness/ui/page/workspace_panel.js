@@ -10,7 +10,7 @@
 //   state's words only when it needs you or failed.
 //   The panel has a tab for each question. Workflow, with a run only: where it is, with Pause, Resume and
 //   Stop, and its steps or their graph (page/conversation_run.js). Deliverables: what each step made and
-//   what is still to come (page/entry_run.js erFiles), then, folded, Haskap's notes: the files it keeps
+//   what is still to come (page/deliverables_panel.js), then, folded, Haskap's notes: the files it keeps
 //   for itself, by folder, newest first, each marked New, Changed or Deleted by what Haskap did, with its
 //   kind, size and age, Open in the page's own viewers (page/results.js resultViewer), Download and Delete.
 //   With no run that tab is Haskap's notes alone. Activity: what happened, from the first message through
@@ -49,12 +49,15 @@ const WS_CSS = `
 @media (min-width:861px){.main.cr-open .thread,.main.cr-open .composer{padding-inline:20px}.main.cr-open .er-page > .composer{padding-inline:0}}
 .cr-side{--cr-pad:14px;position:absolute;top:0;inset-inline-end:0;bottom:0;width:var(--cr-w);box-sizing:border-box;display:flex;flex-direction:column;
   background:var(--bg);border-inline-start:1px solid var(--line);z-index:30;min-width:0}
-.cr-side-head{display:flex;align-items:center;gap:8px;padding:10px var(--cr-pad);border-bottom:1px solid var(--line-soft)}
-.cr-side-head .er-tabs{flex:1;min-width:0;gap:0}.cr-side-head .er-tab{flex:1 1 auto;padding:0 8px}
-.cr-side-head .ws-x{width:36px;min-height:36px;padding:0;display:grid;place-items:center;flex:none}.ws-x svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
-.cr-side-body{flex:1;min-height:0;overflow:auto;padding:14px var(--cr-pad) 18px;display:grid;align-content:start;gap:12px;font-size:14px}
+.cr-side-head{display:flex;align-items:stretch;gap:8px;padding:0 var(--cr-pad);border-bottom:1px solid var(--line-soft)}
+.cr-side-head .er-tabs{flex:1;min-width:0;gap:4px;margin-inline-start:-9px}.cr-side-head .er-tab{padding:0 9px;min-height:50px;font-size:13.5px}
+.cr-side-head .ws-x{width:36px;min-height:36px;padding:0;display:grid;place-items:center;flex:none;align-self:center;border-color:transparent;background:none}.ws-x svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
+.cr-side-body{flex:1;min-height:0;overflow:auto;padding:14px var(--cr-pad) 76px;display:grid;align-content:start;gap:12px;font-size:14px}
 .cr-side-body > section{display:grid;gap:14px;min-width:0}.cr-side-body > section[hidden]{display:none}
 :root{--cr-w:clamp(360px,40vw,620px)}
+/* On the bar's other side, with its button. */
+@media (min-width:861px){html[data-workspace-side=left] .main.cr-open{padding-inline:var(--cr-w) 0}
+html[data-workspace-side=left] .cr-side{inset-inline:0 auto;border-inline-start:0;border-inline-end:1px solid var(--line)}html[data-workspace-side=left] .ws-grip{inset-inline:auto -6px}}
 /* Its edge, dragged to make it wider or narrower. */
 .ws-grip{position:absolute;top:0;bottom:0;inset-inline-start:-6px;width:12px;cursor:ew-resize;touch-action:none;display:grid;place-items:center;z-index:3}
 .ws-grip::before{content:"";width:4px;height:44px;border-radius:min(2px,var(--r-cap));background:var(--line);transition:background .15s,height .15s}
@@ -96,7 +99,7 @@ body.ws-sizing,body.ws-sizing *{cursor:ew-resize;user-select:none}
 @media (max-width:620px){.hdr .ws-open{min-width:44px;min-height:44px;padding:0 10px;justify-content:center;gap:6px}.ws-open .ws-icon,.hdr .ws-open .ws-mk .st-ic{width:18px;height:18px}
   .ws-open .ws-word,.ws-open .ws-sep,.ws-open[data-state] .ws-icon,.ws-open:not([data-tone]) .ws-state,.ws-open .ws-count-word,.ws-open .ws-live-word,.ws-open .ws-cost{display:none}.hdr .ws-stop{min-height:44px}
   /* (The five tabs on one line, the rest a swipe away in a longer language.) */
-  .cr-side{--cr-pad:10px}.cr-side-head{gap:6px}.cr-side-head .er-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:3px}.cr-side-head .er-tab{padding:0 5px;font-size:12.5px;min-height:40px}.cr-side-head .ws-x{width:40px;min-height:44px}.ws-open .ws-count{padding:0 6px}.ws-acts button{min-height:40px;min-width:40px}}
+  .cr-side{--cr-pad:10px}.cr-side-head{gap:6px}.cr-side-head .er-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:0;margin-inline-start:-5px}.cr-side-head .er-tab{padding:0 5px;font-size:12.5px;min-height:40px}.cr-side-head .ws-x{width:40px;min-height:44px}.ws-open .ws-count{padding:0 6px}.ws-acts button{min-height:40px;min-width:40px}}
 `;
 (() => { const s = document.createElement('style'); s.id = 'workspace-panel-css'; s.textContent = WS_CSS; document.head.append(s); })();
 
@@ -192,9 +195,17 @@ function wsHeader(cid){
   const w = wsButton = wsButton || wsMake();
   if (w.cid !== cid) { w.cid = cid; w.files = null; clearTimeout(w.tint); delete w.count.dataset.up; }
   wsSay();
-  // Before More, at the bar's end.
-  if (w.b.parentNode !== bar) bar.prepend(w.b, w.stop);
+  wsPlace();
   w.b.setAttribute('aria-pressed', String(!!wsPanel));
+}
+
+// Puts the button on the side of the top bar the person dragged it to while arranging the page (page/
+// appearance_studio.js): at its end, before More, or at its start, after the agents' button. The panel opens
+// on that side.
+function wsPlace(){
+  const w = wsButton, bar = document.getElementById('hdrright'), title = document.getElementById('title'); if (!w || w.cid === null || !bar || !title) return;
+  if (document.documentElement.dataset.workspaceSide === 'left') { if (title.previousSibling !== w.stop) title.before(w.b, w.stop); }
+  else if (w.b.parentNode !== bar) bar.prepend(w.b, w.stop);
 }
 
 // Changes the button's words in place to what is so now: the run's state with its own mark, or, with no
@@ -311,8 +322,9 @@ function wsGrip(side){
   g.setAttribute('aria-label', T('Panel width')); g.title = T('Drag to resize. Double-click to reset.');
   const said = () => { const r = side.getBoundingClientRect(), main = document.querySelector('.main'); g.setAttribute('aria-valuemin', String(WS_NARROW)); g.setAttribute('aria-valuemax', String(Math.max(WS_NARROW, main ? main.clientWidth - WS_CHAT : 0))); g.setAttribute('aria-valuenow', String(Math.round(r.width))); };
   const keep = () => { try { if (wsWidth) localStorage.setItem(WS_WIDTH_KEY, String(wsWidth)); else localStorage.removeItem(WS_WIDTH_KEY); } catch (e) { /* this page only */ } said(); };
-  // (The panel is at the window's end: in a language read from the right, at its left.)
-  const rtl = () => getComputedStyle(side).direction === 'rtl';
+  // (Whether it is dragged right to be wider: the panel is at the left, dragged there or in a language read
+  // from the right.)
+  const rtl = () => (getComputedStyle(side).direction === 'rtl') !== (document.documentElement.dataset.workspaceSide === 'left');
   g.onpointerdown = e => {
     if (e.button) return; e.preventDefault(); g.focus({preventScroll: true}); g.setPointerCapture(e.pointerId); g.dataset.on = ''; document.body.classList.add('ws-sizing');
     const r = side.getBoundingClientRect(), from = e.clientX, was = r.width; let moved = false;

@@ -136,11 +136,11 @@ def test_start_a_plan_and_decide_on_its_run(journey, tmp_path, monkeypatch):
                 " await until(() => document.querySelector('[data-part=run-file-open]'), 20000);"
                 " return 1")
         dv = page.js("""const p = document.querySelector('[data-part=ws-deliverables]');
-            return {list: p.querySelector('[data-part=run-group]').innerText, next: [...p.querySelectorAll('[data-part=run-next]')].map(r => r.innerText).join(' '),
+            return {list: p.querySelector('[data-part=run-group]').innerText, shown: await until(() => (p.querySelector('[data-part=run-file-shown]') || {}).innerText, 10000),
               rows: p.querySelectorAll('[data-part=run-file]').length, download: !!p.querySelector('[data-part=run-file] [data-part=result-download]')}""")
-        assert "gitleaks" in dv["list"] and "report" in dv["list"], dv
-        # (Its findings, declared and not made by this stand-in run, are still to come.)
-        assert dv["rows"] == 1 and "findings" in dv["next"] and dv["download"], dv
+        # The report itself is on the page, under its step, with no press.
+        assert "gitleaks" in dv["list"] and "Report" in dv["list"] and "All good." in dv["shown"], dv
+        assert dv["rows"] == 1 and dv["download"], dv
         page.js("document.querySelector('[data-part=run-file-open]').click();"
                 " await until(() => /All good\\./.test((document.querySelector('[data-part=entry-run-deliverable-popup] [data-part=result]') || {}).innerText || ''), 20000); return 1")
         pop = page.js("""const w = document.querySelector('[data-part=entry-run-deliverable-popup]'), r = w.querySelector('.sheet').getBoundingClientRect();
@@ -153,7 +153,7 @@ def test_start_a_plan_and_decide_on_its_run(journey, tmp_path, monkeypatch):
         assert "All good." in pop["text"] and pop["centred"], pop
         # The Catalog's pop-up: the name and Close in one row, what it is under it, the report itself
         # with no box round it and no bar of buttons at the foot (Download is in its row).
-        assert pop["head"] == ["report", "Close"] and "gitleaks" in pop["by"], pop
+        assert pop["head"] == ["Report", "Close"] and "gitleaks" in pop["by"], pop
         assert pop["box"] == "none" and pop["foot"] == [], pop
         _shot(page, "deliverable-popup.png")
         page.js("document.querySelector('[data-part=entry-run-deliverable-popup] [data-part=pop-close]').click(); return 1")

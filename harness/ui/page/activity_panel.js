@@ -18,11 +18,11 @@
 const PA_CSS = `
 .pa-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;position:sticky;top:-14px;z-index:2;margin:-14px 0 0;padding:14px 0 10px;background:var(--bg)}
 .pa-bar[hidden],.pa-find[hidden]{display:none}
-.pa-chip{min-height:30px;padding:0 12px;border:1px solid var(--line);border-radius:min(999px,var(--r-cap));background:transparent;color:var(--dim);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.pa-chip{min-height:30px;padding:0;margin-inline-end:10px;border:0;background:transparent;color:var(--dim);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
 .pa-chip:hover{color:var(--ink)}
-.pa-chip[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent-ring);color:var(--ink);font-weight:600}
-.pa-chip[data-filter=problems]{color:var(--st-failed);border-color:color-mix(in srgb,var(--st-failed) 45%,var(--line))}
-.pa-bar .pa-find:not([hidden]){margin-inline-start:auto;width:32px;min-height:30px;padding:0;display:grid;place-items:center}
+.pa-chip:hover{background:transparent}.pa-chip[aria-pressed=true]{color:var(--ink);font-weight:600}
+.pa-chip[data-filter=problems]{color:var(--st-failed)}
+.pa-bar .pa-find:not([hidden]){margin-inline:auto 0;width:32px;min-height:30px;padding:0;display:grid;place-items:center}
 .pa-bar .ws-fold-all{margin-inline-start:auto}.pa-bar:has(.ws-fold-all) .pa-find:not([hidden]){margin-inline-start:0}
 .pa-find svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 .pa-bar input[type=search]{flex:1 1 100%;min-width:0}.pa-bar input[hidden]{display:none}
@@ -50,7 +50,7 @@ button.pa-head{cursor:pointer}button.pa-head:hover{background:none}button.pa-hea
 .pa-rows li[data-kind=run]{grid-template-columns:40px minmax(0,1fr)}.pa-rows li[data-kind=run] .pa-text{font-family:inherit;font-size:13px}
 .pa-in{display:grid;gap:8px;min-width:0;margin-top:6px}.pa-in .np-rail{margin:0}.pa-in [data-part=np-term-open]{display:none}
 .pa-more{justify-self:start}
-@media (max-width:560px){.pa-rows li{grid-template-columns:40px minmax(0,1fr)}.pa-kind{display:none}.pa-chip{min-height:38px;padding:0 9px}.pa-bar .pa-find:not([hidden]){width:38px;min-height:38px}}
+@media (max-width:560px){.pa-rows li{grid-template-columns:40px minmax(0,1fr)}.pa-kind{display:none}.pa-chip{min-height:38px}.pa-bar .pa-find:not([hidden]){width:38px;min-height:38px}}
 `;
 (() => { const s = document.createElement('style'); s.id = 'activity-panel-css'; s.textContent = PA_CSS; document.head.append(s); })();
 

@@ -95,8 +95,8 @@ def test_progress_and_a_deliverable_shown_in_the_chat(journey, tmp_path, monkeyp
               inReply: c.closest('.np-msg').dataset.who, reply: c.closest('.np-msg').innerText}""")
         _shot(page, "deliverable-inline-desktop.png")
         page.js("document.querySelector('[data-part=run-shown-open]').click();"
-                " await until(() => document.querySelector('[data-part=ws-side] [data-part=ws-deliverables]:not([hidden]) .er-dv-row[data-picked=true]'), 20000); return 1")
-        opened = page.js("return [location.hash, document.querySelector('[data-part=ws-side] .er-dv-row[data-picked=true]').innerText]")
+                " await until(() => document.querySelector('[data-part=ws-side] [data-part=ws-deliverables]:not([hidden]) [data-part=run-file][data-picked=true]'), 20000); return 1")
+        opened = page.js("return [location.hash, document.querySelector('[data-part=ws-side] [data-part=run-file][data-picked=true]').innerText]")
         page.size(390, 844)
         page.js("document.querySelector('[data-part=ws-close]').click(); await new Promise(r => setTimeout(r, 300)); return 1")
         assert not page.js("return document.documentElement.scrollWidth > innerWidth + 1")
@@ -109,7 +109,7 @@ def test_progress_and_a_deliverable_shown_in_the_chat(journey, tmp_path, monkeyp
     assert shown["inReply"] == "planner" and "Here it is. It found nothing." in shown["reply"]
     assert shown["h3"] == "Report" and "All good." in shown["text"], shown
     assert "report" in shown["head"] and "Open in Deliverables" in shown["head"], shown
-    assert opened[0].endswith("/deliverables") and "report" in opened[1], opened
+    assert opened[0].endswith("/deliverables") and "Report" in opened[1], opened
 
 
 # "Run the tests step on PC 2": Haskap's card beneath its reply; Apply moves the step in the

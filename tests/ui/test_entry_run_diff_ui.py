@@ -124,7 +124,7 @@ def test_a_code_change_opens_as_its_diff(journey, tmp_path):
                 " await until(() => document.querySelector('[data-part=run-file-open]'), 20000);"
                 " return 1", timeout=60)
         view = page.js("return document.querySelector('[data-part=run-file]').innerText")
-        assert "Code change" in view and "Open" in view, view
+        assert "Code change" in view and "Read the change" in view, view
         shots = []
         for scheme in ("light", "dark"):
             page.call("Emulation.setEmulatedMedia",

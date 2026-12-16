@@ -5,8 +5,8 @@
 #   done, failed, stopped and cut off; and in a real Chrome the button's words, mark and cost as the run
 #   goes ("Running 2 of 4 · $0.42 of $5.00", "Run failed"), with Stop beside it; Workflow with its steps,
 #   each step's model, what the one working does now, what each made, its graph, and why a run failed
-#   with what can be done; Deliverables by the step that made them, by kind, with what is still to come
-#   and, once the run is over, what was not made; Activity as one story, oldest first, a line each that
+#   with what can be done; Deliverables in the plan's order, each the thing itself with what its step said it
+#   made, then the steps still to come and, once the run is over, those that made nothing; Activity as one story, oldest first, a line each that
 #   opens, with its filters and its search, a later round apart from the one before; Changes file by file
 #   with who changed each; Terminal with what ran and what was refused. Desktop and phone width, light
 #   and dark, and right to left.
@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 
 import pytest
 
@@ -287,19 +288,15 @@ def test_the_panel_while_a_run_goes_and_after_it_failed(journey, tmp_path):
         # What a step made opens in Deliverables: by step, in the workflow's order, the rest to come.
         page.click("[data-part=run-steps] [data-node=home] [data-part=run-step-made]")
         page.js("await until(() => document.querySelector('[data-part=run-file]'), 15000); return 1")
-        files = page.js("""return {groups: [...document.querySelectorAll('[data-part=run-group]')].map(g => [g.dataset.node, g.querySelector('h3').innerText.replace(/\\s+/g, ' ').trim(), [...g.querySelectorAll('li')].map(r => r.innerText.replace(/\\s+/g, ' ').trim())]),
-            ready: document.querySelector('[data-part=run-ready]').innerText, picked: document.querySelector('[data-part=run-file]').dataset.picked,
-            kinds: [...document.querySelectorAll('[data-part=run-kind]')].map(b => b.innerText)}""")
-        assert [g[0] for g in files["groups"]] == ["home", "shop", "scan"], files
-        home, shop, scan = files["groups"]
-        assert home[1] == "Home page Claude Code" and "4 files +422 −2" in home[2][0], files
-        assert shop[2][0] == "Code change Working now" and all("Still to come" in r for r in scan[2]), files
-        assert files["ready"] == f"1 of {2 + len(scan[2])} ready" and files["picked"] == "true", files
-        assert files["kinds"][:2] == ["All", "Code"], files
+        made = page.js("""return {steps: [...document.querySelectorAll('[data-part=run-group]')].map(g => [g.dataset.node, g.querySelector('h3').innerText.replace(/\\s+/g, ' ').trim(), g.innerText]),
+            picked: document.querySelector('[data-part=run-file]').dataset.picked, next: [...document.querySelectorAll('[data-part=run-next]')].map(l => l.innerText.replace(/\\s+/g, ' ').trim()),
+            files: [...document.querySelectorAll('[data-node=home] .dl-files li')].map(l => l.innerText.replace(/\\s+/g, ' ').trim())}""")
+        # In the plan's order, by number: what each step made, the one at work, then the rest by name.
+        assert [x[0] for x in made["steps"]] == ["home", "shop"] and made["picked"] == "true", made
+        assert made["steps"][0][1] == "1 Home page Claude Code" and "4 files +422 −2" in made["steps"][0][2].replace("\n", " "), made
+        assert made["files"][0] == "docs/long.md New file +420" and len(made["files"]) == 4, made
+        assert "Working now" in made["steps"][1][2] and made["next"] == ["3 Looks for leaked secrets"], made
         _looks(page, "deliverables-running")
-        page.click("[data-part=run-kind][data-kind=code-diff]")
-        assert page.js("return [...document.querySelectorAll('[data-part=run-group]')].filter(g => !g.hidden).map(g => g.dataset.node)") == ["home", "shop"]
-        page.click("[data-part=run-kind][data-kind='']")
         # Changes: more than a few files are a list, each with who changed it; one opens by a press,
         # all of them by Expand all, and a long one shows more by another.
         _tab(page, "changes")
@@ -385,12 +382,10 @@ def test_the_panel_while_a_run_goes_and_after_it_failed(journey, tmp_path):
         _looks(page, "activity-failed-rtl")
         page.js("document.documentElement.dir = 'ltr'; return 1")
         _tab(page, "deliverables")
-        page.js("await until(() => document.querySelector('[data-part=run-next][data-state=not_made]'), 15000); return 1")
-        assert not page.js("return !!document.querySelector('[data-part=run-next]:not([data-state=not_made])')")
-        # A step that made nothing is one line that says so.
-        groups = page.js("return [...document.querySelectorAll('[data-part=run-group]')].map(g => [g.querySelector('h3').innerText.replace(/\\s+/g, ' ').trim(), g.querySelector('ul').offsetHeight > 0, g.querySelector('h3').offsetHeight])")
-        assert [g[1] for g in groups] == [True, False, False] and groups[1][0] == SHOP + " Claude Code Not made", groups
-        assert max(g[2] for g in groups) < 60, groups
+        page.js("await until(() => document.querySelector('[data-part=run-rest][data-state=not_made]'), 15000); return 1")
+        # What was made stays; the steps that made nothing are a line each.
+        rest = page.js("return [[...document.querySelectorAll('[data-part=run-group]')].map(g => g.dataset.node), document.querySelector('[data-part=run-rest]').innerText.replace(/\\s+/g, ' ')]")
+        assert rest == [["home"], "Not made 2 " + SHOP + " 3 Looks for leaked secrets"], rest
         _looks(page, "deliverables-failed")
         _tab(page, "activity")
         assert "missing an import" in page.js("return document.querySelector('[data-line=\"step:shop\"] [data-part=activity-why]').innerText")
@@ -497,16 +492,191 @@ def test_a_long_run_floods_no_tab(journey, tmp_path):
             const on = {cid: 'c', run: null, v: {messages: [], activity: {turns: [{id: 't', who: 'haskap', t0: 1.7e9, actions: [0, 1, 2, 3, 4, 5].map(i => run(i, i === 2 ? 1 : 0))}]}}}; chTerminal(box, on)"""
         seen = _drawn(page, turn, "const out = () => [...box.querySelectorAll('.np-term-body')].map(x => x.innerText.trim()), a = out(); box.querySelector('[data-action=x0] [data-part=term-fold]').click(); return [a, out()]")
         assert seen == [["out 2", "out 5"], ["out 0", "out 2", "out 5"]], seen
-        # Many deliverables: the last step that made some is open; a kind finds them in every step.
-        made = """const dv = (g, i, view) => ({id: g + i, name: g + ' file ' + i, view, version: 1, earlier: [], items: [{n: i, name: i + '.md', size: 5}]});
-            const me = {rid: 'r', v: {stages: []}, pick: '', kind: '', act: {all: []}, dv: {others: [], groups: ['a', 'b', 'c'].map(g => ({node: g, entry_name: g, state: 'completed', deliverables: Array.from({length: 6}, (_, i) => dv(g, i, i ? 'document' : 'image'))}))}}; erFiles(box, me, true)"""
-        seen = _drawn(page, made, """const open = () => [...box.querySelectorAll('[data-part=run-group] > ul')].filter(u => u.offsetHeight).length, a = open(); const heads = [...box.querySelectorAll('.ws-fold-n')].map(x => x.innerText);
-            box.querySelector('[data-part=run-kind]:nth-child(2)').click(); const k = open(); box.querySelector('[data-part=run-kind]').click(); box.querySelector('[data-part=fold-all]').click(); return [a, heads[0], k, open()]""")
-        assert seen == [1, "6 of 6 ready", 3, 3], seen
+        # Many deliverables: the latest are open, the others by name, with a search and Expand all.
+        made = """const dv = g => ({id: g, name: g + '_file', view: 'download', version: 1, earlier: [], progress: {}, items: [{n: 1, name: g + '.bin', size: 5}]});
+            const me = {rid: 'r', v: {stages: []}, pick: '', act: {all: []}, dv: {others: [], groups: [...'abcdefghijk'].map(g => ({node: g, entry_name: 'Step ' + g, state: 'completed', said: '', deliverables: [dv(g)]}))}}; dlDraw(box, me, true)"""
+        seen = _drawn(page, made, """const open = () => [...box.querySelectorAll('[data-part=run-group] .dl-body')].filter(u => u.offsetHeight).length, a = open(); const q = box.querySelector('[data-part=run-files-search]');
+            q.value = 'step c'; q.dispatchEvent(new Event('input')); const k = [...box.querySelectorAll('[data-part=run-group]')].filter(x => !x.hidden).length; q.value = ''; q.dispatchEvent(new Event('input')); box.querySelector('[data-part=fold-all]').click(); return [a, k, open()]""")
+        assert seen == [2, 1, 11], seen
         # Right to left.
         page.js("document.querySelector('#made-up').remove(); document.documentElement.dir = 'rtl'; return 1")
         _tab(page, "changes")
         _looks(page, "long-changes-rtl")
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+        if driver.poll() is None:
+            driver.kill()
+            driver.wait()
+
+
+# Draws a picture of a page of a site, ``n`` telling them apart, at ``path``.
+def _picture(path, n: int) -> None:
+    from PIL import Image, ImageDraw
+
+    im = Image.new("RGB", (640, 420), [(18, 32, 54), (240, 238, 232), (44, 52, 50)][n % 3])
+    d = ImageDraw.Draw(im)
+    d.ellipse((220 + n * 12, 90, 420 + n * 12, 290), outline=(203, 178, 122), width=14)
+    d.rectangle((40, 340, 300, 356), fill=(203, 178, 122))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    im.save(path)
+
+
+# Deliverables reads like a page: the report a step wrote, a code change with what its agent said it
+# built, the pictures a test took, each on the page under its step and in the plan's order; a press
+# opens one whole. A run that made nothing says so once, with where to see why.
+@pytest.mark.browser
+@pytest.mark.skipif(CHROME is None, reason="no headless Chrome here")
+@pytest.mark.skipif(not CAN, reason=f"no sandbox here: {WHY}")
+@pytest.mark.skipif(confine.abi() < 6, reason="no Landlock ABI 6")
+def test_deliverables_show_the_things_themselves(journey, tmp_path):
+    state = journey["state"]
+    state.host_runs_root = tmp_path / "host-runs"
+    d, at = _site_run(state.host_runs_root, "host-20261121-100000-ffffff")
+
+    def step(i, entry, point, title):
+        return {"id": i, "type": "entry", "entry": entry, "entry_point": point, "title": title,
+                "label": f"{title}. Do all of it.", "task": title}
+
+    nodes = [step("look", "gpt-researcher", "quick", "What buyers look for"),
+             step("home", "claude-code", "change", "The home page"),
+             step("tests", "playwright-test", "test-app", "Browser tests"),
+             step("fix", "impeccable", "design", "Design polish")]
+    (d / "host" / "workflow.json").write_text(json.dumps({
+        **_workflow(), "start": "look", "nodes": nodes,
+        "edges": [{"from": a["id"], "to": b["id"]} for a, b in pairwise(nodes)]}))
+    out = d / "host" / "nodes"
+    (out / "look-1" / "outputs").mkdir(parents=True)
+    (out / "look-1" / "outputs" / "answer.md").write_text(
+        "# What people look for in a watch site\n\nThey want to **see the watch move** before they read "
+        "a word about it.\n\n- A close look at the dial\n- The size on a wrist\n- The price, early\n\n"
+        + "Most visits are on a phone, so the first picture has to load fast. " * 14)
+    (out / "look-1" / "outputs" / "answer.json").write_text("{}")
+    shots = []
+    for n in range(9):
+        _picture(out / "tests-1" / "outputs" / "screenshots" / f"page-{n}.png", n)
+        shots.append({"name": "screenshots", "kind": "image", "path": f"host/nodes/tests-1/outputs/screenshots/page-{n}.png"})
+    said = ("Claude Code finished its task in 9 model requests. Its last message: \u201cBuilt the home page: a turning "
+            "3D watch at the top, then the collection.\n\n- Hands show the real time\n- A still picture where 3D is off\u201d")
+    rows = [{"ts": at(0), "event": "host_started", "resumed": False}]
+    for k, (n, detail, outputs) in enumerate((
+            ("look", "GPT Researcher answered, citing 4 of the 10 links its searches returned.",
+             [{"name": "answer", "kind": "report", "path": "host/nodes/look-1/outputs/answer.md"}]),
+            ("home", said, []), ("tests", "Playwright Test ran 24 tests: 24 passed.", shots))):
+        e = {"entry_id": nodes[k]["entry"], "entry_point": nodes[k]["entry_point"], "state": n}
+        rows += [{"ts": at(10 * k + 1), "event": "adapter_started", **e},
+                 *([{"ts": at(12), "event": "adapter_signal", "state": n, "signal": "file", "path": f"workspace/{p}",
+                     "change": "changed", "size": 9, "lines_added": 1} for p in CHANGED] if n == "home" else []),
+                 {"ts": at(10 * k + 9), "event": "adapter_finished", **e, "status": "completed", "detail": detail, "outputs": outputs}]
+    (d / "audit.jsonl").write_text("".join(json.dumps(x) + "\n" for x in rows))
+    driver = _running(d)
+    page = _page(journey, tmp_path)
+    try:
+        page.js(f"location.hash = '#entryrun/{d.name}';"
+                " await until(() => document.querySelector('[data-part=ws-open][data-state=running]'), 30000); return 1", timeout=60)
+        page.click("[data-part=ws-open]")
+        _tab(page, "deliverables")
+        page.js("const p = document.querySelector('.cr-side-body'); await until(() => document.querySelectorAll('[data-part=run-group]').length >= 3, 15000);"
+                " await until(() => document.querySelector('.dl-step[data-node=look] .dl-show[data-more]'), 15000);"
+                " document.querySelector('.dl-step[data-node=tests]').scrollIntoView(); await until(() => document.querySelectorAll('.dl-step[data-node=tests] .dl-pic img').length === 6, 15000); p.scrollTop = 0; return 1")
+        got = page.js("""return [...document.querySelectorAll('[data-part=run-group]')].map(g => ({head: g.querySelector('h3').innerText.replace(/\\s+/g, ' ').trim(), said: (g.querySelector('[data-part=run-said-made]') || {}).innerText || '',
+            text: g.innerText, pics: g.querySelectorAll('.dl-pic img').length}))""")
+        assert [g["head"] for g in got[:3]] == ["1 What buyers look for GPT Researcher", "2 The home page Claude Code", "3 Browser tests Playwright Test"], got
+        assert "see the watch move" in got[0]["text"] and "citing 4 of the 10" in got[0]["said"], got[0]
+        assert "Hands show the real time" in got[1]["said"] and "finished its task" not in got[1]["text"] and "docs/long.md" in got[1]["text"], got[1]
+        assert got[2]["pics"] == 6 and "+3" in got[2]["text"] and "24 passed" in got[2]["said"], got[2]
+        _looks(page, "things")
+        page.js("document.querySelector('.dl-step[data-node=tests]').scrollIntoView(); return 1")
+        _looks(page, "things-end")
+        # A press opens one whole.
+        page.click(".dl-step[data-node=tests] .dl-pic")
+        page.js("await until(() => document.querySelector('[data-part=entry-run-deliverable-popup] .res-body img'), 15000); document.querySelector('[data-part=pop-close]').click(); return 1")
+        # Read again with nothing new, what is there is left as it is (a video plays on).
+        page.js("document.querySelector('.dl-step[data-node=look]').mine = 1; document.querySelector('.dl-step[data-node=look] .dl-said').mine = 1; wsRunShown().drawFiles(); return 1")
+        assert page.js("return document.querySelector('.dl-step[data-node=look] .dl-said').mine") == 1
+        page.js("document.documentElement.dir = 'rtl'; document.querySelector('.cr-side-body').scrollTop = 0; return 1")
+        _looks(page, "things-rtl")
+        page.js("document.documentElement.dir = 'ltr'; return 1")
+        # A run that made nothing.
+        none = """const st = (id, title) => ({id, type: 'entry', entry: 'Claude Code', label: title, title, state: id === 'a' ? 'failed' : 'not_reached'}), g = id => ({node: id, entry_name: 'Claude Code', state: 'waiting', deliverables: [{id, view: 'code-diff', pending: true, items: [], earlier: []}]});
+            const me = {rid: 'n', v: {stages: [st('a', 'Brand'), st('b', 'Pages')], failure: {node: 'a'}}, act: {all: []}, dv: {others: [], groups: [g('a'), g('b')]}}; dlDraw(box, me, true)"""
+        seen = _drawn(page, none, "return [box.innerText.replace(/\\s+/g, ' ').trim(), box.querySelectorAll('button').length]")
+        assert seen == ["This run made nothing It failed at step 1, Brand. See what went wrong What it would have made 1 Brand 2 Pages", 1], seen
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+        if driver.poll() is None:
+            driver.kill()
+            driver.wait()
+
+
+# While the page is arranged, the Workspace and agents buttons are dragged to either side of the top
+# bar, or moved by the arrow keys, and what each opens opens on that side: kept after a reload, the
+# panel sized by its other edge there, and mirrored right to left. Done covers nothing of the sidebar.
+@pytest.mark.browser
+@pytest.mark.skipif(CHROME is None, reason="no headless Chrome here")
+@pytest.mark.skipif(not CAN, reason=f"no sandbox here: {WHY}")
+@pytest.mark.skipif(confine.abi() < 6, reason="no Landlock ABI 6")
+def test_the_top_buttons_are_dragged_to_the_side_they_open_on(journey, tmp_path):
+    state = journey["state"]
+    state.host_runs_root = tmp_path / "host-runs"
+    d, _at = _site_run(state.host_runs_root, "host-20261121-100000-abcdef")
+    driver = _running(d)
+    page = _page(journey, tmp_path)
+    here = "npHere('c', {here: {agents: [{id: 'critic', name: 'Critic'}, {id: 'rev', name: 'Reviewer'}]}});"
+    start = (f"location.hash = '#entryrun/{d.name}';"
+             " await until(() => document.querySelector('[data-part=ws-open][data-state=running]'), 30000); " + here + " return 1")
+    drag = """const b = document.querySelector('%s'), r = b.getBoundingClientRect(), m = document.querySelector('.main').getBoundingClientRect(), y = r.top + 8, to = m.left + m.width * %s;
+        const ev = (t, x, on) => on.dispatchEvent(new PointerEvent(t, {bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, button: 0, clientX: x, clientY: y}));
+        ev('pointerdown', r.left + 8, b); ev('pointermove', r.left + 30, document.body); ev('pointermove', to, document.body); %s ev('pointerup', to, document.body); await new Promise(r => setTimeout(r, 300)); return 1"""
+    where = """const m = document.querySelector('.main').getBoundingClientRect(), mid = s => { const r = document.querySelector(s).getBoundingClientRect(); return Math.round(100 * ((r.left + r.right) / 2 - m.left) / m.width); };
+        const p = document.querySelector('[data-part=ws-side]'), t = document.querySelector('#thread').getBoundingClientRect(), r = p && p.getBoundingClientRect();
+        return {ws: mid('[data-part=ws-open]'), np: mid('[data-part=np-here]'), panel: r ? [Math.round(r.left - m.left), Math.round(m.right - r.right)] : null, over: r ? Math.max(0, Math.min(r.right, t.right) - Math.max(r.left, t.left)) : 0}"""
+    try:
+        page.js(start, timeout=60)
+        got = page.js(where)
+        assert got["np"] < 30 and got["ws"] > 60, got
+        page.js("window.HaskapAppearance.enter(); await new Promise(r => setTimeout(r, 200)); return 1")
+        # Done is across from the sidebar, over none of it.
+        done = page.js("""const d = document.querySelector('.as-arrange-done').getBoundingClientRect(), s = document.querySelector('.side').getBoundingClientRect(), f = document.querySelector('#help-fab');
+            return [d.right <= s.left || d.left >= s.right, !f || f.offsetParent === null && getComputedStyle(f).display === 'none']""")
+        assert done == [True, True], done
+        page.js(drag % ("[data-part=ws-open]", "0.1", ""))
+        page.js(drag % ("[data-part=np-here]", "0.9", ""))
+        # (Pressed while arranging, it opens nothing.)
+        page.js("document.querySelector('[data-part=ws-open]').click(); return 1")
+        assert not page.js("return !!document.querySelector('[data-part=ws-side]')")
+        page.js("window.HaskapAppearance.exit(); return 1")
+        page.click("[data-part=ws-open]")
+        page.js("await until(() => document.querySelectorAll('[data-part=run-step]').length, 15000); return 1")
+        got = page.js(where)
+        assert got["panel"][0] == 0 and got["panel"][1] > 300 and got["over"] <= 1 and got["np"] > 60, got
+        _looks(page, "sides-left")
+        # Its inner edge, now its right one, sizes it.
+        wide = "return Math.round(document.querySelector('[data-part=ws-side]').getBoundingClientRect().width)"
+        was = page.js(wide)
+        page.js("""const g = document.querySelector('[data-part=ws-grip]'), r = g.getBoundingClientRect(), x = r.left + 6, ev = (t, dx) => g.dispatchEvent(new PointerEvent(t, {bubbles: true, pointerId: 1, button: 0, clientX: x + dx, clientY: 300}));
+            g.setPointerCapture = () => {}; ev('pointerdown', 0); ev('pointermove', 40); ev('pointerup', 40); return 1""")
+        assert page.js(wide) == was + 40
+        page.js("document.querySelector('[data-part=ws-grip]').dispatchEvent(new MouseEvent('dblclick', {bubbles: true})); wsClose(); return 1")
+        # The agents' list opens under its button, on its side.
+        page.click("[data-part=np-here]")
+        page.js("await until(() => document.querySelector('.popover [data-part=np-here-agent]'), 5000); await new Promise(r => setTimeout(r, 300)); return 1")
+        pop = page.js("const r = document.querySelector('.popover').getBoundingClientRect(), m = document.querySelector('.main').getBoundingClientRect(); return (r.left + r.right) / 2 > m.left + m.width / 2 && r.right <= innerWidth")
+        assert pop
+        page.press("Escape")
+        # Kept after a reload.
+        page.js("location.reload(); return 1")
+        page.js("await until(() => document.readyState === 'complete' && typeof npHere === 'function' && document.querySelector('[data-part=ws-open][data-state=running]'), 30000); " + here + " return 1", timeout=60)
+        got = page.js(where)
+        assert got["ws"] < 40 and got["np"] > 60, got
+        # By the arrow keys, and mirrored right to left: the start is at the right.
+        page.js("document.documentElement.dir = 'rtl'; return 1")
+        got = page.js(where)
+        assert got["ws"] > 60 and got["np"] < 40, got
+        page.js("""window.HaskapAppearance.enter(); const b = document.querySelector('[data-part=ws-open]'); b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true, cancelable: true})); window.HaskapAppearance.exit(); return 1""")
+        got = page.js(where)
+        assert got["ws"] < 50, got
         assert not page.errors, page.errors
     finally:
         page.close()

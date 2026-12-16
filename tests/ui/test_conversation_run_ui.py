@@ -130,8 +130,8 @@ def test_a_plan_started_in_a_conversation_stays_in_it(journey, tmp_path, monkeyp
         page.js("wsPanel || document.querySelector('[data-part=ws-open]').click(); document.querySelector('[data-part=ws-tab][data-tab=deliverables]').click();"
                 " await until(() => document.querySelector('[data-part=ws-side] [data-part=run-file-open]'), 20000); return 1")
         dv = page.js("return document.querySelector('[data-part=ws-deliverables]').innerText")
-        # What it made, then what is still to come.
-        assert "ready" in dv and "report" in dv and "gitleaks" in dv and "Still to come" in dv, dv
+        # What it made, under the step that made it.
+        assert "Report" in dv and "gitleaks" in dv, dv
         _shot(page, "deliverables-panel-desktop.png")
         page.js("wsPanel || document.querySelector('[data-part=ws-open]').click(); document.querySelector('[data-part=ws-tab][data-tab=activity]').click();"
                 " await until(() => document.querySelector('[data-part=ws-side] [data-part=activity-list] li'), 20000); return 1")

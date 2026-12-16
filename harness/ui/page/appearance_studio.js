@@ -81,7 +81,10 @@
   // A right-to-left page: the sidebar's 'left' (the grid's first column) is drawn on the right,
   // the next tile is to the left, and a menu lines up with its opener's right edge.
   const mirrored=()=>document.documentElement?.dir==='rtl';
-  const defaults = () => ({version:2, theme:'pearl', variant:'base', hidden:[], savedThemes:[], colors:{light:{},dark:{}}, style:{...STYLE_DEFAULT}, text:{}, material:{}, layout:{sidebar:'left',composer:'bottom',welcome:[...ORDERS.welcome],run:[...ORDERS.run]}});
+  // The top bar's buttons that are dragged to either side of it: what each opens opens on that side ('left' is the
+  // start, as the sidebar's). SHELLS: everything dragged to an edge, with where it is on the page.
+  const SIDED=['workspace','agents'],SHELLS={sidebar:'.side',composer:'.composer',workspace:'.hdr .ws-open',agents:'.hdr .np-here'};
+  const defaults = () => ({version:2, theme:'pearl', variant:'base', hidden:[], savedThemes:[], colors:{light:{},dark:{}}, style:{...STYLE_DEFAULT}, text:{}, material:{}, layout:{sidebar:'left',composer:'bottom',workspace:'right',agents:'left',welcome:[...ORDERS.welcome],run:[...ORDERS.run]}});
   function cleanColors(src){const out={light:{},dark:{}};for(const scheme of ['light','dark'])for(const key of COLORS){const value=src?.[scheme]?.[key];if(typeof value==='string'&&HEX.test(value))out[scheme][key]=value.toUpperCase();}return out;}
   function cleanNumbers(src,keys){const out={};for(const key of keys){const value=src?.[key];if(typeof value==='number'&&Number.isFinite(value))out[key]=Math.min(LIMITS[key][1],Math.max(LIMITS[key][0],value));}return out;}
   function cleanText(src){
@@ -119,6 +122,7 @@
     out.material=cleanNumbers(raw.material,['opacity','blur','radius','sidebarWidth']);
     if(['left','right'].includes(raw.layout?.sidebar)) out.layout.sidebar=raw.layout.sidebar;
     if(['top','bottom'].includes(raw.layout?.composer)) out.layout.composer=raw.layout.composer;
+    for(const key of SIDED)if(['left','right'].includes(raw.layout?.[key])) out.layout[key]=raw.layout[key];
     for(const group of ['welcome','run']) {
       const order=raw.layout?.[group];
       if(Array.isArray(order) && order.length===ORDERS[group].length && new Set(order).size===order.length && order.every(x=>ORDERS[group].includes(x))) out.layout[group]=[...order];
@@ -167,7 +171,7 @@
   .as-visibility-menu{position:fixed;z-index:1100;min-width:220px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;padding:6px;background:var(--raised);border:1px solid var(--line);border-radius:var(--r-box);box-shadow:var(--shadow-md)}.as-visibility-menu button{display:block;width:100%;text-align:start;border:0;background:none;padding:10px 12px;border-radius:min(7px,var(--r-cap));min-height:40px;font-size:13px}.as-visibility-menu button:hover,.as-visibility-menu button:focus-visible{background:var(--panel)}
   .as-state{font-size:12px;color:var(--dim);min-height:20px}
   .as-region-grabbable,.as-shell-grabbable{position:relative;touch-action:pan-y}.as-region-drag{display:inline-flex!important;position:absolute;inset-inline-end:0;top:0;width:24px!important;min-width:24px;max-width:100%;min-height:28px!important;height:28px;padding:4px!important;border:0!important;border-radius:min(6px,var(--r-cap));background:transparent!important;color:var(--dim);justify-self:start;align-self:start;opacity:0;visibility:hidden;touch-action:none;user-select:none;-webkit-user-drag:none;cursor:grab;z-index:5;pointer-events:none;box-shadow:none!important}.as-region-drag svg{pointer-events:none;width:13px;height:18px;fill:currentColor}.as-arranging .as-region-drag{opacity:.75;visibility:visible;pointer-events:auto}.as-arranging .as-region-grabbable,.as-arranging .as-shell-grabbable{touch-action:none;user-select:none;cursor:grab}.as-is-dragging,.as-is-dragging *{cursor:grabbing!important}.as-arranging .as-region-grabbable *,.as-arranging .as-shell-grabbable *{user-select:none!important;-webkit-user-select:none!important;-webkit-user-drag:none!important;cursor:grab}.as-drag-origin{opacity:.25}.as-drag-preview{opacity:.92;box-shadow:var(--shadow-md);overflow:hidden}.as-region-drag:focus-visible{opacity:1}.as-region-drag:active{cursor:grabbing}.as-drop-region{outline:2px solid var(--accent);outline-offset:5px}.side>.as-shell-drag{top:13px;inset-inline-end:9px}.composer>.as-shell-drag{top:13px;inset-inline-end:28px}
-  .as-grip-holder{position:absolute;top:0;inset-inline-end:0;width:24px;height:28px;list-style:none}.as-arrange-done{position:fixed;inset-inline-end:24px;bottom:24px;z-index:1100;border-radius:var(--r-pill);padding:0 22px;min-height:42px;background:color-mix(in srgb,var(--accent-fill) 55%,transparent);color:var(--on-accent);border:1.5px solid var(--accent-fill);text-shadow:0 1px 2px color-mix(in srgb,var(--accent-fill) 70%,#000);font-weight:650;box-shadow:0 4px 14px color-mix(in srgb,var(--accent-fill) 22%,transparent);transition:background-color .15s}.as-arrange-done:hover,.as-arrange-done:focus-visible{background:var(--accent-fill)}
+  .as-grip-holder{position:absolute;top:0;inset-inline-end:0;width:24px;height:28px;list-style:none}.as-arrange-done{position:fixed;inset-inline-end:24px;bottom:24px;z-index:1100;border-radius:var(--r-pill);padding:0 22px;min-height:42px;background:color-mix(in srgb,var(--accent-fill) 55%,transparent);color:var(--on-accent);border:1.5px solid var(--accent-fill);text-shadow:0 1px 2px color-mix(in srgb,var(--accent-fill) 70%,#000);font-weight:650;box-shadow:0 4px 14px color-mix(in srgb,var(--accent-fill) 22%,transparent);transition:background-color .15s}.as-arranging .help-fab{display:none}html[data-help-side=left] .as-arrange-done{left:24px;right:auto}.as-arrange-done:hover,.as-arrange-done:focus-visible{background:var(--accent-fill)}
   .as-arranging .as-region-grabbable,.as-arranging .as-shell-grabbable{animation:as-wiggle .25s ease-in-out infinite alternate;outline:1px dashed var(--line);outline-offset:3px;transform-origin:50% 50%}.as-arranging .as-shell-grabbable .as-region-grabbable{animation:none}
   @keyframes as-wiggle{from{transform:rotate(-.2deg)}to{transform:rotate(.2deg)}}
   @media(prefers-reduced-motion:reduce){.as-arranging .as-region-grabbable,.as-arranging .as-shell-grabbable{animation:none;transform:none}}
@@ -363,6 +367,9 @@
     if(prefs.layout.sidebar==='right'){if(!m.sidebarWidth)css+='.app{grid-template-columns:minmax(0,1fr) 246px!important}';css+='.app>.side{grid-column:2;grid-row:1}.app>.main{grid-column:1;grid-row:1}';}css+='}';
     if(prefs.layout.composer==='top')css+='.main>.hdr{order:0}.main>.composer{order:1}.main>.chat{order:2}.main>.actionbar{order:3}';
     css+='@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){.side,.composer .box,.modal.signin .sheet{background:var(--raised)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}}@media(forced-colors:active){.side,.composer .box,.modal.signin .sheet{background:Canvas!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}}';
+    // The top bar's buttons, on their sides (page/workspace_panel.js wsPlace, page/new_planner.js npHerePlace).
+    for(const key of SIDED)if(html.getAttribute('data-'+key+'-side')!==prefs.layout[key])html.setAttribute('data-'+key+'-side',prefs.layout[key]);
+    if(typeof npHerePlace==='function')npHerePlace();if(typeof wsPlace==='function')wsPlace();
     // A hidden section is gone, except while arranging: then it shows greyed out (Show is in its grip's menu).
     for(const group of ['welcome','run'])for(const node of regionNodes(group)){const h=prefs.hidden.includes(node.dataset.appearanceRegion);node.classList.toggle('as-layout-hidden',h&&!editing);node.classList.toggle('as-layout-ghost',h&&editing);}
     // Saved before the sidebar and the message box could no longer be hidden: shown again.
@@ -403,7 +410,7 @@
   function startSurfacePointer(event,surface){
     // Arrangement mode makes the entire surface a drag target, including its controls.
     const id=surface.dataset.appearanceRegion;
-    const description=id?{group:ORDERS.welcome.includes(id)?'welcome':'run',id}:{shell:surface.classList.contains('side')?'sidebar':'composer'};
+    const description=id?{group:ORDERS.welcome.includes(id)?'welcome':'run',id}:{shell:Object.keys(SHELLS).find(k=>surface===document.querySelector(SHELLS[k]))||'composer'};
     const corner=event.target?.closest?.('.as-region-drag');
     beginPointer(event,{...description,corner:!!corner},corner||surface);
   }
@@ -420,23 +427,25 @@
     event.preventDefault();
     if(!drag.moved){
       drag.moved=true;document.documentElement.classList.add('as-is-dragging');
-      const surface=drag.shell?document.querySelector(drag.shell==='sidebar'?'.side':'.composer'):regionNodes(drag.group).find(n=>n.dataset.appearanceRegion===drag.id);
+      const surface=drag.shell?document.querySelector(SHELLS[drag.shell]):regionNodes(drag.group).find(n=>n.dataset.appearanceRegion===drag.id);
       if(surface?.cloneNode){
         const rect=surface.getBoundingClientRect(),ghost=surface.cloneNode(true);drag.surface=surface;drag.offsetX=drag.x-rect.left;drag.offsetY=drag.y-rect.top;
         for(const node of [ghost,...ghost.querySelectorAll('*')]){node.removeAttribute('id');node.removeAttribute('data-appearance-region');node.removeAttribute('data-appearance-shell');}
         ghost.querySelectorAll('.as-region-drag').forEach(n=>n.remove());ghost.setAttribute('aria-hidden','true');ghost.setAttribute('inert','');ghost.classList.add('as-drag-preview');
-        ghost.style.cssText+=';position:fixed!important;z-index:1001!important;pointer-events:none!important;margin:0!important;animation:none!important;transform:none!important;width:'+rect.width+'px!important;height:'+rect.height+'px!important;';
+        ghost.style.cssText+=(SIDED.includes(drag.shell)?';'+['display','align-items','gap','padding','font','color','background-color','border','border-radius','white-space','box-sizing'].map(k=>k+':'+getComputedStyle(surface).getPropertyValue(k)).join(';'):'')+';position:fixed!important;z-index:1001!important;pointer-events:none!important;margin:0!important;animation:none!important;transform:none!important;width:'+rect.width+'px!important;height:'+rect.height+'px!important;';
         document.body.append(ghost);drag.ghost=ghost;surface.classList.add('as-drag-origin');
       }
     }
     if(drag.ghost){drag.ghost.style.left=(event.clientX-drag.offsetX)+'px';drag.ghost.style.top=(event.clientY-drag.offsetY)+'px';}
     if(drag.shell){
-      const span=drag.shell==='sidebar'?document.documentElement.clientWidth:document.documentElement.clientHeight;
-      const coordinate=drag.shell==='sidebar'?event.clientX:event.clientY;
+      // (The sidebar's edge is the window's; a top bar button's is the conversation's, beside the sidebar.)
+      const across=drag.shell!=='composer',bar=SIDED.includes(drag.shell)?document.querySelector('.main')?.getBoundingClientRect():null;
+      const span=bar?bar.width:across?document.documentElement.clientWidth:document.documentElement.clientHeight;
+      const coordinate=bar?event.clientX-bar.left:across?event.clientX:event.clientY;
       // A quiet center band keeps a moving surface from flipping under the pointer.
       if(coordinate>span*.44&&coordinate<span*.56)return;
       // layout.sidebar names the inline side ('left' is the start: the right edge on a right-to-left page).
-      const position=drag.shell==='sidebar'?((coordinate<span/2)!==mirrored()?'left':'right'):(coordinate<span/2?'top':'bottom');
+      const position=across?((coordinate<span/2)!==mirrored()?'left':'right'):(coordinate<span/2?'top':'bottom');
       if(prefs.layout[drag.shell]!==position){prefs.layout[drag.shell]=position;apply();}
       return;
     }
@@ -494,6 +503,12 @@
       handle.ondragstart=e=>e.preventDefault();
       handle.onkeydown=e=>{if(!editing)return;const delta=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0;if(!delta)return;e.preventDefault();move(group,id,prefs.layout[group].indexOf(id)+delta);handle.focus();};
 
+    }
+    // A top bar button is dragged whole, or moved by its arrow keys: it has no grip, being a button itself.
+    for(const key of SIDED){
+      const button=document.querySelector(SHELLS[key]);if(!button)continue;button.classList.add('as-shell-grabbable');prepareHold(button);
+      if(button.asKeys)continue;button.asKeys=true;
+      button.addEventListener('keydown',e=>{if(!editing)return;const position=(mirrored()?{ArrowLeft:'right',ArrowRight:'left'}:{ArrowLeft:'left',ArrowRight:'right'})[e.key];if(!position)return;e.preventDefault();prefs.layout[key]=position;persist(T('Layout saved.'));button.focus();});
     }
     for(const [kind,selector]of [['sidebar','.side'],['composer','.composer']]){
       const surface=document.querySelector(selector);if(!surface)continue;surface.classList.add('as-shell-grabbable');prepareHold(surface);
