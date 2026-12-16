@@ -2351,12 +2351,12 @@ class Handler(BaseHTTPRequestHandler):
     #   probes the test runner in the sandbox; a run's first /drafts starts a sandboxed
     #   "harness git-draft" child in the background).
     def do_GET(self) -> None:
-        from harness.ui import site_view
-
-        # A page a run's step built, on its own address: its files, and nothing else of this server.
-        if site_view.token_of(self.headers.get("Host") or ""):
-            return site_view.answer(self)
         if not self._host_is_loopback():
+            from harness.ui import site_view
+
+            # A page a run's step built, on its own address: its files, and nothing else of this server.
+            if site_view.token_of(self.headers.get("Host") or ""):
+                return site_view.answer(self)
             return self._json(403, {"error": "loopback only"})
         url = urlparse(self.path)
         path, query = url.path, parse_qs(url.query)
