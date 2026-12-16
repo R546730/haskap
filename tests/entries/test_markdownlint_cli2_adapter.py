@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import socket
+import types
 from pathlib import Path
 
 import pytest
@@ -319,3 +320,76 @@ def test_it_installs_what_its_code_options_files_name_from_npm(tmp_path, monkeyp
     # The version its package.json gives, installed into the run's scratch only.
     assert not (ws / "node_modules").exists()
     assert "registry.npmjs.org:443" in gate.reached() and gate.refused() == []
+
+
+# ---------------------------------------------- the markdownlint-cli2: line and project globs
+# (prepare()/argv only, so these need no installed markdownlint-cli2.)
+
+def _fake_ctx(tmp_path: Path, *, task: str | None = None, library: Path | None = None):
+    ws, out, scratch, inst = (tmp_path / n for n in ("ws", "out", "scratch", "inst"))
+    for d in (ws, out, scratch, inst):
+        d.mkdir(exist_ok=True)
+    inputs: dict = {}
+    if task is not None:
+        (tmp_path / "task.md").write_text(task)
+        inputs["task"] = tmp_path / "task.md"
+    if library is not None:
+        inputs["library"] = library
+    return types.SimpleNamespace(install_dir=inst, workspace=ws, outputs_dir=out,
+                                 scratch=scratch, inputs=inputs, as_check=False,
+                                 entry_point=types.SimpleNamespace(id="lint"))
+
+
+# A markdownlint-cli2: line passes --config (a file of the working copy), --configPointer and
+# --no-globs through to markdownlint-cli2; --no-globs keeps Haskap's own glob.
+def test_a_persons_run_passes_config_configpointer_and_no_globs(tmp_path):
+    ctx = _fake_ctx(tmp_path, task="markdownlint-cli2: --config package.json "
+                                   "--configPointer /markdownlint --no-globs\n")
+    (ctx.workspace / "package.json").write_text('{"markdownlint": {"MD013": false}}\n')
+    a = list(mod.RUNNER.prepare(ctx).argv)
+    assert a[a.index("--config") + 1] == str(ctx.workspace / "package.json")
+    assert a[a.index("--configPointer") + 1] == "/markdownlint"
+    assert "--no-globs" in a and "**/*.{md,markdown}" in a  # --no-globs keeps Haskap's glob
+
+
+# A config file at a non-standard name is resolved under the working copy.
+def test_config_at_a_non_standard_name(tmp_path):
+    ctx = _fake_ctx(tmp_path, task="markdownlint-cli2: --config .github/linters/.md.yml\n")
+    (ctx.workspace / ".github" / "linters").mkdir(parents=True)
+    (ctx.workspace / ".github" / "linters" / ".md.yml").write_text("config:\n  MD013: false\n")
+    a = list(mod.RUNNER.prepare(ctx).argv)
+    assert a[a.index("--config") + 1] == str(
+        ctx.workspace / ".github" / "linters" / ".md.yml")
+
+
+# When the project's top-level options file sets globs, Haskap's own positive glob is left off
+# so only the project's apply (its # exclusions stay).
+def test_project_globs_replace_haskaps_glob(tmp_path):
+    ctx = _fake_ctx(tmp_path)
+    (ctx.workspace / ".markdownlint-cli2.jsonc").write_text(
+        '{"globs": ["docs/**/*.md"], "config": {"default": true}}\n')
+    a = list(mod.RUNNER.prepare(ctx).argv)
+    assert "**/*.{md,markdown}" not in a
+    assert any(g.startswith("#") for g in a)  # the # exclusions remain
+    assert mod.project_globs(ctx.workspace, None) is True
+
+
+# A --config file that itself sets globs is honoured the same way.
+def test_config_globs_replace_haskaps_glob(tmp_path):
+    ctx = _fake_ctx(tmp_path, task="markdownlint-cli2: --config my.yaml\n")
+    (ctx.workspace / "my.yaml").write_text("globs:\n  - docs/**/*.md\nconfig:\n  default: true\n")
+    a = list(mod.RUNNER.prepare(ctx).argv)
+    assert "**/*.{md,markdown}" not in a
+
+
+# Anything but the three allow-listed options, a --config outside the working copy, and the
+# options Haskap sets are each refused with a clear message.
+def test_bad_markdownlint_options_are_refused(tmp_path):
+    for task, why in (
+            ("markdownlint-cli2: --config ../outside.yml\n", "not a file of the working copy"),
+            ("markdownlint-cli2: --output x\n", "does not take"),
+            ("markdownlint-cli2: --config\n", "needs a file"),
+            ("markdownlint-cli2: --fix\n", "Haskap sets")):
+        ctx = _fake_ctx(tmp_path, task=task)
+        with pytest.raises(ValueError, match=why):
+            mod.RUNNER.prepare(ctx)

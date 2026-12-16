@@ -53,12 +53,12 @@ def test_its_manifest_calls_no_model_and_works_on_every_connection(entry_id):
     assert_source(e)
     assert {c: support.refusal(m, c) for c in CONNECTIONS} == dict.fromkeys(CONNECTIONS, "")
     if entry_id in CHECKS:
-        # Every entry point but a fix (a change to the working copy) and Vale's metrics (a
-        # count, not findings) can act as a check.
-        # Bandit's baseline compares two commits, not a check either.
+        # Every entry point but a fix (a change to the working copy), Vale's metrics (a count,
+        # not findings) and Vale's test (its style's own rule tests, a document report) can act
+        # as a check. Bandit's baseline compares two commits, not a check either.
         assert all(p.check is not None for p in m.entry_points
                    if p.workspace != "rw" and (entry_id, p.id) not in (
-                       ("vale", "metrics"), ("bandit", "baseline")))
+                       ("vale", "metrics"), ("vale", "test"), ("bandit", "baseline")))
         assert scanner.FINDINGS in [o.glob for o in m.entry_points[0].outputs]
 
 

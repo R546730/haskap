@@ -832,6 +832,20 @@ entry_points:
       # Its JSON: one file's metrics, or an object keyed by file.
       - {name: metrics, kind: data, glob: vale-metrics.json}
     timeout_s: 1800
+  - id: test
+    summary: >-
+      Runs the test cases kept beside a style's rules in the working copy and reports which
+      passed and failed (vale test).
+    argv: [vale, test]
+    inputs:
+      # Optional: "vale: --coverage" (fail when a rule produced no alert in any case).
+      - {name: task, kind: task, required: false}
+      # Files from your Library, read-only: its rules and test cases tested instead.
+      - {name: library, kind: files, required: false}
+    outputs:
+      # Its JSON report: passed, failed, each case's result, and uncovered rules with --coverage.
+      - {name: test, kind: data, glob: vale-test.json}
+    timeout_s: 1800
 models:
   protocol: none
   connections:

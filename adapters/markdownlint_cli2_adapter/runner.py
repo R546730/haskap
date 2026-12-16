@@ -304,6 +304,80 @@ def copy_markdown(workspace: Path, dest: Path) -> int:
 
 # The globs it lints: the Markdown of the folder, nothing in SKIPPED (as a check copies it).
 GLOBS = ("**/*.{md,markdown}", *(f"#**/{d}" for d in sorted(SKIPPED)))
+# Its negation globs alone, when the project's own options limit what is linted with a
+# top-level `globs` of its own (which markdownlint-cli2 appends to the command line's): Haskap's
+# own positive glob is then left off so only the project's apply.
+GLOB_EXCLUDES = GLOBS[1:]
+# What a markdownlint-cli2: line may not give (Haskap sets them): its fix (the fix entry point),
+# its stdin formatting mode and its help. The person may give --config, --configPointer and
+# --no-globs (markdownlint_options allow-lists exactly those).
+REFUSED = ("--fix", "--format", "--help")
+
+
+# Returns: The file a markdownlint-cli2: --config names, by its absolute path, as
+#   markdownlint-cli2 resolves it against the working copy it starts in.
+# Errors: ValueError when it is not a file of the working copy.
+def config_file(workspace: Path, named: str) -> Path:
+    ws = Path(workspace).resolve()
+    path = (ws / named).resolve()
+    if not path.is_relative_to(ws) or not path.is_file():
+        raise ValueError(f"the markdownlint-cli2 config {named!r} is not a file of the working "
+                         "copy")
+    return path
+
+
+# Returns: (the markdownlint-cli2 options the task's "markdownlint-cli2:" line gives, the file
+#   a --config names or None): exactly --config <file of the working copy>, --configPointer
+#   <pointer> and --no-globs, as markdownlint-cli2 takes them (each on its own, space-separated).
+# Errors: ValueError for any other argument, or a --config/--configPointer with no value.
+def markdownlint_options(ctx) -> tuple[list[str], Path | None]:
+    raw = scanner.task_options(ctx, "markdownlint-cli2", REFUSED)
+    out: list[str] = []
+    config_path: Path | None = None
+    i = 0
+    while i < len(raw):
+        a = raw[i]
+        if a == "--config":
+            if i + 1 >= len(raw):
+                raise ValueError("the task's markdownlint-cli2: --config needs a file")
+            config_path = config_file(ctx.workspace, raw[i + 1])
+            out += ["--config", str(config_path)]
+            i += 2
+        elif a == "--configPointer":
+            if i + 1 >= len(raw):
+                raise ValueError("the task's markdownlint-cli2: --configPointer needs a pointer")
+            out += ["--configPointer", raw[i + 1]]
+            i += 2
+        elif a == "--no-globs":
+            out.append("--no-globs")
+            i += 1
+        else:
+            raise ValueError(f"the task's markdownlint-cli2: line does not take {a!r} (only "
+                             "--config <file>, --configPointer <pointer> and --no-globs)")
+    return out, config_path
+
+
+# Returns: Whether the base options markdownlint-cli2 would read set a non-empty top-level
+#   `globs` (the project limits what is linted, so Haskap's own positive glob must be left off):
+#   from the --config file ``config_path`` when it is a JSON(C) or YAML one, else the project's
+#   own top-level options file.
+def project_globs(workspace: Path, config_path: Path | None) -> bool:
+    opts: dict | None = None
+    if config_path is not None:
+        suffix = config_path.suffix.lower()
+        if suffix in (".jsonc", ".json"):
+            opts = read_options(config_path)
+        elif suffix in (".yaml", ".yml"):
+            import yaml
+
+            try:
+                doc = yaml.safe_load(config_path.read_text(encoding="utf-8", errors="replace"))
+            except (OSError, yaml.YAMLError):
+                doc = None
+            opts = doc if isinstance(doc, dict) else {}
+    else:
+        opts = next((o for d, o in option_files(workspace) if d == Path(workspace)), None)
+    return bool(opts and isinstance(opts.get("globs"), list) and opts["globs"])
 
 
 class _Runner:
@@ -331,9 +405,15 @@ class _Runner:
                     "library": str(Path(library).resolve()) if library is not None else None}
             started = ctx.scratch / "markdownlint-run.json"
             started.write_text(json.dumps(spec), encoding="utf-8")
-            globs = [*GLOBS, *((glob_literal(spec["library"]) + "/**/*.{md,markdown}",)
-                               if library is not None else ())]
-            argv, more = with_packages(ctx, [inst / NODE, SHIM, started, *globs],
+            # The task's markdownlint-cli2: line (its --config, --configPointer, --no-globs);
+            # and, where the project's own options file limits what is linted with a top-level
+            # `globs`, only Haskap's exclusions are passed so the project's globs alone apply.
+            options, config_path = markdownlint_options(ctx)
+            honour = project_globs(ws, config_path) and "--no-globs" not in options
+            base = list(GLOB_EXCLUDES if honour else GLOBS)
+            globs = [*base, *((glob_literal(spec["library"]) + "/**/*.{md,markdown}",)
+                              if library is not None else ())]
+            argv, more = with_packages(ctx, [inst / NODE, SHIM, started, *options, *globs],
                                        npm_specs(ws, project_modules(ws)), code_files(ws))
             return scanner.plan(ctx, argv, scanner.env(ctx, **more),
                                 ro=(SHIM.parent, *((Path(library),) if library else ())))

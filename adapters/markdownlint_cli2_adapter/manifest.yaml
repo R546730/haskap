@@ -71,6 +71,10 @@ entry_points:
     summary: Checks every Markdown file of the working copy against markdownlint's rules.
     argv: [node, node_modules/markdownlint-cli2/markdownlint-cli2-bin.mjs]
     inputs:
+      # Optional: a "markdownlint-cli2:" line gives --config <file of the working copy>,
+      # --configPointer <pointer> and --no-globs, as markdownlint-cli2 takes them (a person's
+      # own run only).
+      - {name: task, kind: task, required: false}
       # Files from your Library, read-only (harness.entries.run). In a person's own run it
       # runs in the working copy, reading every folder's .markdownlint-cli2.* and
       # .markdownlint.* files (.cjs and .mjs ones too), and loads their customRules,

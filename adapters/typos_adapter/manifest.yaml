@@ -56,13 +56,16 @@ entry_points:
     summary: Checks the words and file names of the working copy for common misspellings.
     argv: [typos, --isolated, --format, sarif]
     inputs:
-      # Optional: "typos: <its options>" lines (--locale en-gb, --hidden, --no-ignore, --binary, --exclude...).
+      # Optional: "typos: <its options>" lines (--locale en-gb, --hidden, --no-ignore, --binary, --exclude...),
+      # and a "formats:" line for its other reports (json, brief, long).
       - {name: task, kind: task, required: false}
       # Files from your Library, read-only (harness.entries.run).
       - {name: library, kind: files, required: false}
     outputs:
       # SARIF 2.1.0 written by typos itself (--format sarif), checked by the runner.
       - {name: findings, kind: scan-findings, glob: findings.sarif.json}
+      # Its other reports, as the task's formats: line asks (json, brief, long), each its own run.
+      - {name: reports, kind: document, glob: "reports/*", required: false}
     timeout_s: 1800
     # It can act as a check of a result or the working copy; its findings decide it.
     check: {findings: findings}
@@ -72,10 +75,13 @@ entry_points:
     # Its fixes, a change to a copy of the working copy, are its result.
     workspace: rw
     inputs:
-      # Optional: "typos: <its options>" lines.
+      # Optional: "typos: <its options>" lines; a "typos: --diff" line writes a preview of its
+      # corrections (reports/typos.diff) and leaves the working copy unchanged.
       - {name: task, kind: task, required: false}
     outputs:
       - {name: change, kind: files}
+      # The diff preview a "typos: --diff" line writes (the working copy is then unchanged).
+      - {name: reports, kind: document, glob: "reports/*", required: false}
     timeout_s: 1800
 models:
   protocol: none
@@ -111,7 +117,7 @@ risk:
   reasons:
     - Reads the working copy read-only and writes only its findings; calls no model, reaches no network and runs no command of its own.
 tests:
-  offline: [tests/entries/test_lint_entries.py]
+  offline: [tests/entries/test_lint_entries.py, tests/entries/test_typos_adapter.py]
 # Its own steps, from typos (crates/typos-cli/src/bin/typos-cli/main.rs: run_checks; file.rs:
 # the checks of each file's bytes and path; crates/typos/src/check.rs: the parser; typos-dict:
 # its dictionary of known misspellings), as this adapter runs it (runner.py: typos --isolated,

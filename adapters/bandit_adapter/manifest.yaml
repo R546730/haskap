@@ -103,7 +103,7 @@ risk:
   reasons:
     - Reads the working copy read-only and writes only its findings; calls no model, reaches no network and runs no command of its own.
 tests:
-  offline: [tests/entries/test_code_quality_entries.py]
+  offline: [tests/entries/test_code_quality_entries.py, tests/entries/test_bandit_adapter.py]
 # Its own steps, from Bandit's manager (bandit/cli/main.py: main; bandit/core/manager.py:
 # discover_files, run_tests, _parse_file; core/node_visitor.py; core/test_set.py), as this
 # adapter runs it (runner.py: its own empty settings, every test, nosec comments ignored, the
