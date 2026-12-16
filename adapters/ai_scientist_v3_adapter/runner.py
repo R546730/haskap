@@ -20,11 +20,13 @@
 #   * no Docker: `container.enabled=false`, its documented local path, inside the jail;
 #   * its paper: TinyTeX's pdflatex and bibtex from the installation on its PATH; its literature
 #     search reaches Semantic Scholar's and OpenAlex's APIs through the run's way out (manifest
-#     network.hosts); its scholarly (Google Scholar) fallback is not reachable;
+#     network.hosts), with the person's Semantic Scholar key (the semantic-scholar account,
+#     S2_API_KEY) and OpenAlex email (an `openalex:` task line, OPENALEX_EMAIL) when given, so it
+#     is not throttled; its scholarly (Google Scholar) fallback is not reachable;
 #   * concept figures need its Autoillustrate renderer, which is not installed: that step says
 #     so and the paper goes on with a plain figure (its own fallback);
 #   * the task's settings lines (`ideas:`, `replications:`, `analyses:`, `paper: on|off`,
-#     `example: circpack`) set its budgets.
+#     `example: circpack`, `openalex: you@example.org`) set its budgets and its OpenAlex email.
 #   Its run folder is written under the outputs folder (study/), with Haskap's record (run.json)
 #   and summary (summary.md).
 # Used by: harness.entries.run (loaded from this file as RUNNER).
@@ -219,6 +221,11 @@ class _Runner:
             f"exec {shlex.quote(str(python))} -I {shlex.quote(str(HERE / 'shim' / 'haskap_docker.py'))}"
             ' "$@"']) + "\n")
         bare = ctx.model.split("/", 1)[1] if "/" in ctx.model else ctx.model
+        from harness.entries import accounts
+
+        # The person's Semantic Scholar key, mapped to the name its scripts read (S2_API_KEY);
+        # empty when the account is not connected, and then its lookups stay anonymous.
+        s2_key = accounts.env_for(ctx.entry.manifest).get("SEMANTIC_SCHOLAR_API_KEY", "")
         study = ctx.inputs.get("study")
         previous = ctx.inputs.get("previous")
         library = ctx.inputs.get("library")
@@ -255,6 +262,11 @@ class _Runner:
             "TEXMFCONFIG": str(ctx.scratch / "texmf-config"),
             "HASKAP_INJAIL": str(shared),
             "DO_NOT_TRACK": "1",
+            # The person's Semantic Scholar key (its literature search's reference lookups,
+            # src/orchestrator/semantic_scholar.py and its retrieve-references skill), when the
+            # account is connected: in the orchestrator's environment and, by the pass list of
+            # its containers, in its agents' too. Without it the lookups run anonymous.
+            **({"S2_API_KEY": s2_key} if s2_key else {}),
             # Its agent image, built when the daemon does not have it (the shim), and the
             # settings Haskap's `docker` reads.
             "HASKAP_AGSCI_IMAGE": image_tag(), "HASKAP_AGSCI_IMAGE_CONTEXT": str(CONTAINER),
@@ -366,7 +378,13 @@ class _Runner:
     #   sockets, its environment, and the relay to the way out.
     def _containers(self, ctx, host, hosted, bin_dir, offered, shared) -> dict:
         from adapters._shared.host_agents import HOST_GRANT_ENV
-        from harness.entries import ask_person, broker, meter_service, rendered_skills, signin_hold
+        from harness.entries import (
+            ask_person,
+            broker,
+            meter_service,
+            rendered_skills,
+            signin_hold,
+        )
 
         # Never the orchestrator's own places (its scripts give each call only its folder),
         # except its agents' own folders in its scratch.
@@ -395,8 +413,11 @@ class _Runner:
                     **({"CLAUDE_CODE_BIN": str(bin_dir / "claude")}
                        if host == "claude-code" else {}),
                     **({"PI_CODING_AGENT_BIN": str(bin_dir / "pi")} if host == "pi" else {})},
+            # S2_API_KEY and OPENALEX_EMAIL (its reference-lookup skill, inside the container)
+            # are passed when the orchestrator's own environment has them (by name, never on the
+            # command line); absent, the lookups run anonymous, as they do without the account.
             "pass": [HOST_GRANT_ENV, "HASKAP_RISK_SOCKET", rendered_skills.SOCKET_ENV,
-                     ask_person.SOCKET_ENV],
+                     ask_person.SOCKET_ENV, "S2_API_KEY", "OPENALEX_EMAIL"],
             "grant": HOST_GRANT_ENV,
             "grant_helper": str(shared / "host_grant.py"),
             "python": IMAGE_PYTHON,
