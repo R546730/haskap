@@ -94,7 +94,11 @@ def test_its_manifest_checks_every_program_it_runs():
     pins = [ln for ln in lock.splitlines() if "==" in ln and not ln.startswith(" ")]
     assert pins and all("--hash=sha256:" in lock.split(p, 1)[1].split("\n", 2)[1]
                         for p in pins[:5])
-    assert "hydra-core==1.4.0rc3" in lock and "antlr4" not in lock and "wandb" not in lock
+    assert "hydra-core==1.4.0rc3" in lock and "antlr4" not in lock
+    # Its optional wandb is declared (so a run can log to the person's own W&B account); the lock
+    # is regenerated from requirements.in by a maintainer (its documented uv pip compile command).
+    reqs_in = (ROOT / "adapters" / "shinka_evolve_adapter" / "requirements.in").read_text()
+    assert "wandb" in reqs_in
 
 
 def test_a_task_names_its_settings_first():
@@ -102,9 +106,10 @@ def test_a_task_names_its_settings_first():
 
     assert r.parse_task("generations: 3\nmax_cost: 0.2\nMake value() bigger.") == (
         "Make value() bigger.", {"generations": 3, "max_cost": 0.2, "set": [], "config": "",
-                                 "resume": False, "jobs": {}})
+                                 "resume": False, "jobs": {}, "models": [], "bandit": ""})
     assert r.parse_task("Make it bigger.")[1] == {**r.DEFAULTS, "set": [], "config": "",
-                                                  "resume": False, "jobs": {}}
+                                                  "resume": False, "jobs": {}, "models": [],
+                                                  "bandit": ""}
     assert r.parse_task("resume: on\nGo on.")[1]["resume"] is True
     # No upper cap on generations or cost: Haskap's own spending limit and request bound hold
     # the ceiling, so a long evolution (hundreds of generations) is allowed.
@@ -124,6 +129,14 @@ def test_a_task_names_its_settings_first():
         "jobs"] == {"evaluation_jobs": 3, "proposal_jobs": 2, "db_workers": 1}
     with pytest.raises(ValueError, match="evaluation_jobs"):
         r.parse_task("evaluation_jobs: 0\nx")
+    # An ensemble of models (comma- or space-separated, kept in order, duplicates dropped) and the
+    # bandit that selects among them; its one model and its own default without the lines.
+    d, s = r.parse_task("models: alpha-1, beta/two  gamma-3\nbandit: Thompson\nGo.")
+    assert d == "Go." and s["models"] == ["alpha-1", "beta/two", "gamma-3"]
+    assert s["bandit"] == "thompson"
+    assert r.parse_task("Go.")[1]["models"] == [] and r.parse_task("Go.")[1]["bandit"] == ""
+    with pytest.raises(ValueError, match="bandit"):
+        r.parse_task("bandit: greedy\nx")
 
 
 def _ctx(tmp_path: Path, text: str) -> RunContext:
@@ -165,6 +178,60 @@ def test_its_launch_points_its_model_at_the_proxy_with_its_own_caps(tmp_path):
     (ctx.workspace / "evaluate.py").unlink()
     with pytest.raises(ValueError, match="evaluate.py"):
         _runner().prepare(ctx)
+
+
+# A "models:" line evolves with an ensemble: the whole ensemble launched as its own local
+# connections at the proxy, a bandit selecting among them, every model other than the run's own
+# registered in the run's grant role models (run.py checks the connection serves each, the run's
+# spending limit and request bound still holding), never an external key.
+def test_an_ensemble_of_models_each_maps_through_role_models(tmp_path, monkeypatch):
+    if _entry() is None:
+        pytest.skip("ShinkaEvolve is not listed")
+    from harness.entries import homes
+
+    monkeypatch.setattr(homes, "home", lambda entry_id: tmp_path / "home" / entry_id)
+    url = f"http://127.0.0.1:{broker.PROXY_PORT}"
+    plan = _runner().prepare(_ctx(
+        tmp_path, "models: claude-haiku-5-5, other-model\nbandit: thompson\nMake it bigger."))
+    argv = list(plan.argv)
+    assert [a for a in argv if a.startswith("--ensemble=")] == [
+        f"--ensemble=local/claude-haiku-5-5@{url}", f"--ensemble=local/other-model@{url}"]
+    assert argv[argv.index("--bandit") + 1] == "thompson"
+    # The run's own model (claude-haiku-5-5) needs no role-model entry; every other does, itself.
+    assert plan.role_models == {"other-model": "other-model"}
+    # Without a "models:" line: its one model, no bandit line, no role models (as before).
+    plan = _runner().prepare(_ctx(tmp_path / "one", "Make it bigger."))
+    assert [a for a in plan.argv if a.startswith("--ensemble=")] == [
+        f"--ensemble=local/claude-haiku-5-5@{url}"]
+    assert "--bandit" not in plan.argv and plan.role_models == {}
+
+
+# Its optional Weights & Biases logging: off unless the person connected their W&B account; on it,
+# their key is given to the run (never logged) and its logging turned on.
+def test_the_wandb_account_is_wired_into_the_run_when_connected(tmp_path, monkeypatch):
+    if _entry() is None:
+        pytest.skip("ShinkaEvolve is not listed")
+    from harness.entries import accounts, homes
+
+    monkeypatch.setattr(homes, "home", lambda entry_id: tmp_path / "home" / entry_id)
+    monkeypatch.setattr(accounts, "config_dir", lambda: tmp_path / "config")
+    plan = _runner().prepare(_ctx(tmp_path / "off", "Make it bigger."))
+    assert plan.env["WANDB_MODE"] == "disabled" and "WANDB_API_KEY" not in plan.env
+    assert "--wandb" not in plan.argv
+    # Without the account there is no way out to W&B's host.
+    assert plan.host_patterns == ()
+    accounts.save("wandb", {"WANDB_API_KEY": "wandb-standin-key", "WANDB_ENTITY": "my-team"})
+    plan = _runner().prepare(_ctx(tmp_path / "on", "Make it bigger."))
+    assert plan.env["WANDB_API_KEY"] == "wandb-standin-key"
+    assert plan.env["WANDB_ENTITY"] == "my-team" and plan.env["WANDB_MODE"] == "online"
+    assert "--wandb" in plan.argv
+    # With the account connected, W&B's host is reachable for that run alone, and the pattern
+    # it asks for is the one the account declares (harness.entries.way_out.ACCOUNT_PATTERNS).
+    from adapters.shinka_evolve_adapter import runner as shinka_runner
+    from harness.entries import way_out
+
+    assert plan.host_patterns == shinka_runner.WANDB_HOSTS
+    assert shinka_runner.WANDB_HOSTS == way_out.ACCOUNT_PATTERNS["wandb"]
 
 
 # The scripted model: Chat Completions, every request kept.
@@ -214,18 +281,22 @@ class Checker:
 
 @pytest.mark.skipif(not _ready(), reason="ShinkaEvolve is not installed, no sandbox or "
                                          "no exec check")
-def test_it_evolves_the_program_in_its_jail_and_the_score_is_measured_again(tmp_path):
+def test_it_evolves_the_program_in_its_jail_and_the_score_is_measured_again(tmp_path,
+                                                                            monkeypatch):
     from harness.checks import remeasure
+    from harness.entries import homes
     from harness.runtime import proxy
 
+    monkeypatch.setattr(homes, "home", lambda entry_id: tmp_path / "home" / entry_id)
     ws = tmp_path / "ws"
     ws.mkdir()
     (ws / "initial.py").write_text(INITIAL)
     (ws / "evaluate.py").write_text(EVALUATE)
     task = tmp_path / "task.md"
-    # Two proposals and two evaluations at a time (its concurrency, as a task sets it).
+    # Two proposals and two evaluations at a time (its concurrency, as a task sets it); its own
+    # Thompson bandit selecting among its models (here the run's one model) generation by generation.
     task.write_text("generations: 3\nmax_cost: 0.1\nevaluation_jobs: 2\nproposal_jobs: 2\n"
-                    "Make value() return a bigger number.\n")
+                    "bandit: thompson\nMake value() return a bigger number.\n")
     ScriptedModel.seen = []
     srv = ThreadingHTTPServer(("127.0.0.1", 0), ScriptedModel)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -247,6 +318,9 @@ def test_it_evolves_the_program_in_its_jail_and_the_score_is_measured_again(tmp_
     assert outcome.status == "completed", outcome.detail
     log = (tmp_path / "scratch" / "shinka" / "shinka.log").read_text()
     assert "Max evaluation jobs: 2" in log and "Max proposal jobs: 2" in log, log[-2000:]
+    # The bandit selection ran (shinka built and saved its Thompson sampler's state): the task's
+    # "bandit:" line flowed through to evo.llm_dynamic_selection.
+    assert list((tmp_path / "home" / ENTRY / "results").rglob("bandit_state.pkl"))
     best = json.loads((tmp_path / "out" / "best.json").read_text())
     assert best["combined_score"] == 5.0 and best["program"] == "evolved.py"
     assert (ws / "evolved.py").read_text().strip() == BETTER.strip()

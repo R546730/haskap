@@ -165,6 +165,7 @@ ACCOUNT_PATTERNS: dict[str, tuple[str, ...]] = {
     "browser-use-cloud": ("*.cdp*.browser-use.com", "*.s3.amazonaws.com",
                           "*.s3.*.amazonaws.com"),
     "aws": ("*.s3.*.amazonaws.com", "s3.*.amazonaws.com"),
+    "wandb": ("api.wandb.ai",),
 }
 # Its service's own fixed hosts, given beside those patterns to a pack whose MCP server's
 # account-only tools need them (pack.mcp by_account): Browser Use Cloud's API.

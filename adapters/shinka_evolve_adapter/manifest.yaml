@@ -37,9 +37,11 @@ entry_points:
     summary: >-
       Evolves your program against your evaluator and keeps the best: evolved.<ext> in the
       workspace and its score in best.json. First task lines may give "generations: N"
-      (default 10), "max_cost: X" (its own cap in USD, default 1), and
+      (default 10), "max_cost: X" (its own cap in USD, default 1),
       "evaluation_jobs: N", "proposal_jobs: N", "db_workers: N" (its concurrency; default its
-      own, scaled to this computer).
+      own, scaled to this computer), "models: a, b, c" (an ensemble it evolves with, each a
+      model on your connection; default your one model) and "bandit: ucb|ucb1|thompson|fixed|off"
+      (how it selects among them generation by generation; default its own).
     argv: [python, -I, shim/haskap_shinka_run.py]
     inputs:
       # What to improve, and what matters (its task system message).
@@ -89,6 +91,11 @@ network:
   # Its novelty search's embeddings (its default text-embedding-3-small), at Haskap's proxy:
   # OpenAI's on an OpenAI API key, else Haskap's own embedding model (harness.runtime.embeddings).
   embeddings: true
+# Its optional Weights & Biases logging on the person's own W&B account, connected once on its
+# Setup (harness.entries.accounts): off unless connected, never blocks a run.
+accounts: [wandb]
+account_use:
+  wandb: {why: "Logs its evolution run (its generations, scores and best programs) to your Weights & Biases account."}
 sandbox:
   # It writes its best program into the workspace; its task folder is copied into its own
   # scratch, where its programs and your evaluator run.
