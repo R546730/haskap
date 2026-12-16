@@ -100,9 +100,23 @@ Security. The download, sandbox and limits are in [macos.md](macos.md).
 
 ## Build the packages
 
-Building needs Node 26 and a checkout where `./setup.sh` has run (the icons are
-made with the checkout's `.venv`). Electron and electron-builder are pinned in
-`desktop/electron/package-lock.json`.
+On Linux, one command from the checkout builds the `.deb` and prints the line that
+installs it:
+
+```sh
+make deb                       # or: make deb ARCH=arm64
+sudo apt install ./desktop/electron/dist/Haskap-<version>-linux-<arch>.deb
+```
+
+`make deb` runs `./setup.sh --no-start` first if the checkout has no `.venv` yet (the
+icons are made with it) and `npm ci` if `desktop/electron` has no `node_modules`. It
+needs Node 22.18 or later (the release builds use Node 26) and Rust's `cargo` (the
+package carries Haskap's native helpers, compiled
+during the build): it stops and says so if `cargo` is missing. On a Mac,
+`make dist-macos` builds the Mac app the same way. Electron and electron-builder are
+pinned in `desktop/electron/package-lock.json`.
+
+The same build by hand, with the desktop app's own tests first:
 
 ```sh
 cd desktop/electron
