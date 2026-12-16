@@ -5,8 +5,12 @@
 # Used by: harness.entries.registry (listed in adapters/index.yaml), harness.entries.run,
 #   adapters/crewai_adapter/runner.py, tests/entries/test_crewai_adapter.py.
 #
-# Every model of a run is the run's own, on every connection: crewAI's llm_overlay maps whatever
-# model a project names to its OpenAI-compatible client at Haskap's proxy. Its memory and
+# Every model of a run is the run's own connection's, on every connection: crewAI's llm_overlay
+# maps whatever model a project names to its OpenAI-compatible client at Haskap's proxy. A
+# "models:" first task line lets a person's own crew give its agents, its manager and its
+# function-calling LLM different models, each a model their connection serves (role_models on the
+# run's grant, checked by run.py; the proxy forwards a request naming one to that model, the run's
+# spending limit and request bound still holding). Its memory and
 # knowledge need embeddings, which by default ask OpenAI for them: here a small pinned model in
 # its installation answers them on loopback in its jail (shim/haskap_crewai_embed.py), so they
 # work on every connection with no account. Its web search and page tools go through Haskap's
@@ -77,7 +81,9 @@ entry_points:
   - id: run
     summary: >-
       Runs your own crewAI crew or flow from the working copy, in a copy of it. The task is what
-      it works on, or its inputs as JSON; a first line "project: folder" names where it is.
+      it works on, or its inputs as JSON; a first line "project: folder" names where it is, and a
+      "models: a, b" line lets its agents, its manager and its function-calling LLM use different
+      models, each one your connection serves.
     argv: [python, -m, haskap_crewai_run]
     inputs:
       - {name: task, kind: task}
@@ -115,10 +121,18 @@ network:
   # remote MCP servers: public addresses only, through its one way out, each connection
   # recorded.
   web: public
-# Its tools' services, on the person's own accounts, for their own crew (the run entry point).
+# Its tools' services, on the person's own accounts, for their own crew (the run entry point),
+# and crewAI's own hosted platform (CrewAI AMP).
 accounts: [tavily, brave-search, serpapi, serply, linkup, spider, scrapfly, scrapegraph,
            browserbase, hyperbrowser, apify, bright-data, oxylabs, multion, patronus, e2b,
-           daytona, minds, exa, firecrawl, composio, parallel, zapier]
+           daytona, minds, exa, firecrawl, composio, parallel, zapier, crewai-amp]
+# What connecting each adds (optional; a run works without any). CrewAI AMP is crewAI's own
+# hosted platform, for a crew that uses its enterprise tools, integrations or automations.
+account_use:
+  crewai-amp:
+    why: >-
+      Its enterprise tools, your connected integrations and its automations, on your CrewAI AMP
+      account (crewai_tools' CrewaiEnterpriseTools, CrewaiPlatformTools and automation generator).
 sandbox:
   # Read; a person's own project runs in a copy of it in its scratch.
   workspace: ro

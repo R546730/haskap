@@ -4,9 +4,12 @@
 #   Python crew (crewai.utilities.project_utils.get_crews, its own discovery), a declarative flow
 #   (Flow.from_declaration) or a Python flow (get_flows), then kickoff(inputs=...). Around it,
 #   through crewAI's own extension points only:
-#   * every model is the run's: crewAI's llm_overlay maps every LLM built from any model name
-#     ("model:*") to its OpenAI-compatible client at Haskap's proxy (HASKAP_CREWAI_MODEL, its
-#     hosted_vllm provider: VLLM_BASE_URL, VLLM_API_KEY, the run's grant);
+#   * every model is the run's connection's: crewAI's llm_overlay maps every LLM built from any
+#     model name ("model:*") to its OpenAI-compatible client at Haskap's proxy
+#     (HASKAP_CREWAI_MODEL, its hosted_vllm provider: VLLM_BASE_URL, VLLM_API_KEY, the run's
+#     grant); a "models:" task line adds one model key per model it named, so a person's crew may
+#     give its agents, its manager and its function-calling LLM different models, each a model the
+#     run's connection serves (the grant's role models) and kept by the before-call hook;
 #   * a before-call hook (crewai.hooks) gives each of those LLMs the model's context window and
 #     the proxy's own wait;
 #   * its default embedder is answered on loopback (haskap_crewai_embed), and its common web
@@ -209,15 +212,20 @@ def ask_the_person_instead_of_the_terminal() -> None:
 
 # ---------------------------------------------------------------- the model
 
-# Gives each LLM of the run, before its first request, the run's model at the proxy (whatever
-# class or endpoint a project gave it), the model's context window, the proxy's own wait and the
-# transport that makes its structured answers hold on every connection
-# (haskap_crewai_model): each its own field, its client then made again with them.
-def tune_models(window: int, wait: float) -> None:
+# Gives each LLM of the run, before its first request, a model at the proxy (whatever class or
+# endpoint a project gave it), the model's context window, the proxy's own wait and the transport
+# that makes its structured answers hold on every connection (haskap_crewai_model): each its own
+# field, its client then made again with them. The model is the run's own, except that a role the
+# task listed in "models:" (an agent's, the manager's or the function-calling LLM's) keeps its own
+# name (``allowed``), which the grant's role models stand for; a model a crew names that the task
+# did not list is sent on the run's own model.
+def tune_models(window: int, wait: float, allowed: list[str]) -> None:
     import haskap_crewai_model
     from crewai.hooks import register_before_llm_call_hook
     from crewai.llms.providers.openai.completion import OpenAICompletion
 
+    run_model = os.environ["HASKAP_CREWAI_MODEL"].split("/", 1)[1]
+    allow = {run_model, *allowed}
     done: set[int] = set()
     keep: list = []
 
@@ -230,9 +238,12 @@ def tune_models(window: int, wait: float) -> None:
         if window and hasattr(llm, "context_window_size"):
             llm.context_window_size = window
         if isinstance(llm, OpenAICompletion):
-            # One a project built itself (its own endpoint, OpenAI's class) asks the run's model
-            # at the proxy too.
-            llm.model = os.environ["HASKAP_CREWAI_MODEL"].split("/", 1)[1]
+            # Every LLM asks a model at the proxy: a model a role the task named kept as itself,
+            # and the run's own model for anything else (one a project built with its own endpoint
+            # and OpenAI's class, or a model the task did not list).
+            current = llm.model or ""
+            bare = current.split("/", 1)[1] if "/" in current else current
+            llm.model = bare if bare in allow else run_model
             llm.base_url, llm.api_base = os.environ["VLLM_BASE_URL"], None
             llm.api_key, llm.api = os.environ["VLLM_API_KEY"], "completions"
             if not llm.timeout:
@@ -588,9 +599,14 @@ def main(argv: list[str]) -> int:
 
         listen(rec)
         ask_the_person_instead_of_the_terminal()
-        tune_models(int(s.get("context") or 0), float(s.get("wait") or 0))
+        tune_models(int(s.get("context") or 0), float(s.get("wait") or 0),
+                    s.get("allowed") or [])
         haskap_crewai_tools.stand_in()
-        with llm_overlay({"model:*": os.environ["HASKAP_CREWAI_MODEL"]}):
+        # model:* puts every model on the run's own; a "models:" task line adds a key per model
+        # it named, so an agent, the manager or the function-calling LLM a crew gives one runs on
+        # it (each at the proxy, on the run's connection).
+        with llm_overlay({"model:*": os.environ["HASKAP_CREWAI_MODEL"],
+                          **(s.get("roles") or {})}):
             kind, thing, defaults = load()
             record["kind"] = kind
             if kind == "crew":
