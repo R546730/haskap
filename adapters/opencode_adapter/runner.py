@@ -130,6 +130,37 @@ QUIET = {"OPENCODE_DISABLE_AUTOUPDATE": "1", "OPENCODE_DISABLE_MODELS_FETCH": "1
          "OPENCODE_DISABLE_CLAUDE_CODE": "1"}
 # The session title it would otherwise ask the model for (one more request per run).
 TITLE = "Haskap catalog run"
+# The only flag a task's "opencode:" line may give: the agent `opencode run` starts in
+# (--agent <id>, packages/cli/src/commands/commands.ts). Its model, provider, output format,
+# server and the message are the run's, which Haskap sets. (A model variant rides in the model
+# string, provider/model#variant, which is the run's model, not a flag of its own.)
+TASK_LINE_ALLOWED = frozenset({"--agent"})
+
+
+# Returns: OpenCode's own options from the task's "opencode:" lines, in order: only the agent to
+#   start in (`opencode: --agent plan`, or a project's own agent by its name), as `opencode run`
+#   takes it (--agent <id>); its default agent otherwise.
+# Errors: ValueError for anything other than a --agent with a value, or a line it cannot read.
+def task_options(task: Path) -> list[str]:
+    out: list[str] = []
+    for m in re.finditer(r"^[ \t]*opencode[ \t]*:[ \t]*(.*?)[ \t]*\r?$",
+                         Path(task).read_text(encoding="utf-8"), re.MULTILINE | re.IGNORECASE):
+        try:
+            args = shlex.split(m.group(1))
+        except ValueError as exc:
+            raise ValueError(f"the task's opencode: line cannot be read: {exc}") from None
+        i = 0
+        while i < len(args):
+            flag, eq, inline = args[i].partition("=")
+            if flag not in TASK_LINE_ALLOWED:
+                raise ValueError(f"the task's opencode: line gives {flag}, which Haskap does not "
+                                 "take there (only --agent <id>)")
+            value = inline if eq else (args[i + 1] if i + 1 < len(args) else "")
+            if not value:
+                raise ValueError(f"the task's opencode: line gives {flag} with no agent")
+            out += [flag, value]
+            i += 1 if eq else 2
+    return out
 
 
 # Returns: (its provider package, the base URL it is given) for ``ctx``: Anthropic Messages
@@ -376,8 +407,12 @@ class _Runner:
         self._install = None
         doc, project_ro, project_env = self._project(ctx, doc, conf)
         (conf / "opencode.json").write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+        extra = task_options(Path(task))
+        # The task without its "opencode:" lines (they are its options, not its message).
+        message = "".join(line for line in Path(task).read_text(encoding="utf-8").splitlines(True)
+                          if not line.lstrip().lower().startswith("opencode:"))
         inner = [str(program), "run", "--standalone", "--format", "json", "--title", TITLE,
-                 Path(task).read_text(encoding="utf-8")]
+                 *extra, message]
         # A shell started as `exec`, the arguments passed as arguments: its events kept whole.
         argv = ["/bin/sh", "-c", 'exec "$@" > "$HASKAP_STREAM"', "sh", *inner]
         hosts: tuple[str, ...] = ()
