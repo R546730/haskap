@@ -656,7 +656,9 @@ function hostPlanDraw(v, f, node, loading, {say, scope = '', picture = false}){
   const why = el('div', 'warn-note'), installsShown = new Set();
   for (const st of f.steps || []) {
     const li = el('li'); li.dataset.entry = st.entry;
-    li.append(el('b', null, st.name), st.was ? ' ' + T('(was {name})', {name: st.was}) + ' ' : ' ', st.does || st.entry_point);
+    const was = st.was ? ' ' + T('(was {name})', {name: st.was}) + ' ' : ' ';
+    if (st.title) li.append(el('b', null, st.title), ' ', el('span', 'dim', st.name), was, el('div', 'plan-does', st.does || st.entry_point));
+    else li.append(el('b', null, st.name), was, st.does || st.entry_point);
     const c = st.credit || {}, cr = el('div', 'plan-credit');
     if (c.repo) { const a = el('a', null, c.repo); a.href = c.repo; a.target = '_blank'; a.rel = 'noopener noreferrer'; cr.append(a); }
     if (st.saved_agent) {

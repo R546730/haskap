@@ -39,6 +39,7 @@ RECIPE_STEP = tools._obj({
     "entry": {**_STR, "description": "The catalog entry (a skill pack too) doing this step: its "
               "id from list_entries or search_tools; left out for a step done by saved_agent"},
     "entry_point": _STR,
+    "title": tools.STEP_TITLE,
     "does": {**_STR, "description": "What this step does, in a few words"},
     "saved_agent": tools.SAVED_AGENT,
     "agent": {**_STR, "description": "An agent extracted from the entry (its id from "
@@ -190,6 +191,8 @@ def steps_of(wf: dict) -> list[dict]:
              "does": " ".join(str(n.get("label") or n.get("task") or "").split())[:200]
              or str(n.get("entry") or n.get("agent") or ""),
              "uses": [num[u] for u in took or [] if num.get(u, k) < k]}
+        if n.get("title"):
+            s["title"] = str(n["title"])
         if n["type"] == "agent" and isinstance(n.get("saved_agent"), dict):
             # A turn of one of the person's saved agents, at the version it pins.
             s["saved_agent"] = {k2: n["saved_agent"].get(k2) for k2 in ("id", "version", "name")}
@@ -204,12 +207,13 @@ def steps_of(wf: dict) -> list[dict]:
 
 
 # Returns: Plan steps ``steps`` (as catalog_view.check_plan gives them) as a saved workflow keeps
-#   them: [{entry, entry_point, agent?, does, uses, check?}].
+#   them: [{entry, entry_point, agent?, title?, does, uses, check?}].
 def plan_steps(steps: list[dict]) -> list[dict]:
     out = []
     for s in steps:
         row = {"entry": s["entry"], "entry_point": s.get("entry_point") or "",
-               "does": s.get("does") or "", "uses": list(s.get("uses") or [])}
+               "does": s.get("does") or "", "uses": list(s.get("uses") or []),
+               **({"title": s["title"]} if s.get("title") else {})}
         if s.get("saved_agent"):
             # One of the person's saved agents, at the version pinned when it was planned.
             row["saved_agent"] = dict(s["saved_agent"])

@@ -279,6 +279,17 @@ def check_refusal(entry_id: str, entry_point: str, base: Path | None = None) -> 
             f"{', '.join(can) or 'none'})")
 
 
+# The longest short name a step is given, in characters.
+TITLE_MAX = 70
+
+
+# Returns: {"title": plan step ``s``'s short name, on one line and at most TITLE_MAX characters}, or
+#   {} for a step with none.
+def step_title(s: dict) -> dict:
+    t = " ".join(str(s.get("title") or "").split())
+    return {"title": t if len(t) <= TITLE_MAX else t[:TITLE_MAX - 1].rstrip() + "…"} if t else {}
+
+
 # Checks a proposed plan's steps: each names a listed entry and one of its entry points (the
 #   only one is taken when none is given); ``uses`` names only earlier steps; a step run as a
 #   check (``check``: {"fail_at"}) names an entry point that can act as one; a step done by one
@@ -323,7 +334,7 @@ def check_plan(steps, connection: str | None = None,
 
             a = hx.find(eid, agent, base)
             row = {"n": n, "entry": eid, "entry_point": a.entry_point, "agent": a.id,
-                   "does": str(s.get("does") or ""), "uses": list(uses),
+                   **step_title(s), "does": str(s.get("does") or ""), "uses": list(uses),
                    "credit": {**credit(a.entry), "extracted": hx.credit(a)}}
             if connection:
                 row["works_here"] = works_on(a.entry.manifest, connection)
@@ -347,7 +358,7 @@ def check_plan(steps, connection: str | None = None,
             problems.append(f"step {n}: 'uses' must list earlier step numbers")
             continue
         row = {"n": n, "entry": eid, "entry_point": ep, "does": str(s.get("does") or ""),
-               "uses": list(uses), "credit": credit(e)}
+               "uses": list(uses), "credit": credit(e), **step_title(s)}
         if s.get("check") is not None:
             chk = s["check"] if isinstance(s["check"], dict) else {}
             fail_at = str(chk.get("fail_at") or "warning")
@@ -449,7 +460,7 @@ def _saved_agent_step(n: int, s: dict, connection: str | None,
         return None, f"{hw.SAVED_AGENT_HOST}, which runs the person's agents, is not listed"
     point = (e.manifest.entry_points[0].id if e.manifest.entry_points else "")
     row = {"n": n, "entry": e.manifest.id, "entry_point": point, "saved_agent": ref,
-           "does": str(s.get("does") or ""), "uses": list(uses),
+           **step_title(s), "does": str(s.get("does") or ""), "uses": list(uses),
            "credit": {**credit(e), "saved_agent": dict(ref)}}
     if connection:
         row["works_here"] = works_on(e.manifest, connection)

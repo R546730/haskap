@@ -5314,5 +5314,10 @@
  "A run lives in the conversation it was started from. The **Workspace** button at the top says how it is doing and what it has spent of its limit (“Running 2 of 4 · $1.84 of $5.00”), with **Stop** beside it, and turns amber and says **Needs you** while the run waits for you. Its panel says how long the run has taken, with **Pause**, **Stop** or **Resume** as the run allows.": "تعيش عملية التشغيل في المحادثة التي بدأت منها. يُظهر زر **مساحة العمل** في الأعلى كيف تسير وما أنفقته من حدها («قيد التشغيل 2 من 4 · $1.84 من $5.00»)، وبجانبه **إيقاف**، ويتحول إلى اللون الكهرماني ويعرض **يحتاج إليك** ما دام التشغيل ينتظرك. وتذكر لوحته الوقت الذي استغرقه التشغيل، مع **إيقاف مؤقت** أو **إيقاف** أو **استئناف** حسب ما يسمح به التشغيل.",
  "The button opens a panel beside the chat. **Workflow** lists the steps, each with its state, its model, what it is doing now and what it made (**Graph** draws them as the live workflow), and says why a run failed and what you can do. **Deliverables** holds what each step made, each in its own viewer, what is still to come, and Haskap’s notes, the files it keeps for itself. **Activity** is everything that happened, from your first message through the run, one line each: choose a line to open it. **Changes** shows what changed in the code, and **Terminal** the commands that ran. On a phone the panel fills the screen, with **×** to close it.": "يفتح الزر لوحة بجانب الدردشة. يسرد **سير العمل** الخطوات، كل واحدة مع حالتها ونموذجها وما تفعله الآن وما أنتجته (يرسمها **رسم بياني** كسير العمل المباشر)، ويذكر لماذا فشل التشغيل وما يمكنك فعله. وتضم **المُسلَّمات** ما أنتجته كل خطوة، كلٌّ في عارضه الخاص، وما لم يأتِ بعد، وملاحظات Haskap، وهي الملفات التي يحتفظ بها لنفسه. و**النشاط** هو كل ما حدث، من رسالتك الأولى حتى التشغيل، سطر لكل شيء: اختر سطرًا لفتحه. وتعرض **التغييرات** ما تغيّر في الكود، وتعرض **الطرفية** الأوامر التي شُغّلت. على الهاتف تملأ اللوحة الشاشة، مع **×** لإغلاقها.",
  "Expand all": "توسيع الكل",
- "Collapse all": "طي الكل"
+ "Collapse all": "طي الكل",
+ "Drag to resize. Double-click to reset.": "اسحب لتغيير العرض. انقر نقرًا مزدوجًا لإعادته.",
+ "Panel width": "عرض اللوحة",
+ "Then Haskap checks the work, and you decide.": "بعد ذلك يفحص Haskap العمل، ثم القرار لك.",
+ "Then Haskap checks the work.": "بعد ذلك يفحص Haskap العمل.",
+ "Then you decide.": "بعد ذلك القرار لك."
 }

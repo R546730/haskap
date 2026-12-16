@@ -256,3 +256,25 @@ def test_a_saved_agent_steps_skill_packs_are_asked_about(monkeypatch):
                                                           "label": "Yes"}}}}
     assert planner.licence_problems(said, steps) == []
     assert planner.licence_blockers({"plan": steps})
+
+
+# A step's short name, which Haskap gives it for the person, goes from the plan to the run's
+# workflow and into a saved workflow; it is one short line, and a step may have none.
+def test_a_steps_short_name_reaches_its_workflow():
+    from harness.host import workflow as hw
+
+    steps, why = catalog_view.check_plan([
+        {"entry": "superpowers", "title": " The  fix\n", "does": "Build the fix. Then test it."},
+        {"entry": "superpowers", "title": "x" * 200, "does": "more"},
+        {"entry": "superpowers", "does": "the rest"}])
+    assert not why, why
+    assert steps[0]["title"] == "The fix" and "title" not in steps[2]
+    assert len(steps[1]["title"]) == catalog_view.TITLE_MAX
+    wf = planner.plan_to_workflow({"title": "t", "goal": "g", "kill_criteria": ["k"]}, steps)
+    first, _second, third = wf["nodes"][:3]
+    assert (first["title"], first["label"]) == ("The fix", "Build the fix. Then test it.")
+    assert "title" not in third and "title" not in hw.parse(wf).model_dump(exclude_none=True)["nodes"][2]
+    assert workflow_recipes.plan_steps(steps)[0]["title"] == "The fix"
+    assert [s.get("title") for s in workflow_recipes.steps_of(wf)][::2] == ["The fix", None]
+    for step in (tools.PLAN_STEP, workflow_recipes.RECIPE_STEP):
+        assert "title" in step["properties"]

@@ -331,16 +331,17 @@ function erFiles(box, me, over){
   box.textContent = '';
   const groups = me.dv.groups.filter(g => (g.deliverables || []).length), all = groups.flatMap(g => g.deliverables), ready = all.filter(erReady).length;
   const rows = [], secs = [], long = all.length > WS_LONG, keyOf = g => 'd:' + id + ':' + g.node, again = () => erFiles(box, me, over);
-  // (With many, the steps working now and the last that made something are open; the others say how much they hold.)
+  // (With many, the steps working now and the last that made something are open; the others say how much they hold. A step
+  // that will make nothing more and made nothing only says so.)
   const last = groups.filter(g => g.deliverables.some(erReady)).pop();
-  for (const g of groups) wsIsOpen(keyOf(g), !long || g === last || (g.state === 'working' && !over) || g.deliverables.some(d => d.id === me.pick));
+  for (const g of groups) wsIsOpen(keyOf(g), (!long && (!over || g.deliverables.some(erReady))) || g === last || (g.state === 'working' && !over) || g.deliverables.some(d => d.id === me.pick));
   if (me.pick) for (const g of groups) if (g.deliverables.some(d => d.id === me.pick)) wsFolds.set(keyOf(g), true);
   for (const g of groups) {
-    const stage = (me.v.stages || []).find(x => x.id === g.node), label = stage ? crStageFor(me.v, stage) : '';
+    const stage = (me.v.stages || []).find(x => x.id === g.node), [title, label] = stage ? crStageHead(me.v, stage) : [g.entry_name, ''], none = over && !g.deliverables.some(erReady);
     const sec = el('section', 'ws-sec er-dv-group'), head = el('h3', 'ws-h er-dv-head'), ul = el('ul', 'ws-list'); sec.dataset.part = 'run-group'; sec.dataset.node = g.node;
-    head.append(window.HaskapStatus.icon(stage ? stage.state : 'planned'), el('b', null, g.entry_name)); if (label) head.append(el('span', null, label));
+    head.append(window.HaskapStatus.icon(stage ? stage.state : 'planned'), el('b', null, title)); if (label) head.append(el('span', null, label));
     for (const d of g.deliverables) { const r = !erReady(d) ? erNext(d, g, over) : d.view === 'code-diff' ? erCodeRow(me, d, g) : erRow(id, d, g); r.dataset.kind = d.view; rows.push(r); ul.append(r); }
-    const n = el('span', 'ws-fold-n', T('{ready} of {total} ready', {ready: g.deliverables.filter(erReady).length, total: g.deliverables.length})); if (long) head.append(n);
+    const n = el('span', 'ws-fold-n', none ? T('Not made') : T('{ready} of {total} ready', {ready: g.deliverables.filter(erReady).length, total: g.deliverables.length})); if (long || none) head.append(n);
     wsFoldHead(box, head, keyOf(g), again);
     sec.append(head, ul); secs.push(sec);
   }

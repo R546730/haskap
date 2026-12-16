@@ -5305,5 +5305,10 @@
  "A run lives in the conversation it was started from. The **Workspace** button at the top says how it is doing and what it has spent of its limit (“Running 2 of 4 · $1.84 of $5.00”), with **Stop** beside it, and turns amber and says **Needs you** while the run waits for you. Its panel says how long the run has taken, with **Pause**, **Stop** or **Resume** as the run allows.": "실행은 시작한 대화 안에 있습니다. 상단의 **작업 공간** 버튼에 실행 상태와 한도 중 지출한 금액(“실행 중 2/4 · $5.00 중 $1.84”)이 표시되고 그 옆에 **중지**가 있으며, 실행이 사용자를 기다리는 동안 주황색으로 바뀌고 **확인이 필요함**이라고 표시됩니다. 패널에는 걸린 시간이 표시되며, 실행 상태에 따라 **일시 중지**, **중지** 또는 **재개**가 있습니다.",
  "The button opens a panel beside the chat. **Workflow** lists the steps, each with its state, its model, what it is doing now and what it made (**Graph** draws them as the live workflow), and says why a run failed and what you can do. **Deliverables** holds what each step made, each in its own viewer, what is still to come, and Haskap’s notes, the files it keeps for itself. **Activity** is everything that happened, from your first message through the run, one line each: choose a line to open it. **Changes** shows what changed in the code, and **Terminal** the commands that ran. On a phone the panel fills the screen, with **×** to close it.": "이 버튼은 채팅 옆에 패널을 엽니다. **워크플로**에는 각 단계가 상태, 모델, 지금 하는 일, 만든 것과 함께 나열되고(**그래프**는 실시간 워크플로로 그려 줍니다), 실행이 실패한 이유와 할 수 있는 일이 표시됩니다. **결과물**에는 각 단계가 만든 것(각각 전용 뷰어로 열림), 아직 남은 것, Haskap의 메모(스스로 쓰려고 보관하는 파일)가 있습니다. **활동**에는 첫 메시지부터 실행까지 일어난 모든 일이 한 줄씩 표시됩니다. 줄을 선택하면 열립니다. **변경 사항**에는 코드에서 바뀐 내용이, **터미널**에는 실행된 명령이 표시됩니다. 휴대폰에서는 패널이 화면 전체를 채우며 **×**로 닫습니다.",
  "Expand all": "모두 펼치기",
- "Collapse all": "모두 접기"
+ "Collapse all": "모두 접기",
+ "Drag to resize. Double-click to reset.": "드래그하여 너비를 조절하고, 두 번 클릭하면 되돌립니다.",
+ "Panel width": "패널 너비",
+ "Then Haskap checks the work, and you decide.": "그런 다음 Haskap이 작업을 확인하고 사용자가 결정합니다.",
+ "Then Haskap checks the work.": "그런 다음 Haskap이 작업을 확인합니다.",
+ "Then you decide.": "그런 다음 사용자가 결정합니다."
 }

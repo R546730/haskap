@@ -139,7 +139,7 @@ function paRounds(run){
   for (const g of by.values()) {
     const s = stages.find(x => x.id === g.node) || {}, fl = v.failure && v.failure.node === g.node ? v.failure : null;
     g.rows.sort((a, b) => crSecs(a.at) - crSecs(b.at));
-    g.name = s.id ? crStageName(v, s) : crStepName(v, g.node); g.label = s.id ? crStageFor(v, s) : '';
+    [g.name, g.label] = s.id ? crStageHead(v, s) : [crStepName(v, g.node), ''];
     if (g.now && s.state) { g.state = s.state; g.ended = g.ended || crSecs(s.ended); }
     g.state = {working: 'running', blocked: 'failed'}[g.state] || g.state || 'completed';
     g.why = g.now && s.state === 'failed' ? sentence((fl && fl.reason) || s.detail) : '';

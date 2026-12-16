@@ -5305,5 +5305,10 @@
  "A run lives in the conversation it was started from. The **Workspace** button at the top says how it is doing and what it has spent of its limit (“Running 2 of 4 · $1.84 of $5.00”), with **Stop** beside it, and turns amber and says **Needs you** while the run waits for you. Its panel says how long the run has taken, with **Pause**, **Stop** or **Resume** as the run allows.": "运行存在于启动它的对话中。顶部的 **工作区** 按钮显示它的状况以及已花费的上限额度（“运行中 2/4 · $1.84/$5.00”），旁边有 **停止**；运行等待你时，按钮会变成琥珀色并显示 **需要你**。它的面板显示运行已用的时间，并根据运行状态提供 **暂停**、**停止** 或 **继续**。",
  "The button opens a panel beside the chat. **Workflow** lists the steps, each with its state, its model, what it is doing now and what it made (**Graph** draws them as the live workflow), and says why a run failed and what you can do. **Deliverables** holds what each step made, each in its own viewer, what is still to come, and Haskap’s notes, the files it keeps for itself. **Activity** is everything that happened, from your first message through the run, one line each: choose a line to open it. **Changes** shows what changed in the code, and **Terminal** the commands that ran. On a phone the panel fills the screen, with **×** to close it.": "该按钮会在聊天旁打开一个面板。**工作流** 列出各个步骤，包括每一步的状态、模型、正在做的事和产出（**图** 会把它们画成实时工作流），并说明运行为何失败以及你可以做什么。**交付物** 包含每个步骤的产出（各自在自己的查看器中打开）、尚待产出的内容以及 Haskap 的笔记（它留给自己用的文件）。**活动** 是从你的第一条消息到运行所发生的一切，每件事一行：选择一行即可展开。**更改** 显示代码中更改的内容，**终端** 显示运行过的命令。在手机上，面板会占满屏幕，用 **×** 关闭。",
  "Expand all": "全部展开",
- "Collapse all": "全部收起"
+ "Collapse all": "全部收起",
+ "Drag to resize. Double-click to reset.": "拖动可调整宽度，双击可还原。",
+ "Panel width": "面板宽度",
+ "Then Haskap checks the work, and you decide.": "然后由 Haskap 检查成果，再由你决定。",
+ "Then Haskap checks the work.": "然后由 Haskap 检查成果。",
+ "Then you decide.": "然后由你决定。"
 }

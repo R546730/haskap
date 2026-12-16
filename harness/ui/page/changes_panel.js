@@ -90,10 +90,10 @@ function chChanges(box, on){
   if (focus) { const n = [...box.querySelectorAll('[data-key]')].find(x => x.dataset.key === focus); if (n) n.focus({preventScroll: true}); }
 }
 
-// Returns: step node of run view rv as it is named beside what it did ("Claude Code · Home page").
+// Returns: step node of run view rv as it is named beside what it did ("Home page · Claude Code").
 function chStep(rv, node){
   const s = (rv.stages || []).find(x => x.id === node); if (!s) return crStepName(rv, node);
-  const label = crStageFor(rv, s); return crStageName(rv, s) + (label ? ' · ' + label : '');
+  return crStageHead(rv, s).filter(Boolean).join(' · ');
 }
 
 // A change of Haskap's in its workspace (action a of conversation cid; pick: the one asked for): what it did and

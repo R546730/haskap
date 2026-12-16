@@ -45,6 +45,8 @@ const WS_CSS = `
    run to the top), so the button covers nothing of what scrolls; beside an open panel, not under it. */
 @media (min-width:861px){.main.gutter-title:has(> .hdr .ws-open) > .hdr{position:relative}}
 .main.cr-open{padding-inline-end:var(--cr-w)}
+/* (The chat beside it is narrow: its margins are a phone's, so its words and its box keep the room.) */
+@media (min-width:861px){.main.cr-open .thread,.main.cr-open .composer{padding-inline:20px}.main.cr-open .er-page > .composer{padding-inline:0}}
 .cr-side{--cr-pad:14px;position:absolute;top:0;inset-inline-end:0;bottom:0;width:var(--cr-w);box-sizing:border-box;display:flex;flex-direction:column;
   background:var(--bg);border-inline-start:1px solid var(--line);z-index:30;min-width:0}
 .cr-side-head{display:flex;align-items:center;gap:8px;padding:10px var(--cr-pad);border-bottom:1px solid var(--line-soft)}
@@ -53,7 +55,12 @@ const WS_CSS = `
 .cr-side-body{flex:1;min-height:0;overflow:auto;padding:14px var(--cr-pad) 18px;display:grid;align-content:start;gap:12px;font-size:14px}
 .cr-side-body > section{display:grid;gap:14px;min-width:0}.cr-side-body > section[hidden]{display:none}
 :root{--cr-w:clamp(360px,40vw,620px)}
-@media (max-width:860px){.main.cr-open{padding-inline-end:0}.cr-side{position:fixed;inset:0;width:auto;z-index:80;border-inline-start:0}}
+/* Its edge, dragged to make it wider or narrower. */
+.ws-grip{position:absolute;top:0;bottom:0;inset-inline-start:-6px;width:12px;cursor:ew-resize;touch-action:none;display:grid;place-items:center;z-index:3}
+.ws-grip::before{content:"";width:4px;height:44px;border-radius:min(2px,var(--r-cap));background:var(--line);transition:background .15s,height .15s}
+.ws-grip:hover::before,.ws-grip:focus-visible::before,.ws-grip[data-on]::before{background:var(--accent);height:72px}.ws-grip:focus-visible{outline:none}
+body.ws-sizing,body.ws-sizing *{cursor:ew-resize;user-select:none}
+@media (max-width:860px){.ws-grip{display:none}.main.cr-open{padding-inline-end:0}.cr-side{position:fixed;inset:0;width:auto;z-index:80;border-inline-start:0}}
 /* A quiet note, as every note of the chat (new_planner.js .np-quiet). */
 .ws-note{margin:0;text-align:center;color:var(--dim);font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
 .ws-note[data-ok=false]{color:var(--st-failed)}
@@ -63,6 +70,7 @@ const WS_CSS = `
 .ws-fold{display:flex;align-items:center;gap:10px}.ws-fold .ws-h{flex:1;min-width:0}
 [data-part=ws-own][data-fold]{border-top:1px solid var(--line-soft);padding-top:14px}.ws-list[hidden]{display:none}
 .ws-fold-head{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-height:28px;padding:2px 0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer;scroll-margin-top:50px}.ws-fold-head:hover{background:none}.ws-fold-head:hover b{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--dim)}
+.ws-fold-head > :not(b){flex:none}.ws-fold-head b{min-width:0}
 .ws-fold-head .ws-fold-n{margin-inline-start:auto;white-space:nowrap;font-size:12.5px;font-variant-numeric:tabular-nums}.ws-fold-all{flex:none;white-space:nowrap}
 /* What a long tab holds, with Expand all, stays in view above it. */
 .ws-bar{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;position:sticky;top:-14px;z-index:2;margin:-14px 0 0;padding:14px 0 8px;background:var(--bg)}.ws-bar .ws-fold-all{margin-inline-start:auto}
@@ -264,9 +272,9 @@ function wsOpen(tab, o = {}){
     x.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>'; x.onclick = () => wsClose();
     const body = el('div', 'cr-side-body'), parts = {};
     for (const [k] of WS_TABS) { const p = parts[k] = el('section'); p.dataset.part = 'ws-' + k; p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', 'ws-tab-' + k); p.hidden = true; body.append(p); }
-    head.append(tabs, x); side.append(head, body);
+    head.append(tabs, x); side.append(wsGrip(side), head, body);
     side.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); wsClose(); } });
-    const main = document.querySelector('.main'); if (main) { main.append(side); main.classList.add('cr-open'); }
+    const main = document.querySelector('.main'); if (main) { main.append(side); main.classList.add('cr-open'); wsSize(wsWidth); }
     wsPanel = {side, tabs, body, parts, tab: '', opened: '', sig: ''};
     if (wsButton) wsButton.b.setAttribute('aria-pressed', 'true');
   }
@@ -283,6 +291,40 @@ function wsOpen(tab, o = {}){
   if (run && o.dv) run.drawFiles();
   const t = wsPanel.tabs.querySelector('[aria-selected=true]'); if (t && !wsPanel.side.contains(document.activeElement)) t.focus({preventScroll: true});
   if (t) t.scrollIntoView({block: 'nearest', inline: 'nearest'});
+}
+
+// The panel's width as the person left it, in pixels (0: its own), kept in this browser; the narrowest it is
+// made, and what is always left for the chat beside it.
+const WS_WIDTH_KEY = 'workspace-width', WS_NARROW = 360, WS_CHAT = 380;
+let wsWidth = (() => { try { return Number(localStorage.getItem(WS_WIDTH_KEY)) || 0; } catch (e) { return 0; } })();
+// Gives the panel width w (0: its own), within what the window has room for. Returns the width given.
+function wsSize(w){
+  const main = document.querySelector('.main'), root = document.documentElement; if (!main) return 0;
+  if (!w) { root.style.removeProperty('--cr-w'); return 0; }
+  w = Math.round(Math.max(WS_NARROW, Math.min(w, main.clientWidth - WS_CHAT))); root.style.setProperty('--cr-w', w + 'px'); return w;
+}
+addEventListener('resize', () => { if (wsPanel && wsWidth) wsSize(wsWidth); });
+// The edge of panel side that is dragged (or moved with the arrow keys) to size it; a double press gives it
+// its own width again. Returns its element.
+function wsGrip(side){
+  const g = el('div', 'ws-grip'); g.dataset.part = 'ws-grip'; g.tabIndex = 0; g.setAttribute('role', 'separator'); g.setAttribute('aria-orientation', 'vertical');
+  g.setAttribute('aria-label', T('Panel width')); g.title = T('Drag to resize. Double-click to reset.');
+  const said = () => { const r = side.getBoundingClientRect(), main = document.querySelector('.main'); g.setAttribute('aria-valuemin', String(WS_NARROW)); g.setAttribute('aria-valuemax', String(Math.max(WS_NARROW, main ? main.clientWidth - WS_CHAT : 0))); g.setAttribute('aria-valuenow', String(Math.round(r.width))); };
+  const keep = () => { try { if (wsWidth) localStorage.setItem(WS_WIDTH_KEY, String(wsWidth)); else localStorage.removeItem(WS_WIDTH_KEY); } catch (e) { /* this page only */ } said(); };
+  // (The panel is at the window's end: in a language read from the right, at its left.)
+  const rtl = () => getComputedStyle(side).direction === 'rtl';
+  g.onpointerdown = e => {
+    if (e.button) return; e.preventDefault(); g.focus({preventScroll: true}); g.setPointerCapture(e.pointerId); g.dataset.on = ''; document.body.classList.add('ws-sizing');
+    const r = side.getBoundingClientRect(), from = e.clientX, was = r.width; let moved = false;
+    g.onpointermove = m => { const d = (m.clientX - from) * (rtl() ? 1 : -1); if (!moved && Math.abs(d) < 3) return; moved = true; wsWidth = wsSize(was + d); };
+    g.onpointerup = g.onpointercancel = () => { g.onpointermove = g.onpointerup = g.onpointercancel = null; delete g.dataset.on; document.body.classList.remove('ws-sizing'); if (moved) keep(); };
+  };
+  g.ondblclick = () => { wsWidth = wsSize(0); keep(); };
+  g.onkeydown = e => {
+    const step = {ArrowLeft: 1, ArrowRight: -1}[e.key]; if (!step) return;
+    e.preventDefault(); wsWidth = wsSize(side.getBoundingClientRect().width + step * 40 * (rtl() ? -1 : 1)); keep();
+  };
+  g.onfocus = said; return g;
 }
 
 // Keeps the open tab in the conversation's address (tab '': closed), so a reload opens it again.

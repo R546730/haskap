@@ -1785,6 +1785,7 @@ def stages_of(folder: Path, wf, state: str, outcome: str = "") -> list[dict]:
             now = ("planned" if state in ("running", "starting", "waiting", "paused")
                    else "skipped" if outcome == "completed" else "not_reached")
         out.append({"id": nid, "type": str(n.get("type")), "label": str(n.get("label") or ""),
+                    "title": str(n.get("title") or ""),
                     "entry": str(name or n.get("entry") or n.get("agent") or ""),
                     "model": str(n.get("model") or ""), "calls_model": _step_calls(n),
                     "state": now, "began": began.get(nid, ""),

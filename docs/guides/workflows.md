@@ -176,8 +176,11 @@ limit: "Workspace · Running 2 of 4 · $1.84 of $5.00", with **Stop** beside it,
 
 * **Workflow**: how long the run has taken and what it has spent of its limit,
   with **Pause**, **Stop** or **Resume** as the run allows; why it failed, with
-  what can be done; and its steps, each with its state, its model, its time, what
-  it is doing now and what it made. **Graph** draws them as the live workflow.
+  what can be done; and its steps, each with a short name that says what it is
+  for, who does it, its state, its model, its time, what it is doing now and what it
+  made; press one to read its instructions whole. Haskap's checks and your decision
+  are said in a line after the steps, and become steps once they are reached.
+  **Graph** draws them as the live workflow.
 * **Deliverables**: what each step made, in the workflow's order, ready to open or
   download, and what is still to come; by kind, with a search when there are
   many; Haskap's checks; and, folded, **Haskap's notes**, the files it keeps for
@@ -196,7 +199,9 @@ Nothing long opens by itself. A change of more than three files starts as the li
 of its files, with a search once there are more than eight; with many deliverables or
 commands, only the steps working now and the latest are open, and the others say how
 many they hold. Press a heading to open or fold it, or use **Expand all** and
-**Collapse all**; what you open or fold stays so while the run goes on.
+**Collapse all**; what you open or fold stays so while the run goes on. Drag the
+panel's edge to make it wider or narrower (or focus it and use the arrow keys);
+double-click the edge to reset it.
 
 Each step that ends is a short line in the chat.
 

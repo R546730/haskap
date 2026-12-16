@@ -5314,5 +5314,10 @@
  "A run lives in the conversation it was started from. The **Workspace** button at the top says how it is doing and what it has spent of its limit (“Running 2 of 4 · $1.84 of $5.00”), with **Stop** beside it, and turns amber and says **Needs you** while the run waits for you. Its panel says how long the run has taken, with **Pause**, **Stop** or **Resume** as the run allows.": "הרצה נמצאת בשיחה שממנה היא הותחלה. הכפתור **סביבת עבודה** למעלה אומר מה מצבה וכמה היא הוציאה מהמגבלה שלה (“פועלת 2 מתוך 4 · $1.84 מתוך $5.00”), עם **עצירה** לידו, והופך לענבר ואומר **צריכה אותך** כשההרצה מחכה לך. החלונית שלו אומרת כמה זמן ההרצה נמשכת, עם **השהיה**, **עצירה** או **המשך** לפי מה שההרצה מאפשרת.",
  "The button opens a panel beside the chat. **Workflow** lists the steps, each with its state, its model, what it is doing now and what it made (**Graph** draws them as the live workflow), and says why a run failed and what you can do. **Deliverables** holds what each step made, each in its own viewer, what is still to come, and Haskap’s notes, the files it keeps for itself. **Activity** is everything that happened, from your first message through the run, one line each: choose a line to open it. **Changes** shows what changed in the code, and **Terminal** the commands that ran. On a phone the panel fills the screen, with **×** to close it.": "הכפתור פותח חלונית ליד הצ׳אט. **תהליך עבודה** מציג את השלבים, כל אחד עם מצבו, המודל שלו, מה שהוא עושה עכשיו ומה שהוא יצר (**גרף** מצייר אותם כתהליך העבודה החי), ואומר למה הרצה נכשלה ומה אפשר לעשות. **תוצרים** מכיל את מה שכל שלב יצר, כל אחד בתצוגה משלו, את מה שעוד בדרך ואת ההערות של Haskap, הקבצים שהוא שומר לעצמו. **פעילות** היא כל מה שקרה, מההודעה הראשונה שלך ועד ההרצה, שורה לכל דבר: בחירה בשורה פותחת אותה. **שינויים** מציג מה השתנה בקוד, ו**טרמינל** את הפקודות שרצו. בטלפון החלונית ממלאת את המסך, עם **×** לסגירה.",
  "Expand all": "הרחבת הכול",
- "Collapse all": "כיווץ הכול"
+ "Collapse all": "כיווץ הכול",
+ "Drag to resize. Double-click to reset.": "אפשר לגרור כדי לשנות את הרוחב. לחיצה כפולה מאפסת אותו.",
+ "Panel width": "רוחב החלונית",
+ "Then Haskap checks the work, and you decide.": "אחר כך Haskap בודק את העבודה, וההחלטה שלך.",
+ "Then Haskap checks the work.": "אחר כך Haskap בודק את העבודה.",
+ "Then you decide.": "אחר כך ההחלטה שלך."
 }

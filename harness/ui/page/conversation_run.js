@@ -41,22 +41,25 @@ const CONV_RUN_CSS = `
 .cr-progress{display:grid;gap:14px;min-width:0}
 .cr-steps{list-style:none;margin:0;padding:0}.cr-steps[hidden]{display:none}
 .cr-steps > li + li{border-top:1px solid var(--line-soft)}
-.cr-step{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:1px 12px;width:100%;padding:10px 2px;border:0;background:none;color:inherit;font:inherit;text-align:start;align-items:start;min-height:0;border-radius:min(8px,var(--r-cap))}
+.cr-step{display:grid;grid-template-columns:20px minmax(0,1fr) auto 14px;gap:1px 12px;width:100%;padding:10px 2px;border:0;background:none;color:inherit;font:inherit;text-align:start;align-items:start;min-height:0;border-radius:min(8px,var(--r-cap))}
 button.cr-step{cursor:pointer}button.cr-step:hover{background:var(--panel)}
 .cr-steps .cr-step .st-ic{width:18px;height:18px;margin-top:2px}
 .cr-step-name{font-weight:600;overflow-wrap:anywhere;min-width:0}.cr-steps li[data-state=planned] .cr-step-name,.cr-steps li[data-state=not_reached] .cr-step-name,.cr-steps li[data-state=skipped] .cr-step-name{font-weight:500}
 .cr-step-when{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}.cr-step-when .np-tl-timer{font-size:13px}
+.cr-step > .ui-chev{margin-top:4px;color:var(--dim)}
+.cr-step-asked{display:grid;gap:8px;justify-items:start;margin:0 2px 12px 32px;padding:10px 12px;border:1px solid var(--line-soft);border-radius:min(10px,var(--r-cap));background:var(--raised);font-size:13.5px;min-width:0;overflow-wrap:anywhere}[dir=rtl] .cr-step-asked{margin:0 32px 12px 2px}.cr-step-asked .md{min-width:0;max-width:100%}.cr-step-asked .md > :first-child{margin-top:0}.cr-step-asked .md > :last-child{margin-bottom:0}
+.cr-steps > .cr-then{padding:11px 2px 4px 32px;color:var(--dim);font-size:13px}[dir=rtl] .cr-steps > .cr-then{padding:11px 32px 4px 2px}
 .cr-step-model{grid-column:2 / -1;color:var(--dim);font-size:12.5px;overflow-wrap:anywhere}
 .cr-step-made{display:flex;flex-wrap:wrap;gap:6px;padding:0 2px 11px 32px}[dir=rtl] .cr-step-made{padding:0 32px 11px 2px}
 .cr-made{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;border:1px solid var(--line);border-radius:min(9px,var(--r-cap));background:var(--raised);color:var(--ink);font:inherit;font-size:12.5px;font-weight:550;cursor:pointer;max-width:100%;overflow-wrap:anywhere;text-align:start}
 .cr-made:hover{border-color:var(--accent-ring)}.cr-made .add{color:var(--st-completed)}.cr-made .del{color:var(--st-failed)}
-.cr-view{display:flex;gap:6px}.cr-view button{min-height:30px;padding:0 13px;border:1px solid var(--line);border-radius:min(999px,var(--r-cap));background:transparent;color:var(--dim);font:inherit;font-size:13px;cursor:pointer}
-.cr-view button:hover{color:var(--ink)}.cr-view button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent-ring);color:var(--ink);font-weight:600}
+.cr-view{display:flex;gap:6px;align-items:center}.cr-view .ws-fold-all{margin-inline-start:auto}.cr-view .ws-fold-all[hidden]{display:none}.cr-view button[data-view]{min-height:30px;padding:0 13px;border:1px solid var(--line);border-radius:min(999px,var(--r-cap));background:transparent;color:var(--dim);font:inherit;font-size:13px;cursor:pointer}
+.cr-view button[data-view]:hover{color:var(--ink)}.cr-view button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent-ring);color:var(--ink);font-weight:600}
 .cr-step-what{grid-column:2 / -1;color:var(--dim);font-size:13px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .cr-steps li[data-state=failed] .cr-step-what{color:var(--st-failed);-webkit-line-clamp:4}
 .cr-side-body .er-graph{height:min(calc(100dvh - 250px),760px);min-height:320px}
 .cr-graph[hidden]{display:none}
-@media (max-width:860px){.cr-view button,.cr-made{min-height:38px}.cr-side-body .er-graph{height:min(calc(100dvh - 200px),680px)}}
+@media (max-width:860px){.cr-view button[data-view],.cr-made{min-height:38px}.cr-side-body .er-graph{height:min(calc(100dvh - 200px),680px)}}
 /* A run's notes and its dividers look as the chat's (new_planner.js .np-quiet, .np-notice). */
 .cr-note{margin:0;text-align:center;color:var(--dim);font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
 .cr-note[data-tone=bad]{color:var(--st-failed)}.cr-note[data-tone=live]{color:var(--link)}
@@ -299,7 +302,19 @@ function crStageName(v, s){
   if (s.type === 'check') return /^check-/.test(s.id) ? crStepName(v, s.id) : T('Haskap’s checks');
   return s.entry || s.label || crStepName(v, s.id);
 }
-// Returns: what step s of run v is for, beside its name: the label its plan gave it, where it says more.
+// The longest short name read off a step's instructions, in characters.
+const CR_SHORT = 60;
+// Returns: the first sentence of text, cut at a word where it is long.
+function crShort(text){
+  const t = String(text || '').trim().split(/[.!?](?=\s|$)|[。！？\n]/)[0].trim(); if (t.length <= CR_SHORT) return t;
+  const cut = t.slice(0, CR_SHORT), at = cut.lastIndexOf(' '); return (at > CR_SHORT / 2 ? cut.slice(0, at) : cut).replace(/[\s,，、]+$/, '') + '…';
+}
+// Returns: how step s of run v heads its line in every tab: [what it is for, in a few words, who does it], as
+// three steps of one agent are told apart by what they are for; [who, ''] for one with no words of its own.
+function crStageHead(v, s){
+  const name = crStageName(v, s), title = s.title || crShort(crStageFor(v, s)); return title ? [title, name] : [name, ''];
+}
+// Returns: the instructions step s of run v was given by its plan, or '' when they say no more than its name.
 const crStageFor = (v, s) => s.label && s.label !== crStageName(v, s) && s.type !== 'check' && s.type !== 'person' ? s.label : '';
 
 // Returns: the model step s of run v works on, as it is said: the one its last request went to, else the one
@@ -318,22 +333,31 @@ function crSteps(list, me){
   list.textContent = '';
   const did = new Set(), now = {};
   for (const e of act.all) if (e.node && !['step', 'control'].includes(e.kind)) { did.add(e.node); if (e.kind !== 'note') now[e.node] = paWords(e).map(w => w[0]).join(' '); }
-  for (const s of v.stages || []) {
-    const name = crStageName(v, s), li = el('li'); li.dataset.part = 'run-step'; li.dataset.node = s.id; li.dataset.state = s.state;
-    const row = el(did.has(s.id) ? 'button' : 'div', 'cr-step');
-    if (did.has(s.id)) { row.type = 'button'; row.dataset.key = s.id; row.title = T('Show what it did'); row.onclick = () => wsOpen('activity', {node: s.id, name}); }
+  // (Haskap's checks and your decision are what follows the work: a line says so, and each is a step of its own
+  // only once it is reached.)
+  const ahead = s => ['check', 'person'].includes(s.type) && ['planned', 'not_reached', 'skipped'].includes(s.state);
+  const key = s => 'w:' + me.rid + ':' + s.id, opens = [], again = () => crSteps(list, me);
+  for (const s of (v.stages || []).filter(x => !ahead(x))) {
+    const [name, who] = crStageHead(v, s), asked = crStageFor(v, s), li = el('li'); li.dataset.part = 'run-step'; li.dataset.node = s.id; li.dataset.state = s.state;
+    // Pressed, it shows its instructions whole; one with none of its own opens what it did.
+    const row = el(asked || did.has(s.id) ? 'button' : 'div', 'cr-step'), shows = () => wsOpen('activity', {node: s.id, name}), open = !!asked && wsIsOpen(key(s), false);
+    if (asked) { opens.push(key(s)); row.type = 'button'; row.dataset.key = key(s); row.setAttribute('aria-expanded', String(open)); row.onclick = () => { wsSetOpen(key(s), !open); again(); wsFocusKey(list, key(s)); }; }
+    else if (did.has(s.id)) { row.type = 'button'; row.dataset.key = key(s); row.title = T('Show what it did'); row.onclick = shows; }
     const when = el('span', 'cr-step-when');
     if (s.state === 'running' && s.began) when.append(npTimer(crSecs(s.began)));
     else if (s.state === 'failed') when.textContent = T('Failed');
     else if (s.state === 'not_reached') when.textContent = T('Not reached');
     else if (s.state === 'skipped') when.textContent = T('Skipped');
     else if (s.began && s.ended) when.textContent = crDur(crSecs(s.ended) - crSecs(s.began));
-    row.append(window.HaskapStatus.icon(s.state), el('span', 'cr-step-name', name), when);
-    const model = crStageModel(v, s, act);
+    row.append(window.HaskapStatus.icon(s.state), el('span', 'cr-step-name', name), when); if (asked) row.append(uiChevron());
+    const model = [who, crStageModel(v, s, act)].filter(Boolean).join(' · ');
     if (model) { const m = el('span', 'cr-step-model', model); m.dataset.part = 'run-step-model'; row.append(m); }
-    const what = s.state === 'failed' && s.detail ? sentence(s.detail) : s.state === 'running' && now[s.id] ? now[s.id] : crStageFor(v, s);
+    const what = s.state === 'failed' && s.detail ? sentence(s.detail) : s.state === 'running' && now[s.id] ? now[s.id] : '';
     if (what) row.append(el('span', 'cr-step-what', what));
     li.append(row);
+    if (open) { const b = el('div', 'cr-step-asked'); b.dataset.part = 'run-step-asked'; b.append(md(asked));
+      if (did.has(s.id)) { const x = el('button', 'link small', T('Show what it did')); x.type = 'button'; x.dataset.part = 'run-step-did'; x.dataset.key = 'did:' + s.id; x.onclick = shows; b.append(x); }
+      li.append(b); }
     const g = ((me.dv || {}).groups || []).find(x => x.node === s.id), made = g ? g.deliverables.filter(erReady) : [];
     if (made.length) {
       const box = el('div', 'cr-step-made');
@@ -349,6 +373,10 @@ function crSteps(list, me){
     }
     list.append(li);
   }
+  const next = (v.stages || []).filter(x => ahead(x) && x.state === 'planned').map(x => x.type);
+  if (next.length) { const li = el('li', 'cr-then', !next.includes('person') ? T('Then Haskap checks the work.') : next.includes('check') ? T('Then Haskap checks the work, and you decide.') : T('Then you decide.')); li.dataset.part = 'run-then'; list.append(li); }
+  const bar = me.workflow && me.workflow.querySelector('[data-part=run-view]'), old = bar && bar.querySelector('[data-part=fold-all]'), every = bar && wsFoldAll(bar, opens, again);
+  if (old) old.remove(); if (every) { every.hidden = crView !== 'steps'; bar.append(every); }
   if (focus) { const f = [...list.querySelectorAll('[data-key]')].find(x => x.dataset.key === focus); if (f) f.focus({preventScroll: true}); }
 }
 
@@ -412,7 +440,7 @@ function crRun(rid, hooks){
   const views = el('div', 'cr-view'); views.setAttribute('role', 'group'); views.setAttribute('aria-label', T('Workflow')); views.dataset.part = 'run-view';
   for (const [k, words] of [['steps', T('Steps')], ['graph', T('Graph')]]) { const b = el('button', null, words); b.type = 'button'; b.dataset.view = k; b.onclick = () => { crView = k; me.shown(); }; views.append(b); }
   me.shown = () => {
-    for (const b of views.children) b.setAttribute('aria-pressed', String(b.dataset.view === crView));
+    for (const b of views.children) { if (b.dataset.view) b.setAttribute('aria-pressed', String(b.dataset.view === crView)); else b.hidden = crView !== 'steps'; }
     steps.hidden = crView !== 'steps'; graph.hidden = crView !== 'graph';
     if (crView === 'graph') erGraph(graph, rid, graphHooks);
   };

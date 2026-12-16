@@ -44,14 +44,19 @@ CHANGED = ("app.py", "docs/long.md", "old.txt", "logo.png")
 
 
 # The run's workflow: two steps of Claude Code's, gitleaks, Haskap's checks, your decision.
+#   The first has a short name of its own; the second only its instructions, as long as a plan's are.
+LONG_TASK = ("Build the collection page with every product. Each card has its picture, name and price, "
+             "and opens the product.\n\n- Keep the header as it is.\n- " + "Test every link. " * 30)
+
+
 def _workflow() -> dict:
-    def step(i, entry, point, label):
+    def step(i, entry, point, label, **more):
         return {"id": i, "type": "entry", "entry": entry, "entry_point": point, "label": label,
-                "task": label}
+                "task": label, **more}
 
     return {"format": "haskap-host/1", "id": "site", "name": "Site", "start": "home",
-            "nodes": [step("home", "claude-code", "change", "Home page"),
-                      step("shop", "claude-code", "change", "Collection page"),
+            "nodes": [step("home", "claude-code", "change", "Build the home page.", title="Home page"),
+                      step("shop", "claude-code", "change", LONG_TASK),
                       step("scan", "gitleaks", "scan", "Looks for leaked secrets"),
                       {"id": "check", "type": "check", "of": ["home", "shop", "scan"]},
                       {"id": "approve", "type": "person", "question": "Keep it?"},
@@ -141,8 +146,8 @@ def test_every_step_has_its_state(tmp_path):
     assert states("stopped")[1:3] == ["stopped", "not_reached"]
     assert states("interrupted")[1:3] == ["interrupted", "not_reached"]
     home = host_runs.stages_of(d, wf, "running")[0]
-    assert (home["entry"], home["label"], home["ended"] > home["began"]) == (
-        "Claude Code", "Home page", True)
+    assert (home["entry"], home["title"], home["label"], home["ended"] > home["began"]) == (
+        "Claude Code", "Home page", "Build the home page.", True)
     # Claude Code works on a model; a scan, Haskap's checks and you do not.
     assert [s["calls_model"] for s in host_runs.stages_of(d, wf, "running")] == [
         True, True, False, False, False]
@@ -175,6 +180,8 @@ def test_every_step_has_its_state(tmp_path):
     assert [s["state"] for s in host_runs.stages_of(e, wf, "ended", "completed")][2] == "skipped"
 
 
+# How the second step is headed, its plan giving it no short name.
+SHOP = "Build the collection page with every product"
 BUTTON = """const b = document.querySelector('[data-part=ws-open]'), s = document.querySelector('[data-part=ws-stop]');
   return {text: b.innerText.replace(/\\s+/g, ' ').trim(), state: b.dataset.state, tone: b.dataset.tone || '', name: b.getAttribute('aria-label'), stop: !!s && s.offsetParent !== null}"""
 STEPS = """return [...document.querySelectorAll('[data-part=run-step]')].map(s => [s.querySelector('.cr-step-name').innerText, s.dataset.state,
@@ -225,19 +232,50 @@ def test_the_panel_while_a_run_goes_and_after_it_failed(journey, tmp_path):
         assert rounds == [["step:home", "completed", 1, True], ["step:home:1", "running", 1, False]], rounds
         # Workflow: where it is, each step's model, what the one working now does, what one made.
         page.click("[data-part=ws-open]")
-        page.js("await until(() => document.querySelectorAll('[data-part=run-step]').length === 5 && document.querySelector('[data-part=run-step-made]'), 15000); return 1")
+        page.js("await until(() => document.querySelectorAll('[data-part=run-step]').length === 3 && document.querySelector('[data-part=run-step-made]'), 15000); return 1")
         tabs = page.js("return [...document.querySelectorAll('[data-part=ws-tab]')].map(t => t.innerText)")
         assert tabs == ["Workflow", "Deliverables", "Activity", "Changes", "Terminal"], tabs
         steps = page.js(STEPS)
-        assert [s[:2] for s in steps] == [["Claude Code", "completed"], ["Claude Code", "running"],
-                                          ["gitleaks", "planned"], ["Haskap’s checks", "planned"],
-                                          ["Your decision", "planned"]], steps
-        assert steps[0][2] == "Home page" and "collection.tsx" in steps[1][2], steps
-        assert [s[3] for s in steps] == ["gpt-6-luna", "gpt-6-luna", "", "", ""], steps
+        # Each by what it is for: its short name, else the first sentence of its instructions.
+        # Haskap's checks and your decision are no steps before they are reached.
+        assert [s[:2] for s in steps] == [["Home page", "completed"], [SHOP, "running"],
+                                          ["Looks for leaked secrets", "planned"]], steps
+        assert not steps[0][2] and "collection.tsx" in steps[1][2], steps
+        assert [s[3] for s in steps] == ["Claude Code · gpt-6-luna", "Claude Code · gpt-6-luna", "gitleaks"], steps
+        assert page.js("return document.querySelector('[data-part=run-then]').innerText") == "Then Haskap checks the work, and you decide."
         status = page.js("return document.querySelector('[data-part=run-status]').innerText")
         assert status.startswith("Running") and "$0.42 of $5.00" in status and "Pause" in status and "Stop" in status, status
         assert page.js("return document.querySelector('[data-part=run-why]').hidden")
         _looks(page, "workflow-running")
+        # A step's instructions open whole, as they are written.
+        page.click("[data-part=run-steps] [data-node=shop] button.cr-step")
+        asked = page.js("const a = document.querySelector('[data-node=shop] [data-part=run-step-asked]'); return [a.innerText, a.querySelectorAll('li').length, document.activeElement.getAttribute('aria-expanded')]")
+        assert "Each card has its picture" in asked[0] and asked[1:] == [2, "true"], asked
+        page.js("await new Promise(r => setTimeout(r, 2500)); return 1")
+        assert page.js("return !!document.querySelector('[data-node=shop] [data-part=run-step-asked]')")
+        _looks(page, "workflow-open")
+        page.click("[data-part=run-view] [data-part=fold-all]")
+        assert page.js("return document.querySelectorAll('[data-part=run-step-asked]').length") == 3
+        page.click("[data-part=run-view] [data-part=fold-all]")
+        # Its edge drags wider and narrower, by the mouse and by the arrow keys; kept; a double press resets it.
+        wide = "return Math.round(document.querySelector('[data-part=ws-side]').getBoundingClientRect().width)"
+        was = page.js(wide)
+        drag = """const g = document.querySelector('[data-part=ws-grip]'), x = g.getBoundingClientRect().left + 6, ev = (t, dx) => g.dispatchEvent(new PointerEvent(t, {bubbles: true, pointerId: 1, button: 0, clientX: x + dx, clientY: 300}));
+            g.setPointerCapture = () => {}; ev('pointerdown', 0); ev('pointermove', %d); ev('pointerup', %d); return 1"""
+        page.js(drag % (-60, -60))
+        assert page.js(wide) == was + 60 and page.js("return localStorage.getItem('workspace-width')") == str(was + 60)
+        _looks(page, "workflow-wide")
+        page.js(drag % (-5000, -5000))
+        assert page.js("return document.querySelector('.main').clientWidth - document.querySelector('[data-part=ws-side]').offsetWidth") == 380
+        assert page.js("return document.querySelector('.main .composer .box').offsetWidth") >= 300
+        _looks(page, "workflow-widest")
+        page.js(drag % (5000, 5000))
+        assert page.js(wide) == 360
+        page.js("document.querySelector('[data-part=ws-grip]').focus(); return 1")
+        page.press("ArrowLeft")
+        assert page.js(wide) == 400
+        page.js("document.querySelector('[data-part=ws-grip]').dispatchEvent(new MouseEvent('dblclick', {bubbles: true})); return 1")
+        assert page.js(wide) == was and page.js("return localStorage.getItem('workspace-width')") is None
         # Steps or their graph: the choice stays as the tabs change.
         page.click("[data-part=run-view] [data-view=graph]")
         page.js("await until(() => document.querySelector('[data-part=entry-run-graph]') && document.querySelector('[data-part=entry-run-graph]').offsetHeight > 200, 15000); return 1")
@@ -254,7 +292,7 @@ def test_the_panel_while_a_run_goes_and_after_it_failed(journey, tmp_path):
             kinds: [...document.querySelectorAll('[data-part=run-kind]')].map(b => b.innerText)}""")
         assert [g[0] for g in files["groups"]] == ["home", "shop", "scan"], files
         home, shop, scan = files["groups"]
-        assert home[1] == "Claude Code Home page" and "4 files +422 −2" in home[2][0], files
+        assert home[1] == "Home page Claude Code" and "4 files +422 −2" in home[2][0], files
         assert shop[2][0] == "Code change Working now" and all("Still to come" in r for r in scan[2]), files
         assert files["ready"] == f"1 of {2 + len(scan[2])} ready" and files["picked"] == "true", files
         assert files["kinds"][:2] == ["All", "Code"], files
@@ -269,7 +307,7 @@ def test_the_panel_while_a_run_goes_and_after_it_failed(journey, tmp_path):
         ch = page.js("""const s = document.querySelector('[data-part=run-changes]');
             return {text: s.innerText, by: [...s.querySelectorAll('[data-part=diff-by]')].map(b => b.innerText), files: [...s.querySelectorAll('[data-part=entry-run-diff-file]')].map(f => [f.dataset.path, f.querySelector('.er-diff-fhead').innerText, f.querySelectorAll('.er-diff-lines > div').length])}""")
         assert "Your repository changes only after you approve" in ch["text"] and "4 files +422 −2" in ch["text"].replace("\n", " "), ch
-        assert [f[0] for f in ch["files"]] == list(CHANGED) and ch["by"] == ["Claude Code · Home page"], ch
+        assert [f[0] for f in ch["files"]] == list(CHANGED) and ch["by"] == ["Home page · Claude Code"], ch
         assert "−" not in ch["files"][1][1] and "+420" in ch["files"][1][1], ch
         assert [f[2] for f in ch["files"]] == [0, 0, 0, 0] and "Expand all" in ch["text"], ch
         _looks(page, "changes-running")
@@ -320,8 +358,9 @@ def test_the_panel_while_a_run_goes_and_after_it_failed(journey, tmp_path):
         # A step of Workflow opens what it did, alone.
         _tab(page, "workflow")
         page.click("[data-part=run-steps] [data-node=home] button.cr-step")
+        page.click("[data-part=run-steps] [data-node=home] [data-part=run-step-did]")
         only = page.js("return [document.querySelector('[data-part=activity-only]').innerText, [...document.querySelectorAll('[data-part=activity-line]')].map(g => g.dataset.line), document.querySelectorAll('.pa-rows li').length]")
-        assert only[0].startswith("Showing Claude Code only.") and only[1] == ["step:home"] and only[2] == 11, only
+        assert only[0].startswith("Showing Home page only.") and only[1] == ["step:home"] and only[2] == 11, only
         page.click("[data-part=activity-all]")
         # It fails: the button says so, Workflow says why and what can be done, Deliverables what was not made.
         _fail(d, at)
@@ -335,7 +374,8 @@ def test_the_panel_while_a_run_goes_and_after_it_failed(journey, tmp_path):
             return {hidden: w.hidden, text: w.innerText, status: document.querySelector('[data-part=run-status-state]').innerText}""")
         assert not got["hidden"] and got["status"] == "Failed", got
         assert "missing an import" in got["text"] and "Try again as it is" in got["text"], got
-        assert [s[1] for s in page.js(STEPS)] == ["completed", "failed", "not_reached", "not_reached", "not_reached"]
+        assert [s[1] for s in page.js(STEPS)] == ["completed", "failed", "not_reached"]
+        assert not page.js("return !!document.querySelector('[data-part=run-then]')")
         _looks(page, "workflow-failed")
         # Right to left: mirrored, nothing cut off.
         page.js("document.documentElement.dir = 'rtl'; await new Promise(r => setTimeout(r, 300)); return 1")
@@ -347,6 +387,10 @@ def test_the_panel_while_a_run_goes_and_after_it_failed(journey, tmp_path):
         _tab(page, "deliverables")
         page.js("await until(() => document.querySelector('[data-part=run-next][data-state=not_made]'), 15000); return 1")
         assert not page.js("return !!document.querySelector('[data-part=run-next]:not([data-state=not_made])')")
+        # A step that made nothing is one line that says so.
+        groups = page.js("return [...document.querySelectorAll('[data-part=run-group]')].map(g => [g.querySelector('h3').innerText.replace(/\\s+/g, ' ').trim(), g.querySelector('ul').offsetHeight > 0, g.querySelector('h3').offsetHeight])")
+        assert [g[1] for g in groups] == [True, False, False] and groups[1][0] == SHOP + " Claude Code Not made", groups
+        assert max(g[2] for g in groups) < 60, groups
         _looks(page, "deliverables-failed")
         _tab(page, "activity")
         assert "missing an import" in page.js("return document.querySelector('[data-line=\"step:shop\"] [data-part=activity-why]').innerText")
@@ -408,7 +452,7 @@ def test_a_long_run_floods_no_tab(journey, tmp_path):
         page.click("[data-part=ws-open]")
         _tab(page, "changes")
         page.js("await until(() => document.querySelectorAll('[data-part=run-changes] [data-part=entry-run-diff-file]').length === 20, 15000); return 1")
-        assert page.js("return [...document.querySelectorAll('[data-part=run-changes] .er-diff-fhead [data-part=diff-by]')].slice(0, 2).map(b => b.innerText)") == ["Claude Code · Home page", "Claude Code · Collection page"]
+        assert page.js("return [...document.querySelectorAll('[data-part=run-changes] .er-diff-fhead [data-part=diff-by]')].slice(0, 2).map(b => b.innerText)") == ["Home page · Claude Code", SHOP + " · Claude Code"]
         assert page.js("return [document.querySelectorAll('[data-part=run-changes] .er-diff-lines').length, document.querySelector('[data-part=changes-more]').innerText]") == [0, "20 more files"]
         # With more than one step's files each says whose it is; with one's, it is said once.
         _looks(page, "long-changes")

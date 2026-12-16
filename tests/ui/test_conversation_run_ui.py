@@ -220,7 +220,7 @@ def test_later_rounds_are_dividers_in_the_same_conversation(journey, tmp_path, m
         shown = "return [wsRunShown().rid, document.querySelector('[data-part=run-status]').dataset.run, document.querySelectorAll('[data-part=run-step]').length]"
         page.js(f"crOpenPanel('{cid}', 'workflow', '{first.name}'); await until(() => document.querySelector('[data-part=run-step]'), 15000);"
                 " npRefresh(); await new Promise(r => setTimeout(r, 2500)); return 1")
-        assert page.js(shown) == [first.name, first.name, 3], page.js(shown)
+        assert page.js(shown) == [first.name, first.name, 2], page.js(shown)
         page.js("wsClose(); document.querySelector('[data-part=ws-open]').click(); await until(() => document.querySelector('[data-part=run-step]'), 15000); return 1")
         assert page.js(shown) == [second.name, second.name, 3], page.js(shown)
         assert not page.errors, page.errors
