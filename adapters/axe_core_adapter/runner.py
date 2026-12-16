@@ -66,6 +66,22 @@ def web_pages(ctx) -> list[str]:
     return urls[:MAX_PAGES]
 
 
+# Returns: The person's own app the run's "target" input names (an http(s) address, the one
+#   address its jail may reach besides the public web: network.target: app), or None. So axe can
+#   check a running app (a dev server, a page behind a sign-in) that has no HTML file on disk.
+# Errors: ValueError for a target that is not a web address.
+def target_page(ctx) -> str | None:
+    import re
+
+    given = (getattr(ctx, "inputs", None) or {}).get("target")
+    if given is None:
+        return None
+    url = Path(given).read_text(encoding="utf-8").strip()
+    if not re.fullmatch(r"https?://[^/\s?#]+(?:[/?#]\S*)?", url):
+        raise ValueError(f"its target is your app's address (http://127.0.0.1:3000/), not {url[:80]!r}")
+    return url
+
+
 # Returns: axe.run's options and context from the task's lines (as its API documents them):
 #   "tags: wcag2aa, wcag21aa" (runOnly tags), "only-rules: color-contrast, label" (runOnly
 #   rules), "rules: region=off, color-contrast=on" (rules turned off or on), "include: main",
@@ -171,8 +187,12 @@ class _Runner:
         # from the public web, every connection through the run's gate); else the HTML files
         # of its pages folder, opened as files with every request off this computer refused
         # (no --web).
+        # Your own running app (the "target" input: network.target: app), then the public pages
+        # the task names; else the HTML files of the pages folder.
+        target = target_page(ctx)
         urls = web_pages(ctx)
-        pages = urls or pages_in(root)
+        pages = ([target] if target else []) + [u for u in urls if u != target]
+        pages = pages or pages_in(root)
         if not pages:
             raise ValueError(f"there is no page to check: no HTML file in {root}")
         program = ctx.install_dir / NODE
@@ -192,7 +212,7 @@ class _Runner:
                 "--axe", str(ctx.install_dir / AXE), "--browser",
                 str(ctx.install_dir / BROWSER), "--modules", str(ctx.install_dir),
                 "--out", str(ctx.outputs_dir), "--options", str(options),
-                *(("--web", "1") if urls else ())]
+                *(("--web", "1") if (urls or target) else ())]
         ro = [SHIM.parent, *((root,) if root != ctx.workspace else ())]
         return scanner.plan(ctx, argv, scanner.env(ctx), ro=ro, chdir=ctx.scratch)
 

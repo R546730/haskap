@@ -1250,8 +1250,9 @@ while installing (`install.method: release`).
 `network.web: public` in its manifest. It is never on by default. Today these use it:
 
 * lychee's `check-web`;
-* axe-core and Lighthouse CI: pages named by `url:` lines in the task, and what any page
-  loads;
+* axe-core and Lighthouse CI: pages named by `url:` lines in the task, what any page loads,
+  and your own running app its `target` input names (a loopback or private address, through the
+  same way out: `network.target: app`);
 * Mermaid: pictures a diagram names.
 
 Its jail gets a network of its own that needs no proxy setting (`harness.runtime.netjail`,
