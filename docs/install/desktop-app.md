@@ -100,11 +100,11 @@ Security. The download, sandbox and limits are in [macos.md](macos.md).
 
 ## Build the packages
 
-On Linux, one command from the checkout builds the `.deb` and prints the line that
-installs it:
+On Linux, one command from the checkout builds the `.deb` for this computer's architecture
+and prints the line that installs it:
 
 ```sh
-make deb                       # or: make deb ARCH=arm64
+make deb
 sudo apt install ./desktop/electron/dist/Haskap-<version>-linux-<arch>.deb
 ```
 
