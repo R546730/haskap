@@ -199,6 +199,11 @@ no network. Its manifest says so per platform (`install.platform_method` and
 `sandbox.platform_needs`). melt takes about 20 seconds to start on Windows, as it loads its
 plug-ins.
 
+Impeccable runs on Windows x64 with its engine's own Windows build
+(`impeccable-windows-x64.exe`, the digest its skill's `engine-checksums.txt` records) and the
+win64 build of the pinned Chrome Headless Shell; its host runs the skill's own Windows launcher,
+`scripts\impeccable.cmd`, which its `IMPECCABLE_BIN` points at the installed engine.
+
 A Python package that an entry needs and whose project publishes only its source (Docling's
 webrtcvad, GPT Researcher's sgmllib3k) is built as the entry installs, in a jail of its own
 with no network, as on Linux: the pinned Zig (`config/toolchains.yaml`, Zig's own Windows build)
