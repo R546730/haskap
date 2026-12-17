@@ -1,0 +1,23 @@
+name: Make .venv with the logo renderer
+description: >-
+  Make the checkout's .venv with resvg-py and Pillow, the hash-pinned wheels in
+  the project lock, so build.cjs can draw the desktop icons and the startup
+  logo from harness/ui/assets/haskap-oss.svg (brandPython). ./setup.sh makes
+  the same .venv on a person's computer; a clean runner has none, and without
+  it the tests and the package build fail before they start. Both desktop
+  workflows use this one action so the step cannot drift between them again
+  (desktop-release.yml once lacked it, so no release job could build).
+runs:
+  using: composite
+  steps:
+    - name: Make .venv with the logo renderer
+      shell: bash
+      run: |
+        python -m venv .venv
+        for name in resvg-py pillow; do
+          awk -v start="^$name==" '$0 ~ start {p=1} p {print} p && !/\\$/ {exit}' requirements.lock
+        done > "$RUNNER_TEMP/brand-packages.txt"
+        test "$(grep -c '==' "$RUNNER_TEMP/brand-packages.txt")" -eq 2
+        if [ -x .venv/Scripts/python.exe ]; then venv=.venv/Scripts/python.exe; else venv=.venv/bin/python; fi
+        "$venv" -m pip install --require-hashes --only-binary :all: -r "$RUNNER_TEMP/brand-packages.txt"
+        "$venv" -I -c 'import resvg_py, PIL'
