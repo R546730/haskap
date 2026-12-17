@@ -98,6 +98,7 @@ def test_its_launch_is_headless_and_its_model_keeps_aiders_own_settings(tmp_path
     assert Path(argv[1]).name == "grant_run.py"
 
 
+@pytest.mark.skipif(_installed() is None, reason="Aider is not installed here")
 def test_its_options_come_from_the_tasks_aider_lines_and_a_control_is_refused(tmp_path):
     from adapters.aider_adapter import runner
 
@@ -121,6 +122,7 @@ def test_its_options_come_from_the_tasks_aider_lines_and_a_control_is_refused(tm
             runner.RUNNER.prepare(ctx)
 
 
+@pytest.mark.skipif(_installed() is None, reason="Aider is not installed here")
 def test_a_vision_connection_claims_vision_and_pdf_input_in_the_metadata(tmp_path):
     from adapters.aider_adapter import runner
 
@@ -260,6 +262,7 @@ def test_its_help_extra_and_its_scrapers_browser_and_pandoc_are_pinned():
         assert tos == {"browsers/chromium_headless_shell-1208", pandoc}, platform
 
 
+@pytest.mark.skipif(_installed() is None, reason="Aider is not installed here")
 def test_a_help_question_reads_its_pinned_embedding_model_offline(tmp_path, monkeypatch):
     from adapters.aider_adapter import runner
     from harness.entries import install as entry_install

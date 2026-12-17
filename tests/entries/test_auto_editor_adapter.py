@@ -206,11 +206,11 @@ def test_the_output_container_comes_from_the_task(tmp_path):
     for ext in ("mkv", "mov", "webm", "gif", "mp3", "wav"):
         plan = _prepare(r, tmp_path / ext, f"output: {ext}\n")
         argv = list(plan.argv)
-        assert argv[argv.index("-o") + 1].endswith(f"/edited.{ext}"), (ext, argv)
+        assert Path(argv[argv.index("-o") + 1]).name == f"edited.{ext}", (ext, argv)
     # A bare video input with no output: line still writes edited.mp4, as before.
     plan = _prepare(r, tmp_path / "default", "margin: 0.1s\n")
     argv = list(plan.argv)
-    assert argv[argv.index("-o") + 1].endswith("/edited.mp4")
+    assert Path(argv[argv.index("-o") + 1]).name == "edited.mp4"
     with pytest.raises(ValueError, match="names a container"):
         _prepare(r, tmp_path / "bad", "output: xyz\n")
 

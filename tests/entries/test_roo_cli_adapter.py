@@ -28,6 +28,7 @@ import dataclasses
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -750,6 +751,7 @@ open(os.path.join(out, "report.md"), "w").write("# Agents\n\n" + json.dumps(got)
 
 @pytest.mark.skipif(not __import__("tests.entries.test_run_entry", fromlist=["_bwrap_works"])
                     ._bwrap_works(), reason="bubblewrap cannot start a sandbox here")
+@pytest.mark.skipif(sys.platform == "win32", reason="its stand-in agent is for Linux and macOS")
 def test_with_two_connections_it_runs_in_a_jail_of_its_own(tmp_path, monkeypatch):
     import threading
     from http.server import ThreadingHTTPServer

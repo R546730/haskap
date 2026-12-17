@@ -16,6 +16,7 @@ from __future__ import annotations
 import copy
 import json
 import shutil
+import sys
 import tempfile
 import threading
 from http.server import ThreadingHTTPServer
@@ -90,8 +91,8 @@ def _manifest() -> dict:
 
 @pytest.fixture
 def jail(tmp_path, monkeypatch):
-    if not _bwrap_works():
-        pytest.skip("bubblewrap cannot start a sandbox here")
+    if not _bwrap_works() or sys.platform == "win32":
+        pytest.skip("bubblewrap cannot start a sandbox here")     # (its echo agent is for Linux)
     from harness.paths import harness_root
 
     co = tmp_path / "co"

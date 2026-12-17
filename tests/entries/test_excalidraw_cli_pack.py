@@ -41,6 +41,8 @@ def test_it_is_a_sound_pack_of_the_pinned_cli():
     assert set(m.pack.platform_tools) == set(m.platforms) and all(
         {"node", "chromium"} <= set(t) for t in m.pack.platform_tools.values())
     assert set(m.pack.env) == {"EXCALIDRAW_NO_UPDATE_NOTIFIER", "NO_UPDATE_NOTIFIER"}
+    if install.installed(e) is None:
+        pytest.skip("Excalidraw's tools are not installed here")
     out = Path("/out")   # (on Windows \out)
     text = packs.brief(e, out)
     fonts = install.installed(e) / "excalidraw-fonts" if install.installed(e) else None

@@ -802,6 +802,7 @@ def test_pynguin_keeps_every_module_the_task_names(tmp_path):
     assert len(found) == runner.MAX_MODULES
 
 
+@pytest.mark.skipif(not _ready("pynguin"), reason="Pynguin is not installed here, or no sandbox")
 def test_pynguin_writes_tests_that_pass_into_the_working_copy(tmp_path):
     ws = _sample(tmp_path / "ws", {"src/calc.py": PROJECT["src/calc.py"]})
     task = tmp_path / "task.md"

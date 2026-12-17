@@ -173,6 +173,8 @@ def test_its_licence_files_are_the_eclipse_public_license_2():
 
 # ------------------------------------------------------------------ what it draws
 
+@pytest.mark.skipif(install.installed(registry.entries()[ENTRY]) is None,
+                    reason="Graphviz is not installed here")
 def test_it_draws_the_sources_folder_else_the_workspace_else_the_task(tmp_path):
     ws, src = tmp_path / "ws", tmp_path / "src"
     ws.mkdir()

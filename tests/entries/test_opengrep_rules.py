@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import dataclasses
 import importlib.util
+import os
 from pathlib import Path
 
 import pytest
@@ -238,7 +239,7 @@ def test_baseline_commit_runs_on_a_writable_copy_with_its_git(tmp_path, monkeypa
     # read-only working copy; git is on its PATH.
     assert plan.chdir == copy and (copy / ".git" / "HEAD").is_file()
     assert (copy / "app.py").is_file() and plan.argv[-1] == "."
-    assert plan.env["PATH"].startswith("/usr/bin:")
+    assert plan.env["PATH"].split(os.pathsep)[0] == str(Path("/usr/bin"))
     # A working copy without git is told so.
     (tmp_path / "ws2").mkdir()
     bad = dataclasses.replace(_og_ctx(tmp_path, "opengrep: --baseline-commit HEAD~1\n"),

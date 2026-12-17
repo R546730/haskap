@@ -212,7 +212,8 @@ def test_the_github_and_bitbucket_accounts_are_written_into_auth_json_when_conne
     assert [p for p in doc["providers"] if p["provider"] == "github"] == [
         {"hosts": ["github.com", "api.github.com"], "provider": "github", "auth": "bearer",
          "token": "gh-standin-token"}]
-    assert oct(auth.stat().st_mode & 0o777) == "0o600"
+    if sys.platform != "win32":     # (Windows: its folder's access list keeps it private.)
+        assert oct(auth.stat().st_mode & 0o777) == "0o600"
 
     # The GitHub Enterprise Server account: a provider entry for its host, and a way out to it.
     accounts.save("github-enterprise", {"GH_HOST": "github.example.com",
