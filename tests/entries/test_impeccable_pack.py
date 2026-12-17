@@ -240,7 +240,8 @@ def test_its_brief_offers_every_command_and_leaves_nothing_out():
     assert not e.manifest.pack.skills[0].note
 
 
-@pytest.mark.skipif(not _codex_ready(), reason="Codex is not installed or listed, or no sandbox")
+@pytest.mark.skipif(not _codex_ready() or sys.platform == "win32",
+                    reason="Codex is not installed or listed, or no sandbox (Windows: below)")
 def test_codex_jailed_reads_the_skill_runs_the_engine_and_edits_only_the_working_copy(
         tmp_path, monkeypatch):
     from harness.entries import run as entry_run
@@ -294,5 +295,63 @@ def test_codex_jailed_reads_the_skill_runs_the_engine_and_edits_only_the_working
     assert any("name: impeccable" in o for o in outputs)
     assert any("stand-in engine: detect index.html" in o for o in outputs), outputs
     assert any("Read-only file system" in o or "rc=1" in o for o in outputs)
+    assert 'class="pay"' in (ws / "index.html").read_text(encoding="utf-8")
+    assert_source(_entry())
+
+
+# On Windows: the real installed engine (impeccable-windows-x64.exe, pinned), run by the skill's
+# own Windows launcher (scripts/impeccable.cmd, pointed at it by IMPECCABLE_BIN) from Codex's
+# PowerShell in the real jail: it answers the engine handshake and scans the working copy's page,
+# offline; the skill's folder cannot be written.
+@pytest.mark.skipif(not _codex_ready() or sys.platform != "win32"
+                    or install.installed(registry.get("impeccable")) is None,
+                    reason="Windows, Codex, the sandbox or Impeccable is missing")
+def test_codex_jailed_runs_the_installed_engine_on_windows(tmp_path):
+    from harness.entries import run as entry_run
+    from harness.runtime import proxy, risk_checker
+    from tests.support.standin_responses import Responses, call, text, waiting
+
+    class Checker:
+        async def check(self, action, **kw):
+            return risk_checker.Decision(True, "fine")
+
+    skill = "$env:CODEX_HOME\\skills\\impeccable"
+    launcher = f"& \"{skill}\\scripts\\impeccable.cmd\""
+    stand = Responses(waiting([
+        call("exec_command", {"cmd": f"Get-Content \"{skill}\\SKILL.md\" -TotalCount 3"}),
+        call("exec_command", {"cmd": f"{launcher} engine-probe; {launcher} detect index.html",
+                              "yield_time_ms": 120000}),
+        call("exec_command", {"cmd": "[IO.File]::WriteAllText(\"$PWD\\index.html\", "
+                                     "'<button class=\"pay\">Pay</button>'); 'wrote'"}),
+        call("exec_command", {"cmd": f"try {{ [IO.File]::WriteAllText(\"{skill}\\x\", 'x'); "
+                                     "'rc=0' } catch { 'rc=1' }"}),
+        text("Done: the button polished.")]))
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "index.html").write_text('<button style="color:#777;background:#888">Pay</button>\n',
+                                   encoding="utf-8")
+    task = tmp_path / "task.md"
+    task.write_text("Polish the checkout button.\n", encoding="utf-8")
+    ptmp = Path(tempfile.mkdtemp(prefix="hxi-", dir="/tmp"))
+    b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
+    try:
+        outcome = entry_run.run_entry(
+            "impeccable", "design", proxy_state=proxy.ProxyState({}, generations={}),
+            proxy_port=stand.port, provider="openai", workspace=ws,
+            outputs_dir=tmp_path / "out", scratch=tmp_path / "scratch",
+            inputs={"task": task}, connection="api_key", model="openai/gpt-5.4",
+            checker=Checker(), broker_path=str(ptmp / broker.SOCKET_NAME), tmp=ptmp)
+    finally:
+        b.stop()
+        stand.close()
+        shutil.rmtree(ptmp, ignore_errors=True)
+    outputs = [str(i.get("output")) for r in stand.responses()
+               for i in (r["body"].get("input") or [])
+               if isinstance(i, dict) and i.get("type") == "function_call_output"]
+    assert outcome.status == "completed", (outcome, outputs)
+    assert "impeccable.cmd" in json.dumps(stand.responses()[0]["body"])
+    assert any("name: impeccable" in o for o in outputs), outputs
+    assert any("impeccable-engine 0.1.27" in o and "low-contrast" in o for o in outputs), outputs
+    assert any("rc=1" in o for o in outputs) and not any("rc=0" in o for o in outputs)
     assert 'class="pay"' in (ws / "index.html").read_text(encoding="utf-8")
     assert_source(_entry())
