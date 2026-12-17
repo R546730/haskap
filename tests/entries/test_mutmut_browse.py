@@ -9,8 +9,10 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -39,11 +41,11 @@ def test_the_projects_type_checker_is_put_on_path():
     from adapters._shared import project_deps
     from adapters.mutmut_adapter import runner
 
-    base = "/entry/venv/bin:/usr/bin:/bin"
+    base = os.pathsep.join(["/entry/venv/bin", "/usr/bin", "/bin"])
     deps_env = {project_deps.ENV: "/home/u/project-deps/0123456789abcdef/site",
                 "PYTHONPATH": "/entry/shim:/shared/project_site"}
-    assert runner.path_with_project_scripts(base, deps_env) == (
-        "/home/u/project-deps/0123456789abcdef/site/bin:" + base)
+    scripts = Path("/home/u/project-deps/0123456789abcdef/site/bin")
+    assert runner.path_with_project_scripts(base, deps_env) == f"{scripts}{os.pathsep}{base}"
     # Without the project's dependencies, PATH is left alone.
     assert runner.path_with_project_scripts(base, {}) == base
 

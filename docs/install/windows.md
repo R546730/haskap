@@ -309,8 +309,6 @@ which reads the page through Haskap's fetch tool, works.
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
 
-Qwen Code and Kimi CLI run on Windows in the same sandbox, each with Haskap's check before every
-
 An install makes its files in a private staging folder (Python's `tempfile.mkdtemp`, whose
 access list passes nothing on). When it moves an installation, a toolchain, or a pinned data
 file of the shared data store into place, Haskap makes it take its access list from the
@@ -328,7 +326,7 @@ which the inspector opens a step in, has no Windows build: the inspector says it
 installed, as on Linux arm64. Its SWE-bench entry points need Haskap's container daemon, which
 Windows does not have without WSL.
 
-Qwen Code runs on Windows in the same sandbox, each with Haskap's check before every
+Qwen Code and Kimi CLI run on Windows in the same sandbox, each with Haskap's check before every
 command and its connection's grant kept from every program it starts:
 
 - Qwen Code runs on its pinned Windows Node. Haskap starts its bundled CLI directly, as its

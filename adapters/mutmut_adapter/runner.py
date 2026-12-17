@@ -116,7 +116,7 @@ def runnable_ttyd(ctx) -> Path:
 #   when the project declares none or they could not be installed.
 def path_with_project_scripts(path: str, deps_env: dict[str, str]) -> str:
     site = deps_env.get(project_deps.ENV)
-    return f"{Path(site) / 'bin'}:{path}" if site else path
+    return f"{Path(site) / 'bin'}{os.pathsep}{path}" if site else path
 
 
 class _Runner:
