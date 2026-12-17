@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import tempfile
 import threading
 import time
@@ -219,7 +220,9 @@ def _run(tmp_path: Path, steps: list, pages: int = 20, during=None, machine: str
         t.start()
         if during is not None:
             during(record, events)
-        t.join(timeout=240)
+        # (On Windows the entry's jail and the browser's each start behind every other launch
+        # on this PC: windows_sandbox.one_change.)
+        t.join(timeout=1800 if sys.platform == "win32" else 240)
     finally:
         b.stop()
         shutil.rmtree(ptmp, ignore_errors=True)

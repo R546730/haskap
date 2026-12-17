@@ -1447,7 +1447,8 @@ def _copy_into(src: Path, d: int, skip: tuple[str, ...]) -> None:
 #   pack's own programs, unmodified), "{<id>}" the installation of a vendor program it needs
 #   (pack.requires) and "{entry_point}" the id of the entry point it runs
 #   as (one brief for a pack whose entry points each start a different skill of it); "" for
-#   a pack without one.
+#   a pack without one. On Windows a brief's Windows form is read instead where its adapter
+#   has one (<brief>.windows.md beside it: its commands as PowerShell runs them).
 # Errors: ValueError when the brief names its installation and the pack is not installed.
 def brief(pack: registry.Entry, outputs_dir: Path, workdir: Path | None = None,
           point=None) -> str:
@@ -1455,7 +1456,13 @@ def brief(pack: registry.Entry, outputs_dir: Path, workdir: Path | None = None,
     name = (getattr(point, "brief", "") or (m.pack.brief if m.pack is not None else ""))
     if m.pack is None or not name:
         return ""
-    text = (pack.adapter_dir / name).read_text(encoding="utf-8")
+    file = pack.adapter_dir / name
+    windows = file.with_name(f"{file.stem}.windows{file.suffix}")
+    if sys.platform == "win32" and windows.is_file():
+        # Its Windows form (brief.windows.md beside brief.md), where its host's commands run in
+        # PowerShell, not a POSIX shell.
+        file = windows
+    text = file.read_text(encoding="utf-8")
     if text.startswith("<!--"):
         # Its file's own header comment is for maintainers, not the host.
         text = text.split("-->", 1)[-1]
