@@ -180,13 +180,23 @@ class Server:
         deadline = time.monotonic() + SERVER_WAIT
         while time.monotonic() < deadline:
             if self.proc.poll() is not None:
-                raise RuntimeError("Bernstein's task server exited at start")
+                raise RuntimeError("Bernstein's task server exited at start: "
+                                   + self._said(base.parent / "bernstein-serve.log"))
             try:
                 self.call("GET", "/health")
                 return
             except OSError:
                 time.sleep(0.5)
         raise RuntimeError("Bernstein's task server did not start")
+
+    # Returns: The end of what the server wrote (its log ``path``), one line.
+    @staticmethod
+    def _said(path: Path) -> str:
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return "(no log)"
+        return " | ".join(ln.strip() for ln in text.splitlines()[-12:] if ln.strip())[-1500:]
 
     def call(self, method: str, path: str, body: dict | None = None) -> dict:
         data = json.dumps(body).encode() if body is not None else None
