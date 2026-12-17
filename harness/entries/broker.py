@@ -2722,10 +2722,11 @@ class Broker:
                     return self._serve_remote(req, f, send)
                 screen = self.display_for(req)
                 browser = self.browser_for(req, from_browser)
-                if browser is not None and sys.platform == "darwin":
+                if browser is not None and sys.platform in ("darwin", "win32"):
                     # On a Mac the entry reaches the relay at a loopback port the relay takes
-                    # when it starts, and its jail's policy must name that port: so its
-                    # browser is up before its jail is built, not after.
+                    # when it starts, and its jail's policy must name that port; on Windows
+                    # the relay's socket is granted to the jail (an ACL on the file), so it
+                    # must be there: so its browser is up before its jail is built, not after.
                     browser.start()
                 got = self._launch(req, display=screen, browser=browser)
                 # Its environment reaches its program through a descriptor (JailSpec.env_fd),
@@ -2745,7 +2746,7 @@ class Broker:
                     with self._lock:
                         self._displays.add(screen)
                     screen.start()
-                if browser is not None and sys.platform != "darwin":
+                if browser is not None and sys.platform not in ("darwin", "win32"):
                     # Its own browser and relay, up before it starts, down when it ends.
                     browser.start()
                 if got.stack is not None:
