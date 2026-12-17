@@ -285,8 +285,30 @@ def join(name):
     h = k.CreateFileW(w.LPCWSTR(name), 0xC0000000, 0, None, 3, 0, None)
     return "opened" if h not in (None, BAD) else f"not opened {ctypes.get_last_error()}"
 
+# A pipe with an access list that names only its owner and SYSTEM, as some runtimes make theirs.
+def make_private(name):
+    sd = ctypes.c_void_p()
+    ctypes.WinDLL("advapi32").ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        w.LPCWSTR("D:P(A;;FA;;;OW)(A;;FA;;;SY)"), 1, ctypes.byref(sd), None)
+    sa = (ctypes.c_void_p * 3)(24, sd.value, 0)
+    h = k.CreateNamedPipeW(w.LPCWSTR(name), 3, 0, 4, 4096, 4096, 0, sa)
+    return "made" if h not in (None, BAD) else f"refused {ctypes.get_last_error()}"
+
+# Opens the folder of all pipes as Rust's library does, to make nameless pipes in.
+def folder(name="\\??\\PIPE\\"):
+    text = ctypes.create_unicode_buffer(name)
+    n = 2 * len(name)
+    string = (ctypes.c_void_p * 2)(n | (n + 2) << 16, ctypes.addressof(text))
+    attributes = (ctypes.c_void_p * 6)(48, None, ctypes.addressof(string), 0, None, None)
+    h, io = w.HANDLE(), (ctypes.c_void_p * 2)()
+    status = ctypes.WinDLL("ntdll").NtOpenFile(
+        ctypes.byref(h), w.DWORD(0x80100000), attributes, io, w.DWORD(3), w.DWORD(0x20))
+    return "opened" if status == 0 else f"not opened {status & 0xFFFFFFFF:x}"
+
 own, outside = r"\\.\pipe\hx-own-" + sys.argv[2], sys.argv[3]
 if sys.argv[1] == "parent":
+    print("private", make_private(own + "-p"), join(own + "-p"), flush=True)
+    print("folder", folder(), flush=True)
     print("parent", make(own), join(own), flush=True)
     print("long name", make("\\\\?\\pipe\\uv\\" + sys.argv[2]), flush=True)
     print("local", make(r"\\.\pipe\LOCAL\hx-" + sys.argv[2]), flush=True)
@@ -301,8 +323,9 @@ with open("nul", "w") as f:
 
 
 # With pipe names of its own (manifest sandbox.windows_pipes, plan "pipe_names") every program of the
-#   launch makes and opens pipes by whatever name, with and without the exec check; none reaches
-#   a pipe outside its container. Without, each name outside LOCAL is refused.
+#   launch makes and opens pipes by whatever name, with and without the exec check, one with an
+#   access list of its own too, and opens the folder nameless ones are made in; none reaches a
+#   pipe outside its container. Without, each name outside LOCAL is refused.
 @windows
 @pytest.mark.parametrize("given, checked", [(True, False), (True, True), (False, False)])
 def test_a_launchs_programs_name_their_pipes_as_they_like(tmp_path, given, checked):
@@ -352,7 +375,7 @@ def test_a_launchs_programs_name_their_pipes_as_they_like(tmp_path, given, check
     assert "local made" in said and "nul 1" in said, out
     if given:
         assert {"parent made opened", "long name made", "child made opened",
-                "child to parent opened"} <= set(said), out
+                "child to parent opened", "private made opened", "folder opened"} <= set(said), out
     else:
         assert "parent refused 5 not opened 2" in said and "long name refused 5" in said, out
     assert any(line.startswith("outside not opened") for line in said), out

@@ -258,7 +258,12 @@ such a program says so in its manifest (`sandbox.windows_pipes`). Haskap then gi
 of the launch a device map of its own, a feature of Windows, in which `\\.\pipe\` is the
 container's own pipes, so a pipe of any name is made and opened there. It is set from outside as
 each process starts, before it runs, and the programs themselves are run as they are pinned. No
-pipe outside the container can be reached by it.
+pipe outside the container can be reached by it. Two other ways of making pipes are put
+right as each process starts (`harness/runtime/windows_pipe_calls.py`). A pipe made for "its
+owner only" shuts out an AppContainer, even the program that made it, so the container is named
+in its access list too; GitHub Copilot CLI makes the pipes of every program it starts this way.
+And Rust's library makes the pipes of what it starts in the folder of all pipes, which is opened
+for it by its device.
 
 An entry that needs a browser (on Linux a browser in a bubblewrap jail of its own behind Haskap's
 browser relay: browser-use, OpenHands, Hermes Agent) is given the same relay on Windows. Its
@@ -415,16 +420,9 @@ run says so: on Linux they run through Haskap's checked shell and server.
 - Running an entry on a saved machine: the machine agent is a Linux program (bubblewrap,
   Linux's resource limits), and a machine is given this PC's installation of the entry, which
   is a Windows one, so a Linux machine refuses it.
-- GitHub Copilot CLI: Haskap pins its Windows build, the portable PowerShell 7 it runs its
-  commands in (`pwsh` in `config/toolchains.yaml`, by sha256) and the Node its own package runs
-  on (its single-executable binary ignores `NODE_OPTIONS`, so it cannot load the preload Node
-  needs in the sandbox; Haskap unpacks the package once per version beside the toolchains, in
-  `copilot-package`). It starts in the sandbox and reaches the model, but it starts no
-  program there: its runtime makes each program's input and output pipes under its own name
-  (`\\.\pipe\copilot-command-…`), and the sandbox lets a program make a pipe only under
-  `\\.\pipe\LOCAL\`. Every command, its check hook (`spawn pwsh.exe EACCES`, though the
-  pinned PowerShell is the one it finds, first on its `PATH` and readable by every container)
-  and its MCP servers fail with "Access is denied", so it is not offered on Windows.
+- GitHub Copilot CLI's extensions, and a project's own configuration for it (its MCP servers,
+  hooks, language servers and plugins), which the task's lines give on Linux: not given yet, and
+  the run says so. The rest of it runs, in the portable PowerShell 7 Haskap pins.
 - Voice input and voice calls on Windows on ARM (ONNX Runtime 1.23.2, which the voice call's
   end-of-turn model runs on, has no wheel for it), and tool search's model there (PyTorch's
   CPU build is pinned for x64). On x64 all three work.

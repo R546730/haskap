@@ -1394,7 +1394,9 @@ def new_desktop(name: str, sid: str) -> Desktop:
 # refused before, now cannot even be named. Windows does not pass a map on to the processes a
 # process starts, so each is given it as it starts, held by the launch's debugger before it runs
 # (harness.runtime.windows_exec_guard). WaitNamedPipe, which opens the folder of all pipes, finds
-# none in the map and fails at once, so only a launch that needs the names asks for this.
+# none in the map and fails at once, so only a launch that needs the names asks for this. A pipe a
+# program makes with an access list of its own, and the pipes Rust's library makes with no name,
+# are put right as each process starts (harness.runtime.windows_pipe_calls).
 PIPES_TARGET = "\\Device\\NamedPipe\\LOCAL"
 _DIRECTORY_ALL_ACCESS, _SYMBOLIC_LINK_ALL_ACCESS = 0x000F000F, 0x000F0001
 _OBJ_CASE_INSENSITIVE = 0x40
@@ -1416,15 +1418,21 @@ class OBJECT_ATTRIBUTES(ctypes.Structure):
 class PipeNames:
     directory: int
     links: list[int] = field(default_factory=list)
+    # The access list of a pipe that a program gives one of its own: a security descriptor.
+    sd: bytes = b""
 
-    # Gives the process ``handle`` (opened with PROCESS_SET_INFORMATION) this map.
-    # Errors: WindowsSandboxError when Windows refuses.
+    # Gives the process ``handle`` (a debugger's, before the process runs) this map, and its
+    #   ways of making pipes put right.
+    # Errors: OSError when Windows refuses.
     def give(self, handle: int) -> None:
+        from harness.runtime import windows_pipe_calls
+
         value = HANDLE(self.directory)
         status = _api().NtSetInformationProcess(handle, _ProcessDeviceMap, ctypes.byref(value),
                                                 ctypes.sizeof(value))
         if status < 0:
             raise _error("NtSetInformationProcess(ProcessDeviceMap)", status & 0xFFFFFFFF)
+        windows_pipe_calls.give(handle, self.sd)
 
     # Closes the launcher's handles (a process given the map keeps it). Safe to call twice.
     def close(self) -> None:
@@ -1465,6 +1473,12 @@ def new_pipe_names(sid: str) -> PipeNames:
         f"D:P(A;;GA;;;{user_sid()})(A;;GA;;;SY)(A;;GRGX;;;{sid})", 1, ctypes.byref(psd), None)
     names = PipeNames(0)
     try:
+        pipe, size = LPVOID(), DWORD()
+        api.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            f"D:P(A;;FA;;;{user_sid()})(A;;FA;;;SY)(A;;FA;;;{sid})", 1, ctypes.byref(pipe),
+            ctypes.byref(size))
+        names.sd = ctypes.string_at(pipe, size.value)
+        api.LocalFree(pipe)
         out = HANDLE()
         oa = OBJECT_ATTRIBUTES(ctypes.sizeof(OBJECT_ATTRIBUTES), None, None,
                                _OBJ_CASE_INSENSITIVE, psd, None)

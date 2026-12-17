@@ -32,7 +32,7 @@ from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.runtime import proxy
 from tests.entries import test_opencode_adapter as oc
-from tests.support import grant_probe, no_windows_build
+from tests.support import grant_probe
 from tests.support.sources import assert_source
 
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason=(
@@ -113,18 +113,17 @@ def test_its_manifest_pins_haskaps_binary_and_opens_every_connection():
     assert (m.install.method, m.install.toolchain) == ("binary", "copilot")
     assert m.upstream.tag == "v" + toolchains.declared()["copilot"]["version"]
     assert m.models.protocol == "openai-chat" and m.controls["risky_commands"] == "hooks"
-    # Not offered on Windows yet (in the sandbox there it starts no program: its runtime makes
-    # each one's pipes under a name the sandbox refuses), though Haskap's pinned win32-x64 binary installs with PowerShell 7 and Node.
-    assert "windows-x64" not in m.platforms
+    # On Windows too, with PowerShell 7 and Node, its programs' pipes by its own names.
+    assert "windows-x64" in m.platforms and m.sandbox.windows_pipes
     assert install.WINDOWS_COMPANIONS["copilot"] == ("pwsh", "node")
     from adapters.copilot_cli_adapter import runner
 
     assert install.WINDOWS_UNPACKED["copilot"] == runner.WINDOWS_PACKAGE_HOME
     if WINDOWS:
         assert len(toolchains.declared()["pwsh"]["sha256"]) == 64
-    # Every connection (on Windows, each refused for its platform alone).
+    # Every connection.
     assert {c: support.refusal(m, c) for c in support.CONNECTIONS} == {
-        c: no_windows_build.refusal(m) for c in support.CONNECTIONS}
+        c: "" for c in support.CONNECTIONS}
 
 
 @pytest.mark.skipif(_installed() is None, reason="GitHub Copilot CLI is not installed here")
@@ -215,7 +214,7 @@ def test_its_web_tools_are_haskaps(tmp_path):
     assert runner.mcp_config(_ctx(tmp_path / "b")) == {"mcpServers": {}}
 
 
-# (Not on Windows while it is not offered there: in the sandbox there it starts no program.)
+# Returns: Whether its jailed tests can run here.
 def _ready() -> bool:
     from tests.entries.test_run_entry import _bwrap_works
 
