@@ -314,6 +314,15 @@ access list passes nothing on). When it moves an installation, a toolchain, or a
 file of the shared data store into place, Haskap makes it take its access list from the
 folder it now sits in, so the sandbox's grants on that folder reach it.
 
+Bernstein runs on Windows x64. It finds its agents' wrappers on its PATH as `.exe` programs,
+runs the person's test command in the pinned BusyBox's sh (in place of `/bin/sh`), and uses
+your PC's git. Its task server listens on a free loopback port, since a jail's loopback ports
+are your PC's. On Linux an agent's wrapper reads the run's grant from Bernstein's own process
+through `/proc`, as Bernstein gives its agents an environment of its own; no process of a
+Windows jail can read another's start environment, so there Bernstein lets the grant's one
+variable through to its agents and closes its own process to every other process of the jail.
+The commands its agents run still never get it.
+
 mini-swe-agent runs on Windows x64. The commands it runs (it runs them with `shell=True`, which
 is cmd.exe on Windows) run in the pinned BusyBox's sh, as on Linux they run in `/bin/sh`, each
 checked first. Its prompts, which need a console on Windows, read end of input as they do
