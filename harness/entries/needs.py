@@ -48,7 +48,7 @@ from harness.runtime.language import kept
 from harness.ui.words import N_, known_saying, saying
 
 NEEDS = ("display", "container", "gpu", "container-engine", "container-daemon", "browser",
-         "service-stack")
+         "service-stack", "machine-appliance")
 
 
 # Returns: How ``m`` uses the GPU: "required" (sandbox.needs "gpu" or compute.gpu
@@ -97,6 +97,15 @@ def problem(need: str) -> str:
         from harness.runtime import memory_limit
 
         return _said(memory_limit.problem())
+    if need == "machine-appliance":
+        # Its appliance runs on a machine's OWN container daemon (real Docker, which gives each
+        # container its own user), never on Haskap's single-UID daemon here: Haskap places it on a
+        # disposable machine you add (harness.machines) that has the "docker" capability, and binds
+        # that machine's daemon socket into the entry's jail there. So this computer's own jail does
+        # not give it; a machine does (it is one of harness.entries.support.REMOTE_NEEDS).
+        return kept(saying("needs a machine with a container daemon of its own (real Docker) to "
+                           "run its appliance, which Haskap places on a machine you add in "
+                           "Machines"))
     if need == "gpu":
         from harness.runtime import gpu
 
@@ -180,6 +189,9 @@ MAC_REFUSALS = {
                            "build and run, and macOS cannot run one natively"),
     "service-stack": N_("needs a server stack on its pinned Linux container images, and macOS "
                         "cannot run Linux containers natively"),
+    "machine-appliance": N_("needs a machine with a container daemon of its own (real Docker) to "
+                            "run its appliance; add a Linux machine in Machines and Haskap runs it "
+                            "there, as this Mac runs no Linux containers natively"),
     "gpu": N_("needs a GPU passed into its sandbox, and macOS gives a sandboxed process no GPU "
               "device of its own (Haskap's macOS sandbox grants no GPU access)"),
 }
@@ -229,6 +241,10 @@ WINDOWS_REFUSALS = {
     "service-stack": N_("needs a server stack on its pinned Linux container images, and Windows "
                         "cannot run Linux containers without WSL or a virtual machine, which "
                         "Haskap does not use on Windows"),
+    "machine-appliance": N_("needs a machine with a container daemon of its own (real Docker) to "
+                            "run its appliance; add a Linux machine in Machines and Haskap runs it "
+                            "there, as Windows runs no Linux containers without WSL or a virtual "
+                            "machine, which Haskap does not use on Windows"),
     "gpu": N_("needs a GPU passed into its sandbox, and Haskap's Windows sandbox (an "
               "AppContainer) is given no GPU access"),
     "browser": N_("needs a browser in a sandbox of its own, which Haskap's Windows sandbox does "
@@ -292,7 +308,9 @@ _WHAT = {"display": N_("a virtual display"), "container": N_("a container sandbo
          "container-daemon": N_("a container daemon for the containers its skills build and "
                                 "run"),
          "browser": N_("a browser in a sandbox of its own"),
-         "service-stack": N_("a server stack of its own on its pinned images")}
+         "service-stack": N_("a server stack of its own on its pinned images"),
+         "machine-appliance": N_("a machine with a container daemon of its own (real Docker) for "
+                                 "its appliance")}
 
 
 # Returns: Every need ``m`` has, with "" when this computer can give it or the reason it

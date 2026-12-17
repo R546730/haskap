@@ -46,6 +46,12 @@ def test_it_is_a_sound_pack_of_the_pinned_cli():
     fonts = install.installed(e) / "excalidraw-fonts" if install.installed(e) else None
     assert f"{out}/diagram.excalidraw" in text and "--fonts-url " in text
     assert "excalidraw-fonts/" in text
+    # Its per-frame export (excalidraw render --all-frames / --frame-id), written to frames/,
+    # as a draw output: a deck's slides, or one frame of a drawing a person gave in their Library.
+    assert "--all-frames" in text and "--frame-id" in text and "/out/frames/" in text
+    draw = next(p for p in m.entry_points if p.id == "draw")
+    assert any(o.name == "frames" and o.glob == "frames/*" and not o.required
+               for o in draw.outputs)
     if fonts is not None:
         assert len(list((fonts / "fonts" / "Xiaolai").glob("*.woff2"))) > 100
     # Its Excalidraw+ features on the person's own key, api.excalidraw.com its one host.

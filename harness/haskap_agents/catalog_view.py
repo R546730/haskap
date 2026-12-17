@@ -82,15 +82,18 @@ def credit(entry) -> dict:
 
 # Returns: Whether ``entry`` is installed on this computer, as Haskap is told it:
 #   {"installed": True}, or {"installed": False, "size": its size in words ("about 2.1 GB", or
-#   "size not known"), "installing": its install's state when one is under way or failed
-#   ("queued", "installing" with its percent, "failed")} (harness.entries.install_queue).
+#   "size not known"; with what its machine pulls for an entry that has an appliance: "about
+#   23 MB here, about 9.5 GB on its machine"), "installing": its install's state when one is
+#   under way or failed ("queued", "installing" with its percent, "failed")} (harness.entries.install_queue).
 def install_state(entry) -> dict:
     from harness.entries import install_queue
 
     st = install_queue.state_of(entry)
     if st["installed"]:
         return {"installed": True}
-    out = {"installed": False, "size": st["size"]["words"] or "size not known"}
+    size = st["size"]
+    out = {"installed": False, "size": (size["words"] or "size not known")
+           + (f" here, {size['machine_words']} on its machine" if size.get("machine_words") else "")}
     job = st["job"]
     if job and job["state"] != "installed":
         out["installing"] = job["state"] + (f" {job['percent']}%" if job["state"] == "installing"
@@ -276,6 +279,17 @@ def check_refusal(entry_id: str, entry_point: str, base: Path | None = None) -> 
             f"{', '.join(can) or 'none'})")
 
 
+# The longest short name a step is given, in characters.
+TITLE_MAX = 70
+
+
+# Returns: {"title": plan step ``s``'s short name, on one line and at most TITLE_MAX characters}, or
+#   {} for a step with none.
+def step_title(s: dict) -> dict:
+    t = " ".join(str(s.get("title") or "").split())
+    return {"title": t if len(t) <= TITLE_MAX else t[:TITLE_MAX - 1].rstrip() + "…"} if t else {}
+
+
 # Checks a proposed plan's steps: each names a listed entry and one of its entry points (the
 #   only one is taken when none is given); ``uses`` names only earlier steps; a step run as a
 #   check (``check``: {"fail_at"}) names an entry point that can act as one; a step done by one
@@ -320,7 +334,7 @@ def check_plan(steps, connection: str | None = None,
 
             a = hx.find(eid, agent, base)
             row = {"n": n, "entry": eid, "entry_point": a.entry_point, "agent": a.id,
-                   "does": str(s.get("does") or ""), "uses": list(uses),
+                   **step_title(s), "does": str(s.get("does") or ""), "uses": list(uses),
                    "credit": {**credit(a.entry), "extracted": hx.credit(a)}}
             if connection:
                 row["works_here"] = works_on(a.entry.manifest, connection)
@@ -344,7 +358,7 @@ def check_plan(steps, connection: str | None = None,
             problems.append(f"step {n}: 'uses' must list earlier step numbers")
             continue
         row = {"n": n, "entry": eid, "entry_point": ep, "does": str(s.get("does") or ""),
-               "uses": list(uses), "credit": credit(e)}
+               "uses": list(uses), "credit": credit(e), **step_title(s)}
         if s.get("check") is not None:
             chk = s["check"] if isinstance(s["check"], dict) else {}
             fail_at = str(chk.get("fail_at") or "warning")
@@ -446,7 +460,7 @@ def _saved_agent_step(n: int, s: dict, connection: str | None,
         return None, f"{hw.SAVED_AGENT_HOST}, which runs the person's agents, is not listed"
     point = (e.manifest.entry_points[0].id if e.manifest.entry_points else "")
     row = {"n": n, "entry": e.manifest.id, "entry_point": point, "saved_agent": ref,
-           "does": str(s.get("does") or ""), "uses": list(uses),
+           **step_title(s), "does": str(s.get("does") or ""), "uses": list(uses),
            "credit": {**credit(e), "saved_agent": dict(ref)}}
     if connection:
         row["works_here"] = works_on(e.manifest, connection)

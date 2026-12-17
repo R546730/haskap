@@ -1,12 +1,12 @@
 # tests/ui/test_catalog_needs_ui.py
 # Purpose: Checks in a real Chrome the Catalog's two looks, never mixed up (page/catalog.js,
 #   harness.ui.catalog_needs): Needs from you, an amber badge (the theme's warning tone) with a
-#   filled round "!" under the name of each card with a hard requirement ("Needs from you: a
-#   Example account" (a stand-in entry: tests/support/vendor_standin.py), "Needs from you: accept the Android SDK licence"), a quiet "✓ Steam account
-#   connected" once met, and in View workflow its Setup's first group, Before it can run, in
+#   warning triangle under the name of each card with a hard requirement ("Needs from you: a
+#   Example account" (a stand-in entry: tests/support/vendor_standin.py), "Needs from you: accept the Android SDK licence"), a quiet "Steam account
+#   connected" with a ringed check once met, and in View workflow its Setup's first group, Before it can run, in
 #   the same amber look while a need is unmet, each need once with its action there (installed,
 #   its own Sign in or Connect; before then off, said why; the licence's text and Accept) and
-#   what Haskap holds back until it is done, quiet once every need is met; Optional, Hermes's bots as a "*" line in the theme's highlight colour (accent on
+#   what Haskap holds back until it is done, quiet once every need is met; Optional, Hermes's bots as a line with a ringed plus in the theme's highlight colour (accent on
 #   its soft tint) on its card and as View workflow's Optional row right after Risk, never a
 #   badge and not again under Accounts; no "Runs on" anywhere on the Catalog page or View
 #   workflow; and in the Games group the entries that need nothing first by stars, then those
@@ -90,6 +90,9 @@ const paint = layers => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#fff'; cx.fi
   for (const c of layers) { cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); } return [...cx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
 const alpha = c => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = 'rgba(0,0,0,0)'; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); return cx.getImageData(0, 0, 1, 1).data[3]; };
 const behind = e => { const out = []; for (let x = e; x; x = x.parentElement) { const b = getComputedStyle(x).backgroundColor; out.unshift(b); if (alpha(b) === 255) break; } return out; };
+// markPair(selector): [its ::before mark's colour, the colour behind it (and in its cut-out glyph)].
+window.markPair = sel => { const e = document.querySelector(sel); if (!e) return null; const layers = behind(e);
+  return [paint([...layers, getComputedStyle(e, '::before').backgroundColor]), paint(layers)]; };
 window.pair = (sel, pseudo) => { const e = document.querySelector(sel); if (!e) return null;
   const layers = behind(e); if (pseudo) layers.push(getComputedStyle(e, pseudo).backgroundColor);
   return [paint([...layers, getComputedStyle(e, pseudo || null).color]), paint(layers)]; };
@@ -145,7 +148,7 @@ def _sweep(page, name, scroll_to=""):
 
 # The Games group's cards: the ones that need nothing first, then the stand-in (not signed in), the
 # Android Skills (the Android SDK's licence) and SteamCMD (signed in, quiet), each with its badge, the unmet ones
-# amber with a filled "!"; Hermes's card has its "*" optional line and no badge; no "Runs on"
+# amber with a warning triangle; Hermes's card has its optional line and no badge; no "Runs on"
 # on the page. The stand-in's View workflow has the box (Sign in to Example off until it is installed),
 # Android Skills' takes the person to the Android SDK's licence, and Hermes's has the Optional row right
 # after Risk, its bots not again under Accounts.
@@ -162,8 +165,8 @@ def test_cards_and_view_workflow_say_what_they_need(journey, tmp_path, world):
             return {order: cards.map(c => c.dataset.entry), unity: badge('example-vendor'), sdk: badge('android-skills'),
                     godogen: badge('godogen'),
                     underName: first[0].tagName === 'H4' && first[1].dataset.part === 'catalog-needs',
-                    runsOn: /Runs on/.test(document.querySelector('[data-part=catalog]').textContent)
-                      || !!document.querySelector('[data-part=catalog-runs-on]')}""")
+                    runsOn: /Runs on/.test(grid.textContent)
+                      || !!grid.querySelector('[data-part=catalog-runs-on]')}""")
         # (SteamCMD, the Unity CLI and Unreal Engine, in the catalog since 2026-11-26, each
         # needing its vendor's terms or the person's own install, after every entry that needs
         # nothing: as tests/ui/test_catalog_needs.py's test_the_catalog_orders_each_group.)
@@ -173,21 +176,23 @@ def test_cards_and_view_workflow_say_what_they_need(journey, tmp_path, world):
         assert got["unity"] == [["Needs from you: an Example account", "false"]], got
         assert got["sdk"] == [["Needs from you: accept the Android SDK licence", "false"]], got
         assert got["godogen"] == [] and got["underName"] and not got["runsOn"], got
-        # Amber: the badge's "!" is a filled round mark in the theme's warning tone; the met one
-        # is a quiet chip with no mark.
+        # Amber: the badge's mark is the warning triangle in the theme's warning tone, clear of the
+        # pill's round end; the met one is a quiet chip with the ringed check in its own text colour.
         look = page.js("""const b = document.querySelector('[data-entry=example-vendor] [data-part=catalog-need]');
             const m = document.querySelector('[data-entry=gptr-mcp] [data-part=catalog-need]');
             const probe = document.createElement('i'); probe.style.color = 'var(--st-warning)'; document.body.append(probe);
             const warn = getComputedStyle(probe).color; probe.remove();
-            const p = getComputedStyle(b, '::before');
-            return {content: p.content, disc: p.backgroundColor, warn, round: p.borderTopLeftRadius,
-                    width: p.width, border: getComputedStyle(b).borderTopStyle,
-                    metContent: getComputedStyle(m, '::before').display, metBg: getComputedStyle(m).backgroundColor}""")
-        assert "!" in look["content"] and look["disc"] == look["warn"], look
-        assert look["round"] == "50%" and look["width"] == "16px" and look["border"] == "solid", look
-        assert look["metContent"] == "none" and look["metBg"] in ("rgba(0, 0, 0, 0)", "transparent"), look
+            const root = getComputedStyle(document.documentElement), mk = k => root.getPropertyValue(k).trim().slice(0, 900);
+            const p = getComputedStyle(b, '::before'), q = getComputedStyle(m, '::before');
+            return {mark: p.backgroundColor, warn, metInk: getComputedStyle(m).color, shape: p.maskImage === mk('--mk-warn'),
+                    width: p.width, gap: getComputedStyle(b).paddingLeft, border: getComputedStyle(b).borderTopStyle,
+                    metMark: q.backgroundColor, metShape: q.maskImage === mk('--mk-check'), metText: m.textContent, metBg: getComputedStyle(m).backgroundColor}""")
+        assert look["mark"] == look["warn"] and look["shape"] and look["border"] == "solid", look
+        assert look["width"] == "20px" and look["gap"] == "10px", look
+        assert look["metMark"] == look["metInk"] and look["metShape"] and "✓" not in look["metText"], look
+        assert look["metBg"] in ("rgba(0, 0, 0, 0)", "transparent"), look
         _sweep(page, "games-cards", "[data-part=catalog-card][data-entry=godot-ai]")
-        # Hermes: its "*" optional line on its card, in the accent on its tint, after the meta
+        # Hermes: its optional line (a ringed plus) on its card, in the accent on its tint, after the meta
         # row; no badge.
         page.js("catalogSelect('software', false); return 1")
         got = page.js("""const c = document.querySelector('[data-part=catalog-card][data-entry=hermes-agent]');
@@ -195,12 +200,22 @@ def test_cards_and_view_workflow_say_what_they_need(journey, tmp_path, world):
             const probe = document.createElement('i'); probe.style.color = 'color-mix(in srgb, var(--accent) 65%, var(--ink))'; probe.style.background = 'var(--accent-soft)'; c.append(probe);
             const accent = getComputedStyle(probe).color, soft = getComputedStyle(probe).backgroundColor; probe.remove();
             return {badges: c.querySelectorAll('[data-part=catalog-need]').length, line: l.textContent,
-                    mark: getComputedStyle(l, '::before').content, color: getComputedStyle(l).color, bg: getComputedStyle(l).backgroundColor,
+                    mark: getComputedStyle(l, '::before').maskImage === getComputedStyle(document.documentElement).getPropertyValue('--mk-more').trim(), color: getComputedStyle(l).color, bg: getComputedStyle(l).backgroundColor,
                     accent, soft, afterMeta: l.previousElementSibling.classList.contains('cat-meta')}""")
         assert got["badges"] == 0 and got["afterMeta"], got
         assert got["line"] == "Optional: " + HERMES_LINE[0].lower() + HERMES_LINE[1:], got
-        assert "*" in got["mark"] and got["color"] == got["accent"] and got["bg"] == got["soft"], got
+        assert got["mark"] and got["color"] == got["accent"] and got["bg"] == got["soft"], got
         _sweep(page, "hermes-card", "[data-part=catalog-card][data-entry=hermes-agent]")
+        # ARTEX runs only on a machine: its badge looks as every other need's, the amber triangle.
+        page.js("catalogSelect('secure', false);"
+                " await until(() => document.querySelector('[data-part=catalog-card][data-entry=artex]'), 15000); return 1")
+        got = page.js("""const c = document.querySelector('[data-part=catalog-card][data-entry=artex]');
+            const b = c.querySelector('[data-part=catalog-need][data-kind=machine]');
+            const p = getComputedStyle(b, '::before');
+            return {text: b.textContent, met: b.dataset.met, mark: p.backgroundColor, width: p.width}""")
+        assert got == {"text": "Needs from you: a machine with Docker", "met": "false",
+                       "mark": look["warn"], "width": "20px"}, got
+        _sweep(page, "artex-card", "[data-part=catalog-card][data-entry=artex]")
         # The stand-in's View workflow: its needs in its Setup's first group, Before it can run, in
         # the warning look, not again above its facts; Sign in to Example off until it is
         # installed, said why; what Haskap holds back; no Needs or Runs on.
@@ -210,7 +225,7 @@ def test_cards_and_view_workflow_say_what_they_need(journey, tmp_path, world):
             const first = s.querySelector('[data-part=entry-setup] > details');
             return {order: [...s.querySelector('[data-part=catalog-entry]').children].map(x => x.dataset.part || x.className).slice(0, 3),
                     first: first.dataset.part, boxed: box.classList.contains('cat-needbox'),
-                    head: box.querySelector(':scope > summary > h5').textContent, bang: getComputedStyle(box.querySelector(':scope > summary > h5'), '::before').content,
+                    head: box.querySelector(':scope > summary > h5').textContent, bang: getComputedStyle(box.querySelector(':scope > summary > h5'), '::before').maskImage === getComputedStyle(document.documentElement).getPropertyValue('--mk-warn').trim(),
                     rows: [...box.querySelectorAll('[data-part=catalog-need-row] .es-grow > b')].map(x => x.textContent),
                     button: b.textContent, off: b.disabled, why: (box.querySelector('[data-part=catalog-need-why]') || {}).textContent,
                     until: box.querySelector('[data-part=catalog-needs-until]').textContent,
@@ -218,7 +233,7 @@ def test_cards_and_view_workflow_say_what_they_need(journey, tmp_path, world):
                     runsOn: /Runs on/.test(s.innerText)}""")
         assert got["order"] == ["entry-repo", "entry-summary", "cat-sep"], got
         assert got["first"] == "entry-setup-before" and got["boxed"], got
-        assert got["head"] == "Before it can run" and "!" in got["bang"], got
+        assert got["head"] == "Before it can run" and got["bang"], got
         assert got["rows"] == ["An Example account"] and got["button"] == "Sign in to Example", got
         assert got["off"] and got["why"] == "Install it first; then you can sign in here.", got
         assert got["until"] == "Haskap won't start a plan that uses Example Vendor until this is done.", got
@@ -235,7 +250,7 @@ def test_cards_and_view_workflow_say_what_they_need(journey, tmp_path, world):
                        "until": ("Haskap won't install Android Skills until the Android SDK "
                                  "licence is accepted.")}, got
         # Hermes's View workflow: no box; the Optional row right after Risk, in the accent with
-        # its "*"; its bots not again under Accounts.
+        # its ringed plus; its bots not again under Accounts.
         page.js("location.hash = '#catalog/hermes-agent'; await until(() => document.querySelector('[data-part=entry-workflow-sheet][data-entry=hermes-agent] [data-part=catalog-optional-fact]'), 15000); return 1")
         got = page.js("""const s = document.querySelector('[data-part=entry-workflow-sheet]');
             const l = s.querySelector('[data-part=catalog-optional-line]');
@@ -244,7 +259,7 @@ def test_cards_and_view_workflow_say_what_they_need(journey, tmp_path, world):
             await until(() => s.querySelector('[data-part=entry-setup]'), 15000);
             return {box: !!s.querySelector('[data-part=entry-setup-before]'),
                     facts: [...s.querySelectorAll('[data-part=catalog-credit] dt')].map(d => d.textContent),
-                    line: l.textContent, mark: getComputedStyle(l, '::before').content, color: getComputedStyle(l).color, accent,
+                    line: l.textContent, mark: getComputedStyle(l, '::before').maskImage === getComputedStyle(document.documentElement).getPropertyValue('--mk-more').trim(), color: getComputedStyle(l).color, accent,
                     go: !!l.querySelector('[data-part=catalog-optional-go]'),
                     accounts: (s.querySelector('[data-part=catalog-accounts]') || {}).textContent || '',
                     runsOn: /Runs on/.test(s.innerText)}""")
@@ -253,7 +268,7 @@ def test_cards_and_view_workflow_say_what_they_need(journey, tmp_path, world):
         assert got["facts"][risk + 1] == "Optional", got
         # An account connects whenever: the line offers Connect in Setup, before it is installed too.
         assert got["line"] == (HERMES_LINE + " Hermes works without it. Connect one in Setup"), got
-        assert "*" in got["mark"] and got["color"] == got["accent"] and got["go"], got
+        assert got["mark"] and got["color"] == got["accent"] and got["go"], got
         assert "Telegram" not in got["accounts"] and "Nous Portal" in got["accounts"], got
         _sweep(page, "hermes-workflow")
         # What searches the web: the same line with the plans that can, optional (GPT Researcher
@@ -284,9 +299,9 @@ def test_cards_and_view_workflow_say_what_they_need(journey, tmp_path, world):
 # run has its own Sign in, once (replaced in the page first, so nothing is signed in to);
 # Hermes's Optional row's Connect one in Setup focuses its Setup's first bot's Connect;
 # GPT Researcher MCP's Before it can run, every need met, is quiet. For every built-in theme, light and
-# dark, the words of both looks read at 4.5:1 or more on what is behind them: the badge, its
-# "!", the group's heading, rows and line, the met chip and met row, and the optional line on
-# Hermes's card and in its View workflow.
+# dark, the words of both looks read at 4.5:1 or more on what is behind them: the badge, the
+# group's heading, rows and line, the met chip and met row, and the optional line on Hermes's card
+# and in its View workflow; the badges' marks (triangle, check, ringed plus) at 3:1 or more.
 def test_the_box_signs_in_and_both_looks_read_in_every_theme(journey, tmp_path, world):
     world["installed"].update({"example-vendor", "hermes-agent"})
     page = _page(journey, tmp_path)
@@ -308,12 +323,13 @@ def test_the_box_signs_in_and_both_looks_read_in_every_theme(journey, tmp_path, 
         themes = page.js("return HaskapAppearance.builtinIds()")
         assert len(themes) >= 10, themes
         parts = {"badge": ("[data-part=catalog-card][data-entry=example-vendor] [data-part=catalog-need]", ""),
-                 "bang": ("[data-part=catalog-card][data-entry=example-vendor] [data-part=catalog-need]", "::before"),
                  "met": ("[data-part=catalog-card][data-entry=gptr-mcp] [data-part=catalog-need]", ""),
                  "head": ("[data-part=entry-setup-before] > summary > h5", ""),
                  "row": ("[data-part=entry-setup-before] [data-part=catalog-account] b", ""),
                  "until": ("[data-part=entry-setup-before] [data-part=catalog-needs-until]", ""),
                  "optional-card": ("[data-part=catalog-card][data-entry=hermes-agent] [data-part=catalog-feature-need]", "")}
+        # The marks, drawn shapes: 3:1 or more on what is behind them.
+        marks = {"triangle": parts["badge"][0], "check": parts["met"][0], "plus": parts["optional-card"][0]}
         low = []
         for scheme in ("light", "dark"):
             _scheme(page, scheme)
@@ -322,6 +338,10 @@ def test_the_box_signs_in_and_both_looks_read_in_every_theme(journey, tmp_path, 
                 for name, (sel, pseudo) in parts.items():
                     fg, bg = page.js(f"return pair({sel!r}, {pseudo!r})")
                     if _contrast(fg, bg) < 4.5:
+                        low.append((theme, scheme, name, fg, bg, round(_contrast(fg, bg), 2)))
+                for name, sel in marks.items():
+                    fg, bg = page.js(f"return markPair({sel!r})")
+                    if _contrast(fg, bg) < 3:
                         low.append((theme, scheme, name, fg, bg, round(_contrast(fg, bg), 2)))
                 if SHOTS.name and theme in ("pearl", "parchment", "terminal", "neon"):
                     page.shot(SHOTS / f"standin-box-{theme}-{scheme}.png")
@@ -351,10 +371,10 @@ def test_the_box_signs_in_and_both_looks_read_in_every_theme(journey, tmp_path, 
                     rows: [...box.querySelectorAll('[data-part=entry-account] .es-grow > b')].map(r => r.textContent),
                     connect: [...box.querySelectorAll('[data-part=entry-account-connect]')].map(b => b.textContent),
                     until: !!box.querySelector('[data-part=catalog-needs-until]'),
-                    bang: getComputedStyle(h, '::before').content}""")
+                    bang: getComputedStyle(h, '::before').maskImage}""")
         assert got["rows"] == ["Tavily"] and got["met"] == "true" and not got["boxed"], got
         assert got["connect"] == ["Change"] and got["head"] == "Before it can run" and not got["until"], got
-        assert "!" not in got["bang"], got
+        assert got["bang"] == "none", got
         for scheme in ("light", "dark"):
             _scheme(page, scheme)
             for theme in themes:

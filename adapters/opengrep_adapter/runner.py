@@ -8,13 +8,20 @@
 #   lacks (Go, Java, C#, PHP, Ruby, Terraform, Dockerfile, YAML...) are given too, each as its
 #   own --config, as opengrep's users run them; without it, the bundled set alone. In a
 #   person's own run the task's "opengrep:" lines give its other options: rule files of the
-#   working copy (--config rules/, which then replace the rules Haskap gives), a pattern (-e
+#   working copy (--config rules/, which then replace the rules Haskap gives), a rule set at an
+#   https:// URL (--config https://example.com/rules.yaml, its host added to the plan for that
+#   run alone, as GuardDog's archive URLs are; a registry pack p/ or auto comes from
+#   semgrep.dev under the Semgrep Rules License, non-free, and is refused), a pattern (-e
 #   'eval(...)' --lang python), --taint-intrafile, --severity, --exclude-rule, --include,
 #   --max-target-bytes, --baseline-commit...; its .semgrepignore files, .gitignore and
 #   nosemgrep comments are honoured as it honours them; and its "fix" entry point applies the
-#   rules' fixes to a copy of the working copy (--autofix). Acting as a check
-#   (RunContext.as_check) the scanned repository cannot hide code from it: its
+#   rules' fixes to a copy of the working copy (--autofix). --baseline-commit (report only
+#   findings new since a commit) runs opengrep on a copy of the working copy with its .git in
+#   the scratch, since it writes a git worktree and the working copy is read-only. Acting as a
+#   check (RunContext.as_check) the scanned repository cannot hide code from it: its
 #   .semgrepignore files, .gitignore and nosemgrep comments are not honoured.
+#   Its "test" entry point runs opengrep's own rule tests and validation (opengrep scan --test,
+#   --validate) on the working copy's rule folders, its output kept as a report, not findings.
 #   The task's "formats:" line adds its other reports beside the SARIF findings, in reports/:
 #   json, text, gitlab-sast, gitlab-secrets, junit-xml, emacs and vim, each written by the
 #   same scan through its own --<format>-output option (it writes several at once).
@@ -23,14 +30,26 @@
 
 from __future__ import annotations
 
+import dataclasses
 import shutil
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from adapters._shared import scanner
 from adapters.gitleaks_adapter.runner import asked_formats
 
 RULES = Path(__file__).resolve().parent / "rules"
 RULE_SET = RULES / "haskap-security.yaml"
+# Its "test" entry point keeps opengrep's own rule-test output as a report, not findings.
+TEST_REPORT = "opengrep-test.txt"
+# Its --baseline-commit (report only findings new since a commit) runs `git worktree add`,
+# which writes to .git; the working copy is read-only, so it runs on a copy of it (with its
+# .git) in the scratch, as Bandit's baseline does. What that copy leaves out (its .git is
+# kept, for the baseline commit).
+BASELINE_COPY = "repo"
+BASELINE_SKIP = ("venv", ".venv", "node_modules", "__pycache__", ".pytest_cache", ".tox",
+                 ".nox", ".mypy_cache", ".ruff_cache")
+BASELINE_MAX = 512 * 1024 * 1024
 
 # The companion entry whose rules its runs are given once it is installed and accepted.
 COMPANION = "opengrep-rules"
@@ -61,8 +80,9 @@ FAILED = {2: "a fatal error", 3: "a file could not be parsed", 4: "an invalid ru
           5: "an unparsable rule file", 7: "an invalid rule set", 8: "an unknown language"}
 
 
-# Its options the task may not give: the run's report; a registry or URL rule set (it reaches
-# no network); and, acting as a check, what would leave code or findings out.
+# Its options the task may not give: the run's report; and, acting as a check, what would leave
+# code or findings out. (A --config rule set may be an https:// URL, whose host is added to
+# the plan; a registry pack is refused: config_hosts.)
 REFUSED = ("--sarif-output", "--json-output", "--text-output", "--gitlab-sast-output",
            "--gitlab-secrets-output", "--junit-xml-output", "--emacs-output", "--vim-output",
            "-o", "--output", "--sarif", "--json", "--metrics", "--enable-version-check")
@@ -120,6 +140,62 @@ def other_languages(ctx) -> list[str]:
     return out
 
 
+# Returns: The hosts of the https:// rule-set URLs the task's --config/-f/-c options name
+#   (added to the plan for that run alone, so opengrep downloads them through the jail's one
+#   way out).
+# Errors: ValueError for a registry pack (p/, r/, s/, auto: semgrep.dev, the Semgrep Rules
+#   License, non-free), an http:// (not TLS) URL, or an https:// URL that is not a plain host
+#   on port 443.
+def config_hosts(options: list[str]) -> list[str]:
+    hosts: list[str] = []
+    for i, a in enumerate(options):
+        if a.split("=", 1)[0] not in ("--config", "-f", "-c"):
+            continue
+        value = a.split("=", 1)[1] if "=" in a else (
+            options[i + 1] if i + 1 < len(options) else "")
+        if value.startswith("https://"):
+            u = urlsplit(value)
+            if not u.hostname or u.username or u.password or (u.port or 443) != 443:
+                raise ValueError(f"the rule-set URL {value!r} is not an https://host/path "
+                                 "address on port 443")
+            hosts.append(u.hostname.lower())
+        elif value.startswith(("p/", "r/", "s/", "http://")) or value == "auto":
+            raise ValueError("a registry or URL shorthand (p/, r/, s/, auto) comes from "
+                             "semgrep.dev under the Semgrep Rules License (non-free) and is "
+                             "not reached; name rule files of the working copy (--config "
+                             "rules/), or give a rule set's full https:// URL")
+    return list(dict.fromkeys(hosts))
+
+
+# Returns: ``plan`` with ``hosts`` added as the hosts its run's inputs name (the manifest's
+#   network.input_hosts lets its way out reach them), or ``plan`` as it is for none.
+def _with_hosts(plan, hosts: list[str]):
+    return dataclasses.replace(plan, hosts=tuple(hosts)) if hosts else plan
+
+
+# Returns: A copy of the working copy ``ws`` (with its .git, for --baseline-commit) at
+#   ``dest`` in the scratch, environments and caches left out.
+# Errors: ValueError past BASELINE_MAX.
+def copy_with_git(ws: Path, dest: Path) -> Path:
+    total = 0
+
+    def ignore(folder, names):
+        nonlocal total
+        skip = {n for n in names if n in BASELINE_SKIP or (Path(folder) / n).is_symlink()}
+        for n in names:
+            p = Path(folder) / n
+            if n not in skip and p.is_file():
+                total += p.stat().st_size
+        if total > BASELINE_MAX:
+            raise ValueError(f"the working copy is over {BASELINE_MAX >> 20} MB")
+        return skip
+
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.copytree(ws, dest, ignore=ignore, symlinks=True)
+    return dest
+
+
 class _Runner:
 
     # Returns: (the --config arguments of the rules it runs when the person names none, the
@@ -131,15 +207,14 @@ class _Runner:
         return ["--config", str(RULE_SET), *other_languages(ctx)], (RULES,)
 
     def prepare(self, ctx):
+        point = getattr(getattr(ctx, "entry_point", None), "id", "scan")
         own = scanner.honours_project(ctx)
         options = scanner.task_options(ctx, "opengrep", REFUSED + (() if own else CHECK_REFUSED))
-        for i, a in enumerate(options):
-            value = a.split("=", 1)[1] if "=" in a else (
-                options[i + 1] if a in ("--config", "-f", "-c") and i + 1 < len(options) else "")
-            if a.split("=", 1)[0] in ("--config", "-f", "-c") and (
-                    value.startswith(("p/", "r/", "s/", "http://", "https://")) or value == "auto"):
-                raise ValueError("a registry or URL rule set is not reached from its sandbox: "
-                                 "name rule files of the working copy (--config rules/)")
+        # A --config may name an https:// rule-set URL (its host added to the plan); a registry
+        # pack is refused (semgrep.dev, non-free).
+        url_hosts = config_hosts(options)
+        if point == "test":
+            return self._test_plan(ctx, options, url_hosts)
         # The person's own rules or pattern replace the rules Haskap gives, as opengrep runs
         # only the rules it is given.
         theirs = any(a.split("=", 1)[0] in ("--config", "-f", "-c", "-e", "--pattern")
@@ -147,22 +222,86 @@ class _Runner:
         rules, ro = ([], ()) if theirs else self.rule_configs(ctx)
         controls = [] if own else ["--disable-nosem", "--x-ignore-semgrepignore-files",
                                    "--no-git-ignore"]
-        fix = getattr(getattr(ctx, "entry_point", None), "id", "") == "fix"
+        fix = point == "fix"
         asked = asked_formats(ctx, FORMATS, name="opengrep")
         if asked:
             (ctx.outputs_dir / REPORTS).mkdir(parents=True, exist_ok=True)
         reports = [f"{FORMATS[n][0]}={ctx.outputs_dir / REPORTS / f'opengrep.{FORMATS[n][1]}'}"
                    for n in asked]
-        argv = [scanner.program(ctx), "scan", *rules,
+        head = [str(scanner.program(ctx)), "scan", *rules,
                 "--sarif-output", str(ctx.outputs_dir / scanner.FINDINGS), *reports,
                 "--disable-version-check", *controls, *(["--autofix"] if fix else []),
-                "--jobs", "2", "--quiet", *options,
-                *(scanner.targets(ctx)[:1] if fix else scanner.targets(ctx))]
-        return scanner.plan(ctx, argv, scanner.env(ctx), ro=ro, writes=fix)
+                "--jobs", "2", "--quiet", *options]
+        # --baseline-commit writes a git worktree, so it runs on a writable copy of the working
+        # copy (with its .git) in the scratch; its SARIF paths, relative to that copy, are the
+        # working copy's own.
+        if own and any(a.split("=", 1)[0] == "--baseline-commit" for a in options):
+            return self._baseline_plan(ctx, head, ro, url_hosts)
+        argv = [*head, *(scanner.targets(ctx)[:1] if fix else scanner.targets(ctx))]
+        return _with_hosts(scanner.plan(ctx, argv, scanner.env(ctx), ro=ro, writes=fix),
+                           url_hosts)
+
+    # Returns: The launch plan of its "test" entry point: opengrep's own rule tests (--test, or
+    #   --validate when the task's opengrep: line asks), on the working copy's rule folders
+    #   (the person's --config, else the working copy itself), its output kept as a report
+    #   (reports/opengrep-test.txt), not findings (--test writes no output file).
+    def _test_plan(self, ctx, options: list[str], url_hosts: list[str]):
+        validate = any(a.split("=", 1)[0] == "--validate" for a in options)
+        mode = [] if validate or any(a.split("=", 1)[0] == "--test" for a in options) \
+            else ["--test"]
+        has_config = any(a.split("=", 1)[0] in ("--config", "-f", "-c", "-e", "--pattern")
+                         for a in options)
+        config = [] if has_config else ["--config", "."]
+        folder = ctx.outputs_dir / REPORTS
+        folder.mkdir(parents=True, exist_ok=True)
+        inner = [str(scanner.program(ctx)), "scan", *mode, *config,
+                 "--disable-version-check", *options,
+                 *([] if validate else scanner.targets(ctx)[:1])]
+        argv = ["/bin/sh", "-c", 'exec "$@" > "$HASKAP_OPENGREP_TEST"', "sh", *inner]
+        env = scanner.env(ctx, HASKAP_OPENGREP_TEST=str(folder / TEST_REPORT))
+        return _with_hosts(scanner.plan(ctx, argv, env), url_hosts)
+
+    # Returns: The launch plan of a scan with --baseline-commit: opengrep on a copy of the
+    #   working copy (with its .git) in the scratch, with Haskap's git on its PATH, so its
+    #   `git worktree add` writes there and not the read-only working copy.
+    def _baseline_plan(self, ctx, head: list[str], ro: tuple, url_hosts: list[str]):
+        from harness.runtime import host_git, own_git
+
+        ws = Path(ctx.workspace)
+        if not (ws / ".git").is_dir():
+            raise ValueError("--baseline-commit reports findings new since a commit, so the "
+                             "working copy must be a git repository")
+        copy = copy_with_git(ws, ctx.scratch / BASELINE_COPY)
+        git = host_git.git_binary()
+        env = scanner.env(ctx, PATH=f"{Path(git).parent}:/usr/bin:/bin")
+        argv = [*head, "."]
+        plan = scanner.plan(ctx, argv, env,
+                            ro=(*ro, *(Path(r) for r in own_git.read_roots())), chdir=copy)
+        return _with_hosts(plan, url_hosts)
 
     def interpret(self, ctx, returncode, outputs, problems):
+        if getattr(getattr(ctx, "entry_point", None), "id", "") == "test":
+            return self._test_outcome(ctx, returncode, outputs, problems)
         return scanner.interpret(ctx, returncode, outputs, problems, name=ctx.entry.manifest.name,
                                  noun="rule matches", failed_why=FAILED)
+
+    # Returns: How its "test" entry point ended: completed when opengrep ran its rule tests or
+    #   validation and kept a report (exit 0 all passed or valid, 1 some did not), failed when
+    #   it could not run (a bad rule file, an unknown language).
+    def _test_outcome(self, ctx, returncode, outputs, problems):
+        from harness.entries.contract import Outcome
+
+        report = ctx.outputs_dir / REPORTS / TEST_REPORT
+        if returncode in (0, 1) and report.is_file() and not problems:
+            return Outcome(status="completed", outputs=outputs, problems=problems,
+                           detail=("opengrep's rule tests and validation passed "
+                                   f"({TEST_REPORT})." if returncode == 0 else
+                                   "opengrep ran its rule tests and validation; some did not "
+                                   f"pass ({TEST_REPORT})."))
+        why = FAILED.get(returncode, "")
+        return Outcome(status="failed", outputs=outputs, problems=problems,
+                       detail=f"opengrep's rule tests could not run (status {returncode})"
+                       + (f": {why}." if why else "."))
 
 
 RUNNER = _Runner()

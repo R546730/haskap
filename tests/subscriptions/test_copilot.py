@@ -427,13 +427,6 @@ def test_no_session_opens_without_a_sign_in(copilot):
     assert exc.value.failure.kind == classify.AUTH
 
 
-def test_a_session_granted_web_search_is_refused(copilot):
-    copilot.sign_in()
-    rt = copilot_runtime.CopilotRuntime(instructions=ROLE, search=True)
-    with pytest.raises(copilot_runtime.RuntimeUnavailable, match="no web search"):
-        rt.start()
-
-
 def test_long_instructions_go_into_the_first_message():
     body = copilot_runtime.agent_file("haskap-x", "x" * 40_000, tools=True)
     assert len(body) < 1000 and "first message" in body

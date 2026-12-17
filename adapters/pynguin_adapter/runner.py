@@ -44,9 +44,10 @@ REFUSED = ("--project-path", "--project_path", "--module-name", "--module_name",
            "--log-file", "--log_file", "--no-rich", "--no_rich")
 
 
-# Returns: The modules the task names ("module: pkg.mod"), else those of the project's own
-#   code in ``project``: each .py file outside its tests (no test_*, conftest or setup),
-#   under src/ when it has one, at most MAX_MODULES.
+# Returns: The modules the task names ("module: pkg.mod"), all of them (the person chose them,
+#   so none is dropped; the run's time per module and the entry point's timeout bound the work),
+#   else those of the project's own code in ``project``: each .py file outside its tests (no
+#   test_*, conftest or setup), under src/ when it has one, at most MAX_MODULES.
 # Errors: ValueError for a named module that is not a plain module name.
 def modules(ctx, project: Path) -> list[str]:
     task = ctx.inputs.get("task")
@@ -56,7 +57,7 @@ def modules(ctx, project: Path) -> list[str]:
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*", m):
             raise ValueError(f"{m!r} is not a module name")
     if named:
-        return named[:MAX_MODULES]
+        return named
     root = project / "src" if (project / "src").is_dir() else project
     found = []
     for p in sorted(root.rglob("*.py")):

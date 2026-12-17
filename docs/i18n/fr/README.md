@@ -59,7 +59,7 @@ conversation.
   créés vous-même. Rien ne démarre tant que vous ne l'avez pas dit
   ([Agents](../../guides/agents.md)).
 - **Un plan construit à partir du catalogue.** Décrivez ce que vous voulez. Haskap demande ce dont
-  il a besoin et propose un workflow à partir de 111 entrées du catalogue : agents de code (Claude
+  il a besoin et propose un workflow à partir de 112 entrées du catalogue : agents de code (Claude
   Code, Codex, OpenHands, Aider et d'autres), scanners de sécurité (Trivy, Gitleaks, OSV-Scanner,
   Opengrep), outils de recherche, de documentation et de médias, et packs de skills. Chacune est
   épinglée à une version et exécutée exactement comme ses auteurs l'ont conçue ([Entrées du
@@ -103,6 +103,8 @@ Téléchargez le `.deb` depuis les [Releases](https://github.com/haskap-oss/hask
 ```bash
 sudo apt install ./Haskap-0.7.0-alpha.1-linux-amd64.deb
 ```
+
+Ou construisez vous-même le paquet depuis une copie du code source avec `make deb` ; voir [Construire les paquets](../../install/desktop-app.md#build-the-packages).
 
 Ouvrez **Haskap OSS** depuis le menu des applications. Au premier démarrage, il examine cet ordinateur et
 demande quelle taille installer (**Light**, **Medium** ou **Full**) ; rien n'est installé tant que vous n'avez pas

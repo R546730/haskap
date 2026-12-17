@@ -343,9 +343,14 @@ SAVED_AGENT = {**_STR, "description": (
     "One of the person's own saved agents (its id or name from list_saved_agents) that does "
     "this step, instead of a catalog entry: leave entry out. Use one when the person asks for "
     "it or has an agent that fits the step")}
+# A step's short name in the lists the person reads (the plan's card, the run's Workspace).
+STEP_TITLE = {**_STR, "description": (
+    "Always give it: the step's name for the person, 2 to 6 words that say what comes out of it "
+    "(\"Brand and design direction\", \"3D watch prototype\"), in their language, with no entry's "
+    "name; does says the whole of it")}
 PLAN_STEP = _obj({"entry": {**_STR, "description": "The catalog entry (a skill pack too) doing "
                             "this step; left out for a step done by saved_agent"},
-                  "entry_point": _STR, "does": _STR,
+                  "entry_point": _STR, "title": STEP_TITLE, "does": _STR,
                   "saved_agent": SAVED_AGENT,
                   "model": {**_STR, "description": (
                       "The connection and model this step runs on (route/model, one of the "

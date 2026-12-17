@@ -9,13 +9,16 @@
 //
 //   node render.mjs PATTERN.js --out FILE.wav [--cycles N | --begin B --end E] [--cps X]
 //       [--sample-rate 48000] [--max-polyphony 1024] [--single-channel-orbits] [--browser PATH]
+//       [--workdir DIR]
 //
 // The page is served on loopback by this program: the installed packages as ES modules under
 // one import map, so every Strudel module shares one @strudel/web (core, mini, tonal,
 // transpiler, webaudio and superdough, as one build) beside the REPL's soundfonts, draw,
 // microtonal (xen), Csound and Mondo modules. Its MIDI, OSC, Hydra and editor modules stand
 // empty here: they reach devices, visuals or an editor, not sound. Sample banks and soundfonts
-// are fetched from where the REPL names them, through the run's way out.
+// are fetched from where the REPL names them, through the run's way out; a pattern's own
+// samples in the working copy (samples('./my-samples')) are served from --workdir (the working
+// copy, where this program is run), so the person's own sounds can be used too.
 
 import { access, readFile, stat } from "node:fs/promises";
 import { constants } from "node:fs";
@@ -80,18 +83,20 @@ const m = window.SoundFont2;
 export const SoundFont2 = m.SoundFont2; export const DEFAULT_GENERATOR_VALUES = m.DEFAULT_GENERATOR_VALUES;
 export default m;`;
 const TYPES = { ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json",
-  ".wasm": "application/wasm", ".css": "text/css" };
+  ".wasm": "application/wasm", ".css": "text/css", ".wav": "audio/wav", ".mp3": "audio/mpeg",
+  ".ogg": "audio/ogg", ".flac": "audio/flac", ".m4a": "audio/mp4", ".opus": "audio/ogg",
+  ".aac": "audio/aac", ".webm": "audio/webm" };
 
 function usage(why) {
   process.stderr.write(`${why}\nusage: node render.mjs PATTERN.js --out FILE.wav [--cycles N | ` +
     "--begin B --end E] [--cps X] [--sample-rate 48000] [--max-polyphony 1024] " +
-    "[--single-channel-orbits]\n");
+    "[--single-channel-orbits] [--workdir DIR]\n");
   process.exit(2);
 }
 
 function args(argv) {
   const o = { cycles: 8, begin: null, end: null, cps: null, sampleRate: 48000, poly: 1024,
-    multi: true };
+    multi: true, workdir: null };
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -109,12 +114,16 @@ function args(argv) {
     else if (a === "--max-polyphony") o.poly = num();
     else if (a === "--single-channel-orbits") o.multi = false;
     else if (a === "--browser") o.browser = argv[++i];
+    else if (a === "--workdir") o.workdir = argv[++i];
     else if (a.startsWith("--")) usage(`unknown option ${a}`);
     else rest.push(a);
   }
   if (rest.length !== 1 || !o.out) usage("give one pattern file and --out");
   if (!o.out.endsWith(".wav")) usage("--out names a .wav file");
   o.pattern = rest[0];
+  // The working copy, so a pattern's own samples (samples('./my-samples')) are served from it;
+  // by default where this program is run from (the working copy).
+  o.workdir = o.workdir ? resolve(o.workdir) : process.cwd();
   o.begin = o.begin ?? 0;
   o.end = o.end ?? o.begin + o.cycles;
   if (!(o.end > o.begin) || o.begin < 0) usage("the end cycle must come after the begin cycle");
@@ -134,28 +143,38 @@ async function onPath(name) {
   usage(`${name} is not on PATH (or give --browser)`);
 }
 
-// Serves the page, the stand-ins and the installed packages (never a path outside them).
-function serve() {
-  const root = resolve(MODULES) + sep;
+// Serves the page, the stand-ins and the installed packages (under /m/), and the person's own
+// sounds from the working copy ``workdir`` (a pattern's samples('./my-samples'), which the
+// REPL fetches under a path of its own); never a path outside the packages or the working copy.
+function serve(workdir) {
+  const modulesRoot = resolve(MODULES) + sep;
+  const workRoot = resolve(workdir) + sep;
   const server = createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
     const send = (code, body, type = "text/plain") => {
       res.writeHead(code, { "content-type": type, "cache-control": "no-store" });
       res.end(body);
     };
+    const file = async (abs, bad) => {
+      try {
+        if ((await stat(abs)).isFile()) {
+          return send(200, await readFile(abs), TYPES[extname(abs)] || "application/octet-stream");
+        }
+      } catch {}
+      return bad();
+    };
     if (path === "/") return send(200, PAGE, "text/html");
     if (path === STUB) return send(200, "export {};\n", "text/javascript");
     if (path === "/haskap/core-with-logger.mjs") return send(200, CORE_WITH_LOGGER, "text/javascript");
     if (path === "/haskap/soundfont2.mjs") return send(200, SOUNDFONT2, "text/javascript");
     if (path.startsWith("/m/")) {
-      const file = resolve(MODULES, path.slice(3));
-      if (!file.startsWith(root)) return send(403, "outside the packages");
-      try {
-        if ((await stat(file)).isFile()) {
-          return send(200, await readFile(file), TYPES[extname(file)] || "application/octet-stream");
-        }
-      } catch {}
+      const mod = resolve(MODULES, path.slice(3));
+      if (!mod.startsWith(modulesRoot)) return send(403, "outside the packages");
+      return file(mod, () => send(404, "not found"));
     }
+    // A file of the working copy (its samples), only when it stays inside the working copy.
+    const local = resolve(workRoot, "." + path);
+    if (local.startsWith(workRoot)) return file(local, () => send(404, "not found"));
     send(404, "not found");
   });
   return new Promise((ok) => server.listen(0, "127.0.0.1", () => ok(server)));
@@ -165,7 +184,7 @@ async function main() {
   const o = args(process.argv.slice(2));
   const code = await readFile(o.pattern, "utf8");
   const { chromium } = await import(pathToFileURL(join(MODULES, "playwright-core", "index.mjs")).href);
-  const server = await serve();
+  const server = await serve(o.workdir);
   const port = server.address().port;
   const browser = await chromium.launch({
     executablePath: o.browser || (await onPath("chromium")),

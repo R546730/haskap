@@ -2,8 +2,9 @@
 # Purpose: How Haskap starts Graphviz as a catalog entry (its pinned build, unmodified: the
 #   project's own on Linux x64 and macOS, Debian's packages of the same release on Linux
 #   arm64) and reads how it ended. The sources are the *.dot and *.gv files of the
-#   ``sources`` folder (else of the workspace), or when there are none the ```dot
-#   (```graphviz, ```gv) blocks of the task. dot writes one format per run, so a small
+#   ``sources`` folder (else of the workspace), the GraphML, GML, GXL and Matrix Market files
+#   there (Graphviz's own converters turn each into DOT first), or when there are none the
+#   ```dot (```graphviz, ```gv) blocks of the task. dot writes one format per run, so a small
 #   program of the adapter's (shim/haskap_graphviz_render.py, on the system's python3) runs
 #   it once per source and format, each held to the entry's memory and a time limit, and
 #   writes a summary. Everything dot is given is its documented command line: the format,
@@ -32,11 +33,15 @@ SHIM = HERE / "shim" / "haskap_graphviz_render.py"
 PYTHON = "/usr/bin/python3"
 SUMMARY = "render.json"
 FORMATS = ("svg", "png", "pdf")
-# Every format its build writes that a formats: line may ask for (its -T).
-ALL_FORMATS = ("svg", "png", "pdf", "json", "json0", "dot", "xdot", "gv", "canon", "plain",
-               "plain-ext", "eps", "ps", "svgz", "jpg", "jpeg", "gif", "webp", "bmp", "tif",
-               "tiff", "cmapx", "imap", "imap_np", "ismap", "fig", "pic", "pov", "vdx", "vml",
-               "mp", "tk")
+# Every format its build writes that a formats: line may ask for (its -T, as dot -T? lists it,
+# less x11/xlib, which open a window rather than write a file). A format may name a renderer
+# (png:cairo against png:gd); the base before the colon is one of these.
+ALL_FORMATS = ("svg", "svg_inline", "svgz", "png", "pdf", "ps", "ps2", "eps", "json", "json0",
+               "dot", "dot_json", "xdot", "xdot1.2", "xdot1.4", "xdot_json", "gv", "canon",
+               "plain", "plain-ext", "ascii", "jpg", "jpe", "jpeg", "gif", "webp", "bmp", "ico",
+               "tga", "wbmp", "tif", "tiff", "gd", "gd2", "cmap", "cmapx", "cmapx_np", "imap",
+               "imap_np", "ismap", "fig", "pic", "pov", "vrml", "tk", "kitty", "kittyz", "vt",
+               "vt-24bit", "vt-4up", "vt-6up", "vt-8up", "vt-8up2")
 # Its options a "graphviz:" line may not give: its output and format (its formats: line), and
 # what would read or write files outside its sources.
 REFUSED = ("-o", "-O", "-T", "-l", "-v", "-V", "-?")
@@ -106,7 +111,9 @@ def homebrew_missing(opt: Path = HOMEBREW_OPT) -> list[str]:
             if not all((opt / f / "lib" / lib).is_file() for lib in libs)]
 
 
-SUFFIXES = (".dot", ".gv")
+# The graph files it draws: DOT (*.dot, *.gv) and the formats its converters turn into DOT
+# first (GraphML, GML, GXL, Matrix Market); the shim runs the converter beside dot.
+SUFFIXES = (".dot", ".gv", ".graphml", ".gml", ".gxl", ".mtx")
 # The longest one picture may take (the shim's time limit for each dot).
 PICTURE_TIMEOUT = 120
 # The shim's exit codes: 0 every source drawn, 2 some, 3 none, 4 nothing to draw.
@@ -173,7 +180,9 @@ class _Runner:
         m = re.search(r"^\s*formats?:\s*(.+?)\s*$", text, re.MULTILINE | re.IGNORECASE)
         formats = [f.strip().lower() for f in m.group(1).split(",") if f.strip()] if m \
             else list(FORMATS)
-        bad = [f for f in formats if f not in ALL_FORMATS]
+        # A format may name a renderer or formatter (png:cairo, png:cairo:gd); the base before
+        # the first colon is the output format dot must know.
+        bad = [f for f in formats if f.split(":", 1)[0] not in ALL_FORMATS]
         if bad:
             raise ValueError(f"dot writes no {', '.join(bad)} ({', '.join(ALL_FORMATS)})")
         options = scanner.task_options(ctx, "graphviz", REFUSED)

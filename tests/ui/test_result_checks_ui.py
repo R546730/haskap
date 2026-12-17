@@ -60,15 +60,17 @@ def test_the_run_page_shows_haskaps_checks_in_a_section_of_their_own(journey, tm
     page = _page(journey, tmp_path)
     try:
         page.js("location.hash = '#entryrun/host-checks1';"
-                " await until(() => document.querySelector('[data-part=run-strip] [data-panel=monitor]'), 20000);"
-                " (s => { if (s.hidden) document.querySelector('[data-part=run-strip] [data-panel=monitor]').click(); })(document.querySelector('[data-part=run-side]')); document.querySelector('[data-part=run-side] [data-tab=deliverables]').click();"
+                " await until(() => document.querySelector('[data-part=ws-open][data-state]'), 20000);"
+                " wsPanel || document.querySelector('[data-part=ws-open]').click(); document.querySelector('[data-part=ws-tab][data-tab=deliverables]').click();"
                 " await until(() => document.querySelector('[data-part=entry-run-checks] li'), 20000);"
                 " return 1")
         got = page.js("""const p = document;
             const box = p.querySelector('[data-part=entry-run-checks]');
             return {rows: [...box.querySelectorAll(':scope > ul > li')].map(l => [l.dataset.check, l.dataset.status, l.innerText]),
-              events: [...p.querySelectorAll('[data-part=entry-run-events] li')].map(l => l.innerText),
               said: p.querySelector('[data-part=entry-run-not-reviewed]').innerText}""")
+        got["events"] = page.js("""document.querySelector('[data-part=ws-tab][data-tab=activity]').click();
+            return [...document.querySelectorAll('[data-part=activity-list] li[data-event]')].map(l => l.innerText)""")
+        assert got["events"], got
         rows = {c: (s, t) for c, s, t in got["rows"]}
         assert set(rows) == {"review", "quotes", "findings"}
         assert "Not reviewed" in rows["review"][1] and "No model of another family" in rows["review"][1]

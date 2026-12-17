@@ -224,6 +224,22 @@ def test_a_packs_skills_are_its_only_skills(tmp_path):
                      {"action": "skill", "resource": "premortem", "effect": "allow"}]
 
 
+def test_an_opencode_line_allows_only_the_agent(tmp_path):
+    if _entry() is None:
+        pytest.skip("OpenCode is not listed in this checkout")
+    from adapters.opencode_adapter import runner
+
+    task = tmp_path / "t.md"
+    task.write_text("Plan it.\nopencode: --agent plan\n")
+    assert runner.task_options(task) == ["--agent", "plan"]
+    task.write_text("opencode: --agent=build\n")
+    assert runner.task_options(task) == ["--agent", "build"]
+    for line in ("opencode: --model gpt-x", "opencode: --agent", "opencode: --variant foo"):
+        task.write_text("Go.\n" + line + "\n")
+        with pytest.raises(ValueError):
+            runner.task_options(task)
+
+
 def _node() -> str | None:
     from harness.runtime import toolchains
 
@@ -365,6 +381,25 @@ def test_its_skill_tool_loads_a_packs_skill(tmp_path):
     result, offered = skill_scenario(tmp_path)
     assert "PACK-SKILL-LOADED" in result
     assert "webfetch" not in offered and "shell" in offered and "skill" in offered
+
+
+@pytest.mark.skipif(_installed() is None, reason="OpenCode is not installed here")
+def test_an_opencode_line_starts_it_in_another_agent(tmp_path):
+    from dataclasses import replace
+
+    from adapters.opencode_adapter import runner
+
+    ctx = replace(_ctx(tmp_path, "openai/gpt-4.1-mini", "api_key"),
+                  install_dir=_installed(), workspace=tmp_path / "ws",
+                  scratch=tmp_path / "scratch", outputs_dir=tmp_path / "out",
+                  inputs={"task": tmp_path / "task.md"})
+    for d in (ctx.workspace, ctx.scratch, ctx.outputs_dir):
+        d.mkdir(parents=True, exist_ok=True)
+    (tmp_path / "task.md").write_text("Plan the change.\nopencode: --agent plan\n")
+    argv = list(runner.RUNNER.prepare(ctx).argv)
+    assert argv[argv.index("--agent") + 1] == "plan"
+    # The message OpenCode is given is the task without its opencode: line.
+    assert argv[-1] == "Plan the change.\n"
 
 
 def test_a_platforms_extra_downloads_need_its_release_and_move_no_other_pin():

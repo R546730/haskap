@@ -281,6 +281,15 @@ def test_its_service_and_options_come_from_the_task(tmp_path):
         task.write_text("into French\n" + bad, encoding="utf-8")
         with pytest.raises(ValueError):
             r.task_service(ctx, "into French\n" + bad, "gpt-x")
+    # A "--prompt <file>" is made absolute against the working copy (pdf2zh runs from the
+    # scratch, so a relative path would miss it), in either form; a path outside is refused.
+    ws = tmp_path / "ws"
+    (ws / "sub").mkdir(parents=True)
+    assert r.resolve_prompt(["--prompt", "sub/p.txt", "--pages", "1"], ws) == [
+        "--prompt", str(ws / "sub" / "p.txt"), "--pages", "1"]
+    assert r.resolve_prompt(["--prompt=p.txt"], ws) == [f"--prompt={ws / 'p.txt'}"]
+    with pytest.raises(ValueError, match="in the working copy"):
+        r.resolve_prompt(["--prompt", "../secret.txt"], ws)
 
 
 # Its own page (pdf2zh -i, its Gradio GUI) served in its jail for the person to open while

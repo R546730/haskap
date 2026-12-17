@@ -57,7 +57,7 @@ konuşmadan çalıştırdığınız tek bir işlem hattında birbirine bağlar.
   ya da kendi yaptığınız ajanlar. Siz söyleyene kadar hiçbir şey başlamaz
   ([Ajanlar](../../guides/agents.md)).
 - **Katalogdan kurulan bir plan.** Ne istediğinizi anlatın. Haskap neye ihtiyacı olduğunu sorar ve
-  111 katalog öğesinden bir iş akışı önerir: kodlama ajanları (OpenCode, Codex, OpenHands, Aider
+  112 katalog öğesinden bir iş akışı önerir: kodlama ajanları (OpenCode, Codex, OpenHands, Aider
   ve daha fazlası), güvenlik tarayıcıları (Trivy, Gitleaks, OSV-Scanner, Opengrep), araştırma,
   belgeleme ve medya araçları ile beceri paketleri. Her biri bir sürüme sabitlenir ve yazarlarının
   yaptığı haliyle çalıştırılır ([Katalog öğeleri](../../guides/entries.md)).
@@ -97,6 +97,8 @@ desteği deneyseldir ve isteğe bağlı olarak açılır; bkz. [Windows](../../i
 ```bash
 sudo apt install ./Haskap-0.7.0-alpha.1-linux-amd64.deb
 ```
+
+Ya da paketi kaynak kodun bir kopyasından `make deb` ile kendiniz derleyin; bkz. [Paketleri derleme](../../install/desktop-app.md#build-the-packages).
 
 Uygulama menünüzden **Haskap OSS**'yi açın. İlk başlatmada bu bilgisayarı kontrol eder ve
 hangi boyutun yükleneceğini sorar (**Light**, **Medium** veya **Full**); siz seçene kadar hiçbir şey

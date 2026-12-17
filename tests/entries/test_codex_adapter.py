@@ -93,7 +93,7 @@ def test_it_keeps_its_shell_code_mode_and_hooks_and_nothing_else():
     from adapters.codex_adapter import runner
 
     for kept in ("shell_tool", "unified_exec", "hooks", "code_mode", "code_mode_only",
-                 "multi_agent"):
+                 "multi_agent", "view_image"):
         assert kept not in runner.FEATURES_OFF
     for off in ("image_generation", "apps", "plugins", "browser_use", "computer_use",
                 "memories", "multi_agent_v2"):
@@ -116,3 +116,60 @@ def test_it_runs_jailed_and_its_hook_blocks_what_haskap_refuses(tmp_path):
     assert not (tmp_path / "ws" / "blocked.txt").exists()
     assert "Haskap's safety check did not allow" in str(results[-1].get("output"))
     assert all(r["authorized"] for r in stand.responses())
+
+
+def test_review_args_read_the_scope_from_a_codex_line(tmp_path):
+    from adapters.codex_adapter import runner
+
+    task = tmp_path / "t.md"
+    task.write_text("Have a look.\ncodex: --uncommitted\n")
+    assert runner.review_args(task) == (["--uncommitted"], True)
+    task.write_text("codex: --base main\n")
+    assert runner.review_args(task) == (["--base", "main"], True)
+    task.write_text('codex: --commit=abc123\ncodex: --title "Fix the leak"\n')
+    assert runner.review_args(task) == (["--commit", "abc123", "--title", "Fix the leak"], True)
+    # A trust line is left for trusts_project; with no scope flag, none is chosen.
+    task.write_text("Review error handling.\ncodex: --trust-project\n")
+    assert runner.review_args(task) == ([], False)
+    for line in ("codex: --model gpt-x", "codex: --base"):
+        task.write_text("Do it.\n" + line + "\n")
+        with pytest.raises(ValueError):
+            runner.review_args(task)
+
+
+def _review_argv(tmp_path, monkeypatch, task_text: str) -> list[str]:
+    from adapters.codex_adapter import runner
+    from harness.entries.contract import RunContext
+    from harness.runtime import toolchains
+
+    e = _entry()
+    point = next(p for p in e.manifest.entry_points if p.id == "review")
+    ws, out, scratch = tmp_path / "ws", tmp_path / "out", tmp_path / "scratch"
+    for d in (ws, out, scratch):
+        d.mkdir(parents=True, exist_ok=True)
+    task = tmp_path / "task.md"
+    task.write_text(task_text)
+    binary = tmp_path / "codex"
+    binary.touch()
+    monkeypatch.setattr(toolchains, "codex", lambda: {"binary": binary, "home": tmp_path})
+    ctx = RunContext(entry=e, entry_point=point, install_dir=tmp_path, workspace=ws,
+                     outputs_dir=out, scratch=scratch, inputs={"task": task},
+                     connection="api_key", model="openai/gpt-5.5",
+                     proxy_port=broker.PROXY_PORT, proxy_token="hx-" + "a" * 32)
+    return list(runner.RUNNER.prepare(ctx).argv)
+
+
+@pytest.mark.skipif(_entry() is None, reason="Codex is not listed in this checkout")
+def test_the_review_entry_point_runs_codex_exec_review(tmp_path, monkeypatch):
+    # A scope from a codex: line: `codex exec review --base main`, no prompt (upstream refuses a
+    # scope and a prompt together), and still -m and -o as the change entry point has them.
+    argv = _review_argv(tmp_path, monkeypatch, "Look at my branch.\ncodex: --base main\n")
+    assert argv[1] == "exec" and "review" in argv
+    assert argv[argv.index("review"):] == ["review", "--base", "main"]
+    assert "-m" in argv and argv[argv.index("-o") + 1].endswith("last_message.md")
+    # No scope and task text: the task is its custom review instructions.
+    argv = _review_argv(tmp_path, monkeypatch, "Review the error handling for races.\n")
+    assert argv[argv.index("review"):] == ["review", "Review the error handling for races."]
+    # Nothing to go on: its uncommitted changes by default.
+    argv = _review_argv(tmp_path, monkeypatch, "   \n")
+    assert argv[argv.index("review"):] == ["review", "--uncommitted"]

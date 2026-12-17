@@ -314,6 +314,17 @@ def card(e) -> dict:
     on = {p.id: services.choice(m.id, p.id)["on"] for p in m.entry_points
           if getattr(p, "service", False) and getattr(p, "service_accounts", ())}
     ways = search_service.ways() if m.network.search == "haskap" else {"plans": ()}
+    # For an entry that runs only on a machine (compute.local false): whether a machine it could
+    # run on is added and ready, so its "Needs from you: a machine with Docker" badge turns quiet once there
+    # is one. Read only for such an entry, so the catalog does not probe the machines per card.
+    machine_ready = False
+    if not m.compute.local and m.compute.machine:
+        try:
+            from harness.machines import placement
+
+            machine_ready = not placement.any_ready()
+        except Exception:  # noqa: BLE001 - machines that cannot be read are not ready
+            machine_ready = False
     # (Its summary and outcome in the person's language: the catalog's own words.)
     return {"id": m.id, "name": m.name, "summary": catalog_text(m.summary),
             "outcome": catalog_text(m.outcome), "shelf": m.shelf, "group": m.group or "",
@@ -380,7 +391,8 @@ def card(e) -> dict:
             "needs": catalog_needs.needs_of(
                 m, signin=signin, licence=licence, accounts=accts,
                 cannot_give=(cannot_give(m) if install.platform_key() in m.platforms else []),
-                gpu_here=needs.gpu_mode(m) == "required" and not _need_blocks("gpu")),
+                gpu_here=needs.gpu_mode(m) == "required" and not _need_blocks("gpu"),
+                machine_ready=machine_ready),
             "feature_needs": [*catalog_needs.feature_needs_of(m, accts, installed=installed,
                                                               on=on, search=ways["plans"], paid=ways),
                               *companion_needs(m)],
@@ -678,14 +690,19 @@ def compute_of(m) -> list[dict]:
         refusals = {c: support.refusal(m, c, "local") for c in support.CONNECTIONS}
         working = [c for c, why in refusals.items() if not why]
         # When every connection refuses it for the same reason (a piece this computer lacks,
-        # such as the virtual display), that reason is the one said, not a vaguer one.
-        # (Each reason is its English kept with its saying: said in the person's language.)
+        # such as the virtual display, or that it runs only on a machine), that reason is the one
+        # said, not a vaguer one. (Each reason is its English kept with its saying: said in the
+        # person's language.)
         reasons = set(refusals.values())
         local_why = ("" if working else shown(next(iter(reasons))).rstrip(".") + "."
                      if len(reasons) == 1 else tr("It does not work on any connection here yet."))
-        # The support rules' own reason, on a connection it works on here.
-        machine_why = (shown(support.refusal(m, working[0], "machine")) if working
-                      else tr("It does not work on any connection here yet."))
+        # The machine row's reason, on a connection its adapter runs on a machine, so an entry
+        # that runs only on a machine (its local cells refused) still shows its machine support,
+        # not a local gap; the per-machine rows below add each machine's own readiness.
+        on_machine = [c for c in support.CONNECTIONS
+                      if not support.adapter_refusal(m, c, "machine")]
+        machine_why = (shown(support.refusal(m, on_machine[0], "machine")) if on_machine
+                      else tr("Its adapter does not run it on a machine."))
     local = {"id": "local", "kind": "this_pc", "name": tr("This PC"), "available": not local_why,
              "why": local_why}
     if m.compute.gpu == "required":

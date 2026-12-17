@@ -1,0 +1,5 @@
+# adapters/artex_adapter/requirements.lock
+# Purpose: Hash-locked wheels for the ARTEX launcher's Python environment. The launcher is
+#   standard-library only, so there are none; the pip-venv install builds an empty environment
+#   whose only purpose is to give the jail a pinned Python. Compiled from requirements.in.
+# Used by: harness.entries.install (uv pip install --require-hashes -r this file).

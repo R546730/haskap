@@ -145,8 +145,10 @@ def _wire(ctx) -> tuple[str, str]:
     return "openai-completions", base
 
 
-# Returns: The token limits Haskap's catalogue records for ``ctx.model`` on its route, as its
-#   model fields ({"contextWindow", "maxTokens"}), or {}.
+# Returns: The model fields Haskap's catalogue records for ``ctx.model`` on its route, in pi's
+#   own shape ({"contextWindow", "maxTokens", "reasoning", "input"}; "input" is ["text", "image"]
+#   for a model that sees images, else ["text"]): so pi reasons and reads images where the model
+#   can, instead of its text-only, no-thinking default. {} when the model is not recorded.
 def _limits(ctx) -> dict:
     from harness.catalog import capabilities
 
@@ -155,9 +157,15 @@ def _limits(ctx) -> dict:
         c = capabilities.capability(route, bare)
     except Exception:
         return {}
-    if c is None or not c.context:
+    if c is None:
         return {}
-    return {"contextWindow": c.context, **({"maxTokens": c.max_output} if c.max_output else {})}
+    out: dict = {"reasoning": c.reasoning in ("in_output", "reasons"),
+                 "input": ["text", "image"] if "vision" in c.caps else ["text"]}
+    if c.context:
+        out["contextWindow"] = c.context
+        if c.max_output:
+            out["maxTokens"] = c.max_output
+    return out
 
 
 # Returns: Its models.json for the run: the one provider at Haskap's proxy, the run's model.
@@ -433,6 +441,8 @@ class _Runner:
     # Returns: completed when it exited 0 having ended its turns with no error; failed otherwise,
     #   saying what it reported.
     def interpret(self, ctx, returncode, outputs, problems):
+        from adapters._shared import closing
+
         seen = events(ctx.scratch / EVENTS)
         said = [e["message"] for e in seen if e.get("type") == "message_end"
                 and isinstance(e.get("message"), dict) and e["message"].get("role") == "assistant"]
@@ -443,7 +453,8 @@ class _Runner:
         detail = f" in {steps} model requests" if steps else ""
         if returncode == 0 and not problems and ended and steps and not bad:
             return Outcome(status="completed", outputs=outputs,
-                           detail=f"pi finished its task{detail}." + withheld_said(ctx.scratch))
+                           detail=f"pi finished its task{detail}." + withheld_said(ctx.scratch),
+                           said=closing.text_of(last.get("content")))
         why = str(last.get("errorMessage") or "")[:500]
         return Outcome(status="failed", outputs=outputs, problems=problems,
                        detail=f"pi exited with status {returncode}{detail}"

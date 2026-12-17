@@ -62,13 +62,17 @@ entry_points:
     summary: Lints every shell script of the working copy.
     argv: [shellcheck, --norc, --format=json1]
     inputs:
-      # Optional: "shellcheck: <its options>" lines (-x, -P SCRIPTDIR, --enable=all, --severity, --shell, --exclude...).
+      # Optional: "shellcheck: <its options>" lines (-x, -P SCRIPTDIR, --enable=all, --severity, --shell, --exclude...),
+      # and a "formats:" line for its other reports (checkstyle, gcc, tty).
       - {name: task, kind: task, required: false}
       # Files from your Library, read-only (harness.entries.run).
       - {name: library, kind: files, required: false}
     outputs:
       # SARIF 2.1.0, written by the adapter from ShellCheck's own json1 report.
       - {name: findings, kind: scan-findings, glob: findings.sarif.json}
+      # Its other reports, as the task's formats: line asks (checkstyle, gcc, tty), each its
+      # own run.
+      - {name: reports, kind: document, glob: "reports/*", required: false}
     timeout_s: 1800
     # It can act as a check of a result or the working copy; its findings decide it.
     check: {findings: findings}
@@ -117,7 +121,7 @@ risk:
   reasons:
     - Reads the working copy read-only and writes only its findings; calls no model, reaches no network and runs no command of its own.
 tests:
-  offline: [tests/entries/test_lint_entries.py]
+  offline: [tests/entries/test_lint_entries.py, tests/entries/test_shellcheck_adapter.py]
 # Its own steps, from ShellCheck (shellcheck.hs: main; src/ShellCheck/Checker.hs: checkScript;
 # Parser.hs: parseScript; Analyzer.hs and Checks/: the checks; Formatter/JSON1.hs), as this
 # adapter runs it (runner.py: every shell script found by name or shebang, --norc, json1, then

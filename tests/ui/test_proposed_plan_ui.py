@@ -146,14 +146,14 @@ def test_a_plan_from_the_conversation_box_runs_on_the_host(world, tmp_path, monk
         phone = page.js("return [document.documentElement.scrollWidth, innerWidth]")
         page.size(1280, 900)
         page.js("document.getElementById('plan-start').click();"
-                " await until(() => document.querySelector('[data-part=run-strip]:not([hidden])')"
+                " await until(() => document.querySelector('[data-part=ws-open][data-state]')"
                 " && document.querySelector('#plan-card [data-part=plan-started]'), 30000); return 1")
-        run = page.js("""return {hash: location.hash, strip: document.querySelector('[data-part=run-strip]').innerText,
+        run = page.js("""return {hash: location.hash, button: document.querySelector('[data-part=ws-open]').innerText,
             title: document.getElementById('title').textContent}""")
         record = page.js("return document.querySelector('#plan-card [data-part=plan-runs]').innerText")
-        # Open the run: its Workflow beside the chat, in the same conversation.
+        # Open the run: its Progress beside the chat, in the same conversation.
         page.js("document.querySelector('#plan-card [data-part=plan-started-open]').click();"
-                " await until(() => document.querySelector('[data-part=run-side]:not([hidden]) [data-part=entry-run-workflow]:not([hidden])'), 20000); return 1")
+                " await until(() => document.querySelector('[data-part=ws-side] [data-part=ws-workflow]:not([hidden])'), 20000); return 1")
         opened = page.js("return location.hash")
         assert not page.errors, page.errors
     finally:
@@ -175,8 +175,8 @@ def test_a_plan_from_the_conversation_box_runs_on_the_host(world, tmp_path, monk
     assert any("github.com" in h for h in card["links"]) and card["intro"] == []
     assert phone[0] <= phone[1] + 1, phone
     assert len(started) == 1 and started[0][started[0].index("--model") + 1] == ref
-    # The run lives in the conversation: its strip at the top, the plan's record of it.
-    assert run["hash"].startswith("#planner/planner-") and run["strip"], run
+    # The run lives in the conversation: the Workspace button says how it is doing, the plan's record of it.
+    assert run["hash"].startswith("#planner/planner-") and run["button"], run
     assert "Started host-" in record and "Open the run" in record
     assert opened.endswith("/workflow"), opened
 

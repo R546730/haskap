@@ -1,9 +1,12 @@
 # adapters/ralph_orchestrator_adapter/shim/haskap_ralph_build.py
-# Purpose: "Build in milestones" with Ralph Orchestrator, unmodified: runs its own built-in
-#   build hat collection, code-assist (`ralph run -H builtin:code-assist`, its documented
-#   headless command: a Planner that writes the plan and a task queue of milestones, a Builder
-#   that builds each test-first, a Fresh-Eyes Critic that reviews each and advances the
-#   queue, a Finalizer that checks the whole request), in the working copy, on the
+# Purpose: "Build in milestones" with Ralph Orchestrator, unmodified: runs one of its own
+#   built-in hat collections (`ralph run -H builtin:<name>`), code-assist by default (its
+#   documented headless command: a Planner that writes the plan and a task queue of milestones,
+#   a Builder that builds each test-first, a Fresh-Eyes Critic that reviews each and advances the
+#   queue, a Finalizer that checks the whole request), or another the task's "hats:" line names
+#   (runner.py BUILD_HATS: debug, research, autoresearch, pdd-to-code-assist, review,
+#   wave-review, hatless-baseline), each run on the one backend the configuration gives (the
+#   run's wrapped agent, --hats here), in the working copy, on the
 #   configuration adapters/ralph_orchestrator_adapter/runner.py wrote. Ralph keeps its state
 #   (plan, progress, task queue, memories, events) in the working copy's .ralph folder; once
 #   the loop ends it is moved out into the run's scratch, so the change is only the work, and
@@ -29,6 +32,8 @@ sys.path.append(str(Path(__file__).resolve().parents[2] / "_shared" / "injail"))
 import limit_watch
 
 # The hat collection: Ralph's own, as built into its pinned binary.
+# The default hat collection; the runner's --hats names another of Ralph's own (runner.py
+# BUILD_HATS), each on the one backend the config gives (the run's wrapped agent).
 HATS = "builtin:code-assist"
 # The event its Finalizer publishes when the whole request is done (the collection's
 # completion promise).
@@ -89,8 +94,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-iterations", type=int, default=12)
     ap.add_argument("--timeout", type=int, default=3500)
     ap.add_argument("--meter", default="")
+    ap.add_argument("--hats", default=HATS)
     args = ap.parse_args(argv)
-    record: dict = {"exit": None, "hats": HATS}
+    record: dict = {"exit": None, "hats": args.hats}
     status = 1
     own = args.workspace / ".ralph"
     try:
@@ -105,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
         log = args.record.with_name("ralph.log")
         with open(log, "wb") as out:
             record["exit"], limited = limit_watch.run(
-                [args.ralph, "run", "-c", str(args.config), "-H", HATS, "-a",
+                [args.ralph, "run", "-c", str(args.config), "-H", args.hats, "-a",
                  "--skip-preflight", "--max-iterations", str(args.max_iterations),
                  "-P", str(prompt)], args.meter, args.timeout, cwd=args.workspace,
                 stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
@@ -120,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
         args.out.mkdir(parents=True, exist_ok=True)
         (args.out / "report.md").write_text(report_text(kept, task), encoding="utf-8")
         (args.out / "loop.json").write_text(json.dumps(
-            {"hats": HATS, "ralph_exit": record["exit"], "complete": done,
+            {"hats": args.hats, "ralph_exit": record["exit"], "complete": done,
              "iterations": rows}, indent=2), encoding="utf-8")
         # Ralph's own exit status: 0 when its completion promise ended the loop.
         if record["exit"] == 0:

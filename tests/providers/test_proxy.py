@@ -293,3 +293,41 @@ def test_a_bad_content_length_or_deep_json_in_a_request_body_is_not_a_crash():
     assert px._documented_tool_outputs(deep) == deep
     stream_body = b"[" * 100000 + b'"stream"' + b"]" * 100000
     assert px._stream_request(wire.OPENAI_CHAT, stream_body)[0] is False
+
+
+# An entry with several model roles: a request naming a role model is forwarded to that model on
+# the run's connection (not rewritten to the run's one model), while an alias still maps to the
+# run's model; a role model the connection does not serve is refused when the grant is given them.
+def test_role_models_forward_distinct_models_on_the_same_connection(monkeypatch):
+    import json as _json
+    from types import SimpleNamespace
+
+    from harness.runtime import proxy as px
+
+    grant = SimpleNamespace(model_names={"run": "gpt-5"}, role_models={"fast": "gpt-5-mini"},
+                            client="openai")
+    assert px._client_model(grant, "run") == "gpt-5"
+    assert px._client_model(grant, "fast") == "gpt-5-mini"
+    assert px._client_model(grant, "other") == "other"
+    body = px._named_model(grant, _json.dumps({"model": "fast", "x": 1}).encode())
+    assert _json.loads(body)["model"] == "gpt-5-mini"
+    # A grant with no role models is unchanged (back-compat with a minimal namespace).
+    assert px._client_model(SimpleNamespace(model_names={}, client="openai"), "m") == "m"
+
+
+def test_name_role_models_refuses_a_model_the_connection_does_not_serve(monkeypatch):
+    from harness.catalog import capabilities
+    from harness.runtime import proxy as px
+
+    st = px.ProxyState({}, generations={})
+    g = px.Grant(grant_id="g1", role="entry:x", adapter="openai", model="openai/gpt-5")
+    with st._lock:
+        st._grants["tok"] = g
+    monkeypatch.setattr(capabilities, "models_on", lambda route: ["gpt-5", "gpt-5-mini"])
+    assert st.name_role_models("g1", {"fast": "gpt-5-mini"}) and g.role_models == {"fast": "gpt-5-mini"}
+    import pytest
+    with pytest.raises(ValueError, match="connection serves"):
+        st.name_role_models("g1", {"big": "claude-opus-5-5"})
+    # An unreadable/empty registry falls back to the adapter's own check (accepts).
+    monkeypatch.setattr(capabilities, "models_on", lambda route: [])
+    assert st.name_role_models("g1", {"any": "whatever-model"})

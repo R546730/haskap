@@ -4,7 +4,7 @@
 #   change_of): Open on the code change, a centred pop-up sized to its content and never the whole
 #   window, one section per file with what happened to it and its line counts, added and removed
 #   lines marked in the theme's own colours (light and dark) with their line numbers, a long file
-#   folded with Show more, the scroll inside the pop-up, nothing scrolling sideways on a phone;
+#   folded with Show more, more than a few files listed first and opened by Expand all, the scroll inside the pop-up, nothing scrolling sideways on a phone;
 #   Escape and a click outside close it. The diff is the run's recorded patch, not the project.
 # Used by: pytest (scripts/run_tests.py collects it). The host is not run: a host-written run
 #   folder stands in for it (as tests/ui/test_entry_run_ui.py does).
@@ -118,20 +118,25 @@ def test_a_code_change_opens_as_its_diff(journey, tmp_path):
     try:
         _signed_in(page, journey)
         page.js("location.hash = '#entryrun/" + RID + "';"
-                " await until(() => document.getElementById('er-tab-deliverables'), 20000);"
-                " document.getElementById('er-tab-deliverables').click();"
-                " await until(() => document.querySelector('[data-part=entry-run-deliverable-view] [data-part=entry-run-deliverable-open]'), 20000);"
+                " await until(() => document.querySelector('[data-part=ws-open][data-state]'), 20000);"
+                " document.querySelector('[data-part=ws-open]').click();"
+                " document.getElementById('ws-tab-deliverables').click();"
+                " await until(() => document.querySelector('[data-part=run-file-open]'), 20000);"
                 " return 1", timeout=60)
-        view = page.js("return document.querySelector('[data-part=entry-run-deliverable-view]').innerText")
-        assert "Code change" in view and "Open" in view, view
+        view = page.js("return document.querySelector('[data-part=run-file]').innerText")
+        assert "Code change" in view and "Read the change" in view, view
         shots = []
         for scheme in ("light", "dark"):
             page.call("Emulation.setEmulatedMedia",
                       features=[{"name": "prefers-color-scheme", "value": scheme}])
             for width, height in ((1280, 900), (390, 844)):
                 page.size(width, height)
-                page.js("document.querySelector('[data-part=entry-run-deliverable-view] [data-part=entry-run-deliverable-open]').click();"
+                page.js("document.querySelector('[data-part=run-file-open]').click();"
                         " await until(() => document.querySelectorAll('[data-part=entry-run-diff-file]').length === 4, 20000);"
+                        " return 1")
+                # More than a few files start as their list; Expand all shows every file's lines.
+                assert page.js("return document.querySelectorAll('[data-part=entry-run-diff-lines]').length") == 0
+                page.js("document.querySelector('[data-part=entry-run-diff-summary] [data-part=fold-all]').click();"
                         " await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); return 1")
                 got = page.js(POP)
                 assert got["head"] == ["Code change", "Close"], got["head"]

@@ -239,6 +239,21 @@ def _binfmt() -> tuple:
 
 
 # Prints what this machine has for an entry's jail, as JSON.
+# Returns: The machine's own container daemon socket this user can reach (a real Docker, for an
+#   entry whose appliance needs each container its own user, sandbox.needs "machine-appliance"),
+#   or "" when there is none this user may use. From DOCKER_HOST (a unix:// socket) or the usual
+#   /run/docker.sock, when docker is on PATH and the socket is readable and writable here.
+def _docker_socket() -> str:
+    if not shutil.which("docker"):
+        return ""
+    host = os.environ.get("DOCKER_HOST", "")
+    sock = host[len("unix://"):] if host.startswith("unix://") else ""
+    for cand in ([sock] if sock else ["/run/docker.sock", "/var/run/docker.sock"]):
+        if cand and os.access(cand, os.R_OK | os.W_OK):
+            return os.path.realpath(cand)
+    return ""
+
+
 def probe(root: str) -> int:
     bwrap = shutil.which("bwrap") or ""
     works, why = False, "bubblewrap (bwrap) is not installed"
@@ -265,7 +280,7 @@ def probe(root: str) -> int:
         "bwrap_problem": why, "notify": _notify(), "home": home, "root": root,
         "uid": os.getuid(), "gid": os.getgid(), "scope": scope, "scope_problem": scope_why,
         "xvfb": os.access(SYSTEM_XVFB, os.X_OK), "binfmt": binfmt,
-        "binfmt_problem": binfmt_why}))
+        "binfmt_problem": binfmt_why, "docker": _docker_socket()}))
     return 0
 
 
@@ -927,6 +942,84 @@ def _start_engine(spec: dict):
             from None
 
 
+# Pulls every image an appliance names (sandbox.needs "machine-appliance") on the machine's OWN
+# container daemon (its real Docker), by digest, so each is present and content-verified before the
+# entry's launcher brings them up there — the launcher runs nothing this did not pull. The daemon's
+# digest pull is the check: a digest names exactly one content, so even over the machine's own
+# network the daemon gets that content or fails. Nothing long-running is started here; the daemon is
+# already up and the launcher (in the jail, with the daemon's socket bound) brings up and tears down
+# the containers. Errors: RuntimeError naming an image that would not pull.
+def _start_appliance(spec: dict) -> None:
+    host = spec["docker_host"]
+    env = {**os.environ, "DOCKER_HOST": "unix://" + host if not host.startswith("unix://")
+           else host}
+    for ref, digest in (spec.get("images") or {}).items():
+        p = subprocess.run(["docker", "pull", "--quiet", f"{ref}@{digest}"],
+                           capture_output=True, text=True, timeout=1800, env=env, check=False)
+        if p.returncode != 0:
+            raise RuntimeError(f"the machine's Docker could not pull {ref}@{digest}: "
+                               + (p.stderr or p.stdout or "").strip()[:300])
+    # When the appliance has egress, give its containers the run's one way out: a TCP relay on the
+    # machine (reachable from the daemon's containers through the host gateway) to the way-out
+    # socket (the reverse tunnel home). ARTEX's containers cannot see the launcher jail's own
+    # loopback, so the model proxy and the recorded egress ride this relay. The way-out socket
+    # appears only once the jail's session brings its tunnels up, so each connection connects to it
+    # lazily. The listener is a daemon thread; it ends when the run's agent process does.
+    if spec.get("egress") and spec.get("way_out") and spec.get("proxy_port"):
+        _appliance_egress_relay(int(spec["proxy_port"]), str(spec["way_out"]))
+
+
+# Relays TCP on ``listen_port`` (all interfaces, so the machine's Docker containers reach it at the
+# host gateway) to the way-out Unix socket ``way_out`` (the run's one way out, tunnelled home).
+def _appliance_egress_relay(listen_port: int, way_out: str) -> None:
+    import socket
+
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("0.0.0.0", listen_port))
+    srv.listen(128)
+
+    def pipe(a, b) -> None:
+        try:
+            while (data := a.recv(65536)):
+                b.sendall(data)
+        except OSError:
+            pass
+        finally:
+            for s in (a, b):
+                try:
+                    s.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+    def serve(conn) -> None:
+        up = None
+        for _ in range(120):  # the way-out tunnel may not be up at the first container call
+            cand = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            try:
+                cand.connect(way_out)
+                up = cand
+                break
+            except OSError:
+                cand.close()
+                time.sleep(1)
+        if up is None:
+            conn.close()
+            return
+        threading.Thread(target=pipe, args=(conn, up), daemon=True).start()
+        threading.Thread(target=pipe, args=(up, conn), daemon=True).start()
+
+    def loop() -> None:
+        while True:
+            try:
+                conn, _ = srv.accept()
+            except OSError:
+                return
+            threading.Thread(target=serve, args=(conn,), daemon=True).start()
+
+    threading.Thread(target=loop, daemon=True).start()
+
+
 # Starts the service stack a request names (harness.runtime.service_stack, from the kit, its
 # steps as home built them, their binds the copies here), its pinned images pulled first, and
 # its MCP gate (harness.entries.stack_gate) at the socket the jail binds.
@@ -1057,6 +1150,8 @@ def run() -> int:
             engine = _start_engine(req["engine"])
         if req.get("stack"):
             stack, gate = _start_stack(req["stack"])
+        if req.get("appliance"):
+            _start_appliance(req["appliance"])
     except Exception as exc:  # noqa: BLE001 - every refusal is answered, nothing runs
         _down(screen, daemon, engine, stack, gate)
         _say({"event": "refused", "reason": str(exc)})

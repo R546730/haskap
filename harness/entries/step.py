@@ -68,7 +68,7 @@ def recorder(record, *, ticket_id: str, state: str, entry: str, run_dir: Path):
                 **common, entry_id=e["entry_id"], entry_point=e["entry_point"],
                 status=e["status"], detail=e["detail"][:4000],
                 outputs=[{**o, "path": _relative(o["path"], run_dir)} for o in e["outputs"]],
-                problems=e["problems"], grant_id=e["grant_id"]))
+                problems=e["problems"], grant_id=e["grant_id"], said=str(e.get("said") or "")))
         elif kind == "adapter_signal":
             record(events.AdapterSignal(**common, entry_id=entry, **{
                 k: e[k] for k in ("signal", "path", "change", "size", "lines_added",

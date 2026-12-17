@@ -161,19 +161,24 @@ def test_its_manifest_calls_no_model_and_runs_no_commands(entry_id):
     assert m.sandbox.workspace == "ro"
     assert m.install.method == "release" and install.platform_key() in m.install.release
     assert [o.glob for o in m.entry_points[0].outputs] == [REPORTS[entry_id]] + (
-        # lychee's broken links, also as SARIF (written by its adapter), so it can be a check.
-        [scanner.FINDINGS] if entry_id == "lychee" else
+        # lychee's broken links, also as SARIF (written by its adapter), so it can be a check,
+        # and its other reports as a formats: line asks.
+        [scanner.FINDINGS, "reports/*"] if entry_id == "lychee" else
         # The other reports of OSV-Scanner, gitleaks and opengrep, as a formats: line asks.
         ["reports/*"] if entry_id in ("osv-scanner", "gitleaks", "opengrep") else [])
     # lychee's second entry point checks its web links too, with the same outputs.
-    # lychee's checks its web links too, gitleaks' second scans the git history.
+    # lychee's checks its web links too, gitleaks' second scans the git history, opengrep's
+    # third runs its own rule tests.
     assert [p.id for p in m.entry_points] == {
         "lychee": ["check", "check-web"], "gitleaks": ["scan", "history"],
-        "opengrep": ["scan", "fix"], "osv-scanner": ["scan", "fix", "image", "audit"]}.get(
+        "opengrep": ["scan", "fix", "test"], "osv-scanner": ["scan", "fix", "image", "audit"]}.get(
         entry_id, [m.entry_points[0].id])
     assert m.network.web == ("public" if entry_id == "lychee" else "none")
-    # (OSV-Scanner's audit is its agent mode, run on a host in a writable copy.)
-    assert all(p.check is not None for p in m.entry_points if p.workspace != "rw")
+    # (OSV-Scanner's audit is its agent mode, run on a host in a writable copy. opengrep's test
+    # point runs opengrep's own rule tests and writes their output as a document report, like
+    # pandoc's document entry points, not a findings check.)
+    assert all(p.check is not None for p in m.entry_points
+               if p.workspace != "rw" and (entry_id, p.id) != ("opengrep", "test"))
     assert_source(e)
 
 
@@ -531,13 +536,17 @@ def test_osv_scanner_reaches_exactly_osv_dev_and_its_resolvers_and_no_pinned_dat
     assert m.network.hosts[:3] == ("api.osv.dev", "api.deps.dev", "repo.maven.apache.org")
     assert set(m.network.hosts[3:]) == {"proxy.golang.org", "sum.golang.org",
                                         "index.crates.io", "static.crates.io",
-                                        "repo1.maven.org"}
+                                        "repo1.maven.org",
+                                        # Where its offline database is downloaded from, when the
+                                        # person's run asks for offline mode (below).
+                                        "osv-vulnerabilities.storage.googleapis.com"}
     from adapters.osv_scanner_adapter import runner as osv
 
-    # It never runs offline: a check refuses its offline switches, and none is given.
+    # A check never runs offline (its offline switches are refused for a check), and the path of
+    # the downloaded database is Haskap's to set (REFUSED), never the task's. A person's own run
+    # may ask for offline mode: then Haskap points --local-db-path at a folder in the entry's home.
     assert "--offline" in osv.CHECK_REFUSED and "--offline-vulnerabilities" in osv.CHECK_REFUSED
-    argv = Path(e.adapter_dir / "runner.py").read_text(encoding="utf-8")
-    assert "--local-db-path" not in argv
+    assert "--local-db-path" in osv.REFUSED and hasattr(osv, "offline_db")
     assert any("osv.dev's data at the time of the run" in r for r in m.risk.reasons)
 
 

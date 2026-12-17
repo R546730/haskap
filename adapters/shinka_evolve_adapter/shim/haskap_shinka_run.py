@@ -2,11 +2,13 @@
 # Purpose: "Improve a measured result" with ShinkaEvolve, unmodified: runs its documented
 #   headless command (`shinka_run`: python -m shinka.cli.run) on the person's task folder
 #   (their evaluate.py and initial program, copied into the run's scratch so ShinkaEvolve
-#   never writes the working copy), its model the run's through Haskap's proxy as its own
-#   "local/<model>@<url>" OpenAI-compatible connection, its embeddings (its novelty search)
+#   never writes the working copy), its models the run's through Haskap's proxy as their own
+#   "local/<model>@<url>" OpenAI-compatible connections (the run's one model, or an ensemble a
+#   "models:" line names, a bandit selecting among them), its embeddings (its novelty search)
 #   there too, its meta recommendations on, its own concurrency (or the task's), its own price table only
-#   (SHINKA_PRICING_MODE=offline), and its own spending cap (evo.max_api_costs) beside
-#   Haskap's. Then writes its best program into the working copy (evolved.<ext>), its best
+#   (SHINKA_PRICING_MODE=offline), its own spending cap (evo.max_api_costs) beside
+#   Haskap's, and its optional Weights & Biases logging on the person's own account when
+#   --wandb (their WANDB_API_KEY in the environment). Then writes its best program into the working copy (evolved.<ext>), its best
 #   score and metrics (OUT/best.json) and a short report (OUT/report.md). ShinkaEvolve runs
 #   with Haskap's grant guard in its process (injail/grant_run.py, when HASKAP_SHARED names
 #   the helpers), and this program marks itself non-dumpable, so no program it starts can
@@ -66,6 +68,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--workspace", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--model", required=True)
+    # The ensemble its evolution draws from (each its own local/<model>@<url> connection at the
+    # proxy); without it, the run's one --model. The bandit that selects among them generation by
+    # generation (evo.llm_dynamic_selection: ucb, ucb1, thompson, fixed, or off); without it, its
+    # own default.
+    ap.add_argument("--ensemble", action="append", default=[])
+    ap.add_argument("--bandit", default="")
+    # Its optional Weights & Biases logging, on only when the person connected their W&B account
+    # (its key is already in the environment, WANDB_API_KEY; evo.enable_wandb_logging).
+    ap.add_argument("--wandb", action="store_true")
     ap.add_argument("--generations", type=int, required=True)
     ap.add_argument("--max-cost", type=float, required=True)
     ap.add_argument("--timeout", type=int, default=7000)
@@ -88,11 +99,14 @@ def main(argv: list[str] | None = None) -> int:
     results.mkdir(parents=True, exist_ok=True)
     # Every model it asks for is the run's: its proposals', its meta recommendations' (on, as
     # upstream has them: every 10 generations), its novelty judge's and its prompt evolution's.
-    # Its embeddings (its novelty search: each new program's code embedded, near duplicates
-    # judged): its default model, text-embedding-3-small, at Haskap's proxy's embeddings route
-    # as its own local OpenAI-compatible connection (harness.runtime.embeddings: OpenAI's on an
-    # OpenAI API key, else Haskap's own embedding model).
-    models = json.dumps([args.model])
+    # One model, or (a task's "models:" line) an ensemble, each its own local/<model>@<url>
+    # connection at the proxy; a bandit selecting among them generation by generation
+    # (evo.llm_dynamic_selection: unset here keeps its own default). Its embeddings (its novelty
+    # search: each new program's code embedded, near duplicates judged): its default model,
+    # text-embedding-3-small, at Haskap's proxy's embeddings route as its own local
+    # OpenAI-compatible connection (harness.runtime.embeddings: OpenAI's on an OpenAI API key,
+    # else Haskap's own embedding model).
+    models = json.dumps(args.ensemble or [args.model])
     embedding = "local/text-embedding-3-small@" + args.model.split("@", 1)[1]
     extra = dict(x.split("=", 1) for x in args.extra if "=" in x)
     sets = {**extra, "evo.llm_models": models, "evo.meta_llm_models": models,
@@ -101,6 +115,20 @@ def main(argv: list[str] | None = None) -> int:
             "evo.task_sys_msg": args.task_text.read_text(encoding="utf-8").strip(),
             "evo.max_api_costs": f"{args.max_cost:g}",
             "evo.init_program_path": initial.name if initial else "initial.py"}
+    if args.bandit:
+        # "off" turns selection off (it then picks uniformly at random among the ensemble);
+        # any other value is its own strategy name (shinka.core.async_runner).
+        sets["evo.llm_dynamic_selection"] = "none" if args.bandit == "off" else args.bandit
+        # Its default selection kwargs (cost_aware_coef) are the UCB sampler's; the Thompson and
+        # fixed samplers take their own, so clear them for a non-UCB bandit unless the task set its
+        # own, letting each sampler use its own defaults.
+        if args.bandit not in ("ucb", "ucb1", "off") \
+                and "evo.llm_dynamic_selection_kwargs" not in sets:
+            sets["evo.llm_dynamic_selection_kwargs"] = "{}"
+    if args.wandb:
+        # Its own W&B logging, additive to its database and WebUI; it logs to the person's
+        # account (WANDB_API_KEY in the environment).
+        sets["evo.enable_wandb_logging"] = "true"
     # With Haskap's grant guard in its process (injail/grant_run.py), so neither the
     # evaluations of the programs its model writes nor any other program it starts sees the
     # grant token, nor can read it from another process.

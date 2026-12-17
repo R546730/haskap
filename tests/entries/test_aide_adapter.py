@@ -11,7 +11,9 @@
 #   checks its manifest (the honest note that scripts run unchecked inside the sandbox),
 #   its upstream copy, its trimmed hash-locked lockfile (CPU PyTorch) for each platform it
 #   runs on (Linux x86-64's packages as before, arm64's own CPU PyTorch), the task's
-#   settings, the models it refuses and its launch plan. bayespy and gym, published only as
+#   settings, a different model per role (code/feedback/report) on the run's own connection
+#   (a provider-address one under a per-role sentinel), the models it refuses and its launch
+#   plan. bayespy and gym, published only as
 #   source, built from their pinned sdists at install, import in the code its model writes in
 #   its jail. Its web UI (the webui entry point): its launch (Streamlit on loopback, from a copy
 #   of its package, its models the run's), its model requests at the proxy with the run's
@@ -343,13 +345,21 @@ def test_on_a_mac_it_runs_in_the_macs_linux_vm(monkeypatch):
 def test_a_task_names_its_settings_before_its_description():
     from adapters.aide_adapter import runner as mod
 
-    desc, s = mod.parse_task("steps: 2\nDRAFTS: 1\ntimeout: 60\n\nPredict y from x.\nRMSE.\n")
+    desc, s, models = mod.parse_task(
+        "steps: 2\nDRAFTS: 1\ntimeout: 60\n\nPredict y from x.\nRMSE.\n")
     assert desc == "Predict y from x.\nRMSE." and s == {"steps": 2, "drafts": 1, "timeout": 60}
+    assert models == {}
     assert mod.parse_task("Predict y.")[1] == mod.DEFAULTS
+    # A model for each role, before the description, its id kept exactly as written.
+    desc, s, models = mod.parse_task("code: GPT-5.2\nFEEDBACK: claude-opus-4-5\n\nPredict y.")
+    assert desc == "Predict y." and s == mod.DEFAULTS
+    assert models == {"code": "GPT-5.2", "feedback": "claude-opus-4-5"}
     with pytest.raises(ValueError, match="steps"):
         mod.parse_task("steps: 0\nPredict y.")
     with pytest.raises(ValueError, match="no description"):
         mod.parse_task("steps: 2\n")
+    with pytest.raises(ValueError, match="no description"):
+        mod.parse_task("code: gpt-5.2\n")
 
 
 @pytest.mark.parametrize("model", ["openai/gpt-5.2", "chatgpt/gpt-6-luna", "openai/o3",
@@ -377,6 +387,78 @@ def test_a_model_aide_would_send_to_its_own_address_is_given_haskaps_name(tmp_pa
     other = _runner().prepare(_ctx(tmp_path, "Predict y.", model="kimi-code/kimi-k2.6",
                                    data=data))
     assert other.model_names == {}
+
+
+# Returns: the model each of AIDE's three role options (agent.code.model, agent.feedback.model,
+#   report.model) is given, by role, from a launch plan's argv.
+def _role_options(plan) -> dict:
+    out = {}
+    for opt in plan.argv:
+        for role, key in (("code", "agent.code.model="), ("feedback", "agent.feedback.model="),
+                          ("report", "report.model=")):
+            if opt.startswith(key):
+                out[role] = opt.split("=", 1)[1]
+    return out
+
+
+def test_a_task_may_name_a_different_model_for_each_role(tmp_path):
+    # Each role (code, feedback, report) runs a model the task names, on the run's own
+    # connection. None here is one AIDE would send to a provider's own address, so each keeps
+    # its bare name and is a role model (name -> model, checked against the connection at
+    # launch); the run's model (not named by any role) is unchanged, so no model_names.
+    data = tmp_path / "data"
+    make_data(data)
+    task = ("code: claude-opus-4-5\nfeedback: claude-sonnet-4-5\nreport: kimi-k2.6\n\n"
+            "Predict y from x; RMSE.")
+    plan = _runner().prepare(_ctx(tmp_path, task, model="claude-code/claude-haiku-5-5",
+                                  data=data))
+    assert _role_options(plan) == {"code": "claude-opus-4-5", "feedback": "claude-sonnet-4-5",
+                                   "report": "kimi-k2.6"}
+    assert plan.role_models == {"claude-opus-4-5": "claude-opus-4-5",
+                                "claude-sonnet-4-5": "claude-sonnet-4-5",
+                                "kimi-k2.6": "kimi-k2.6"}
+    assert plan.model_names == {}
+
+
+def test_a_role_model_aide_would_send_to_its_own_address_gets_its_own_sentinel(tmp_path):
+    # A provider-address model (gpt-*, o<n>, gemini-*) for a role: AIDE's own rule would send it
+    # to the provider, so the role is given a per-role Haskap sentinel (none matching that rule)
+    # and the proxy reads each sentinel back as its role's model (role_models), each a distinct
+    # model held at once.
+    data = tmp_path / "data"
+    make_data(data)
+    mod = _runner_module()
+    task = "code: gpt-5.2\nfeedback: o3\nreport: gemini-2.5-pro\n\nPredict y."
+    plan = _runner().prepare(_ctx(tmp_path, task, model="claude-code/claude-haiku-5-5",
+                                  data=data))
+    assert _role_options(plan) == {"code": mod.ROLE_SENTINEL["code"],
+                                   "feedback": mod.ROLE_SENTINEL["feedback"],
+                                   "report": mod.ROLE_SENTINEL["report"]}
+    assert plan.role_models == {mod.ROLE_SENTINEL["code"]: "gpt-5.2",
+                                mod.ROLE_SENTINEL["feedback"]: "o3",
+                                mod.ROLE_SENTINEL["report"]: "gemini-2.5-pro"}
+    assert plan.model_names == {}
+    # No sentinel is a name AIDE would route to a provider's own address.
+    assert all(not mod._OWN_ADDRESS.match(name) for name in mod.ROLE_SENTINEL.values())
+
+
+def test_an_unset_role_keeps_the_run_model_beside_a_set_one(tmp_path):
+    # The run's model is a provider-address one (under MODEL_NAME) and only one role is set to a
+    # different model: the set role is a role model, the rest stay the run's model. Both
+    # mechanisms are used together (model_names for the run's model, role_models for the other).
+    data = tmp_path / "data"
+    make_data(data)
+    mod = _runner_module()
+    plan = _runner().prepare(_ctx(tmp_path, "code: claude-opus-4-5\n\nPredict y.",
+                                  model="chatgpt/gpt-6-luna", data=data))
+    assert _role_options(plan) == {"code": "claude-opus-4-5", "feedback": mod.MODEL_NAME,
+                                   "report": mod.MODEL_NAME}
+    assert plan.model_names == {mod.MODEL_NAME: "gpt-6-luna"}
+    assert plan.role_models == {"claude-opus-4-5": "claude-opus-4-5"}
+    # A role set to the run's own model is just the run's model (no role model for it).
+    same = _runner().prepare(_ctx(tmp_path, "code: gpt-6-luna\n\nPredict y.",
+                                  model="chatgpt/gpt-6-luna", data=data))
+    assert _role_options(same)["code"] == mod.MODEL_NAME and same.role_models == {}
 
 
 def test_it_works_on_the_chatgpt_plan_re_hosted():
@@ -789,6 +871,19 @@ def test_its_web_ui_is_streamlit_on_loopback_for_the_preview(tmp_path):
     assert (env["STREAMLIT_SERVER_ADDRESS"], env["STREAMLIT_SERVER_PORT"],
             env["STREAMLIT_SERVER_HEADLESS"], env["STREAMLIT_BROWSER_GATHER_USAGE_STATS"]) == (
         "127.0.0.1", "8501", "true", "false")
+    # A task may name a model per role in the web UI too (leading code:/feedback:/report:
+    # lines, as the experiment run reads them), each on the run's connection; a provider-address
+    # one gets its sentinel, an unset role keeps the run's model, and aide: lines still apply.
+    role_plan = _runner().prepare(_ctx(
+        tmp_path, "code: gpt-7-nova\nfeedback: claude-opus-4-5\n\naide: agent.data_preview=false",
+        model="chatgpt/gpt-6-luna", point="webui"))
+    assert {o for o in role_plan.argv if ".model=" in o} == {
+        f"agent.code.model={mod.ROLE_SENTINEL['code']}",
+        "agent.feedback.model=claude-opus-4-5", f"report.model={mod.MODEL_NAME}"}
+    assert role_plan.role_models == {mod.ROLE_SENTINEL["code"]: "gpt-7-nova",
+                                     "claude-opus-4-5": "claude-opus-4-5"}
+    assert role_plan.model_names == {mod.MODEL_NAME: "gpt-6-luna"}
+    assert "agent.data_preview=false" in role_plan.argv
     # Without a task it starts too; an aide: line may not set its models or folders.
     assert _runner().prepare(_ctx(tmp_path, None, point="webui")).argv
     with pytest.raises(ValueError):

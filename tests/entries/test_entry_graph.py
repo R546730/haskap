@@ -368,5 +368,7 @@ def test_mlt_render_rounds(eid, agent, steps, backs):
     assert [e["label"] for e in g["edges"] if e["to"] == "haskap:check-each"] == [
         "When it looks right"]
     nodes = {n["id"]: n for n in g["nodes"]}
-    assert nodes["haskap:produces"]["label"] == "Video"
+    # MLT renders to whatever container the project asks for: its video, and its data, audio and
+    # image outputs (all optional, the project decides), so the Deliverables node names them all.
+    assert nodes["haskap:produces"]["label"] == "Video, Data, Audio and Image"
     assert all(e["from"] in nodes and e["to"] in nodes for e in g["edges"])

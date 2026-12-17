@@ -284,11 +284,12 @@ def _derived_versions() -> dict[str, str]:
 # /model3d-frame/, sandboxed by its own policy), the PDF viewer of a PDF result (harness.ui.pdf_view, /pdf-frame/, sandboxed by its own policy)
 # and a run's web or game build (harness.ui.result_view, /result-frame/, sandboxed by its own
 # policy), and the sealed frame a background of the person's own code runs in
-# (harness.ui.background_frame, /background-frame/, sandboxed by its own policy). Audio and
+# (harness.ui.background_frame, /background-frame/, sandboxed by its own policy); and the page a run's
+# step built, on an origin of its own (harness.ui.site_view, http://<token>.localhost). Audio and
 # video results, and a background video, play from blobs the page holds itself (media-src blob:).
 PAGE_POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
                "font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; "
-               "frame-src 'self'; media-src blob:; "
+               "frame-src 'self' http://*.localhost:*; media-src blob:; "
                "manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 # Only these hosts are served. A request arriving with any other Host header is
@@ -2351,6 +2352,11 @@ class Handler(BaseHTTPRequestHandler):
     #   "harness git-draft" child in the background).
     def do_GET(self) -> None:
         if not self._host_is_loopback():
+            from harness.ui import site_view
+
+            # A page a run's step built, on its own address: its files, and nothing else of this server.
+            if site_view.token_of(self.headers.get("Host") or ""):
+                return site_view.answer(self)
             return self._json(403, {"error": "loopback only"})
         url = urlparse(self.path)
         path, query = url.path, parse_qs(url.query)

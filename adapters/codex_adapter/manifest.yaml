@@ -36,6 +36,20 @@ entry_points:
       - {name: change, kind: files}
       - {name: summary, kind: document, glob: last_message.md, required: false}
     timeout_s: 3600
+  - id: review
+    summary: >-
+      Reviews the code changes with Codex's own code review (codex exec review): by default the
+      uncommitted changes, or, from a task line, against a base branch or a commit, or your own
+      review instructions; it writes up what it found and changes nothing.
+    # Codex's built-in review subcommand. The runner builds `codex exec review` with the scope
+    # a `codex:` task line gives (--uncommitted, --base <branch>, --commit <sha>, --title), else
+    # the task as its custom review instructions, else the uncommitted changes.
+    argv: [codex, exec, review, --json]
+    inputs:
+      - {name: task, kind: task}
+    outputs:
+      - {name: review, kind: document, glob: last_message.md, required: false}
+    timeout_s: 3600
 models:
   protocol: openai-responses
   # Its grant token, under a name of its own (its provider names it: env_key), so a skill pack

@@ -1,12 +1,12 @@
 # tests/ui/test_group_chat_ui.py
 # Purpose: The group chat on the real page (harness.haskap_agents.floor and groupchat;
 #   page/new_planner.js, index.html's composer): three agents in one conversation stay, each with
-#   a chip in the "In this chat" strip at the top (Haskap first, then each agent with its model
-#   and ×), with no topic line (an agent's area is what it is, never claimed); a message sent while an agent
+#   its mark on the "In this chat" button at the start of the top bar, across from Workspace, whose
+#   list has Haskap first, then each agent with its model and Remove, with no topic line (an agent's area is what it is, never claimed); a message sent while an agent
 #   is still answering stops it (Send works while it speaks) and a quiet line says "Critic stopped
-#   to let you speak"; × on a chip makes the agent leave with the quiet line "Reviewer left · you
+#   to let you speak"; Remove makes the agent leave with the quiet line "Reviewer left · you
 #   removed it". At 1280 and 390 wide, light and dark, with no sideways scroll. Screenshots of
-#   the strip and the quiet lines (HASKAP_TEST_SHOTS, group-chat).
+#   the button, its list and the quiet lines (HASKAP_TEST_SHOTS, group-chat).
 # Used by: pytest browser runs, one file at a time; no model or provider is contacted (Haskap's
 #   and the agents' sessions are the planner stand-in: tests/support/planner_standin.py; the
 #   connections are tests/ui/test_model_picker.py's six).
@@ -34,17 +34,18 @@ CHATGPT = "chatgpt/gpt-6-astra"
 BOTH = [CLAUDE, CHATGPT]
 SIZES = [(1280, 900), (390, 844)]
 
-STRIP = """
-await until(() => document.querySelector('[data-part=np-here]')
-  && document.querySelectorAll('[data-part=np-here] [data-part=np-chip]').length === %d, 20000);
-const s = document.querySelector('[data-part=np-here]');
-const chips = [...s.querySelectorAll('[data-part=np-chip]')];
-const r = s.getBoundingClientRect();
-return {agents: chips.map(c => c.dataset.agent), words: chips.map(c => c.innerText.replace(/\\s+/g, ' ').trim()),
-  x: chips.map(c => (c.querySelector('[data-part=np-chip-remove]') || {}).getAttribute ? c.querySelector('[data-part=np-chip-remove]').getAttribute('aria-label') : ''),
-  onWhat: (s.querySelector('[data-part=np-on-what]') || {}).innerText || '',
-  label: s.getAttribute('aria-label'), top: r.top, width: r.width,
-  firstInPage: document.querySelector('[data-part=agent-conversation] .np-page').firstElementChild === s,
+# The button at the start of the top bar with who is here, and its list, opened if it is not.
+HERE = """
+const n = %d, b = await until(() => document.querySelector('.hdr > [data-part=np-here]'), 20000);
+if (b.getAttribute('aria-expanded') !== 'true') b.click();
+await until(() => document.querySelectorAll('[data-part=np-here-agent]').length === n, 20000);
+await new Promise(r => setTimeout(r, 300));
+const rows = [...document.querySelectorAll('[data-part=np-here-agent]')], r = b.getBoundingClientRect(), w = document.querySelector('[data-part=ws-open]').getBoundingClientRect();
+return {agents: rows.map(c => c.dataset.agent), words: rows.map(c => c.innerText.replace(/\\s+/g, ' ').trim()),
+  remove: rows.map(c => (x => x ? x.getAttribute('aria-label') : '')(c.querySelector('[data-part=np-here-remove]'))),
+  said: b.innerText.trim(), label: b.getAttribute('aria-label'), marks: b.querySelectorAll('.np-here-mark').length,
+  across: [w.left - r.right > 40, Math.abs((r.top + r.bottom) / 2 - (w.top + w.bottom) / 2) < 2],
+  bar: document.querySelectorAll('#chat [data-part=np-here]').length,
   side: document.documentElement.scrollWidth > innerWidth + 1}
 """
 
@@ -103,30 +104,34 @@ def _three(cid):
         groupchat.invite(cid, gid, available=BOTH)
 
 
-# Three agents in one conversation: the strip at the top with Haskap's chip, then each agent's with
-# its model and ×; a message sent while the Critic is still answering stops it
-# ("Critic stopped to let you speak"), and the Critic answers the new message instead; × on the
-# Reviewer's chip makes it leave with a quiet line.
+# Three agents in one conversation: the button with their marks, its list of Haskap, then each agent
+# with its model and Remove; a message sent while the Critic is still answering stops it
+# ("Critic stopped to let you speak"), and the Critic answers the new message instead; Remove beside
+# the Reviewer makes it leave with a quiet line.
 @pytest.mark.parametrize("width,height", SIZES)
-def test_three_agents_the_strip_and_the_quiet_lines(chat, tmp_path, width, height):
+def test_three_agents_the_button_and_the_quiet_lines(chat, tmp_path, width, height):
     page = Page(tmp_path / f"chrome-{width}", width=width, height=height)
     ctl = chat["ctl"]
     try:
         cid = _open(page, chat)
         _three(cid)
         page.js("if (typeof npRefresh === 'function') npRefresh(); return 1")
-        got = page.js(STRIP % 4)
+        got = page.js(HERE % 4)
         assert got["agents"] == ["haskap", "critic", "reviewer", "red-team"], got
         assert got["words"][0].startswith("Haskap"), got
-        assert got["words"][1].startswith("C Critic ·") and got["words"][1].endswith("×"), got
-        assert got["x"][1:] == ["Remove Critic from this chat", "Remove Reviewer from this chat",
+        assert got["words"][1].startswith("C Critic ") and got["words"][1].endswith("Remove"), got
+        assert got["remove"][1:] == ["Remove Critic from this chat", "Remove Reviewer from this chat",
                                 "Remove Red team from this chat"], got
-        # No "who's on what" line: each agent's area is what it is, never a claimed topic.
-        assert got["onWhat"] == "", got
-        assert got["label"] == "In this chat" and got["firstInPage"] and not got["side"], got
+        # At the bar's start, level with Workspace at its end; no bar over the chat.
+        assert got["label"] == "In this chat: 3 agents" and got["marks"] == 3, got
+        assert got["said"].endswith("3 agents" if width > 640 else "") and got["across"] == [True, True], got
+        assert got["bar"] == 0 and not got["side"], got
         assert page.js("return document.getElementById('input').placeholder") == \
             "Message Haskap and the agents here, or type @ to bring one in"
-        _shots(page, "strip", width)
+        _shots(page, "in-this-chat", width)
+        # Pressed again: its list closes.
+        page.click("[data-part=np-here]")
+        page.js("await until(() => !document.querySelector('[data-part=np-here-list]'), 5000); return 1")
 
         # The Critic starts answering and is still writing when the person sends again.
         ctl.started.clear()
@@ -160,13 +165,14 @@ def test_three_agents_the_strip_and_the_quiet_lines(chat, tmp_path, width, heigh
         assert any("Critic" in t and "reports/pdf.py and the CLI" in t for t in said[i + 1:]), said
         _shots(page, "stopped-line", width)
 
-        # × on the Reviewer's chip: it leaves, said quietly; the others stay.
-        page.click("[data-part=np-here] [data-part=np-chip][data-agent=reviewer] [data-part=np-chip-remove]")
+        # Remove beside the Reviewer: it leaves, said quietly; the others stay.
+        page.js(HERE % 4)
+        page.click("[data-part=np-here-agent][data-agent=reviewer] [data-part=np-here-remove]")
         notices = page.js(NOTICES % "Reviewer left · you removed it")
         assert ["Reviewer left · you removed it", "np-quiet", "status"] in notices, notices
-        got = page.js(STRIP % 3)
+        got = page.js(HERE % 3)
         assert got["agents"] == ["haskap", "critic", "red-team"], got
-        assert not got["onWhat"] and not got["side"], got
+        assert got["label"] == "In this chat: 2 agents" and not got["side"], got
         _shots(page, "left-line", width)
         assert not page.errors, page.errors
     finally:

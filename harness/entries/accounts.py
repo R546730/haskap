@@ -680,6 +680,26 @@ ACCOUNTS.update({i: Account(
     tuple(Field(env, env.replace("_", " ").title(), secret=secret, required=required)
           for env, secret, required in fields), url)
     for i, name, tool, fields, url in _CREWAI_TOOLS})
+# crewAI's hosted platform, CrewAI AMP (app.crewai.com), for a person's own crew: its enterprise
+# tools, its connected integrations and its automations (crewai_tools' CrewaiEnterpriseTools,
+# CrewaiPlatformTools and its automation generator). One Enterprise Action Auth token (PK_...)
+# drives the tools and integrations under every variable they read it by (also:
+# CREWAI_ENTERPRISE_ACTION_AUTH_TOKEN, CREWAI_PLATFORM_INTEGRATION_TOKEN); the Personal Access
+# Token reaches the AMP API; a self-hosted AMP deployment is named by its URL (CREWAI_PLUS_URL).
+ACCOUNTS["crewai-amp"] = Account(
+    "crewai-amp", "CrewAI AMP",
+    "Your own crew uses crewAI's hosted platform (CrewAI AMP): its enterprise tools, your "
+    "connected integrations and its automations, on your CrewAI AMP account.",
+    (Field("CREWAI_ENTERPRISE_TOOLS_TOKEN", "Enterprise Action Auth token (starts with PK_)",
+           also=("CREWAI_ENTERPRISE_ACTION_AUTH_TOKEN", "CREWAI_PLATFORM_INTEGRATION_TOKEN")),
+     Field("CREWAI_PERSONAL_ACCESS_TOKEN", "Personal Access Token (for the AMP API)",
+           required=False),
+     Field("CREWAI_PLUS_URL", "Your AMP address, for a self-hosted deployment "
+           "(https://app.crewai.com by default)", secret=False, required=False)),
+    "https://app.crewai.com",
+    ("In CrewAI AMP, open Tools & Integrations and create an Enterprise Action Auth token.",
+     ("Paste it here; for the AMP API, also add a Personal Access Token from your account "
+      "settings.")))
 # Hermes Agent's other messaging platforms (its gateway's platform plugins, catalog_upstream/
 # hermes-agent/plugins/platforms/*/plugin.yaml: each its requires_env, then its optional_env,
 # with their prompts; Telegram, Discord and Slack are the accounts above). Its A2A server's
@@ -1027,6 +1047,13 @@ ACCOUNTS.update({a.id: a for a in (
             "promptfoo's remote generation for its probes.",
             (Field("PROMPTFOO_API_KEY", "promptfoo Cloud API key"),),
             "https://www.promptfoo.app/welcome"),
+    Account("wandb", "Weights & Biases",
+            "ShinkaEvolve logs its evolution run (its generations, scores and best programs) to "
+            "your Weights & Biases account.",
+            (Field("WANDB_API_KEY", "W&B API key"),
+             Field("WANDB_ENTITY", "W&B entity (your team or username), when not your default",
+                   secret=False, required=False)),
+            "https://wandb.ai/authorize"),
     Account("excalidraw-plus", "Excalidraw+",
             "Excalidraw CLI's Excalidraw+ features (your scenes and workspaces) with your key.",
             (Field("EXCALIDRAW_API_KEY", "Excalidraw+ API key"),),
@@ -1087,6 +1114,23 @@ ACCOUNTS.update({a.id: a for a in (
             "https://sonarcloud.io/account/security",
             ("In SonarQube Cloud, open My Account, Security, and generate a user token.",
              "Paste it here with your organization's key.")),
+)})
+
+# The person's own SweatStack OAuth application (its client id and secret, the person's own
+# registration with SweatStack): it turns BambooAI's SweatStack data source on and lets the
+# person sign in to SweatStack in its web app to load their training data (catalog_upstream/
+# bambooai web_app/integrations/sweatstack.py: SWEATSTACK_CLIENT_ID and SWEATSTACK_CLIENT_SECRET
+# gate the integration and sign the person in at app.sweatstack.no).
+ACCOUNTS.update({a.id: a for a in (
+    Account("sweatstack", "SweatStack",
+            "BambooAI loads your training data from SweatStack, which you sign in to in its "
+            "web app with your own SweatStack OAuth application.",
+            (Field("SWEATSTACK_CLIENT_ID", "SweatStack OAuth client ID", secret=False),
+             Field("SWEATSTACK_CLIENT_SECRET", "SweatStack OAuth client secret")),
+            "https://app.sweatstack.no",
+            (("Register an OAuth application in your SweatStack account, with its redirect URL "
+              "set to BambooAI's web app address and its /sweatstack/oauth-callback path."),
+             "Paste the application's client ID and client secret here.")),
 )})
 ACCOUNTS.update({a.id: a for a in (
     # A KServe v2 inference server of the person's own (NVIDIA Triton, KServe) serving an OCR
@@ -1341,7 +1385,7 @@ _BILLED = frozenset({
     "synthesia", "runway", "kling", "aisa", "fish-audio", "302ai", "azure-speech", "composio",
     "tavily", "brave-search", "serpapi", "serply", "linkup", "spider", "scrapfly", "scrapegraph",
     "browserbase", "hyperbrowser", "apify", "bright-data", "oxylabs", "multion", "patronus",
-    "e2b", "daytona", "minds", "krea", "keenable", "browser-use-cloud", "azure-translator",
+    "e2b", "daytona", "minds", "crewai-amp", "krea", "keenable", "browser-use-cloud", "azure-translator",
     "tencent-tmt", "aws-sagemaker", "ahrefs", "airops", "apollo", "clay", "cloro", "coupler", "dataforseo", "firecrawl", "hunter", "keywords-everywhere", "rankparse", "semrush", "similarweb", "snov", "supermetrics", "zoominfo",
     "tiledb-cloud", "latch"})
 ACCOUNTS = {i: replace(a, billed=True) if i in _BILLED else a for i, a in ACCOUNTS.items()}
@@ -2034,6 +2078,28 @@ ACCOUNTS.update({a.id: a for a in (
              ("Enter the server's host name and paste the token here. If its certificate is "
              "from your organisation's own certificate authority, paste that authority's "
              "certificate (PEM) too."))),
+)})
+
+# The person's Bitbucket (Cloud or Data Center) access token, which Spec Kit writes into its
+# ~/.specify/auth.json so its catalogue downloads from the person's Bitbucket host carry it
+# (catalog_upstream/spec-kit authentication/bitbucket.py: a Bearer access token, or Basic with
+# the Atlassian account email for a Bitbucket Cloud API token). Its host is reached on 443
+# through the entry's network.account_ports (BITBUCKET_HOST).
+ACCOUNTS.update({a.id: a for a in (
+    Account("bitbucket", "Bitbucket",
+            "Spec Kit downloads an extension, preset or integration from your private "
+            "Bitbucket repositories with your access token.",
+            (Field("BITBUCKET_TOKEN", "Bitbucket access token"),
+             Field("BITBUCKET_HOST", "Your Bitbucket host (bitbucket.org for Bitbucket Cloud, "
+                   "or your Data Center server's host)", secret=False),
+             Field("BITBUCKET_USERNAME", "Your Atlassian account email (only for a Bitbucket "
+                   "Cloud API token, which signs in with Basic auth)", secret=False,
+                   required=False)),
+            "https://support.atlassian.com/bitbucket-cloud/docs/create-an-access-token/",
+            (("In Bitbucket, create a repository, project or workspace access token (Bitbucket "
+              "Cloud) or an HTTP access token (Data Center) with read access."),
+             ("Enter your Bitbucket host and paste the token here. For a Bitbucket Cloud API "
+              "token, also enter the Atlassian account email it belongs to."))),
 )})
 
 # The person's Semantic Scholar API key (adapters/paper_qa_adapter): PaperQA's metadata lookups

@@ -103,6 +103,10 @@ entry_points:
       - {name: task, kind: task, required: false}
       # Files from your Library, read-only (harness.entries.run).
       - {name: library, kind: files, required: false}
+      # Your own running app, its address (http://127.0.0.1:3000/, http://192.168.1.20:8080/app):
+      # the one address its jail may reach besides the public web (network target: app),
+      # confirmed by you, every connection recorded.
+      - {name: target, kind: task, required: false}
     library_as: pages
     outputs:
       # axe-core's own results, page by page.
@@ -130,6 +134,9 @@ network:
   # Haskap's public-web way out (public addresses on ports 80 and 443, every connection
   # checked, counted against the run's web limit and recorded).
   web: public
+  # Your own app under test (its "target" input), on any port, a private or this computer's
+  # loopback address, through the same single way out, every connection recorded.
+  target: app
 sandbox:
   workspace: ro
 compute:

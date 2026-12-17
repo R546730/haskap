@@ -114,7 +114,7 @@ HOOK_TIMEOUT = 120
 # off (its arguments are encrypted, which Haskap's proxy cannot read).
 KEPT_ON = ("hooks", "shell_tool", "unified_exec", "unified_exec_tty", "shell_snapshot",
            "write_stdin_approval", "code_mode", "code_mode_only", "code_mode_host",
-           "multi_agent")
+           "multi_agent", "view_image")
 # The variable its provider reads the run's grant token from (env_key; its manifest's
 # models.env.key): a name of its own, never OPENAI_API_KEY, which a skill pack's tools may read
 # as their own (a tool route of the pack's, on its own grant: harness.entries.run).
@@ -188,6 +188,65 @@ def trusts_project(ctx) -> bool:
     from adapters._shared import agent_project
 
     return agent_project.task_flag(ctx, "codex", TRUST)
+
+
+# The scope flags the `review` entry point's task line may give `codex exec review`
+# (codex-rs/exec/src/cli.rs ReviewArgs): which changes it looks at, and a title for a commit.
+REVIEW_FLAGS = ("--uncommitted", "--base", "--commit", "--title")
+
+
+# Returns: (the arguments for `codex exec review` from the task's "codex:" lines, whether one of
+#   them chose a scope). A line chooses what the review looks at, as its command line takes it:
+#   `codex: --uncommitted` (staged, unstaged and untracked changes), `codex: --base <branch>`,
+#   `codex: --commit <sha>` (with an optional `codex: --title <title>`). A `codex: --trust-project`
+#   line is left for trusts_project. A scope flag and a custom prompt cannot be combined (upstream
+#   refuses it), so a chosen scope means the task text is not sent as the review's prompt.
+# Errors: ValueError for a codex: line it cannot read, a flag that is not a review scope, or a
+#   value left off.
+def review_args(task: Path) -> tuple[list[str], bool]:
+    import re
+    import shlex
+
+    out: list[str] = []
+    scoped = False
+    for m in re.finditer(r"^[ \t]*codex[ \t]*:[ \t]*(.*?)[ \t]*\r?$",
+                         Path(task).read_text(encoding="utf-8"), re.MULTILINE | re.IGNORECASE):
+        line = m.group(1).strip()
+        if line == TRUST:
+            continue
+        try:
+            args = shlex.split(line)
+        except ValueError as exc:
+            raise ValueError(f"the task's codex: line cannot be read: {exc}") from None
+        i = 0
+        while i < len(args):
+            flag, eq, inline = args[i].partition("=")
+            if flag not in REVIEW_FLAGS:
+                raise ValueError(f"the task's codex: line gives {flag}, which Haskap does not "
+                                 "take for a review (only --uncommitted, --base, --commit, "
+                                 "--title)")
+            if flag == "--uncommitted":
+                out.append(flag)
+                scoped = True
+                i += 1
+                continue
+            value = inline if eq else (args[i + 1] if i + 1 < len(args) else "")
+            if not value:
+                raise ValueError(f"the task's codex: line gives {flag} with no value")
+            out += [flag, value]
+            if flag in ("--base", "--commit"):
+                scoped = True
+            i += 1 if eq else 2
+    return out, scoped
+
+
+# Returns: ``text`` (a task) without its "codex:" lines (its options, Haskap's to read, not the
+#   review's prompt).
+def without_codex_lines(text: str) -> str:
+    import re
+
+    return "".join(line for line in text.splitlines(keepends=True)
+                   if not re.match(r"^[ \t]*codex[ \t]*:", line, re.IGNORECASE))
 
 
 # Returns: (the `-c` settings giving the project's own .codex/config.toml in ``workspace``
@@ -526,9 +585,18 @@ class _Runner:
             argv += ["-c", o]
         from adapters._shared import agent_project
 
-        # (Its `codex: --trust-project` line is Haskap's to read, not its prompt.)
-        argv.append(agent_project.without_flag(Path(task).read_text(encoding="utf-8"), "codex",
-                                               TRUST))
+        text = Path(task).read_text(encoding="utf-8")
+        if ctx.entry_point.id == "review":
+            # Codex's own code review (codex exec review), under this adapter's same controls:
+            # the scope a `codex:` line chose, else the task as custom review instructions, else
+            # the uncommitted changes (build_review_request needs one of them).
+            scope, scoped = review_args(Path(task))
+            prompt = without_codex_lines(text).strip()
+            argv += ["review", *scope,
+                     *([] if scoped else ([prompt] if prompt else ["--uncommitted"]))]
+        else:
+            # (Its `codex: --trust-project` line is Haskap's to read, not its prompt.)
+            argv.append(agent_project.without_flag(text, "codex", TRUST))
         home = ctx.scratch / "codex-home"
         home.mkdir(parents=True, exist_ok=True)
         # The skills offered, or with none its own bundled ones as it would install them
@@ -600,9 +668,12 @@ class _Runner:
                           model_names={n: bare for n in others})
 
     def interpret(self, ctx, returncode, outputs, problems):
+        from adapters._shared import closing
+
         if returncode == 0 and not problems:
             return Outcome(status="completed", outputs=outputs,
-                           detail="Codex finished its turn." + withheld_said(ctx.scratch))
+                           detail="Codex finished its turn." + withheld_said(ctx.scratch),
+                           said=closing.of_file(ctx.outputs_dir / "last_message.md"))
         return Outcome(status="failed", outputs=outputs, problems=problems,
                        detail=f"Codex exited with status {returncode}."
                               + withheld_said(ctx.scratch))

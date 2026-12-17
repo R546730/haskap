@@ -55,7 +55,7 @@ project को सौंपता है जो ठीक उसी step के 
   @mention कीजिए: Critic, **Red team**, **Assumption auditor**, Reviewer और Researcher,
   या वे एजेंट जो आपने ख़ुद बनाए हैं। जब तक आप न कहें, कुछ भी शुरू नहीं होता
   ([एजेंट](../../guides/agents.md))।
-- **Catalog से बना plan।** बताइए कि आपको क्या चाहिए। Haskap जो जानना ज़रूरी है वह पूछता है और 111
+- **Catalog से बना plan।** बताइए कि आपको क्या चाहिए। Haskap जो जानना ज़रूरी है वह पूछता है और 112
   catalog entries में से एक workflow प्रस्तावित करता है: coding एजेंट (OpenCode, Codex,
   OpenHands, Aider और भी), security scanners (Trivy, Gitleaks, OSV-Scanner, Opengrep), research,
   documentation और media tools, और skill packs। हर एक किसी version पर pinned है और ठीक वैसे ही चलता
@@ -95,6 +95,8 @@ support प्रायोगिक है और opt-in है; देखें
 ```bash
 sudo apt install ./Haskap-0.7.0-alpha.1-linux-amd64.deb
 ```
+
+या source code की copy से `make deb` चलाकर package खुद build करें; [Packages build करना](../../install/desktop-app.md#build-the-packages) देखें।
 
 अपने application menu से **Haskap OSS** खोलें। पहली बार शुरू होने पर यह इस कंप्यूटर की जाँच करता है और
 पूछता है कि कौन-सा size install करना है (**Light**, **Medium** या **Full**); जब तक आप चुनते नहीं, कुछ भी

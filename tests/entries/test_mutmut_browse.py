@@ -31,6 +31,22 @@ def test_its_browse_is_a_preview_entry_point(tmp_path):
     assert runner.task_settings(SimpleNamespace(inputs={"task": task}))["show_killed"] is True
 
 
+# When the project's own dependencies are installed (a type checker its mutmut
+# type_check_command names: mypy, pyrefly or ty is among them), their console scripts go first
+# on PATH, so mutmut finds the checker as it would on the person's own machine.
+def test_the_projects_type_checker_is_put_on_path():
+    from adapters._shared import project_deps
+    from adapters.mutmut_adapter import runner
+
+    base = "/entry/venv/bin:/usr/bin:/bin"
+    deps_env = {project_deps.ENV: "/home/u/project-deps/0123456789abcdef/site",
+                "PYTHONPATH": "/entry/shim:/shared/project_site"}
+    assert runner.path_with_project_scripts(base, deps_env) == (
+        "/home/u/project-deps/0123456789abcdef/site/bin:" + base)
+    # Without the project's dependencies, PATH is left alone.
+    assert runner.path_with_project_scripts(base, {}) == base
+
+
 @pytest.mark.skipif(not _ready("mutmut"), reason="mutmut is not installed here, or no sandbox")
 def test_its_browse_serves_its_terminal_ui_and_applies_a_mutant(tmp_path, monkeypatch):
     from adapters.mutmut_adapter import runner

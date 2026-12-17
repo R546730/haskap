@@ -139,6 +139,22 @@ def model_name(ctx) -> str:
     return "openai/" + _bare(ctx)
 
 
+# Returns: Whether Haskap's catalogue records that the run's connection sends the run's model
+#   images (its "vision" capability). Aider names the model litellm's "openai/<model>", which
+#   LiteLLM knows only as an OpenAI model, so a Claude or Gemini model through the proxy takes
+#   no picture unless its metadata claims it; this says whether to claim it, so Haskap never
+#   claims vision the catalogue does not record. False when the catalogue does not serve it.
+def reads_images(ctx) -> bool:
+    from harness.catalog import capabilities
+
+    route, _, bare = ctx.model.partition("/")
+    try:
+        c = capabilities.capability(route, bare)
+    except Exception:  # noqa: BLE001 - the registry may be unreadable here (a sandbox): no vision
+        return False
+    return c is not None and "vision" in c.caps
+
+
 # Returns: Aider's own settings for the run's model (an entry of its model-settings.yml, by the
 #   model's name as Haskap names it, bare, or after any provider's prefix), renamed to the name
 #   Aider is given, its weak and editor models that same model; None when it has none.
@@ -232,11 +248,20 @@ class _Runner:
             path.write_text(json.dumps([settings], indent=2), encoding="utf-8")
             argv += ["--model-settings-file", str(path)]
         context = model_env.context_window(ctx)
-        if context:
+        vision = reads_images(ctx)
+        if context or vision:
+            meta = {"litellm_provider": "openai", "mode": "chat"}
+            if context:
+                meta["max_input_tokens"] = context
+                meta["max_tokens"] = context
+            # A vision connection: claim vision and PDF input, so Aider takes a picture or a PDF
+            # added with /add or pasted (aider/commands.py, aider/coders/base_coder.py); without
+            # it LiteLLM reads the OpenAI name and refuses them on a Claude or Gemini model.
+            if vision:
+                meta["supports_vision"] = True
+                meta["supports_pdf_input"] = True
             path = ctx.scratch / METADATA
-            path.write_text(json.dumps({name: {
-                "max_input_tokens": context, "max_tokens": context,
-                "litellm_provider": "openai", "mode": "chat"}}, indent=2), encoding="utf-8")
+            path.write_text(json.dumps({name: meta}, indent=2), encoding="utf-8")
             argv += ["--model-metadata-file", str(path)]
         if not (ctx.workspace / ".git").exists():
             argv.append("--no-git")

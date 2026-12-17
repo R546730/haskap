@@ -42,11 +42,25 @@ _WHO = {"chatgpt": ("OpenAI", "ChatGPT sign-in", "Codex", "codex"),
         "claude-code": ("Anthropic", "Claude sign-in", "Claude Code", "claude_code"),
         "kimi-code": ("Kimi", "Kimi Code sign-in", "Kimi Code CLI", "kimi_code"),
         "glm-coding": ("Z.ai", "GLM Coding Plan key", "Claude Code", "claude_code"),
+        "copilot": ("GitHub", "Copilot sign-in", "GitHub Copilot CLI", "copilot"),
         # An API key's (harness.providers.search.key_search): no runtime runs it, so a refusal
         # stands until the key changes or the person chooses it again in Settings.
         "kimi": ("Kimi", "API key", "", ""), "glm": ("Z.ai", "API key", "", ""),
         "openrouter": ("OpenRouter", "API key", "", ""),
         "openai": ("OpenAI", "API key", "", ""), "anthropic": ("Anthropic", "API key", "", "")}
+
+
+
+# Returns: who refuses a search on ``connection``, by name ("OpenAI"); "" for an unknown one.
+def who(connection: str) -> str:
+    return _WHO.get(connection, ("",))[0]
+
+
+# The way each runtime searches, kept with a refusal: one given to another way says nothing of the
+# way used now (Codex's standalone endpoint, refused where OpenAI's hosted tool is documented:
+# harness.subscription.codex_runtime).
+_WAY = {"chatgpt": "hosted"}
+
 
 # A refusal kept in this process when the state could not be written (a
 # sandboxed run): for the rest of the run only.
@@ -93,6 +107,12 @@ def signin_of(connection: str) -> str:
 
             fp = glm_coding.fingerprint()
             fields = {"key": fp} if fp else {}
+        elif connection == "copilot":
+            from harness.subscription import copilot_signin
+
+            acc = copilot_signin.account() or {}
+            fields = {k: acc.get(k) for k in ("account", "plan", "sku", "connected_at")
+                      } if acc else {}
         elif not _WHO.get(connection, ("", "", "", ""))[3]:
             from harness.runtime import provider_keys
 
@@ -189,7 +209,8 @@ def kind_of(message: str) -> str:
         return "quota"
     if any(w in m for w in ("cancel", "interrupt", "stopped")):
         return "cancelled"
-    if any(w in m for w in ("denied", "refused", "not allowed", "permission")):
+    if any(w in m for w in ("denied", "refused", "not allowed", "permission",
+                             "disabled by your organization")):
         return "refused"
     return "failed"
 
@@ -223,7 +244,8 @@ def _told() -> dict:
 
 # Returns the refusal in force for a connection, or None. Sources in order: what the
 # supervisor passed (ENV), this process's _HERE, the record. An entry counts only when
-# its runtime version is the one pinned now, and (except the supervisor's, checked
+# its runtime version is the one pinned now, it was given to the way that runtime searches now
+# (_WAY), and (except the supervisor's, checked
 # there) when its sign-in digest matches the sign-in now or the sign-in cannot be read.
 def current(connection: str) -> dict | None:
     if connection not in _WHO:
@@ -234,7 +256,8 @@ def current(connection: str) -> dict | None:
     told = _told().get(connection)
     now = None
     for entry in (told, here, _read().get(connection)):
-        if not entry or str(entry.get("runtime_version") or "") != version:
+        if not entry or str(entry.get("runtime_version") or "") != version \
+                or entry.get("way") != _WAY.get(connection):
             continue
         if entry is not told and entry.get("signin"):
             # Refused for one authorization: not assumed of another. (What a
@@ -271,6 +294,8 @@ def record(connection: str, reason: str, *, source: str = "run") -> dict | None:
     entry = {"runtime": runtime, "runtime_version": version, "reason": own_words(reason),
              "kind": "refused", "source": source,
              "at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())}
+    if connection in _WAY:
+        entry["way"] = _WAY[connection]
     signin = signin_of(connection)
     if signin:
         entry["signin"] = signin

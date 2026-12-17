@@ -62,10 +62,38 @@ def test_its_call_analysis_hosts_are_gos_and_crates_ios_and_maven_centrals():
     hosts = _entry().manifest.network.hosts
     assert hosts[:3] == ("api.osv.dev", "api.deps.dev", "repo.maven.apache.org")
     assert set(hosts[3:]) == {"proxy.golang.org", "sum.golang.org", "index.crates.io",
-                              "static.crates.io", "repo1.maven.org"}
+                              "static.crates.io", "repo1.maven.org",
+                              "osv-vulnerabilities.storage.googleapis.com"}
     m = _entry().manifest
     assert m.controls["risky_commands"] == "no-commands" and m.sandbox.workspace == "ro"
+    # Its offline database is kept in the entry's home across runs.
+    assert m.sandbox.home is True
     assert any("never as a check" in r for r in m.risk.reasons)
+
+
+def test_offline_mode_keeps_the_database_in_the_entrys_home(tmp_path, monkeypatch):
+    from harness.entries import homes
+
+    osv = _osv()
+    monkeypatch.setattr(homes, "home", lambda _i: tmp_path / "home")
+    for task in ("osv-scanner: --offline-vulnerabilities --download-offline-databases\n",
+                 "osv-scanner: --offline\n"):
+        ctx = _ctx(tmp_path, task)
+        plan = osv.RUNNER.prepare(ctx)
+        db = tmp_path / "home" / osv.OFFLINE_DB
+        assert db.is_dir()
+        argv = list(plan.argv)
+        assert argv[argv.index("--local-db-path") + 1] == str(db)
+        # The database folder is writable (its download writes there) and the scan still
+        # writes its SARIF findings.
+        assert db in plan.rw
+        assert argv[argv.index("--output-file") + 1] == str(ctx.outputs_dir / scanner.FINDINGS)
+    # No offline option: no --local-db-path, nothing added to the home.
+    plan = osv.RUNNER.prepare(_ctx(tmp_path))
+    assert "--local-db-path" not in plan.argv
+    # The database's location is Haskap's to set: a task may not point --local-db-path itself.
+    with pytest.raises(ValueError, match="Haskap sets"):
+        osv.RUNNER.prepare(_ctx(tmp_path, "osv-scanner: --local-db-path /tmp/x\n"))
 
 
 # The same states upstream's CreateCallAnalysisStates gives (callanalysis_parser.go and its

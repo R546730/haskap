@@ -3,7 +3,7 @@
 #   catalog.js, page/plan.js, page/new_planner.js): a card for an entry not installed says "Not
 #   installed · about 2.1 GB" with Install beside View workflow and View graph; Install runs in the
 #   background with a thin bar and "Installing Godogen… 40%" on the card, then the card says
-#   "Installed"; an install that fails says why in plain words with Try again, which installs it;
+#   "Installed · about 2.1 GB"; an install that fails says why in plain words with Try again, which installs it;
 #   no room on this computer is said with the numbers. In a conversation, Haskap's questions panel
 #   asks "Godogen isn't installed yet (about 2.1 GB). Install it?" ("Install it", "Plan with
 #   what's installed", a typed Other, ×); "Install it" starts the install, Haskap's working box
@@ -23,6 +23,8 @@
 # tests/haskap_agents.
 
 from __future__ import annotations
+
+import re
 
 import pytest
 
@@ -108,12 +110,12 @@ def test_a_card_installs_its_entry_with_its_progress(world, tmp_path, monkeypatc
         page.close()
     assert before["meta"] == "Not installed · about 2.1 GB", before
     assert before["buttons"] == ["View workflow", "View graph", "Install"], before
-    assert before["box"] == "" and installed == "Installed"
+    assert before["box"] == "" and installed == "Installed · size not known"
     assert "Installing Godogen… 40% · Installing its Python packages" in going["box"], going
     assert going["bar"] == "40" and 0.35 < going["fill"] < 0.45 and going["height"] <= 6, going
     assert going["buttons"] == ["View workflow", "View graph"], going
     assert phone["wide"] <= phone["win"] + 1, phone
-    assert done["meta"] == "Installed" and done["buttons"] == ["View workflow", "View graph"], done
+    assert done["meta"] == "Installed · about 2.1 GB" and done["buttons"] == ["View workflow", "View graph"], done
     assert failed["retry"] and failed["box"].startswith(
         "Godot AI could not be installed: https://example.org/godot.zip could not be downloaded: "
         "timed out."), failed
@@ -390,7 +392,7 @@ def test_uninstall_asks_first_then_the_card_offers_install_again(world, tmp_path
         s.release_all()
         page.close()
     assert before["un"] == "Uninstall" and before["link"] and not before["off"], before
-    assert before["meta"].endswith("Installed\nUninstall") or before["meta"].endswith("Installed Uninstall"), before
+    assert re.search(r"Installed · about 2\.1 GB\s+Uninstall$", before["meta"]), before
     assert before["buttons"] == ["View workflow", "View graph"], before
     assert asked["q"] == "Uninstall Godogen? It frees about 2.1 GB. You can install it again any time.", asked
     assert asked["buttons"] == ["Uninstall", "Cancel"] and asked["focus"] == "entry-uninstall-cancel", asked
@@ -403,5 +405,5 @@ def test_uninstall_asks_first_then_the_card_offers_install_again(world, tmp_path
     assert gone and greyed
     assert after["meta"] == "Not installed · about 2.1 GB", after
     assert after["buttons"] == ["View workflow", "View graph", "Install again"], after
-    assert again == {"meta": "Installed", "un": True, "off": False}, again
+    assert again == {"meta": "Installed · about 2.1 GB", "un": True, "off": False}, again
     assert s.started == ["godogen"]

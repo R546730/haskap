@@ -182,17 +182,14 @@ def test_a_kimi_session_without_haskaps_answer_sends_no_search(kimi, monkeypatch
 @needs_codex()
 def test_codex_searches_live_pages_only_when_the_session_is_opened_live(codex):  # noqa: F811
     from harness.subscription import codex_runtime
-    from tests.support.standin_responses import call, text
+    from tests.support.standin_responses import text
 
     for mode, external in (("cached", False), ("live", True)):
-        codex["search"].clear()
         seen: list = []
 
-        # Stand-in Responses reply: one search call, then "done".
+        # Stand-in Responses reply: "done", keeping the request.
         def script(body, n, seen=seen):
             seen.append(body)
-            if len(seen) == 1:
-                return call("run", {"search_query": [{"q": "haskap berry"}]}, namespace="web")
             return text("done")
 
         codex["script"] = script
@@ -209,5 +206,5 @@ def test_codex_searches_live_pages_only_when_the_session_is_opened_live(codex): 
             a.close()
         assert out.status == "completed", out.error
         assert a.boundary["web_search"] == mode
-        [sent] = codex["search"]
-        assert sent["body"]["settings"]["external_web_access"] is external
+        [tool] = [t for t in seen[0]["tools"] if t.get("type") == "web_search"]
+        assert tool["external_web_access"] is external

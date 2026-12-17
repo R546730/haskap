@@ -28,8 +28,8 @@ install:
   python: "3.12"
   # Run from the read-only upstream copy (its library, its web app, by the adapter's shim).
   # Its declared environment (requirements.in), with its "analysis" extra: 148 wheels, every
-  # one hash-pinned; newspaper3k's three dependencies published only as source are built
-  # into wheels at install with no network (source-builds.txt).
+  # one hash-pinned; the four dependencies published only as source (newspaper3k's three, and
+  # its executor's fitparse) are built into wheels at install with no network (source-builds.txt).
   source_use: path
   source_builds: source-builds.txt
   source_build_requirements: build-requirements.lock
@@ -93,6 +93,17 @@ network:
   search: haskap
   # Its own Gemini search: Gemini with Google Search grounding, through Haskap's Gemini route.
   gemini: true
+  # Its web app's Intervals.icu and Endura data sources, whose keys the person saves in the app
+  # itself: their API hosts, for the app entry point's run alone (runner.py DATA_HOSTS).
+  input_hosts: true
+# The person's own SweatStack OAuth application, which turns its web app's SweatStack data
+# source on and signs the person in at app.sweatstack.no (its web_app/integrations/
+# sweatstack.py: SWEATSTACK_CLIENT_ID and SWEATSTACK_CLIENT_SECRET). Its key is given to the
+# web app entry point alone, and app.sweatstack.no is reached only while the account is
+# connected (runner.py _app, way_out.ACCOUNT_PATTERNS). Unconnected, the data source stays off.
+accounts: [sweatstack]
+account_use:
+  sweatstack: {why: "Load your training data from SweatStack in BambooAI's web app, signed in with your own SweatStack OAuth application."}
 sandbox:
   workspace: ro
   # Its web app (the app entry point): its working folder kept across runs
@@ -102,7 +113,7 @@ sandbox:
 compute:
   local: true
   machine: true
-  # Linux x86-64: the three dependencies published as source alone (install.source_builds)
+  # Linux x86-64: the four dependencies published as source alone (install.source_builds)
   # are built in the install's jail, which is Linux's, and its lock is compiled for it.
   platforms: [linux-x64]
   gpu: none
@@ -126,6 +137,8 @@ risk:
     - "Runs the Python its model writes, unchecked inside the sandbox (its kernel runs each cell in its own process); every program a cell starts is checked at the kernel first."
     - Its jail has no network of its own; its model and its searches are reached only through Haskap's proxy, on the run's grants and limits.
     - "With search: gemini, its own Gemini search sends its searches to Google (Google Search grounding, and the pages Gemini reads itself with URL context), paid by your Gemini API key within the run's spending limit; each search is recorded."
+    - "With your SweatStack account connected, its web app signs you in to SweatStack (app.sweatstack.no) with your own OAuth application to load your training data; that host is reached only while the account is connected, on port 443."
+    - "Its web app can also reach Intervals.icu (intervals.icu) and Endura (team-hub.co.uk), on port 443, to load the data you ask for with the key you save in it; the Python its model writes there can reach them too."
     - It reads only the data it is given and writes only its outputs and its scratch.
 tests:
   offline: [tests/entries/test_bambooai_adapter.py]

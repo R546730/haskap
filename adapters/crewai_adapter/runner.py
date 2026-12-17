@@ -23,10 +23,16 @@
 #   Each project's crewAI storage (its memory, its knowledge, its last kickoff's task outputs
 #   that replay reads), its checkpoints and its trained agents are kept in the home Haskap keeps
 #   for it (harness.entries.homes), one folder per project, so a later run goes on from them.
-#   Everything is set through its documented settings and variables: every model is the run's, at
-#   Haskap's proxy on the run's grant (its hosted_vllm provider, an OpenAI-compatible client:
-#   VLLM_BASE_URL, VLLM_API_KEY, on every connection; crewAI's llm_overlay maps every model a
-#   project names to it), its embedder a small pinned model on loopback, its storage in the
+#   Everything is set through its documented settings and variables: every model is the run's own
+#   connection's, at Haskap's proxy on the run's grant (its hosted_vllm provider, an
+#   OpenAI-compatible client: VLLM_BASE_URL, VLLM_API_KEY, on every connection; crewAI's
+#   llm_overlay maps every model a project names to it). A "models:" first task line lets a
+#   person's own crew give its agents, its manager and its function-calling LLM different models,
+#   each any the run's connection serves (role_models on its grant, checked by run.py; the proxy
+#   forwards a request naming one to that model, the run's spending limit and request bound still
+#   holding). Its own tools' hosted platform, CrewAI AMP, runs on the person's own account (the
+#   crewai-amp account, connected in Setup; harness.entries.accounts, env_for). Its embedder is a
+#   small pinned model on loopback, its storage in the
 #   scratch, its telemetry, tracing and version check off (and unreachable: its jail's one way out
 #   is the run's). It runs no code of its model's; a project's own Python, and any program it or
 #   an MCP server of its starts, runs inside the jail, each program checked at the kernel first.
@@ -51,6 +57,11 @@ PROCESSES = ("sequential", "hierarchical")
 _SETTING = re.compile(r"^\s*(process|planning|memory)\s*:\s*([A-Za-z]+)\s*$", re.IGNORECASE)
 _PROJECT = re.compile(r"^\s*project\s*:\s*(\S.*?)\s*$", re.IGNORECASE)
 _COMMAND = re.compile(r"^\s*command\s*:\s*(\S.*?)\s*$", re.IGNORECASE)
+# A "models:" line names the models a person's crew gives its agents, its manager or its
+# function-calling LLM, beside the run's own: each any model the run's connection serves.
+_MODELS = re.compile(r"^\s*models?\s*:\s*(\S.*?)\s*$", re.IGNORECASE)
+# The most a "models:" line may name (enough for a large crew, not an unbounded list).
+MAX_ROLE_MODELS = 20
 # crewAI's own commands a task may run (its command line's: crewai train -n N, test -n N,
 # replay -t <task id>, checkpoint resume [id], log-tasks-outputs, flow plot), with how many
 # arguments each takes (at least, at most).
@@ -89,16 +100,20 @@ def settings_of(text: str) -> tuple[str, dict]:
 
 
 # Returns: {"project" (a folder of the working copy, "." by default), "inputs" (the JSON object
-#   the task holds, or {}), "words" (the rest of the task)} from a ``run`` task's text.
+#   the task holds, or {}), "words" (the rest of the task), "command" (a crewAI command or []),
+#   "models" (the per-role models a "models:" line named, or [])} from a ``run`` task's text.
 # Errors: ValueError for JSON inputs that are not an object, or that cannot be read.
 def run_task(text: str) -> dict:
     lines = text.strip().splitlines()
-    project, command = ".", []
-    while lines and (_PROJECT.match(lines[0]) or _COMMAND.match(lines[0])):
+    project, command, models = ".", [], []
+    while lines and (_PROJECT.match(lines[0]) or _COMMAND.match(lines[0])
+                     or _MODELS.match(lines[0])):
         if m := _PROJECT.match(lines[0]):
             project = m.group(1)
+        elif m := _COMMAND.match(lines[0]):
+            command = _command(m.group(1))
         else:
-            command = _command(_COMMAND.match(lines[0]).group(1))
+            models = _models(_MODELS.match(lines[0]).group(1))
         lines = lines[1:]
     rest, inputs = "\n".join(lines).strip(), None
     found = _FENCE.search(rest)
@@ -111,7 +126,8 @@ def run_task(text: str) -> dict:
         if not isinstance(inputs, dict):
             raise ValueError("its inputs are a JSON object ({\"topic\": \"...\"})")
         rest = (rest[:found.start()] + rest[found.end():]).strip() if found else ""
-    return {"project": project, "inputs": inputs or {}, "words": rest, "command": command}
+    return {"project": project, "inputs": inputs or {}, "words": rest, "command": command,
+            "models": models}
 
 
 # Returns: [name, args...] of a "command:" line's ``value``.
@@ -130,6 +146,45 @@ def _command(value: str) -> list[str]:
     if args and not re.fullmatch(r"[\w.:#-]{1,200}", args[0]):
         raise ValueError(f"not a task or checkpoint id: {args[0]!r}")
     return [name, *args]
+
+
+# Returns: The models a "models:" line names (separated by commas or spaces), in order, without
+#   repeats.
+# Errors: ValueError for a token that is not a model name, or more than MAX_ROLE_MODELS of them.
+def _models(value: str) -> list[str]:
+    names = [n for n in re.split(r"[,\s]+", value.strip()) if n]
+    for name in names:
+        if not re.fullmatch(r"[\w.:/-]{1,120}", name):
+            raise ValueError(f"not a model name: {name!r}")
+    out = list(dict.fromkeys(names))
+    if len(out) > MAX_ROLE_MODELS:
+        raise ValueError(f"models: names more than {MAX_ROLE_MODELS} models")
+    return out
+
+
+# Returns: (the model overlay its shim adds, the run's role models for its grant, the models a
+#   request may name) for the models ``names`` the task listed. Each is any model the run's own
+#   connection serves: in a crew or flow a person gives an agent, the manager or the
+#   function-calling LLM one of them by name (crewAI's own ``llm=``, ``manager_llm``,
+#   ``function_calling_llm``), and the overlay builds it on the run's OpenAI-compatible client at
+#   Haskap's proxy (its hosted_vllm provider), stood for itself in the grant's role models, which
+#   run.py checks the run's connection serves; the proxy then forwards a request naming it to that
+#   model, the run's spending limit and request bound still holding. A name that is the run's own
+#   model is already the run's model, so it needs no overlay and no role entry; a model a crew
+#   names that the task did not list stays the run's model (haskap_crewai_run.tune_models).
+def role_models(ctx, names: list[str]) -> tuple[dict[str, str], dict[str, str], list[str]]:
+    run_bare = ctx.model.split("/", 1)[1] if "/" in ctx.model else ctx.model
+    overlay: dict[str, str] = {}
+    roles: dict[str, str] = {}
+    allowed: list[str] = []
+    for name in names:
+        bare = name.split("/", 1)[1] if "/" in name else name
+        if bare == run_bare or bare in allowed:
+            continue
+        overlay[f"model:{bare}"] = f"hosted_vllm/{bare}"
+        roles[bare] = bare
+        allowed.append(bare)
+    return overlay, roles, allowed
 
 
 # Returns: The folder its storage, checkpoints and trained agents are kept in for this
@@ -241,6 +296,9 @@ class _Runner:
         ctx.scratch.mkdir(parents=True, exist_ok=True)
         project, ro = ctx.scratch / "project", []
         own_packages, command, deps, storage = None, [], None, None
+        # The models a person's own crew gives its agents, manager or function-calling LLM, each
+        # on the run's connection (the run entry point only; the report crew is the run's model).
+        overlay, roles, allowed = {}, {}, []
         if ctx.entry_point.id == "report":
             request, settings = settings_of(text)
             if not request:
@@ -259,6 +317,7 @@ class _Runner:
             asked = run_task(text)
             inputs, words, result = asked["inputs"], asked["words"], "result.md"
             command = asked["command"]
+            overlay, roles, allowed = role_models(ctx, asked["models"])
             copy = copy_project(ctx.workspace, project)
             # A project's keys are its own: no model or service is reached with them here.
             for p in copy.rglob(".env*"):
@@ -292,6 +351,10 @@ class _Runner:
             # Each answer waited for as long as Haskap's proxy waits for its provider.
             "wait": model_env.answer_timeout(ctx),
             "embedder": str(ctx.install_dir / EMBEDDER), "command": command,
+            # The per-role models a person's crew may name: the overlay that builds each at the
+            # proxy, and the models a request may name (its shim keeps those and sends every
+            # other on the run's own model).
+            "roles": overlay, "allowed": allowed,
             "storage": str(storage) if storage else ""}, indent=1), encoding="utf-8")
         python = install.venv_python(ctx.install_dir / "venv")
         home = ctx.scratch / "home"
@@ -341,7 +404,8 @@ class _Runner:
         return grant_env.guard_python(LaunchPlan(
             argv=(str(python), "-m", "haskap_crewai_run", str(settings_file)), env=env,
             chdir=project, ro=tuple(dict.fromkeys(ro)),
-            rw=(ctx.outputs_dir, ctx.scratch, *((storage,) if storage else ()))))
+            rw=(ctx.outputs_dir, ctx.scratch, *((storage,) if storage else ())),
+            role_models=roles))
 
     # Returns: Completed when it ended with a result; for a report, only when that cites a
     #   source it was given or found (where it had any).

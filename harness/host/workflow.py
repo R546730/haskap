@@ -108,6 +108,9 @@ class EntryNode(_Strict):
     type: Literal["entry"]
     id: StrictStr
     label: StrictStr = ""
+    # The step's short name, as the person reads it in a list ("Design and brand"); None (left
+    # out of the file) for none: its label says what it does.
+    title: StrictStr | None = None
     entry: StrictStr
     entry_point: StrictStr
     task: StrictStr = ""
@@ -155,6 +158,8 @@ class AgentNode(_Strict):
     type: Literal["agent"]
     id: StrictStr
     label: StrictStr = ""
+    # Its short name, as an entry node's.
+    title: StrictStr | None = None
     agent: StrictStr = DEFAULT_HOST_AGENT
     entry_point: StrictStr = ""
     task: StrictStr = ""
@@ -190,6 +195,8 @@ class ExtractedNode(_Strict):
     type: Literal["extracted"]
     id: StrictStr
     label: StrictStr = ""
+    # Its short name, as an entry node's.
+    title: StrictStr | None = None
     entry: StrictStr
     agent: StrictStr
     task: StrictStr = ""

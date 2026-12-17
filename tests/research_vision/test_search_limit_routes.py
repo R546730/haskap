@@ -144,8 +144,8 @@ def test_no_card_speaks_of_a_search_limit_and_a_refusal_keeps_check_again(monkey
     assert "rejected_by_hardened_oauth_boundary" in refused["line"]
 
 
-# The search settings have no Strict search limits now, and the Settings page no Web search
-# section (its script is gone).
+# The search settings have no Strict search limits now: Settings has only the plan searches go
+# through (tests/ui/test_web_search_plan_ui.py).
 def test_settings_have_no_strict_limits_and_no_web_search_section():
     from pathlib import Path
 

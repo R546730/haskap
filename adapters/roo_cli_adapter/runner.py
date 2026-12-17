@@ -409,9 +409,44 @@ def write_git(folder: Path, shared: Path) -> Path | None:
         f'exec {helper_bin.command(shared / "tool_shell.py", git)} "$@"']) + "\n")
 
 
-# Returns: Its command line's controls for the run: its provider, its model and its shell.
-def options(ctx, shell: Path) -> list[str]:
-    return ["--provider", "roo", "--model", _bare(ctx), "--terminal-shell", str(shell)]
+# The only flag a task's "roo:" line may give: the mode Roo Code starts in (--mode <id>). Its
+# provider, model, keys, shell, non-interactive mode, the task and where state lives are the
+# run's, which Haskap sets.
+TASK_LINE_ALLOWED = frozenset({"--mode"})
+
+
+# Returns: Roo Code's own options from the task's "roo:" lines, in order: only the mode to start
+#   in (`roo: --mode architect`, `roo: --mode=ask`, or a project's own .roomodes mode by its id),
+#   as its command line takes it (--mode <id>); Haskap always starts it in the default `code`
+#   mode otherwise.
+# Errors: ValueError for anything other than a --mode with a value, or a line it cannot read.
+def task_options(task: Path) -> list[str]:
+    out: list[str] = []
+    for m in re.finditer(r"^\s*roo\s*:\s*(.*?)\s*$", Path(task).read_text(encoding="utf-8"),
+                         re.IGNORECASE | re.MULTILINE):
+        try:
+            args = shlex.split(m.group(1))
+        except ValueError as exc:
+            raise ValueError(f"the task's roo: line cannot be read: {exc}") from None
+        i = 0
+        while i < len(args):
+            flag, eq, inline = args[i].partition("=")
+            if flag not in TASK_LINE_ALLOWED:
+                raise ValueError(f"the task's roo: line gives {flag}, which Haskap does not take "
+                                 "there (only --mode <id>)")
+            value = inline if eq else (args[i + 1] if i + 1 < len(args) else "")
+            if not value:
+                raise ValueError(f"the task's roo: line gives {flag} with no mode")
+            out += [flag, value]
+            i += 1 if eq else 2
+    return out
+
+
+# Returns: Its command line's controls for the run: its provider, its model and its shell, and
+#   the mode a task's "roo:" line asks it to start in (task_options).
+def options(ctx, shell: Path, extra: list[str] = ()) -> list[str]:
+    return ["--provider", "roo", "--model", _bare(ctx), "--terminal-shell", str(shell),
+            *extra]
 
 
 # Returns: The environment it runs with: ``home`` its folder, ``bins`` the folders first on
@@ -493,10 +528,15 @@ class _Runner:
         server = write_checked_server(ctx.scratch / "checked-server", shared)
         git = write_git(ctx.scratch / "roo-bin", shared)
         home, sealed = write_home(ctx, ctx.scratch)
+        extra = task_options(Path(task))
         prompt = ctx.scratch / TASK
-        prompt.write_text(Path(task).read_text(encoding="utf-8"), encoding="utf-8")
+        # The task without its "roo:" lines (they are its options, not its prompt).
+        prompt.write_text("".join(
+            line for line in Path(task).read_text(encoding="utf-8").splitlines(True)
+            if not line.lstrip().lower().startswith("roo:")), encoding="utf-8")
         inner = [str(node), str(roo), "--print", "--prompt-file", str(prompt),
-                 "--output-format", "stream-json", "--exit-on-error", *options(ctx, shell)]
+                 "--output-format", "stream-json", "--exit-on-error",
+                 *options(ctx, shell, extra)]
         # A shell started as `exec`, the arguments passed as arguments: its events kept whole.
         argv = ["/bin/sh", "-c", 'exec "$@" > "$HASKAP_STREAM"', "sh", *inner]
         bins = (git.parent,) if git is not None else ()

@@ -77,7 +77,18 @@ entry_points:
       - {name: library, kind: files, required: false}
     outputs:
       # Its project (edit.mlt) stays in the working copy, to be changed and rendered again.
-      - {name: video, kind: video, glob: "*.mp4"}
+      # The task's consumer decides the container, so each render output is optional: a video
+      # (MP4, QuickTime/ProRes .mov, WebM or Matroska .mkv), an audio mix (WAV, MP3 or M4A), an
+      # animated GIF, or an MLT XML project (its -consumer xml).
+      - {name: video, kind: video, glob: "*.mp4", required: false}
+      - {name: video_mov, kind: video, glob: "*.mov", required: false}
+      - {name: video_webm, kind: video, glob: "*.webm", required: false}
+      - {name: video_mkv, kind: data, glob: "*.mkv", required: false}
+      - {name: audio_wav, kind: audio, glob: "*.wav", required: false}
+      - {name: audio_mp3, kind: audio, glob: "*.mp3", required: false}
+      - {name: audio_m4a, kind: audio, glob: "*.m4a", required: false}
+      - {name: gif, kind: image, glob: "*.gif", required: false}
+      - {name: project, kind: data, glob: "*.xml", required: false}
       - {name: still, kind: image, glob: "still.png", required: false}
     timeout_s: 3600
 network:

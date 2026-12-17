@@ -1088,6 +1088,44 @@ def test_its_command_line_is_checked(tmp_path, monkeypatch):
     assert json.loads(runner._command(ctx, [])[1]) == ["cache", "clear"]
 
 
+# Its optimize command (one of the adapter's known commands now): it tunes a prompt in a config
+# against a configured provider. It runs through the command entry point, which calls a model,
+# so promptfoo's suggestion and grading providers and the config's own reach the run's proxy on
+# the run's grant by their tool routes (never an external key), as an eval's providers do. Its
+# config is the config input, else the working copy's; without one it is refused before it starts.
+def test_its_optimize_command_runs_on_the_config_through_the_proxy(tmp_path, monkeypatch):
+    from adapters.promptfoo_adapter import runner
+    from harness.entries import accounts
+    from harness.entries.manifest import calls_model
+
+    monkeypatch.setattr(accounts, "env_for", lambda m: {})
+    assert "optimize" in runner.COMMANDS
+    point = next(p for p in _entry().manifest.entry_points if p.id == "command")
+    # Models go through the proxy because the command entry point calls a model (its providers'
+    # tool routes are the run's proxy on its grant); no external key is ever given.
+    assert calls_model(_entry().manifest, point)
+
+    ctx = _ctx(tmp_path / "opt", "command", "api_key", "openai/gpt-4.1-mini")
+    (ctx.workspace / "promptfooconfig.yaml").write_text(
+        "prompts: ['Say the berry name.']\nproviders: ['openai:chat:gpt-4o']\n"
+        "tests:\n  - assert:\n      - {type: contains, value: Haskap}\n")
+    Path(ctx.inputs["task"]).write_text("command: optimize --prompt-index 0\n")
+    ro: list = []
+    given = json.loads(runner._command(ctx, ro)[1])
+    assert given[0] == "optimize" and given[given.index("-c") + 1] == str(
+        ctx.workspace / "promptfooconfig.yaml")
+    assert ctx.workspace in ro
+    # Its keys stay Haskap's: an env-file is refused, as for every command.
+    Path(ctx.inputs["task"]).write_text("command: optimize --env-file .env\n")
+    with pytest.raises(ValueError, match="Haskap sets"):
+        runner._command(ctx, [])
+    # No config at all: optimize has nothing to work on, refused before anything starts.
+    bare = _ctx(tmp_path / "bare", "command", "api_key", "openai/gpt-4.1-mini")
+    Path(bare.inputs["task"]).write_text("command: optimize\n")
+    with pytest.raises(ValueError, match="promptfooconfig"):
+        runner._command(bare, [])
+
+
 # On the person's promptfoo Cloud account, the account's email is saved in its global settings
 # as `promptfoo auth login` saves it (account.email, from the account's GET /api/v1/users/me),
 # its other settings kept, once; without the account, the one saved so is taken out again (as

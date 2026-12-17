@@ -44,10 +44,21 @@ def test_the_build_entry_point_and_its_settings():
     point = next(p for p in e.manifest.entry_points if p.id == "build")
     assert [o.kind for o in point.outputs] == ["files", "report", "data"]
     r = _runner()
-    assert r.build_settings("iterations: 3\nBuild it.\n") == ("Build it.", 3)
-    assert r.build_settings("Build it.") == ("Build it.", r.BUILD_ITERATIONS)
+    assert r.build_settings("iterations: 3\nBuild it.\n") == ("Build it.", 3, "builtin:code-assist")
+    assert r.build_settings("Build it.") == ("Build it.", r.BUILD_ITERATIONS, "builtin:code-assist")
     with pytest.raises(ValueError, match="between 1 and"):
         r.build_settings("iterations: 99\nx")
+    # Another of Ralph's own hat collections, bare or as builtin:<name>, in any order with
+    # iterations; each runs on the run's model (its hats name no backend of their own).
+    assert r.build_settings("hats: debug\nFix it.") == ("Fix it.", r.BUILD_ITERATIONS,
+                                                         "builtin:debug")
+    assert r.build_settings("hats: builtin:research\niterations: 5\nStudy it.") == (
+        "Study it.", 5, "builtin:research")
+    # A per-hat-model collection or one of the person's own is not run this way.
+    with pytest.raises(ValueError, match="model of its own per hat"):
+        r.build_settings("hats: code-assist-multimodel\nx")
+    with pytest.raises(ValueError, match="model of its own per hat"):
+        r.build_settings("hats: ./my-hats.yml\nx")
     hat = r.Hat("build", "Build hats", "", "codex", "gpt-6-luna", "api_key")
     cfg = r.build_config(hat, 600, 40)
     assert cfg["cli"] == {"backend": "codex", "args": ["-m", "gpt-6-luna"]}

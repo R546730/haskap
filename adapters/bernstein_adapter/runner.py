@@ -1,7 +1,9 @@
 # adapters/bernstein_adapter/runner.py
 # Purpose: How Haskap starts Bernstein (unmodified, its pinned release on its pinned
 #   installation) for "Builders compete", and reads how it ended. The program is
-#   shim/haskap_bernstein_compete.py, which drives Bernstein's documented best-of-N API; the
+#   shim/haskap_bernstein_compete.py, which drives Bernstein's documented best-of-N API (how
+#   many agents attempt, and whether to review, from the task's own "attempts: N" and
+#   "review: on|off" lines; two attempts and a review by default); the
 #   agents it starts are Haskap's pinned host agents, run by name from PATH through wrappers
 #   that give each the controls its own adapter gives it (adapters/_shared/host_agents.py):
 #   Claude Code on the Claude plan (its own sign-in, through the allow-list gate), Codex on
@@ -23,10 +25,38 @@ from adapters._shared import host_agents
 from harness.entries.contract import LaunchPlan, Outcome
 
 HERE = Path(__file__).resolve().parent
-# How many agents attempt the task, unless the run says otherwise.
+# How many agents attempt the task, unless the task's "attempts: N" line asks for more, up to
+# MAX_ATTEMPTS. Each attempt is a full agent run in its own worktree, so this bounds the work on
+# this computer; the run's spending limit and request bound gate its cost either way.
 ATTEMPTS = 2
+MAX_ATTEMPTS = 8
 # How long one attempt may take before Bernstein stops it.
 ATTEMPT_TIMEOUT = 1800
+
+
+# Returns: (the task without its leading settings, how many attempts, whether to review "on"/
+#   "off") from the task's first lines "attempts: N" and "review: on|off", in any order.
+# Errors: ValueError for a bad number or value.
+def settings_of(text: str) -> tuple[str, int, str]:
+    lines = text.splitlines()
+    attempts, review = ATTEMPTS, "on"
+    while lines:
+        first = lines[0].strip().lower()
+        if first.startswith("attempts:"):
+            try:
+                attempts = int(first.split(":", 1)[1])
+            except ValueError:
+                raise ValueError("the task's attempts line must give a number") from None
+            if not 1 <= attempts <= MAX_ATTEMPTS:
+                raise ValueError(f"attempts must be between 1 and {MAX_ATTEMPTS}")
+        elif first.startswith("review:"):
+            review = first.split(":", 1)[1].strip()
+            if review not in ("on", "off"):
+                raise ValueError("review: is on or off")
+        else:
+            break
+        lines = lines[1:]
+    return "\n".join(lines).strip(), attempts, review
 
 
 # Returns: The worktree attempt ``n`` (from 1) works in: the compete program's
@@ -51,6 +81,12 @@ class _Runner:
         from adapters._shared import agent_project
 
         task = agent_project.orchestrator_task(task, ctx.scratch)
+        # The task's own "attempts:" and "review:" lines (read after its trust lines are taken
+        # off), then the task without them, so its agents never see the settings.
+        body, attempts, review = settings_of(Path(task).read_text(encoding="utf-8"))
+        if not body:
+            raise ValueError("the task is empty")
+        Path(task).write_text(body + "\n", encoding="utf-8")
         host = host_agents.choose(ctx, ctx.entry.manifest.agents)
         # The person's limit of model requests on the whole run, where its agents' requests pass
         # no proxy: its agents report to Haskap's meter, and its program ends them at it
@@ -63,7 +99,7 @@ class _Runner:
         # Each attempt's agent works in its own worktree (and its reviewer after it).
         hosted = host_agents.prepare(
             ctx, host, ctx.scratch / "bin", own_jail=apart, **host_agents.metered(host, bound),
-            **({"workdirs": tuple(attempt_dir(ctx, n) for n in range(1, ATTEMPTS + 1))}
+            **({"workdirs": tuple(attempt_dir(ctx, n) for n in range(1, attempts + 1))}
                if host == "codex" else {}))
         inside = () if apart else (hosted,)
         python = ctx.install_dir / "venv" / "bin" / "python"
@@ -79,7 +115,8 @@ class _Runner:
         argv = [str(python), "-m", "haskap_bernstein_compete", "--task", str(task),
                 "--workspace", str(ctx.workspace), "--work", str(attempt_dir(ctx, 1).parent),
                 "--out", str(ctx.outputs_dir), "--agent", hosted.command, "--model", bare,
-                "--attempts", str(ATTEMPTS), "--attempt-timeout", str(ATTEMPT_TIMEOUT)]
+                "--attempts", str(attempts), "--review", review,
+                "--attempt-timeout", str(ATTEMPT_TIMEOUT)]
         tests = ctx.inputs.get("tests")
         if tests is not None:
             argv += ["--tests", str(tests)]

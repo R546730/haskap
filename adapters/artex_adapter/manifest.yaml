@@ -1,0 +1,280 @@
+# adapters/artex_adapter/manifest.yaml
+# Purpose: ARTEX ("Test my app for security vulnerabilities (autonomous)"): BaaRai/ARTEX, a
+#   self-hosted, model-agnostic autonomous penetration-testing platform, unmodified at v0.7.1 in
+#   catalog_upstream/artex, run on Haskap's container daemon (sandbox.needs container-daemon,
+#   harness.runtime.podman_engine). ARTEX is a multi-service appliance: PostgreSQL, the Go panel
+#   (with its Next.js UI embedded), and a runner that starts a worker and an egress-proxy
+#   container per task, across private networks (runner-net internal, egress-net, artex-task-*).
+#   Haskap does not run the overlay-exec engine for it (that serves one-shot execs, Strix's):
+#   ARTEX needs real, long-lived, networked containers that reach each other, which the container
+#   daemon gives (rootless Podman with netavark + aardvark-dns in a sandbox of its own, its only
+#   way out the run's).
+#
+#   The adapter's launcher (haskap_artex, runner.py) brings the appliance up against that daemon:
+#   it pulls the pinned images by digest (the digests are pinned in haskap_artex/pins.py; each
+#   pull goes through the run's way out, recorded), creates the networks, starts PostgreSQL, the
+#   runner (given the daemon's own socket, through an in-jail forwarder, so it can start its
+#   per-task containers) and the panel, wires ARTEX's model endpoint to the run's model proxy
+#   (ARTEX_LLM_* -> the proxy at the daemon's way-out address, so every request rides the run's
+#   grant and budget), waits for the panel to be healthy, then drives ARTEX over its own REST API
+#   (haskap_artex/drive.py: sign in, create a task from the person's goal, watch it to the end,
+#   export its findings). The panel is surfaced as a preview for anyone who wants to watch, but
+#   Haskap drives ARTEX, so the person never has to use its console. ARTEX's data lives in the
+#   run's scratch (a fresh ARTEX per run); everything is torn down when the run ends and the
+#   findings are exported to the run's outputs. ARTEX's optional Ghidra reverse-engineering sidecar
+#   (docker-compose.ghidra.yml) is off in its default deployment and in the plain `test`; the
+#   `test-binaries` entry point brings it up too (pinned in pins.py GHIDRA and
+#   sandbox.appliance.optional_images), so ARTEX's ghidra_* tools can decompile and analyse native
+#   binaries the run finds.
+#
+#   The target must be the person's own app, started inside the run or confirmed by the person;
+#   every run asks for that confirmation (R3 / always-ask) before anything starts. ARTEX keeps its
+#   own controls inside (scope rules, approval gates, token/turn budgets, the recording egress
+#   proxy); Haskap adds its own at the boundary (the model proxy's budget and the person's
+#   approval of what the run produced). Telemetry/update checks are off (ARTEX_UPDATE_CHECK=0).
+# Used by: harness.entries.registry (listed in adapters/index.yaml), harness.entries.run,
+#   tests/entries/test_artex_adapter.py.
+schema: 1
+id: artex
+name: ARTEX
+summary: >-
+  An autonomous penetration-testing platform: ARTEX plans a goal into intents, runs real tools
+  in per-task containers against the target, and reports each finding with the request and
+  response that prove it.
+outcome: Test my app for security vulnerabilities (autonomous)
+kind: own-client
+shelf: secure
+group: apps
+upstream:
+  repo: https://github.com/BaaRai/ARTEX
+  commit: 6479ed70f339057118e32b93df238850eed658b7
+  tag: v0.7.1
+  licence: AGPL-3.0
+  licence_files: [LICENSE]
+  authors: ARTEX and the ARTEX contributors
+source:
+  path: catalog_upstream/artex
+install:
+  # ARTEX ships as container images, not a Python/Node package: the launcher and its small
+  # helper run from the pinned source; the images are pulled by the container daemon at run
+  # time, each by the digest PINS names, through the run's recorded way out.
+  method: pip-venv
+  lockfile: requirements.lock
+  python: "3.12"
+  source_use: path
+entry_points:
+  - id: test
+    summary: >-
+      Brings ARTEX's appliance up on a machine's own Docker and drives its autonomous test against
+      the target headless, reporting each finding with the request and response that prove it; the
+      panel stays open as an optional preview you can watch.
+    # The adapter's launcher brings the appliance up on the machine's Docker, wires the model
+    # proxy, drives ARTEX over its REST API and tends the stack until the run ends; nothing of
+    # ARTEX is modified.
+    argv: [python, -m, haskap_artex, test]
+    inputs:
+      - {name: target, kind: task}
+      # Files from your Library, read-only (scope notes, a seed wordlist).
+      - {name: library, kind: files, required: false}
+    outputs:
+      # ARTEX's own findings export (server/findings_export: its JSON and its markdown report,
+      # with the request and response that prove each finding), and its run evidence (task
+      # workspaces and the recording proxy's egress audit).
+      - {name: findings, kind: data, glob: findings.json, required: false}
+      - {name: report, kind: data, glob: report.md, required: false}
+      - {name: evidence, kind: data, glob: "artex/**/*", required: false}
+    timeout_s: 28800
+  - id: test-binaries
+    summary: >-
+      The same autonomous test, with ARTEX's Ghidra reverse-engineering sidecar switched on so it
+      can decompile and analyse native binaries it finds (firmware, APK or JAR native libraries,
+      desktop executables). Haskap pulls a large analysis image onto the machine and runs the
+      hardened sidecar there; the panel stays open as an optional preview you can watch.
+    # The same launcher as `test`, told to bring ARTEX's optional Ghidra sidecar up alongside the
+    # appliance (docker-compose.ghidra.yml) and point the panel at it, so its ghidra_* tools work.
+    # Off in ARTEX's default deployment and in the plain `test`; here it is this entry point's
+    # choice, so a run that does not need reverse engineering pays none of its cost.
+    argv: [python, -m, haskap_artex, test-binaries]
+    inputs:
+      - {name: target, kind: task}
+      - {name: library, kind: files, required: false}
+    outputs:
+      - {name: findings, kind: data, glob: findings.json, required: false}
+      - {name: report, kind: data, glob: report.md, required: false}
+      - {name: evidence, kind: data, glob: "artex/**/*", required: false}
+    timeout_s: 28800
+  - id: smoke
+    summary: >-
+      Checks ARTEX is ready: brings its appliance up on a machine's own Docker, confirms Haskap can
+      sign in and wire the run's model, then tears it down. Runs no test.
+    argv: [python, -m, haskap_artex, smoke]
+    inputs:
+      - {name: target, kind: task, required: false}
+    outputs:
+      - {name: check, kind: data, glob: ready.txt, required: false}
+    timeout_s: 1800
+models:
+  # ARTEX drives its own agents through its OpenAI-compatible client (Chat Completions at
+  # <base_url>/chat/completions, agent/provider.go FromEnv); Haskap points that at the run's
+  # model proxy (ARTEX_LLM_PROVIDER=openai, ARTEX_LLM_BASE_URL -> the proxy, OPENAI_API_KEY ->
+  # the run's grant token, ARTEX_LLM_MODEL -> Haskap's name for the run's model). The launcher
+  # sets these in ARTEX's containers (the model proxy reached at the daemon's way-out address,
+  # not the jail's loopback), so the manifest env names them for the record.
+  protocol: openai-chat
+  env: {base_url: ARTEX_LLM_BASE_URL, key: OPENAI_API_KEY, model: ARTEX_LLM_MODEL}
+  connections:
+    api_key: proxy
+    openrouter: proxy
+    local: proxy
+    claude_sub: rehost
+    chatgpt_sub: rehost
+    kimi_sub: rehost
+    glm_sub: rehost
+    copilot_sub: rehost
+network:
+  models: proxy-only
+  search: none
+  target: app
+  # Its container daemon pulls the pinned images from GHCR and Docker Hub through the run's way
+  # out, each connection recorded.
+  hosts: [ghcr.io, pkg-containers.githubusercontent.com, registry-1.docker.io, auth.docker.io,
+          production.cloudflare.docker.com, production.cloudfront.docker.com]
+sandbox:
+  workspace: rw
+  # ARTEX's appliance (PostgreSQL, the panel, the runner and its per-task worker/egress
+  # containers) runs on a MACHINE's own container daemon (real Docker), not on Haskap's daemon
+  # here: ARTEX's images run as several non-root users (PostgreSQL drops to its own user, the
+  # worker and egress-proxy run as uid 10001), which Haskap's single-UID daemon cannot give. The
+  # machine (a disposable instance Haskap places it on) is the sandbox boundary; its agent pulls
+  # every image below there by digest, and binds that daemon's socket into the launcher's jail.
+  needs: [machine-appliance]
+  appliance:
+    # ARTEX's images at v0.7.1, each by its image-index digest (one pin serves linux/amd64 and
+    # linux/arm64). Kept in step with haskap_artex/pins.py, which the launcher brings them up by.
+    images:
+      - ref: ghcr.io/baarai/artex
+        digest: "sha256:4ff590c3234af26bfcfe0854456c5a99f19d66b81ba3c8853b3282a41f69c436"
+        tag: "0.7.1"
+      - ref: ghcr.io/baarai/artex-runner
+        digest: "sha256:2f5739db0e483ecbe79a38ab430e47a271619a76766f26e943ccbe1f8527a3dc"
+        tag: "0.7.1"
+      - ref: ghcr.io/baarai/artex-worker
+        digest: "sha256:bceb73b46e20b1b9ba3b379b5228beb4f9be76a203e8a56eb2b55f71fb6481c3"
+        tag: "0.7.1"
+      - ref: ghcr.io/baarai/artex-egress-proxy
+        digest: "sha256:f8b9e12604f5842974c0bd03139abe4513c8f26b2353be64ab94679dc1af881f"
+        tag: "0.7.1"
+      - ref: docker.io/library/postgres
+        digest: "sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6"
+        tag: "16-alpine"
+    # ARTEX's optional Ghidra reverse-engineering sidecar (docker-compose.ghidra.yml), brought up
+    # only for the `test-binaries` entry point and so not pre-pulled with the images above. Pinned
+    # by the exact digest the upstream overlay pins; linux/amd64 only (emulated on an arm64
+    # machine). Kept in step with haskap_artex/pins.py GHIDRA.
+    optional_images:
+      - ref: docker.io/biniamfd/ghidra-headless-rest
+        digest: "sha256:971591a3a8448d8ed969079b452306e806f36079c3ddd298f4a618d6e2f1442d"
+        tag: "1.2.1"
+    # Its containers reach the target and the run's model proxy through the run's one way out, so
+    # Haskap sees and limits what they reach; ARTEX's own recording egress-proxy applies inside.
+    egress: true
+  # The ARTEX panel (its web console on the machine's loopback), forwarded onto the jail and
+  # surfaced so anyone who wants to can watch the run; Haskap drives ARTEX over its API, so the
+  # person never has to use the console. ARTEX's data (its PostgreSQL store, keys and evidence)
+  # lives in the run's own scratch on the machine: a fresh ARTEX per run, torn down with it, its
+  # findings exported to the run's outputs.
+  preview: true
+compute:
+  # ARTEX runs only on a machine (its appliance needs a machine's own real Docker, sandbox.needs
+  # machine-appliance); never on this computer. Haskap places it on a disposable machine you add.
+  local: false
+  machine: true
+  gpu: none
+  # PostgreSQL, the panel, the runner and a task's worker and egress-proxy containers at once.
+  memory_mb: 8192
+  platforms: [linux-x64, linux-arm64]
+# ARTEX runs only on a machine (compute.local false, compute.machine true): its appliance needs a
+# machine's own real Docker. That is a declared category of where it runs, like the platforms it
+# runs on (harness.entries.support.compute_refusal), not a per-connection exception — its card
+# marks "Needs from you: a machine with Docker", its page's This PC row says it runs on a machine, and it works
+# on every connection on a machine. So it lists no exceptions.
+controls:
+  pause: proxy-hold-and-stop
+  resume: restart
+  search: blocked
+  # Every command ARTEX runs in its containers is the daemon's; its agents' commands are checked
+  # by ARTEX's own argv-prefix and scope gates, and Haskap's command check covers the launcher.
+  risky_commands: environment-shim
+  result_checks: by-output-kind
+  approval: settings-mode
+  credit: graph-node
+risk:
+  tier: R3
+  confirm: >-
+    Confirm the target is your own application, or one you have explicit written permission to
+    test. ARTEX runs real attacks against it.
+  reasons:
+    - "Penetration-testing tool. Every run asks you to confirm the target is your own app, or one
+      you are allowed to test, before anything starts."
+    - "ARTEX runs its appliance on a disposable machine's own Docker (its containers run as
+      several non-root users, which Haskap's own daemon cannot give): the machine is the sandbox
+      boundary, its containers' only way out is the run's, and the whole appliance is torn down
+      when the run ends."
+    - "Its agents reach the target and the run's model proxy, and nothing else; ARTEX's own scope
+      rules, approval gates and budgets apply inside, and Haskap's budget and your approval apply
+      at the boundary."
+# ARTEX's own steps: Haskap brings its appliance up on the machine's Docker, then its planner
+# turns the goal into intents and dispatches each to a worker that runs it in a per-task
+# container; a confirmed vulnerability becomes a finding, which goes to Haskap's checks.
+graph:
+  rows:
+    - id: start
+      label: Start
+      steps:
+        - id: appliance
+          kind: tool
+          label: Appliance
+          note: On the machine's Docker
+          does: >-
+            Haskap brings ARTEX's panel, runner and PostgreSQL up on the machine's own Docker,
+            signs in, and wires the run's model.
+    - id: plan
+      label: Plan
+      steps:
+        - id: planner
+          kind: agent
+          label: Planner
+          note: Decomposes the goal
+          does: >-
+            Turns the goal into intents from the capabilities it still needs and dispatches each
+            to a worker, until the task's token budget is spent.
+    - id: act
+      label: Act
+      steps:
+        - id: worker
+          kind: agent
+          label: Worker
+          note: Its own container
+          does: >-
+            Runs one intent in a per-task container, sending requests and running commands against
+            the target through the recording egress-proxy, and writes back what it found.
+    - id: report
+      label: Report
+      steps:
+        - id: finding
+          kind: agent
+          label: Report finding
+          note: With its evidence
+          when: When a worker confirms a vulnerability.
+          when_tag: If it confirms one
+          does: Records a finding with the request and response that prove it.
+  loops:
+    - {id: rounds, rows: [plan, act], label: "Until the task budget is spent"}
+  edges:
+    - {from: appliance, to: planner}
+    - {from: planner, to: worker}
+    - {from: worker, to: finding}
+    - {from: worker, to: planner, back: true, label: "Its facts: the next round"}
+tests:
+  offline: [tests/entries/test_artex_adapter.py]
+  live: [api_key, openrouter, chatgpt_sub]

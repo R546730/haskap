@@ -70,6 +70,7 @@ from langgraph.graph import END as GRAPH_END
 from langgraph.graph import START, StateGraph
 from langgraph.types import Command, interrupt
 
+from harness.host import sites
 from harness.host import workflow as hw
 from harness.host.checkpoint import FileSaver
 from harness.record import events
@@ -602,6 +603,7 @@ def _run_entry(run: HostRun, journal, node, visit: int, results: dict,
     # proxy's records of its requests, and whether it changed the working copy it shares.
     calls_before = len(getattr(getattr(run.proxy, "state", None), "calls", None) or ())
     copy_before = snapshot(workspace) if shared else None
+    page_before = _page_digest(workspace) if shared else ""
     while True:
         refused = len(getattr(ledger, "refusals", None) or ())
         controls, watching = _held_while_paused(Path(run.run_dir), node.id)
@@ -663,6 +665,10 @@ def _run_entry(run: HostRun, journal, node, visit: int, results: dict,
             # No other family connected: the step stops here, and says so.
             rec = {**rec, "status": "failed", "blocker": "refused",
                    "detail": moved["words"]}
+    if shared and rec["status"] == "completed":
+        # The web page it built, if it built one, as it is now: later steps change the same copy.
+        with contextlib.suppress(Exception):
+            sites.keep(Path(run.run_dir), node.id, workspace, page_before)
     result = {"status": rec["status"], "outcome": rec["status"],
               "detail": str(rec.get("detail") or "")[:4000],
               **({"detail_say": rec["detail_say"]} if isinstance(rec.get("detail_say"), dict)
@@ -705,6 +711,15 @@ def _run_entry(run: HostRun, journal, node, visit: int, results: dict,
         _decide_as_check(run, node, visit, point, result)
     journal.finish(oid, result)
     return result
+
+
+# Returns: What tells the web page in working copy ``workspace`` from itself changed (harness.host.sites.digest); ""
+#   for none, and when it cannot be read (the page is shown to the person, the run never waits on it).
+def _page_digest(workspace: Path) -> str:
+    try:
+        return sites.digest(workspace)
+    except (OSError, ValueError):
+        return ""
 
 
 # Sees whether the step's model declined it under its own safety rules (harness.host.refusals

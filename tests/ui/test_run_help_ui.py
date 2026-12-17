@@ -69,6 +69,9 @@ def test_the_needs_you_card_explain_this_and_the_estimate(journey, tmp_path, mon
     try:
         page.js("location.hash = '#entryrun/host-help1';"
                 " await until(() => document.querySelector('[data-part=run-state-card] [data-part=entry-run-state] [data-part=rc-more]'), 20000); return 1")
+        # (The estimate is in the Workspace's Activity.)
+        page.js("document.querySelector('[data-part=ws-open]').click(); document.getElementById('ws-tab-activity').click();"
+                " await until(() => (document.querySelector('[data-part=estimate-actual]') || {}).textContent, 20000); return 1")
         got = page.js("""const c = document.querySelector('[data-part=entry-run-state]');
             return {text: c.innerText, buttons: [...c.querySelectorAll('button')].filter(b => b.offsetParent).map(b => b.innerText),
               est: document.querySelector('[data-part=estimate-actual]').textContent}""")

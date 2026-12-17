@@ -56,7 +56,7 @@ os encadeia em um único pipeline que você executa a partir de uma conversa.
   Researcher, ou agentes que você mesmo criou. Nada começa até você mandar
   ([Agentes](../../guides/agents.md)).
 - **Um plano montado a partir do catálogo.** Descreva o que você quer. O Haskap pergunta o que
-  precisa e propõe um fluxo de trabalho com base em 111 entradas do catálogo: agentes de programação
+  precisa e propõe um fluxo de trabalho com base em 112 entradas do catálogo: agentes de programação
   (OpenCode, Codex, OpenHands, Aider e outros), scanners de segurança (Trivy, Gitleaks,
   OSV-Scanner, Opengrep), ferramentas de pesquisa, documentação e mídia, e pacotes de skills. Cada
   uma é fixada em uma versão e executada exatamente como seus autores a fizeram ([Entradas do
@@ -97,6 +97,8 @@ Baixe o `.deb` em [Releases](https://github.com/haskap-oss/haskap/releases) e en
 ```bash
 sudo apt install ./Haskap-0.7.0-alpha.1-linux-amd64.deb
 ```
+
+Ou compile você mesmo o pacote a partir de uma cópia do código-fonte com `make deb`; veja [Compilar os pacotes](../../install/desktop-app.md#build-the-packages).
 
 Abra o **Haskap OSS** pelo menu de aplicativos. Na primeira inicialização, ele verifica este computador e
 pergunta qual tamanho instalar (**Light**, **Medium** ou **Full**); nada é instalado até você

@@ -398,7 +398,7 @@ textarea,input[type=text],input[type=search],input:not([type]),[contenteditable=
 /* What is not words keeps left to right on a right-to-left page too, isolated from the sentence
    around it: code, commands, file paths, terminal and log output, diffs, addresses and keys. */
 pre,code,kbd,samp,.mono,.pre,.files,.diff,.dfile-head,.dlines,.hash code,.er-diff-path,.er-diff-lines,
-.er-feed-text,.mm-fn,.np-term,.ws-folder,.es-mono,.es-signin-log,.set-mono,.access-suggest-pick{direction:ltr;unicode-bidi:isolate}
+.pa-text,.mm-fn,.np-term,.ws-folder,.es-mono,.es-signin-log,.set-mono,.access-suggest-pick{direction:ltr;unicode-bidi:isolate}
 input[type=url],input[type=email],input[type=password]{direction:ltr}
 .md .md-table{overflow-x:auto;margin:.2em 0 .6em}
 .md table{border-collapse:collapse;font-size:.92em}
@@ -2542,11 +2542,11 @@ function popover(anchor, title){
     document.removeEventListener('mousedown', away, true); document.removeEventListener('scroll', scrolled, true);
     if (document.contains(anchor)) anchor.focus(); };
   // Closes the popover on a press outside it and its anchor.
-  const away = e => { if (!pop.contains(e.target) && e.target !== anchor) close(); };
-  // And when the page or a list under it scrolls (it is drawn where its anchor was, and would
-  // float away from it); scrolling its own text does not. Focus is not moved back then, which
+  const away = e => { if (!pop.contains(e.target) && !anchor.contains(e.target)) close(); };
+  // And when the page or a list its anchor is in scrolls (it is drawn where its anchor was, and would
+  // float away from it); scrolling its own text, or what is beside the anchor, does not. Focus is not moved back then, which
   // would scroll the page again.
-  const scrolled = e => { if (pop.contains(e.target)) return;
+  const scrolled = e => { if (pop.contains(e.target) || !e.target.contains(anchor)) return;
     uiMenuClose(pop); anchor.setAttribute('aria-expanded', 'false');
     document.removeEventListener('mousedown', away, true); document.removeEventListener('scroll', scrolled, true); };
   x.onclick = close;
@@ -3287,8 +3287,9 @@ function fromHash(){
   const cat = /^#catalog(?:\/([a-z0-9][a-z0-9-]{1,62})(\/graph)?)?$/.exec(location.hash || '');
   if (cat) return {kind: 'catalog', id: cat[1] || '', tab: cat[2] ? 'graph' : ''};
   // Conversations with Haskap (page/new_planner.js).
-  // Its run's panel beside the chat: #planner/<id>/workflow, /deliverables or /activity.
-  const np = /^#planner(?:\/(planner-[0-9a-f]{16})(?:\/(workflow|deliverables|activity))?)?$/.exec(location.hash || '');
+  // Its run's panel beside the chat: #planner/<id>/workflow, /deliverables, /activity, /changes or
+  // /terminal.
+  const np = /^#planner(?:\/(planner-[0-9a-f]{16})(?:\/(workflow|deliverables|activity|changes|terminal))?)?$/.exec(location.hash || '');
   if (np) return {kind: 'planner', id: np[1] || '', tab: np[2] || ''};
   // A run (page/entry_run.js): a plan's opens its conversation with the run's panel; one started
   // from an entry's page, with no conversation, has its own page.
@@ -3457,18 +3458,18 @@ async function render(){
   // last drew: a render that finds its own key unchanged would leave it blank
   // (the first render of a page already navigated away from would).
   lastLiveKey = '';
-  // A run's panel beside the chat (page/conversation_run.js) belongs to the page it opened on.
-  for (const x of document.querySelectorAll('.main > [data-part=run-side]')) x.remove();
-  // So does Haskap's workspace panel (page/workspace_panel.js).
-  if (typeof wsClose === 'function') wsClose(true);
+  // The Workspace panel beside the chat (page/workspace_panel.js) belongs to the page it opened on.
+  if (typeof wsLeave === 'function') wsLeave();
   // And the plan's cards of the conversation left, with their graphs (page/plan.js).
   if (typeof hostPlanLeave === 'function') hostPlanLeave();
   $('.main').classList.remove('cr-open');
   const th = $('#thread'); th.textContent = ''; th.classList.remove('wide');
   const bar = $('#actionbar'); bar.textContent = ''; bar.hidden = true;
   // (The Workspace button stays while a conversation with Haskap is open: page/workspace_panel.js.)
-  for (const x of [...$('#hdrright').children]) if (x.dataset.part !== 'ws-open' || view.kind !== 'planner') x.remove();
+  for (const x of [...$('#hdrright').children]) if (!['ws-open', 'ws-stop', 'np-here'].includes(x.dataset.part) || view.kind !== 'planner') x.remove();
   if (typeof wsHeader === 'function') wsHeader(view.kind === 'planner' ? view.id : '');
+  // Who is in the conversation, at the bar's other end (page/new_planner.js).
+  if (typeof npHere === 'function') npHere(view.kind === 'planner' ? view.id : '', agentViews.get(view.id));
   // The chat's soft top edge is a conversation with Haskap's (page/chat_fade.js).
   if (typeof chatFade === 'function') chatFade(view.kind === 'planner' && !!view.id);
   // A page with its own heading (Catalog, Agents & workflows, Library, Help, Settings) shows no
@@ -3594,8 +3595,8 @@ async function goSection(id){
 }
 // Settings, Models: what is connected (one row each, opening to its models, plan, warning and
 // actions), what can be connected (one line each; Connect opens a pop-up with the real sign-in
-// or key field), and the spending cap for pay-per-use keys. Web search has no settings: it is on
-// for every agent that can search, each connection's fact said by its tag.
+// or key field), the spending cap for pay-per-use keys, and the plan web searches go through (it is
+// on for every agent that can search; page/search.js searchPlanRow).
 // (Usage limits for plans are gone: Haskap does not cap a plan. "When a model refuses a step"
 // has no switch: a step its model declines always moves to another family, harness.host.refusals.)
 async function drawModelsSettings(page, mine, tab){
@@ -3606,6 +3607,7 @@ async function drawModelsSettings(page, mine, tab){
   page.append(more);
   if (typeof keySpendCapRow === 'function') more.append(await keySpendCapRow());
   if (typeof requestLimitRow === 'function') more.append(await requestLimitRow());
+  if (typeof searchPlanRow === 'function') { const row = await searchPlanRow(tab); if (row) more.append(row); }
   if (typeof paidSearchRow === 'function') more.append(await paidSearchRow(tab));
 }
 // Settings, System: Conversations (asking before deleting, moving inactive ones to Trash,
@@ -5169,12 +5171,12 @@ const HELP = [
     T('**Haskap** is the agent you talk to. It reads your project, asks what it needs and proposes a plan made of catalog entries, with the workflow that runs it. It changes nothing in your project: a run does the work, after you choose **Start run**.'),
     T('**Attached files.** Choose **Attach files** (the paperclip) by the message box, then **Upload files** or **From Library**. Haskap reads pictures (.png, .jpg, .webp, .gif), PDF, Word and OpenDocument text (.docx, .odt), spreadsheets (.xlsx, .ods, .csv, .tsv), SQLite databases, archives (.zip, .tar, .tar.gz, .tar.xz, .tar.bz2), and plain text, Markdown, JSON, YAML, XML, logs and source code, up to 20 MB a file and 5 files a message. Any other file is refused when you attach it, with what is supported. Haskap sees pictures itself, so its model must read images. It reads the other files with its read-only tools; a long file is read part by part, not pasted whole. Word, OpenDocument and Excel files need the document readers, which ./setup.sh installs.'),
     T('A proposed task holds its goal, **Done when** (what the finished work must do), **Stop if** (when to stop trying) and its assumptions. The plan card shows them under **The full task**. To change the task or its plan before **Start run**, say what to change in the conversation.'),
-    T('**Agents in the chat.** Type @ and an agent’s name (or /invite Critic) to bring it in, or Haskap invites one: the Critic, the Reviewer, the Researcher and others. Your own saved agents can be @mentioned too (see @mention an agent). It stays until you let it go, and the strip at the top shows who is here, each with its model. Each agent runs on a model from its own list (see Spread models).'),
+    T('**Agents in the chat.** Type @ and an agent’s name (or /invite Critic) to bring it in, or Haskap invites one: the Critic, the Reviewer, the Researcher and others. Your own saved agents can be @mentioned too (see @mention an agent). It stays until you let it go, and the button with the agents’ marks, at the top, lists who is here, each with its model and **Remove**. Each agent runs on a model from its own list (see Spread models).'),
     T('**How the group takes turns.** You go first. The agents you named answer together, then an agent joins in when something lands in its area (a step finishing, a change to the plan, a message about it), at most once for each. At most two agents answer each message of yours, unless you ask for more (“everyone”). When you send a message, an agent still answering stops to let you speak, and the agents answer your new message instead.'),
     T('**Who speaks on its own.** Each agent’s **In group chats**, in its **View agent**, says how it takes part. **Asks first**, the default: it answers when you @mention it, and when something comes up in its area it asks you first, “Critic has something to add”, with **Let it speak** and **Not now**. **Joins in**: it joins in on its own. **Works with others**: it joins in, and may @mention another agent to ask it something, and @mention you when the agents agree or you must decide, which also sends you a notification. Haskap’s is **Asks first** (it asks before it replies to the agents’ points, with **Let Haskap reply**) or **Replies on its own**. **How agents work together**, beside **New agent**, sets every agent at once.'),
     T('**No doubling up.** Each agent has an area, what it does, such as the Critic’s failure modes. Every agent sees the others’ areas and leaves a point in another agent’s area to that agent. Agents only suggest: a change to the run comes from Haskap as a card, and you apply it.'),
     T('**Letting an agent go.** Choose × on its chip, or say “@critic you can go” or “everyone can go”. A quiet line says it left. Typing @critic again brings it back with what it knew. An agent you haven’t used in 20 minutes gets a quiet line in the conversation, with **Remove** and **Keep**, since keeping it up to date uses your plan’s usage. The line is not a message, and nothing is told to the agents. Nothing is removed unless you choose **Remove**.'),
-    T('**Workspace**, in the bar at the top of a conversation with Haskap, opens Haskap’s own workspace beside the chat: what it and its guests did, its files, its changes and its commands. It says “working” while a turn runs, then how many files there are.'),
+    T('**Workspace**, in the bar at the top of a conversation with Haskap, opens one panel beside the chat: **Activity**, what you, it and its guests did; **Changes** and **Terminal**, what it changed in its own notes and the commands it ran; and **Haskap’s notes**, the files it keeps for itself. It says “working” while a turn runs, then how many files there are. Once a run is started it says how the run is doing as well, and opens its workflow and deliverables too.'),
     T('**On a call** the same order holds: an agent raises its hand (its tile says so) and speaks when Haskap gives it the floor, and your voice cuts anyone off.'),
     T('**When a turn stops.** If Haskap cannot answer (a plan at its limit, a lost connection), the conversation says why and, for a limit, when it resets. **Retry this saved message** sends your message again; it is kept, never lost.'),
     T('**Idle conversations.** After 30 minutes with no turn, Haskap closes the conversation’s session on this computer to free its memory. Nothing is added to the chat, and nothing is lost: the next message opens a new session with the conversation so far. A session is never closed during a turn or a voice call.')],
@@ -5199,7 +5201,7 @@ const HELP = [
     T('A **project** groups conversations in the sidebar. Choose **＋** (**New project**) beside Projects to make one. A conversation’s **⋯** menu renames it or moves it to a project. A project’s **⋯** menu has **New conversation here**, **Project context**, **Rename project** and **Delete project**. Deleting a project moves its conversations to **Ungrouped**. No conversation is deleted, and Haskap does not make the project again for its repository or folder. To group them again, move one of them into a project you made: later conversations of that repository then go there too.'),
     T('**Automatic grouping.** Haskap puts a conversation in a project only on a clear sign: the same GitHub repository (all its clones count as one) or the same local folder. A conversation you moved or took out stays where you put it. With no clear sign, it stays in Ungrouped. When you move a conversation into a project you made, that project takes its repository or folder, unless another project you made has it, and later conversations of it go there. A project Haskap made is removed when it has no conversations left. Turn automatic grouping off in Settings, System, Conversations.'),
     T('**Titles and search.** A title comes from your first request: its first sentence, made short. Point at a row to see the whole title and state. Rename a conversation to give it your own title; Haskap never replaces it. The search box finds projects by name and conversations by title or project, in sections, the best match first. Choose a project to show it in the list; choose a conversation to open it. Up and Down choose a result, Enter opens it and Escape ends the search. **By date** shows the whole list by day, and **By project** groups it again.'),
-    T('**A run lives in its conversation.** When you start a plan, the run stays in that conversation: a strip at the top says where it is, each step that ends is a short line in the chat, and **Workflow**, **Deliverables** and **Activity** open beside the chat. The conversation’s row in the list shows the run’s state, for example “Running · step 2 of 4”; the run has no row of its own. Asking for changes, or running the plan again, adds a new round to the same conversation.'),
+    T('**A run lives in its conversation.** When you start a plan, the run stays in that conversation: the **Workspace** button at the top says how it is doing and opens its workflow, deliverables, activity, changes and commands beside the chat, and each step that ends is a short line in the chat. The conversation’s row in the list shows the run’s state, for example “Running · step 2 of 4”; the run has no row of its own. Asking for changes, or running the plan again, adds a new round to the same conversation.'),
     T('**Needs your attention.** Above the list are shortcuts to the conversations that wait for you (a question to answer, a run that waits for your decision, or a run paused, for example at its spending limit). A shortcut opens the same conversation as its row in the list, and has the same menu. With more than five waiting, **Show all** lists the rest. When you decide, it leaves this box. A conversation where Haskap or an agent is answering, or a run is running, shows small turning arcs on its row.'),
     T('**Background.** Runs Haskap starts on its own (a catalog entry’s service, its scheduled jobs and setup steps) are listed in their own **Background** group, and in Needs your attention when they wait for you.'),
     T('Projects give no access to files, GitHub or models.')],
@@ -5251,7 +5253,7 @@ const HELP = [
     T('**Agent**: a purpose, instructions, tools, models and limits. Built-in agents come with Haskap; your own agents are the ones you make, shown with your GitHub @handle.'),
     T('**Step**: one assignment in a workflow: a catalog entry, a skill or an agent, what it must do, its inputs and its outputs.'),
     T('**Workflow**: connected steps, with Haskap’s checks, your decision, and the rules for review, conditions and repeats.'),
-    T('**Deliverable**: a concrete output of a run, for example a changed file, a document, measurements or review findings. A run’s **Deliverables** panel shows them.')],
+    T('**Deliverable**: a concrete output of a run, for example a changed file, a document, measurements or review findings. The Workspace panel’s **Deliverables** shows a run’s.')],
    links: [[T('Agents & workflows'), 'profiles', '']]},
   {id: 'import-export', sub: true, q: T('Import and export'), a: [
     T('**Export** is in the **View agent** of each of your agents, and **Export all agents** in the menu (the arrow) beside **New agent**. Haskap shows the file, and **Download** saves it. The file holds the structure and your words only. It holds no model choices, keys, sign-ins, passwords, Web search, project context, paths, conversations or authorizations.'),
@@ -5316,8 +5318,8 @@ const HELP = [
     T('An agent carries only skills from packs installed on this computer. An imported agent keeps only those: a skill from a pack that isn’t installed or isn’t in the catalog is left out, and the import says so.')],
    links: [[T('Catalog'), 'catalog', ''], [T('Agents & workflows'), 'profiles', '']]},
   {id: 'runs', q: T('Runs'), a: [
-    T('A run lives in the conversation it was started from. While it exists, a strip at the top of the conversation says where it is (“step 2 of 4”), the agent and model of that step, how long it has taken and what it has spent of its limit, with **Pause**, **Stop** or **Resume** as the run allows. The strip turns amber while the run waits for you.'),
-    T('**Workflow**, **Deliverables** and **Activity** open from the strip as a panel beside the chat: the live graph of the workflow (select a step for its details), what the run made, each in its own viewer, and what each step and agent did, in order. On a phone the panel fills the screen, with **Close**.'),
+    T('A run lives in the conversation it was started from. The **Workspace** button at the top says how it is doing and what it has spent of its limit (“Running 2 of 4 · $1.84 of $5.00”), with **Stop** beside it, and turns amber and says **Needs you** while the run waits for you. Its panel says how long the run has taken, with **Pause**, **Stop** or **Resume** as the run allows.'),
+    T('The button opens a panel beside the chat. **Workflow** lists the steps, each with its state, its model, what it is doing now and what it made (**Graph** draws them as the live workflow), and says why a run failed and what you can do. **Deliverables** holds what each step made, each in its own viewer, what is still to come, and Haskap’s notes, the files it keeps for itself. **Activity** is everything that happened, from your first message through the run, one line each: choose a line to open it. **Changes** shows what changed in the code, and **Terminal** the commands that ran. On a phone the panel fills the screen, with **×** to close it.'),
     T('Each step that ends is a short line in the chat. Where the run is now, and what you can do, is Haskap’s last card: one card for each situation, each with one clear first button (see When a run finishes).'),
     T('**When it waits for you.** A browser step stopped at a sign-in or a payment asks **Allow** or **Decline** (**Watch its screen** shows what it sees); no approval mode answers this. A run at its spending limit offers **Raise to $X and go on**, **Another amount** or **Stop here**. A plan at its usage limit offers **Go on at** its reset time, or **Finish it on** another connection now. An account a step needs offers **Connect** in place, and the run goes on by itself once it is connected. A step that failed says why, with **Fix it and try again**, **Show me what it printed** and **Stop here**.'),
     T('**Stopped or cut off.** **Resume** runs the step it stopped at again; the steps before it are kept. A run cut off when Haskap stopped offers to run that step again.'),
@@ -5325,12 +5327,12 @@ const HELP = [
     T('**Keys for runs.** In Settings, **Machines & keys** keeps API keys a run’s own code calls a service with, such as an AI key for collecting data or a payment service’s test key: each with the name its code reads it by and the service’s address. At a plan’s Start you tick the ones that run gets. It finds them in a .env file in its working folder while it runs, kept out of Git and removed when it ends, and its steps may reach those addresses. Haskap sees only their names, never their values. The run’s agents can read them, so use test or limited keys. A change that holds a key’s value fails Haskap’s checks and is never published. Keys are not given to steps on another machine, nor yet to runs on macOS. You can say what each key is for, in your own words: Haskap’s agents are told that with its name.')],
    links: [[T('Model providers'), 'settings', 'models']]},
   {id: 'approving', q: T('When a run finishes'), a: [
-    T('When a run that changed code finishes, Haskap’s last card says it is done and whether everything passed, then what changed (the files, with lines added and removed), its checks and its review. It has **Approve**, **Ask for changes** and **See the change** (the change in Deliverables); its **⋯** holds **Reject** and **Explain this**.'),
+    T('When a run that changed code finishes, Haskap’s last card says it is done and whether everything passed, then what changed (the files, with lines added and removed), its checks and its review. It has **Approve**, **Ask for changes** and **See the change** (in Changes); its **⋯** holds **Reject** and **Explain this**.'),
     T('**Approve** keeps the change. For a project on GitHub, it pushes the change to a branch and opens a pull request, unless **When you approve, open a pull request** is off (Settings, Machines): then the change stays on a branch on this computer, and a pull request can be opened later from Deliverables. Nothing is pushed to your default branch.'),
     T('**After the pull request opens**, the same card changes in place as Haskap watches it on GitHub: its checks running (“2 of 3 checks done”), waiting for a review, ready to merge with **Merge**, or a failed check, a reviewer asking for changes, or a conflict with its base, each with **Fix it** and **Show me**. **Fix it** runs a small next round that pushes to the same pull request once you approve the fix. **Show me** opens the check’s log, the review or the pull request on GitHub. You don’t need to stay on the page: the notifications say when something changes.'),
     T('**Merge** is offered only when GitHub reports the pull request ready. When GitHub doesn’t show which checks or reviews its rules require, the card says so before you merge. If you asked Haskap to merge it when it is green, it merges by itself and says so.'),
     T('**Reject** ends the run and keeps nothing: no branch, no pull request. The run’s record stays in Activity. **Explain this** explains the result in plain words, with a small model on the run’s connection, within its spending limit.'),
-    T('A run that changed no code ends with **Look at what it made**, which opens its Deliverables.')],
+    T('A run that changed no code ends with **Look at what it made**, which opens its Files.')],
    links: [[T('Machines & keys'), 'settings', 'machines']]},
   {id: 'approval-mode', sub: true, q: T('Your approval mode'), a: [
     T('Your approval mode decides what happens when a run reaches your decision and Haskap’s checks before it have finished. Choose it from the chip by the send button (**Ask**, **Checks pass** or **Full auto**); a choice is saved at once and is the same for every run. When it asks, the card says **Go on** (or **Approve** at the end) and **Ask for changes**.'),

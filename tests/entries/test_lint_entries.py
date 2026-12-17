@@ -85,9 +85,8 @@ def test_its_manifest_calls_no_model_and_runs_no_commands(entry_id):
     assert [p.id for p in m.entry_points if p.workspace == "rw"] == {
         "ruff": ["fix", "format"]}.get(entry_id, ["fix"])
     point = m.entry_points[0]
-    # (ruff's other reports, as a formats: line asks.)
-    assert [o.glob for o in point.outputs] == [scanner.FINDINGS] + (
-        ["reports/*"] if entry_id == "ruff" else [])
+    # (Each one's other reports, as a formats: line asks.)
+    assert [o.glob for o in point.outputs] == [scanner.FINDINGS, "reports/*"]
     assert point.check is not None
     assert_source(e)
 

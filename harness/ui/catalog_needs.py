@@ -1,6 +1,6 @@
 # harness/ui/catalog_needs.py
 # Purpose: What each catalog entry can't work without, in short plain words for its card's
-#   amber "!" badge and View workflow's "Needs from you before it can run" box ("Needs from
+#   amber badge and View workflow's "Needs from you before it can run" box ("Needs from
 #   you: a Steam account", "Needs from you: accept the Android SDK licence", "This computer
 #   needs a GPU"), each with whether it is met now ("✓ Steam account connected") and what
 #   Haskap holds back until it is ("Haskap won't start a plan that uses SteamCMD until this is
@@ -79,9 +79,11 @@ def _cap(s: str) -> str:
 
 
 # Returns: Every hard requirement of manifest ``m``, in the order its card shows them: [{"kind"
-#   ("signin" | "account" | "licence" | "gpu" | "computer"), "from_you" (the person gives it:
-#   a sign-in, an account, a licence accepted; a GPU or what the computer can't give is not),
-#   "text" (the badge: "Needs from you: a Steam account", "This computer needs a GPU"), "thing"
+#   ("signin" | "account" | "licence" | "machine" | "gpu" | "computer"), "from_you" (the person
+#   gives it: a sign-in, an account, a licence accepted, a machine; a GPU or what the computer
+#   can't give is not),
+#   "text" (the badge: "Needs from you: a Steam account", "Needs from you: a machine with Docker", "This
+#   computer needs a GPU"), "thing"
 #   (the row in View workflow's box: "A Steam account", "Accept the Android SDK licence"),
 #   "met" (it is met now), "done" (met: "✓ Steam account connected"; "" for a kind that is
 #   never met here), "until" (what Haskap holds back until it is met: "Haskap won't start a
@@ -91,9 +93,11 @@ def _cap(s: str) -> str:
 #   licence: {"title", "accepted", "name" (whose it is)} of the licence it asks accepted, or None; accounts: its card's
 #   accounts ({"id", "name", "connected", "required"}); cannot_give: the words of each need its
 #   sandbox has that this computer can't give ("a virtual display"); gpu_here: whether this
-#   computer has a GPU, for an entry that needs one.
+#   computer has a GPU, for an entry that needs one; machine_ready: whether a machine it could run
+#   on is added and ready, for an entry that runs only on a machine (compute.local false).
 def needs_of(m, *, signin: dict | None = None, licence: dict | None = None,
-             accounts=(), cannot_give=(), gpu_here: bool = False) -> list[dict]:
+             accounts=(), cannot_give=(), gpu_here: bool = False,
+             machine_ready: bool = False) -> list[dict]:
     from harness.entries import needs
 
     plan = tr("Haskap won't start a plan that uses {name} until this is done.", name=m.name)
@@ -131,6 +135,18 @@ def needs_of(m, *, signin: dict | None = None, licence: dict | None = None,
                               if whose == m.name else
                               tr("Haskap won't install {name} until the {licence} licence is "
                                  "accepted.", name=m.name, licence=whose))})
+    if not getattr(m.compute, "local", True) and getattr(m.compute, "machine", False):
+        # It runs only on a machine (ARTEX: its appliance needs a machine's own real Docker), so it
+        # runs on a disposable machine you add, not on this computer: something it needs from the
+        # person, shown as every other such need, met once a machine it could run on is added and
+        # ready (its card turns the badge quiet then).
+        out.append({"kind": "machine", "from_you": True,
+                    "text": tr("Needs from you: a machine with Docker"),
+                    "thing": tr("A machine you add, with Docker"),
+                    "met": bool(machine_ready),
+                    "done": tr("✓ Machine ready"),
+                    "until": tr("Haskap runs {name} on a disposable machine you add in Settings, "
+                                "Machines.", name=m.name)})
     if needs.gpu_mode(m) == "required":
         out.append({"kind": "gpu", "from_you": False, "text": tr("This computer needs a GPU"),
                     "thing": tr("A GPU on this computer"), "met": bool(gpu_here),
@@ -221,16 +237,17 @@ def feature_needs_of(m, accounts=(), *, installed: bool = False, on: dict | None
 
 # Returns: The line of what web search through Haskap needs, as a feature need's
 #   (feature_needs_of): {"kind": "feature", "text", "without" ("Hermes works without it"),
-#   "accounts": [], "met" (a plan that can search is connected), "done" ("✓ Web search: Claude plan
-#   connected"), "state": "", "setup" ("plan": connected in Settings, Models; "paid": Paid web
-#   search there; "" once met), "bills" (a search now is billed to a key)}, with "optional": False
+#   "accounts": [], "met" (a plan that can search is connected), "done" ("✓ Web search: uses
+#   your Claude plan"), "state" (a plan whose provider refused search, said: "OpenAI refused web
+#   search on your ChatGPT plan."), "setup" ("plan": connected in Settings, Models; "paid": Paid web
+#   search there; "search": the plan chosen, or asked again, in Web search there), "bills" (a search now is billed to a key)}, with "optional": False
 #   (and "the Researcher can't answer without it") for one that does nothing without search (``required``),
 #   said without "Optional". The text, from the routes (``paid``, search_service.ways):
 #   on a key            "Web search bills your OpenAI API key: $10 per 1,000 searches, plus tokens"
-#   a key, off          "Web search needs a ChatGPT, Claude, Kimi Code or GLM Coding plan, or paid
+#   a key, off          "Web search needs a ChatGPT, Claude, Kimi Code, GLM Coding or GitHub Copilot plan, or paid
 #                       web search turned on (your OpenAI API key: $10 per 1,000 searches, plus
 #                       tokens)"
-#   neither             "Web search needs a ChatGPT, Claude, Kimi Code or GLM Coding plan, or paid
+#   neither             "Web search needs a ChatGPT, Claude, Kimi Code, GLM Coding or GitHub Copilot plan, or paid
 #                       web search on an Anthropic, GLM, Kimi, OpenAI or OpenRouter key"
 #   name: what searches ("Hermes", "Researcher"); plans: search_service.plans.
 def search_need(name: str, plans, *, required: bool = False, paid: dict | None = None) -> dict:
@@ -241,7 +258,9 @@ def search_need(name: str, plans, *, required: bool = False, paid: dict | None =
     which = _or([p["name"] for p in plans])
     plan = tr("an {plans} plan", plans=which) if _an(which) else tr("a {plans} plan", plans=which)
     text = tr("Web search needs {plan}", plan=plan)
-    setup = "" if connected else "plan"
+    choice = paid.get("plan") or {}
+    refused = choice.get("refused") or []
+    setup = "search" if connected or refused else "plan"
     if key:
         text = tr("Web search bills your {name} key: {words}", name=key["name"],
                   words=key["words"])
@@ -258,9 +277,12 @@ def search_need(name: str, plans, *, required: bool = False, paid: dict | None =
     return {"kind": "feature", "text": text,
             "without": tr("{name} can't answer without it", name=name) if required
             else tr("{name} works without it", name=name),
-            "accounts": [], "met": bool(connected), "state": "", "setup": setup,
+            "accounts": [], "met": bool(connected), "setup": setup,
+            "state": " ".join(tr("{who} refused web search on your {plan} plan.", who=r["who"],
+                                 plan=r["name"]) for r in refused),
             "bills": bool(key),
-            "done": tr("✓ Web search: {plans} plan connected", plans=_or(connected))
+            "done": tr("✓ Web search: uses your {plans} plan",
+                       plans=_or(choice.get("uses") or connected))
             if connected else "",
             **({"optional": False} if required else {})}
 

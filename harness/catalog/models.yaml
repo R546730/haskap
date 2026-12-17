@@ -665,15 +665,20 @@ models:
   # model list). Kimi documents no output limit for the aliases: the
   # figures are the CLI's bundled third-party table's (provisional). They think
   # by default (models.html); how that is counted on the plan is not stated.
+  # Both K3 ids leave the Kimi Code plan ("K3 and K3 256K (`k3`, `k3-256k`) will be retired from the
+  # Kimi Code Plan on 2026-12-18 at 20:00 (UTC+8). Please switch your sessions or configuration to
+  # K3.1 Pro (`k3.1-pro`) or another available model before then": models.html, read 2026-12-15).
   kimi-code/k3: {name: "K3 (Kimi Code)", caps: [tool_calls, vision], context: 262144, max_output: 131072,
                  reasoning: reasons, status: {max_output: provisional}, source: kimi-code, underlying: K3,
                  plan_min: {kimi-code: {new: Plus, legacy: Moderato}},
                  plan_context: {kimi-code: {new: {Plus: 262144, Pro: 1048576},
                                             legacy: {Moderato: 262144, Allegretto: 1048576}}},
+                 retired: {kimi-code: "2026-12-18"},
                  served_on: {kimi-code: {sources: [kimi-code, kimi-cli-2.1.1]}}}
   kimi-code/k3-256k: {name: "K3 256K (Kimi Code)", caps: [tool_calls, vision], context: 262144, max_output: 131072,
                       reasoning: reasons, status: {max_output: provisional}, source: kimi-code, underlying: K3,
                       plan_min: {kimi-code: {new: Plus, legacy: Moderato}},
+                      retired: {kimi-code: "2026-12-18"},
                       served_on: {kimi-code: {sources: [kimi-code, kimi-cli-2.1.1]}}}
   kimi-code/kimi-for-coding:
     {name: "Kimi for Coding (Kimi Code)", caps: [tool_calls, vision], context: 1048576, max_output: 32768,

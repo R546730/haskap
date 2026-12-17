@@ -59,6 +59,23 @@ SEARCHES = ("haskap", "gemini")
 # Its own Gemini search's model (its "Google Search Executor" seat), priced on Haskap's Gemini
 # route (config/gemini-prices.yaml).
 GEMINI_SEARCH_MODEL = "gemini-3-flash-preview"
+# SweatStack's host, reached only from its web app and only while the person's SweatStack
+# account is connected (its OAuth sign-in and its data; way_out.ACCOUNT_PATTERNS["sweatstack"],
+# set on the web app's LaunchPlan.host_patterns). Off otherwise, so the data source stays off.
+SWEATSTACK_HOSTS = ("app.sweatstack.no",)
+# The hosts its web app's other two data sources are loaded from, each with the key the person
+# saves in the app's own Settings while it runs (so there is no account of Haskap's to go by):
+# Intervals.icu's and Endura's APIs. Reached from the web app's run alone (LaunchPlan.hosts),
+# never from an analyse run.
+DATA_HOSTS = ("intervals.icu", "team-hub.co.uk")
+
+
+# Returns: The variables that send a client's HTTPS requests through the run's one way out, the
+#   only route to its data sources' hosts (Haskap's own addresses, on loopback, not).
+def way_out_env(ctx) -> dict[str, str]:
+    way = f"http://127.0.0.1:{ctx.proxy_port}"
+    return {"HTTPS_PROXY": way, "https_proxy": way,
+            "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"}
 
 
 # Returns: The data file to analyse: the first data file of the ``data`` input, else of the
@@ -190,8 +207,12 @@ def app_config(source: Path, home: Path, bare: str, provider: str) -> None:
             own.write_text(json.dumps(moved(cfg), indent=1), encoding="utf-8")
 
 
-# Its web app's port (bambooai serve --port), on loopback in the jail.
-APP_PORT = 5000
+# Its web app's port (bambooai serve --port), on loopback in the jail: the page the person
+# opens (Haskap's preview). Not 5000: the executor service binds that port in the same jail.
+APP_PORT = 8080
+# The executor service's port (its code_executor_api.py binds 0.0.0.0:5000, hard-coded
+# upstream). Internal to the jail, reached only by the web app; kept out of the preview.
+EXECUTOR_PORT = 5000
 
 
 class _Runner:
@@ -275,10 +296,13 @@ class _Runner:
 
     # Returns: The launch of its web app (`bambooai serve`), on the run's model through the
     #   proxy, its working folder (its threads, datasets, memory and settings) kept across runs
-    #   in the home Haskap keeps for it, its analysis kernel local (no Docker in the jail),
-    #   opened by the person from the run's page (Haskap's preview of its loopback port).
+    #   in the home Haskap keeps for it, opened by the person from the run's page (Haskap's
+    #   preview of the web app's loopback port). Its analysis runs in BambooAI's own executor
+    #   service (EXECUTION_MODE api), which the shim starts in the jail as a loopback service
+    #   (no Docker): a grant-free child confined by Haskap's grant guard, where the Python its
+    #   model writes runs and its integrations (SweatStack, Intervals.icu) fetch their data.
     def _app(self, ctx):
-        from harness.entries import homes
+        from harness.entries import accounts, homes
 
         provider = provider_of(ctx)
         bare = ctx.model.split("/", 1)[1] if "/" in ctx.model else ctx.model
@@ -286,27 +310,48 @@ class _Runner:
         home.mkdir(parents=True, exist_ok=True)
         app_config(ctx.entry.source_dir, home, bare, provider)
         python = ctx.install_dir / "venv" / "bin" / "python"
-        argv = (str(python), "-m", "bambooai.cli", "serve", "--home", str(home),
-                "--host", "127.0.0.1", "--port", str(APP_PORT), "--no-browser",
-                "--compute", "local")
+        executor_source = ctx.entry.source_dir / "containers" / "executor"
+        exec_dir = ctx.scratch / "executor"
+        # The shim (haskap_bamboo_app) is the GRANT_RUN target: it starts the executor as a
+        # grant-free confined child (the grant guard this launch installs confines it) and runs
+        # the web app in its own process, keeping the grant for the model client.
+        argv = (str(python), "-m", "haskap_bamboo_app",
+                "--source", str(executor_source), "--venv-python", str(python),
+                "--home", str(home), "--app-port", str(APP_PORT), "--exec-dir", str(exec_dir))
+        # Its SweatStack data source, only once the person has connected their own SweatStack
+        # OAuth application: its client id and secret turn the integration on and sign them in
+        # at app.sweatstack.no (harness.entries.accounts.env_for). Off otherwise, so the data
+        # source stays hidden and no way out reaches SweatStack. (The executor is handed the
+        # access token per request in the HTTP body, so it needs no SweatStack secret itself.)
+        sweat = {k: v for k, v in accounts.env_for(ctx.entry.manifest).items()
+                 if k.startswith("SWEATSTACK_")}
         env = {
             "HOME": str(ctx.scratch), "TMPDIR": str(ctx.scratch), "LANG": "C.UTF-8",
             "TERM": "dumb", "NO_COLOR": "1", "PYTHONDONTWRITEBYTECODE": "1",
             "PYTHONUNBUFFERED": "1", "XDG_CACHE_HOME": str(ctx.scratch / "cache"),
             "MPLBACKEND": "Agg", "MPLCONFIGDIR": str(ctx.scratch / "matplotlib"),
-            "PYTHONPATH": str(ctx.entry.source_dir),
-            "BAMBOO_COMPUTE": "local", "DO_NOT_TRACK": "1", "ANONYMIZED_TELEMETRY": "false",
+            "PYTHONPATH": f"{HERE / 'shim'}:{ctx.entry.source_dir}",
+            "DO_NOT_TRACK": "1", "ANONYMIZED_TELEMETRY": "false",
             **model_env.for_manifest(ctx),
             "ANTHROPIC_BASE_URL": model_env.base_url(ctx), "ANTHROPIC_API_KEY": ctx.proxy_token,
             **search_env.for_run(ctx),
+            # Its data sources' hosts, for the web app itself (a sign-in, a saved key's check)
+            # and, handed on by the shim, for the executor, which downloads the data.
+            **way_out_env(ctx),
+            **sweat,
         }
         from harness.entries import install
 
         interpreter = install.interpreter_root(ctx.install_dir)
-        ro = [ctx.install_dir, ctx.entry.source_dir, *((interpreter,) if interpreter else ())]
+        ro = [ctx.install_dir, ctx.entry.source_dir, HERE / "shim",
+              *((interpreter,) if interpreter else ())]
+        # The executor binds its own port in the jail; it is internal plumbing, not the page the
+        # person opens, so it is kept out of the preview (only the web app's port is previewed).
         return grant_env.guard_python(LaunchPlan(
             argv=argv, env=env, chdir=ctx.scratch, ro=tuple(ro),
-            rw=(ctx.outputs_dir, ctx.scratch, home.parent), preview_exclude=()))
+            rw=(ctx.outputs_dir, ctx.scratch, home.parent), preview_exclude=(EXECUTOR_PORT,),
+            hosts=DATA_HOSTS,
+            host_patterns=SWEATSTACK_HOSTS if sweat.get("SWEATSTACK_CLIENT_ID") else ()))
 
     # Returns: Completed when it answered with a report and its replay reproduced what the
     #   report cites; failed when it ended on a question to the person (exit 3), without a

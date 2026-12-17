@@ -58,7 +58,7 @@ step's tool uses its own settings, as it does without Haskap.
 ### How an agent looks
 
 Each agent has a **mark**: its first letter in a ring of its own color, beside its messages, on
-its chip in **In this chat**, on its card in **Agents & workflows** and on its tile in a voice
+the **In this chat** button at the top, on its card in **Agents & workflows** and on its tile in a voice
 call. The first eight agents get eight different named colors; agents past those are given hues
 of their own around the color wheel, so no two of them share one however many you make. In its
 **View agent**, under **How it looks in group chats**, you can pick another named color, or

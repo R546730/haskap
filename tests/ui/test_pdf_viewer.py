@@ -152,8 +152,9 @@ def test_a_pdf_result_is_drawn_in_the_sealed_viewer(journey, tmp_path):
     pdf_run(journey["state"].runs_root)
     page = _page(journey, tmp_path)
     try:
-        # The Results panel as a run's page draws it (page/results.js, the host run page's).
-        page.js("const p = document.createElement('div'); document.getElementById('thread').append(p); resultsPanel({run_id: 'run-p1'}, p);"
+        # Each result's card, as a run's Deliverables opens it (page/results.js resultCard).
+        page.js("const p = document.createElement('div'); document.getElementById('thread').append(p);"
+                " for (const x of (await api('/api/run/run-p1/results')).results) p.append(resultCard('run-p1', x));"
                 " await until(() => document.querySelectorAll('[data-part=result-pdf][data-drawn]').length === 2, 60000);"
                 " return 1")
         got = page.js("""return [...document.querySelectorAll('[data-part=result-pdf]')].map(f => ({

@@ -316,14 +316,21 @@ def test_its_preset_details_and_settings_come_from_the_task():
         "haskap_test_pqa_runner", registry.get("paper-qa").adapter_dir / "runner.py")
     r = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(r)
-    q, preset, details, settings, reader = r.task_settings(
+    q, preset, details, settings, reader, roles, index = r.task_settings(
         "preset: high_quality\ndetails: on\npaperqa: answer.evidence_k=15\nreader: Docling\n"
         "What do haskap berries need?")
-    assert (q, preset, details, settings, reader) == (
+    assert (q, preset, details, settings, reader, roles, index) == (
         "What do haskap berries need?", "high_quality", True, ["answer.evidence_k=15"],
-        "docling")
+        "docling", {}, "papers")
+    # Its three model roles, each a model on the run's connection, kept with their own case.
+    _q, _p, _d, _s, _r, roles, _i = r.task_settings(
+        "summary: gpt-4.1-mini\nagent: GPT-4.1\nenrichment: o3\nQ")
+    assert roles == {"summary": "gpt-4.1-mini", "agent": "GPT-4.1", "enrichment": "o3"}
+    # An "index: answers" line has a later search read its prior answers, not the papers.
+    assert r.task_settings("index: answers\nQ")[6] == "answers"
+    assert r.task_settings("Q")[6] == "papers"
     for bad in ("preset: turbo\nQ", "paperqa: llm=gpt-x\nQ", "paperqa: agent.agent_llm=x\nQ",
-                "reader: grobid\nQ"):
+                "reader: grobid\nQ", "index: prior\nQ"):
         with pytest.raises(ValueError):
             r.task_settings(bad)
     assert "api.crossref.org" in registry.get("paper-qa").manifest.network.hosts
@@ -362,7 +369,7 @@ def test_its_local_embeddings_zotero_papers_and_qdrant_come_from_the_task():
     text = ('embedding: hybrid-st-all-MiniLM-L6-v2\nzotero: q="haskap berries" limit=10 '
             "qmode=everything\nqdrant: https://abc.eu-central.aws.cloud.qdrant.io:443 berries\n"
             "What do haskap berries need?")
-    q, _, _, settings, _ = r.task_settings(text)
+    q, _, _, settings, _, _, _ = r.task_settings(text)
     assert q == "What do haskap berries need?"
     assert settings == ["embedding=hybrid-st-all-MiniLM-L6-v2"]
     assert r.st_model("st-sentence-transformers/all-MiniLM-L6-v2") == r.st_model(
@@ -432,6 +439,53 @@ def test_its_search_lists_the_papers_that_match_from_a_kept_index(tmp_path, monk
     assert "haskap-notes.txt" in (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
     # Its index is kept in its home for the next question or search.
     assert any((tmp_path / "home" / "paper-qa" / "indexes").iterdir())
+
+
+# Its prior-answers index ("index: answers"): an answer writes its answer into the index kept
+# for the papers folder, and a later search reads those answers back, so earlier work is reused
+# (PaperQA's `pqa --index answers search`); the search answers from the index, no model asked.
+@pytest.mark.skipif(not _ready(), reason="PaperQA is not installed here, or no sandbox")
+def test_its_answers_index_lets_a_later_search_reuse_earlier_work(tmp_path, monkeypatch):
+    from harness.entries import homes
+
+    monkeypatch.setattr(homes, "home", lambda entry_id: tmp_path / "home" / entry_id)
+    # First answer a question: its answer is written into the prior-answers index in its home.
+    (tmp_path / "a" / "ws").mkdir(parents=True)
+    outcome, _ = scenario(tmp_path / "a")
+    assert outcome.status == "completed", outcome
+    answers_index = tmp_path / "home" / "paper-qa" / "indexes" / "answers"
+    assert answers_index.is_dir(), list((tmp_path / "home").rglob("*"))[:20]
+    # Now search those prior answers (no papers index read, no model asked).
+    ScriptedModel.seen = []
+    ScriptedModel.agent_turns = 0
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), ScriptedModel)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir="/tmp"))
+    b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
+    (tmp_path / "b" / "ws").mkdir(parents=True)
+    papers = tmp_path / "b" / "papers"
+    papers.mkdir()
+    (papers / "haskap-notes.txt").write_text(PAPER)
+    task = tmp_path / "b" / "task.md"
+    task.write_text("index: answers\nhaskap\n")
+    try:
+        outcome = entry_run.run_entry(
+            "paper-qa", "search", proxy_state=proxy.ProxyState({}, generations={}),
+            proxy_port=srv.server_address[1], provider="openai", workspace=tmp_path / "b" / "ws",
+            outputs_dir=tmp_path / "b" / "out", scratch=tmp_path / "b" / "scratch",
+            inputs={"task": task, "documents": papers}, connection="api_key",
+            model="openai/gpt-4.1-mini", checker=Checker(),
+            broker_path=str(ptmp / broker.SOCKET_NAME), tmp=ptmp)
+    finally:
+        b.stop()
+        srv.shutdown()
+        shutil.rmtree(ptmp, ignore_errors=True)
+    assert outcome.status == "completed", outcome
+    found = json.loads((tmp_path / "b" / "out" / "search.json").read_text())
+    assert found["index"] == "answers" and found["results"], found
+    assert any("-46 C" in r["answer"] and QUESTION in r["question"]
+               for r in found["results"]), found
+    assert ScriptedModel.seen == []
 
 
 # Runs the answer entry point over the notes as a PDF, read by its PDF reader ``reader`` ("" for
@@ -712,6 +766,14 @@ def test_its_shim_deletes_the_runs_account_file_once_read(tmp_path, monkeypatch)
     assert os.environ["NVIDIA_API_KEY"] == "nv-test" and os.environ["PATH"] == path
     monkeypatch.delenv("NVIDIA_API_KEY")
     assert not f.exists() and "HASKAP_PQA_ACCOUNTS" not in os.environ
+    # Each model role gets its own LiteLLM config at Haskap's proxy; an OpenAI-route model keeps
+    # its tool-call parameters, an Anthropic-route one does not need them.
+    oai = mod._llm_config("openai/gpt-4.1-mini", "http://127.0.0.1:9/v1", 60.0)
+    assert oai["model_list"][0]["litellm_params"] == {
+        "model": "openai/gpt-4.1-mini", "api_base": "http://127.0.0.1:9/v1",
+        "allowed_openai_params": ["tools", "tool_choice"]}
+    ant = mod._llm_config("anthropic/claude-x", "http://127.0.0.1:9", 60.0)
+    assert "allowed_openai_params" not in ant["model_list"][0]["litellm_params"]
 
 
 # Its Zotero papers reach Zotero's web API itself, through the run's one way out: a key that

@@ -108,11 +108,13 @@ EFFORTS = capabilities.route("claude-code").effort_levels
 # Claude Code's own ``ANTHROPIC_AUTH_TOKEN``, named in the configuration as
 # ``${ANTHROPIC_AUTH_TOKEN}`` for Claude Code to expand, never written out.
 # Its tool is the name Z.ai's live server lists (``web_search_prime``; server
-# mcp-web-search-prime 0.0.1, seen 2026-10-14), not the ``webSearchPrime``
-# its page names: exactly that one is allowed, any other refused.
+# mcp-web-search-prime 0.0.1, seen 2026-10-14); its page names it
+# ``webSearchPrime`` (read 2026-12-15). Either is that one search and is allowed, so
+# the server taking its page's name does not turn search off; any other tool is refused.
 SEARCH_TOOL = "WebSearch"
 GLM_SEARCH_SERVER = "web-search-prime"
 GLM_SEARCH_TOOL = f"mcp__{GLM_SEARCH_SERVER}__web_search_prime"
+GLM_SEARCH_TOOLS = (GLM_SEARCH_TOOL, f"mcp__{GLM_SEARCH_SERVER}__webSearchPrime")
 GLM_SEARCH_PATH = "/api/mcp/web_search_prime/mcp"
 NO_WEB_FETCH = {"CLAUDE_CODE_DISABLE_WEB_FETCH": "1"}
 SEARCH_CAP_ENV = "CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION"
@@ -466,6 +468,13 @@ class ClaudeRuntime:
         if self._turn_tool is not None:
             return self._turn_tool
         return GLM_SEARCH_TOOL if self.glm else SEARCH_TOOL
+
+    # Whether ``name`` is the search this session (this turn) was granted: ``search_tool``, or on
+    # the GLM plan either name of Z.ai's (``GLM_SEARCH_TOOLS``).
+    def _is_search(self, name: str) -> bool:
+        granted = self.search_tool
+        return bool(name and granted) and (
+            name in GLM_SEARCH_TOOLS if granted == GLM_SEARCH_TOOL else name == granted)
 
     # The search variables of a Claude subscription turn granted search: web fetch off and
     # Claude Code's per-turn search cap at what the session has left ({} otherwise).
@@ -944,7 +953,7 @@ class ClaudeRuntime:
             # request only, never here: a tool of that name here is a tool,
             # foreign as any other (claude_placeholder).
             foreign = [t for t in tools if not t.startswith(TOOL_PREFIX)
-                       and t != "StructuredOutput" and not (t and t == self.search_tool)]
+                       and t != "StructuredOutput" and not self._is_search(t)]
             others = [n for n in self.mcp_servers if n != MCP_SERVER
                       and not (self.search_tool and self.glm and n == GLM_SEARCH_SERVER)]
             if ev.get("apiKeySource") not in (None, "none") or foreign or others:
@@ -1047,14 +1056,14 @@ class ClaudeRuntime:
                         "status": "failed" if failed else "completed",
                         "error": {"message": text[:400]} if failed else None,
                         "result": {"content": [{"type": "text", "text": text[:4000]}]}}
-                if c["tool"] and c["tool"] == self.search_tool \
+                if self._is_search(c["tool"]) \
                         and str(block.get("tool_use_id")) not in st.permitted:
                     # A search Claude Code ran without asking Haskap first:
                     # outside the session's limits, whatever it returned.
                     st.boundary_broken = True
                     st.boundary_detail = (f"it ran {c['tool']!r} without asking Haskap, "
                                           "which allows each search before it is sent")
-                if c["tool"] and c["tool"] == self.search_tool:
+                if self._is_search(c["tool"]):
                     # The search this session was granted, run by Claude Code (or,
                     # on the GLM plan, by Z.ai's server): the role's search, on
                     # the record as one (harness.providers.search.native).
@@ -1159,7 +1168,7 @@ class ClaudeRuntime:
         name = str(req.get("tool_name") or "")
         bid = str(req.get("tool_use_id") or "")
         args = req.get("input") if isinstance(req.get("input"), dict) else {}
-        allow = bool(name) and name == self.search_tool and bool(bid) \
+        allow = self._is_search(name) and bool(bid) \
             and bid not in st.over and (st.bound is None or len(st.ids) + st.search_requests
                                         + 2 <= st.bound) \
             and self.allowance.start(bid)
@@ -1170,7 +1179,7 @@ class ClaudeRuntime:
                 st.search_requests += 1
             answer = {"behavior": "allow", "updatedInput": args, "toolUseID": bid}
         else:
-            if name and name == self.search_tool and bid and bid not in st.over:
+            if self._is_search(name) and bid and bid not in st.over:
                 self._over_allowance({"id": bid, "input": args}, st, out)
                 message = self.allowance.note()
             else:

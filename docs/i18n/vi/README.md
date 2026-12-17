@@ -56,7 +56,7 @@ chuyện.
   Researcher, hoặc các agent bạn tự tạo. Không có gì bắt đầu cho đến khi bạn lên tiếng
   ([Agent](../../guides/agents.md)).
 - **Kế hoạch dựng từ danh mục.** Mô tả điều bạn muốn. Haskap hỏi những gì nó cần và đề xuất một
-  workflow từ 111 mục trong danh mục: agent lập trình (OpenCode, Codex, OpenHands, Aider và nhiều
+  workflow từ 112 mục trong danh mục: agent lập trình (OpenCode, Codex, OpenHands, Aider và nhiều
   agent khác), trình quét bảo mật (Trivy, Gitleaks, OSV-Scanner, Opengrep), công cụ nghiên cứu, tài
   liệu và đa phương tiện, cùng các bộ skill. Mỗi mục được ghim vào một phiên bản và chạy đúng như
   tác giả đã làm ra ([Các mục trong danh mục](../../guides/entries.md)).
@@ -95,6 +95,8 @@ Tải tệp `.deb` từ [Releases](https://github.com/haskap-oss/haskap/releases
 ```bash
 sudo apt install ./Haskap-0.7.0-alpha.1-linux-amd64.deb
 ```
+
+Hoặc tự build gói từ một bản sao mã nguồn bằng `make deb`; xem [Build các gói](../../install/desktop-app.md#build-the-packages).
 
 Mở **Haskap OSS** từ menu ứng dụng. Ở lần khởi động đầu, nó kiểm tra máy tính này và
 hỏi bạn muốn cài kích thước nào (**Light**, **Medium** hoặc **Full**); không có gì được cài cho đến khi bạn

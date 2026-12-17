@@ -57,7 +57,7 @@ starten.
   **Assumption auditor**, den Reviewer und den Researcher oder Agenten, die Sie
   selbst erstellt haben. Nichts startet, bevor Sie es sagen ([Agenten](../../guides/agents.md)).
 - **Ein Plan aus dem Katalog.** Beschreiben Sie, was Sie wollen. Haskap fragt nach, was es braucht,
-  und schlägt einen Workflow aus 111 Katalogeinträgen vor: Coding-Agenten (OpenCode, Codex,
+  und schlägt einen Workflow aus 112 Katalogeinträgen vor: Coding-Agenten (OpenCode, Codex,
   OpenHands, Aider und mehr), Sicherheitsscanner (Trivy, Gitleaks, OSV-Scanner, Opengrep),
   Recherche-, Dokumentations- und Medienwerkzeuge sowie Skill-Pakete. Jeder Eintrag ist auf eine
   Version festgelegt und wird genau so ausgeführt, wie seine Autoren ihn gebaut haben
@@ -101,6 +101,8 @@ Laden Sie die `.deb` von [Releases](https://github.com/haskap-oss/haskap/release
 ```bash
 sudo apt install ./Haskap-0.7.0-alpha.1-linux-amd64.deb
 ```
+
+Oder bauen Sie das Paket selbst aus einem Checkout des Quellcodes mit `make deb`; siehe [Pakete bauen](../../install/desktop-app.md#build-the-packages).
 
 Öffnen Sie **Haskap OSS** aus Ihrem Anwendungsmenü. Beim ersten Start prüft es diesen Rechner und
 fragt, welche Größe installiert werden soll (**Light**, **Medium** oder **Full**); installiert wird erst, wenn Sie

@@ -53,7 +53,7 @@ def _conversation(page, folder):
     planner.record_run(cid, {"run_id": folder.name, "folder": str(folder), "task_version": 1,
                              "at": time.time()})
     page.js(f"location.hash = '#planner/{cid}';"
-            " await until(() => document.querySelector('[data-part=run-strip]:not([hidden])'), 30000);"
+            " await until(() => document.querySelector('[data-part=ws-open][data-state]'), 30000);"
             " return 1")
     return cid
 
@@ -95,10 +95,10 @@ def test_progress_and_a_deliverable_shown_in_the_chat(journey, tmp_path, monkeyp
               inReply: c.closest('.np-msg').dataset.who, reply: c.closest('.np-msg').innerText}""")
         _shot(page, "deliverable-inline-desktop.png")
         page.js("document.querySelector('[data-part=run-shown-open]').click();"
-                " await until(() => document.querySelector('[data-part=run-side]:not([hidden]) [data-part=entry-run-deliverables]:not([hidden]) .er-dv-row[aria-selected=true]'), 20000); return 1")
-        opened = page.js("return [location.hash, document.querySelector('[data-part=run-side] .er-dv-row[aria-selected=true]').innerText]")
+                " await until(() => document.querySelector('[data-part=ws-side] [data-part=ws-deliverables]:not([hidden]) [data-part=run-file][data-picked=true]'), 20000); return 1")
+        opened = page.js("return [location.hash, document.querySelector('[data-part=ws-side] [data-part=run-file][data-picked=true]').innerText]")
         page.size(390, 844)
-        page.js("document.querySelector('[data-part=run-side-close]').click(); await new Promise(r => setTimeout(r, 300)); return 1")
+        page.js("document.querySelector('[data-part=ws-close]').click(); await new Promise(r => setTimeout(r, 300)); return 1")
         assert not page.js("return document.documentElement.scrollWidth > innerWidth + 1")
         _shot(page, "deliverable-inline-phone.png", 390)
         assert not page.errors, page.errors
@@ -109,7 +109,7 @@ def test_progress_and_a_deliverable_shown_in_the_chat(journey, tmp_path, monkeyp
     assert shown["inReply"] == "planner" and "Here it is. It found nothing." in shown["reply"]
     assert shown["h3"] == "Report" and "All good." in shown["text"], shown
     assert "report" in shown["head"] and "Open in Deliverables" in shown["head"], shown
-    assert opened[0].endswith("/deliverables") and "report" in opened[1], opened
+    assert opened[0].endswith("/deliverables") and "Report" in opened[1], opened
 
 
 # "Run the tests step on PC 2": Haskap's card beneath its reply; Apply moves the step in the
@@ -147,6 +147,6 @@ def test_a_change_haskap_proposes_applies_from_its_card(journey, tmp_path, monke
         page.close()
     assert "Run “tests” on PC 2" in card and "Apply" in card and "Not now" in card, card
     assert "Applied." in after["card"], after
-    assert "✓ You moved “tests” to PC 2 · the Workflow shows it there" in after["notes"], after
+    assert "✓ You moved “tests” to PC 2" in after["notes"], after
     wf = json.loads((run / "host" / "workflow.json").read_text(encoding="utf-8"))
     assert next(n for n in wf["nodes"] if n["id"] == "s2-gitleaks")["machine"] == "pc2"

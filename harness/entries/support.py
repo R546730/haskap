@@ -96,7 +96,7 @@ AVAILABLE_COMPUTE = frozenset({"local", "machine"})
 # checked for each, and a need it cannot give names what is missing.
 AVAILABLE_NEEDS: frozenset[str] = frozenset({"display", "container", "gpu", "container-engine",
                                              "container-daemon",
-                                             "browser", "service-stack"})
+                                             "browser", "service-stack", "machine-appliance"})
 # The sandbox needs Haskap gives on a machine too: a display is an Xvfb of its own
 # there (harness.entries.remote_agent), the GPU the machine's own; a browser stays on this
 # computer with its relay, and the jail there reaches it through the tunnel home
@@ -108,8 +108,13 @@ AVAILABLE_NEEDS: frozenset[str] = frozenset({"display", "container", "gpu", "con
 # digest through the run's pull gate home into the entry's own image store, every container
 # command checked by the run's risk service through the tunnel home. A container root is given
 # only on this computer so far.
+# A machine appliance is given ONLY on a machine (never on this computer): the machine's own
+# container daemon (its real Docker) runs the appliance's containers, each its own user, which
+# Haskap's single-UID daemon cannot; the machine's agent pulls its pinned images there by digest
+# and binds that daemon's socket into the entry's jail (harness.entries.remote._appliance_request).
 REMOTE_NEEDS: frozenset[str] = frozenset({"display", "gpu", "browser", "container-daemon",
-                                          "container-engine", "service-stack"})
+                                          "container-engine", "service-stack",
+                                          "machine-appliance"})
 # The connection kinds Haskap has: every kind there is (manifest.CONNECTIONS).
 AVAILABLE_CONNECTIONS = frozenset({"api_key", "openrouter", "local", "claude_sub",
                                    "chatgpt_sub", "kimi_sub", "glm_sub", "copilot_sub"})
@@ -142,6 +147,8 @@ _MISSING = {
     "browser": N_("needs a browser in a sandbox of its own, which is not built yet"),
     "service-stack": N_("needs a server stack of its own on its pinned images, which is not "
                         "built yet"),
+    "machine-appliance": N_("needs a machine with a container daemon of its own (real Docker) to "
+                            "run its appliance, which is not built yet"),
 }
 # The same pieces as a need given only on this computer so far says them (_machine_gap).
 _MISSING_HERE = {
@@ -156,6 +163,8 @@ _MISSING_HERE = {
     "gpu": N_("needs a GPU passed into its sandbox"),
     "browser": N_("needs a browser in a sandbox of its own"),
     "service-stack": N_("needs a server stack of its own on its pinned images"),
+    "machine-appliance": N_("needs a machine with a container daemon of its own (real Docker) to "
+                            "run its appliance"),
 }
 
 _CONNECTION_NAMES = {
@@ -229,6 +238,7 @@ def _known(connection: str, compute: str) -> None:
 def refusal(m: EntryManifest, connection: str, compute: str = "local",
             entry_point: str = "") -> str:
     return (adapter_refusal(m, connection, compute)
+            or compute_refusal(m, compute)
             or point_refusal(m, entry_point, compute)
             or here_refusal(m, connection, compute, entry_point))
 
@@ -282,9 +292,11 @@ def adapter_refusal(m: EntryManifest, connection: str, compute: str = "local") -
 
 # Returns: What the adapter or Haskap does not do for ``m`` on ``connection`` and
 #   ``compute``, whatever this computer has and whatever its manifest excepts ("" when
-#   nothing): a route no connection takes, compute its adapter does not run on, a sandbox
-#   need Haskap does not build there. The contract test reads this for an exception, to
-#   refuse one the adapter would in fact support.
+#   nothing): a route no connection takes, or a sandbox need Haskap does not build there.
+#   Whether the adapter runs on this compute at all is a declared category of the entry, not a
+#   gap (compute_refusal), so a compute the entry does not offer is left out here and never needs
+#   an exception. The contract test reads this for an exception, to refuse one the adapter would
+#   in fact support.
 # Errors: ValueError for a connection or compute Haskap does not have.
 def gap(m: EntryManifest, connection: str, compute: str = "local") -> str:
     _known(connection, compute)
@@ -294,20 +306,44 @@ def gap(m: EntryManifest, connection: str, compute: str = "local") -> str:
         why = _connection_gap(m, connection, compute)
         if why:
             return why
+    # Whether its adapter runs on this compute at all is a declared category of the entry
+    # (compute.local / compute.machine), not a gap of its adapter: an entry that runs only on a
+    # machine (ARTEX, whose appliance needs a machine's own real Docker) or only on this computer
+    # is supported where it runs and says plainly where it does not, the same as the platforms it
+    # runs on (compute_refusal) — so it needs no per-connection exception. A gap is only ever on a
+    # compute the entry does offer.
+    if not runs_on_compute(m, compute):
+        return ""
     if compute == "machine":
-        if not m.compute.machine:
-            return kept(saying("{name}'s adapter does not run it on a machine", name=m.name))
         if "machine" not in AVAILABLE_COMPUTE:
             return kept(saying("{name}: {why}", name=m.name,
                                why=known_saying(_MISSING["machine"])))
         why = _machine_gap(m, connection)
         if why:
             return why
-    elif not m.compute.local:
-        return kept(saying("{name} does not run on this computer", name=m.name))
     for need in _needs_of(m):
         if need not in AVAILABLE_NEEDS:
             return _of(m.name, known_saying(_MISSING[need]))
+    return ""
+
+
+# Returns: Whether ``m``'s adapter runs on ``compute`` at all: a declared category of the entry
+#   (compute.local / compute.machine), like the platforms it runs on.
+def runs_on_compute(m: EntryManifest, compute: str) -> bool:
+    return m.compute.machine if compute == "machine" else m.compute.local
+
+
+# Returns: Why ``m`` does not run on ``compute`` because its adapter declares it runs only
+#   elsewhere, or "": a fact of the entry (compute.local / compute.machine), shown on its page and
+#   in the catalog, never a gap needing an exception (gap leaves it out, so the contract test
+#   never asks one for it). An entry that runs only on a machine (ARTEX) says it runs on a machine
+#   you add, not on this computer; one that runs only on this computer says its adapter does not
+#   run it on a machine.
+def compute_refusal(m: EntryManifest, compute: str = "local") -> str:
+    if compute == "machine" and not m.compute.machine:
+        return kept(saying("{name}'s adapter does not run it on a machine", name=m.name))
+    if compute == "local" and not m.compute.local:
+        return kept(saying("{name} runs on a machine you add, not on this computer", name=m.name))
     return ""
 
 

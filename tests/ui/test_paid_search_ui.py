@@ -277,8 +277,7 @@ def test_a_runs_record_says_what_its_searches_were_billed(journey, tmp_path):
         page.js(f"""const b = document.createElement('div'); b.id = 'rec'; b.style.padding = '24px';
           (document.querySelector('#main') || document.body).prepend(b); b.style.background = 'var(--raised)';
           b.style.position = 'fixed'; b.style.inset = '0'; b.style.zIndex = 9999; b.style.overflow = 'auto';
-          __DRAW__(b, {json.dumps(run)}); return 1""".replace("__DRAW__", _draw()))
-        page.js("document.querySelectorAll('#rec details').forEach(d => { d.open = true; }); return 1")
+          b.append(erSearches({json.dumps(run)})); return 1""")
         text = page.js("return document.getElementById('rec').innerText")
         assert ("1 web search and 1 failed attempt on your OpenAI API key: about $0.035 ($0.0112 "
                 "confirmed, the rest estimated)") in text.replace("\n", " "), text
@@ -291,8 +290,3 @@ def test_a_runs_record_says_what_its_searches_were_billed(journey, tmp_path):
         assert not page.errors, page.errors
     finally:
         page.close()
-
-
-# Returns: The page's function that draws a run's record.
-def _draw() -> str:
-    return "entryRunEvents"

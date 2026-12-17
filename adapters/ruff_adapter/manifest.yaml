@@ -156,7 +156,7 @@ risk:
   reasons:
     - Reads the working copy read-only and writes only its findings; calls no model, reaches no network and runs no command of its own.
 tests:
-  offline: [tests/entries/test_lint_entries.py]
+  offline: [tests/entries/test_lint_entries.py, tests/entries/test_ruff_adapter.py]
 # Its own steps, from ruff (crates/ruff/src/commands/check.rs: check; crates/ruff_linter/src/
 # linter.rs: check_path, lint_only; crates/ruff_linter/src/rules/: the rules), as this adapter
 # runs it (runner.py: ruff check --isolated, E4, E7, E9, F, B and PLE without B008 and B905,

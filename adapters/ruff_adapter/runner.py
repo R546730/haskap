@@ -5,7 +5,9 @@
 #     fixes, its SARIF output written to the outputs folder. In a person's own run the
 #     project's own configuration (pyproject.toml's [tool.ruff], ruff.toml, .ruff.toml) and its
 #     noqa comments are read as ruff reads them, Haskap's rule set (below) used only where the
-#     project has none; acting as a check (RunContext.as_check) it runs with --isolated (no
+#     project configures ruff nowhere in the tree (a sub-folder's config counts, as in a
+#     monorepo), and never Haskap's --target-version where a pyproject sets requires-python
+#     (ruff infers the target from it); acting as a check (RunContext.as_check) it runs with --isolated (no
 #     configuration of the project's is read, so a scanned repository cannot switch rules off
 #     or exclude files), --ignore-noqa, and Haskap's own rule set (ruff's defaults E4, E7, E9
 #     and F, plus flake8-bugbear B and Pylint's errors PLE, without B008 and B905);
@@ -17,9 +19,12 @@
 #     JSON written to the outputs folder (graph.json); the project's [tool.ruff.analyze]
 #     settings read as ruff reads them;
 #   * the task's "ruff:" lines give any other of its options (--select, --extend-select,
-#     --line-length, --target-version, --unsafe-fixes, --preview, --statistics, and for its
-#     graph --direction, --detect-string-imports, --type-checking-imports...), each as ruff
-#     takes them; its output file and format are the run's;
+#     --line-length, --target-version, --unsafe-fixes, --preview, --statistics, --add-noqa, and
+#     for its graph --direction, --detect-string-imports, --type-checking-imports...), each as
+#     ruff takes them; its output file and format are the run's. On the fix entry point,
+#     --add-noqa writes `# noqa` comments for every current violation (the documented way to
+#     adopt ruff in an existing code base) rather than fixing: ruff refuses --add-noqa with
+#     --fix, so --fix is not passed then, and the run writes no findings;
 #   * the task's "formats:" line adds its check's (and fix's) other reports beside the SARIF
 #     findings, in reports/: json, json-lines, junit, gitlab, github, pylint, rdjson, azure,
 #     grouped, concise, full (its --output-format; one format a run, so it runs once for each,
@@ -29,6 +34,7 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 from adapters._shared import lint, scanner
 from adapters.gitleaks_adapter.runner import SHIM, asked_formats, each_format
@@ -57,14 +63,63 @@ FORMATS = {"json": "json", "json-lines": "jsonl", "junit": "junit.xml", "gitlab"
 GRAPH = "graph.json"
 
 
-# Returns: Whether the working copy has a ruff configuration of its own at its top.
+# Returns: Whether the working copy configures ruff anywhere in the tree (as ruff's
+#   hierarchical configuration finds it): a ruff.toml or .ruff.toml, or a pyproject.toml with a
+#   [tool.ruff section, at any depth; environments, caches and vendored packages (lint.SKIPPED)
+#   are left out so an installed package's own configuration is not mistaken for the project's.
 def has_config(workspace) -> bool:
-    if any((workspace / c).is_file() for c in CONFIGS):
-        return True
+    import os
+
+    for root, dirs, files in os.walk(workspace):
+        dirs[:] = [d for d in dirs if d not in lint.SKIPPED]
+        for name in CONFIGS:
+            p = Path(root) / name
+            if name in files and p.is_file() and not p.is_symlink():
+                return True
+        if "pyproject.toml" in files:
+            p = Path(root) / "pyproject.toml"
+            try:
+                if not p.is_symlink() and "[tool.ruff" in p.read_text(
+                        encoding="utf-8", errors="replace"):
+                    return True
+            except OSError:
+                pass
+    return False
+
+
+# Returns: Whether any pyproject.toml in the tree sets requires-python (ruff reads it from a
+#   project's [project] to infer the target version); environments and caches are left out.
+def has_requires_python(workspace) -> bool:
+    import os
+    import re
+
+    for root, dirs, files in os.walk(workspace):
+        dirs[:] = [d for d in dirs if d not in lint.SKIPPED]
+        if "pyproject.toml" in files:
+            p = Path(root) / "pyproject.toml"
+            try:
+                text = "" if p.is_symlink() else p.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                text = ""
+            if re.search(r"(?m)^\s*requires-python\s*=", text):
+                return True
+    return False
+
+
+# Returns: Whether a ruff: line asks for --add-noqa (so the fix entry point writes noqa
+#   comments for the current violations rather than fixing, and writes no findings).
+def wants_add_noqa(ctx) -> bool:
+    import re
+
+    task = (getattr(ctx, "inputs", None) or {}).get("task")
+    if task is None:
+        return False
     try:
-        return "[tool.ruff" in (workspace / "pyproject.toml").read_text(encoding="utf-8")
+        text = Path(task).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return False
+    return any(re.search(r"(?:^|\s)--add-noqa(?:=|\s|$)", m.group(1))
+               for m in re.finditer(r"(?mi)^\s*ruff\s*:[ \t]*(.+?)[ \t]*$", text))
 
 
 class _Runner:
@@ -86,9 +141,32 @@ class _Runner:
             argv = [scanner.program(ctx), "format", "--no-cache", *options,
                     *scanner.targets(ctx)[:1]]
             return scanner.plan(ctx, argv, scanner.env(ctx), writes=True)
-        rules = [] if own and has_config(ctx.workspace) else [
-            "--select", SELECT, "--ignore", IGNORE, "--target-version", "py314"]
-        controls = [] if own else ["--isolated", "--ignore-noqa"]
+        if not own:
+            # Acting as a check: Haskap's rule set in isolation (the project cannot loosen it),
+            # at the newest target version.
+            rules = ["--select", SELECT, "--ignore", IGNORE, "--target-version", "py314"]
+            controls = ["--isolated", "--ignore-noqa"]
+        else:
+            # A person's own run: Haskap's rule set only where the project configures ruff
+            # nowhere in the tree, and never a target version the project may already set (its
+            # [tool.ruff] target-version, caught by has_config, or a requires-python ruff reads).
+            controls = []
+            if has_config(ctx.workspace):
+                rules = []
+            else:
+                rules = ["--select", SELECT, "--ignore", IGNORE]
+                if not has_requires_python(ctx.workspace):
+                    rules += ["--target-version", "py314"]
+        # Its --add-noqa writes noqa comments to the working copy instead of fixing (fix entry
+        # point only); ruff refuses it together with --fix, and it writes no report.
+        add_noqa = point == "fix" and any(o == "--add-noqa" or o.startswith("--add-noqa=")
+                                          for o in options)
+        if add_noqa:
+            if asked:
+                raise ValueError("ruff writes no reports (formats:) with --add-noqa")
+            argv = [scanner.program(ctx), "check", "--no-cache", *rules, *options,
+                    *scanner.targets(ctx)[:1]]
+            return scanner.plan(ctx, argv, scanner.env(ctx), writes=True)
         fix = ["--fix"] if point == "fix" else ["--no-fix"]
         findings = str(ctx.outputs_dir / scanner.FINDINGS)
         argv = [scanner.program(ctx), "check", *controls, "--no-cache", *fix, *rules, *options,
@@ -107,6 +185,18 @@ class _Runner:
 
     def interpret(self, ctx, returncode, outputs, problems):
         point = getattr(getattr(ctx, "entry_point", None), "id", "")
+        if point == "fix" and wants_add_noqa(ctx):
+            from harness.entries.contract import Outcome
+
+            # --add-noqa writes the comments and no findings; its run is read by its status.
+            if returncode in RAN:
+                return Outcome(status="completed", outputs=outputs,
+                               detail="ruff wrote noqa comments for the working copy's current "
+                                      "violations.")
+            why = FAILED.get(returncode, "")
+            return Outcome(status="failed", outputs=outputs, problems=problems,
+                           detail=f"ruff --add-noqa exited with status {returncode}"
+                           + (f": {why}" if why else "."))
         if point == "graph":
             return _graph_outcome(ctx, returncode, outputs, problems)
         if point == "format":

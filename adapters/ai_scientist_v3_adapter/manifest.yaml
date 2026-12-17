@@ -512,6 +512,13 @@ network:
   # URL MCP servers: exactly their hosts, port 443, recorded with the run
   # (host_agents.Hosted.hosts), as Bernstein's.
   input_hosts: true
+# The person's Semantic Scholar API key, which its literature search sends on every reference
+# lookup (S2_API_KEY, to the orchestrator and into its agents' containers): without it the
+# lookups run anonymous at the shared rate limit, and a paper asking for 25-30 references is
+# throttled. Its OpenAlex polite-pool email is a plain task setting (openalex:), not an account.
+accounts: [semantic-scholar]
+account_use:
+  semantic-scholar: {why: "Its literature search's reference lookups on Semantic Scholar's API with your own key, at its higher rate limit (its paper phase asks for many references)."}
 sandbox:
   workspace: none
   # Its container mode (its default): Haskap's container daemon, rootless Podman in a

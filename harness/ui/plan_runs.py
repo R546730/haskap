@@ -329,7 +329,7 @@ def plan_form(state, cid: str, version: int | None = None) -> tuple[int, dict]:
                       "agent": s.get("agent") or "",
                       "name": str(mine["name"]) if mine and mine.get("name") else m.name,
                       **({"saved_agent": mine} if mine else {}),
-                      "does": s.get("does") or "",
+                      "title": str(s.get("title") or ""), "does": s.get("does") or "",
                       "credit": (s.get("credit") if not was else None) or card["credit"],
                       "installed": card["installed"], "install_command": card["install_command"],
                       "size": card["size"], "install": card["install"],

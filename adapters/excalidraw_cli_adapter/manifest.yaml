@@ -5,7 +5,8 @@
 # Used by: harness.entries.registry (listed in adapters/index.yaml), harness.entries.packs,
 #   tests/entries/test_excalidraw_cli_pack.py.
 #
-# Its CLI converts Mermaid to editable .excalidraw scenes and renders scenes to SVG and PNG in
+# Its CLI converts Mermaid to editable .excalidraw scenes and renders scenes to SVG and PNG (a
+# whole scene, or each of its frames on its own with --all-frames, or one with --frame-id) in
 # a browser it starts: here the pinned Chrome Headless Shell, which it finds on its PATH as
 # `chromium` (a pack may not set a path in its environment). Its Excalidraw+ features work with
 # the person's own key (EXCALIDRAW_API_KEY, connected in its Setup), reaching api.excalidraw.com
@@ -140,6 +141,9 @@ entry_points:
       - {name: scene, kind: data, glob: diagram.excalidraw}
       - {name: picture, kind: image, glob: diagram.svg}
       - {name: render, kind: image, glob: diagram.png, required: false}
+      # A scene's frames rendered to their own files (excalidraw render --all-frames or
+      # --frame-id): a deck's slides, or one frame of a drawing a person gave in their Library.
+      - {name: frames, kind: image, glob: "frames/*", required: false}
     timeout_s: 1800
 network:
   models: proxy-only

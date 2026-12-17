@@ -237,13 +237,13 @@ def test_a_tier_choice_is_the_owners_for_that_key_and_the_providers_word_wins(za
 
 # Kimi Code HighSpeed (documented for Pro and above) is tier_unknown with no
 # tier, not in the plan on Plus and available on Pro, kimi-for-coding stays
-# available, and k3's context follows the tier.
+# available, and K3.1 Pro's context follows the tier.
 def test_an_unknown_tier_never_makes_a_tier_limited_model_available(monkeypatch):
     from tests.subscriptions.test_plan_access import _signed_in
 
     _signed_in(monkeypatch, "")
     hs = {"route": "kimi-code", "model": "kimi-code/kimi-for-coding-highspeed"}
-    k3 = {"route": "kimi-code", "model": "kimi-code/k3"}
+    k31 = {"route": "kimi-code", "model": "kimi-code/k3.1-pro"}
     kfc = {"route": "kimi-code", "model": "kimi-code/kimi-for-coding"}
     assert availability.of(hs, ())["kind"] == "tier_unknown"
     assert availability.of(kfc, ())["available"]
@@ -251,13 +251,13 @@ def test_an_unknown_tier_never_makes_a_tier_limited_model_available(monkeypatch)
     assert not opts[hs["model"]]["available"] and opts[hs["model"]]["kind"] == "tier_unknown"
     quota.set_tier("kimi-code", "Plus")
     assert availability.of(hs, ())["kind"] == "not_in_plan"
-    a = availability.of(k3, ())
+    a = availability.of(k31, ())
     assert a["available"] and a["context"] == 262144
-    assert availability.of({**k3, "min_context": 500_000}, ())["kind"] == "context_limited"
+    assert availability.of({**k31, "min_context": 500_000}, ())["kind"] == "context_limited"
     quota.set_tier("kimi-code", "Pro")
     assert availability.of(hs, ())["available"]
-    assert availability.of(k3, ())["context"] == 1048576
-    assert availability.of({**k3, "min_context": 500_000}, ())["available"]
+    assert availability.of(k31, ())["context"] == 1048576
+    assert availability.of({**k31, "min_context": 500_000}, ())["available"]
 
 
 # --------------------------------------------------------------- the CLI

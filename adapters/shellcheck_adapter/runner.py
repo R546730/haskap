@@ -15,6 +15,10 @@
 #   --shell, --exclude...); acting as a check (RunContext.as_check) it runs with --norc, so a
 #   scanned repository cannot disable checks. Its `# shellcheck disable=` comments are
 #   honoured: it has no option to ignore them.
+#   The task's "formats:" line adds its other reports beside the SARIF findings, in reports/:
+#   checkstyle and gcc (what CI annotators read) and tty (its terminal output). ShellCheck
+#   writes one format a run to its standard output, so the check runs once for the json1
+#   findings and once for each report (adapters/_shared/injail/each_format.py).
 # Used by: harness.entries.run (loaded from this file as RUNNER).
 
 from __future__ import annotations
@@ -26,8 +30,15 @@ import sys
 from pathlib import Path
 
 from adapters._shared import lint, scanner
+from adapters.gitleaks_adapter.runner import SHIM, asked_formats, each_format
 
 RAW = "shellcheck.json"
+# Its other reports a formats: line may ask for (its -f), in the outputs' reports/ folder:
+# {name: the file's extension}; each is one its own run writes to its standard output. Its
+# json1 report is the findings' (made into SARIF below); json is left out as redundant, and
+# diff is the fix entry point's.
+REPORTS = "reports"
+FORMATS = {"checkstyle": "checkstyle.xml", "gcc": "gcc.txt", "tty": "tty.txt"}
 # The extensions and interpreters ShellCheck reads as a shell's (src/ShellCheck/Checker.hs:
 # shellFromFilename, with .sh; Data.hs: shellForExecutable), Bats' (.bats, #!/usr/bin/env bats)
 # among them.
@@ -147,6 +158,9 @@ class _Runner:
         options = scanner.task_options(ctx, "shellcheck",
                                        REFUSED + (() if own else CHECK_REFUSED))
         controls = [] if own else ["--norc"]
+        asked = asked_formats(ctx, FORMATS, name="ShellCheck")
+        if asked and getattr(getattr(ctx, "entry_point", None), "id", "") == "fix":
+            raise ValueError("ShellCheck's other reports (formats:) are its check's")
         if getattr(getattr(ctx, "entry_point", None), "id", "") == "fix":
             # Its own fixes, as the unified diff its --format=diff writes, applied to the working
             # copy by git apply (only where it has one: an empty diff changes nothing).
@@ -178,9 +192,20 @@ class _Runner:
                 return scanner.plan(ctx, argv, scanner.env(ctx), writes=True)
             argv = ["/bin/sh", "-c", script, str(diff), *command, *(files or ["/dev/null"])]
             return scanner.plan(ctx, argv, scanner.env(ctx), writes=True)
-        argv = lint.to_file(ctx.scratch / RAW, [scanner.program(ctx), *controls, *options,
-                                                "--format=json1", "--", *files])
-        return scanner.plan(ctx, argv, scanner.env(ctx))
+        if not asked:
+            argv = lint.to_file(ctx.scratch / RAW, [scanner.program(ctx), *controls, *options,
+                                                    "--format=json1", "--", *files])
+            return scanner.plan(ctx, argv, scanner.env(ctx))
+        # Its other reports, as the task's formats: line asks, in reports/: each its own run,
+        # the json1 findings first, every one written to its standard output (ShellCheck has
+        # no output-file option), through the shim that runs a program once for each format.
+        folder = ctx.outputs_dir / REPORTS
+        folder.mkdir(parents=True, exist_ok=True)
+        command = [scanner.program(ctx), *controls, *options, "-f", "{format}", "--", *files]
+        runs = [("json1", str(ctx.scratch / RAW), []),
+                *((n, str(folder / f"shellcheck.{FORMATS[n]}"), []) for n in asked)]
+        argv = each_format(command, runs, RAN, stdout=("json1", *asked))
+        return scanner.plan(ctx, argv, scanner.env(ctx), ro=(SHIM,))
 
     def interpret(self, ctx, returncode, outputs, problems):
         if getattr(getattr(ctx, "entry_point", None), "id", "") == "fix":

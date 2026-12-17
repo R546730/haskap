@@ -3,8 +3,10 @@
 #   key, OpenRouter, a local model, a Claude plan, a ChatGPT plan, Kimi Code, the GLM Coding
 #   Plan and GitHub Copilot). Read from each manifest by the support rules themselves
 #   (harness.entries.support.adapter_refusal: its routes, its exceptions, the gaps Haskap has),
-#   never from what this computer has now. An entry that cannot meet it is taken out of
-#   adapters/index.yaml, not excepted.
+#   never from what this computer has now. The rule is checked on a compute the entry supports:
+#   this computer for most, or only a machine for one that runs its appliance on a machine's own
+#   Docker (compute.local False, sandbox.needs machine-appliance). An entry that cannot meet it on
+#   any compute it supports is taken out of adapters/index.yaml, not excepted.
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations
@@ -26,15 +28,17 @@ def test_haskap_has_the_eight_kinds_of_connection():
 @pytest.mark.parametrize("entry_id", LISTED)
 def test_a_listed_entry_works_on_every_connection(entry_id):
     m = registry.load_one(entry_id).manifest
-    refused = {c: support.adapter_refusal(m, c, "local") for c in EIGHT}
+    # On this computer, or (a machine-appliance entry that cannot run here) on a machine.
+    compute = "local" if m.compute.local else "machine"
+    refused = {c: support.adapter_refusal(m, c, compute) for c in EIGHT}
     assert {c: why for c, why in refused.items() if why} == {}, entry_id
     # Nothing in its manifest says otherwise: no connection marked unsupported (an entry that
-    # calls no model, protocol "none", uses none and works on every one), and no exception on
-    # this computer (an exception on a machine is about the machine, not the connection:
-    # tests/entries/test_contract.py holds those to the deliberate ones).
+    # calls no model, protocol "none", uses none and works on every one), and no exception on the
+    # compute it runs on (an exception on another compute is about that compute, not the
+    # connection: tests/entries/test_contract.py holds those to the deliberate ones).
     if m.models is not None and m.kind != "skill-pack" and m.models.protocol != "none":
         assert "unsupported" not in m.models.connections.values(), entry_id
-    assert not [x for x in m.exceptions if "local" in x.compute], entry_id
+    assert not [x for x in m.exceptions if compute in x.compute], entry_id
 
 
 # The rule is checked, not assumed: an entry marked unsupported on one connection, or excepted

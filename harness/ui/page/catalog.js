@@ -22,12 +22,12 @@
 //   with the reason beside it before it is pressed (install_block), and the longer reason in
 //   View workflow's footer (install_block_why). Two looks, never mixed: an entry that can't
 //   work without something (a sign-in, an account, a licence to accept, a GPU: its needs,
-//   harness.ui.catalog_needs) has an amber "! Needs from you: a Steam account" badge under its
-//   name (the theme's warning tone), quiet once met ("✓ Steam account connected"), drawn from
+//   harness.ui.catalog_needs) has an amber "Needs from you: a Steam account" badge under its
+//   name (the theme's warning tone), quiet with a ringed check once met, drawn from
 //   the same needs as its Setup's "Before it can run" group, where each unmet need has its
 //   action (Sign in to Steam, Connect, the licence's Accept) and what Haskap holds back until it
 //   is done (catalogNeeds; page/entry_setup.js entryBeforeGroup); what one feature needs
-//   (Hermes's bots) is an optional line in the theme's highlight colour marked "*", on its card
+//   (Hermes's bots) is an optional line in the theme's highlight colour marked with a ringed plus, on its card
 //   and as View workflow's Optional row after Risk, with where that feature is once a bot is
 //   connected (catalogFeatureNeeds, catalogOptional). Within each group the entries that need
 //   nothing come first, then those with a requirement, each by stars (the server's order, kept
@@ -42,7 +42,26 @@
 //   GET /api/entry-runs (harness.ui.host_runs). Nothing here starts a run. Graphs are drawn by page/graph.js
 //   (window.HaskapGraph.mountGraph); pop-ups are index.html's sheet().
 
+// The badges' marks as CSS masks, each shape with its glyph cut out of it (as page/status.js draws a
+// state's), so the mark takes the colour it is painted in and the glyph is the ground behind it, in
+// every theme: warn, a round-cornered triangle with "!"; check, a ring with the start page's
+// own check (index.html doneCheck: Connect GitHub and Choose a repository once done); more, the same
+// ring with a plus, for something optional that can be added. The ringed two are in their line's own
+// text colour. They are custom properties (--mk-warn,
+// --mk-check, --mk-more), which page/notifications.js's "needs you" mark uses too.
+const BADGE_MARKS = (() => {
+  const url = (shape, cut) => 'url("data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'>"
+    + "<mask id='m' maskUnits='userSpaceOnUse' x='0' y='0' width='24' height='24'><rect width='24' height='24' fill='#fff'/><g fill='none' stroke='#000' stroke-linecap='round' stroke-linejoin='round'>" + cut + '</g></mask>'
+    + "<g mask='url(#m)'>" + shape + '</g></svg>').replace(/'/g, '%27') + '")';
+  const ring = glyph => url("<circle cx='12' cy='12' r='11'/>", "<circle cx='12' cy='12' r='9' fill='#000' stroke='none'/>" + glyph);
+  return {
+    warn: url("<path d='M12 4.2L21 20H3Z' stroke='#000' stroke-width='4.4' stroke-linejoin='round'/>", "<path d='M12 8v6.1M12 18.7v.01' stroke-width='3.3'/>"),
+    check: ring("<path d='M4.5 12.9L9.7 18 19.6 6.2' stroke='#fff' stroke-width='3.6' transform='translate(12 12) scale(.6) translate(-12 -12.1)'/>"),
+    more: ring("<path d='M12 7.6v8.8M7.6 12h8.8' stroke='#fff' stroke-width='2.2'/>"),
+  };
+})();
 const CATALOG_CSS = `
+:root{--mk-warn:${BADGE_MARKS.warn};--mk-check:${BADGE_MARKS.check};--mk-more:${BADGE_MARKS.more}}
 .cat-page{display:grid;gap:18px;width:100%;min-width:0}.cat-page>h2{margin:0}.cat-lead{color:var(--dim);margin:0}
 .tabs.cat-tabs{display:flex;flex-wrap:wrap;width:100%;max-width:none;box-sizing:border-box;overflow:visible}
 .tabs.cat-tabs button{flex:1 1 auto;white-space:nowrap}
@@ -144,35 +163,37 @@ const CATALOG_CSS = `
 .cat-seg button:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
 /* A notice in an entry's View workflow: what to know before using it. */
 .cat-notice{margin:10px 0 0;padding:10px 12px;border:1px solid color-mix(in srgb,var(--st-warning) 40%,var(--line));border-radius:var(--r-box);background:color-mix(in srgb,var(--st-warning) 7%,transparent);font-size:13px;line-height:1.5}
-/* Needs from you ("! Needs from you: a Steam account"): amber, the theme's warning tone, with a
-   filled round "!" (its glyph in --st-on, as on a status disc), on a card and as View
-   workflow's box; its words are ink mixed with the warning tone on an opaque amber tint, so
-   they read in every theme. Once met, a quiet chip ("✓ Unity account connected") and quiet
-   rows; a box with every need met turns quiet too. */
+/* Needs from you ("Needs from you: a Steam account"): amber, the theme's warning tone, with the
+   warning triangle (--mk-warn), on a card and as View workflow's box; its words are ink mixed with
+   the warning tone on an opaque amber tint, so they read in every theme. Every kind of need looks
+   the same (ARTEX's machine too). The mark keeps clear of the pill's round end. Once met, a quiet
+   chip with the ringed check (--mk-check: "Unity account connected") and quiet rows; a box with
+   every need met turns quiet too. */
 .cat-needs{display:flex;flex-wrap:wrap;gap:5px;min-width:0}
-.cat-need{display:inline-flex;align-items:center;gap:7px;max-width:100%;box-sizing:border-box;padding-block:2px;padding-inline:3px 10px;border:1px solid color-mix(in srgb,var(--st-warning) 70%,var(--line));
+.cat-need{display:inline-flex;align-items:center;gap:8px;max-width:100%;box-sizing:border-box;padding-block:2px;padding-inline:10px 12px;border:1px solid color-mix(in srgb,var(--st-warning) 70%,var(--line));
   border-radius:min(999px,var(--r-pill));background:color-mix(in srgb,var(--st-warning) 14%,var(--raised));color:color-mix(in srgb,var(--st-warning) 40%,var(--ink));font-size:12.5px;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
-.cat-need::before,.cat-needbox>summary>h5::before{content:"!";content:"!"/"";flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:var(--r-dot);
-  background:var(--st-warning);color:var(--st-on);font-size:11px;font-weight:700;line-height:1}
-.cat-need.met{border-color:var(--line-soft);background:transparent;color:var(--dim);font-weight:500;padding-inline-start:10px}
-.cat-need.met::before{display:none}
+.cat-need::before,.cat-needbox>summary>h5::before,.cat-optional::before{content:"";flex:none;width:20px;height:20px;background:var(--st-warning);
+  -webkit-mask:var(--mk-warn) center/contain no-repeat;mask:var(--mk-warn) center/contain no-repeat}
+.cat-need.met{border-color:var(--line-soft);background:transparent;color:var(--dim);font-weight:500}
+.cat-need.met::before{width:16px;background:currentColor;-webkit-mask-image:var(--mk-check);mask-image:var(--mk-check)}
+@media(forced-colors:active){.cat-need::before,.cat-needbox>summary>h5::before,.cat-optional::before,.notif-mark{forced-color-adjust:none;background:CanvasText!important}}
 /* Its Setup's "Before it can run" group while a need is unmet (page/entry_setup.js): a box in
-   the warning tone, its heading with the badge's "!". */
+   the warning tone, its heading with the badge's triangle. */
 .es-group.cat-needbox{padding:12px 14px;border:1.5px solid color-mix(in srgb,var(--st-warning) 70%,var(--line));border-radius:var(--r-box);
   background:color-mix(in srgb,var(--st-warning) 10%,var(--raised));color:var(--ink)}
 .cat-needbox>summary>h5{display:flex;align-items:center;gap:8px;color:color-mix(in srgb,var(--st-warning) 40%,var(--ink))}
-.cat-needbox>summary>h5::before{width:18px;height:18px;font-size:12px}
 .cat-needbox p.cat-needs-until{margin:0;font-size:12.5px;line-height:1.45;color:color-mix(in srgb,var(--st-warning) 30%,var(--dim));overflow-wrap:anywhere}
 .es-row>.cat-need-why{flex:1 1 100%;font-size:12.5px;color:var(--dim)}
-/* Optional ("* Optional: messaging from your phone needs a Telegram bot, …"): what one feature
+/* Optional ("Optional: messaging from your phone needs a Telegram bot, …"): what one feature
    needs, never the whole entry, in the theme's highlight colour (its accent, a third ink so it
-   reads at 4.5:1 on its soft tint in every theme, Terminal's and Parchment's too), marked "*";
-   "✓ …" once one is connected. */
-.cat-card p.cat-optional,.cat-entry .cat-optional,.aw-card p.cat-optional,.aw-agent .cat-optional{display:flex;gap:6px;align-items:baseline;margin:0;padding:6px 9px;border-radius:min(8px,var(--r-cap));background:var(--accent-soft);
+   reads at 4.5:1 on its soft tint in every theme, Terminal's and Parchment's too), marked with a
+   ringed plus (--mk-more), and with the ringed check once one is connected; the mark is centred on
+   the first line. */
+.cat-card p.cat-optional,.cat-entry .cat-optional,.aw-card p.cat-optional,.aw-agent .cat-optional{display:flex;gap:8px;align-items:flex-start;margin:0;padding:6px 9px;border-radius:min(8px,var(--r-cap));background:var(--accent-soft);
   color:color-mix(in srgb,var(--accent) 65%,var(--ink));font-size:12.5px;line-height:1.45;overflow-wrap:anywhere;min-width:0}
 .cat-card.cat-card-off>p.cat-optional{color:color-mix(in srgb,var(--accent) 65%,var(--ink))}
-.cat-optional::before{content:"*";content:"*"/"";flex:none;font-weight:700;font-size:14px;line-height:1}
-.cat-optional.met::before{display:none}
+.cat-optional::before{width:16px;height:1lh;background:currentColor;-webkit-mask-image:var(--mk-more);mask-image:var(--mk-more)}
+.cat-optional.met::before{-webkit-mask-image:var(--mk-check);mask-image:var(--mk-check)}
 .cat-card p.cat-runby,.cat-entry p.cat-runby{color:var(--dim);font-size:12.5px;line-height:1.45;margin:2px 0 0;text-wrap:pretty}
 .cat-entry .cat-optional,.aw-agent .cat-optional{padding:8px 10px;font-size:13.5px;line-height:1.5}.cat-optional>span{min-width:0}
 .cat-optional .cat-optional-go{font:inherit;font-weight:600;color:inherit;background:none;border:0;padding:0;min-height:0;text-decoration:underline;cursor:pointer}
@@ -272,10 +293,14 @@ function catalogWorksBest(e, full){
   return p;
 }
 
+// A met need's words (harness.ui.catalog_needs "done": "✓ Steam account connected") without the
+// typed tick: the badge draws the check itself.
+function catalogDone(text){ return String(text || '').replace(/^✓\s*/, ''); }
+
 // The card's badges of what entry e can't work without (its needs, harness.ui.catalog_needs):
-// "! Needs from you: a Steam account" in amber (the "!" drawn by CSS, so the words are the
+// "Needs from you: a Steam account" in amber (its triangle drawn by CSS, so the words are the
 // badge's text), "This computer needs a GPU" for what the computer needs, or, once met, a quiet
-// "✓ Steam account connected". Returns the element, or null for an entry that needs nothing.
+// "Steam account connected" with the ringed check. Returns the element, or null for an entry that needs nothing.
 function catalogNeeds(e){
   const needs = e.needs || [];
   if (!needs.length) return null;
@@ -283,7 +308,7 @@ function catalogNeeds(e){
   box.setAttribute('role', 'list'); box.setAttribute('aria-label', T('What {name} needs', {name: e.name}));
   for (const n of needs) {
     const met = !!(n.met && n.done);
-    const b = el('span', 'cat-need' + (met ? ' met' : ''), met ? n.done : n.text);
+    const b = el('span', 'cat-need' + (met ? ' met' : ''), met ? catalogDone(n.done) : n.text);
     b.dataset.part = 'catalog-need'; b.dataset.kind = n.kind || ''; b.dataset.met = String(met);
     b.setAttribute('role', 'listitem');
     box.append(b);
@@ -350,8 +375,8 @@ function catalogNeedMet(e, kind, met){
   n.met = !!met; catalogCardRedraw(e);
 }
 // The card's optional lines of what one feature of entry e needs (its feature_needs), never a
-// need of the whole entry: "* Optional: messaging from your phone needs a Telegram bot, Discord
-// bot or Slack app." in the theme's highlight colour, or, once one is connected, "✓ Messaging
+// need of the whole entry: "Optional: messaging from your phone needs a Telegram bot, Discord
+// bot or Slack app." in the theme's highlight colour, or, once one is connected, "Messaging
 // from your phone: Telegram bot connected."; one it does nothing without (optional: false, the
 // Researcher's web search) says it without "Optional:". Also an agent's, on Agents & workflows
 // (page/myagents.js). Returns the elements ([] for none).
@@ -359,7 +384,7 @@ function catalogFeatureNeeds(e){
   return (e.feature_needs || []).map(f => {
     const met = !!(f.met && f.done);
     const p = el('p', 'cat-optional' + (met ? ' met' : '')); p.dataset.part = 'catalog-feature-need'; p.dataset.met = String(met);
-    p.append(el('span', null, met ? f.done + '.' : f.optional === false || f.bills ? f.text + '.' : T('Optional: {what}.', {what: f.text.charAt(0).toLowerCase() + f.text.slice(1)})));
+    p.append(el('span', null, met ? catalogDone(f.done) + '.' : f.optional === false || f.bills ? f.text + '.' : T('Optional: {what}.', {what: f.text.charAt(0).toLowerCase() + f.text.slice(1)})));
     return p;
   });
 }
@@ -374,15 +399,16 @@ const CATALOG_OPTIONAL_GO = {
 // The name of the row catalogOptional draws: Optional, or Needs when the only line is of something
 // e does nothing without (optional: false).
 function catalogOptionalName(e){ return (e.feature_needs || []).every(f => f.optional === false) ? T('Needs') : T('Optional'); }
-// View workflow's Optional row of entry e (after Risk), one line per feature need: "* Messaging
+// View workflow's Optional row of entry e (after Risk), one line per feature need: "Messaging
 // from your phone needs a Telegram bot, Discord bot or Slack app. Hermes works without it.
 // Connect one in Setup" (the link scrolls to its Setup's accounts for those bots and gives the
 // first Connect focus; before it is installed it says Setup has them once it is), or, once one
-// is connected, "✓ Messaging from your phone: Telegram bot connected." with where the feature
+// is connected, "Messaging from your phone: Telegram bot connected." with where the feature
 // is (never that it is running: it starts on its own only with a bot and who may use it). A plan
 // that can search is connected in Settings, whether or not e is installed ("Connect one in
 // Settings" closes the pop-up and opens Models); paid web search is turned on or changed there too
-// (its row). One whose search bills a key now says so without "Optional".
+// (its row), and the plan searches go through is chosen there ("Web search: uses your Claude plan.
+// OpenAI refused web search on your ChatGPT plan. Change it in Settings"). One whose search bills a key now says so without "Optional".
 // Returns the element, or null when no feature needs anything.
 function catalogOptional(e){
   const fs = e.feature_needs || [];
@@ -391,12 +417,12 @@ function catalogOptional(e){
   for (const f of fs) {
     const met = !!(f.met && f.done);
     const p = el('p', 'cat-optional' + (met ? ' met' : '')); p.dataset.part = 'catalog-optional-line'; p.dataset.met = String(met);
-    const s = el('span', null, (met ? f.done : f.text) + '.' + (f.state ? ' ' + f.state : '') + (met || !f.without ? '' : ' ' + f.without + '.'));
+    const s = el('span', null, (met ? catalogDone(f.done) : f.text) + '.' + (f.state ? ' ' + f.state : '') + (met || !f.without ? '' : ' ' + f.without + '.'));
     const go = CATALOG_OPTIONAL_GO[f.setup];
-    if (f.setup === 'plan' || f.setup === 'paid') {
-      const paid = f.setup === 'paid';
-      const a = el('button', 'cat-optional-go', paid ? (f.bills ? T('Change it in Settings') : T('Turn it on in Settings')) : T('Connect one in Settings')); a.type = 'button'; a.dataset.part = 'catalog-optional-go';
-      a.onclick = () => { if (catalogPop) catalogPop.dismiss(false); const m = a.closest('.modal'); if (m) m.remove(); open('settings', 'models', paid ? 'paid-search' : undefined); };
+    if (f.setup === 'plan' || f.setup === 'paid' || f.setup === 'search') {
+      const paid = f.setup === 'paid', search = f.setup === 'search';
+      const a = el('button', 'cat-optional-go', search ? T('Change it in Settings') : paid ? (f.bills ? T('Change it in Settings') : T('Turn it on in Settings')) : T('Connect one in Settings')); a.type = 'button'; a.dataset.part = 'catalog-optional-go';
+      a.onclick = () => { if (catalogPop) catalogPop.dismiss(false); const m = a.closest('.modal'); if (m) m.remove(); open('settings', 'models', paid ? 'paid-search' : search ? 'web-search' : undefined); };
       s.append(' ', a);
     } else if (go && (e.installed || f.setup === 'connect' || f.setup === 'choose')) {
       // An account is connected whenever (its Setup shows it before the entry is installed too),
@@ -529,16 +555,22 @@ function catalogCardRedraw(e, focus){
   if (f) f.focus();
 }
 
-// The words of an entry's state on this computer: "Installed", or "Not installed · about 2.1 GB"
-// ("· size not known" when it was never measured).
+// The words of an entry's state on this computer and its size, said alike on every card:
+// "Installed · about 2.1 GB" or "Not installed · about 2.1 GB" ("· size not known" when it was
+// never measured), with what its machine pulls for one that has an appliance ("Not installed ·
+// about 23 MB · about 9.5 GB on its machine": ARTEX).
 function entryInstallWords(e){
-  if (e.installed) return T('Installed');
-  const s = e.size || {};
-  return T('Not installed · {size}', {size: s.words || T('size not known')});
+  const s = e.size || {}, size = (s.words || T('size not known')) + entryMachineSize(s);
+  return e.installed ? T('Installed · {size}', {size}) : T('Not installed · {size}', {size});
+}
+// Returns: " · about 9.5 GB on its machine" for size s (harness.entries.sizes estimate) of an entry
+// whose images the machine it runs on pulls, else ''.
+function entryMachineSize(s){
+  return s.machine_words ? ' · ' + T('{size} on its machine', {size: s.machine_words}) : '';
 }
 
 // One entry's card on a shelf: name, its amber "Needs from you" badges under it (catalogNeeds),
-// what it does, credit, its risk ("Risk: Low") and whether installed (with its size when not, and
+// what it does, credit, its risk ("Risk: Low") and whether installed, with its size (and
 // a quiet Uninstall after "Installed" when it can be), its optional line (catalogFeatureNeeds),
 // with View workflow and View graph (each a pop-up; View graph disabled, said why, when it is not
 // drawn), and Install (Install again once uninstalled here) for one not installed, its progress

@@ -128,6 +128,8 @@ def plan_to_workflow(task: dict, plan: list[dict], *, shared: bool = True, code:
                 "entry": s["entry"], "entry_point": s["entry_point"], "task": text,
                 "inputs": [ids[u] for u in s.get("uses") or [] if u in ids] + ["approve"],
                 "workspace": "shared" if shared else "own"}
+        if s.get("title"):
+            node["title"] = s["title"]
         if s.get("saved_agent"):
             # One of the person's saved agents, at the version the plan pinned: a turn of the
             # host agent that runs saved agents (harness.host.saved_agents).

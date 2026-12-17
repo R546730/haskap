@@ -18,7 +18,9 @@ To make the document the task asks for (a poster, flyer, report, letter, CV, han
    with any pictures or data it uses beside it. Set the page size, margins and fonts the
    document needs with `#set page(...)` and `#set text(...)`.
 2. Compile it: `typst compile main.typ {outputs}/document.pdf`. For pictures of its pages,
-   also `typst compile main.typ "{outputs}/page-{p}.png" --ppi 144` (or `.svg`). Fix every
+   also `typst compile main.typ "{outputs}/page-{p}.png" --ppi 144` (or `.svg`). For an HTML
+   page instead of (or besides) the PDF, use Typst's HTML export, which it marks experimental
+   and incomplete: `typst compile --features html main.typ {outputs}/document.html`. Fix every
    error and warning it reports and compile again.
 3. Look at the PNG of each page you made, and fix what looks wrong.
 

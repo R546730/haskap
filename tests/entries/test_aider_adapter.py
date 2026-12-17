@@ -121,6 +121,31 @@ def test_its_options_come_from_the_tasks_aider_lines_and_a_control_is_refused(tm
             runner.RUNNER.prepare(ctx)
 
 
+def test_a_vision_connection_claims_vision_and_pdf_input_in_the_metadata(tmp_path):
+    from adapters.aider_adapter import runner
+
+    # A connection the catalogue records as sending the model images: Aider is told, under the
+    # OpenAI-compatible name it is given, that the model takes a picture and a PDF, so /add or a
+    # paste of one is not refused (LiteLLM knows that name only as an OpenAI model otherwise).
+    ctx = _ctx(tmp_path, model="anthropic/claude-sonnet-5-5")
+    assert runner.reads_images(ctx)
+    plan = runner.RUNNER.prepare(ctx)
+    argv = list(plan.argv)
+    name = runner.model_name(ctx)
+    meta = json.loads(Path(argv[argv.index("--model-metadata-file") + 1]).read_text())
+    assert meta[name]["supports_vision"] is True
+    assert meta[name]["supports_pdf_input"] is True
+    # A text-only model: no vision claimed, though its window still is.
+    ctx = _ctx(tmp_path, model="glm/glm-5.3-flash")
+    assert not runner.reads_images(ctx)
+    plan = runner.RUNNER.prepare(ctx)
+    argv = list(plan.argv)
+    name = runner.model_name(ctx)
+    meta = json.loads(Path(argv[argv.index("--model-metadata-file") + 1]).read_text())
+    assert "supports_vision" not in meta[name] and "supports_pdf_input" not in meta[name]
+    assert meta[name]["max_input_tokens"]
+
+
 @pytest.mark.skipif(_installed() is None, reason="Aider is not installed here")
 def test_its_gui_is_streamlit_on_loopback_for_the_preview(tmp_path):
     import dataclasses

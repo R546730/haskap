@@ -1581,6 +1581,40 @@ class ServiceStack(_Strict):
         return self
 
 
+class Appliance(_Strict):
+    # An entry's appliance (sandbox.needs "machine-appliance"): a multi-container application its
+    # launcher brings up and drives on a machine's OWN container daemon (real rootful Docker, which
+    # gives each container its own user), rather than on Haskap's single-UID daemon here. For an
+    # upstream project whose containers run as several non-root users (a database that drops to its
+    # own user, workers that run as an unprivileged uid), which Haskap's one-UID daemon cannot give.
+    # The machine (a disposable instance Haskap places it on, harness.machines) is the sandbox
+    # boundary; Haskap binds that machine's daemon socket into the entry's jail there and pulls and
+    # verifies every image named here, by digest, on it before the launcher runs — the launcher
+    # brings up nothing this does not name.
+    images: tuple[Image, ...]
+    # Optional images the launcher brings up only for a run that asks for them (ARTEX's Ghidra
+    # reverse-engineering sidecar, its `test-binaries` entry point): off in the upstream project's
+    # default deployment and here, so the machine's agent does not pull them with ``images`` on
+    # every run -- the launcher pulls one by digest on the machine's own Docker when the run enables
+    # it. Recorded here so every image the appliance can run is pinned and audited, as ``images``
+    # are.
+    optional_images: tuple[Image, ...] = ()
+    # Whether its containers reach the hosts network.hosts names (and a confirmed target app)
+    # through the run's one way out, so Haskap sees and limits what they reach; False: no way out.
+    egress: bool = False
+
+    @model_validator(mode="after")
+    def _sound(self) -> Appliance:
+        refs = [i.ref for i in self.images]
+        if not refs or len(set(refs)) != len(refs):
+            raise ValueError("sandbox.appliance.images names each pinned image once")
+        opt = [i.ref for i in self.optional_images]
+        if len(set(opt)) != len(opt) or set(opt) & set(refs):
+            raise ValueError("sandbox.appliance.optional_images names each extra pinned image "
+                             "once, none already in images")
+        return self
+
+
 class Sandbox(_Strict):
     workspace: Literal["rw", "ro", "none"] = "rw"
     # What else its sandbox must have (harness.entries.needs): "display", a virtual X
@@ -1592,8 +1626,11 @@ class Sandbox(_Strict):
     # real container daemon for the containers its skills build and run (the pinned rootless
     # Podman in a sandbox of its own, with the Docker CLI and kind: harness.runtime
     # .podman_engine).
+    # "machine-appliance", a multi-container application its launcher brings up and drives on a
+    # machine's own real Docker (``appliance``; harness.entries.remote): for an upstream project
+    # whose containers run as several non-root users, which Haskap's single-UID daemon cannot give.
     needs: tuple[Literal["display", "container", "gpu", "container-engine", "container-daemon",
-                         "browser", "service-stack"], ...] = ()
+                         "browser", "service-stack", "machine-appliance"], ...] = ()
     # What its sandbox is given where this computer can give it, and its run goes on without
     # where it cannot (a pack whose few skills run containers: Scientific Skills' QIIME 2 and
     # CellProfiler): only the container daemon so far. Never refuses a run or a connection.
@@ -1646,6 +1683,9 @@ class Sandbox(_Strict):
     engine_images: tuple[Image, ...] = ()
     # A skill pack's service stack (sandbox.needs "service-stack"); only with that need.
     stack: ServiceStack | None = None
+    # An entry's appliance on a machine's own Docker (sandbox.needs "machine-appliance"); only
+    # with that need.
+    appliance: Appliance | None = None
 
     # Returns: ``data`` with this platform's needs (``platform_needs``) as its ``needs``, and no
     #   engine images where the container engine is not among them; unchanged elsewhere.
@@ -1691,6 +1731,14 @@ class Sandbox(_Strict):
         if "container-daemon" in self.needs and ({"container", "container-engine"}
                                                  & set(self.needs)):
             raise ValueError("an entry with the container daemon has no other container need")
+        if ("machine-appliance" in self.needs) != (self.appliance is not None):
+            raise ValueError("an entry that needs a machine appliance names its "
+                             "sandbox.appliance, and only such an entry does")
+        if "machine-appliance" in self.needs and ({"container", "container-engine",
+                                                   "container-daemon", "service-stack"}
+                                                  & set(self.needs)):
+            raise ValueError("an entry that runs an appliance on a machine's own Docker has no "
+                             "other container need")
         if self.browser and "browser" not in self.needs:
             raise ValueError("only an entry that needs a browser names a pinned sandbox.browser "
                              "(a path in its installation)")

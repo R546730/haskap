@@ -225,6 +225,58 @@ def test_its_own_options_and_library_uploads(tmp_path):
     assert (tmp_path / "s" / "browser-task.md").read_text(encoding="utf-8") == "Upload cv.pdf on example.com\n"
 
 
+# Its secret values (browser-use's sensitive_data) come from the ``sensitive`` input as a JSON
+# mapping, given to the shim out of band: never in the task its model reads, nor in the options
+# file; a bad shape is refused before anything starts.
+def test_its_sensitive_data_is_given_out_of_band(tmp_path):
+    from adapters.browser_use_adapter import runner
+    from harness.entries.contract import RunContext
+
+    # Its own shape check (as browser-use's scoped_secrets): a flat or domain-scoped mapping.
+    def made(doc):
+        p = tmp_path / "s.json"
+        p.write_text(json.dumps(doc), encoding="utf-8")
+        return RunContext(entry=registry.entries()["browser-use"],
+                          entry_point=registry.entries()["browser-use"].manifest.entry_points[0],
+                          install_dir=tmp_path / "inst", workspace=tmp_path / "ws",
+                          outputs_dir=tmp_path / "out", scratch=tmp_path / "s",
+                          inputs={"sensitive": p}, connection="api_key", model="openai/gpt-x",
+                          proxy_port=broker.PROXY_PORT, proxy_token="hx-grant")
+
+    assert runner.sensitive_of(made({"gh_pass": "s3cret"})) == {"gh_pass": "s3cret"}
+    assert runner.sensitive_of(made({"https://github.com": {"pw": "x"}})) == {
+        "https://github.com": {"pw": "x"}}
+    for bad in (["not", "a", "map"], {"pw": 7}, {"https://s": {"pw": 7}}):
+        with pytest.raises(ValueError):
+            runner.sensitive_of(made(bad))
+
+    e = registry.entries()["browser-use"]
+    task = tmp_path / "task.md"
+    task.write_text("Log into github.com as gh_user with gh_pass\n")
+    secrets = tmp_path / "secrets.json"
+    secrets.write_text(json.dumps({"gh_user": "alice", "gh_pass": "s3cret-value"}),
+                       encoding="utf-8")
+    p = runner.RUNNER.prepare(RunContext(
+        entry=e, entry_point=e.manifest.entry_points[0], install_dir=tmp_path / "inst",
+        workspace=tmp_path / "ws", outputs_dir=tmp_path / "out", scratch=tmp_path / "s",
+        inputs={"task": task, "sensitive": secrets}, connection="api_key",
+        model="openai/gpt-x", proxy_port=broker.PROXY_PORT, proxy_token="hx-grant"))
+    where = p.argv[p.argv.index("--sensitive") + 1]
+    assert json.loads(Path(where).read_text()) == {"gh_user": "alice", "gh_pass": "s3cret-value"}
+    # The values never reach the model's task or the options file.
+    assert "s3cret-value" not in (tmp_path / "s" / "browser-task.md").read_text()
+    assert "s3cret-value" not in (tmp_path / "s" / "browser-options.json").read_text()
+    # A run without it carries no --sensitive.
+    plain = runner.RUNNER.prepare(RunContext(
+        entry=e, entry_point=e.manifest.entry_points[0], install_dir=tmp_path / "inst",
+        workspace=tmp_path / "ws", outputs_dir=tmp_path / "out2", scratch=tmp_path / "s2",
+        inputs={"task": task}, connection="api_key", model="openai/gpt-x",
+        proxy_port=broker.PROXY_PORT, proxy_token="hx-grant"))
+    assert "--sensitive" not in plain.argv
+    point = next(i for i in e.manifest.entry_points[0].inputs if i.name == "sensitive")
+    assert point.kind == "data" and point.required is False
+
+
 def _ready() -> bool:
     from tests.entries.test_run_entry import _bwrap_works
 

@@ -50,7 +50,7 @@
 - **실행하기 전에 먼저 이야기하세요.** 대화를 시작하고 에이전트를 @멘션해 아이디어부터 검증하세요: Critic, **Red team**,
   **Assumption auditor**, Reviewer, Researcher, 또는 직접 만든 에이전트. 내가 말하기 전에는 아무것도 시작되지
   않습니다([에이전트](../../guides/agents.md)).
-- **카탈로그로 만드는 계획.** 원하는 것을 설명하세요. Haskap은 필요한 것을 묻고 111개 카탈로그 항목으로 워크플로를 제안합니다: 코딩 에이전트(OpenCode,
+- **카탈로그로 만드는 계획.** 원하는 것을 설명하세요. Haskap은 필요한 것을 묻고 112개 카탈로그 항목으로 워크플로를 제안합니다: 코딩 에이전트(OpenCode,
   Codex, OpenHands, Aider 등), 보안 스캐너(Trivy, Gitleaks, OSV-Scanner, Opengrep), 리서치·문서·미디어 도구, 스킬 팩.
   각각 특정 버전에 고정되어 제작자가 만든 그대로 실행됩니다([카탈로그 항목](../../guides/entries.md)).
 - **아이디어부터 병합된 풀 리퀘스트까지.** 실행은 변경을 만들고, 테스트를 돌리고, 검사한 뒤, 다른 계열의 모델에게 리뷰를 받습니다. 내가 승인하면 Haskap이 풀
@@ -80,6 +80,8 @@ Linux에서는 커널 6.12 이상의 x86-64가 필요합니다. ARM64는 소스�
 ```bash
 sudo apt install ./Haskap-0.7.0-alpha.1-linux-amd64.deb
 ```
+
+또는 소스 코드를 체크아웃한 폴더에서 `make deb`로 패키지를 직접 빌드하세요. [패키지 빌드](../../install/desktop-app.md#build-the-packages)를 참고하세요.
 
 애플리케이션 메뉴에서 **Haskap OSS**를 여세요. 처음 시작하면 이 컴퓨터를 점검하고
 어떤 크기로 설치할지(**Light**, **Medium** 또는 **Full**) 묻습니다. 선택하기 전에는 아무것도

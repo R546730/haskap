@@ -177,6 +177,10 @@ def test_an_input_from_the_library_that_is_a_link_or_missing_is_refused(tmp_path
 # Entry points that serve a viewer alone, no agent working on files (Kimi CLI's tracing
 # visualizer: what it imports is uploaded in the person's own browser): they take none.
 VIEWERS = {("kimi-cli", "vis")}
+# Entry points that review the working copy's own version-control state, not the person's
+# Library documents (Codex's review of uncommitted changes, a base, a commit or instructions):
+# they take no Library input either.
+REVIEWS_WORKING_COPY = {("codex", "review")}
 
 
 def test_the_agents_that_read_files_take_library_files():
@@ -186,7 +190,7 @@ def test_the_agents_that_read_files_take_library_files():
         if m.kind not in ("host-agent", "skill-pack"):
             continue
         for p in m.entry_points:
-            if (eid, p.id) in VIEWERS:
+            if (eid, p.id) in VIEWERS or (eid, p.id) in REVIEWS_WORKING_COPY:
                 assert library_inputs.port_for(p, "") == "", (eid, p.id)
                 continue
             port = library_inputs.port_for(p, "")
@@ -253,7 +257,10 @@ def test_library_files_are_what_a_converter_works_on_and_what_a_scanner_checks(t
     for eid in ("ruff", "typos", "opengrep", "osv-scanner", "lychee", "bandit", "shellcheck",
                 "markdownlint-cli2", "vale", "guarddog"):
         # (Its fix and format entry points change the working copy: no Library files there;
-        # nor Bandit's baseline, which compares the working copy's last commit with its parent.)
+        # nor Bandit's baseline, which compares the working copy's last commit with its parent;
+        # nor opengrep's and Vale's test points, which run the rules' own tests kept in the
+        # working copy, not Library documents.)
+        exempt = {("bandit", "baseline"), ("opengrep", "test"), ("vale", "test")}
         for p in entries[eid].manifest.entry_points:
-            if p.workspace != "rw" and (eid, p.id) != ("bandit", "baseline"):
+            if p.workspace != "rw" and (eid, p.id) not in exempt:
                 assert library_inputs.port_for(p, "") == "library", (eid, p.id)

@@ -17,7 +17,7 @@
 #   is sent.
 # - A membership key has no usage read and nothing is sent; the person may
 #   choose the tier, which decides the tier-limited models.
-# - The tier decides k3's context (256K on Plus, 1M on Pro).
+# - The tier decides K3.1 Pro's context (256K on Plus, 1M on Pro).
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ pytestmark = [pytest.mark.toolchain, needs_real_cli()]
 ROUTE = "kimi-code"
 KEY = "sk-kimi-code-standin-key-000000001"
 HS = {"route": ROUTE, "model": "kimi-code/kimi-for-coding-highspeed"}
-K3 = {"route": ROUTE, "model": "kimi-code/k3"}
+K31 = {"route": ROUTE, "model": "kimi-code/k3.1-pro"}
 
 
 # Provides tmp_path as the working directory with KIMI_CODE_API_KEY unset;
@@ -53,6 +53,10 @@ def here(tmp_path, monkeypatch):
 @pytest.fixture
 def real(here, kimi):
     kimi.real()
+    # The account lists K3.1 Pro too, as Kimi's do.
+    kimi.world.models = [*kimi.world.models, {
+        "id": "k3.1-pro", "context_length": 262144, "display_name": "K3.1 Pro",
+        "supports_reasoning": True, "supports_image_in": True, "supports_tool_use": True}]
     kimi.sign_in()
     return kimi
 
@@ -229,7 +233,7 @@ def test_turned_off_while_waiting_for_the_lock_sends_nothing(real, monkeypatch):
 
 # A membership key alone is restricted (route_policy) and reads nothing; with
 # the rule lifted it still has no usage reading, the person may choose the
-# tier, and the tier decides HighSpeed and k3's context; nothing is sent and no
+# tier, and the tier decides HighSpeed and K3.1 Pro's context; nothing is sent and no
 # CLI server starts.
 def test_a_membership_key_has_no_usage_read_and_the_owner_may_choose_the_tier(here, kimi):
     from harness.subscription import kimi_server as ks
@@ -254,7 +258,7 @@ def test_a_membership_key_has_no_usage_read_and_the_owner_may_choose_the_tier(he
         assert (quota.tier(ROUTE)["name"], quota.tier(ROUTE)["source"]) == ("Pro", "owner")
         a = availability.of(HS, ())
         assert a["kind"] != "tier_unknown" and a["available"], a
-        assert availability.of(K3, ())["context"] == 1048576
+        assert availability.of(K31, ())["context"] == 1048576
         quota.set_tier(ROUTE, "Plus")
         assert availability.of(HS, ())["kind"] == "not_in_plan"
     assert kimi.world.seen == [] and ks.running() is None, "nothing was sent, nothing started"
@@ -281,17 +285,17 @@ def test_a_tier_name_the_catalogue_does_not_know_is_the_plan_as_kimi_names_it(he
 
 # --------------------------------------------------------------- the plan's context
 
-# The tier Kimi reports decides k3's context (models.yaml plan_context: 256K on
+# The tier Kimi reports decides K3.1 Pro's context (models.yaml plan_context: 256K on
 # Plus, 1M on Pro), and a refresh reporting Pro raises it at once.
-def test_the_tier_kimi_reports_decides_k3_s_context(real):
+def test_the_tier_kimi_reports_decides_k31_pro_s_context(real):
     assert accounts.plan_level(ROUTE) == "Plus"
-    a = availability.of(K3, ())
+    a = availability.of(K31, ())
     assert a["available"] and a["context"] == 262144
-    c = availability.of({**K3, "min_context": 500_000}, ())
+    c = availability.of({**K31, "min_context": 500_000}, ())
     assert c["kind"] == "context_limited" and c["context"] == 262144
     # Kimi now reports Pro; a refresh reads it, and the context follows at once.
     real.world.level = "Pro"
     assert quota.refresh(ROUTE, min_interval=0)["tier"]["name"] == "Pro"
     assert accounts.plan_tier(ROUTE)["source"] == "provider"
-    assert availability.of(K3, ())["context"] == 1048576
-    assert availability.of({**K3, "min_context": 500_000}, ())["available"]
+    assert availability.of(K31, ())["context"] == 1048576
+    assert availability.of({**K31, "min_context": 500_000}, ())["available"]

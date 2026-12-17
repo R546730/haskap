@@ -477,7 +477,8 @@ are Haskap's own, written from the skills' descriptions.
   from catalog_upstream/shinka-evolve, on the wheels `adapters/shinka_evolve_adapter/requirements.lock`
   pins (Hydra 1.4.0rc3 and OmegaConf 2.4.1rc2 in place of its declared Hydra 1.3.2, whose
   antlr dependency is published only as source; both BSD-3-Clause). Installed from PyPI, not
-  redistributed. Its W&B logging stays off and it fetches no price table.
+  redistributed, with wandb 0.31.0 (MIT) for its W&B logging, which is off unless the person
+  connects their own account; it fetches no price table.
 * **promptfoo** 0.125.1 (https://github.com/promptfoo/promptfoo, commit
   8569e72ed6cf7737082a6042be8d925e40f9739d). Copyright Ian Webster and the promptfoo
   contributors. MIT. Its agent mode gives the same promptfoo's MCP server (`promptfoo mcp`) to a
@@ -577,13 +578,14 @@ are Haskap's own, written from the skills' descriptions.
 * Copyright (c) 2023-2026 Palo Galko. Licence: MIT (LICENSE).
 * Kept unmodified in catalog_upstream/bambooai (its library, analyst and kernel; its web app and
   deployment files are not imported).
-* Run on the 81 wheels `adapters/bambooai_adapter/requirements.lock` pins, installed from PyPI by
+* Run on the 148 wheels `adapters/bambooai_adapter/requirements.lock` pins, installed from PyPI by
   hash and not redistributed, each under its own licence: among them pandas, numpy, scipy,
   scikit-learn, statsmodels, seaborn and IPython (BSD-3-Clause), matplotlib (its PSF-style
   licence), Plotly 5.24.1 (MIT), kaleido 0.2.1 (MIT, bundling a Chromium build under its BSD
   and third-party licences), pyarrow (Apache-2.0), openai (Apache-2.0), tiktoken (MIT), and for
   its Anthropic client anthropic 2.8.0 (MIT), docstring-parser 0.18.0 (MIT) and
-  opentelemetry-api 1.45.2 (Apache-2.0).
+  opentelemetry-api 1.45.2 (Apache-2.0); and on the four packages published only as source that
+  `adapters/bambooai_adapter/source-builds.txt` pins, among them fitparse 1.2.0 (MIT).
 
 **crewAI 1.15.45 (crewai, crewai-core, crewai-cli, crewai-tools)**
 
@@ -825,6 +827,24 @@ LangSmith tracing is never turned on.
   (Charmbracelet's Bubble Tea, Bubbles, Lip Gloss and others, MIT; golang.org/x/sys and x/text,
   BSD-3-Clause). Its terminal: ttyd 1.7.7 (Shuanglei Tao, MIT), the project's static builds by
   sha256.
+* **ARTEX** v0.7.1 (https://github.com/BaaRai/ARTEX, commit
+  6479ed70f339057118e32b93df238850eed658b7, the v0.7.1 tag). AGPL-3.0 (LICENSE); a community
+  continuation of Autumn-27/ARTEX. Kept unmodified in catalog_upstream/artex and run from there.
+  ARTEX's own images are pulled on the machine's Docker by their image-index digest and never
+  changed, each AGPL-3.0, not redistributed by Haskap: `ghcr.io/baarai/artex` (the panel, with its
+  Next.js UI embedded), `ghcr.io/baarai/artex-runner`, `ghcr.io/baarai/artex-worker` and
+  `ghcr.io/baarai/artex-egress-proxy`, all v0.7.1. Its database is PostgreSQL 16-alpine
+  (`docker.io/library/postgres`, the PostgreSQL License), pulled by its digest and never changed,
+  not redistributed. ARTEX's optional Ghidra reverse-engineering sidecar
+  (`docker.io/biniamfd/ghidra-headless-rest` 1.2.1) is used only by the `test-binaries` entry
+  point, pinned and pulled by its digest (linux/amd64) and never changed, not redistributed. The
+  image bundles the NSA's Ghidra framework (Apache-2.0); the thin REST wrapper around it, a
+  single-maintainer project (github.com/biniamf/ai-reverse-engineering), states no licence of its
+  own, so only its Ghidra payload is covered. Haskap neither bundles nor redistributes the image: it
+  is pulled to run on the person's own machine, reproducing ARTEX's own default overlay, which pins
+  the same digest. The adapter's launcher (haskap_artex) is Haskap's own and
+  uses the standard library only (`adapters/artex_adapter/requirements.lock` pins nothing). ARTEX's
+  telemetry and update check are off.
 * **OWASP ZAP** 2.17.0 (https://github.com/zaproxy/zaproxy, commit
   8a1bff313f4d183dba5aa154ecbe89ad751c9153, the v2.17.0 tag). Copyright © 2010-2024 ZAP
   Development Team (its LEGALNOTICE.md). Apache-2.0 (LICENSE). Its LICENSE, LEGALNOTICE.md and

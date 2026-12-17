@@ -108,7 +108,10 @@ SOURCES: dict[str, str] = {
                         "K3 with more efficient thinking; good at code completion and routine "
                         "development tasks'; HighSpeed about 3x quota. Moonshot's K3 launch "
                         "(as quoted by https://apidog.com/blog/kimi-k3-benchmarks/, read "
-                        "2026-10-16): K3 'still trails the most powerful proprietary models'",
+                        "2026-10-16): K3 'still trails the most powerful proprietary models'. Read "
+                        "again 2026-12-15: 'K3 and K3 256K (`k3`, `k3-256k`) will be retired "
+                        "from the Kimi Code Plan on 2026-12-18 at 20:00 (UTC+8)', 'switch your "
+                        "sessions or configuration to K3.1 Pro (`k3.1-pro`)'",
     "glm-plan-usage": "https://docs.z.ai/devpack/overview: credits per output token 24 "
                       "(GLM-5.3) and 8 (GLM-5.3-Flash); 5-hour and weekly credit limits",
     "claude-usage": role_setup.SOURCES["claude-usage"],
@@ -155,10 +158,11 @@ EVIDENCE: dict[str, tuple[str, str, tuple[str, ...], bool]] = {
         "the strongest light model here, at a third of GLM-5.3's plan usage",
         "Artificial Analysis index 42; 8 plan credits per output token against GLM-5.3's 24",
         ("aa-index", "glm-plan-usage"), True),
-    "kimi-code/k3": (
-        ("Kimi's flagship coding model, close to GLM-5.3 by the independent index and Z.ai's "
-         "own comparison, with its own subscription limit"),
-        "Artificial Analysis index 44 at max effort; Z.ai's own comparison: Terminal-Bench 2.1 88.3",
+    "kimi-code/k3.1-pro": (
+        ("the model Kimi names in place of K3, its flagship until 18 December 2026, with its own "
+         "subscription limit"),
+        ("no independent result cited yet; K3's: Artificial Analysis index 44 at max effort, and "
+         "Terminal-Bench 2.1 88.3 in Z.ai's own comparison"),
         ("aa-index", "kimi-code-models", "zai-glm-5.3"), True),
     "kimi/kimi-k3": (
         "Kimi's flagship, another provider for a last resort",
@@ -295,10 +299,19 @@ def _demand(a: Seat) -> str:
 # harness.providers.eligibility.option_ok admits (available now or only at a standing usage
 # limit, a supported connection, a subscription or with allow_api a paid API, every capability
 # the seat needs, images where it needs vision). An option route_policy restricts, or on a
-# connection turned off or disconnected, is unavailable, so it is dropped.
+# connection turned off or disconnected, is unavailable, so it is dropped; so is a model its
+# provider has said it retires there (models.yaml ``retired``), from the day that is recorded: a
+# setup proposed today must not stop working on a known day.
 def eligible(options: list[Option], a: Seat, *, allow_api: bool = True) -> list[Option]:
+    from harness.catalog.enforcement import model_info
+
+    def retiring(o: Option) -> bool:
+        days = model_info(o.model).get("retired")
+        return isinstance(days, dict) and bool(days.get(o.route) or days.get("*"))
+
     return [o for o in options
-            if eligibility.option_ok(o, a, allow_api=allow_api, image_routes=IMAGE_ROUTES)]
+            if not retiring(o)
+            and eligibility.option_ok(o, a, allow_api=allow_api, image_routes=IMAGE_ROUTES)]
 
 
 # Returns the seat's side for independence: its own "writer" or "reviewer"; else "other".

@@ -18,9 +18,9 @@
 #     person hands an entry: one bounded helper turn of a connected plan's own client with its
 #     own web search (the ChatGPT plan through Codex, the Claude plan through Claude Code's
 #     WebSearch, the Kimi Code plan through its CLI, the GLM Coding Plan through its search
-#     server: harness.providers.search.helper_search.RuntimeSearch). The plan is the run's own when it
-#     is one, else the fallback chosen in Settings → Web search, else (Automatic) a connected
-#     plan that can search. When no connected plan can, and the person turned Paid web search on
+#     server: harness.providers.search.helper_search.RuntimeSearch). The plan is the one chosen in
+#     Settings, Models (Web search) while it can search; else (Automatic) the run's own when it is
+#     one, else a connected plan that can. When no connected plan can, and the person turned Paid web search on
 #     (Settings, Models), one of their API keys (harness.providers.search.key_search): each
 #     search is held to the run's spending limit and the day's cap on keys before it is sent.
 #   * Counted, with no limit. Web search is on with no search limit (the owner's decision,
@@ -200,8 +200,9 @@ def fetched_hosts(run_dir: Path, until: float | None = None) -> set[str]:
 # ------------------------------------------------------------------ the backend
 
 # Returns: (the search route a search for an entry on provider route ``route`` uses, why
-#   none can be used): the route's own plan when it can search, else the saved fallback,
-#   else (Automatic) another connected plan that can (harness.providers.search.routes.resolve), else, with
+#   none can be used): the plan chosen in Settings (Models, Web search) when it can search, else
+#   (Automatic) the route's own plan when it can, else another connected plan that can
+#   (harness.providers.search.routes.resolve), else, with
 #   Paid web search on, the API key it uses (routes.paid_choice; billing API, never before every
 #   plan); (None, why) otherwise. ``rts`` is the connection records (read when None).
 def route_for(route: str, rts=None):
@@ -219,11 +220,11 @@ def route_for(route: str, rts=None):
         from harness.providers import accounts
 
         rts = accounts.routes()
-    res = routes.resolve(route, default=default, strict=strict, rts=rts)
-    if not res.ok and default and routes.paid_choice(rts)[0] is not None:
-        # The plan chosen as the fallback cannot search now: any other plan that can, before a
-        # key is billed.
-        res = routes.resolve(route, default=None, strict=strict, rts=rts)
+    if default in routes.SUBSCRIPTION_ROUTES:
+        chosen = routes.route_for(default, rts)
+        if chosen.available and not routes.helper_strict_refusal(default, strict=strict):
+            return chosen, ""
+    res = routes.resolve(route, default=None, strict=strict, rts=rts)
     if not res.ok:
         key, paid_why = routes.paid_choice(rts)
         if key is not None:
@@ -262,7 +263,31 @@ def plans(rts=None) -> list[dict]:
     return out
 
 
+# Returns: The plan web searches go through as Settings, Models (Web search) has it: {"chosen" (its
+#   connection, "" for Automatic), "uses" (the plans a search can go through now, by name: the
+#   chosen one alone while it can search, else every connected one that can), "refused" (each
+#   connected plan its provider refused search on, [{"id", "name" ("ChatGPT"), "who" ("OpenAI")}])}.
+#   ``rts`` as in plans.
+def plan_choice(rts=None) -> dict:
+    from harness.providers import accounts, plan_names
+    from harness.providers.search import refusals, routes
+    from harness.runtime import search_default
+
+    try:
+        rts = accounts.routes() if rts is None else rts
+        chosen = search_default.current()
+        table = {c: routes.route_for(c, rts) for c in routes.SUBSCRIPTION_ROUTES}
+    except Exception:  # noqa: BLE001 - unreadable connections or settings: none is known
+        return {"chosen": "", "uses": [], "refused": []}
+    can = [c for c, r in table.items() if r.available]
+    return {"chosen": chosen,
+            "uses": [plan_names.PROVIDER.get(c, c) for c in ([chosen] if chosen in can else can)],
+            "refused": [{"id": c, "name": plan_names.PROVIDER.get(c, c), "who": refusals.who(c)}
+                        for c, r in table.items() if r.status == routes.REFUSED]}
+
+
 # Returns: What web search can go through now, read from the routes once: {"plans" (plans()),
+#   "plan" (plan_choice()),
 #   "keys" (each connected API key, [{"id", "name" ("OpenAI API"), "words" (what it costs),
 #   "available", "why"}], in Automatic's order), "on" (Paid web search is on), "chosen" ("" for
 #   Automatic), "using" (the key a search goes to when no plan can search, as in keys; None),
@@ -281,7 +306,7 @@ def ways(rts=None) -> dict:
         table = routes.paid_routes(rts)
         using, _why = routes.paid_choice(rts, s)
     except Exception:  # noqa: BLE001 - unreadable connections or settings: no key searches
-        return {"plans": plans(rts), "keys": [], "on": False, "chosen": "", "using": None,
+        return {"plans": plans(rts), "plan": plan_choice(rts), "keys": [], "on": False, "chosen": "", "using": None,
                 "could": None, "bills": False, "supported": sorted(names)}
     rows = []
     for c in (*routes.PAID_ROUTES, *(key_search.table().get("unusable") or {})):
@@ -296,7 +321,7 @@ def ways(rts=None) -> dict:
     have = plans(rts)
     could = by.get(s.paid_connection) if (by.get(s.paid_connection) or {}).get("available") \
         else next((r for r in rows if r["available"]), None)
-    return {"plans": have, "keys": rows, "on": s.paid_on, "chosen": s.paid_connection,
+    return {"plans": have, "plan": plan_choice(rts), "keys": rows, "on": s.paid_on, "chosen": s.paid_connection,
             "using": by.get(using.connection) if using is not None else None, "could": could,
             "bills": using is not None and not any(p["available"] for p in have),
             "supported": sorted(names)}

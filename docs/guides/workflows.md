@@ -71,9 +71,12 @@ run was started from stays above that run. A conversation keeps its last 20
 earlier versions.
 
 **Workspace.** **Workspace**, in the bar at the top of a conversation with
-Haskap, opens Haskap's own workspace beside the chat: what it and its guests
-did, its files, its changes and its commands. It is there from the start, says
-"working" while a turn runs and then how many files there are. Where there is
+Haskap, opens one panel beside the chat: **Activity**, what the owner, Haskap and
+its guests did; **Changes** and **Terminal**, what Haskap changed in its own notes
+and the commands it ran; and **Haskap's notes**, the files it keeps for itself
+(never part of the project). It is there from the start, says
+"working" while a turn runs and then how many files there are. Once a run is
+started it says how the run is doing as well ([Execution](#execution)). Where there is
 more of the conversation above or below, its edge fades out softly under that bar
 or over the message box.
 
@@ -165,15 +168,59 @@ work are never moved.
 
 ## Execution
 
-A run lives in the conversation it was started from. A strip at the top of the
-conversation says where it is ("step 2 of 4"), the agent and model of that
-step, how long it has taken and what it has spent of its limit, with **Pause**,
-**Stop** or **Resume** as the run allows. The strip turns amber while the run
-waits for the owner.
+A run lives in the conversation it was started from. The **Workspace** button at
+the top of the conversation says how it is doing and what it has spent of its
+limit: "Workspace · Running 2 of 4 · $1.84 of $5.00", with **Stop** beside it,
+"Needs you" in amber while it waits for the owner, "Paused", "Run failed" or
+"Run done". It opens the panel beside the chat, with five tabs:
 
-**Workflow**, **Deliverables** and **Activity** open from the strip beside the
-chat: the live graph, what the run made, and what each step did, in order. Each
-step that ends is a short line in the chat.
+* **Workflow**: how long the run has taken and what it has spent of its limit,
+  with **Pause**, **Stop** or **Resume** as the run allows; why it failed, with
+  what can be done; and its steps, each with a short name that says what it is
+  for, who does it, its state, its model, its time, what it is doing now and what it
+  made; press one to read its instructions whole. Haskap's checks and your decision
+  are said in a line after the steps, and become steps once they are reached.
+  **Graph** draws them as the live workflow.
+* **Deliverables**: what the run made, read from the first step to the last. Each
+  step that made something is a section: what it was for, who did it, what it says
+  it made, then the thing itself on the page: the report, the pictures, the video or
+  3D model, the files a code change touched. Press one to open it whole; each has
+  **Download**. Where a step built a web page, the page itself is there, running, as
+  that step left it: press it to use it, as on a computer or a phone, or open it in
+  your browser (see below). The steps still to come, or that made nothing, follow by name. With
+  more than eight there is a search. Last, folded, are **Haskap's notes**, the files
+  it keeps for itself.
+* **Activity**: everything that happened, oldest first as the chat reads, from the
+  owner's first message through the run. Each turn and each step is one line
+  that opens to show everything in it. It filters to searches, model requests
+  and problems, and has a search.
+* **Changes**: what changed in the code so far, file by file, with the step that
+  changed each; then what Haskap changed in its own notes.
+* **Terminal**: the commands each step ran, and those Haskap refused, with why;
+  and the commands run in the chat, with what they printed. A run's commands are
+  recorded without their output.
+
+Nothing long opens by itself. A change of more than three files starts as the list
+of its files, with a search once there are more than eight; with many deliverables or
+commands, only the latest are open. Press a heading to open or fold it, or use **Expand all** and
+**Collapse all**; what you open or fold stays so while the run goes on. Drag the
+panel's edge to make it wider or narrower (or focus it and use the arrow keys);
+double-click the edge to reset it. While you arrange the page (hold a part of it, or
+press Ctrl+Shift+Space), drag the **Workspace** button or the agents' button to the
+other side of the top bar, or use the arrow keys: what each opens then opens on that
+side. This browser remembers it.
+
+**The page a step built.** When a step ends, Haskap looks in the run's copy of the
+project for a page a browser can open: a build's folder (`dist`, `build`, `out` and
+the like) or a plain site's `index.html`. If the step changed it, a copy is kept with
+the run. Haskap builds nothing for it, so a project whose agent did not build it shows
+its files alone, and a site that needs a server or a database of its own may show only
+in part. The page runs in your browser on an address of its own on this computer, sealed
+off: it can load its own files and nothing else, so fonts and pictures it takes from the
+internet are missing, and it can reach neither the internet nor Haskap. It is shown on the
+computer Haskap runs on, not through remote access.
+
+Each step that ends is a short line in the chat.
 
 Each entry runs as its makers published it, at its pinned version, under the
 same controls ([What every entry gets](entries.md#what-every-entry-gets)):

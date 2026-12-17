@@ -788,6 +788,7 @@ httpx==0.28.1 \
     #   -r requirements.in
     #   groq
     #   ollama
+    #   sweatstack
 httpx2==2.16.0 \
     --hash=sha256:0d54c98128e8f2ff7fbbde0fca8c359e5f032edeaaaac443cdb7f31f685bcd7f \
     --hash=sha256:fd2c5d7909e8d86fe92d53020c310ca0e4e431b838c207c5754b9bbf0308d49a
@@ -796,7 +797,6 @@ httpx2==2.16.0 \
     #   google-genai
     #   mistralai
     #   openai
-    #   sweatstack
 idna==3.20 \
     --hash=sha256:a7db850025b95ded1eae8a46181a1a6c56c92c96f0e2b005d9ff8dc0210cab44 \
     --hash=sha256:ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c
@@ -1624,10 +1624,6 @@ ollama==0.6.3 \
     --hash=sha256:41fc49a8095c4a75939c4c1f8582e4d0671692fb6eac2a5a7ede8c9872b67096 \
     --hash=sha256:6a20bc42c1a5f889295d7ec490d35e5132fc31f339561530f43a8abd4dbfe508
     # via -r requirements.in
-open-sport-taxonomy==0.11.0 \
-    --hash=sha256:5bf8774e04f35bfbb2ad3514bc090bbe8342137ef4fcd2185829b5d9ecd64ac6 \
-    --hash=sha256:94bd9ba527f5bfc4a1cacbd16e97953a3122e03d60e9f567b9b5fbde9055f91a
-    # via sweatstack
 openai==3.51.0 \
     --hash=sha256:1cc9b80eb0f1dc15fa45fbc122ba2c99b7e5302548060c01db5719fa6181a6a9 \
     --hash=sha256:802b7e8c6ff8cf4d59a2a163126c10ce472adf0409ac41fdaadd47c9b4ed091a
@@ -1722,6 +1718,7 @@ pandas==3.1.1 \
     #   geopandas
     #   seaborn
     #   statsmodels
+    #   sweatstack
     #   yfinance
 parso==0.8.7 \
     --hash=sha256:a8926eb2a1b915486941fdbd31e86a4baf88fe8c210f25f2f35ecec5b574ca1c \
@@ -1958,7 +1955,9 @@ pyarrow==26.0.1 \
     --hash=sha256:ec196b35270263eda71fc3f43bd31a89b778c6787f19872df5abb9d4264057ff \
     --hash=sha256:ed1e19bfaf79565b74e3b0a45a0ba6d05620e68d5a5b48a8193c2bbee7cf5484 \
     --hash=sha256:f71221bbc7707e3fad920d0478db9350791d4714ec445299ee0d56559fbc156c
-    # via -r requirements.in
+    # via
+    #   -r requirements.in
+    #   sweatstack
 pyasn1==0.6.5 \
     --hash=sha256:4017b0fce125096b8573b39c989fdb1a4b19cf761e683398184550fea0e66587 \
     --hash=sha256:6b11616a6bcf3a40e635f082bb232fa57b5e0dd7f517bd7ddd69ec3794508a47
@@ -1981,7 +1980,6 @@ pydantic==2.14.3 \
     #   groq
     #   mistralai
     #   ollama
-    #   open-sport-taxonomy
     #   openai
     #   sweatstack
 pydantic-core==2.50.4 \
@@ -2870,9 +2868,9 @@ statsmodels==0.15.0 \
     --hash=sha256:edd803f4606061af8c7a83e2326ea294cbfa802a908dfbda4a88347301fb6820 \
     --hash=sha256:edee066ac9b171d95c3de925225331a21de1deb5b6452f252bc853e44566e72b
     # via -r requirements.in
-sweatstack==0.100.0 \
-    --hash=sha256:25401e7dabe977dd2cff0bd70362b1c578e7681c75af7b9e3f439ee2180798f4 \
-    --hash=sha256:ef8195973a21fbd6f4c44ef74cdf1e032a696e037d52e9869e9eaf604fcaa914
+sweatstack==0.51.0 \
+    --hash=sha256:366460c5332a957067e19005697fd967ef932afcbf09253a8f06356768385316 \
+    --hash=sha256:cd511a37dc6e5853528085b2957b5fcf6773e3e6cec39d595403a44163710029
     # via -r requirements.in
 tenacity==9.1.4 \
     --hash=sha256:6095a360c919085f28c6527de529e76a06ad89b23659fa881ae0649b867a9d55 \

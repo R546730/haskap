@@ -457,7 +457,7 @@ def test_every_built_in_agent_has_a_default_roster(monkeypatch):
              o("claude-code", "anthropic/claude-sonnet-5-5", "anthropic", i=2),
              o("chatgpt", "openai/gpt-6.1-sol", "openai", i=3),
              o("chatgpt", "openai/gpt-6-astra", "openai", i=4),
-             o("kimi-code", "kimi-code/k3", "moonshot", i=5)]
+             o("kimi-code", "kimi-code/k3.1-pro", "moonshot", i=5)]
     paid = [o("openrouter", "openrouter/google/gemini-4-argon", "google", "api", 6),
             o("anthropic", "anthropic/claude-opus-5-5", "anthropic", "api", 7)]
     local = [o("local", "local/qwen3-coder", "qwen", "local", 8)]

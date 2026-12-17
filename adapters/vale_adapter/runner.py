@@ -9,7 +9,10 @@
 #   (harness.checks.findings).
 #   In a person's own run a project with a .vale.ini of its own is checked by it, as Vale
 #   checks it (its styles, vocabularies and globs, its inline comments honoured), in the
-#   working copy itself; the task's "vale:" lines give its other options (--minAlertLevel,
+#   working copy itself; a "vale: --config <file of the working copy>" line names that
+#   configuration where it is not at the top (docs/.vale.ini), treated as the project's own
+#   (its packages synced the same way), and the person's Library files are checked beside the
+#   working copy's. The task's "vale:" lines give its other options (--minAlertLevel,
 #   --filter, --glob, --ext...). Acting as a check (RunContext.as_check), and for a project
 #   with no configuration of its own, its prose files are copied into the scratch (and only
 #   they), so a .vale.ini or styles of its own are not read, and acting as a check its inline
@@ -21,8 +24,10 @@
 #   StylesPath before it runs there, as its documentation has a project run it; acting as a
 #   check nothing is fetched. Its other commands are entry points of their own: `fix`
 #   (`vale fix --apply`: every alert with one unambiguous fix fixed in the working copy, its
-#   report of what it applied and skipped kept) and `metrics` (`vale ls-metrics`: each file's
-#   words, sentences, paragraphs and markup counts, as its JSON).
+#   report of what it applied and skipped kept), `metrics` (`vale ls-metrics`: each file's
+#   words, sentences, paragraphs and markup counts, as its JSON) and `test` (`vale test`: the
+#   test cases a person keeps beside their own Vale rules run and reported as JSON, with
+#   --coverage where asked).
 #   Every format Vale reads is read (FORMATS): those it parses itself (Markdown, MDX, MyST,
 #   Quarto, QDoc, Org, HTML, notebooks, text, and source code's comments by the pinned
 #   tree-sitter grammars), and those it reads through another program, each pinned in its
@@ -50,9 +55,10 @@ from harness.entries.contract import Outcome
 
 SHIM = Path(__file__).resolve().parent / "shim" / "haskap_vale_run.py"
 REPORT = "vale.json"
-# The reports of its other commands: `fix --apply` and `ls-metrics`.
+# The reports of its other commands: `fix --apply`, `ls-metrics` and `test`.
 FIX_REPORT = "vale-fix.json"
 METRICS = "vale-metrics.json"
+TEST_REPORT = "vale-test.json"
 # The names its configuration search looks for at the top of a project, in its order
 # (internal/core/config.go: configNames, then nestedConfigNames).
 CONFIG_NAMES = (".vale", "_vale", "vale.ini", ".vale.ini", "_vale.ini", ".config/vale.ini")
@@ -138,11 +144,13 @@ DEFAULT_STYLES = ("Microsoft",)
 # Its own exit codes with --no-exit: 0 it ran (alerts or none); anything else, it failed.
 FAILED = {1: "it could not run (a bad option, configuration or file)",
           2: "it could not run (a bad option, configuration or file)"}
-# Its options the task may not give: the run's report; and, acting as a check, what would read
-# another configuration or leave alerts or files out.
-REFUSED = ("--output", "--no-exit", "--config", "--apply")
-CHECK_REFUSED = ("--minAlertLevel", "--filter", "--glob", "--ext", "--ignore-syntax",
-                 "--sources")
+# Its options the task may not give: the run's report and its apply switch (the fix entry
+# point's); and, acting as a check, what would read another configuration or leave alerts or
+# files out. In a person's own run `--config` names the project's configuration (own_config,
+# below); acting as a check it is refused.
+REFUSED = ("--output", "--no-exit", "--apply")
+CHECK_REFUSED = ("--config", "--minAlertLevel", "--filter", "--glob", "--ext",
+                 "--ignore-syntax", "--sources")
 
 
 # Copies the prose files of ``workspace`` (no links, nothing in SKIPPED) into ``dest`` at the
@@ -258,6 +266,36 @@ def styles(ctx) -> tuple[str, ...]:
         raise ValueError(f"no Vale style {', '.join(unknown) or '(none named)'} is installed "
                          f"(installed: {', '.join(STYLES)})")
     return tuple(dict.fromkeys(known[s.lower()] for s in picked))
+
+
+# Returns: (``options`` without its --config, the file it named or None): given as
+#   "--config x" or "--config=x".
+def take_config(options: list[str]) -> tuple[list[str], str | None]:
+    out: list[str] = []
+    value = None
+    i = 0
+    while i < len(options):
+        a = options[i]
+        if a == "--config" and i + 1 < len(options):
+            value, i = options[i + 1], i + 2
+            continue
+        if a.startswith("--config="):
+            value = a.split("=", 1)[1]
+        else:
+            out.append(a)
+        i += 1
+    return out, value
+
+
+# Returns: The configuration file the vale: --config line names, by its absolute path, as Vale
+#   reads a --config path from where it starts (the working copy).
+# Errors: ValueError when it is not a file of the working copy.
+def config_file(workspace: Path, named: str) -> Path:
+    ws = Path(workspace).resolve()
+    path = (ws / named).resolve()
+    if not path.is_relative_to(ws) or not path.is_file():
+        raise ValueError(f"the Vale config {named!r} is not a file of the working copy")
+    return path
 
 
 # Returns: The project's own configuration file at the top of ``workspace`` (the first of
@@ -393,8 +431,16 @@ class _Runner:
         point = getattr(getattr(ctx, "entry_point", None), "id", "lint")
         own = scanner.honours_project(ctx)
         options = scanner.task_options(ctx, "vale", REFUSED + (() if own else CHECK_REFUSED))
+        # A person's own --config names the project's configuration (treated as project_config
+        # below), wherever in the working copy it is; acting as a check it is refused above.
+        own_config = None
+        if own:
+            options, named = take_config(options)
+            if named is not None:
+                own_config = config_file(ctx.workspace, named)
         vale = str(scanner.program(ctx))
-        out = ctx.outputs_dir / {"fix": FIX_REPORT, "metrics": METRICS}.get(point, REPORT)
+        out = ctx.outputs_dir / {"fix": FIX_REPORT, "metrics": METRICS,
+                                 "test": TEST_REPORT}.get(point, REPORT)
         # A shell started as `exec`, the arguments passed as arguments: its JSON kept whole.
         run = ["/bin/sh", "-c", 'exec "$@" > "$HASKAP_VALE_JSON"', "sh"]
         # The programs it reads other formats through, on its PATH (and their launchers).
@@ -411,14 +457,32 @@ class _Runner:
                 where = where.parent
             argv = [*run, vale, *options, "ls-metrics", str(where) if where else "."]
             return scanner.plan(ctx, argv, env, ro=[*more, *([where] if where else [])])
+        if point == "test":
+            # Its `vale test`: the test cases kept beside a style's rules (its tests: list or a
+            # .test.yml file) run and reported as JSON, with --coverage where the task asks.
+            # The working copy's rule folders, or the Library's, read-only.
+            given = ctx.inputs.get("library")
+            where = Path(given) if given is not None else None
+            if where is not None and where.is_file():
+                where = where.parent
+            argv = [*run, vale, "--no-global", "--output", "JSON", *options, "test",
+                    str(where) if where else "."]
+            return scanner.plan(ctx, argv, env, ro=[*more, *([where] if where else [])])
         writes = point == "fix"
-        config = project_config(ctx.workspace) if own else None
+        config = own_config or (project_config(ctx.workspace) if own else None)
+        library = (getattr(ctx, "inputs", None) or {}).get("library")
         if config is not None:
             names, styles_path = packages(config)
+            # A --config the person named is passed as its path; a top-level .vale.ini Vale
+            # finds itself (chdir). The person's Library files are a second target besides ".".
+            flag = ["--config", str(own_config)] if own_config is not None else []
+            lib_target = [str(Path(library).resolve())] if library is not None else []
             if not names and not has_dita(ctx.workspace):
                 # The project's own configuration, in the working copy itself.
-                argv = [*run, *command(vale, point, [], options, ["."])]
-                return scanner.plan(ctx, argv, env, ro=more, writes=writes)
+                argv = [*run, *command(vale, point, flag, options, [".", *lib_target])]
+                return scanner.plan(ctx, argv, env, ro=(*more, *([Path(library)] if library
+                                                                 is not None else [])),
+                                    writes=writes)
             # Its packages, synced by Vale into its StylesPath in a copy of the project (the
             # working copy stays as it is), then its command there; a fix's change written
             # back to the working copy. A project with DITA files is checked in the copy too:
@@ -434,11 +498,16 @@ class _Runner:
                 sync += ["--styles", str(project / config.parent.relative_to(ctx.workspace)
                                          / styles_path)]
             back = ["--back", str(ctx.workspace)] if writes else []
+            # A named --config in the copy is at the same path as in the working copy; the
+            # Library's files are a second target, read-only.
+            copy_flag = (["--config", str(project / own_config.relative_to(ctx.workspace))]
+                         if own_config is not None else [])
             # Its helper syncs, then runs its command (and writes a fix back).
             argv = ["/usr/bin/python3", "-I", str(SHIM), "--out", str(out), *sync, *back, "--",
-                    *command(vale, point, [], options, ["."])]
-            plan = scanner.plan(ctx, argv, env, ro=(SHIM, *more), chdir=project,
-                                writes=writes)
+                    *command(vale, point, copy_flag, options, [".", *lib_target])]
+            plan = scanner.plan(ctx, argv, env, ro=(SHIM, *more, *([Path(library)] if library
+                                                                   is not None else [])),
+                                chdir=project, writes=writes)
             return dataclasses.replace(plan, hosts=package_hosts(names)) if names else plan
         # Haskap's own configuration: every file it copies (or fixes) is one of FORMATS whose
         # reader is here, so one section reads them all.
@@ -469,7 +538,7 @@ class _Runner:
 
     def interpret(self, ctx, returncode, outputs, problems):
         point = getattr(getattr(ctx, "entry_point", None), "id", "lint")
-        if point in ("fix", "metrics"):
+        if point in ("fix", "metrics", "test"):
             return self._other(ctx, point, returncode, outputs, problems)
         if returncode != 0:
             why = FAILED.get(returncode, "")
@@ -498,9 +567,9 @@ class _Runner:
                        detail=with_unread(ctx, f"Vale found {n} prose alerts"
                                           + ("." if n else " (none)." )))
 
-    # Returns: How its `fix --apply` or `ls-metrics` run ended, from its status and JSON.
+    # Returns: How its `fix --apply`, `ls-metrics` or `test` run ended, from its status and JSON.
     def _other(self, ctx, point, returncode, outputs, problems):
-        name = FIX_REPORT if point == "fix" else METRICS
+        name = {"fix": FIX_REPORT, "metrics": METRICS, "test": TEST_REPORT}[point]
         try:
             text = (ctx.outputs_dir / name).read_text(encoding="utf-8").strip()
             # (Its fix prints null when no file had an alert to fix.)
@@ -508,6 +577,19 @@ class _Runner:
             usable = data is not None or point == "fix"
         except (OSError, ValueError):
             data, usable = None, False
+        if point == "test":
+            # `vale test` exits 1 when cases fail (they ran and reported) and 2 when a case
+            # could not run (a broken configuration); its report is a JSON object.
+            if returncode in (0, 1) and isinstance(data, dict):
+                passed, failed = int(data.get("passed") or 0), int(data.get("failed") or 0)
+                uncovered = data.get("uncovered") or []
+                return Outcome(status="completed", outputs=outputs, problems=problems,
+                               detail=f"Vale ran its test cases: {passed} passed, {failed} "
+                                      "failed" + (f"; {len(uncovered)} rules uncovered."
+                                                  if uncovered else "."))
+            why = FAILED.get(returncode, "its report is not usable")
+            return Outcome(status="failed", outputs=outputs, problems=problems,
+                           detail=f"Vale test exited with status {returncode}: {why}.")
         if returncode != 0 or not usable:
             why = FAILED.get(returncode, "")
             return Outcome(status="failed", outputs=outputs, problems=problems,

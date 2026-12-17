@@ -289,6 +289,38 @@ def test_its_web_tools_are_haskaps(tmp_path):
     assert runner.mcp_settings(_ctx(tmp_path / "b")) == {"mcpServers": {}}
 
 
+# A task's "roo:" line can start it in another mode (--mode <id>): parsed on its own, and in the
+# launch its line is kept out of the prompt while --mode reaches the command line; anything other
+# than a mode on the line is refused.
+def test_a_roo_line_starts_it_in_another_mode(tmp_path):
+    from adapters.roo_cli_adapter import runner
+
+    task = tmp_path / "t.md"
+    task.write_text("Design it.\nroo: --mode architect\n")
+    assert runner.task_options(task) == ["--mode", "architect"]
+    task.write_text("Ask it.\nroo: --mode=ask\n")
+    assert runner.task_options(task) == ["--mode", "ask"]
+    for line in ("roo: --provider openai", "roo: --model gpt-x", "roo: --mode",
+                 "roo: --require-approval"):
+        task.write_text("Do it.\n" + line + "\n")
+        with pytest.raises(ValueError):
+            runner.task_options(task)
+
+
+@pytest.mark.skipif(_installed() is None, reason="Roo Code CLI is not installed here")
+def test_a_roo_mode_line_reaches_the_command_line_and_leaves_the_prompt(tmp_path):
+    from adapters.roo_cli_adapter import runner
+
+    ctx = _ctx(tmp_path)
+    (tmp_path / "task.md").write_text("Plan the refactor.\nroo: --mode architect\n")
+    plan = runner.RUNNER.prepare(ctx)
+    argv = list(plan.argv)
+    assert argv[argv.index("--mode") + 1] == "architect"
+    # The prompt file it is given carries the task without its "roo:" line.
+    prompt = Path(argv[argv.index("--prompt-file") + 1]).read_text()
+    assert prompt == "Plan the refactor.\n"
+
+
 def _ready() -> bool:
     from tests.entries.test_run_entry import _bwrap_works
 

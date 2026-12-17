@@ -199,7 +199,7 @@ def test_the_researcher_says_which_plans_can_search(monkeypatch):
         {"name": n, "available": n == "Claude"} for n in names])
     rows = {a["id"]: a for a in agents_page.library(None)["agents"]}
     [line] = rows["researcher"]["feature_needs"]
-    assert line["met"] and line["done"] == "✓ Web search: Claude plan connected"
+    assert line["met"] and line["done"] == "✓ Web search: uses your Claude plan"
 
 
 # Checks that an entry a guest runs that is not installed here says so in its Runs row in the

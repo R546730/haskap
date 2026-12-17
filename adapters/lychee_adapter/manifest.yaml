@@ -65,8 +65,8 @@ entry_points:
     argv: [lychee, --offline]
     inputs:
       # Optional: "lychee: <its options>" lines (--base-url, --root-dir, --exclude, --remap,
-      # --fallback-extensions...); for check-web, "url: https://..." lines name a site or page
-      # to check instead of the working copy.
+      # --fallback-extensions...); and a "formats:" line for its other reports (markdown,
+      # junit, detailed, compact).
       - {name: task, kind: task, required: false}
       # Files from your Library, read-only (harness.entries.run).
       - {name: library, kind: files, required: false}
@@ -76,6 +76,8 @@ entry_points:
       # The same broken links as SARIF 2.1.0 (each an error), written by the adapter from
       # lychee's summary, so it can act as a check.
       - {name: findings, kind: scan-findings, glob: findings.sarif.json}
+      # Its other reports, as the task's formats: line asks, each its own run.
+      - {name: reports, kind: document, glob: "reports/*", required: false}
     timeout_s: 1800
     check: {findings: findings}
   - id: check-web
@@ -85,14 +87,20 @@ entry_points:
     argv: [lychee]
     inputs:
       # Optional: "lychee: <its options>" lines (--base-url, --root-dir, --exclude, --remap,
-      # --fallback-extensions, --include-mail...); for check-web, "url: https://..." lines
-      # name a site or page to check instead of the working copy.
+      # --fallback-extensions, --include-mail...); "url: https://..." lines name a site or page
+      # to check instead of the working copy; and a "formats:" line for its other reports.
       - {name: task, kind: task, required: false}
+      # Your own app or intranet page, its address (http://127.0.0.1:3000/, http://10.0.0.5/):
+      # the one private or loopback origin its jail may reach besides the public web
+      # (network.target: app), checked first, confirmed by you, every connection recorded.
+      - {name: target, kind: task, required: false}
       # Files from your Library, read-only (harness.entries.run).
       - {name: library, kind: files, required: false}
     outputs:
       - {name: links, kind: data, glob: links.json}
       - {name: findings, kind: scan-findings, glob: findings.sarif.json}
+      # Its other reports, as the task's formats: line asks, each its own run.
+      - {name: reports, kind: document, glob: "reports/*", required: false}
     timeout_s: 1800
     check: {findings: findings}
 models:
@@ -117,6 +125,9 @@ network:
   # port 25 only to the mail servers it named (or, for a domain literal, user@[address], to that
   # public address, with no look-up, as lychee does), no message sent, each step recorded.
   mail: true
+  # Your own app or intranet page under check (check-web's target input): exactly that address,
+  # on any port, a private or this computer's loopback one, which you confirm at approval.
+  target: app
 # The person's GitHub account, optional: its token is lychee's (GITHUB_TOKEN), so its
 # github.com links are checked on it rather than GitHub's limits for anonymous requests.
 accounts: [github]
@@ -142,7 +153,7 @@ risk:
   reasons:
     - Reads the working copy read-only and writes only its report; calls no model and runs no command of its own. Offline, or, checking web links, it reaches public pages only, through Haskap's public-web way out.
 tests:
-  offline: [tests/entries/test_scanner_entries.py, tests/entries/test_lychee_mail.py]
+  offline: [tests/entries/test_scanner_entries.py, tests/entries/test_lychee_mail.py, tests/entries/test_lychee_adapter.py]
 # Its own steps, from lychee (lychee-bin/src/main.rs: run; lychee-bin/src/commands/check.rs:
 # requests side by side; lychee-lib/src/client.rs: check; lychee-lib/src/checker/website.rs
 # and retry.rs: up to 3 retries on server errors, 429 and timeouts; ratelimit/config.rs: 10 at

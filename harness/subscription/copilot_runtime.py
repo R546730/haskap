@@ -13,9 +13,14 @@
 # * Haskap's tools through Haskap's MCP bridge (``--additional-mcp-config``), allowed by name
 #   (``--allow-tool haskap``), and the CLI's own tools denied (``--deny-tool`` for shell, write,
 #   read, url and memory: "Deny rules win over every allow"); in -p mode a tool request no rule
-#   allows is denied, never asked. Its built-in MCP servers (GitHub's, with web search), the
-#   working folder's instructions, the ask-user tool, the temporary folder, its telemetry and
-#   its history sync are off.
+#   allows is denied, never asked. Its built-in MCP servers, the working folder's instructions,
+#   the ask-user tool, the temporary folder, its telemetry and its history sync are off.
+# * in a session granted web search only, one tool of GitHub's own built-in MCP server,
+#   ``web_search`` (named in the agent file and by ``--add-github-mcp-tool``, which gives that tool
+#   in place of the server's others). The CLI reports each search with its query and, in its
+#   result, ``citableSources``: the title, address and excerpt of each page it found (checked on
+#   the pinned 1.0.119 against a local stand-in, 2026-12-15). Those are the search's results; the
+#   answer GitHub's search wrote beside them is not read.
 # * the session continued with ``--session-id`` (the CLI keeps it in its own folder).
 # What the turn did is read from the CLI's JSONL output (``--output-format json``): each model
 # request as it starts (``assistant.turn_start``) and its tokens (``assistant.usage``), each tool
@@ -62,6 +67,10 @@ from harness.subscription.codex_runtime import (
 
 PROVIDER = "copilot"
 MCP_SERVER = "haskap"
+# The CLI's built-in MCP servers: GitHub's, whose web search a session may be granted, and the
+# other, always off.
+SEARCH_SERVER, OTHER_SERVER = "github-mcp-server", "githubiq"
+SEARCH_TOOL = "web_search"
 # The CLI's own tools, denied by kind (`copilot help permissions`): every shell command, every
 # file write and read by its built-in tools, every URL and memory.
 DENIED = ("shell", "write", "read", "url", "memory")
@@ -85,12 +94,13 @@ def schema_note(schema: dict | None) -> str:
 
 
 # Returns: The session's agent file: its name, Haskap's tools only (none without a tool server),
-#   and the instructions as its body when they fit GitHub's limit.
-def agent_file(name: str, instructions: str, tools: bool) -> str:
+#   GitHub's web search when granted (``search``), and the instructions as its body when they fit GitHub's limit.
+def agent_file(name: str, instructions: str, tools: bool, search: bool = False) -> str:
     body = instructions.strip()
     if len(body) > AGENT_PROMPT_MAX:
         body = "Follow the instructions given at the start of the first message."
-    allowed = [f"{MCP_SERVER}/*"] if tools else []
+    allowed = ([f"{MCP_SERVER}/*"] if tools else []) \
+        + ([f"{SEARCH_SERVER}/{SEARCH_TOOL}"] if search else [])
     return ("---\n" f"name: {name}\n"
             "description: A Haskap role, with Haskap's tools only\n"
             f"tools: {json.dumps(allowed)}\n---\n"
@@ -277,14 +287,19 @@ class CopilotRuntime:
     #   ``agentMessage``; ``context`` the call's context strategy; ``search`` refused (the
     #   session has no web search of its own here).
     def __init__(self, *, instructions: str, tools_socket: Path | None = None, on_item=None,
-                 search: bool = False, context=None, **_ignored):
+                 search: bool = False, search_cap: int | None = None, search_budget=None,
+                 context=None, **_ignored):
         self.instructions = instructions
         self.tools_socket = Path(tools_socket) if tools_socket else None
         self.on_item = on_item
         self.on_started = None
         self.search = bool(search)
         self.context = context
-        self.allowance = None
+        # The searches this session may start (none limited unless a cap is given): counted as the
+        # CLI reports each starting, the turn ended at the first one past them.
+        from harness.subscription import search_cap as _cap
+
+        self.allowance = _cap.Allowance(search_cap, budget=search_budget) if self.search else None
         self.boundary: dict = {}
         self.proc: subprocess.Popen | None = None
         self._plock = threading.Lock()
@@ -308,9 +323,6 @@ class CopilotRuntime:
     # Returns: {"version"}.
     # Errors: RuntimeUnavailable.
     def start(self) -> dict:
-        if self.search:
-            raise RuntimeUnavailable("a GitHub Copilot session in Haskap has no web search of "
-                                     "its own; Haskap's search is used instead")
         why = cli.refusal()
         if why:
             raise RuntimeUnavailable(why)
@@ -324,7 +336,8 @@ class CopilotRuntime:
         d.mkdir(parents=True, exist_ok=True)
         os.chmod(d, 0o700)
         self._agent_path().write_text(agent_file(self._name, self.instructions,
-                                                 self.tools_socket is not None), encoding="utf-8")
+                                                 self.tools_socket is not None, self.search),
+                                      encoding="utf-8")
         bridge = cli.copilot_home() / "mcp_bridge.py"
         if not bridge.is_file() or bridge.read_text(encoding="utf-8") != BRIDGE.read_text(encoding="utf-8"):
             bridge.write_text(BRIDGE.read_text(encoding="utf-8"), encoding="utf-8")
@@ -381,7 +394,10 @@ class CopilotRuntime:
     def flags(self, thread_id: str, text: str, *, images: list[str], effort: str | None,
               usage_file: Path) -> list[str]:
         out = ["--no-auto-update", "--output-format", "json", "--session-id", thread_id,
-               "--agent", self._name, "--no-ask-user", "--disable-builtin-mcps",
+               "--agent", self._name, "--no-ask-user",
+               *(("--disable-mcp-server", OTHER_SERVER, "--add-github-mcp-tool", SEARCH_TOOL,
+                  "--allow-tool", f"{SEARCH_SERVER}({SEARCH_TOOL})")
+                 if self.search else ("--disable-builtin-mcps",)),
                "--no-custom-instructions", "--disallow-temp-dir", "--disable-client-telemetry",
                "--sync-session=off", "--no-color", "--log-level", "error",
                "--usage-output-file", str(usage_file)]
@@ -496,6 +512,8 @@ class CopilotRuntime:
         calls: dict[str, dict] = {}
         texts: list[str] = []
         stop: dict = {}
+        # Why the account's policy keeps GitHub's server, and its search, off ("" when it does not).
+        policy = ""
         bound = {"code": "haskapRequestBound",
                  "message": f"stopped at the request bound of {max_requests}"}
 
@@ -562,6 +580,21 @@ class CopilotRuntime:
                 tool = str(data.get("mcpToolName") or data.get("toolName") or "")
                 calls[cid] = {"tool": tool, "server": server,
                               "arguments": data.get("arguments") or {}}
+                if self._is_search(server, tool):
+                    if not self.allowance.start(cid):
+                        self._over_allowance(cid, data.get("arguments") or {}, out)
+                        calls.pop(cid, None)
+                        if not stop:
+                            from harness.subscription import search_cap
+
+                            stop = {"code": search_cap.CODE,
+                                    "message": search_cap.message(int(self.allowance.cap or 0))}
+                            _end(proc)
+                        continue
+                    if self.on_started is not None:
+                        self.on_started({"type": "webSearch", "id": cid, "status": "inProgress",
+                                         "query": str((data.get("arguments") or {}).get("query")
+                                                      or "")})
                 if server == MCP_SERVER and self.gate is not None:
                     self.gate.started(tool, data.get("arguments") or {})
                 if server != MCP_SERVER and at_grant() and not stop:
@@ -580,6 +613,12 @@ class CopilotRuntime:
                 ok = bool(data.get("success"))
                 res = data.get("result") if isinstance(data.get("result"), dict) else {}
                 body = str(res.get("content") or "")
+                if self._is_search(c["server"], c["tool"]):
+                    item = self._search_item(cid, c["arguments"], ok, res, data.get("error"))
+                    out.items.append(item)
+                    if self.on_item is not None:
+                        self.on_item(item)
+                    continue
                 if c["server"] != MCP_SERVER:
                     if ok and not stop:
                         # A tool of the CLI's own ran: outside what Haskap allows.
@@ -606,6 +645,8 @@ class CopilotRuntime:
                     # passed only within the grant; this holds a turn without one).
                     stop = bound
                     _end(proc)
+            elif kind == "session.warning" and data.get("warningType") == "policy":
+                policy = str(data.get("message") or "")[:400]
             elif kind == "session.error":
                 session_error = {
                     "code": "copilot_" + str(data.get("errorType") or "error"),
@@ -619,6 +660,12 @@ class CopilotRuntime:
             proc.wait(timeout=10)
         if proc.poll() is None:
             _end(proc, hard=True)
+        if self.search and policy and not any(i.get("type") == "webSearch" for i in out.items):
+            # The account may not use GitHub's server: said as the search it could not run.
+            item = self._search_item("policy", {}, False, {}, {"message": policy})
+            out.items.append(item)
+            if self.on_item is not None:
+                self.on_item(item)
         usage = _usage_file(usage_file)
         out.usage = {"inputTokens": sum(u["inputTokens"] for u in out.request_usage),
                      "outputTokens": sum(u["outputTokens"] for u in out.request_usage),
@@ -650,6 +697,38 @@ class CopilotRuntime:
                 "message": (f"the GitHub Copilot CLI ended with code {code}"
                             + (f": {' '.join(err_tail)[:300]}" if err_tail else ""))}
         return out
+
+    # ---- web search
+
+    # Whether a call of ``server``'s ``tool`` is the web search this session was granted.
+    def _is_search(self, server: str, tool: str) -> bool:
+        return self.search and server == SEARCH_SERVER and tool == SEARCH_TOOL
+
+    # Returns: The record of search ``cid``: its query and, when it ran, the pages the CLI reports it
+    #   found (``citableSources``), never a link only the answer beside them names; else why not.
+    def _search_item(self, cid: str, arguments: dict, ok: bool, result: dict, error) -> dict:
+        found = [{"title": str(s.get("title") or ""), "url": str(s.get("url") or ""),
+                  "snippet": str(s.get("content") or "")}
+                 for s in result.get("citableSources") or [] if isinstance(s, dict)]
+        why = (error.get("message") if isinstance(error, dict) else "") or result.get("content")
+        return self.allowance.stamp({
+            "type": "webSearch", "id": cid, "query": str(arguments.get("query") or ""),
+            "action": {"type": "search"}, "tool": f"{SEARCH_SERVER}/{SEARCH_TOOL}",
+            "results": found if ok else None, "status": "completed" if ok else "failed",
+            **({} if ok else {"error": {"message": str(
+                why or "the search failed and the Copilot CLI gave no reason")[:400]}})})
+
+    # Records search ``cid``, started past the session's allowance: no results are taken from it.
+    def _over_allowance(self, cid: str, arguments: dict, out: TurnResult) -> None:
+        from harness.subscription import search_cap
+
+        item = search_cap.limit_item({"id": cid, "query": str(arguments.get("query") or "")},
+                                     int(self.allowance.cap or 0),
+                                     tool=f"{SEARCH_SERVER}/{SEARCH_TOOL}",
+                                     run=self.allowance.why == "run")
+        out.items.append(item)
+        if self.on_item is not None:
+            self.on_item(item)
 
     # ---- ending
 

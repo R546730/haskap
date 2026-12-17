@@ -746,3 +746,30 @@ def test_kimi_skill_folders_join_an_existing_extra_skill_dirs(tmp_path):
     path.write_text('model = "m"\n[loop]\nx = 1\n', encoding="utf-8")
     host_agents.kimi_with_skill_dirs(path, ["b"])
     assert tomllib.loads(path.read_text(encoding="utf-8"))["extra_skill_dirs"] == ["b"]
+
+
+# Kimi reasons and reads images where the model can (config.toml model capabilities "thinking"
+# and "image_in", src/kimi_cli/llm.py), from Haskap's capability registry.
+def test_its_model_capabilities_follow_the_registry(tmp_path, monkeypatch):
+    import tomllib as _toml
+    from dataclasses import dataclass
+
+    from adapters.kimi_cli_adapter import runner
+    from harness.catalog import capabilities
+
+    @dataclass
+    class _Cap:
+        caps: frozenset
+        reasoning: str
+
+    monkeypatch.setattr(capabilities, "reasons", lambda ref: True)
+    monkeypatch.setattr(capabilities, "capability",
+                        lambda route, model: _Cap(frozenset({"vision"}), "in_output"))
+    doc = _toml.loads(runner.config_text(_ctx(tmp_path), "/bin/true"))
+    assert set(doc["models"]["haskap"]["capabilities"]) == {"thinking", "image_in"}
+    monkeypatch.setattr(capabilities, "reasons", lambda ref: False)
+    monkeypatch.setattr(capabilities, "capability",
+                        lambda route, model: _Cap(frozenset(), "none"))
+    doc2 = _toml.loads(runner.config_text(_ctx(tmp_path / "b"), "/bin/true"))
+    assert "capabilities" not in doc2["models"]["haskap"]
+

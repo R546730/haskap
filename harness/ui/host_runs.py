@@ -49,6 +49,7 @@
 #                                           reports it now (?method= for a merge's checks)
 # GET  /api/entry-runs/<id>/live?after=  its live signals since the cursor given
 #                                           (harness.entries.signals.stream)
+# POST /api/entry-runs/<id>/site {node}  the address the page a step built is shown at (harness.ui.site_view)
 # GET  /api/entry-runs/<id>/deliverables  its deliverables by entry (harness.host.deliverables)
 # GET  /api/entry-runs/<id>/change        its code change as a diff, from what the run recorded
 #                                           (harness.host.deliverables.change_of)
@@ -1362,8 +1363,8 @@ def asking_of(folder: Path) -> list[dict]:
     return out
 
 
-# Returns: The run's events in words, oldest first: [{"at", "event", "text"}], at most
-#   MAX_EVENTS (the latest).
+# Returns: The run's events in words, oldest first: [{"at", "event", "text", "node" (the
+#   step it is about, "" for the run's own)}], at most MAX_EVENTS (the latest).
 def events_of(folder: Path, calls_model: bool = True) -> list[dict]:
     from harness.record.jsonl import read_jsonl
 
@@ -1375,7 +1376,8 @@ def events_of(folder: Path, calls_model: bool = True) -> list[dict]:
     for r in raw:
         text = event_words(r, calls_model)
         if text:
-            out.append({"at": str(r.get("ts") or ""), "event": str(r.get("event")), "text": text})
+            out.append({"at": str(r.get("ts") or ""), "event": str(r.get("event")), "text": text,
+                        "node": str(r.get("state") or r.get("node") or "")})
     return out[-MAX_EVENTS:]
 
 
@@ -1479,7 +1481,7 @@ def _entry_node(wf) -> dict:
 #   or null before a change was approved), "asking" (the questions its entry asked you and
 #   waits for the answers to, while it runs: asking_of), "rounds" (each time you asked for
 #   changes: rounds_of), "flow" (the steps you count: flow_of), "progress" ({"n", "of"}:
-#   progress_of) and harness.ui.run_finish.view_parts' "decision", "finish", "budget",
+#   progress_of), "stages" (every step with its state and times: stages_of) and harness.ui.run_finish.view_parts' "decision", "finish", "budget",
 #   "plan_limit", "failure", "retries", "left" and "scheduled"}.
 def view(state, run_id: str) -> tuple[int, dict]:
 
@@ -1501,6 +1503,8 @@ def view(state, run_id: str) -> tuple[int, dict]:
                    max_usd=started.get("max_usd"), spent_usd=None, started="", applied=None,
                    question="", reason="", approval_mode={}, changes=None,
                    steps=_steps_of(_read(_ui_dir(state, run_id) / "workflow.json")),
+                   stages=stages_of(folder, _read(_ui_dir(state, run_id) / "workflow.json"),
+                                    state_now),
                    plan=_plan_of(started))
         out["connect"] = _connect(None, started.get("entry"), [out["output"]])
         _money_said(out, started)
@@ -1556,7 +1560,8 @@ def view(state, run_id: str) -> tuple[int, dict]:
            "refused": _refused(state, run_id), "can": can}
     out.update(_entry_view(node.get("entry") or (started or {}).get("entry")))
     out.update(steps=_steps_of(wf), plan=_plan_of(started), flow=flow_of(wf),
-               progress=progress_of(folder, wf))
+               progress=progress_of(folder, wf),
+               stages=stages_of(folder, wf, st, out["outcome"]))
     settings = _read(folder / "host" / "run.json")
     machine = str((settings or {}).get("machine") or "") if isinstance(settings, dict) else ""
     out["where"] = {"id": machine, "name": _machine_name(machine)} if machine else None
@@ -1685,34 +1690,116 @@ def _steps_of(wf) -> list[dict]:
     return out
 
 
+# Returns: The nodes of a host workflow's data in the order they are first reached from its
+#   start, then any left.
+def _in_order(wf) -> list[dict]:
+    if not isinstance(wf, dict):
+        return []
+    nodes = {str(n.get("id")): n for n in wf.get("nodes") or [] if isinstance(n, dict)}
+    edges = [e for e in wf.get("edges") or [] if isinstance(e, dict)]
+    order, queue = [], [str(wf.get("start") or "")]
+    while queue:
+        nid = queue.pop(0)
+        if nid in order or nid not in nodes:
+            continue
+        order.append(nid)
+        queue += [str(e.get("to")) for e in edges if str(e.get("from")) == nid]
+    return [nodes[k] for k in order] + [n for k, n in nodes.items() if k not in order]
+
+
 # Returns: The steps of a host workflow's data the person counts ("step 2 of 4"), in the order
 #   they are first reached from its start: [{"id", "type" (entry | agent | extracted |
 #   person), "label", "entry", "model", "machine"}]; Haskap's own checks and the ends are not
 #   counted.
 def flow_of(wf) -> list[dict]:
-    if not isinstance(wf, dict):
-        return []
-    nodes = {str(n.get("id")): n for n in wf.get("nodes") or [] if isinstance(n, dict)}
-    edges = [e for e in wf.get("edges") or [] if isinstance(e, dict)]
-    order, seen, queue = [], set(), [str(wf.get("start") or "")]
-    while queue:
-        nid = queue.pop(0)
-        if nid in seen or nid not in nodes:
-            continue
-        seen.add(nid)
-        order.append(nid)
-        queue += [str(e.get("to")) for e in edges if str(e.get("from")) == nid]
-    order += [k for k in nodes if k not in seen]
     out = []
-    for nid in order:
-        n = nodes[nid]
+    for n in _in_order(wf):
         if n.get("type") not in ("entry", "agent", "extracted", "person"):
             continue
+        nid = str(n.get("id"))
         name = (_entry_view(n.get("entry"))["entry"] or {}).get("name") if n.get("entry") else ""
         out.append({"id": nid, "type": str(n.get("type")),
                     "label": str(n.get("label") or name or n.get("agent") or nid),
                     "entry": str(name or n.get("entry") or n.get("agent") or ""),
                     "model": str(n.get("model") or ""), "machine": str(n.get("machine") or "")})
+    return out
+
+
+# Returns: Whether step ``n`` (a node of a host workflow) works on a model: one of your agents does,
+#   an entry when its entry point calls one (harness.entries.manifest.calls_model).
+def _step_calls(n: dict) -> bool:
+    if n.get("type") != "entry":
+        return n.get("type") in ("agent", "extracted")
+    from harness.entries import registry
+    from harness.entries.manifest import calls_model
+
+    try:
+        e = registry.ran(str(n.get("entry") or ""))
+    except ValueError:
+        e = None
+    return e is not None and calls_model(e.manifest, str(n.get("entry_point") or "") or None)
+
+
+# Returns: Every step of run ``folder`` (its workflow's data ``wf``, the run now in ``state``) as
+#   its Workflow lists them, Haskap's checks included, in order: [{"id", "type", "label",
+#   "entry", "model" (its own, "" for the run's), "calls_model", "state" (planned | running |
+#   waiting | paused | stopped | interrupted | completed | warning | failed | skipped |
+#   not_reached: page/status.js), "began", "ended" (ISO times, "" when not known), "detail" (why
+#   it failed, "" else)}]. Only the round under way counts: the records after the last time the
+#   person asked for changes.
+def stages_of(folder: Path, wf, state: str, outcome: str = "") -> list[dict]:
+    from harness.record.jsonl import read_jsonl
+
+    try:
+        raw = [r for r in read_jsonl(Path(folder) / "audit.jsonl") if isinstance(r, dict)]
+    except (OSError, ValueError):
+        raw = []
+    last = max((k for k, r in enumerate(raw) if r.get("event") == "host_step"
+                and r.get("node_type") == "person" and r.get("outcome") == "revise"), default=-1)
+    began, ended, states, why = {}, {}, {}, {}
+    for r in raw[last + 1:]:
+        event, at = r.get("event"), str(r.get("ts") or "")
+        nid = str(r.get("state") or r.get("node") or "")
+        if event == "adapter_started":
+            began.setdefault(nid, at)
+            ended.pop(nid, None)
+            states[nid] = "running"
+        elif event == "adapter_finished" or event == "host_step":
+            how = str(r.get("status" if event == "adapter_finished" else "outcome") or "")
+            ended[nid] = at
+            states[nid] = "stopped" if how == "reject" else _NODE_STATE.get(how, "completed")
+            why[nid] = str(r.get("detail") or why.get(nid) or "")[:400]
+    waits = str((_read(Path(folder) / "host" / "status.json") or {}).get("node") or "")
+    out = []
+    for n in _in_order(wf):
+        if n.get("type") not in ("entry", "agent", "extracted", "check", "person"):
+            continue
+        nid = str(n.get("id"))
+        name = (_entry_view(n.get("entry"))["entry"] or {}).get("name") if n.get("entry") else ""
+        now = states.get(nid, "")
+        if state == "waiting" and nid == waits:
+            now = "waiting"
+        elif now == "running" and state != "running":
+            # (Under way when the run left it: said as the run itself is.)
+            now = state if state in ("paused", "interrupted") else "stopped"
+        elif not now:
+            now = ("planned" if state in ("running", "starting", "waiting", "paused")
+                   else "skipped" if outcome == "completed" else "not_reached")
+        out.append({"id": nid, "type": str(n.get("type")), "label": str(n.get("label") or ""),
+                    "title": str(n.get("title") or ""),
+                    "entry": str(name or n.get("entry") or n.get("agent") or ""),
+                    "model": str(n.get("model") or ""), "calls_model": _step_calls(n),
+                    "state": now, "began": began.get(nid, ""),
+                    "ended": ended.get(nid, "") if now != "running" else "",
+                    "detail": why.get(nid, "") if now in ("failed", "warning") else ""})
+    # (A check says only when it ends, and an entry's sandbox takes a moment to start: while the
+    # run goes on and no step says it is working, the next one is.)
+    if state == "running" and not any(x["state"] == "running" for x in out):
+        nxt = next((x for x in out if x["state"] == "planned"), None)
+        if nxt is not None:
+            nxt["state"] = "running"
+            before = [x["ended"] for x in out[:out.index(nxt)] if x["ended"]]
+            nxt["began"] = max(before, default="")
     return out
 
 
@@ -2172,7 +2259,7 @@ def publish_step(state, run_id: str, body: dict) -> tuple[int, dict]:
 
 _RUN = re.compile(r"^/api/entry-runs/([^/]+)(?:/(decide|pause|resume|stop|publish|"
                   r"approve-action|answer|live|deliverables|change|steer|hold|graph|propose|"
-                  r"proposal))?$")
+                  r"proposal|site))?$")
 
 
 # What each node of a host workflow is called when it has run, by how it ended.
@@ -2409,6 +2496,20 @@ def deliverables(state, run_id: str) -> tuple[int, dict]:
     return 200, out
 
 
+# Returns: (status, the answer of POST /api/entry-runs/<id>/site): {node}: the address the page that step built is shown
+#   at ({"url", "token"}: harness.ui.site_view); {token}: whether this browser could open it ({"seen"}).
+def site(handler, run_id: str, body: dict) -> tuple[int, dict]:
+    from harness.ui import site_view
+
+    folder = run_dir(handler.state, run_id)
+    if folder is None:
+        return 404, {"error": tr("There is no such run.")}
+    if body.get("token"):
+        return 200, {"seen": site_view.seen(str(body["token"]))}
+    return site_view.open_site(folder, str(body.get("node") or ""), "" if not handler._is_local()
+                               else handler.headers.get("Host") or "")
+
+
 # Returns: (status, GET /api/entry-runs/<id>/change): its code change as a diff
 #   (harness.host.deliverables.change_of), or 404.
 def change(state, run_id: str) -> tuple[int, dict]:
@@ -2578,6 +2679,8 @@ def post(handler, path: str, body: dict) -> bool:
             handler._json(*propose(handler.state, rid, body))
         elif act == "proposal":
             handler._json(*answer_proposal(handler.state, rid, body))
+        elif act == "site":
+            handler._json(*site(handler, rid, body))
         elif act in ("live", "deliverables", "change", "graph"):
             handler._json(405, {"error": tr("Read it with GET.")})
         else:

@@ -390,6 +390,8 @@ def test_the_page_loads_nothing_from_the_network():
     # exact strings are allowed.
     code = code.replace("http://127.0.0.1:8765", "")
     code = code.replace("from https://github.com/openai/codex rust-", "")
+    # An SVG element's namespace is a name, never fetched.
+    code = code.replace("'http://www.w3.org/2000/svg'", "''")
     for bad in ("http://", "https://", "//cdn", "integrity=", "src="):
         assert bad not in code, f"the page references {bad}"
 

@@ -58,7 +58,7 @@ dari sebuah percakapan.
   Researcher, atau agen yang Anda buat sendiri. Tidak ada yang dimulai sampai Anda memintanya
   ([Agen](../../guides/agents.md)).
 - **Rencana yang disusun dari katalog.** Jelaskan apa yang Anda inginkan. Haskap menanyakan apa yang
-  dibutuhkannya dan mengajukan alur kerja dari 111 entri katalog: agen coding (OpenCode, Codex,
+  dibutuhkannya dan mengajukan alur kerja dari 112 entri katalog: agen coding (OpenCode, Codex,
   OpenHands, Aider, dan lainnya), pemindai keamanan (Trivy, Gitleaks, OSV-Scanner, Opengrep), alat
   riset, dokumentasi, dan media, serta paket skill. Masing-masing ditetapkan ke satu versi dan
   dijalankan persis seperti yang dibuat penulisnya ([Entri katalog](../../guides/entries.md)).
@@ -98,6 +98,8 @@ Unduh `.deb` dari [Releases](https://github.com/haskap-oss/haskap/releases), lal
 ```bash
 sudo apt install ./Haskap-0.7.0-alpha.1-linux-amd64.deb
 ```
+
+Atau bangun sendiri paketnya dari salinan kode sumber dengan `make deb`; lihat [Membangun paket](../../install/desktop-app.md#build-the-packages).
 
 Buka **Haskap OSS** dari menu aplikasi Anda. Saat pertama kali dimulai, aplikasi ini memeriksa komputer ini dan
 menanyakan ukuran yang akan diinstal (**Light**, **Medium**, atau **Full**); tidak ada yang diinstal sampai Anda

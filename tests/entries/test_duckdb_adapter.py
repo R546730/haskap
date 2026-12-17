@@ -97,6 +97,66 @@ def test_its_settings_load_extensions_only_from_its_installation(tmp_path):
     assert got[-1] == "SET lock_configuration = true;"
 
 
+def _duckdb_runner():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("haskap_test_duckdb_runner2",
+                                                  _entry().adapter_dir / "runner.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_leading_settings_are_split_from_the_sql_and_unsafe_ones_left_in():
+    r = _duckdb_runner()
+    moved, rest = r.split_leading_settings(
+        "SET threads=4;\nSET memory_limit='1GB';\nPRAGMA enable_profiling='no_output';\n"
+        "SELECT 1;\nSET threads=2;")
+    assert moved == ["SET threads=4;", "SET memory_limit='1GB';",
+                     "PRAGMA enable_profiling='no_output';"]
+    # The SELECT, and a SET that is not at the top, stay in the SQL (the lock refuses the late SET).
+    assert rest.strip() == "SELECT 1;\nSET threads=2;"
+    # An extension setting Haskap keeps fixed is never moved; it stays for the lock to refuse.
+    for unsafe in ("autoinstall_known_extensions=true", "extension_directories=['/x']",
+                   "allow_unsigned_extensions=true", "lock_configuration=false"):
+        moved, rest = r.split_leading_settings(f"SET {unsafe}; SELECT 1;")
+        assert moved == [] and unsafe.split("=")[0] in rest
+    # A PRAGMA that is a command, not an assignment, is left where it is.
+    moved, rest = r.split_leading_settings("PRAGMA database_list;\nSET threads=2;")
+    assert moved == [] and rest.startswith("PRAGMA database_list")
+    # A semicolon inside a string does not end a statement.
+    moved, _ = r.split_leading_settings("SET s3_url_style='a;b'; SELECT 1;")
+    assert moved == ["SET s3_url_style='a;b';"]
+
+
+def _prepare_script(runner_mod, entry, tmp_path, monkeypatch, sql):
+    from adapters._shared import scanner
+    from harness.entries.contract import RunContext
+
+    monkeypatch.setattr(scanner, "program", lambda c: tmp_path / "duckdb")
+    ws, scratch = tmp_path / "ws", tmp_path / "s"
+    ws.mkdir(parents=True, exist_ok=True)
+    scratch.mkdir(parents=True, exist_ok=True)
+    task = tmp_path / "t.sql"
+    task.write_text(sql)
+    point = next(p for p in entry.manifest.entry_points if p.id == "query")
+    runner_mod.RUNNER.prepare(RunContext(
+        entry=entry, entry_point=point, install_dir=tmp_path / "inst", workspace=ws,
+        outputs_dir=tmp_path / "out", scratch=scratch, inputs={"task": task},
+        connection="api_key", model="", proxy_port=0, proxy_token=""))
+    return (scratch / "query.sql").read_text().splitlines()
+
+
+def test_the_query_script_runs_leading_settings_before_the_lock(tmp_path, monkeypatch):
+    r = _duckdb_runner()
+    lines = _prepare_script(r, _entry(), tmp_path, monkeypatch,
+                            "SET threads=4;\nSET autoinstall_known_extensions=true;\nSELECT 1;")
+    # The safe one runs before the lock; the unsafe one stays in the SQL, after the lock.
+    assert lines.index("SET threads=4;") < lines.index("SET lock_configuration = true;")
+    assert (lines.index("SET lock_configuration = true;")
+            < lines.index("SET autoinstall_known_extensions=true;"))
+
+
 def test_a_gz_download_is_kept_decompressed_and_bounded(tmp_path, monkeypatch):
     import gzip
 
@@ -186,6 +246,18 @@ def test_the_jail_runs_sql_over_csv_and_json(tmp_path):
 def test_sql_that_would_change_its_settings_or_reach_out_fails(tmp_path, sql):
     outcome, _out = _run(tmp_path, sql)
     assert outcome.status == "failed", outcome
+
+
+# The person's own leading SET/PRAGMA (threads, memory_limit, TimeZone) take effect, where the
+# lock used to refuse them, while the extension controls stay locked.
+@pytest.mark.skipif(not _ready(), reason=NOT_READY)
+def test_the_jail_lets_the_persons_own_settings_through_the_lock(tmp_path):
+    outcome, out = _run(tmp_path, "SET threads=3;\nSET memory_limit='512MB';\n"
+                                  "SET TimeZone='UTC';\n"
+                                  "SELECT current_setting('threads') AS t, "
+                                  "current_setting('TimeZone') AS z;")
+    assert outcome.status == "completed", outcome
+    assert (out / "result.csv").read_text(encoding="utf-8").splitlines() == ["t,z", "3,UTC"]
 
 
 @pytest.mark.skipif(not _ready(), reason=NOT_READY)
@@ -544,6 +616,29 @@ def test_motherduck_pins_duckdb_1_5_6_its_extensions_and_motherducks_build():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     assert mod.IMPL_VERSION == MD_IMPL and mod.RUNNER.FLAGS == ()
+
+
+def _md_runner():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("haskap_test_md_runner2",
+                                                  _md().adapter_dir / "runner.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# MotherDuck's own settings exist only once its extension is loaded, so when the task sets one
+# the extension is loaded in the preamble, before that setting and before the lock.
+def test_motherduck_loads_its_extension_before_the_tasks_leading_settings(tmp_path, monkeypatch):
+    lines = _prepare_script(_md_runner(), _md(), tmp_path, monkeypatch,
+                            "SET motherduck_attach_mode='single';\nSELECT 1;")
+    assert (lines.index("LOAD motherduck;")
+            < lines.index("SET motherduck_attach_mode='single';")
+            < lines.index("SET lock_configuration = true;"))
+    # With no leading settings, the extension is not loaded in the preamble (no change).
+    lines = _prepare_script(_md_runner(), _md(), tmp_path / "b", monkeypatch, "SELECT 1;")
+    assert "LOAD motherduck;" not in lines
 
 
 class _RunDir(_Checker):

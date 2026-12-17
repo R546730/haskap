@@ -23,8 +23,12 @@
 #     Trivy from its registry (Docker Hub, ghcr.io, quay.io, mcr.microsoft.com, any registry on
 #     the web) through the jail's public-web way out; a private image on the person's registry
 #     login (the container-registry account, written as a Docker config.json of the run's own
-#     for that registry alone: DOCKER_CONFIG), or on their GitHub account for ghcr.io.
-#   Its fs, repo, sbom and image scans run in Trivy's client mode when the person connected
+#     for that registry alone: DOCKER_CONFIG), or on their GitHub account for ghcr.io;
+#   * "rootfs": `trivy rootfs` on an unpacked root filesystem (a folder from the person's
+#     Library), and "vm": `trivy vm` on a virtual machine disk image (a file from the Library),
+#     each for the packages' known vulnerabilities and its secrets. (Its kubernetes, plugin and
+#     vm-by-AMI/EBS targets, which need a kubeconfig or AWS account, are not offered here.)
+#   Its fs, repo, sbom, image, rootfs and vm scans run in Trivy's client mode when the person connected
 #   their own Trivy server (the trivy-server account: `trivy server`, on this computer or
 #   their network or the web): Trivy is given its address as TRIVY_SERVER and its token, token
 #   header and other headers as TRIVY_TOKEN, TRIVY_TOKEN_HEADER and TRIVY_CUSTOM_HEADERS (its
@@ -39,7 +43,14 @@
 #   templates (html, junit, gitlab, gitlab-codequality, asff: the release's contrib/*.tpl), and
 #   a "template:" line a template of the person's own (a file in the working copy). The scan
 #   then runs once with its JSON report and each report is made from it by `trivy convert`
-#   (shim/haskap_trivy_reports.py), as Trivy's documentation does it.
+#   (shim/haskap_trivy_reports.py), as Trivy's documentation does it. A "trivy: --compliance
+#   <spec>" line adds Trivy's compliance report (docker-cis, k8s-cis, aws-cis, or @custom): a
+#   pass of its own writes it (JSON, and table where formats: table asks), since Trivy writes
+#   a compliance report only as JSON or table and trivy convert cannot turn it into the SARIF
+#   findings; the findings come from a plain scan beside it. Its table-render options
+#   (--table-mode, --dependency-tree, --list-all-pkgs, --show-suppressed) are taken off the
+#   scan and given to the table report's convert, since Trivy refuses --table-mode on any
+#   other format.
 #   In a person's own run the working copy's own trivy.yaml and .trivyignore are read as Trivy
 #   reads them, and the task's "trivy:" lines give its other options (--severity,
 #   --skip-dirs, --skip-files, --helm-values, --tf-vars, --compliance, --include-non-failures,
@@ -77,6 +88,15 @@ CHECK_REFUSED = ("--config", "-c", "--ignorefile", "--ignore-policy", "--skip-di
                  "--skip-files", "--severity", "-s", "--ignore-unfixed", "--include-non-failures",
                  "--skip-check-update", "--skip-db-update", "--offline-scan", "--scanners",
                  "--ignored-licenses", "--pkg-types", "--misconfig-scanners")
+# Report-rendering options a trivy: line may give that the scan command itself cannot take:
+# Trivy refuses --table-mode on any format but table, and --dependency-tree only renders in a
+# table, so these move off the scan onto the table report's `trivy convert` (the shim's
+# --table-option); --list-all-pkgs and --show-suppressed stay on the scan (they fill its JSON
+# report) and are given to the table convert too (split_options).
+TABLE_RENDER = ("--table-mode", "--dependency-tree")
+REPORT_WIDE = ("--list-all-pkgs", "--show-suppressed")
+# Where a --compliance report cannot be had: rootfs disables it (pkg/commands/app.go).
+NO_COMPLIANCE = ("rootfs",)
 # The Library's files each of its entry points takes.
 SBOM_SUFFIXES = (".json", ".xml", ".spdx", ".cdx")
 IMAGE_SUFFIXES = (".tar", ".tar.gz", ".tgz", ".oci")
@@ -105,7 +125,7 @@ REPO_URL = re.compile(r"^(?:https?://)?[A-Za-z0-9][A-Za-z0-9.-]*(?::\d+)?/[^\s]+
 IMAGE_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:@-]*$")
 # The entry points that have Trivy's client mode (its config command has none), and the
 # variables its Trivy server account gives beside its address (Trivy's own names).
-SERVER_POINTS = ("fs", "repo", "sbom", "image")
+SERVER_POINTS = ("fs", "repo", "sbom", "image", "rootfs", "vm")
 SERVER_VARS = ("TRIVY_TOKEN", "TRIVY_TOKEN_HEADER", "TRIVY_CUSTOM_HEADERS")
 # Docker Hub's names for itself, and the key its logins are kept under in a Docker
 # config.json (go-containerregistry's authn.DefaultAuthKey).
@@ -126,6 +146,68 @@ def library_file(ctx, suffixes: tuple[str, ...], what: str) -> Path:
     if len(found) != 1:
         raise ValueError(f"Trivy scans one {what}; {len(found) or 'none'} given")
     return found[0]
+
+
+# Returns: The folder of the person's Library its rootfs entry point scans (an unpacked root
+#   filesystem, `trivy rootfs <dir>`).
+# Errors: ValueError when the Library gives no folder.
+def library_dir(ctx) -> Path:
+    library = (getattr(ctx, "inputs", None) or {}).get("library")
+    if library is None or not Path(library).is_dir():
+        raise ValueError("give an unpacked root filesystem folder from your Library to scan")
+    return Path(library)
+
+
+# Returns: The one disk image of the person's Library its vm entry point scans (`trivy vm
+#   <image>`: a disk image file, which may have no standard extension, so the Library's one
+#   regular file is taken).
+# Errors: ValueError when the Library gives none, or several files.
+def library_disk(ctx) -> Path:
+    library = (getattr(ctx, "inputs", None) or {}).get("library")
+    if library is None:
+        raise ValueError("give a VM disk image from your Library to scan")
+    lib = Path(library)
+    if lib.is_file():
+        return lib
+    found = sorted(p for p in lib.rglob("*") if p.is_file() and not p.is_symlink())
+    if len(found) != 1:
+        raise ValueError(f"Trivy's vm scan takes one disk image; {len(found) or 'none'} given")
+    return found[0]
+
+
+# Returns: (the scan's own options, the options only a table report takes, the --compliance
+#   spec or "") split out of a trivy: line's ``options``: --compliance (its report is JSON or
+#   table, never SARIF, so a separate pass writes it: reports); --table-mode and
+#   --dependency-tree (only a table convert takes them, --table-mode an error on any other
+#   format), moved to the table report's convert; --list-all-pkgs and --show-suppressed, kept
+#   on the scan (they fill its JSON report) and given to the table convert too.
+def split_options(options: list[str]) -> tuple[list[str], list[str], str]:
+    scan: list[str] = []
+    table: list[str] = []
+    compliance = ""
+    i = 0
+    while i < len(options):
+        a = options[i]
+        flag = a.split("=", 1)[0]
+        has_eq = "=" in a
+        if flag in ("--compliance", "--table-mode"):
+            value = a.split("=", 1)[1] if has_eq else (
+                options[i + 1] if i + 1 < len(options) else "")
+            if not has_eq and i + 1 < len(options):
+                i += 1
+            if flag == "--compliance":
+                compliance = value
+            else:
+                table += [a] if has_eq else [a, value]
+        elif flag == "--dependency-tree":
+            table.append(a)
+        elif flag in REPORT_WIDE:
+            scan.append(a)
+            table.append(a)
+        else:
+            scan.append(a)
+        i += 1
+    return scan, table, compliance
 
 
 # Returns: The text of the run's task ("" when it has none).
@@ -253,10 +335,11 @@ def server_env(ctx, point: str, text: str) -> dict[str, str]:
 
 # Returns: The reports the task's "formats:" and "template:" lines ask for, each as the shim's
 #   --each value (FORMAT|TEMPLATE|SCANNERS|PATH, "{tag}" in PATH for a run of each target),
-#   and whether its JSON report is one of them; ([], False) for none.
+#   whether its JSON report is one of them, and the format names asked for; ([], False, [])
+#   for none.
 # Errors: ValueError for a format Trivy does not write, or a template that is not a file of
 #   the working copy.
-def reports(ctx, point: str, options: list[str], text: str) -> tuple[list[str], bool]:
+def reports(ctx, point: str, options: list[str], text: str) -> tuple[list[str], bool, list[str]]:
     line = task_line(text, "formats", "format")
     names = [f.strip().lower() for f in line.split(",") if f.strip()]
     bad = [n for n in names if n not in FORMATS and n != "sarif"]
@@ -289,24 +372,34 @@ def reports(ctx, point: str, options: list[str], text: str) -> tuple[list[str], 
                               str(folder / f"trivy{{tag}}-template.{ext}"))))
     if each or "json" in names:
         folder.mkdir(parents=True, exist_ok=True)
-    return each, "json" in names
+    return each, "json" in names, names
 
 
 class _Runner:
 
     # Returns: The scan's command written to ``out`` (its SARIF findings): itself with
-    #   --format sarif when no report is asked for; else the shim around it, which runs it with
-    #   its JSON report and converts that into the findings and each report.
+    #   --format sarif when no report, table option or compliance report is asked for; else the
+    #   shim around it, which runs it with its JSON report and converts that into the findings
+    #   and each report, applies ``table_options`` to the table report's convert, and, for a
+    #   ``compliance`` (spec, json path, table path), runs a separate pass for the compliance
+    #   report (JSON always, table when a path is given), which Trivy writes only as JSON or
+    #   table and `trivy convert` cannot read, so it is never made SARIF.
     def _wrap(self, ctx, command: list[str], out: str, each: list[str], json_report: bool,
-              controls: list[str]) -> list[str]:
-        if not each and not json_report:
+              controls: list[str], table_options: list[str],
+              compliance: tuple[str, str, str]) -> list[str]:
+        spec = compliance[0]
+        if not each and not json_report and not spec:
             return [*command, "--format", "sarif", "--output", out]
         report = (ctx.outputs_dir / REPORTS / "trivy{tag}.json" if json_report
                   else ctx.scratch / "trivy-report{tag}.json")
         convert = [*controls, "--quiet"]
+        comp = ["--compliance", spec, "--compliance-json", compliance[1],
+                *(("--compliance-table", compliance[2]) if compliance[2] else ())] if spec else []
         return [PYTHON, "-I", str(SHIM), "--trivy", str(scanner.program(ctx)),
                 "--report", str(report), "--sarif", out,
                 *(a for c in convert for a in ("--convert-option", c)),
+                *(a for t in table_options for a in ("--table-option", t)),
+                *comp,
                 *(a for e in each for a in ("--each", e)),
                 "--", *command, "--format", "json", "--output", str(report)]
 
@@ -316,14 +409,29 @@ class _Runner:
         point = getattr(getattr(ctx, "entry_point", None), "id", "scan")
         own = scanner.honours_project(ctx)
         options = scanner.task_options(ctx, "trivy", REFUSED + (() if own else CHECK_REFUSED))
+        # The scan's options, the table report's render options, and a --compliance spec, each
+        # given its own place.
+        options, table_options, compliance_spec = split_options(options)
         text = task_text(ctx)
-        each, json_report = reports(ctx, point, options, text)
+        each, json_report, names = reports(ctx, point, options, text)
+        if any(a.split("=", 1)[0] in TABLE_RENDER for a in table_options) and "table" not in names:
+            raise ValueError("--table-mode and --dependency-tree render the table report; add a "
+                             "formats: table line to get them")
+        folder = ctx.outputs_dir / REPORTS
+        compliance = ("", "", "")
+        if compliance_spec:
+            if point in NO_COMPLIANCE:
+                raise ValueError(f"Trivy's {point} scan has no --compliance report")
+            folder.mkdir(parents=True, exist_ok=True)
+            compliance = (compliance_spec, str(folder / "trivy{tag}-compliance.json"),
+                          str(folder / "trivy{tag}-compliance.table.txt") if "table" in names
+                          else "")
         controls = [] if own else ["--config", "", "--ignorefile", ""]
         common = [*controls, "--skip-version-check", "--disable-telemetry", "--quiet",
                   "--timeout", "25m", "--exit-code", "0", *options]
         chdir = ctx.workspace if own else ctx.scratch
         findings = str(ctx.outputs_dir / scanner.FINDINGS)
-        ro: tuple[Path, ...] = (SHIM,) if each or json_report else ()
+        ro: tuple[Path, ...] = (SHIM,) if each or json_report or compliance_spec else ()
         if point == "scan":
             cache = ctx.scratch / "cache"
             cache.mkdir(parents=True, exist_ok=True)
@@ -334,7 +442,8 @@ class _Runner:
             # (Its config command has no client mode; a server: on line is refused there.)
             server_env(ctx, point, text)
             argv, more = scanner.each_target(
-                ctx, self._wrap(ctx, command, "{out}", each, json_report, controls),
+                ctx, self._wrap(ctx, command, "{out}", each, json_report, controls,
+                                table_options, compliance),
                 sarif=Path(findings))
             return scanner.plan(ctx, argv, scanner.env(ctx), ro=(*ro, *more), chdir=chdir)
         from harness.entries import homes
@@ -364,6 +473,14 @@ class _Runner:
         elif point == "sbom":
             found = library_file(ctx, SBOM_SUFFIXES, "SBOM (CycloneDX or SPDX)")
             target, ro = ["sbom", str(found)], (*ro, found.parent)
+        elif point == "rootfs":
+            # An unpacked root filesystem folder from the Library (`trivy rootfs <dir>`).
+            found = library_dir(ctx)
+            target, ro = ["rootfs", str(found)], (*ro, found)
+        elif point == "vm":
+            # A VM disk image from the Library (`trivy vm <image>`: a local disk image file).
+            found = library_disk(ctx)
+            target, ro = ["vm", str(found)], (*ro, found.parent)
         else:
             ref = image_ref(text)
             if ref:
@@ -374,7 +491,8 @@ class _Runner:
                 target, ro = ["image", "--input", str(found)], (*ro, found.parent)
         command = [str(scanner.program(ctx)), *target, *sources, *common]
         argv = [a.replace("{tag}", "") for a in
-                self._wrap(ctx, command, findings, each, json_report, controls)]
+                self._wrap(ctx, command, findings, each, json_report, controls,
+                           table_options, compliance)]
         plan = scanner.plan(ctx, argv, env, chdir=chdir, ro=ro)
         return dataclasses.replace(plan, rw=(*plan.rw, cache.parent))
 

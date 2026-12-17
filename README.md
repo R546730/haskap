@@ -52,7 +52,7 @@ into one pipeline that you run from a conversation.
   and the Researcher, or agents you made yourself. Nothing starts until you say so
   ([Agents](docs/guides/agents.md)).
 - **A plan built from the catalog.** Describe what you want. Haskap asks what it needs and
-  proposes a workflow from 111 catalog entries: coding agents (OpenCode, Codex, OpenHands,
+  proposes a workflow from 112 catalog entries: coding agents (OpenCode, Codex, OpenHands,
   Aider and more), security scanners (Trivy, Gitleaks, OSV-Scanner, Opengrep), research,
   documentation and media tools, and skill packs. Each one is pinned to a version and run
   exactly as its authors made it ([Catalog entries](docs/guides/entries.md)).
@@ -90,6 +90,8 @@ Download the `.deb` from [Releases](https://github.com/haskap-oss/haskap/release
 ```bash
 sudo apt install ./Haskap-0.7.0-alpha.1-linux-amd64.deb
 ```
+
+Or build it yourself from a source checkout with `make deb`; see [Build the packages](docs/install/desktop-app.md#build-the-packages).
 
 Open **Haskap OSS** from your application menu. On first start it checks this computer and
 asks which size to install (**Light**, **Medium** or **Full**); nothing is installed until you

@@ -44,7 +44,7 @@ PLUS_HS = {"kimi-for-coding-highspeed": {"problem": "plan", "limited": True, "pe
                                           "reason": "Not included in your Kimi Code plan (Plus)."}}
 SONNET, OPUS = "anthropic/claude-sonnet-5-5", "anthropic/claude-opus-5-5"
 SOL, GLM, FLASH = "openai/gpt-6.1-sol", "glm-coding/glm-5.3", "glm-coding/glm-5.3-flash"
-K3, KFC = "kimi-code/k3", "kimi-code/kimi-for-coding"
+K31, KFC = "kimi-code/k3.1-pro", "kimi-code/kimi-for-coding"
 
 
 # Builds a route as accounts.routes answers it (refused run modes included; Kimi Code's high-speed
@@ -116,7 +116,7 @@ def test_without_requirements_or_evidence_the_proposal_is_unchanged(monkeypatch,
 
 # Backups after the first prefer an account the chain does not use yet: on every seat of every
 # world, once a subscription backup repeats an account no later one brings a new account. The
-# builder's Opus, ranked above Kimi Code's K3, comes after it: it shares the primary's Claude
+# builder's Opus, ranked above Kimi Code's K3.1 Pro, comes after it: it shares the primary's Claude
 # subscription, and says so.
 def test_backups_two_to_five_prefer_another_account(monkeypatch):
     for name in WORLDS:
@@ -136,7 +136,7 @@ def test_backups_two_to_five_prefer_another_account(monkeypatch):
     rts = world(monkeypatch, "all")
     b = row(proposal(rts), "builder")
     models = [p["model"] for p in b["positions"]]
-    assert models[:4] == [SONNET, GLM, K3, OPUS]
+    assert models[:4] == [SONNET, GLM, K31, OPUS]
     opus = b["positions"][3]
     assert (opus["account"], opus["shared_with"]) == ("claude-code", 0)
     assert opus["reason"].startswith("Same ") and "not a used-up plan" in opus["reason"]
@@ -151,7 +151,7 @@ def _opts(**tight) -> list[rc.Option]:
     fam = {"claude-code": "anthropic", "glm-coding": "zai", "kimi-code": "moonshot",
            "chatgpt": "openai"}
     pairs = [("claude-code", SONNET), ("claude-code", OPUS), ("glm-coding", GLM),
-             ("kimi-code", K3), ("chatgpt", SOL), ("glm-coding", FLASH), ("kimi-code", KFC)]
+             ("kimi-code", K31), ("chatgpt", SOL), ("glm-coding", FLASH), ("kimi-code", KFC)]
     return [rc.Option(route=r, model=m, family=fam[r], billing="subscription",
                       caps=frozenset({"tool_calls"}), context=200_000, order=i, account=r,
                       tight=bool(tight.get(r.replace("-", "_"))))
@@ -165,12 +165,12 @@ SEAT = rc.Seat(id="builder", profile="builder", name="Builder", side="writer")
 # ones even when their accounts are tight; among new accounts a tight one comes later.
 def test_usage_headroom_moves_only_backups_two_to_five():
     plain = [o.model for o in pd._chain(SEAT, _opts()[0], pd.eligible(_opts(), SEAT))]
-    assert plain[:4] == [SONNET, GLM, SOL, K3]
+    assert plain[:4] == [SONNET, GLM, SOL, K31]
     opts = _opts(chatgpt=True, claude_code=True, glm_coding=True)
     out = pd.propose([SEAT], {"builder": opts})
     got = [e["model"] for e in out["agents"][0]["proposed"]]
     assert got[:2] == [SONNET, GLM], "Primary and Backup 1 are suitability, whatever the headroom"
-    assert got[2:4] == [K3, SOL], "the tight ChatGPT plan comes after Kimi Code's free account"
+    assert got[2:4] == [K31, SOL], "the tight ChatGPT plan comes after Kimi Code's free account"
 
 
 # Diversity never puts an unsuited model at Backup 1: when the only other suited model is on the

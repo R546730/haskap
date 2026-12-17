@@ -220,6 +220,31 @@ def test_its_settings_are_read_from_the_tasks_first_lines():
     assert r.settings_of("images: off\nQ")[1]["images"] is False
     assert question == "What is a haskap?\npdf: off stays in the question"
     assert {"md", "docx", "pptx", "csv", "xlsx", "epub"} <= r.DOCUMENT_TYPES
+    # Its three model roles: each a model name, kept with its own case (model ids are
+    # case-sensitive), unset by default.
+    assert (r.SETTINGS["fast"], r.SETTINGS["smart"], r.SETTINGS["strategic"]) == ("", "", "")
+    s = r.settings_of("fast: gpt-4.1-mini\nsmart: GPT-4.1\nstrategic: o3\nQ")[1]
+    assert (s["fast"], s["smart"], s["strategic"]) == ("gpt-4.1-mini", "GPT-4.1", "o3")
+
+
+# Each of its model roles (FAST/SMART/STRATEGIC) may name a model on the run's own connection;
+# the role's own name is sent and stood for itself in the grant's role models (run.py checks the
+# connection serves each). A role left as the run's model needs no role-model entry.
+def test_a_model_for_each_of_its_roles_all_on_the_runs_connection():
+    from types import SimpleNamespace
+
+    r = _runner()
+    # A re-hosted connection (its client is OpenAI-compatible, so the provider prefix is openai).
+    e = registry.entries()["gpt-researcher"]
+    ctx = SimpleNamespace(model="openrouter/some-model", connection="openrouter", entry=e)
+    env, roles = r.role_models(ctx, {**r.SETTINGS, "fast": "cheap-model",
+                                     "smart": "some-model", "strategic": "strong-model"})
+    assert env == {"FAST_LLM": "openai:cheap-model", "SMART_LLM": "openai:some-model",
+                   "STRATEGIC_LLM": "openai:strong-model"}
+    # smart is the run's own model, so it is not a role model; the other two are, each itself.
+    assert roles == {"cheap-model": "cheap-model", "strong-model": "strong-model"}
+    # No role set: no overrides and no role models (each keeps the run's model).
+    assert r.role_models(ctx, r.SETTINGS) == ({}, {})
 
 
 def _mcp_ctx(tmp_path: Path, task: str, mcp: str | None = None):

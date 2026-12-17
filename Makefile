@@ -19,7 +19,7 @@ MODE_FLAG  := $(if $(MODE),--mode "$(MODE)",)
 HARNESS    := $(PYTHON) -m harness.cli --config $(CONFIG) $(TEST_FLAG) $(MODE_FLAG)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup setup-dev lock test test-fast test-release test-serial test-prune test-group test-seed test-prelive lint sandbox-check ui demo-empty dev clean test-browser
+.PHONY: help setup setup-dev lock test test-fast test-release test-serial test-prune test-group test-seed test-prelive lint sandbox-check ui demo-empty dev clean test-browser deb dist-linux dist-macos package-prereqs
 
 help:
 	@echo "Install and set up (safe to repeat):"
@@ -51,6 +51,11 @@ help:
 	@echo "  make test-serial               the whole suite in one process"
 	@echo "  make test-prune                remove the roots of finished or killed test runs (marked ones only)"
 	@echo "  make lint"
+	@echo ""
+	@echo "Package the desktop app (each on its own OS; sets up what the build needs first):"
+	@echo "  make deb                       Linux: the .deb (and an AppImage), then prints its sudo apt install line"
+	@echo "  make dist-macos                macOS: the .dmg and .zip for this Mac"
+	@echo "  (Windows: npm run dist:windows in desktop/electron)"
 
 # --- setup -----------------------------------------------------------------
 # Installation is ./setup.sh's: it checks this computer, installs the pinned
@@ -177,6 +182,33 @@ test-prune:
 lint:
 	@test -x $(VENV)/bin/ruff || (echo "ruff is not in .venv: it is a development package now, run make setup-dev"; exit 1)
 	$(VENV)/bin/ruff check harness/ tests/ scripts/
+
+# --- packaging -------------------------------------------------------------
+# The desktop app's installers, built by desktop/electron/build.cjs (electron-builder),
+# each on its own OS: build.cjs refuses a cross-OS build. One command from a clean
+# checkout: it first makes .venv (./setup.sh --no-start; the build renders the icons
+# with it) and installs the build's pinned npm packages (npm ci) when either is
+# missing, and stops before building when Rust's cargo, which compiles the native
+# helpers the package carries, is not installed. Nothing is signed or published.
+ELECTRON := desktop/electron
+
+package-prereqs:
+	@test -x $(PYTHON) || ./setup.sh --no-start
+	@test -d $(ELECTRON)/node_modules || (cd $(ELECTRON) && npm ci)
+	@command -v cargo >/dev/null 2>&1 || { echo "Building the package needs Rust's cargo (it compiles Haskap's native helpers): install it from https://rustup.rs, then run this again."; exit 1; }
+
+# Linux: the .deb, and the AppImage beside it, for this computer's architecture (its native
+# programs are compiled here), then the line that installs it.
+deb dist-linux: package-prereqs
+	@cd $(ELECTRON) && node build.cjs linux
+	@deb=$$(ls -t $(ELECTRON)/dist/*.deb 2>/dev/null | head -1); \
+	  test -n "$$deb" || { echo "The build finished but wrote no .deb to $(ELECTRON)/dist/."; exit 1; }; \
+	  echo ""; echo "Built $$deb"; echo "Install it with:  sudo apt install ./$$deb"
+
+# macOS: on a Mac, the .dmg and .zip for that Mac's architecture.
+dist-macos: package-prereqs
+	@cd $(ELECTRON) && node build.cjs macos
+	@echo ""; echo "Built:"; ls -t $(ELECTRON)/dist/*.dmg $(ELECTRON)/dist/*.zip 2>/dev/null | head -2
 
 clean:
 	rm -rf .pytest_cache .ruff_cache **/__pycache__ *.egg-info

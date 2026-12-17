@@ -198,7 +198,7 @@ function entrySizeLine(e){
   const s = e.size || {};
   if (!s.words && !s.gpu_words) return null;
   const p = el('p', 'es-sub'); p.dataset.part = 'entry-setup-size';
-  const own = el('span', null, T('Its size: {size}', {size: s.words || T('not measured yet')})); own.dataset.part = 'entry-setup-own-size';
+  const own = el('span', null, T('Its size: {size}', {size: s.words || T('not measured yet')}) + entryMachineSize(s)); own.dataset.part = 'entry-setup-own-size';
   p.append(own);
   if (s.gpu_words) {
     const g = el('span', null, ' · ' + (s.gpu_here
@@ -967,7 +967,7 @@ function entryBeforeRows(e, s, accounts, signin, redraw){
     if (n.kind === 'signin' && signin) { out.push(signin); continue; }
     const tag = setTag(met ? T('Done') : n.from_you ? T('Needed') : T('Not on this computer'), met ? 'ok' : 'warn');
     const act = met || typeof catalogNeedAction !== 'function' ? [] : catalogNeedAction(e, n);
-    const r = esItem('catalog-need-row', met ? String(n.done || '').replace(/^✓\s*/, '') : (n.thing || n.text), '', '', [tag, ...act]);
+    const r = esItem('catalog-need-row', met ? catalogDone(n.done) : (n.thing || n.text), '', '', [tag, ...act]);
     r.dataset.kind = n.kind || ''; r.dataset.met = String(met);
     out.push(r);
   }
