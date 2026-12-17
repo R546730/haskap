@@ -145,10 +145,8 @@ def _single(options: list[str]) -> bool:
     return any(a in ("-i", "--instance") or a.startswith("--instance=") for a in options)
 
 
-# Returns: The pinned ttyd (its installation's bin/ttyd, bin/ttyd.exe on Windows, kept read-only
-#   as a downloaded file is) as a program the jail can run: a copy in the run's scratch,
-#   executable (on Windows its terminal's pipes named where a jail may make them:
-#   adapters/_shared/ttyd.py).
+# Returns: The pinned ttyd (its installation's bin/ttyd, bin/ttyd.exe on Windows) as a program
+#   the jail can run (adapters/_shared/ttyd.py).
 # Errors: ValueError where it is not installed (it is pinned for Linux and Windows, where a
 #   live preview runs).
 def runnable_ttyd(ctx) -> Path:
@@ -180,21 +178,15 @@ def _busybox() -> Path:
     return found
 
 
-# Returns: The command of its inspector over ``where`` that ttyd starts. On Windows one program
-#   written in its scratch folder (from Haskap's launcher, harness/runtime/windows_launcher.py)
-#   that runs it: ttyd's Windows build cuts the command line it starts at 255 characters, and
-#   its Python's path and the trajectories' make a longer one.
+# Returns: The command of its inspector over ``where`` that ttyd starts (on Windows one short
+#   program written in its scratch folder: ttyd.windows_command).
 def _inspector(ctx, python: Path, where: Path) -> tuple[str, ...]:
-    args = ("inspector", str(where))
     if sys.platform != "win32":
-        return (str(python), "-m", INSPECTOR, *args)
-    from harness.runtime import windows_launcher
+        return (str(python), "-m", INSPECTOR, "inspector", str(where))
+    from adapters._shared import ttyd
 
-    source = (f"import runpy, sys\nsys.argv = {['mini-extra', *args]!r}\n"
-              f"runpy.run_module({INSPECTOR!r}, run_name='__main__', alter_sys=True)\n")
-    exe = windows_launcher.write_program(ctx.scratch / "bin" / "inspector.exe", str(python),
-                                         source, ("-X", "utf8"))
-    return (str(exe),)
+    return (str(ttyd.windows_command(ctx.scratch / "bin" / "inspector.exe", python, INSPECTOR,
+                                     ("inspector", str(where)), called="mini-extra")),)
 
 
 # Effect: The trajectories of a finished run (its outputs' *.traj.json) kept in its home, a

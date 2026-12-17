@@ -40,6 +40,10 @@
 #   Windows from giving it the slow debug heap; every exception is passed back unhandled
 #   (first and second chance), so its own handlers run and a crash is the crash it would have
 #   been. When the launcher ends, every process it debugs ends (kill on exit), as its job does.
+# - A launch whose programs name their pipes as they like (windows_sandbox.new_pipe_names) has
+#   each process given its device map at the same event (``each``); one with no exec check is
+#   debugged for that alone (``WindowsExecGuard.unchecked``): nothing is read, decided,
+#   recorded or ended.
 # Limits: the process that starts another holds a handle to it with every access, so it could
 #   change the new process's command line after the check, as it could do anything else
 #   itself (it is already running and was checked when it started). A script's contents are
@@ -242,7 +246,10 @@ class _Program(execve_guard._Program):
 class WindowsExecGuard(execve_guard.Decisions):
 
     def __init__(self, *, decide=None, record=None, agent: str = "", enforce: bool = True,
-                 trusted=()) -> None:
+                 trusted=(), each=None, check: bool = True) -> None:
+        # Called with each new process's handle before it runs (None: nothing is).
+        self._each = each
+        self._check = check
         self.decide = decide
         self.agent = agent
         self.enforce = enforce
@@ -266,17 +273,25 @@ class WindowsExecGuard(execve_guard.Decisions):
         self._exempt: set[int] = set()
         # The deterministic step's classifier takes a second to import: begun now, beside the
         # program's own start, never in its first program's wait.
-        threading.Thread(target=_load_classifier, name="exec-check-load", daemon=True).start()
+        if check:
+            threading.Thread(target=_load_classifier, name="exec-check-load",
+                             daemon=True).start()
 
     # Returns: A guard as a launch plan's "exec_check" asks for it: {"enforce", "record",
-    #   "risk" (the risk service's socket), "agent"}; ``trusted`` its exactly trusted argvs.
+    #   "risk" (the risk service's socket), "agent"}; ``trusted`` its exactly trusted argvs,
+    #   ``each`` called with each new process's handle before it runs.
     @classmethod
-    def from_plan(cls, check: dict, trusted=()) -> WindowsExecGuard:
+    def from_plan(cls, check: dict, trusted=(), each=None) -> WindowsExecGuard:
         risk = str(check.get("risk") or "")
         record = str(check.get("record") or "")
         return cls(decide=execve_guard.service(risk) if risk else None,
                    record=record or None, agent=str(check.get("agent") or ""),
-                   enforce=bool(check.get("enforce", True)), trusted=trusted)
+                   enforce=bool(check.get("enforce", True)), trusted=trusted, each=each)
+
+    # Returns: The debugger of a launch with no exec check, for ``each`` alone.
+    @classmethod
+    def unchecked(cls, each) -> WindowsExecGuard:
+        return cls(enforce=False, each=each, check=False)
 
     def _names(self, prog, argv: list[str]) -> list[str]:
         return [plain_name(n) for n in super()._names(prog, argv) if n]
@@ -314,7 +329,8 @@ class WindowsExecGuard(execve_guard.Decisions):
         if not self._ours:
             raise OSError("this thread debugs no process (start it with debug=True here)")
         self._exempt = {int(p) for p in exempt} - {first}
-        self._watch_job()
+        if self._check:
+            self._watch_job()
         ev = _DebugEvent()
         code = None
         try:
@@ -357,6 +373,15 @@ class WindowsExecGuard(execve_guard.Decisions):
         pid, tid, handle = int(ev.pid), int(ev.tid), info.process
         with self._seen_lock:
             self._seen.add(pid)
+        if self._each is not None:
+            try:
+                self._each(handle)
+            except OSError as exc:
+                # (It runs as it would have without: in the same sandbox, its pipes refused.)
+                print(f"haskap: a program of the jail could not be given its pipe names: {exc}",
+                      file=sys.stderr)
+        if not self._check:
+            return True
         started = time.monotonic()
         try:
             line = _command_line(handle)

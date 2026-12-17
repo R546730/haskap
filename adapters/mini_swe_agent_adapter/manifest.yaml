@@ -136,8 +136,10 @@ sandbox:
   optional_needs: [container-daemon]
   # The trajectories its runs kept, for its inspector; its benchmarks' Hugging Face cache.
   home: true
-  # Its inspector's terminal (the inspect entry point), opened from the run's page.
+  # Its inspector's terminal (the inspect entry point), opened from the run's page; on Windows
+  # ttyd names that terminal's pipes itself.
   preview: true
+  windows_pipes: true
 compute:
   local: true
   machine: true

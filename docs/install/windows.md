@@ -251,6 +251,15 @@ and closed when it ends. Its windows are never on your screen, it cannot read or
 your windows, and it has your graphics card's OpenGL as any program does. No administrator is
 needed.
 
+A program in an AppContainer may make a named pipe only under `\\.\pipe\LOCAL\`, and many programs
+name theirs elsewhere: a terminal's pseudo-console (ttyd, which VHS, mini-swe-agent's inspector
+and mutmut's browse view run), the pipes a runtime makes for what it starts. An entry that runs
+such a program says so in its manifest (`sandbox.windows_pipes`). Haskap then gives each process
+of the launch a device map of its own, a feature of Windows, in which `\\.\pipe\` is the
+container's own pipes, so a pipe of any name is made and opened there. It is set from outside as
+each process starts, before it runs, and the programs themselves are run as they are pinned. No
+pipe outside the container can be reached by it.
+
 An entry that needs a browser (on Linux a browser in a bubblewrap jail of its own behind Haskap's
 browser relay: browser-use, OpenHands, Hermes Agent) is given the same relay on Windows. Its
 browser is Chrome Headless Shell, Chrome for Testing's Windows build (pinned by its sha256 in
@@ -359,9 +368,7 @@ is cmd.exe on Windows) run in the pinned BusyBox's sh, as on Linux they run in `
 checked first. Its prompts, which need a console on Windows, read end of input as they do
 anywhere without a terminal. Its inspector runs in ttyd's own Windows build of the same release
 (1.7.7, pinned by sha256), a terminal served on the jail's loopback and opened from the run's
-page. ttyd names the two pipes of each terminal session `\\.\pipe\ttyd-term-...`, and a process
-in an AppContainer may make pipes only under `\\.\pipe\LOCAL\`, so the copy a run starts names
-them there (the same two strings, of the same length; the pinned file is not changed). jless,
+page, as mutmut's browse view is. jless,
 which the inspector opens a step in, has no Windows build: the inspector says it is not
 installed, as on Linux arm64. Its SWE-bench entry points need Haskap's container daemon, which
 Windows does not have without WSL.
@@ -395,9 +402,6 @@ run says so: on Linux they run through Haskap's checked shell and server.
   guard does; that, and a Windows form of its start and its confined shell (POSIX scripts
   today), are not done yet, so it is not run on Windows.
 - Google Chrome must be installed by hand.
-- mutmut's browse entry point: its terminal, ttyd, is pinned for Linux only (ttyd publishes a
-  Windows build, which would run its program in a Windows pseudo-console; it is not pinned
-  or checked in the sandbox yet). mutmut's score and apply entry points run.
 - OCRmyPDF's `--clean`, `--clean-final` and `--optimize 2` and `3`: unpaper, jbig2enc and
   pngquant publish no Windows build of the pinned versions, so OCRmyPDF says which program is
   missing. Its OCR, PDF/A and the rest run.

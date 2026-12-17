@@ -151,6 +151,7 @@ def run(plan_path: Path) -> int:
     started = None
     guard = None
     desktop = None
+    pipes = None
     try:
         container = windows_sandbox.new_container(plan["name"])
         ledger.container(container.name)
@@ -211,12 +212,19 @@ def run(plan_path: Path) -> int:
                 return SETUP_FAILED
             serving.append(served)
         check = plan.get("exec_check")
-        if check:
+        if plan.get("pipe_names"):
+            # Its programs' named pipes, by whatever name, are the container's own
+            # (windows_sandbox.new_pipe_names), given to each process as it starts.
+            pipes = windows_sandbox.new_pipe_names(container.sid)
+        if check or pipes:
             # Every program the jail starts is checked before it runs: this thread is the
             # debugger of the whole tree (harness.runtime.windows_exec_guard).
             from harness.runtime import windows_exec_guard
 
-            guard = windows_exec_guard.WindowsExecGuard.from_plan(check, trusted=[plan["argv"]])
+            each = pipes.give if pipes else None
+            guard = windows_exec_guard.WindowsExecGuard.from_plan(
+                check, trusted=[plan["argv"]], each=each) if check \
+                else windows_exec_guard.WindowsExecGuard.unchecked(each)
             name, value = windows_exec_guard.NO_DEBUG_HEAP
             env = {**env, name: value}
         started = windows_sandbox.start(plan["argv"], container=container, cwd=plan["cwd"],
@@ -249,6 +257,8 @@ def run(plan_path: Path) -> int:
                     s.close()
         if desktop is not None:
             desktop.close()
+        if pipes is not None:
+            pipes.close()
         if grants:
             # (All of them under one hold of the lock, as they were made.)
             with contextlib.suppress(Exception), windows_sandbox.one_change():

@@ -1712,6 +1712,12 @@ class Sandbox(_Strict):
     # it learns, its memory and the skills it writes), held by Haskap under its data root
     # (harness.entries.homes), bound read-write by the broker, which names the folder itself.
     home: bool = False
+    # Windows only: its programs make named pipes by names of their own (a terminal's, those a
+    # runtime makes for what it starts), which a Windows sandbox refuses outside
+    # \\.\pipe\LOCAL\: each such name is then the sandbox's own pipe of that name, for every
+    # program of its jail, and no program is changed (harness.runtime.windows_sandbox
+    # .new_pipe_names). For a skill pack, its host's run. Other systems ignore it.
+    windows_pipes: bool = False
     # The host agents an orchestrator drives in a terminal (interactively, in tmux panes:
     # adapters/_shared/host_agents.py ``interactive``). "codex": Codex's terminal, which
     # runs only with Haskap's checked shell as the jail's login shell (LaunchPlan

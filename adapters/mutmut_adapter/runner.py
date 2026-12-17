@@ -90,22 +90,18 @@ def cache_dir(ctx) -> Path:
     return homes.home(ctx.entry.id) / "results" / key
 
 
-# Returns: The pinned ttyd (its installation's bin/ttyd, kept read-only as a downloaded file
-#   is) as a program the jail can run: a copy in the run's scratch, executable.
-# Errors: ValueError where it is not installed (it is pinned for Linux, where a live preview
-#   runs).
+# Returns: The pinned ttyd (its installation's bin/ttyd, bin/ttyd.exe on Windows) as a program
+#   the jail can run (adapters/_shared/ttyd.py).
+# Errors: ValueError where it is not installed (it is pinned for Linux and Windows, where a live
+#   preview runs).
 def runnable_ttyd(ctx) -> Path:
-    import shutil
+    from adapters._shared import ttyd
 
-    pinned = ctx.install_dir / "bin" / "ttyd"
+    pinned = ctx.install_dir / "bin" / ttyd.name()
     if not pinned.is_file():
-        raise ValueError("mutmut browse's terminal (ttyd) is pinned for Linux only, where a live "
-                         "preview runs")
-    ttyd = ctx.scratch / "bin" / "ttyd"
-    ttyd.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(pinned, ttyd)
-    ttyd.chmod(0o755)
-    return ttyd
+        raise ValueError("mutmut browse's terminal (ttyd) is pinned for Linux and Windows, where "
+                         "a live preview runs")
+    return ttyd.runnable(pinned, ctx.scratch / "bin" / ttyd.name())
 
 
 # Returns: ``path`` (the jail's PATH) with the console scripts of the project's own
@@ -140,6 +136,14 @@ class _Runner:
         from harness.entries import install
 
         python = install.venv_python(ctx.install_dir / "venv")
+        if browse and sys.platform == "win32":
+            # What ttyd starts there: one short program (ttyd.windows_command) that runs mutmut's
+            # browse as its shim runs mutmut on Windows.
+            from adapters._shared import ttyd
+
+            browse["command"] = str(ttyd.windows_command(
+                ctx.scratch / "bin" / "browse.exe", python, str(SHIM / "haskap_mutmut.py"),
+                ("--cli", "browse", *(["--show-killed"] if settings["show_killed"] else []))))
         # The project's own dependencies, for mutmut's Python and the tests it runs.
         deps = project_deps.install(ctx, python, project)
         if deps.note:

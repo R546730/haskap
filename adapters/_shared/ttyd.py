@@ -1,15 +1,13 @@
 # adapters/_shared/ttyd.py
 # Purpose: The pinned ttyd (tsl0922/ttyd, a terminal served over a WebSocket) as a program a
-#   jail can run: a copy of an installation's pinned file in the run's scratch, executable. On
-#   Windows the copy names its terminal's pipes where an AppContainer may make them: ttyd's
-#   Windows build makes the two named pipes of each session's ConPTY terminal as
-#   \\.\pipe\ttyd-term-in-<pid>-<n> and \\.\pipe\ttyd-term-out-<pid>-<n> (src/pty.c,
-#   conpty_setup), and a process of an AppContainer may make a pipe only under
-#   \\.\pipe\LOCAL\ (its own namespace), so in Haskap's jail each session would close as it
-#   opens. The copy's two name formats (constant strings of the program, each found exactly
-#   once) read \\.\pipe\LOCAL\ttyd-i-... and \\.\pipe\LOCAL\ttyd-o-... instead, of the same
-#   length; nothing else of it changes, and the pinned file itself is never written.
-# Used by: adapters/mini_swe_agent_adapter/runner.py (its inspector); tests/entries/test_ttyd.py.
+#   jail can run: on Linux a copy of an installation's pinned file in the run's scratch,
+#   executable (a downloaded file is kept as a plain one); on Windows, where a file needs no such
+#   mark, the pinned file itself. Its Windows build names the pipes of each session's
+#   pseudo-console \\.\pipe\ttyd-term-..., which an entry that runs it asks for in its manifest
+#   (sandbox.windows_pipes), and cuts the command line it starts at 255 characters, so there it
+#   is given one short program (windows_command).
+# Used by: adapters/mini_swe_agent_adapter/runner.py (its inspector),
+#   adapters/mutmut_adapter/runner.py (its browse entry point); tests/entries/test_ttyd.py.
 
 from __future__ import annotations
 
@@ -17,38 +15,35 @@ import shutil
 import sys
 from pathlib import Path
 
-# ttyd's pipe name formats on Windows and what a jail's copy names them, each NUL-ended (a
-#   C string of the program) and of the same length as the one it replaces.
-PIPE_NAMES = (
-    (b"\\\\.\\pipe\\ttyd-term-in-%d-%d\0", b"\\\\.\\pipe\\LOCAL\\ttyd-i-%d-%d\0"),
-    (b"\\\\.\\pipe\\ttyd-term-out-%d-%d\0", b"\\\\.\\pipe\\LOCAL\\ttyd-o-%d-%d\0\0"),
-)
-
 
 # Returns: The program's name on this platform (ttyd.exe on Windows).
 def name() -> str:
     return "ttyd.exe" if sys.platform == "win32" else "ttyd"
 
 
-# Returns: ttyd's Windows build ``data`` with its terminal's pipes named under \\.\pipe\LOCAL\.
-# Errors: ValueError when a pipe name format is not found exactly once (another build of ttyd).
-def local_pipes(data: bytes) -> bytes:
-    for old, new in PIPE_NAMES:
-        assert len(old) == len(new)
-        if data.count(old) != 1:
-            raise ValueError("this ttyd does not name its terminal's pipes as ttyd 1.7.7 does "
-                             f"({old[:-1].decode()!r}), so it cannot run in a Windows jail")
-        data = data.replace(old, new)
-    return data
-
-
-# Returns: ``pinned`` (an installation's ttyd) copied to ``dest``, executable, ready for a jail
-#   (on Windows its pipes named under \\.\pipe\LOCAL\: local_pipes).
+# Returns: ``pinned`` (an installation's ttyd) as a program a jail can run: copied to ``dest``,
+#   executable; on Windows ``pinned``.
 def runnable(pinned: Path, dest: Path) -> Path:
-    dest.parent.mkdir(parents=True, exist_ok=True)
     if sys.platform == "win32":
-        dest.write_bytes(local_pipes(pinned.read_bytes()))
-    else:
-        shutil.copyfile(pinned, dest)
-        dest.chmod(0o755)
+        return pinned
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(pinned, dest)
+    dest.chmod(0o755)
     return dest
+
+
+# Returns: On Windows the program ``exe`` (written from Haskap's launcher,
+#   harness/runtime/windows_launcher.py) that runs Python module or script ``target`` under
+#   ``python`` as ``args`` (its sys.argv[1:]; sys.argv[0] is ``target``, or ``called``).
+def windows_command(exe: Path, python: Path, target: str, args: tuple[str, ...],
+                    called: str = "") -> Path:
+    from harness.runtime import windows_launcher
+
+    run = "run_path" if target.endswith(".py") else "run_module"
+    extra = "" if run == "run_path" else ", alter_sys=True"
+    # (The launcher runs Python isolated; the places PYTHONPATH names are put back.)
+    source = ("import os, runpy, sys\n"
+              "sys.path[:0] = [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p]\n"
+              f"sys.argv = {[called or target, *args]!r}\n"
+              f"runpy.{run}({target!r}, run_name='__main__'{extra})\n")
+    return windows_launcher.write_program(exe, str(python), source, ("-X", "utf8"))

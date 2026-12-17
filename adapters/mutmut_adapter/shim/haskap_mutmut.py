@@ -28,6 +28,7 @@
 #
 #   python -m haskap_mutmut PROJECT OUT_DIR
 #   python -m haskap_mutmut --worker SPEC        (Windows: one mutant's tests, SPEC its JSON)
+#   python haskap_mutmut.py --cli COMMAND ...    (Windows: mutmut's own COMMAND, for its browse)
 
 from __future__ import annotations
 
@@ -311,16 +312,20 @@ def _browse(project: Path, workspace: Path, cache: Path | None, browse: dict,
             "--client-option", "titleFixed=mutmut browse",
             "--client-option", "disableLeaveAlert=true",
             # Its own command, as `mutmut browse` runs (python -m mutmut: its retests run it
-            # again by the same arguments).
-            sys.executable, "-m", "mutmut", "browse", *(["--show-killed"] if show_killed else [])]
+            # again by the same arguments.
+            # On Windows the program its runner wrote for it, which runs it as --cli does.)
+            *([browse["command"]] if browse.get("command") else
+              [sys.executable, "-m", "mutmut", "browse",
+               *(["--show-killed"] if show_killed else [])])]
     ttyd = subprocess.Popen(argv, cwd=project, stdin=subprocess.DEVNULL)
 
     def stop(_sig, _frame):
         if ttyd.poll() is None:
             ttyd.terminate()
 
-    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
-        signal.signal(sig, stop)
+    for name in ("SIGTERM", "SIGHUP", "SIGINT"):     # (Windows has no SIGHUP.)
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stop)
     done = threading.Event()
 
     def watch() -> None:
@@ -342,6 +347,10 @@ def _browse(project: Path, workspace: Path, cache: Path | None, browse: dict,
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--worker"]:
         return _worker(Path(argv[1]))
+    if argv[:1] == ["--cli"]:
+        # mutmut's own command line in this process (it exits with its own code), in which
+        # sys.argv up to its command is what its browse runs its retests by.
+        return windows_mutmut().cli(args=argv[1:], prog_name="mutmut")
     project, out = Path(argv[0]), Path(argv[1])
     settings = json.loads(os.environ.get("HASKAP_MUTMUT") or "{}")
     cache = Path(settings["cache"]) if settings.get("cache") else None

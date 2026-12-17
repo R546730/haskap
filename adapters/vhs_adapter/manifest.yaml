@@ -204,6 +204,8 @@ network:
   search: none
 sandbox:
   workspace: rw
+  # On Windows its terminal (ttyd) names its pipes itself.
+  windows_pipes: true
 compute:
   local: true
   machine: true

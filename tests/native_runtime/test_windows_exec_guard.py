@@ -266,3 +266,96 @@ def test_the_launcher_checks_every_program_when_its_plan_asks(tmp_path):
     rows = execve_guard.read_record(record)
     assert [r["via"] for r in rows if r["decision"] == "deny"] == ["no-service"]
     assert {"launch", "classify"} <= {r["via"] for r in rows if r["decision"] == "allow"}
+
+
+# A program that names its pipes as any Windows program does (not under LOCAL, as a program in
+# an AppContainer must), and starts another that does the same and opens its parent's.
+PIPES = r'''
+import ctypes, subprocess, sys
+from ctypes import wintypes as w
+k = ctypes.WinDLL("kernel32", use_last_error=True)
+k.CreateNamedPipeW.restype = k.CreateFileW.restype = w.HANDLE
+BAD = w.HANDLE(-1).value
+
+def make(name):
+    h = k.CreateNamedPipeW(w.LPCWSTR(name), 3, 0, 4, 4096, 4096, 0, None)
+    return "made" if h not in (None, BAD) else f"refused {ctypes.get_last_error()}"
+
+def join(name):
+    h = k.CreateFileW(w.LPCWSTR(name), 0xC0000000, 0, None, 3, 0, None)
+    return "opened" if h not in (None, BAD) else f"not opened {ctypes.get_last_error()}"
+
+own, outside = r"\\.\pipe\hx-own-" + sys.argv[2], sys.argv[3]
+if sys.argv[1] == "parent":
+    print("parent", make(own), join(own), flush=True)
+    print("long name", make("\\\\?\\pipe\\uv\\" + sys.argv[2]), flush=True)
+    print("local", make(r"\\.\pipe\LOCAL\hx-" + sys.argv[2]), flush=True)
+    make(own)
+    sys.exit(subprocess.run([sys.executable, "-I", __file__, "child", *sys.argv[2:]]).returncode)
+print("child", make(own + "-c"), join(own + "-c"), flush=True)
+print("child to parent", join(own), flush=True)
+print("outside", join(outside), flush=True)
+with open("nul", "w") as f:
+    print("nul", f.write("x"), flush=True)
+'''
+
+
+# With pipe names of its own (manifest sandbox.windows_pipes, plan "pipe_names") every program of the
+#   launch makes and opens pipes by whatever name, with and without the exec check; none reaches
+#   a pipe outside its container. Without, each name outside LOCAL is refused.
+@windows
+@pytest.mark.parametrize("given, checked", [(True, False), (True, True), (False, False)])
+def test_a_launchs_programs_name_their_pipes_as_they_like(tmp_path, given, checked):
+    import ctypes
+    import json
+    import subprocess
+    from ctypes import wintypes
+    from pathlib import Path
+
+    from harness.runtime import jail, windows_jail
+
+    if windows_jail.problem():
+        pytest.skip(windows_jail.problem())
+    exe = getattr(sys, "_base_executable", None) or sys.executable
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "pipes.py").write_text(PIPES, encoding="utf-8")
+    tag = f"{os.getpid()}-{tmp_path.name}"
+    outside = rf"\\.\pipe\hx-outside-{tag}"
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateNamedPipeW.restype = wintypes.HANDLE
+    theirs = k.CreateNamedPipeW(wintypes.LPCWSTR(outside), 3, 0, 4, 4096, 4096, 0, None)
+    assert theirs not in (None, wintypes.HANDLE(-1).value)
+    layout = jail.JailSpec(chdir=work, mounts=(jail.rw(work), jail.ro(Path(sys.base_prefix)),
+                                               jail.ro(Path(exe).parent)))
+    made = windows_jail.build(
+        layout, [exe, "-I", str(work / "pipes.py"), "parent", tag, outside], python=exe)
+    if given:
+        made.plan["pipe_names"] = True
+    record = tmp_path / "record.jsonl"
+    if checked:
+        made.plan["exec_check"] = {"enforce": True, "record": str(record), "risk": "",
+                                   "agent": "test"}
+    r, w = os.pipe()
+    try:
+        os.write(w, json.dumps(made.rewrite_env({"PYTHONIOENCODING": "utf-8"})).encode())
+        os.close(w)
+        proc = windows_jail.popen(made, r, env={}, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        out = proc.communicate(timeout=120)[0].decode("utf-8", "replace")
+    finally:
+        os.close(r)
+        made.close()
+        k.CloseHandle(wintypes.HANDLE(theirs))
+    assert proc.returncode == 0, out
+    said = [line.strip() for line in out.splitlines()]
+    assert "local made" in said and "nul 1" in said, out
+    if given:
+        assert {"parent made opened", "long name made", "child made opened",
+                "child to parent opened"} <= set(said), out
+    else:
+        assert "parent refused 5 not opened 2" in said and "long name refused 5" in said, out
+    assert any(line.startswith("outside not opened") for line in said), out
+    if checked:
+        rows = execve_guard.read_record(record)
+        assert {"launch", "classify"} <= {r["via"] for r in rows if r["decision"] == "allow"}

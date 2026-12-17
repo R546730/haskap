@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import os
 import shutil
-import sys
 from pathlib import Path
 
 import pytest
@@ -50,8 +49,6 @@ def test_the_projects_type_checker_is_put_on_path():
     assert runner.path_with_project_scripts(base, {}) == base
 
 
-# (Its terminal, ttyd, is pinned for Linux only: on Windows its browse is refused, saying so.)
-@pytest.mark.skipif(sys.platform == "win32", reason="mutmut browse's ttyd is pinned for Linux only")
 @pytest.mark.skipif(not _ready("mutmut"), reason="mutmut is not installed here, or no sandbox")
 def test_its_browse_serves_its_terminal_ui_and_applies_a_mutant(tmp_path, monkeypatch):
     from adapters.mutmut_adapter import runner

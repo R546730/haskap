@@ -2166,7 +2166,7 @@ class Broker:
     def _exec_guard(self, got: _Launch, req: dict):
         enforce, record = self._guard_wanted(got, req)
         marked = bool((req.get("plan") or {}).get("exec_check_marked")) and got.risk is not None
-        if not enforce and record is None and not marked:
+        if not enforce and record is None and not marked and sys.platform != "win32":
             return None
         if sys.platform == "darwin":
             from harness.entries import support
@@ -2183,6 +2183,13 @@ class Broker:
             from harness.runtime import windows_exec_guard
 
             win = getattr(got, "win", None)
+            if win is not None:
+                # Its programs' named pipes by their own names (manifest sandbox.windows_pipes:
+                # the entry's, or that of the pack its host runs).
+                pack = registry.get(str(req["pack"]), self.base) if req.get("pack") else None
+                if any(e is not None and e.manifest.sandbox.windows_pipes
+                       for e in (got.entry, pack)):
+                    win.plan["pipe_names"] = True
             if not enforce and record is None:
                 return None
             if win is None or windows_exec_guard.problem():

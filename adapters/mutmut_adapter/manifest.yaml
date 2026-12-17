@@ -35,7 +35,7 @@ install:
   source_use: path
   # Its browse entry point's terminal: ttyd 1.7.7 (tsl0922/ttyd, MIT), the project's own static
   # builds, the sha256 its release's SHA256SUMS gives (the same pins as VHS's), for the
-  # platforms a live preview runs on (Linux).
+  # platforms a live preview runs on (Linux and Windows; a Mac gives none).
   extra:
     linux-x64:
       - url: https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.x86_64
@@ -49,6 +49,12 @@ install:
         size: 1370112
         unpack: file
         to: bin/ttyd
+    windows-x64:
+      - url: https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.win32.exe
+        sha256: e33a27501b10b96981335bcba938b1145c7f52551a343e72160f00ab71832b37
+        size: 1409024
+        unpack: file
+        to: bin/ttyd.exe
 entry_points:
   - id: score
     summary: >-
@@ -113,8 +119,9 @@ sandbox:
   workspace: ro
   home: true
   # Its browse entry point's terminal (the pinned ttyd on the jail's loopback), opened from the
-  # run's page.
+  # run's page; on Windows ttyd names that terminal's pipes itself.
   preview: true
+  windows_pipes: true
 compute:
   local: true
   machine: true

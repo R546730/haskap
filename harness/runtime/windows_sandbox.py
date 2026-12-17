@@ -271,6 +271,8 @@ _BINDINGS = [
      [HANDLE, HANDLE, HANDLE, ctypes.POINTER(HANDLE), DWORD, BOOL, DWORD], "bool"),
     ("kernel32", "SetHandleInformation", BOOL, [HANDLE, DWORD, DWORD], "bool"),
     ("kernel32", "LocalFree", LPVOID, [LPVOID], None),
+    ("kernel32", "GetLogicalDrives", DWORD, [], None),
+    ("kernel32", "QueryDosDeviceW", DWORD, [LPCWSTR, ctypes.POINTER(ctypes.c_wchar), DWORD], None),
     ("advapi32", "ConvertSidToStringSidW", BOOL, [PSID, ctypes.POINTER(LPVOID)], "bool"),
     ("advapi32", "ConvertStringSidToSidW", BOOL, [LPCWSTR, ctypes.POINTER(PSID)], "bool"),
     ("advapi32", "GetNamedSecurityInfoW", DWORD,
@@ -314,6 +316,11 @@ _BINDINGS = [
     ("userenv", "DeleteAppContainerProfile", HRESULT, [LPCWSTR], None),
     ("userenv", "DeriveAppContainerSidFromAppContainerName", HRESULT,
      [LPCWSTR, ctypes.POINTER(PSID)], "hresult"),
+    ("ntdll", "NtCreateDirectoryObject", NTSTATUS,
+     [ctypes.POINTER(HANDLE), DWORD, LPVOID], None),
+    ("ntdll", "NtCreateSymbolicLinkObject", NTSTATUS,
+     [ctypes.POINTER(HANDLE), DWORD, LPVOID, LPVOID], None),
+    ("ntdll", "NtSetInformationProcess", NTSTATUS, [HANDLE, ctypes.c_int, LPVOID, DWORD], None),
     ("ntdll", "NtSuspendProcess", NTSTATUS, [HANDLE], None),
     ("ntdll", "NtResumeProcess", NTSTATUS, [HANDLE], None),
     ("ws2_32", "WSAStartup", ctypes.c_int, [WORD, LPVOID], None),
@@ -1371,6 +1378,117 @@ def new_desktop(name: str, sid: str) -> Desktop:
     finally:
         api.LocalFree(psd)
     return Desktop(path=f"{window_station()}\\{name}", handle=int(handle))
+
+
+# ---- Named pipes by any name ----
+# A program in an AppContainer may make a named pipe only under \\.\pipe\LOCAL\ (its
+# container's own pipes, which no other container reaches). A program that does not know that (a
+# terminal's ConPTY pipes, the pipes a runtime makes for what it starts) names them as it always
+# does and is refused. Windows reads "\\.\name" through a process's device map, a folder of
+# links from such names to devices, and gives each process its own when asked. So a launch that
+# asks for it (manifest sandbox.windows_pipes) has one with a single link, "pipe", to the
+# container's own pipes: \\.\pipe\anything is then \\.\pipe\LOCAL\anything for every program of
+# it, as each makes or opens it, and no program is changed. The map names this user's drives too
+# (one of a network folder or of subst is this sign-in's alone); every other name ("nul") is
+# not in it and is looked up as before. It opens nothing: a pipe outside the container,
+# refused before, now cannot even be named. Windows does not pass a map on to the processes a
+# process starts, so each is given it as it starts, held by the launch's debugger before it runs
+# (harness.runtime.windows_exec_guard). WaitNamedPipe, which opens the folder of all pipes, finds
+# none in the map and fails at once, so only a launch that needs the names asks for this.
+PIPES_TARGET = "\\Device\\NamedPipe\\LOCAL"
+_DIRECTORY_ALL_ACCESS, _SYMBOLIC_LINK_ALL_ACCESS = 0x000F000F, 0x000F0001
+_OBJ_CASE_INSENSITIVE = 0x40
+_ProcessDeviceMap = 23
+
+
+class UNICODE_STRING(ctypes.Structure):
+    _fields_ = [("Length", WORD), ("MaximumLength", WORD), ("Buffer", LPVOID)]
+
+
+class OBJECT_ATTRIBUTES(ctypes.Structure):
+    _fields_ = [("Length", DWORD), ("RootDirectory", HANDLE), ("ObjectName", LPVOID),
+                ("Attributes", DWORD), ("SecurityDescriptor", LPVOID),
+                ("SecurityQualityOfService", LPVOID)]
+
+
+# One launch's device map (``new_pipe_names``).
+@dataclass
+class PipeNames:
+    directory: int
+    links: list[int] = field(default_factory=list)
+
+    # Gives the process ``handle`` (opened with PROCESS_SET_INFORMATION) this map.
+    # Errors: WindowsSandboxError when Windows refuses.
+    def give(self, handle: int) -> None:
+        value = HANDLE(self.directory)
+        status = _api().NtSetInformationProcess(handle, _ProcessDeviceMap, ctypes.byref(value),
+                                                ctypes.sizeof(value))
+        if status < 0:
+            raise _error("NtSetInformationProcess(ProcessDeviceMap)", status & 0xFFFFFFFF)
+
+    # Closes the launcher's handles (a process given the map keeps it). Safe to call twice.
+    def close(self) -> None:
+        held, self.links, self.directory = [*self.links, self.directory], [], 0
+        for h in held:
+            if h:
+                with contextlib.suppress(OSError):
+                    _api().CloseHandle(h)
+
+
+# Returns: A UNICODE_STRING of ``text`` and the buffer it points into (to be kept with it).
+def _unicode_string(text: str):
+    buf = ctypes.create_unicode_buffer(text)
+    n = 2 * len(text)
+    return UNICODE_STRING(n, n + 2, ctypes.addressof(buf)), buf
+
+
+# Returns: {"C:": "\\Device\\HarddiskVolume3", ...}: what each of this user's drives is.
+def _drives() -> dict[str, str]:
+    api = _api()
+    held = api.GetLogicalDrives()
+    out = {}
+    for i in range(26):
+        if held & (1 << i):
+            name, buf = f"{chr(65 + i)}:", ctypes.create_unicode_buffer(4096)
+            if api.QueryDosDeviceW(name, buf, len(buf)):
+                out[name] = buf.value
+    return out
+
+
+# Returns: A new device map whose names are "pipe", the pipes of the AppContainer ``sid``, and
+#   this user's drives; that container may read it, and only this user and SYSTEM may change it.
+# Errors: WindowsSandboxError when Windows refuses.
+def new_pipe_names(sid: str) -> PipeNames:
+    api = _api()
+    psd = LPVOID()
+    api.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        f"D:P(A;;GA;;;{user_sid()})(A;;GA;;;SY)(A;;GRGX;;;{sid})", 1, ctypes.byref(psd), None)
+    names = PipeNames(0)
+    try:
+        out = HANDLE()
+        oa = OBJECT_ATTRIBUTES(ctypes.sizeof(OBJECT_ATTRIBUTES), None, None,
+                               _OBJ_CASE_INSENSITIVE, psd, None)
+        status = api.NtCreateDirectoryObject(ctypes.byref(out), _DIRECTORY_ALL_ACCESS,
+                                             ctypes.byref(oa))
+        if status < 0:
+            raise _error("NtCreateDirectoryObject", status & 0xFFFFFFFF)
+        names.directory = int(out.value)
+        for link, target in {"pipe": PIPES_TARGET, **_drives()}.items():
+            name, _name = _unicode_string(link)
+            to, _to = _unicode_string(target)
+            oa = OBJECT_ATTRIBUTES(ctypes.sizeof(OBJECT_ATTRIBUTES), names.directory,
+                                   ctypes.addressof(name), _OBJ_CASE_INSENSITIVE, psd, None)
+            status = api.NtCreateSymbolicLinkObject(ctypes.byref(out), _SYMBOLIC_LINK_ALL_ACCESS,
+                                                    ctypes.byref(oa), ctypes.byref(to))
+            if status < 0:
+                raise _error("NtCreateSymbolicLinkObject", status & 0xFFFFFFFF)
+            names.links.append(int(out.value))
+    except BaseException:
+        names.close()
+        raise
+    finally:
+        api.LocalFree(psd)
+    return names
 
 
 # ---- The readiness probe ----
