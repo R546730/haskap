@@ -28,7 +28,7 @@ import yaml
 
 from harness.entries import broker, install, registry
 from harness.entries import run as entry_run
-from tests.entries.test_videolingo_adapter import ENTRY, Checker, _ctx
+from tests.entries.test_videolingo_adapter import ENTRY, Checker, _ctx, _ff
 
 KEY = "sk-or-standin-openrouter-key-never-real-0000"
 OPENAI = "sk-standin-openai-key-never-real-000000"
@@ -138,7 +138,7 @@ def test_its_openrouter_transcription_goes_through_the_proxy_in_its_jail(tmp_pat
     ws = tmp_path / "ws"
     ws.mkdir()
     # Three seconds of a tone: what is said is the stand-in's to say.
-    subprocess.run([str(home / "ffmpeg" / "bin" / "ffmpeg"), "-loglevel", "error", "-y", "-f",
+    subprocess.run([str(_ff(home)), "-loglevel", "error", "-y", "-f",
                     "lavfi", "-i", "sine=frequency=440:duration=3", "-ar", "16000", "-ac", "1",
                     str(ws / "haskap.wav")], check=True)
     task = tmp_path / "task.md"

@@ -29,6 +29,10 @@ import pytest
 from harness.entries import broker, install, manifest, packs, registry
 from tests.support.sources import assert_source
 
+# The Python the test's MCP client runs on in the jail: on Windows this one (the jail is given
+# its interpreter's folder), elsewhere the system's.
+PYTHON = sys.executable if sys.platform == "win32" else "/usr/bin/python3"
+
 HERE = Path(__file__).resolve().parents[2]
 TOOLS = ("translate_pdf",)
 TRANSLATED = "Die Haskap-Beere ist winterhart."
@@ -288,7 +292,7 @@ def test_the_jail_translates_a_pdf_with_its_tool_through_the_way_out(tmp_path, m
                                 extra_hosts=_entry().manifest.network.hosts) as relay:
             req = {"entry": "claude-code", "pack": "pdf-math-translate",
                    "proxy_socket": entry_run._as_tmp(relay, ptmp),
-                   "plan": {"argv": ["/usr/bin/python3", "-I", str(ws / "client.py"),
+                   "plan": {"argv": [PYTHON, "-I", str(ws / "client.py"),
                                      srv["command"], *srv["args"]],
                             "env": {"HOME": str(ws), "TMPDIR": str(ws), **srv["env"],
                                     "REQUESTS_CA_BUNDLE": str(ws / "ca.pem")},
