@@ -433,7 +433,6 @@ def test_its_document_skills_run_with_their_programs_in_its_jail(tmp_path):
     import subprocess
 
     from harness.runtime.run_env import subprocess_env
-
     from tests.entries.test_anthropic_skills_pack import _shell
 
     docx = registry.get("anthropic-skills").source_dir / "skills" / "docx"

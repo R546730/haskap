@@ -59,7 +59,7 @@ export default defineConfig({
                                  + 'NetworkServiceInProcess2,NetworkServiceInProcess'] } },
 });
 """
-# The same on Windows, as its Windows brief has it (brief.windows.md): Windows' paths as
+# The same on Windows, as its brief's Windows section has it: Windows' paths as
 # TypeScript keeps them (String.raw), Chrome Headless Shell's .exe, and the app served by the
 # pinned Node (no python3 in a host's jail there).
 SERVE = ("node -e \"require('http').createServer((q,s)=>require('fs').readFile('.'+"
@@ -198,12 +198,12 @@ def test_the_brief_is_filled_in_for_the_run(tmp_path, monkeypatch):
 
 # Its Windows brief is the same brief: the same sections and steps, in PowerShell's words.
 def test_its_windows_brief_has_the_same_steps():
-    folder = _pw().adapter_dir
-    heads = [[line for line in (folder / f).read_text(encoding="utf-8").splitlines()
-              if line.startswith("#")] for f in ("brief.md", "brief.windows.md")]
+    text = (_pw().adapter_dir / "brief.md").read_text(encoding="utf-8").split("-->", 1)[1]
+    linux, win = (packs.platform_sections(text, windows) for windows in (False, True))
+    heads = [[line for line in t.splitlines() if line.startswith("#")] for t in (linux, win)]
     assert heads[0] == heads[1] and len(heads[0]) == 5
-    win = (folder / "brief.windows.md").read_text(encoding="utf-8")
-    assert "Remove-Item Env:HTTP_PROXY" in win and "python3" not in win.split("-->", 1)[1]
+    assert "Remove-Item Env:HTTP_PROXY" in win and "python3" not in win
+    assert "env -u HTTP_PROXY" in linux and "Remove-Item" not in linux
 
 
 def _jail_ready() -> bool:

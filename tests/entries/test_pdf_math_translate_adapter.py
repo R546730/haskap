@@ -440,7 +440,7 @@ def test_its_argos_translator_runs_offline_in_its_jail(tmp_path):
 def _through_bridge(where: Path, port: int, request: bytes) -> bytes:
     from tests.support import preview_run
 
-    s = preview_run.connect(where)
+    s = preview_run.bridge_socket(where)
     s.settimeout(60)
     s.sendall(f"{port}\n".encode() + request)
     got = b""
