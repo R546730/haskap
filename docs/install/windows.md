@@ -390,6 +390,12 @@ run says so: on Linux they run through Haskap's checked shell and server.
   guard does; that, and a Windows form of its start and its confined shell (POSIX scripts
   today), are not done yet, so it is not run on Windows.
 - Google Chrome must be installed by hand.
+- mutmut's browse entry point: its terminal, ttyd, is pinned for Linux only (ttyd publishes a
+  Windows build, which would run its program in a Windows pseudo-console; it is not pinned
+  or checked in the sandbox yet). mutmut's score and apply entry points run.
+- OCRmyPDF's `--clean`, `--clean-final` and `--optimize 2` and `3`: unpaper, jbig2enc and
+  pngquant publish no Windows build of the pinned versions, so OCRmyPDF says which program is
+  missing. Its OCR, PDF/A and the rest run.
 - Roo Code CLI: Roo Code publishes no Windows build (its releases have Linux and macOS
   tarballs only, and its `install.sh` refuses Windows), and its repository is archived.
 - Ralph Orchestrator: its project publishes no Windows build ("Windows excluded: Ralph requires

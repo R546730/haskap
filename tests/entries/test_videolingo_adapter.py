@@ -55,6 +55,12 @@ def _installed() -> Path | None:
     return install.installed(_entry())
 
 
+# Returns: The pinned FFmpeg's program ``name`` in installation ``home`` (ffmpeg.exe on
+#   Windows).
+def _ff(home: Path, name: str = "ffmpeg") -> Path:
+    return _mod().ffmpeg_program(home / "ffmpeg" / "bin", name)
+
+
 def _ctx(tmp_path: Path, text: str, install_dir: Path | None = None) -> RunContext:
     e = _entry()
     for d in ("ws", "out", "scratch"):
@@ -455,9 +461,9 @@ def _speak(home: Path, request: dict) -> tuple[int, str, bytes]:
             "st, ct, b = s.answer('POST', '/v1/audio/speech', sys.argv[5].encode()); "
             "sys.stdout.buffer.write(json.dumps([st, ct]).encode() + b'\\n' + b)")
     proc = subprocess.run(
-        [str(home / "venv" / "bin" / "python"), "-I", "-c", code, str(INJAIL),
+        [str(install.venv_python(home / "venv")), "-I", "-c", code, str(INJAIL),
          str(home / "assets" / "kokoro-v1.0.int8.onnx"), str(home / "assets" / "voices-v1.0.bin"),
-         str(home / "ffmpeg" / "bin" / "ffmpeg"), json.dumps(request)],
+         str(_ff(home)), json.dumps(request)],
         capture_output=True, timeout=300, check=True)
     head, _, body = proc.stdout.partition(b"\n")
     status, ctype = json.loads(head)
@@ -517,7 +523,7 @@ def test_it_recognises_a_spoken_clip_offline_in_its_jail(tmp_path, separate):
                                         "response_format": "wav"})
     assert status == 200
     (tmp_path / "speech.wav").write_bytes(wav)
-    subprocess.run([str(home / "ffmpeg" / "bin" / "ffmpeg"), "-loglevel", "error", "-y", "-f",
+    subprocess.run([str(_ff(home)), "-loglevel", "error", "-y", "-f",
                     "lavfi", "-i", "color=c=0x4b3b8f:s=320x180:r=10",
                     "-i", str(tmp_path / "speech.wav"), "-shortest", "-c:v", "libx264",
                     "-pix_fmt", "yuv420p", "-c:a", "aac", str(ws / "haskap.mp4")], check=True)
@@ -538,7 +544,7 @@ def test_it_recognises_a_spoken_clip_offline_in_its_jail(tmp_path, separate):
     assert NoModel.seen == []
     rows = execve_guard.read_record(tmp_path / execve_guard.RECORD_NAME)
     assert rows and all(r["decision"] == "allow" for r in rows), rows
-    ffmpegs = {r["program"] for r in rows if Path(r["program"]).name in ("ffmpeg", "ffprobe")}
+    ffmpegs = {r["program"] for r in rows if Path(r["program"]).stem in ("ffmpeg", "ffprobe")}
     assert ffmpegs and all(p.startswith((str(home.resolve()), str(home)))
                            for p in ffmpegs), ffmpegs
     assert sorted((tmp_path / "ws").iterdir()) == [ws / "haskap.mp4"]
@@ -776,7 +782,7 @@ def test_its_audiocpp_engine_recognises_a_clip_on_the_persons_server_in_its_jail
                                         "response_format": "wav"})
     assert status == 200
     (tmp_path / "speech.wav").write_bytes(wav)
-    subprocess.run([str(home / "ffmpeg" / "bin" / "ffmpeg"), "-loglevel", "error", "-y", "-f",
+    subprocess.run([str(_ff(home)), "-loglevel", "error", "-y", "-f",
                     "lavfi", "-i", "color=c=0x4b3b8f:s=320x180:r=10",
                     "-i", str(tmp_path / "speech.wav"), "-shortest", "-c:v", "libx264",
                     "-pix_fmt", "yuv420p", "-c:a", "aac", str(ws / "haskap.mp4")], check=True)
