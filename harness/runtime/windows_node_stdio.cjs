@@ -320,7 +320,9 @@ if (process.platform === 'win32') {
           sock.pipe(stream);
           sock.on('error', () => stream.end());
         }
-        stream.on('close', () => sock.destroy());
+        // (Input that came to its end is still being written then: the socket closes itself, at
+        // 'finish' above. Destroying it here would lose what was written last.)
+        stream.on('close', () => { if (m.i !== 0 || !stream.readableEnded) sock.destroy(); });
       });
       child.stdio[m.i] = stream;
       if (m.i === 0) child.stdin = stream;

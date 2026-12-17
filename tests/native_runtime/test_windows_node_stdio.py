@@ -40,6 +40,13 @@ await run('stdin_to_end', done => {
   p.on('close', code => done({code, o, e}));
   p.stdin.end('héllo');
 });
+// What is written last, right before the end, reaches a child that reads slowly too.
+await run('stdin_in_two_writes', done => {
+  const SLOW = "import sys,time; time.sleep(0.5); a=sys.stdin.buffer.readline(); b=sys.stdin.buffer.read(); print(len(a), len(b))";
+  const p = spawn(PY, ['-c', SLOW]); let o = '';
+  p.stdout.on('data', d => o += d); p.on('close', code => done({code, o: o.trim()}));
+  p.stdin.write('first\n'); p.stdin.end('x'.repeat(200000));
+});
 await run('large_output', done => {
   const p = spawn(PY, ['-c', "import sys; sys.stdout.write('x'*3000000)"]); let n = 0;
   p.stdout.on('data', d => n += d.length); p.on('close', code => done({code, n}));
@@ -73,7 +80,8 @@ console.log(JSON.stringify(out));
 """
 
 
-# Checks that every way Node starts a program works in the jail: input to its end, output
+# Checks that every way Node starts a program works in the jail: input to its end, in one
+#   write or more, output
 # of any size, 'close' after unread output, a missing program's error, pipes past the first
 # three both ways, exec and execFile,
 # and the synchronous calls with their input, output and failures.
@@ -96,6 +104,7 @@ def test_node_starts_programs_with_pipes_inside_the_jail(tmp_path):
     got = json.loads(p.stdout.strip().splitlines()[-1])
     assert got == {
         "stdin_to_end": {"code": 0, "o": "H\u00e9LLO", "e": "E6"},
+        "stdin_in_two_writes": {"code": 0, "o": "6 200000"},
         "large_output": {"code": 0, "n": 3000000},
         "unread_output_still_closes": 0,
         "missing_program": "ENOENT",
