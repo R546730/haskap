@@ -124,6 +124,10 @@ STARTF_USESTDHANDLES = 0x00000100
 PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x00020002
 PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES = 0x00020009
 PROC_THREAD_ATTRIBUTE_JOB_LIST = 0x0002000D
+PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE = 0x00020016
+# The internetClient capability: connections out to the internet, and nothing else.
+INTERNET_SID = "S-1-15-3-1"
+SE_GROUP_ENABLED = 0x00000004
 PROCESS_TERMINATE = 0x0001
 PROCESS_SUSPEND_RESUME = 0x0800
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
@@ -1240,10 +1244,15 @@ def _inheritable_copy(handle) -> int | None:
 #   starts (DEBUG_PROCESS): that thread must then take their debug events
 #   (harness.runtime.windows_exec_guard), or they wait for ever. With ``desktop`` (a
 #   Desktop's path) it starts on that desktop, and what it starts with it (``new_desktop``).
+#   With ``internet`` it may open connections to the internet (INTERNET_SID, its container's one
+#   capability: never to this PC or its local network, and nothing may connect to it). With
+#   ``console`` (a pseudoconsole, windows_terminal.Terminal) it runs on that terminal, and its
+#   standard handles are the terminal's.
 # Errors: WindowsSandboxError (nothing is left running); ValueError for a bad argv or env.
 def start(argv: list[str], *, container: Container, cwd: str, env: dict[str, str],
           limits: Limits, job_name: str, stdin=None, stdout=None, stderr=None,
-          inherit: tuple[int, ...] = (), debug: bool = False, desktop: str = "") -> Started:
+          inherit: tuple[int, ...] = (), debug: bool = False, desktop: str = "",
+          internet: bool = False, console: int | None = None) -> Started:
     if not job_name:
         raise ValueError("a job name is needed")
     if not any(k.upper() == "LOCALAPPDATA" for k in env):
@@ -1254,7 +1263,7 @@ def start(argv: list[str], *, container: Container, cwd: str, env: dict[str, str
     job = _job(job_name, limits)
     std = [stdin, stdout, stderr]
     for i, h in enumerate(std):
-        if h is None:
+        if h is None and console is None:
             std[i] = api.GetStdHandle(STD_HANDLES[i] & 0xFFFFFFFF)
     copies = [_inheritable_copy(h) for h in std]
     attrs = None
@@ -1262,11 +1271,13 @@ def start(argv: list[str], *, container: Container, cwd: str, env: dict[str, str
         for h in inherit:
             api.SetHandleInformation(h, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT)
         handles = list(dict.fromkeys([c for c in copies if c] + [int(h) for h in inherit]))
-        with _sid(container.sid) as psid:
-            caps = SECURITY_CAPABILITIES(psid, None, 0, 0)
+        with _sid(container.sid) as psid, _sid(INTERNET_SID) as net:
+            held = (SID_AND_ATTRIBUTES * 1)(SID_AND_ATTRIBUTES(net, SE_GROUP_ENABLED))
+            caps = SECURITY_CAPABILITIES(psid, held, 1, 0) if internet else \
+                SECURITY_CAPABILITIES(psid, None, 0, 0)
             jobs = (HANDLE * 1)(job)
             hlist = (HANDLE * max(len(handles), 1))(*handles)
-            count = 3 if handles else 2
+            count = 2 + bool(handles) + (console is not None)
             size = SIZE_T()
             api.InitializeProcThreadAttributeList(None, count, 0, ctypes.byref(size))
             buf = ctypes.create_string_buffer(size.value)
@@ -1280,6 +1291,9 @@ def start(argv: list[str], *, container: Container, cwd: str, env: dict[str, str
             if handles:
                 api.UpdateProcThreadAttribute(buf, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, hlist,
                                               ctypes.sizeof(HANDLE) * len(handles), None, None)
+            if console is not None:
+                api.UpdateProcThreadAttribute(buf, 0, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
+                                              HANDLE(console), ctypes.sizeof(HANDLE), None, None)
             si = STARTUPINFOEXW()
             si.StartupInfo.cb = ctypes.sizeof(STARTUPINFOEXW)
             si.StartupInfo.dwFlags = STARTF_USESTDHANDLES
@@ -1291,7 +1305,8 @@ def start(argv: list[str], *, container: Container, cwd: str, env: dict[str, str
             pi = PROCESS_INFORMATION()
             app = argv[0] if os.path.isabs(argv[0]) and os.path.isfile(argv[0]) else None
             flags = (CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT
-                     | CREATE_NO_WINDOW | (DEBUG_PROCESS if debug else 0))
+                     | (CREATE_NO_WINDOW if console is None else 0)
+                     | (DEBUG_PROCESS if debug else 0))
             api.CreateProcessW(app, line, None, None, bool(handles), flags, block, cwd,
                                ctypes.byref(si), ctypes.byref(pi))
         try:

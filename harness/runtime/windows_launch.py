@@ -152,6 +152,7 @@ def run(plan_path: Path) -> int:
     guard = None
     desktop = None
     pipes = None
+    terminal = None
     try:
         container = windows_sandbox.new_container(plan["name"])
         ledger.container(container.name)
@@ -227,10 +228,17 @@ def run(plan_path: Path) -> int:
                 else windows_exec_guard.WindowsExecGuard.unchecked(each)
             name, value = windows_exec_guard.NO_DEBUG_HEAP
             env = {**env, name: value}
+        if plan.get("terminal"):
+            # Its terminal: this launcher's input typed into it, what it prints passed on.
+            from harness.runtime import windows_terminal
+
+            terminal = windows_terminal.Terminal()
         started = windows_sandbox.start(plan["argv"], container=container, cwd=plan["cwd"],
                                         env=env, limits=limits, job_name=job,
                                         debug=guard is not None,
                                         desktop=desktop.path if desktop else "",
+                                        internet="internet" in (plan.get("capabilities") or ()),
+                                        console=terminal.handle if terminal else None,
                                         inherit=tuple(int(h) for h in plan.get("inherit") or ()))
         listed = _list_preview_ports(plan.get("preview"), started)
         try:
@@ -255,6 +263,8 @@ def run(plan_path: Path) -> int:
                     s.kill()
                 with contextlib.suppress(Exception):
                     s.close()
+        if terminal is not None:
+            terminal.close()
         if desktop is not None:
             desktop.close()
         if pipes is not None:

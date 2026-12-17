@@ -160,8 +160,8 @@ def _launch(argv, env, tmp_path):
 
 
 @pytest.mark.skipif(sys.platform == "win32",
-                    reason="its launcher is a POSIX shell script run in the host's Linux or "
-                           "macOS jail (Impeccable has no Windows build)")
+                    reason="a POSIX shell script, run here outside a jail; on Windows its launcher "
+                           "runs in the jailed test below")
 def test_the_unmodified_launcher_runs_the_installed_engine_and_downloads_nothing(tmp_path):
     engine = _standin_install(tmp_path / "inst")
     launcher = _scripts() / "impeccable"
@@ -194,7 +194,7 @@ def _broker_req(tmp_path: Path, monkeypatch, with_chrome: bool):
 
 
 @pytest.mark.skipif(sys.platform == "win32",
-                    reason="a bubblewrap jail: Impeccable has no Windows build")
+                    reason="a bubblewrap jail's command line; Windows' jail is the jailed test below")
 @pytest.mark.parametrize("with_chrome", [True, False], ids=["linux-x64", "no-chrome"])
 def test_the_host_is_given_the_engine_its_settings_and_its_way_out(tmp_path, monkeypatch,
                                                                     with_chrome):

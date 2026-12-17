@@ -37,6 +37,7 @@ _PROCESS_SUSPEND_RESUME = 0x0800
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _SYNCHRONIZE = 0x00100000
 _TH32CS_SNAPPROCESS = 0x2
+_TH32CS_SNAPTHREAD = 0x4
 _WAIT_OBJECT_0, _WAIT_TIMEOUT = 0, 0x102
 _INVALID_HANDLE = ctypes.c_void_p(-1).value
 _ProcessCommandLineInformation = 60
@@ -127,6 +128,32 @@ def memory_bytes() -> int:
     if not ctypes.WinDLL("kernel32").GlobalMemoryStatusEx(ctypes.byref(m)):
         return 0
     return int(m.ullTotalPhys)
+
+
+# Returns: The ids of the threads of process ``pid`` ([] when it has ended).
+def threads(pid: int) -> list[int]:
+    api = _api()
+
+    class THREADENTRY32(ctypes.Structure):
+        _fields_ = [("dwSize", api.w.DWORD), ("cntUsage", api.w.DWORD),
+                    ("th32ThreadID", api.w.DWORD), ("th32OwnerProcessID", api.w.DWORD),
+                    ("tpBasePri", ctypes.c_long), ("tpDeltaPri", ctypes.c_long),
+                    ("dwFlags", api.w.DWORD)]
+
+    snap = api.k32.CreateToolhelp32Snapshot(_TH32CS_SNAPTHREAD, 0)
+    if not snap or snap == _INVALID_HANDLE:
+        return []
+    out = []
+    try:
+        e = THREADENTRY32(dwSize=ctypes.sizeof(THREADENTRY32))
+        ok = api.k32.Thread32First(api.w.HANDLE(snap), ctypes.byref(e))
+        while ok:
+            if e.th32OwnerProcessID == pid:
+                out.append(int(e.th32ThreadID))
+            ok = api.k32.Thread32Next(api.w.HANDLE(snap), ctypes.byref(e))
+    finally:
+        api.k32.CloseHandle(snap)
+    return out
 
 
 # Returns: {pid: parent pid} of every process running now.
@@ -311,8 +338,9 @@ def _descent(pid: int, start: str) -> dict[int, int]:
 # parent); then each is ended. A job cannot gather the tree instead: Windows refuses to move a
 # process already in a job of its own (a virtual environment's python.exe puts the interpreter
 # in one) into a job beside others that are not. The scans stop after ``gather`` seconds at the
-# latest, for a tree whose processes cannot be suspended.
-def end_tree(handle: int, wait: float = 5.0, gather: float = 10.0) -> list[int]:
+# latest, for a tree whose processes cannot be suspended. ``code``: the status each ends with.
+def end_tree(handle: int, wait: float = 5.0, gather: float = 10.0,
+             code: int = 128 + 9) -> list[int]:
     root = handle_stat(handle)
     if root is None or root["state"] == "Z":
         return []
@@ -342,7 +370,7 @@ def end_tree(handle: int, wait: float = 5.0, gather: float = 10.0) -> list[int]:
                 break
         for h in reversed(list(held.values())):
             with contextlib.suppress(OSError):
-                _apply(h, 9)
+                _apply(h, 9, code)
         deadline = time.monotonic() + wait
         for h in held.values():
             k32.WaitForSingleObject(h, int(max(0.0, deadline - time.monotonic()) * 1000))
@@ -353,9 +381,10 @@ def end_tree(handle: int, wait: float = 5.0, gather: float = 10.0) -> list[int]:
                 k32.CloseHandle(h)
 
 
-# Applies ``sig`` to the process ``handle`` holds: suspended (STOP), resumed (CONT), or ended.
+# Applies ``sig`` to the process ``handle`` holds: suspended (STOP), resumed (CONT), or ended
+#   (with the status ``code``, else 128 and the signal, as a POSIX shell reports one).
 # Errors: ProcessLookupError when it has ended; OSError when Windows refuses.
-def _apply(handle: int, sig: int) -> None:
+def _apply(handle: int, sig: int, code: int | None = None) -> None:
     api = _api()
     if api.k32.WaitForSingleObject(handle, 0) == _WAIT_OBJECT_0:
         raise ProcessLookupError("the process has ended")
@@ -364,7 +393,7 @@ def _apply(handle: int, sig: int) -> None:
     elif sig == CONT:
         status = api.nt.NtResumeProcess(handle)
     else:
-        if not api.k32.TerminateProcess(handle, 128 + int(sig)):
+        if not api.k32.TerminateProcess(handle, 128 + int(sig) if code is None else code):
             err = ctypes.get_last_error()
             # Windows refuses to end a process that is already ending (access denied): it
             # has ended once it is signalled.

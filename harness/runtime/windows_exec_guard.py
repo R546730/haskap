@@ -42,8 +42,11 @@
 #   been. When the launcher ends, every process it debugs ends (kill on exit), as its job does.
 # - A launch whose programs name their pipes as they like (windows_sandbox.new_pipe_names) has
 #   each process given its device map at the same event (``each``); one with no exec check is
-#   debugged for that alone (``WindowsExecGuard.unchecked``): nothing is read, decided,
-#   recorded or ended.
+#   debugged for that alone (``WindowsExecGuard.unchecked``): nothing is decided, recorded or
+#   refused.
+# - Windows' taskkill cannot work in an AppContainer: once allowed, what it asks is done here in
+#   its place, for this jail's processes only (harness.runtime.windows_taskkill), and it ends
+#   with that answer without running.
 # Limits: the process that starts another holds a handle to it with every access, so it could
 #   change the new process's command line after the check, as it could do anything else
 #   itself (it is already running and was checked when it started). A script's contents are
@@ -86,7 +89,7 @@ _JobObjectAssociateCompletionPortInformation = 7
 _JOB_OBJECT_MSG_NEW_PROCESS = 6
 _STATUS_SUCCESS = 0
 # In a 64-bit process's PEB and RTL_USER_PROCESS_PARAMETERS (x64 and arm64 alike).
-_PEB_PARAMETERS, _PARAMS_STDERR, _PARAMS_CWD = 0x20, 0x30, 0x38
+_PEB_PARAMETERS, _PARAMS_STDOUT, _PARAMS_STDERR, _PARAMS_CWD = 0x20, 0x28, 0x30, 0x38
 # The longest command line Windows allows, in characters.
 _MAX_LINE = 32_768
 
@@ -263,6 +266,8 @@ class WindowsExecGuard(execve_guard.Decisions):
         self.counts = collections.Counter()
         # Decisions made off the debug loop: (pid, tid, allowed, reason, shown name).
         self._made: queue.Queue = queue.Queue()
+        # The (pid, tid) of each taskkill whose answer is given, to be let go by the debug loop.
+        self._answered: queue.Queue = queue.Queue()
         # The processes whose start this guard saw (their debug event), by pid.
         self._seen: set[int] = set()
         self._seen_lock = threading.Lock()
@@ -381,7 +386,7 @@ class WindowsExecGuard(execve_guard.Decisions):
                 print(f"haskap: a program of the jail could not be given its pipe names: {exc}",
                       file=sys.stderr)
         if not self._check:
-            return True
+            return not self._stood_in(pid, tid, handle)
         started = time.monotonic()
         try:
             line = _command_line(handle)
@@ -399,7 +404,7 @@ class WindowsExecGuard(execve_guard.Decisions):
         if pid == first or self._trusted_launch(argv, image) or _console_host(image, argv):
             self._allow(pid, prog, argv, self._command_of(prog.name, argv), "launch",
                         "started by Haskap", started)
-            return True
+            return not self._stood_in(pid, tid, handle)
 
         def decide() -> None:
             try:
@@ -413,9 +418,13 @@ class WindowsExecGuard(execve_guard.Decisions):
         threading.Thread(target=decide, name=f"exec-check-{pid}", daemon=True).start()
         return False
 
-    # Continues or ends each process decided off the loop.
+    # Continues or ends each process decided off the loop, and lets each taskkill answered in
+    # its place go.
     def _answer_made(self) -> None:
         k, _nt = _api()
+        with contextlib.suppress(queue.Empty):
+            while True:
+                k.ContinueDebugEvent(*self._answered.get_nowait(), _DBG_CONTINUE)
         while True:
             try:
                 pid, tid, handle, prog, argv, command, via, reason, allowed, started = \
@@ -424,9 +433,47 @@ class WindowsExecGuard(execve_guard.Decisions):
                 return
             if allowed or not self.enforce:
                 self._allow(pid, prog, argv, command, via, reason, started, allowed=allowed)
+                if self._stood_in(pid, tid, handle):
+                    continue
             else:
                 self._end(pid, handle, prog, argv, command, via, reason, started)
             k.ContinueDebugEvent(pid, tid, _DBG_CONTINUE)
+
+    # Does what a taskkill held at its start (process ``pid``, its thread ``tid``) asks in its
+    # place (windows_taskkill), on a thread of its own: what it ends is debugged here too, and
+    # ends only while the debug loop goes on.
+    # Returns: Whether it is one (it stays held: its thread ends it with the answer).
+    def _stood_in(self, pid: int, tid: int, handle) -> bool:
+        from harness.runtime import windows_process, windows_sandbox, windows_taskkill
+
+        try:
+            if not windows_taskkill.is_taskkill(_image(handle)):
+                return False
+            argv = windows_process.split(_command_line(handle))
+        except OSError:
+            return False
+        if any(a.lower().lstrip("/-") in ("s", "?") for a in argv[1:]):
+            return False                # another computer's processes, or its help: its own
+        k, _nt = _api()
+
+        def stand_in() -> None:
+            try:
+                own = {}
+                for p in windows_sandbox._job_pids(self._job):
+                    if p != pid and p not in self._exempt:
+                        own[p] = ntpath.basename(_image_of(p))
+                code, said, wrong = windows_taskkill.answer(argv, own)
+            except Exception as exc:  # noqa: BLE001 - said, and the program goes on
+                code, said, wrong = 1, "", f"ERROR: {exc}\r\n"
+            if said:
+                _tell(handle, said, _PARAMS_STDOUT)
+            if wrong:
+                _tell(handle, wrong)
+            k.TerminateProcess(handle, code)
+            self._answered.put((pid, tid))
+
+        threading.Thread(target=stand_in, name=f"taskkill-{pid}", daemon=True).start()
+        return True
 
     def _allow(self, pid, prog, argv, command, via, reason, started, *, allowed=True) -> None:
         ms = round((time.monotonic() - started) * 1000, 3)
@@ -572,6 +619,20 @@ def _image(handle) -> str:
     return buf.value
 
 
+# Returns: The full path of the program file of process ``pid`` ("" when it has ended).
+def _image_of(pid: int) -> str:
+    k, _nt = _api()
+    handle = k.OpenProcess(_PROCESS_QUERY_INFORMATION, False, pid)
+    if not handle:
+        return ""
+    try:
+        return _image(handle)
+    except OSError:
+        return ""
+    finally:
+        k.CloseHandle(handle)
+
+
 def _read(handle, where: int, size: int) -> bytes:
     k, _nt = _api()
     buf = ctypes.create_string_buffer(size)
@@ -605,16 +666,17 @@ def _working_dir(handle) -> str:
         return ""
 
 
-# Writes ``text`` on the standard error of the (held) process ``handle``, best effort and
-# never for long: from a thread of its own, given half a second.
-def _tell(handle, text: str) -> None:
+# Writes ``text`` on the standard error of the (held) process ``handle`` (or the stream whose
+# place in its parameters is ``stream``), best effort and never for long: from a thread of its
+# own, given half a second.
+def _tell(handle, text: str, stream: int = _PARAMS_STDERR) -> None:
     k, _nt = _api()
 
     def write() -> None:
         mine = W.HANDLE()
         try:
             params = _parameters(handle)
-            theirs = int.from_bytes(_read(handle, params + _PARAMS_STDERR, 8), "little")
+            theirs = int.from_bytes(_read(handle, params + stream, 8), "little")
             if not theirs or not k.DuplicateHandle(handle, W.HANDLE(theirs), k.GetCurrentProcess(),
                                                    ctypes.byref(mine), 0, False,
                                                    _DUPLICATE_SAME_ACCESS):

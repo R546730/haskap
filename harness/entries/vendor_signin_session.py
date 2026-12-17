@@ -10,6 +10,9 @@
 #   types is written to it and never kept. One sign-in per entry at a time; each one's start
 #   and end (and whether it signed in) is recorded beside the account folder (records), never
 #   in it. The credential is the vendor's own, in that folder; Haskap never reads it.
+#   On Windows the sandbox is an AppContainer that may open connections to the internet alone
+#   (windows_jail.INTERNET_MOUNT), and the terminal a Windows console of its own
+#   (TERMINAL_MOUNT, harness.runtime.windows_terminal).
 # Used by: harness.ui.entry_accounts_routes (GET/POST /api/entry-signin/<id>...),
 #   tests/entries/test_vendor_signin_session.py.
 
@@ -57,6 +60,7 @@ class _Session:
         self.vendor = vendor_signins.vendor_of(self.account)
         self.action, self.how, self.scrub = action, how, scrub
         self.proc: subprocess.Popen | None = None
+        # What the person's answers are written to (a terminal sign-in's; None: none may be).
         self.fd: int | None = None
         self.lines: list[str] = []
         self.partial = ""
@@ -86,6 +90,9 @@ class _Session:
 def display_binds() -> tuple[list[tuple[str, ...]], dict[str, str], str]:
     from harness.runtime import jail
 
+    if sys.platform == "win32":
+        # A program of an AppContainer opens its windows on the person's own desktop.
+        return [], {}, ""
     mounts: list[tuple[str, ...]] = []
     env: dict[str, str] = {}
     disp = os.environ.get("DISPLAY", "")
@@ -136,6 +143,18 @@ def jailed(entry, action: str = "signin") -> tuple[list[str], dict, list]:
         settings.update(shown)
     settings.setdefault("HOME", str(where / "home"))
     (where / "home").mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        from harness.runtime import windows_jail
+
+        # A Windows program's home: the names it reads it from, and its settings' folders in it.
+        settings.setdefault("USERPROFILE", settings["HOME"])
+        for name, parts in windows_jail.APPDATA_VARS.items():
+            kept = Path(settings["HOME"]).joinpath(*parts)
+            kept.mkdir(parents=True, exist_ok=True)
+            settings.setdefault(name, str(kept))
+        mounts.append((windows_jail.INTERNET_MOUNT,))
+        if got["how"] == "terminal":
+            mounts.append((windows_jail.TERMINAL_MOUNT,))
     settings["TERM"] = "xterm-256color" if got["how"] == "terminal" else "dumb"
     settings["LANG"] = "C.UTF-8"
     mounts += [jail.setenv(k, v) for k, v in sorted(settings.items())]
@@ -143,6 +162,11 @@ def jailed(entry, action: str = "signin") -> tuple[list[str], dict, list]:
                      missing=ValueError("bubblewrap (bwrap) is not installed, so the sign-in "
                                         "cannot be kept in a sandbox; it was not started."))
     env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
+    if sys.platform == "win32":
+        root = os.environ.get("SystemRoot", r"C:\Windows")
+        env = {"PATH": os.path.join(root, "System32") + os.pathsep + root, "LANG": "C.UTF-8",
+               **{k: os.environ[k] for k in ("LOCALAPPDATA", "TEMP", "TMP", "COMSPEC", "PATHEXT")
+                  if k in os.environ}}
     home = str(Path.home())
     scrub = sorted([(str(where), "its sign-in folder"), (str(inst), "its installation"),
                     (str(where.resolve()), "its sign-in folder"),
@@ -168,7 +192,18 @@ def start(entry, action: str = "signin") -> dict:
     env = subprocess_env(fixed, harness_tools=False)
     how =entry.manifest.pack.account.signin_how
     s = _Session(entry, action, how, scrub)
-    if how == "terminal":
+    if sys.platform == "win32":
+        # (Its launcher makes the terminal: what it is sent is typed there.)
+        typed = subprocess.PIPE if how == "terminal" else subprocess.DEVNULL
+        try:
+            s.proc = subprocess.Popen(argv, stdin=typed, stdout=subprocess.PIPE,
+                                      stderr=subprocess.STDOUT, env=env,
+                                      creationflags=subprocess.CREATE_NO_WINDOW)
+        except OSError as exc:
+            raise ValueError(f"The sign-in could not start: {exc.strerror or exc}.") from exc
+        if s.proc.stdin is not None:
+            s.fd = s.proc.stdin.fileno()
+    elif how == "terminal":
         import termios
 
         master, slave = os.openpty()
@@ -203,13 +238,27 @@ def start(entry, action: str = "signin") -> dict:
 # Reads what the sign-in prints until it ends, then records how it ended.
 def _read(s: _Session) -> None:
     deadline = s.started + ATTEMPT_SECONDS
+    late = "It waited too long and was stopped. Press Sign in to try again."
     try:
-        if s.fd is not None:
+        if sys.platform == "win32":
+            from harness.runtime import windows_terminal
+
+            words = windows_terminal.Words()
+            # (Windows cannot wait on a pipe for a time: a timer ends one that waits too long.)
+            timer = threading.Timer(ATTEMPT_SECONDS, _stop, (s, late))
+            timer.daemon = True
+            timer.start()
+            try:
+                while data := os.read(s.proc.stdout.fileno(), 4096):
+                    s.take(words.take(data))
+            finally:
+                timer.cancel()
+        elif s.fd is not None:
             import select
 
             while True:
                 if time.time() > deadline:
-                    _stop(s, "It waited too long and was stopped. Press Sign in to try again.")
+                    _stop(s, late)
                     break
                 ready, _w, _x = select.select([s.fd], [], [], 1.0)
                 if not ready:
@@ -227,11 +276,15 @@ def _read(s: _Session) -> None:
             for raw in iter(s.proc.stdout.readline, b""):
                 s.take(raw.decode("utf-8", "replace"))
                 if time.time() > deadline:
-                    _stop(s, "It waited too long and was stopped. Press Sign in to try again.")
+                    _stop(s, late)
                     break
     finally:
         code = s.proc.wait()
-        if s.fd is not None:
+        if s.proc.stdin is not None:
+            s.fd = None
+            with contextlib.suppress(OSError):
+                s.proc.stdin.close()
+        elif s.fd is not None:
             with contextlib.suppress(OSError):
                 os.close(s.fd)
             s.fd = None
@@ -370,7 +423,8 @@ def send(entry_id: str, text: str) -> dict:
         raise ValueError("No sign-in is waiting for an answer. Press Sign in to start one.")
     line = str(text or "").replace("\r", "").replace("\n", "")[:512]
     try:
-        os.write(fd, (line + "\n").encode("utf-8"))
+        # (The Enter key of a Windows console is a carriage return.)
+        os.write(fd, (line + ("\r" if sys.platform == "win32" else "\n")).encode("utf-8"))
     except OSError as exc:
         raise ValueError("The sign-in has ended. Press Sign in to start again.") from exc
     finally:

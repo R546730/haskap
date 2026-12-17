@@ -382,3 +382,104 @@ def test_a_launchs_programs_name_their_pipes_as_they_like(tmp_path, given, check
     if checked:
         rows = execve_guard.read_record(record)
         assert {"launch", "classify"} <= {r["via"] for r in rows if r["decision"] == "allow"}
+
+
+def test_a_taskkill_command_is_read_as_taskkill_reads_it():
+    from harness.runtime import windows_taskkill as tk
+
+    got = tk.asked(["taskkill", "/pid", "12", "/T", "/F"])
+    assert (got.pids, got.names, got.tree, got.force) == ([12], [], True, True)
+    got = tk.asked(["taskkill.exe", "//F", "-im", "node*", "/fi", "PID ne 7"])
+    assert (got.names, got.filters, got.force) == (["node*"], [("PID", "ne", "7")], True)
+    assert "Invalid syntax" in tk.asked(["taskkill", "/F"])
+    assert "not available" in tk.asked(["taskkill", "/fi", "USERNAME eq me"])
+    assert tk._passes(8, "node.exe", [("PID", "ne", "7"), ("IMAGENAME", "eq", "NODE.exe")])
+    assert not tk._passes(7, "node.exe", [("PID", "ne", "7")])
+    # A process that is not the jail's is not there, whatever runs under that id.
+    assert tk.answer(["taskkill", "/pid", str(os.getpid()), "/F"], {}) == \
+        (128, "", f'ERROR: The process "{os.getpid()}" not found.\r\n')
+    root = os.environ.get("SystemRoot", r"C:\Windows")
+    assert tk.is_taskkill(rf"{root}\System32\taskkill.exe")
+    assert not tk.is_taskkill(r"C:\work\taskkill.exe")
+
+
+KILLS = r'''
+import ctypes, os, subprocess, sys
+full = os.path.join(os.environ["SYSTEMROOT"], "System32", "taskkill.exe")
+TREE = ("import subprocess, sys, time; p = subprocess.Popen([sys.executable, '-c', "
+        "'import time; time.sleep(120)']); print(p.pid, flush=True); time.sleep(120)")
+
+# Runs a taskkill whose input is a pipe nothing is ever written to, as Node gives one.
+def kill(*args):
+    p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, text=True)
+    out = p.stdout.read(), p.stderr.read()
+    return p.wait(), out
+
+def alive(pid):
+    k = ctypes.WinDLL("kernel32")
+    k.OpenProcess.restype = ctypes.c_void_p
+    h = k.OpenProcess(0x00100000, False, pid)
+    return bool(h) and k.WaitForSingleObject(ctypes.c_void_p(h), 0) == 258
+
+for how in ("taskkill", full):
+    p = subprocess.Popen([sys.executable, "-c", TREE], stdout=subprocess.PIPE, text=True)
+    child = int(p.stdout.readline())
+    assert alive(child)
+    code, (out, err) = kill(how, "/pid", str(p.pid), "/T", "/F")
+    print("tree", code, out.count("SUCCESS"), err, p.wait(), alive(child), flush=True)
+p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+code, (out, err) = kill("cmd", "/d", "/s", "/c", f"taskkill /pid {p.pid} /F")
+print("one", code, "SUCCESS" in out, p.wait(), flush=True)
+code, (out, err) = kill("taskkill", "/pid", sys.argv[1], "/T", "/F")
+print("outside", code, "not found" in err, flush=True)
+'''
+
+
+# Windows' taskkill finds nothing in an AppContainer and waits for a password for ever: the
+#   launcher does what it asks, by name or by its full path, with and without the exec check,
+#   and only to the jail's own processes.
+@windows
+@pytest.mark.parametrize("checked", [True, False])
+def test_a_jails_taskkill_ends_its_own_processes_and_no_other(tmp_path, checked):
+    import json
+    import subprocess
+    from pathlib import Path
+
+    from harness.runtime import jail, windows_jail
+
+    if windows_jail.problem():
+        pytest.skip(windows_jail.problem())
+    exe = getattr(sys, "_base_executable", None) or sys.executable
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "kills.py").write_text(KILLS, encoding="utf-8")
+    outside = subprocess.Popen([exe, "-c", "import time; time.sleep(120)"])
+    layout = jail.JailSpec(chdir=work, mounts=(jail.rw(work), jail.ro(Path(sys.base_prefix)),
+                                               jail.ro(Path(exe).parent)))
+    made = windows_jail.build(layout, [exe, "-I", str(work / "kills.py"), str(outside.pid)],
+                              python=exe)
+    if checked:
+        made.plan["exec_check"] = {"enforce": True, "record": str(tmp_path / "record.jsonl"),
+                                   "risk": "", "agent": "test"}
+    else:
+        made.plan["pipe_names"] = True
+    r, w = os.pipe()
+    try:
+        os.write(w, json.dumps(made.rewrite_env({
+            "PYTHONIOENCODING": "utf-8",
+            "PATH": os.path.join(os.environ["SYSTEMROOT"], "System32")})).encode())
+        os.close(w)
+        proc = windows_jail.popen(made, r, env={}, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        out = proc.communicate(timeout=120)[0].decode("utf-8", "replace")
+        assert outside.poll() is None, out
+    finally:
+        os.close(r)
+        made.close()
+        outside.kill()
+    said = [line.strip() for line in out.splitlines()]
+    assert proc.returncode == 0, out
+    # (A virtual environment's python.exe would add one to each tree; this is the base one.)
+    assert said.count("tree 0 2  1 False") == 2, out
+    assert "one 0 True 1" in said and "outside 128 True" in said, out

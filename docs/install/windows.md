@@ -251,6 +251,19 @@ and closed when it ends. Its windows are never on your screen, it cannot read or
 your windows, and it has your graphics card's OpenGL as any program does. No administrator is
 needed.
 
+Windows' own `taskkill` cannot work in an AppContainer: it finds processes through WMI, which no
+container may sign in to, and then waits for a password nobody can type. Most programs end what
+they started with it (`taskkill /pid N /T /F`), so they would never finish. Haskap's launcher, which
+sees each program start, does what `taskkill` is asked in its place, with its words and its exit
+code, for the processes of that jail only (`harness/runtime/windows_taskkill.py`).
+
+A pack's own sign-in with its vendor (the Sign in button of Impeccable) runs in an AppContainer too,
+on a console of its own whose questions the page shows
+(`harness/runtime/windows_terminal.py`). It is the one jail given the internet directly, as it is on
+Linux: it may open connections to the internet, and none to this PC or your local network. It has
+only the pack's installation, to read, and that account's folder. An entry's run never has it, and a
+jail that asks for both it and Haskap's way out is refused.
+
 A program in an AppContainer may make a named pipe only under `\\.\pipe\LOCAL\`, and many programs
 name theirs elsewhere: a terminal's pseudo-console (ttyd, which VHS, mini-swe-agent's inspector
 and mutmut's browse view run), the pipes a runtime makes for what it starts. An entry that runs

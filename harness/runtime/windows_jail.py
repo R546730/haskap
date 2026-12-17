@@ -74,6 +74,14 @@ DESKTOP_MOUNT = "--haskap-desktop"
 # a forwarder in the container (harness.runtime.windows_forward), on a port of this launch's own
 # that every string naming PORT is rewritten to.
 SERVE_MOUNT = "--haskap-serve"
+# The mount group that gives a vendor's own sign-in (harness.entries.vendor_signin_session) the
+# internet it signs in over, where its Linux jail keeps the host's network: connections out to the
+# internet alone (windows_sandbox.INTERNET_SID). No entry's run is given it: a run's only way out
+# is Haskap's, and a jail that asks for both is refused (checked).
+INTERNET_MOUNT = "--haskap-internet"
+# The mount group that runs the jail's program on a terminal of its own, its launcher's input and
+# output (harness.runtime.windows_terminal).
+TERMINAL_MOUNT = "--haskap-terminal"
 # The places a Linux jail makes for itself, mapped to folders of this launch.
 JAIL_ROOTS = ("/run", "/tmp")
 # The loopback port a Linux jail's forwarder listens on (harness.entries.broker.PROXY_PORT):
@@ -332,8 +340,10 @@ def checked(argv: list[str], plan: dict, home: str, scratch: Path) -> list[str]:
         found.append("it could change the folder that stands for the places it is shown")
     if any(_within(str(scratch), w) for w in writes):
         found.append("it could change its own launch plan")
-    if plan.get("capabilities"):
+    if plan.get("capabilities") not in (None, [], ["internet"]):
         found.append("its container would be given capabilities (a network, a device)")
+    if plan.get("capabilities") and (plan.get("forward") or plan.get("serves")):
+        found.append("it would reach the internet beside its way out")
     reads = {_norm(p) for p, a in grants if a == "read"}
     for path in plan.get("public") or ():
         if _norm(path) not in reads or not public_code(path):
@@ -534,6 +544,8 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
     dirs: list[Path] = []
     net = True
     desktop = False
+    internet = False
+    terminal = False
     # (socket, the port it is named by) of each SERVE_MOUNT.
     served: list[tuple[str, int]] = []
 
@@ -601,6 +613,10 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
         elif op == DESKTOP_MOUNT and len(g) == 1:
             # Its display (harness.runtime.display.WindowsDesktop): a desktop of its own.
             desktop = True
+        elif op == INTERNET_MOUNT and len(g) == 1:
+            internet = True
+        elif op == TERMINAL_MOUNT and len(g) == 1:
+            terminal = True
         elif op == SERVE_MOUNT and len(g) == 3 and str(g[2]).isdigit():
             served.append((g[1], int(g[2])))
         else:
@@ -735,6 +751,12 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
     if run[0].startswith(("/usr/", "/bin/", "/sbin/")):
         raise Unsupported(f"its program {run[0]} is a Linux system program, which Windows does "
                           "not have")
+    if terminal:
+        from harness.runtime import windows_terminal
+
+        script = os.path.realpath(windows_terminal.__file__)
+        grant(script, "read")
+        run = [python, "-I", script, *run]
     plan = {
         "name": name,
         "argv": run,
@@ -745,13 +767,15 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
         "limits": {"memory_mb": memory_mb, "max_processes": max_processes},
         "ledger": str(scratch / LEDGER_NAME),
         "env": {k: _rewrite(v, ordered) for k, v in env.items()},
-        "capabilities": [],
+        "capabilities": ["internet"] if internet else [],
         # Its read grants on public, read-only code, which its launcher shares with every
         # container once rather than granting at each launch (public_code).
         "public": [p for p, a in grants.items() if a == "read" and public_code(p)],
     }
     if desktop:
         plan["desktop"] = True
+    if terminal:
+        plan["terminal"] = True
     if serves:
         plan["serves"] = serves
     from harness.runtime import windows_launch

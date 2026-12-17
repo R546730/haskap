@@ -6,8 +6,9 @@
 #   a terminal sign-in's words are shown with its folders said in words, a password prompt is
 #   said to be secret, the person's answer is written to it and never kept or recorded; it ends
 #   signed in when the vendor's own marker says so, and each sign-in's start and end is
-#   recorded beside the account folder. A stand-in vendor program, never a real sign-in; the
-#   sandbox is a stand-in too (jail.argv returns the program itself), its layout checked.
+#   recorded beside the account folder. A stand-in vendor program, never a real sign-in. On
+#   Linux and macOS the sandbox is a stand-in too (jail.argv returns the program itself), its
+#   layout checked; on Windows a terminal sign-in runs in its real one, on its real console.
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations
@@ -23,13 +24,6 @@ from harness.entries import install, registry
 from harness.entries import vendor_signin_session as sessions
 from harness.entries import vendor_signins as accounts
 from harness.runtime import jail
-
-# A terminal sign-in runs on a pseudo-terminal (os.openpty, termios), which Windows has not; the
-# packs that sign in on one (Impeccable, SteamCMD, Unity, Scientific Skills) run only on Linux and
-# macOS.
-TERMINAL = pytest.mark.skipif(sys.platform == "win32",
-                              reason="a terminal sign-in needs a pseudo-terminal (termios), and "
-                                     "the packs that have one run only on Linux and macOS")
 
 # A stand-in for Impeccable's engine: `login` asks for a password, then writes the engine's own
 # signed-in marker in its IMPECCABLE_HOME; `logout` writes it signed out. It prints its folder,
@@ -57,13 +51,16 @@ def _impeccable():
     return registry.get("impeccable")
 
 
-@pytest.fixture
-def standin(tmp_path, monkeypatch):
+# The stand-in vendor program, in a stand-in sandbox, or on Windows (``real``) in its real one.
+def _stood_in(tmp_path, monkeypatch, real: bool):
     inst = tmp_path / "inst"
     (inst / "bin").mkdir(parents=True)
-    engine = inst / "bin" / "impeccable"
-    engine.write_text(STANDIN, encoding="utf-8")
-    engine.chmod(0o755)
+    if real:
+        _windows_engine(inst / "bin" / "impeccable.exe")
+    else:
+        engine = inst / "bin" / "impeccable"
+        engine.write_text(STANDIN, encoding="utf-8")
+        engine.chmod(0o755)
     monkeypatch.setattr(install, "installed", lambda e: inst)
     seen = []
 
@@ -73,7 +70,8 @@ def standin(tmp_path, monkeypatch):
         sets = [f"{g[1]}={g[2]}" for g in spec.mounts if g[0] == "--setenv"]
         return ["/usr/bin/env", *sets, *inner]
 
-    monkeypatch.setattr(jail, "argv", fake)
+    if not real:
+        monkeypatch.setattr(jail, "argv", fake)
     sessions._SESSIONS.clear()
     yield inst, seen
     for s in list(sessions._SESSIONS.values()):
@@ -81,9 +79,34 @@ def standin(tmp_path, monkeypatch):
     sessions._SESSIONS.clear()
 
 
-# Returns: The view of entry_id's sign-in once ``done(view)`` holds (or after 15 s).
+@pytest.fixture
+def standin(tmp_path, monkeypatch):
+    yield from _stood_in(tmp_path, monkeypatch, real=sys.platform == "win32")
+
+
+# For the tests that look at the sandbox's layout alone: its stand-in, on Windows too.
+@pytest.fixture
+def layout(tmp_path, monkeypatch):
+    yield from _stood_in(tmp_path, monkeypatch, real=False)
+
+
+# Writes the stand-in as the Windows program its real engine is, or skips where Windows cannot
+# sandbox it.
+def _windows_engine(exe):
+    from harness.runtime import windows_jail, windows_launcher
+
+    if windows_jail.problem():
+        pytest.skip(windows_jail.problem())
+    python = getattr(sys, "_base_executable", None) or sys.executable
+    try:
+        windows_launcher.write_program(exe, python, STANDIN)
+    except windows_launcher.LauncherMissing as exc:
+        pytest.skip(str(exc))
+
+
+# Returns: The view of entry_id's sign-in once ``done(view)`` holds (or after 30 s).
 def _until(entry_id, done):
-    end = time.monotonic() + 15
+    end = time.monotonic() + 30
     v = sessions.view(entry_id)
     while time.monotonic() < end and not done(v):
         time.sleep(0.05)
@@ -91,8 +114,8 @@ def _until(entry_id, done):
     return v
 
 
-def test_the_sandbox_has_only_its_installation_and_its_account_folder(standin, monkeypatch):
-    inst, seen = standin
+def test_the_sandbox_has_only_its_installation_and_its_account_folder(layout, monkeypatch):
+    inst, seen = layout
     argv, env, scrub = sessions.jailed(_impeccable(), "signin")
     where = accounts.folder("impeccable")
     spec = seen[-1]
@@ -102,20 +125,34 @@ def test_the_sandbox_has_only_its_installation_and_its_account_folder(standin, m
     assert ("--setenv", "IMPECCABLE_HOME", str(where)) in spec.mounts
     # A terminal sign-in is given no screen, and bubblewrap starts with a clean environment.
     assert "DISPLAY" not in flat and "WAYLAND_DISPLAY" not in flat
-    assert spec.forward is None and set(env) == {"PATH", "LANG"}
+    assert spec.forward is None
+    if sys.platform == "win32":
+        # Connections to the internet, its own console, and where Windows programs' files are.
+        assert spec.mounts[2:4] == (("--haskap-internet",), ("--haskap-terminal",))
+        assert ("--setenv", "USERPROFILE", str(where / "home")) in spec.mounts
+        assert set(env) <= {"PATH", "LANG", "LOCALAPPDATA", "TEMP", "TMP", "COMSPEC", "PATHEXT"}
+    else:
+        assert set(env) == {"PATH", "LANG"}
     assert argv[-2:] == [f"{inst}/bin/impeccable", "login"]
     assert (str(where), "its sign-in folder") in scrub and (str(inst), "its installation") in scrub
 
 
-def test_a_window_sign_in_is_given_the_persons_screen_or_says_it_cannot(standin, monkeypatch,
+def test_a_window_sign_in_is_given_the_persons_screen_or_says_it_cannot(layout, monkeypatch,
                                                                        tmp_path):
-    _inst, seen = standin
+    _inst, seen = layout
     # A vendor whose sign-in is a window of its own (Impeccable's account, made a window here:
     # no listed entry signs in with one since Unity was removed).
     imp = _impeccable()
     pack = imp.manifest.pack.model_copy(update={"account": imp.manifest.pack.account.model_copy(
         update={"signin_how": "window", "vendor": "Windowed"})})
     windowed = dataclasses.replace(imp, manifest=imp.manifest.model_copy(update={"pack": pack}))
+    if sys.platform == "win32":
+        # Its window opens on the person's own desktop: nothing is bound for it, and it has no
+        # console of its own.
+        sessions.jailed(windowed, "signin")
+        assert ("--haskap-internet",) in seen[-1].mounts
+        assert ("--haskap-terminal",) not in seen[-1].mounts
+        return
     monkeypatch.delenv("DISPLAY", raising=False)
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
     with pytest.raises(ValueError, match="Windowed's window cannot open"):
@@ -130,7 +167,6 @@ def test_a_window_sign_in_is_given_the_persons_screen_or_says_it_cannot(standin,
     assert ("--setenv", "WAYLAND_DISPLAY", str(sock)) in spec.mounts
 
 
-@TERMINAL
 def test_a_terminal_sign_in_asks_hides_paths_and_never_keeps_the_answer(standin):
     v = sessions.start(_impeccable(), "signin")
     assert v["state"] == "running" and v["how"] == "terminal" and v["can_answer"]
@@ -157,7 +193,6 @@ def test_a_terminal_sign_in_asks_hides_paths_and_never_keeps_the_answer(standin)
     assert v["signed_in"] is False and v["said"] == "Signed out."
 
 
-@TERMINAL
 def test_one_sign_in_at_a_time_and_stop(standin):
     sessions.start(_impeccable(), "signin")
     assert sessions.start(_impeccable(), "signin").get("joined") is True
@@ -167,7 +202,6 @@ def test_one_sign_in_at_a_time_and_stop(standin):
     assert v["state"] == "stopped" and v["signed_in"] is False and "Stopped" in v["said"]
 
 
-@TERMINAL
 def test_the_routes_start_answer_and_refuse(standin, monkeypatch):
     from harness.ui import entry_accounts_routes as routes
 

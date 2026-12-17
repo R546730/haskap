@@ -21,10 +21,6 @@ from harness.entries import broker, install, manifest, registry
 from harness.entries import vendor_signins as accounts
 from tests.entries.test_impeccable_pack import _standin_install
 
-NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "Claude Code and Impeccable run only on Linux and macOS (their manifests name no "
-    "Windows platform); the jail binding the account folder is theirs"))
-
 
 def _impeccable():
     return registry.get("impeccable")
@@ -78,25 +74,30 @@ def _req(tmp_path, monkeypatch):
     inst, ws, ptmp = tmp_path / "inst", tmp_path / "run" / "ws", tmp_path / "ptmp"
     for d in (ws, ptmp):
         d.mkdir(parents=True)
-    _standin_install(inst)
+    engine = _standin_install(inst)
+    program = "/bin/true"
+    if sys.platform == "win32":
+        # (The engine's name there, and a program in a place its host is given.)
+        engine.with_name("impeccable.exe").write_bytes(b"MZ")
+        program = str(ws / "host.exe")
+        (ws / "host.exe").write_bytes(b"MZ")
     (ptmp / "relay.sock").touch()
     monkeypatch.setattr(install, "installed", lambda e: inst)
     monkeypatch.setattr(install, "interpreter_root", lambda p: None)
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[tmp_path / "run"])
     return b, {"op": "launch", "entry": "claude-code", "pack": "impeccable",
                "proxy_socket": "/tmp/relay.sock",
-               "plan": {"argv": ["/bin/true"], "env": {}, "chdir": str(ws), "ro": [],
+               "plan": {"argv": [program], "env": {}, "chdir": str(ws), "ro": [],
                         "rw": [str(ws)]}}
 
 
-@NOT_WINDOWS
 def test_the_host_is_given_the_account_folder_read_write(tmp_path, monkeypatch):
     b, req = _req(tmp_path, monkeypatch)
-    cmd, env, _tok = b.command(req)
+    got = b._launch(req)
     where = str(accounts.folder("impeccable").resolve())
-    assert env["IMPECCABLE_HOME"] == where and env["IMPECCABLE_CREDENTIAL_STORE"] == "file"
-    i = cmd.index(where)
-    assert cmd[i - 1] == "--bind" and cmd[i + 1] == where
+    assert got.env["IMPECCABLE_HOME"] == where
+    assert got.env["IMPECCABLE_CREDENTIAL_STORE"] == "file"
+    assert ("--bind", where, where) in got.layout.mounts
     # A machine's run has no sign-in (it stays on this computer); its tools work signed out.
     got = b._launch(req, remote=True)
     assert "IMPECCABLE_HOME" not in got.env
