@@ -477,7 +477,8 @@ are Haskap's own, written from the skills' descriptions.
   from catalog_upstream/shinka-evolve, on the wheels `adapters/shinka_evolve_adapter/requirements.lock`
   pins (Hydra 1.4.0rc3 and OmegaConf 2.4.1rc2 in place of its declared Hydra 1.3.2, whose
   antlr dependency is published only as source; both BSD-3-Clause). Installed from PyPI, not
-  redistributed. Its W&B logging stays off and it fetches no price table.
+  redistributed, with wandb 0.31.0 (MIT) for its W&B logging, which is off unless the person
+  connects their own account; it fetches no price table.
 * **promptfoo** 0.125.1 (https://github.com/promptfoo/promptfoo, commit
   8569e72ed6cf7737082a6042be8d925e40f9739d). Copyright Ian Webster and the promptfoo
   contributors. MIT. Its agent mode gives the same promptfoo's MCP server (`promptfoo mcp`) to a
@@ -577,13 +578,14 @@ are Haskap's own, written from the skills' descriptions.
 * Copyright (c) 2023-2026 Palo Galko. Licence: MIT (LICENSE).
 * Kept unmodified in catalog_upstream/bambooai (its library, analyst and kernel; its web app and
   deployment files are not imported).
-* Run on the 81 wheels `adapters/bambooai_adapter/requirements.lock` pins, installed from PyPI by
+* Run on the 148 wheels `adapters/bambooai_adapter/requirements.lock` pins, installed from PyPI by
   hash and not redistributed, each under its own licence: among them pandas, numpy, scipy,
   scikit-learn, statsmodels, seaborn and IPython (BSD-3-Clause), matplotlib (its PSF-style
   licence), Plotly 5.24.1 (MIT), kaleido 0.2.1 (MIT, bundling a Chromium build under its BSD
   and third-party licences), pyarrow (Apache-2.0), openai (Apache-2.0), tiktoken (MIT), and for
   its Anthropic client anthropic 2.8.0 (MIT), docstring-parser 0.18.0 (MIT) and
-  opentelemetry-api 1.45.2 (Apache-2.0).
+  opentelemetry-api 1.45.2 (Apache-2.0); and on the four packages published only as source that
+  `adapters/bambooai_adapter/source-builds.txt` pins, among them fitparse 1.2.0 (MIT).
 
 **crewAI 1.15.45 (crewai, crewai-core, crewai-cli, crewai-tools)**
 

@@ -63,6 +63,19 @@ GEMINI_SEARCH_MODEL = "gemini-3-flash-preview"
 # account is connected (its OAuth sign-in and its data; way_out.ACCOUNT_PATTERNS["sweatstack"],
 # set on the web app's LaunchPlan.host_patterns). Off otherwise, so the data source stays off.
 SWEATSTACK_HOSTS = ("app.sweatstack.no",)
+# The hosts its web app's other two data sources are loaded from, each with the key the person
+# saves in the app's own Settings while it runs (so there is no account of Haskap's to go by):
+# Intervals.icu's and Endura's APIs. Reached from the web app's run alone (LaunchPlan.hosts),
+# never from an analyse run.
+DATA_HOSTS = ("intervals.icu", "team-hub.co.uk")
+
+
+# Returns: The variables that send a client's HTTPS requests through the run's one way out, the
+#   only route to its data sources' hosts (Haskap's own addresses, on loopback, not).
+def way_out_env(ctx) -> dict[str, str]:
+    way = f"http://127.0.0.1:{ctx.proxy_port}"
+    return {"HTTPS_PROXY": way, "https_proxy": way,
+            "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"}
 
 
 # Returns: The data file to analyse: the first data file of the ``data`` input, else of the
@@ -322,6 +335,9 @@ class _Runner:
             **model_env.for_manifest(ctx),
             "ANTHROPIC_BASE_URL": model_env.base_url(ctx), "ANTHROPIC_API_KEY": ctx.proxy_token,
             **search_env.for_run(ctx),
+            # Its data sources' hosts, for the web app itself (a sign-in, a saved key's check)
+            # and, handed on by the shim, for the executor, which downloads the data.
+            **way_out_env(ctx),
             **sweat,
         }
         from harness.entries import install
@@ -334,6 +350,7 @@ class _Runner:
         return grant_env.guard_python(LaunchPlan(
             argv=argv, env=env, chdir=ctx.scratch, ro=tuple(ro),
             rw=(ctx.outputs_dir, ctx.scratch, home.parent), preview_exclude=(EXECUTOR_PORT,),
+            hosts=DATA_HOSTS,
             host_patterns=SWEATSTACK_HOSTS if sweat.get("SWEATSTACK_CLIENT_ID") else ()))
 
     # Returns: Completed when it answered with a report and its replay reproduced what the

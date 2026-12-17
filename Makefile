@@ -54,7 +54,6 @@ help:
 	@echo ""
 	@echo "Package the desktop app (each on its own OS; sets up what the build needs first):"
 	@echo "  make deb                       Linux: the .deb (and an AppImage), then prints its sudo apt install line"
-	@echo "    add ARCH=arm64 for another architecture"
 	@echo "  make dist-macos                macOS: the .dmg and .zip for this Mac"
 	@echo "  (Windows: npm run dist:windows in desktop/electron)"
 
@@ -192,18 +191,16 @@ lint:
 # missing, and stops before building when Rust's cargo, which compiles the native
 # helpers the package carries, is not installed. Nothing is signed or published.
 ELECTRON := desktop/electron
-# x64 or arm64, as build.cjs names them (the names uname gives are accepted too).
-PKG_ARCH := $(subst aarch64,arm64,$(subst x86_64,x64,$(ARCH)))
 
 package-prereqs:
 	@test -x $(PYTHON) || ./setup.sh --no-start
 	@test -d $(ELECTRON)/node_modules || (cd $(ELECTRON) && npm ci)
 	@command -v cargo >/dev/null 2>&1 || { echo "Building the package needs Rust's cargo (it compiles Haskap's native helpers): install it from https://rustup.rs, then run this again."; exit 1; }
 
-# Linux: the .deb, and the AppImage beside it, for this computer's architecture (or
-# ARCH=...), then the line that installs it.
+# Linux: the .deb, and the AppImage beside it, for this computer's architecture (its native
+# programs are compiled here), then the line that installs it.
 deb dist-linux: package-prereqs
-	@cd $(ELECTRON) && node build.cjs linux $(PKG_ARCH)
+	@cd $(ELECTRON) && node build.cjs linux
 	@deb=$$(ls -t $(ELECTRON)/dist/*.deb 2>/dev/null | head -1); \
 	  test -n "$$deb" || { echo "The build finished but wrote no .deb to $(ELECTRON)/dist/."; exit 1; }; \
 	  echo ""; echo "Built $$deb"; echo "Install it with:  sudo apt install ./$$deb"

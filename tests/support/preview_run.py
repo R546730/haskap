@@ -3,7 +3,8 @@
 #   its real jail, waits for its page's port in its preview bridge's list, and lets a test ask
 #   it through the bridge as Haskap's previews do (harness.ui.previews), then stops the run as
 #   the person would (Controls.stop).
-# Used by: tests/entries/test_videolingo_adapter.py, tests/entries/test_promptfoo_adapter.py.
+# Used by: tests/entries/test_videolingo_adapter.py, tests/entries/test_promptfoo_adapter.py,
+#   tests/entries/test_shinka_evolve_adapter.py, tests/entries/test_bambooai_adapter.py.
 
 from __future__ import annotations
 
@@ -47,8 +48,9 @@ class Served:
         self.outcome = None
 
     # Returns: The raw HTTP answer to GET ``path`` on loopback ``port`` in the jail (b"" when
-    #   the bridge refuses the port); with ``body`` (JSON), to a POST of it.
-    def get(self, port: int, path: str, body: dict | None = None) -> bytes:
+    #   the bridge refuses the port); with ``body`` (JSON), to a POST of it; ``cookie`` sent
+    #   with either.
+    def get(self, port: int, path: str, body: dict | None = None, cookie: str = "") -> bytes:
         s = socket.socket(socket.AF_UNIX)
         here = Path.cwd()
         os.chdir(self.where)        # its socket's path, relative: a short one
@@ -60,6 +62,7 @@ class Served:
         data = json.dumps(body).encode() if body is not None else b""
         s.sendall(f"{port}\n{'POST' if body is not None else 'GET'} {path} HTTP/1.1\r\n"
                   f"Host: localhost:{port}\r\nConnection: close\r\n".encode()
+                  + (f"Cookie: {cookie}\r\n".encode() if cookie else b"")
                   + (f"Content-Type: application/json\r\nContent-Length: {len(data)}\r\n"
                      .encode() if body is not None else b"") + b"\r\n" + data)
         got = b""

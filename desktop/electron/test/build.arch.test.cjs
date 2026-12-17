@@ -29,7 +29,11 @@ test('packaging flags follow the requested architecture and default to the host'
   assert.deepEqual(builderFlags('linux','linux','x64'),['--linux','--x64']);
   assert.deepEqual(options(['linux'],'linux','arm64'),{target:'linux',arch:'arm64'});
   assert.deepEqual(options(['windows'],'win32','x64'),{target:'windows',arch:'x64'});
-  assert.deepEqual(options(['linux','x64'],'linux','arm64'),{target:'linux',arch:'x64'});
+  // Its native programs are compiled for the computer building it, so another architecture's
+  // Linux package is refused instead of carrying programs that cannot run there.
+  assert.deepEqual(options(['linux','arm64'],'linux','arm64'),{target:'linux',arch:'arm64'});
+  assert.throws(()=>options(['linux','x64'],'linux','arm64'),/build the x64 Linux package on an x64 computer/);
+  assert.throws(()=>options(['linux','arm64'],'linux','x64'),/build the arm64 Linux package on an arm64 computer/);
   assert.equal(options(['linux'],'linux','ia32').arch,'x64');
   assert.throws(()=>options(['linux','ia32'],'linux','x64'),/x64 or arm64/);
   assert.throws(()=>options(['macos','arm64'],'darwin','arm64'),/macOS/);
