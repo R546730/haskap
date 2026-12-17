@@ -61,11 +61,24 @@ BANDITS = ("ucb", "ucb1", "thompson", "fixed", "off")
 # in its home, one folder per task folder; its viewer's port (shinka_visualize's own default).
 RESULTS = "results"
 VIEW_PORT = 8000
-# The host ShinkaEvolve uploads its W&B run to, reached only when the person connected the
-# account (its own host pattern, allowed for that run alone; harness.entries.way_out
-# .ACCOUNT_PATTERNS["wandb"], set on LaunchPlan.host_patterns). Off otherwise, so a run without
-# the account reaches nothing but the run's one way out.
-WANDB_HOSTS = ("api.wandb.ai",)
+# The hosts ShinkaEvolve's W&B run is uploaded to, reached only when the person connected the
+# account (its own host patterns, allowed for that run alone; harness.entries.way_out
+# .ACCOUNT_PATTERNS["wandb"], set on LaunchPlan.host_patterns): W&B's API, and the storage its
+# API has the client send files to (the final table of programs). Off otherwise, so a run
+# without the account reaches nothing but its model.
+WANDB_HOSTS = ("api.forge.coreweave.com", "storage.googleapis.com")
+
+
+# Returns: The environment of W&B logging with the person's ``saved`` account: their key (and
+#   entity), through the run's one way out, the jail's only route to WANDB_HOSTS (the model
+#   proxy, on loopback, not), and the client's own error reports to its maker off.
+def wandb_env(ctx, saved: dict[str, str]) -> dict[str, str]:
+    way = f"http://127.0.0.1:{ctx.proxy_port}"
+    return {"WANDB_API_KEY": saved["WANDB_API_KEY"], "WANDB_MODE": "online",
+            "WANDB_ERROR_REPORTING": "false",
+            **({"WANDB_ENTITY": saved["WANDB_ENTITY"]} if saved.get("WANDB_ENTITY") else {}),
+            "HTTPS_PROXY": way, "https_proxy": way,
+            "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"}
 
 
 # Returns: The folder its runs of task folder ``folder`` keep their results in, in its home.
@@ -244,14 +257,13 @@ class _Runner:
             # Its local OpenAI-compatible connection's key: the grant token, never a key.
             "LOCAL_OPENAI_API_KEY": ctx.proxy_token,
             # Kept from every program it runs, the evaluations of the programs its model writes
-            # among them: Haskap's grant guard in its process (grant_env.GRANT_RUN).
-            **grant_env.kept("LOCAL_OPENAI_API_KEY"),
+            # among them: Haskap's grant guard in its process (grant_env.GRANT_RUN). The person's
+            # W&B key is kept from them the same way.
+            **grant_env.kept("LOCAL_OPENAI_API_KEY", *(("WANDB_API_KEY",) if wandb_key else ())),
             "SHINKA_PRICING_MODE": "offline", "DO_NOT_TRACK": "1",
             # W&B off unless the person connected the account; on it, their key (and entity), so
             # ShinkaEvolve logs to their own W&B account (harness.entries.accounts.env_for).
-            **({"WANDB_API_KEY": wandb_key, "WANDB_MODE": "online",
-                **({"WANDB_ENTITY": saved["WANDB_ENTITY"]} if saved.get("WANDB_ENTITY") else {})}
-               if wandb_key else {"WANDB_MODE": "disabled"}),
+            **(wandb_env(ctx, saved) if wandb_key else {"WANDB_MODE": "disabled"}),
         }
         ro = [ctx.install_dir, ctx.entry.source_dir, HERE / "shim", grant_env.SHARED,
               *((folder,) if folder != ctx.workspace else ())]

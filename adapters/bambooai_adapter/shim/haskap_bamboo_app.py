@@ -1,7 +1,7 @@
 # adapters/bambooai_adapter/shim/haskap_bamboo_app.py
 # Purpose: Runs BambooAI's own web app (the app entry point, `bambooai serve`, unmodified from
 #   its pinned source) with its analysis EXECUTION_MODE set to "api", so the web app's
-#   integrations (SweatStack, Intervals.icu) work: upstream implements their data fetch only in
+#   integrations (SweatStack, Intervals.icu, Endura) work: upstream implements their data fetch only in
 #   the executor service, and there is no Docker in the jail. This shim starts that executor
 #   (catalog_upstream/bambooai/containers/executor/code_executor_api.py, a Flask app the hosted
 #   service runs) in the jail, as a loopback service on 127.0.0.1:5000, and points the web app
@@ -47,12 +47,17 @@ EXECUTOR_BASE_URL = f"http://127.0.0.1:{EXECUTOR_PORT}"
 # How long to wait for the executor to answer /health before giving up (its first start loads
 # pandas, pyarrow, matplotlib and the analysis libraries).
 HEALTH_TIMEOUT_S = 90
+# What the executor's downloads need of this process's environment, and no secret: the run's one
+# way out (its jail has no other route to its data sources) and the certificates trusted there.
+NETWORK_ENV = ("HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy",
+               "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE")
 
 
 # Returns: The clean environment the executor runs with: HOME, TMPDIR and the cache folders
 #   under ``exec_dir`` (all writable scratch), PATH and LANG carried through, PYTHONPATH the
 #   executor's own source (for its sibling ``intervals_store`` and kernel modules) and the
-#   venv's site-packages, matplotlib headless, byte-compilation off (its source is read-only).
+#   venv's site-packages, matplotlib headless, byte-compilation off (its source is read-only),
+#   and the way out its downloads take (NETWORK_ENV).
 #   It holds NO grant token and NO model or integration secret: the executor calls no model and
 #   is handed each request's integration token in the HTTP body, so it needs none.
 def executor_env(source: Path, venv_python: Path, exec_dir: Path) -> dict[str, str]:
@@ -73,6 +78,7 @@ def executor_env(source: Path, venv_python: Path, exec_dir: Path) -> dict[str, s
         "TERM": "dumb", "NO_COLOR": "1",
         # The executor's kernel session cap, as the hosted service's container sets it.
         "KERNEL_MAX_SESSIONS": "4",
+        **{k: os.environ[k] for k in NETWORK_ENV if k in os.environ},
     }
 
 

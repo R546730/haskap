@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import shutil
 import tempfile
@@ -27,7 +28,7 @@ from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.runtime import risk_checker
-from tests.support import grant_probe
+from tests.support import grant_probe, https_stand_in
 from tests.support.sources import assert_source
 
 ENTRY = "shinka-evolve"
@@ -220,10 +221,16 @@ def test_the_wandb_account_is_wired_into_the_run_when_connected(tmp_path, monkey
     assert "--wandb" not in plan.argv
     # Without the account there is no way out to W&B's host.
     assert plan.host_patterns == ()
+    assert "HTTPS_PROXY" not in plan.env
     accounts.save("wandb", {"WANDB_API_KEY": "wandb-standin-key", "WANDB_ENTITY": "my-team"})
     plan = _runner().prepare(_ctx(tmp_path / "on", "Make it bigger."))
     assert plan.env["WANDB_API_KEY"] == "wandb-standin-key"
     assert plan.env["WANDB_ENTITY"] == "my-team" and plan.env["WANDB_MODE"] == "online"
+    # Through the run's one way out, the jail's only route to W&B, its model still direct; and
+    # kept, as the grant is, from the programs its model writes.
+    way = f"http://127.0.0.1:{broker.PROXY_PORT}"
+    assert plan.env["HTTPS_PROXY"] == way and "127.0.0.1" in plan.env["NO_PROXY"]
+    assert "WANDB_API_KEY" in plan.env["HASKAP_CLIENT_ONLY"].split(",")
     assert "--wandb" in plan.argv
     # With the account connected, W&B's host is reachable for that run alone, and the pattern
     # it asks for is the one the account declares (harness.entries.way_out.ACCOUNT_PATTERNS).
@@ -339,6 +346,140 @@ def test_it_evolves_the_program_in_its_jail_and_the_score_is_measured_again(tmp_
     claim = remeasure.claimed({"output": "best", "key": "combined_score"},
                               {"best": tmp_path / "out" / "best.json"}, "")
     assert claim == 5.0
+
+
+# Weights & Biases as its client sees it (its API's GraphQL and file stream, and the storage the
+# API sends files to), answering what a run's logging asks and keeping every request.
+class ScriptedWandb(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    seen: ClassVar[list[dict]] = []
+
+    def _answer(self):
+        size = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(size) if size else b""
+        if self.headers.get("Content-Encoding") == "gzip":
+            import gzip
+
+            raw = gzip.decompress(raw)
+        host = self.headers.get("Host", "").split(":")[0]
+        ScriptedWandb.seen.append({"host": host, "method": self.command, "path": self.path,
+                                   "auth": self.headers.get("Authorization", ""), "body": raw})
+        out: dict = {}
+        if self.path.endswith("/graphql"):
+            asked = json.loads(raw)
+            out = {"data": _wandb_graphql(asked.get("query", ""), asked.get("variables") or {})}
+        data = json.dumps(out).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    do_GET = do_POST = do_PUT = _answer
+
+    def log_message(self, *a):
+        pass
+
+
+# Returns: What W&B's API answers the GraphQL operation in ``query``, as the pinned client reads
+#   it; a file's upload goes to Google Cloud Storage by a presigned URL, as W&B's does.
+def _wandb_graphql(query: str, v: dict) -> dict:
+    store = "https://storage.googleapis.com/wandb-stand-in/"
+    if "upsertBucket" in query:
+        project = {"id": "p1", "name": "shinka-evolve", "entity": {"id": "e1", "name": "my-team"}}
+        return {"upsertBucket": {"inserted": True, "bucket": {
+            "id": "b1", "name": v.get("name"), "displayName": v.get("displayName"),
+            "description": "", "config": "{}", "sweepName": None, "project": project,
+            "historyLineCount": 0}}}
+    if "createRunFiles" in query:
+        return {"createRunFiles": {"runID": "b1", "uploadHeaders": [], "files": [
+            {"name": f, "uploadUrl": store + "run/" + f} for f in v.get("files") or []]}}
+    if "createArtifactFiles" in query:
+        specs = v["input"]["artifactFiles"]
+        return {"createArtifactFiles": {"files": {"edges": [{"node": {
+            "storagePath": s["name"], "uploadUrl": store + "artifact/" + s["name"],
+            "uploadHeaders": [], "uploadMultipartUrls": None, "artifact": {"id": "a1"}}}
+            for s in specs]}}}
+    if "ArtifactManifest" in query:
+        name = "createArtifactManifest" if "createArtifactManifest" in query \
+            else "updateArtifactManifest"
+        return {name: {"artifactManifest": {"id": "m1", "file": {
+            "id": "f1", "uploadUrl": store + "manifest", "uploadHeaders": []}}}}
+    if "createArtifact" in query:
+        return {"createArtifact": {"artifact": {"id": "a1", "state": "PENDING",
+                                                "artifactSequence": {"latestArtifact": None}}}}
+    if "commitArtifact" in query:
+        return {"commitArtifact": {"artifact": {"id": "a1", "digest": "d"}}}
+    if "markRunFilesUploaded" in query:
+        return {"markRunFilesUploaded": {"success": True}}
+    if "viewer" in query:
+        return {"viewer": {"id": "u1", "entity": "my-team", "username": "me", "email": "",
+                           "admin": False, "flags": "{}", "teams": {"edges": []}}}
+    if "serverInfo" in query:
+        return {"serverInfo": {"features": []}}
+    return {"model": None, "project": None}
+
+
+# With the person's W&B account connected, a run in its real jail logs to it: its client signs
+# in with their key, through the run's one way out, sends its scores to W&B's API and its table
+# of programs to the storage the API names; nothing else is reached, and no program its model
+# wrote can find their key.
+@pytest.mark.skipif(not _ready() or not https_stand_in.AVAILABLE,
+                    reason="ShinkaEvolve is not installed, no sandbox, no exec check or no openssl")
+def test_a_run_logs_to_the_connected_wandb_account(tmp_path, monkeypatch):
+    from harness.entries import accounts, homes, way_out
+    from harness.runtime import proxy
+
+    key = "a1b2c3d4" * 5
+    monkeypatch.setattr(homes, "home", lambda entry_id: tmp_path / "home" / entry_id)
+    monkeypatch.setattr(accounts, "config_dir", lambda: tmp_path / "config")
+    accounts.save("wandb", {"WANDB_API_KEY": key, "WANDB_ENTITY": "my-team"})
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "initial.py").write_text(INITIAL)
+    (ws / "evaluate.py").write_text(EVALUATE + (
+        f"_buf = io.StringIO()\nwith contextlib.redirect_stdout(_buf):\n"
+        f"    exec({grant_probe.code(key)!r})\n"
+        "open(os.path.join(os.environ['HOME'], 'key-probe.txt'), 'a').write(_buf.getvalue())\n"))
+    task = tmp_path / "task.md"
+    task.write_text("generations: 2\nmax_cost: 0.1\nMake value() return a bigger number.\n")
+    ScriptedWandb.seen = []
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), ScriptedModel)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    ptmp = Path(tempfile.mkdtemp(prefix="hxsh-", dir="/tmp"))
+    b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp,
+                      writable=[tmp_path]).start()
+    events: list[dict] = []
+    try:
+        with https_stand_in.serving(monkeypatch, tmp_path / "wandb",
+                                    way_out.ACCOUNT_PATTERNS["wandb"], ScriptedWandb):
+            outcome = entry_run.run_entry(
+                ENTRY, "evolve", proxy_state=proxy.ProxyState({}, generations={}),
+                proxy_port=srv.server_address[1], provider="openrouter", workspace=ws,
+                outputs_dir=tmp_path / "out", scratch=tmp_path / "scratch",
+                inputs={"task": task}, connection="openrouter",
+                model="openrouter/qwen/qwen3-coder", checker=Checker(), on_event=events.append,
+                broker_path=str(ptmp / broker.SOCKET_NAME), tmp=ptmp)
+    finally:
+        b.stop()
+        srv.shutdown()
+        shutil.rmtree(ptmp, ignore_errors=True)
+    log = (tmp_path / "scratch" / "shinka" / "shinka.log").read_text()
+    assert outcome.status == "completed", (outcome.detail, log[-3000:])
+    assert "W&B logging initialized" in log and "Failed to" not in log, log[-3000:]
+    api = [s for s in ScriptedWandb.seen if s["host"] == "api.forge.coreweave.com"]
+    signed = {base64.b64decode(s["auth"].split()[-1]).decode() for s in api if s["auth"]}
+    assert signed == {f"api:{key}"}, signed
+    # Its scores reached its run's file stream, and its table the storage W&B named.
+    streamed = b"".join(s["body"] for s in api if s["path"].endswith("/file_stream"))
+    assert b"wandb-history.jsonl" in streamed and b"5" in streamed
+    stored = [s for s in ScriptedWandb.seen if s["host"] == "storage.googleapis.com"]
+    tables = [json.loads(s["body"]) for s in stored if s["path"].endswith(".table.json")]
+    assert tables and any(5.0 in row for row in tables[0]["data"]), [s["path"] for s in stored]
+    refused = [e for e in events if e.get("control") == "gate_refused"]
+    assert not refused, refused
+    probes = (tmp_path / "scratch" / "key-probe.txt").read_text().splitlines()
+    assert probes and {grant_probe.found(p) for p in probes} == {"none"}, probes
 
 
 # Its results kept in its home: a jailed run's programs database is there for its viewer, and

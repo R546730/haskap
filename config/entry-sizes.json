@@ -105,11 +105,11 @@
   },
   "bambooai": {
    "basis": "measured",
-   "bytes": 1545007104,
+   "bytes": 1520504832,
    "images": 0,
-   "install": 1534013440,
-   "measured": "2026-11-27",
-   "pin": "2153bf8bf86d-39023c3b31e1",
+   "install": 1509511168,
+   "measured": "2026-12-17",
+   "pin": "2153bf8bf86d-ec2c9252cb56",
    "source": 10993664
   },
   "bandit": {
@@ -852,11 +852,11 @@
   },
   "shinka-evolve": {
    "basis": "measured",
-   "bytes": 486854656,
+   "bytes": 550846464,
    "images": 0,
-   "install": 472252416,
-   "measured": "2026-11-27",
-   "pin": "7ab55d7254d2-4a2265cea0a2",
+   "install": 536244224,
+   "measured": "2026-12-17",
+   "pin": "7ab55d7254d2-e82bde05e3f5",
    "source": 14602240
   },
   "slidev": {
@@ -1036,5 +1036,5 @@
  "format": 1,
  "measured": "2026-11-27",
  "note": "Each catalog entry's disk space once installed (its installation, its pinned source and its pinned container images, a shared file counted once), measured from the copies installed on the computer this was made on, on the day it says. Written by scripts/entry_sizes.py; read by harness.entries.sizes.",
- "total_bytes": 172076118016
+ "total_bytes": 172115607552
 }

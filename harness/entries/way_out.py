@@ -165,7 +165,10 @@ ACCOUNT_PATTERNS: dict[str, tuple[str, ...]] = {
     "browser-use-cloud": ("*.cdp*.browser-use.com", "*.s3.amazonaws.com",
                           "*.s3.*.amazonaws.com"),
     "aws": ("*.s3.*.amazonaws.com", "s3.*.amazonaws.com"),
-    "wandb": ("api.wandb.ai",),
+    # Weights & Biases: its API, at the pinned client's own default address (wandb 0.31.0's
+    # sdk/lib/urls.py DEFAULT_BASE_URL), and Google Cloud Storage, where that API has the client
+    # send a run's files by presigned URLs.
+    "wandb": ("api.forge.coreweave.com", "storage.googleapis.com"),
     # BambooAI's web app signs the person in to SweatStack and loads their training data from it.
     "sweatstack": ("app.sweatstack.no",),
 }

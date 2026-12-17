@@ -6,17 +6,23 @@
 #   kernel, reports; the Figures seat draws one Plotly figure; the Rewriter rewrites. Its
 #   replay reproduces the cited result, and the run writes its report, the figure as PNG and as
 #   the Plotly figure, its reproduction script and its record. Also checks its manifest, its
-#   upstream copy, its lockfile, its settings and its refusals.
+#   upstream copy, its lockfile, its settings and its refusals; and that its web app, in its
+#   jail, loads data from Intervals.icu, Endura and SweatStack (stand-ins of them).
 # Used by: pytest (scripts/run_tests.py collects it). The jailed run is skipped where the
 #   entry is not installed (test mode hides the toolchains folder) or bubblewrap cannot start a
 #   sandbox.
 
 from __future__ import annotations
 
+import base64
+import datetime
 import json
+import re
 import shutil
+import struct
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import ClassVar
@@ -26,7 +32,7 @@ import pytest
 from harness.entries import broker, install, registry, search_service, support
 from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker
-from tests.support import grant_probe
+from tests.support import grant_probe, https_stand_in
 from tests.support.sources import assert_source
 
 NOTE = ("###NOTE###\n- Question as understood: the mean of y\n- Best estimate so far: none yet\n"
@@ -401,6 +407,12 @@ def test_its_web_app_runs_on_the_runs_model_in_its_kept_home(tmp_path, monkeypat
     assert runner.HERE / "shim" in plan.ro
     assert home.parent in plan.rw
     assert plan.env["OPENAI_API_KEY"] == "hx-grant"
+    # The data sources whose keys the person saves in the app are within its reach, through the
+    # run's one way out, which the jail has no route around.
+    assert plan.hosts == runner.DATA_HOSTS == ("intervals.icu", "team-hub.co.uk")
+    assert e.manifest.network.input_hosts and e.manifest.network.hosts == ()
+    assert plan.env["HTTPS_PROXY"] == f"http://127.0.0.1:{broker.PROXY_PORT}"
+    assert "127.0.0.1" in plan.env["NO_PROXY"]
     # The runner's launch carries no local-kernel assumption any more; the shim sets api mode.
     assert "--compute" not in argv and "BAMBOO_COMPUTE" not in plan.env
     template = json.loads((home / "LLM_CONFIG_template.json").read_text())
@@ -461,7 +473,7 @@ def test_the_sweatstack_account_is_wired_into_the_web_app_when_connected(tmp_pat
 # environment it builds for the executor holds no grant token and no model or integration
 # secret (the executor calls no model; its integrations are handed each request's token in the
 # HTTP body), only the writable scratch folders and the path to its own source.
-def test_the_app_shims_executor_env_holds_no_grant_or_secret(tmp_path):
+def test_the_app_shims_executor_env_holds_no_grant_or_secret(tmp_path, monkeypatch):
     import re
     import sys
 
@@ -476,7 +488,12 @@ def test_the_app_shims_executor_env_holds_no_grant_or_secret(tmp_path):
     source.mkdir()
     venv_python = tmp_path / "venv" / "bin" / "python"
     venv_python.parent.mkdir(parents=True)
+    monkeypatch.setenv("OPENAI_API_KEY", "hx-" + "a" * 32)
+    monkeypatch.setenv("SWEATSTACK_CLIENT_SECRET", "ss-standin-secret")
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:1")
     env = shim.executor_env(source, venv_python, tmp_path / "exec")
+    # Its downloads take the run's one way out.
+    assert env["HTTPS_PROXY"] == "http://127.0.0.1:1"
     grant = re.compile(r"hx-[A-Za-z0-9_-]{32}")
     assert not any(grant.search(str(v)) for v in env.values())
     for secret in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_BASE_URL",
@@ -604,6 +621,175 @@ def test_the_app_executor_runs_confined_and_grant_free(tmp_path):
     assert grant_probe.found(result["results"]) == "none", result["results"]
     # The grant guard armed Landlock confinement for the executor child.
     assert result["install"]["landlock"] >= 2, result["install"]
+
+
+# Intervals.icu, Endura and SweatStack as BambooAI asks them, with one athlete's data each.
+class ScriptedSources(BaseHTTPRequestHandler):
+    seen: ClassVar[list[tuple[str, str, str]]] = []
+    parquet: ClassVar[bytes] = b""
+
+    def _answer(self):
+        size = int(self.headers.get("Content-Length") or 0)
+        if size:
+            self.rfile.read(size)
+        host, path = self.headers.get("Host", "").split(":")[0], self.path.split("?")[0]
+        ScriptedSources.seen.append((host, path, self.headers.get("Authorization", "")))
+        token = {"access_token": _unexpiring(), "refresh_token": "r", "expires_in": 3600}
+        ann = {"id": "ann0000000000001", "first_name": "Ann", "last_name": "A",
+               "scopes": ["data:read"], "display_name": "Ann A"}
+        out = {
+            ("intervals.icu", "/api/v1/athlete/0"): {"id": "i42", "name": "Ann A"},
+            ("intervals.icu", "/api/v1/athlete/0/activities"): [{
+                "id": "i9", "file_type": "fit", "type": "Ride", "name": "Hills",
+                "start_date_local": f"{DAY}T08:00:00"}],
+            ("intervals.icu", "/api/v1/activity/i9/fit-file"): _ride(),
+            ("intervals.icu", "/api/v1/athlete/0/wellness"): [
+                {"id": DAY.isoformat(), "restingHR": 47, "weight": 61.5}],
+            ("team-hub.co.uk", "/endura_api/getraces"): [{"raceid": 7, "title": "Pursuit"}],
+            ("team-hub.co.uk", "/endura_api/getracedata"): {
+                "race_title": "Pursuit", "race_date": DAY.isoformat(),
+                "primary_data": [{"euid": 1, "timestamp": 1, "power": 301},
+                                 {"euid": 1, "timestamp": 2, "power": 305}],
+                "profile_data": [{"euid": 1, "ftp": 290}]},
+            ("app.sweatstack.no", "/api/v1/oauth/token"): token,
+            ("app.sweatstack.no", "/api/v1/oauth/delegated-token"): token,
+            ("app.sweatstack.no", "/api/v1/oauth/principal-token"): token,
+            ("app.sweatstack.no", "/api/v1/users/"): [ann],
+            ("app.sweatstack.no", "/api/v1/oauth/userinfo"): {
+                "sub": ann["id"], "name": "Ann A", "registered_at": "2026-01-01T00:00:00Z"},
+            ("app.sweatstack.no", "/api/v1/activities/longitudinal-data"): ScriptedSources.parquet,
+        }.get((host, path))
+        data = out if isinstance(out, bytes) else json.dumps(out).encode()
+        self.send_response(404 if out is None else 200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    do_GET = do_POST = _answer
+
+    def log_message(self, *a):
+        pass
+
+
+DAY = datetime.date.today() - datetime.timedelta(days=2)
+
+
+# Returns: A bike computer's recording of three seconds of riding, as a FIT file: its header, the
+#   layout of its records (time, heart rate, power), the records, and its checksums.
+def _ride() -> bytes:
+    def crc(data: bytes) -> bytes:
+        value = 0
+        for byte in data:
+            value ^= byte
+            for _ in range(8):
+                value = (value >> 1) ^ 0xA001 if value & 1 else value >> 1
+        return struct.pack("<H", value)
+
+    start = int((datetime.datetime.combine(DAY, datetime.time(8))
+                 - datetime.datetime(1989, 12, 31)).total_seconds())
+    body = struct.pack("<BBBHB", 0x40, 0, 0, 20, 3) + bytes(
+        (253, 4, 0x86, 3, 1, 0x02, 7, 2, 0x84))
+    for i, watts in enumerate((250, 260, 270)):
+        body += struct.pack("<BIBH", 0, start + i, 140 + i, watts)
+    head = struct.pack("<BBHI4s", 14, 0x10, 2100, len(body), b".FIT")
+    whole = head + crc(head) + body
+    return whole + crc(whole)
+
+
+# Returns: A SweatStack access token as its client reads one: a JWT that has not expired.
+def _unexpiring() -> str:
+    def part(d: dict) -> str:
+        return base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")
+
+    return f"{part({'alg': 'none'})}.{part({'exp': int(time.time()) + 86400, 'sub': 'ann'})}.x"
+
+
+# In its real jail, its web app loads a person's data from each of its three sources as they
+# would: a key saved in its Settings (Intervals.icu, Endura), a sign-in with the connected
+# account (SweatStack). The app and the executor that downloads the data reach those services
+# through the run's one way out, and nothing is refused there.
+@pytest.mark.skipif(not _app_ready() or not https_stand_in.AVAILABLE,
+                    reason="BambooAI is not installed here, no sandbox, no Landlock or no openssl")
+def test_the_web_app_loads_data_from_each_of_its_sources(tmp_path, monkeypatch):
+    import subprocess
+
+    from adapters.bambooai_adapter import runner
+    from harness.entries import accounts, homes
+    from tests.support import preview_run
+
+    monkeypatch.setattr(homes, "home", lambda entry_id: tmp_path / "home" / entry_id)
+    monkeypatch.setattr(accounts, "config_dir", lambda: tmp_path / "config")
+    accounts.save("sweatstack", {"SWEATSTACK_CLIENT_ID": "ss-standin-id",
+                                 "SWEATSTACK_CLIENT_SECRET": "ss-standin-secret"})
+    made = tmp_path / "data.parquet"
+    subprocess.run(
+        [str(install.installed(registry.entries()["bambooai"]) / "venv" / "bin" / "python"), "-c",
+         ("import pandas as pd, sys\n"
+         "t = pd.date_range(sys.argv[2], periods=3, freq='s', tz='UTC', name='timestamp')\n"
+         "pd.DataFrame({'activity_id': 'a1', 'sport': 'cycling', 'power': [200, 210, 220],\n"
+         "              'speed': [9.0, 9.1, 9.2], 'duration': pd.to_timedelta([1, 1, 1], 's')},\n"
+         "             index=t).to_parquet(sys.argv[1])"), str(made), DAY.isoformat()],
+        check=True, timeout=120)
+    ScriptedSources.seen, ScriptedSources.parquet = [], made.read_bytes()
+    events: list[dict] = []
+    cookie = ""
+
+    # Returns: (status, JSON answer) of the web app's ``path``, in one session as a browser's.
+    def ask(page, path: str, body: dict | None = None) -> tuple[int, dict]:
+        nonlocal cookie
+        raw = page.get(runner.APP_PORT, path, body, cookie)
+        head, _, text = raw.partition(b"\r\n\r\n")
+        for m in re.finditer(rb"(?im)^set-cookie: ([^;\r]+)", head):
+            cookie = m.group(1).decode()
+        return int(head.split()[1]), json.loads(text) if text.startswith((b"{", b"[")) else {}
+
+    window = {"start_date": (DAY - datetime.timedelta(days=1)).isoformat(),
+              "end_date": DAY.isoformat()}
+    with https_stand_in.serving(monkeypatch, tmp_path / "sources",
+                                (*runner.DATA_HOSTS, *runner.SWEATSTACK_HOSTS), ScriptedSources), \
+            preview_run.serving("bambooai", "app", tmp_path, "", runner.APP_PORT,
+                                on_event=events.append) as page:
+        assert runner.APP_PORT in page.ports and runner.EXECUTOR_PORT not in page.ports
+        # As its page does when it opens.
+        assert ask(page, "/api/user/initialize", {})[0] == 200
+        # Intervals.icu: the key names its athlete; the ride's file is downloaded and read, and
+        # the wellness log with it.
+        status, got = ask(page, "/intervals/store_api_key", {"api_key": "iv-key"})
+        assert status == 200 and got["athlete"] == {"id": "i42", "name": "Ann A"}, got
+        status, got = ask(page, "/intervals/load_data",
+                          {**window, "metrics": [], "aux_datasets": ["wellness"]})
+        assert status == 202, got
+        job, deadline = got["job_id"], time.monotonic() + 60
+        while got.get("status") not in ("completed", "error") and time.monotonic() < deadline:
+            time.sleep(0.5)
+            status, got = ask(page, f"/intervals/job/{job}")
+        assert got["status"] == "completed", got
+        assert got["result"]["shape"][0] == 3 and "power" in got["result"]["columns"], got
+        assert any("wellness" in f for f in got["result"]["aux_datasets"]), got
+        # Endura: its races, then one race's data.
+        assert ask(page, "/endura/store_api_key", {"api_key": "en-key"})[0] == 200
+        status, got = ask(page, "/endura/get_races")
+        assert status == 200 and got["races"][0]["title"] == "Pursuit", got
+        status, got = ask(page, "/endura/load_data", {"race_id": 7})
+        assert status == 200, got
+        # SweatStack: signed in by its own callback, then the athlete's rides.
+        assert ask(page, "/sweatstack/oauth-callback?code=abc")[0] == 302
+        status, got = ask(page, "/sweatstack/get_users")
+        assert status == 200 and got["users"][0]["name"] == "Ann A", got
+        status, got = ask(page, "/sweatstack/load_data", {
+            **window, "sports": ["cycling"], "metrics": ["power", "speed"],
+            "users": ["ann0000000000001"]})
+        assert status == 200, got
+    downloaded = {(h, p) for h, p, _ in ScriptedSources.seen}
+    assert {("intervals.icu", "/api/v1/activity/i9/fit-file"),
+            ("intervals.icu", "/api/v1/athlete/0/wellness"),
+            ("team-hub.co.uk", "/endura_api/getracedata"),
+            ("app.sweatstack.no", "/api/v1/activities/longitudinal-data")} <= downloaded
+    # (Google's client also looks for a cloud machine's metadata service, refused as ever.)
+    refused = [x["reason"] for x in events if x.get("control") == "gate_refused"]
+    assert all(x.startswith("169.254.169.254:") for x in refused), refused
+    assert page.outcome.status in ("completed", "stopped"), page.outcome
 
 
 # Its own options in a headless run: its other data files as its auxiliary datasets (three),

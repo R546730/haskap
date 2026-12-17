@@ -48,7 +48,9 @@ ollama>=0.5
 cryptography
 newspaper3k
 lxml_html_clean
-sweatstack
+# Held at the release its executor pins (containers/executor/requirements.txt): its web app and
+# executor call that release's client (get_users, get_longitudinal_data), gone from later ones.
+sweatstack==0.51.0
 openpyxl
 pdfplumber
 python-docx
