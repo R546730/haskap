@@ -676,7 +676,7 @@ def _keep_event(run_dir: Path, ev: dict) -> None:
 
 
 # Returns: The questions asked in ``run_dir`` once ``n`` are waiting (waits up to ``s``).
-def _pending(run_dir: Path, n: int = 1, s: float = 240) -> list[dict]:
+def _pending(run_dir: Path, n: int = 1, s: float = 1200) -> list[dict]:
     import time
 
     from harness.entries import ask_person

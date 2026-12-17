@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import os
 import shlex
+import sys
 
 # Haskap's filter of a deciding project hook's answer, beside this file.
 HOOK_FILTER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "claude_project_hook.py")
@@ -256,6 +257,21 @@ def with_settings(flags: tuple[str, ...], env: dict, settings: dict,
     return tuple(out), said
 
 
+# A hook PowerShell runs in Windows' sandbox (harness.subscription.search_gate_check's
+# _POWERSHELL, the form of Haskap's own hooks there; standard library only here): from a drive
+# rooted at its working folder, stopping on any error, its program's exit status its own.
+_POWERSHELL = ("& {{ $ErrorActionPreference = 'Stop'; $PSModuleAutoLoadingPreference = 'None'; "
+               "$null = New-PSDrive -Name HaskapHook -PSProvider FileSystem "
+               "-Root ([Environment]::CurrentDirectory); Set-Location -LiteralPath HaskapHook:; "
+               "& {0}; if ($LASTEXITCODE) {{ exit $LASTEXITCODE }} }}")
+
+
+# Returns: The PowerShell line that runs the program and arguments ``parts``, each a literal
+#   string (search_gate_check.hook_command's PowerShell form).
+def windows_hook(parts) -> str:
+    return _POWERSHELL.format(" ".join("'" + str(a).replace("'", "''") + "'" for a in parts))
+
+
 # Returns: (``hooks`` (a settings "hooks" mapping), each hook given through Haskap's controls
 #   (adapters/_shared/claude_project.py describes them): a command hook's line run by Haskap's checked shell ``shell``, those of
 #   DECIDING events through claude_project_hook.py told the tools Haskap lets the session use
@@ -277,14 +293,22 @@ def checked_hooks(hooks, shell, allowed) -> tuple[dict, list[str]]:
                 if kind == "command" and isinstance(h.get("command"), str) and h["command"] \
                         and h.get("shell", "bash") == "bash":
                     line = h["command"]
-                    if event in DECIDING:
+                    if sys.platform == "win32":
+                        # Windows: the line PowerShell runs, as Haskap's own hooks there
+                        # (windows_hook), by this interpreter, Haskap's.
+                        parts = ([sys.executable, "-I", HOOK_FILTER, str(shell), tools, "--",
+                                  line] if event in DECIDING else [str(shell), "-c", line])
+                        command = windows_hook(parts)
+                    elif event in DECIDING:
                         command = (f"/usr/bin/python3 -I {shlex.quote(str(HOOK_FILTER))} "
                                    f"{shlex.quote(str(shell))} {shlex.quote(tools)} -- "
                                    f"{shlex.quote(line)}")
                     else:
                         command = f"{shlex.quote(str(shell))} -c {shlex.quote(line)}"
                     kept.append({**{k: v for k, v in h.items()
-                                    if k in HOOK_KEYS and k != "shell"}, "command": command})
+                                    if k in HOOK_KEYS and k != "shell"}, "command": command,
+                                 **({"shell": "powershell"} if sys.platform == "win32"
+                                    else {})})
                 elif kind in ("prompt", "agent") and isinstance(h, dict):
                     # On the run's model, as every request of the session.
                     kept.append({k: v for k, v in h.items() if k != "model"})
