@@ -1016,6 +1016,7 @@ def tools(pack: registry.Entry) -> tuple[Path | None, tuple[tuple[str, Path], ..
 #   * sh, bash, dash (.sh): the pinned BusyBox's sh;
 #   * node (.js, .mjs, .cjs): the pack's own Node (its tool "node"), else Haskap's pinned Node;
 #   * bun: the pack's own Bun (its tool "bun"), /dev/null in its options named NUL;
+#   * ruby (.rb): the pack's own Ruby (its tool "ruby": RubyGems' gem, Bundler's bundle);
 #   the #! line's own options kept. ``found``: the pack's tools, (name, program).
 # Errors: ValueError for a script whose interpreter has no Windows form here.
 def windows_command(pack: registry.Entry, root: Path | None, program: Path,
@@ -1041,7 +1042,7 @@ def windows_command(pack: registry.Entry, root: Path | None, program: Path,
             words = [w for w in words[1:] if w != "-S"]
     name = os.path.basename(words[0]) if words else {
         ".py": "python3", ".sh": "sh", ".js": "node", ".mjs": "node",
-        ".cjs": "node"}.get(program.suffix.lower(), "")
+        ".cjs": "node", ".rb": "ruby"}.get(program.suffix.lower(), "")
     options = words[1:]
     if name in ("python", "python3") or (name.startswith("python3.") and name[8:].isdigit()):
         m = pack.manifest
@@ -1064,6 +1065,13 @@ def windows_command(pack: registry.Entry, root: Path | None, program: Path,
             raise ValueError(f"{pack.manifest.name}: tool {program.name} runs on Bun, which the "
                              "pack does not give")
         return [str(bun), *[o.replace("/dev/null", "NUL") for o in options], str(program)]
+    if name == "ruby":
+        # The pack's own Ruby (its tool "ruby"), which a Windows jail has no other of.
+        ruby = dict(found).get("ruby")
+        if ruby is None:
+            raise ValueError(f"{pack.manifest.name}: tool {program.name} runs on Ruby, which the "
+                             "pack does not give")
+        return [str(ruby), *options, str(program)]
     if name == "node":
         node = dict(found).get("node")
         if node is None:

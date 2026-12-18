@@ -2,8 +2,8 @@
 # Purpose: A skill pack's tools on Windows, where a host runs only an .exe by name: each tool that
 #   is a #! script (or a program of another name) is given a program of the tool's name that runs
 #   it with its interpreter (harness.entries.packs.windows_command; broker._windows_tool_programs,
-#   from harness/runtime/windows_launcher.py), and that program runs by name, in a real
-#   AppContainer of this PC too.
+#   from harness/runtime/windows_launcher.py; a Ruby script on the pack's own Ruby), and that
+#   program runs by name, in a real AppContainer of this PC too.
 # Used by: pytest (scripts/run_tests.py collects it). What is decided runs anywhere; the programs
 #   run only on Windows with the launcher and BusyBox installed.
 
@@ -52,7 +52,17 @@ def test_each_script_runs_on_the_interpreter_its_line_names(tmp_path, monkeypatc
     # A Windows program is itself.
     exe = _write(tmp_path / "t.exe", "MZ")
     assert packs.windows_command(pack, tmp_path, exe) == [str(exe)]
-    other = _write(tmp_path / "r", "#!/usr/bin/env ruby\n")
+    # A Ruby script (RubyGems' gem, Bundler's bundle): the pack's own Ruby, which it must give.
+    gem = _write(tmp_path / "ruby" / "bin" / "gem", "#!/usr/bin/env ruby\n")
+    own_ruby = tmp_path / "ruby" / "bin" / "ruby.exe"
+    assert packs.windows_command(pack, tmp_path, gem, (("ruby", own_ruby),)) == [
+        str(own_ruby), str(gem)]
+    rb = _write(tmp_path / "check.rb", "puts 1\n")
+    assert packs.windows_command(pack, tmp_path, rb, (("ruby", own_ruby),)) == [
+        str(own_ruby), str(rb)]
+    with pytest.raises(ValueError, match="runs on Ruby, which the pack does not give"):
+        packs.windows_command(pack, tmp_path, gem)
+    other = _write(tmp_path / "r", "#!/usr/bin/env perl\n")
     with pytest.raises(ValueError, match="no Windows form"):
         packs.windows_command(pack, tmp_path, other)
 
