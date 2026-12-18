@@ -305,7 +305,8 @@ _TERMINAL_ENV = ("TERM", "NO_COLOR")
 # add context or record (and a Stop hook may ask the session to go on), but cannot allow a
 # tool, a command or a permission. PreToolUse and PermissionRequest stay Haskap's alone.
 EXTRA_HOOK_EVENTS = frozenset({"SessionStart", "SessionEnd", "UserPromptSubmit", "PreCompact",
-                               "Stop", "SubagentStop", "PostToolUse", "Notification"})
+                               "Stop", "SubagentStop", "PostToolUse", "PostToolUseFailure",
+                               "Notification"})
 # OpenCode's subcommands (any of them a word that is not the folder its terminal is given).
 _OPENCODE_SUBCOMMANDS = ("acp", "mcp", "attach", "run", "generate", "debug", "auth", "agent",
                          "upgrade", "uninstall", "serve", "web", "models", "stats", "export",

@@ -558,3 +558,6 @@ def test_a_hosted_claude_code_is_metered_after_a_failed_tool_call_too():
     injail = Path(host_agents.__file__).resolve().parent / "injail"
     assert got["hooks"] == cc._meter_hooks(injail)
     assert host_agents.metered("claude-code", 0) == {} == host_agents.metered("codex", 30)
+    # (An orchestrator's adapter may add these: none of them can allow a tool or a command.)
+    assert set(got["hooks"]) <= host_agents.EXTRA_HOOK_EVENTS
+    assert not {"PreToolUse", "PermissionRequest"} & host_agents.EXTRA_HOOK_EVENTS
