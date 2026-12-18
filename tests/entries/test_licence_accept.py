@@ -29,8 +29,11 @@ def _entry(tmp_path, sha: str = SHA, text: str = TEXT, eid: str = "demo-sdk"):
     # As its pinned bytes (text mode would end its lines with CRLF on Windows).
     (src / "TERMS.txt").write_bytes(text.encode())
     acc = manifest.Acceptance(title="Demo SDK License Agreement", file="TERMS.txt", sha256=sha)
+    # (What an entry's Setup reads of its manifest before it is installed: its entry points,
+    # for its services, its accounts and its home; it has none of them.)
     m = SimpleNamespace(id=eid, name="Demo SDK", install=SimpleNamespace(accept=acc),
-                        nonfree_parts={})
+                        nonfree_parts={}, entry_points=(), accounts=(),
+                        sandbox=SimpleNamespace(home=None))
     return SimpleNamespace(id=eid, manifest=m, source_dir=src)
 
 
@@ -107,7 +110,10 @@ def test_its_setup_shows_the_licence_before_it_is_installed(tmp_path, monkeypatc
     monkeypatch.setattr(setup, "_installed", lambda entry: False)
     s = setup.setup_of(e)
     assert s["installed"] is False and s["licence"]["text"] == TEXT
-    assert set(s) == {"licence", "installed"}
+    # (Beside it, what every entry's Setup shows before it is installed: here no accounts, no
+    # services and no home of its own.)
+    assert s == {"installed": False, "licence": s["licence"], "accounts": [], "services": [],
+                 "home": False}
     got = setup.accept_licence(e, SHA)
     assert got["accepted"] is True
     assert setup.setup_of(e)["licence"]["accepted"] is True

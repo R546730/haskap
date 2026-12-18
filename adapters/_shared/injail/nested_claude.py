@@ -175,7 +175,11 @@ def main(argv: list[str]) -> int:
         import helper_bin
 
         hook = helper_bin.command(os.path.join(HERE, "pretooluse_hook.py"), HERE)
-    tmp = tempfile.mkdtemp(prefix="nested-claude-", dir=os.environ.get("TMPDIR") or None)
+    if WINDOWS:
+        # A folder made private by Python's own mode names no AppContainer (confine's header).
+        tmp = confine.private_folder("nested-claude-", os.environ.get("TMPDIR") or None)
+    else:
+        tmp = tempfile.mkdtemp(prefix="nested-claude-", dir=os.environ.get("TMPDIR") or None)
     settings = {"hooks": {"PreToolUse": [{"matcher": "|".join(SHELLS), "hooks": [
         {"type": "command", "command": hook, "timeout": 120,
          **({"shell": "powershell"} if WINDOWS else {})}]}]},

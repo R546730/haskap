@@ -129,7 +129,11 @@ def main(argv: list[str]) -> int:
         import helper_bin
 
         hook = helper_bin.command(os.path.join(HERE, "pretooluse_hook.py"), HERE)
-    home = tempfile.mkdtemp(prefix="nested-gemini-", dir=os.environ.get("TMPDIR") or None)
+    if WINDOWS:
+        # A folder made private by Python's own mode names no AppContainer (confine's header).
+        home = confine.private_folder("nested-gemini-", os.environ.get("TMPDIR") or None)
+    else:
+        home = tempfile.mkdtemp(prefix="nested-gemini-", dir=os.environ.get("TMPDIR") or None)
     os.makedirs(os.path.join(home, ".gemini"))
     with open(os.path.join(home, ".gemini", "settings.json"), "w", encoding="utf-8") as fh:
         json.dump(settings_of(hook), fh)

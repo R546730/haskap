@@ -26,9 +26,11 @@
 from __future__ import annotations
 
 import json
+import os
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -39,6 +41,7 @@ import pytest
 from adapters._shared.injail import helper_bin
 from harness.entries import areas, manifest, packs, registry, upstream
 from harness.runtime import winsock_unix
+from tests.entries.test_pack_plugins import _linked
 from tests.entries.test_skill_packs import _claude_plan, _ctx, _flag
 from tests.support.sources import assert_source
 
@@ -268,14 +271,18 @@ def test_claude_code_is_given_its_skills_agents_and_hooks_read_only(tmp_path, mo
     assert json.loads((plugin / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")) == {"name": ID}
     assert sorted(p.name for p in (plugin / "skills").iterdir()) == sorted(SKILLS)
     src = _entry().source_dir.resolve()
+    # (Each a link, or on Windows a junction: skills.link_to.)
     for part in ("agents", "scripts"):
-        assert (plugin / part).is_symlink() and (plugin / part).resolve() == src / part
+        assert _linked(plugin / part) and (plugin / part).resolve() == src / part
         assert src / part in plan.ro
-    # Its hooks: its own programs linked as shipped, and Haskap's hooks.json, its own with
-    # every command a hook runs checked by Haskap first (adapters/_shared/injail/hook_check.py).
+    # Its hooks: its own programs linked as shipped (on Windows copied unchanged), and Haskap's
+    # hooks.json, its own with every command a hook runs checked by Haskap first
+    # (adapters/_shared/injail/hook_check.py).
     hooks = plugin / "hooks"
-    assert hooks.is_dir() and not hooks.is_symlink() and src / "hooks" in plan.ro
-    assert (hooks / "run_guard.sh").resolve() == src / "hooks" / "run_guard.sh"
+    assert hooks.is_dir() and not _linked(hooks) and src / "hooks" in plan.ro
+    assert _linked(hooks / "run_guard.sh", src / "hooks")
+    if sys.platform != "win32":
+        assert (hooks / "run_guard.sh").resolve() == src / "hooks" / "run_guard.sh"
     given = json.loads((hooks / "hooks.json").read_text(encoding="utf-8"))["hooks"]
     shipped = json.loads((src / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
     check = Path(__file__).resolve().parents[2] / "adapters" / "_shared" / "injail" / "hook_check.py"
@@ -286,6 +293,11 @@ def test_claude_code_is_given_its_skills_agents_and_hooks_read_only(tmp_path, mo
             assert group.get("matcher") == shipped[event][i].get("matcher")
             for j, h in enumerate(group["hooks"]):
                 was = shipped[event][i]["hooks"][j]["command"]
+                if sys.platform == "win32":
+                    # (On Windows the PowerShell line running windows_hook_check.py on Haskap's
+                    # own interpreter, which runs it in BusyBox's sh: packs.checked_hooks_of.)
+                    assert h["shell"] == "powershell" and h["command"] == _windows_hook(check, was)
+                    continue
                 # (`/usr/bin/python3 -I`, or the native haskap-helper where one is built and
                 # current: adapters._shared.injail.helper_bin.)
                 assert h["command"].startswith(("/usr/bin/python3 -I ", f"{native} ")) and \
@@ -354,13 +366,41 @@ def test_the_brief_names_the_skill_the_checkpoints_and_what_is_off(tmp_path, poi
     assert not text.startswith("<!--")
 
 
+# Returns: The PowerShell line a Windows hook ``was`` is given by (packs.checked_hooks_of): Haskap's
+#   interpreter running windows_hook_check.py beside ``check``, told the pinned BusyBox.
+def _windows_hook(check: Path, was: str) -> str:
+    from adapters._shared.injail.claude_settings import windows_hook
+    from harness.runtime import toolchains
+    from harness.subscription import codex_runtime
+
+    shared = check.parent
+    return windows_hook((codex_runtime.system_python(), "-I", str(shared / "windows_hook_check.py"),
+                         str(shared), str(toolchains.busybox()), "--", was))
+
+
 # ------------------------------------------------------------------ its hooks, as shipped
 
+# Returns: (the command running the hook program ``script`` as its hooks.json runs it, `bash
+#   <script>`; the environment it runs in): bash with /usr/bin:/bin, or on Windows the pinned
+#   BusyBox's bash, as windows_hook_check.py runs a hook there, with Haskap's own interpreter's
+#   folder as PATH (a Windows jail's PATH names it first) and Windows' own SYSTEMROOT.
+def _bash(script: Path) -> tuple[list[str], dict[str, str]]:
+    if sys.platform != "win32":
+        return ["bash", str(script)], {"PATH": "/usr/bin:/bin"}
+    from harness.runtime import toolchains
+    from harness.subscription import codex_runtime
+
+    busybox = toolchains.busybox()
+    assert busybox is not None, "BusyBox, which runs a plugin's hooks on Windows, is installed"
+    return [str(busybox), "bash", str(script)], {
+        "PATH": str(Path(codex_runtime.system_python()).parent),
+        "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""), "TMPDIR": tempfile.gettempdir()}
+
+
 def _guard(plugin: Path, payload: dict) -> dict:
-    proc = subprocess.run(["bash", str(plugin / "hooks" / "run_guard.sh")],
-                          input=json.dumps(payload), capture_output=True, text=True,
-                          env={"PATH": "/usr/bin:/bin", "CLAUDE_PLUGIN_ROOT": str(plugin)},
-                          timeout=60, check=True)
+    argv, env = _bash(plugin / "hooks" / "run_guard.sh")
+    proc = subprocess.run(argv, input=json.dumps(payload), capture_output=True, text=True,
+                          env={**env, "CLAUDE_PLUGIN_ROOT": str(plugin)}, timeout=60, check=True)
     return json.loads(proc.stdout)
 
 
@@ -387,10 +427,10 @@ def test_its_hooks_run_as_shipped_from_the_plugin_folder(tmp_path, monkeypatch):
     guard = (_entry().source_dir / "scripts" / "ars_write_scope_guard.py").read_text(encoding="utf-8")
     assert '"permissionDecision": "allow"' not in guard
     # The announce: its routing rules, and no update check (ARS_UPDATE_CHECK=0).
-    env = {"PATH": "/usr/bin:/bin", "CLAUDE_PLUGIN_ROOT": str(plugin),
-           **_entry().manifest.pack.env, "HOME": str(tmp_path)}
-    proc = subprocess.run(["bash", str(plugin / "scripts" / "announce-ars-loaded.sh")],
-                          input='{"source": "startup"}', capture_output=True, text=True,
+    argv, env = _bash(plugin / "scripts" / "announce-ars-loaded.sh")
+    env = {**env, "CLAUDE_PLUGIN_ROOT": str(plugin), **_entry().manifest.pack.env,
+           "HOME": str(tmp_path)}
+    proc = subprocess.run(argv, input='{"source": "startup"}', capture_output=True, text=True,
                           env=env, timeout=60, check=True)
     said = json.loads(proc.stdout)["hookSpecificOutput"]["additionalContext"]
     assert "academic-research-skills:deep-research" in said and "routing" in said.lower()
@@ -425,6 +465,10 @@ def test_the_pinned_claude_code_loads_its_skills_agents_and_hooks(tmp_path, monk
     env = {**plan.env, **_entry().manifest.pack.env, "PATH": "/usr/bin:/bin",
            "ANTHROPIC_API_KEY": "sk-ant-none", "ANTHROPIC_BASE_URL": "http://127.0.0.1:9",
            "CLAUDE_CONFIG_DIR": str(ctx.scratch / "config"), "HASKAP_RISK_SOCKET": str(sock)}
+    if sys.platform == "win32":
+        # (On Windows its hooks are PowerShell lines, which it finds on this PATH, with
+        # Windows' own SYSTEMROOT: as test_pack_plugins._hook runs them.)
+        env.update(PATH=os.environ.get("PATH", ""), SYSTEMROOT=os.environ.get("SYSTEMROOT", ""))
     (ctx.scratch / "config").mkdir(exist_ok=True)
     try:
         proc = subprocess.run(inner, env=env, cwd=ctx.workspace, stdin=subprocess.DEVNULL,
@@ -605,8 +649,10 @@ def test_its_pinned_pandoc_and_tectonic_run_confined_offline(tmp_path):
     assert "word/document.xml" in zipfile.ZipFile(ws / "paper.docx").namelist()
 
 
-# The real jail, offline: its host finds Pandoc and Tectonic first on its PATH, and Pandoc makes
-# the Word copy of a Markdown paper there, as ARS's DOCX output does.
+# The real jail, offline: its host finds Pandoc and Tectonic first on its PATH (the jail's link to
+# each; on Windows, which makes no link, its own program where it is installed), and Pandoc makes
+# the Word copy of a Markdown paper there, as ARS's DOCX output does. Its shell is copied into the
+# folder the jail may write, which it may run (a run's programs are those it may read or write).
 @pytest.mark.skipif(not _tools_ready(), reason="its tools are not installed, or no sandbox")
 def test_jailed_pandoc_makes_its_docx_and_tectonic_is_on_its_path(tmp_path):
     import zipfile
@@ -624,7 +670,7 @@ def test_jailed_pandoc_makes_its_docx_and_tectonic_is_on_its_path(tmp_path):
     cmd_line = ("command -v pandoc tectonic && tectonic --version && "
                 "pandoc paper.md -o paper.docx && echo made")
     req = {"entry": "claude-code", "pack": ID, "proxy_socket": "/tmp/relay.sock",
-           "plan": {"argv": [*_shell(run), cmd_line],
+           "plan": {"argv": [*_shell(ws), cmd_line],
                     "env": {"HOME": str(ws), "TMPDIR": str(ws)},
                     "chdir": str(ws), "ro": [], "rw": [str(ws)]}}
     cmd, env, tok = b.command(req)
@@ -634,7 +680,15 @@ def test_jailed_pandoc_makes_its_docx_and_tectonic_is_on_its_path(tmp_path):
     finally:
         relay.close()
     assert proc.returncode == 0 and "made" in proc.stdout, (proc.stdout, proc.stderr[-2000:])
-    assert "/run/haskap-pack-tools/pandoc" in proc.stdout and "Tectonic 0.17.0" in proc.stdout
+    assert "Tectonic 0.17.0" in proc.stdout
+    if sys.platform == "win32":
+        found = dict(packs.tools(_entry())[1])
+        first = proc.stdout.splitlines()[0].strip()
+        first += "" if first.lower().endswith(".exe") else ".exe"
+        assert os.path.normcase(os.path.normpath(first)) == os.path.normcase(
+            os.path.normpath(found["pandoc"])), proc.stdout
+    else:
+        assert "/run/haskap-pack-tools/pandoc" in proc.stdout
     assert "word/document.xml" in zipfile.ZipFile(ws / "paper.docx").namelist()
 
 

@@ -3,7 +3,8 @@
 #   no preexec_fn: a guarded program starts its commands (install() and confine_others()), each
 #   without the grant, and, in a real AppContainer of this PC, no other process of the container
 #   can open the guarded one to read its memory (confine.protect_process), which a process of the
-#   same container can do by default.
+#   same container can do by default; and a folder of a program's own made there
+#   (confine.private_folder: a nested client's home) is one it can use.
 # Used by: pytest (scripts/run_tests.py collects it). The jailed checks run only on a Windows PC
 #   whose sandbox passes its checks.
 
@@ -90,6 +91,55 @@ def test_no_other_process_of_the_container_can_read_the_guarded_one(tmp_path, mo
                        check=False)
     assert p.returncode == 0, p.stderr[-1500:]
     assert "grant=False open=False" in p.stdout, (p.stdout, p.stderr[-1500:])
+
+
+# What a program run with -I (as the nested clients' wrappers are, so the jail's sitecustomize
+# does not help it) does with a folder of its own: makes it, writes a file in it as a nested
+# Codex's home gets its auth.json (O_EXCL, 0o600), and reads it back.
+PRIVATE = r'''
+import os, sys
+sys.path.insert(0, sys.argv[1])
+import confine
+home = confine.private_folder("nested-x-", sys.argv[2])
+fd = os.open(os.path.join(home, "auth.json"), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(fd, "w") as fh:
+    fh.write("{}")
+print("made", os.path.basename(home), open(os.path.join(home, "auth.json")).read())
+'''
+
+
+# In a real AppContainer, a folder of its own made with private_folder is one it may use, where a
+# folder Python makes private by mode (3.12.4 and later) names no container.
+@pytest.mark.skipif(bool(_sandbox_problem()), reason="Windows' sandbox does not pass its checks")
+def test_a_private_folder_made_in_the_container_is_its_own(tmp_path):
+    from harness.runtime import confine
+
+    prog = tmp_path / "prog" / "private.py"
+    prog.parent.mkdir()
+    prog.write_text(PRIVATE, encoding="utf-8")
+    work = tmp_path / "w"
+    work.mkdir()
+    argv = confine.command([sys.executable, "-I", str(prog), str(INJAIL), str(work)], [str(work)],
+                           readable=[str(prog.parent), str(INJAIL)])
+    env = {k: os.environ[k] for k in ("SystemRoot", "LOCALAPPDATA") if k in os.environ}
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=300, env=env, cwd=work,
+                       check=False)
+    assert p.returncode == 0, p.stderr[-1500:]
+    assert "made nested-x-" in p.stdout and p.stdout.strip().endswith("{}"), p.stdout
+    [made] = list(work.glob("nested-x-*"))
+    assert (made / "auth.json").read_text(encoding="utf-8") == "{}"
+
+
+# Off Windows a private folder is tempfile.mkdtemp's: its owner's alone.
+def test_off_windows_a_private_folder_is_mkdtemps(tmp_path, monkeypatch):
+    sys.path.insert(0, str(INJAIL))
+    try:
+        import confine as injail_confine
+    finally:
+        sys.path.remove(str(INJAIL))
+    monkeypatch.setattr(injail_confine.sys, "platform", "linux")
+    made = injail_confine.private_folder("p-", str(tmp_path))
+    assert os.path.basename(made).startswith("p-") and os.path.isdir(made)
 
 
 # What a guarded program run --forked (AIDE's, whose interpreter runs its model's Python in a

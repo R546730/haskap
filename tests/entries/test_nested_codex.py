@@ -101,11 +101,10 @@ def _wrap(tmp_path: Path, args: list[str], binary: Path | None = None, stdin: st
 
 
 # The real pinned Codex driven through its wrapper here talks to Haskap's risk service on a Unix
-# socket under /tmp, and a bare caller's settings come from its parent's /proc environ: Linux's
-# and macOS's forms (on Windows no process may read another's environment).
+# socket under /tmp: Linux's and macOS's form.
 IN_JAIL = pytest.mark.skipif(sys.platform == "win32",
                              reason="checks the real Codex through a Linux or macOS jail's "
-                                    "risk socket and /proc")
+                                    "risk socket")
 
 
 def _c(argv: list[str]) -> list[str]:
@@ -583,11 +582,18 @@ def test_second_opinion_runs_the_nested_codex_in_a_jailed_run(tmp_path):
 
 # A caller that starts `codex` with a bare environment (ARS's citation transport: only PATH,
 # HOME, CODEX_HOME and the locale) still gets Haskap's settings and the run's grant, taken
-# from the process that started it, and nothing else of that process's environment.
-@IN_JAIL
+# from the process that started it, and nothing else of that process's environment. On Windows
+# `codex` is the program the broker writes there (harness.runtime.windows_launcher: a launcher and
+# the Pythons it starts between), and Windows' own variables are taken too.
 def test_a_bare_environment_takes_haskaps_settings_from_the_caller(tmp_path):
-    parent = ("import subprocess, sys\n"
-              "r = subprocess.run(['/usr/bin/python3', '-I', sys.argv[1], 'login', 'status'],\n"
+    codex = [PYTHON, "-I", str(WRAPPER)]
+    if WINDOWS:
+        from harness.runtime import windows_launcher
+
+        codex = [str(windows_launcher.write_command(tmp_path / "tools" / "codex.exe", codex,
+                                                    sys.executable))]
+    parent = ("import json, subprocess, sys\n"
+              "r = subprocess.run([*json.loads(sys.argv[1]), 'login', 'status'],\n"
               "                   env={'PATH': '/usr/bin:/bin', 'HOME': sys.argv[2],\n"
               "                        'CODEX_HOME': sys.argv[2]}, capture_output=True,\n"
               "                   text=True)\n"
@@ -596,11 +602,36 @@ def test_a_bare_environment_takes_haskaps_settings_from_the_caller(tmp_path):
            "HASKAP_NESTED_CODEX": str(_fake_codex(tmp_path)),
            "HASKAP_NESTED_CODEX_ROUTE": ROUTE, "HASKAP_NESTED_CODEX_CONFIG": _settings(),
            "HASKAP_NESTED_CODEX_ACCOUNT": "chatgpt", "SKILLS_OPENAI_API_KEY": GRANT,
-           "SOMETHING_ELSE": "not taken"}
-    run = subprocess.run(["/usr/bin/python3", "-I", "-c", parent, str(WRAPPER),
+           "SOMETHING_ELSE": "not taken",
+           **({k: os.environ[k] for k in ("SYSTEMROOT", "TEMP") if k in os.environ}
+              if WINDOWS else {})}
+    run = subprocess.run([PYTHON, "-I", "-c", parent, json.dumps(codex),
                           str(tmp_path / "callers-home")], capture_output=True, text=True,
                          timeout=60, check=False, env=env)
     assert run.returncode == 0, run.stderr
     got = json.loads(run.stdout)
     assert got["argv"] == ["login", "status"] and got["auth"]["auth_mode"] == "chatgpt"
     assert got["env"]["SKILLS_OPENAI_API_KEY"] == GRANT and "SOMETHING_ELSE" not in got["env"]
+    if WINDOWS:
+        # (Windows' own, which the caller dropped, as a program there needs them.)
+        assert got["env"]["SYSTEMROOT"] == os.environ["SYSTEMROOT"]
+
+
+# Windows: nothing is taken where no process above holds Haskap's settings (a child started by
+# this test, which holds none, finds none), and the nearest that does is found past one that
+# does not.
+@pytest.mark.skipif(not WINDOWS, reason="Windows' form of reading the caller's environment")
+def test_on_windows_only_a_caller_holding_haskaps_settings_is_read():
+    probe = [PYTHON, "-I", "-c", ("import json, sys; sys.path.insert(0, sys.argv[1]); "
+             "import nested_codex as n; print(json.dumps(n._windows_caller_env()))"),
+             str(WRAPPER.parent)]
+    bare = {k: v for k, v in os.environ.items() if k.upper() != "HASKAP_NESTED_CODEX"}
+    none = subprocess.run(probe, capture_output=True, text=True, timeout=60, check=True, env=bare)
+    assert json.loads(none.stdout) == {}
+    # (A caller holding them, which starts a program without them, which starts the probe.)
+    between = [PYTHON, "-I", "-c", ("import os, subprocess, sys; sys.exit(subprocess.call("
+               "sys.argv[1:], env={k: v for k, v in os.environ.items() "
+               "if k.upper() != 'HASKAP_NESTED_CODEX'}))")]
+    got = subprocess.run([*between, *probe], capture_output=True, text=True, timeout=60,
+                         check=True, env={**bare, "HASKAP_NESTED_CODEX": "from-the-caller"})
+    assert json.loads(got.stdout).get("HASKAP_NESTED_CODEX") == "from-the-caller"

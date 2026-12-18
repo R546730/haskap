@@ -16,7 +16,13 @@
 #   * protect_process(): its Windows form, an access list no other process of the AppContainer
 #     may open the process by;
 #   * without_client_only(): an environment without the variables HASKAP_CLIENT_ONLY names
-#     (the variable the agent's model client reads the grant token from).
+#     (the variable the agent's model client reads the grant token from);
+#   * private_folder(): a new folder of the caller's own (tempfile.mkdtemp's), which on Windows
+#     takes the access list it inherits: Python (3.12.4 and later) gives a folder made with mode
+#     0o700 an access list of SYSTEM, Administrators and its owner alone, which names no
+#     AppContainer, so a program in Haskap's Windows jail could not use the folder it made (a
+#     nested client's home: PermissionError on its first file). The jail's folders already keep
+#     what they hold to this user and its container.
 #   Run as a program, ``confine.py --probe`` prints the Landlock ABI the kernel offers.
 # Used by: adapters/_shared/injail/tool_shell.py, confined_shell.py, checked_shell.py and
 #   grant_guard.py; harness.host.extracted_injail and harness.extract.responses_agent (the
@@ -219,6 +225,28 @@ def protect_process() -> bool:
             kernel.LocalFree(sd)
     except (OSError, AttributeError):
         return False
+
+
+# Returns: The path of a new, empty folder under ``parent`` (the temporary folder when None) named
+#   ``prefix`` and a random part, for the caller alone: tempfile.mkdtemp's, made on Windows with
+#   the access list it inherits (above).
+# Errors: OSError when it cannot be made (FileExistsError when every name tried is taken).
+def private_folder(prefix: str, parent: str | None = None) -> str:
+    import tempfile
+
+    if sys.platform != "win32":
+        return tempfile.mkdtemp(prefix=prefix, dir=parent)
+    import secrets
+
+    parent = parent or tempfile.gettempdir()
+    for _ in range(100):
+        path = os.path.abspath(os.path.join(parent, prefix + secrets.token_hex(6)))
+        try:
+            os.mkdir(path)
+        except FileExistsError:
+            continue
+        return path
+    raise FileExistsError(f"no free name for a folder {prefix}* in {parent}")
 
 
 # Makes the calling process dumpable again (a forked child of a non-dumpable process, before

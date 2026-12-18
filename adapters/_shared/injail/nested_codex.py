@@ -42,7 +42,9 @@
 #   folder the broker copies it into), as Codex starts no stdio MCP server in Windows' sandbox;
 #   this process, which holds the grant, is closed to the jail's other programs first
 #   (confine.protect_process), and Codex is started and waited for (Windows has no exec), its
-#   status this one's.
+#   status this one's. A caller that starts it with a bare environment has Haskap's settings
+#   (and Windows' own variables) taken from the nearest process above it that holds them, past
+#   the launcher programs between, as a Linux caller's come from its /proc environ.
 # Used by: harness.entries.broker (a link to this file named `codex`, first on the host's
 #   PATH, for a pack with pack.clients ["codex"]; on Windows a program of that name that runs
 #   it); ``placeholder_auth`` by the broker for the read-only placeholder home it names as
@@ -340,7 +342,13 @@ def _home_and_env() -> tuple[str, dict]:
                          "key, or run on the ChatGPT plan)\n")
         raise SystemExit(2)
     binary = os.environ.get("HASKAP_NESTED_CODEX", "")
-    home = tempfile.mkdtemp(prefix="nested-codex-", dir=os.environ.get("TMPDIR") or None)
+    if WINDOWS:
+        # A folder made private by Python's own mode names no AppContainer (confine's header).
+        import confine
+
+        home = confine.private_folder("nested-codex-", os.environ.get("TMPDIR") or None)
+    else:
+        home = tempfile.mkdtemp(prefix="nested-codex-", dir=os.environ.get("TMPDIR") or None)
     account = os.environ.get("HASKAP_NESTED_CODEX_ACCOUNT", "apikey")
     auth = placeholder_auth(account)
     if "last_refresh" in auth:
@@ -378,25 +386,114 @@ ADOPTED = ("HASKAP_NESTED_CODEX", "HASKAP_NESTED_CODEX_ROUTE", "HASKAP_NESTED_CO
 
 
 # Puts Haskap's own variables (ADOPTED, and the route's key) into this process's environment
-# from its parent's when its caller started it without them. Nothing else of the parent's is
-# taken, and nothing already set is replaced.
+# from its caller's when its caller started it without them (on Windows Windows' own,
+# WINDOWS_KEEP, too: a program there may not start without them, and a bare caller drops
+# them). Nothing else of the caller's is taken, and nothing already set is replaced.
 def _adopt_parent_env() -> None:
     if os.environ.get("HASKAP_NESTED_CODEX"):
         return
-    try:
-        with open(f"/proc/{os.getppid()}/environ", "rb") as fh:
-            raw = fh.read()
-    except OSError:
+    parent = _windows_caller_env() if WINDOWS else _parent_env()
+    if not parent:
         return
-    parent = dict(item.split("=", 1) for item in raw.decode("utf-8", "replace").split("\0")
-                  if "=" in item)
     try:
         _base, key_var = json.loads(parent.get("HASKAP_NESTED_CODEX_ROUTE") or "[]")
     except ValueError:
         key_var = ""
-    for name in (*ADOPTED, *((key_var,) if key_var else ())):
+    names = (*ADOPTED, *((key_var,) if key_var else ()), *(WINDOWS_KEEP if WINDOWS else ()))
+    for name in names:
         if name in parent and name not in os.environ:
             os.environ[name] = parent[name]
+
+
+# Returns: The environment of the process that started this one, from its /proc environ ({}
+#   when it cannot be read).
+def _parent_env() -> dict:
+    try:
+        with open(f"/proc/{os.getppid()}/environ", "rb") as fh:
+            raw = fh.read()
+    except OSError:
+        return {}
+    return dict(item.split("=", 1) for item in raw.decode("utf-8", "replace").split("\0")
+                if "=" in item)
+
+
+# How many processes up the caller is looked for on Windows: there, Haskap's program named
+# `codex` (harness.runtime.windows_launcher: its launcher, the Python running its command, and a
+# virtual environment's python.exe before each Python, which starts the real one) stands between
+# this process and the one that ran `codex`.
+WINDOWS_ANCESTORS = 8
+# In a 64-bit process (x64 and arm64 alike): where its PEB holds its process parameters, and
+# where those hold its environment and that environment's size; the longest one read.
+_PEB_PARAMETERS, _ENVIRONMENT, _ENVIRONMENT_SIZE = 0x20, 0x80, 0x3F0
+_LONGEST_ENV = 1 << 22
+
+
+# Returns: On Windows, the environment of the nearest process above this one that holds
+#   Haskap's settings (HASKAP_NESTED_CODEX): the caller that ran `codex`, past the launcher
+#   programs between, read as every process of the jail may read another's that is not closed
+#   to it (harness.runtime.windows_private); {} when there is none, or one cannot be read.
+def _windows_caller_env() -> dict:
+    import ctypes
+    from ctypes import wintypes as w
+
+    class Basic(ctypes.Structure):
+        _fields_ = [("exit_status", ctypes.c_long), ("peb", ctypes.c_void_p),
+                    ("affinity", ctypes.c_size_t), ("priority", ctypes.c_long),
+                    ("pid", ctypes.c_size_t), ("parent", ctypes.c_size_t)]
+
+    try:
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        nt = ctypes.WinDLL("ntdll")
+    except OSError:
+        return {}
+    kernel.OpenProcess.restype = w.HANDLE
+    kernel.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+    kernel.CloseHandle.argtypes = [w.HANDLE]
+    kernel.ReadProcessMemory.argtypes = [w.HANDLE, ctypes.c_void_p, ctypes.c_void_p,
+                                         ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
+    nt.NtQueryInformationProcess.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.ULONG,
+                                             ctypes.c_void_p]
+    nt.NtQueryInformationProcess.restype = ctypes.c_long
+
+    # Returns: ``size`` bytes of process ``handle``'s memory at ``where``. Errors: OSError.
+    def read(handle, where: int, size: int) -> bytes:
+        buf, got = ctypes.create_string_buffer(size), ctypes.c_size_t()
+        if not kernel.ReadProcessMemory(handle, ctypes.c_void_p(where), buf, size,
+                                        ctypes.byref(got)) or got.value != size:
+            raise ctypes.WinError(ctypes.get_last_error())
+        return buf.raw
+
+    pid = os.getppid()
+    for _ in range(WINDOWS_ANCESTORS):
+        if not pid:
+            return {}
+        # (PROCESS_QUERY_INFORMATION and PROCESS_VM_READ.)
+        handle = kernel.OpenProcess(0x0400 | 0x0010, False, pid)
+        if not handle:
+            return {}
+        try:
+            info = Basic()
+            if nt.NtQueryInformationProcess(handle, 0, ctypes.byref(info), ctypes.sizeof(info),
+                                            None) != 0 or not info.peb:
+                return {}
+            params = int.from_bytes(read(handle, info.peb + _PEB_PARAMETERS, 8), "little")
+            where = int.from_bytes(read(handle, params + _ENVIRONMENT, 8), "little")
+            size = int.from_bytes(read(handle, params + _ENVIRONMENT_SIZE, 8), "little")
+            text = read(handle, where, min(size, _LONGEST_ENV)).decode(
+                "utf-16-le", "replace") if where and size else ""
+        except OSError:
+            return {}
+        finally:
+            kernel.CloseHandle(handle)
+        env = {}
+        for item in text.split("\0\0", 1)[0].split("\0"):
+            name, eq, value = item.partition("=")
+            if eq and name:
+                env.setdefault(name.upper() if name.upper() in WINDOWS_KEEP else name, value)
+        if env.get("HASKAP_NESTED_CODEX"):
+            return env
+        pid = int(info.parent)
+    return {}
 
 
 def main(argv: list[str]) -> int:
