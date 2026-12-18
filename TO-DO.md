@@ -695,8 +695,7 @@ Each needs the hardware; the owner chose to leave these open for now (2026-12-02
 ## 8. Windows (L), after Linux and macOS
 
 - [ ] Native Windows support (a sandbox for Windows, or WSL 2), Haskap's controls there, every
-      entry's Windows parts; goose's data folder; syft's `attest` (cosign for windows-amd64, a
-      launcher without /bin/sh).
+      entry's Windows parts; goose's data folder.
 - [ ] The native backend on a real Windows PC: it is built (entries in an AppContainer and job
       object of their own, harness/runtime/windows_jail.py, windows_sandbox.py, windows_launch.py,
       behind readiness checks that refuse every entry until they pass; the desktop app's opt-in

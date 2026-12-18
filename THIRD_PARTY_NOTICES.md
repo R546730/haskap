@@ -688,8 +688,9 @@ LangSmith tracing is never turned on.
   from github.com/anchore/syft at install, not redistributed; its source is in
   catalog_upstream/syft (commit 1a72047fd46c72e0a12ee77e24b23d2316753d08, the v1.57.2 tag).
   Its attest runs **cosign** 3.1.4 (Copyright The Sigstore Authors, Apache-2.0): its release
-  binary downloaded from github.com/sigstore/cosign by sha256 the first time Syft's attest runs,
-  not redistributed.
+  binary for Linux, macOS or Windows (cosign-windows-amd64.exe, also on Windows on Arm)
+  downloaded from github.com/sigstore/cosign by sha256 the first time Syft's attest runs, not
+  redistributed.
 * **Trivy** 0.76.2. Copyright (c) Aqua Security Software Ltd. and the Trivy contributors.
   Apache-2.0. The release binary is downloaded from github.com/aquasecurity/trivy at install,
   not redistributed; its source is in catalog_upstream/trivy (commit

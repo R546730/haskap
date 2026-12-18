@@ -490,6 +490,17 @@ tool commands run through Haskap's checked PowerShell, the shell each runs them 
 sandbox, so Haskap serves a project's servers to it over HTTP, as it serves Haskap's own. Each
 line is checked before it runs, and none of them gets the run's grant.
 
+Syft's `attest` runs on Windows as on Linux: syft finds Haskap's `cosign` first, which asks
+you before anything is signed or pushed, and runs the pinned cosign only on your yes, with your
+key from your Library and its password from your cosign-key account. On Windows that `cosign`
+is `cosign.exe`, a program of Haskap's pinned launcher running the same question on Haskap's
+own Python, which reaches the run's question socket through Winsock's Unix sockets. The pinned
+cosign is the project's own `cosign-windows-amd64.exe` (v3.1.4, checked by sha256 and size,
+fetched the first time a run attests). It runs from where it was fetched, read-only in the
+sandbox, instead of being copied into each run. Its pushes, Sigstore's TUF repository and a
+key service go through the sandbox's proxy, which cosign honours. Cosign has no Windows on Arm
+build, so Windows on Arm runs the x64 one through its x64 emulation.
+
 GitHub Copilot CLI's extensions run on Windows too, with each file of their code checked as it
 loads. On Linux each extension's process also gets a Landlock domain of its own; Windows has no
 Landlock, but there the CLI's process, which holds the grant, is closed to every other process
