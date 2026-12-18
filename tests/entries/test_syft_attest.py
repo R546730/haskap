@@ -126,6 +126,9 @@ def test_its_convert_and_attest_entry_points_and_its_pinned_cosign():
     assert [f.env for f in accounts.ACCOUNTS["cosign-key"].fields] == ["SYFT_ATTEST_PASSWORD"]
     assert m.risk.tier == "R1" and any("says yes" in r for r in m.risk.reasons)
     assert m.network.web == "public"
+    # On Windows the folders above its places are listed for its directory source's root
+    # (Go's filepath.EvalSymlinks looks each up in its parent's listing).
+    assert m.sandbox.windows_lists_above
 
 
 # ------------------------------------------------------------------ convert

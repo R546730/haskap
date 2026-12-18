@@ -232,6 +232,10 @@ account_use:
   hashicorp-vault: {why: "Signs the SBOM its attest attaches with your key in your Vault's transit engine (syft: --key hashivault://<key>)."}
 sandbox:
   workspace: ro
+  # On Windows its directory source resolves its root's links first (Go's
+  # filepath.EvalSymlinks), which looks each folder above the working copy up in its parent's
+  # listing for its true name: those folders listed as holding the way down alone.
+  windows_lists_above: true
 compute:
   local: true
   machine: true
