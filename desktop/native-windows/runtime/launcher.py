@@ -1,9 +1,12 @@
 """Start the real Haskap API as a local Windows process: no Docker, no WSL, no VM.
 
-Opt-in (HASKAP_DESKTOP_BACKEND=native-windows); Docker stays the Windows default.
-Stdout is a private, one-line JSON handshake to the owning desktop application (same
-contract as desktop/native-macos/runtime/launcher.py); it can carry a first-run setup
-grant, so never print or log it. Diagnostics go to stderr. --check is read-only.
+The Windows desktop app's default backend (desktop/electron/local_backend.cjs starts it; its
+Docker engine is the opt-in, HASKAP_DESKTOP_BACKEND=docker), run on the installer's own
+Python with Haskap's locked packages (desktop/electron/stage_runtime.py --windows-runtime),
+which also runs --check on it before packaging. Stdout is a private, one-line JSON
+handshake to the owning desktop application (same contract as
+desktop/native-macos/runtime/launcher.py); it can carry a first-run setup grant, so never
+print or log it. Diagnostics go to stderr. --check is read-only.
 Catalog entries are enabled only when harness.runtime.windows_sandbox.available() says
 the AppContainer + Job object sandbox works; otherwise chat only, never unconfined.
 """

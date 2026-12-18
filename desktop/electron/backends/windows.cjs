@@ -1,18 +1,22 @@
 'use strict';
-// Windows backend adapters for the shared desktop host: the Python the Docker
-// launcher is started with (py.exe first, Store execution aliases refused), the
-// launcher command itself (desktop/windows/backend/desktop.py, staged into the
-// package at scripts/desktop.py), and the fixed Claude sign-in console script.
-// The heavyweight Windows backend (launcher, container image, entrypoint,
-// installer configuration) lives in desktop/windows/.
+// desktop/electron/backends/windows.cjs
+// Windows adapters for the shared desktop host's opt-in Docker backend
+// (HASKAP_DESKTOP_BACKEND=docker; Windows' default is the native local API,
+// local_backend.cjs): the Python its launcher is started with (the installer's
+// own, else py.exe, Store execution aliases refused), the launcher command itself
+// (desktop/windows/backend/desktop.py, staged into the package at
+// scripts/desktop.py), and the fixed Claude sign-in console script. The Docker
+// backend (launcher, container image, entrypoint) and the installer configuration
+// live in desktop/windows/.
 const path=require('node:path'),fs=require('node:fs'),{spawnSync}=require('node:child_process');
 
 // The container's sign-in on the Docker path: claude_signin.DESKTOP_CONTAINER and DESKTOP_SIGNIN.
 const DOCKER_COMMAND='docker exec -it haskap-desktop /opt/haskap/.venv/bin/python /opt/haskap/desktop/entrypoint.py claude-signin';
 
 // The installer's own pinned Python (stage_runtime.py --windows-runtime, packaged at
-// resources/runtime/python). Always run with -B: the installed payload must stay byte for
-// byte as packed, or the NSIS removal inventory refuses to uninstall.
+// resources/runtime/python), which the native backend runs on too. Always run with -B: the
+// installed payload must stay byte for byte as packed, or the NSIS removal inventory
+// refuses to uninstall.
 function bundledWindowsPython(resources=process.resourcesPath,exists=fs.existsSync){
   if(!resources)return null;
   const executable=path.win32.join(resources,'runtime','python','python.exe');
