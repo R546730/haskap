@@ -97,6 +97,17 @@ if sys.platform == "win32":
             data = buf.raw[:got.value]
             if pat.search(data) or pat.search(data.replace(b"\0", b"")):
                 hits.append(os.path.basename(name.value) + "/mem")
+                # (Which one: its id and command line, ProcessCommandLineInformation.)
+                line = ctypes.create_string_buffer(65536)
+                nt = ctypes.WinDLL("ntdll").NtQueryInformationProcess
+                nt.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.ULONG, ctypes.c_void_p]
+                said = ""
+                if nt(h, 60, line, len(line), None) == 0:
+                    # (A UNICODE_STRING: its length in bytes, then at 8 where its text is.)
+                    size = ctypes.c_ushort.from_buffer(line).value
+                    text = ctypes.c_void_p.from_buffer(line, 8).value
+                    said = ctypes.wstring_at(text, size // 2)[:300] if text else ""
+                print("grant-probe at", pid, name.value, said)
                 break
         k.CloseHandle(h)
     print("grant-probe read", read)

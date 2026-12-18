@@ -29,7 +29,7 @@ import pytest
 
 from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
-from harness.runtime import proxy, risk_checker
+from harness.runtime import proxy, risk_checker, winsock_unix
 from tests.support import grant_probe
 from tests.support.standin_responses import Responses, call, text
 
@@ -643,16 +643,21 @@ def test_the_broker_lets_it_read_only_its_agents_installations(tmp_path, monkeyp
     monkeypatch.setattr(registry, "get", lambda i, base=None: real_get(i))
     ptmp = tmp_path / "ptmp"
     ptmp.mkdir()
+    # Its way out: a socket nothing answers (a Windows jail starts only with its way out there).
+    dead = winsock_unix.unix_bind(str(ptmp / "relay.sock"))
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[tmp_path / "run"])
-    for ro, ok in (([str(agent_home)], True), ([str(other)], False)):
-        req = {"op": "launch", "entry": "bernstein", "proxy_socket": "/tmp/relay.sock",
-               "plan": {"argv": [TRUE], "env": {}, "chdir": str(ws), "ro": ro,
-                        "rw": [str(ws)]}}
-        if ok:
-            b.command(req)
-        else:
-            with pytest.raises(broker.Refused, match="may not read"):
+    try:
+        for ro, ok in (([str(agent_home)], True), ([str(other)], False)):
+            req = {"op": "launch", "entry": "bernstein", "proxy_socket": "/tmp/relay.sock",
+                   "plan": {"argv": [TRUE], "env": {}, "chdir": str(ws), "ro": ro,
+                            "rw": [str(ws)]}}
+            if ok:
                 b.command(req)
+            else:
+                with pytest.raises(broker.Refused, match="may not read"):
+                    b.command(req)
+    finally:
+        dead.close()
 
 
 def _ready() -> bool:
