@@ -5326,5 +5326,11 @@
  "Open it big": "فتح بحجم كبير",
  "Phone": "هاتف",
  "This browser can’t show the page here. Open Haskap in Chrome, Edge or Firefox to see it.": "لا يستطيع هذا المتصفح عرض الصفحة هنا. افتح Haskap في Chrome أو Edge أو Firefox لرؤيتها.",
- "What it looks like": "كيف يبدو"
+ "What it looks like": "كيف يبدو",
+ "Delete all": "حذف الكل",
+ "Delete everything in Trash?": "هل تريد حذف كل ما في سلة المهملات؟",
+ "Everything in Trash is deleted permanently: conversations with their messages and attached files, your agents with their saved models, and workflows. You cannot undo this.": "سيُحذف كل ما في سلة المهملات نهائيًا: المحادثات مع رسائلها وملفاتها المرفقة، ووكلاؤك مع نماذجهم المحفوظة، ومسارات العمل. لا يمكنك التراجع عن هذا.",
+ "Built-in agents stay in Trash: they can only be restored.": "تبقى الوكلاء المدمجة في سلة المهملات: يمكن استعادتها فقط.",
+ "Some of these agents are used by workflows. Once they are deleted permanently, those workflows cannot get them back.": "بعض هؤلاء الوكلاء تستخدمهم مسارات عمل. بمجرد حذفهم نهائيًا، لن تستطيع مسارات العمل هذه استعادتهم.",
+ "Some could not be deleted and are still in Trash: {names}.": "تعذّر حذف بعض العناصر وما زالت في سلة المهملات: {names}."
 }

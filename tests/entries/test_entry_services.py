@@ -320,3 +320,20 @@ def test_a_job_due_as_a_number_or_zulu_text_still_fires(hermes):
     shown = {j["id"]: j for j in schedules.jobs_view(_State(), e)["jobs"]}
     assert shown["j-z"]["next"]
     assert schedules.plain_time(1e20) == ""
+
+
+# A next time written with no zone is this computer's wall-clock time, as Hermes Agent reads one it
+# wrote; one with a zone or a Z is that instant wherever this computer is.
+def test_a_time_with_no_zone_is_this_computers_own(monkeypatch):
+    import time as clock
+
+    monkeypatch.setenv("TZ", "America/Los_Angeles")
+    clock.tzset()
+    try:
+        # 09:00 in Los Angeles on 1 January 2026 is 17:00 UTC.
+        assert schedules._when("2026-01-01T09:00:00") == 1_767_286_800.0
+        assert schedules._when("2026-01-01T17:00:00Z") == 1_767_286_800.0
+        assert schedules._when("2026-01-01T09:00:00-08:00") == 1_767_286_800.0
+    finally:
+        monkeypatch.delenv("TZ")
+        clock.tzset()

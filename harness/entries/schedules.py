@@ -22,7 +22,7 @@ from __future__ import annotations
 import math
 import re
 import time
-from datetime import UTC, datetime
+from datetime import datetime
 
 from harness.entries.refusals import EntryRefused
 from harness.ui.words import saying
@@ -46,7 +46,8 @@ def _unix(n: float) -> float | None:
 
 
 # Returns: The Unix time ``value`` names, or None. A number, a numeric text, or an ISO 8601
-#   text (a trailing Z is UTC). A time with no zone is UTC, not this computer's zone.
+#   text (a trailing Z is UTC). A time with no zone is this computer's own wall-clock time, as
+#   Hermes Agent reads one it wrote (its cron/jobs.py _ensure_aware: "read as system-local").
 def _when(value) -> float | None:
     if isinstance(value, bool) or value is None:
         return None
@@ -63,8 +64,7 @@ def _when(value) -> float | None:
         parsed = datetime.fromisoformat(text)
     except ValueError:
         return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=UTC)
+    # (A datetime without a zone gives its timestamp in this computer's zone.)
     return parsed.timestamp()
 
 

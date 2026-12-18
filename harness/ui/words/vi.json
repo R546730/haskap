@@ -5317,5 +5317,11 @@
  "Open it big": "Mở lớn",
  "Phone": "Điện thoại",
  "This browser can’t show the page here. Open Haskap in Chrome, Edge or Firefox to see it.": "Trình duyệt này không hiển thị được trang ở đây. Hãy mở Haskap trong Chrome, Edge hoặc Firefox để xem.",
- "What it looks like": "Trông như thế nào"
+ "What it looks like": "Trông như thế nào",
+ "Delete all": "Xóa tất cả",
+ "Delete everything in Trash?": "Xóa mọi thứ trong Thùng rác?",
+ "Everything in Trash is deleted permanently: conversations with their messages and attached files, your agents with their saved models, and workflows. You cannot undo this.": "Mọi thứ trong Thùng rác sẽ bị xóa vĩnh viễn: các cuộc trò chuyện cùng tin nhắn và tệp đính kèm, các agent của bạn cùng model đã lưu, và các workflow. Bạn không thể hoàn tác.",
+ "Built-in agents stay in Trash: they can only be restored.": "Các agent có sẵn vẫn nằm trong Thùng rác: chúng chỉ có thể được khôi phục.",
+ "Some of these agents are used by workflows. Once they are deleted permanently, those workflows cannot get them back.": "Một số agent này đang được workflow dùng. Khi bị xóa vĩnh viễn, các workflow đó không thể lấy lại chúng.",
+ "Some could not be deleted and are still in Trash: {names}.": "Một số mục không xóa được và vẫn còn trong Thùng rác: {names}."
 }
