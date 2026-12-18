@@ -1039,6 +1039,8 @@ class Broker:
             self._commanded.append(got)
         cmd = got.cmd()
         if got.win is not None:
+            # (What its programs need there, as a launch over the socket is given it.)
+            self._windows_needs(got, req)
             got.win.plan["inherit_env"] = True
             got.win.plan["aliases"] = [list(a) for a in got.win.aliases]
             got.win.write_plan(None)
@@ -1452,7 +1454,8 @@ class Broker:
                             pack_entry.manifest.install.environments[gpu_env].layered:
                         env["PATH"] = os.pathsep.join([str(install.venv_bin(layer)), env["PATH"]])
             if any(m[0] == "--symlink" for m in pack_mounts):
-                env["PATH"] = os.pathsep.join([*_tools_path(pack_mounts), env["PATH"]])
+                env["PATH"] = os.pathsep.join(_with_tools(env["PATH"].split(os.pathsep),
+                                                          pack_mounts, pybin))
         if pack_m is not None and pack_m.pack is not None and pack_m.pack.checkout is not None \
                 and not remote:
             # Its checkout kept across its runs (pack.checkout: godogen_assets' tools, made by
@@ -2229,17 +2232,7 @@ class Broker:
             from harness.runtime import windows_exec_guard
 
             win = getattr(got, "win", None)
-            if win is not None:
-                # Its programs' named pipes by their own names (manifest sandbox.windows_pipes:
-                # the entry's, or that of the pack its host runs).
-                pack = registry.get(str(req["pack"]), self.base) if req.get("pack") else None
-                if any(e is not None and e.manifest.sandbox.windows_pipes
-                       for e in (got.entry, pack)):
-                    win.plan["pipe_names"] = True
-                # And the folders above its places listed, empty (sandbox.windows_lists_above).
-                if any(e is not None and e.manifest.sandbox.windows_lists_above
-                       for e in (got.entry, pack)):
-                    win.lists_above()
+            self._windows_needs(got, req)
             if not enforce and record is None:
                 return None
             if win is None or windows_exec_guard.problem():
@@ -2264,6 +2257,24 @@ class Broker:
         if jail.started(got.layout, got.argv) != list(got.argv):
             guard.trust(jail.started(got.layout, got.argv))
         return guard
+
+    # Gives the Windows jail of ``got`` (built: _Launch.cmd) what the manifest of its entry, or
+    #   of the pack its host runs (``req``), says its programs need there: their named pipes by
+    #   their own names (sandbox.windows_pipes: LibreOffice's \\.\pipe\OSL_PIPE_..., which it
+    #   makes before anything else and, refused, waits for without end) and the folders above
+    #   its places listed, empty (sandbox.windows_lists_above). For every launch on Windows,
+    #   whoever starts it (a launch over the broker's socket, _exec_guard, or ``command``'s
+    #   caller): the same jail either way. Nothing elsewhere, or with no Windows jail.
+    def _windows_needs(self, got: _Launch, req: dict) -> None:
+        win = getattr(got, "win", None)
+        if sys.platform != "win32" or win is None:
+            return
+        pack = registry.get(str(req["pack"]), self.base) if req.get("pack") else None
+        if any(e is not None and e.manifest.sandbox.windows_pipes for e in (got.entry, pack)):
+            win.plan["pipe_names"] = True
+        if any(e is not None and e.manifest.sandbox.windows_lists_above
+               for e in (got.entry, pack)):
+            win.lists_above()
 
     # Returns: (whether execs are refused, the record's path or None) for ``got``: refused
     #   for an entry whose risky_commands delivery is execve-audit, and for a host running a
@@ -4015,6 +4026,33 @@ def _tools_path(mounts) -> list[str]:
     return list(dict.fromkeys(os.path.dirname(m[1]) for m in mounts
                               if m[0] == "--symlink" and len(m) == 3
                               and m[2].startswith(TOOLS_INSIDE + "/")))
+
+
+# Returns: ``path`` (a jail's PATH, as a list) with the folders of the tools ``mounts`` link
+#   (_tools_path) first, as a pack's tools are before everything else on Linux. On Windows,
+#   where each is the folder the tool really is in, that folder holds every other program beside
+#   it too (LibreOffice's program folder its own python.exe, a Python with none of the pack's
+#   packages), which there would stand in for the pack's own Python (``pybin``, its
+#   environment's bin, on ``path``) that a Linux jail's tools folder, holding only the tools,
+#   leaves first after them: so a folder is put after ``pybin`` instead, unless a tool of it
+#   has a program of its name in ``pybin`` (a tool comes first, as on Linux).
+def _with_tools(path: list[str], mounts, pybin: str | None) -> list[str]:
+    folders = _tools_path(mounts)
+    if sys.platform != "win32" or pybin is None or pybin not in path:
+        return [*folders, *path]
+    from harness.entries.packs import TOOLS_INSIDE
+
+    # (A tool in the pack's Python bin itself is found there already.)
+    folders = [f for f in folders if os.path.normcase(f) != os.path.normcase(pybin)]
+    named: dict[str, set[str]] = {}
+    for m in mounts:
+        if m[0] == "--symlink" and len(m) == 3 and m[2].startswith(TOOLS_INSIDE + "/"):
+            named.setdefault(os.path.dirname(m[1]), set()).add(m[2].rsplit("/", 1)[1])
+    first = [f for f in folders if any(
+        os.path.isfile(os.path.join(pybin, n + ext)) for n in named.get(f, ())
+        for ext in ("", ".exe", ".com"))]
+    at = path.index(pybin) + 1
+    return [*first, *path[:at], *[f for f in folders if f not in first], *path[at:]]
 
 
 # Returns: The model hosts manifest ``m`` has Haskap stand in for (models.intercept, or a

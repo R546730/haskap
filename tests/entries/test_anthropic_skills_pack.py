@@ -4,7 +4,8 @@
 #   preinstalled, a Word file a docx script writes with them is turned into a PDF by the pinned
 #   LibreOffice through the skill's own soffice.py and into a picture by pdftoppm, pandoc and
 #   qpdf read the results, xlsx's own recalc.py computes a formula with LibreOffice, Tesseract
-#   reads a word back, and webapp-testing's Playwright starts its pinned headless Chrome.
+#   reads a word back, and webapp-testing's Playwright starts its pinned headless Chrome; the
+#   same commands on Linux and Windows.
 #   Its manifest's skills and pins are checked by tests/entries/test_new_skill_packs.py.
 # Used by: pytest (scripts/run_tests.py collects it).
 
@@ -82,29 +83,21 @@ def test_its_programs_and_packages_do_the_skills_work_in_the_jail(tmp_path):
     (ws / "make.js").write_text(DOCX_JS, encoding="utf-8")
     (ws / "make_xlsx.py").write_text(XLSX_PY, encoding="utf-8")
     (ws / "browser.py").write_text(BROWSER_PY, encoding="utf-8")
-    office = skills / "docx" / "scripts" / "office" / "soffice.py"
+    windows = sys.platform == "win32"
+    # (On Windows each path as BusyBox's sh reads it, and Python by the name its skills give it
+    # there: python, the pack's own, never another program beside a tool.)
+    office = (skills / "docx" / "scripts" / "office" / "soffice.py").as_posix()
+    recalc_py = (skills / "xlsx" / "scripts" / "recalc.py").as_posix()
+    py = "python" if windows else "python3"
     cmd = "; ".join([
         "node make.js",
-        f"python3 {office} --headless --convert-to pdf berry.docx > lo.log 2>&1; echo lo=$?",
+        f"{py} {office} --headless --convert-to pdf berry.docx > lo.log 2>&1; echo lo=$?",
         "pdftoppm -png -r 60 berry.pdf page; echo ppm=$?",
         "pandoc -t plain berry.docx",
         "qpdf --check berry.pdf > /dev/null; echo qpdf=$?",
         "pdftoppm -png -r 200 -singlefile berry.pdf big && tesseract big.png - 2>/dev/null",
-        f"python3 make_xlsx.py && python3 {skills / 'xlsx' / 'scripts' / 'recalc.py'} sum.xlsx",
-        "python3 browser.py"])
-    windows = sys.platform == "win32"
-    if windows:
-        # Windows x64: the pinned LibreOffice's soffice itself (the skill's soffice.py asks
-        # Python for socket.AF_UNIX, which Python on Windows has not, with or without Haskap),
-        # and the rest of the programs (Tesseract too) read its PDF as on Linux.
-        # (Its Python as python: this bare jail has no workspace shell's python3 beside it.)
-        cmd = ("node make.js; soffice --headless --convert-to pdf berry.docx > lo.log 2>&1; "
-               "echo lo=$?; "
-               "pdftoppm -png -r 60 berry.pdf page; echo ppm=$?; pandoc -t plain berry.docx; "
-               "qpdf --check berry.pdf > /dev/null; echo qpdf=$?; "
-               "pdftotext berry.pdf -; "
-               "pdftoppm -png -r 200 -singlefile berry.pdf big && echo ocr: && "
-               "tesseract big.png - 2>/dev/null; python browser.py 2>&1; echo browser=$?")
+        f"{py} make_xlsx.py && {py} {recalc_py} sum.xlsx",
+        f"{py} browser.py 2>&1; echo browser=$?"])
     relay = winsock_unix.unix_bind(str(ptmp / "relay.sock"))
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[run])
     req = {"entry": "codex", "pack": "anthropic-skills", "proxy_socket": "/tmp/relay.sock",
@@ -124,11 +117,6 @@ def test_its_programs_and_packages_do_the_skills_work_in_the_jail(tmp_path):
     assert (ws / "berry.pdf").read_bytes()[:5] == b"%PDF-" and list(ws.glob("page*.png")), why
     assert "HASKAP BERRIES" in out and "qpdf=0" in out, why
     assert "HASKAP" in out.split("qpdf=0", 1)[1], why             # Tesseract read it back
-    if windows:
-        assert "HASKAP" in out.split("ocr:", 1)[-1].split("browser", 1)[0], why  # Tesseract
-        assert "browser jailed" in out, why
-        assert_source(e)
-        return
     recalc, _end = json.JSONDecoder().raw_decode(out, out.index("{"))
     assert recalc.get("status") == "success", (recalc, why)
     assert "browser jailed" in out, why
