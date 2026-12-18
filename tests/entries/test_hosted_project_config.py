@@ -118,8 +118,15 @@ def _wrapped(tmp_path: Path, host: str, trust: bool = True, seal: Path | None = 
     stand.write_text(STAND, encoding="utf-8")
     stand.chmod(0o755)
     if sys.platform == "win32":
-        # Windows: the wrapper as the orchestrator is given it, its sh text run by BusyBox's
-        # sh through <command>.exe (host_agents.write_wrapper), in a folder of its own.
+        # Windows: the stand-in a program as each host's pinned binary is (its sh text run by
+        # BusyBox's sh through its .exe, as a wrapper is), and the wrapper as the orchestrator
+        # is given it (host_agents.write_wrapper), in a folder of its own.
+        from harness.runtime import windows_launcher
+
+        windows_launcher.write_command(stand.with_suffix(".exe"),
+                                       [str(host_agents._busybox()), "sh", str(stand)],
+                                       sys.executable)
+        stand = stand.with_suffix(".exe")
         given = dataclasses.replace(h, binary=stand, bin_dir=tmp_path / "wrapped")
         given.bin_dir.mkdir(exist_ok=True)
         host_agents.write_wrapper(given)

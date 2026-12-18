@@ -106,6 +106,9 @@ CONTAINER_TOOLS_ENV = "HASKAP_CONTAINER_TOOLS"
 # The loopback port the forwarder listens on inside every entry's jail (the jail has a
 # network namespace of its own, so the port is the same for every entry).
 PROXY_PORT = 18080
+# Windows: the variable telling a jail's programs where its way out listens ("127.0.0.1:PORT",
+# rewritten by the jail to its forwarder's own port, as this computer's loopback is shared).
+PROXY_ADDR_ENV = "HASKAP_PROXY_ADDR"
 SYSTEM_BIN = (Path("/usr/bin"), Path("/bin"), Path("/usr/local/bin"))
 # The stdlib forwarder run inside the jail (127.0.0.1:PROXY_PORT to the proxy relay).
 FORWARDER = Path(__file__).resolve().parent.parent / "subscription" / "claude_forward.py"
@@ -144,7 +147,10 @@ def _real(raw: str) -> Path:
 #   ``swapped`` files ((Haskap's copy, the file it is seen as): a project's file Haskap gives
 #   rewritten, LaunchPlan.swapped) has the copy bound read-only over the file, both regular
 #   files reached through no link, the copy inside one of its sealed paths, the folders on the
-#   way to the file bound again as for a cover, so neither can be moved aside; inside a sealed
+#   way to the file bound again as for a cover, so neither can be moved aside (on Windows, which
+#   cannot show one file in another's place, the file is covered by the empty device instead:
+#   the jail cannot read it at all, and the adapter gives the copy where its program also reads
+#   it); inside a sealed
 #   folder (already read-only, where nothing can be moved) none is bound again, so it stays
 #   read-only (GitHub Copilot CLI's unpacked package, its extension bootstrap swapped).
 # Errors: Refused for a folder outside its binds, not absolute or normal, or reached
@@ -208,7 +214,8 @@ def _covers(hidden: list[Path], sealed: list[Path], ro_named, rw_named,
                 rebound.add(inside)
                 out.append(("--bind", str(host), str(inside)))
         if kind == "swapped":
-            out.append(("--ro-bind", str(_swap_copy(copies[named], sealed, binds)),
+            copy = _swap_copy(copies[named], sealed, binds)
+            out.append(("--ro-bind", "/dev/null" if sys.platform == "win32" else str(copy),
                         str(named)))
             continue
         if skip or (kind == "sealed" and not writable):
@@ -511,11 +518,18 @@ def _close_fds(*fds: int) -> None:
 # Returns: Whether ``program`` (a run's command) is one it may start: a full path inside
 #   ``given`` (what it is given to read or write), or a system program (SYSTEM_BIN). A system
 #   program is named as on Linux ("/usr/bin/python3"): on Windows such a name has no drive, and
-#   the Windows jail gives it its own form there (windows_jail._build).
+#   the Windows jail gives it its own form there (windows_jail._build). On Windows Windows' own
+#   system programs too, in its System32 folder (which every AppContainer may read and run, as
+#   a Linux jail's /usr/bin).
 def _command_allowed(program: str, given: list[Path]) -> bool:
     first = Path(program)
     if not (first.is_absolute() or program.startswith("/")):
         return False
+    if sys.platform == "win32" and first.is_absolute():
+        system32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
+        if os.path.normcase(str(first.parent.resolve())) == os.path.normcase(
+                str(system32.resolve())):
+            return True
     return _within(first.parent.resolve(), given) or first.parent in SYSTEM_BIN
 
 
@@ -1091,6 +1105,9 @@ class Broker:
                 sub_python = install.interpreter_root(sub_dir)
                 if sub_python is not None:
                     readable.append(sub_python.resolve())
+                # And what its pinned binary runs with on Windows (a hosted GitHub Copilot
+                # CLI's PowerShell 7 and Node).
+                readable += _windows_companions(sub)
         # A pack that gives its host an engine's programs (harness.entries.packs.tools): its
         # installation read-only, and a link per program first on PATH.
         pack_entry, pack_mounts = _pack_tool_mounts(req, self.base)
@@ -1130,20 +1147,8 @@ class Broker:
             from harness.runtime import toolchains
 
             readable.append(toolchains.pinned_tool_home(name).resolve())
-        binary_tool = getattr(getattr(entry.manifest, "install", None), "toolchain", "")
-        if sys.platform == "win32" and binary_tool in install.WINDOWS_COMPANIONS:
-            # What its pinned binary runs with on Windows, installed with it (GitHub Copilot
-            # CLI's PowerShell 7 and Node: install.WINDOWS_COMPANIONS), read-only.
-            for name in install.WINDOWS_COMPANIONS[binary_tool]:
-                found = install.companion_folder(name)
-                if found is not None:
-                    readable.append(found.resolve())
-            if binary_tool in install.WINDOWS_UNPACKED:
-                # Its own package, unpacked by Haskap, which it runs there.
-                from harness.runtime import toolchains
-
-                readable.append((toolchains.install_root()
-                                 / install.WINDOWS_UNPACKED[binary_tool]).resolve())
+        # What its pinned binary runs with on Windows, read-only.
+        readable += _windows_companions(entry)
         if getattr(getattr(entry.manifest, "install", None), "toolchain", "") == "claude-code":
             # On a Mac the pinned Claude Code is the native one (harness.subscription.
             # native_claude: Haskap's own copy, or the official install), read-only: the
@@ -1278,6 +1283,12 @@ class Broker:
         # Microsoft's events host) off for every entry, by its own switch: an entry that reads
         # the public web would otherwise send it out through its way out.
         env.setdefault("ORT_DISABLE_TELEMETRY", "1")
+        if sys.platform == "win32" and proxy_sock is not None and not remote:
+            # Windows: where its way out listens, as the jail rewrites it in the environment
+            # (its loopback is this computer's, so the port is the jail's pick): read by what
+            # names the proxy in a file the jail does not rewrite (an orchestrator's agents'
+            # wrappers, adapters/_shared/host_agents.PROXY_ADDR_ENV).
+            env[PROXY_ADDR_ENV] = f"127.0.0.1:{PROXY_PORT}"
         # The third-party accounts its skill pack declares (manifest accounts: an itch.io key
         # for butler, a lab platform's token) that the person connected in the pack's Setup
         # (harness.entries.accounts), under each tool's own variable. They pass to the jail as
@@ -3893,6 +3904,23 @@ def _windows_build(path: str) -> str:
     if os.path.isfile(path + ".exe"):
         return path + ".exe"
     return path
+
+
+# What an entry's pinned binary runs with on Windows, installed with it (GitHub Copilot CLI's
+# PowerShell 7 and Node: install.WINDOWS_COMPANIONS), and its own package where Haskap unpacked
+# it (install.WINDOWS_UNPACKED): the folders an entry, or an orchestrator hosting it, may read.
+# Nothing elsewhere. Used by Broker's check of what a run binds.
+def _windows_companions(entry) -> list[Path]:
+    binary_tool = getattr(getattr(entry.manifest, "install", None), "toolchain", "")
+    if sys.platform != "win32" or binary_tool not in install.WINDOWS_COMPANIONS:
+        return []
+    found = [install.companion_folder(name) for name in install.WINDOWS_COMPANIONS[binary_tool]]
+    out = [f.resolve() for f in found if f is not None]
+    if binary_tool in install.WINDOWS_UNPACKED:
+        from harness.runtime import toolchains
+
+        out.append((toolchains.install_root() / install.WINDOWS_UNPACKED[binary_tool]).resolve())
+    return out
 
 
 # Returns: On Windows the folders standing in for a Linux jail's system programs (/bin/sh,

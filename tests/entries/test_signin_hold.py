@@ -322,6 +322,36 @@ def test_a_wrapper_takes_the_jails_sockets_where_the_jail_names_them(tmp_path, m
     assert said == f"{risk}|/run/haskap-meter.sock|C.UTF-8", said
 
 
+# On Windows, whose jail shares this computer's loopback and so picks its way out's port, an
+# agent's wrapper takes the way out's address from the environment it is started with, where the
+# jail rewrote it (host_agents.PROXY_ADDR_ENV, set by the broker); elsewhere the jail's own.
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+def test_a_wrapper_takes_the_way_out_where_the_jail_names_it(tmp_path, monkeypatch, platform):
+    from adapters._shared import host_agents
+    from harness.entries import broker
+
+    assert host_agents.PROXY_ADDR == f"127.0.0.1:{broker.PROXY_PORT}"
+    assert host_agents.PROXY_ADDR_ENV == broker.PROXY_ADDR_ENV
+    sh = _sh()
+    monkeypatch.setattr(sys, "platform", platform)
+    text = host_agents.wrapper_text(host_agents.Hosted(
+        host="claude-code", command="claude", binary=Path("/bin/echo"), flags=(),
+        env={"ANTHROPIC_BASE_URL": "http://127.0.0.1:18080",
+             "HTTPS_PROXY": "http://127.0.0.1:18080/x y", "LANG": "C.UTF-8"},
+        bin_dir=tmp_path, ro=(), rw=()))
+    # (And a flag naming it, as Codex's -c model_providers.haskap.base_url does.)
+    flag = host_agents._word('p.base_url="http://127.0.0.1:18080"')
+    monkeypatch.undo()
+    export = next(ln for ln in text.splitlines() if ln.startswith("export "))
+    said = subprocess.run([*sh, export + '; printf "%s|%s|%s|%s" "$ANTHROPIC_BASE_URL" '
+                           f'"$HTTPS_PROXY" "$LANG" {flag}'], capture_output=True, text=True,
+                          timeout=30, check=True,
+                          env={**os.environ, "HASKAP_PROXY_ADDR": "127.0.0.1:50123"}).stdout
+    port = 50123 if platform == "win32" else 18080
+    assert said == (f"http://127.0.0.1:{port}|http://127.0.0.1:{port}/x y|C.UTF-8|"
+                    f'p.base_url="http://127.0.0.1:{port}"'), said
+
+
 # A Claude Code that writes no transcript (Bernstein's, --no-session-persistence) is known to be
 # answered by the command check its own hook asks for: that hold alone is let go, at the word of
 # a process that runs under that Claude Code, never of another.

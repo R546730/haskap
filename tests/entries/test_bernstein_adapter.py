@@ -273,7 +273,8 @@ def test_an_opencode_agent_gets_exactly_opencodes_own_controls(tmp_path):
                      "env | grep '^OPENCODE_' | sort\n", encoding="utf-8")
     stand.chmod(0o755)
     wrapper = tmp_path / "wrapped-opencode"
-    wrapper.write_text(host_agents.wrapper_text(dataclasses.replace(h, binary=stand)), encoding="utf-8")
+    wrapper.write_text(host_agents.platform_wrapper_text(dataclasses.replace(h, binary=stand)),
+                       encoding="utf-8")
     wrapper.chmod(0o755)
     done = _wrapper_run(
         [str(wrapper), "run", "-m", "openrouter/x", "--format", "json", "--auto", "Do it."],
@@ -315,7 +316,8 @@ def test_a_gemini_cli_agent_gets_exactly_gemini_clis_own_controls(tmp_path):
                      "env | grep '^GEMINI_CLI_HOME=' | sort\n", encoding="utf-8")
     stand.chmod(0o755)
     wrapper = tmp_path / "wrapped-gemini"
-    wrapper.write_text(host_agents.wrapper_text(dataclasses.replace(h, binary=stand)), encoding="utf-8")
+    wrapper.write_text(host_agents.platform_wrapper_text(dataclasses.replace(h, binary=stand)),
+                       encoding="utf-8")
     wrapper.chmod(0o755)
     done = _wrapper_run(
         [str(wrapper), "-p", "Do it.", "-m", "gemini-x", "--output-format", "json", "--yolo"],
@@ -364,7 +366,8 @@ def test_a_qwen_code_agent_gets_exactly_qwen_codes_own_controls(tmp_path):
                      "env | grep '^QWEN_CODE_SYSTEM_SETTINGS_PATH=\\|^OPENAI_API_KEY=' | sort\n", encoding="utf-8")
     stand.chmod(0o755)
     wrapper = tmp_path / "wrapped-qwen"
-    wrapper.write_text(host_agents.wrapper_text(dataclasses.replace(h, binary=stand)), encoding="utf-8")
+    wrapper.write_text(host_agents.platform_wrapper_text(dataclasses.replace(h, binary=stand)),
+                       encoding="utf-8")
     wrapper.chmod(0o755)
     done = _wrapper_run(
         [str(wrapper), "--approval-mode", "yolo", "--output-format", "stream-json", "--model",
@@ -375,7 +378,9 @@ def test_a_qwen_code_agent_gets_exactly_qwen_codes_own_controls(tmp_path):
     args = [ln[4:] for ln in done.stdout.splitlines() if ln.startswith("arg ")]
     # Haskap's copies of the session folder's files (its session-start step), then its program.
     assert args[0].startswith("--import=file://") and "file_swap.mjs?inline=" in args[0]
-    assert args[1].endswith("cli-entry.js")
+    # (On Windows its bundled CLI, with --expose-gc, as its launcher starts it there.)
+    assert (args[1:3] == ["--expose-gc", args[2]] and args[2].endswith("cli.js")
+            if sys.platform == "win32" else args[1].endswith("cli-entry.js"))
     assert "--approval-mode" not in args and "qwen3.6-plus" not in args
     assert "--safe-mode" not in args
     assert args[args.index("-m") + 1] == "qwen/qwen3-coder"
@@ -418,7 +423,8 @@ def test_a_copilot_cli_agent_gets_exactly_copilot_clis_own_controls(tmp_path):
                      "env | grep '^COPILOT_' | sort\n", encoding="utf-8")
     stand.chmod(0o755)
     wrapper = tmp_path / "wrapped-copilot"
-    wrapper.write_text(host_agents.wrapper_text(dataclasses.replace(h, binary=stand)), encoding="utf-8")
+    wrapper.write_text(host_agents.platform_wrapper_text(dataclasses.replace(h, binary=stand)),
+                       encoding="utf-8")
     wrapper.chmod(0o755)
     done = _wrapper_run(
         [str(wrapper), "-p", "Do it.", "-s", "--allow-all-tools", "--no-ask-user", "--model",
@@ -470,12 +476,14 @@ def test_a_kimi_cli_agent_gets_exactly_kimi_clis_own_controls(tmp_path):
     assert h.command == "kimi"
     # Every option its own adapter gives it but its prompt, print mode and output, which are
     # the orchestrator's.
-    own_flags = [a for a in own.argv[5:] if a != "--print"]
+    # (After its program: the shell's form, or on Windows agent_start.py's, one shorter.)
+    at = 5 if own.argv[:2] == ["/bin/sh", "-c"] else 4
+    own_flags = [a for a in own.argv[at:] if a != "--print"]
     i = own_flags.index("--output-format")
     del own_flags[i:i + 2]
     del own_flags[own_flags.index("-p"):]
     assert own_flags == list(h.flags)
-    assert h.flags[:2] == own.argv[5:7] and "--afk" in h.flags
+    assert h.flags[:2] == own.argv[at:at + 2] and "--afk" in h.flags
     assert set(h.env["HASKAP_CLIENT_ONLY"].split(",")) >= {"OPENAI_API_KEY",
                                                            "HASKAP_HOST_GRANT"}
     assert h.env_refs == {"OPENAI_API_KEY": "HASKAP_HOST_GRANT"}
@@ -489,7 +497,8 @@ def test_a_kimi_cli_agent_gets_exactly_kimi_clis_own_controls(tmp_path):
                      "env | grep -E '^(KIMI_|OPENAI_)' | sort\n", encoding="utf-8")
     stand.chmod(0o755)
     wrapper = tmp_path / "wrapped-kimi"
-    wrapper.write_text(host_agents.wrapper_text(dataclasses.replace(h, binary=stand)), encoding="utf-8")
+    wrapper.write_text(host_agents.platform_wrapper_text(dataclasses.replace(h, binary=stand)),
+                       encoding="utf-8")
     wrapper.chmod(0o755)
     done = _wrapper_run(
         [str(wrapper), "--yolo", "-c", "Do it.", "--model", "kimi-k2", "--config", "x=1",
@@ -687,13 +696,16 @@ def test_on_windows_bernstein_passes_the_grant_to_its_agents(tmp_path):
            "PYTHONPATH": str(ADAPTER / "shim"), "HASKAP_HOST_GRANT": token,
            "HASKAP_INJAIL": str(ROOT / "adapters" / "_shared" / "injail"),
            "ANTHROPIC_API_KEY": "sk-not-passed", "OTHER_SECRET": "x",
-           # (And the places of the jail's sockets, which its agents' wrappers read there.)
-           **{name: f"C:\\run\\{name}.sock" for name in host_agents.JAIL_PLACES}}
+           # (And the places of the jail's sockets and its way out, which its agents'
+           # wrappers read there.)
+           **{name: f"C:\\run\\{name}.sock" for name in host_agents.JAIL_PLACES},
+           host_agents.PROXY_ADDR_ENV: "127.0.0.1:50123"}
     got = subprocess.run([str(install.venv_python(inst / "venv")), "-c", code], env=env,
                          capture_output=True, text=True, timeout=600, check=True)
     before, after = json.loads(got.stdout.strip().splitlines()[-1])
     assert before is None and after["HASKAP_HOST_GRANT"] == token
-    assert all(after[name] == env[name] for name in host_agents.JAIL_PLACES), after
+    assert all(after[name] == env[name]
+               for name in (*host_agents.JAIL_PLACES, host_agents.PROXY_ADDR_ENV)), after
     assert "OTHER_SECRET" not in after and "ANTHROPIC_API_KEY" not in after
 
 

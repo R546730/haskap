@@ -84,8 +84,10 @@ def confined(argv: list[str]) -> list[str]:
 # which holds it, is closed to every other process of the jail (confine.protect_process). What
 # it starts through Haskap's tool shell still gets none of it (HASKAP_CLIENT_ONLY). So are the
 # variables naming the sockets of the jail's /run (adapters/_shared/host_agents.JAIL_PLACES),
-# which a Windows jail has where its environment says: the wrappers read them there.
-JAIL_PLACES = frozenset({"HASKAP_RISK_SOCKET", "HASKAP_METER_SOCKET", "HASKAP_SIGNIN_SOCKET"})
+# which a Windows jail has where its environment says, and its way out's address (the port the
+# jail picks there, adapters/_shared/host_agents.PROXY_ADDR_ENV): the wrappers read them there.
+JAIL_PLACES = frozenset({"HASKAP_RISK_SOCKET", "HASKAP_METER_SOCKET", "HASKAP_SIGNIN_SOCKET",
+                         "HASKAP_PROXY_ADDR"})
 
 
 def _windows_grant() -> None:

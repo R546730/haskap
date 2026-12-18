@@ -1590,6 +1590,11 @@ def agent_jail_command(spec, args: list[str], cwd: str) -> list[str] | str:
 # Returns: (the binary, the flags to keep) from host ``host``'s own launch ``argv``.
 # Errors: ValueError for a launch this does not know how to read.
 def _controls(host: str, argv: list[str]) -> tuple[str, tuple[str, ...]]:
+    if host not in ("claude-code", "copilot-cli") and len(argv) >= 4 and argv[1] == "-I" \
+            and Path(argv[2]).name == "agent_start.py":
+        # Windows: /usr/bin/python3 -I agent_start.py PROGRAM ARGS..., its stream kept by the
+        # system Python (claude_code_adapter.runner.streamed), read as the shell's form below.
+        argv = ["/bin/sh", "-c", 'exec "$@" > "$HASKAP_STREAM"', "sh", *argv[3:]]
     if host == "claude-code":
         if argv[:2] == ["/bin/sh", "-c"] and len(argv) >= 5:
             # /bin/sh -c 'exec "$@" > "$HASKAP_STREAM"' sh BINARY ARGS...
@@ -1645,9 +1650,12 @@ def _controls(host: str, argv: list[str]) -> tuple[str, tuple[str, ...]]:
         binary, rest = argv[0], argv[1:]
     elif host == "qwen-code":
         # /bin/sh -c 'exec "$@" > "$HASKAP_STREAM"' sh NODE CLI -p PROMPT ...: its program (CLI)
-        # kept as its first control, on the pinned Node; its prompt is the orchestrator's.
+        # kept as its first control, on the pinned Node; its prompt is the orchestrator's. (On
+        # Windows NODE --expose-gc BUNDLE, its bundled CLI as its launcher starts it:
+        # qwen_code_adapter.runner.WINDOWS_CLI.)
+        windows_form = len(argv) >= 8 and argv[5] == "--expose-gc" and argv[6].endswith("cli.js")
         if argv[:2] != ["/bin/sh", "-c"] or len(argv) < 7 \
-                or not argv[5].endswith("cli-entry.js"):
+                or not (argv[5].endswith("cli-entry.js") or windows_form):
             raise ValueError("Qwen Code's adapter launch is not the one this reads")
         binary, rest = argv[4], argv[5:]
     elif host == "kimi-cli":
@@ -1680,16 +1688,10 @@ def _controls(host: str, argv: list[str]) -> tuple[str, tuple[str, ...]]:
             binary, rest = argv[4], argv[5:]
     elif host == "pi":
         # /bin/sh -c 'exec "$@" > "$HASKAP_STREAM"' sh NODE CLI -p --mode json ... PROMPT: its
-        # program (CLI) is kept as its first control, on the pinned Node. On Windows
-        # /usr/bin/python3 -I agent_start.py NODE CLI ... (its stream kept by the system Python:
-        # claude_code_adapter.runner.streamed).
-        if len(argv) >= 6 and argv[1] == "-I" and Path(argv[2]).name == "agent_start.py" \
-                and argv[4].endswith("cli.js"):
-            binary, rest = argv[3], argv[4:-1]
-        elif argv[:2] != ["/bin/sh", "-c"] or len(argv) < 7 or not argv[5].endswith("cli.js"):
+        # program (CLI) is kept as its first control, on the pinned Node.
+        if argv[:2] != ["/bin/sh", "-c"] or len(argv) < 7 or not argv[5].endswith("cli.js"):
             raise ValueError("pi's adapter launch is not the one this reads")
-        else:
-            binary, rest = argv[4], argv[5:-1]
+        binary, rest = argv[4], argv[5:-1]
     else:
         raise ValueError(f"no host agent {host!r}")
     with_value, alone = _PER_RUN[host]
@@ -2178,13 +2180,14 @@ def wrapper_text(h: Hosted) -> str:
              # from the orchestrator's own process (injail/host_grant.py). On Windows a socket
              # of the jail's /run (Haskap's check, its meter) is where the jail's environment
              # says (JAIL_PLACES): a Windows jail has no /run, and rewrites only its
-             # environment, never this file.
+             # environment, never this file. So is its way out's address (PROXY_ADDR_ENV), as
+             # the jail picks its port there.
              "export " + " ".join(
                  f'{k}="${{{h.env_refs[k]}:-$({_host_grant(h.env_refs[k])})}}"'
                  if k in h.env_refs else
                  f'{k}="${{{k}:-{v}}}"' if sys.platform == "win32" and k in JAIL_PLACES
                  and v.startswith("/run/") and v == shlex.quote(v)
-                 else f"{k}={shlex.quote(v)}"
+                 else f"{k}={_word(v)}"
                  for k, v in sorted(env.items()))]
     if h.interactive and "PATH" in env:
         # A session in an orchestrator's pane runs the orchestrator's own programs (Gas City's
@@ -2196,7 +2199,7 @@ def wrapper_text(h: Hosted) -> str:
         lines.append('PATH="$PATH${_hx:+:$_hx}"; unset _hx')
     own = (*h.flags, "--model", h.pin_model) if h.pin_model else h.flags
     pinned = ("--model",) if h.pin_model else ()
-    flags = " ".join(shlex.quote(f) for f in own)
+    flags = " ".join(_word(f) for f in own)
     binary = " ".join(shlex.quote(str(x)) for x in (*h.prefix, h.binary))
     # Haskap's session-start step (Hosted.project_session): each session given its own folder's
     # project configuration, through Haskap's controls, where the step's mark is (OpenCode's as
@@ -3155,8 +3158,7 @@ def write_wrapper(h: Hosted) -> Path:
     from harness.runtime import windows_launcher
 
     python = _system_python()
-    path = safe_write_program(h.bin_dir / h.command,
-                              wrapper_text(h).replace(SYSTEM_PYTHON, shlex.quote(python)))
+    path = safe_write_program(h.bin_dir / h.command, platform_wrapper_text(h))
     if os.path.lexists(h.bin_dir / f"{h.command}.exe") \
             and not os.path.isfile(h.bin_dir / f"{h.command}.exe"):
         raise ValueError(f"refused to write {h.bin_dir / h.command}.exe: it is not a regular file")
@@ -3165,12 +3167,38 @@ def write_wrapper(h: Hosted) -> Path:
     return path
 
 
+# Returns: ``h``'s wrapper as write_wrapper writes it here: wrapper_text, with Haskap's own
+#   interpreter for the jail's system Python on Windows (which has no /usr/bin/python3).
+def platform_wrapper_text(h: Hosted) -> str:
+    if sys.platform != "win32":
+        return wrapper_text(h)
+    return wrapper_text(h).replace(SYSTEM_PYTHON, shlex.quote(_system_python()))
+
+
 # The jail's system Python as a wrapper names it (each of its helpers is run by it).
 SYSTEM_PYTHON = "/usr/bin/python3"
 # The variables naming a socket of the jail's /run (Haskap's check, its meter, its sign-in hold),
 # which on Windows a wrapper takes from the environment it is started with (wrapper_text), and an
 # orchestrator that filters its agents' environment lets through (Bernstein's, on Windows).
 JAIL_PLACES = ("HASKAP_RISK_SOCKET", "HASKAP_METER_SOCKET", SIGNIN_SOCKET_ENV)
+
+
+# The way out's address in the jail as a Linux jail has it (harness.entries.broker.PROXY_PORT),
+# and the variable naming where it is on Windows, rewritten by the jail (broker.PROXY_ADDR_ENV):
+# a wrapper names it there, and an orchestrator that filters its agents' environment lets it
+# through (Bernstein's, on Windows).
+PROXY_ADDR = "127.0.0.1:18080"
+PROXY_ADDR_ENV = "HASKAP_PROXY_ADDR"
+
+
+# Returns: ``v`` as one sh word; on Windows with the way out's address in it (an
+#   ANTHROPIC_BASE_URL, a proxy variable, Codex's -c model_providers...base_url) taken from
+#   PROXY_ADDR_ENV where it is set.
+def _word(v: str) -> str:
+    if sys.platform != "win32" or PROXY_ADDR not in v:
+        return shlex.quote(v)
+    return f'"${{{PROXY_ADDR_ENV}:-{PROXY_ADDR}}}"'.join(
+        shlex.quote(part) if part else "" for part in v.split(PROXY_ADDR))
 
 
 # Returns: On Windows the interpreter a wrapper runs Haskap's helpers with: Haskap's own, which the
