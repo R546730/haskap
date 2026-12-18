@@ -453,6 +453,14 @@ class _Runner:
                 raise ValueError(f"syft attest signs with {kms} on your {name} account, "
                                  "which is not connected")
             env.update({k: saved[k] for k in names if saved.get(k)})
+            if sys.platform == "win32" and account == "hashicorp-vault":
+                # Windows' jail reaches nothing but through its way out, and Go never sends a
+                # request for a loopback address through the proxy variables: a Vault on this
+                # computer (vault server -dev's http://127.0.0.1:8200) would be dialled
+                # directly and never reached. Vault's own client takes every request through
+                # the proxy VAULT_PROXY_ADDR names, loopback included: the way out (named where
+                # the jail has it listen), whose gate lets it reach the Vault its account names.
+                env["VAULT_PROXY_ADDR"] = f"http://127.0.0.1:{ctx.proxy_port}"
         key = None if kms else library_one(ctx, "cosign private key (cosign.key)",
                                            is_private_key)
         fmt = attest_format(ctx)

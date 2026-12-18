@@ -337,6 +337,11 @@ def test_attest_signs_with_a_key_in_the_persons_key_management_service(
     assert argv[argv.index("--key") + 1] == key and argv.count("--key") == 1
     assert {k for k in every if k in plan.env} == given
     assert all(plan.env[k] == saved[k] for k in given)
+    # On Windows a Vault is reached through the way out even on this computer's loopback
+    # (Vault's own proxy setting: Go takes none for loopback from the proxy variables).
+    vault = sys.platform == "win32" and key.startswith("hashivault://")
+    assert plan.env.get("VAULT_PROXY_ADDR") == (
+        f"http://127.0.0.1:{broker.PROXY_PORT}" if vault else None)
     # Google Cloud KMS signs on the service account's JSON (Haskap's run gives it as a file).
     monkeypatch.setattr(accounts, "env_for", lambda _m: {})
     with pytest.raises(ValueError, match="Google service account account, which is not"):
