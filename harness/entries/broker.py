@@ -1303,8 +1303,8 @@ class Broker:
 
             pack_secrets = entry_accounts.env_for(pack_m)
         if pack_m is not None and pack_m.pack is not None:
-            # Its tools' own settings (manifest pack.env, checked to be none of Haskap's or a
-            # control's), never over one the host set; "{install}" in one is its read-only
+            # Its tools' own settings (manifest pack.env, with this platform's platform_env,
+            # checked to be none of Haskap's or a control's), never over one the host set; "{install}" in one is its read-only
             # installation (a TeX tree of its own, TEXMFHOME). One that is a path in its
             # installation which this platform's installation does not have (a browser pinned
             # for Linux x86-64 only) is not set, so the tool looks where it always does.
@@ -1315,7 +1315,7 @@ class Broker:
                 if ready is not None:
                     mounts.append(("--ro-bind", str(ready.resolve()), str(ready.resolve())))
             inst = None
-            for k, v in pack_m.pack.env.items():
+            for k, v in pack_m.pack.env_on(install.platform_key()).items():
                 optional = re.fullmatch(r"\{optional:([a-z0-9][a-z0-9_-]{0,63})\}(/.*)?", v)
                 if optional:
                     # The folder of one of its optional data sets (install.optional_data),
@@ -3423,7 +3423,9 @@ def _companions(pack, base: Path | None, taken: list[tuple[str, ...]], *,
     names = {Path(m[2]).name for m in taken if m[0] == "--symlink"}
     out: list[tuple[str, ...]] = []
     env: dict[str, str] = {}
-    own = p.account.home if p.account is not None else ()
+    from harness.entries import vendor_signins
+
+    own = vendor_signins.homes_of(p.account) if p.account is not None else ()
     accounts_given: set[str] = {pack.id}
 
     def given(other, root, found) -> None:
@@ -3459,7 +3461,7 @@ def _companions(pack, base: Path | None, taken: list[tuple[str, ...]], *,
             if name not in names:
                 names.add(name)
                 out.append(("--symlink", str(prog), f"{packs.TOOLS_INSIDE}/{name}"))
-        for k, v in other.manifest.pack.env.items():
+        for k, v in other.manifest.pack.env_on(install.platform_key()).items():
             v = v.replace("{install}", str(root))
             if v.startswith(str(root) + "/"):
                 v = _windows_build(v)
@@ -3550,7 +3552,9 @@ def _home_links(pack, home: Path) -> list[tuple[str, ...]]:
 #   its vendor (pack.account, harness.entries.vendor_signins) to a jail whose home is ``home``:
 #   Haskap's folder for it read-write at its own path, the account's settings for its tools, and
 #   the vendor's own folders under a home (pack.account home) from that folder, read-write at
-#   their places under ``home``, except those named in ``skip``.
+#   their places under ``home``, except those named in ``skip`` (on Windows each a junction
+#   there, made now: vendor_signins.link_home).
+# Errors: Refused when one cannot be put there.
 def _account_mounts(entry_id: str, account, home: Path, *,
                     skip: tuple[str, ...] = ()) -> tuple[list[tuple[str, ...]], dict[str, str]]:
     from harness.entries import vendor_signins as accounts
@@ -3558,9 +3562,17 @@ def _account_mounts(entry_id: str, account, home: Path, *,
     where = accounts.ensure(entry_id).resolve()
     out: list[tuple[str, ...]] = [("--bind", str(where), str(where))]
     for kept, at in accounts.home_binds(account, where, home):
-        if at.relative_to(home).as_posix() not in skip:
+        if at.relative_to(home).as_posix() in skip:
+            continue
+        if sys.platform == "win32" and home != Path.home():
+            try:
+                accounts.link_home(kept, at)
+            except (OSError, ValueError) as exc:
+                raise Refused(f"{entry_id}'s own account cannot be given to this run: "
+                              f"{exc}") from exc
+        else:
             out.append(("--bind", str(kept), str(at)))
-    return out, accounts.env(account, where)
+    return out, {**accounts.home_env(account, home), **accounts.env(account, where)}
 
 
 # Returns: (the jail arguments, the environment) giving pack ``pack``'s scripts the host
@@ -4001,7 +4013,8 @@ def _windows_tool_programs(pack, mounts, private_tmp: Path,
         # (Each interpreter's folder too: BusyBox's and Node's, where a tool runs on one.)
         from harness.runtime import toolchains
 
-        for extra in (toolchains.busybox(), (toolchains.node() or {}).get("bin")):
+        java = [packs.JAVA_BAT] if any(p.suffix.lower() == ".bat" for _n, p in found) else []
+        for extra in (toolchains.busybox(), (toolchains.node() or {}).get("bin"), *java):
             if extra is not None:
                 d = Path(extra) if Path(extra).is_dir() else Path(extra).parent
                 out.append(("--ro-bind", str(d), str(d)))

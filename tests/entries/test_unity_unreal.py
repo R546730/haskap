@@ -40,8 +40,9 @@ from harness.entries import (
 )
 
 LINUX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "The Unity CLI runs only on Linux (its manifest names no Windows platform), and so do the "
-    "game-dev packs given it; Unreal Engine's Windows engine is checked by the WINDOWS_ONLY tests"))
+    "The Unity CLI's Linux form, and the game-dev packs given it there (its Windows form: "
+    "test_windows_vendor_packs.py); Unreal Engine's Windows engine is checked by the WINDOWS_ONLY "
+    "tests"))
 WINDOWS_ONLY = pytest.mark.skipif(sys.platform != "win32", reason="an Unreal Engine for Windows")
 
 UNITY, UNREAL = "unity-cli", "unreal-engine"
@@ -150,7 +151,10 @@ def test_an_html_terms_extract_takes_one_elements_text():
 
 def test_the_unity_cli_is_pinned_and_drives_unity_only_through_itself():
     m = _e(UNITY).manifest
-    assert set(m.install.release) == {"linux-x64", "linux-arm64"}
+    # (Windows' build is pinned too, by Unity's own sha256: tests/entries/
+    # test_windows_vendor_packs.py checks its form there.)
+    assert set(m.install.release) == {"linux-x64", "linux-arm64", "windows-x64"}
+    assert m.compute.platforms == ("linux-x64", "linux-arm64", "windows-x64")
     x64 = m.install.release["linux-x64"]
     assert x64.url == "https://public-cdn.cloud.unity3d.com/hub/prod/cli/1.1.0/unity-linux-x64"
     assert x64.sha256 == "780c785eda7479eed2edb8d151c490bf33b540ebb08972965e8d48263bb68ab0"
@@ -161,7 +165,7 @@ def test_the_unity_cli_is_pinned_and_drives_unity_only_through_itself():
     # Its editors are the person's own, never on the PATH: the agent goes through `unity`.
     prog = _prog(UNITY)
     assert prog.account == "unity-editors" and prog.field == "UNITY_EDITORS_FOLDER"
-    assert prog.bin == () and prog.marks == ("*/Editor/Unity",)
+    assert prog.bin == () and prog.marks == ("*/Editor/Unity", "*/Editor/Unity.exe")
     assert not accounts.ACCOUNTS["unity-editors"].fields[0].secret
     brief = (_e(UNITY).adapter_dir / "brief.md").read_text(encoding="utf-8")
     assert "Never start the editor program yourself" in brief and "--editor-path" in brief
@@ -357,7 +361,7 @@ def test_a_serial_activated_alone_is_signed_in(tmp_path, monkeypatch):
     monkeypatch.setattr(install, "installed", lambda e: inst)
     e = _e(UNITY)
     acct = e.manifest.pack.account
-    assert acct.state_also == ("home/.local/share/unity3d/Unity/Unity_lic.ulf",)
+    assert "home/.local/share/unity3d/Unity/Unity_lic.ulf" in acct.state_also
     assert ".local/share/unity3d" in acct.home
     sessions._SESSIONS.clear()
 

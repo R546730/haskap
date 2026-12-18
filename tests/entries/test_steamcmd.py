@@ -45,11 +45,12 @@ ID = "steamcmd"
 TERMS_URL = ("https://raw.githubusercontent.com/OpenTermsArchive/contrib-versions/"
              "70b40b5ea16f152a30f852587da7a5057a2fd2ab/Steam/Terms%20of%20Service.md")
 
-# SteamCMD runs only on x64 Linux (Valve's 32-bit bootstrapper on the computer's own 32-bit C
-# library): its sign-in script, its launch and what it gives a pack's host are Linux's.
+# Its Linux form (Valve's 32-bit bootstrapper on the computer's own 32-bit C library): its
+# sign-in script, its launch and what it gives a pack's host there. Its Windows form is checked
+# by tests/entries/test_windows_vendor_packs.py.
 LINUX_ONLY = pytest.mark.skipif(sys.platform == "win32",
-                                reason="SteamCMD runs only on x64 Linux (its manifest names "
-                                       "linux-x64 alone)")
+                                reason="SteamCMD's Linux form (its Windows form: "
+                                       "test_windows_vendor_packs.py)")
 
 
 def _e(entry_id: str = ID) -> registry.Entry:
@@ -114,7 +115,9 @@ def test_it_gives_steam_publish_at_r3_with_its_reasons():
 
 def test_its_bootstrapper_runtime_and_launcher_are_pinned():
     m = _e().manifest
-    assert set(m.install.release) == {"linux-x64"} and m.compute.platforms == ("linux-x64",)
+    # (Its Windows bootstrapper is pinned too, but not offered: test_windows_vendor_packs.py.)
+    assert set(m.install.release) == {"linux-x64", "windows-x64"}
+    assert m.compute.platforms == ("linux-x64",)
     assert m.install.release["linux-x64"].sha256 == (
         "cebf0046bfd08cf45da6bc094ae47aa39ebf4155e5ede41373b579b8f1071e7c")
     # Its 32-bit build runs on the computer's own 32-bit C library, as Valve's instructions say

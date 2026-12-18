@@ -146,6 +146,13 @@ def build(entry, b, work: Path, dest: Path, scratch: Path,
            "DO_NOT_TRACK": "1"}
     mounts: list[tuple[str, ...]] = [("--unshare-net",), ("--bind", str(work), str(where)),
                                      ("--bind", str(scratch), str(scratch))]
+    busybox = toolchains.busybox() if windows else None
+    if windows and any(step[0] == "sh" for step in b.steps):
+        if busybox is None:
+            raise InstallError(f"refused: building {b.name} runs a shell script, which needs "
+                               "BusyBox's sh on Windows, not installed yet (.\\setup.ps1 install "
+                               "busybox)")
+        ro = [*ro, busybox.parent]
     mounts += [("--ro-bind", str(p), str(p)) for p in (*ro, *extra_ro)]
     if "zig" in b.toolchains:
         # Zig's cache, shared by the installation's builds (its libc built once).
@@ -169,7 +176,10 @@ def build(entry, b, work: Path, dest: Path, scratch: Path,
                  "PATH": os.pathsep.join(system_folders())}
     for n, step in enumerate(b.steps):
         argv = [_fill(a, where, source) for a in step]
-        if windows and not os.path.isabs(argv[0]):
+        if windows and argv[0] == "sh":
+            # Windows has no shell of its own for a shell script: the pinned BusyBox's.
+            argv[:1] = [str(busybox), "sh"]
+        elif windows and not os.path.isabs(argv[0]):
             # A Windows program is started by its path: its name found on the build's PATH.
             import shutil
 

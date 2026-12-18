@@ -17,6 +17,7 @@ import dataclasses
 import json
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -127,13 +128,18 @@ def test_the_sandbox_has_only_its_installation_and_its_account_folder(layout, mo
     assert "DISPLAY" not in flat and "WAYLAND_DISPLAY" not in flat
     assert spec.forward is None
     if sys.platform == "win32":
-        # Connections to the internet, its own console, and where Windows programs' files are.
-        assert spec.mounts[2:4] == (("--haskap-internet",), ("--haskap-terminal",))
+        # Connections to the internet, its own console, and where Windows programs' files are;
+        # its script's interpreter's folder, read-only.
+        at = spec.mounts.index(("--haskap-internet",))
+        assert spec.mounts[at + 1] == ("--haskap-terminal",)
+        interpreter = Path(argv[-3]).parent if argv[-3].lower().endswith(".exe") else None
+        assert interpreter is not None and jail.ro(interpreter) in spec.mounts[2:at]
         assert ("--setenv", "USERPROFILE", str(where / "home")) in spec.mounts
         assert set(env) <= {"PATH", "LANG", "LOCALAPPDATA", "TEMP", "TMP", "COMSPEC", "PATHEXT"}
     else:
         assert set(env) == {"PATH", "LANG"}
-    assert argv[-2:] == [f"{inst}/bin/impeccable", "login"]
+    assert argv[-2:] == ([str(inst / "bin" / "impeccable"), "login"] if sys.platform == "win32"
+                         else [f"{inst}/bin/impeccable", "login"])
     assert (str(where), "its sign-in folder") in scrub and (str(inst), "its installation") in scrub
 
 

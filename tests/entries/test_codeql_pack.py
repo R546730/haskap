@@ -3,8 +3,8 @@
 #   area (its CLI under GitHub's CodeQL Terms, its source record in nonfree_upstream/codeql,
 #   labelled "non-free" where its licence is shown, and asked about before a plan uses it); its
 #   bundle pinned for every computer by sha256; and, where it is installed, the real jail
-#   (offline) building a CodeQL database of a tiny Python project and running a security query
-#   suite that finds its command injection, written as SARIF.
+#   (offline; on Linux and on Windows) building a CodeQL database of a tiny Python project and
+#   running a security query suite that finds its command injection, written as SARIF.
 # Used by: pytest (scripts/run_tests.py collects it). The jailed check runs where the entry is
 #   installed (`harness entries install codeql`) and a sandbox can start.
 
@@ -81,10 +81,8 @@ APP = ("import subprocess\nfrom flask import Flask, request\n\napp = Flask(__nam
        "shell=True)\n")
 
 
-# On Windows, where no jail is given the public web its runs need, the CLI its host would be
-# given (codeql.exe) starts confined with no network (harness.runtime.confine: an AppContainer)
-# and lists its languages. Building a database there is not tested: CodeQL's Java resolves each
-# path's real name by listing every folder above it, which an AppContainer may not.
+# On Windows the CLI its host would be given (codeql.exe) starts confined with no network
+# (harness.runtime.confine: an AppContainer) and lists its languages.
 @pytest.mark.skipif(not _installed_ready() or sys.platform != "win32",
                     reason="codeql is not installed, no sandbox, or not Windows (elsewhere its "
                            "host's jail runs it, below)")
@@ -105,6 +103,61 @@ def test_its_pinned_cli_starts_confined_offline_on_windows(tmp_path):
     assert said.startswith("2.27.5")
     languages = json.loads(said[said.index("{"):])
     assert {"python", "javascript", "java"} <= set(languages), sorted(languages)
+
+
+# On Windows, the jail its host gives it, offline: CodeQL builds a Python database of the working
+# copy and its security suite finds the command injection, written as SARIF. CodeQL's Java
+# resolves each path's real name by listing every folder above it, so its runs list those
+# folders, empty (manifest sandbox.windows_lists_above), and its Python extractor runs on
+# Haskap's own Python, which every host's jail reads, started as `python` (its pack's Windows
+# settings: Windows' Python has no `py` launcher here).
+@pytest.mark.skipif(not _installed_ready() or sys.platform != "win32",
+                    reason="codeql is not installed, no sandbox, or not Windows")
+def test_on_windows_its_jail_builds_a_database_and_finds_the_injection(tmp_path):
+    import os
+
+    from harness.runtime import jail, windows_jail
+
+    assert _entry().manifest.sandbox.windows_lists_above
+    assert _entry().manifest.pack.env_on("windows-x64") == {
+        "CODEQL_EXTRACTOR_PYTHON_OPTION_PYTHON_EXECUTABLE_NAME": "python"}
+    assert _entry().manifest.pack.env_on("linux-x64") == {}
+    root, found = packs.tools(_entry())
+    codeql = str(dict(found)["codeql"])
+    run = tmp_path / "run"
+    ws = run / "ws"
+    ws.mkdir(parents=True)
+    (ws / "app.py").write_text(APP, encoding="utf-8")
+    python = Path(getattr(sys, "_base_executable", None) or sys.executable)
+    layout = jail.JailSpec(chdir=ws, mounts=(jail.rw(run), jail.ro(root), jail.ro(python.parent),
+                                             jail.ro(Path(sys.base_prefix))))
+    steps = [[codeql, "version", "--format=terse"],
+             [codeql, "database", "create", str(run / "db"), "--language=python",
+              "--source-root=.", "-q"],
+             [codeql, "database", "analyze", str(run / "db"),
+              "codeql/python-queries:codeql-suites/python-security-extended.qls",
+              "--format=sarif-latest", f"--output={run / 'out.sarif'}", "-q", "--threads=2"]]
+    drive = run / "drive.py"
+    drive.write_text("import subprocess, sys\nfor step in " + repr(steps) + ":\n"
+                     "    if subprocess.call(step):\n        sys.exit(1)\n", encoding="utf-8")
+    made = windows_jail.build(layout, [str(python), "-I", str(drive)], python=str(python))
+    made.lists_above()
+    r, w = os.pipe()
+    try:
+        env = {**_entry().manifest.pack.env_on("windows-x64"), "PATH": str(python.parent)}
+        os.write(w, json.dumps(made.rewrite_env(env)).encode())
+        os.close(w)
+        proc = windows_jail.popen(made, r, env={}, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        out = proc.communicate(timeout=1800)[0].decode("utf-8", "replace")
+    finally:
+        os.close(r)
+        made.close()
+    assert proc.returncode == 0, out[-4000:]
+    assert out.startswith("2.27.5"), out[-2000:]
+    sarif = json.loads((run / "out.sarif").read_text(encoding="utf-8"))
+    rules = {r["ruleId"] for r in sarif["runs"][0]["results"]}
+    assert "py/command-line-injection" in rules, rules
 
 
 # The real jail, offline: CodeQL builds a Python database of the working copy and its security

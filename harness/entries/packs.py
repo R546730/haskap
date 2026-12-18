@@ -1005,6 +1005,10 @@ def tools(pack: registry.Entry) -> tuple[Path | None, tuple[tuple[str, Path], ..
                 and real.with_name(real.name + ".exe").is_file():
             # Its Windows build, named as on Linux and macOS with .exe (bun/bun is bun.exe).
             real = real.with_name(real.name + ".exe")
+        elif sys.platform == "win32" and not real.exists() \
+                and real.with_name(real.name + ".bat").is_file():
+            # Or its start script there (a Java program's: the Android SDK's sdkmanager.bat).
+            real = real.with_name(real.name + ".bat")
         if root not in real.parents or not real.is_file():
             raise ValueError(f"{m.name}: tool {name} ({rel}) is not a program in its "
                              "installation")
@@ -1027,6 +1031,10 @@ def tools(pack: registry.Entry) -> tuple[Path | None, tuple[tuple[str, Path], ..
     return root, tuple(out)
 
 
+# What runs a Java program's Windows start script (a .bat) in a jail, where cmd.exe cannot.
+JAVA_BAT = Path(__file__).resolve().parents[2] / "adapters" / "_shared" / "injail" / "java_bat.py"
+
+
 # Returns: On Windows, the command that runs pack tool ``program`` (a file of ``pack``'s
 #   installation ``root``, or of its adapter folder), given its arguments after it: [program]
 #   itself for a Windows program (.exe); for a script, the interpreter its #! line (or, without
@@ -1037,6 +1045,7 @@ def tools(pack: registry.Entry) -> tuple[Path | None, tuple[tuple[str, Path], ..
 #   * node (.js, .mjs, .cjs): the pack's own Node (its tool "node"), else Haskap's pinned Node;
 #   * bun: the pack's own Bun (its tool "bun"), /dev/null in its options named NUL;
 #   * ruby (.rb): the pack's own Ruby (its tool "ruby": RubyGems' gem, Bundler's bundle);
+#   * a Java program's start script (.bat): JAVA_BAT, which starts its Java as it says;
 #   the #! line's own options kept. ``found``: the pack's tools, (name, program).
 # Errors: ValueError for a script whose interpreter has no Windows form here.
 def windows_command(pack: registry.Entry, root: Path | None, program: Path,
@@ -1049,6 +1058,8 @@ def windows_command(pack: registry.Entry, root: Path | None, program: Path,
     program = Path(program)
     if program.suffix.lower() == ".exe":
         return [str(program)]
+    if program.suffix.lower() == ".bat":
+        return [sys.executable, str(JAVA_BAT), str(program)]
     try:
         with open(program, "rb") as fh:
             first = fh.readline(512)
@@ -1480,7 +1491,9 @@ def _copy_into(src: Path, d: int, skip: tuple[str, ...]) -> None:
 #   entry point ``point``'s own brief instead, when it names one) with "{outputs}" made ``outputs_dir``, "{workdir}" its working copy (``workdir``,
 #   prepare_workdir), "{install}" its installation, "{exe}" what a program's name ends with
 #   here (".exe" on Windows), "{bin}" the folder of a Python environment's programs here
-#   ("Scripts" on Windows, "bin" elsewhere: install.venv_bin), "{source}" its
+#   ("Scripts" on Windows, "bin" elsewhere: install.venv_bin), "{java_bat}" the program that
+#   runs a Java start script (.bat) in a Windows jail (JAVA_BAT, in the folder of Haskap's every
+#   host's jail reads), "{source}" its
 #   pinned source (bound read-only into its host's jail by the broker, so the host runs the
 #   pack's own programs, unmodified), "{<id>}" the installation of a vendor program it needs
 #   (pack.requires) and "{entry_point}" the id of the entry point it runs
@@ -1509,6 +1522,7 @@ def brief(pack: registry.Entry, outputs_dir: Path, workdir: Path | None = None,
     text = text.replace("{exe}", ".exe" if sys.platform == "win32" else "")
     # Where a Python environment keeps its programs on this computer (Scripts on Windows).
     text = text.replace("{bin}", "Scripts" if sys.platform == "win32" else "bin")
+    text = text.replace("{java_bat}", JAVA_BAT.as_posix())
     from harness.entries import install
 
     for need in install.requirements(pack):

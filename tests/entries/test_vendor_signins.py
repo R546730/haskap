@@ -61,7 +61,15 @@ def test_the_sign_in_is_the_vendors_own_command_and_the_card_shows_no_path(tmp_p
     assert not any(str(where) in str(v) or str(inst) in str(v) for v in card.values())
     assert accounts.blocker(_impeccable()) == ""
     got = accounts.launch(_impeccable(), "signin")
-    assert got["argv"] == [f"{inst}/bin/impeccable", "login"]
+    if sys.platform == "win32":
+        # A script, which Windows cannot start by its first line: started on the interpreter
+        # it names (as a pack's tools are there), whose folder the sign-in's sandbox reads.
+        from pathlib import Path
+
+        assert got["argv"][-2:] == [str(inst / "bin" / "impeccable"), "login"]
+        assert got["reads"] == [Path(got["argv"][0]).parent]
+    else:
+        assert got["argv"] == [f"{inst}/bin/impeccable", "login"] and got["reads"] == []
     assert got["env"] == {"IMPECCABLE_HOME": str(where), "IMPECCABLE_CREDENTIAL_STORE": "file"}
     assert accounts.launch(_impeccable(), "signout")["argv"][-1] == "logout"
     monkeypatch.setattr(install, "installed", lambda e: None)

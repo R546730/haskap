@@ -77,9 +77,10 @@ def test_it_needs_the_sdk_whose_pin_and_folder_are_the_earlier_entry_s():
     assert registry.required() == ["android-sdk"]
     # Its folder is its pin's (it moved from terms20190116-fd97730385cd when its Linux arm64
     # parts were pinned, from terms20190116-ddd47f61740d when pins became its files' content,
-    # not their addresses, and from terms20190116-26ef12230eab when Google's Android CLI was
-    # pinned with it); the licence the person accepted is kept as it was (below).
-    assert install.install_dir(sdk).name == "terms20190116-394e8ec8587c"
+    # not their addresses, from terms20190116-26ef12230eab when Google's Android CLI was
+    # pinned with it, and from terms20190116-394e8ec8587c when its Windows x64 parts were); the
+    # licence the person accepted is kept as it was (below).
+    assert install.install_dir(sdk).name == "terms20190116-5ee488d27394"
     assert e.manifest.pack.requires == {
         "android-sdk": "Google's Android SDK and your acceptance of its licence"}
     # Its licence is the SDK's, recorded under the SDK's own id (an earlier acceptance counts).

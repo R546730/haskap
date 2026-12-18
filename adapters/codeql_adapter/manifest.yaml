@@ -83,6 +83,11 @@ pack:
     darwin-x64: {codeql: codeql/codeql}
     darwin-arm64: {codeql: codeql/codeql}
     windows-x64: {codeql: codeql/codeql.exe}
+  # Windows: its Python extractor starts Python as `py`, the launcher Haskap's Python has not;
+  # its own python_executable_name option has it start `python`, Haskap's, first on the run's
+  # PATH there.
+  platform_env:
+    windows-x64: {CODEQL_EXTRACTOR_PYTHON_OPTION_PYTHON_EXECUTABLE_NAME: python}
   brief: brief.md
 entry_points:
   - id: scan
@@ -106,6 +111,9 @@ network:
   web: public
 sandbox:
   workspace: rw
+  # Windows: CodeQL's Java finds each path's real name by listing every folder above it, which
+  # Windows' sandbox refuses: its runs list those folders, empty, as above a Linux jail's mounts.
+  windows_lists_above: true
 compute:
   local: true
   machine: true

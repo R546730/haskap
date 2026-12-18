@@ -332,11 +332,23 @@ A program in the jail may look at each folder above the places it is given (the 
 `C:\Users`, your own folder) but not list what is in them. esbuild, which Vite runs at every
 build, lists every folder above the project as it looks for `node_modules` and `package.json`,
 and stops at the first it is refused. An entry that runs it says so in its manifest
-(`sandbox.windows_lists_above`: Motion Canvas, Hyperframes, Slidev, Claude Code Game Studios).
+(`sandbox.windows_lists_above`: Motion Canvas, Hyperframes, Slidev, Claude Code Game Studios),
+as does CodeQL, whose Java finds each path's real name by listing every folder above it.
 Each of those folders is then listed as an empty folder of the jail's own, which it may only
 read, as on Linux the folders above a jail's mounts hold nothing but the way down. It is put
 right in the same way as the pipes, as each process starts. Only a folder the program may
 already look at is listed so: any other folder, and every file, is refused as before.
+
+The vendor programs that run under terms you accept have Windows builds pinned too, each
+fetched only once you accept its vendor's licence: the Unity CLI's `unity-windows-x64.exe`, and
+the Android SDK's Windows command-line tools, platform-tools, build-tools, NDK, CMake, the
+Android CLI and a Temurin JDK 17 (Google publishes only a sha1 for its parts; each was checked
+against Google's `repository2-3.xml` and pinned by its sha256). The SDK's Java programs are
+`.bat` start scripts; a run starts each one's own Java command without `cmd.exe`
+(`adapters/_shared/injail/java_bat.py`), and a project's own `gradlew.bat` the same way. A
+vendor's folders a sign-in keeps (Unity's in AppData) are junctions in each run's home into
+Haskap's folder for the account. The Unity Editor itself is the person's own install, as on
+Linux.
 
 An entry that needs a browser (on Linux a browser in a bubblewrap jail of its own behind Haskap's
 browser relay: browser-use, OpenHands, Hermes Agent) is given the same relay on Windows. Its
@@ -594,8 +606,9 @@ as on Linux, with git from your PC.
 - Entries whose tools run in containers (Strix, AI Scientist v3, Penpot): Windows has no
   container engine without WSL or a virtual machine. Artex, which runs on a Linux machine of
   its own.
-- Android Skills, SteamCMD and Unity CLI: their vendors' Windows builds are not pinned yet
-  (each is fetched only once you accept its vendor's licence).
+- SteamCMD: Valve's Windows `steamcmd.zip` is pinned and its launcher is built, but SteamCMD
+  uses no proxy setting, and a run's only way out on Windows is a proxy, so it cannot reach
+  Steam there and is not offered.
 - The GPU inside Windows' sandbox: entries that can use an NVIDIA GPU (Paper2All, Docling,
   AIDE) run on the CPU there, and Paper2Video, which needs one, is not offered.
 - Google Chrome must be installed by hand.

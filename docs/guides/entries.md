@@ -122,9 +122,9 @@ test_manifest_and_registry.py` checks no other is kept). The catalog puts each o
 | [Marp](https://github.com/marp-team/marp-cli) v4.5.1 (skill pack) | Make slides from Markdown: an HTML deck, a PDF and a PowerPoint file from Marp's Markdown | MIT | Yes |
 | [Typst](https://github.com/typst/typst) v0.15.1 (skill pack) | Typeset a poster, report or CV: Typst markup compiled to PDF (or PNG or SVG pages) | Apache-2.0 | Yes |
 | [CodeQL](https://github.com/github/codeql-cli-binaries) v2.27.5 (skill pack) | Find security bugs with CodeQL: a CodeQL database of the working copy, its security queries, each finding traced from source to sink | GitHub CodeQL Terms · non-free | Yes |
-| [Android Skills](https://github.com/android/skills) v1.0.24 (skill pack) | Build apps for Android: Google's own agent skills (all 42, android-cli on Google's Android CLI pinned with the SDK, its usage reports off), run by Claude Code, Codex or OpenCode; needs Google's Android SDK (below) and your acceptance of its licence | Apache-2.0 · needs Android SDK | Yes (Linux x86-64 and arm64) |
+| [Android Skills](https://github.com/android/skills) v1.0.24 (skill pack) | Build apps for Android: Google's own agent skills (all 42, android-cli on Google's Android CLI pinned with the SDK, its usage reports off), run by Claude Code, Codex or OpenCode; needs Google's Android SDK (below) and your acceptance of its licence | Apache-2.0 · needs Android SDK | Yes (Linux x86-64 and arm64, Windows x64) |
 | [Android SDK](https://dl.google.com/android/repository/repository2-3.xml) 2019-01-16 (vendor program) | Google's command-line tools, platform-tools, build-tools, platforms, NDK and CMake, with JDK 17 and Google's Android CLI 1.1.17205650: what Android Skills needs (and Game Dev Skills' Android export uses); no card of its own since 2026-11 | Android SDK License · non-free | No (a requirement) |
-| [Unity CLI](https://unity.com/legal/terms-of-service) 2026-11-16 (skill pack) | Build a Unity game: Game Dev Skills' 9 unity-* skills, compiled, tested and built through Unity's own `unity` (1.1.0) with your own Unity editors and licence; an agent drives Unity only through the Unity CLI, as Unity's terms require | Unity Terms of Service · non-free | Yes (Linux x86-64 and arm64) |
+| [Unity CLI](https://unity.com/legal/terms-of-service) 2026-11-16 (skill pack) | Build a Unity game: Game Dev Skills' 9 unity-* skills, compiled, tested and built through Unity's own `unity` (1.1.0) with your own Unity editors and licence; an agent drives Unity only through the Unity CLI, as Unity's terms require | Unity Terms of Service · non-free | Yes (Linux x86-64 and arm64, Windows x64) |
 | [Unreal Engine](https://web.archive.org/web/20260301073606id_/https://www.unrealengine.com/en-US/eula/unreal) 2026-03-01 (skill pack) | Build an Unreal Engine game: Game Dev Skills' 6 unreal-* skills with your own Unreal Engine (UnrealEditor-Cmd, RunUAT.sh), read-only where you installed it | Unreal Engine EULA · non-free | Yes (Linux x86-64) |
 | [SteamCMD](https://raw.githubusercontent.com/OpenTermsArchive/contrib-versions/70b40b5ea16f152a30f852587da7a5057a2fd2ab/Steam/Terms%20of%20Service.md) 2026-09-10 (skill pack) | Publish games on Steam with Valve's SteamCMD on your own Steam account: Steamworks app and depot build scripts checked before any upload, uploads to a branch, beta branches and setting a build live, with the steam-publish skill | Steam Subscriber Agreement · non-free (the skill Apache-2.0) | Yes (Linux x86-64) |
 
@@ -1426,8 +1426,9 @@ repository, unmodified at a pinned commit.
 * MCP servers, of which only the named tools are offered (a tool that runs code is
   checked by Haskap before the code runs);
 * a brief placed before the task;
-* its programs' own settings (`pack.env`, such as a telemetry switch), which may never set
-  one of Haskap's or a control's (PATH, HOME, proxies, keys, Haskap's own);
+* its programs' own settings (`pack.env`, such as a telemetry switch, and `pack.platform_env`
+  for one platform alone), which may never set one of Haskap's or a control's (PATH, HOME,
+  proxies, keys, Haskap's own);
 * its own hash-locked Python environment first on its PATH (`pack.python`), so the
   `python3` its scripts are run with has their pinned packages;
 * Haskap's web tools (`network.fetch: haskap`, or `search: haskap` for search too): an

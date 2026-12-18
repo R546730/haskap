@@ -2457,6 +2457,10 @@ class PackAccount(_Strict):
     #   The person's own sign-in command, run in their terminal, is given that folder as its
     #   home ("HOME={account}/home ..."), so it writes there.
     home: tuple[str, ...] = ()
+    # Those folders on a platform where the vendor's tools keep them elsewhere under a home, in
+    #   place of ``home`` there ({windows-x64: [AppData/Roaming/UnityHub]}); its programs are
+    #   told that AppData is the home's own (harness.entries.vendor_signins.home_env).
+    platform_home: dict[str, tuple[str, ...]] = Field(default_factory=dict)
     # The sign-in and sign-out commands, as words for the person's terminal: "{account}" is
     #   the folder, "{install}" the pack's installation.
     signin: str
@@ -2478,7 +2482,10 @@ class PackAccount(_Strict):
             raise ValueError(f"pack.account env must name its tools' own settings: {bad}")
         if self.env and not self.home and not any("{account}" in v for v in self.env.values()):
             raise ValueError("pack.account env points its tools at the account folder")
-        for h in self.home:
+        strange = sorted(set(self.platform_home) - set(PLATFORMS))
+        if strange:
+            raise ValueError(f"pack.account platform_home names no platform: {strange}")
+        for h in (*self.home, *(x for v in self.platform_home.values() for x in v)):
             if not h or _escapes(h) or h in (".", "./") \
                     or PurePosixPath(h).parts[0] in (".ssh", ".gnupg", ".haskap", ".claude", ".codex"):
                 raise ValueError(f"pack.account home names a vendor's own folder under a home: "
@@ -2568,6 +2575,9 @@ class Pack(_Strict):
     #   never one of Haskap's or a control's (_PACK_ENV_REFUSED), never over one the host set.
     #   "{install}" in a value is the pack's read-only installation.
     env: dict[str, str] = Field(default_factory=dict)
+    # More such settings on one platform alone, by platform (PLATFORMS), over env's there
+    #   (CodeQL's Python extractor told on Windows to start `python`, as it has no `py` there).
+    platform_env: dict[str, dict[str, str]] = Field(default_factory=dict)
     # Its own Python environment in its installation (install.method pip-venv: "venv"), for a
     #   pack whose scripts its host runs with `python3`: that environment's bin folder is put
     #   first on its host's PATH (after its tools), so `python3` is the environment's own, with
@@ -2751,7 +2761,12 @@ class Pack(_Strict):
             _inside(path, "pack.libraries")
         if len(set(self.libraries)) != len(self.libraries):
             raise ValueError("pack.libraries names a folder twice")
-        bad = [k for k, v in self.env.items() if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", k)
+        stray = sorted(set(self.platform_env) - set(PLATFORMS))
+        if stray:
+            raise ValueError(f"pack.platform_env names platforms Haskap has not: {stray}")
+        every = [*self.env.items(), *(kv for named in self.platform_env.values()
+                                      for kv in named.items())]
+        bad = [k for k, v in every if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", k)
                or k in _PACK_ENV_REFUSED or k.startswith(_PACK_ENV_REFUSED_PREFIXES)
                or (k.endswith(_PACK_ENV_REFUSED_SUFFIXES) and not (
                    k in _PACK_ENV_INSTALL_PATHS and v.startswith("{install}/")))]
@@ -2774,6 +2789,11 @@ class Pack(_Strict):
             raise ValueError("pack.clients codex reaches OpenAI's models on the pack's openai "
                              "tool route: name one")
         return self
+
+    # Returns: Its tools' settings on ``platform`` (a PLATFORMS name): env, with that
+    #   platform's platform_env over it.
+    def env_on(self, platform: str) -> dict[str, str]:
+        return {**self.env, **self.platform_env.get(platform, {})}
 
     # The highest risk tier of the skills it offers; a pack whose host runs its tools is R1
     # at least (each command checked first), as is one whose plugin hooks run its programs.
@@ -3288,7 +3308,8 @@ class EntryManifest(_Strict):
         if source not in self.network.hosts and self.network.web != "public":
             raise ValueError(f"a {self.cache.holds} cache is filled from {source}, which its "
                              "network.hosts must name")
-        env = dict(self.pack.env) if self.pack is not None else {}
+        env = {**self.pack.env, **{k: v for named in self.pack.platform_env.values()
+                                   for k, v in named.items()}} if self.pack is not None else {}
         clash = sorted(k for k in CACHE_ENV if k in env)
         if clash:
             raise ValueError(f"pack.env sets {', '.join(clash)}, which its model cache sets")
@@ -3370,6 +3391,11 @@ class EntryManifest(_Strict):
                          *(self.pack.platform_tools.get(plat, {}).values() if plat else
                            (v for named in self.pack.platform_tools.values()
                             for v in named.values())))
+                if plat.startswith("windows"):
+                    # On Windows a tool is also its .exe or .bat (harness.entries.packs.tools
+                    # finds either where the name alone is not there).
+                    given += tuple(t + s for t in self.pack.tools.values()
+                                   for s in (".exe", ".bat"))
                 if prog not in given and not any(Path(rel) in Path(prog).parents
                                                  for rel in mounted):
                     raise ValueError("a skill pack's install.program must be one of its tools "

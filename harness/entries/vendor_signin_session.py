@@ -132,7 +132,8 @@ def jailed(entry, action: str = "signin") -> tuple[list[str], dict, list]:
                          "It was not started.")
     got = vendor_signins.launch(entry, action)
     where, inst = Path(got["folder"]), Path(got["install"])
-    mounts: list[tuple[str, ...]] = [jail.ro(inst), jail.rw(where)]
+    mounts: list[tuple[str, ...]] = [jail.ro(inst), jail.rw(where),
+                                     *(jail.ro(p) for p in got["reads"])]
     settings = dict(got["env"])
     if got["how"] == "window":
         binds, shown, why = display_binds()
