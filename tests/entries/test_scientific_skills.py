@@ -664,7 +664,8 @@ def test_a_skills_platforms_are_some_of_its_entrys():
 
     data = yaml.safe_load((_entry().adapter_dir / "manifest.yaml").read_text())
     skill = next(s for s in data["pack"]["skills"] if s["name"] == "relion")
-    for bad in (["darwin-arm64"], ["linux-x64", "linux-arm64"], ["linux-x64", "linux-x64"]):
+    for bad in (["darwin-arm64"], ["linux-x64", "linux-arm64", "windows-x64"],
+                ["linux-x64", "linux-x64"]):
         skill["platforms"] = bad
         with pytest.raises(ValueError, match="platforms"):
             EntryManifest.model_validate(data)

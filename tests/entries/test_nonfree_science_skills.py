@@ -50,7 +50,7 @@ def test_each_is_pinned_apart_unchanged_with_its_licences(part):
     m = e.manifest
     licence, line = NON_FREE[part]
     d = e.part_dir(part)
-    assert str(d).endswith(f"{upstream.NONFREE}/{SCIENCE}/{part}")
+    assert d.as_posix().endswith(f"{upstream.NONFREE}/{SCIENCE}/{part}")
     assert manifest.part_path(m, part) == f"{upstream.NONFREE}/{SCIENCE}/{part}"
     assert_source(e)
     assert packs.problems(e) == []
@@ -162,7 +162,9 @@ def _url_pins(lock: str, name: str) -> dict[str, str]:
         rf"^{name} @ (\S+)(?: ; ([^\\\n]+?))? \\$", lock, re.MULTILINE)}
 
 
-def test_deepspot_m_pins_pytorchs_cpu_builds_for_each_linux():
+# deepspot-m's PyTorch and torchvision are PyTorch's own CPU builds, pinned by URL for Linux
+# x86-64, Linux arm64 and Windows x64 alike.
+def test_deepspot_m_pins_pytorchs_cpu_builds_for_each_platform():
     e = _entry()
     lock = (e.adapter_dir / e.manifest.install.environments["deepspot"].lockfile).read_text(encoding="utf-8")
     base = "https://download-r2.pytorch.org/whl/cpu/"
@@ -172,7 +174,8 @@ def test_deepspot_m_pins_pytorchs_cpu_builds_for_each_linux():
             "platform_machine == 'x86_64' and sys_platform == 'linux'":
                 f"{base}{name}-{version}%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl",
             "platform_machine == 'aarch64' and sys_platform == 'linux'":
-                f"{base}{name}-{arm}-cp312-cp312-manylinux_2_28_aarch64.whl"}
+                f"{base}{name}-{arm}-cp312-cp312-manylinux_2_28_aarch64.whl",
+            "sys_platform == 'win32'": f"{base}{name}-{version}%2Bcpu-cp312-cp312-win_amd64.whl"}
 
 
 def test_deepspot_m_uses_the_persons_hugging_face_token_for_its_gated_weights():
