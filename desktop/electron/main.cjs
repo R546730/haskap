@@ -280,7 +280,9 @@ async function startBackend(action='run',{size=null,experiments=false}={}){
       if(installing)finishInstall(size);
       createWorkspace(url);resultMessage='Haskap’s workspace is ready.';
       if(installing){if(unseen)notifyInstalled();if(hadWorkspace&&startup&&!startup.isDestroyed())startup.close();}}else{if(action==='stop')backendStarted=false;}}
-  catch(error){if(installing){installFailed=true;refreshProgress();if(startup&&!startup.isDestroyed()&&!startup.isVisible())startup.show();}resultMessage=action==='run'||action==='link'||action==='recover-owner'?(installing?'Installing could not finish. It picks up where it left off when you try again; see Startup details.':'Haskap could not start. Check prerequisites and the startup log.'):'The backend action could not complete. Check the startup log; your saved data is preserved.';resultLog='\n'+String(error.message||error)+'\n';}
+  // The startup log says an error the app itself throws (local_backend.cjs windowsPythonFor's refusal) in the
+  // language through its catalogue (t), as the dialogs do (said); any other text is logged as it is.
+  catch(error){if(installing){installFailed=true;refreshProgress();if(startup&&!startup.isDestroyed()&&!startup.isVisible())startup.show();}resultMessage=action==='run'||action==='link'||action==='recover-owner'?(installing?'Installing could not finish. It picks up where it left off when you try again; see Startup details.':'Haskap could not start. Check prerequisites and the startup log.'):'The backend action could not complete. Check the startup log; your saved data is preserved.';resultLog='\n'+t(String(error.message||error))+'\n';}
   finally{busy=false;updateApplicationMenu();status(resultMessage,{log:resultLog,isBusy:false});}
 }
 // A size finished installing: recorded (the largest finished size is kept), the watch on the

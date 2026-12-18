@@ -271,5 +271,7 @@
  "Git": "Git",
  "Git for Windows (git-scm.com/downloads/win). Every run works in a git copy of your project.": "Git for Windows (git-scm.com/downloads/win). Cada execução trabalha em uma cópia git do seu projeto.",
  "Agents run in Windows’ own sandbox (an AppContainer in a job object), with no Docker, WSL or virtual machine. The sandbox is checked at every start; if a check fails, agent commands are disabled and chat remains available.": "Os agentes rodam no sandbox do próprio Windows (um AppContainer em um objeto de trabalho), sem Docker, WSL ou máquina virtual. O sandbox é verificado a cada inicialização; se uma verificação falhar, os comandos dos agentes são desativados e o chat continua disponível.",
- "Haskap's folders have characters a command script cannot carry safely, so the sign-in terminal was not opened.": "As pastas do Haskap têm caracteres que um script de comandos não consegue transmitir com segurança, por isso o terminal de início de sessão não foi aberto."
+ "Haskap's folders have characters a command script cannot carry safely, so the sign-in terminal was not opened.": "As pastas do Haskap têm caracteres que um script de comandos não consegue transmitir com segurança, por isso o terminal de início de sessão não foi aberto.",
+ "This Haskap build has no bundled Windows Python runtime. Native Windows needs a packaged Haskap app. Nothing was started.": "Esta compilação do Haskap não inclui um runtime Python para Windows. O Windows nativo precisa de uma aplicação Haskap empacotada. Nada foi iniciado.",
+ "The temporary folder name has characters a command script cannot carry safely.": "O nome da pasta temporária tem caracteres que um script de comandos não consegue transmitir com segurança."
 }

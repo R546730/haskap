@@ -62,6 +62,23 @@ test('every requirement row the startup window shows is translated',()=>{
   for(const code of words.LANGUAGES){const cat=catalogue(code);for(const[label,text]of rows)for(const key of [label,text])assert(Object.hasOwn(cat,key),code+' lacks: '+key);}
 });
 
+// Refusals the app throws reach the person through its catalogue: a dialog's detail (main.cjs said) and
+// the startup log's error line (main.cjs startBackend) both pass the message to t, so each such message is
+// a text of every catalogue, said in each language rather than in English.
+test('the refusals the app throws and shows (dialogs, the startup log) are said in every language',async()=>{
+  const thrown=[];
+  const local=require('../local_backend.cjs'),signin=require('../signin.cjs'),windowsBackend=require('../backends/windows.cjs');
+  assert.throws(()=>local.windowsPythonFor({},[]),error=>{thrown.push(error.message);return true;});
+  const tmp=path.join(temp(),'a&b');fs.mkdirSync(tmp);
+  try{await assert.rejects(signin.openTerminal({platform:'win32',backend:'docker',tmpdir:tmp,spawnFn:()=>{throw Error('not opened');}}),error=>{thrown.push(error.message);return true;});}
+  finally{fs.rmSync(path.dirname(tmp),{recursive:true,force:true});}
+  assert.throws(()=>windowsBackend.nativeSignInScript(['C:\\a&b']),error=>{thrown.push(error.message);return true;});
+  assert.deepEqual(thrown.map(m=>m.split(' ')[0]),['This','The','Haskap\'s']);
+  for(const code of words.LANGUAGES){const cat=catalogue(code);for(const key of thrown){assert(Object.hasOwn(cat,key),code+' lacks: '+key);assert.notEqual(cat[key],key,code+': '+key);}}
+  const main=read('main.cjs');
+  assert.match(main,/const said=error=>policy\.redact\(t\(String\(error&&error\.message\|\|error\)\)\);/);
+  assert(main.includes("resultLog='\\n'+t(String(error.message||error))+'\\n';"),'the startup log says the error through t');
+});
 test('the language: the server’s last one remembered, else the system’s; English and unknown languages are English as written',()=>{
   assert.equal(words.pick('de-DE'),'de');assert.equal(words.pick('zh_Hans_CN'),'zh');assert.equal(words.pick('it-IT'),'en');assert.equal(words.pick('../de'),'en');assert.equal(words.pick(''),'en');
   const profile=temp();

@@ -271,5 +271,7 @@
  "Git": "Git",
  "Git for Windows (git-scm.com/downloads/win). Every run works in a git copy of your project.": "Git for Windows（git-scm.com/downloads/win）。每次运行都在你项目的 git 副本中进行。",
  "Agents run in Windows’ own sandbox (an AppContainer in a job object), with no Docker, WSL or virtual machine. The sandbox is checked at every start; if a check fails, agent commands are disabled and chat remains available.": "智能体在 Windows 自带的沙箱（作业对象中的 AppContainer）中运行，无需 Docker、WSL 或虚拟机。每次启动都会检查沙箱；如果某项检查失败，智能体命令会被禁用；聊天仍然可用。",
- "Haskap's folders have characters a command script cannot carry safely, so the sign-in terminal was not opened.": "Haskap 的文件夹中含有命令脚本无法安全处理的字符，因此未打开登录终端。"
+ "Haskap's folders have characters a command script cannot carry safely, so the sign-in terminal was not opened.": "Haskap 的文件夹中含有命令脚本无法安全处理的字符，因此未打开登录终端。",
+ "This Haskap build has no bundled Windows Python runtime. Native Windows needs a packaged Haskap app. Nothing was started.": "此 Haskap 版本未附带 Windows Python 运行时。原生 Windows 需要打包好的 Haskap 应用。未启动任何内容。",
+ "The temporary folder name has characters a command script cannot carry safely.": "临时文件夹名称中含有命令脚本无法安全处理的字符。"
 }
