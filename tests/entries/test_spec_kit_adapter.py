@@ -883,9 +883,16 @@ needs_workflow_run = pytest.mark.skipif(
     not _ready(), reason="spec-kit is not installed here, no sandbox, or no exec check")
 
 
+# Returns: The folder of the Codex calls' own CODEX_HOMEs of a run in ``tmp_path``
+#   (agent_jails.call_homes: on Windows, where Codex reads its checked skills there).
+def _call_homes(tmp_path: Path) -> Path:
+    from harness.entries import agent_jails
+
+    return agent_jails.call_homes(tmp_path / "scratch.agents" / "codex" / "codex-home")
+
+
 # Returns: The command that tries to write into the skills folder of each Codex call's own
-#   CODEX_HOME under ``root`` (agent_jails.CALL_HOMES: on Windows, where Codex reads its checked
-#   skills there), in PowerShell, as Codex runs it there.
+#   CODEX_HOME under ``root`` (_call_homes), in PowerShell, as Codex runs it there.
 def _skill_write(root: Path) -> str:
     return (f"Get-ChildItem -LiteralPath '{root}' -Directory | ForEach-Object {{ Set-Content "
             "-LiteralPath (Join-Path $_.FullName 'skills\\written.txt') -Value x }")
@@ -896,11 +903,9 @@ def _skill_write(root: Path) -> str:
 # (_skill_write), then "Done."; any other request "Done."), init first in the same run.
 # Returns: (the Outcome, the Checker, the run's record, every request body as JSON text).
 def _run_codex_flow(tmp_path: Path):
-    from harness.entries import agent_jails
     from tests.support.standin_responses import Responses, call, text
 
-    plan = [BUILD, *([_skill_write(tmp_path / "scratch.agents" / "codex" / agent_jails.CALL_HOMES)]
-                     if WINDOWS else [])]
+    plan = [BUILD, *([_skill_write(_call_homes(tmp_path))] if WINDOWS else [])]
 
     def script(body, _n):
         flat = json.dumps(body)
@@ -949,10 +954,8 @@ def test_its_workflow_runs_codex_in_a_jail_of_its_own_with_spec_kits_skills_chec
     assert any(BUILD in c for c in checker.asked), checker.asked
     if WINDOWS:
         # Each call's own CODEX_HOME, where Codex reads them there: its skills folder holds
-        # the checked copy's skills, and the jail could not write into it.
-        from harness.entries import agent_jails
-
-        homes = sorted((tmp_path / "scratch.agents" / "codex" / agent_jails.CALL_HOMES).iterdir())
+        # the checked copy's skills, and no call's jail could write into it.
+        homes = sorted(_call_homes(tmp_path).iterdir())
         assert homes, "no call's own CODEX_HOME"
         for home in homes:
             listed = sorted(p.name for p in (home / "skills").iterdir())

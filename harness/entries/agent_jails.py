@@ -147,8 +147,17 @@ def command_for(spec: AgentJail, args: list[str], cwd: str) -> list[str] | str:
     return f"no agent {spec.host!r}"
 
 
-# Where a Codex call's own CODEX_HOMEs are made, beside its own-jail home (codex_call_home).
+# The suffix of the folder a Codex agent's calls' own CODEX_HOMEs are made in (call_homes).
 CALL_HOMES = "call-homes"
+
+
+# Returns: The folder Codex's calls' own CODEX_HOMEs are made in, for its own-jail home ``base``
+#   (in the agent's scratch, which its jail may write): beside that scratch, never in it
+#   (<scratch>.call-homes), so no call's jail can write another call's home; each call is given
+#   its own alone (codex_call_home).
+def call_homes(base: Path) -> Path:
+    scratch = Path(base).parent
+    return scratch.with_name(f"{scratch.name}.{CALL_HOMES}")
 
 
 # Returns: (the CODEX_HOME of a Codex call ``argv`` of ``spec`` given a checked copy of its
@@ -156,14 +165,15 @@ CALL_HOMES = "call-homes"
 #   launcher, host_agents.launcher_text, then refuses it), or not on Windows. On Windows Codex
 #   finds user skills in $CODEX_HOME/skills and in the Profile known folder alone, never by
 #   $HOME (which the launcher sets to the copy, as on Linux): so the call gets a home of its
-#   own, beside its own-jail home (CALL_HOMES), in the agent's own scratch, which the
-#   orchestrator's jail does not see: what that home holds (every file copied; every folder
-#   copied, sealed as it is sealed there), and a skills folder holding a directory junction
+#   own (call_homes), outside every folder its jail binds, which the orchestrator's jail does
+#   not see either: what that home holds (every file and folder copied, sealed as it is sealed
+#   there), and a skills folder holding a directory junction
 #   (no administrator or Developer Mode needed) per skill of the copy's .agents/skills, and
 #   of the home's own skills folder (its bundled .system), sealed, as Codex's adapter makes
 #   its home's skills (adapters/codex_adapter/runner.py: skills.link). The copy is read-only
 #   to the jail (its folder of checked copies is bound read-only), so no skill can be changed,
 #   added or taken away there. Nothing is readable that was not.
+# Errors: OSError where it cannot be made, or would be inside a folder the jail binds.
 def codex_call_home(spec: AgentJail, argv: list[str]) -> tuple[Path, tuple[Path, ...]] | None:
     import re
     import shutil
@@ -182,7 +192,9 @@ def codex_call_home(spec: AgentJail, argv: list[str]) -> tuple[Path, tuple[Path,
             or not _inside(str(copy), spec.ro) or not given.is_dir() \
             or given.is_symlink() or given.is_junction():
         return None
-    home = base.parent / CALL_HOMES / f"call-{m.group(1)}"
+    home = call_homes(base) / f"call-{m.group(1)}"
+    if _inside(str(home.parent), (*spec.ro, *spec.rw, *spec.hidden)):
+        raise OSError(f"{home.parent} is inside a folder its jail binds")
     file_lock.rmtree(home, ignore_errors=True)
     home.mkdir(parents=True)
     sealed_here = {os.path.normcase(os.path.realpath(s)) for s in spec.sealed}
@@ -192,10 +204,12 @@ def codex_call_home(spec: AgentJail, argv: list[str]) -> tuple[Path, tuple[Path,
             continue
         if entry.is_dir():
             shutil.copytree(entry, home / entry.name, symlinks=False)
-            if os.path.normcase(os.path.realpath(entry)) in sealed_here:
-                sealed.append(home / entry.name)
         elif entry.is_file():
             shutil.copy2(entry, home / entry.name)
+        else:
+            continue
+        if os.path.normcase(os.path.realpath(entry)) in sealed_here:
+            sealed.append(home / entry.name)
     own = sorted((base / "skills").iterdir()) if (base / "skills").is_dir() else []
     skills.link(tuple((s.name, s) for s in (*own, *sorted(given.iterdir())) if s.is_dir()),
                 home / "skills")

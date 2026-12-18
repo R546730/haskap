@@ -329,8 +329,10 @@ def _each_session(tmp_path: Path, host: str, svc) -> None:
         pre = next(o for o in over if o.startswith("hooks.PreToolUse=["))
         assert "pretooluse_hook.py" in pre and "claude_project_hook.py" in pre
         if sys.platform == "win32":
-            # (Its hooks lines Windows PowerShell runs, by the jail's Python.)
-            assert f"& '{_jail_python()}' '-I' " in pre, pre
+            # (Its hooks lines Windows PowerShell runs, by the jail's Python: in the TOML
+            # string of the setting, each backslash doubled.)
+            python = project_config.toml_string(_jail_python())[1:-1]
+            assert f"& '{python}' '-I' " in pre, pre
         assert any(o.startswith("hooks.UserPromptSubmit=") for o in over)
     else:
         assert content["agents"]["team/reviewer"]["system"] == "Review it."
