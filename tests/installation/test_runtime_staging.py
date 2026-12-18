@@ -292,12 +292,13 @@ def test_stage_windows_python_with_stand_in_archives(monkeypatch, tmp_path):
             stage_runtime.read_pin("uv", "win32-x64", TEXT)["url"]: uv_archive}
     monkeypatch.setattr(stage_runtime, "windows_host_tag", lambda: "win32-x64")
     monkeypatch.setattr(stage_runtime, "fetch_verified", lambda url, sha, folder: pins[url])
-    calls = []
+    calls, locks = [], []
 
     def fake_run(argv, **kw):
         calls.append((argv, kw))
         python = Path(argv[argv.index("--python") + 1]) if "--python" in argv else None
         if argv[0].endswith("uv.exe"):
+            locks.append((Path(kw["cwd"]) / "requirements.lock").read_bytes())
             site = python.parent / "Lib" / "site-packages" / "yaml"
             site.mkdir(parents=True)
             (site / "__init__.py").write_text("x = 1\n", encoding="utf-8")
@@ -322,7 +323,7 @@ def test_stage_windows_python_with_stand_in_archives(monkeypatch, tmp_path):
         assert flag in uv_argv
     assert uv_argv[uv_argv.index("--only-binary") + 1] == ":all:"
     assert uv_argv[uv_argv.index("-r") + 1] == "requirements.lock"
-    assert (Path(calls[0][1]["cwd"]) / "requirements.lock").read_bytes() == (ROOT / "requirements.lock").read_bytes()
+    assert locks == [(ROOT / "requirements.lock").read_bytes()]
     assert compiled == [(staged / "python" / "Lib", staged / "python" / "Lib")]
     assert sorted(p.name for p in (staged / "python" / "Scripts").iterdir()) == ["shipped.exe"]
     assert not (staged / "python" / "Lib" / "empty").exists()
