@@ -169,8 +169,13 @@ def test_setup_refusals_desktop(container):
 
 
 def test_execution_computer_hints(linux, monkeypatch):
+    import sys
+
     from harness.machines import capabilities
 
+    # The backend container is Linux, whatever computer runs these tests (a Windows one says
+    # Git for Windows: tests/ui/test_platform_text.py).
+    monkeypatch.setattr(sys, "platform", "linux")
     assert capabilities.setup_hint("bubblewrap") == capabilities.SETUP["bubblewrap"]
     assert capabilities.setup_hint("python3") == capabilities.SETUP["python3"]
     monkeypatch.setenv("HASKAP_DESKTOP_CONTAINER", "1")

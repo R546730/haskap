@@ -2630,5 +2630,7 @@
  "{name} runs on a machine you add, not on this computer": "{name} はこのコンピューターではなく、追加したマシンで実行されます",
  "✓ Machine ready": "✓ マシンの準備ができました",
  "It can be shown only on the computer Haskap runs on.": "Haskap が動作しているコンピューターでのみ表示できます。",
- "This step left no page to show.": "このステップは表示できるページを残しませんでした。"
+ "This step left no page to show.": "このステップは表示できるページを残しませんでした。",
+ "Install Git for Windows (git-scm.com/downloads/win) in its default folder, Program Files, then check again.": "Git for Windows（git-scm.com/downloads/win）を既定のフォルダー Program Files にインストールしてから、もう一度確認してください。",
+ "Git for Windows {version} is older than Haskap needs: install the current Git for Windows (git-scm.com/downloads/win), then check again.": "Git for Windows {version} は Haskap に必要なバージョンより古いです。最新の Git for Windows（git-scm.com/downloads/win）をインストールしてから、もう一度確認してください。"
 }

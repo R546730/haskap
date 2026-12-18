@@ -2630,5 +2630,7 @@
  "{name} runs on a machine you add, not on this computer": "{name} eklediğiniz bir makinede çalışır, bu bilgisayarda değil",
  "✓ Machine ready": "✓ Makine hazır",
  "It can be shown only on the computer Haskap runs on.": "Yalnızca Haskap'ın çalıştığı bilgisayarda gösterilebilir.",
- "This step left no page to show.": "Bu adım gösterilecek bir sayfa bırakmadı."
+ "This step left no page to show.": "Bu adım gösterilecek bir sayfa bırakmadı.",
+ "Install Git for Windows (git-scm.com/downloads/win) in its default folder, Program Files, then check again.": "Git for Windows'u (git-scm.com/downloads/win) varsayılan klasörü olan Program Files'a kurun, sonra yeniden denetleyin.",
+ "Git for Windows {version} is older than Haskap needs: install the current Git for Windows (git-scm.com/downloads/win), then check again.": "Git for Windows {version}, Haskap'ın ihtiyacından daha eski: güncel Git for Windows'u (git-scm.com/downloads/win) kurun, sonra yeniden denetleyin."
 }

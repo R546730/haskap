@@ -2630,5 +2630,7 @@
  "{name} runs on a machine you add, not on this computer": "{name} 会在你添加的机器上运行，而不是在这台电脑上运行",
  "✓ Machine ready": "✓ 机器已就绪",
  "It can be shown only on the computer Haskap runs on.": "只能在运行 Haskap 的电脑上显示。",
- "This step left no page to show.": "这一步没有留下可显示的页面。"
+ "This step left no page to show.": "这一步没有留下可显示的页面。",
+ "Install Git for Windows (git-scm.com/downloads/win) in its default folder, Program Files, then check again.": "请将 Git for Windows（git-scm.com/downloads/win）安装到其默认文件夹 Program Files，然后再检查一次。",
+ "Git for Windows {version} is older than Haskap needs: install the current Git for Windows (git-scm.com/downloads/win), then check again.": "Git for Windows {version} 版本低于 Haskap 的要求：请安装最新的 Git for Windows（git-scm.com/downloads/win），然后再检查一次。"
 }

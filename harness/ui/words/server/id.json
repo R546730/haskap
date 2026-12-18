@@ -2630,5 +2630,7 @@
  "{name} runs on a machine you add, not on this computer": "{name} dijalankan di mesin yang Anda tambahkan, bukan di komputer ini",
  "✓ Machine ready": "✓ Mesin siap",
  "It can be shown only on the computer Haskap runs on.": "Ini hanya dapat ditampilkan di komputer tempat Haskap berjalan.",
- "This step left no page to show.": "Langkah ini tidak meninggalkan halaman untuk ditampilkan."
+ "This step left no page to show.": "Langkah ini tidak meninggalkan halaman untuk ditampilkan.",
+ "Install Git for Windows (git-scm.com/downloads/win) in its default folder, Program Files, then check again.": "Instal Git for Windows (git-scm.com/downloads/win) di folder bawaannya, Program Files, lalu periksa lagi.",
+ "Git for Windows {version} is older than Haskap needs: install the current Git for Windows (git-scm.com/downloads/win), then check again.": "Git for Windows {version} lebih lama daripada yang dibutuhkan Haskap: instal Git for Windows versi terbaru (git-scm.com/downloads/win), lalu periksa lagi."
 }

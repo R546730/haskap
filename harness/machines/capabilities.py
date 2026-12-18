@@ -78,10 +78,16 @@ def local_capabilities() -> set[str]:
 # Returns SETUP's hint for capability m ("" when none): its English, keeping its saying
 # (language.kept) for the Machines page, which says it in the person's language. Behind a desktop app
 # (harness.desktop_host), whose user has no checkout or apt to run, a hint that names
-# ./setup.sh or sudo apt says which app menu action installs m instead.
+# ./setup.sh or sudo apt says which app menu action installs m instead. On Windows git is Git
+# for Windows, never apt's (the words of harness.install.windows_git).
 def setup_hint(m: str) -> str:
+    import sys
+
     from harness import desktop_host
 
+    if m == "git" and sys.platform == "win32":
+        return kept(saying("Install Git for Windows (git-scm.com/downloads/win) in its default "
+                           "folder, Program Files, then check again."))
     text = kept(known_saying(SETUP[m])) if m in SETUP else ""
     if desktop_host.kind() is None or not desktop_host.names_command(text):
         return text

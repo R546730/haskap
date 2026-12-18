@@ -2630,5 +2630,7 @@
  "{name} runs on a machine you add, not on this computer": "{name} chạy trên một máy bạn thêm, không phải trên máy tính này",
  "✓ Machine ready": "✓ Máy đã sẵn sàng",
  "It can be shown only on the computer Haskap runs on.": "Chỉ có thể hiển thị trên máy tính nơi Haskap đang chạy.",
- "This step left no page to show.": "Bước này không để lại trang nào để hiển thị."
+ "This step left no page to show.": "Bước này không để lại trang nào để hiển thị.",
+ "Install Git for Windows (git-scm.com/downloads/win) in its default folder, Program Files, then check again.": "Hãy cài Git for Windows (git-scm.com/downloads/win) vào thư mục mặc định của nó, Program Files, rồi kiểm tra lại.",
+ "Git for Windows {version} is older than Haskap needs: install the current Git for Windows (git-scm.com/downloads/win), then check again.": "Git for Windows {version} cũ hơn mức Haskap cần: hãy cài Git for Windows bản hiện tại (git-scm.com/downloads/win), rồi kiểm tra lại."
 }

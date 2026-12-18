@@ -2633,5 +2633,7 @@
  "{name} runs on a machine you add, not on this computer": "{name} आपके द्वारा जोड़ी गई मशीन पर चलता है, इस कंप्यूटर पर नहीं",
  "✓ Machine ready": "✓ मशीन तैयार",
  "It can be shown only on the computer Haskap runs on.": "इसे सिर्फ़ उसी कंप्यूटर पर दिखाया जा सकता है जिस पर Haskap चल रहा है।",
- "This step left no page to show.": "इस चरण ने दिखाने के लिए कोई पेज नहीं छोड़ा।"
+ "This step left no page to show.": "इस चरण ने दिखाने के लिए कोई पेज नहीं छोड़ा।",
+ "Install Git for Windows (git-scm.com/downloads/win) in its default folder, Program Files, then check again.": "Git for Windows (git-scm.com/downloads/win) को उसके डिफ़ॉल्ट फ़ोल्डर, Program Files, में इंस्टॉल करें, फिर दोबारा जाँचें।",
+ "Git for Windows {version} is older than Haskap needs: install the current Git for Windows (git-scm.com/downloads/win), then check again.": "Git for Windows {version} उससे पुराना है जितना Haskap को चाहिए: मौजूदा Git for Windows (git-scm.com/downloads/win) इंस्टॉल करें, फिर दोबारा जाँचें।"
 }
