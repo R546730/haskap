@@ -474,7 +474,9 @@ export HOME=/home/{USER} USER={USER} LOGNAME={USER} LANG=C.UTF-8 \\
 unset DBUS_SESSION_BUS_ADDRESS
 i=0
 while [ ! -S "$XDG_RUNTIME_DIR/bus" ]; do
-  i=$((i+1)); [ $i -le 1200 ] || {{ echo "its user manager did not start" >&2; exit 125; }}
+  i=$((i+1)); [ $i -le 1200 ] || {{
+    echo "its user manager did not start ($(systemctl is-active user@{UID}.service 2>&1))" >&2
+    exit 125; }}
   sleep 0.1
 done
 exec systemd-run --user --scope --quiet --collect --slice=haskap.slice -- /bin/sh -c "$1"
@@ -508,9 +510,13 @@ def apt_sources(snapshot: str) -> str:
 # Returns: The script (run as the guest's root once, at setup) that makes it what Haskap needs:
 #   Debian's PACKAGES from the pinned snapshot, USER with no password and no sudo, ENTER, the
 #   folders of a run's places (GUEST_DRIVES) and Haskap's data, USER's manager kept running
-#   (linger) and, on QEMU, this PC's own address refused (``qemu``).
-def first_boot_script(snapshot: str, qemu: bool = False) -> str:
+#   (linger) and, on QEMU, this PC's own address refused (``qemu``) and USER's slice held to
+#   ``memory_mb`` (WSL sets it at each start instead: wsl_start; QEMU's guest has no root after
+#   this, and its whole memory is the setting's too, -m).
+def first_boot_script(snapshot: str, qemu: bool = False, memory_mb: int = 0) -> str:
     files = {"/etc/apt/sources.list.d/debian.sources": apt_sources(snapshot), ENTER: ENTER_SCRIPT}
+    if qemu and memory_mb:
+        files[f"/etc/systemd/system/user-{UID}.slice.d/50-haskap.conf"] = slice_limit(memory_mb)
     lines = ["set -eu", "export DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8",
              "rm -f /etc/apt/sources.list"]
     for path, text in files.items():
@@ -533,7 +539,11 @@ def first_boot_script(snapshot: str, qemu: bool = False) -> str:
                    "# Haskap: this PC's own address (QEMU's 10.0.2.2) is refused.\nflush ruleset\n"
                    "table inet haskap {\n chain out {\n  type filter hook output priority 0;\n"
                    "  ip daddr 10.0.2.2 reject\n }\n}\nHASKAP_EOF"),
-                  "systemctl enable nftables.service"]
+                  # (In force now, not only from the next boot: setup goes on in this one.)
+                  "systemctl enable nftables.service", "systemctl restart nftables.service",
+                  # USER's manager running from now on (its login over SSH needs it).
+                  "systemctl daemon-reload",
+                  f"loginctl enable-linger {USER}", f"systemctl start user@{UID}.service"]
     return "\n".join(lines) + "\n"
 
 
@@ -909,7 +919,8 @@ def cloud_init(k: dict) -> tuple[str, str]:
         "write_files": [{"path": "/etc/ssh/sshd_config.d/40-haskap.conf", "content": sshd,
                          "permissions": "0644", "owner": "root:root"},
                         {"path": "/var/lib/haskap/first-boot.sh",
-                         "content": first_boot_script(snap, qemu=True),
+                         "content": first_boot_script(snap, qemu=True,
+                                                      memory_mb=settings()["memory_mb"]),
                          "permissions": "0700", "owner": "root:root"}],
         "runcmd": [["sh", "/var/lib/haskap/first-boot.sh"],
                    ["sh", "-c", "sshd -t && systemctl try-reload-or-restart ssh"],

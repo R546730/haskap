@@ -246,8 +246,15 @@ def test_the_first_boot_installs_from_the_snapshot_and_gives_no_sudo():
     assert f"-m 0700 {windows_vm.GUEST_HOME}" in script
     # This PC's own address is refused in the QEMU guest alone (WSL has no such address).
     assert "10.0.2.2" not in script
-    assert "ip daddr 10.0.2.2 reject" in windows_vm.first_boot_script("20261123T000000Z",
-                                                                      qemu=True)
+    qemu = windows_vm.first_boot_script("20261123T000000Z", qemu=True)
+    assert "ip daddr 10.0.2.2 reject" in qemu
+    # In force in the boot that goes on with the setup, not only from the next one, and the
+    # user's manager running for its logins.
+    assert "systemctl restart nftables.service" in qemu
+    assert "loginctl enable-linger haskap" in qemu and "systemctl start user@1000.service" in qemu
+    held = windows_vm.first_boot_script("20261123T000000Z", qemu=True, memory_mb=1024)
+    assert "user-1000.slice.d/50-haskap.conf" in held and "MemoryMax=1024M" in held
+    assert held.index("MemoryMax=1024M") < held.index("systemctl start user@1000.service")
     with pytest.raises(MachineError):
         windows_vm.first_boot_script("latest")
 
