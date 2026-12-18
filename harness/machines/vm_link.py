@@ -120,7 +120,8 @@ def _close(s: socket.socket) -> None:
 
 # One connection carried as a channel: what arrives for it is written to its socket by a thread
 # of its own (so one slow socket holds only its own frames, up to QUEUED of them), and what its
-# socket sends is read by another and sent as frames.
+# socket sends is read by another and sent as frames, once ``reading`` is called (so a channel
+# this side opens sends nothing before its OPEN frame).
 class _Channel:
 
     def __init__(self, link: Link, ch: int, sock: socket.socket) -> None:
@@ -128,6 +129,9 @@ class _Channel:
         self.out: queue.Queue = queue.Queue(QUEUED)
         self.closed = False
         threading.Thread(target=self._write, daemon=True).start()
+
+    # Starts sending what the socket sends.
+    def reading(self) -> None:
         threading.Thread(target=self._read, daemon=True).start()
 
     # Sends what the socket sends, then EOF (its end) or CLOSE (an error).
@@ -202,8 +206,13 @@ class Link:
             ch, self.next = self.next, self.next + 2
         return ch
 
-    def add(self, ch: int, sock: socket.socket) -> None:
-        self.chans[ch] = _Channel(self, ch, sock)
+    # Carries ``sock`` as channel ``ch``; what it sends is sent from now on unless ``reading``
+    # is False (the caller then starts it). Returns: The channel.
+    def add(self, ch: int, sock: socket.socket, reading: bool = True) -> _Channel:
+        c = self.chans[ch] = _Channel(self, ch, sock)
+        if reading:
+            c.reading()
+        return c
 
     def drop(self, ch: int) -> None:
         c = self.chans.pop(ch, None)
@@ -270,7 +279,8 @@ def _skip_to_magic(f) -> bool:
 
 
 # Accepts connections on ``srv`` and opens each as a channel, ``hello`` (the OPEN frame's
-# payload) telling the other side where it goes.
+# payload) telling the other side where it goes. What a connection sends is carried only after
+# its OPEN frame, or the other side would drop it as for no channel.
 def _accepting(link: Link, srv: socket.socket, hello: bytes) -> None:
     while not link.gone.is_set():
         try:
@@ -278,8 +288,9 @@ def _accepting(link: Link, srv: socket.socket, hello: bytes) -> None:
         except OSError:
             return
         ch = link.new()
-        link.add(ch, conn)
+        c = link.add(ch, conn, reading=False)
         link.send(OPEN, ch, hello)
+        c.reading()
 
 
 # ---------------------------------------------------------------- this PC's side

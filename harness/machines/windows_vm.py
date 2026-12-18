@@ -746,7 +746,8 @@ def guest_requirements(lock: str) -> str:
 
 
 # Makes the guest's copy of Haskap the one here (sent as an archive when it differs) and its
-# small Python environment (GUEST_WHEELS, pinned by hash). The VM must be running.
+# small Python environment (GUEST_WHEELS, pinned by hash), and the pinned uv that installs
+# entries there. The VM must be running.
 # Errors: MachineError with what failed.
 def provision(*, progress=None, runner_=None) -> None:
     from harness.paths import harness_root
@@ -780,6 +781,15 @@ def provision(*, progress=None, runner_=None) -> None:
                          .splitlines()[-8:])
         raise MachineError("Haskap's Linux side did not finish in this PC's Linux VM:\n{tail}",
                            tail=tail)
+    # The pinned uv, which installs entries' Python environments there (checked by its sha256,
+    # as ./setup.sh does on Linux).
+    uv = call(guest_env() + f"{guest_python()} -c 'from harness.runtime.toolchain_install "
+              "import install_uv; print(install_uv())' 2>&1 | tail -n 8; "
+              + guest_env() + f"{guest_python()} -c 'from harness.runtime import toolchains; "
+              "raise SystemExit(toolchains.pinned_uv() is None)'", timeout=SETUP_TIMEOUT)
+    if uv.returncode != 0:
+        raise MachineError("Haskap's Linux side did not finish in this PC's Linux VM:\n{tail}",
+                           tail=str(uv.stdout or "").strip()[-600:])
     _save(source=stamp, ready=True, set_up=time.time())
 
 

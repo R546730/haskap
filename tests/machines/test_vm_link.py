@@ -4,7 +4,8 @@
 #   this Python): the command's input and output and its exit status come through; a "local"
 #   forward joins a socket here to one on the guest's side and a "reverse" forward the other
 #   way; the guest's side can reach only the sockets this side listed (by number), never
-#   another; what the transport prints before the link starts is skipped; the guest's sockets
+#   another; a new connection's data never goes ahead of its OPEN frame; what the transport
+#   prints before the link starts is skipped; the guest's sockets
 #   are removed when the session ends.
 # Used by: pytest (scripts/run_tests.py collects it).
 
@@ -15,6 +16,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -103,6 +105,7 @@ def test_a_local_forward_joins_a_socket_here_to_one_there(tmp_path):
         assert p.stdout.readline().strip() == b"ready"
         for word in ("one", "two"):
             with vm_link.connect(str(here)) as s:
+                s.settimeout(30)
                 s.sendall(word.encode() + b"\n")
                 assert s.makefile("rb").readline() == word.upper().encode() + b"\n"
     finally:
@@ -151,6 +154,49 @@ def test_the_guest_reaches_only_the_sockets_this_side_listed(tmp_path):
     finally:
         other.close()
         listed.close()
+
+
+# Keeps the frames a Link writes, as (kind, channel, payload).
+class _Frames:
+    def __init__(self) -> None:
+        self.frames: list[tuple[int, int, bytes]] = []
+
+    def write(self, frame: bytes) -> None:
+        kind, ch, _n = vm_link._HEAD.unpack(frame[:vm_link._HEAD.size])
+        self.frames.append((kind, ch, frame[vm_link._HEAD.size:]))
+
+    def flush(self) -> None:
+        pass
+
+
+def test_a_connection_sends_nothing_before_its_open_frame(tmp_path):
+    # What a new connection sends at once is carried only after its OPEN frame (the other side
+    # drops data for a channel it has not been told of), however slowly the channel is set up.
+    tx = _Frames()
+    link = vm_link.Link(None, tx, 1)
+    real_add = link.add
+
+    def slow_add(*args, **kwargs):
+        c = real_add(*args, **kwargs)
+        time.sleep(0.3)
+        return c
+
+    link.add = slow_add
+    srv = vm_link.listen(str(tmp_path / "here.sock"))
+    threading.Thread(target=vm_link._accepting, args=(link, srv, b"{}"), daemon=True).start()
+    try:
+        with vm_link.connect(str(tmp_path / "here.sock")) as s:
+            s.sendall(b"at once\n")
+            deadline = time.monotonic() + 10
+            while len(tx.frames) < 2 and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert [(k, ch) for k, ch, _p in tx.frames[:2]] == [(vm_link.OPEN, 1),
+                                                                (vm_link.DATA, 1)]
+            assert tx.frames[1][2] == b"at once\n"
+    finally:
+        link.gone.set()
+        link.close_all()
+        vm_link._close(srv)
 
 
 def test_the_link_needs_its_magic_and_refuses_an_oversized_frame():

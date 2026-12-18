@@ -10,7 +10,8 @@
 #   default devices, SSH on this PC's loopback alone and this PC's address refused; the paths of
 #   a run cross as the guest's and come back; a run's session forwards only the run's own
 #   sockets through the link; the guest's Python environment is the pinned wheels its Linux
-#   side imports; which entries run there, and what Windows says of them; the Settings
+#   side imports, and setting it up installs the pinned uv; which entries run there, and what
+#   Windows says of them; the Settings
 #   actions.
 # Used by: pytest (scripts/run_tests.py collects it).
 
@@ -519,6 +520,40 @@ def test_the_guests_environment_is_the_pinned_wheels_its_linux_side_imports():
     assert {t for t in tops if not t.startswith("_cython")} <= wheel_modules, tops
     with pytest.raises(MachineError):
         windows_vm.guest_requirements("pydantic==2.0 \\\n    --hash=sha256:00\n")
+
+
+# Setting the guest up copies Haskap there, makes its environment from the pinned wheels and
+# installs the pinned uv (which installs entries' environments there), each with Haskap's
+# home there; the guest is ready only when that uv is in place, and nothing is sent again
+# while Haskap's files are the same.
+def test_setting_the_guest_up_installs_the_pinned_uv_there(monkeypatch, tmp_path):
+    import harness.paths
+
+    src = tmp_path / "haskap"
+    (src / "harness").mkdir(parents=True)
+    (src / "harness" / "x.py").write_text("", encoding="utf-8")
+    shutil.copy(ROOT / "requirements.lock", src / "requirements.lock")
+    monkeypatch.setattr(harness.paths, "harness_root", lambda: src)
+    calls, uv_there = [], [False]
+
+    def call(command, *, stdin=None, input=None, timeout=0):
+        calls.append(command)
+        fails = "pinned_uv() is None" in command and not uv_there[0]
+        return SimpleNamespace(returncode=1 if fails else 0, stdout="no uv", stderr="")
+
+    with pytest.raises(MachineError):
+        windows_vm.provision(runner_=call)
+    assert not windows_vm.state().get("ready")
+    uv = calls[-1]
+    assert "install_uv()" in uv and uv.count(f"HASKAP_HOME={windows_vm.GUEST_HOME}") == 2
+    assert uv.index("install_uv()") < uv.index("pinned_uv() is None")
+    uv_there[0] = True
+    calls.clear()
+    windows_vm.provision(runner_=call)
+    assert windows_vm.state()["ready"] is True and any("install_uv()" in c for c in calls)
+    calls.clear()
+    windows_vm.provision(runner_=call)
+    assert calls == []
 
 
 # ---------------------------------------------------------------- which entries run there
