@@ -319,7 +319,51 @@ def serve(port: int, path: str, unix=None, intercept: str | None = None,
         threading.Thread(target=_pipe, args=(up, conn), daemon=True).start()
 
 
+# The access list it gives itself: SYSTEM and its owner, nothing else (the form of
+# adapters/_shared/injail/confine.py protect_process, which this, run with -I, cannot import).
+_PRIVATE_PROCESS_SDDL = "D:P(A;;GA;;;SY)(A;;GA;;;OW)"
+
+
+# Gives this process an access list no other process of its AppContainer passes, so none can
+# open it to read its memory: every request of the jail's programs (each holding the run's
+# grant in its Authorization header) passes through its buffers, and a Windows process of a
+# container may otherwise read every other's. What it relays is no one else's to read.
+# Returns: whether it now is (False when Windows refuses).
+def protect_self() -> bool:
+    import ctypes
+    from ctypes import wintypes
+
+    try:
+        advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        sd = ctypes.c_void_p()
+        if not advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                _PRIVATE_PROCESS_SDDL, 1, ctypes.byref(sd), None):
+            return False
+        try:
+            dacl, present, defaulted = ctypes.c_void_p(), wintypes.BOOL(), wintypes.BOOL()
+            if not advapi.GetSecurityDescriptorDacl(sd, ctypes.byref(present), ctypes.byref(dacl),
+                                                    ctypes.byref(defaulted)):
+                return False
+            advapi.SetSecurityInfo.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.DWORD,
+                                               ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                                               ctypes.c_void_p]
+            kernel.GetCurrentProcess.restype = wintypes.HANDLE
+            # SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION.
+            return advapi.SetSecurityInfo(kernel.GetCurrentProcess(), 6, 0x4 | 0x80000000,
+                                          None, None, dacl, None) == 0
+        finally:
+            kernel.LocalFree(sd)
+    except (OSError, AttributeError):
+        return False
+
+
+# Serves (see the module header), once it is closed to the jail's other programs; when it cannot
+# be, it ends without "ready", so the entry's program is never started.
 def main(argv: list[str]) -> None:
+    if sys.platform == "win32" and not protect_self():
+        raise SystemExit("windows_forward: this relay could not be closed to the jail's other "
+                         "programs, which would read the run's requests from it; not started")
     mail = "--mail" in argv[2:]
     argv = [a for i, a in enumerate(argv) if i < 2 or a != "--mail"]
     intercept = None

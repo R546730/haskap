@@ -1001,6 +1001,91 @@ def test_a_served_socket_answers_in_the_jail_at_its_named_port(tmp_path):
     assert lines[1] == "False", p.stdout
 
 
+# Checks that a jail's forwarders run on the interpreter itself, never on a virtual environment's
+# python.exe, which starts it holding a handle to it with every right (windows_jail.relay_python).
+def test_a_forwarder_runs_on_the_interpreter_itself_not_a_starter(tmp_path, monkeypatch):
+    base = tmp_path / "base" / "python.exe"
+    base.parent.mkdir()
+    base.write_bytes(b"")
+    starter = tmp_path / "venv" / "Scripts" / "python.exe"
+    starter.parent.mkdir(parents=True)
+    starter.write_bytes(b"")
+    monkeypatch.setattr(sys, "executable", str(starter))
+    monkeypatch.setattr(sys, "_base_executable", str(base), raising=False)
+    assert windows_jail.relay_python(str(starter)) == str(base)
+    other = tmp_path / "other" / "python.exe"
+    assert windows_jail.relay_python(str(other)) == str(other)
+
+
+# Checks, in a real AppContainer of this PC, that no program of the jail can open its forwarder
+# to read its memory (windows_forward.protect_self), through which every request passes with the
+# run's grant: after one went through it, every process the program may open for reading is
+# looked at, and none is the forwarder.
+@pytest.mark.skipif(sys.platform != "win32" or bool(windows_jail.problem()),
+                    reason="Windows' sandbox")
+def test_no_program_of_the_jail_can_read_its_forwarder(tmp_path):
+    import shutil
+    import subprocess
+    import tempfile
+    import threading
+
+    work = tmp_path / "w"
+    work.mkdir()
+    short = Path(tempfile.mkdtemp(prefix="hs-", dir=str(windows_jail.scratch_root())))
+    sock = short / "s.sock"
+    srv = winsock_unix.unix_listen(str(sock))
+
+    def answer():
+        while True:
+            try:
+                c, _ = srv.accept()
+            except OSError:
+                return
+            c.recv(4096)
+            c.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+            c.close()
+
+    threading.Thread(target=answer, daemon=True).start()
+    code = r'''
+import ctypes, os, urllib.request
+from ctypes import wintypes as w
+print(urllib.request.urlopen(os.environ["HX_AT"] + "/x", timeout=20).read().decode())
+k = ctypes.WinDLL("kernel32")
+k.OpenProcess.restype = w.HANDLE
+k.CloseHandle.argtypes = [w.HANDLE]
+nt = ctypes.WinDLL("ntdll").NtQueryInformationProcess
+nt.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.ULONG, ctypes.c_void_p]
+opened = []
+for pid in range(4, 262144, 4):
+    h = k.OpenProcess(0x0410, False, pid) if pid != os.getpid() else None
+    if not h:
+        continue
+    line = ctypes.create_string_buffer(65536)
+    if nt(h, 60, line, len(line), None) == 0:
+        size = ctypes.c_ushort.from_buffer(line).value
+        at = ctypes.c_void_p.from_buffer(line, 8).value
+        opened.append(ctypes.wstring_at(at, size // 2) if at else "")
+    k.CloseHandle(h)
+# (Not this program's own starter, whose command line is this code.)
+print("forwarders read:", sum("windows_forward.py" in o and "forwarders read" not in o
+                              for o in opened))
+'''
+    try:
+        layout = jail.JailSpec(chdir=work, mounts=(
+            jail.rw(work), ("--unshare-net",), (windows_jail.SERVE_MOUNT, str(sock), "9333"),
+            ("--setenv", "HX_AT", "http://127.0.0.1:9333")))
+        argv = jail.argv(layout, ["/usr/bin/python3", "-c", code],
+                         missing=RuntimeError("no sandbox"))
+        env = {k: os.environ[k] for k in ("SystemRoot", "LOCALAPPDATA") if k in os.environ}
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=1800, env=env, cwd=work,
+                           check=False)
+    finally:
+        srv.close()
+        shutil.rmtree(short, ignore_errors=True)
+    assert p.returncode == 0, (p.stdout, p.stderr[-1500:])
+    assert p.stdout.splitlines() == ["ok", "forwarders read: 0"], (p.stdout, p.stderr[-1500:])
+
+
 # Checks, in a real AppContainer of this PC, that appdirs (whose Windows lookup asks the shell
 # through pywin32 and fails there) finds its data folders in the jail's own environment.
 @pytest.mark.skipif(sys.platform != "win32" or bool(windows_jail.problem()),

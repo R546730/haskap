@@ -403,7 +403,7 @@ def _forwarder(plan: dict, fwd: dict, container, env: dict[str, str], limits, jo
     told = os.pipe() if mail is not None else None
     try:
         started = windows_sandbox.start(
-            [plan["python"], "-I", fwd["script"], str(fwd["port"]), fwd["socket"], *more,
+            [plan.get("relay_python") or plan["python"], "-I", fwd["script"], str(fwd["port"]), fwd["socket"], *more,
              *(("--mail",) if told else ())],
             container=container, cwd=os.path.dirname(fwd["script"]),
             env=_base_env(env), limits=limits, job_name=job, stdout=msvcrt.get_osfhandle(w),

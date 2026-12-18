@@ -575,6 +575,19 @@ def build(layout: JailSpec, inner: Sequence[str], *, home: str | None = None,
         raise
 
 
+# Returns: The interpreter ``python`` starts: itself, or, for a virtual environment's python.exe
+#   (which only starts its base interpreter, keeping a handle to it with every right), that base
+#   interpreter. A forwarder runs on it (stdlib alone, -I), so that no program of the jail can
+#   open such a starter and take its handle to the forwarder, closed to them
+#   (windows_forward.protect_self), through which every request passes with the run's grant.
+def relay_python(python: str) -> str:
+    if os.path.realpath(python) == os.path.realpath(sys.executable):
+        base = getattr(sys, "_base_executable", "") or ""
+        if base and os.path.isfile(base):
+            return base
+    return python
+
+
 # Returns: A free TCP port on this PC's loopback, for one launch's forwarder.
 def free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -862,6 +875,8 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
         "grants": [[p, a] for p, a in grants.items()],
         "forward": forward,
         "python": python,
+        # Its forwarders' interpreter (relay_python).
+        "relay_python": relay_python(python),
         "limits": {"memory_mb": memory_mb, "max_processes": max_processes},
         "ledger": str(scratch / LEDGER_NAME),
         "env": {k: _rewrite(v, ordered) for k, v in env.items()},
