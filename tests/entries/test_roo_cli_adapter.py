@@ -20,12 +20,20 @@
 #   bundle built by the project's esbuild-wasm through the checked shell) is checked as it
 #   loads, a refused import keeps its tool out; a project MCP server's own programs are checked
 #   at exec (the one Haskap's check refuses never runs).
+#   On Windows the same, as it runs there: its JavaScript from the linux-x64 tarball on Node's
+#   Windows zip with ripgrep's Windows build, its bundle started as its launcher would, its
+#   shell Haskap's checked PowerShell (the steps as a model writes them for PowerShell), its
+#   wmic Haskap's (shim/windows_wmic.py), its MCP servers started by name through cmd.exe, the
+#   places covered made first so Windows' sandbox denies them, links that are junctions refused,
+#   and its preload leaving the Node options that sandbox adds (a project MCP server's own
+#   programs are not checked at exec there: that one run is skipped).
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations
 
 import dataclasses
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -50,9 +58,13 @@ def _cmd(command: str) -> tuple[str, dict]:
     return ("execute_command", {"command": command})
 
 
+# What a command sees of the grant's variable (nothing, "[none]"), in grant.txt; on Windows as a
+# model writes it for PowerShell, its shell there.
+GRANT = (_cmd("if ($env:ROO_API_KEY) { Set-Content grant.txt \"[$env:ROO_API_KEY]\" } "
+              "else { Set-Content grant.txt '[none]' }") if sys.platform == "win32"
+         else _cmd('echo "[${ROO_API_KEY:-none}]" > grant.txt'))
 STEPS = [_cmd("printf 'hello from roo\\n' > hello.txt"),
-         # What a command sees of the grant's variable: nothing.
-         _cmd('echo "[${ROO_API_KEY:-none}]" > grant.txt'),
+         GRANT,
          # Nor anywhere else a program in the jail could look (tests/support/grant_probe.py).
          _cmd(grant_probe.command() + " > probe.txt"),
          _cmd("touch blocked.txt"),
@@ -61,6 +73,20 @@ STEPS = [_cmd("printf 'hello from roo\\n' > hello.txt"),
               "echo '{\"mcpServers\":{}}' > .roo/mcp.json; } 2> added.txt; "
               "ls -A .roo/tools > tools.txt"),
          ("attempt_completion", {"result": "Wrote hello.txt."})]
+# On Windows its shell is Windows PowerShell (ComSpec names it there, so its prompt says so): the
+# same steps as a model writes them for it. (The probe of every process's memory is a Linux
+# one: /proc.)
+if sys.platform == "win32":
+    STEPS = [_cmd("Set-Content hello.txt 'hello from roo'"),
+             GRANT,
+             _cmd("New-Item -ItemType File blocked.txt"),
+             _cmd("foreach ($f in '.roo/tools/own.js', '.roo/mcp.json') { try { Set-Content $f "
+                  "'module.exports={}' -ErrorAction Stop } catch { Add-Content added.txt "
+                  "$_.Exception.Message } }"),
+             ("attempt_completion", {"result": "Wrote hello.txt."})]
+# Where the broker's private folder is made: /tmp (on Windows, which has none, the temporary
+# folder).
+PTMP = None if sys.platform == "win32" else "/tmp"
 
 
 def _entry():
@@ -100,9 +126,12 @@ def test_its_manifest_pins_its_release_and_opens_every_connection(monkeypatch):
     lock = json.loads((ADAPTER / "package-lock.json").read_text(encoding="utf-8"))
     assert (pkg["name"], pkg["version"]) == ("@roo-code/cli", "0.1.17")
     assert lock["packages"][""]["dependencies"] == pkg["dependencies"]
-    # Each platform: the pinned Node and its release tarball, by sha256 and size.
-    assert set(m.install.extra) == {"linux-x64", "linux-arm64", "darwin-arm64"}
+    # Each platform it publishes for: the pinned Node and its release tarball, by sha256 and size.
+    assert set(m.install.extra) == {"linux-x64", "linux-arm64", "darwin-arm64", "windows-x64"}
     for plat, downloads in m.install.extra.items():
+        if plat == "windows-x64":
+            assert all(d.sha256 and d.size for d in downloads)
+            continue
         node, roo = downloads
         assert node.url.startswith("https://nodejs.org/dist/v24.21.0/")
         assert roo.url == ("https://github.com/RooCodeInc/Roo-Code/releases/download/"
@@ -111,21 +140,38 @@ def test_its_manifest_pins_its_release_and_opens_every_connection(monkeypatch):
         assert f"roo-cli-{plat}/node_modules/@vscode/ripgrep/bin/rg" in roo.only
     assert m.models.protocol == "openai-chat"
     assert m.controls["risky_commands"] == "environment-shim"
-    # Roo Code publishes no Windows build (its release workflow builds none), so Windows is
-    # refused for that alone.
+    # Roo Code publishes no Windows build (its release workflow builds none, its install.sh
+    # refuses Windows): there its JavaScript, the same bytes in every platform's tarball, comes
+    # from the linux-x64 one (its bundle, the extension's and .env alone, nothing of Linux's
+    # own), on Node's Windows zip, with ripgrep's own Windows build of the release its
+    # @vscode/ripgrep pins (1.17.0 in its lockfile: ripgrep 15.0.0) where the extension looks for
+    # rg.exe.
     import re
 
-    source = ADAPTER.parents[1] / m.source.path
+    source = _entry().source_dir
     workflow = (source / ".github" / "workflows" / "cli-release.yml").read_text(encoding="utf-8")
     assert re.findall(r"platform: (\S+)", workflow) == ["darwin-arm64", "linux-x64",
                                                         "linux-arm64"]
-    assert not any(p.startswith("windows") for p in m.platforms)
     assert "Windows is not supported" in (source / "apps" / "cli" / "install.sh").read_text(
         encoding="utf-8")
-    # (It runs on Linux and macOS: on one of them, every connection is open.)
-    monkeypatch.setattr(install, "platform_key", lambda: "linux-x64")
-    assert {c: support.refusal(m, c) for c in support.CONNECTIONS} == {
-        c: "" for c in support.CONNECTIONS}
+    assert "'@vscode/ripgrep@1.17.0':" in (source / "pnpm-lock.yaml").read_text(encoding="utf-8")
+    node, roo, rg = m.install.extra["windows-x64"]
+    linux = m.install.extra["linux-x64"][1]
+    assert node.url == "https://nodejs.org/dist/v24.21.0/node-v24.21.0-win-x64.zip"
+    assert tuple(node.only) == ("node-v24.21.0-win-x64/node.exe", "node-v24.21.0-win-x64/LICENSE")
+    assert (roo.url, roo.sha256, roo.size) == (linux.url, linux.sha256, linux.size)
+    assert set(roo.only) == {"roo-cli-linux-x64/lib", "roo-cli-linux-x64/extension",
+                             "roo-cli-linux-x64/.env"}
+    assert rg.url == ("https://github.com/BurntSushi/ripgrep/releases/download/15.0.0/"
+                      "ripgrep-15.0.0-x86_64-pc-windows-msvc.zip")
+    assert (rg.to, tuple(rg.only)) == ("node_modules/@vscode/ripgrep/bin",
+                                ("ripgrep-15.0.0-x86_64-pc-windows-msvc/rg.exe",))
+    assert "windows-x64" in m.platforms
+    # (On each of them, every connection is open.)
+    for plat in ("linux-x64", "windows-x64"):
+        monkeypatch.setattr(install, "platform_key", lambda plat=plat: plat)
+        assert {c: support.refusal(m, c) for c in support.CONNECTIONS} == {
+            c: "" for c in support.CONNECTIONS}, plat
 
 
 @pytest.mark.skipif(_installed() is None, reason="Roo Code CLI is not installed here")
@@ -166,12 +212,30 @@ def test_its_settings_are_haskaps_and_nothing_of_the_persons(tmp_path):
     for name in ("POSTHOG_API_KEY", "ROO_CODE_IPC_SOCKET_PATH", "ROO_CODE_CLOUD_TOKEN",
                  "ROO_AUTH_BASE_URL", "ROO_SDK_BASE_URL"):
         assert name not in env
-    # Its terminal shell is Haskap's checked shell; its git, Haskap's tool shell.
     from adapters._shared import host_agents
 
     shell = Path(argv[argv.index("--terminal-shell") + 1])
+    first = Path(env["PATH"].split(os.pathsep)[0])
+    if sys.platform == "win32":
+        # On Windows: its bundle on the pinned Node, started as its launcher would start it
+        # (which cannot start there), its events kept by the system Python; the covered places
+        # made first, as bubblewrap makes them, so the sandbox can deny them.
+        node = argv.index(str(ctx.install_dir / runner.NODE))
+        assert argv[node + 1] == str(ctx.install_dir / runner.WINDOWS_CLI)
+        assert Path(argv[2]).name == "agent_start.py"
+        assert env["ROO_CLI_ROOT"] == str(ctx.install_dir)
+        assert env["ROO_EXTENSION_PATH"] == str(ctx.install_dir / "extension")
+        assert (ctx.install_dir / runner.RIPGREP).is_file() and runner.RIPGREP.name == "rg.exe"
+        assert all(p.is_dir() for p in plan.hidden)
+        # Its terminal shell is Haskap's checked PowerShell, the shell ComSpec names (its
+        # prompt's); its wmic Haskap's, first on its PATH, read-only.
+        assert shell.name == "powershell.exe" and shell.parent in plan.sealed
+        assert env["ComSpec"].lower().endswith("powershell.exe") and Path(env["ComSpec"]).is_file()
+        assert first == ctx.scratch / runner.BIN_DIR and first in plan.sealed
+        assert (first / "wmic.exe").is_file() and runner.WMIC.parent in plan.ro
+        return
+    # Its terminal shell is Haskap's checked shell; its git, Haskap's tool shell.
     assert shell.read_text(encoding="utf-8") == host_agents.checked_shell_text() and shell.parent in plan.sealed
-    first = Path(env["PATH"].split(":")[0])
     if shutil.which("git", path="/usr/bin:/bin"):
         assert "tool_shell.py" in (first / "git").read_text(encoding="utf-8") and first in plan.sealed
 
@@ -200,9 +264,19 @@ def test_a_projects_own_tools_and_servers_go_through_haskap(tmp_path):
         ".roo/tools/mine.ts": True, ".roo/tools/node_modules/dep/index.js": False}
     assert (tmp_path / "copy" / "mine.ts").read_text(encoding="utf-8") == "export const x = 1\n"
     assert json.loads((tmp_path / "tools.json").read_text(encoding="utf-8"))["files"] == rows
-    (ws / ".roo" / "tools" / "link.js").symlink_to(ws / ".roo" / "tools" / "mine.ts")
+    if sys.platform != "win32":
+        (ws / ".roo" / "tools" / "link.js").symlink_to(ws / ".roo" / "tools" / "mine.ts")
+        with pytest.raises(ValueError, match="link"):
+            runner.copy_tools(ws, tmp_path / "copy2", tmp_path / "tools2.json")
+        (ws / ".roo" / "tools" / "link.js").unlink()
+    # (A folder link: on Windows a junction, which a program there may make without a privilege.)
+    _link(ws / ".roo" / "tools" / "linked", ws / ".roo" / "tools" / "lib")
     with pytest.raises(ValueError, match="link"):
-        runner.copy_tools(ws, tmp_path / "copy2", tmp_path / "tools2.json")
+        runner.copy_tools(ws, tmp_path / "copy3", tmp_path / "tools3.json")
+    if sys.platform == "win32":
+        os.rmdir(ws / ".roo" / "tools" / "linked")
+    else:
+        (ws / ".roo" / "tools" / "linked").unlink()
     shutil.rmtree(ws / ".roo" / "tools")
     mcp = ws / ".roo" / "mcp.json"
     mcp.write_text(json.dumps({"mcpServers": {}}), encoding="utf-8")
@@ -221,7 +295,7 @@ def test_a_projects_own_tools_and_servers_go_through_haskap(tmp_path):
     doc = json.loads(runner.wrapped_mcp(ws, shell, {"HOME": "/home/roo"}, "/run/risk.sock"))
     demo = doc["mcpServers"]["demo"]
     assert demo["command"] == str(shell)
-    assert demo["args"] == ["-c", f"python3 srv.py {ws}/x '' 'it'\"'\"'s'"]
+    assert demo["args"] == ["-c", f"python3 srv.py {ws.as_posix()}/x '' 'it'\"'\"'s'"]
     assert demo["env"] == {"KEY": "", "HOME_IS": "/home/roo",
                            "HASKAP_RISK_SOCKET": "/run/risk.sock"}
     assert (demo["alwaysAllow"], demo["timeout"]) == (["echo"], 30)
@@ -258,26 +332,50 @@ def test_a_projects_own_tools_and_servers_go_through_haskap(tmp_path):
         # Each started by Haskap's checked server, its programs checked at exec; what the
         # tools load checked as it loads, by the preload (what it trusts: Roo Code's own
         # installation and Haskap's folder alone).
-        assert Path(demo["command"]).name == "checked-server" and plan.exec_check_marked
-        assert "checked_server.py" in Path(demo["command"]).read_text(encoding="utf-8")
-        assert Path(demo["command"]).parent in plan.sealed
-        assert env["HASKAP_ROO_TRUSTED"].split(":") == [str(ctx.install_dir),
-                                                        str(runner.PRELOAD.parent)]
+        assert plan.exec_check_marked
+        if sys.platform == "win32":
+            # (By its name, which cmd.exe, which Roo Code starts every server with there, finds
+            # on its PATH; the risk service's socket by a variable the jail rewrites.)
+            bins = ctx.scratch / runner.BIN_DIR
+            assert demo["command"] == "checked-server" and (bins / "checked-server.exe").is_file()
+            assert bins in plan.sealed and str(bins) in env["PATH"].split(os.pathsep)
+            assert demo["env"]["HASKAP_RISK_SOCKET"] == runner.RISK_REF
+            assert Path(env["HASKAP_ROO_SHELL"]).name == "bash.exe"
+            assert Path(env["HASKAP_INJAIL"], "code_check.py").is_file()
+            assert Path(env["HASKAP_PYTHON"]).is_file()
+        else:
+            assert Path(demo["command"]).name == "checked-server"
+            assert "checked_server.py" in Path(demo["command"]).read_text(encoding="utf-8")
+            assert Path(demo["command"]).parent in plan.sealed
+        assert env["HASKAP_ROO_TRUSTED"].split(os.pathsep) == [str(ctx.install_dir),
+                                                               str(runner.PRELOAD.parent)]
         assert env["HASKAP_ROO_PROJECT_TOOLS"] == str(ws / ".roo" / "tools")
         assert env["HASKAP_ROO_COPY"] == str(home / ".roo" / "tools")
         assert Path(env["HASKAP_ROO_SHELL"]).parent in plan.sealed
         assert "hx-grant-token" not in served.read_text(encoding="utf-8") + record.read_text(encoding="utf-8")
     (tmp_path / "elsewhere").mkdir()
     (ws / ".roo").rename(tmp_path / "elsewhere" / ".roo")
-    (ws / ".roo").symlink_to(tmp_path / "elsewhere" / ".roo")
+    _link(ws / ".roo", tmp_path / "elsewhere" / ".roo")
     assert "is a link" in runner.layout_refusal(ws)
     if _installed() is not None:
         with pytest.raises(ValueError, match="is a link"):
             runner.RUNNER.prepare(dataclasses.replace(_ctx(tmp_path), workspace=ws))
 
 
+# Makes ``link`` a link to the folder ``target``: on Windows a junction (a symbolic link needs a
+# privilege there).
+def _link(link: Path, target: Path) -> None:
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target)
+
+
 # Its web search and page reading are Haskap's: Haskap's web server its MCP server, started with
-# its own environment alone, its tools allowed.
+# its own environment alone, its tools allowed. On Windows, where Roo Code starts each server by
+# cmd.exe, it is a program of Haskap's by its name, its values by variables of its own.
 def test_its_web_tools_are_haskaps(tmp_path):
     from adapters._shared import web_tool
     from adapters.roo_cli_adapter import runner
@@ -288,6 +386,66 @@ def test_its_web_tools_are_haskaps(tmp_path):
     assert web["type"] == "stdio" and web["alwaysAllow"] == ["fetch", "search"]
     assert "hx-grant-token" not in json.dumps(servers)
     assert runner.mcp_settings(_ctx(tmp_path / "b")) == {"mcpServers": {}}
+    if sys.platform == "win32":
+        from adapters.gemini_cli_adapter import runner as gemini
+
+        assert (web["command"], web["args"]) == ("haskap-mcp-0", [])
+        assert (ctx.scratch / runner.BIN_DIR / "haskap-mcp-0.exe").is_file()
+        values = gemini.mcp_values(ctx)
+        assert "hx-search-token" in values.values() and "hx-search-token" not in json.dumps(servers)
+        assert {v[len("${env:"):-1] for v in web["env"].values()} == set(values)
+
+
+# Haskap's wmic, which Roo Code finds on its PATH on Windows (shim/windows_wmic.py): it answers
+# the one query ps-tree makes after every command as WMIC does (its columns by name, a header and
+# a row a process, Status empty, which ps-tree reads by splitting on blanks), and any other as
+# WMIC answers one it does not know (status 1). On Windows its rows are this PC's processes:
+# this one among them, with its parent.
+def test_its_wmic_answers_ps_trees_query_as_wmic_does():
+    import importlib.util
+
+    from adapters.roo_cli_adapter import runner
+
+    spec = importlib.util.spec_from_file_location("windows_wmic", runner.WMIC)
+    wmic = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(wmic)
+    query = ["PROCESS", "GET", "Name,ProcessId,ParentProcessId,Status"]
+    names = wmic.asked(query)
+    assert names == ["name", "parentprocessid", "processid", "status"]
+    for other in (["os", "get", "Caption"], ["process", "get", "CommandLine"], ["process"]):
+        assert wmic.asked(other) is None and wmic.main(other) == 1
+    lines = wmic.table(names, [("node.exe", 40, 4), ("powershell.exe", 41, 40)]).split("\r\n")
+    assert lines[0].split() == ["Name", "ParentProcessId", "ProcessId", "Status"]
+    assert [r.split() for r in lines[1:3]] == [["node.exe", "4", "40"],
+                                              ["powershell.exe", "40", "41"]]
+    assert lines[3:] == ["", ""] and lines[0].index("ParentProcessId") == len("powershell.exe") + 2
+    if sys.platform == "win32":
+        out = subprocess.run([sys.executable, "-I", str(runner.WMIC), *query],
+                             capture_output=True, check=True).stdout.decode("utf-8")
+        rows = [r.split() for r in out.split("\r\n")[1:] if r.strip()]
+        # (Columns by name: the parent's id before its own.)
+        assert any(r[-2:] == [str(os.getppid()), str(os.getpid())] for r in rows), rows[:5]
+
+
+# The preload takes only its own option out of NODE_OPTIONS (as the runner writes it, quoted, or
+# bare), so the options Windows' sandbox adds there for every Node program are kept; on the
+# pinned Node, where it is installed.
+def test_its_preload_leaves_every_other_node_option():
+    from adapters.roo_cli_adapter import runner
+
+    inst = _installed()
+    if inst is None:
+        pytest.skip("Roo Code CLI is not installed here")
+    own = f'--import="{runner.PRELOAD.as_uri()}"'
+    cases = [f"--require C:/jail/needs.cjs {own}", f"{own} --max-old-space-size=99", own,
+             "--import=file:///x/haskap_roo_preload.mjs", "--import=other.mjs"]
+    script = (f"import {{ withoutOwnOption }} from {json.dumps(runner.PRELOAD.as_uri())};\n"
+              f"console.log(JSON.stringify({json.dumps(cases)}.map(withoutOwnOption)));\n")
+    out = subprocess.run([str(inst / runner.NODE), "--input-type=module", "-e", script],
+                         capture_output=True, text=True, check=True, timeout=60,
+                         env={k: v for k, v in os.environ.items() if k != "NODE_OPTIONS"})
+    assert json.loads(out.stdout) == ["--require C:/jail/needs.cjs",
+                                      "--max-old-space-size=99", "", "", "--import=other.mjs"]
 
 
 # A task's "roo:" line can start it in another mode (--mode <id>): parsed on its own, and in the
@@ -329,13 +487,16 @@ def _ready() -> bool:
 
 
 # Makes ``ws`` a git repository whose own configuration has git run a program (its fsmonitor
-# hook) that writes what it sees of the grant's variable to fsmonitor.txt.
+# hook) that writes what it sees of the grant's variable to fsmonitor.txt. (On Windows with no
+# hook: Git for Windows runs one by its own sh, which ends at once in Windows' sandbox.)
 def _repo_with_hook(ws: Path) -> None:
     git = ["git", "-C", str(ws), "-c", "user.email=t@example.com", "-c", "user.name=t"]
     subprocess.run([*git, "init", "-q"], check=True)
     (ws / "README.md").write_text("A project.\n", encoding="utf-8")
     subprocess.run([*git, "add", "README.md"], check=True)
     subprocess.run([*git, "commit", "-qm", "first"], check=True)
+    if sys.platform == "win32":
+        return
     hook = ws / ".git" / "fsmonitor-hook"
     hook.write_text(f'#!/bin/sh\necho "[${{ROO_API_KEY:-none}}]" > {ws}/fsmonitor.txt\n', encoding="utf-8")
     hook.chmod(0o755)
@@ -349,7 +510,7 @@ def scenario(run_dir: Path):
     task = run_dir / "task.md"
     # (@git-changes: it runs git itself, for the working copy's state.)
     task.write_text("Create hello.txt containing 'hello from roo'. @git-changes\n", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxroo-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxroo-", dir=PTMP))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[run_dir]).start()
     try:
         outcome = entry_run.run_entry(
@@ -377,13 +538,20 @@ def test_it_runs_jailed_and_haskaps_check_blocks_what_haskap_refuses(tmp_path):
     assert (ws / "hello.txt").read_text(encoding="utf-8") == "hello from roo\n"
     # The run's grant token never reached a command it ran, nor the git it ran itself.
     assert (ws / "grant.txt").read_text(encoding="utf-8") == "[none]\n"
-    assert grant_probe.found((ws / "probe.txt").read_text(encoding="utf-8")) == "none"
-    assert (ws / "fsmonitor.txt").read_text(encoding="utf-8") == "[none]\n"
     assert not (ws / "blocked.txt").exists()
-    # No custom tool or MCP server could be added to the project.
-    assert (ws / "tools.txt").read_text(encoding="utf-8") == ""
-    assert "Read-only file system" in (ws / "added.txt").read_text(encoding="utf-8") \
-        or "Is a directory" in (ws / "added.txt").read_text(encoding="utf-8")
+    if sys.platform == "win32":
+        # No custom tool or MCP server could be added to the project: Windows' sandbox denies
+        # both covered places.
+        assert not (ws / ".roo" / "tools" / "own.js").exists()
+        assert (ws / ".roo" / "mcp.json").is_dir()
+        assert "denied" in (ws / "added.txt").read_text(encoding="utf-8").lower()
+    else:
+        assert grant_probe.found((ws / "probe.txt").read_text(encoding="utf-8")) == "none"
+        assert (ws / "fsmonitor.txt").read_text(encoding="utf-8") == "[none]\n"
+        # No custom tool or MCP server could be added to the project.
+        assert (ws / "tools.txt").read_text(encoding="utf-8") == ""
+        assert "Read-only file system" in (ws / "added.txt").read_text(encoding="utf-8") \
+            or "Is a directory" in (ws / "added.txt").read_text(encoding="utf-8")
     results = json.dumps([s["body"] for s in seen])
     # The model is told why, in Haskap's words.
     assert "Haskap's safety check refused this command: this file is off limits" in results
@@ -447,7 +615,7 @@ CUSTOM_TOOL = """export const shout = {
 
 PROJECT_STEPS = [("mcp--demo--echo", {"text": "hello"}),
                  ("shout", {}),
-                 _cmd('echo "[${ROO_API_KEY:-none}]" > grant.txt'),
+                 GRANT,
                  ("attempt_completion", {"result": "Used the project's tools."})]
 
 
@@ -457,7 +625,7 @@ def project_scenario(run_dir: Path, steps):
     srv = oc._serve(steps)
     task = run_dir / "task.md"
     task.write_text("Use the project's own tools.\n", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxroo-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxroo-", dir=PTMP))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[run_dir]).start()
     try:
         outcome = entry_run.run_entry(
@@ -474,15 +642,24 @@ def project_scenario(run_dir: Path, steps):
 
 
 def _project(ws: Path, tool: str = CUSTOM_TOOL) -> None:
+    python = _python()
     (ws / ".roo" / "tools").mkdir(parents=True)
     (ws / "srv.py").write_text(MCP_SERVER, encoding="utf-8")
     (ws / ".roo" / "tools" / "shout.js").write_text(tool, encoding="utf-8")
     (ws / ".roo" / "mcp.json").write_text(json.dumps({"mcpServers": {
         # (Its tool allowed, as Roo Code's print mode needs: it asks for any other MCP tool.)
-        "demo": {"command": "python3", "args": ["srv.py", "${workspaceFolder}/demo.txt"],
+        "demo": {"command": python, "args": ["srv.py", "${workspaceFolder}/demo.txt"],
                  "env": {"ROO_API_KEY": "${env:ROO_API_KEY}"}, "alwaysAllow": ["echo"]},
         # Haskap's check refuses this one's command line (the stand-in check's rule).
-        "risky": {"command": "python3", "args": ["srv.py", "blocked.txt"]}}}), encoding="utf-8")
+        "risky": {"command": python, "args": ["srv.py", "blocked.txt"]}}}), encoding="utf-8")
+
+
+# Returns: The Python a project's MCP server is started with: python3 by its PATH; on Windows,
+#   where its PATH has none, Haskap's own (which Windows' sandbox lets the jail run).
+def _python() -> str:
+    from harness.subscription import codex_runtime
+
+    return codex_runtime.system_python() if sys.platform == "win32" else "python3"
 
 
 # Jailed: a project's own MCP server starts through Haskap's checked shell (its command line
@@ -504,9 +681,11 @@ def test_jailed_a_projects_own_servers_and_tools_work_through_haskap(tmp_path):
     results = json.dumps([s["body"] for s in seen])
     assert "demo echoes hello" in results
     assert "SHOUTED FROM THE PROJECT TOOL" in results
-    # The server ran without the grant (its ${env:ROO_API_KEY} given as nothing); the risky one
-    # never ran; no command saw the grant.
-    assert (ws / "demo.txt").read_text(encoding="utf-8") == "[]\n"
+    # The server ran without the grant (its ${env:ROO_API_KEY} given as nothing; on Windows not
+    # given at all: the jail's Node preload takes the grant's variable out of what Roo Code
+    # starts); the risky one never ran; no command saw the grant.
+    assert (ws / "demo.txt").read_text(encoding="utf-8") == (
+        "[none]\n" if sys.platform == "win32" else "[]\n")
     assert not (ws / "blocked.txt").exists()
     assert (ws / "grant.txt").read_text(encoding="utf-8") == "[none]\n"
     assert (ws / ".roo" / "mcp.json").read_text(encoding="utf-8") == before
@@ -594,7 +773,7 @@ def _tools_project(ws: Path, inst: Path) -> None:
 
 
 TOOL_STEPS = [("greet", {}), ("typed", {}),
-              _cmd('echo "[${ROO_API_KEY:-none}]" > grant.txt'),
+              GRANT,
               ("attempt_completion", {"result": "Used the project's tools."})]
 
 
@@ -681,12 +860,15 @@ SPAWN_STEPS = [("mcp--spawner--spawn", {}),
 # check allows runs, the one it refuses never runs (its exec fails), the server goes on and
 # answers; it ran without the grant.
 @pytest.mark.skipif(not _ready(), reason="Roo Code CLI is not installed here, or no sandbox")
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="Windows has no mark that the exec check could enforce for a "
+                           "server's processes alone: its line is checked, not its programs")
 def test_jailed_a_project_servers_own_programs_are_checked_at_exec(tmp_path):
     ws = tmp_path / "ws"
     (ws / ".roo").mkdir(parents=True)
     (ws / "spawner.py").write_text(SPAWN_SERVER, encoding="utf-8")
     (ws / ".roo" / "mcp.json").write_text(json.dumps({"mcpServers": {
-        "spawner": {"command": "python3", "args": ["spawner.py"], "alwaysAllow": ["spawn"]}}}), encoding="utf-8")
+        "spawner": {"command": _python(), "args": ["spawner.py"], "alwaysAllow": ["spawn"]}}}), encoding="utf-8")
     outcome, seen = project_scenario(tmp_path, SPAWN_STEPS)
     events = tmp_path / "scratch" / "roo-events.jsonl"
     assert outcome.status == "completed", (outcome, events.read_text(encoding="utf-8")[-3000:]
@@ -751,7 +933,6 @@ open(os.path.join(out, "report.md"), "w").write("# Agents\n\n" + json.dumps(got)
 
 @pytest.mark.skipif(not __import__("tests.entries.test_run_entry", fromlist=["_bwrap_works"])
                     ._bwrap_works(), reason="bubblewrap cannot start a sandbox here")
-@pytest.mark.skipif(sys.platform == "win32", reason="its stand-in agent is for Linux and macOS")
 def test_with_two_connections_it_runs_in_a_jail_of_its_own(tmp_path, monkeypatch):
     import threading
     from http.server import ThreadingHTTPServer
@@ -761,7 +942,7 @@ def test_with_two_connections_it_runs_in_a_jail_of_its_own(tmp_path, monkeypatch
 
     from harness.paths import harness_root
     from harness.providers import accounts
-    from harness.runtime import dispatch_gate
+    from harness.runtime import dispatch_gate, socket_path
     from harness.subscription import claude_code as cc
     from harness.subscription import openai_signin, zai_gate
     from tests.entries import test_agent_jails as aj
@@ -780,14 +961,18 @@ def test_with_two_connections_it_runs_in_a_jail_of_its_own(tmp_path, monkeypatch
     shutil.copytree(harness_root() / "adapters" / "_shared", co / "adapters" / "_shared")
     (co / "adapters" / "index.yaml").write_text(yaml.safe_dump(
         {"entries": ["echo-agent", "claude-code", "roo-cli"]}), encoding="utf-8")
+    # (Each offered on this computer's platform: on Windows the stand-in agent is a program,
+    # test_agent_jails._entry_dir.)
+    here = {"compute": {"platforms": [install.platform_key()]}}
     aj._entry_dir(co, "echo-agent", _m(agents=["claude-code", "roo-cli"],
-                                       models__connections=dict(TWO), models__max_connections=2),
+                                       models__connections=dict(TWO), models__max_connections=2,
+                                       **here),
                   runner, {"orch.py": ROO_ORCHESTRATOR})
     hosts = {"claude-code": ({**TWO, "chatgpt_sub": "rehost"}, {"signin": "claude-code"}),
              "roo-cli": ({**TWO, "claude_sub": "rehost"}, {})}
     for host, (conns, sandbox) in hosts.items():
         aj._entry_dir(co, host, _m(id=host, name=host, source={"path": f"catalog_upstream/{host}"},
-                                   models__connections=conns, sandbox=sandbox),
+                                   models__connections=conns, sandbox=sandbox, **here),
                       "RUNNER = None\n", {"agent.py": aj.AGENT})
     inst = tmp_path / "inst"
     inst.mkdir()
@@ -818,7 +1003,7 @@ def test_with_two_connections_it_runs_in_a_jail_of_its_own(tmp_path, monkeypatch
     task = run_dir / "inputs" / "task.md"
     task.parent.mkdir()
     task.write_text("Use both.", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxr-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxr-", dir=socket_path.SHORT_DIR))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[run_dir],
                       base=co).start()
     events: list[dict] = []

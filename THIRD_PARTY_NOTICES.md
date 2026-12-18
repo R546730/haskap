@@ -2055,7 +2055,11 @@ in Haskap requires it. The Android SDK is what Android Skills (below) needs.
   tarball (the CLI's bundle and the Roo Code extension's bundle, with the npm packages they
   bundle, each under its own licence; esbuild-wasm, MIT; tree-sitter grammars and tiktoken as
   WebAssembly, MIT; ripgrep, Unlicense OR MIT) is downloaded unmodified from its GitHub release
-  by its sha256. Its Node packages are installed by npm ci from
+  by its sha256. On Windows x64, which it publishes no build for, the same release's linux-x64
+  tarball gives its JavaScript alone (its bundle, the extension's bundle and .env), and ripgrep
+  15.0.0 (Unlicense OR MIT, https://github.com/BurntSushi/ripgrep), the release its
+  @vscode/ripgrep pins, is downloaded unmodified from ripgrep's own GitHub release
+  (x86_64-pc-windows-msvc) by its sha256 and size. Its Node packages are installed by npm ci from
   `adapters/roo_cli_adapter/package-lock.json` (ink, react, @inkjs/ui, @trpc/client and
   @trpc/server, commander, fuzzysort, p-wait-for, superjson, zustand and their dependencies:
   MIT, with signal-exit ISC, type-fest MIT OR CC0-1.0 and typescript Apache-2.0), each by its

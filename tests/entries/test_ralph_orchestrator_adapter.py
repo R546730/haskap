@@ -15,7 +15,8 @@
 #     the same with GitHub Copilot CLI and Roo Code CLI hats (a scripted Chat Completions
 #     model), Roo Code CLI's wrapper giving it only its own adapter's controls.
 # Used by: pytest (scripts/run_tests.py collects it). Runs needing Ralph, a host agent or a
-#   sandbox are skipped where they are missing.
+#   sandbox are skipped where they are missing; the one hosting Roo Code CLI is skipped on
+#   Windows, which Ralph publishes no build for.
 
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import tomllib
@@ -733,6 +735,8 @@ def test_roo_cli_reviewers_jailed_on_an_api_key(tmp_path):
 # orchestrator's taken off; its new_task off, the orchestrator's grant kept out of its
 # commands; its terminal, stdin stream mode and subcommands refused, and it starts only in its
 # folders.
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="Ralph publishes no Windows build to host Roo Code CLI there")
 def test_a_roo_cli_agent_gets_exactly_roo_clis_own_controls(tmp_path):
     from adapters._shared import host_agents
     from adapters.roo_cli_adapter import runner as roo

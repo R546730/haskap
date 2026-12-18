@@ -525,6 +525,43 @@ sandbox, instead of being copied into each run. Its pushes, Sigstore's TUF repos
 key service go through the sandbox's proxy, which cosign honours. Cosign has no Windows on Arm
 build, so Windows on Arm runs the x64 one through its x64 emulation.
 
+Roo Code CLI runs on Windows x64 too, although Roo Code publishes no Windows build (its
+releases have Linux and macOS tarballs only, and its `install.sh` refuses Windows). Its
+tarballs differ only in ripgrep: the CLI's bundle and the Roo Code extension's are the same
+bytes in each. So Haskap installs that JavaScript from the linux-x64 tarball, unmodified, on
+the pinned Node's Windows zip, with ripgrep's own Windows build of the release Roo Code's
+`@vscode/ripgrep` pins (15.0.0) as `rg.exe`, where the extension looks for it. Each is pinned
+by sha256 and size. In the sandbox:
+
+- Haskap starts its bundle (`lib/index.js`) as its launcher would, with the variables the
+  launcher sets. The launcher (`bin/roo`) imports the bundle by a path, which Node on Windows
+  cannot import, so it cannot start there.
+- Its commands run in Windows PowerShell through Haskap's checked PowerShell, its
+  `--terminal-shell`. `ComSpec` names Windows PowerShell, so Roo Code's prompt tells the model
+  that is its shell. Haskap's Node preload keeps the run's grant out of every program it starts.
+- After each command, Roo Code lists the command's processes with `wmic`, and stops if it
+  cannot start it. Windows 11 has no WMIC from 24H2 on, so Haskap puts a `wmic.exe` of its own
+  on Roo Code's `PATH` that answers that one query as WMIC does, from the process list Windows
+  gives the sandbox.
+- Roo Code starts every MCP server as `cmd.exe /c <command>` on Windows, and `cmd.exe` in the
+  sandbox starts a program only by the name `PATH` finds it under. Haskap's own servers are
+  programs of Haskap's in a read-only folder on its `PATH`, named by name, and a project's own
+  servers start through Haskap's checked server the same way, their lines run in BusyBox's sh.
+  A project server's line is checked before it runs and gets no grant, but the programs the
+  server starts are not each checked as they start, as they are on Linux: Windows has no way
+  to mark a server's processes for the check alone.
+  Values that name a place in the sandbox (Haskap's servers' values, the safety check's socket)
+  are given as variables that Roo Code expands (`${env:NAME}`), since the sandbox rewrites
+  places in an environment but never in a file.
+- A project's custom tools are checked as they are on Linux. Haskap's preload in Roo Code's
+  process asks the check through the system Python, because Node reaches no Unix socket on
+  Windows, and the bundler of a `.ts` tool runs through Haskap's checked shell.
+- The project's `.roo/tools` (and `.roo/mcp.json` when it is not a file) are made first when
+  they are not there, as bubblewrap makes them on Linux, because the sandbox can deny only a
+  place that exists. A `.roo` that is a junction is refused, as a link is.
+- Its git is this PC's Git for Windows, read-only, on its `PATH`. The fsmonitor and other
+  hooks a repository names run in Git for Windows' own sh, which ends at once in the sandbox.
+
 GitHub Copilot CLI's extensions run on Windows too, with each file of their code checked as it
 loads. On Linux each extension's process also gets a Landlock domain of its own; Windows has no
 Landlock, but there the CLI's process, which holds the grant, is closed to every other process
@@ -544,8 +581,6 @@ as on Linux, with git from your PC.
 - OCRmyPDF's `--clean` and `--clean-final`: unpaper publishes no Windows build, and MSYS2's
   loads its whole FFmpeg, so OCRmyPDF says unpaper is missing. Its OCR, PDF/A, `--optimize 3`
   and the rest run.
-- Roo Code CLI: Roo Code publishes no Windows build (its releases have Linux and macOS
-  tarballs only, and its `install.sh` refuses Windows), and its repository is archived.
 - Ralph Orchestrator: its project publishes no Windows build ("Windows excluded: Ralph requires
   Unix PTY and signal handling"), and its source does not build for Windows (it needs the
   Unix-only nix crate on every platform).
