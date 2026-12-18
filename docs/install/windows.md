@@ -189,7 +189,9 @@ for lychee's own calls. It points them at small stubs in lychee's memory when it
 - The computer's DNS servers, as lychee reads them, are the jail's mail relay alone. The relay
   is a DNS server that the forwarder in the jail runs on an address of the container's own
   loopback (`127.53.x.y`). It answers an MX query with the mail servers the gate gives, as the
-  Linux jail's resolver does.
+  Linux jail's resolver does. Windows keeps UDP port 53 for itself, even inside a container, so
+  the relay listens for UDP queries on another port. lychee's queries to port 53 are sent there,
+  and the answers are handed back to lychee as coming from port 53, the address it asked.
 - A mail server's name is looked up by the gate, which answers with its public address.
 - A connection to port 25 goes to the relay instead, from a loopback address that stands for the
   address it asked for. The relay asks the gate to connect to that address's port 25.

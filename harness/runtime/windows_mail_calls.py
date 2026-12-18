@@ -11,8 +11,12 @@
 #   * GetAdaptersAddresses (where hickory reads the computer's DNS servers): answered with the
 #     jail's mail relay alone (harness.runtime.windows_forward --mail: a DNS server on an
 #     address of the container's own loopback), which asks the gate for an MX query's mail
-#     servers, as the Linux jail's resolver does. Its answers come from the address hickory
-#     asked, as hickory checks.
+#     servers, as the Linux jail's resolver does.
+#   * sendto and recvfrom (hickory's queries over UDP): an AppContainer may not take UDP port 53
+#     of any address (Windows keeps it), so the relay's DNS server is on another UDP port: a
+#     query sent to the relay's port 53 is sent to that port instead, and its answer is given
+#     to the program as from port 53, the address hickory asked, as hickory checks. (Over TCP
+#     the relay is on port 53 itself.)
 #   * getaddrinfo (a mail server's name, looked up for its connection): a name is asked of the
 #     gate (RESOLVE, as a Linux jail's resolver asks it) and answered with the first public
 #     address the gate gives, which the gate then lets port 25 reach; refused, the look-up
@@ -57,6 +61,7 @@ RESOLVE_WAIT = 30.0
 NOT_FOUND, TRY_AGAIN = 11001, 11002
 # The calls carried, by the DLL whose import they are.
 CALLS = {("ws2_32.dll", b"connect"): "connect", ("ws2_32.dll", b"getaddrinfo"): "lookup",
+         ("ws2_32.dll", b"sendto"): "send", ("ws2_32.dll", b"recvfrom"): "receive",
          ("iphlpapi.dll", b"GetAdaptersAddresses"): "adapters"}
 _STATUS_BREAKPOINT = 0x80000003
 _AF_INET = 2
@@ -187,9 +192,47 @@ def adapters_code() -> tuple[bytes, dict[str, int]]:
         ("q", "real"))
 
 
+# Returns: (the code put in sendto's place, its labels): a datagram sent to port 53 of an IPv4
+#   address (its sockaddr, the fifth argument, in rax) stops at "trap", where the debugger may
+#   change the port it is sent to; every one is sendto's own ("real").
+def send_code() -> tuple[bytes, dict[str, int]]:
+    return _assemble(
+        b"\x48\x8b\x44\x24\x28",                                    # mov rax, [rsp+28h] (to)
+        b"\x48\x85\xc0", ("short", 0x74, "real"),                     # test rax, rax; jz
+        b"\x83\x7c\x24\x30\x10", ("short", 0x7C, "real"),             # cmp dword [rsp+30h], 16; jl
+        b"\x66\x83\x38\x02", ("short", 0x75, "real"),                 # cmp word [rax], AF_INET
+        b"\x66\x81\x78\x02\x00\x35", ("short", 0x75, "real"),         # cmp word [rax+2], htons 53
+        ("at", "trap"), _INT3,
+        ("at", "real"), ("rip", _JUMP, "real_fn"),
+        ("q", "real_fn"))
+
+
+# Returns: (the code put in recvfrom's place, its labels): it makes the call (its fifth and
+#   sixth arguments passed on from the caller's stack), keeps where the sender's address went
+#   in its own frame ([rsp+30h] at "trap"), and stops at "trap" after a datagram from a port
+#   (the two bytes at "port", in network order: the relay's DNS server's) was received, where
+#   the debugger may change the port it says it came from.
+def receive_code() -> tuple[bytes, dict[str, int]]:
+    return _assemble(
+        b"\x48\x83\xec\x38",                                        # sub rsp, 38h
+        b"\x48\x8b\x44\x24\x60\x48\x89\x44\x24\x20",                # [rsp+20h] = from
+        b"\x48\x89\x44\x24\x30",                                    # [rsp+30h] = from
+        b"\x48\x8b\x44\x24\x68\x48\x89\x44\x24\x28",                # [rsp+28h] = fromlen
+        ("rip", _CALL, "real"),
+        b"\x83\xf8\xff", ("short", 0x74, "done"),                     # cmp eax, -1; je
+        b"\x48\x8b\x4c\x24\x30",                                    # mov rcx, [rsp+30h]
+        b"\x48\x85\xc9", ("short", 0x74, "done"),                     # test rcx, rcx; jz
+        b"\x66\x81\x79\x02", ("at", "port"), b"\x00\x00",              # cmp word [rcx+2], port
+        ("short", 0x75, "done"),
+        ("at", "trap"), _INT3,
+        ("at", "done"), b"\x48\x83\xc4\x38", _RET,                    # add rsp, 38h; ret
+        ("q", "real"))
+
+
 # Where each stub is in a process's page of them, and how large the page is.
 _STUBS = {"connect": (0x000, connect_code), "lookup": (0x100, lookup_code),
-          "adapters": (0x200, adapters_code)}
+          "adapters": (0x200, adapters_code), "send": (0x300, send_code),
+          "receive": (0x400, receive_code)}
 _CODE_PAGE = 0x1000
 
 
@@ -425,13 +468,15 @@ class _Process:
 
 # The carried calls of one launch's processes (harness.runtime.windows_exec_guard calls each
 # method from its debug loop): its mail relay's DNS server at ``dns`` (an address of the
-# container's loopback, port 53), its relay of port-25 connections at ``relay`` (address, port),
-# the gate's Unix socket ``gate``, and ``tell``, which gives the relay a line.
+# container's loopback: TCP port 53, UDP port ``dns_port``), its relay of port-25 connections
+# at ``relay`` (address, port), the gate's Unix socket ``gate``, and ``tell``, which gives the
+# relay a line.
 class MailCalls:
 
     def __init__(self, dns: str, relay: tuple[str, int], gate: str,
-                 tell: Callable[[str], None]) -> None:
+                 tell: Callable[[str], None], dns_port: int = 53) -> None:
         self.dns = dns
+        self.dns_port = dns_port
         self.relay = relay
         self.gate = gate
         self.tell = tell
@@ -480,6 +525,8 @@ class MailCalls:
             ctx = _Context(thread)
             if kind == "connect":
                 self._connect(proc, ctx)
+            elif kind in ("send", "receive"):
+                self._datagram(proc, ctx, kind)
             elif kind == "adapters":
                 self._adapters(proc, ctx)
             else:
@@ -532,9 +579,11 @@ class MailCalls:
             code, places = make()
             code = bytearray(code)
             pointers = {"connect": real, "bind": next(iter(ws2)) + offsets[b"bind"]} \
-                if kind == "connect" else {"real": real}
+                if kind == "connect" else {"real_fn" if kind == "send" else "real": real}
             for label, value in pointers.items():
                 struct.pack_into("<Q", code, places[label], value)
+            if kind == "receive":
+                struct.pack_into("!H", code, places["port"], self.dns_port)
             body[at:at + len(code)] = code
             proc.traps[page + at + places["trap"]] = kind
         windows_ntdll_calls._write(proc.handle, page, bytes(body), _PAGE_EXECUTE_READ)
@@ -549,6 +598,20 @@ class MailCalls:
         source = self._source(to)
         frame = ctx[_RSP]
         _poke(proc.handle, frame + 0x20, sockaddr(source, 0) + sockaddr(*self.relay))
+
+    # A datagram to or from the relay's DNS server: one sent to its port 53 (its sockaddr at
+    # rax, at sendto's "trap") is sent to its UDP port instead, and one received from there
+    # (its sockaddr kept at [rsp+30h], at recvfrom's) is said to be from port 53.
+    def _datagram(self, proc: _Process, ctx: _Context, kind: str) -> None:
+        at = ctx[_RAX] if kind == "send" else struct.unpack(
+            "<Q", _read(proc.handle, ctx[_RSP] + 0x30, 8))[0]
+        family, port, ip = struct.unpack("<H2s4s", _read(proc.handle, at, 8))
+        if family != _AF_INET or socket.inet_ntoa(ip) != self.dns:
+            return
+        if kind == "send" and port == struct.pack("!H", 53):
+            _poke(proc.handle, at + 2, struct.pack("!H", self.dns_port))
+        elif kind == "receive" and port == struct.pack("!H", self.dns_port):
+            _poke(proc.handle, at + 2, struct.pack("!H", 53))
 
     # Returns: The address of the container's loopback a connection to ``to`` is made from
     #   (the same each time), the relay told of it the first time.

@@ -3,7 +3,9 @@
 #   (harness.runtime.windows_mail_calls, harness.runtime.windows_forward --mail): the stubs
 #   put in its calls' places stop where the debugger answers and call through their pointers; a
 #   look-up asks the gate only for a host name; the adapters' list names the jail's mail relay
-#   alone; the import table is found by name and by ordinal; the relay answers an MX query from
+#   alone; a datagram to the relay's port 53 goes to its DNS server's UDP port, and one from
+#   there is said to be from port 53; the import table is found by name and by ordinal; the
+#   launcher reads where the relay is from its "ready" line; the relay answers an MX query from
 #   the gate and joins a port-25 connection to where the debugger says it was made to; and, in
 #   a real AppContainer, Windows' own curl reaches a stand-in mail server by its name and by a
 #   domain literal's address only through the gate, a name the gate refuses not at all.
@@ -69,6 +71,19 @@ def test_the_stubs_stop_where_the_debugger_answers_and_call_through_their_pointe
     assert at["trap"] > code.index(b"\xff\x15")
     code, at = wmc.lookup_code()
     assert at["trap"] < code.index(b"\xff\x15")
+    # sendto stops only for an IPv4 sockaddr's port 53, before its own call.
+    code, at = wmc.send_code()
+    assert code[at["trap"]] == 0xCC and at["real"] == at["trap"] + 1
+    assert bytes.fromhex("488b442428") in code and bytes.fromhex("668178020035") in code
+    assert _through(code, at["real"]) == at["real_fn"]
+    # recvfrom stops after its own call, only for a datagram received from "port", with where
+    # the sender's address went kept in its frame.
+    code, at = wmc.receive_code()
+    assert code[at["trap"]] == 0xCC and at["trap"] > code.index(b"\xff\x15")
+    assert _through(code, code.index(b"\xff\x15")) == at["real"]
+    assert code[at["port"] - 4:at["port"]] == bytes.fromhex("66817902")
+    assert bytes.fromhex("4889442430") in code and bytes.fromhex("488b4c2430") in code
+    assert code.endswith(bytes.fromhex("4883c438c3") + b"\0" * 8)
 
 
 def test_only_a_host_name_is_asked_of_the_gate():
@@ -113,6 +128,43 @@ def test_the_adapters_name_the_relay_alone():
     assert naming == [(ctypes.addressof(server), 1)]
 
 
+# A context's registers, as the debugger reads them (only those used).
+class _Registers(dict):
+
+    def save(self) -> None:
+        pass
+
+
+@windows
+def test_a_datagram_to_the_relays_port_53_goes_to_its_dns_servers_udp_port():
+    calls = wmc.MailCalls(dns="127.53.1.2", relay=("127.53.1.2", 4000), gate="",
+                          tell=lambda line: None, dns_port=5300)
+    proc = wmc._Process(ctypes.c_void_p(-1), 0)          # (this process's own memory)
+    to = ctypes.create_string_buffer(wmc.sockaddr("127.53.1.2", 53), 16)
+    calls._datagram(proc, _Registers({wmc._RAX: ctypes.addressof(to)}), "send")
+    assert to.raw == wmc.sockaddr("127.53.1.2", 5300)
+    # Another server's port 53 is left as it is.
+    other = ctypes.create_string_buffer(wmc.sockaddr("8.8.8.8", 53), 16)
+    calls._datagram(proc, _Registers({wmc._RAX: ctypes.addressof(other)}), "send")
+    assert other.raw == wmc.sockaddr("8.8.8.8", 53)
+    # An answer from its UDP port is said to be from port 53, where it was asked.
+    came = ctypes.create_string_buffer(wmc.sockaddr("127.53.1.2", 5300), 16)
+    frame = ctypes.create_string_buffer(0x40)            # (the stub's frame: [rsp+30h] = from)
+    struct.pack_into("<Q", frame, 0x30, ctypes.addressof(came))
+    calls._datagram(proc, _Registers({wmc._RSP: ctypes.addressof(frame)}), "receive")
+    assert came.raw == wmc.sockaddr("127.53.1.2", 53)
+
+
+def test_the_launcher_reads_where_the_mail_relay_is():
+    from harness.runtime import windows_launch
+
+    mail = {"fd": -1}
+    assert windows_launch._relay_said(b"ready 127.53.1.2 4000 5300", mail)
+    assert (mail["dns"], mail["port"], mail["dns_port"]) == ("127.53.1.2", 4000, 5300)
+    for said in (b"ready", b"ready 127.53.1.2 4000", b"ready 127.53.1.2 4000 x"):
+        assert not windows_launch._relay_said(said, {"fd": -1})
+
+
 @windows
 def test_the_calls_are_found_in_the_import_table_by_name_and_by_ordinal():
     import _socket
@@ -124,7 +176,8 @@ def test_the_calls_are_found_in_the_import_table_by_name_and_by_ordinal():
     k.GetProcAddress.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
     found = wmc.imports(ctypes.c_void_p(-1), k.GetModuleHandleW(_socket.__file__))
     ws2 = k.GetModuleHandleW("ws2_32.dll")
-    assert set(found) == {("ws2_32.dll", b"connect"), ("ws2_32.dll", b"getaddrinfo")}
+    assert {("ws2_32.dll", b"connect"), ("ws2_32.dll", b"getaddrinfo")} <= set(found)
+    assert {dll for dll, _fn in found} == {"ws2_32.dll"}
     for (_dll, fn), slot in found.items():
         assert ctypes.c_uint64.from_address(slot).value == k.GetProcAddress(ws2, fn)
     names = wmc.export_names("ws2_32.dll")
@@ -145,13 +198,14 @@ def test_the_mail_relay_answers_mx_queries_and_relays_port_25_as_it_is_told(
             None, windows_forward._unix()))
         assert relay.address.startswith(windows_forward.MAIL_RANGE)
         relay.start(os.fdopen(r, "rb"))
-        # An MX query, from the address it was asked at.
+        # An MX query, answered from the address it was asked at (its DNS server's UDP port:
+        # an AppContainer may not take port 53).
         q = dns.message.make_query(DOMAIN, "MX")
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:
             u.settimeout(20)
-            u.sendto(q.to_wire(), (relay.address, 53))
+            u.sendto(q.to_wire(), (relay.address, relay.dns_port))
             data, peer = u.recvfrom(4096)
-        assert peer == (relay.address, 53)
+        assert peer == (relay.address, relay.dns_port) and relay.dns_port != 53
         [rrset] = dns.message.from_wire(data).answer
         assert rrset.rdtype == dns.rdatatype.MX and [r.exchange.to_text() for r in rrset] == [
             f"{MX}."]

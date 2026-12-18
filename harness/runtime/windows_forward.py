@@ -13,8 +13,10 @@
 #   variables reaches nothing, and one that honours them reaches only the gate or this.
 #   With ``--mail`` (manifest network.mail: lychee's mail checks), it is also the jail's mail
 #   relay, on an address of the container's own loopback (MAIL_RANGE) it picks and says after
-#   "ready" ("ready ADDRESS PORT"): a DNS server on its port 53 (UDP and TCP), which answers an
-#   MX query with the mail servers the gate gives (as Linux's in-jail resolver,
+#   "ready" ("ready ADDRESS PORT DNSPORT"): a DNS server on its TCP port 53 and its UDP port
+#   DNSPORT (an AppContainer may not take UDP port 53 of any address: the launch's debugger
+#   sends a program's queries there instead, and gives it the answers as from port 53), which
+#   answers an MX query with the mail servers the gate gives (as Linux's in-jail resolver,
 #   harness.runtime.netjail_forward, which it loads, does), and a relay on PORT for the port-25
 #   connections the launch's debugger sends there (harness.runtime.windows_mail_calls), each
 #   made from an address of its own the debugger names, with the mail server it was made to,
@@ -179,6 +181,8 @@ class MailRelay:
         self.to: dict[str, str] = {}
         self.named = threading.Condition()
         self.address, self.port, self._socks = self._bind()
+        # Its DNS server's UDP port (the launch's debugger sends there what is sent to port 53).
+        self.dns_port = self._socks[0].getsockname()[1]
 
     # Returns: (its address, its relay's port, [its DNS server's UDP and TCP sockets, its
     #   relay's]), on a free address of MAIL_RANGE. Errors: OSError when none is free.
@@ -189,7 +193,7 @@ class MailRelay:
             address = f"{MAIL_RANGE}{secrets.randbelow(256)}.{1 + secrets.randbelow(254)}"
             made = []
             try:
-                made.append(_exclusive((address, 53), socket.SOCK_DGRAM))
+                made.append(_exclusive((address, 0), socket.SOCK_DGRAM))
                 made.append(_exclusive((address, 53)))
                 made.append(_exclusive((address, 0)))
             except OSError as exc:
@@ -298,7 +302,7 @@ def serve(port: int, path: str, unix=None, intercept: str | None = None,
     srv = _exclusive(("127.0.0.1", port))
     srv.listen(64)
     sys.stdout.write("ready\n" if mailing is None
-                     else f"ready {mailing.address} {mailing.port}\n")
+                     else f"ready {mailing.address} {mailing.port} {mailing.dns_port}\n")
     sys.stdout.flush()
     while True:
         conn, _ = srv.accept()

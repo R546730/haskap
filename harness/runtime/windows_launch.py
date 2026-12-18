@@ -239,7 +239,8 @@ def run(plan_path: Path) -> int:
             from harness.runtime import windows_mail_calls
 
             calls = windows_mail_calls.MailCalls(dns=mail["dns"], relay=(mail["dns"], mail["port"]),
-                                                 gate=fwd["socket"], tell=mail["tell"])
+                                                 gate=fwd["socket"], tell=mail["tell"],
+                                                 dns_port=mail["dns_port"])
         if check or pipes or private or tree or calls:
             # Every program the jail starts is checked before it runs: this thread is the
             # debugger of the whole tree (harness.runtime.windows_exec_guard).
@@ -425,18 +426,18 @@ def _forwarder(plan: dict, fwd: dict, container, env: dict[str, str], limits, jo
 
 
 # Returns: Whether the forwarder's "ready" line ``said`` names where its mail relay is
-#   ("ready ADDRESS PORT"), which is then put in ``mail`` ("dns", "port", and "tell", which
-#   writes a line to the relay's standard input).
+#   ("ready ADDRESS PORT DNSPORT"), which is then put in ``mail`` ("dns", "port", "dns_port"
+#   (its DNS server's UDP port), and "tell", which writes a line to the relay's standard input).
 def _relay_said(said: bytes, mail: dict) -> bool:
     parts = said.decode("ascii", "replace").split()
-    if len(parts) != 3 or not parts[2].isdigit():
+    if len(parts) != 4 or not (parts[2].isdigit() and parts[3].isdigit()):
         return False
     fd = mail["fd"]
 
     def tell(line: str) -> None:
         os.write(fd, line.encode("ascii"))
 
-    mail.update(dns=parts[1], port=int(parts[2]), tell=tell)
+    mail.update(dns=parts[1], port=int(parts[2]), dns_port=int(parts[3]), tell=tell)
     return True
 
 
