@@ -2197,6 +2197,14 @@ class Broker:
         env.update(entry_cache.env(holder.manifest.cache))
         return session, report
 
+    # Returns: The entries of the host agents an orchestrator ``entry`` runs in this launch's
+    #   own jail (its plan's "hosted": LaunchPlan.hosted), each one its manifest's ``agents``
+    #   names; any other name the plan gives is left out.
+    def _hosted_entries(self, entry, req: dict) -> list:
+        offered = set(getattr(entry.manifest, "agents", ()) or ())
+        named = [str(h) for h in (req.get("plan") or {}).get("hosted") or ()]
+        return [registry.get(h, self.base) for h in dict.fromkeys(named) if h in offered]
+
     # The kernel-level exec check for one launch (harness.runtime.execve_guard), not yet
     # started: it refuses for an entry whose risky_commands delivery is execve-audit and
     # records every exec of any entry whose run names a record (in its writable places).
@@ -2258,11 +2266,13 @@ class Broker:
             guard.trust(jail.started(got.layout, got.argv))
         return guard
 
-    # Gives the Windows jail of ``got`` (built: _Launch.cmd) what the manifest of its entry, or
-    #   of the pack its host runs (``req``), says its programs need there: their named pipes by
-    #   their own names (sandbox.windows_pipes: LibreOffice's \\.\pipe\OSL_PIPE_..., which it
-    #   makes before anything else and, refused, waits for without end) and the folders above
-    #   its places listed, empty (sandbox.windows_lists_above). For every launch on Windows,
+    # Gives the Windows jail of ``got`` (built: _Launch.cmd) what the manifest of its entry, of
+    #   the pack its host runs (``req``), or of a host agent its orchestrator runs in this jail
+    #   (_hosted_entries: a hosted GitHub Copilot CLI's), says its programs need there:
+    #   their named pipes by their own names (sandbox.windows_pipes: LibreOffice's
+    #   \\.\pipe\OSL_PIPE_..., which it makes before anything else and, refused, waits for
+    #   without end) and the folders above its places listed, empty
+    #   (sandbox.windows_lists_above). For every launch on Windows,
     #   whoever starts it (a launch over the broker's socket, _exec_guard, or ``command``'s
     #   caller): the same jail either way. Nothing elsewhere, or with no Windows jail.
     def _windows_needs(self, got: _Launch, req: dict) -> None:
@@ -2270,10 +2280,10 @@ class Broker:
         if sys.platform != "win32" or win is None:
             return
         pack = registry.get(str(req["pack"]), self.base) if req.get("pack") else None
-        if any(e is not None and e.manifest.sandbox.windows_pipes for e in (got.entry, pack)):
+        asking = (got.entry, pack, *self._hosted_entries(got.entry, req))
+        if any(e is not None and e.manifest.sandbox.windows_pipes for e in asking):
             win.plan["pipe_names"] = True
-        if any(e is not None and e.manifest.sandbox.windows_lists_above
-               for e in (got.entry, pack)):
+        if any(e is not None and e.manifest.sandbox.windows_lists_above for e in asking):
             win.lists_above()
 
     # Returns: (whether execs are refused, the record's path or None) for ``got``: refused

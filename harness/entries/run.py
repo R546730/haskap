@@ -985,6 +985,8 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
                             if plan.swapped else {}),
                          **({"login_shell": str(plan.login_shell)} if plan.login_shell else {}),
                          **({"exec_check_marked": True} if plan.exec_check_marked else {}),
+                         # (The host agents an orchestrator runs in its own jail.)
+                         **({"hosted": list(plan.hosted)} if plan.hosted else {}),
                          **({"preview_exclude": [int(p) for p in plan.preview_exclude]}
                             if plan.preview_exclude else {}),
                          **({} if plan.system_build_tools

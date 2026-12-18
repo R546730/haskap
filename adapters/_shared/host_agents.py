@@ -1061,6 +1061,13 @@ def offered_skills(hosts, own: Path | None = None) -> Path | None:
                  if h.project_session and h.project_session.get("sealed_copies")), None)
 
 
+# Returns: The entry ids of ``hosts`` (Hosted, as prepare made them) that run in the
+#   orchestrator's own jail (not own_jail), once each: its LaunchPlan's hosted, whose manifests'
+#   Windows needs (a hosted Copilot CLI's pipes by their own names) its jail is then given.
+def in_jail(hosts) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(h.host for h in hosts if not h.own_jail))
+
+
 # Returns: The JSON object at ``path``, or {}.
 def _json_object(path: Path) -> dict:
     try:
@@ -2157,13 +2164,24 @@ def wrapper_text(h: Hosted) -> str:
             f'exec {relay} "$@"']) + "\n"
     terminal = {k: v for k, v in h.env.items() if h.interactive and k in _TERMINAL_ENV}
     env = {k: v for k, v in h.env.items() if k not in terminal}
+    if sys.platform == "win32":
+        # (On Windows with the Node options the jail gives every Node program, after its
+        # adapter's own: _node_options.)
+        env["NODE_OPTIONS"] = _node_options(env.get("NODE_OPTIONS", ""))
     lines = ["#!/bin/sh",
              f"# Written by Haskap for this run (adapters/_shared/host_agents.py): {h.host},",
              "# its pinned binary with the controls its own adapter gives it.",
              # Whatever the orchestrator's environment would load into the agent's own process
              # or its shell (a library, startup code, Node options) is cleared; its adapter's
-             # own variables below are set after (Roo Code's NODE_OPTIONS is one).
+             # own variables below are set after (Roo Code's NODE_OPTIONS is one, and on
+             # Windows the jail's own Node options).
              "unset NODE_OPTIONS LD_PRELOAD LD_LIBRARY_PATH BASH_ENV",
+             # (On Windows a variable is one whatever the case of its name, but BusyBox's sh
+             # keeps one it was given in another case (COMSPEC, as Python's environment names
+             # it for a Python orchestrator) beside the one set below (ComSpec), and Node then
+             # reads the one given: Qwen Code's shell would be cmd, not its adapter's. So the
+             # one given is cleared first.)
+             *([f"unset {' '.join(_given_cases(env))}"] if _given_cases(env) else []),
              # OpenCode reads its settings from OPENCODE_* variables too (OPENCODE_PERMISSION,
              # as Bernstein sets it, would replace its adapter's permission rules): every one
              # the orchestrator set is cleared, then its adapter's own are set.
@@ -3193,6 +3211,29 @@ def _word(v: str) -> str:
         return shlex.quote(v)
     return f'"${{{PROXY_ADDR_ENV}:-{PROXY_ADDR}}}"'.join(
         shlex.quote(part) if part else "" for part in v.split(PROXY_ADDR))
+
+
+# Returns: ``options`` (an agent's adapter's own NODE_OPTIONS, or "") with the Node options the
+#   Windows jail gives every Node program after them (harness.runtime.windows_jail.NODE_NEEDS):
+#   its links kept as named, and its stdio help, without which Node's first start of a program
+#   with pipes never returns. A wrapper clears whatever the orchestrator's environment names
+#   (Bernstein's filtered one has none of the jail's), so it gives them again itself.
+def _node_options(options: str) -> str:
+    from harness.runtime import windows_jail
+
+    if windows_jail.NODE_NEEDS in options:
+        return options
+    return (options + " " + windows_jail.NODE_NEEDS).strip()
+
+
+# Returns: On Windows each name of ``env`` (a wrapper's variables) that is not all capitals, in
+#   capitals, as Python's environment names it on Windows (COMSPEC for ComSpec), sorted: the
+#   variables a wrapper clears before it sets its own (wrapper_text). Elsewhere, where a name's
+#   case is its own, none.
+def _given_cases(env: dict) -> list[str]:
+    if sys.platform != "win32":
+        return []
+    return sorted({k.upper() for k in env if k != k.upper()})
 
 
 # Returns: On Windows the interpreter a wrapper runs Haskap's helpers with: Haskap's own, which the

@@ -198,6 +198,26 @@ def _wrapper_run(argv, check: bool = False, **kw):
     return subprocess.run(argv, check=check, **kw)
 
 
+# Returns: A path ``value`` as a stand-in's sh shows the variable it inherits it in: on Windows
+#   BusyBox's sh gives such a variable "/" for each "\\".
+def _sh_seen(value: str) -> str:
+    return value.replace("\\", "/") if sys.platform == "win32" else value
+
+
+# Returns: ``stand`` (a stand-in's sh text, for an agent's pinned binary) as a program the agent's
+#   wrapper can start: itself, or on Windows, where only an .exe starts by its path, a program
+#   beside it that runs it by BusyBox's sh (as a wrapper itself is run there).
+def _runnable(stand: Path) -> Path:
+    if sys.platform != "win32":
+        return stand
+    from adapters._shared import host_agents
+    from harness.runtime import windows_launcher
+
+    return windows_launcher.write_command(stand.with_suffix(".exe"),
+                                          [str(host_agents._busybox()), "sh", str(stand)],
+                                          sys.executable)
+
+
 def _fake_ctx(tmp_path: Path, connection: str, model: str):
     e = _entry()
     point = e.manifest.entry_points[0]
@@ -315,6 +335,7 @@ def test_a_gemini_cli_agent_gets_exactly_gemini_clis_own_controls(tmp_path):
     stand.write_text("#!/bin/sh\nfor a do printf 'arg %s\\n' \"$a\"; done\n"
                      "env | grep '^GEMINI_CLI_HOME=' | sort\n", encoding="utf-8")
     stand.chmod(0o755)
+    stand = _runnable(stand)
     wrapper = tmp_path / "wrapped-gemini"
     wrapper.write_text(host_agents.platform_wrapper_text(dataclasses.replace(h, binary=stand)),
                        encoding="utf-8")
@@ -363,8 +384,10 @@ def test_a_qwen_code_agent_gets_exactly_qwen_codes_own_controls(tmp_path):
     assert set(qwen.AGENT_TOOLS) <= set(settings["tools"]["exclude"])
     stand = tmp_path / "qwen-standin"
     stand.write_text("#!/bin/sh\nfor a do printf 'arg %s\\n' \"$a\"; done\n"
-                     "env | grep '^QWEN_CODE_SYSTEM_SETTINGS_PATH=\\|^OPENAI_API_KEY=' | sort\n", encoding="utf-8")
+                     "env | grep -i '^QWEN_CODE_SYSTEM_SETTINGS_PATH=\\|^OPENAI_API_KEY=\\|^NODE_OPTIONS="
+                     "\\|^ComSpec=' | sort\n", encoding="utf-8")
     stand.chmod(0o755)
+    stand = _runnable(stand)
     wrapper = tmp_path / "wrapped-qwen"
     wrapper.write_text(host_agents.platform_wrapper_text(dataclasses.replace(h, binary=stand)),
                        encoding="utf-8")
@@ -374,10 +397,27 @@ def test_a_qwen_code_agent_gets_exactly_qwen_codes_own_controls(tmp_path):
          "qwen3.6-plus", "--auth-type", "openai", "--safe-mode", "Do it."],
         capture_output=True, text=True, timeout=30, check=True,
         env={"PATH": "/usr/bin:/bin", "HASKAP_HOST_GRANT": ctx.proxy_token,
-             "OPENAI_API_KEY": "sk-bernsteins-own"})
+             "OPENAI_API_KEY": "sk-bernsteins-own", "NODE_OPTIONS": "--require=evil.js",
+             # (On Windows Bernstein's shell variable as Python names it there.)
+             **({"COMSPEC": "cmd-given"} if sys.platform == "win32" else {})})
     args = [ln[4:] for ln in done.stdout.splitlines() if ln.startswith("arg ")]
     # Haskap's copies of the session folder's files (its session-start step), then its program.
     assert args[0].startswith("--import=file://") and "file_swap.mjs?inline=" in args[0]
+    # The orchestrator's Node options are cleared; on Windows its Node has the ones the jail
+    # gives every Node program there (without them its first program started with pipes, its
+    # MCP server, never returns).
+    from harness.runtime import windows_jail
+
+    assert "evil.js" not in done.stdout
+    assert (f"NODE_OPTIONS={windows_jail.NODE_NEEDS}" in done.stdout.splitlines()
+            if sys.platform == "win32" else "NODE_OPTIONS" not in done.stdout)
+    # On Windows its shell is its adapter's (ComSpec: Windows PowerShell), never the one
+    # Bernstein's environment names in capitals, which BusyBox's sh would keep beside it.
+    # (The stand-in's BusyBox names it in capitals, its path with "\\" or "/".)
+    if sys.platform == "win32":
+        shells = [ln.split("=", 1)[1] for ln in done.stdout.splitlines()
+                  if ln.split("=", 1)[0].upper() == "COMSPEC"]
+        assert [_sh_seen(v) for v in shells] == [_sh_seen(h.env["ComSpec"])], shells
     # (On Windows its bundled CLI, with --expose-gc, as its launcher starts it there.)
     assert (args[1:3] == ["--expose-gc", args[2]] and args[2].endswith("cli.js")
             if sys.platform == "win32" else args[1].endswith("cli-entry.js"))
@@ -388,7 +428,8 @@ def test_a_qwen_code_agent_gets_exactly_qwen_codes_own_controls(tmp_path):
     assert args[-1] == "Do it." and "stream-json" in args
     # Its key is the run's grant, never the one Bernstein would have given it.
     assert f"OPENAI_API_KEY={ctx.proxy_token}" in done.stdout
-    assert f"QWEN_CODE_SYSTEM_SETTINGS_PATH={h.env['QWEN_CODE_SYSTEM_SETTINGS_PATH']}" in done.stdout
+    assert (f"QWEN_CODE_SYSTEM_SETTINGS_PATH={_sh_seen(h.env['QWEN_CODE_SYSTEM_SETTINGS_PATH'])}"
+            in done.stdout)
     refused = _wrapper_run([str(wrapper), "mcp", "add", "x", "y"], capture_output=True,
                              text=True, timeout=30, env={"PATH": "/usr/bin:/bin"}, check=False)
     assert refused.returncode == 64 and "not offered" in refused.stderr
@@ -422,6 +463,7 @@ def test_a_copilot_cli_agent_gets_exactly_copilot_clis_own_controls(tmp_path):
     stand.write_text("#!/bin/sh\nfor a do printf 'arg %s\\n' \"$a\"; done\n"
                      "env | grep '^COPILOT_' | sort\n", encoding="utf-8")
     stand.chmod(0o755)
+    stand = _runnable(stand)
     wrapper = tmp_path / "wrapped-copilot"
     wrapper.write_text(host_agents.platform_wrapper_text(dataclasses.replace(h, binary=stand)),
                        encoding="utf-8")
@@ -513,7 +555,7 @@ def test_a_kimi_cli_agent_gets_exactly_kimi_clis_own_controls(tmp_path):
     # Its key is the run's grant, its provider Haskap's proxy; nothing of Bernstein's own.
     assert f"OPENAI_API_KEY={ctx.proxy_token}" in done.stdout
     assert f"OPENAI_BASE_URL={h.env['OPENAI_BASE_URL']}" in done.stdout
-    assert f"KIMI_SHARE_DIR={h.env['KIMI_SHARE_DIR']}" in done.stdout
+    assert f"KIMI_SHARE_DIR={_sh_seen(h.env['KIMI_SHARE_DIR'])}" in done.stdout
     assert "elsewhere" not in done.stdout and "sk-person" not in done.stdout
     for refused_args in (["login"], ["web"], ["--yolo", "mcp", "add"], ["acp"], ["--yolo"],
                          []):
@@ -748,6 +790,8 @@ def test_a_goose_agent_runs_in_a_jail_of_its_own_with_its_own_controls(tmp_path)
     assert "--agent" in plan.argv and plan.argv[plan.argv.index("--agent") + 1] == "goose"
     (jail,) = plan.agent_jails
     assert jail.host == "goose" and jail.connection == "api_key"
+    # (No agent runs in Bernstein's own jail: none's Windows needs are asked for there.)
+    assert plan.hosted == ()
     assert ctx.proxy_token not in json.dumps(plan.env) and "HASKAP_HOST_GRANT" not in plan.env
     assert Path(ctx.workspace) in jail.rw and runner.attempt_dir(ctx, 1).parent in jail.rw
     got = agent_jails.command_for(jail, [
@@ -761,6 +805,62 @@ def test_a_goose_agent_runs_in_a_jail_of_its_own_with_its_own_controls(tmp_path)
     assert "--with-builtin" in jail.flags
     assert "developer" in jail.flags[list(jail.flags).index("--with-builtin") + 1].split(",")
     assert "only goose run" in agent_jails.command_for(jail, ["session"], str(tmp_path))
+
+
+# An agent that runs in Bernstein's own jail (Qwen Code, GitHub Copilot CLI) is named to the
+# broker with the launch (LaunchPlan.hosted), so on Windows the jail is given what that agent's
+# own manifest asks of a Windows jail (Copilot CLI's pipes by their own names).
+@pytest.mark.parametrize("host,line", [("qwen-code", "qwen"), ("copilot-cli", "copilot")])
+def test_an_agent_in_its_jail_is_named_with_the_launch(tmp_path, host, line):
+    from adapters.bernstein_adapter import runner
+
+    e, sub = _entry(), registry.get(host)
+    if e is None or sub is None or install.installed(sub) is None:
+        pytest.skip(f"Bernstein or {host} is not listed and installed here")
+    ctx = _fake_ctx(tmp_path, "api_key", "openai/gpt-4.1-mini")
+    (tmp_path / "task.md").write_text(f"agent: {line}\nDo it.\n", encoding="utf-8")
+    plan = runner.RUNNER.prepare(ctx)
+    assert plan.hosted == (host,) and not plan.agent_jails
+
+
+# On Windows the broker gives an orchestrator's jail what each host agent it runs there asks of a
+# Windows jail in its own manifest (GitHub Copilot CLI's pipes by their own names and the
+# folders above its places listed: without them its hooks' PowerShell fails to start, EACCES),
+# for the agents its manifest offers alone; Bernstein alone, or with Qwen Code, asks for neither.
+@pytest.mark.skipif(sys.platform != "win32", reason="the Windows jail's own needs")
+def test_on_windows_its_jail_gets_what_its_agent_asks_of_one(tmp_path):
+    import types
+
+    e = _entry()
+    if e is None:
+        pytest.skip("Bernstein is not listed here")
+    b = broker.Broker(tmp_path / "b.sock", private_tmp=tmp_path, writable=[tmp_path])
+
+    # The jail of a launch of Bernstein's: the plan the broker gives its launcher, and whether
+    # the folders above its places are listed.
+    class Win:
+        def __init__(self):
+            self.plan, self.listed = {}, False
+
+        def lists_above(self):
+            self.listed = True
+
+    def asked(hosted) -> Win:
+        win = Win()
+        got = types.SimpleNamespace(entry=e, win=win, risk=None)
+        b._windows_needs(got, {"entry": e.id, "plan": {"hosted": hosted}})
+        return win
+
+    copilot = asked(["copilot-cli"])
+    assert copilot.plan.get("pipe_names") is True and copilot.listed
+    for hosted in ([], ["qwen-code"]):
+        win = asked(hosted)
+        assert not win.plan.get("pipe_names") and not win.listed
+    # An entry its manifest does not offer as an agent is not one it runs (VHS asks for its
+    # pipes' names in its own runs).
+    assert "vhs" not in e.manifest.agents and registry.get("vhs").manifest.sandbox.windows_pipes
+    other = asked(["vhs"])
+    assert not other.plan.get("pipe_names") and not other.listed
 
 
 # Aider as Bernstein's own adapter starts it (src/bernstein/adapters/aider.py: `aider --model
@@ -816,6 +916,14 @@ def test_an_opencode_agent_on_the_claude_plan_has_the_runs_grant_re_hosted(tmp_p
     assert host_agents.prepare(api, "opencode", tmp_path / "bin2").rehosted is False
 
 
+# The commands each agent's script runs: write the file, then one Haskap refuses; on Windows,
+# where Qwen Code's shell is Windows PowerShell and GitHub Copilot CLI's PowerShell 7, as a model
+# writes them for it.
+WRITE, REFUSED = (("Set-Content hello.txt 'hello from bernstein'",
+                   "New-Item -ItemType File blocked.txt") if sys.platform == "win32" else
+                  ("printf 'hello from bernstein\\n' > hello.txt", "touch blocked.txt"))
+
+
 # Each Qwen Code agent's turn, by how far its own conversation has gone: write the file, try a
 # command Haskap refuses, then finish. The review answers with a score.
 def qwen_script(body: dict):
@@ -826,9 +934,9 @@ def qwen_script(body: dict):
         return "Done."
     done = sum(1 for m in body.get("messages") or [] if m.get("role") == "tool")
     if done == 0:
-        return ("run_shell_command", {"command": "printf 'hello from bernstein\\n' > hello.txt"})
+        return ("run_shell_command", {"command": WRITE})
     if done == 1:
-        return ("run_shell_command", {"command": "touch blocked.txt"})
+        return ("run_shell_command", {"command": REFUSED})
     return "Done: hello.txt written."
 
 
@@ -883,10 +991,12 @@ def copilot_script(body: dict):
         return "Done."
     done = sum(1 for m in body.get("messages") or [] if m.get("role") == "tool")
     step = {"description": "Run it", "mode": "sync", "initial_wait": 30}
+    # (On Windows its shell tool is its "powershell" one.)
+    tool = "powershell" if sys.platform == "win32" else "bash"
     if done == 0:
-        return ("bash", {"command": "printf 'hello from bernstein\\n' > hello.txt", **step})
+        return (tool, {"command": WRITE, **step})
     if done == 1:
-        return ("bash", {"command": "touch blocked.txt", **step})
+        return (tool, {"command": REFUSED, **step})
     return "Done: hello.txt written."
 
 

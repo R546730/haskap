@@ -188,6 +188,9 @@ class _Runner:
                           # A hosted Copilot CLI's sealed session homes and plugin copies,
                           # written by Haskap (host_agents.offered_skills).
                           offered_skills=host_agents.offered_skills(inside),
+                          # Its agent when it runs in this jail, whose manifest's Windows needs
+                          # the jail is given (a hosted Copilot CLI's pipes by their names).
+                          hosted=host_agents.in_jail(inside),
                           # Its Codex agents' login shell: Haskap's confined shell, so no
                           # command an agent runs can read a start environment through /proc.
                           login_shell=next((h.login_shell for h in inside), None),
