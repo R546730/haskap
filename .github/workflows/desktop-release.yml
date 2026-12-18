@@ -3,7 +3,8 @@ name: Release desktop packages (draft, no backend startup)
 # sha256 checksums, to a draft GitHub Release for the pushed tag. Publishing remains a
 # human action: nothing is made public until the draft is edited and published by hand.
 # Signing/notarization happen only when the repository has the matching secrets
-# (CSC_LINK/CSC_KEYCHAIN_PASSWORD and APPLE_ID/APPLE_APP_SPECIFIC_PASSWORD/APPLE_TEAM_ID);
+# (CSC_LINK/CSC_KEYCHAIN_PASSWORD and APPLE_ID/APPLE_APP_SPECIFIC_PASSWORD/APPLE_TEAM_ID), which
+# reach only the macOS job's packaging step;
 # without them the packages are the same unsigned development builds as desktop-build.yml.
 on:
   workflow_dispatch:
@@ -40,14 +41,8 @@ jobs:
           - runner: macos-latest
             target: macos
     runs-on: ${{ matrix.runner }}
-    env:
-      # Present only when the repository owner has stored release credentials.
-      CSC_LINK: ${{ secrets.CSC_LINK }}
-      CSC_KEYCHAIN_PASSWORD: ${{ secrets.CSC_KEYCHAIN_PASSWORD }}
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      HASKAP_NOTARIZE: ${{ secrets.APPLE_ID && '1' || '0' }}
+    # (A package build takes about 20 minutes; one that hangs ends here, not at six hours.)
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -58,6 +53,9 @@ jobs:
           node-version: '26'
           cache: npm
           cache-dependency-path: desktop/electron/package-lock.json
+      # The desktop icons and the startup logo are drawn from harness/ui/assets/haskap-oss.svg
+      # by the checkout's .venv (build.cjs brandPython), which a clean runner has not got.
+      - uses: ./.github/actions/brand-venv
       - run: npm ci
         working-directory: desktop/electron
       - run: npm test
@@ -74,10 +72,18 @@ jobs:
         run: python -m unittest discover -s tests/system -p test_desktop_source_newlines.py -v
       - run: npm run dist:${{ matrix.target }} -- ${{ matrix.arch }}
         working-directory: desktop/electron
+        # The release credentials, present only when the repository owner has stored them, reach
+        # this one step of the macOS job alone: with them the Mac build signs and notarizes;
+        # otherwise, and on every other job, the identity autodiscovery stays off exactly as in
+        # desktop-build.yml.
         env:
-          # With credentials the Mac build signs and notarizes; otherwise the identity
-          # autodiscovery stays off exactly as in desktop-build.yml.
-          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.CSC_LINK && 'true' || 'false' }}
+          CSC_LINK: ${{ matrix.target == 'macos' && secrets.CSC_LINK || '' }}
+          CSC_KEYCHAIN_PASSWORD: ${{ matrix.target == 'macos' && secrets.CSC_KEYCHAIN_PASSWORD || '' }}
+          APPLE_ID: ${{ matrix.target == 'macos' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ matrix.target == 'macos' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ matrix.target == 'macos' && secrets.APPLE_TEAM_ID || '' }}
+          HASKAP_NOTARIZE: ${{ matrix.target == 'macos' && secrets.APPLE_ID && '1' || '0' }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ matrix.target == 'macos' && secrets.CSC_LINK && 'true' || 'false' }}
       - name: Check packages match the requested architecture
         if: matrix.target != 'macos'
         shell: bash
