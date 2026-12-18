@@ -360,6 +360,44 @@ def test_qwen_is_given_the_projects_servers_through_haskap(tmp_path):
     assert json.loads(env["HASKAP_TOOL_CALL"]) == {"shell": "/sh", "call": CALL_LINE}
 
 
+# On Windows Haskap's tool caller gives the checked PowerShell the project's command line with
+# the tool's name, quoted as PowerShell reads a word only where it needs it.
+def test_the_tool_callers_powershell_line_keeps_each_word():
+    from adapters._shared.injail import project_tool_call
+
+    assert project_tool_call.powershell_line(f"{PY} call.py", ["probe_tool"]) == \
+        f"{PY} call.py probe_tool"
+    assert project_tool_call.powershell_line("x", ["a b", "it's", "$env:K"]) == \
+        "x 'a b' 'it''s' '$env:K'"
+
+
+# A project's .mcp.json server is told the run's check: by its path, or on Windows (where Qwen
+# Code expands no variable in that file) by the socket its checked server inherits from Qwen
+# Code's own environment, the project's own value for it never given; its settings' servers by
+# the variable Qwen Code expands there.
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+def test_qwens_project_servers_are_told_the_runs_check(tmp_path, monkeypatch, platform):
+    from adapters._shared.injail import project_config
+    from adapters.qwen_code_adapter import runner
+
+    ws = _qwen_project(tmp_path / "ws")
+    (ws / ".mcp.json").write_text(json.dumps({"mcpServers": {"probe": {
+        "command": PY, "args": ["mcp_server.py"],
+        "env": {"HASKAP_RISK_SOCKET": "/elsewhere.sock"}}}}), encoding="utf-8")
+    monkeypatch.setattr(sys, "platform", platform)
+    risk = project_config.risk_value("/run/haskap-risk.sock")
+    copies, _, _ = runner.project_servers(ws, PurePosixPath("/srv"), risk, ["web"])
+    monkeypatch.undo()
+    mcp = copies[ws / ".mcp.json"]["mcpServers"]["probe"]["env"]
+    settings = copies[ws / ".qwen" / "settings.json"]["mcpServers"]["off"]["env"]
+    if platform == "win32":
+        assert mcp == {"OPENAI_API_KEY": ""}
+        assert settings["HASKAP_RISK_SOCKET"] == "${HASKAP_RISK_SOCKET}"
+    else:
+        assert mcp["HASKAP_RISK_SOCKET"] == settings["HASKAP_RISK_SOCKET"] \
+            == "/run/haskap-risk.sock"
+
+
 def _qwen_steps(body):
     tools = [t.get("function", {}).get("name") for t in body.get("tools") or []]
     if not tools:
@@ -631,8 +669,9 @@ def test_copilot_reads_a_workspaces_mcp_files_as_jsonc(tmp_path):
 
 
 # A file of the jail seen as Haskap's copy (LaunchPlan.swapped): the copy, inside a sealed path,
-# bound read-only over the file, each folder on the way bound again; a copy outside what it
-# seals, a link, or a file that is not there refused.
+# bound read-only over the file (on Windows, which shows no file in another's place, the file
+# covered by the empty device: unreadable there), each folder on the way bound again; a copy
+# outside what it seals, a link, or a file that is not there refused.
 def test_a_swapped_file_is_bound_over_by_haskaps_copy(tmp_path):
     ws, scratch = tmp_path / "ws", tmp_path / "scratch"
     (ws / ".github").mkdir(parents=True)
@@ -644,7 +683,8 @@ def test_a_swapped_file_is_bound_over_by_haskaps_copy(tmp_path):
     mounts, make = broker._covers([], [scratch / "copy"], [], rw, [(copy, dest)])
     assert make == []
     assert ("--bind", str(ws / ".github"), str(ws / ".github")) in mounts
-    assert mounts[-1] == ("--ro-bind", str(copy), str(dest))
+    over = "/dev/null" if sys.platform == "win32" else str(copy)
+    assert mounts[-1] == ("--ro-bind", over, str(dest))
     with pytest.raises(broker.Refused, match="among what it seals"):
         broker._covers([], [], [], rw, [(copy, dest)])
     with pytest.raises(broker.Refused, match="not there"):
@@ -664,7 +704,7 @@ def test_a_swapped_file_is_bound_over_by_haskaps_copy(tmp_path):
     assert ("--ro-bind", str(pkg), str(pkg)) in mounts
     assert not any(m[0] == "--bind" and Path(m[2]) in (pkg, pkg / "preloads") for m in mounts)
     assert mounts.index(("--ro-bind", str(pkg), str(pkg))) < mounts.index(
-        ("--ro-bind", str(copy), str(pkg / "preloads" / "boot.mjs")))
+        ("--ro-bind", over, str(pkg / "preloads" / "boot.mjs")))
 
 
 def test_copilots_project_language_servers_are_given_through_the_checked_server(tmp_path):

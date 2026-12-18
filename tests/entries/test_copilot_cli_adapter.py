@@ -702,11 +702,6 @@ def test_its_extensions_run_jailed_each_file_checked_as_it_loads(tmp_path, monke
     assert outcome.status == "completed", (outcome, events.read_text(encoding="utf-8")[-3000:]
                                            if events.exists() else "")
     # Its extension loaded and its tool ran, given to the model as it is without Haskap.
-    if not (ws / "ext-ran.json").is_file():  # DEBUGDUMP
-        import glob as _g
-        Path(r"C:\Users\rayle\AppData\Local\Temp\claude\s\952028102850\scratchpad\cop_dbg.txt").write_text(
-            outcome.detail + "\n=====\n" + events.read_text(encoding="utf-8") + "\n=====\n"
-            + "\n".join(_g.glob(str(tmp_path / "**" / "*"), recursive=True)), encoding="utf-8")
     assert (ws / "ext-ran.json").is_file()
     ran = json.loads((ws / "ext-ran.json").read_text(encoding="utf-8"))
     assert ran["greeting"] == "hello from a checked extension"

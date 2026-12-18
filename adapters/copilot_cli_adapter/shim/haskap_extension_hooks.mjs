@@ -105,13 +105,15 @@ const extension = extensionPath ? path.basename(path.dirname(extensionPath)) : "
 
 // Returns: How ``file`` is named to the person and the check: relative to the working folder
 //   when it is there, as in its user folder (~/.copilot/..., where the person's own extensions
-//   are copied) when it is in the run's, its path otherwise.
+//   are copied) when it is in the run's, its path otherwise. A relative name is written with
+//   "/" on every system (on Windows too, as ~/.copilot/... is).
 function named(file) {
 	const cwd = process.cwd();
-	if (file.startsWith(cwd + path.sep)) return path.relative(cwd, file);
+	const slashed = (rel) => rel.split(path.sep).join("/");
+	if (file.startsWith(cwd + path.sep)) return slashed(path.relative(cwd, file));
 	const home = process.env.COPILOT_HOME ? real(process.env.COPILOT_HOME) : "";
 	return home && file.startsWith(home + path.sep)
-		? `~/.copilot/${path.relative(home, file)}` : file;
+		? `~/.copilot/${slashed(path.relative(home, file))}` : file;
 }
 
 // Writes one row of what was checked (or refused) to Haskap's list of it (best effort).
@@ -147,6 +149,15 @@ export function parts(text, head, module = true) {
 	return out;
 }
 
+// Returns: Windows' folder, as this thread's environment names it ("" for none). A worker
+//   thread's process.env is a copy whose names are compared with their case, unlike the main
+//   thread's, so SYSTEMROOT is found there as well as SystemRoot (Winsock, which the check
+//   connects through, does not start without it).
+function systemRoot() {
+	const name = Object.keys(process.env).find((k) => k.toUpperCase() === "SYSTEMROOT");
+	return (name && process.env[name]) || "";
+}
+
 // Returns: Haskap's answer ({allowed, reason}) about ``commands``; every failure a refusal.
 function ask(commands) {
 	if (!spec.check) return { allowed: false, reason: "Haskap's safety check is not reachable" };
@@ -154,7 +165,7 @@ function ask(commands) {
 	const r = spawnSync(spec.python || "/usr/bin/python3", ["-I", spec.check], {
 		input: JSON.stringify({ commands, cwd: process.cwd() }),
 		env: { HASKAP_RISK_SOCKET: RISK_SOCKET,
-			...(process.platform === "win32" ? { SystemRoot: process.env.SystemRoot || "" } : {}) },
+			...(process.platform === "win32" ? { SystemRoot: systemRoot() } : {}) },
 		timeout: ASK_TIMEOUT_MS * Math.max(commands.length, 1), encoding: "utf8",
 	});
 	try {

@@ -63,7 +63,9 @@
 #     (.github/lsp.json, which Copilot CLI reads in any folder, trusted or not, over any of
 #     Haskap's): with the line, each started through Haskap's checked server, in Haskap's copy
 #     of the file, which Copilot CLI reads in its place (bound read-only over it:
-#     LaunchPlan.swapped; injail/project_config.copilot_lsp_servers), its lsp tool on; without
+#     LaunchPlan.swapped; on Windows, which shows no file in another's place, the project's
+#     file unreadable to it and the same servers in its own lsp-config.json, in Haskap's home
+#     for it; injail/project_config.copilot_lsp_servers), its lsp tool on; without
 #     it, its lsp tool off (LSP_OFF), named with the line that gives them.
 #   * its extensions (`copilot help extensions`: JavaScript in a process of its own per
 #     extension, from a project's .github/extensions, its user folder's extensions, a session's
@@ -668,6 +670,13 @@ class _Runner:
                                                      encoding="utf-8")
                     swapped = ((folder / "lsp.json", lsp[0]),)
                     out = tuple(dict.fromkeys((*out, server.parent, folder)))
+                    if windows:
+                        # (Windows shows no file in another's place: the project's file is
+                        # not readable to it there (broker._covers), and the same servers are
+                        # its own configuration's, in its home, read-only.)
+                        (home / "lsp-config.json").write_text(
+                            json.dumps({"lspServers": copy.get("lspServers") or {}},
+                                       indent=2) + "\n", encoding="utf-8")
             if windows:
                 from harness.subscription import codex_runtime
 

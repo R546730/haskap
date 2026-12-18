@@ -210,6 +210,7 @@ $f = @{ findings = @(@{ ruleId = 'sql-injection.query-builder';
   confidence = @{ level = 'high'; rationale = 'The one caller passes it as it is.' };
   taxonomy = @{ category = 'sql-injection'; cwe = @('CWE-89') };
   locations = @(@{ path = 'src/app.py'; startLine = 3; endLine = 3; role = 'root_control' });
+  provenance = @{ source = 'local_plugin' };
   remediation = 'Pass the name as a parameter.' }) }
 $m = @{ scan = @{ target = @{ kind = $env:CODEX_SECURITY_TARGET_KIND };
   scope = @{ summary = 'The whole repository.' };

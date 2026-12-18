@@ -80,7 +80,10 @@ def test_its_plugins_are_read_whole_from_the_pinned_source():
     assert {p.name for p in plugins if p.hooks} == {"fp-check", "gh-cli", "modern-python"}
     assert packs.plugin_problems(e) == [] and packs.problems(e) == []
     by, rest = packs.skills_by_plugin(plugins, packs.skills(e))
-    assert rest == () and sum(len(v) for v in by.values()) == len(e.manifest.pack.skills)
+    # Each skill offered on this computer is in a plugin; the rest are offered elsewhere alone.
+    here = [s for s in e.manifest.pack.skills if packs.offered_here(e.manifest, s)]
+    assert rest == () and sum(len(v) for v in by.values()) == len(here)
+    assert len(e.manifest.pack.skills) - len(here) == (4 if sys.platform == "win32" else 0)
     # A plugin's other folders are given as they are: insecure-defaults' references corpus.
     named = dict(next(p for p in plugins if p.name == "insecure-defaults").parts)
     assert {"commands", "workflows", "references"} <= set(named)
@@ -234,6 +237,17 @@ def test_hook_check_asks_first_then_runs_the_hook_unchanged(tmp_path):
     assert r.returncode == 2 and not (tmp_path / "out2.txt").exists()
 
 
+# Returns: Whether ``place`` is put there as skills.link_to puts it: a link, or on Windows a
+#   junction for a folder and a copy of the file in ``source`` for a file (Windows makes no link
+#   without a privilege a person rarely holds).
+def _linked(place: Path, source: Path | None = None) -> bool:
+    if sys.platform != "win32":
+        return place.is_symlink()
+    if place.is_dir():
+        return place.is_junction()
+    return source is not None and place.read_bytes() == (source / place.name).read_bytes()
+
+
 def test_claude_code_is_given_each_plugin_whole(tmp_path, monkeypatch):
     ctx, plan = _claude_plan(tmp_path, monkeypatch, ID)
     argv = list(plan.argv)
@@ -248,9 +262,9 @@ def test_claude_code_is_given_each_plugin_whole(tmp_path, monkeypatch):
     assert (fp / "agents").resolve() == src / "agents"
     assert sorted(p.name for p in (fp / "skills").iterdir()) == ["fp-check"]
     ins = plugins["insecure-defaults"]
-    assert (ins / "workflows").is_symlink() and (ins / "references").is_symlink()
+    assert _linked(ins / "workflows") and _linked(ins / "references")
     gh = plugins["gh-cli"] / "hooks"
-    assert not gh.is_symlink() and (gh / "setup-shims.sh").is_symlink()
+    assert not _linked(gh) and _linked(gh / "setup-shims.sh", src.parent / "gh-cli" / "hooks")
     assert "hook_check.py" in (gh / "hooks.json").read_text(encoding="utf-8")
     # The pack's own plugin holds no skill of these plugins.
     assert not any((dirs[0] / "skills").iterdir())

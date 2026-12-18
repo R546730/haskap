@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -279,7 +280,8 @@ def test_an_orchestrators_pi_gets_exactly_pis_own_controls(tmp_path):
                              env=env, check=False)
     assert refused.returncode == 64 and "not offered" in refused.stderr
     text = host_agents.wrapper_text(dataclasses.replace(h, binary=stand))
-    assert "skills_client.py .pi/agent/skills --for pi" in text and "--skill" in text
+    # (The client's path quoted where it needs it: on Windows, by its backslashes.)
+    assert re.search(r"skills_client\.py'? \.pi/agent/skills --for pi", text) and "--skill" in text
     # Without the rendered-skills step (its socket is the jail's): the orchestrator's own
     # options as Headless gives them.
     plain = written("wrapped-pi-plain", rendered_skills="")

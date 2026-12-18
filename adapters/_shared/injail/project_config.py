@@ -154,7 +154,7 @@ def read_json(path) -> tuple[dict | None, str]:
 #   starts: on Windows, where the jail puts a place's real address only in the environment it
 #   starts the agent with, never in a file, the agent's own variable holding it
 #   (${HASKAP_RISK_SOCKET}, which Gemini CLI, Qwen Code and GitHub Copilot CLI expand in their
-#   settings); elsewhere the path itself.
+#   settings; Qwen Code not in a project's .mcp.json: qwen_servers); elsewhere the path itself.
 def risk_value(risk_socket: str) -> str:
     return "${HASKAP_RISK_SOCKET}" if sys.platform == "win32" and risk_socket else risk_socket
 
@@ -501,11 +501,18 @@ def qwen_servers(workspace, server, risk_socket: str, own=(), grant: str = "OPEN
             if name in own:
                 said.append(f"its MCP server {name} in {rel} (named as one of Haskap's own)")
                 continue
-            wrapped, why = wrap(cfg, server, risk_socket, grant)
+            inherited = sys.platform == "win32" and rel == QWEN_MCP and bool(risk_socket)
+            wrapped, why = wrap(cfg, server, "" if inherited else risk_socket, grant)
             if wrapped is None:
                 said.append(f"its MCP server {name} in {rel} ({why})")
                 names = [n for n in names if n != name]
                 continue
+            if inherited and isinstance(wrapped.get("env"), dict):
+                # Windows: Qwen Code expands no variable in a project's .mcp.json (only in its
+                # settings files), so its checked server takes the run's socket from Qwen
+                # Code's own environment, which each server it starts inherits, where the jail
+                # put its real address; none the project names stands in for it.
+                wrapped["env"].pop("HASKAP_RISK_SOCKET", None)
             given[name] = wrapped
             if name not in names:
                 names.append(name)

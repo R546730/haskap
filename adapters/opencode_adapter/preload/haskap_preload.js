@@ -84,10 +84,11 @@ const isTrusted = (f) => f.startsWith("/$bunfs/") || /^B:[\\/]~BUN[\\/]/.test(f)
 	|| trusted.some((r) => f === r || f.startsWith(r + path.sep));
 
 // Returns: How ``file`` is named to the person and the check: relative to the working folder
-//   when it is there, its path otherwise.
+//   when it is there (written with "/" on every system, Windows too), its path otherwise.
 function named(file) {
 	const cwd = process.cwd();
-	return file.startsWith(cwd + path.sep) ? path.relative(cwd, file) : file;
+	return file.startsWith(cwd + path.sep)
+		? path.relative(cwd, file).split(path.sep).join("/") : file;
 }
 
 // Writes one row of what loaded (or was refused) to Haskap's list of it (best effort).

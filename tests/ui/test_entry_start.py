@@ -194,7 +194,10 @@ def test_starting_research_on_attached_documents(ui, ready):  # noqa: F811
     status, att = call(ui, "POST", "/api/attachments",
                        {"name": "notes.md", "data": base64.b64encode(b"# Notes\nfacts").decode()})
     assert status == 202, att
-    for _ in range(200):
+    # (Read by its confined reader: on Windows the first one this process starts waits for the
+    # sandbox's own check, made once, and its AppContainer, some seconds.)
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
         if call(ui, "GET", f"/api/attachments/{att['id']}")[1].get("state") != "processing":
             break
         time.sleep(0.05)
