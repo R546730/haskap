@@ -321,6 +321,8 @@ def _each_session(tmp_path: Path, host: str, svc) -> None:
             # reaches with its token: Codex starts no stdio server in its sandbox.)
             assert any(o.startswith('mcp_servers.probe.url="http://127.0.0.1:') for o in over)
             assert 'mcp_servers.probe.bearer_token_env_var="HASKAP_MCP_TOKEN"' in over
+            # (By the session's own copy of that program where Codex has none of Haskap's.)
+            assert Path(h.project_session["mcp_http"]).parent in h.sealed
         else:
             assert f'mcp_servers.probe.command={project_config.toml_string(h.project_session["server"])}' \
                 in over
@@ -631,8 +633,9 @@ def test_a_session_asks_the_sealing_service_where_its_jail_has_it(tmp_path, monk
 
 # On Windows a hosted Codex session's folder's own MCP server is served over HTTP by the program
 # serving Haskap's own (Codex starts no stdio server in its sandbox): added to that program's
-# spec in its command, never a file, through Haskap's checked server, its variables in this
-# process's environment, Haskap's check where the jail's environment says it is.
+# spec in its command, never a file, or by the session's own copy of that program where Codex
+# has none of Haskap's; through Haskap's checked server, its variables in this process's
+# environment, Haskap's check where the jail's environment says it is.
 def test_a_codex_sessions_own_server_is_served_where_codex_reaches_it(tmp_path, monkeypatch):
     from adapters._shared.injail import project_session
 
@@ -660,15 +663,25 @@ def test_a_codex_sessions_own_server_is_served_where_codex_reaches_it(tmp_path, 
         "A": "1", "HASKAP_CODEX_GRANT": "", "HASKAP_RISK_SOCKET": "C:/real/risk.sock"}
     command = ["python", "-I", str(tmp_path / "codex_mcp_stdio_http.py"), str(spec_file), "--",
                "codex", "exec", "x"]
-    given = project_session._with_served(command, served)
+    spec = {"grant": "HASKAP_CODEX_GRANT", "mcp_http": str(tmp_path / "own" / "serve.py")}
+    given = project_session._with_served(command, served, spec)
     assert given[:3] == command[:3] and given[4:] == command[4:]
     assert json.loads(given[3]) == {"servers": {"haskap-ask": {"port": 1}, **served},
                                     "drop": ["HASKAP_CODEX_GRANT"]}
     # (Given again, from the spec in the command itself.)
-    again = project_session._with_served(given, {"other": {"port": 2}})
+    again = project_session._with_served(given, {"other": {"port": 2}}, spec)
     assert set(json.loads(again[3])["servers"]) == {"haskap-ask", "probe", "other"}
+    # A command with none of Haskap's servers is started behind the session's own copy of the
+    # program, by this Python, the grant kept from the servers, with a token of its own.
+    monkeypatch.setenv("HASKAP_MCP_TOKEN", "known")
+    alone = project_session._with_served(["codex", "exec", "x"], served, spec)
+    assert alone[:3] == [sys.executable, "-I", spec["mcp_http"]]
+    assert alone[4:] == ["--", "codex", "exec", "x"]
+    assert json.loads(alone[3]) == {"servers": served, "drop": ["HASKAP_CODEX_GRANT"]}
+    assert os.environ["HASKAP_MCP_TOKEN"] not in ("", "known")
     with pytest.raises(project_session.Refused, match="no program serving them"):
-        project_session._with_served(["codex", "exec", "x"], served)
+        project_session._with_served(["codex", "exec", "x"], served,
+                                     {"grant": "HASKAP_CODEX_GRANT"})
 
 
 # A hosted session's plugins: each marketplace the working copy names pinned and fetched before

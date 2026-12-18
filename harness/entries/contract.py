@@ -271,6 +271,9 @@ class AgentJail:
     # Its launch's programs marked for the exec check checked at exec (LaunchPlan's
     # exec_check_marked: Roo Code CLI's project MCP servers).
     exec_check_marked: bool = False
+    # What its binary is started behind (on Windows, the program serving Codex's MCP servers
+    # over HTTP in its jail: Codex starts no stdio MCP server in an AppContainer); () for none.
+    prefix: tuple[str, ...] = ()
 
 
 # One output the entry produced, as checked and hashed.

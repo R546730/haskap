@@ -115,7 +115,8 @@ def command_for(spec: AgentJail, args: list[str], cwd: str) -> list[str] | str:
             said = ", ".join(str(d) for d in spec.workdirs)
             return (f"{name}: Haskap runs Codex here only in {said}, where it sees only the "
                     f"skills Haskap offers; not in {folder}")
-        return [binary, "exec", *spec.flags, *rest]
+        # (Behind the program serving its MCP servers, where it has one: AgentJail.prefix.)
+        return [*spec.prefix, binary, "exec", *spec.flags, *rest]
     if spec.host == "opencode":
         # `opencode run` only, its adapter's controls, nothing the orchestrator would put in
         # their place (its --model, --agent, server and permission-skipping options).

@@ -18,9 +18,11 @@
 #   adapters/_shared/injail/project_session.py).
 #   A server is started with BASE and the variables its "pass" names of this program's
 #   environment, never the run's grant (``drop``) or the bridge's token, and its own variables.
-# Used by: adapters/codex_adapter/runner.py (_windows_mcp), copied with codex_mcp_http.py and
-#   mcp_bridge.py into a sealed folder of the run's scratch and started as
-#   ``python -I codex_mcp_stdio_http.py SPEC -- ARGV...``. Standard library only.
+# Used by: adapters/codex_adapter/runner.py (_windows_mcp, mcp_http_program), copied with
+#   codex_mcp_http.py and mcp_bridge.py into a sealed folder of the run's scratch and started as
+#   ``python -I codex_mcp_stdio_http.py SPEC -- ARGV...``; by a hosted Codex session's step
+#   (project_session._with_served) where Codex is given none of Haskap's servers. Standard
+#   library only.
 
 from __future__ import annotations
 

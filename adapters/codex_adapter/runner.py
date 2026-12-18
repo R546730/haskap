@@ -307,22 +307,29 @@ def withheld_said(scratch: Path) -> str:
         if said else ""
 
 
-# Returns: (``argv`` started by the program that serves Codex's MCP servers ``http`` over HTTP
-#   in its Windows sandbox (shim/codex_mcp_stdio_http.py, with Haskap's own bridge,
-#   harness.subscription.codex_mcp_http, and mcp_bridge beside it, copied into a folder of its
-#   scratch), the folders to seal), ``env`` given the token Codex sends them and each server's
-#   variables. Codex starts no stdio MCP server in an AppContainer: the named pipes it makes for
-#   one are refused there.
-def _windows_mcp(ctx, http: dict, argv: list[str], env: dict) -> tuple[list[str], tuple[Path, ...]]:
-    import secrets
+# Returns: The program that serves Codex's MCP servers over HTTP in its Windows sandbox
+#   (shim/codex_mcp_stdio_http.py, with Haskap's own bridge, harness.subscription.codex_mcp_http,
+#   and mcp_bridge beside it), copied into ``folder`` (to be sealed), as it is started there.
+def mcp_http_program(folder: Path) -> Path:
     import shutil
 
     from harness.subscription import codex_mcp_http, mcp_bridge
 
-    folder = ctx.scratch / MCP_HTTP_DIR
     folder.mkdir(parents=True, exist_ok=True)
     for src in (MCP_HTTP_SHIM, Path(codex_mcp_http.__file__), Path(mcp_bridge.__file__)):
         shutil.copyfile(src, folder / src.name)
+    return folder / MCP_HTTP_SHIM.name
+
+
+# Returns: (``argv`` started by the program that serves Codex's MCP servers ``http`` over HTTP
+#   in its Windows sandbox (mcp_http_program, in a folder of its scratch), the folders to seal),
+#   ``env`` given the token Codex sends them and each server's variables. Codex starts no stdio
+#   MCP server in an AppContainer: the named pipes it makes for one are refused there.
+def _windows_mcp(ctx, http: dict, argv: list[str], env: dict) -> tuple[list[str], tuple[Path, ...]]:
+    import secrets
+
+    folder = ctx.scratch / MCP_HTTP_DIR
+    program = mcp_http_program(folder)
     for s in http.values():
         env.update(s.pop("values"))
     spec = folder / "servers.json"
@@ -330,7 +337,7 @@ def _windows_mcp(ctx, http: dict, argv: list[str], env: dict) -> tuple[list[str]
                     encoding="utf-8")
     env[MCP_TOKEN_ENV] = secrets.token_hex(32)
     # (Started by the system Python as a Linux jail names it: the jail's trusted interpreter.)
-    return (["/usr/bin/python3", "-I", str(folder / MCP_HTTP_SHIM.name), str(spec), "--", *argv],
+    return (["/usr/bin/python3", "-I", str(program), str(spec), "--", *argv],
             (folder,))
 
 

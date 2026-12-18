@@ -570,7 +570,7 @@ def codex(spec: dict, folder: Path, command: list[str]):
         spec.get("own") or (), spec["grant"],
         # (A key Haskap's command sets stays Haskap's; its PreToolUse hooks are added to.)
         project_config.codex_keys(command) - {"hooks.PreToolUse"}, **windows)
-    command = _with_served(list(command), served) if served else list(command)
+    command = _with_served(list(command), served, spec) if served else list(command)
     if pre:
         at = next((i for i, a in enumerate(command)
                    if a.startswith("hooks.PreToolUse=[") and i and command[i - 1] == "-c"), None)
@@ -620,21 +620,31 @@ def _served(served: dict, folder: Path, name: str, wrapped: dict, cfg: dict) -> 
 # Returns: ``command`` with ``served`` (_served's) added to what the program at its head serves
 #   (CODEX_MCP_PROGRAM SPEC --): its spec, Haskap's file (sealed), given with them in the command
 #   itself, which no other session's agent can change before it is read, as a file could be.
-# Errors: Refused where the command has no such program.
-def _with_served(command: list[str], served: dict) -> list[str]:
+#   A command with no such program (Codex given none of Haskap's servers) is started behind
+#   ``spec``'s copy of it (mcp_http, sealed), by this Python, the run's grant kept from the
+#   servers it starts, and the token Codex sends them made here, which Codex inherits.
+# Errors: Refused where the command has no such program and ``spec`` names none.
+def _with_served(command: list[str], served: dict, spec: dict) -> list[str]:
     at = next((i for i, a in enumerate(command[:-2])
                if os.path.basename(a) == CODEX_MCP_PROGRAM and command[i + 2] == "--"), None)
     if at is None:
-        raise Refused("its MCP servers cannot be served to Codex here (its command has no "
-                      "program serving them)")
+        if not spec.get("mcp_http"):
+            raise Refused("its MCP servers cannot be served to Codex here (its command has no "
+                          "program serving them)")
+        import secrets
+
+        os.environ[CODEX_MCP_TOKEN_ENV] = secrets.token_hex(32)
+        serving = {"servers": served, "drop": [spec["grant"]]}
+        return [sys.executable, "-I", spec["mcp_http"],
+                json.dumps(serving, separators=(",", ":")), "--", *command]
     given = command[at + 1]
     if given.startswith("{"):
-        spec = json.loads(given)
+        serving = json.loads(given)
     else:
         with open(given, encoding="utf-8") as f:
-            spec = json.load(f)
-    spec = {**spec, "servers": {**(spec.get("servers") or {}), **served}}
-    return [*command[:at + 1], json.dumps(spec, separators=(",", ":")), *command[at + 2:]]
+            serving = json.load(f)
+    serving = {**serving, "servers": {**(serving.get("servers") or {}), **served}}
+    return [*command[:at + 1], json.dumps(serving, separators=(",", ":")), *command[at + 2:]]
 
 
 # Returns: (OpenCode's configuration for a session in ``folder``: ``base`` (the configuration

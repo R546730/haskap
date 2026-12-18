@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import shutil
 import sys
@@ -82,6 +83,13 @@ def test_codex_is_started_only_as_codex_exec_in_its_folders():
     assert agent_jails.command_for(cx, ["exec", "-cfeatures.hooks=false", "-sdanger-full-access",
                                         "-pprofile", "-mg", "hi"], "/w") == [
         AGENT_BIN, "exec", "--controls", "-mg", "hi"]
+    # Behind the program serving its MCP servers (on Windows), but a version check alone.
+    served = dataclasses.replace(cx, prefix=("/usr/bin/python3", "-I", "serve.py", "spec",
+                                             "--"))
+    assert agent_jails.command_for(served, ["exec", "hi"], "/w") == [
+        "/usr/bin/python3", "-I", "serve.py", "spec", "--", AGENT_BIN, "exec", "--controls",
+        "hi"]
+    assert agent_jails.command_for(served, ["--version"], "/w") == [AGENT_BIN, "--version"]
 
 
 # On Windows, where Codex finds user skills in $CODEX_HOME/skills and never by $HOME, a Codex call

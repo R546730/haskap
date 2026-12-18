@@ -1082,7 +1082,8 @@ def _json_object(path: Path) -> dict:
 #   sessions in ``ctx``'s orchestrator (Hosted.project_session): Haskap's checked server (and
 #   checked shell, for Gemini CLI's, Copilot CLI's and Codex's hooks, and Gemini CLI's and Qwen
 #   Code's tool commands; on Windows Copilot CLI's is Haskap's checked PowerShell) its project
-#   servers and hooks run by,
+#   servers and hooks run by (on Windows Codex's served over HTTP, by a program of its own where
+#   its command has none of Haskap's: "mcp_http"),
 #   the names of Haskap's own servers (a project's of the same name is not given), the variable
 #   of the run's grant (no project server may name it), whether the run's task trusts a
 #   session's folder as the agent's own adapter reads that line (`copilot: --trust-folder`,
@@ -1172,6 +1173,12 @@ def session_spec(ctx, host: str, flags: tuple[str, ...], env: dict, bin_dir: Pat
         own = sorted({f.split("=", 1)[0].split(".")[1] for f in flags
                       if f.startswith("mcp_servers.") and "." in f.split("=", 1)[0]})
         trust = agent_project.task_flag(ctx, "codex", codex.TRUST)
+        if sys.platform == "win32":
+            # (The program serving a folder's MCP servers over HTTP there, as its own adapter
+            # serves a working copy's, for a session whose command has none of Haskap's.)
+            program = codex.mcp_http_program(bin_dir.parent / "mcp-http")
+            sealed.append(program.parent)
+            extra["mcp_http"] = str(program)
     elif host == "opencode":
         from adapters.opencode_adapter import runner as opencode
 
@@ -1527,7 +1534,8 @@ def _with_skill_tool(flags: tuple[str, ...]) -> tuple[str, ...]:
 #   the orchestrator's LaunchPlan.agent_jails: its own adapter's places less ``keep_out``
 #   (folders of the orchestrator's its own adapter would write, which it may not), plus the
 #   orchestrator's folders it shares, read-only (``ro``) or writable (``rw``); it may be
-#   started only in ``starts`` (for Codex, its workdirs).
+#   started only in ``starts`` (for Codex, its workdirs), behind what its binary is started
+#   with (Hosted.prefix: on Windows, Codex's MCP servers' program, in its own jail).
 def agent_jail(h: Hosted, connection: str, *, ro: tuple[Path, ...] = (),
                rw: tuple[Path, ...] = (), keep_out: tuple[Path, ...] = (),
                starts: tuple[Path, ...] = ()):
@@ -1541,7 +1549,7 @@ def agent_jail(h: Hosted, connection: str, *, ro: tuple[Path, ...] = (),
                      binary=h.launcher or h.binary,
                      flags=h.flags, env=dict(h.env), ro=mine_ro, rw=mine_rw, hidden=h.hidden,
                      sealed=h.sealed, workdirs=tuple(starts or h.workdirs),
-                     exec_check_marked=h.exec_check_marked)
+                     exec_check_marked=h.exec_check_marked, prefix=h.prefix)
 
 
 # Returns: Whether Haskap's agent jails (harness.entries.agent_jails.command_for) start
