@@ -542,3 +542,19 @@ def test_the_routes_save_for_a_person_and_never_for_a_sandboxed_process():
     assert save({"value": 0})[0] == 422
     status, out = save({"value": 120})
     assert status == 200 and out["settings"]["all"] == 120
+
+
+# An orchestrator's hosted Claude Code reports to the meter after every tool call, one that
+# failed too, as Claude Code's own entry does: an agent whose calls fail is counted as it goes,
+# so the run stops at its bound, not when the agent stops.
+def test_a_hosted_claude_code_is_metered_after_a_failed_tool_call_too():
+    from adapters._shared import host_agents
+    from adapters.claude_code_adapter import runner as cc
+
+    got = host_agents.metered("claude-code", 30)
+    assert got["keep_sessions"] is True
+    assert set(got["hooks"]) == {"PostToolUse", "PostToolUseFailure", "Stop", "SubagentStop",
+                                 "SessionEnd"}
+    injail = Path(host_agents.__file__).resolve().parent / "injail"
+    assert got["hooks"] == cc._meter_hooks(injail)
+    assert host_agents.metered("claude-code", 0) == {} == host_agents.metered("codex", 30)

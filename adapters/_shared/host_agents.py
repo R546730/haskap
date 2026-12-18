@@ -1323,27 +1323,18 @@ def meter_bound(ctx, agents) -> int:
 
 # Returns: The keyword arguments of ``prepare`` that have ``host``'s sessions report their model
 #   requests to Haskap's meter, for a run it bounds (``bound``, meter_bound); {} for any other.
-#   (A hook may add a count: it cannot allow a tool or a command, _checked_hooks.)
+#   Its hooks are Claude Code's own entry's (claude_code_adapter.runner._meter_hooks): after
+#   every tool call, one that failed or was refused too (PostToolUseFailure: an agent whose
+#   calls fail is counted as it goes, not only when it stops), when it or a sub-agent stops, and
+#   when its session ends. (A hook may add a count: it cannot allow a tool or a command,
+#   _checked_hooks.)
 def metered(host: str, bound: int) -> dict:
     if not bound or host != "claude-code":
         return {}
-    from adapters._shared.injail import helper_bin
-    from harness.entries import meter_service
+    from adapters.claude_code_adapter import runner as cc
 
-    hook = Path(__file__).resolve().parent / "injail" / "meter_hook.py"
-    if sys.platform == "win32":
-        from adapters.claude_code_adapter import runner as cc
-
-        # As Claude Code's own (cc._meter_hooks): in PowerShell, the socket as the jail shows it
-        # by the variable its environment holds (a hook's line in its settings is not rewritten).
-        run = [{"type": "command", "timeout": 60, **cc.HOOK_SHELL,
-                "command": cc.hook_line(hook, tail=f"$env:{cc.METER_SOCKET_ENV}")}]
-    else:
-        run = [{"type": "command", "timeout": 60,
-                "command": helper_bin.command(hook, meter_service.SOCKET_INSIDE)}]
-    return {"keep_sessions": True, "hooks": {
-        "PostToolUse": [{"matcher": "*", "hooks": run}], "Stop": [{"hooks": run}],
-        "SubagentStop": [{"hooks": run}], "SessionEnd": [{"hooks": run}]}}
+    return {"keep_sessions": True,
+            "hooks": cc._meter_hooks(Path(__file__).resolve().parent / "injail")}
 
 
 # Seconds an orchestrator's program has to end its agents at the limit and keep what they made.
