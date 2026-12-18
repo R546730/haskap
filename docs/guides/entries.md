@@ -88,7 +88,7 @@ test_manifest_and_registry.py` checks no other is kept). The catalog puts each o
 | [UI/UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) v2.15.0 (skill pack, part) | Make my app look professional: its design rules and its offline search of styles, palettes, font pairings and UX guidelines | MIT | Yes |
 | [Impeccable](https://github.com/pbakaus/impeccable) skill-v4.10.0 (skill pack, part) | Design or polish my app's interface: its design director's playbooks (shape, critique, audit, polish, bolder, quieter, typography, layout, colour, motion, UX copy, responsive, hardening) and its craft floor, with its whole engine (installed from its release, pinned by sha256): live mode, variants, its detector, screenshots, saved reports, direction roll, image generation and the comp-led build. Risk: High (it reaches Impeccable's service, Google Fonts and public pages) | Apache-2.0 (its engine Apache-2.0; Chrome Headless Shell BSD-3-Clause) | Yes |
 | [Marketing Skills](https://github.com/coreyhaines31/marketingskills) v2.14.12 (skill pack) | Write marketing copy; fix my landing page; research competitors and growth (53 skills, web research through Haskap) | MIT | Yes |
-| [Scientific Skills](https://github.com/K-Dense-AI/scientific-agent-skills) 2d2065f (skill pack, its account-free part) | 155 scientific skills: writing and review, public databases, and scientific Python (single-cell, chemistry, materials, astronomy, quantum, statistics, machine learning on the CPU); with its three non-free parts, each kept apart under its own licence and asked about before a plan uses it: what-if-oracle (CC BY-NC-SA 4.0), deepspot-m (PolyForm Noncommercial 1.0.0; its gated weights on your Hugging Face token) and rowan (Rowan's terms; on your Rowan account) | MIT | Yes (Linux x86-64 and arm64; 28 skills on Linux x86-64 only) |
+| [Scientific Skills](https://github.com/K-Dense-AI/scientific-agent-skills) 2d2065f (skill pack, its account-free part) | 155 scientific skills: writing and review, public databases, and scientific Python (single-cell, chemistry, materials, astronomy, quantum, statistics, machine learning on the CPU); with its three non-free parts, each kept apart under its own licence and asked about before a plan uses it: what-if-oracle (CC BY-NC-SA 4.0), deepspot-m (PolyForm Noncommercial 1.0.0; its gated weights on your Hugging Face token) and rowan (Rowan's terms; on your Rowan account) | MIT | Yes (Linux x86-64 and arm64, Windows x64; 28 skills not on Linux arm64, 16 not on Windows) |
 | [Scientific Writer](https://github.com/K-Dense-AI/claude-scientific-writer) v2.9.1 (skill pack, its account-free part) | Write a paper, a grant proposal or a literature review, with LaTeX posters and slides, citation lookups, document conversion and clinical writing (19 skills, with paper-2-web where Paper2All is installed) | MIT (TinyTeX: TeX Live's free licences) | Yes (Linux x86-64) |
 | [Paper2All](https://github.com/YuhangChen1/Paper2All) 0639654 (skill pack) | Turn a paper into a website or a poster: Scientific Writer's paper-2-web with Paper2All itself, fetched at install from its own repository once you accept that it has no licence: Paper2Web's project website from the paper's PDF (and its refiner), Paper2Poster's poster as PowerPoint and PNG at any size, AutoPR's posts for X and Xiaohongshu; docling, EasyOCR and Chromium pinned and offline; its models on your OpenRouter or OpenAI connection through Haskap. on an NVIDIA GPU also Paper2Video's narrated presentation video from the paper's LaTeX (its own environment and speech models, ElevenLabs on your account; not yet its talking head; on Linux) | No licence · non-free (fetched, never carried; Paper2Poster's utils MIT) | Yes (Linux x86-64, Windows x64) |
 | [Academic Research Skills](https://github.com/Imbad0202/academic-research-skills) v3.24.3 (skill pack) | Research, write and review an academic paper: its research team, paper team and five-reviewer panel, the whole pipeline with a checkpoint at each stage and integrity checks before and after review, and screening for a systematic review (5 skills; on Claude Code also its plugin agents and hooks) | CC BY-NC 4.0 · non-free (free for non-commercial use only; kept in `nonfree_upstream/`) | Yes |
@@ -320,9 +320,9 @@ Some refusals are not a cell, and each is declared and shown on the entry page t
   Linux x86-64 builds), as do the release entries built for it alone. axe-core and Lighthouse CI
   pin Linux arm64 builds of their Node and Chrome Headless Shell too. On another computer the matrix says so.
   A pack skill that needs what is published or built for some of its entry's platforms alone
-  names them (`platforms` in `pack.skills`: Scientific Skills' 28 Linux x86-64 skills): it is
-  offered only there, and the entry's page lists such skills by platform, saying when this
-  computer does not offer them.
+  names them (`platforms` in `pack.skills`: the 28 Scientific Skills skills not on Linux arm64
+  and the 16 not on Windows): it is offered only there, and the entry's page lists such skills
+  by platform, saying when this computer does not offer them.
 * **Where it runs:** ARTEX runs only on a machine (`compute.local: false`, `compute.machine:
   true`): its multi-service appliance needs a machine's own real Docker, with several non-root
   users at once, which Haskap's single-UID daemon cannot give (`sandbox.needs:
@@ -1598,7 +1598,15 @@ programs are pinned by sha256: Temurin JDK 17 (pathml's Bio-Formats, Nextflow, O
 importer), Nextflow 26.04.6 with nf-core tools and nf-test, bcftools 1.24 and RELION 5.0.1 with
 MPICH (built from source), pz, and Pi on Node 24. QIIME 2, CellProfiler, TileDB-VCF and
 Nextflow's `-profile docker` run their projects' own images on Haskap's container daemon
-(rootless Podman, Linux). Its public databases are read through the public-web way out. Its
+(rootless Podman, Linux). On Windows x64 it runs TinyTeX's and poppler-windows' Windows builds,
+uv, pz and Node as their projects build them for Windows, and its main environment and 38 of
+its others hash-locked for Windows too (PyTorch's Windows CPU wheels); 16 skills are not
+offered there, each for want of a Windows build it needs: pysam, deeptools and geniml (htslib,
+pyBigWig and BiocPy's iranges publish none), cellxgene-census and pytdc (TileDB-SOMA is Linux's
+and macOS's), mageck (its setup runs `make` and installs Linux programs), pathml (its Java
+bridge is built against a Linux JDK), omero-integration (Glencoe's IcePy wheel is Linux's),
+diffdock, pufferlib and relion (Linux builds and archives), nextflow (a bash launcher that
+needs WSL) and the four container skills (no container daemon on Windows). Its public databases are read through the public-web way out. Its
 services (Benchling, DNAnexus, Latch, OMERO, TileDB Cloud, Open Notebook, Paperzilla, Zotero
 and 15 more) use the person's own accounts, connected in its Setup; an OMERO server is reached
 on its Ice port (4064, or the one its account names) and an Open Notebook at a `localhost`

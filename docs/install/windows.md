@@ -435,6 +435,18 @@ and leave out what has no Windows build they can use:
   as `.exe` files; `latexmk`, `texcount` and the other script programs on the Perl TeX Live
   ships for Windows), the same added poster and slide packages, and poppler-windows'
   `pdftoppm`.
+- Scientific Skills runs the same TeX and `pdftoppm` as Scientific Writer, uv, pz and Node's
+  Windows builds, its main scientific environment (PyTorch's Windows CPU build) and 38 of its
+  other environments, each hash-locked for Windows as well; its brief names their programs in
+  `Scripts\` with `.exe` (`{bin}` and `{exe}`), and nothing is preloaded into them (a Windows
+  package finds its own DLLs). Not offered there, each for want of a Windows build: pysam,
+  deeptools and geniml (htslib, pyBigWig and BiocPy's iranges publish none), cellxgene-census
+  and pytdc (TileDB-SOMA has no Windows build), mageck (its setup runs `make` and installs
+  Linux programs), pathml (its Java bridge is built against a Linux JDK), omero-integration
+  (Glencoe's IcePy wheel is Linux's), diffdock, pufferlib and relion (Linux builds and
+  archives), nextflow (a bash launcher, needing WSL) and pacsomatic, qiime2-amplicon,
+  cellprofiler and tiledbvcf (container images, and Windows has no container daemon). Latch
+  runs without `latch register`, which builds a container.
 
 Pandoc writes PDFs on Windows x64 with every engine it has on a Mac: `pdflatex` (its default),
 `xelatex`, `lualatex` and `latexmk` from TinyTeX's Windows build of the same release (its .zip,

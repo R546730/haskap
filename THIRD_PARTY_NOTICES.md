@@ -935,6 +935,16 @@ LangSmith tracing is never turned on.
     0.99.2 with pi-subagents, pi-mcp-adapter, pi-interview and pi-web-access (MIT; their
     dependencies MIT, Apache, BSD, ISC and similar). The QIIME 2 and CellProfiler images
     (BSD-3-Clause) are pulled at run time, never pinned or redistributed.
+  * On Windows x64, each its project's own Windows build, downloaded unmodified by sha256 at
+    install: TinyTeX v2026.11 (below) with the same added packages; poppler-windows 26.09.0
+    (oschwartz10612/poppler-windows: Poppler, GPL-2.0-or-later, with the conda-forge libraries
+    it ships, each under its own free licence: cairo LGPL-2.1 or MPL-1.1, FreeType FTL or
+    GPL-2.0, libpng, libtiff, libjpeg-turbo, OpenJPEG, Little CMS, zlib and others); uv
+    0.12.23 (MIT or Apache-2.0); pz 0.7.1 (MIT); Node.js 24.21.0 (MIT). Its environments'
+    Windows wheels are pinned by hash in the same lockfiles as their Linux ones, each under its
+    own open-source licence (PyTorch, torchvision and PyTorch Geometric's scatter and cluster
+    builds as their projects' Windows CPU wheels, BSD-3-Clause and MIT; pyreadline3 and
+    colorama BSD-3-Clause, for dxpy).
   * autoskill's environment (`adapters/scientific_skills_adapter/envs/autoskill.lock`):
     sentence-transformers 6.1.0 (Apache-2.0), Transformers 5.22.2 (Apache-2.0), PyTorch 2.9.0
     on the CPU (BSD-3-Clause), httpx 0.28.1 (BSD-3-Clause), PyYAML 6.0.3 (MIT), scikit-learn
