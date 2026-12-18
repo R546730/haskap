@@ -354,7 +354,11 @@ network. A pack's MCP server starts the same builds. A pack's Python environment
 `python3.exe` beside `python.exe`, the name its scripts are run by, and its Python writes UTF-8
 (`PYTHONUTF8=1`), as in a Linux jail. Claude Code Game Studios' scripts are bash scripts: it is
 given the pinned BusyBox as `bash.exe`, which runs them (and a `#!` script they start) as its
-POSIX shell. A pack's plugin hooks, which are POSIX shell, do not run on Windows yet. A build an
+POSIX shell. A pack's plugin hooks are POSIX shell too: on Windows each runs as a PowerShell
+line that starts Haskap's check (`adapters/_shared/injail/windows_hook_check.py`, on Haskap's own
+Python), which asks Haskap's safety check first, as on Linux, and, once allowed, runs the hook's
+line in the pinned BusyBox's `sh` (refused, with nothing run, if BusyBox is not installed). A
+pack's Ruby scripts (RubyGems' `gem`, Bundler's `bundle`) run on the pack's own Ruby. A build an
 install runs from source (Modern Web Guidance's launchers) runs in Windows' sandbox too, with no
 network.
 
@@ -398,6 +402,17 @@ and leave out what has no Windows build they can use:
   English and orientation data as on Linux); not LibreOffice, which publishes Windows builds
   only as an MSI installer, so those steps say it is not there, as on a Mac. Its skill-creator
   is not offered there (its nested `claude` is a wrapper a Windows jail cannot name).
+- Trail of Bits Skills runs 93 of its 97 skills on each tool's own Windows build: Rust's
+  windows-gnu toolchain with its MinGW linker, Go, Temurin's JDK, the .NET SDK, Node.js,
+  RubyInstaller's Ruby (published only as a 7z archive, which the pinned 7-Zip unpacks), Lean,
+  Foundry, Echidna, YARA-X, the GitHub CLI, CMake, Ninja and ProVerif's Windows build, beside
+  llvm-mingw for C and C++: LLVM's Clang, clang-tidy, clang-format, LLD and LLDB with libFuzzer,
+  AddressSanitizer and UndefinedBehaviorSanitizer and MinGW-w64's free C library, and GNU Make
+  as `make`. LLVM's own Windows build is not used, because its Clang builds against Microsoft's
+  C library and SDK, which come only with Visual Studio. The pinned BusyBox is its `bash` and
+  `sh`. Not on Windows: AFL++ (no Windows build), Valgrind and the container daemon (rootless
+  Podman, Linux's), so its aflpp, atheris, ossfuzz and ruzzy skills are not offered there, and
+  devcontainer-setup writes a dev container without trying it.
 - Scientific Writer runs TeX from TinyTeX's Windows build of the same release (its programs
   as `.exe` files; `latexmk`, `texcount` and the other script programs on the Perl TeX Live
   ships for Windows), the same added poster and slide packages, and poppler-windows'

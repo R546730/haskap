@@ -1271,7 +1271,16 @@ LangSmith tracing is never turned on.
   Docker's static build) and kind 0.33.0 (Apache-2.0), each pinned by sha256 in
   `config/toolchains.yaml` (podman, docker_cli, kind), Linux only. CodeQL, which some of its
   skills name, is not part of it: it is its own entry, in the non-free area; Burp Suite is
-  not in the catalog.
+  not in the catalog. On Windows x64 each tool is its project's own Windows build, pinned the
+  same way: Rust's windows-gnu toolchain with rust-mingw (MinGW-w64's runtime, its licences in
+  the package); RubyInstaller 3.4.5-1 (BSD-3-Clause, with Ruby and the libraries it carries
+  under their own licences); ProVerif 2.05's Windows build (GPL-2.0; it publishes no checksum,
+  so it is pinned by its sha256 as downloaded on 2026-12-17); and, in place of LLVM and Make,
+  llvm-mingw 20261104 (Martin Storsjo's toolchain, ISC; LLVM 23.1.5 Apache-2.0 WITH
+  LLVM-exception; MinGW-w64's headers and runtime under their own permissive licences; GNU Make
+  4.4.1, GPL-3.0, as mingw32-make.exe). Its `bash` and `sh` there are the pinned BusyBox
+  (busybox-w32, GPL-2.0-only), Haskap's own toolchain. AFL++, Valgrind and the container
+  daemon are not installed on Windows.
 * **What-If Oracle** (what-if-oracle, a non-free part of the scientific-skills entry; the
   what-if-oracle skill of
   https://github.com/K-Dense-AI/scientific-agent-skills, commit
