@@ -300,6 +300,11 @@ def engine(ctx, options: list[str]) -> str:
 # its others: auto (PDF/A when it can make one, else a plain PDF) and none (the text only).
 PDFA = ("pdfa", "pdfa-1", "pdfa-2", "pdfa-3")
 OUTPUT_TYPES = ("pdf", *PDFA, "auto", "none")
+# Its output file when it makes no PDF ("none"): the null device, or on Windows "-" (stdout, to
+# which "none" writes nothing), as its own message says: there its report compares the output
+# file's name, a string, with Path(os.devnull), which never match, so it checks NUL as a PDF
+# and says the generated PDF is invalid (_pipelines/_common.py report_output_pdf).
+NO_PDF = "-" if sys.platform == "win32" else os.devnull
 
 
 # Returns: The output type the task names ("output: pdfa"), else "pdf".
@@ -403,7 +408,7 @@ class _Runner:
             a.split("=", 1)[0] in ("--rotate-pages", "--deskew") for a in options)             else ["--rotate-pages", "--deskew"]
         common = ["--language", lang, *straighten, "--output-type", kind,
                   *pdfa, "--jobs", "2", *(("--mode", mode) if mode else ()), *picks, *options]
-        target = os.devnull if kind == "none" else str(out / OUTPUT)
+        target = NO_PDF if kind == "none" else str(out / OUTPUT)
         if len(files) == 1:
             argv = [str(python), "-m", "ocrmypdf", *common, "--sidecar", str(out / SIDECAR),
                     str(src), target]

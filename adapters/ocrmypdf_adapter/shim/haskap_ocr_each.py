@@ -34,7 +34,8 @@ def main(argv: list[str]) -> int:
         if plan.get("pdf", True):
             pdf.parent.mkdir(parents=True, exist_ok=True)
         else:
-            pdf = Path(os.devnull)
+            # No PDF: the null device, or "-" on Windows (runner.NO_PDF says why).
+            pdf = Path("-" if os.name == "nt" else os.devnull)
         text.parent.mkdir(parents=True, exist_ok=True)
         ran = subprocess.run([plan["python"], "-m", "ocrmypdf", *plan["options"], "--sidecar",
                               str(text), src, str(pdf)], stdin=subprocess.DEVNULL, check=False)

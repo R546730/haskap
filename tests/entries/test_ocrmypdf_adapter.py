@@ -367,10 +367,11 @@ def test_pdfa_is_internal_unless_the_task_names_ghostscript(tmp_path, monkeypatc
         argv = r.RUNNER.prepare(ctx).argv
         assert argv.count("--pdfa-backend") == ("--pdfa-backend" in line), argv
         assert "internal" not in argv
-    # No PDF: the text alone, its output the null device.
+    # No PDF: the text alone, its output the null device (on Windows "-", runner.NO_PDF).
     task.write_text("output: none\n", encoding="utf-8")
     argv = r.RUNNER.prepare(ctx).argv
-    assert argv[-1] == os.devnull and "--pdfa-backend" not in argv
+    assert argv[-1] == ("-" if sys.platform == "win32" else os.devnull)
+    assert "--pdfa-backend" not in argv
 
 
 # On Windows its helper programs are found on its PATH: Tesseract's folder, Ghostscript's, then
