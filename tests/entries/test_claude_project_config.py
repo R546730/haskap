@@ -181,6 +181,16 @@ def test_its_settings_go_through_haskaps_controls(tmp_path):
 # each command hook's line by Haskap's checked shell, a deciding one through the filter; a
 # skill's as a copy of its SKILL.md beside links to the rest of its folder, the original
 # untouched.
+# Returns: ``line`` with each argument Windows' hook form passes encoded (a word "~" + base64:
+#   injail/windows_argv.py, for one PowerShell would not pass whole) decoded beside it.
+def _words(line: str) -> str:
+    import base64
+    import re
+
+    return line + " " + " ".join(
+        base64.urlsafe_b64decode(w).decode("utf-8") for w in re.findall(r"'~([A-Za-z0-9_=-]+)'", line))
+
+
 def test_frontmatter_hooks_go_through_haskaps_controls(tmp_path):
     ws = _project(tmp_path / "ws")
     (ws / ".claude" / "commands" / "deep").mkdir()
@@ -193,7 +203,7 @@ def test_frontmatter_hooks_go_through_haskaps_controls(tmp_path):
     shell = tmp_path / "shell" / "bash"
     agents, said = claude_project.agent_hooks(p, shell, {"Bash", "Read"})
     hook = agents["helper"]["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
-    assert "claude_project_hook.py" in hook and str(shell) in hook and "agent-hook" in hook
+    assert "claude_project_hook.py" in hook and str(shell) in hook and "agent-hook" in _words(hook)
     plugin, said = claude_project.write_plugin(p, tmp_path / "plugin", shell, {"Bash"})
     copy = plugin / "skills" / "myskill"
     data, body = claude_project.front_matter((copy / "SKILL.md").read_text(encoding="utf-8"))
