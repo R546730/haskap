@@ -6,18 +6,20 @@
 #   March 2026 supply-chain compromise), their runners' plans (what each is told, and what
 #   the working copy cannot change), the conversions the adapters make themselves (the task's
 #   lines, the Markdown chosen, the warnings counted, the SBOM read), and, through Haskap's
-#   entry broker in a bubblewrap jail with no network, the real programs on small fixture
-#   repositories: pandoc writes a Word, HTML and EPUB document and fails cleanly on what it
-#   would fetch or run, and makes a PDF of math, a table and a citation with each of its LaTeX
-#   engines (pinned TinyTeX) and with Typst; Syft writes both SBOMs whatever a .syft.yaml says; Trivy finds a
-#   Dockerfile that runs as root and a privileged pod whatever its trivy.yaml and
-#   .trivyignore say.
+#   entry broker in its jail with no network (bubblewrap on Linux, Windows' sandbox on
+#   Windows), the real programs on small fixture repositories: pandoc writes a Word, HTML and
+#   EPUB document and fails cleanly on what it would fetch or run, and makes a PDF of math, a
+#   table and a citation with each of its LaTeX engines (pinned TinyTeX) and with Typst, each
+#   engine writing nothing into its installation; Syft writes both SBOMs whatever a .syft.yaml
+#   says; Trivy finds a Dockerfile that runs as root and a privileged pod whatever its
+#   trivy.yaml and .trivyignore say.
 # Used by: pytest (scripts/run_tests.py collects it). A jailed run is skipped where its entry
-#   is not installed (`harness entries install <id>`) or bubblewrap cannot start a sandbox.
+#   is not installed (`harness entries install <id>`) or no sandbox can be started.
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import zipfile
@@ -185,25 +187,47 @@ def test_pandocs_manifest_reads_the_web_and_checks_every_program_it_starts():
     assert m.models.protocol == "none" and m.sandbox.workspace == "ro"
     assert m.controls["risky_commands"] == "execve-audit" and m.network.web == "public"
     # Typst and TinyTeX for its PDFs, on every platform they have a build for, with the
-    # packages pandoc's default LaTeX template loads that TinyTeX lacks; rsvg-convert on Linux.
-    every = {"linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"}
+    # packages pandoc's default LaTeX template loads that TinyTeX lacks; rsvg-convert on Linux
+    # (librsvg publishes no macOS or Windows build).
+    every = {"linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "windows-x64"}
     for to in ("typst", "tex", "texmf-extra"):
         assert {p for p, ds in m.install.extra.items() if any(d.to == to for d in ds)} == every
     assert {p for p, ds in m.install.extra.items() if any(d.to == "rsvg" for d in ds)} == {
         "linux-x64", "linux-arm64"}
-    tinytex = [d for d in m.install.extra["linux-x64"] if d.to == "tex"]
-    assert [d.url.rsplit("/", 1)[-1] for d in tinytex] == ["TinyTeX-linux-x86_64-v2026.11.tar.xz"]
+    # Each platform's own TinyTeX and Typst: on Windows TinyTeX's .zip (bin/windows) and
+    # Typst's MSVC build, each by the digest GitHub publishes for its release asset.
+    for platform, tinytex_name, typst_name in (
+            ("linux-x64", "TinyTeX-linux-x86_64-v2026.11.tar.xz",
+             "typst-x86_64-unknown-linux-musl.tar.xz"),
+            ("windows-x64", "TinyTeX-v2026.11.zip", "typst-x86_64-pc-windows-msvc.zip")):
+        (tinytex,) = [d for d in m.install.extra[platform] if d.to == "tex"]
+        (typst,) = [d for d in m.install.extra[platform] if d.to == "typst"]
+        assert tinytex.url.rsplit("/", 1)[-1] == tinytex_name and tinytex.strip == 1
+        assert typst.url.rsplit("/", 1)[-1] == typst_name and typst.strip == 1
+    windows = {d.url.rsplit("/", 1)[-1]: d for d in m.install.extra["windows-x64"]}
+    assert windows["TinyTeX-v2026.11.zip"].sha256 == \
+        "a13d14ba987873d1bdf81773f5bdfcc34537882b825dd2134f61eb6ee21d5f69"
+    assert windows["TinyTeX-v2026.11.zip"].size == 247432160
+    assert windows["typst-x86_64-pc-windows-msvc.zip"].sha256 == \
+        "19ce3551153c2fe7ee9fa2f95208310c8f4d3209fedb699e0333faf8913f6736"
+    assert all(d.unpack == "zip" for d in windows.values() if d.to in ("tex", "typst"))
     added = {d.url.rsplit("/", 1)[-1].removesuffix(".tar.xz")
              for d in m.install.extra["linux-x64"] if d.to == "texmf-extra"}
     assert {"cancel", "luacolor", "lua-ul", "selnolig", "xurl", "xecjk", "luatexja",
             "haranoaji", "babel-german", "babel-spanish", "greek-fontenc"} <= added
     # (Its hyphenation and Type 1 fonts are Linux's: their configuration is a build, which
-    # Haskap runs on Linux only; tests/entries/test_pandoc_tex_languages.py.)
+    # Haskap runs on Linux only; tests/entries/test_pandoc_tex_languages.py. A Mac and Windows
+    # have the same packages, used with TinyTeX's formats as it ships them.)
+    mac = None
     for platform, ds in m.install.extra.items():
         got = {d.url.rsplit("/", 1)[-1].removesuffix(".tar.xz") for d in ds
                if d.to == "texmf-extra"}
         assert got == added if platform.startswith("linux") else got < added
         assert all(SHA256.match(d.sha256) and d.size > 0 for d in ds)
+        if not platform.startswith("linux"):
+            assert mac is None or got == mac, platform
+            mac = got
+    assert set(m.install.builds) == {"linux-x64", "linux-arm64"}
     assert {c: support.refusal(m, c) for c in CONNECTIONS} == dict.fromkeys(CONNECTIONS,
                                                                             _web_refusal(m))
 
@@ -244,7 +268,8 @@ def test_pandoc_runs_no_filter_or_reference_document_the_task_does_not_name(tmp_
         plan = pandoc.RUNNER.prepare(ctx)
         argv = list(plan.argv)
         assert "--sandbox" not in argv and argv[argv.index("--to") + 1] == to
-        # Its documents' own images and resources: their folder's and the working copy's.
+        # Its documents' own images and resources: their folder's and the working copy's (one
+        # here; two below).
         assert argv[argv.index("--resource-path") + 1] == str(ws.resolve())
         assert not [a for a in argv if a.startswith(("--lua-filter", "--filter", "-F",
                                                      "--reference-doc", "--defaults", "-d",
@@ -322,24 +347,42 @@ def test_any_format_it_reads_and_writes_and_its_own_options_come_from_the_task(t
         pandoc.RUNNER.prepare(ctx)
 
 
-@pytest.mark.skipif(sys.platform == "win32",
-                    reason="Pandoc's PDF engines (TinyTeX, rsvg-convert, Typst) are pinned for "
-                           "Linux and macOS only (its install.extra names no Windows build)")
+# TinyTeX's programs' folder in this platform's installation (its bin/<platform>), and whether
+# the installation has rsvg-convert (Linux's alone).
+TEX_PLATFORM = {"win32": "windows", "darwin": "universal-darwin"}.get(sys.platform,
+                                                                      "x86_64-linux")
+HAS_RSVG = sys.platform.startswith("linux")
+
+
 def test_its_pdf_engines_are_first_on_its_path_and_tex_writes_only_in_its_home(tmp_path):
-    ctx = _ctx("pandoc", tmp_path, point="convert", task="to: pdf\n")
-    (ctx.workspace / "README.md").write_text("# Hi\n", encoding="utf-8")
+    from adapters._shared.jail_path import jail_path
+
+    ctx = _ctx("pandoc", tmp_path, point="convert", task="file: docs/a.md\nto: pdf\n")
+    (ctx.workspace / "docs").mkdir()
+    (ctx.workspace / "docs" / "a.md").write_text("# Hi\n", encoding="utf-8")
     inst = ctx.install_dir
-    for d in ("tex/bin/x86_64-linux", "rsvg/usr/bin", "typst", "texmf-extra"):
+    # The installation as this platform's install lays it out.
+    for d in (f"tex/bin/{TEX_PLATFORM}", *(("rsvg/usr/bin",) if HAS_RSVG else ()), "typst",
+              "texmf-extra"):
         (inst / d).mkdir(parents=True)
-    env = pandoc.RUNNER.prepare(ctx).env
-    assert env["PATH"].split(":") == [str(inst / "tex/bin/x86_64-linux"),
-                                      str(inst / "rsvg/usr/bin"), str(inst / "typst"),
-                                      "/usr/bin", "/bin"]
+    plan = pandoc.RUNNER.prepare(ctx)
+    env = plan.env
+    # Its engines first, then the jail's own PATH, each separated as this platform's PATH is.
+    assert env["PATH"].split(os.pathsep) == [
+        str(inst / "tex" / "bin" / TEX_PLATFORM),
+        *((str(inst / "rsvg" / "usr" / "bin"),) if HAS_RSVG else ()), str(inst / "typst"),
+        *jail_path(git=True).split(os.pathsep)]
+    # The document's folder and the working copy, separated the same way (pandoc's
+    # --resource-path: ";" on Windows, ":" elsewhere).
+    argv = list(plan.argv)
+    assert argv[argv.index("--resource-path") + 1].split(os.pathsep) == [
+        str((ctx.workspace / "docs").resolve()), str(ctx.workspace.resolve())]
     # The added packages' tree, and what TeX makes as it runs in its home, never the
     # read-only installation.
     assert env["TEXMFHOME"] == str(inst / "texmf-extra")
-    assert env["TEXMFVAR"].startswith(env["HOME"] + "/")
-    assert env["TEXMFCONFIG"].startswith(env["HOME"] + "/")
+    for var in ("TEXMFVAR", "TEXMFCONFIG"):
+        assert Path(env[var]).is_relative_to(env["HOME"]), var
+        assert not Path(env[var]).is_relative_to(inst), var
     assert pandoc.pdf_engine(["--toc", "--pdf-engine", "xelatex", "--pdf-engine=lualatex"]) \
         == "lualatex"
     assert pandoc.pdf_engine(["--toc"]) is None
@@ -642,7 +685,8 @@ def pandoc_run(ws: Path, run_dir: Path, point_id: str, inputs: dict[str, Path] |
             return risk_checker.Decision(True, "fine")
 
     run_dir.mkdir(parents=True, exist_ok=True)
-    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir="/tmp"))
+    # (A short folder: a Unix socket's path is at most 107 bytes.)
+    ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir=None if sys.platform == "win32" else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp,
                       writable=[run_dir, ws.parent]).start()
     try:
@@ -707,7 +751,8 @@ def test_pandoc_puts_the_documents_own_pictures_in_and_makes_a_pdf_with_typst(tm
                                                    "pandoc: --pdf-engine=typst\n"))
     assert outcome.status == "completed", outcome.detail
     assert (out / "converted" / "README.pdf").read_bytes()[:5] == b"%PDF-"
-    assert "Haskap berries" in _pdf_text(out / "converted" / "README.pdf")
+    text = _pdf_text(out / "converted" / "README.pdf")
+    assert not text or "Haskap berries" in text, text
 
 
 # A paper of math, a table, a citation and struck text: what pandoc's default LaTeX template
@@ -755,6 +800,20 @@ def _pdf_text(path: Path) -> str:
                           check=True).stdout
 
 
+# Returns: The programs a jailed run in ``run_dir`` started, each checked at exec first (its
+#   execve-audit.jsonl), as paths with "/" between their folders on every platform.
+def _started(run_dir: Path) -> list[str]:
+    return [json.loads(line)["path"].replace("\\", "/") for line in
+            (run_dir / "execve-audit.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+# Returns: Each file under ``folder`` (by its path inside it) with its size and modification
+#   time; {} when there is no such folder.
+def _files(folder: Path) -> dict[str, tuple[int, int]]:
+    return {p.relative_to(folder).as_posix(): (p.stat().st_size, p.stat().st_mtime_ns)
+            for p in folder.rglob("*") if p.is_file()}
+
+
 # Returns: The fonts the PDF at ``path`` embeds (pdffonts, Poppler's), or "" where it is not here.
 def _pdf_fonts(path: Path) -> str:
     import shutil
@@ -781,10 +840,9 @@ def test_pandoc_makes_a_pdf_with_each_of_its_latex_engines(tmp_path, engine):
     pdf = out / "converted" / "paper.pdf"
     assert pdf.read_bytes()[:5] == b"%PDF-" and pdf.stat().st_size > 10_000
     # The pinned TinyTeX's engine made it (pandoc's default: pdflatex), checked at exec.
-    started = [json.loads(line)["path"] for line in
-               (tmp_path / "execve-audit.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert any(re.search(rf"/tex/bin/[^/]+/{engine or 'pdflatex'}$", p) for p in started), \
-        started
+    started = _started(tmp_path)
+    assert any(re.search(rf"/tex/bin/[^/]+/{engine or 'pdflatex'}(\.exe)?$", p)
+               for p in started), started
     text = _pdf_text(pdf)
     if text:
         for words in ("Haskap Yields", "A. Berry", "(Smith 2020)", "Aurora", "Borealis", "4.5",
@@ -797,9 +855,50 @@ def test_pandoc_makes_a_pdf_with_each_of_its_latex_engines(tmp_path, engine):
                                        or "LMMathItalic" in fonts), fonts
 
 
+# A short document of a heading, emphasis, a list and inline math, for every PDF engine.
+SMALL = """---
+title: Haskap Notes
+---
+
+# Picking
+
+Haskap berries ripen *early*: pick them when $x > 2$ weeks after they turn blue.
+
+- Aurora
+- Borealis
+"""
+
+
+@pytest.mark.skipif(not _ready("pandoc"), reason="pandoc is not installed here, or no sandbox")
+@pytest.mark.parametrize("engine", ["pdflatex", "xelatex", "lualatex", "typst"])
+def test_each_pdf_engine_makes_a_pdf_and_writes_nothing_into_its_installation(tmp_path, engine):
+    e = _entry("pandoc")
+    inst = install.installed(e)
+    # What TeX would write if its own configuration were used (TinyTeX's texmf.cnf names its
+    # installation for TEXMFVAR and TEXMFCONFIG) and the added packages' tree.
+    watched = [inst / "tex" / "texmf-var", inst / "tex" / "texmf-config", inst / "texmf-extra"]
+    before = [_files(f) for f in watched]
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "notes.md").write_text(SMALL, encoding="utf-8")
+    outcome, out, _asked = pandoc_run(ws, tmp_path, point_id="convert", inputs=_task(
+        tmp_path, f"file: notes.md\nto: pdf\npandoc: --pdf-engine={engine}\n"))
+    assert outcome.status == "completed", outcome.detail
+    pdf = out / "converted" / "notes.pdf"
+    assert pdf.read_bytes()[:5] == b"%PDF-" and pdf.stat().st_size > 1_000
+    text = _pdf_text(pdf)
+    assert not text or ("Haskap Notes" in text and "Borealis" in text), text
+    # The pinned engine made it, started from its installation and checked at exec.
+    folder = "typst" if engine == "typst" else "tex/bin/[^/]+"
+    assert any(re.search(rf"/{folder}/{engine}(\.exe)?$", p) for p in _started(tmp_path)), \
+        _started(tmp_path)
+    # Nothing was written into its installation: what TeX makes as it runs went to its home.
+    assert [_files(f) for f in watched] == before
+
+
 # What a document asks the template for beyond TinyTeX's own packages: its lang (babel's
 # German, and selnolig with lualatex), \cancel, struck text (lua-ul and luacolor with lualatex),
-# and an SVG picture (made a PDF by rsvg-convert first, on Linux).
+# and, where rsvg-convert is pinned (Linux), an SVG picture (made a PDF by it first).
 GERMAN = r"""---
 title: Haskap-Ernte
 lang: de-DE
@@ -820,7 +919,8 @@ SVG = ('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">'
 def test_pandoc_latex_pdf_has_the_template_packages_tinytex_lacks(tmp_path, engine):
     ws = tmp_path / "ws"
     ws.mkdir()
-    (ws / "bericht.md").write_text(GERMAN, encoding="utf-8")
+    (ws / "bericht.md").write_text(GERMAN if HAS_RSVG else GERMAN.replace("![Punkt](dot.svg)",
+                                                                          ""), encoding="utf-8")
     (ws / "dot.svg").write_text(SVG, encoding="utf-8")
     outcome, out, _asked = pandoc_run(ws, tmp_path, point_id="convert", inputs=_task(
         tmp_path, f"file: bericht.md\nto: pdf\npandoc: --pdf-engine={engine}\n"))
@@ -831,9 +931,8 @@ def test_pandoc_latex_pdf_has_the_template_packages_tinytex_lacks(tmp_path, engi
     assert not text or ("Haskap-Ernte" in text and "Größere Beeren" in text), text
     log = json.loads((out / pandoc.LOG).read_text(encoding="utf-8"))
     assert not [m for m in log if m.get("type") == "CouldNotConvertImage"], log
-    started = [json.loads(line)["path"] for line in
-               (tmp_path / "execve-audit.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert any(p.endswith("/rsvg/usr/bin/rsvg-convert") for p in started), started
+    if HAS_RSVG:
+        assert any(p.endswith("/rsvg/usr/bin/rsvg-convert") for p in _started(tmp_path))
 
 
 @pytest.mark.skipif(not _ready("pandoc"), reason="pandoc is not installed here, or no sandbox")
@@ -997,13 +1096,13 @@ def test_syft_live_lists_an_image_it_pulls_from_its_registry(tmp_path, monkeypat
     assert "ghcr.io:443" in gate.reached()
 
 
-# On a Mac, pandoc's LaTeX is TinyTeX's own build: hyphenation patterns for English and French
-# only and no Type 1 fonts for Cyrillic and Greek (Haskap configures those on Linux only). A
-# PDF it makes of other text says so, in the outcome; nothing else does.
-def test_a_mac_pdf_of_other_languages_says_what_its_tex_lacks(tmp_path, monkeypatch):
+# On a Mac and on Windows, pandoc's LaTeX is TinyTeX's own build: hyphenation patterns for
+# English and French only and no Type 1 fonts for Cyrillic and Greek (Haskap configures those
+# on Linux only). A PDF it makes of other text says so, in the outcome; nothing else does.
+def test_a_mac_or_windows_pdf_of_other_languages_says_what_its_tex_lacks(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    note = pandoc.mac_tex_note
+    note = pandoc.tex_note
     ru = "---\nlang: ru-RU\n---\n\nПривет\n"
     assert pandoc.document_langs(["-V", "lang=de", "--metadata=lang:x"], [ru]) == {"de", "ru"}
     words = note("darwin-arm64", None, [], [ru])
@@ -1013,10 +1112,15 @@ def test_a_mac_pdf_of_other_languages_says_what_its_tex_lacks(tmp_path, monkeypa
     assert "Type 1" not in note("darwin-x64", "xelatex", ["-V", "lang=de"], ["x"])
     only = note("darwin-x64", None, [], ["Γειά σου"])
     assert "Type 1" in only and "hyphenat" not in only
-    # English and French, a Typst PDF, and Linux or Windows: nothing to say.
+    # Windows says the same of itself.
+    on_windows = note("windows-x64", "lualatex", [], [ru])
+    assert on_windows.startswith("on Windows the LaTeX PDF is made with TinyTeX's own build")
+    assert "ru text is not hyphenated" in on_windows and "Type 1" in on_windows
+    # English and French, a Typst PDF (typst.exe on Windows), and Linux: nothing to say.
     assert note("darwin-arm64", None, ["-V", "lang=fr-CA"], ["x"]) == ""
     assert note("darwin-arm64", "/x/typst", [], [ru]) == ""
-    assert note("linux-x64", None, [], [ru]) == "" and note("windows-x64", None, [], [ru]) == ""
+    assert note("windows-x64", "typst.exe", [], [ru]) == ""
+    assert note("linux-x64", None, [], [ru]) == "" and note("linux-arm64", None, [], [ru]) == ""
     # Through the runner's outcome.
     ws = tmp_path / "ws"
     ws.mkdir()
@@ -1028,6 +1132,9 @@ def test_a_mac_pdf_of_other_languages_says_what_its_tex_lacks(tmp_path, monkeypa
     monkeypatch.setattr(install, "platform_key", lambda: "darwin-arm64")
     done = pandoc.RUNNER.interpret(ctx, 0, (document,), ())
     assert done.status == "completed" and "Note: on a Mac the LaTeX PDF" in done.detail
+    monkeypatch.setattr(install, "platform_key", lambda: "windows-x64")
+    assert "Note: on Windows the LaTeX PDF" in pandoc.RUNNER.interpret(
+        ctx, 0, (document,), ()).detail
     monkeypatch.setattr(install, "platform_key", lambda: "linux-x64")
     assert "Note" not in pandoc.RUNNER.interpret(ctx, 0, (document,), ()).detail
     docx = SimpleNamespace(path=out / "a.docx")

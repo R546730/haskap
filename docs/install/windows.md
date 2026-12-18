@@ -436,6 +436,18 @@ and leave out what has no Windows build they can use:
   ships for Windows), the same added poster and slide packages, and poppler-windows'
   `pdftoppm`.
 
+Pandoc writes PDFs on Windows x64 with every engine it has on a Mac: `pdflatex` (its default),
+`xelatex`, `lualatex` and `latexmk` from TinyTeX's Windows build of the same release (its .zip,
+its programs as `.exe` files, `latexmk` on the Perl TeX Live ships for Windows) with the same
+added TeX packages, and `typst` from Typst's own Windows build, each pinned by its sha256 and
+found on pandoc's PATH by its name. Each program they start is checked before it runs, and what
+TeX makes as it runs (its font caches, fonts drawn at a size) goes to the run's own home, never
+its read-only installation. As on a Mac, TinyTeX's formats are used as it ships them, with
+hyphenation patterns for English and French only and no Type 1 fonts for Cyrillic and Greek
+(Haskap configures those by a build on Linux); a LaTeX PDF of other languages says so in its
+outcome, and a Typst PDF is not affected. librsvg publishes no Windows build, so, as on a Mac,
+the SVG pictures of a LaTeX PDF are not made PDF first; Typst reads SVG pictures itself.
+
 A checkout in OneDrive works. OneDrive and the virus scanner read new files before letting
 them be moved, so Haskap waits for them (up to a minute for a folder) rather than failing.
 

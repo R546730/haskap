@@ -979,7 +979,9 @@ LangSmith tracing is never turned on.
   pattern packages (each under its own free licence: LPPL, MIT, public domain, GPL, LGPL,
   BSD-style; hyphen-polish Knuth's), ruhyphen and ukrhyph (LPPL), cbfonts (LPPL), cbfonts-fd and
   greek-inputenc (LPPL-1.3) and cm-super (GPL), configured at install by TeX Live's own tlmgr
-  library, updmap-sys and fmtutil-sys; downloaded unmodified at install.
+  library, updmap-sys and fmtutil-sys (on Linux); downloaded unmodified at install. On Windows
+  it is TinyTeX's Windows build (TinyTeX-v2026.11.zip), with the Perl TeX Live ships for
+  Windows (tlpkg/tlperl; Perl under the Artistic License or GPL).
 * **NVIDIA CUDA libraries** (the nvidia-*-cu12 and nvidia-* CUDA 13 wheels from PyPI: cuBLAS,
   CUDA runtime, NVRTC, cuFFT, cuRAND, cuSOLVER, cuSPARSE, cuSPARSELt, NCCL, NVSHMEM, NVTX,
   nvJitLink, cuFile, CUPTI, cuDNN), Copyright NVIDIA Corporation, under NVIDIA's own licence
