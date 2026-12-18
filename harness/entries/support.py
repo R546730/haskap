@@ -16,7 +16,9 @@
 #   the entry runs on; on a Mac what macOS cannot hold natively runs in this Mac's Linux VM
 #   (harness.machines.local_vm.reason: refused only until that VM is set up), and what the VM
 #   does not take away stays refused (harness.entries.needs.mac_problem: a GPU), with the
-#   native sandbox's readiness (mac_readiness). Never a gap of the adapter.
+#   native sandbox's readiness (mac_readiness); on Windows what runs Linux containers runs in
+#   this PC's Linux VM (harness.machines.windows_vm.reason, likewise). Never a gap of the
+#   adapter.
 # Refusals a run makes on top of a cell are declared too: a second connection
 # (``second_refusal``: an entry point that takes one, or a machine for an entry whose
 # two agents each need a jail of their own), and skills from the working copy on a
@@ -373,6 +375,14 @@ def here_refusal(m: EntryManifest, connection: str, compute: str = "local",
         in_vm = local_vm.reason(m)
         if in_vm:
             return local_vm.refusal(m.name, in_vm)
+    if sys.platform == "win32" and compute == "local":
+        # What runs Linux containers runs in this PC's Linux VM on Windows (WSL 2, else QEMU):
+        # supported once the VM is set up, else refused saying how to set it up.
+        from harness.machines import windows_vm
+
+        in_vm = windows_vm.reason(m)
+        if in_vm:
+            return windows_vm.refusal(m.name, in_vm)
     from harness.entries import install
 
     here = install.platform_key()

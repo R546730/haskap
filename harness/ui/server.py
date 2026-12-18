@@ -3390,6 +3390,12 @@ class _UIServer(ThreadingHTTPServer):
             from harness.machines import kvm_vm
 
             kvm_vm.stop_on_quit()
+        elif sys.platform == "win32":
+            # And on Windows this PC's (harness.machines.windows_vm: its own WSL distribution
+            # alone, or the QEMU it started).
+            from harness.machines import windows_vm
+
+            windows_vm.stop_on_quit()
 
     # Stops serving, then the continuations.
     def shutdown(self) -> None:

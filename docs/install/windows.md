@@ -1,7 +1,8 @@
 # Windows (experimental)
 
 Native Windows support is **experimental**. Haskap runs on Windows itself, with no Docker,
-WSL or virtual machine, and has been run on a Windows 11 PC (x64): the sandbox passes every
+WSL or virtual machine (only the entries that run Linux containers use this PC's Linux VM,
+below), and has been run on a Windows 11 PC (x64): the sandbox passes every
 check, the app starts and serves its interface, catalog entries with a Windows build install
 and run confined, and Haskap's own checks and git run confined. Windows 10 and Windows on Arm
 have not been run yet. The desktop app runs Haskap this way too, by default ([below](#the-desktop-app)).
@@ -522,8 +523,9 @@ and leave out what has no Windows build they can use:
   Linux programs), pathml (its Java bridge is built against a Linux JDK), omero-integration
   (Glencoe's IcePy wheel is Linux's), diffdock, pufferlib and relion (Linux builds and
   archives), nextflow (a bash launcher, needing WSL) and pacsomatic, qiime2-amplicon,
-  cellprofiler and tiledbvcf (container images, and Windows has no container daemon). Latch
-  runs without `latch register`, which builds a container.
+  cellprofiler and tiledbvcf (container images). Latch runs without `latch register`, which
+  builds a container. Once this PC's Linux VM is set up (below), Scientific Skills runs there
+  instead, with all of these.
 
 Pandoc writes PDFs on Windows x64 with every engine it has on a Mac: `pdflatex` (its default),
 `xelatex`, `lualatex` and `latexmk` from TinyTeX's Windows build of the same release (its .zip,
@@ -645,11 +647,47 @@ Landlock, but there the CLI's process, which holds the grant, is closed to every
 in the sandbox. A trusted pi project's packages are installed in the sandbox before pi starts,
 as on Linux, with git from your PC.
 
+## Linux containers: this PC's Linux VM
+
+The entries that run Linux container images (Strix, AI Scientist v3, Penpot, and once it is set
+up the skill packs whose skills run containers, such as Scientific Skills' pacsomatic,
+qiime2-amplicon, cellprofiler and tiledbvcf) run in a small Debian 13 VM of Haskap's own. Set it
+up in Settings, Machines (or `harness machines vm set-up`); nothing is downloaded before that.
+No administrator rights are needed either way.
+
+- **WSL 2**, where Windows has it on: Haskap imports a WSL distribution of its own
+  (`haskap-vm-…`) from a pinned Debian root file system (`wsl --import`), with its packages from
+  Debian's archive as it was on the pinned date. Your own distributions, your default one and
+  your `.wslconfig` are never used or changed, and Haskap stops only its own distribution
+  (`wsl --terminate`, never `wsl --shutdown`). It mounts none of your drives and runs no Windows
+  program (its `/etc/wsl.conf` turns automount and interop off), and no Windows variable is
+  passed into it. Its memory is held to the VM's setting by its own systemd (a limit on the
+  slice everything of Haskap's runs in there), so your `.wslconfig` stays as it is.
+- **QEMU**, on a PC without WSL 2: a pinned QEMU for Windows (its files taken out of the
+  installer by the pinned 7-Zip in Windows' sandbox; the installer is never run) emulates the
+  pinned Debian cloud image in software, with the memory and cores you set. This works on any
+  x64 PC, but it is much slower than WSL 2. Haskap reaches it only over SSH on this PC's
+  loopback, with a key and a host key made for it alone, and the guest refuses this PC's own
+  address.
+
+Inside the VM each run is checked and jailed by Haskap's own Linux code, exactly as on a Linux
+PC: the bubblewrap jail, the container engine or Podman in their own sandboxes, the way out
+(every connection of the entry and of its containers through Haskap's gate, recorded), the
+memory limit, the risky-command check and the approval. The run itself stays on Windows: its
+model grant, its spending and request limits, the checks and your answers are all here, and the
+VM reaches them only through the run's own sockets, carried over `wsl.exe`'s (or SSH's) standard
+input and output, never a network port. No folder of your PC is shared with the VM: the run's
+places are copied there and back, each checked by its digest. If the VM or any of these controls
+cannot be set up, the run does not start.
+
+The VM starts when such an entry runs and stops five minutes after the last one, and when
+Haskap quits. Settings, Machines shows its state, disk use, memory and cores (by default 2 GB
+and 2 cores) and lets you stop or remove it; `harness machines vm settings --backend qemu`
+chooses QEMU even where WSL 2 is there.
+
 ## What does not work on Windows yet
 
-- Entries whose tools run in containers (Strix, AI Scientist v3, Penpot): Windows has no
-  container engine without WSL or a virtual machine. Artex, which runs on a Linux machine of
-  its own.
+- Artex, which runs on a Linux machine of its own (its appliance needs a real Docker).
 - The GPU inside Windows' sandbox: entries that can use an NVIDIA GPU (Paper2All, Docling,
   AIDE) run on the CPU there, and Paper2Video, which needs one, is not offered.
 - Ralph Orchestrator: its project publishes no Windows build ("Windows excluded: Ralph requires

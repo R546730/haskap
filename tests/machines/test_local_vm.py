@@ -634,8 +634,8 @@ def test_a_native_entry_never_touches_the_vm(monkeypatch):
     monkeypatch.setattr(vm_session, "wanted", lambda m, pack=None: "")
     monkeypatch.setattr(vm_session, "open_session",
                         lambda **kw: (_ for _ in ()).throw(AssertionError("not used")))
-    assert run._in_mac_vm({"entry_id": "goose", "connection": "api_key", "model": "m"}) is None
-    assert run._in_mac_vm({"entry_id": "no-such-entry"}) is None
+    assert run._in_linux_vm({"entry_id": "goose", "connection": "api_key", "model": "m"}) is None
+    assert run._in_linux_vm({"entry_id": "no-such-entry"}) is None
 
 
 def test_an_entry_that_needs_the_vm_is_refused_plainly_when_it_is_not_set_up(monkeypatch):
@@ -643,7 +643,7 @@ def test_an_entry_that_needs_the_vm_is_refused_plainly_when_it_is_not_set_up(mon
 
     monkeypatch.setattr(vm_session, "wanted", lambda m, pack=None: "needs a virtual display")
     with pytest.raises(run.EntryRefused, match="not set up yet"):
-        run._in_mac_vm({"entry_id": "goose", "connection": "api_key", "model": "m"})
+        run._in_linux_vm({"entry_id": "goose", "connection": "api_key", "model": "m"})
 
 
 # ---------------------------------------------------------------- Settings

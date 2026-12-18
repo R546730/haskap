@@ -340,11 +340,12 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
               stops: tuple[str, ...] = (), watch_files: bool = True,
               capabilities: frozenset[str] | None = None, as_check: bool = False,
               key_hosts: tuple[str, ...] = (), _vm=None) -> Outcome:
-    if sys.platform == "darwin" and _vm is None and not machine:
-        # On a Mac, an entry macOS cannot hold natively runs in this Mac's Linux VM
+    if sys.platform in ("darwin", "win32") and _vm is None and not machine:
+        # On a Mac, an entry macOS cannot hold natively runs in this Mac's Linux VM, and on
+        # Windows one that runs Linux containers in this PC's Linux VM
         # (harness.machines.vm_session), held for this run and released when it ends.
         asked = dict(locals())
-        got = _in_mac_vm(asked)
+        got = _in_linux_vm(asked)
         if got is not None:
             return got
     controls = controls or Controls()
@@ -432,7 +433,11 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
     from harness.entries import install
 
     if _vm is not None:
-        # In this Mac's Linux VM: its Linux build, installed there (the first run installs it).
+        # In this computer's Linux VM: its Linux build, installed there (the first run installs
+        # it).
+        if runner is not None and sys.platform == "win32":
+            raise EntryRefused("{name} runs in this PC's Linux VM, where only its own "
+                               "adapter's runner prepares it", name=m.name)
         if runner is not None:
             raise EntryRefused("{name} runs in this Mac's Linux VM, where only its own "
                                "adapter's runner prepares it", name=m.name)
@@ -1222,18 +1227,20 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
     return outcome
 
 
-# Runs the run_entry call ``asked`` (its arguments by name) in this Mac's Linux VM when its
-# entry, or the skill pack's host it would run on, cannot run natively on a Mac for a reason
-# the VM takes away (harness.machines.local_vm.reason).
+# Runs the run_entry call ``asked`` (its arguments by name) in this computer's Linux VM when
+# its entry, or the skill pack's host it would run on, cannot run natively here for a reason
+# the VM takes away (on a Mac harness.machines.local_vm.reason, on Windows
+# harness.machines.windows_vm.reason: Linux containers).
 # Returns: The Outcome, or None when it runs natively (or is not listed: run_entry says so).
 # Errors: EntryRefused when the VM is not set up or cannot be started.
-def _in_mac_vm(asked: dict) -> Outcome | None:
+def _in_linux_vm(asked: dict) -> Outcome | None:
     from harness.machines import vm_session
 
     entry = registry.get(asked["entry_id"], asked.get("base"))
     if entry is None:
         return None
-    if support.apple_point(entry.manifest, asked.get("entry_point_id") or ""):
+    if sys.platform == "darwin" and support.apple_point(entry.manifest,
+                                                        asked.get("entry_point_id") or ""):
         # An entry point that drives the person's iPhone or iPad with this Mac's Xcode
         # (EntryPoint.apple_devices) runs here: the VM has neither.
         return None
@@ -1251,7 +1258,7 @@ def _in_mac_vm(asked: dict) -> Outcome | None:
     try:
         with vm_session.open_session() as vm:
             emit({"event": "adapter_control", "control": "linux_vm",
-                  "reason": f"{entry.manifest.name} {why}: it runs in this Mac's Linux VM"})
+                  "reason": f"{entry.manifest.name} {why}: it runs in {vm_session.name()}"})
             return run_entry(**{**asked, "_vm": vm})
     except vm_session.VmRefused as exc:
         raise refused_as(exc) from exc

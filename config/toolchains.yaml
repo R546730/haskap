@@ -1587,6 +1587,49 @@ linux_vm_image:
   checked: "2026-12-02"          # sha512 against https://cloud.debian.org/images/cloud/trixie/20261123-2671/SHA512SUMS
   aarch64:
     unavailable: "this PC's Linux VM is pinned for x86_64 PCs only"
+  # The same image for the QEMU guest of this PC's Linux VM on Windows (windows_vm.py).
+  win32-x64:
+    url: https://cloud.debian.org/images/cloud/trixie/20261123-2671/debian-13-genericcloud-amd64-20261123-2671.qcow2
+    sha256: 6b220af8e98d6f8c47fe64f4a13291cedc8ebd675a6c893797ef2d546c83dfbb
+    sha512: 76488ba3bea2349cc595fedad7748b8ba98d6b36da398eaf2bbbae3db896ba1017d4ff41cd277926784cef2c1c11145a0d600f9b4afde9b8f174d698db0cda03
+    size: 342622208
+    snapshot: "20261123T000000Z"
+    checked: "2026-12-02"        # sha512 against https://cloud.debian.org/images/cloud/trixie/20261123-2671/SHA512SUMS
+# This PC's Linux VM on Windows (harness/machines/windows_vm.py), where the entries that run
+# Linux container images run with every Linux control, without an administrator:
+# * wsl_rootfs: on a PC with WSL 2, the root file system of Haskap's own WSL distribution
+#   (`wsl --import`, never the person's): debuerreotype's Debian 13.8 "slim" build, the OCI
+#   layer of the official Debian image at docker-debian-artifacts commit 865e49bb (its sha256
+#   is the layer digest of that commit's image manifest), by size and sha256. Its packages come
+#   from Debian's archive as it was at that build's snapshot ("snapshot", snapshot.debian.org,
+#   checked by Debian's signatures), so the guest is the same on every PC.
+# * qemu_windows: on a PC without WSL 2, Stefan Weil's QEMU build for Windows (GPL-2.0), by size,
+#   sha256 and the sha512 he publishes beside it; its files are taken out of the installer by the
+#   pinned 7-Zip in Windows' sandbox (the installer is never run), and it emulates the guest in
+#   software (no hypervisor, no administrator). The guest's disk is linux_vm_image above.
+wsl_rootfs:
+  version: "13.8 (20261123)"
+  licence: "Debian 13 (its packages' own licences)"
+  unavailable: "only Windows runs this PC's Linux VM in WSL"
+  win32-x64:
+    url: https://raw.githubusercontent.com/debuerreotype/docker-debian-artifacts/865e49bb5782df1fa4b4c4d8d474e3583b67bfda/trixie/slim/oci/blobs/rootfs.tar.gz
+    sha256: 40748add9f4f6f944f334cbfc286590d6e93f60fb06f6ee7ffa1b894080ad861
+    size: 29842182
+    snapshot: "20261123T000000Z"
+    unavailable: ""
+    checked: "2026-12-18"        # downloaded and hashed; equal to the image manifest's layer digest
+qemu_windows:
+  version: "20261213"
+  licence: GPL-2.0-only
+  source: https://qemu.weilnetz.de/w64/
+  unavailable: "only Windows runs this PC's Linux VM in QEMU for Windows"
+  win32-x64:
+    url: https://qemu.weilnetz.de/w64/2026/qemu-w64-setup-20261213.exe
+    sha256: 73e7de1beb57a2c7cb8338bc710923b8e87e5761a2f9b9548e3b2a3a99406dbf
+    sha512: ab1bfb3038718415ca20fe1243ed5af6cd5aabd9a20884af003a2398361ce57a238e05377b80a1b0e077886bb26d8dbd162f40b9bd582b0c3b0f2b8cbca73bee
+    size: 199235296
+    unavailable: ""
+    checked: "2026-12-18"        # sha512 against qemu-w64-setup-20261213.sha512 beside it
 # Machines (harness/machines, docs/guides/machines.md): the steps of a run can be placed on this PC's
 # own Incus or on another machine's, each in an Incus instance of its own with the same controls
 # as here. Incus (Apache-2.0, github.com/lxc/incus; its source at this tag in

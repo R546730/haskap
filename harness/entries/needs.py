@@ -34,7 +34,10 @@
 # (harness.runtime.display.WindowsDesktop), and a browser the relay's pinned Chrome Headless Shell
 # in an AppContainer of its own (harness.runtime.browser_relay); every other need Windows
 # cannot give is refused, each with its reason (WINDOWS_REFUSALS). Haskap never uses an
-# administrator, a helper service, Docker, WSL or a virtual machine for an entry on Windows.
+# administrator, a helper service or Docker for an entry on Windows; an entry that runs Linux
+# containers runs in this PC's Linux VM instead (harness.machines.windows_vm: a WSL 2
+# distribution of Haskap's own, else QEMU, started as the person), which
+# harness.entries.support asks before these reasons are reached.
 #
 # Each reason is its English, keeping its saying (harness.runtime.language.kept): code that
 # matches its words (harness.ui.entries_routes._need_blocks), a model and a log read the English
@@ -228,24 +231,21 @@ def mac_problem(need: str) -> str:
 
 
 # Why each need cannot be given on Windows, plainly: what it is built from on Linux and why
-# Windows has no equivalent Haskap can use as an ordinary user, without Docker, WSL or a VM.
+# Windows has no equivalent Haskap can use as an ordinary user, without Docker. Linux containers
+# run only in this PC's Linux VM (harness.machines.windows_vm), where an entry that needs them
+# runs (harness.entries.support asks it first).
 WINDOWS_REFUSALS = {
-    "container": N_("needs its pinned Linux container image as its sandbox, and Windows cannot run "
-                    "a Linux container without WSL or a virtual machine, which Haskap does not "
-                    "use on Windows"),
-    "container-engine": N_("needs a container engine for the Linux containers it starts, and "
-                           "Windows cannot run Linux containers without WSL or a virtual machine, "
-                           "which Haskap does not use on Windows"),
+    "container": N_("needs its pinned Linux container image as its sandbox, which Windows runs "
+                    "only in this PC's Linux VM"),
+    "container-engine": N_("needs a container engine for the Linux containers it starts, which "
+                           "Windows runs only in this PC's Linux VM"),
     "container-daemon": N_("needs a container daemon (Podman) for the Linux containers its skills "
-                           "build and run, and Windows cannot run one without WSL or a virtual "
-                           "machine, which Haskap does not use on Windows"),
-    "service-stack": N_("needs a server stack on its pinned Linux container images, and Windows "
-                        "cannot run Linux containers without WSL or a virtual machine, which "
-                        "Haskap does not use on Windows"),
+                           "build and run, which Windows runs only in this PC's Linux VM"),
+    "service-stack": N_("needs a server stack on its pinned Linux container images, which Windows "
+                        "runs only in this PC's Linux VM"),
     "machine-appliance": N_("needs a machine with a container daemon of its own (real Docker) to "
                             "run its appliance; add a Linux machine in Machines and Haskap runs it "
-                            "there, as Windows runs no Linux containers without WSL or a virtual "
-                            "machine, which Haskap does not use on Windows"),
+                            "there"),
     "gpu": N_("needs a GPU passed into its sandbox, and Haskap's Windows sandbox (an "
               "AppContainer) is given no GPU access"),
 }
