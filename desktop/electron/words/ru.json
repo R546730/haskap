@@ -270,5 +270,6 @@
  "x86-64, or ARM64 with Windows 11. Install the matching Haskap package.": "x86-64 или ARM64 с Windows 11. Установите подходящий пакет Haskap.",
  "Git": "Git",
  "Git for Windows (git-scm.com/downloads/win). Every run works in a git copy of your project.": "Git for Windows (git-scm.com/downloads/win). Каждый запуск работает в git-копии вашего проекта.",
- "Agents run in Windows’ own sandbox (an AppContainer in a job object), with no Docker, WSL or virtual machine. The sandbox is checked at every start; if a check fails, agent commands are disabled and chat remains available.": "Агенты работают в собственной песочнице Windows (AppContainer внутри объекта задания), без Docker, WSL и виртуальной машины. Песочница проверяется при каждом запуске; если проверка не пройдена, команды агентов отключаются, а чат остаётся доступен."
+ "Agents run in Windows’ own sandbox (an AppContainer in a job object), with no Docker, WSL or virtual machine. The sandbox is checked at every start; if a check fails, agent commands are disabled and chat remains available.": "Агенты работают в собственной песочнице Windows (AppContainer внутри объекта задания), без Docker, WSL и виртуальной машины. Песочница проверяется при каждом запуске; если проверка не пройдена, команды агентов отключаются, а чат остаётся доступен.",
+ "Haskap's folders have characters a command script cannot carry safely, so the sign-in terminal was not opened.": "В папках Haskap есть символы, которые командный сценарий не может безопасно передать, поэтому терминал для входа не был открыт."
 }

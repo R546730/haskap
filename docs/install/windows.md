@@ -625,6 +625,13 @@ The sandbox is checked at every start. If a check fails, agent commands stay off
 still works; **Backend > Check backend sandbox** shows each check.
 `HASKAP_NATIVE_WORKFLOWS=0` turns agent runs off.
 
+**Account > Sign in to Claude in Terminal…** opens a console window that runs the pinned Claude
+Code's own sign-in (`claude auth login --claudeai`) in the folder Haskap's Claude sessions use,
+as the Docker backend's item does in its container. Paste the code Anthropic's page shows at
+Claude Code's prompt there; Haskap never sees it. If Git for Windows is missing or too old, the
+Settings and Machines pages say to install the current one from git-scm.com/downloads/win in its
+default folder, Program Files.
+
 The ARM64 installer carries the x64 build of Python and the x64 packages, because
 cryptography, fastuuid, litellm and tiktoken publish no Windows on Arm build. Windows 11 on Arm
 runs them through its own x64 emulation, so the ARM64 package needs Windows 11.

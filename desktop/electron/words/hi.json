@@ -270,5 +270,6 @@
  "x86-64, or ARM64 with Windows 11. Install the matching Haskap package.": "x86-64, या Windows 11 के साथ ARM64। मेल खाता Haskap पैकेज इंस्टॉल करें।",
  "Git": "Git",
  "Git for Windows (git-scm.com/downloads/win). Every run works in a git copy of your project.": "Git for Windows (git-scm.com/downloads/win)। हर रन आपके प्रोजेक्ट की git कॉपी में काम करता है।",
- "Agents run in Windows’ own sandbox (an AppContainer in a job object), with no Docker, WSL or virtual machine. The sandbox is checked at every start; if a check fails, agent commands are disabled and chat remains available.": "एजेंट Windows के अपने सैंडबॉक्स (जॉब ऑब्जेक्ट में एक AppContainer) में चलते हैं, बिना Docker, WSL या वर्चुअल मशीन के। हर स्टार्ट पर सैंडबॉक्स की जाँच होती है; अगर कोई जाँच विफल होती है, तो एजेंट कमांड बंद कर दी जाती हैं और चैट उपलब्ध रहती है।"
+ "Agents run in Windows’ own sandbox (an AppContainer in a job object), with no Docker, WSL or virtual machine. The sandbox is checked at every start; if a check fails, agent commands are disabled and chat remains available.": "एजेंट Windows के अपने सैंडबॉक्स (जॉब ऑब्जेक्ट में एक AppContainer) में चलते हैं, बिना Docker, WSL या वर्चुअल मशीन के। हर स्टार्ट पर सैंडबॉक्स की जाँच होती है; अगर कोई जाँच विफल होती है, तो एजेंट कमांड बंद कर दी जाती हैं और चैट उपलब्ध रहती है।",
+ "Haskap's folders have characters a command script cannot carry safely, so the sign-in terminal was not opened.": "Haskap के फ़ोल्डरों में ऐसे अक्षर हैं जिन्हें कमांड स्क्रिप्ट सुरक्षित रूप से नहीं ले जा सकती, इसलिए साइन-इन टर्मिनल नहीं खोला गया।"
 }

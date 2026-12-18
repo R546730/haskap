@@ -71,7 +71,8 @@ and does not start with the computer.
   (`x-terminal-emulator`, GNOME Terminal, Konsole or xterm) that runs the
   backend's pinned Claude Code login. You finish Claude Code's own sign-in
   there; the app never sees the credential
-  ([providers.md](../models/providers.md#claude-subscription)).
+  ([providers.md](../models/providers.md#claude-subscription)). The Mac and
+  Windows apps open their own terminal for it ([Windows](windows.md#the-desktop-app)).
 
 Behind the desktop app there is no shell for `./setup.sh`, so setup, sign-in
 and repair messages name these menu actions instead.

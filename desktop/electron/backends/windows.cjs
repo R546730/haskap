@@ -5,7 +5,8 @@
 // local_backend.cjs): the Python its launcher is started with (the installer's
 // own, else py.exe, Store execution aliases refused), the launcher command itself
 // (desktop/windows/backend/desktop.py, staged into the package at
-// scripts/desktop.py), and the fixed Claude sign-in console script. The Docker
+// scripts/desktop.py), and the Claude sign-in console scripts (the Docker route's fixed
+// one, and the native backend's, which runs its launcher's --claude-signin). The Docker
 // backend (launcher, container image, entrypoint) and the installer configuration
 // live in desktop/windows/.
 const path=require('node:path'),fs=require('node:fs'),{spawnSync}=require('node:child_process');
@@ -49,4 +50,16 @@ function windowsSignInScript(){
     DOCKER_COMMAND,'echo.','echo Finished. You can close this window and return to Haskap.','pause',
     '(goto) 2>nul & rmdir /s /q "%~dp0."',''].join('\r\n');
 }
-module.exports={DOCKER_COMMAND,bundledWindowsPython,findWindowsPython,dockerCommand,WINDOWS_UNSAFE,windowsSignInScript};
+// The native backend's sign-in console script: argv (the bundled Python, its flags, the native
+// launcher and its --claude-signin arguments, desktop/native-windows/runtime/launcher.py) as one
+// command line, every argument in double quotes. An argument a command script cannot carry
+// safely (WINDOWS_UNSAFE, or a closing backslash that would escape its quote) is refused.
+function nativeSignInScript(argv){
+  for(const arg of argv)if(typeof arg!=='string'||!arg||WINDOWS_UNSAFE.test(arg)||arg.endsWith('\\'))throw Error('Haskap\'s folders have characters a command script cannot carry safely, so the sign-in terminal was not opened.');
+  return['@echo off','title Haskap: sign in to Claude',
+    'echo Haskap: signing in to Claude with Claude Code'+"'s own sign-in, in Haskap's data folder on this PC.",
+    "echo Paste the code Anthropic's page shows at Claude Code's prompt here, not into Haskap.",'echo.',
+    argv.map(arg=>'"'+arg+'"').join(' '),'echo.','echo Finished. You can close this window and return to Haskap.','pause',
+    '(goto) 2>nul & rmdir /s /q "%~dp0."',''].join('\r\n');
+}
+module.exports={DOCKER_COMMAND,bundledWindowsPython,findWindowsPython,dockerCommand,WINDOWS_UNSAFE,windowsSignInScript,nativeSignInScript};

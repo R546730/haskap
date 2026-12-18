@@ -270,5 +270,6 @@
  "x86-64, or ARM64 with Windows 11. Install the matching Haskap package.": "x86-64، أو ARM64 مع Windows 11. ثبّت حزمة Haskap المطابقة.",
  "Git": "Git",
  "Git for Windows (git-scm.com/downloads/win). Every run works in a git copy of your project.": "Git for Windows (git-scm.com/downloads/win). يعمل كل تشغيل في نسخة git من مشروعك.",
- "Agents run in Windows’ own sandbox (an AppContainer in a job object), with no Docker, WSL or virtual machine. The sandbox is checked at every start; if a check fails, agent commands are disabled and chat remains available.": "يعمل الوكلاء في صندوق الحماية الخاص بـ Windows (حاوية AppContainer داخل كائن مهمة)، دون Docker أو WSL أو آلة افتراضية. يُفحص صندوق الحماية عند كل بدء تشغيل؛ إذا فشل فحص تُعطَّل أوامر الوكلاء، وتبقى الدردشة متاحة."
+ "Agents run in Windows’ own sandbox (an AppContainer in a job object), with no Docker, WSL or virtual machine. The sandbox is checked at every start; if a check fails, agent commands are disabled and chat remains available.": "يعمل الوكلاء في صندوق الحماية الخاص بـ Windows (حاوية AppContainer داخل كائن مهمة)، دون Docker أو WSL أو آلة افتراضية. يُفحص صندوق الحماية عند كل بدء تشغيل؛ إذا فشل فحص تُعطَّل أوامر الوكلاء، وتبقى الدردشة متاحة.",
+ "Haskap's folders have characters a command script cannot carry safely, so the sign-in terminal was not opened.": "تحتوي مجلدات Haskap على أحرف لا يستطيع سكربت الأوامر حملها بأمان، لذلك لم تُفتح نافذة الطرفية لتسجيل الدخول."
 }

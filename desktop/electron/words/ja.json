@@ -270,5 +270,6 @@
  "x86-64, or ARM64 with Windows 11. Install the matching Haskap package.": "x86-64、または Windows 11 の ARM64。対応する Haskap パッケージをインストールしてください。",
  "Git": "Git",
  "Git for Windows (git-scm.com/downloads/win). Every run works in a git copy of your project.": "Git for Windows（git-scm.com/downloads/win）。各実行はプロジェクトの git コピーの中で行われます。",
- "Agents run in Windows’ own sandbox (an AppContainer in a job object), with no Docker, WSL or virtual machine. The sandbox is checked at every start; if a check fails, agent commands are disabled and chat remains available.": "エージェントは Windows 自身のサンドボックス（ジョブオブジェクト内の AppContainer）で実行され、Docker、WSL、仮想マシンは使いません。サンドボックスは起動のたびにチェックされます。チェックに失敗すると、エージェントのコマンドは無効になり、チャットは引き続き利用できます。"
+ "Agents run in Windows’ own sandbox (an AppContainer in a job object), with no Docker, WSL or virtual machine. The sandbox is checked at every start; if a check fails, agent commands are disabled and chat remains available.": "エージェントは Windows 自身のサンドボックス（ジョブオブジェクト内の AppContainer）で実行され、Docker、WSL、仮想マシンは使いません。サンドボックスは起動のたびにチェックされます。チェックに失敗すると、エージェントのコマンドは無効になり、チャットは引き続き利用できます。",
+ "Haskap's folders have characters a command script cannot carry safely, so the sign-in terminal was not opened.": "Haskap のフォルダーに、コマンドスクリプトで安全に扱えない文字が含まれているため、サインイン用のターミナルは開きませんでした。"
 }

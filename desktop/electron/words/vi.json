@@ -270,5 +270,6 @@
  "x86-64, or ARM64 with Windows 11. Install the matching Haskap package.": "x86-64, hoặc ARM64 với Windows 11. Hãy cài gói Haskap tương ứng.",
  "Git": "Git",
  "Git for Windows (git-scm.com/downloads/win). Every run works in a git copy of your project.": "Git for Windows (git-scm.com/downloads/win). Mỗi lần chạy làm việc trong một bản sao git của dự án của bạn.",
- "Agents run in Windows’ own sandbox (an AppContainer in a job object), with no Docker, WSL or virtual machine. The sandbox is checked at every start; if a check fails, agent commands are disabled and chat remains available.": "Agent chạy trong sandbox riêng của Windows (một AppContainer trong một job object), không cần Docker, WSL hay máy ảo. Sandbox được kiểm tra mỗi lần khởi động; nếu một bước kiểm tra thất bại, lệnh của agent bị tắt và chat vẫn dùng được."
+ "Agents run in Windows’ own sandbox (an AppContainer in a job object), with no Docker, WSL or virtual machine. The sandbox is checked at every start; if a check fails, agent commands are disabled and chat remains available.": "Agent chạy trong sandbox riêng của Windows (một AppContainer trong một job object), không cần Docker, WSL hay máy ảo. Sandbox được kiểm tra mỗi lần khởi động; nếu một bước kiểm tra thất bại, lệnh của agent bị tắt và chat vẫn dùng được.",
+ "Haskap's folders have characters a command script cannot carry safely, so the sign-in terminal was not opened.": "Thư mục của Haskap có ký tự mà tập lệnh không thể truyền an toàn, nên cửa sổ dòng lệnh đăng nhập chưa được mở."
 }

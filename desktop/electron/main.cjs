@@ -117,8 +117,9 @@ async function runWorkspaceCommand(command){
   return false;
 }
 // Opens the person's own terminal on Claude Code's sign-in (signin.cjs: fixed command, verified binary; nothing from a page).
+// The native local API runs from the packaged source itself, so its sign-in needs no started backend.
 // The menu action returns once the terminal is open; a sign-in that ends without success is reported afterwards, separately.
-async function claudeSignInInTerminal(){try{const opened=await signin.openTerminal({backend,dataHome,root:nativeRoot});void opened.exited.then(({code})=>{if(code)void dialog.showMessageBox(workspace&&!workspace.isDestroyed()?workspace:startup,{type:'warning',message:t('Claude sign-in did not complete'),detail:t('The sign-in terminal closed with exit code {code}. Choose {command} again to retry.',{code,command:t('Sign in to Claude in Terminal…').replace(/…$/,'')}),buttons:[t('OK')]}).catch(()=>{});});}catch(error){await dialog.showMessageBox(workspace&&!workspace.isDestroyed()?workspace:startup,{type:'error',message:t('Could not open the Claude sign-in terminal'),detail:said(error),buttons:[t('OK')]});}}
+async function claudeSignInInTerminal(){try{const opened=await signin.openTerminal({backend,dataHome,root:nativeRoot||(localApi?source:null)});void opened.exited.then(({code})=>{if(code)void dialog.showMessageBox(workspace&&!workspace.isDestroyed()?workspace:startup,{type:'warning',message:t('Claude sign-in did not complete'),detail:t('The sign-in terminal closed with exit code {code}. Choose {command} again to retry.',{code,command:t('Sign in to Claude in Terminal…').replace(/…$/,'')}),buttons:[t('OK')]}).catch(()=>{});});}catch(error){await dialog.showMessageBox(workspace&&!workspace.isDestroyed()?workspace:startup,{type:'error',message:t('Could not open the Claude sign-in terminal'),detail:said(error),buttons:[t('OK')]});}}
 // The workspace's own loopback origin is trusted (policy.backendURL already refuses
 // anything but 127.0.0.1), so it opens in the system browser without the external-link
 // confirmation. The browser keeps its own session and signs in as the owner.
