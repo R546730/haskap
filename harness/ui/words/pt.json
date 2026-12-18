@@ -5326,5 +5326,11 @@
  "Open it big": "Abrir em tamanho grande",
  "Phone": "Celular",
  "This browser can’t show the page here. Open Haskap in Chrome, Edge or Firefox to see it.": "Este navegador não consegue mostrar a página aqui. Abra o Haskap no Chrome, Edge ou Firefox para vê-la.",
- "What it looks like": "Como ficou"
+ "What it looks like": "Como ficou",
+ "Delete all": "Excluir tudo",
+ "Delete everything in Trash?": "Excluir tudo o que está na Lixeira?",
+ "Everything in Trash is deleted permanently: conversations with their messages and attached files, your agents with their saved models, and workflows. You cannot undo this.": "Tudo o que está na Lixeira é excluído permanentemente: as conversas com suas mensagens e arquivos anexados, os seus agentes com os modelos salvos deles e os fluxos de trabalho. Você não pode desfazer isto.",
+ "Built-in agents stay in Trash: they can only be restored.": "Os agentes integrados continuam na Lixeira: eles só podem ser restaurados.",
+ "Some of these agents are used by workflows. Once they are deleted permanently, those workflows cannot get them back.": "Alguns destes agentes são usados por fluxos de trabalho. Depois que forem excluídos permanentemente, esses fluxos de trabalho não poderão recuperá-los.",
+ "Some could not be deleted and are still in Trash: {names}.": "Alguns não puderam ser excluídos e continuam na Lixeira: {names}."
 }

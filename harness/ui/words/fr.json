@@ -5326,5 +5326,11 @@
  "Open it big": "Ouvrir en grand",
  "Phone": "Téléphone",
  "This browser can’t show the page here. Open Haskap in Chrome, Edge or Firefox to see it.": "Ce navigateur ne peut pas afficher la page ici. Ouvrez Haskap dans Chrome, Edge ou Firefox pour la voir.",
- "What it looks like": "À quoi ça ressemble"
+ "What it looks like": "À quoi ça ressemble",
+ "Delete all": "Tout supprimer",
+ "Delete everything in Trash?": "Supprimer tout le contenu de la Corbeille ?",
+ "Everything in Trash is deleted permanently: conversations with their messages and attached files, your agents with their saved models, and workflows. You cannot undo this.": "Tout le contenu de la Corbeille est supprimé définitivement : les conversations avec leurs messages et pièces jointes, vos agents avec leurs modèles enregistrés, et les workflows. Cette action est irréversible.",
+ "Built-in agents stay in Trash: they can only be restored.": "Les agents intégrés restent dans la Corbeille : ils peuvent seulement être restaurés.",
+ "Some of these agents are used by workflows. Once they are deleted permanently, those workflows cannot get them back.": "Certains de ces agents sont utilisés par des workflows. Une fois supprimés définitivement, ces workflows ne pourront pas les récupérer.",
+ "Some could not be deleted and are still in Trash: {names}.": "Certains éléments n’ont pas pu être supprimés et sont toujours dans la Corbeille : {names}."
 }

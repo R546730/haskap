@@ -6607,5 +6607,11 @@
  "Open it big": "Otwórz w dużym rozmiarze",
  "Phone": "Telefon",
  "This browser can’t show the page here. Open Haskap in Chrome, Edge or Firefox to see it.": "Ta przeglądarka nie może tu pokazać strony. Otwórz Haskap w Chrome, Edge lub Firefoksie, aby ją zobaczyć.",
- "What it looks like": "Jak to wygląda"
+ "What it looks like": "Jak to wygląda",
+ "Delete all": "Usuń wszystko",
+ "Delete everything in Trash?": "Usunąć wszystko z Kosza?",
+ "Everything in Trash is deleted permanently: conversations with their messages and attached files, your agents with their saved models, and workflows. You cannot undo this.": "Wszystko w Koszu zostanie usunięte na stałe: rozmowy z ich wiadomościami i załączonymi plikami, twoje agenty z ich zapisanymi modelami oraz workflowy. Tego nie da się cofnąć.",
+ "Built-in agents stay in Trash: they can only be restored.": "Wbudowane agenty zostają w Koszu: można je tylko przywrócić.",
+ "Some of these agents are used by workflows. Once they are deleted permanently, those workflows cannot get them back.": "Niektórych z tych agentów używają workflowy. Po usunięciu na stałe te workflowy nie mogą ich odzyskać.",
+ "Some could not be deleted and are still in Trash: {names}.": "Części nie udało się usunąć i nadal jest w Koszu: {names}."
 }
