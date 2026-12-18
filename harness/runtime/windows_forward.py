@@ -26,7 +26,9 @@
 #   program's own public web connections (manifest sandbox.windows_web_calls: SteamCMD's), on
 #   a line naming the port and the name the gate gave TO for ("map FROM TO PORT NAME", NAME "-"
 #   for none): each asked of the gate as a CONNECT to TO's PORT with that name, which the gate
-#   allows by its rules for the public web, and records.
+#   allows by its rules for the public web, and records. A ConnectEx connection, whose socket
+#   its program had bound already, is told by the port it is made from instead ("port P TO PORT
+#   NAME"), a line used once.
 # Used by: harness.runtime.windows_launch (started inside the container, before the program);
 #   harness.runtime.windows_jail grants its folder read to the container.
 # Standard library only, plus winsock_unix.py beside it, loaded by path (it is run with -I).
@@ -255,8 +257,9 @@ class MailRelay:
                 continue
             threading.Thread(target=handle, args=(conn,), daemon=True).start()
 
-    # Reads "map FROM TO" and "map FROM TO PORT NAME" lines from ``lines`` (the launch's
-    # debugger's, through this process's standard input) until it closes (_mapped).
+    # Reads "map FROM TO", "map FROM TO PORT NAME" and "port P TO PORT NAME" lines from
+    # ``lines`` (the launch's debugger's, through this process's standard input) until it
+    # closes (_mapped).
     def _read(self, lines) -> None:
         for raw in lines:
             got = _mapped(raw.decode("ascii", "replace"))
@@ -267,10 +270,15 @@ class MailRelay:
 
     # Returns: (where a connection from ``source`` was made to, its port, the name the gate gave
     #   that address for), once its line is read (waiting up to MAP_WAIT seconds for it), or
-    #   None.
-    def where(self, source: str) -> tuple[str, int, str] | None:
+    #   None. A connection from port ``port`` (a socket its program had bound already, connected
+    #   by ConnectEx: its line names its port, ":PORT") is told by that line first, which is
+    #   used once: the port may be another socket's later.
+    def where(self, source: str, port: int = 0) -> tuple[str, int, str] | None:
+        by_port = f":{port}" if port else ""
         with self.named:
-            self.named.wait_for(lambda: source in self.to, MAP_WAIT)
+            self.named.wait_for(lambda: source in self.to or by_port in self.to, MAP_WAIT)
+            if by_port in self.to:
+                return self.to.pop(by_port)
             return self.to.get(source)
 
     # Joins one connection the launch's debugger sent here to the port of where it was made to,
@@ -278,7 +286,8 @@ class MailRelay:
     # records); closes one it has no line for.
     def _relay(self, conn: socket.socket) -> None:
         try:
-            to = self.where(conn.getpeername()[0])
+            peer = conn.getpeername()
+            to = self.where(peer[0], peer[1])
         except OSError:
             to = None
         if to is None:
@@ -288,10 +297,15 @@ class MailRelay:
 
 
 # Returns: (FROM, TO, port, name) of a "map FROM TO" line (port 25, no name) or a "map FROM TO
-#   PORT NAME" line (NAME "-" for none, given as ""), FROM and TO IPv4 addresses; None for any
-#   other line.
+#   PORT NAME" line (NAME "-" for none, given as ""), FROM and TO IPv4 addresses, or of a "port
+#   P TO PORT NAME" line (a connection from port P of the container's loopback: FROM ":P"); None
+#   for any other line.
 def _mapped(line: str) -> tuple[str, str, int, str] | None:
     parts = line.split()
+    if len(parts) == 5 and parts[0] == "port" and parts[1].isdigit() \
+            and 0 < int(parts[1]) < 65536:
+        got = _mapped(" ".join(["map", "0.0.0.0", *parts[2:]]))
+        return None if got is None else (f":{int(parts[1])}", *got[1:])
     if len(parts) not in (3, 5) or parts[0] != "map" or not (_ipv4(parts[1]) and _ipv4(parts[2])):
         return None
     if len(parts) == 3:

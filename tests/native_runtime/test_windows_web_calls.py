@@ -3,13 +3,15 @@
 #   jail, for a program that takes no proxy setting (manifest sandbox.windows_web_calls:
 #   SteamCMD; harness.runtime.windows_mail_calls MailCalls web, harness.runtime.windows_forward's
 #   relay): the connect stub stops for each port it carries and for no other; the
-#   gethostbyname stub answers nothing for a name the gate refuses; the relay reads the port
-#   and the name of a web connection; a web connection tells the relay its port and the name the
-#   gate gave its address for; ws2_32.dll's exports are found where this Windows has them; the
+#   gethostbyname stub answers nothing for a name the gate refuses; WSAIoctl's stub stops only
+#   after an extension's function was handed out, and hands out ConnectEx's stub for ConnectEx,
+#   which asks its socket's port and connects to where the debugger says; the relay reads the
+#   port and the name of a web connection, and a ConnectEx connection's line by its port, used
+#   once; a web connection tells the relay its port and the name the gate gave its address for; ws2_32.dll's exports are found where this Windows has them; the
 #   manifest field needs network.web public, and the broker gives such a launch's way out its web
 #   carried; and, in a real AppContainer with no network, Windows' own curl (its import table)
-#   and a Python program (bound to ws2_32.dll's exports as it loads _socket) reach a stand-in
-#   site by its name only through the gate, which records each, a private address refused.
+#   and a Python program (bound to ws2_32.dll's exports as it loads _socket, and by ConnectEx
+#   through asyncio) reach a stand-in site by its name only through the gate, which records each, a private address refused.
 # Used by: pytest (scripts/run_tests.py collects it). The real ones run on Windows only.
 
 from __future__ import annotations
@@ -49,6 +51,7 @@ def _short(code: bytes, i: int) -> int:
     return i + 2 + struct.unpack_from("<b", code, i + 1)[0]
 
 
+# The connect stub stops for the ports it carries, and any other call is connect's own.
 def test_the_connect_stub_stops_for_each_port_it_carries_and_no_other():
     # Mail checks' alone: as it always was.
     mail, _at = wmc.connect_code()
@@ -69,6 +72,7 @@ def test_the_connect_stub_stops_for_each_port_it_carries_and_no_other():
     assert all(bytes.fromhex(h) in both for h in ("66817a020019", "66817a020050", "66817a0201bb"))
 
 
+# The gethostbyname stub returns no answer when the debugger puts an error in eax.
 def test_the_byname_stub_answers_nothing_for_a_refused_name():
     code, at = wmc.byname_code()
     assert code[at["trap"]] == 0xCC and at["trap"] < code.index(b"\xff\x15")
@@ -84,7 +88,87 @@ def test_the_byname_stub_answers_nothing_for_a_refused_name():
         bytes.fromhex("4883c448c3") + b"\0" * 8)
 
 
-def test_the_relay_reads_where_a_web_connection_was_made_to():
+# WSAIoctl's stub makes the call, and stops after it only when an extension's function was
+# asked for and handed out (eax 0); ConnectEx's stub stops for its ports, after asking
+# getsockname, and then calls ConnectEx with the address the debugger wrote.
+def test_the_ioctl_and_connectex_stubs_stop_where_the_debugger_hands_out_connectex():
+    code, at = wmc.ioctl_code()
+    calls = [i for i in range(len(code) - 1) if code[i:i + 2] == b"\xff\x15"]
+    assert [_through(code, i) for i in calls] == [at["real"]]
+    ask = code.index(bytes.fromhex("817c2468") + struct.pack("<I", wmc.SIO_EXTENSION))
+    assert calls[0] < ask < at["trap"] and code[at["trap"]] == 0xCC
+    assert code[ask + 8] == 0x75 and _short(code, ask + 8) == at["done"] == at["trap"] + 1
+    assert code.startswith(bytes.fromhex("4883ec58")) and bytes.fromhex("4883c458c3") in code
+    # Its five stack arguments passed on: [rsp+80h..a0h] to [rsp+20h..40h].
+    for i in range(5):
+        assert bytes.fromhex("488b8424") + struct.pack("<i", 0x80 + 8 * i) + bytes.fromhex(
+            "48894424") + bytes([0x20 + 8 * i]) in code
+    code, at = wmc.connectex_code((80, 443))
+    calls = [i for i in range(len(code) - 1) if code[i:i + 2] == b"\xff\x15"]
+    assert [_through(code, i) for i in calls] == [at["getsockname"], at["real"]]
+    assert calls[0] < at["trap"] < calls[1] and code[at["trap"]] == 0xCC
+    assert _through(code, at["own"]) == at["real"]
+    second = code.index(bytes.fromhex("66817a0201bb"))
+    assert code[second + 6] == 0x74 and _short(code, second + 6) == at["go"]
+    assert at["own"] == second + 8 and at["go"] == at["own"] + 6
+    assert bytes.fromhex("488d542450") in code                   # lea rdx, [rsp+50h]
+    assert len(wmc.WSAID_CONNECTEX) == 16 and wmc.WSAID_CONNECTEX.hex().startswith("b907a225")
+
+
+# A process's WSAIoctl that handed out ConnectEx hands out its stub instead (ConnectEx kept for
+# the stub to call); a ConnectEx from a bound port tells the relay that port's line and is made
+# to the relay; from no known port, as it was asked. (Its memory is this test's own.)
+@windows
+def test_connectex_is_handed_out_as_its_stub_and_tells_the_relay_its_port():
+    told: list[str] = []
+    calls = wmc.MailCalls(dns="127.53.1.2", relay=("127.53.1.2", 4000), gate="",
+                          tell=told.append, mail=False, web=True)
+    calls._names["203.0.113.10"] = NAME
+    me = ctypes.c_void_p(-1).value
+    proc = wmc._Process(me, 0)
+    stub, slot = ctypes.create_string_buffer(16), ctypes.create_string_buffer(8)
+    proc.connectex = (ctypes.addressof(stub), ctypes.addressof(slot))
+    guid, out = ctypes.create_string_buffer(wmc.WSAID_CONNECTEX, 16), ctypes.c_uint64(0x1234)
+    frame = ctypes.create_string_buffer(0xB0)
+    struct.pack_into("<QQQ", frame, 0x70, ctypes.addressof(guid), 16, ctypes.addressof(out))
+
+    # A stand-in for a held thread's registers.
+    class Regs(dict):
+        def save(self):
+            pass
+
+    regs = Regs({wmc._RSP: ctypes.addressof(frame), wmc._RAX: 0})
+    calls._ioctl(proc, regs)
+    assert out.value == ctypes.addressof(stub) and struct.unpack("<Q", slot.raw)[0] == 0x1234
+    asked = ctypes.create_string_buffer(wmc.sockaddr("203.0.113.10", 443), 16)
+    struct.pack_into("<Q", frame, 0x78, ctypes.addressof(asked))
+    struct.pack_into("!HH", frame, 0x40, 2, 50123)
+    calls._connectex(proc, regs)
+    assert told == [f"port 50123 203.0.113.10 443 {NAME}\n"]
+    assert frame.raw[0x50:0x60] == wmc.sockaddr("127.53.1.2", 4000)
+    regs[wmc._RAX] = 0xFFFFFFFF
+    calls._connectex(proc, regs)
+    assert len(told) == 1 and frame.raw[0x50:0x60] == asked.raw[:16]
+
+
+# The relay reads where each connection was made to: by the address it was made from, or for a
+# ConnectEx connection by its port, a line used once.
+def test_the_relay_reads_where_a_web_connection_was_made_to(monkeypatch):
+    assert windows_forward._mapped("port 50123 203.0.113.10 443 cm.steamserver.net") == (
+        ":50123", "203.0.113.10", 443, "cm.steamserver.net")
+    for bad in ("port 0 203.0.113.10 443 a", "port x 203.0.113.10 443 a",
+                "port 50123 203.0.113.10 443"):
+        assert windows_forward._mapped(bad) is None, bad
+    import threading
+
+    relay = object.__new__(windows_forward.MailRelay)
+    relay.to, relay.named = {}, threading.Condition()
+    monkeypatch.setattr(windows_forward, "MAP_WAIT", 0.2)
+    relay.to[":50123"] = ("203.0.113.10", 443, "a")
+    relay.to["127.77.0.1"] = ("203.0.113.7", 25, "")
+    assert relay.where("127.0.0.1", 50123) == ("203.0.113.10", 443, "a")
+    assert relay.where("127.0.0.1", 50123) is None
+    assert relay.where("127.77.0.1", 50123) == ("203.0.113.7", 25, "")
     assert windows_forward._mapped("map 127.77.0.1 203.0.113.7") == (
         "127.77.0.1", "203.0.113.7", 25, "")
     assert windows_forward._mapped("map 127.77.0.2 203.0.113.10 443 cm.steamserver.net\n") == (
@@ -223,13 +307,25 @@ try:
 except OSError as exc:
     print("unknown", type(exc).__name__)
 print("private", get("10.0.0.1", 443, "/"))
+import asyncio
+async def by_connectex(host, port, path):
+    try:
+        r, w = await asyncio.wait_for(asyncio.open_connection(host, port), 10)
+        w.write(f"GET {{path}} HTTP/1.0\\r\\nHost: {{host}}\\r\\n\\r\\n".encode())
+        await w.drain()
+        line = (await asyncio.wait_for(r.readline(), 10)).decode("latin-1").strip()
+        w.close()
+        return line
+    except (OSError, asyncio.TimeoutError) as exc:
+        return type(exc).__name__
+print("connectex", asyncio.run(by_connectex("{NAME}", 80, "/three")))
 '''
 
 
 # In a real AppContainer with no network, Windows' own curl (its calls in its import table)
 # told to use no proxy reaches a stand-in site by its name through the gate, and a Python
 # program (its calls bound to ws2_32.dll's exports) does too, by getaddrinfo and by
-# gethostbyname; a name the gate refuses is not found, and a private address is refused. The
+# gethostbyname, and by ConnectEx (asyncio's own way to connect on Windows); a name the gate refuses is not found, and a private address is refused. The
 # gate records each as on Linux.
 @pytest.mark.skipif(not (_jail_ready() and CURL.is_file()), reason="Windows' sandbox and its curl")
 def test_a_native_programs_own_web_goes_only_through_the_gate(tmp_path, site):  # noqa: F811
@@ -250,7 +346,8 @@ def test_a_native_programs_own_web_goes_only_through_the_gate(tmp_path, site):  
                                                               python.stderr[-3000:])
     assert said["byname"] == str([SITE]) and said["unknown"] == "gaierror"
     assert not said["private"].startswith("HTTP")
-    assert _Pages.paths == ["/one", "/two"]
+    assert said.get("connectex", "").startswith("HTTP/1.0 200"), python.stdout
+    assert _Pages.paths == ["/one", "/two", "/three"]
     rows = [(r["target"], r["allowed"]) for r in way_out.rows(tmp_path) if r.get("web")]
-    assert rows.count((f"{NAME} ({SITE}):80", True)) == 2 and ("10.0.0.1:443", False) in rows
+    assert rows.count((f"{NAME} ({SITE}):80", True)) == 3 and ("10.0.0.1:443", False) in rows
     assert not any(t.startswith(("10.", "127.")) and ok for t, ok in rows)

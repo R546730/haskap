@@ -44,6 +44,12 @@
 #     port-25 one is, the relay told the port and the name the gate gave the address for
 #     ("map FROM TO PORT NAME"); the gate allows it by its rules for the public web (a public
 #     address, within the run's web limit), and records it.
+#   * ConnectEx (the overlapped connect a program asks WSAIoctl for by its GUID, as SteamCMD
+#     and Python's asyncio do): WSAIoctl hands out a stub of Haskap's for it instead, which,
+#     for port 80 or 443 of an IPv4 address, asks getsockname for the port its socket is
+#     already bound to (ConnectEx needs a bound socket, so it cannot be bound again to an
+#     address standing for where it goes) and connects it to the relay, told first where a
+#     connection from that port goes ("port P TO PORT NAME", used once).
 #   These are carried in every module of a process: in the import tables of its program and of
 #   what it loaded before it ran, at the loader's breakpoint, and in ws2_32.dll's own export
 #   table (its exports' offsets pointed at the stubs, in a page above it), so a module it loads
@@ -80,7 +86,15 @@ NOT_FOUND, TRY_AGAIN = 11001, 11002
 CALLS = {("ws2_32.dll", b"connect"): "connect", ("ws2_32.dll", b"getaddrinfo"): "lookup",
          ("ws2_32.dll", b"gethostbyname"): "byname",
          ("ws2_32.dll", b"sendto"): "send", ("ws2_32.dll", b"recvfrom"): "receive",
-         ("iphlpapi.dll", b"GetAdaptersAddresses"): "adapters"}
+         ("iphlpapi.dll", b"GetAdaptersAddresses"): "adapters",
+         ("ws2_32.dll", b"WSAIoctl"): "ioctl"}
+# The ports a program's own web connections are carried on (the gate's public web: 80, 443).
+WEB_PORTS = (80, 443)
+# WSAIoctl's code that asks for an extension's function by its GUID, and ConnectEx's GUID
+# (WSAID_CONNECTEX, mswsock.h), as it is in memory.
+SIO_EXTENSION = 0xC8000006
+WSAID_CONNECTEX = struct.pack("<IHH", 0x25A207B9, 0xDDF3, 0x4660) + bytes(
+    (0x8E, 0xE9, 0x76, 0xE5, 0x8C, 0x74, 0x06, 0x3E))
 _STATUS_BREAKPOINT = 0x80000003
 _AF_INET = 2
 _MEM_COMMIT_RESERVE, _PAGE_READWRITE, _PAGE_EXECUTE_READ = 0x3000, 0x04, 0x20
@@ -272,22 +286,83 @@ def receive_code() -> tuple[bytes, dict[str, int]]:
         ("q", "real"))
 
 
+# Returns: (the code put in WSAIoctl's place, its labels): it makes the call (its five arguments
+#   on the stack passed on from the caller's), its four in registers kept in the caller's home
+#   space ([rsp+60h] to [rsp+78h] at "trap"), and stops at "trap" after a call that asked for an
+#   extension's function (SIO_GET_EXTENSION_FUNCTION_POINTER) and was answered (eax 0), where
+#   the debugger may hand back another (ConnectEx's stub for ConnectEx).
+def ioctl_code() -> tuple[bytes, dict[str, int]]:
+    return _assemble(
+        b"\x48\x83\xec\x58",                                        # sub rsp, 58h
+        b"\x48\x89\x4c\x24\x60\x48\x89\x54\x24\x68",                # [rsp+60h] = rcx; +68h, rdx
+        b"\x4c\x89\x44\x24\x70\x4c\x89\x4c\x24\x78",                # [rsp+70h] = r8; +78h, r9
+        *[b"\x48\x8b\x84\x24" + struct.pack("<i", 0x80 + 8 * i)       # its stack arguments
+          + b"\x48\x89\x44\x24" + bytes([0x20 + 8 * i]) for i in range(5)],
+        ("rip", _CALL, "real"),
+        b"\x85\xc0", ("short", 0x75, "done"),                         # test eax, eax; jnz
+        b"\x81\x7c\x24\x68" + struct.pack("<I", SIO_EXTENSION),      # cmp dword [rsp+68h], code
+        ("short", 0x75, "done"),
+        ("at", "trap"), _INT3,
+        ("at", "done"), b"\x48\x83\xc4\x58", _RET,                    # add rsp, 58h; ret
+        ("q", "real"))
+
+
+# Returns: (the code ConnectEx is handed back as, its labels): a call naming one of ``ports`` of
+#   an IPv4 address asks getsockname for the port its socket is bound to (ConnectEx's socket is
+#   bound already, so it cannot be bound again to an address standing for where it goes, as
+#   connect's is), at [rsp+40h], and stops at "trap", where the debugger writes, at [rsp+50h],
+#   the address it connects to instead (the relay's, told of that port first); then ConnectEx
+#   ("real") is called with it, its other arguments as they were made. Any other call is
+#   ConnectEx's own.
+def connectex_code(ports: tuple[int, ...] = WEB_PORTS) -> tuple[bytes, dict[str, int]]:
+    # (cmp word [rdx+2], htons port: each goes on to "go" when it is that port; a call naming
+    # none of them is ConnectEx's own, just after.)
+    checks: list = []
+    for port in ports:
+        checks += [b"\x66\x81\x7a\x02" + struct.pack("!H", port), ("short", 0x74, "go")]
+    return _assemble(
+        b"\x41\x83\xf8\x10", ("short", 0x7C, "own"),               # cmp r8d, 16; jl
+        b"\x66\x83\x3a\x02", ("short", 0x75, "own"),               # cmp word [rdx], AF_INET
+        *checks,
+        ("at", "own"), ("rip", _JUMP, "real"),
+        ("at", "go"),
+        b"\x48\x83\xec\x68",                                        # sub rsp, 68h
+        b"\x48\x89\x4c\x24\x70\x48\x89\x54\x24\x78",                # [rsp+70h] = rcx; +78h, rdx
+        b"\x4c\x89\x84\x24" + struct.pack("<i", 0x80),               # [rsp+80h] = r8
+        b"\x4c\x89\x8c\x24" + struct.pack("<i", 0x88),               # [rsp+88h] = r9
+        b"\xc7\x44\x24\x38\x10\x00\x00\x00",                        # [rsp+38h] = 16
+        b"\x48\x8d\x54\x24\x40\x4c\x8d\x44\x24\x38",                # rdx = rsp+40h; r8 = rsp+38h
+        ("rip", _CALL, "getsockname"),
+        ("at", "trap"), _INT3,
+        b"\x48\x8b\x4c\x24\x70\x48\x8d\x54\x24\x50",                # rcx = socket; rdx = rsp+50h
+        b"\x41\xb8\x10\x00\x00\x00",                                # r8d = 16
+        b"\x4c\x8b\x8c\x24" + struct.pack("<i", 0x88),               # r9 = [rsp+88h]
+        *[b"\x48\x8b\x84\x24" + struct.pack("<i", 0x90 + 8 * i)       # its stack arguments
+          + b"\x48\x89\x44\x24" + bytes([0x20 + 8 * i]) for i in range(3)],
+        ("rip", _CALL, "real"),
+        b"\x48\x83\xc4\x68", _RET,                                    # add rsp, 68h; ret
+        ("q", "real"), ("q", "getsockname"))
+
+
 # Where each stub is in a process's page of them, and how large the page is.
 _STUBS = {"connect": (0x000, connect_code), "lookup": (0x100, lookup_code),
           "adapters": (0x200, adapters_code), "send": (0x300, send_code),
-          "receive": (0x400, receive_code), "byname": (0x500, byname_code)}
-# The calls carried for mail checks, and for a program's own public web connections.
+          "receive": (0x400, receive_code), "byname": (0x500, byname_code),
+          "ioctl": (0x600, ioctl_code), "connectex": (0x700, connectex_code)}
+# The calls carried for mail checks, and for a program's own public web connections (its
+# connects, by connect or by ConnectEx, which WSAIoctl hands out).
 MAIL_KINDS = frozenset({"connect", "lookup", "adapters", "send", "receive"})
-WEB_KINDS = frozenset({"connect", "lookup", "byname"})
-# The ports a program's own web connections are carried on (the gate's public web: 80, 443).
-WEB_PORTS = (80, 443)
+WEB_KINDS = frozenset({"connect", "lookup", "byname", "ioctl", "connectex"})
 # ws2_32.dll's exports a later module's imports, and GetProcAddress, are pointed at the stubs by,
 # for web connections (its export table changed in the process: harness.runtime
 # .windows_mail_calls MailCalls.loaded), by the kind of each.
-EXPORTED = {b"connect": "connect", b"getaddrinfo": "lookup", b"gethostbyname": "byname"}
+EXPORTED = {b"connect": "connect", b"getaddrinfo": "lookup", b"gethostbyname": "byname",
+            b"WSAIoctl": "ioctl"}
 # How far above ws2_32.dll its stubs' page is looked for (an export is an offset from the DLL,
 # 32 bits, so its stubs must be above it, within 4 GiB), and in what steps.
 _NEAR, _STEP = 1 << 31, 1 << 16
+# The functions of ws2_32.dll the stubs are written with, found by their offsets in it.
+_WS2_CALLS = (b"connect", b"getaddrinfo", b"gethostbyname", b"WSAIoctl", b"bind", b"getsockname")
 _CODE_PAGE = 0x1000
 
 
@@ -522,6 +597,8 @@ class _Process:
         # Where its ws2_32.dll is, once its exports point at the stubs (0: not yet).
         self.ws2 = 0
         self.page = 0
+        # (Its ConnectEx stub, where the stub keeps ConnectEx's own address), once written.
+        self.connectex: tuple[int, int] | None = None
         # {the address of a stub's breakpoint: what it is}; the DNS server its adapters name.
         self.traps: dict[int, str] = {}
         self.server = 0
@@ -618,6 +695,10 @@ class MailCalls:
             ctx = _Context(thread)
             if kind == "connect":
                 self._connect(proc, ctx)
+            elif kind == "ioctl":
+                self._ioctl(proc, ctx)
+            elif kind == "connectex":
+                self._connectex(proc, ctx)
             elif kind in ("send", "receive"):
                 self._datagram(proc, ctx, kind)
             elif kind == "adapters":
@@ -655,11 +736,12 @@ class MailCalls:
             return
         now = {CALLS[key]: struct.unpack("<Q", _read(proc.handle, at, 8))[0]
                for key, at in slots.items()}
-        offsets = _ws2_offsets(b"connect", b"getaddrinfo", b"gethostbyname", b"bind")
+        offsets = _ws2_offsets(*_WS2_CALLS)
         # Where ws2_32.dll is in the process, by the calls into it.
         ws2 = {now[k] - offsets[n] for k, n in (("connect", b"connect"),
                                                  ("lookup", b"getaddrinfo"),
-                                                 ("byname", b"gethostbyname")) if k in now}
+                                                 ("byname", b"gethostbyname"),
+                                                 ("ioctl", b"WSAIoctl")) if k in now}
         if ws2_at:
             ws2.add(ws2_at)
         if len(ws2) > 1:
@@ -698,11 +780,24 @@ class MailCalls:
         proc.server = page + _CODE_PAGE
         _poke(proc.handle, proc.server, struct.pack("<IIQQi4x", 0x20, 0, 0, proc.server + 0x20,
                                                     16) + sockaddr(self.dns, 53))
-        names = {"connect": b"connect", "lookup": b"getaddrinfo", "byname": b"gethostbyname"}
+        names = {"connect": b"connect", "lookup": b"getaddrinfo", "byname": b"gethostbyname",
+                 "ioctl": b"WSAIoctl"}
         body = bytearray(_CODE_PAGE)
         for kind in sorted(self.kinds):
             real = (now or {}).get(kind) or (ws2 + offsets[names[kind]]
                                              if ws2 and kind in names else 0)
+            if kind == "connectex":
+                # (ConnectEx itself is known only once WSAIoctl hands it out: _ioctl.)
+                if not ws2:
+                    continue
+                code, places = connectex_code(tuple(p for p in self.ports if p != 25))
+                code = bytearray(code)
+                struct.pack_into("<Q", code, places["getsockname"], ws2 + offsets[b"getsockname"])
+                at = _STUBS[kind][0]
+                body[at:at + len(code)] = code
+                proc.traps[page + at + places["trap"]] = kind
+                proc.connectex = (page + at, page + at + places["real"])
+                continue
             if not real:
                 continue
             at, make = _STUBS[kind]
@@ -724,7 +819,7 @@ class MailCalls:
     # takes them. (An export is an offset from the DLL: its stubs are in a page above it.)
     # Errors: OSError when Windows refuses, or its exports are not as Haskap knows them.
     def _exports(self, proc: _Process, base: int) -> None:
-        offsets = _ws2_offsets(*EXPORTED, b"bind")
+        offsets = _ws2_offsets(*_WS2_CALLS)
         self._stubs(proc, base, offsets)
         if not base < proc.page < base + (1 << 32) - _CODE_PAGE:
             raise OSError("no page for its stubs was free near ws2_32.dll")
@@ -749,6 +844,44 @@ class MailCalls:
         source = self._source(socket.inet_ntoa(raw), port)
         frame = ctx[_RSP]
         _poke(proc.handle, frame + 0x20, sockaddr(source, 0) + sockaddr(*self.relay))
+
+    # After WSAIoctl handed out an extension's function (the call's arguments kept in the
+    # caller's home space): when it was ConnectEx, its stub is handed out instead, calling
+    # through to it.
+    def _ioctl(self, proc: _Process, ctx: _Context) -> None:
+        if not proc.connectex:
+            return
+        frame = ctx[_RSP]
+        given, size, out = struct.unpack("<QQQ", _read(proc.handle, frame + 0x70, 24))
+        if (size & 0xFFFFFFFF) < 16 or not given or not out \
+                or _read(proc.handle, given, 16) != WSAID_CONNECTEX:
+            return
+        real = struct.unpack("<Q", _read(proc.handle, out, 8))[0]
+        stub, slot = proc.connectex
+        if not real or real == stub:
+            return
+        windows_ntdll_calls._write(proc.handle, slot, struct.pack("<Q", real))
+        _poke(proc.handle, out, struct.pack("<Q", stub))
+
+    # A ConnectEx to one of its ports of an IPv4 address (its sockaddr kept at [rsp+78h], the
+    # port its socket is bound to at [rsp+42h], getsockname's): made to the relay, told first
+    # where a connection from that port goes; as it was made when the port is not known.
+    def _connectex(self, proc: _Process, ctx: _Context) -> None:
+        frame = ctx[_RSP]
+        asked = struct.unpack("<Q", _read(proc.handle, frame + 0x78, 8))[0]
+        given = _read(proc.handle, asked, 16)
+        local = _read(proc.handle, frame + 0x40, 4)
+        own = struct.unpack("!H", local[2:4])[0] if ctx[_RAX] & 0xFFFFFFFF == 0 else 0
+        if not own:
+            _poke(proc.handle, frame + 0x50, given)
+            return
+        port, raw = struct.unpack("!H4s", given[2:8])
+        to = socket.inet_ntoa(raw)
+        with self._lock:
+            name = self._names.get(to, "-")
+        with contextlib.suppress(OSError):
+            self.tell(f"port {own} {to} {port} {name}\n")
+        _poke(proc.handle, frame + 0x50, sockaddr(*self.relay))
 
     # A datagram to or from the relay's DNS server: one sent to its port 53 (its sockaddr at
     # rax, at sendto's "trap") is sent to its UDP port instead, and one received from there
