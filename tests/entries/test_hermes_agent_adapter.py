@@ -497,15 +497,16 @@ def _risk_socket(path: Path, allowed, asked: list):
     return srv
 
 
+# Runs its hook as Hermes Agent's jail runs it (on Windows by this Python, with Windows' own
+#   folder named, as the jail's trusted interpreter starts it there).
 def _hook(event: dict, env: dict) -> subprocess.CompletedProcess:
-    return subprocess.run(["/usr/bin/python3", "-I", str(HOOK), str(HOOK.parent)],
+    python, path = ("/usr/bin/python3", {"PATH": "/usr/bin:/bin"}) if sys.platform != "win32" \
+        else (sys.executable, {"SystemRoot": os.environ.get("SystemRoot", r"C:\Windows")})
+    return subprocess.run([python, "-I", str(HOOK), str(HOOK.parent)],
                           input=json.dumps(event), capture_output=True, text=True, timeout=60,
-                          env={"PATH": "/usr/bin:/bin", **env}, check=False)
+                          env={**path, **env}, check=False)
 
 
-@pytest.mark.skipif(sys.platform == "win32",
-                    reason="its hook runs in Hermes Agent's Linux or macOS jail (Hermes Agent "
-                           "has no Windows build)")
 def test_its_hook_checks_commands_what_it_types_and_the_code_it_runs(tmp_path):
     from adapters.hermes_agent_adapter import runner
 
@@ -1214,12 +1215,14 @@ def _extras_fixture(tmp_path: Path):
                 f"dependencies = [{d}]\n"
                 f'wheels = [{{ url = "{url[n]}", hash = "sha256:{_sha(made[n])}" }}]\n\n')
 
+    # (A package only another platform's marker asks for: never installed on this one.)
+    other = "linux" if sys.platform == "win32" else "win32"
     lock = tmp_path / "uv.lock"
     lock.write_text(
         'version = 1\nrequires-python = ">=3.11"\n\n'
         '[[package]]\nname = "hermes-agent"\nversion = "0.23.3"\nsource = { editable = "." }\n'
         '[package.optional-dependencies]\n'
-        'voice = [{ name = "alpha" }, { name = "winonly", marker = "sys_platform == \'win32\'" }]\n'
+        f'voice = [{{ name = "alpha" }}, {{ name = "elsewhere", marker = "sys_platform == \'{other}\'" }}]\n'
         'tampered = [{ name = "gamma" }]\nsource-only = [{ name = "srconly" }]\n'
         'bad-build = [{ name = "badsrc" }]\n\n'
         + pkg("alpha", "1.0", ("beta", "already")) + pkg("beta", "2.0") + pkg("already", "3.0")
@@ -1239,9 +1242,6 @@ def _extras_fixture(tmp_path: Path):
     return lock, base, fetch, fetched
 
 
-@pytest.mark.skipif(sys.platform == "win32",
-                    reason="its extras installer runs in Hermes Agent's Linux or macOS jail "
-                           "(Hermes Agent has no Windows build)")
 def test_its_python_extras_come_only_from_its_lock_each_wheel_checked(tmp_path):
     import re
 
@@ -1785,9 +1785,6 @@ def _preview(front: int, port: int, token: str):
     return srv
 
 
-@pytest.mark.skipif(sys.platform == "win32",
-                    reason="its ACP server runs in Hermes Agent's Linux or macOS jail "
-                           "(Hermes Agent has no Windows build)")
 def test_an_editor_reaches_its_acp_server_through_the_preview_its_folder_mapped(tmp_path):
     from adapters.hermes_agent_adapter import surfaces
 
@@ -1795,7 +1792,7 @@ def test_an_editor_reaches_its_acp_server_through_the_preview_its_folder_mapped(
     ws.mkdir()
     (tmp_path / "acp.py").write_text(ACP_STANDIN, encoding="utf-8")
     port = _free_port()
-    command = ["/usr/bin/python3", "-I", str(tmp_path / "acp.py")]
+    command = [sys.executable, "-I", str(tmp_path / "acp.py")]
     threading.Thread(target=surfaces.serve, daemon=True, args=(port, lambda c: surfaces.acp_connection(
         c, port, command, str(ws), str(surfaces.Path(surfaces.__file__).parent),
         tmp_path / "err.log"), lambda: True)).start()
@@ -1822,7 +1819,7 @@ def test_an_editor_reaches_its_acp_server_through_the_preview_its_folder_mapped(
                   "params": {"cwd": editor, "mcpServers": []}},
                  {"jsonrpc": "2.0", "id": 3, "method": "session/prompt",
                   "params": {"prompt": [{"type": "resource_link", "uri": editor + "/a.py"}]}}]
-        out = subprocess.run(["/usr/bin/python3", "-I", str(connect),  # noqa: PLW1510
+        out = subprocess.run([sys.executable, "-I", str(connect),  # noqa: PLW1510
                               f"http://localhost:{front}/?__haskap_preview=tok123"],
                              input="".join(json.dumps(x) + "\n" for x in lines), text=True,
                              capture_output=True, timeout=30)
@@ -1832,7 +1829,7 @@ def test_an_editor_reaches_its_acp_server_through_the_preview_its_folder_mapped(
         assert got[1]["result"]["cwd"] == editor and got[1]["result"]["params"]["cwd"] == editor
         assert got[2]["result"]["params"]["prompt"][0]["uri"] == editor + "/a.py"
         # Without the preview's address, nothing is let in.
-        bad = subprocess.run(["/usr/bin/python3", "-I", str(connect),  # noqa: PLW1510
+        bad = subprocess.run([sys.executable, "-I", str(connect),  # noqa: PLW1510
                               f"http://localhost:{front}/?__haskap_preview=wrong"],
                              input="", text=True, capture_output=True, timeout=30)
         assert bad.returncode == 1 and "did not let this connector in" in bad.stderr

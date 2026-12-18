@@ -406,6 +406,15 @@ def look(path):
 
 for name, path in zip(("work", "above", "root", "beside", "file"), sys.argv[2:]):
     print(sys.argv[1], name, look(path), flush=True)
+# The folder above's attributes, asked for by its name (NtQueryAttributesFile and
+# NtQueryFullAttributesFile, as git's lstat asks).
+k.GetFileAttributesW.restype = w.DWORD
+a = k.GetFileAttributesW(sys.argv[3])
+one = "directory" if a != 0xFFFFFFFF and a & 0x10 else f"refused {ctypes.get_last_error()}"
+data = ctypes.create_string_buffer(36)
+two = ("directory" if k.GetFileAttributesExW(sys.argv[3], 0, data) and data.raw[0] & 0x10
+       else f"refused {ctypes.get_last_error()}")
+print(sys.argv[1], "above attrs", one, two, flush=True)
 # A folder's name as it is written, found by searching the folder above for it (FindFirstFile on
 # the folder's own name, as LibreOffice and GetLongPathName do).
 k.GetLongPathNameW.restype = w.DWORD
@@ -422,10 +431,13 @@ if sys.argv[1] == "parent":
 #   the way down alone, both ways Windows programs open a folder to list it, with and without
 #   pipe names of its own (whose code shares NtOpenFile's place), and finds a folder's name as
 #   it is written; a folder off the way and a file there are refused as before. Without, each
-#   folder above is refused.
+#   folder above is refused. ``stock``: the folder above is one whose access list its owner may
+#   not change, so no container may even look at it, as a PC's own C:\ and C:\Users are.
 @windows
-@pytest.mark.parametrize("given, pipes", [(True, False), (True, True), (False, False)])
-def test_a_launchs_programs_list_the_folders_above_their_places(tmp_path, given, pipes):
+@pytest.mark.parametrize("given, pipes, stock", [
+    (True, False, False), (True, True, False), (False, False, False), (True, False, True),
+    (False, False, True)])
+def test_a_launchs_programs_list_the_folders_above_their_places(tmp_path, given, pipes, stock):
     import json
     import subprocess
     from pathlib import Path
@@ -435,11 +447,16 @@ def test_a_launchs_programs_list_the_folders_above_their_places(tmp_path, given,
     if windows_jail.problem():
         pytest.skip(windows_jail.problem())
     exe = getattr(sys, "_base_executable", None) or sys.executable
+    if stock:
+        tmp_path = tmp_path / "stock"
+        tmp_path.mkdir()
     work = tmp_path / "work"
     work.mkdir()
     (tmp_path / "beside").mkdir()
     (tmp_path / "file.txt").write_text("not the jail's", encoding="utf-8")
     (work / "above.py").write_text(ABOVE, encoding="utf-8")
+    if stock:
+        _owner_may_only_read(tmp_path)
     root = os.path.splitdrive(str(work))[0] + "\\"
     layout = jail.JailSpec(chdir=work, mounts=(jail.rw(work), jail.ro(Path(sys.base_prefix)),
                                                jail.ro(Path(exe).parent)))
@@ -471,17 +488,41 @@ def test_a_launchs_programs_list_the_folders_above_their_places(tmp_path, given,
     for who in ("parent", "child"):
         assert f"{who} work listed above.py opened" in said, out
         if given:
-            assert {f"{who} above listed work opened",
+            assert {f"{who} above listed work opened", f"{who} above attrs directory directory",
                     f"{who} long name {written.value}"} <= said, out
             assert any(line.startswith(f"{who} root listed ") and line.endswith(" opened")
                        and first in line.split()[3].split(",") for line in said), out
         else:
             assert {f"{who} above refused 5 open refused 5",
                     f"{who} root refused 5 open refused 5"} <= said, out
+            assert any(line.startswith(f"{who} above attrs ") and ("refused" in line) == stock
+                       for line in said), out
             assert f"{who} long name {written.value}" not in said, out
         assert f"{who} beside refused 5 open refused 5" in said, out
         assert any(line.startswith(f"{who} file refused") and line.endswith("open refused 5")
                    for line in said), out
+
+
+# Makes ``folder`` one whose access list its owner may no longer change (OWNER RIGHTS: read and
+#   list it alone), with no entry for any container, as C:\Users is to an ordinary user: what
+#   is in it stays this user's to change.
+def _owner_may_only_read(folder) -> None:
+    import subprocess
+
+    from harness.runtime.windows_sandbox import ALL_APP_PACKAGES, dacl_sddl
+
+    sid = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True,
+                         text=True, check=True).stdout.strip().rsplit(",", 1)[1].strip('"')
+    # (Its own entries first taken off: a temporary folder Python makes has OWNER RIGHTS' full
+    # control and the Administrators' written in it.)
+    for change in (["/inheritance:r"], ["/remove", "*S-1-3-4", "*S-1-5-32-544"],
+                   ["/grant", "*S-1-3-4:(RX)", f"*{sid}:(OI)(CI)(IO)(F)", "*S-1-5-18:(OI)(CI)(F)"]):
+        subprocess.run(["icacls", str(folder), *change], capture_output=True, check=True)
+    # As C:\Users: no container may look at it, and this user may not let one.
+    assert ALL_APP_PACKAGES not in dacl_sddl(str(folder))
+    let = subprocess.run(["icacls", str(folder), "/grant", f"*{ALL_APP_PACKAGES}:(RA)"],
+                         check=False, capture_output=True)
+    assert let.returncode != 0
 
 
 def test_the_code_put_in_ntdlls_place_fits_its_page():
@@ -489,9 +530,11 @@ def test_the_code_put_in_ntdlls_place_fits_its_page():
 
     longest = min(nc._SD_AT - nc._TREE_AT, nc._BUF_LEN // 2)
     opened = nc.pipe_folder_code(nc._NAME_AT - nc._OPEN_AT)
-    opened += nc.listing_code(1, 2, 0, longest)
+    opened += nc.listing_code(1, 0, longest)
     assert len(opened) <= nc._FILE_AT - nc._OPEN_AT
-    assert nc._FILE_AT + len(nc.listing_code(1, 2, 0, longest)) <= nc._NAME_AT
+    assert nc._FILE_AT + len(nc.listing_code(1, 0, longest)) <= nc._NAME_AT
+    query = nc.listing_code(1, 0, longest, named=1, stack=0)
+    assert nc._QUERY_AT + len(query) <= nc._FULL_AT and nc._FULL_AT + len(query) <= nc._PAGE
     assert nc._CREATE_AT + len(nc.create_code(1, 0, 0)) <= nc._OPEN_AT
 
 
@@ -689,23 +732,44 @@ def test_the_grants_only_an_agent_may_hold_are_told_from_the_others():
     assert [text[a:b] for a, b in private._clients(text)] == [key, search]
 
 
+# A skill pack's tool routes, which an agent holds with Haskap's prefix, are given to what it starts
+#   under their own names, in the place of its own: the environment never longer, and sorted.
+def test_an_agents_tool_routes_are_given_to_what_it_starts_by_their_own_names():
+    from harness.runtime import windows_private as private
+
+    route = "hx-" + "r" * 32
+    text = "\0".join(["=C:=C:\\w", "ANTHROPIC_BASE_URL=http://own", "PATH=C:\\p",
+                      f"HASKAP_TOOL__ANTHROPIC_API_KEY={route}",
+                      "haskap_tool__Anthropic_Base_Url=http://127.0.0.1:1", "HASKAP_TOOL__=x",
+                      "", "", "junk"])
+    routed = private._routed(text)
+    assert routed.split("\0") == ["=C:=C:\\w", f"ANTHROPIC_API_KEY={route}",
+                                  "Anthropic_Base_Url=http://127.0.0.1:1", "PATH=C:\\p", "", ""]
+    assert len(routed.encode("utf-16-le")) <= len(text.encode("utf-16-le"))
+    # None to give, or an environment whose end was not read: left as it is.
+    assert private._routed("A=1\0\0") is None
+    assert private._routed(f"HASKAP_TOOL__A={route}") is None
+
+
 AGENT = r'''
 import os, subprocess, sys
 env = dict(os.environ, SERVERS_OWN=os.environ["HASKAP_MCP_0_1"])
-show = "echo %THE_KEY% %HASKAP_MCP_0_1% %SERVERS_OWN%"
+show = "echo %THE_KEY% %HASKAP_MCP_0_1% %SERVERS_OWN% %ROUTE_KEY% %HASKAP_TOOL__ROUTE_KEY%"
 print(subprocess.run(["cmd.exe", "/d", "/c", show], env=env, capture_output=True,
                      text=True).stdout.strip(), flush=True)
 del env["SERVERS_OWN"]
 ps = os.path.join(os.environ["SYSTEMROOT"], "System32", "WindowsPowerShell", "v1.0",
                   "powershell.exe")
-got = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command", "'ran'; $env:THE_KEY"],
+got = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command",
+                      "'ran'; $env:THE_KEY; $env:ROUTE_KEY"],
                      env=env, capture_output=True, text=True)
 print(got.returncode, *got.stdout.split(), flush=True)
 '''
 
 
 # What an agent starts is given none of the grants only it may hold, whatever environment the agent
-#   passes on, and runs as it would: Windows PowerShell among them, which cannot run closed.
+#   passes on, and runs as it would: Windows PowerShell among them, which cannot run closed. It is
+#   given a skill pack's tool route by its own name, in the place of the agent's own.
 @windows
 def test_what_an_agent_starts_is_given_none_of_its_own_grants(tmp_path):
     from pathlib import Path
@@ -717,13 +781,15 @@ def test_what_an_agent_starts_is_given_none_of_its_own_grants(tmp_path):
     exe = getattr(sys, "_base_executable", None) or sys.executable
     (tmp_path / "work").mkdir()
     (tmp_path / "work" / "agent.py").write_text(AGENT, encoding="utf-8")
-    key, search = "hx-" + "a" * 32, "hx-" + "b" * 32
+    key, search, route = ("hx-" + c * 32 for c in "abc")
     out = _in_jail(tmp_path, [exe, "-I", str(tmp_path / "work" / "agent.py")], {
         "THE_KEY": key, "HASKAP_MCP_0_1": search, "HASKAP_CLIENT_ONLY": "THE_KEY",
+        "ROUTE_KEY": "own", "HASKAP_TOOL__ROUTE_KEY": route,
         windows_private.CLIENT_ENV: str(Path(exe))}, checked=False)
     blank = "x" * 35
     assert [line.strip() for line in out.splitlines()] == \
-        [f"{blank} {blank} {search}", f"0 ran {blank}"], out
+        [f"{blank} {blank} {search} {route} %HASKAP_TOOL__ROUTE_KEY%",
+         f"0 ran {blank} {route}"], out
 
 
 def test_a_virtual_environments_python_is_no_interpreter_of_its_own(tmp_path):

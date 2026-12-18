@@ -145,8 +145,8 @@ def test_its_brief_says_how_to_record_offline():
     assert "vhs validate" in text and "Screenshot" in text
     if install.installed(e):
         out = Path("/out")   # (on Windows \out)
-        assert f'Output "{out}/demo.gif"' in text and f'Output "{out}/demo.mp4"' in text
-        assert f"{e.source_dir}/README.md" in text
+        assert f'Output "{out.as_posix()}/demo.gif"' in text and f'Output "{out.as_posix()}/demo.mp4"' in text
+        assert f"{e.source_dir.as_posix()}/README.md" in text
 
 
 def test_its_hosts_run_it_with_every_program_checked_at_the_kernel(tmp_path):

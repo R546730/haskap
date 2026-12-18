@@ -234,6 +234,11 @@ class JailSpec:
     # "127.0.0.1:PORT" and "localhost:PORT" it is given is rewritten to that one
     # (harness.runtime.windows_jail); a Linux jail's own network has the port itself.
     loopback_ports: tuple[int, ...] = ()
+    # Windows only: the folders above its places listed and looked at as holding the way down
+    # alone (WinJail.lists_above), for a program that looks at every folder above its files (Node's
+    # module loader, git), where Windows lets a container see neither C:\ nor C:\Users; a Linux
+    # jail's folders above its places are bubblewrap's own, always there.
+    ways_down: bool = False
 
 
 # Where env_exec is bound in a jail without a way out (JailSpec.env_fd).

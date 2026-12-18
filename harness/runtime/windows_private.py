@@ -11,6 +11,10 @@
 #   names, and HASKAP_MCP_*, from which it fills in its MCP servers' own) are blanked out of
 #   every program it starts. (A .NET program, PowerShell among them, opens its own process to
 #   ask about it, and ends at once where it cannot: so the jail's programs may ask.)
+#   Each such program is given, too, a skill pack's own routes to its tools' providers under
+#   their own names: the agent holds them as HASKAP_TOOL__<name> (harness.entries.run
+#   .with_routes), so its own client never takes one for its own, and what it starts holds
+#   <name> in their place, as adapters/_shared/injail/tool_shell.py gives a Linux command.
 #   The console host Windows starts for a program is given a copy of its environment too, and
 #   must stay open to it: the grant is blanked out of that copy, which it never reads.
 #   A Python program is left to close itself (adapters/_shared/injail/confine.py,
@@ -42,6 +46,8 @@ _READ_CONTROL, _WRITE_DAC = 0x00020000, 0x00040000
 CLIENT_ENV = "HASKAP_CLIENT_PROGRAM"
 ONLY_ENV = "HASKAP_CLIENT_ONLY"
 _MCP_VALUE = re.compile(r"HASKAP_MCP_[0-9]+_[0-9]+")
+# A tool route's variable in an agent's environment (harness.entries.run.TOOL_PREFIX).
+TOOL_PREFIX = "HASKAP_TOOL__"
 # In a 64-bit process's RTL_USER_PROCESS_PARAMETERS (x64 and arm64 alike).
 _ENVIRONMENT, _ENVIRONMENT_SIZE = 0x80, 0x3F0
 _LONGEST = 1 << 22
@@ -104,6 +110,45 @@ def _forget(handle, text: str, where: int, spans: list[tuple[int, int]]) -> str:
     return text
 
 
+# Returns: The environment ``text`` with each tool route (TOOL_PREFIX<name>) given as <name>,
+#   in the place of any <name> it held, as one text ended by an empty entry; None when it holds
+#   no route, or its end was not read.
+def _routed(text: str) -> str | None:
+    end = text.find("\0\0")
+    if end < 0:
+        return None
+    entries = [e for e in text[:end].split("\0") if e]
+    routes = {}
+    for e in entries:
+        name, _, value = e.partition("=")
+        if name.upper().startswith(TOOL_PREFIX) and name[len(TOOL_PREFIX):]:
+            routes[name[len(TOOL_PREFIX):].upper()] = f"{name[len(TOOL_PREFIX):]}={value}"
+    if not routes:
+        return None
+    kept = [e for e in entries if not e.partition("=")[0].upper().startswith(TOOL_PREFIX)
+            and (not e.partition("=")[0] or e.partition("=")[0].upper() not in routes)]
+    # (Sorted by name, as Windows keeps an environment; a drive's folder, "=C:", first.)
+    rows = sorted([*kept, *routes.values()], key=lambda e: e.partition("=")[0].upper()
+                  if not e.startswith("=") else "")
+    return "\0".join(rows) + "\0\0"
+
+
+# Gives the new process ``handle``, whose environment ``text`` is at ``where``, its tool routes
+#   under their own names (_routed), written over its own: never longer, as each loses its prefix.
+# Returns: The text as it is then. Errors: OSError when Windows refuses.
+def _give_routes(handle, text: str, where: int) -> str:
+    routed = _routed(text)
+    if routed is None:
+        return text
+    data = routed.encode("utf-16-le", "surrogatepass")
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.WriteProcessMemory.argtypes = [W.HANDLE, ctypes.c_void_p, ctypes.c_void_p,
+                                          ctypes.c_size_t, ctypes.c_void_p]
+    if not kernel.WriteProcessMemory(handle, where, data, len(data), None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return routed
+
+
 # Returns: Whether the program file ``image`` is a Python interpreter itself (not a virtual
 #   environment's, which starts another: its pyvenv.cfg is beside it or one folder up).
 def _is_python(image: str) -> bool:
@@ -114,7 +159,8 @@ def _is_python(image: str) -> bool:
 
 # Closes the new process ``handle`` to the other programs of the AppContainer ``sid`` when its
 #   environment holds a grant and it is no Python interpreter; a console host's is blanked instead,
-#   and so are the agent's own in a program the agent starts.
+#   and so are the agent's own in a program the agent starts, which is given its tool routes
+#   (_give_routes).
 # Returns: Whether it was closed.
 # Errors: OSError when it holds one and Windows refuses, or when that cannot be read.
 def keep(handle, sid: str) -> bool:
@@ -129,7 +175,7 @@ def keep(handle, sid: str) -> bool:
         _forget(handle, text, where, [m.span() for m in GRANT.finditer(text)])
         return False
     if _started_by_agent(handle, text):
-        text = _forget(handle, text, where, _clients(text))
+        text = _give_routes(handle, _forget(handle, text, where, _clients(text)), where)
         if not GRANT.search(text):
             return False
     if _is_python(image):

@@ -447,18 +447,18 @@ def test_disconnect_signs_the_cli_out(copilot):
 
 # ---------------------------------------------------------------- Windows
 
-# On Windows the CLI's module loader looks at every folder above its files, the drive's root
-# included: a folder Windows' sandbox may not see is named, with the one command an administrator
-# runs, before anything starts; none blocked, nothing is said.
-def test_on_windows_a_folder_its_sandbox_cannot_see_is_said_with_the_fix(monkeypatch):
-    from harness.runtime import windows_sandbox
+# The CLI's module loader looks at every folder above its files, the drive's root included: its
+# sandbox lists them (on Windows, where a container may see neither C:\\ nor C:\\Users, through
+# the way-down tree), with no setting an administrator makes; the entry's runs too.
+def test_its_sandbox_lists_the_folders_above_its_files(monkeypatch, tmp_path):
+    from harness.entries import registry
+    from harness.runtime import jail
 
-    monkeypatch.setattr(windows_sandbox, "unlookable_above",
-                        lambda p, root=False: ["C:\\Users", "C:\\"] if root else ["C:\\Users"])
-    why = copilot_cli._windows_view(Path("x"))
-    assert "C:\\Users" in why and 'icacls "C:\\" /inheritance:d /grant:r *S-1-15-2-1:(RA,S)' in why
-    monkeypatch.setattr(windows_sandbox, "unlookable_above", lambda p, root=False: [])
-    assert copilot_cli._windows_view(Path("x")) == ""
+    seen = []
+    monkeypatch.setattr(jail, "argv", lambda layout, inner, missing: seen.append(layout) or [])
+    copilot_cli.jail_argv(["copilot"], ro=[], workdir=tmp_path)
+    assert seen[0].ways_down is True
+    assert registry.get("copilot-cli").manifest.sandbox.windows_lists_above is True
 
 
 # Its way out on Windows is a gate to GitHub's own hosts alone, and its proxy is that gate's;

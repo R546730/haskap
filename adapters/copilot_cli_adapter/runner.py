@@ -550,13 +550,8 @@ class _Runner:
             else agent_project.task_flag(ctx, "copilot", EXPERIMENTAL)
         prompt_mode = bool((given_ext or {}).get("prompt_mode")) if hosted \
             else agent_project.task_flag(ctx, "copilot", PROMPT_MODE)
-        # (On Windows not given: each file of theirs is checked as it loads by Haskap's tool
-        # shell, a Linux one; said.)
-        asked, checked = checked, checked and not windows
-        prompt_mode = prompt_mode and not windows
         home, settings_file, mcp, sealed = write_home(ctx, ctx.scratch, hook, checked)
-        given, more, swapped = self._withheld_on_windows(ctx, asked) if windows else \
-            self._project(ctx, mcp, shared, home, settings_file)
+        given, more, swapped = self._project(ctx, mcp, shared, home, settings_file)
         ext_env: dict[str, str] = {}
         # (On Windows its package, run on Haskap's pinned Node: program_line.)
         package = None
@@ -571,10 +566,11 @@ class _Runner:
             # Its package unpacked by Haskap in its cache folder, read-only to it, with
             # Haskap's stub read in its extension bootstrap's place (hosted, written over it
             # there: an orchestrator's LaunchPlan carries its agents' sealed folders, not their
-            # swapped files).
+            # swapped files; on Windows, whose sandbox binds no file over another, too).
             package = extensions.unpack(program, ctx.scratch / CACHE_DIR)
             folder, swap = extensions.write_run(ctx.scratch, package, shared,
-                                                ctx.risk_socket or "", in_place=hosted,
+                                                ctx.risk_socket or "",
+                                                in_place=hosted or windows,
                                                 withheld=(GRANT_ENV,))
             given = (*given, package, folder)
             swapped = (*swapped, *((swap,) if swap is not None else ()))
@@ -630,6 +626,7 @@ class _Runner:
         from adapters._shared.injail import project_config
         from adapters.roo_cli_adapter import runner as roo
 
+        windows = sys.platform == "win32"
         said: list[str] = []
         out: tuple[Path, ...] = ()
         swapped: tuple[tuple[Path, Path], ...] = ()
@@ -639,7 +636,12 @@ class _Runner:
         lsp = project_config.copilot_lsp(ctx.workspace)
         more: tuple[str, ...] = ()
         if trusts_folder(ctx):
-            server = roo.write_checked_server(ctx.scratch / "copilot-project-server", shared)
+            # (On Windows Haskap's checked server is a program of its own, and its hooks run in
+            # its pinned PowerShell 7 through Haskap's checked PowerShell, as Copilot CLI runs
+            # them there; the filter of a deciding one on Haskap's own Python.)
+            server = host_agents.write_checked_server(ctx.scratch / "copilot-project-server") \
+                if windows else roo.write_checked_server(ctx.scratch / "copilot-project-server",
+                                                         shared)
             doc = json.loads(mcp.read_text(encoding="utf-8"))
             servers, s = project_servers(ctx.workspace, server, ctx.risk_socket or "",
                                          set(doc["mcpServers"]))
@@ -664,8 +666,16 @@ class _Runner:
                                                      encoding="utf-8")
                     swapped = ((folder / "lsp.json", lsp[0]),)
                     out = tuple(dict.fromkeys((*out, server.parent, folder)))
-            shell = host_agents.write_checked_shell(ctx.scratch / "copilot-checked-shell")
-            files, claude, s = project_config.copilot_hooks(ctx.workspace, shell)
+            if windows:
+                from harness.subscription import codex_runtime
+
+                python = codex_runtime.system_python()
+                shell = host_agents.write_checked_powershell(
+                    ctx.scratch / "copilot-checked-shell", pwsh())
+            else:
+                python = "/usr/bin/python3"
+                shell = host_agents.write_checked_shell(ctx.scratch / "copilot-checked-shell")
+            files, claude, s = project_config.copilot_hooks(ctx.workspace, shell, python)
             said += s
             for name, hooks_doc in files.items():
                 (home / "hooks" / name).write_text(json.dumps(hooks_doc, indent=2) + "\n",
@@ -686,7 +696,7 @@ class _Runner:
             from adapters.copilot_cli_adapter import plugins
 
             dirs, s = plugins.give(ctx.workspace, ctx.scratch, shell, server,
-                                   ctx.risk_socket or "", GRANT_ENV)
+                                   ctx.risk_socket or "", GRANT_ENV, python=python)
             said += s
             if dirs:
                 more = (*more, *(a for d in dirs for a in ("--plugin-dir", str(d))))
@@ -718,28 +728,6 @@ class _Runner:
                             "tool is off)")
         (ctx.scratch / WITHHELD).write_text(json.dumps(said) + "\n", encoding="utf-8")
         return out, more, swapped
-
-    # Returns: What _project returns, on Windows: nothing of the project's own configuration
-    #   given, even with the task's trust line (its servers, hooks, language servers and plugins
-    #   would run through Haskap's checked server and shell, Linux ones), each said for the
-    #   outcome; its .github/lsp.json, which Copilot CLI reads trusted or not, with its lsp tool
-    #   off; ``extensions`` (the task's --experimental line asked for them) said too.
-    def _withheld_on_windows(self, ctx, extensions: bool = False
-                             ) -> tuple[tuple[Path, ...], tuple[str, ...], tuple[tuple[Path, Path], ...]]:
-        from adapters._shared.injail import project_config
-
-        if ctx.inputs.get("hosted") or ctx.inputs.get("task") is None:
-            return (), (), ()
-        present = [rel for rel in (*PROJECT_MCP, *TRUSTED_ONLY)
-                   if (Path(ctx.workspace) / rel).exists()]
-        said = [f"its {rel} (Haskap gives a project's own configuration on Linux only, where it "
-                "runs through Haskap's checked server and shell)" for rel in present]
-        if extensions:
-            said.append("its extensions, which the task's --experimental line asks for (Haskap "
-                        "gives them on Linux only, where each file of theirs is checked as it "
-                        "loads)")
-        (ctx.scratch / WITHHELD).write_text(json.dumps(said) + "\n", encoding="utf-8")
-        return (), ((LSP_OFF,) if project_config.copilot_lsp(ctx.workspace) else ()), ()
 
     # Returns: completed when its result says it ended with status 0; failed otherwise, saying
     #   what it reported.

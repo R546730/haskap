@@ -34,7 +34,7 @@ from adapters._shared import host_agents
 from harness.entries import agent_jails, broker, install, upstream
 from harness.entries import run as entry_run
 from harness.entries.contract import AgentJail
-from harness.runtime import proxy
+from harness.runtime import proxy, socket_path
 from tests.entries.test_manifest_and_registry import COMMIT, _m
 from tests.entries.test_run_entry import _bwrap_works
 from tests.entries.test_second_connection import TWO, _Checker, _echo_server, _Plan
@@ -84,13 +84,12 @@ def test_codex_is_started_only_as_codex_exec_in_its_folders():
         AGENT_BIN, "exec", "--controls", "-mg", "hi"]
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Haskap's agent wrapper is a POSIX shell "
-                    "script that runs inside a Linux or macOS jail")
 def test_the_codex_tui_is_refused_even_inside_an_orchestrator_session(tmp_path):
     # An orchestrator may start Codex as an interactive TUI; Haskap's wrapper refuses it, because the
     # pinned Codex 0.160.0 TUI's `!command` shell escape runs a command with no PreToolUse
     # hook, no sandbox and the proxy stripped, and cannot be turned off by config. Only
-    # `codex exec` (checked) is offered. Proven by running the real wrapper.
+    # `codex exec` (checked) is offered. Proven by running the real wrapper (on Windows its
+    # codex.exe, whose lines run in the pinned BusyBox's sh, which runs a #! script too).
     import stat
     import subprocess
 
@@ -100,9 +99,9 @@ def test_the_codex_tui_is_refused_even_inside_an_orchestrator_session(tmp_path):
     h = host_agents.Hosted(host="codex", command="codex", binary=binary,
                            flags=("--controlled",), env={"OPENAI_API_KEY": "hx-x"},
                            bin_dir=tmp_path, ro=(), rw=(), workdirs=(tmp_path,))
-    wrapper = tmp_path / "codex"
-    wrapper.write_text(host_agents.wrapper_text(h), encoding="utf-8")
-    wrapper.chmod(0o700)
+    wrapper = host_agents.write_wrapper(h)
+    if sys.platform == "win32":
+        wrapper = wrapper.with_name(wrapper.name + ".exe")
 
     def run(*args):
         return subprocess.run([str(wrapper), *args], capture_output=True, text=True,
@@ -144,7 +143,7 @@ def test_pause_resume_and_stop_reach_every_agent_jail_running(tmp_path):
 # and reach, echoes its stdin, writes its report into the shared folder, exits 3.
 AGENT = r'''#!/usr/bin/python3 -I
 import json, os, socket, sys, urllib.error, urllib.request
-port = int(os.environ["PORT"])
+port = int(os.environ["WAY_OUT"].rpartition(":")[2])
 mine = "FIRST" if "FIRST" in os.environ else "SECOND"
 
 def tunnel(target):
@@ -216,7 +215,7 @@ got = {
     "agents_dir": os.path.exists(os.environ["AGENTS"]),
 }
 try:
-    socket.create_connection(("127.0.0.1", int(os.environ["PORT"])), timeout=3).close()
+    socket.create_connection(("127.0.0.1", int(os.environ["WAY_OUT"].rpartition(":")[2])), timeout=3).close()
     got["network"] = "reached"
 except OSError:
     got["network"] = "none"
@@ -224,6 +223,7 @@ open(os.path.join(out, "report.md"), "w").write("# Agents\n\n" + json.dumps(got)
 '''
 
 RUNNER = r'''
+import os
 from pathlib import Path
 from adapters._shared import host_agents
 from harness.entries.contract import LaunchPlan, Outcome
@@ -247,18 +247,18 @@ class _Runner:
             own.mkdir(parents=True, exist_ok=True)
             (own / "secret.txt").write_text(var)
             h = host_agents.Hosted(
-                host=host, command=host_agents.COMMANDS[host], binary=src / "agent.py",
+                host=host, command=host_agents.COMMANDS[host], binary=src / ("agent.exe" if os.name == "nt" else "agent.py"),
                 flags=("--controlled",), bin_dir=bin_dir, ro=(src,), rw=(own,),
-                env={var: token, "PORT": str(ctx.proxy_port), "OWN": str(own),
+                env={var: token, "WAY_OUT": f"127.0.0.1:{ctx.proxy_port}", "OWN": str(own),
                      "OTHER": str(agents / other), "HOME": str(own)}, own_jail=True)
             bin_dir.mkdir(parents=True, exist_ok=True)
-            (bin_dir / h.command).write_text(
-                host_agents.wrapper_text(h).replace(str(REAL), str(shared)))
-            (bin_dir / h.command).chmod(0o700)
+            wrapper = host_agents.write_wrapper(h)
+            wrapper.write_text(wrapper.read_text(encoding="utf-8").replace(
+                str(REAL), str(shared)), encoding="utf-8", newline="\n")
             jails.append(host_agents.agent_jail(h, conn, rw=(work,), starts=(work,)))
-        env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "OUT": str(ctx.outputs_dir),
-               "WORK": str(work), "AGENTS": str(agents), "PORT": str(ctx.proxy_port),
-               "HOME": str(ctx.scratch)}
+        env = {"PATH": os.pathsep.join((str(bin_dir), "/usr/bin", "/bin")), "OUT": str(ctx.outputs_dir),
+               "WORK": str(work), "AGENTS": str(agents),
+               "WAY_OUT": f"127.0.0.1:{ctx.proxy_port}", "HOME": str(ctx.scratch)}
         return LaunchPlan(argv=("/usr/bin/python3", str(ctx.entry.source_dir / "orch.py")),
                           env=env, chdir=work, ro=(ctx.entry.source_dir, shared),
                           rw=(ctx.workspace, ctx.outputs_dir, ctx.scratch),
@@ -293,6 +293,13 @@ def _entry_dir(co: Path, entry_id: str, manifest: dict, runner: str, files: dict
     for name, text in files.items():
         (src / name).write_text(text, encoding="utf-8")
         (src / name).chmod(0o755)
+    if sys.platform == "win32" and "agent.py" in files:
+        # A #! script cannot run by name there: the same program behind an .exe.
+        from harness.runtime import windows_launcher
+        from harness.subscription import codex_runtime
+
+        windows_launcher.write_program(src / "agent.exe", codex_runtime.system_python(),
+                                       files["agent.py"])
     upstream.write_record(src, repo="https://github.com/e/e", commit=COMMIT, tag="v1",
                           licence="MIT", imported="2026-11-14")
 
@@ -310,12 +317,14 @@ def test_each_agent_has_its_own_jail_grant_and_way_out(tmp_path, monkeypatch):
     shutil.copytree(harness_root() / "adapters" / "_shared", co / "adapters" / "_shared")
     (co / "adapters" / "index.yaml").write_text(yaml.safe_dump(
         {"entries": ["echo-agent", "claude-code", "codex"]}), encoding="utf-8")
-    _entry_dir(co, "echo-agent", _m(agents=["claude-code", "codex"], models__connections=dict(TWO), models__max_connections=2),
+    here = {"compute": {"platforms": [install.platform_key()]}}
+    _entry_dir(co, "echo-agent", _m(agents=["claude-code", "codex"], models__connections=dict(TWO),
+                                    models__max_connections=2, **here),
                RUNNER, {"orch.py": ORCHESTRATOR})
     for host, extra in HOSTS.items():
         _entry_dir(co, host, _m(id=host, name=host, source={"path": f"catalog_upstream/{host}"},
                                 models__connections=extra["connections"],
-                                sandbox=extra["sandbox"]),
+                                sandbox=extra["sandbox"], **here),
                    "RUNNER = None\n", {"agent.py": AGENT})
     inst = tmp_path / "inst"
     inst.mkdir()
@@ -346,7 +355,7 @@ def test_each_agent_has_its_own_jail_grant_and_way_out(tmp_path, monkeypatch):
     task = run_dir / "inputs" / "task.md"
     task.parent.mkdir()
     task.write_text("Use both.", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxa-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxa-", dir=socket_path.SHORT_DIR))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[run_dir],
                       base=co).start()
     events: list[dict] = []

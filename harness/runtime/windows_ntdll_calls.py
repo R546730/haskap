@@ -12,20 +12,23 @@
 #     pipes of a program it starts with no name at all, in that same launch. Its device map has
 #     no such folder, only the names in it, so it is opened by its device, as Windows' own
 #     CreatePipe does: an AppContainer may make only nameless pipes there.
-#   * List a folder above the places it is given (the drive's root, C:\Users, the person's own
-#     folder): the jail lets it look at those folders (their attributes) but not list them, and
-#     a program that lists every folder above where it runs (esbuild, looking for node_modules
-#     and package.json, as Vite does at every build; LibreOffice, finding each folder's name
-#     as it is written by searching the folder above for it) stops at the first it may not.
-#     Such a folder, refused, is listed as the same folder of a tree of the jail's own instead
-#     (WinJail.lists_above), which holds the way down to each place it is given and nothing
-#     else, as a Linux jail's folders above its mounts do. Only a folder the program may
-#     already look at is: anything else is refused as before.
+#   * List, open and look at a folder above the places it is given (the drive's root,
+#     C:\Users, the person's own folder): the jail lets it at most look at those folders (their attributes;
+#     not even that at C:\ and C:\Users, whose access lists only an administrator may
+#     change), and a program that lists every folder above where it runs (esbuild, looking for
+#     node_modules and package.json, as Vite does at every build; LibreOffice, finding each
+#     folder's name as it is written by searching the folder above for it), or asks for each
+#     one's attributes (git, looking for a repository above where it runs) stops at the first
+#     it may not. Such a folder, refused, is opened as the same folder of a tree of the jail's
+#     own instead (WinJail.lists_above), which holds the way down to each place it is given and
+#     nothing else, as a Linux jail's folders above its mounts do, and which the jail may only
+#     read: anything else, and any change, is refused as before.
 # Used by: harness.runtime.windows_sandbox (PipeNames.give), harness.runtime.windows_launch;
 #   tests/native_runtime/test_windows_exec_guard.py.
 #
 # Each is put right where every program asks Windows for a file or a pipe: ntdll's
-# NtCreateNamedPipeFile, NtOpenFile and NtCreateFile, in the memory of the started process alone,
+# NtCreateNamedPipeFile, NtOpenFile and NtCreateFile (and, for a folder's attributes,
+# NtQueryAttributesFile and NtQueryFullAttributesFile), in the memory of the started process alone,
 # by the launch's debugger, before the process runs its first instruction. Each then begins with
 # a jump to a few instructions of Haskap's, which change that one argument when it is one of
 # these and go on into the system call; no file is changed, and every other call goes through as
@@ -45,16 +48,13 @@ _STUB_LEN, _SYSCALL_AT, _INT_2E_AT = 24, 0x12, 0x15
 _FOLDER = "\\Device\\NamedPipe\\"
 _MEM_COMMIT_RESERVE, _PAGE_READWRITE, _PAGE_EXECUTE_READ = 0x3000, 0x04, 0x20
 _PAGE_EXECUTE_READWRITE = 0x40
-# Where each part is in the page written into a process: the code put in NtCreateNamedPipeFile's,
+# Where each part is in the pages written into a process: the code put in NtCreateNamedPipeFile's,
 # NtOpenFile's and NtCreateFile's places, the name of the folder of all pipes, the start of each
-# name in the tree of the way down (\\??\\<the tree>\\), and the pipes' access list.
-_CREATE_AT, _OPEN_AT, _FILE_AT, _NAME_AT, _TREE_AT, _SD_AT, _PAGE = (
-    0, 0x80, 0x380, 0x620, 0x680, 0x800, 0x1000)
+# name in the tree of the way down (\\??\\<the tree>\\), the pipes' access list, and the code
+# put in NtQueryAttributesFile's and NtQueryFullAttributesFile's places.
+_CREATE_AT, _OPEN_AT, _FILE_AT, _NAME_AT, _TREE_AT, _SD_AT, _QUERY_AT, _FULL_AT, _PAGE = (
+    0, 0x80, 0x380, 0x620, 0x680, 0x800, 0x1000, 0x1300, 0x2000)
 _STATUS_ACCESS_DENIED = 0xC0000022
-# What a listing asks for: FILE_LIST_DIRECTORY, or GENERIC_READ (CreateFile's, as Go's and
-# Node's directory reads ask).
-_LISTING = 0x80000001
-_FILE_ATTRIBUTE_DIRECTORY = 0x10
 _OBJ_CASE_INSENSITIVE = 0x40
 
 _API = None
@@ -176,33 +176,37 @@ def _rsp(op: int, reg: int, disp: int) -> bytes:
 
 _RAX, _RCX, _RDX, _RSI, _RDI, _R8, _R9 = 0, 1, 2, 6, 7, 8, 9
 # The stack of the code below, past the caller's: room for the system call's own arguments
-# beyond the first four (seven, NtCreateFile's), the folder's attributes (FILE_BASIC_
-# INFORMATION) and then the object attributes of the way down, their UNICODE_STRING, its name,
-# and the two registers it keeps.
-_FRAME, _ARGS, _INFO, _OA, _US, _BUF, _KEEP = 0x3B8, 0x28, 0x60, 0x60, 0x90, 0xA0, 0x3A0
+# beyond the first four (seven, NtCreateFile's), then the object attributes of the way down,
+# their UNICODE_STRING, its name, and the two registers it keeps.
+_FRAME, _ARGS, _OA, _US, _BUF, _KEEP = 0x3B8, 0x28, 0x60, 0x90, 0xA0, 0x3A0
 _BUF_LEN = _KEEP - _BUF
 
 
-# Returns: The code in NtOpenFile's or NtCreateFile's place (system call ``number``; ``query``,
-#   NtQueryAttributesFile's): the call made as it was; when it is refused (access denied) a
-#   listing (``_LISTING``) of a folder, by a name of its own (\??\<drive>:\...) whose
-#   attributes the program may read, it is made again for the same place in the jail's tree of
-#   the way down, the name ``prefix`` bytes after this code's start (``prefix_len`` bytes:
-#   \??\<the tree>\) followed by the drive's letter and the rest of the name, its other
-#   arguments as they were, and is refused still if that fails. Both calls take their first
-#   four arguments (handle, access, object attributes, I/O status) in registers and the rest on
-#   the stack: the four are kept in the caller's home space for them, and the rest copied to
-#   this code's own stack for the second call.
-def listing_code(number: int, query: int, prefix: int, prefix_len: int) -> bytes:
+# Returns: The code in NtOpenFile's or NtCreateFile's place (system call ``number``): the call
+#   made as it was; when it is refused (access denied) for a place by a name of its own
+#   (\??\<drive>:\...), it is made again for the same place in the jail's tree of the way
+#   down, the name ``prefix`` bytes after this code's start (``prefix_len`` bytes: \??\<the
+#   tree>\) followed by the drive's letter and the rest of the name, its other arguments as they
+#   were, and is refused still if that fails. The tree holds only the way down to the jail's
+#   places, each folder empty but for it, and the jail may only read it: a folder above (C:\Users,
+#   whose access list only an administrator may change, so no container may even look at it)
+#   is listed and looked at as holding the way down alone, and anything else, or any change,
+#   is refused as before. The call takes its first four arguments in registers, its object
+#   attributes the ``named``th of them (NtOpenFile's and NtCreateFile's third, after the handle
+#   and access; NtQueryAttributesFile's and NtQueryFullAttributesFile's first), and its
+#   ``stack`` others on the stack: the four are kept in the caller's home space for them, and
+#   the rest copied to this code's own stack for the second call.
+def listing_code(number: int, prefix: int, prefix_len: int, named: int = 3,
+                 stack: int = 7) -> bytes:
     up = _FRAME          # (the caller's stack, from this code's)
     longest = _BUF_LEN - prefix_len + 10
+    home = (_RCX, _RDX, _R8, _R9)
     return _labelled(
         b"\x48\x89\x4c\x24\x08\x48\x89\x54\x24\x10"                  # mov [rsp+8], rcx; +10h, rdx
         b"\x4c\x89\x44\x24\x18\x4c\x89\x4c\x24\x20",                 # mov [rsp+18h], r8; +20h, r9
         _call(number),
         b"\x3d" + struct.pack("<I", _STATUS_ACCESS_DENIED), ("jump", 0x85, "done"),  # cmp eax
-        b"\xf7\x44\x24\x10" + struct.pack("<I", _LISTING), ("jump", 0x84, "done"),  # test access
-        b"\x4c\x8b\x44\x24\x18\x4d\x85\xc0", ("jump", 0x84, "done"),  # mov r8, [rsp+18h]; test
+        _rsp(0x8B, _R8, 8 * named), b"\x4d\x85\xc0", ("jump", 0x84, "done"),  # r8 = its names; test
         b"\x49\x83\x78\x08\x00", ("jump", 0x85, "done"),               # cmp [r8+8], 0 (no root)
         b"\x49\x8b\x40\x10\x48\x85\xc0", ("jump", 0x84, "done"),       # mov rax, [r8+10h]; test
         b"\x0f\xb7\x08\x83\xf9\x0e", ("jump", 0x82, "done"),           # movzx ecx, word [rax]; <14
@@ -212,18 +216,12 @@ def listing_code(number: int, query: int, prefix: int, prefix_len: int) -> bytes
         ("jump", 0x85, "done"),
         b"\x66\x83\x7a\x0a\x3a", ("jump", 0x85, "done"),               # cmp word [rdx+0Ah], ':'
         b"\x66\x83\x7a\x0c\x5c", ("jump", 0x85, "done"),               # cmp word [rdx+0Ch], '\'
-        # Its attributes, on this code's own stack.
         b"\x48\x81\xec" + struct.pack("<I", _FRAME),                    # sub rsp, FRAME
-        b"\x4c\x89\xc1", _rsp(0x8D, _RDX, _INFO),                       # mov rcx, r8; lea rdx, info
-        _call(query),
-        b"\x85\xc0", ("jump", 0x85, "refused_here"),                   # test eax, eax
-        b"\xf6\x84\x24" + struct.pack("<i", _INFO + 0x20)               # test byte [info+20h], dir
-        + bytes([_FILE_ATTRIBUTE_DIRECTORY]), ("jump", 0x84, "refused_here"),
         # Its name in the tree: the tree's, the drive's letter, the rest after "\??\X:".
         _rsp(0x89, _RSI, _KEEP), _rsp(0x89, _RDI, _KEEP + 8),           # keep rsi, rdi
         _rsp(0x8D, _RDI, _BUF), ("lea", b"\x48\x8d\x35", "prefix"),     # lea rdi, buf; rsi, prefix
         b"\xb9" + struct.pack("<I", prefix_len) + b"\xf3\xa4",           # mov ecx, len; rep movsb
-        _rsp(0x8B, _R8, up + 0x18),                                      # mov r8, the caller's
+        _rsp(0x8B, _R8, up + 8 * named),                                 # mov r8, the caller's
         b"\x49\x8b\x40\x10\x0f\xb7\x08\x48\x8b\x70\x08"                # rax = name; ecx = len; rsi
         b"\x66\x8b\x56\x08\x66\x89\x17\x48\x83\xc7\x02"                # dx = letter; [rdi] = dx
         b"\x48\x83\xc6\x0c\x83\xe9\x0c\xf3\xa4",                       # rsi += 12; ecx -= 12; copy
@@ -240,14 +238,13 @@ def listing_code(number: int, query: int, prefix: int, prefix_len: int) -> bytes
         _rsp(0x8B, _RSI, _KEEP), _rsp(0x8B, _RDI, _KEEP + 8),           # rsi, rdi as they were
         # The caller's other arguments, as it made them, where the second call reads them.
         *[_rsp(0x8B, _RAX, up + _ARGS + 8 * i) + _rsp(0x89, _RAX, _ARGS + 8 * i)
-          for i in range(7)],
-        _rsp(0x8B, _RCX, up + 8), _rsp(0x8B, _RDX, up + 0x10), _rsp(0x8B, _R9, up + 0x20),
-        _rsp(0x8D, _R8, _OA),
+          for i in range(stack)],
+        *[_rsp(0x8B, reg, up + 8 * (i + 1)) for i, reg in enumerate(home) if i + 1 != named],
+        _rsp(0x8D, home[named - 1], _OA),
         _call(number),
         b"\x48\x81\xc4" + struct.pack("<I", _FRAME),                    # add rsp, FRAME
         # (Refused still where the tree has no such folder.)
         b"\x85\xc0", ("jump", 0x85, "refused"), b"\xc3",                 # test eax, eax; ret
-        ("at", "refused_here"), b"\x48\x81\xc4" + struct.pack("<I", _FRAME),
         ("at", "refused"), b"\xb8" + struct.pack("<I", _STATUS_ACCESS_DENIED),  # mov eax, denied
         ("at", "done"), b"\xc3",
         outside={"prefix": prefix})
@@ -279,10 +276,10 @@ def _system_calls(handle: int, *names: bytes) -> list[tuple[int, int]]:
 #   process is then left as it was).
 def give(handle: int, sd: bytes | None = None, tree: str | None = None) -> None:
     k = _api()
-    (create, create_n), (opened, open_n), (made, made_n), (_, query_n) = _system_calls(
-        handle, b"NtCreateNamedPipeFile", b"NtOpenFile", b"NtCreateFile",
-        b"NtQueryAttributesFile")
-    if sd is not None and len(sd) > _PAGE - _SD_AT:
+    (create, create_n), (opened, open_n), (made, made_n), (query, query_n), (full, full_n) = \
+        _system_calls(handle, b"NtCreateNamedPipeFile", b"NtOpenFile", b"NtCreateFile",
+                      b"NtQueryAttributesFile", b"NtQueryFullAttributesFile")
+    if sd is not None and len(sd) > _QUERY_AT - _SD_AT:
         raise OSError("the access list of the jail's pipes is too long")
     prefix = ("\\??\\" + tree.rstrip("\\") + "\\").encode("utf-16-le") if tree else b""
     if len(prefix) > min(_SD_AT - _TREE_AT, _BUF_LEN // 2):
@@ -303,12 +300,20 @@ def give(handle: int, sd: bytes | None = None, tree: str | None = None) -> None:
     first = pipe_folder_code(_NAME_AT - _OPEN_AT) if sd is not None else b""
     if tree:
         body[_TREE_AT:_TREE_AT + len(prefix)] = prefix
-        rest = listing_code(open_n, query_n, _TREE_AT - _OPEN_AT - len(first), len(prefix))
-        part = listing_code(made_n, query_n, _TREE_AT - _FILE_AT, len(prefix))
+        rest = listing_code(open_n, _TREE_AT - _OPEN_AT - len(first), len(prefix))
+        part = listing_code(made_n, _TREE_AT - _FILE_AT, len(prefix))
         if len(part) > _NAME_AT - _FILE_AT:
             raise OSError("the code put in NtCreateFile's place is too long")
         body[_FILE_AT:_FILE_AT + len(part)] = part
         patched.append((made, _FILE_AT))
+        # A folder's attributes, asked for by its name (GetFileAttributes, git's lstat).
+        for number, stub, at, end in ((query_n, query, _QUERY_AT, _FULL_AT),
+                                      (full_n, full, _FULL_AT, _PAGE)):
+            part = listing_code(number, _TREE_AT - at, len(prefix), named=1, stack=0)
+            if len(part) > end - at:
+                raise OSError("the code put in an attribute query's place is too long")
+            body[at:at + len(part)] = part
+            patched.append((stub, at))
     else:
         rest = _go_on(open_n, opened)
     if first or tree:

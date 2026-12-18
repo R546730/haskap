@@ -83,7 +83,6 @@ def _arg(argv: list[str], flag: str) -> str:
 
 # The start form says what each entry can work on, offers only connections it works on as such,
 # and lets a run start on This PC only; a not-installed entry says how to install it.
-@pytest.mark.skipif(sys.platform == "win32", reason="GPT Researcher runs only on Linux and macOS: on Windows its form rightly says it cannot run here")
 def test_the_start_form_offers_what_the_entry_can_use(ui, ready, monkeypatch):  # noqa: F811
     # No page starts a run: the catalog's start route is gone (Haskap starts runs).
     assert call(ui, "GET", f"/api/catalog/{GPT}/start")[0] == 404

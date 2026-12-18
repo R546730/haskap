@@ -1704,9 +1704,9 @@ class Broker:
                 # wrapper, which asks this service first.
                 signin = signin_hold.Service(self.private_tmp)
                 mounts.append(("--bind", str(signin.path), signin_hold.SOCKET_INSIDE))
-                if sys.platform == "darwin":
-                    # A Mac jail has no /run: the wrapper and its hook find the socket by
-                    # this name, which the jail's environment gives where it really is.
+                if sys.platform != "linux":
+                    # A Mac or Windows jail has no /run: the wrapper and its hook find the
+                    # socket by this name, which the jail's environment gives where it really is.
                     env[signin_hold.SOCKET_ENV] = signin_hold.SOCKET_INSIDE
         engine = None
         daemon_req = machine_engine = machine_stack = machine_appliance = None

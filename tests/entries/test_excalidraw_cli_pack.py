@@ -46,7 +46,7 @@ def test_it_is_a_sound_pack_of_the_pinned_cli():
     out = Path("/out")   # (on Windows \out)
     text = packs.brief(e, out)
     fonts = install.installed(e) / "excalidraw-fonts" if install.installed(e) else None
-    assert f"{out}/diagram.excalidraw" in text and "--fonts-url " in text
+    assert f"{out.as_posix()}/diagram.excalidraw" in text and "--fonts-url " in text
     assert "excalidraw-fonts/" in text
     # Its per-frame export (excalidraw render --all-frames / --frame-id), written to frames/,
     # as a draw output: a deck's slides, or one frame of a drawing a person gave in their Library.

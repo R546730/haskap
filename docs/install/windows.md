@@ -58,15 +58,11 @@ administrator can turn it on once:
 `Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem LongPathsEnabled 1`.
 
 Git in Haskap's sandbox (an agent's change, a crew's copy) looks at every folder above the
-repository before it writes, and the GitHub Copilot CLI's module loader looks at every folder
-above its files, the drive's root too. Windows lets no sandboxed program see `C:\Users` or
-`C:\` themselves. `.\setup.ps1 check` says so under "Sandboxed git". An administrator can
-allow it once (each folder's name and dates only, nothing in it), in an administrator
-PowerShell: `icacls "C:\" /inheritance:d /grant:r *S-1-15-2-1:(RA,S)` and
-`icacls "C:\Users" /inheritance:d /grant:r *S-1-15-2-1:(RA,S)`. Keep `/inheritance:d`: on an
-install whose `C:\` entries are marked inherited, writing the root's list without it removes
-every entry, and then no one can list `C:\`. A target's tests, Haskap's checks and the catalog
-entries do not need it.
+repository before it writes, and the GitHub Copilot CLI's module loader, like Node's for some
+entries, looks at every folder above its files, the drive's root too. Windows lets no sandboxed
+program look at `C:\` or `C:\Users`, and only an administrator may change that. Haskap
+does not ask for it: each of these programs is shown those folders as holding only the way down
+to its own places (empty folders, read-only), so it runs on a PC as Windows sets it up.
 
 Codex on the ChatGPT plan, Claude Code on the Claude plan, GitHub Copilot, and the GLM and Kimi
 Code plans run in the sandbox too. Each reaches only its own provider's hosts, through a gate Haskap runs
@@ -244,8 +240,11 @@ the pinned 7-Zip (`config/toolchains.yaml` `seven_zip`), which reads installers 
 empty folder. Haskap then copies the files it needs into the entry's installation, leaving out
 the installer's own plug-ins and uninstaller. 7-Zip itself is taken out of 7-Zip's installer the
 same way, by its standalone `7zr.exe`. The first such install takes a few minutes more. OCRmyPDF's
-`--clean` and its higher `--optimize` levels need unpaper, jbig2enc and pngquant, which have no
-pinned Windows builds yet: on Windows, OCRmyPDF stops and says which program is missing.
+higher `--optimize` levels use jbig2enc and pngquant, whose projects publish no Windows build:
+Haskap pins MSYS2's Windows builds of them and the libraries they load, from MSYS2's signed
+package database, and unpacks only their programs, DLLs and licence files. Its `--clean` needs
+unpaper, which has no Windows build small enough to pin (MSYS2's loads its whole FFmpeg): on
+Windows, OCRmyPDF stops and says it is missing.
 
 An entry that needs a display (on Linux an Xvfb of its own: Blender, Godot, text-to-cad's
 snapshots) is given a desktop of its own on Windows: a new desktop in your sign-in's window
@@ -266,6 +265,18 @@ on a console of its own whose questions the page shows
 Linux: it may open connections to the internet, and none to this PC or your local network. It has
 only the pack's installation, to read, and that account's folder. An entry's run never has it, and a
 jail that asks for both it and Haskap's way out is refused.
+
+Codex Security keeps its sign-in and history in folders that must be yours alone, and on Windows it
+checks every identity that may open them, or change the folders above them. Inside the sandbox
+it cannot ask that itself: a sandboxed program may not read the access list of `C:\` or `C:\Users`,
+may change no access list, and is an identity of its own on every folder it is given. So in the
+sandbox **Haskap answers this one security check of Codex Security's in its place**, with two small
+programs in `adapters/codex_security_adapter/shim` (`haskap_private_folders.cjs`, loaded in its
+Node, and `haskap_private_folder.py`): they give the
+access lists as they are, those of the folders above as Haskap read them just before the run, and
+leave out one entry, the sandbox's own, which is Codex Security itself. Codex Security still
+judges everyone else, and refuses to run when another account of this PC may change those folders;
+what those programs cannot read is refused too. Its own files are not changed.
 
 A program in an AppContainer may make a named pipe only under `\\.\pipe\LOCAL\`, and many programs
 name theirs elsewhere: a terminal's pseudo-console (ttyd, which VHS, mini-swe-agent's inspector
@@ -435,8 +446,18 @@ command and its connection's grant kept from every program it starts:
   asyncio names its pipes where the sandbox does not let a program make one, so in the sandbox
   Haskap has it name them under the sandbox's own `\\.\pipe\LOCAL\`.
 
-A project's own settings, servers and hooks for these are not given on Windows, and the
-run says so: on Linux they run through Haskap's checked shell and server.
+Gemini CLI, Qwen Code, GitHub Copilot CLI and Codex are given a project's own settings on
+Windows as on Linux: its MCP servers start through Haskap's checked server, and its hooks and
+tool commands run through Haskap's checked PowerShell, the shell each runs them in on Windows
+(PowerShell 7 for Copilot CLI). Codex starts no MCP server over standard input in Windows'
+sandbox, so Haskap serves a project's servers to it over HTTP, as it serves Haskap's own. Each
+line is checked before it runs, and none of them gets the run's grant.
+
+GitHub Copilot CLI's extensions run on Windows too, with each file of their code checked as it
+loads. On Linux each extension's process also gets a Landlock domain of its own; Windows has no
+Landlock, but there the CLI's process, which holds the grant, is closed to every other process
+in the sandbox. A trusted pi project's packages are installed in the sandbox before pi starts,
+as on Linux, with git from your PC.
 
 ## What does not work on Windows yet
 
@@ -448,9 +469,9 @@ run says so: on Linux they run through Haskap's checked shell and server.
 - The GPU inside Windows' sandbox: entries that can use an NVIDIA GPU (Paper2All, Docling,
   AIDE) run on the CPU there, and Paper2Video, which needs one, is not offered.
 - Google Chrome must be installed by hand.
-- OCRmyPDF's `--clean`, `--clean-final` and `--optimize 2` and `3`: unpaper, jbig2enc and
-  pngquant publish no Windows build of the pinned versions, so OCRmyPDF says which program is
-  missing. Its OCR, PDF/A and the rest run.
+- OCRmyPDF's `--clean` and `--clean-final`: unpaper publishes no Windows build, and MSYS2's
+  loads its whole FFmpeg, so OCRmyPDF says unpaper is missing. Its OCR, PDF/A, `--optimize 3`
+  and the rest run.
 - Roo Code CLI: Roo Code publishes no Windows build (its releases have Linux and macOS
   tarballs only, and its `install.sh` refuses Windows), and its repository is archived.
 - Ralph Orchestrator: its project publishes no Windows build ("Windows excluded: Ralph requires
@@ -461,9 +482,6 @@ run says so: on Linux they run through Haskap's checked shell and server.
 - Running an entry on a saved machine: the machine agent is a Linux program (bubblewrap,
   Linux's resource limits), and a machine is given this PC's installation of the entry, which
   is a Windows one, so a Linux machine refuses it.
-- GitHub Copilot CLI's extensions, and a project's own configuration for it (its MCP servers,
-  hooks, language servers and plugins), which the task's lines give on Linux: not given yet, and
-  the run says so. The rest of it runs, in the portable PowerShell 7 Haskap pins.
 - Voice input and voice calls on Windows on ARM (ONNX Runtime 1.23.2, which the voice call's
   end-of-turn model runs on, has no wheel for it), and tool search's model there (PyTorch's
   CPU build is pinned for x64). On x64 all three work.

@@ -1524,6 +1524,16 @@ LangSmith tracing is never turned on.
   (AGPL-3.0-or-later), libidn 1.43 (LGPL-3.0-or-later or GPL-2.0-or-later), libpaper 2.2.5
   (GPL-3.0), the URW base 35 fonts 20200910 (AGPL-3.0 with a font exception) and poppler-data
   0.4.12's CMaps (BSD-3-Clause, Adobe).
+* On Windows, its helper programs jbig2enc 0.32 (Apache-2.0) and pngquant 3.0.3 with
+  libimagequant (GPL-3.0-or-later) are MSYS2's UCRT64 packages, unmodified and run as separate
+  programs, with the libraries they load, each package's licence files kept with it: leptonica
+  1.87.0 (BSD-2-Clause), libpng 1.6.59 (libpng), libtiff 4.7.2 (MIT-style), libwebp 1.6.0
+  (BSD-3-Clause), libjpeg-turbo 3.2.1 (IJG, BSD-3-Clause, Zlib), openjpeg 2.5.4 (BSD-2-Clause),
+  giflib 6.1.3 (MIT), jbigkit 2.2 (GPL-2.0), lcms2 2.20 (MIT), LERC 4.3.1 (Apache-2.0),
+  libdeflate 1.27 (MIT), zlib 1.4 (Zlib), xz 5.8.5 (0BSD), zstd 1.6.0 (BSD-3-Clause), gettext's
+  runtime 1.0 (LGPL-2.1-or-later), libiconv 1.19.1 (LGPL-2.1-or-later), GCC 16.2.0's runtime
+  (GPL-3.0-or-later with the GCC Runtime Library Exception) and winpthreads (MIT and
+  BSD-3-Clause). Their sources: https://github.com/msys2/MINGW-packages.
 * Every other language of tessdata_fast at the same commit (Apache-2.0), fetched on request.
 
 **Excalidraw CLI 0.3.0**

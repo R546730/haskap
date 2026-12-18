@@ -48,8 +48,9 @@
 #   system Python there (Node reaches no Unix socket on Windows), and which gives its provider
 #   the proxy's address from its environment (HASKAP_PI_BASE_URL), where the jail rewrites the
 #   proxy's port as in no file; its events kept by the system Python
-#   (claude_code_adapter.runner.streamed). A trusted project's packages are not installed there
-#   (their install runs by /bin/sh), said.
+#   (claude_code_adapter.runner.streamed), which installs a trusted project's packages first
+#   (injail/agent_start.py, by injail/package_install.py, as on Linux for its git ones); this
+#   PC's git on its PATH, read-only (jail_path.git_folder), as on Linux git is the system's.
 # Used by: harness.entries.run (loaded from this file as RUNNER), adapters/_shared/host_agents.py.
 
 from __future__ import annotations
@@ -60,7 +61,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from adapters._shared import model_env
+from adapters._shared import jail_path, model_env
 from harness.entries.contract import LaunchPlan, Outcome
 
 HERE = Path(__file__).resolve().parent
@@ -194,15 +195,19 @@ NPM_DIR = "pi-npm"
 # Where a project's git packages are cloned (the run's scratch: git/<host>/<path> under it).
 GIT_DIR = "pi-packages"
 NPM_FAILED = 65
+# What injail/agent_start.py is told to install before it starts pi on Windows.
+PI_INSTALL_ENV = "HASKAP_PI_INSTALL"
 
 
 # Returns: The pinned npm's npm-cli.js, or None where the pinned Node toolchain is not installed.
+#   (Windows' Node has its npm at the top of its folder.)
 def npm_cli() -> Path | None:
     from harness.runtime import toolchains
 
     found = toolchains.node()
-    cli = Path(found["home"]) / "lib" / "node_modules" / "npm" / "bin" / "npm-cli.js" \
-        if found else None
+    top = Path(found["home"]) if found and sys.platform == "win32" else \
+        Path(found["home"]) / "lib" if found else None
+    cli = top / "node_modules" / "npm" / "bin" / "npm-cli.js" if top is not None else None
     return cli if cli is not None and cli.is_file() else None
 
 
@@ -214,7 +219,9 @@ def npm_cli() -> Path | None:
 #   With ``gits`` (its git packages: project_config.pi_packages's), Haskap's install of both
 #   (injail/package_install.py): its npm ones as above, each git one cloned over https into the
 #   run's scratch (GIT_DIR) as pi clones one, its ref checked out, its dependencies installed
-#   in it as pi installs them, scripts off, through the run's way out.
+#   in it as pi installs them, scripts off, through the run's way out. On Windows, where pi
+#   starts by injail/agent_start.py, that install is its (told by PI_INSTALL_ENV), ``argv``
+#   as it is.
 def with_packages(ctx, node: Path, argv: list, specs: list[str], gits=()
                   ) -> tuple[list, dict[str, str], tuple[Path, ...]]:
     import shlex
@@ -234,11 +241,13 @@ def with_packages(ctx, node: Path, argv: list, specs: list[str], gits=()
     empty, empty_global = ctx.scratch / "pi-npmrc", ctx.scratch / "pi-npmrc-global"
     for f in (empty, empty_global):
         f.write_text("", encoding="utf-8")
+    told = {"kind": "pi", "node": str(node), "npm": str(cli), "root": str(ctx.scratch / GIT_DIR),
+            "prefix": str(prefix), "proxy": f"http://127.0.0.1:{ctx.proxy_port}",
+            "packages": {"npm": list(specs), "git": list(gits)}}
+    if sys.platform == "win32":
+        return argv, {PI_INSTALL_ENV: json.dumps(told)}, (tool,)
     if gits:
         helper = HERE.parent / "_shared" / "injail" / "package_install.py"
-        told = {"kind": "pi", "node": str(node), "npm": str(cli), "root": str(ctx.scratch / GIT_DIR),
-                "prefix": str(prefix), "proxy": f"http://127.0.0.1:{ctx.proxy_port}",
-                "packages": {"npm": list(specs), "git": list(gits)}}
         script = (f"out=$(/usr/bin/python3 -I {shlex.quote(str(helper))} "
                   f"{shlex.quote(json.dumps(told))}) || exit {NPM_FAILED}\n"
                   'case "$out" in *\'"failed": {}}\'*) ;; *) echo "Haskap could not install the '
@@ -294,10 +303,12 @@ def windows_shell(folder: Path) -> Path:
     return shell
 
 
-# Returns: Its PATH on Windows: its Node's folder, its bash's, and Windows' system folder.
+# Returns: Its PATH on Windows: its Node's folder, its bash's, this PC's git's
+#   (jail_path.git_folder), and Windows' system folder.
 def windows_path(node: Path, shell: Path) -> str:
     root = os.environ.get("SystemRoot") or r"C:\Windows"
-    return os.pathsep.join([str(node.parent), str(shell.parent), os.path.join(root, "System32")])
+    return os.pathsep.join([str(node.parent), str(shell.parent),
+                            *map(str, jail_path.git_folder()), os.path.join(root, "System32")])
 
 
 class _Runner:
@@ -373,7 +384,8 @@ class _Runner:
         shared = HERE.parent / "_shared" / "injail"
         return LaunchPlan(argv=tuple(argv), env=env, chdir=ctx.workspace,
                           ro=(ctx.install_dir, EXTENSION.parent, PRELOAD.parent, shared, *pack_ro,
-                              *((Path(notes),) if notes is not None else ())),
+                              *((Path(notes),) if notes is not None else ()),
+                              *(jail_path.git_folder() if windows else ())),
                           rw=(ctx.workspace, ctx.outputs_dir, ctx.scratch),
                           # Its settings and models are read-only to it (its sessions folder is
                           # off: --no-session); its confined shell's folder too.
@@ -416,10 +428,8 @@ class _Runner:
                 ctx.workspace, ctx.scratch / NPM_DIR, ctx.scratch / GIT_DIR)
             said += s
             self._gits = gits
-            unpinned = npm_cli() is None
-            if (specs or gits) and (unpinned or sys.platform == "win32"):
-                why = ("Haskap's pinned npm is not on this computer" if unpinned else
-                       "Haskap installs a project's packages on Linux and macOS only")
+            if (specs or gits) and npm_cli() is None:
+                why = "Haskap's pinned npm is not on this computer"
                 said += [f"its package {x} ({why})"
                          for x in [*(f"npm:{x}" for x in specs), *(g["source"] for g in gits)]]
                 inside = (str(ctx.scratch / NPM_DIR), str(ctx.scratch / GIT_DIR))

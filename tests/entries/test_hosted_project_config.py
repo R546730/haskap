@@ -444,10 +444,6 @@ def test_a_copilot_session_home_is_given_only_as_haskaps_sealed_copy(tmp_path):
 # The sealing service writes only inside the folder it is given: a request naming a path out of
 # it, or a home entry that is not a plain name, is refused; a plugin's copy is rewritten there
 # (its hooks by the checked shell) before the jail can read it.
-@pytest.mark.skipif(sys.platform == "win32",
-                    reason="a hosted Copilot session's sealed home names places in the "
-                           "orchestrator's Linux jail (/sh, /state); GitHub Copilot CLI runs "
-                           "only on Linux")
 def test_the_sealing_service_writes_only_its_own_folder(tmp_path):
     import base64
 

@@ -3,19 +3,27 @@
 #   source, pinned by its binary (its version must be the pinned toolchain's); on a Claude
 #   plan it is the plan's own client, reached through an allow-list gate to Anthropic alone
 #   with its own sign-in in its sandbox, which the broker binds for it and for no other
-#   entry; on an API key through Haskap's proxy with the run's grant token.
+#   entry; on an API key through Haskap's proxy with the run's grant token; and the real, pinned
+#   Claude Code run jailed against a stand-in model: it makes its change, and no command of its
+#   finds the run's grant anywhere in the jail.
 # Used by: pytest (scripts/run_tests.py collects it). Live: scripts/live_entry.py claude-code.
 
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from harness.entries import broker, manifest, registry, support
+from tests.support import grant_probe
 from tests.support.sources import assert_source
 
 
@@ -57,8 +65,6 @@ def test_only_a_proprietary_binary_may_have_no_source():
         manifest.EntryManifest.model_validate(doc)
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Claude Code's entry runs only on Linux and "
-                    "macOS")
 def test_on_a_claude_plan_it_is_the_plans_own_client_through_a_gate():
     m = _entry().manifest
     assert support.refusal(m, "claude_sub") == ""
@@ -137,3 +143,94 @@ def test_the_meter_hook_survives_a_folder_with_a_space(tmp_path):
                 assert argv[:2] == ["/usr/bin/python3", "-I"]
                 assert argv[2] == str(shared / runner.METER_HOOK)
                 assert argv[3] == str(meter_service.SOCKET_INSIDE)
+
+
+def _ready() -> bool:
+    from harness.subscription import claude_code
+    from tests.entries.test_run_entry import _bwrap_works
+
+    try:
+        return claude_code.installed() is not None and _bwrap_works()
+    except Exception:  # noqa: BLE001 - not installed here
+        return False
+
+
+# A stand-in Anthropic Messages API on loopback, in the place of Haskap's proxy: Claude Code is
+#   asked to run each of ``commands`` in turn, by ``tool``, then finishes.
+class _Model:
+    def __init__(self, tool: str, commands: list[str]) -> None:
+        from tests.entries.test_host_subagents import _results
+        from tests.support.claude_standin import _message, _sse
+
+        self.seen: list[dict] = []
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                                  or b"{}")
+                outer.seen.append(body)
+                n = _results(body)
+                blocks, stop = [{"type": "text", "text": "Done."}], "end_turn"
+                if body.get("tools") and n < len(commands):
+                    blocks, stop = [{"type": "tool_use", "name": tool, "input": {
+                        "command": commands[n], "description": "look"}}], "tool_use"
+                data = _sse(_message(str(body.get("model") or "claude"), blocks, stop))
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+
+@pytest.mark.skipif(not _ready(), reason="the pinned Claude Code is not installed here, or no "
+                                         "sandbox")
+def test_it_runs_jailed_and_no_command_of_its_finds_the_grant(tmp_path):
+    from harness.entries import run as entry_run
+    from harness.runtime import proxy, risk_checker
+
+    asked = []
+
+    class Checker:
+        async def check(self, action, **kw):
+            asked.append(action.command)
+            return risk_checker.Decision("refuse-me" not in action.command, "for the test")
+
+    windows = sys.platform == "win32"
+    write = "'made' | Out-File -Encoding ascii made.txt" if windows else "echo made > made.txt"
+    probe = grant_probe.command(powershell=True) + (
+        " | Out-File -Encoding ascii probe.txt" if windows else " > probe.txt")
+    model = _Model("PowerShell" if windows else "Bash",
+                   [write, "echo refuse-me > refused.txt", probe])
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    task = tmp_path / "task.md"
+    task.write_text("Write made.txt.\n", encoding="utf-8")
+    ptmp = Path(tempfile.mkdtemp(prefix="hxc-", dir="/tmp"))
+    b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
+    try:
+        outcome = entry_run.run_entry(
+            "claude-code", "change", proxy_state=proxy.ProxyState({}, generations={}),
+            proxy_port=model.port, provider="anthropic", workspace=ws,
+            outputs_dir=tmp_path / "out", scratch=tmp_path / "scratch", inputs={"task": task},
+            connection="api_key", model="anthropic/claude-sonnet-5-5", checker=Checker(),
+            broker_path=str(ptmp / broker.SOCKET_NAME), tmp=ptmp)
+    finally:
+        b.stop()
+        model.server.shutdown()
+        shutil.rmtree(ptmp, ignore_errors=True)
+    said = [c for body in model.seen[-1:] for m in body["messages"] if m["role"] == "user"
+            for c in (m["content"] if isinstance(m["content"], list) else [])]
+    assert outcome.status == "completed", (outcome, said)
+    assert (ws / "made.txt").is_file(), said
+    assert (ws / "made.txt").read_text(encoding="utf-8").strip() == "made", said
+    assert not (ws / "refused.txt").exists() and any("refuse-me" in c for c in asked)
+    probed = (ws / "probe.txt").read_text(encoding="utf-8")
+    assert grant_probe.found(probed) == "none", probed

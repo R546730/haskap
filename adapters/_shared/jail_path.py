@@ -1,7 +1,8 @@
 # adapters/_shared/jail_path.py
 # Purpose: The PATH an entry's jail gives its program, on each platform: the entry's own folders
-#   first, then the system's (/usr/bin and /bin on Linux and macOS; on Windows System32, where
-#   cmd.exe and Windows' own programs are, and, when asked, the folder of this PC's git).
+#   first, then the system's (/usr/bin and /bin on Linux and macOS; on Windows the pinned BusyBox's
+#   sh and bash, System32, where cmd.exe and Windows' own programs are, and, when asked, the
+#   folder of this PC's git).
 # Used by: adapters' runners (aider, crewai, mutmut, pynguin, spec-kit, ...);
 #   tests/entries/test_jail_path.py.
 
@@ -18,12 +19,18 @@ def jail_path(*folders, git: bool = False) -> str:
     return os.pathsep.join([*(str(f) for f in folders), *system_folders(git=git)])
 
 
-# Returns: The system's program folders a jail's PATH ends with.
+# Returns: The system's program folders a jail's PATH ends with. On Windows, first the pinned
+#   BusyBox under a POSIX /bin's names (sh, bash: harness.runtime.toolchains.busybox_posix), as a
+#   Linux jail's /bin has them, when it is installed (every Windows jail may read its folder).
 def system_folders(*, git: bool = False) -> list[str]:
     if sys.platform != "win32":
         return ["/usr/bin", "/bin"]
+    from harness.runtime import toolchains
+
+    posix = toolchains.busybox_posix()
     root = os.environ.get("SystemRoot", r"C:\Windows")
-    return [*(str(p) for p in (git_folder() if git else [])), os.path.join(root, "System32")]
+    return [*((str(posix),) if posix is not None else ()),
+            *(str(p) for p in (git_folder() if git else [])), os.path.join(root, "System32")]
 
 
 # Returns: On Windows the folder of this PC's git (harness.runtime.host_git), which a jail that

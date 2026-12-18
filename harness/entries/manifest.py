@@ -204,8 +204,9 @@ WINDOWS_PACKED = ("nsis", "7z", "msi")
 class Download(_Strict):
     url: str
     sha256: str
-    # "tar.gz", "tar.xz", "tar.bz2" and "zip": an archive unpacked into folder ``to`` ("" is
-    #   the installation itself); "deb": a Debian package, its data archive unpacked the same
+    # "tar.gz", "tar.xz", "tar.bz2", "tar.zst" (a zstd-compressed tar, as MSYS2 publishes its
+    #   Windows packages) and "zip": an archive unpacked into folder ``to`` ("" is the
+    #   installation itself); "deb": a Debian package, its data archive unpacked the same
     #   way (its control files and scripts are never read or run); "file": kept as it is,
     #   at path ``to``; "gz": one gzip-compressed file, kept decompressed at path ``to`` (a
     #   project that publishes each file compressed, such as DuckDB's extensions); "nsis": a
@@ -218,8 +219,8 @@ class Download(_Strict):
     #   under the folders it would install them in by the pinned lessmsi in Windows' sandbox,
     #   never installed and none of its actions run (harness.entries.install._unmsi), for a
     #   windows-* platform only.
-    unpack: Literal["tar.gz", "tar.xz", "tar.bz2", "zip", "deb", "file", "gz", "nsis", "7z",
-                    "msi"]
+    unpack: Literal["tar.gz", "tar.xz", "tar.bz2", "tar.zst", "zip", "deb", "file", "gz",
+                    "nsis", "7z", "msi"]
     to: str = ""
     # An archive's leading folders left out when it is unpacked (its one top folder named
     #   by version and platform), so the program has the same path on every platform.

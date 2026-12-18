@@ -20,10 +20,12 @@ from __future__ import annotations
 import dataclasses
 import importlib.util
 import json
+import os
 import re
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -133,10 +135,15 @@ def test_its_settings_routes_hosts_and_accounts_are_the_promptfoo_entrys():
 
 # ------------------------------------------------------------------ server, brief, hosts
 
+# Its pinned Node where this platform's build has it: node/bin/node, on Windows node/node.exe.
+def _node(inst: Path) -> Path:
+    return inst / "node" / ("node.exe" if sys.platform == "win32" else "bin/node")
+
+
 def _installed(tmp_path: Path, monkeypatch) -> Path:
     inst = tmp_path / "inst"
-    (inst / "node" / "bin").mkdir(parents=True)
-    (inst / "node" / "bin" / "node").write_bytes(b"")
+    _node(inst).parent.mkdir(parents=True)
+    _node(inst).write_bytes(b"")
     monkeypatch.setattr(install, "installed", lambda entry: inst)
     # (No account connected unless a test says so: the person's own saved ones are not read.)
     from harness.entries import accounts
@@ -149,9 +156,11 @@ def test_its_server_is_promptfoo_on_its_node_with_both_preloads(tmp_path, monkey
     inst = _installed(tmp_path, monkeypatch)
     e = _entry()
     (srv,) = packs.mcp_servers(e).values()
-    assert srv["command"] == str(inst / "node" / "bin" / "node")
-    assert srv["args"] == ["--import", f"{e.adapter_dir}/shim/haskap_mcp_env.mjs",
-                           "--import", f"{e.adapter_dir}/shim/haskap_node_preload.mjs",
+    assert srv["command"] == str(_node(inst))
+    # (Each preload as a file: URL, which Node's --import takes on every platform.)
+    shim = f"{e.adapter_dir.resolve().as_uri()}/shim"
+    assert srv["args"] == ["--import", f"{shim}/haskap_mcp_env.mjs",
+                           "--import", f"{shim}/haskap_node_preload.mjs",
                            f"{inst}/node_modules/promptfoo/dist/src/entrypoint.js",
                            "mcp", "--transport", "stdio"]
     assert srv["env"]["PLAYWRIGHT_BROWSERS_PATH"] == f"{inst}/browsers"
@@ -161,7 +170,7 @@ def test_its_server_is_promptfoo_on_its_node_with_both_preloads(tmp_path, monkey
 def test_its_brief_says_how_to_test_and_where_the_report_goes(tmp_path):
     text = packs.brief(_entry(), tmp_path / "out")
     assert "<!--" not in text and "{outputs}" not in text
-    for said in (*TOOLS, f"{tmp_path / 'out'}/report.md", "Haskap's proxy", "pwd"):
+    for said in (*TOOLS, f"{(tmp_path / 'out').as_posix()}/report.md", "Haskap's proxy", "pwd"):
         assert said in text, said
     assert text.rstrip().endswith("## The task")
     # share_evaluation is said to be there only with the person's promptfoo Cloud account.
@@ -237,10 +246,12 @@ def test_its_environment_preload_gives_its_routes_and_none_of_its_hosts_grant(tm
             "k: process.env.ANTHROPIC_API_KEY, own: process.env.ANTHROPIC_AUTH_TOKEN, "
             "pre: Object.keys(process.env).filter(k => k.startsWith('HASKAP_TOOL__')), "
             "j: process.env.HASKAP_INJAIL, t: process.env.HASKAP_TRANSFORMERS_CACHE}))")
+    # (Node's --import takes a URL, a Windows path being none; Windows' own folder for Node.)
+    shim = (_entry().adapter_dir / "shim" / "haskap_mcp_env.mjs").resolve()
+    system = {"SYSTEMROOT": os.environ["SYSTEMROOT"]} if sys.platform == "win32" else {}
     proc = subprocess.run(
-        [str(inst / "node" / "bin" / "node"), "--import",
-         str(_entry().adapter_dir / "shim" / "haskap_mcp_env.mjs"), "-e", show],
-        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path),
+        [str(_node(inst)), "--import", shim.as_uri(), "-e", show],
+        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), **system,
              "HASKAP_TOOL__ANTHROPIC_BASE_URL": "http://127.0.0.1:1",
              "HASKAP_TOOL__ANTHROPIC_API_KEY": "hx-tool", "ANTHROPIC_AUTH_TOKEN": "hx-host",
              "HASKAP_CLIENT_ONLY": "ANTHROPIC_AUTH_TOKEN"},
@@ -364,7 +375,7 @@ def test_codex_jailed_validates_a_config_with_promptfoos_server(tmp_path, monkey
     from harness.entries import accounts
     from harness.entries import run as entry_run
     from harness.runtime import proxy
-    from tests.support.standin_responses import Responses, call, text
+    from tests.support.standin_responses import Responses, call, text, write_line
 
     monkeypatch.setattr(accounts, "env_for", lambda m: {})
     ws, out = tmp_path / "ws", tmp_path / "out"
@@ -372,7 +383,7 @@ def test_codex_jailed_validates_a_config_with_promptfoos_server(tmp_path, monkey
     (ws / "promptfooconfig.yaml").write_text(CONFIG, encoding="utf-8")
     steps = [call("validate_promptfoo_config", {"configPaths": [str(ws / "promptfooconfig.yaml")]},
                   namespace="mcp__promptfoo"),
-             call("exec_command", {"cmd": f"printf 'The config is valid.\\n' > {out}/report.md"}),
+             call("exec_command", {"cmd": write_line(f"{out}/report.md", "The config is valid.")}),
              text("The config is valid.")]
     stand = Responses(lambda body, n: steps[min(n, len(steps) - 1)])
     task = tmp_path / "task.md"
@@ -877,7 +888,7 @@ def test_codex_jailed_evaluates_tests_from_a_google_sheet_on_request(tmp_path, m
         _service_account,
         _tls,
     )
-    from tests.support.standin_responses import Responses, call, text
+    from tests.support.standin_responses import Responses, call, text, write_line
 
     ca, certs = _tls(tmp_path, GOOGLE_HOSTS)
     google = _Google(certs / "leaf.pem", certs / "leaf.key")
@@ -892,7 +903,7 @@ def test_codex_jailed_evaluates_tests_from_a_google_sheet_on_request(tmp_path, m
                       f"tests: https://docs.google.com/spreadsheets/d/{sheet}/edit#gid=0\n", encoding="utf-8")
     steps = [call("run_evaluation", {"configPath": str(config), "write": True},
                   namespace="mcp__promptfoo"),
-             call("exec_command", {"cmd": f"printf 'It passed.\\n' > {out}/report.md"}),
+             call("exec_command", {"cmd": write_line(f"{out}/report.md", "It passed.")}),
              text("It passed.")]
     stand = Responses(lambda body, n: steps[min(n, len(steps) - 1)])
     task = tmp_path / "task.md"
@@ -963,7 +974,7 @@ def test_codex_jailed_evaluates_tests_from_sharepoint_or_azure_on_request(tmp_pa
         _patch_way_out,
         _tls,
     )
-    from tests.support.standin_responses import Responses, call, text
+    from tests.support.standin_responses import Responses, call, text, write_line
 
     ca, certs = _tls(tmp_path, MS_HOSTS)
     pem, app_cert = _app_certificate()
@@ -996,7 +1007,7 @@ def test_codex_jailed_evaluates_tests_from_sharepoint_or_azure_on_request(tmp_pa
     config.write_text(f"prompts: ['{{{{question}}}}']\nproviders: [echo]\ntests: '{tests}'\n", encoding="utf-8")
     steps = [call("run_evaluation", {"configPath": str(config), "write": True},
                   namespace="mcp__promptfoo"),
-             call("exec_command", {"cmd": f"printf 'It passed.\\n' > {out}/report.md"}),
+             call("exec_command", {"cmd": write_line(f"{out}/report.md", "It passed.")}),
              text("It passed.")]
     stand = Responses(lambda body, n: steps[min(n, len(steps) - 1)])
     task = tmp_path / "task.md"

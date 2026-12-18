@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 import sys
 
 import pytest
@@ -23,14 +24,76 @@ from harness.entries.manifest import CONNECTIONS
 from harness.runtime import winsock_unix
 from tests.support.sources import assert_source
 
-posix_only = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "Codex Security runs only on Linux and macOS"))
+# The start of a command whose keys a shell reads from the run's sealed file, after the shell
+# (Windows has no exec: the shell there waits for the command and ends with its status).
+READS_KEYS = ("-c", '. "$0" && rm -f "$0" && ' + (
+    '"$@"; exit $?' if sys.platform == "win32" else 'exec "$@"'))
 
 
 def _entry():
     e = registry.entries().get("codex-security")
     assert e is not None, "codex-security is not listed in adapters/index.yaml"
     return e
+
+
+# Lays out in ``inst`` the files its runner looks for in an installation, empty, named as this
+# platform's downloads name them. Returns: its Codex.
+def _stand_in(inst):
+    from adapters.codex_security_adapter import runner
+
+    build = "win32-x64" if sys.platform == "win32" else "linux-x64"
+    codex = inst / runner.CODEX.replace("codex-*", f"codex-{build}").replace("/*/", "/x/")
+    for f in (inst / runner.NODE, inst / runner.CS_ENTRY, codex):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b"")
+    return codex
+
+
+# Returns: The shell a command that is given the person's account keys starts with: /bin/sh, and
+#   on Windows, which has none, Haskap's BusyBox's.
+def _keys_shell():
+    from adapters._shared import host_agents
+
+    if sys.platform != "win32":
+        return ("/bin/sh",)
+    if __import__("harness.runtime.toolchains", fromlist=["x"]).busybox() is None:
+        pytest.skip("BusyBox is not installed here")
+    return (str(host_agents._busybox()), "sh")
+
+
+# The home Haskap keeps for it, for one jailed run: private, in the test's own folder. On Windows
+# in a new folder of the person's local data, removed when the test ends: Codex Security refuses
+# a home under a folder another identity may change, as a PC's temporary folder can be.
+@pytest.fixture
+def entry_home(tmp_path, monkeypatch):
+    import shutil
+    import uuid
+    from pathlib import Path
+
+    from harness.entries import homes
+
+    if sys.platform == "win32":
+        base = Path(os.environ["LOCALAPPDATA"]) / f"haskap-test-{uuid.uuid4().hex[:12]}"
+        base.mkdir()
+        home = base / "home"
+        home.mkdir()
+    else:
+        base = None
+        home = tmp_path / "home"
+        home.mkdir(mode=0o700)
+        tmp_path.chmod(0o700)
+    monkeypatch.setattr(homes, "home", lambda _i: home)
+    yield home
+    if base is not None:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+# Returns: The environment a program started by a test needs: the system's PATH, and on Windows
+#   its own folder (SystemRoot), without which Node and git do not start.
+def _base_env():
+    if sys.platform != "win32":
+        return {"PATH": "/usr/bin:/bin"}
+    return {k: os.environ[k] for k in ("PATH", "SystemRoot") if k in os.environ}
 
 
 # ------------------------------------------------------------------ manifest
@@ -94,7 +157,6 @@ def test_its_lockfile_pins_packages_with_integrity_hashes():
 
 # ------------------------------------------------------------------ runner
 
-@posix_only
 def test_its_runner_builds_a_plan_with_the_proxy_and_no_telemetry(tmp_path):
     from adapters.codex_security_adapter import runner
 
@@ -102,14 +164,7 @@ def test_its_runner_builds_a_plan_with_the_proxy_and_no_telemetry(tmp_path):
     task = tmp_path / "target.md"
     task.write_text("Scan the working copy for vulnerabilities\n", encoding="utf-8")
     inst = tmp_path / "inst"
-    (inst / "node" / "bin").mkdir(parents=True)
-    (inst / "node" / "bin" / "node").write_bytes(b"#!/usr/bin/env node\n")
-    cs_dir = inst / "node_modules" / "@openai" / "codex-security" / "bin"
-    cs_dir.mkdir(parents=True)
-    (cs_dir / "codex-security.mjs").write_bytes(b"#!/usr/bin/env node\n")
-    codex = inst / "node_modules" / "@openai" / "codex-linux-x64" / "vendor" / "x" / "bin" / "codex"
-    codex.parent.mkdir(parents=True)
-    codex.write_bytes(b"")
+    codex = _stand_in(inst)
     (tmp_path / "ws").mkdir()
     ctx = RunContext(entry=e, entry_point=e.manifest.entry_points[0],
                      install_dir=inst, workspace=tmp_path / "ws",
@@ -129,7 +184,7 @@ def test_its_runner_builds_a_plan_with_the_proxy_and_no_telemetry(tmp_path):
     # The run's model and no other; its Codex under Haskap's controls.
     assert plan.argv[plan.argv.index("--model") + 1] == "gpt-5.5"
     assert plan.env["HASKAP_CS_CODEX"] == str(codex)
-    assert plan.env["CODEX_CLI_PATH"].endswith("codex_security_adapter/shim/codex")
+    assert plan.env["CODEX_CLI_PATH"] == str(runner.codex_cli(ctx))
     settings = plan.env["HASKAP_CS_SETTINGS"]
     assert "hooks.PreToolUse" in settings and "pretooluse_hook.py" in settings
     assert "shell_environment_policy.exclude" in settings
@@ -137,9 +192,300 @@ def test_its_runner_builds_a_plan_with_the_proxy_and_no_telemetry(tmp_path):
         assert (tmp_path / "s").stat().st_mode & 0o077 == 0
     assert plan.env["DO_NOT_TRACK"] == "1"
     assert "CODEX_SECURITY_STATE_DIR" in plan.env
-    assert plan.env["PATH"].startswith(str(inst / "node" / "bin"))
+    assert plan.env["PATH"].startswith(str((inst / runner.NODE).parent) + os.pathsep)
     assert not any(v.startswith("hx-") for k, v in plan.env.items()
                    if k != "OPENAI_API_KEY")
+
+
+# ------------------------------------------------------------------ a whole scan on Windows
+
+# What a model of the scan writes, as its security-scan skill says: the scan's two canonical
+# files, one finding in src/app.py, with the target its scan was given. (PowerShell, the shell
+# of its Codex on Windows.)
+DRAFT = r"""
+$f = @{ findings = @(@{ ruleId = 'sql-injection.query-builder';
+  identity = @{ anchor = 'search-query' }; title = 'SQL injection in search';
+  summary = 'A name from the request becomes part of the SQL text.';
+  severity = @{ level = 'high'; rationale = 'The text is the attacker''s.' };
+  confidence = @{ level = 'high'; rationale = 'The one caller passes it as it is.' };
+  taxonomy = @{ category = 'sql-injection'; cwe = @('CWE-89') };
+  locations = @(@{ path = 'src/app.py'; startLine = 3; endLine = 3; role = 'root_control' });
+  remediation = 'Pass the name as a parameter.' }) }
+$m = @{ scan = @{ target = @{ kind = $env:CODEX_SECURITY_TARGET_KIND };
+  scope = @{ summary = 'The whole repository.' };
+  reviewState = @{ surfaces = @(@{ id = 's1'; label = 'Search'; disposition = 'reported';
+      receiptRefs = @() }); explicitExclusions = @(); deferred = @() } } }
+$d = $env:CODEX_SECURITY_SCAN_DIR
+[IO.File]::WriteAllText("$d\findings.json", ($f | ConvertTo-Json -Depth 20))
+[IO.File]::WriteAllText("$d\scan-manifest.json", ($m | ConvertTo-Json -Depth 20))
+"""
+
+
+# What answers its check of its private folders in the Windows jail (shim/
+# haskap_private_folder.py) leaves out the jail's own entry alone: any other identity is printed
+# for Codex Security to refuse, and a folder it cannot read and has no record of ends it.
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' access lists")
+def test_its_private_folder_check_still_sees_every_other_identity(entry_home, monkeypatch,
+                                                                  capsys):
+    import subprocess
+
+    from adapters.codex_security_adapter.shim import haskap_private_folder as helper
+
+    jail, other = "S-1-15-2-1-2-3-4-5-6-7", "S-1-15-2-7-6-5-4-3-2-1"
+    home = entry_home / "private"
+    assert helper.make(str(home)) == 0
+    assert helper.descriptor(str(home)).count("(A;") == 3  # the person, SYSTEM, Administrators
+    (home / "held").write_text("x", encoding="utf-8")
+    record = entry_home / "folders.json"
+    helper.record(str(home), record)
+    for sid in (jail, other):
+        subprocess.run(["icacls", str(home), "/grant", f"*{sid}:(OI)(CI)M"], check=True,
+                       capture_output=True)
+    monkeypatch.setattr(helper, "_token_sid", lambda what: jail if what == 31 else "S-1-5-18")
+    assert helper.read(str(home), str(record)) == 0
+    said = capsys.readouterr().out
+    assert jail not in said and said.count(other) == 2  # on the folder, and on what it holds
+    assert said.splitlines()[-1] == f"{helper.COMPLETE}{len(helper.above(str(home))) + 2}"
+    # A denying entry is never left out, nor another container whose name begins the same.
+    assert helper.without(f"D:(D;;FA;;;{jail})(A;;FA;;;{jail}9)", jail) == \
+        f"D:(D;;FA;;;{jail})(A;;FA;;;{jail}9)"
+    # A folder above that the jail may not read is the record's; with none, it ends.
+    real = helper.descriptor
+
+    def descriptor(path):
+        if path == str(home.parent):
+            raise PermissionError(5, "denied")
+        return real(path)
+
+    monkeypatch.setattr(helper, "descriptor", descriptor)
+    assert helper.read(str(home), str(record)) == 0
+    record.write_text("{}", encoding="utf-8")
+    with pytest.raises(PermissionError):
+        helper.read(str(home), str(record))
+    # A link in it is refused, as Codex Security's own script refuses it.
+    import _winapi
+
+    monkeypatch.setattr(helper, "descriptor", real)
+    _winapi.CreateJunction(str(entry_home), str(home / "link"))
+    assert helper.read(str(home), str(record)) == 1
+
+
+# What runs Codex Security's own check of a private folder, unmodified, on each folder named
+# after it, and prints what it said of each: "private", or why it refused it.
+CHECK_FOLDERS = r"""
+import { pathToFileURL } from 'node:url';
+const { requirePrivateDirectory } = await import(pathToFileURL(process.argv[2]).href);
+const said = {};
+for (const folder of process.argv.slice(3)) {
+  try { await requirePrivateDirectory({}, folder, 'test folder'); said[folder] = 'private'; }
+  catch (e) { said[folder] = e.message; }
+}
+console.log(JSON.stringify(said));
+"""
+
+
+# Codex Security's own check, unmodified, in a real Windows jail with Haskap's two programs
+# answering for it: a folder that is the person's alone passes though the jail is in its access
+# list; one that lets in everyone, or another sandbox, or holds a file or is in a folder that
+# does, is refused; and so is every folder when Haskap recorded nothing of the folders above.
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' access lists and its sandbox")
+def test_codex_security_still_refuses_a_folder_others_may_open(tmp_path, entry_home):
+    import json
+    import subprocess
+    from pathlib import Path
+
+    from adapters.codex_security_adapter import runner
+    from adapters.codex_security_adapter.shim import haskap_private_folder as helper
+    from harness.entries import install
+    from harness.runtime import jail, windows_sandbox
+    from tests.entries.test_scanner_entries import _ready
+
+    if not _ready("codex-security"):
+        pytest.skip("Codex Security is not installed here, or no sandbox")
+    inst = install.installed(_entry())
+    runtime = inst / Path(runner.CS_ENTRY).parents[1] / "dist" / "runtime.js"
+    everyone, sandbox = "*S-1-1-0", "*S-1-15-2-7-6-5-4-3-2-1"
+    folders, recorded = {}, {}
+    for name in ("alone", "everyone", "sandbox", "file", "above"):
+        folders[name] = home = entry_home / name / "home"
+        home.mkdir(parents=True)
+        windows_sandbox.make_owner_only(str(home))
+        (home / "held").write_text("x", encoding="utf-8")
+    for at, who in ((folders["everyone"], everyone + ":(OI)(CI)R"),
+                    (folders["sandbox"], sandbox + ":(OI)(CI)R"),
+                    (folders["file"] / "held", everyone + ":R"),
+                    (folders["above"].parent, everyone + ":M")):
+        subprocess.run(["icacls", str(at), "/grant", who], check=True, capture_output=True)
+    given = tmp_path / "given"
+    given.mkdir()
+    for home in folders.values():
+        helper.record(str(home), given / "one.json")
+        recorded.update(json.loads((given / "one.json").read_text(encoding="utf-8")))
+    (given / "all.json").write_text(json.dumps(recorded), encoding="utf-8")
+    (given / "none.json").write_text("{}", encoding="utf-8")
+    (given / "check.mjs").write_text(CHECK_FOLDERS, encoding="utf-8")
+
+    def said(record, *names):
+        homes = [folders[n] for n in names]
+        layout = jail.JailSpec(chdir=given, mounts=(
+            jail.ro(inst), jail.ro(given), jail.ro(runner.FOLDERS.parent),
+            *(jail.rw(h) for h in homes), ("--unshare-net",)))
+        argv = jail.argv(layout, [str(inst / runner.NODE), "--require", str(runner.FOLDERS),
+                                  str(given / "check.mjs"), str(runtime), *map(str, homes)],
+                         missing=RuntimeError("no sandbox"))
+        env = {k: os.environ[k] for k in ("SystemRoot", "LOCALAPPDATA") if k in os.environ}
+        p = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", timeout=180,
+                           env={**env, "PYTHON": sys.executable,
+                                "HASKAP_CS_FOLDERS": str(given / record)},
+                           cwd=given, check=False)
+        assert p.returncode == 0, p.stderr[-2000:]
+        got = json.loads(p.stdout.strip().splitlines()[-1])
+        return {n: got[str(folders[n])] for n in names}
+
+    got = said("all.json", *folders)
+    assert got.pop("alone") == "private", got
+    for name, why in got.items():
+        assert why.startswith("Unable to create a private Windows test folder"), (name, why)
+    assert "ancestor" in got["above"], got
+    assert said("none.json", "alone")["alone"] != "private"
+
+
+# Of every program its Node starts and every native module it loads, the three calls of that one
+# check alone are answered by Haskap's program: its other calls (a name looked up, an access list
+# changed) and anything else go as they are.
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' access lists")
+def test_only_the_three_calls_of_its_folder_check_are_answered(tmp_path):
+    import json
+    import subprocess
+    from pathlib import Path
+
+    from adapters.codex_security_adapter import runner
+    from harness.runtime import toolchains
+
+    node = toolchains.node()
+    if node is None:
+        pytest.skip("the pinned Node is not installed")
+    (tmp_path / "t.cjs").write_text(r"""
+const cp = require('child_process');
+let last;
+cp.ChildProcess.prototype.spawn = function (o) { last = [o.file, ...o.args.slice(1)]; };
+process.dlopen = (module, name) => { module.exports = name === 'helper'
+  ? { createPrivateWindowsDirectory: () => 'its own', other: () => 'other' } : { plain: 1 }; };
+require(process.argv[2]);
+const F = 'C:\\some\\folder', S = 'C:\\Windows\\System32\\';
+const start = (file, args, env) => {
+  new cp.ChildProcess().spawn({ file: S + file, args: [file, ...args],
+    envPairs: Object.entries(env).map(([k, v]) => `${k}=${v}`) });
+  return last[0] === S + file ? 'as it is' : last.slice(3);
+};
+const its = { CODEX_SECURITY_CREDENTIAL_ACL_PATH: F };
+const list = ['-Command', 'a script\n"CODEX_SECURITY_ACL_COMPLETE:$script:descriptorCount"'];
+const helper = {}, plain = {};
+process.dlopen(helper, 'helper');
+process.dlopen(plain, 'plain');
+const make = () => helper.exports.createPrivateWindowsDirectory(Buffer.from(process.argv[3], 'utf16le'));
+console.log(JSON.stringify({
+  read: start('powershell.exe', list, its),
+  protect: start('icacls.exe', [F, '/inheritance:d'], its),
+  made: [make(), make()], other: helper.exports.other(), plain: plain.exports,
+  rest: [
+    start('powershell.exe', list, {}),
+    start('powershell.exe', ['-Command', 'ConvertFrom-SddlString'],
+      { ...its, CODEX_SECURITY_CREDENTIAL_PRINCIPAL: 'LA' }),
+    start('icacls.exe', [F, '/inheritance:d'], {}),
+    start('icacls.exe', ['C:\\another', '/inheritance:d'], its),
+    start('icacls.exe', [F, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F'], its),
+    start('icacls.exe', [F, '/setowner', '*S-1-5-18'], its),
+    start('icacls.exe', [F, '/remove:g', '*S-1-1-0'], its),
+    start('icacls.exe', [F + '\\*', '/reset', '/t', '/q'], its),
+    start('whoami.exe', ['/user', '/fo', 'csv', '/nh'], its),
+    start('cmd.exe', ['/c', 'dir'], its)],
+}));
+""", encoding="utf-8")
+    record, made = tmp_path / "folders.json", tmp_path / "made"
+    p = subprocess.run([str(Path(node["bin"]) / "node.exe"), str(tmp_path / "t.cjs"),
+                        str(runner.FOLDERS), str(made)], capture_output=True, text=True,
+                       encoding="utf-8", timeout=120, check=False,
+                       env={**os.environ, "PYTHON": sys.executable,
+                            "HASKAP_CS_FOLDERS": str(record)})
+    assert p.returncode == 0, p.stderr[-2000:]
+    got = json.loads(p.stdout.strip().splitlines()[-1])
+    folder = "C:\\some\\folder"
+    assert got["read"] == ["read", folder, str(record)]
+    assert got["protect"] == ["protect", folder]
+    assert got["made"] == [0, 183] and made.is_dir()  # (183: it is there already)
+    assert got["other"] == "other" and got["plain"] == {"plain": 1}
+    assert got["rest"] == ["as it is"] * 10
+
+
+# Its scan, whole, in its Windows jail through the broker against a stand-in model: its pinned
+# Node, Codex and helpers run there; its check of its private folders passes; its model's command
+# is checked by Haskap first and one Haskap refuses never runs; and its own finaliser seals the
+# scan, whose findings come out as SARIF, with its report and history kept.
+@pytest.mark.skipif(sys.platform != "win32", reason="its model's commands are PowerShell's")
+def test_its_scan_runs_jailed_on_windows(tmp_path, entry_home):
+    import json
+    import shutil
+    import subprocess
+    import tempfile
+    from pathlib import Path
+
+    from harness.entries import run as entry_run
+    from harness.runtime import proxy, risk_checker
+    from tests.entries.test_scanner_entries import _ready
+    from tests.support.standin_responses import Responses, call, text, waiting
+
+    if not _ready("codex-security"):
+        pytest.skip("Codex Security is not installed here, or no sandbox")
+    ws = tmp_path / "ws"
+    (ws / "src").mkdir(parents=True)
+    (ws / "src" / "app.py").write_text("import sqlite3\n\ndb.execute('SELECT ' + name)\n",
+                                       encoding="utf-8")
+    for cmd in (["init", "-q", "-b", "main"], ["add", "."],
+                ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm",
+                 "init"]):
+        subprocess.run(["git", "-C", str(ws), *cmd], check=True)
+
+    class Checker:
+        async def check(self, action, **kw):
+            ok = "blocked.txt" not in action.command
+            return risk_checker.Decision(ok, "fine" if ok else "this file is off limits")
+
+    stand = Responses(waiting([
+        call("exec_command", {"cmd": "Get-Content src/app.py"}),
+        call("exec_command", {"cmd": "New-Item \"$env:CODEX_SECURITY_SCAN_DIR\\blocked.txt\""}),
+        call("exec_command", {"cmd": DRAFT}), text("The scan is complete.")]))
+    task = tmp_path / "target.md"
+    task.write_text("Scan the working copy for vulnerabilities.\n", encoding="utf-8")
+    ptmp = Path(tempfile.mkdtemp(prefix="hxc-"))
+    b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
+    try:
+        outcome = entry_run.run_entry(
+            "codex-security", "scan", proxy_state=proxy.ProxyState({}, generations={}),
+            proxy_port=stand.port, provider="openai", workspace=ws,
+            outputs_dir=tmp_path / "out", scratch=tmp_path / "scratch", inputs={"target": task},
+            connection="api_key", model="openai/gpt-5.5", checker=Checker(),
+            broker_path=str(ptmp / broker.SOCKET_NAME), tmp=ptmp)
+    finally:
+        b.stop()
+        stand.close()
+        shutil.rmtree(ptmp, ignore_errors=True)
+    assert outcome.status == "completed", outcome.detail
+    said = [str(i.get("output")) for r in stand.responses() for i in (r["body"] or {}).get("input") or []
+            if isinstance(i, dict) and str(i.get("type")).endswith("call_output")]
+    assert any("SELECT" in x for x in said), said
+    assert any("Haskap's safety check did not allow" in x for x in said), said
+    assert not list((tmp_path / "out").rglob("blocked.txt"))
+    sarif = json.loads((tmp_path / "out" / "findings.sarif.json").read_text(encoding="utf-8"))
+    (found,) = [x for run in sarif["runs"] for x in run["results"]]
+    assert found["ruleId"] == "sql-injection.query-builder"
+    where = found["locations"][0]["physicalLocation"]
+    assert where["artifactLocation"]["uri"].endswith("src/app.py")
+    assert where["region"]["startLine"] == 3
+    kept = json.loads((tmp_path / "out" / "scan" / "scan-manifest.json").read_text("utf-8"))
+    assert kept["scan"]["status"] == "completed" and kept["scan"]["sealedAt"]
+    assert "SQL injection in search" in (tmp_path / "out" / "scan" / "report.md").read_text("utf-8")
+    assert (entry_home / "state" / "workbench.sqlite3").is_file()
 
 
 # ------------------------------------------------------------------ its Codex (shim/codex)
@@ -228,14 +574,7 @@ def test_its_scan_options_and_other_commands_come_from_the_task(tmp_path, monkey
     monkeypatch.setattr(homes, "home", lambda _i: tmp_path / "home")
     e = _entry()
     inst = tmp_path / "inst"
-    (inst / "node" / "bin").mkdir(parents=True)
-    (inst / "node" / "bin" / "node").write_bytes(b"")
-    cs = inst / "node_modules" / "@openai" / "codex-security" / "bin"
-    cs.mkdir(parents=True)
-    (cs / "codex-security.mjs").write_bytes(b"")
-    codex = inst / "node_modules" / "@openai" / "codex-linux-x64" / "vendor" / "x" / "bin" / "codex"
-    codex.parent.mkdir(parents=True)
-    codex.write_bytes(b"")
+    _stand_in(inst)
     (tmp_path / "ws").mkdir()
     task = tmp_path / "target.md"
     task.write_text("Scan it.\ncodex-security: --path src --mode deep --validate\n", encoding="utf-8")
@@ -257,7 +596,7 @@ def test_its_scan_options_and_other_commands_come_from_the_task(tmp_path, monkey
                                   inputs={"task": task})
     task.write_text("command: export --scan latest --format csv\n", encoding="utf-8")
     argv = list(runner.RUNNER.prepare(command).argv)
-    assert argv[2:7] == ["export", "--scan", "latest", "--format", "csv"]
+    assert argv[-5:] == ["export", "--scan", "latest", "--format", "csv"]
     for line in ("command: auth login", "command: mcp add", "Do it."):
         task.write_text(line + "\n", encoding="utf-8")
         with pytest.raises(ValueError):
@@ -269,7 +608,6 @@ def test_its_scan_options_and_other_commands_come_from_the_task(tmp_path, monkey
 # Its integrations: a command: line that uses one is given the person's own account for it
 # and that service's host alone; its scans and other commands get neither; a Cloud upload
 # needs the person's ChatGPT plan (a dry run of a scan's does not).
-@posix_only
 def test_its_integrations_use_the_persons_accounts_and_their_hosts_only(tmp_path,
                                                                         monkeypatch):
     import dataclasses
@@ -285,14 +623,7 @@ def test_its_integrations_use_the_persons_accounts_and_their_hosts_only(tmp_path
     assert set(e.manifest.accounts) == {"github", "linear", "sonar", "github-enterprise"}
     assert e.manifest.network.input_hosts
     inst = tmp_path / "inst"
-    (inst / "node" / "bin").mkdir(parents=True)
-    (inst / "node" / "bin" / "node").write_bytes(b"")
-    cs = inst / "node_modules" / "@openai" / "codex-security" / "bin"
-    cs.mkdir(parents=True)
-    (cs / "codex-security.mjs").write_bytes(b"")
-    codex = inst / "node_modules" / "@openai" / "codex-linux-x64" / "vendor" / "x" / "bin" / "codex"
-    codex.parent.mkdir(parents=True)
-    codex.write_bytes(b"")
+    _stand_in(inst)
     (tmp_path / "ws").mkdir()
     task = tmp_path / "task.md"
     ctx = RunContext(entry=e, entry_point=e.manifest.entry_points[1], install_dir=inst,
@@ -315,10 +646,12 @@ def test_its_integrations_use_the_persons_accounts_and_their_hosts_only(tmp_path
     p = plan("command: import github example/project --format json")
     assert p.hosts == ("api.github.com",) and "GH_TOKEN" not in p.env
     if os.name != "nt":  # Windows has no permission bits: its access lists decide
-        assert keys() == "export GH_TOKEN=ghp-person\n" and sealed.stat().st_mode & 0o077 == 0
-    assert p.argv[:4] == ("/bin/sh", "-c", '. "$0" && rm -f "$0" && exec "$@"', str(sealed))
+        assert sealed.stat().st_mode & 0o077 == 0
+    assert keys() == "export GH_TOKEN=ghp-person\n"
+    shell = _keys_shell()
+    assert p.argv[:len(shell) + 3] == (*shell, *READS_KEYS, str(sealed))
     assert "--auth" not in p.argv and "import" in p.argv
-    assert str(inst / "gh" / "bin") in p.env["PATH"].split(":")
+    assert str(inst / "gh" / "bin") in p.env["PATH"].split(os.pathsep)
     assert "CODEX_SECURITY_ENABLE_EXTERNAL_IMPORTS" not in p.env
     p = plan("command: import github-advisories example/project --format json")
     assert p.env["CODEX_SECURITY_ENABLE_EXTERNAL_IMPORTS"] == "1"
@@ -327,7 +660,7 @@ def test_its_integrations_use_the_persons_accounts_and_their_hosts_only(tmp_path
     assert keys() == "export CODEX_SECURITY_LINEAR_API_KEY=lin-person\n"
     sealed.unlink()
     p = plan("command: publish scan --scan latest --to linear --linear-team TEAM --dry-run")
-    assert p.hosts == () and keys() == "" and p.argv[0] != "/bin/sh"
+    assert p.hosts == () and keys() == "" and p.argv[0] != shell[0]
     # A command that runs its model is given the run's model and auth.
     assert "--auth" in plan("command: validate findings.json").argv
     # Its own Codex never sees either secret in a command it runs.
@@ -360,14 +693,14 @@ def test_its_integrations_use_the_persons_accounts_and_their_hosts_only(tmp_path
 
 # Its GitHub collector in its jail signs in through the pinned gh with the person's token
 # (`gh auth token`): offline here, it gets as far as GitHub's API, which it cannot reach.
-def test_its_github_import_signs_in_through_its_gh_in_its_jail(tmp_path, monkeypatch):
-    from harness.entries import accounts, homes, install
+def test_its_github_import_signs_in_through_its_gh_in_its_jail(tmp_path, monkeypatch, entry_home):
+    from adapters.codex_security_adapter import runner
+    from harness.entries import accounts, install
     from tests.entries.test_scanner_entries import _ready, scan
 
-    if not _ready("codex-security") or not (install.installed(_entry()) / "gh" / "bin"
-                                            / "gh").is_file():
+    if not _ready("codex-security") or not (install.installed(_entry())
+                                            / runner.GH).is_file():
         pytest.skip("Codex Security (with its gh) is not installed here, or no sandbox")
-    monkeypatch.setattr(homes, "home", lambda _i: tmp_path / "home")
     monkeypatch.setattr(accounts, "env_for", lambda _m: {"GH_TOKEN": "ghp-not-a-real-token"})
     task = tmp_path / "task.md"
     task.write_text("command: import github example/project --format json\n", encoding="utf-8")
@@ -386,7 +719,6 @@ def test_its_github_import_signs_in_through_its_gh_in_its_jail(tmp_path, monkeyp
 # pointed at that server by GH_HOST (upstream's githubImportHost), signed in by
 # GH_ENTERPRISE_TOKEN (gh's own variable for a server's host) from the private file; its
 # server's own host alone, on 443; a <name>.ghe.com host through api.<host> on GH_TOKEN.
-@posix_only
 def test_its_github_import_reaches_the_persons_github_enterprise_server(tmp_path,
                                                                          monkeypatch):
     from adapters.codex_security_adapter import runner
@@ -397,14 +729,7 @@ def test_its_github_import_reaches_the_persons_github_enterprise_server(tmp_path
     monkeypatch.setattr(accounts, "env_for", lambda _m: dict(saved))
     e = _entry()
     inst = tmp_path / "inst"
-    (inst / "node" / "bin").mkdir(parents=True)
-    (inst / "node" / "bin" / "node").write_bytes(b"")
-    cs = inst / "node_modules" / "@openai" / "codex-security" / "bin"
-    cs.mkdir(parents=True)
-    (cs / "codex-security.mjs").write_bytes(b"")
-    codex = inst / "node_modules" / "@openai" / "codex-linux-x64" / "vendor" / "x" / "bin" / "codex"
-    codex.parent.mkdir(parents=True)
-    codex.write_bytes(b"")
+    _stand_in(inst)
     (tmp_path / "ws").mkdir()
     task = tmp_path / "task.md"
     ctx = RunContext(entry=e, entry_point=e.manifest.entry_points[1], install_dir=inst,
@@ -423,7 +748,7 @@ def test_its_github_import_reaches_the_persons_github_enterprise_server(tmp_path
     assert p.hosts == ("ghe.example.internal",)
     assert p.env["GH_HOST"] == "ghe.example.internal" and "GH_ENTERPRISE_TOKEN" not in p.env
     assert sealed.read_text(encoding="utf-8") == "export GH_ENTERPRISE_TOKEN=ghe-person\n"
-    assert str(inst / "gh" / "bin") in p.env["PATH"].split(":")
+    assert str(inst / "gh" / "bin") in p.env["PATH"].split(os.pathsep)
     # Both connected: github.com unless the task's line picks the server.
     saved["GH_TOKEN"] = "ghp-person"
     p = plan("command: import github team/app\n")
@@ -455,15 +780,15 @@ def test_its_github_import_reaches_the_persons_github_enterprise_server(tmp_path
 # The same in its jail: the pinned gh gives its collector the server's token for that host
 # (`gh auth token --hostname <host>`), which then asks the server's own API through its way
 # out (offline here, the host is not reached: no "sign-in is required").
-def test_its_github_enterprise_import_signs_in_through_its_gh_in_its_jail(tmp_path,
-                                                                          monkeypatch):
-    from harness.entries import accounts, homes, install, way_out
+def test_its_github_enterprise_import_signs_in_through_its_gh_in_its_jail(
+        tmp_path, monkeypatch, entry_home):
+    from adapters.codex_security_adapter import runner
+    from harness.entries import accounts, install, way_out
     from tests.entries.test_scanner_entries import _ready, scan
 
-    if not _ready("codex-security") or not (install.installed(_entry()) / "gh" / "bin"
-                                            / "gh").is_file():
+    if not _ready("codex-security") or not (install.installed(_entry())
+                                            / runner.GH).is_file():
         pytest.skip("Codex Security (with its gh) is not installed here, or no sandbox")
-    monkeypatch.setattr(homes, "home", lambda _i: tmp_path / "home")
     monkeypatch.setattr(accounts, "env_for", lambda _m: {
         "GH_HOST": "ghe.example.invalid", "GH_ENTERPRISE_TOKEN": "ghe-not-a-real-token"})
     task = tmp_path / "task.md"
@@ -486,15 +811,15 @@ def test_its_github_enterprise_import_signs_in_through_its_gh_in_its_jail(tmp_pa
 # refusing a token that is not real (a real one lists the repository's alerts).
 @pytest.mark.skipif("api.github.com" not in __import__("os").environ.get(
     "HASKAP_NETWORK_ALLOW", "").split(","), reason="reaches api.github.com (HASKAP_NETWORK_ALLOW)")
-def test_its_github_import_reaches_github_through_its_way_out(tmp_path, monkeypatch):
-    from harness.entries import accounts, homes, install, way_out
+def test_its_github_import_reaches_github_through_its_way_out(tmp_path, monkeypatch, entry_home):
+    from adapters.codex_security_adapter import runner
+    from harness.entries import accounts, install, way_out
     from tests.entries.test_scanner_entries import _ready, scan
 
-    if not _ready("codex-security") or not (install.installed(_entry()) / "gh" / "bin"
-                                            / "gh").is_file():
+    if not _ready("codex-security") or not (install.installed(_entry())
+                                            / runner.GH).is_file():
         pytest.skip("Codex Security (with its gh) is not installed here, or no sandbox")
     monkeypatch.setattr("harness.paths.local_only", lambda: False)
-    monkeypatch.setattr(homes, "home", lambda _i: tmp_path / "home")
     monkeypatch.setattr(accounts, "env_for", lambda _m: {"GH_TOKEN": "ghp-not-a-real-token"})
     task = tmp_path / "task.md"
     task.write_text("command: import github octocat/Hello-World --format json\n", encoding="utf-8")
@@ -514,7 +839,6 @@ def test_its_github_import_reaches_github_through_its_way_out(tmp_path, monkeypa
 # own variables, that region's two hosts alone, the pinned CLI as a private copy it may run
 # found on PATH, and its external-imports opt-in; a saved capture's replay is given none of
 # them; a region its collector does not accept, or no account, is refused.
-@posix_only
 def test_its_sonar_import_uses_the_persons_sonarqube_cloud_account(tmp_path, monkeypatch):
     import json
 
@@ -528,31 +852,26 @@ def test_its_sonar_import_uses_the_persons_sonarqube_cloud_account(tmp_path, mon
     assert "sonar" in accounts.ACCOUNTS and [f.env for f in accounts.ACCOUNTS["sonar"].fields] \
         == ["SONARQUBE_CLI_TOKEN", "SONARQUBE_CLI_ORG", "SONARQUBE_CLI_SERVER"]
     # Its pinned SonarQube CLI, one download for each platform SonarSource publishes.
-    for plat in ("linux-x64", "linux-arm64", "darwin-arm64"):
-        (d,) = [d for d in e.manifest.install.extra[plat] if d.to == runner.SONAR]
+    published = {"linux-x64": "sonar", "linux-arm64": "sonar", "darwin-arm64": "sonar",
+                 "windows-x64": "sonar.exe"}
+    for plat, name in published.items():
+        (d,) = [d for d in e.manifest.install.extra[plat] if d.to == f"sonar/{name}"]
         assert d.url.startswith("https://binaries.sonarsource.com/Distribution/sonarqube-cli/")
-    # SonarSource publishes none for an Intel Mac or Windows: said plainly, by platform.
+    # SonarSource publishes none for an Intel Mac or Windows on Arm: said plainly, by platform.
     real = install.platform_key()
-    for plat, where in (("darwin-x64", "an Intel Mac"), ("windows-x64", "Windows")):
+    for plat, where in (("darwin-x64", "an Intel Mac"), ("windows-arm64", "Windows on Arm")):
         monkeypatch.setattr(install, "platform_key", lambda plat=plat: plat)
         assert f"not available on {where}" in runner.sonar_cli_missing(e.manifest)
         assert "Apple silicon" in runner.sonar_cli_missing(e.manifest)
-    for plat in ("linux-x64", "linux-arm64", "darwin-arm64"):
+    for plat in published:
         monkeypatch.setattr(install, "platform_key", lambda plat=plat: plat)
         assert runner.sonar_cli_missing(e.manifest) == ""
     monkeypatch.setattr(install, "platform_key", lambda: real)
     inst = tmp_path / "inst"
-    (inst / "node" / "bin").mkdir(parents=True)
-    (inst / "node" / "bin" / "node").write_bytes(b"")
-    cs = inst / "node_modules" / "@openai" / "codex-security" / "bin"
-    cs.mkdir(parents=True)
-    (cs / "codex-security.mjs").write_bytes(b"")
-    codex = inst / "node_modules" / "@openai" / "codex-linux-x64" / "vendor" / "x" / "bin" / "codex"
-    codex.parent.mkdir(parents=True)
-    codex.write_bytes(b"")
+    _stand_in(inst)
     (inst / "sonar").mkdir()
-    (inst / "sonar" / "sonar").write_bytes(b"sonar-cli-bytes")
-    (inst / "sonar" / "sonar").chmod(0o444)
+    (inst / runner.SONAR).write_bytes(b"sonar-cli-bytes")
+    (inst / runner.SONAR).chmod(0o444)
     (tmp_path / "ws").mkdir()
     task = tmp_path / "task.md"
     ctx = RunContext(entry=e, entry_point=e.manifest.entry_points[1], install_dir=inst,
@@ -570,17 +889,20 @@ def test_its_sonar_import_uses_the_persons_sonarqube_cloud_account(tmp_path, mon
     p = plan("command: import sonar --sonar-project person-org_app --dry-run --format json")
     assert p.hosts == ("sonarcloud.io", "api.sonarcloud.io")
     assert sealed.read_text(encoding="utf-8") == "export SONARQUBE_CLI_TOKEN=squ-person\n"
-    assert "SONARQUBE_CLI_TOKEN" not in p.env and p.argv[0] == "/bin/sh"
+    assert "SONARQUBE_CLI_TOKEN" not in p.env
+    shell = _keys_shell()
+    assert p.argv[:len(shell)] == shell
     assert p.env["SONARQUBE_CLI_ORG"] == "person-org"
     assert p.env["SONARQUBE_CLI_SERVER"] == "https://sonarcloud.io"
     assert p.env["CODEX_SECURITY_ENABLE_EXTERNAL_IMPORTS"] == "1"
     assert p.env["HTTPS_PROXY"] == f"http://127.0.0.1:{broker.PROXY_PORT}"
     assert p.env["DO_NOT_TRACK"] == "1"
     # Its private copy, the download's bytes, which only its owner may run.
-    copy = tmp_path / "s" / runner.SONAR_COPY / "sonar"
-    assert str(copy.parent) in p.env["PATH"].split(":")
+    copy = tmp_path / "s" / runner.SONAR_COPY / ("sonar" + runner.EXE)
+    assert str(copy.parent) in p.env["PATH"].split(os.pathsep)
+    assert copy.read_bytes() == b"sonar-cli-bytes"
     if os.name != "nt":  # Windows has no permission bits: its access lists decide
-        assert copy.read_bytes() == b"sonar-cli-bytes" and copy.stat().st_mode & 0o777 == 0o500
+        assert copy.stat().st_mode & 0o777 == 0o500
     assert any('"SONARQUBE_CLI_TOKEN"' in x for x in json.loads(p.env["HASKAP_CS_SETTINGS"]))
     # Its US region's own hosts.
     saved["SONARQUBE_CLI_SERVER"] = "https://sonarqube.us/"
@@ -592,7 +914,7 @@ def test_its_sonar_import_uses_the_persons_sonarqube_cloud_account(tmp_path, mon
                  "command: import sonar --format json --yes -- capture.json"):
         p = plan(line)
         assert p.hosts == () and not sealed.exists() and "SONARQUBE_CLI_ORG" not in p.env
-        assert str(tmp_path / "s" / runner.SONAR_COPY) not in p.env["PATH"].split(":")
+        assert str(tmp_path / "s" / runner.SONAR_COPY) not in p.env["PATH"].split(os.pathsep)
         assert p.env["CODEX_SECURITY_ENABLE_EXTERNAL_IMPORTS"] == "1"
     # Its collector accepts SonarQube Cloud's EU and US regions only.
     for server in ("https://sonarqube.au", "https://sonar.example.org"):
@@ -745,12 +1067,12 @@ class _SonarCloud:
 # `sonar auth login`), its collector reads the project's open security issue, and its preview
 # saves the capture in its home; then the capture's replay imports it with no network at all.
 # Everything it reached was its region's two hosts, on 443, and nothing else was tried.
-def test_its_sonar_import_runs_jailed_and_reaches_only_its_regions_hosts(tmp_path,
-                                                                        monkeypatch):
+def test_its_sonar_import_runs_jailed_and_reaches_only_its_regions_hosts(
+        tmp_path, monkeypatch, entry_home):
     import subprocess
 
     from adapters.codex_security_adapter import runner
-    from harness.entries import accounts, homes, install, way_out
+    from harness.entries import accounts, install, way_out
     from tests.entries.test_scanner_entries import _ready, scan
 
     if not _ready("codex-security") or not (install.installed(_entry())
@@ -766,16 +1088,13 @@ def test_its_sonar_import_runs_jailed_and_reaches_only_its_regions_hosts(tmp_pat
     token = "squ-stand-in-" + __import__("secrets").token_hex(8)
     cloud = _SonarCloud(certs / "leaf.pem", certs / "leaf.key", token)
     # (Its home is private, as Haskap keeps it: it refuses to write under a shared folder.)
-    (tmp_path / "home").mkdir(mode=0o700)
-    tmp_path.chmod(0o700)
-    monkeypatch.setattr(homes, "home", lambda _i: tmp_path / "home")
     monkeypatch.setattr(accounts, "env_for", lambda _m: {"SONARQUBE_CLI_TOKEN": token,
                                                          "SONARQUBE_CLI_ORG": ORG})
     ws = tmp_path / "ws"
     (ws / "src").mkdir(parents=True)
     (ws / "src" / "app.py").write_text("import sqlite3\n\ndb.execute('SELECT ' + name)\n", encoding="utf-8")
-    git = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
-           "PATH": "/usr/bin:/bin", "HOME": str(tmp_path)}
+    git = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", **_base_env(),
+           "HOME": str(tmp_path)}
     for cmd in (["init", "-q", "-b", "main"], ["remote", "add", "origin", REPO + ".git"],
                 ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@example.invalid",
                                "commit", "-qm", "init"]):
@@ -807,17 +1126,18 @@ def test_its_sonar_import_runs_jailed_and_reaches_only_its_regions_hosts(tmp_pat
     assert set(g.reached()) <= {f"{h}:443" for h in hosts} and g.reached()
     assert not g.refused(), g.refused()
     # Its preview names the capture it saved in its home, with the issue in it.
-    captures = sorted((tmp_path / "home" / "state" / "imports" / "sonar").glob("*.json"))
+    captures = sorted((entry_home / "state" / "imports" / "sonar").glob("*.json"))
     assert len(captures) == 1, captures
     assert "AX-1" in captures[0].read_text(encoding="utf-8")
-    db = tmp_path / "home" / "state" / "workbench.sqlite3"
+    db = entry_home / "state" / "workbench.sqlite3"
     assert not db.exists() or b"AX-1" not in db.read_bytes()
     # Its run's copy of the CLI and the token's file are gone.
     assert not (tmp_path / "scratch" / runner.SONAR_COPY).exists()
     assert not (tmp_path / "scratch" / runner.SEALED).exists()
 
     # The capture's replay, confirmed: imported locally, with no Sonar server reached.
-    task.write_text(f"command: import sonar {captures[0]} --yes --format json\n", encoding="utf-8")
+    task.write_text(f"command: import sonar {shlex.quote(str(captures[0]))} --yes "
+                    "--format json\n", encoding="utf-8")
     outcome, _out, _g = scan("codex-security", ws, tmp_path, point_id="command",
                              inputs={"task": task})
     assert outcome.status == "completed", outcome.detail
@@ -830,11 +1150,12 @@ def test_its_sonar_import_runs_jailed_and_reaches_only_its_regions_hosts(tmp_pat
 # their project's issues, as against the stand-in above). No personal credential is used.
 @pytest.mark.skipif("sonarcloud.io" not in __import__("os").environ.get(
     "HASKAP_NETWORK_ALLOW", "").split(","), reason="reaches sonarcloud.io (HASKAP_NETWORK_ALLOW)")
-def test_its_sonar_import_reaches_sonarqube_cloud_through_its_way_out(tmp_path, monkeypatch):
+def test_its_sonar_import_reaches_sonarqube_cloud_through_its_way_out(
+        tmp_path, monkeypatch, entry_home):
     import secrets
 
     from adapters.codex_security_adapter import runner
-    from harness.entries import accounts, homes, install, way_out
+    from harness.entries import accounts, install, way_out
     from tests.entries.test_scanner_entries import _ready, scan
 
     if not _ready("codex-security") or not (install.installed(_entry())
@@ -842,9 +1163,6 @@ def test_its_sonar_import_reaches_sonarqube_cloud_through_its_way_out(tmp_path, 
         pytest.skip("Codex Security (with its SonarQube CLI) is not installed here, or no "
                     "sandbox")
     monkeypatch.setattr("harness.paths.local_only", lambda: False)
-    (tmp_path / "home").mkdir(mode=0o700)
-    tmp_path.chmod(0o700)
-    monkeypatch.setattr(homes, "home", lambda _i: tmp_path / "home")
     monkeypatch.setattr(accounts, "env_for", lambda _m: {
         "SONARQUBE_CLI_TOKEN": "squ_" + secrets.token_hex(20),
         "SONARQUBE_CLI_ORG": "haskap-test-" + secrets.token_hex(4)})
@@ -964,14 +1282,7 @@ def test_its_cloud_publication_is_signed_in_by_the_runs_grant_alone(tmp_path, mo
     monkeypatch.setattr("harness.entries.accounts.env_for", lambda _m: {})
     e = _entry()
     inst = tmp_path / "inst"
-    (inst / "node" / "bin").mkdir(parents=True)
-    (inst / "node" / "bin" / "node").write_bytes(b"")
-    cs = inst / "node_modules" / "@openai" / "codex-security" / "bin"
-    cs.mkdir(parents=True)
-    (cs / "codex-security.mjs").write_bytes(b"")
-    codex = inst / "node_modules" / "@openai" / "codex-linux-x64" / "vendor" / "x" / "bin" / "codex"
-    codex.parent.mkdir(parents=True)
-    codex.write_bytes(b"")
+    _stand_in(inst)
     (tmp_path / "ws").mkdir()
     task = tmp_path / "task.md"
     ctx = RunContext(entry=e, entry_point=e.manifest.entry_points[1], install_dir=inst,
@@ -1002,7 +1313,9 @@ def test_its_cloud_publication_is_signed_in_by_the_runs_grant_alone(tmp_path, mo
         assert p.env["CODEX_SECURITY_CLOUD_BASE_URL"] == \
             f"http://127.0.0.1:{broker.PROXY_PORT}/aardvark"
         assert p.env["CODEX_SECURITY_CLOUD_WEB_URL"] == runner.CLOUD_WEB
-        assert p.argv[1:3] == ("--import", runner.GATE.as_uri()) and runner.GATE.is_file()
+        at = p.argv.index("--import")
+        assert p.argv[at + 1] == runner.GATE.as_uri() and runner.GATE.is_file()
+        assert at < next(n for n, a in enumerate(p.argv) if a.endswith("codex-security.mjs"))
         doc = json.loads(auth.read_text(encoding="utf-8"))
         assert doc["tokens"]["access_token"] == "hx-grant"
         assert doc["tokens"]["account_id"].startswith(runner.MARKER)
@@ -1128,8 +1441,8 @@ def test_the_proxys_cloud_route_sends_only_its_requests_on_the_persons_signin(tm
 # upload; on a yes the stand-in got exactly that with the person's ChatGPT token and account
 # id, through Haskap's proxy, recorded; on a no nothing at all was sent.
 @pytest.mark.parametrize("choice", [0, 2])
-def test_its_cloud_upload_runs_jailed_on_the_persons_chatgpt_signin(tmp_path, monkeypatch,
-                                                                    choice):
+def test_its_cloud_upload_runs_jailed_on_the_persons_chatgpt_signin(
+        tmp_path, monkeypatch, entry_home, choice):
     import dataclasses
     import json
     import shutil
@@ -1138,7 +1451,7 @@ def test_its_cloud_upload_runs_jailed_on_the_persons_chatgpt_signin(tmp_path, mo
     from pathlib import Path
 
     from adapters.codex_security_adapter import runner
-    from harness.entries import ask_person, homes
+    from harness.entries import ask_person
     from harness.entries import run as entry_run
     from harness.runtime import proxy
     from tests.entries.test_scanner_entries import _ready
@@ -1149,9 +1462,6 @@ def test_its_cloud_upload_runs_jailed_on_the_persons_chatgpt_signin(tmp_path, mo
     monkeypatch.setitem(proxy.AARDVARK_UPSTREAM, "aardvark",
                         f"http://127.0.0.1:{cloud.port}/backend-api/aardvark")
     person = _chatgpt_signin(monkeypatch, tmp_path / "subs", "acct-person-3")
-    (tmp_path / "home").mkdir(mode=0o700)
-    tmp_path.chmod(0o700)
-    monkeypatch.setattr(homes, "home", lambda _i: tmp_path / "home")
     ws = tmp_path / "ws"
     ws.mkdir()
     (ws / "findings.csv").write_text(CLOUD_CSV, encoding="utf-8")
@@ -1182,7 +1492,8 @@ def test_its_cloud_upload_runs_jailed_on_the_persons_chatgpt_signin(tmp_path, mo
     threading.Thread(target=answer, daemon=True).start()
     p = proxy.Proxy({}, generations={}).start()
     port = int(p.base_url.rsplit(":", 1)[1])
-    ptmp = Path(tempfile.mkdtemp(prefix="hxc-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxc-",
+                                 dir="/tmp" if os.name != "nt" else None))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
 
     class NoChecks:
@@ -1206,7 +1517,7 @@ def test_its_cloud_upload_runs_jailed_on_the_persons_chatgpt_signin(tmp_path, mo
     seen = json.dumps(jailed["plan"], default=str) + jailed["auth"]
     assert person not in seen and "acct-person-3" not in seen
     assert json.loads(jailed["auth"])["tokens"]["access_token"].startswith("hx-")
-    assert not (tmp_path / "home" / "state" / runner.CRED_HOME / "auth.json").exists()
+    assert not (entry_home / "state" / runner.CRED_HOME / "auth.json").exists()
     # It asked once, showing the finding it would upload and where.
     assert len(asked) == 1, asked
     assert "Unsafe archive extraction" in asked[0] and "src/extract.py:41" in asked[0]
@@ -1299,8 +1610,9 @@ console.log(JSON.stringify(out));
         proc = subprocess.run(
             [str(node), "--import", runner.GATE.as_uri(), str(tmp_path / "s.mjs")],
             capture_output=True, text=True, timeout=60, check=False,
-            env={"PATH": "/usr/bin:/bin", "CODEX_SECURITY_CLOUD_BASE_URL": base,
-                 "HASKAP_CLOUD_OUT": str(out), "HASKAP_ASK_SOCKET": str(sock_path)})
+            env={**_base_env(), "CODEX_SECURITY_CLOUD_BASE_URL": base,
+                 "HASKAP_CLOUD_OUT": str(out), "HASKAP_ASK_SOCKET": str(sock_path),
+                 "PYTHON": sys.executable})
     finally:
         srv.close()
         cloud.close()
@@ -1580,7 +1892,7 @@ def test_its_cloud_findings_runs_codex_with_its_skill_on_the_grant_alone(tmp_pat
 # model found the connector's tools by tool search (only the skill's reads: no other app's
 # tool, no write), read the account and the findings through it, and answered; the Apps server
 # got the person's ChatGPT token and account id and never the grant; its jail held neither.
-def test_its_cloud_findings_reads_cloud_jailed_through_the_proxy(tmp_path, monkeypatch):
+def test_its_cloud_findings_reads_cloud_jailed_through_the_proxy(tmp_path, monkeypatch, entry_home):
     import dataclasses
     import json
     import shutil
@@ -1589,7 +1901,6 @@ def test_its_cloud_findings_reads_cloud_jailed_through_the_proxy(tmp_path, monke
     from types import SimpleNamespace
 
     from adapters.codex_security_adapter import runner
-    from harness.entries import homes
     from harness.entries import run as entry_run
     from harness.runtime import dispatch_gate, proxy
     from tests.entries.test_scanner_entries import _ready
@@ -1602,8 +1913,6 @@ def test_its_cloud_findings_reads_cloud_jailed_through_the_proxy(tmp_path, monke
     monkeypatch.setattr(dispatch_gate, "decide",
                         lambda *a, **k: SimpleNamespace(ok=True, billing="api"))
     person = _chatgpt_signin(monkeypatch, tmp_path / "subs", "acct-person-6")
-    (tmp_path / "home").mkdir(mode=0o700)
-    monkeypatch.setattr(homes, "home", lambda _i: tmp_path / "home")
     ws = tmp_path / "ws"
     ws.mkdir()
     task = tmp_path / "task.md"
@@ -1619,7 +1928,8 @@ def test_its_cloud_findings_reads_cloud_jailed_through_the_proxy(tmp_path, monke
             return plan
 
     p = proxy.Proxy({"OPENAI_API_KEY": "sk-test"}, generations={}).start()
-    ptmp = Path(tempfile.mkdtemp(prefix="hxf-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxf-",
+                                 dir="/tmp" if os.name != "nt" else None))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
 
     class NoChecks:
@@ -1695,7 +2005,7 @@ def test_the_proxys_cloud_route_reaches_codex_security_cloud(tmp_path, monkeypat
     assert rec and rec[0].status == 401 and rec[0].provider == "chatgpt"
 
 
-def test_two_runs_reaching_its_cloud_sign_it_in_one_at_a_time(tmp_path, monkeypatch):
+def test_two_runs_reaching_its_cloud_sign_it_in_one_at_a_time(tmp_path, monkeypatch, entry_home):
     # Its one credential home is shared by its runs: a second run's Cloud sign-in waits for
     # the first to end, never replacing or removing the first's file, and a run that ends
     # removes only its own (cloud_signin, forget_cloud_signin, forget_stale_cloud_signin).
@@ -1705,11 +2015,8 @@ def test_two_runs_reaching_its_cloud_sign_it_in_one_at_a_time(tmp_path, monkeypa
     from types import SimpleNamespace
 
     from adapters.codex_security_adapter import runner
-    from harness.entries import homes
 
     _chatgpt_signin(monkeypatch, tmp_path / "subs", "acct-person-9")
-    (tmp_path / "home").mkdir(mode=0o700)
-    monkeypatch.setattr(homes, "home", lambda _i: tmp_path / "home")
     entry = SimpleNamespace(id="codex-security")
 
     def ctx(token):
@@ -1751,7 +2058,6 @@ def test_two_runs_reaching_its_cloud_sign_it_in_one_at_a_time(tmp_path, monkeypa
 
 
 # An option's value is not taken for the subcommand: `-c k=v exec` is still exec.
-@posix_only
 def test_its_codex_finds_the_subcommand_after_options_with_values(tmp_path):
     code, given, _ = _shim(tmp_path, "-c", "k=v", "--profile", "p", "exec", "--json")
     assert code == 0

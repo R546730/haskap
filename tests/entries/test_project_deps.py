@@ -103,9 +103,6 @@ def test_a_failed_install_leaves_the_entry_without_them(world):
 
 # (They are given to the Linux and macOS entries that run a project's code, Pynguin, mutmut and
 # CrewAI, whose jails join PYTHONPATH with ":".)
-@pytest.mark.skipif(sys.platform == "win32",
-                    reason="a project's dependencies are given to Pynguin, mutmut and CrewAI, "
-                           "which run only on Linux and macOS")
 def test_a_python_started_with_them_finds_them_after_its_own(world, tmp_path):
     ctx, project, _asked, _result = world
     (project / "requirements.txt").write_text("humanize\n", encoding="utf-8")

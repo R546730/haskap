@@ -2004,6 +2004,13 @@ def _place(d, got: Path, work: Path, unpacked: Path | None = None) -> None:
     elif getattr(d, "debs", False):
         target.mkdir(parents=True, exist_ok=True)
         _untar_debs(got, d, target)
+    elif d.unpack == "tar.zst":
+        target.mkdir(parents=True, exist_ok=True)
+        try:
+            with _zst_tar(got, Path(d.url).name) as tar:
+                _extract_tar(tar, target, d.strip, d.only, d.skip, Path(d.url))
+        except (tarfile.TarError, OSError) as exc:
+            _refuse(f"refused: {Path(d.url).name} could not be unpacked: {exc}")
     else:
         target.mkdir(parents=True, exist_ok=True)
         try:
@@ -2012,6 +2019,30 @@ def _place(d, got: Path, work: Path, unpacked: Path | None = None) -> None:
                 _extract_tar(tar, target, d.strip, d.only, d.skip, Path(d.url))
         except (tarfile.TarError, OSError) as exc:
             _refuse(f"refused: {Path(d.url).name} could not be unpacked: {exc}")
+
+
+# Returns: The checked zstd-compressed tar ``got`` (download ``name``), opened for reading:
+#   decompressed by the zstandard module (one of Haskap's own locked dependencies), at most
+#   MAX_DEB_DATA bytes.
+# Errors: InstallError when it cannot be decompressed here or decompresses to more.
+def _zst_tar(got: Path, name: str) -> tarfile.TarFile:
+    import io
+
+    try:
+        import zstandard
+    except ImportError:
+        _refuse(f"refused: {name} is zstd-compressed, and the zstandard module is not installed")
+    plain = io.BytesIO()
+    try:
+        with open(got, "rb") as f, zstandard.ZstdDecompressor().stream_reader(f) as reader:
+            while chunk := reader.read(1 << 20):
+                plain.write(chunk)
+                if plain.tell() > MAX_DEB_DATA:
+                    _refuse(f"refused: {name} decompresses to more than {MAX_DEB_DATA} bytes")
+    except zstandard.ZstdError as exc:
+        _refuse(f"refused: {name} could not be decompressed: {exc}")
+    plain.seek(0)
+    return tarfile.open(fileobj=plain, mode="r:")
 
 
 # Places the checked Windows installer, 7z archive or Windows Installer package ``got``

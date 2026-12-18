@@ -145,9 +145,11 @@ export function parts(text, head, module = true) {
 // Returns: Haskap's answer ({allowed, reason}) about ``commands``; every failure a refusal.
 function ask(commands) {
 	if (!spec.check) return { allowed: false, reason: "Haskap's safety check is not reachable" };
-	const r = spawnSync("/usr/bin/python3", ["-I", spec.check], {
+	// (On Windows the jail's trusted Python, which starts only with Windows' own folder named.)
+	const r = spawnSync(spec.python || "/usr/bin/python3", ["-I", spec.check], {
 		input: JSON.stringify({ commands, cwd: process.cwd() }),
-		env: { HASKAP_RISK_SOCKET: spec.risk_socket || "" },
+		env: { HASKAP_RISK_SOCKET: spec.risk_socket || "",
+			...(process.platform === "win32" ? { SystemRoot: process.env.SystemRoot || "" } : {}) },
 		timeout: ASK_TIMEOUT_MS * Math.max(commands.length, 1), encoding: "utf8",
 	});
 	try {

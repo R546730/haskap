@@ -297,8 +297,8 @@ def test_its_brief_says_how_it_runs_here(tmp_path, monkeypatch):
     assert "mcp__haskap-ask__ask_person" in raw
     monkeypatch.setattr(packs, "tools", lambda pack: (tmp_path / "inst", ()))
     text = packs.brief(e, tmp_path / "out", point=e.manifest.entry_points[0])
-    assert str(e.source_dir) in text and "{source}" not in text and "{install}" not in text
-    assert f"{tmp_path / 'inst'}/gstack/.agents/skills/gstack-claude-code/SKILL.md" in text
+    assert e.source_dir.as_posix() in text and "{source}" not in text and "{install}" not in text
+    assert f"{(tmp_path / 'inst').as_posix()}/gstack/.agents/skills/gstack-claude-code/SKILL.md" in text
     lowered = text.lower()
     assert "~/.claude/skills/gstack" in text and "never push" in lowered
     assert "pull request" in lowered and "gstack-claude-code" in text

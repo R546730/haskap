@@ -84,16 +84,23 @@ def test_an_interpreters_folder_is_shared_with_containers_once(tmp_path):
     assert windows_sandbox.dacl_sddl(str(folder)) == before
 
 
+# ``stock``: under a folder no container may even look at, whose access list its owner may not
+#   change, as a PC's own C:\ and C:\Users are (git looks at every folder above a repository):
+#   it is looked at as holding the way down alone, with no administrator's setting.
 @ready
-def test_git_runs_confined_in_a_copy_and_reads_nothing_else(tmp_path):
+@pytest.mark.parametrize("stock", [False, True])
+def test_git_runs_confined_in_a_copy_and_reads_nothing_else(tmp_path, stock):
     from harness.runtime import confine, host_git
+    from tests.native_runtime.test_windows_exec_guard import _owner_may_only_read
 
+    if stock:
+        tmp_path = tmp_path / "stock"
+        tmp_path.mkdir()
     repo, outside = tmp_path / "repo", tmp_path / "outside.txt"
     repo.mkdir()
-    from tests.host.host_world import needs_sandboxed_git
-
-    needs_sandboxed_git(repo)
     outside.write_text("not for it\n", encoding="utf-8")
+    if stock:
+        _owner_may_only_read(tmp_path)
     host_git.run(repo, "init", "-q")
     (repo / "a.txt").write_text("hello\n", encoding="utf-8")
     assert host_git.run_confined(repo, "add", "a.txt", writable=[repo]).returncode == 0

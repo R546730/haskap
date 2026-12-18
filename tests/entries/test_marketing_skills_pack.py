@@ -16,7 +16,6 @@ import shutil
 import socket
 import ssl
 import subprocess
-import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -86,7 +85,7 @@ def test_its_brief_names_its_scripts_by_their_real_path(tmp_path, monkeypatch):
     monkeypatch.setattr(install, "installed", lambda entry: tmp_path)
     text = packs.brief(e, tmp_path / "out")
     script = e.source_dir / "skills/reverse-engineer-marketing/scripts/teardown.mjs"
-    assert f"node {e.source_dir}/skills/reverse-engineer-marketing/scripts/teardown.mjs" in text
+    assert f"node {e.source_dir.as_posix()}/skills/reverse-engineer-marketing/scripts/teardown.mjs" in text
     assert "import.meta.url === pathToFileURL(process.argv[1]" in script.read_text(encoding="utf-8")
 
 
@@ -108,13 +107,11 @@ SITEMAP = ("<?xml version='1.0'?><urlset xmlns='http://www.sitemaps.org/schemas/
 # site's robots.txt and sitemap over TLS (a public-looking name pointed at it), and writes the
 # page families; every connection is recorded.
 @pytest.mark.skipif(not _jail_ready(), reason="Marketing Skills or bubblewrap is not installed")
-@pytest.mark.skipif(sys.platform == "win32", reason=(
-    "Windows gives no jail the public-web way out yet (the broker refuses it: sending every "
-    "connection through Haskap's checks there needs an administrator)"))
 def test_the_jail_runs_its_collector_through_the_public_web_way_out(tmp_path, monkeypatch):
     from harness.entries import way_out
     from harness.runtime import browser_gate
     from harness.runtime.run_env import subprocess_env
+    from tests.entries.test_anthropic_skills_pack import _shell
     from tests.entries.test_blender_mcp_adapter import _stand_in_certs
 
     name, addr = "farm.haskap-stand-in.org", "93.184.215.14"
@@ -162,7 +159,7 @@ def test_the_jail_runs_its_collector_through_the_public_web_way_out(tmp_path, mo
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[run])
     req = {"entry": "claude-code", "pack": "marketing-skills",
            "proxy_socket": "/tmp/" + gate.path.relative_to(ptmp).as_posix(),
-           "plan": {"argv": ["/bin/sh", "-c", f"node {script} site {name} --out urls.csv"],
+           "plan": {"argv": [*_shell(run), f"node '{script.as_posix()}' site {name} --out urls.csv"],
                     # The stand-in's authority, for Node's TLS.
                     "env": {"HOME": str(ws), "NODE_EXTRA_CA_CERTS": str(certs / "ca.pem")},
                     "chdir": str(ws), "ro": [str(script.parent.parent)], "rw": [str(ws)]}}

@@ -34,9 +34,11 @@
 # and fonts); each installer is unpacked by the pinned 7-Zip in Windows' sandbox, never run
 # (install.release/extra "unpack: nsis"). Tesseract's files are laid out where its Linux
 # package puts its tessdata (tesseract/usr/share/tesseract-ocr/5), so the pinned language data
-# lands beside its configs on every platform. unpaper, jbig2enc and pngquant publish no Windows
-# build of these versions, so --clean, --clean-final and --optimize 2 and 3 are not offered
-# there (OCRmyPDF says which program it is missing).
+# lands beside its configs on every platform. jbig2enc and pngquant (--optimize 2 and 3) are
+# MSYS2's Windows builds, with the libraries they load, from its signed package database.
+# unpaper publishes no Windows build, and MSYS2's links its whole FFmpeg (some 245 MB of
+# packages), so --clean and --clean-final are not offered there (OCRmyPDF says which program
+# it is missing).
 schema: 1
 id: ocrmypdf
 name: OCRmyPDF
@@ -96,6 +98,190 @@ install:
                "uninstgs.exe", "uninstgs.exe.nsis", "vcredist_x64.exe", "bin/gswin64.exe",
                "*.lib"]
         size: 65097816
+      # jbig2enc 0.32 (Apache-2.0; JBIG2 for --optimize 2 and 3) and pngquant 3.0.3 with
+      # libimagequant (GPL-3.0-or-later; --optimize 2 and 3), whose projects publish no Windows
+      # build: MSYS2's UCRT64 packages of them and of the libraries they load (leptonica,
+      # libpng, libtiff, libwebp, libjpeg-turbo, openjpeg, giflib, jbigkit, lcms2, LERC,
+      # libdeflate, zlib, xz, zstd, gettext's and libiconv's runtimes, GCC's runtime and
+      # winpthreads; each under its own free licence), by the sha256 and size in MSYS2's ucrt64
+      # database, whose signature was checked against MSYS2's development key
+      # (5F944B027F7FE2091985AA2EFA11531AA0AA7F57, from MSYS2's keyring). Only each one's DLLs,
+      # and jbig2.exe and pngquant.exe, are unpacked, side by side in tools/msys2 (each
+      # package's licence files kept with them, in tools/msys2/licenses), where
+      # Windows loads a program's DLLs from its own folder first; OCRmyPDF finds the two
+      # programs on its PATH (runner.py).
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-gettext-runtime-1.0-1-any.pkg.tar.zst
+        sha256: ba693dda4ac375af76ce481ff3a6e7481286546cc7dc6d56c7021dae34084157
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libasprintf-0.dll
+          - ucrt64/bin/libintl-8.dll
+          - ucrt64/share/licenses/gettext-runtime
+        size: 417977
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-giflib-6.1.3-2-any.pkg.tar.zst
+        sha256: 13454826342505ddff8f38e2646bb1ce70ad3356778a8a0142815e6e4ac2ec4e
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only: [ucrt64/bin/libgif-7.dll]
+        size: 115045
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-jbig2enc-0.32-1-any.pkg.tar.zst
+        sha256: c4f97b80203e5d6604e18693b25feb95309a9f30613c2dece6862b5165aec972
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only: [ucrt64/bin/jbig2.exe, ucrt64/bin/libjbig2enc-0.dll, ucrt64/share/licenses/jbig2enc]
+        size: 104632
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-jbigkit-2.2-1-any.pkg.tar.zst
+        sha256: 19cca297cc393036972d6cef1c42e63271241a3334df4e573c980f05b2a825ad
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only: [ucrt64/bin/libjbig-0.dll, ucrt64/share/licenses/jbigkit]
+        size: 122602
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-lcms2-2.20-1-any.pkg.tar.zst
+        sha256: 4e1d12047e72c63832f2b50c2fc87c7ec9d2e5a8bd40ce6e820ccbeedf2e7b8f
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only:
+          - ucrt64/bin/liblcms2-2.dll
+          - ucrt64/bin/liblcms2_fast_float-2.dll
+          - ucrt64/share/licenses/lcms2
+        size: 400105
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-leptonica-1.87.0-2-any.pkg.tar.zst
+        sha256: 2bdd380afc8d0eadb510224b470f1d7655990d34de67dffd3f1d85298008c16d
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only: [ucrt64/bin/libleptonica-6.dll, ucrt64/share/licenses/leptonica]
+        size: 1315714
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-lerc-4.3.1-1-any.pkg.tar.zst
+        sha256: 80336f65b73bf6eaa3e84581dc1ddfce8b6bdba2f53031c128bb764501bf9ed0
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only: [ucrt64/bin/libLerc.dll, ucrt64/share/licenses/lerc]
+        size: 376388
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libdeflate-1.27-1-any.pkg.tar.zst
+        sha256: eb22af2c0fa5c4873073fbc5f3741cc153a494d9e39fbadf33f0d8983f69bbe4
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only: [ucrt64/bin/libdeflate.dll, ucrt64/share/licenses/libdeflate]
+        size: 98620
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libgcc-16.2.0-7-any.pkg.tar.zst
+        sha256: bc0ae31c582e0847964b4c8c4b55bb2404a9b7ddce7ebf0b176b6693b76e0c62
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only: [ucrt64/bin/libgcc_s_seh-1.dll, ucrt64/share/licenses/libgcc]
+        size: 77135
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libiconv-1.19.1-1-any.pkg.tar.zst
+        sha256: 8a45dc317a285a036bddd79e01505d67b79e44ff49fc3f6e7177a5ea98d098cf
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libcharset-1.dll
+          - ucrt64/bin/libiconv-2.dll
+          - ucrt64/share/licenses/libiconv
+        size: 742799
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libjpeg-turbo-3.2.1-1-any.pkg.tar.zst
+        sha256: 8eed77c1e0d6de7f8822687f7b1dfa32cda09394806ef67b23399e63de1a92a6
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libjpeg-8.dll
+          - ucrt64/bin/libturbojpeg.dll
+          - ucrt64/share/licenses/libjpeg-turbo
+        size: 788153
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libpng-1.6.59-2-any.pkg.tar.zst
+        sha256: 6cc296f5029220e1a226c4bc50294212b20ab8fcabeb00b5a002667f4a882edc
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only: [ucrt64/bin/libpng16-16.dll, ucrt64/share/licenses/libpng]
+        size: 401066
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libstdc++-16.2.0-7-any.pkg.tar.zst
+        sha256: 4dd4b216b0e92ffa160127dd50620372609e98cb219ff1c5dcb9b3fbfe153253
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only: [ucrt64/bin/libstdc++-6.dll, ucrt64/share/licenses/libstdc++]
+        size: 795665
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libtiff-4.7.2-2-any.pkg.tar.zst
+        sha256: 258e08a91e6b1703d41730ffe6080c2a40968fe90896b45716c1b41042775076
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only: [ucrt64/bin/libtiff-6.dll, ucrt64/bin/libtiffxx-6.dll, ucrt64/share/licenses/libtiff]
+        size: 709209
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libwebp-1.6.0-1-any.pkg.tar.zst
+        sha256: 34ff8396c403d484c8777ad49ad0fc06dfb94fadf6f14bcf84d50c45bc6fd17e
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libsharpyuv-0.dll
+          - ucrt64/bin/libwebp-7.dll
+          - ucrt64/bin/libwebpdecoder-3.dll
+          - ucrt64/bin/libwebpdemux-2.dll
+          - ucrt64/bin/libwebpmux-3.dll
+          - ucrt64/share/licenses/libwebp
+        size: 623411
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libwinpthread-14.0.0.r777.g38da246f8-2-any.pkg.tar.zst
+        sha256: 521ff237e112e56378d0a29457e88dabdccc1d8d1718d26cd813ab22e25ea875
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only: [ucrt64/bin/libwinpthread-1.dll, ucrt64/share/licenses/libwinpthread]
+        size: 39344
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-openjpeg2-2.5.4-2-any.pkg.tar.zst
+        sha256: 2a4c148052b6f8e47abe5e98b29fd8942e2e3c17722ff00f172b1630897a10b9
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libopenjp2-7.dll
+          - ucrt64/bin/libopenjpip-7.dll
+          - ucrt64/share/licenses/openjpeg
+        size: 454223
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-pngquant-3.0.3-1-any.pkg.tar.zst
+        sha256: 084352e218625fbc46c3bc7bd4a0e0dfb266ad305fbce86ddc46e15a735ebaf0
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only: [ucrt64/bin/pngquant.exe, ucrt64/share/licenses/pngquant]
+        size: 307588
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-xz-5.8.5-1-any.pkg.tar.zst
+        sha256: 7e4c5483916e2e8419c0804a570ddc1cf1e437f4ec88e245d8c4ebad8e30102d
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only: [ucrt64/bin/liblzma-5.dll, ucrt64/share/licenses/xz]
+        size: 1136875
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-zlib-1.4-3-any.pkg.tar.zst
+        sha256: 6fdf77245cf360cb487e5494178092fc6108fdc6271f8c058af84cf679be9356
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libz-1.dll
+          - ucrt64/bin/libzlibwapi.dll
+          - ucrt64/bin/zlib1.dll
+          - ucrt64/share/licenses/zlib
+        size: 924740
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-zstd-1.6.0-1-any.pkg.tar.zst
+        sha256: d3595d9ea9f2f8dc40c497c7386a4a666479833d9b46cc3a4ea8b70cf524e0e5
+        unpack: tar.zst
+        to: tools/msys2
+        strip: 2
+        only: [ucrt64/bin/libzstd.dll, ucrt64/share/licenses/zstd]
+        size: 564732
     linux-x64:
       - url: https://launchpadlibrarian.net/835080540/libtesseract5_5.5.0-1build1_amd64.deb
         sha256: 67a4c0589b2178ea82db69cb83d0fdcee21f3e509b52819fcc359d8461555d6d

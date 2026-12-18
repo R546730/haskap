@@ -148,10 +148,6 @@ def refusal() -> str:
                            "computer; run ./setup.sh install copilot", version=pinned_version()))
     if found.get("standin"):
         return ""
-    if sys.platform == "win32":
-        why = _windows_view(Path(found["home"]))
-        if why:
-            return why
     if local_only():
         return kept(saying("this instance only reaches local stand-ins, and no stand-in GitHub "
                            "Copilot CLI is set"))
@@ -162,24 +158,6 @@ def refusal() -> str:
         return kept(saying("the installed GitHub Copilot CLI is not the pinned build (its sha256 "
                            "differs); run ./setup.sh install copilot"))
     return ""
-
-
-# Returns: Why the CLI cannot load in Windows' sandbox, or "": its module loader (Node) looks at
-#   every folder above each module, the drive's root included, and a folder only an
-#   administrator may open to the sandbox stops it (windows_sandbox.unlookable_above). Says the
-#   one command an administrator runs once.
-def _windows_view(home: Path) -> str:
-    from harness.runtime import windows_sandbox
-
-    blocked = list(dict.fromkeys([*windows_sandbox.unlookable_above(str(home), root=True),
-                                  *windows_sandbox.unlookable_above(str(copilot_home()),
-                                                                    root=True)]))
-    if not blocked:
-        return ""
-    return kept(saying("Windows does not let sandboxed programs see the folder {folder}, which "
-                       "the GitHub Copilot CLI looks at. An administrator can allow it once, "
-                       "in an administrator PowerShell: {command}", folder=blocked[0],
-                       command="; ".join(windows_sandbox.look_command(b) for b in blocked)))
 
 
 # ------------------------------------------------------------------ its folder and process
@@ -321,7 +299,8 @@ def windows_way():
 # Returns: ``argv`` in a bubblewrap sandbox of its own: an empty home, the host's system places
 #   read-only, ``ro`` read-only, Haskap's folder for the CLI and ``sockets`` read-write, run in
 #   ``workdir``. It shares the network (it signs in and calls GitHub) and dies with its parent;
-#   on Windows its one way out is the gate to GitHub's HOSTS (``windows_way``).
+#   on Windows its one way out is the gate to GitHub's HOSTS (``windows_way``), and the folders
+#   above its places are listed (JailSpec.ways_down): its module loader looks at each of them.
 # Errors: Unavailable without bwrap; through ``confine_check.jailed``.
 def jail_argv(argv: list[str], *, ro: list[Path], workdir: Path | None = None,
               sockets: list[Path] = ()) -> list[str]:
@@ -331,7 +310,7 @@ def jail_argv(argv: list[str], *, ro: list[Path], workdir: Path | None = None,
     mounts = [*(jail.ro(p) for p in ro), jail.rw(root), jail.setenv("HOME", root / "home"),
               *(jail.rw(s) for s in sockets)]
     return jail.argv(jail.JailSpec(chdir=Path(workdir or work_dir()), mounts=tuple(mounts),
-                                   forward=windows_way()),
+                                   forward=windows_way(), ways_down=True),
                      argv, missing=Unavailable("bubblewrap (bwrap) is not installed, so the "
                                                "GitHub Copilot CLI cannot be kept in a sandbox "
                                                "of its own; not starting it"))

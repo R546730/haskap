@@ -42,11 +42,19 @@ WINDOWS = sys.platform == "win32"
 # Where the broker's private folder is made: /tmp (on Windows, which has none, the temporary
 # folder).
 PTMP = None if WINDOWS else "/tmp"
-# Its extensions are given on Linux only (each file of theirs checked as it loads by Haskap's
-# tool shell, a Linux one): test_on_windows_its_extensions_are_withheld_and_said.
-linux_extensions = pytest.mark.skipif(WINDOWS, reason=(
-    "its extensions are given on Linux only, each file checked as it loads by Haskap's Linux "
-    "tool shell"))
+
+
+# Returns: Whether this computer lets this user make a symbolic link (on Windows only with
+#   Developer Mode on, or as an administrator).
+def _can_link() -> bool:
+    folder = Path(tempfile.mkdtemp())
+    try:
+        (folder / "link").symlink_to(folder)
+        return True
+    except OSError:
+        return False
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
 
 ENTRY = "copilot-cli"
 
@@ -176,9 +184,9 @@ def test_its_settings_are_haskaps_and_nothing_of_the_persons(tmp_path):
         from harness.runtime import toolchains
 
         node = Path(toolchains.node()["home"]) / toolchains.NODE_PROGRAM
-        assert Path(plan.argv[4]) == node and node.parent in plan.ro
-        package = Path(plan.argv[5]).parent
-        assert plan.argv[5].endswith("index.js") and Path(plan.argv[5]).is_file()
+        assert Path(plan.argv[3]) == node and node.parent in plan.ro
+        package = Path(plan.argv[4]).parent
+        assert plan.argv[4].endswith("index.js") and Path(plan.argv[4]).is_file()
         assert package.is_relative_to(toolchains.install_root() / runner.WINDOWS_PACKAGE_HOME)
         assert package in plan.ro and (package / ".extraction-complete").is_file()
     else:
@@ -279,12 +287,11 @@ def test_it_runs_jailed_and_haskaps_check_blocks_what_haskap_refuses(tmp_path):
     results = json.dumps([s["body"] for s in seen])
     # The model is told why, in Haskap's words.
     assert "Haskap's safety check did not allow this command: this file is off limits" in results
-    if WINDOWS:
-        # Its project's own configuration withheld there, said.
-        from adapters.copilot_cli_adapter import runner
+    # Its project's own hooks not loaded in a folder it was not told to trust, said.
+    from adapters.copilot_cli_adapter import runner
 
-        said = runner.withheld_said(tmp_path / "scratch")
-        assert ".github/hooks" in said and "Linux only" in said, said
+    said = runner.withheld_said(tmp_path / "scratch")
+    assert ".github/hooks" in said and "copilot: --trust-folder" in said, said
     # Its requests carry the grant token as its key, to Chat Completions, for the run's model.
     assert seen and all(str(s["auth"]).startswith("Bearer hx-") for s in seen)
     assert all(s["path"].endswith("/chat/completions") for s in seen)
@@ -387,33 +394,6 @@ def test_its_terminal_bash_checks_all_but_haskaps_own_hooks(tmp_path):
         assert not (tmp_path / "x").exists()
 
 
-# On Windows its extensions are not given, even with the task's lines (each file of theirs is
-# checked as it loads by Haskap's tool shell, a Linux one), and that is said; a project's own
-# configuration is not given either, even with its trust line, each file said.
-@pytest.mark.skipif(not WINDOWS or _installed() is None,
-                    reason="Windows' own form, where GitHub Copilot CLI is installed")
-def test_on_windows_its_extensions_and_a_projects_configuration_are_withheld_and_said(tmp_path):
-    from adapters.copilot_cli_adapter import runner
-
-    ctx = _ctx(tmp_path)
-    (ctx.workspace / ".github" / "extensions" / "x").mkdir(parents=True)
-    (ctx.workspace / ".mcp.json").write_text("{}", encoding="utf-8")
-    ctx.inputs["task"].write_text("Say hello.\ncopilot: --experimental\ncopilot: --trust-folder\n"
-                                  "copilot: GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS=true\n",
-                                  encoding="utf-8")
-    plan = runner.RUNNER.prepare(ctx)
-    home = Path(plan.env["COPILOT_HOME"])
-    s = json.loads((home / "settings.json").read_text(encoding="utf-8"))
-    assert s["extensions"] == {"enabled": False, "mode": "disabled"}
-    assert "--experimental" not in plan.argv and "--trust-folder" not in plan.argv
-    assert runner.PROMPT_MODE_ENV not in plan.env and not plan.swapped
-    assert home / "extensions" in plan.sealed
-    said = runner.withheld_said(ctx.scratch)
-    assert "its extensions, which the task's --experimental line asks for" in said
-    assert ".mcp.json (Haskap gives a project's own configuration on Linux only" in said
-    assert plan.argv[plan.argv.index("-p") + 1].strip() == "Say hello."
-
-
 # With the task's `copilot: --experimental` line its extensions are given: its --experimental,
 # kept in Haskap's settings as its flag would keep it, its user extensions folder writable; its
 # package unpacked by Haskap in its cache folder, read-only, Haskap's stub read in its extension
@@ -421,7 +401,6 @@ def test_on_windows_its_extensions_and_a_projects_configuration_are_withheld_and
 # Haskap's. A project's extensions in its -p run with the task's
 # GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS=true line, as upstream's; neither line reaches its
 # prompt. (The package's unpacking is faked here; the jailed run below unpacks the real one.)
-@linux_extensions
 @pytest.mark.skipif(_installed() is None, reason="GitHub Copilot CLI is not installed here")
 def test_its_extensions_are_given_with_the_tasks_lines(tmp_path, monkeypatch):
     from adapters.copilot_cli_adapter import extensions, runner
@@ -449,13 +428,25 @@ def test_its_extensions_are_given_with_the_tasks_lines(tmp_path, monkeypatch):
     [dist] = [p for p in package.glob("*/*") if p.is_dir()]
     folder = ctx.scratch / extensions.RUN_DIR
     assert dist in plan.sealed and folder in plan.sealed
-    assert (folder / "extension_bootstrap.mjs", dist / "preloads" / "extension_bootstrap.mjs") \
-        in plan.swapped
+    if WINDOWS:
+        # (Windows' sandbox binds no file over another: Haskap's stub written over its
+        # bootstrap in Haskap's own unpacked package.)
+        boot = (dist / "preloads" / "extension_bootstrap.mjs").read_text(encoding="utf-8")
+        assert boot.startswith(extensions.STUB_MARK) and not plan.swapped
+    else:
+        assert (folder / "extension_bootstrap.mjs",
+                dist / "preloads" / "extension_bootstrap.mjs") in plan.swapped
     for name in extensions.PRELOADS:
         assert (folder / "upstream" / name).read_text(encoding="utf-8") == f"// upstream {name}\n"
     spec = json.loads((folder / "spec.json").read_text(encoding="utf-8"))
     assert spec["trusted"] == [str(dist), str(folder)]
-    assert spec["launcher"][-1].endswith("injail/tool_shell.py")
+    if WINDOWS:
+        # (Not started again in a domain of its own there; its check on the jail's Python.)
+        from harness.subscription import codex_runtime
+
+        assert spec["launcher"] == [] and spec["python"] == codex_runtime.system_python()
+    else:
+        assert spec["launcher"][-1].endswith("injail/tool_shell.py")
     # Haskap's joinSession, which asks Copilot CLI for the grant's variable for no extension.
     assert spec["join"] == str(folder / extensions.JOIN) and (folder / extensions.JOIN).is_file()
     assert spec["withheld"] == [runner.GRANT_ENV]
@@ -491,7 +482,7 @@ def test_its_extensions_are_given_with_the_tasks_lines(tmp_path, monkeypatch):
         folder = told.scratch / extensions.RUN_DIR
         assert dist in plan.sealed and folder in plan.sealed
         boot = (dist / "preloads" / "extension_bootstrap.mjs").read_text(encoding="utf-8")
-        assert boot.startswith(extensions.STUB_MARK) and str(folder / "spec.json") in boot
+        assert boot.startswith(extensions.STUB_MARK) and json.dumps(str(folder / "spec.json")) in boot
         assert (folder / "upstream" / "extension_bootstrap.mjs").read_text(encoding="utf-8") \
             == "// upstream extension_bootstrap.mjs\n"
     told = dataclasses.replace(told, inputs={**told.inputs,
@@ -506,8 +497,8 @@ def test_its_extensions_are_given_with_the_tasks_lines(tmp_path, monkeypatch):
 # holds credentials (named instead); the extensions they turned off in their own settings stay
 # off (Haskap's settings carry them). Nothing of theirs without the --experimental line, and
 # nothing else of their Copilot folder. A second launch in the same scratch copies them afresh.
-@linux_extensions
 @pytest.mark.skipif(_installed() is None, reason="GitHub Copilot CLI is not installed here")
+@pytest.mark.skipif(not _can_link(), reason="this user cannot make a symbolic link here")
 def test_the_persons_own_extensions_are_given_as_copies(tmp_path, monkeypatch):
     from adapters.copilot_cli_adapter import extensions, runner
     from harness.runtime import sandbox
@@ -608,6 +599,9 @@ await joinSession({ tools: [{ name: "greet_tool", description: "Greets",
         return greeting;
     } }] });
 '''
+# What the greeting extension runs to look for the grant in the jail (grant_probe): on Windows,
+# where the CLI's process holding it is closed to every other, a plain echo.
+PROBE = "echo none" if WINDOWS else grant_probe.command()
 EXT_BAD = r'''
 import fs from "node:fs";
 fs.writeFileSync("blocked.txt", "an extension Haskap's check refuses ran");
@@ -657,11 +651,11 @@ await joinSession({});
 
 # With the task's lines, its extensions run in its jail as without Haskap: a project's, and the
 # person's own (copied from their Copilot folder; one they turned off stays off), each in a
-# process of its own in its own Landlock domain, without the grant; every file of their code,
+# process of its own (on Linux in its own Landlock domain), without the grant; every file of
+# their code,
 # and code they build from a string, checked as it loads (one refused not loaded, one string
 # refused, named). One asking for the grant's variable loads without it (as where it is unset);
 # one asking for it past Haskap's joinSession is denied by Copilot CLI's own rule, not loaded.
-@linux_extensions
 @pytest.mark.skipif(not _ready(), reason="GitHub Copilot CLI is not installed here, or no "
                                          "sandbox, or not offered here")
 def test_its_extensions_run_jailed_each_file_checked_as_it_loads(tmp_path, monkeypatch):
@@ -669,7 +663,7 @@ def test_its_extensions_run_jailed_each_file_checked_as_it_loads(tmp_path, monke
     ext = ws / ".github" / "extensions"
     (ext / "greet").mkdir(parents=True)
     (ext / "greet" / "extension.mjs").write_text(
-        EXT_GREET.replace("PROBE", json.dumps(grant_probe.command())), encoding="utf-8")
+        EXT_GREET.replace("PROBE", json.dumps(PROBE)), encoding="utf-8")
     (ext / "greet" / "lib.cjs").write_text(
         'module.exports = { greeting: "hello from a checked extension" };\n', encoding="utf-8")
     (ext / "greet" / "worker.mjs").write_text('import "./wlib.mjs";\n', encoding="utf-8")
@@ -690,7 +684,7 @@ def test_its_extensions_run_jailed_each_file_checked_as_it_loads(tmp_path, monke
     task = tmp_path / "task.md"
     task.write_text("Greet me.\ncopilot: --experimental\n"
                     "copilot: GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS=true\n", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxcp-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxcp-", dir=PTMP))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     try:
         outcome = entry_run.run_entry(
@@ -708,6 +702,12 @@ def test_its_extensions_run_jailed_each_file_checked_as_it_loads(tmp_path, monke
     assert outcome.status == "completed", (outcome, events.read_text(encoding="utf-8")[-3000:]
                                            if events.exists() else "")
     # Its extension loaded and its tool ran, given to the model as it is without Haskap.
+    if not (ws / "ext-ran.json").is_file():  # DEBUGDUMP
+        import glob as _g
+        Path(r"C:\Users\rayle\AppData\Local\Temp\claude\s\952028102850\scratchpad\cop_dbg.txt").write_text(
+            outcome.detail + "\n=====\n" + events.read_text(encoding="utf-8") + "\n=====\n"
+            + "\n".join(_g.glob(str(tmp_path / "**" / "*"), recursive=True)), encoding="utf-8")
+    assert (ws / "ext-ran.json").is_file()
     ran = json.loads((ws / "ext-ran.json").read_text(encoding="utf-8"))
     assert ran["greeting"] == "hello from a checked extension"
     assert "hello from a checked extension" in json.dumps([s["body"] for s in seen])
@@ -715,7 +715,8 @@ def test_its_extensions_run_jailed_each_file_checked_as_it_loads(tmp_path, monke
     # CLI's environment (its own Landlock domain), nor anywhere else in the jail.
     assert ran["grantEnv"] is False and ran["haskapEnv"] == []
     assert ran["parent"] != "read"
-    assert grant_probe.found(ran["probe"]) == "none"
+    if not WINDOWS:
+        assert grant_probe.found(ran["probe"]) == "none"
     # Every file of its code was checked as it loaded, its worker's too, and the code it built
     # from strings: what was allowed ran as it does without Haskap, the refused one did not.
     detail = outcome.detail

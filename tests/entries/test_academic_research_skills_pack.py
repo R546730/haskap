@@ -29,7 +29,6 @@ import json
 import shlex
 import shutil
 import subprocess
-import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -42,13 +41,6 @@ from harness.entries import areas, manifest, packs, registry, upstream
 from harness.runtime import winsock_unix
 from tests.entries.test_skill_packs import _claude_plan, _ctx, _flag
 from tests.support.sources import assert_source
-
-# Windows gives a jail no stand-in for model hosts a pack's tools hard-code (its cross-model calls'
-# api.openai.com and Gemini's) without an administrator, so a run of it there is refused.
-INTERCEPT_ON_WINDOWS = ("Windows sends no jail's connections to Haskap's stand-in for the model "
-                        "hosts its tools hard-code without an administrator, so a run of it is "
-                        "refused there")
-no_windows_build = pytest.mark.skipif(sys.platform == "win32", reason=INTERCEPT_ON_WINDOWS)
 
 ID = "academic-research-skills"
 COMMIT = "36b22af2ff7b463e5f616f1d616a8f0cb7f43c35"
@@ -334,7 +326,7 @@ def test_the_brief_names_the_skill_the_checkpoints_and_what_is_off(tmp_path, poi
     p = next(x for x in e.manifest.entry_points if x.id == point)
     text = packs.brief(e, tmp_path / "out", point=p)
     assert f"You were started as **{point}**" in text and f"`{point}`: `{skill}`" in text
-    assert str(e.source_dir) in text and f"{tmp_path / 'out'}/report.md" in text
+    assert e.source_dir.as_posix() in text and f"{(tmp_path / 'out').as_posix()}/report.md" in text
     assert "{" + "source}" not in text and "{" + "entry_point}" not in text
     # The person answers its checkpoints, its dialogue modes and its consent questions during
     # the run, through Haskap's ask tool; its pipeline goes on past each, as ARS does by default.
@@ -418,12 +410,13 @@ def _claude_binary():
 # agents under the plugin's name, and its SessionStart hook ran and announced it.
 @pytest.mark.skipif(_claude_binary() is None, reason="the pinned Claude Code is not installed")
 def test_the_pinned_claude_code_loads_its_skills_agents_and_hooks(tmp_path, monkeypatch):
+    from adapters.claude_code_adapter.runner import streamed
     from harness.entries.risk_service import RiskService
     from tests.entries.test_pack_plugins import _Checker
 
     real = _claude_binary()
     ctx, plan = _claude_plan(tmp_path, monkeypatch, ID)
-    inner = list(plan.argv[4:])
+    inner = list(plan.argv[len(streamed([])):])
     inner[0] = str(real)
     # Haskap's check, which each command its hooks run is asked about first.
     sock = Path(tempfile.mkdtemp(prefix="hxr-", dir="/tmp")) / "risk.sock"
@@ -527,7 +520,6 @@ def _jail_ready() -> bool:
 
 
 @pytest.mark.skipif(not _jail_ready(), reason="Claude Code or bubblewrap is missing")
-@pytest.mark.skipif(sys.platform == "win32", reason=INTERCEPT_ON_WINDOWS)
 def test_jailed_its_synthesis_agent_keeps_to_its_tools_and_its_guard(tmp_path, monkeypatch):
     from harness.entries import broker
     from harness.entries import run as entry_run
@@ -572,6 +564,14 @@ def test_jailed_its_synthesis_agent_keeps_to_its_tools_and_its_guard(tmp_path, m
 
 # ------------------------------------------------------------------ its graph
 
+# Returns: The shell a pack's command runs in: /bin/sh, or on Windows the pinned BusyBox's sh
+#   (a copy in ``into``, which the jail may read).
+def _shell(into) -> list[str]:
+    from tests.entries.test_anthropic_skills_pack import _shell as shell
+
+    return shell(into)
+
+
 def _tools_ready() -> bool:
     from harness.entries import install
     from tests.entries.test_run_entry import _bwrap_works
@@ -608,7 +608,6 @@ def test_its_pinned_pandoc_and_tectonic_run_confined_offline(tmp_path):
 # The real jail, offline: its host finds Pandoc and Tectonic first on its PATH, and Pandoc makes
 # the Word copy of a Markdown paper there, as ARS's DOCX output does.
 @pytest.mark.skipif(not _tools_ready(), reason="its tools are not installed, or no sandbox")
-@pytest.mark.skipif(sys.platform == "win32", reason=INTERCEPT_ON_WINDOWS)
 def test_jailed_pandoc_makes_its_docx_and_tectonic_is_on_its_path(tmp_path):
     import zipfile
 
@@ -625,7 +624,7 @@ def test_jailed_pandoc_makes_its_docx_and_tectonic_is_on_its_path(tmp_path):
     cmd_line = ("command -v pandoc tectonic && tectonic --version && "
                 "pandoc paper.md -o paper.docx && echo made")
     req = {"entry": "claude-code", "pack": ID, "proxy_socket": "/tmp/relay.sock",
-           "plan": {"argv": ["/bin/sh", "-c", cmd_line],
+           "plan": {"argv": [*_shell(run), cmd_line],
                     "env": {"HOME": str(ws), "TMPDIR": str(ws)},
                     "chdir": str(ws), "ro": [], "rw": [str(ws)]}}
     cmd, env, tok = b.command(req)
@@ -678,7 +677,6 @@ def _codex_jail_ready() -> bool:
 # (scripts/cross_model_codex_transport.py detect: the pinned Codex's version, its placeholder
 # sign-in and `codex login status`) finds it available, unmodified.
 @pytest.mark.skipif(not _codex_jail_ready(), reason="the pinned Codex or bubblewrap is missing")
-@pytest.mark.skipif(sys.platform == "win32", reason=INTERCEPT_ON_WINDOWS)
 def test_jailed_its_own_detection_finds_the_codex_transport(tmp_path):
 
     from harness.entries import broker
@@ -737,10 +735,16 @@ def test_its_graph_draws_each_entry_point_with_its_checkpoints_and_checks():
 
 # ------------------------------------------------------------------ Haskap asks first
 
-@no_windows_build
-def test_haskap_asks_the_non_commercial_question_before_a_plan_uses_it(tmp_path):
+def test_haskap_asks_the_non_commercial_question_before_a_plan_uses_it(tmp_path, monkeypatch):
+    from harness.entries import install
     from harness.haskap_agents import planner
     from tests.haskap_agents.test_haskap_agents import CLAUDE, TASK, _error, opener
+
+    # (Installed here, as the question is its licence's, not its install's: that question is
+    # tests/haskap_agents/test_install_questions.py's.)
+    real = install.installed
+    monkeypatch.setattr(install, "installed", lambda e: (
+        tmp_path / "installed" if getattr(e, "id", "") == ID else real(e)))
 
     plan = {**TASK, "plan": [{"entry": ID, "entry_point": "research", "does": "research it"}],
             "alternatives": []}

@@ -24,7 +24,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -148,7 +147,7 @@ def test_its_server_is_the_installed_binary_over_stdio(tmp_path, monkeypatch):
 def test_its_brief_says_how_to_scan_and_where_the_report_goes(tmp_path):
     text = packs.brief(_entry(), tmp_path / "out")
     assert "<!--" not in text and "{outputs}" not in text
-    for said in (*TOOLS, "recursive", "absolute", f"{tmp_path / 'out'}/vulnerabilities.md",
+    for said in (*TOOLS, "recursive", "absolute", f"{(tmp_path / 'out').as_posix()}/vulnerabilities.md",
                  "osv-scanner.toml", "Go call analysis", "osv.dev"):
         assert said in text, said
     assert text.rstrip().endswith("## The task")
@@ -214,10 +213,6 @@ def test_opencode_is_given_the_server_and_only_its_tools(tmp_path, monkeypatch):
     ("api_key", "anthropic/claude-haiku-5-5", "anthropic"),
     ("claude_sub", "claude-code/claude-haiku-5-5", "claude-code"),
     ("chatgpt_sub", "chatgpt/gpt-6-luna", "chatgpt")])
-@pytest.mark.skipif(sys.platform == "win32",
-                    reason="no host agent of it runs on Windows yet (Claude Code and Codex name "
-                           "no Windows platform; OpenCode's runner starts /bin/sh), so a run "
-                           "of it is refused before its way out")
 def test_a_run_gives_its_hosts_way_out_osv_scanners_hosts(tmp_path, monkeypatch, connection,
                                                           model, provider):
     from harness.entries import run as entry_run

@@ -20,7 +20,8 @@
 #   its shell), given to /bin/bash; otherwise a program and its arguments. On Windows the
 #   program is started and waited for (no exec there), its status this one's.
 # Used by: adapters/claude_code_adapter/runner.py (CLAUDE_CODE_SHELL_PREFIX),
-#   adapters/goose_adapter/runner.py (GOOSE_SHELL). Standard library only, run with the system
+#   adapters/goose_adapter/runner.py (GOOSE_SHELL),
+#   adapters/hermes_agent_adapter/windows_bash.py (command_env). Standard library only, run with the system
 #   python and -I.
 #   Its native form, haskap-helper (native/helpers/src/tool_shell.rs), does exactly what this does and is started in
 #   its place where it is built (injail/helper_bin.py): this script is the reference, and a
@@ -37,7 +38,9 @@ import confine
 PREFIX = "HASKAP_TOOL__"
 
 
-def main(argv: list[str]) -> int:
+# Returns: The environment a command is given: this process's, without the grants
+#   HASKAP_CLIENT_ONLY names, each tool's own route (HASKAP_TOOL__<name>) under its own name.
+def command_env() -> dict:
     env = dict(os.environ)
     # The grants first (a route of the same name, given next, is the tool's own).
     for name in env.pop("HASKAP_CLIENT_ONLY", "").split(","):
@@ -48,6 +51,11 @@ def main(argv: list[str]) -> int:
         value = env.pop(k)
         if name:
             env[name] = value
+    return env
+
+
+def main(argv: list[str]) -> int:
+    env = command_env()
     # One argument: a command line. Started as a shell (goose's GOOSE_SHELL, Codex's login
     # shell, OpenCode's shell: `shell -c line`, or no arguments at all): bash with those
     # options. Otherwise a program and its arguments.

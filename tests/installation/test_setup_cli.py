@@ -542,12 +542,12 @@ def test_windows_setup_check_reports_the_components(monkeypatch, capsys):
     import argparse
 
     ok = install.Component("git", "git", True, "", "ready")
-    optional = install.Component("windows-git-view", "Sandboxed git (Windows)", False, "",
-                                 "unavailable", "An administrator can allow it once")
+    optional = install.Component("claude-code", "Claude Code", False, "", "unavailable",
+                                 "not installed; run setup install claude-code")
     monkeypatch.setattr(install, "components", lambda: [ok, optional])
     assert setup_cli.cmd_check(argparse.Namespace(json=False)) == 0
     out = capsys.readouterr().out
-    assert "Sandboxed git (Windows)" in out and "allow it once" in out
+    assert "Claude Code" in out and "not installed" in out
     missing = install.Component("bubblewrap", "Windows sandbox", True, "", "unavailable", "no")
     monkeypatch.setattr(install, "components", lambda: [ok, missing])
     assert setup_cli.cmd_check(argparse.Namespace(json=True)) == 1

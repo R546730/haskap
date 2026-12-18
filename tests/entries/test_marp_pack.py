@@ -49,7 +49,7 @@ def test_it_is_a_sound_pack_of_the_pinned_cli():
         ("deck", "*.pptx", True), ("pdf", "*.pdf", True), ("image", "*.png", False)}
     out = Path("/out")   # (on Windows \out)
     text = packs.brief(e, out)
-    assert f"-o {out}/slides.pdf" in text and f"--pptx -o {out}/slides.pptx" in text
+    assert f"-o {out.as_posix()}/slides.pdf" in text and f"--pptx -o {out.as_posix()}/slides.pptx" in text
     assert "--pptx-editable" in text and "API key" in text and "{source}" not in text
 
 
@@ -99,9 +99,9 @@ def test_codex_converts_a_deck_in_the_jail(tmp_path):
     ws.mkdir()
     out = tmp_path / "out"
     cmd = (f"printf -- '{DECK}' > slides.md && "
-           f"marp slides.md --allow-local-files -o {out}/slides.pdf && "
-           f"marp slides.md --allow-local-files --pptx -o {out}/slides.pptx && "
-           f"marp slides.md --allow-local-files --images png -o {out}/slides.png && "
+           f"marp slides.md --allow-local-files -o {out.as_posix()}/slides.pdf && "
+           f"marp slides.md --allow-local-files --pptx -o {out.as_posix()}/slides.pptx && "
+           f"marp slides.md --allow-local-files --images png -o {out.as_posix()}/slides.png && "
            "marp slides.md -o slides.html && echo ok")
     steps = [call("exec_command", {"cmd": cmd}), text("Done: a two-slide deck.")]
     stand = Responses(lambda body, n: steps[min(n, len(steps) - 1)])

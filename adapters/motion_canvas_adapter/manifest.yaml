@@ -155,6 +155,8 @@ network:
   hosts: [fonts.googleapis.com, fonts.gstatic.com]
 sandbox:
   workspace: rw
+  # On Windows Vite's esbuild, at each render lists every folder above the project.
+  windows_lists_above: true
 compute:
   local: true
   machine: true

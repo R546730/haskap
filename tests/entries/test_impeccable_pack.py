@@ -219,8 +219,8 @@ def test_the_host_is_given_the_engine_its_settings_and_its_way_out(tmp_path, mon
 def test_its_brief_offers_every_command_and_leaves_nothing_out():
     e = _entry()
     text = " ".join(packs.brief(e, Path("/out")).split())
-    launcher = f"{e.source_dir}/{SKILL}/scripts/impeccable"
-    assert f"{e.source_dir}/{SKILL}" in text and f"`{launcher} <command>`" in text
+    launcher = f"{e.source_dir.as_posix()}/{SKILL}/scripts/impeccable"
+    assert f"{e.source_dir.as_posix()}/{SKILL}" in text and f"`{launcher} <command>`" in text
     assert "downloads nothing" in text and "IMPECCABLE_BIN" in text
     assert 'not its "Launcher unavailable" one' in text
     called = set()

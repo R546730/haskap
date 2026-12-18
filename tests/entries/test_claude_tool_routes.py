@@ -244,11 +244,12 @@ class _Allow:
 
 @pytest.mark.skipif(_claude_binary() is None, reason="the pinned Claude Code is not installed")
 @NEEDS_PACK
-@pytest.mark.skipif(sys.platform == "win32", reason="Haskap's tool shell, which gives a pack's "
-                    "routes to its commands, is a Linux one; on Windows Claude Code's own scrub "
-                    "keeps every Anthropic key out of its commands")
+@pytest.mark.skipif(sys.platform == "win32", reason="this runs Claude Code outside a jail, "
+                    "through Haskap's tool shell; on Windows the jail's launcher gives a pack's "
+                    "routes to its commands (tests/native_runtime/test_windows_exec_guard.py)")
 def test_the_pinned_claude_code_uses_its_grant_and_its_commands_get_the_routes(tmp_path,
                                                                               monkeypatch):
+    from adapters.claude_code_adapter.runner import streamed
     from harness.entries.risk_service import RiskService
 
     real = _claude_binary()
@@ -260,7 +261,7 @@ def test_the_pinned_claude_code_uses_its_grant_and_its_commands_get_the_routes(t
     stand = _Messages(out)
     sock = Path(tempfile.mkdtemp(prefix="hxr-", dir="/tmp")) / "risk.sock"
     service = RiskService(sock, _Allow(), agent=PACK).start()
-    inner = list(plan.argv[4:])
+    inner = list(plan.argv[len(streamed([])):])
     inner[0] = str(real)
     base = f"http://127.0.0.1:{stand.port}"
     env = {**given.env, "PATH": "/usr/bin:/bin", "HASKAP_RISK_SOCKET": str(sock),

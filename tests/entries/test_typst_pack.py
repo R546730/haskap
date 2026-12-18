@@ -58,8 +58,8 @@ def test_it_is_a_sound_pack_of_the_pinned_compiler():
         ("pdf", "*.pdf", True), ("image", "*.png", False), ("document", "*.html", False)}
     out = Path("/out")
     text = packs.brief(e, out)
-    assert f"typst compile main.typ {out}/document.pdf" in text
-    assert f'"{out}/page-{{p}}.png"' in text and "packages.typst.org" in text
+    assert f"typst compile main.typ {out.as_posix()}/document.pdf" in text
+    assert f'"{out.as_posix()}/page-{{p}}.png"' in text and "packages.typst.org" in text
     assert "--features html" in text
     assert "API key" in text and "{source}" not in text
 
@@ -133,8 +133,8 @@ def test_codex_typesets_a_poster_in_the_jail(tmp_path):
     ws = tmp_path / "ws"
     ws.mkdir()
     out = tmp_path / "out"
-    cmd = (f"printf '{POSTER}' > main.typ && typst compile main.typ {out}/document.pdf && "
-           f"typst compile main.typ '{out}/page-{{p}}.png' --ppi 36 && echo ok")
+    cmd = (f"printf '{POSTER}' > main.typ && typst compile main.typ {out.as_posix()}/document.pdf && "
+           f"typst compile main.typ '{out.as_posix()}/page-{{p}}.png' --ppi 36 && echo ok")
     steps = [call("exec_command", {"cmd": cmd}), text("Done: a one-page fair poster.")]
     stand = Responses(lambda body, n: steps[min(n, len(steps) - 1)])
     task = tmp_path / "task.md"

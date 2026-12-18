@@ -351,6 +351,8 @@ account_use:
   itch-io: {why: "Upload your game's build to your own itch.io page with butler, after you say yes to each upload."}
 sandbox:
   workspace: rw
+  # On Windows esbuild, building a web project lists every folder above the project.
+  windows_lists_above: true
 compute:
   local: true
   machine: true

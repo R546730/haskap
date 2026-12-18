@@ -104,8 +104,8 @@ def test_its_brief_says_how_to_edit_in_its_container():
     out = Path("/out")   # (on Windows \out)
     text = packs.brief(e, out)
     assert "no network" in text and "never change" in text and "movit" in text
-    assert "melt -query filter=<name>" in text and f"{out}/edit.mp4" in text
-    assert f"{out}/still.png" in text and f"{e.source_dir}/src/modules" in text
+    assert "melt -query filter=<name>" in text and f"{out.as_posix()}/edit.mp4" in text
+    assert f"{out.as_posix()}/still.png" in text and f"{e.source_dir.as_posix()}/src/modules" in text
 
 
 def _ready() -> bool:
@@ -174,12 +174,12 @@ def test_codex_edits_footage_in_its_container_as_the_brief_says(tmp_path, where,
            + clip.format(src="smptebars", hz=660, name="b.mp4")
            + "ffprobe -hide_banner a.mp4\n"
            + f"cat > edit.mlt <<'HASKAP_EOF'\n{PROJECT}HASKAP_EOF\n"
-           + f"melt -quiet edit.mlt -consumer avformat:{out}/edit.mp4 vcodec=libx264 "
+           + f"melt -quiet edit.mlt -consumer avformat:{out.as_posix()}/edit.mp4 vcodec=libx264 "
            "acodec=aac\n"
-           + f"ffmpeg -loglevel error -y -ss 0.5 -i {out}/edit.mp4 -frames:v 1 "
-           f"{out}/still.png\n"
+           + f"ffmpeg -loglevel error -y -ss 0.5 -i {out.as_posix()}/edit.mp4 -frames:v 1 "
+           f"{out.as_posix()}/still.png\n"
            # Its container sees nothing of this computer outside the run's own places.
-           + f"ffprobe {_entry().source_dir}/demo/watermark1.png || touch {out}/hidden.txt\n"
+           + f"ffprobe {_entry().source_dir}/demo/watermark1.png || touch {out.as_posix()}/hidden.txt\n"
            + "echo ok")
     steps = [call("exec_command", {"cmd": cmd}), text("Done: two clips with a dissolve.")]
     stand = Responses(lambda body, n: steps[min(n, len(steps) - 1)])

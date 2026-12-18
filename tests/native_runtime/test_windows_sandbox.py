@@ -273,27 +273,6 @@ def test_rebuilt_records_need_only_their_fields():
     assert ws.job_name_for(c) == "Local\\haskap.jail.00"
 
 
-# A folder above a place is one a jail cannot look at only when every container may not read its
-# attributes already and this user may not let one (its access list is not theirs to change);
-# folders not made yet and the drive's root are left out. The command names that folder alone.
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows' access lists")
-def test_only_the_folders_a_jail_cannot_be_let_look_at_are_named(tmp_path, monkeypatch):
-    from harness.runtime import windows_sandbox
-
-    deep = tmp_path / "a" / "b"
-    deep.mkdir(parents=True)
-    foreign = str(tmp_path)
-    monkeypatch.setattr(windows_sandbox, "_may_change", lambda p: p != foreign)
-    monkeypatch.setattr(windows_sandbox, "readable_by_every_container", lambda p, need=0: False)
-    assert windows_sandbox.unlookable_above(str(deep / "not-made" / "x")) == [foreign]
-    assert windows_sandbox.look_command(r"C:\Users") == r'icacls "C:\Users" /inheritance:d /grant:r *S-1-15-2-1:(RA,S)'
-    # With root, the drive's root too (what Node's module loader looks at), when it is not let.
-    drive = os.path.splitdrive(str(tmp_path))[0] + "\\"
-    monkeypatch.setattr(windows_sandbox, "_may_change", lambda p: p not in (foreign, drive))
-    assert windows_sandbox.unlookable_above(str(deep / "x"), root=True) == [foreign, drive]
-    assert windows_sandbox.unlookable_above(str(deep / "x")) == [foreign]
-
-
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows' access lists")
 def test_grants_and_revokes_at_once_on_one_folder_keep_every_entry(tmp_path):
     import threading
@@ -324,27 +303,6 @@ def test_grants_and_revokes_at_once_on_one_folder_keep_every_entry(tmp_path):
         assert [s for s in sids if s in listed] == (sids if work is give else [])
     with ws.one_change(), ws.one_change():
         pass
-
-
-# The grant look_command gives (RA and S) lets a jail open the folder; RA alone does not, because
-# CreateFileW asks for SYNCHRONIZE with every open. The check asks for both, so a folder an
-# administrator gave only RA is still named, and the grant the command makes counts.
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows' access lists")
-def test_a_folder_every_container_may_only_read_the_attributes_of_is_still_unlookable(
-        tmp_path, monkeypatch):
-    import subprocess
-
-    from harness.runtime import windows_sandbox
-
-    above = tmp_path / "above"
-    (above / "inside").mkdir(parents=True)
-    monkeypatch.setattr(windows_sandbox, "_may_change", lambda p: False)
-    subprocess.run(["icacls", str(above), "/grant:r", "*S-1-15-2-1:(RA)"], check=True,
-                   capture_output=True)
-    assert str(above) in windows_sandbox.unlookable_above(str(above / "inside" / "x"))
-    subprocess.run(["icacls", str(above), "/grant:r", "*S-1-15-2-1:(RA,S)"], check=True,
-                   capture_output=True)
-    assert str(above) not in windows_sandbox.unlookable_above(str(above / "inside" / "x"))
 
 
 # A run's display on Windows is a desktop of its launch's own: its access list lets in this

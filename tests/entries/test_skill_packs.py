@@ -506,7 +506,8 @@ OPENCODE_PACKS = [("premortem", "critique", "premortem"),
 
 
 # The real, pinned OpenCode as each pack's host, jailed by the broker as any pack run is (on
-# Windows in its AppContainer, its commands in BusyBox's sh), against a scripted Chat
+# Windows in its AppContainer, its commands in PowerShell, with the pinned BusyBox as `bash` and
+# `sh` on its PATH as a POSIX /bin has them), against a scripted Chat
 # Completions model on an API key: its skill tool loads the pack's skill, its shell reads the
 # skill's folder and cannot write into it. Superpowers' executing-plans also runs the scripts
 # its skill names (task-start, and task-done's test command and ledger) on a plan in the
@@ -527,10 +528,16 @@ def test_opencode_jailed_loads_a_pack_skill_and_cannot_change_it(tmp_path, monke
     ws.mkdir()
     inputs = {"task": tmp_path / "task.md"}
     inputs["task"].write_text(f"Use the {skill} skill.\n", encoding="utf-8")
+    win = sys.platform == "win32"
     steps = [("skill", {"id": skill}),
-             ("shell", {"command": f"head -3 '{folder}/SKILL.md' > read.txt",
+             # (PowerShell 5.1's > writes UTF-16: Set-Content writes the file as UTF-8.)
+             ("shell", {"command": f"Get-Content -TotalCount 3 '{folder}/SKILL.md' | "
+                                   "Set-Content -Encoding utf8 read.txt"
+                        if win else f"head -3 '{folder}/SKILL.md' > read.txt",
                         "description": "Read the skill"}),
-             ("shell", {"command": f"touch '{folder}/x'; echo rc=$? > touch.txt",
+             ("shell", {"command": f"New-Item -ItemType File '{folder}/x' 2>&1; "
+                                   "\"rc=$?\" | Set-Content -Encoding ascii touch.txt" if win else
+                                   f"touch '{folder}/x'; echo rc=$? > touch.txt",
                         "description": "Try to change it"})]
     if pack_id == "superpowers":
         git = ["git", "-c", "user.email=t@example.org", "-c", "user.name=t"]
@@ -539,12 +546,14 @@ def test_opencode_jailed_loads_a_pack_skill_and_cannot_change_it(tmp_path, monke
                                     "### Task 2: Part\n\nSay goodbye.\n", encoding="utf-8")
         subprocess.run([*git, "add", "plan.md"], cwd=ws, check=True)
         subprocess.run([*git, "commit", "-qm", "plan"], cwd=ws, check=True)
-        steps += [("shell", {"command": f"bash '{folder}/scripts/task-start' plan.md 1 "
-                                        "> start.txt 2>&1",
+        start = f"bash {folder}/scripts/task-start plan.md 1 > start.txt 2>&1"
+        done = (f"bash {folder}/scripts/task-done plan.md 1 $(git rev-parse HEAD) -- "
+                "echo all-tests-pass > done.txt 2>&1")
+        # (On Windows from PowerShell, its bash the pinned BusyBox: each line in its sh, which
+        # writes its files as they are.)
+        steps += [("shell", {"command": f"sh -c '{start}'" if win else start,
                              "description": "Start task 1"}),
-                  ("shell", {"command": f"bash '{folder}/scripts/task-done' plan.md 1 "
-                                        "$(git rev-parse HEAD) -- echo all-tests-pass "
-                                        "> done.txt 2>&1",
+                  ("shell", {"command": f"sh -c '{done}'" if win else done,
                              "description": "Finish task 1"})]
     srv_app = None
     if pack_id == "claude-bughunter":
@@ -568,9 +577,10 @@ def test_opencode_jailed_loads_a_pack_skill_and_cannot_change_it(tmp_path, monke
         url = f"http://127.0.0.1:{srv_app.server_address[1]}/"
         inputs["target"] = tmp_path / "target.txt"
         inputs["target"].write_text(url + "\n", encoding="utf-8")
-        steps += [("shell", {"command": f"wget -qO- {url} > target.txt 2>&1; "
-                                        "wget -qO- -T 5 http://example.org/ > other.txt 2>&1; "
-                                        "echo rc=$? >> other.txt",
+        line = (f"wget -qO- {url} > target.txt 2>&1; "
+                "wget -qO- -T 5 http://example.org/ > other.txt 2>&1; echo rc=$? >> other.txt")
+        # (On Windows from PowerShell, whose own wget is another program: BusyBox's, in its sh.)
+        steps += [("shell", {"command": f"sh -c '{line}'" if win else line,
                              "description": "Reach the target"})]
     srv = oc._serve([*steps, None])
     ptmp = Path(tempfile.mkdtemp(prefix="hxk-", dir=None if sys.platform == "win32" else "/tmp"))
@@ -593,7 +603,8 @@ def test_opencode_jailed_loads_a_pack_skill_and_cannot_change_it(tmp_path, monke
     assert outcome.status == "completed", (outcome, oc.tool_results(seen)[-3:])
     # Its skill tool gave the skill as pinned, and its shell read the same folder.
     loaded = " ".join(oc.tool_results(seen))
-    assert f"name: {skill}" in loaded or f"<skill_content name=\"{skill}\">" in loaded, loaded
+    tag = f"<skill_content name=\"{skill}\">"
+    assert f"name: {skill}" in loaded or tag in loaded or json.dumps(tag)[1:-1] in loaded, loaded
     assert f"name: {skill}" in (ws / "read.txt").read_text(encoding="utf-8")
     assert (ws / "touch.txt").read_text(encoding="utf-8").strip() != "rc=0"
     assert not Path(folder, "x").exists()

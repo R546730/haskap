@@ -161,10 +161,22 @@ def test_the_wrapper_starts_codex_exec_only_in_its_folders(tmp_path):
     mine, other = tmp_path / "attempt-1", tmp_path / "elsewhere"
     mine.mkdir()
     other.mkdir()
-    h = host_agents.Hosted(host="codex", command="codex", binary=Path("/bin/echo"),
+    echo = Path("/bin/echo")
+    if sys.platform == "win32":
+        # (Windows has no /bin/echo: the pinned BusyBox, which acts as the applet it is named.)
+        from harness.runtime import toolchains
+
+        if toolchains.busybox() is None:
+            pytest.skip("needs the pinned BusyBox, which runs the wrapper on Windows")
+        echo = tmp_path / "echo.exe"
+        shutil.copyfile(toolchains.busybox(), echo)
+    h = host_agents.Hosted(host="codex", command="codex", binary=echo,
                            flags=("--json",), env={"HOME": str(tmp_path)},
                            bin_dir=tmp_path / "bin", ro=(), rw=(), workdirs=(mine,))
     path = host_agents.write_wrapper(h)
+    if sys.platform == "win32":
+        # (On Windows the wrapper is run as the program written beside it: BusyBox's sh on it.)
+        path = path.with_name(path.name + ".exe")
 
     def run(*args, cwd):
         return subprocess.run([str(path), *args], cwd=cwd, capture_output=True, text=True,
@@ -246,7 +258,9 @@ def test_a_packs_folder_of_skills_is_read_only_in_the_jail(tmp_path, monkeypatch
         shutil.rmtree(ptmp, ignore_errors=True)
     assert done.returncode == 0, done.stderr
     got = json.loads(done.stdout.strip().splitlines()[-1])
-    assert got and set(got.values()) == {"Read-only file system"}, got
+    # (Windows' word for a folder its sandbox may only read.)
+    refused = "Access is denied" if sys.platform == "win32" else "Read-only file system"
+    assert got and set(got.values()) == {refused}, got
     for folder in plan.sealed:
         assert not [p for p in folder.iterdir() if p.name.endswith("-made-now")]
 
@@ -398,6 +412,15 @@ def test_codex_is_offered_the_skills_a_step_names_and_only_them(tmp_path):
     write = ('mkdir "$CODEX_HOME/skills/made-now" 2>&1; echo rc=$?; '
              'rm "$CODEX_HOME/skills/speckit-plan" 2>&1; echo rc=$?; '
              'touch "$CODEX_HOME/skills/speckit-plan/x" 2>&1; echo rc=$?')
+    refused = "Read-only file system"
+    if sys.platform == "win32":
+        # Codex's shell is PowerShell on Windows, and its sandbox's refusal "Access ... denied".
+        write = ('mkdir "$env:CODEX_HOME\\skills\\made-now" 2>&1; "rc=$?"; '
+                 '[IO.Directory]::Delete("$env:CODEX_HOME\\skills\\speckit-plan") 2>&1; '
+                 '"rc=$?"; '
+                 'New-Item -ItemType File "$env:CODEX_HOME\\skills\\speckit-plan\\x" 2>&1; '
+                 '"rc=$?"')
+        refused = "rc=False"
     outcome, bodies, outputs = _run_codex(
         tmp_path, [call("exec_command", {"cmd": write}), text("Done.")],
         workspace_skills=offer.pairs())
@@ -406,8 +429,11 @@ def test_codex_is_offered_the_skills_a_step_names_and_only_them(tmp_path):
     assert "speckit-plan" in first and "Narwhal marker" in first
     assert "other-skill" not in first and "Zebra marker" not in first
     # Its folder of links and the copies offered are read-only to it.
-    assert outputs[0].count("Read-only file system") == 3 and "rc=0" not in outputs[0], \
+    assert outputs[0].count(refused) == 3 and "rc=0" not in outputs[0] \
+        and "rc=True" not in outputs[0] and "denied" in outputs[0], \
         outputs[0]
-    assert (tmp_path / "scratch" / "codex-home" / "skills" / "speckit-plan").is_symlink()
+    # (A link; on Windows a junction, skills.link_to.)
+    offered = tmp_path / "scratch" / "codex-home" / "skills" / "speckit-plan"
+    assert offered.is_junction() if sys.platform == "win32" else offered.is_symlink()
     assert not (tmp_path / "scratch" / "codex-home" / "skills" / "made-now").exists()
     assert sorted(os.listdir(ws / ".agents" / "skills")) == ["other-skill", "speckit-plan"]

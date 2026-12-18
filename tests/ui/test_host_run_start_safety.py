@@ -11,10 +11,7 @@
 from __future__ import annotations
 
 import argparse
-import sys
 from pathlib import Path
-
-import pytest
 
 from harness.host import cli as host_cli
 from harness.host import workflow as hw
@@ -96,10 +93,6 @@ def test_a_start_with_nothing_to_run_spawns_nothing(ui, ready, monkeypatch):  # 
 # The child is given exactly its own options: the workflow, its model, its limit, its goal, its
 # run id, the project it works on and the host runs folder; nothing else (no session, no
 # decision, no mode, no other repository).
-@pytest.mark.skipif(sys.platform == "win32",
-                    reason="GPT Researcher's manifest names no Windows platform: Haskap says it cannot "
-                           "run on this computer (test_a_start_never_arrives_approved checks a child's "
-                           "options there)")
 def test_the_child_gets_exactly_its_own_options(ui, ready):  # noqa: F811
     state, started = ready
     status, out = start_of(ui, GPT,

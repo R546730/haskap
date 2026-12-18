@@ -267,10 +267,14 @@ pack:
   tools: {}
   mcp:
     promptfoo:
-      # The pinned Node 24.21.0 in its installation.
+      # The pinned Node 24.21.0 in its installation (node/node.exe on Windows, where Node's zip
+      # has it at its top).
       command: node/bin/node
-      args: ["--import", "{adapter}/shim/haskap_mcp_env.mjs",
-             "--import", "{adapter}/shim/haskap_node_preload.mjs",
+      platform_commands:
+        windows-x64: node/node.exe
+      # (Node's --import takes a URL: {adapter_url}, as a Windows path is not one.)
+      args: ["--import", "{adapter_url}/shim/haskap_mcp_env.mjs",
+             "--import", "{adapter_url}/shim/haskap_node_preload.mjs",
              "{install}/node_modules/promptfoo/dist/src/entrypoint.js",
              "mcp", "--transport", "stdio"]
       # The promptfoo entry's settings (adapters/promptfoo_adapter/runner.py: QUIET,

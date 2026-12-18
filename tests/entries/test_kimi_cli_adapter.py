@@ -155,10 +155,11 @@ def test_its_configuration_is_haskaps_and_nothing_of_the_persons(tmp_path):
     # Started by Haskap's grant guard, its JSON messages kept in its scratch (on Windows by
     # the system Python, claude_code_adapter.runner.streamed).
     if WINDOWS:
-        assert argv[:3] == ["/usr/bin/python3", "-I", "-c"]
+        assert argv[:2] == ["/usr/bin/python3", "-I"] and argv[2].endswith("agent_start.py")
     else:
         assert argv[:3] == ["/bin/sh", "-c", 'exec "$@" > "$HASKAP_STREAM"']
-    assert argv[5].endswith("grant_run.py") and argv[6] == "kimi_cli"
+    guard = next(i for i, a in enumerate(argv) if a.endswith("grant_run.py"))
+    assert argv[guard + 1] == "kimi_cli"
     assert "--print" in argv and "--afk" in argv
     assert argv[argv.index("--output-format") + 1] == "stream-json"
     assert argv[argv.index("-p") + 1] == "Say hello."

@@ -62,6 +62,7 @@ _PREEXEC = sys.platform != "win32"
 GRANT_RUN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "grant_run.py")
 # Windows: a value of a program's environment filled from this process's (windows_values).
 _MCP_VALUE = re.compile(r"\$\{(HASKAP_MCP_[0-9]+_[0-9]+)\}")
+_MCP_NAME = re.compile(r"HASKAP_MCP_[0-9]+_[0-9]+")
 
 
 class _Held(type(os.environ)):
@@ -89,8 +90,7 @@ def install(*, forked: bool = False) -> dict:
     # Windows, ``forked``: left as Windows makes it, for its own children are spawned there
     # (multiprocessing has no fork) and each opens it to take its pipes (PROCESS_DUP_HANDLE,
     # which is as good as reading it): what a forked child's copy of its memory is on Linux.
-    dumpable_off = (not forked and confine.protect_process()) if sys.platform == "win32" \
-        else confine.not_dumpable()
+    dumpable_off = not (forked and sys.platform == "win32") and confine.not_dumpable()
     held = {n: os.environ[n] for n in names if n in os.environ}
     for n in held:
         del os.environ[n]  # unsetenv: no child started with env=None inherits it
@@ -130,7 +130,11 @@ def install(*, forked: bool = False) -> dict:
 # domain below one that does not: none of those can read a holder's /proc environ or memory,
 # and the program's own processes keep reading one another's as they do.
 # Returns: {"landlock": ABI or 0, "held": [names]}.
-def confine_others() -> dict:
+#   ``also`` names variables that hold a grant of the program's own beside those: on Windows, where
+#   a program other than Python that holds one cannot run (harness.runtime.windows_private closes
+#   it, and one of .NET then stops), they and the values of Haskap's MCP servers (HASKAP_MCP_<n>_<i>)
+#   are taken out of the environment of every program started without the grant.
+def confine_others(also: tuple[str, ...] = ()) -> dict:
     if _INSTALLED:
         return dict(_INSTALLED)
     names = frozenset(confine.client_only())
@@ -144,6 +148,9 @@ def confine_others() -> dict:
     def guarded_init(self, *args, **kw):
         env = args[10] if len(args) > 10 else kw.get("env")
         given = os.environ if env is None else env
+        if not _PREEXEC and len(args) <= 10 and not any(n in given for n in names):
+            kw["env"] = {k: v for k, v in dict(given).items()
+                         if k not in also and not _MCP_NAME.fullmatch(k)}
         if len(args) < 7 and not any(n in given for n in names) and _PREEXEC:
             own = kw.get("preexec_fn")
             if own is None:

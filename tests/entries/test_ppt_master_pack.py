@@ -191,8 +191,8 @@ def test_the_brief_says_ask_at_its_stops_its_pictures_and_where_the_deck_goes(tm
     assert "<!--" not in text and "{outputs}" not in text and "{source}" not in text
     assert "No network" not in text and "Nobody is there" not in text
     for said in ("mcp__haskap-ask__ask_person", "BLOCKING", "chat branch", "OPENAI_BASE_URL", "Open live preview",
-                 f"{_entry().source_dir}/skills/ppt-master",
-                 f"-o {tmp_path / 'out'}/deck.pptx", "do not install anything"):
+                 f"{_entry().source_dir.as_posix()}/skills/ppt-master",
+                 f"-o {(tmp_path / 'out').as_posix()}/deck.pptx", "do not install anything"):
         assert said in text, said
 
 
@@ -235,7 +235,7 @@ def test_codex_jailed_makes_a_deck_with_ppt_masters_own_scripts(tmp_path):
     out, ws = tmp_path / "out", tmp_path / "ws"
     ws.mkdir()
     (ws / "slide.svg").write_text(SLIDE, encoding="utf-8")
-    sd = f"{_entry().source_dir}/skills/ppt-master"
+    sd = f"{_entry().source_dir.as_posix()}/skills/ppt-master"
     build = (f'S="{sd}"; command -v python3; python3 "$S/scripts/attribution_guard.py" '
              f'&& echo guard-ok; python3 "$S/scripts/project_manager.py" init demo '
              f'--quick-generate >/dev/null; P=$(ls -d projects/demo_*); cp slide.svg '

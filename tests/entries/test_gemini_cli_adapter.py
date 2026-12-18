@@ -117,12 +117,8 @@ def test_its_settings_are_haskaps_and_nothing_of_the_persons(tmp_path):
     # Haskap's check is before every shell command.
     assert "disabled" not in s["hooksConfig"]
     copy = json.loads((ctx.scratch / runner.PROJECT_DIR / "settings.json").read_text(encoding="utf-8"))
-    if sys.platform == "win32":
-        # On Windows none of them: Haskap's checked shell, which runs them, is a Linux one.
-        assert copy == {} and "Linux and macOS only" in runner.withheld_said(ctx.scratch)
-    else:
-        assert all("project_hook.py" in h["command"] for g in copy["hooks"].values()
-                   for e in g for h in e["hooks"])
+    assert all("project_hook.py" in h["command"] for g in copy["hooks"].values()
+               for e in g for h in e["hooks"])
     [check] = s["hooks"]["BeforeTool"]
     assert check["matcher"] == "run_shell_command"
     assert "pretooluse_hook.py" in check["hooks"][0]["command"]

@@ -56,7 +56,7 @@ def test_it_is_a_sound_pack_of_the_pinned_packages():
     assert {(o.kind, o.glob, o.required) for o in point.outputs} >= {("audio", "*.wav", True)}
     out, work = Path("/out"), Path("/w/strudel")   # (on Windows \out and \w\strudel)
     text = packs.brief(e, out, work)
-    assert f"node {work}/haskap-render.mjs pattern.js --out {out}/music.wav" in text
+    assert f"node {work.as_posix()}/haskap-render.mjs pattern.js --out {out.as_posix()}/music.wav" in text
     assert f"{work}/website/src/pages" in text and "API key" in text
 
 

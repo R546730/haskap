@@ -17,12 +17,9 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
-import sys
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
-
-import pytest
 
 from harness.entries import broker, registry
 from harness.entries import run as entry_run
@@ -47,23 +44,9 @@ TEST_ID = "tests/test_app.py::test_greet"
 TEST_COMMAND = "python -m pytest -q -p no:cacheprovider"
 
 
-# Skips the test on a Windows PC where Haskap's sandboxed git cannot work at ``path``: there
-#   it needs a setting of the PC an administrator makes once, which host_git._unlookable
-#   names (the refusal itself is checked in tests/native_runtime/test_windows_sandbox.py).
-def needs_sandboxed_git(path: Path) -> None:
-    from harness.runtime import host_git
-
-    why = host_git._unlookable(path) if sys.platform == "win32" else ""
-    if why:
-        pytest.skip(why)
-
-
 # Makes a Git repository at path holding files ({relative path: text}), committed.
 # Returns: path.
-# (Skipped where Haskap's sandboxed git cannot work, needs_sandboxed_git: a run's change is
-# checked with it.)
 def git_repo(path: Path, files: dict[str, str]) -> Path:
-    needs_sandboxed_git(path.parent)
     path.mkdir(parents=True)
     for rel, text in files.items():
         (path / rel).parent.mkdir(parents=True, exist_ok=True)

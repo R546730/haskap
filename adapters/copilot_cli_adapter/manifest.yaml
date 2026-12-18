@@ -69,8 +69,10 @@ network:
   search: haskap
 sandbox:
   workspace: rw
-  # On Windows its runtime names the pipes of every program it starts itself.
+  # On Windows its runtime names the pipes of every program it starts itself, and its module
+  # loader looks at every folder above its files (C:\ and C:\Users too).
   windows_pipes: true
+  windows_lists_above: true
 compute:
   local: true
   machine: true

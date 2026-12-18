@@ -826,8 +826,8 @@ ALL_APP_PACKAGES = "S-1-15-2-1"
 #   holds (an allow entry for ALL_APP_PACKAGES with FILE_GENERIC_READ | FILE_GENERIC_EXECUTE),
 #   as it does in Program Files, where only an administrator may add a container's own entry.
 #   False when it cannot be read.
-def readable_by_every_container(path: str, need: int = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE
-                                 ) -> bool:
+def readable_by_every_container(path: str) -> bool:
+    need = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE
     api = _api()
     try:
         with _sid(ALL_APP_PACKAGES) as psid, _dacl(os.path.abspath(path)) as (dacl, _keep):
@@ -848,48 +848,6 @@ def readable_by_every_container(path: str, need: int = FILE_GENERIC_READ | FILE_
     except OSError:
         return False
     return False
-
-
-# The command an administrator runs once so that every AppContainer may look at the folder
-#   ``path`` itself (its attributes: ALL_APP_PACKAGES's RA and S, on that folder alone), for a
-#   folder above Haskap's places that this user may not change (C:\Users). S (SYNCHRONIZE) too:
-#   CreateFileW asks for it with every open, so RA alone opens nothing. /inheritance:d first keeps
-#   every entry the folder has as its own and protects its list: a drive's root whose entries are
-#   marked inherited (some installs) would otherwise lose them all when its list is written back,
-#   as a root has nothing to inherit from.
-def look_command(path: str) -> str:
-    return f'icacls "{path}" /inheritance:d /grant:r *{ALL_APP_PACKAGES}:(RA,S)'
-
-
-# Returns: The folders above ``path`` (the drive's root left out unless ``root``: git and Python
-#   never look at it, Node looks at it for every module it loads) that a program in a jail cannot
-#   look at: neither does every container already have their attributes, nor may this user
-#   change its access list, as a launch does to let its container look at it ("attrs":
-#   windows_jail). Folders not made yet are left out. Git checks each of them before it writes
-#   anything, and stops at the first it cannot see.
-def unlookable_above(path: str, root: bool = False) -> list[str]:
-    out = []
-    up = os.path.dirname(os.path.abspath(path))
-    while up and (root or os.path.dirname(up) != up):
-        if (os.path.isdir(up) and not readable_by_every_container(up, FILE_READ_ATTRIBUTES | SYNCHRONIZE)
-                and not _may_change(up)):
-            out.append(up)
-        if os.path.dirname(up) == up:
-            break
-        up = os.path.dirname(up)
-    return out
-
-
-# Returns: Whether this user may change folder ``path``'s access list (it opens for WRITE_DAC).
-def _may_change(path: str) -> bool:
-    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    k32.CreateFileW.restype = HANDLE
-    k32.CreateFileW.argtypes = [LPCWSTR, DWORD, DWORD, LPVOID, DWORD, DWORD, HANDLE]
-    h = k32.CreateFileW(path, 0x00040000, 7, None, 3, 0x02000000, None)  # WRITE_DAC, OPEN_EXISTING,
-    if not h or h == HANDLE(-1).value:                                    # BACKUP_SEMANTICS
-        return False
-    k32.CloseHandle(h)
-    return True
 
 
 # Lets every AppContainer read and run what the folder ``path`` holds, for good (an inheritable

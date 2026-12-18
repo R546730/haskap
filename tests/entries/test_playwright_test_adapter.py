@@ -90,8 +90,8 @@ WIN = sys.platform == "win32"
 # Returns: The test command its brief gives, on this platform.
 def _command(inst: Path, outputs: Path) -> str:
     if WIN:
-        return (f"{WIN_UNSET}; $env:NODE_PATH = '{inst}\\packages\\node_modules'; "
-                f"playwright test --config '{outputs}\\playwright.config.ts'")
+        return (f"{WIN_UNSET}; $env:NODE_PATH = '{inst.as_posix()}/packages/node_modules'; "
+                f"playwright test --config '{outputs.as_posix()}/playwright.config.ts'")
     return (f"{UNSET} NODE_PATH={inst}/packages/node_modules playwright test "
             f"--config {outputs}/playwright.config.ts")
 
@@ -187,8 +187,10 @@ def test_the_brief_is_filled_in_for_the_run(tmp_path, monkeypatch):
     assert _command(here, out) in text
     if WIN:
         # Its Windows form: PowerShell's commands, the paths as TypeScript keeps them.
-        assert f"executablePath: String.raw`{here}\\browser\\chrome-headless-shell.exe`" in text
-        assert f"outputFile: String.raw`{out}\\report.json`" in text and "env -u" not in text
+        assert (f"executablePath: String.raw`{here.as_posix()}/browser/chrome-headless-shell.exe`"
+                in text)
+        assert f"outputFile: String.raw`{out.as_posix()}/report.json`" in text
+        assert "env -u" not in text
     else:
         assert f"executablePath: '{here}/browser/chrome-headless-shell'" in text
         assert f"outputFile: '{out}/report.json'" in text

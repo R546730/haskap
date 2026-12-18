@@ -60,8 +60,9 @@
 #   servers started by Haskap's own interpreter, their values by variables of their own, which
 #   it expands in its settings (gemini_cli_adapter.runner.mcp_servers); a pack's skills given
 #   as junctions to their read-only folders (a link needs a privilege there); a project's own
-#   .qwen/settings.json and .mcp.json not given (their servers and tool commands would run
-#   through Haskap's checked server and shell, Linux ones), said.
+#   servers by Haskap's checked server (host_agents.write_checked_server's Windows program) and
+#   its tool commands by Haskap's checked PowerShell (host_agents.write_checked_powershell), its
+#   tool caller a program of its own (host_agents.write_tool_call).
 # Used by: harness.entries.run (loaded from this file as RUNNER).
 
 from __future__ import annotations
@@ -241,9 +242,7 @@ class _Runner:
         node_options: list[str] = []
         project_ro: tuple[Path, ...] = ()
         tool_env: dict[str, str] = {}
-        if windows:
-            node_options, project_ro = self._withheld_on_windows(ctx)
-        elif not ctx.inputs.get("hosted"):
+        if not ctx.inputs.get("hosted"):
             names, node_options, project_ro, tool_env = self._project(ctx, servers)
         program = ([*node_options, "--expose-gc", str(ctx.install_dir / WINDOWS_CLI)]
                    if windows else [*node_options, str(cli)])
@@ -305,10 +304,20 @@ class _Runner:
 
         folder = ctx.scratch / PROJECT_DIR
         folder.mkdir(parents=True, exist_ok=True)
-        server = roo.write_checked_server(folder / "server", HERE.parent / "_shared" / "injail")
+        if sys.platform == "win32":
+            # Windows: its servers by Haskap's checked server as a program of its own, and its
+            # tool commands by Haskap's checked PowerShell, the shell Qwen Code runs them in
+            # there.
+            server = host_agents.write_checked_server(folder / "server")
+            shell = host_agents.write_checked_powershell(folder / "checked-shell")
+        else:
+            server = roo.write_checked_server(folder / "server",
+                                              HERE.parent / "_shared" / "injail")
+            shell = host_agents.write_checked_shell(folder / "checked-shell")
         copies, names, said = project_servers(ctx.workspace, server, ctx.risk_socket or "", own)
-        shell = host_agents.write_checked_shell(folder / "checked-shell")
-        copies, tool_env, s = project_config.qwen_tools(ctx.workspace, copies, shell, GRANT_ENV)
+        copies, tool_env, s = project_config.qwen_tools(
+            ctx.workspace, copies, shell, GRANT_ENV,
+            host_agents.write_tool_call(folder / "tool-call"))
         said += s
         (folder / "withheld.json").write_text(json.dumps(said) + "\n", encoding="utf-8")
         if not copies:
@@ -319,29 +328,6 @@ class _Runner:
             served[path].write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
         option = agent_project.swap_option(served, folder / "swap.json")
         return names, [option], (folder,), tool_env
-
-    # Returns: (the Node options, the paths to keep read-only) on Windows: the project's own
-    #   .qwen/settings.json and .mcp.json read by Qwen Code as empty copies (none of it given:
-    #   its servers and tool commands would run through Haskap's checked server and shell,
-    #   Linux ones), said for the outcome; nothing for a project with neither file.
-    def _withheld_on_windows(self, ctx) -> tuple[list[str], tuple[Path, ...]]:
-        from adapters._shared import agent_project
-
-        folder = ctx.scratch / PROJECT_DIR
-        folder.mkdir(parents=True, exist_ok=True)
-        present = [f for f in (PROJECT_SETTINGS, PROJECT_MCP)
-                   if (Path(ctx.workspace) / f).is_file()]
-        said = [(f"its {f.as_posix()} (Haskap gives a project's own settings and servers on "
-                 "Linux and macOS only, where they run through Haskap's checked server and "
-                 "shell)") for f in present]
-        (folder / "withheld.json").write_text(json.dumps(said) + "\n", encoding="utf-8")
-        if not present:
-            return [], ()
-        served = {}
-        for i, f in enumerate(present):
-            served[Path(ctx.workspace) / f] = folder / f"{i}-{f.name}"
-            served[Path(ctx.workspace) / f].write_text("{}\n", encoding="utf-8")
-        return [agent_project.swap_option(served, folder / "swap.json")], (folder,)
 
     # Returns: completed when its result says success; failed otherwise, saying what it
     #   reported.

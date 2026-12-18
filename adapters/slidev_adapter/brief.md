@@ -1,8 +1,8 @@
 <!-- adapters/slidev_adapter/brief.md
 Purpose: What Slidev's host is told before the task: the `slidev` command, that everything is
   installed, how to export and build a deck here, and where the results go. {install},
-  {source} and {outputs} are filled in per run ({install_posix}: the installation with /
-  between its folders; {exe}: .exe on Windows); this comment is left out.
+  {source} and {outputs} are filled in per run ({exe}: .exe on Windows); this comment is left
+  out.
 Used by: harness.entries.packs.brief (manifest pack.brief). -->
 # How Slidev runs here
 
@@ -25,7 +25,7 @@ To make the deck the task asks for:
    export default {
      plugins: [{
        name: 'installed-slidev', enforce: 'post',
-       config: () => ({ cacheDir: '.vite-cache', server: { fs: { allow: ['{install_posix}/node_modules'] } } }),
+       config: () => ({ cacheDir: '.vite-cache', server: { fs: { allow: ['{install}/node_modules'] } } }),
      }],
    }
    ```

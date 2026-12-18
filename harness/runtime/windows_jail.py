@@ -185,14 +185,16 @@ class WinJail:
         return "Local\\" + self.name
 
     # Lets its programs list the folders above the places it is given (the drive's root,
-    #   C:\Users, the person's own folder), which they may only look at: each lists as the
-    #   same folder of a tree of the jail's own, given to it read-only, holding the way down to
+    #   C:\Users, the person's own folder), which they may at most look at (not even that at
+    #   C:\ and C:\Users, whose access lists only an administrator may change): each lists, opens
+    #   and is looked at as the same folder of a tree of the jail's own, given to it read-only, holding the way down to
     #   each place it is given and nothing else, as a Linux jail's folders above its mounts do
     #   (windows_ntdll_calls): an empty folder for a folder, an empty file for a file, under
     #   its drive's letter (C:\Users\me\work as <tree>\C\Users\me\work). For a launch whose
     #   programs list every folder above where they run (esbuild, as every Vite build does;
     #   LibreOffice, finding each folder's name as it is written): manifest
-    #   sandbox.windows_lists_above.
+    #   sandbox.windows_lists_above; and for git, which looks at every folder above a
+    #   repository (confine.command ways_down).
     def lists_above(self) -> None:
         tree = self.scratch / "above"
         for path, access in self.plan["grants"]:
@@ -869,6 +871,8 @@ def argv(layout: JailSpec, inner: Sequence[str], *, missing: Exception) -> list[
     if problem():
         raise missing
     made = build(layout, inner)
+    if layout.ways_down:
+        made.lists_above()
     # As bubblewrap passes its caller's environment on, the program is given the environment
     # its launcher is started with (its named places rewritten), the jail's own places over it.
     made.plan["inherit_env"] = True
@@ -892,14 +896,16 @@ def argv(layout: JailSpec, inner: Sequence[str], *, missing: Exception) -> list[
 #   allow-listed part of the environment it is started with (the caller's: what confine.py
 #   passes at its exec, confine.untrusted_environment, with what Windows needs,
 #   confine.WINDOWS_PASSED_ENV), with the jail's own home, application data and temporary
-#   folders. The private folder is removed when this process ends.
+#   folders. The private folder is removed when this process ends. ``ways_down``: the folders
+#   above its places listed and looked at as holding the way down alone (WinJail.lists_above).
 # Errors: ValueError for a network Windows has no confined form of yet (the proxied registries,
 #   or an open network: an AppContainer reaches the internet only with a capability no jail
 #   is given); Unsupported for what the jail cannot give; ``missing``-style RuntimeError when
 #   this PC cannot sandbox.
 def confine_argv(argv: Sequence[str], writable: Sequence[str], *, net: str = "none",
                  hidden: Sequence[str] = (), readable: Sequence[str] = (), proxy: str = "",
-                 indexes: Sequence[str] = (), listable: Sequence[str] = ()) -> list[str]:
+                 indexes: Sequence[str] = (), listable: Sequence[str] = (),
+                 ways_down: bool = False) -> list[str]:
     if net not in ("none", "loopback", "registries"):
         raise ValueError(f"a confined process with the {net!r} network has no Windows form yet")
     if net == "registries" and indexes:
@@ -938,7 +944,7 @@ def confine_argv(argv: Sequence[str], writable: Sequence[str], *, net: str = "no
             mounts.append(jail.setenv(name, "localhost,127.0.0.1,::1"))
     layout = JailSpec(chdir=Path(here[0]) if here else Path("/tmp"), mounts=tuple(mounts),
                       forward=forward)
-    return argv_inheriting(layout, list(argv), listable=list(listable))
+    return argv_inheriting(layout, list(argv), listable=list(listable), ways_down=ways_down)
 
 
 # The port a registry-only process is told its proxy is on (rewritten to its forwarder's own).
@@ -1002,13 +1008,15 @@ def _registry_way(proxy: str) -> str:
 
 # Returns: argv(layout, inner) whose program is given the allow-listed part of the environment
 #   its launcher is started with (the jail's own places, from rewrite_env, over it), as
-#   confine.py's command is (windows_launch.allowed_env).
+#   confine.py's command is (windows_launch.allowed_env); ``ways_down`` as confine_argv's.
 # Errors: as argv, with RuntimeError when this PC cannot sandbox.
 def argv_inheriting(layout: JailSpec, inner: Sequence[str],
-                    listable: Sequence[str] = ()) -> list[str]:
+                    listable: Sequence[str] = (), ways_down: bool = False) -> list[str]:
     if problem():
         raise RuntimeError(f"the Windows sandbox cannot be used here: {problem()}")
     made = build(layout, inner, listable=listable)
+    if ways_down:
+        made.lists_above()
     made.plan["inherit_env"] = True
     made.plan["allowed_env"] = True
     made.plan["aliases"] = [list(a) for a in made.aliases]

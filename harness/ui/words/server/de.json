@@ -2473,7 +2473,6 @@
  "The picture was not kept: {why}.": "Das Bild wurde nicht übernommen: {why}.",
  "This agent has no picture.": "Dieser Agent hat kein Bild.",
  "Say how much effort this agent uses.": "Sag, wie viel Aufwand dieser Agent nutzt.",
- "Windows does not let sandboxed programs see the folder {folder}, which the GitHub Copilot CLI looks at. An administrator can allow it once, in an administrator PowerShell: {command}": "Windows lässt Programme in der Sandbox den Ordner {folder} nicht sehen, den die GitHub Copilot CLI ansieht. Ein Administrator kann es einmalig erlauben, in einer Administrator-PowerShell: {command}",
  "It takes no sign-ins from your browser.": "Es übernimmt keine Anmeldungen aus deinem Browser.",
  "That browser profile's cookies could not be read.": "Die Cookies dieses Browserprofils konnten nicht gelesen werden.",
  "Choose at least one site.": "Wähle mindestens eine Website.",

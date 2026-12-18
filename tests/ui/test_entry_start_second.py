@@ -9,10 +9,6 @@
 
 from __future__ import annotations
 
-import sys
-
-import pytest
-
 from tests.ui.test_catalog_and_results import call, ui  # noqa: F401 - the fixture
 from tests.ui.test_entry_start import (  # noqa: F401 - the fixture
     CONNS,
@@ -29,9 +25,6 @@ OPENAI = {"ref": "openai/gpt-6-luna", "route": "openai", "route_name": "OpenAI",
           "works": True, "why": ""}
 
 
-@pytest.mark.skipif(sys.platform == "win32",
-                    reason="Ralph Orchestrator's manifest names no Windows platform: Haskap says it "
-                           "cannot run on this computer")
 def test_a_second_connection_is_offered_and_passed_only_where_it_is_taken(
         ui, ready, monkeypatch):  # noqa: F811
     from harness.ui import host_runs

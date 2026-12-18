@@ -1586,10 +1586,10 @@ def _controls(host: str, argv: list[str]) -> tuple[str, tuple[str, ...]]:
         if argv[:2] == ["/bin/sh", "-c"] and len(argv) >= 5:
             # /bin/sh -c 'exec "$@" > "$HASKAP_STREAM"' sh BINARY ARGS...
             binary, rest = argv[4], argv[5:]
-        elif argv[:3] == ["/usr/bin/python3", "-I", "-c"] and len(argv) >= 5:
-            # Windows: /usr/bin/python3 -I -c STREAM_PY BINARY ARGS... (its stream kept by the
+        elif len(argv) >= 4 and argv[1] == "-I" and Path(argv[2]).name == "agent_start.py":
+            # Windows: /usr/bin/python3 -I agent_start.py BINARY ARGS... (its stream kept by the
             # system Python: claude_code_adapter.runner.streamed).
-            binary, rest = argv[4], argv[5:]
+            binary, rest = argv[3], argv[4:]
         elif (len(argv) >= 8 and argv[1] == "-I" and Path(argv[2]).name == "session_notes.py"
               and argv[5] == "--"):
             # On the Claude plan: python3 -I session_notes.py STREAM TASK -- BINARY -p
@@ -2191,7 +2191,9 @@ def wrapper_text(h: Hosted) -> str:
         # environment says it really is (harness.entries.signin_hold.SOCKET_ENV). Read as the
         # wrapper runs: it is written before the broker makes the jail's environment.
         sock = f'"${{{SIGNIN_SOCKET_ENV}:-{SIGNIN_SOCKET}}}"'
-        held = (f"[ -S {sock} ] && [ -x /usr/bin/python3 ] && exec /usr/bin/python3 -I "
+        # (On Windows BusyBox's sh sees a Unix socket as a file, not as a socket: -e.)
+        kind = "-e" if sys.platform == "win32" else "-S"
+        held = (f"[ {kind} {sock} ] && [ -x /usr/bin/python3 ] && exec /usr/bin/python3 -I "
                 f"{shlex.quote(str(client))} {sock} -- ")
     # Claude Code with its sessions' project MCP servers (Hosted.project_mcp): Haskap's helper
     # first, which puts those it gives, through Haskap's controls, where its mark is.
@@ -3023,11 +3025,33 @@ def write_checked_shell(folder: Path, in_folder: Path | None = None) -> Path:
     return safe_write_program(Path(folder) / "bash", checked_shell_text(in_folder=in_folder))
 
 
+# Returns: Haskap's checked PowerShell (injail/checked_powershell.py) written as
+#   ``folder``/powershell.exe: the shell an agent whose shell on Windows is PowerShell is given.
+#   ``program``: the PowerShell its allowed lines run in (the agent's own PowerShell 7), or None
+#   for Windows PowerShell.
+def write_checked_powershell(folder: Path, program: Path | None = None) -> Path:
+    return _windows_checked(Path(folder) / "powershell.exe", "checked_powershell", None,
+                            {"PROGRAM": str(program)} if program is not None else None)
+
+
+# Returns: Haskap's tool caller (injail/project_tool_call.py) as a program an agent starts by name
+#   (a project's tools.callCommand: injail/project_config.tool_commands): the script itself, or
+#   on Windows, where a #! script cannot run by name, ``folder``/tool-call.exe.
+def write_tool_call(folder: Path) -> Path:
+    from adapters._shared.injail import project_config
+
+    if sys.platform != "win32":
+        return Path(project_config.TOOL_CALL)
+    return _windows_checked(Path(folder) / "tool-call.exe", "project_tool_call", None)
+
+
 # Returns: On Windows, where a #! script cannot run by name, Haskap's checked shell or server
 #   (injail/<module>.py, this checkout's) written as the program ``exe``
 #   (harness/runtime/windows_launcher.py) on the jail's trusted interpreter, its lines run in
-#   the pinned BusyBox's sh (checked_shell.WINDOWS_SH); with ``in_folder``, as _in_folder_lines.
-def _windows_checked(exe: Path, module: str, in_folder: Path | None) -> Path:
+#   the pinned BusyBox's sh (checked_shell.WINDOWS_SH); with ``in_folder``, as _in_folder_lines;
+#   ``settings`` {name: value} of the module's own, set before it runs.
+def _windows_checked(exe: Path, module: str, in_folder: Path | None,
+                     settings: dict | None = None) -> Path:
     from harness.runtime import windows_launcher
 
     shared = Path(__file__).resolve().parent / "injail"
@@ -3044,6 +3068,7 @@ def _windows_checked(exe: Path, module: str, in_folder: Path | None) -> Path:
         "import checked_shell",
         f"checked_shell.WINDOWS_SH = {str(_busybox())!r}",
         f"import {module}",
+        *(f"{module}.{k} = {v!r}" for k, v in (settings or {}).items()),
         f"sys.exit({module}.main(sys.argv[1:]))"]) + "\n"
     return windows_launcher.write_program(exe, _system_python(), source)
 

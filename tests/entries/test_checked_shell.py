@@ -175,6 +175,37 @@ def test_no_variable_that_loads_code_reaches_the_line_and_its_arguments_are_chec
         'RUBYOPT|BASH_FUNC)" || true zero \'one two\'')]
 
 
+# Haskap's checked PowerShell (injail/checked_powershell.py): the shell an agent whose shell on
+# Windows is PowerShell is given. It finds the one line it is started with.
+def test_it_finds_the_line_powershell_is_started_with():
+    import checked_powershell
+
+    start = ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"]
+    assert checked_powershell.command_line([*start, "echo hi"]) == "echo hi"
+    assert checked_powershell.command_line(["-c", "echo hi"]) == "echo hi"
+    # Nothing it can check: no line, its lines on standard input, a script, another option.
+    for args in ([], ["-NoLogo"], [*start, "-"], [*start, "echo", "hi"], ["-File", "x.ps1"],
+                 ["-EncodedCommand", "eA=="], ["-PSConsoleFile", "x", "-Command", "ls"]):
+        assert checked_powershell.command_line(args) is None, args
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell is Windows' alone")
+@its_shell
+def test_a_powershell_line_runs_only_when_allowed_and_without_the_grant(tmp_path):
+    shell = host_agents.write_checked_powershell(tmp_path / "checked-powershell")
+    start = ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"]
+    checker = risk_checker.RiskChecker(tmp_path / "rec", model_caller=_Model())
+    with risk_service.serve(checker, agent="opencode", parent=tmp_path) as sock:
+        env = _env(HOME=str(tmp_path), HASKAP_RISK_SOCKET=str(sock), HX_GRANT="hx-secret",
+                   HASKAP_CLIENT_ONLY="HX_GRANT")
+        ok = _run(shell, [*start, 'Write-Output "ran [$env:HX_GRANT]"; exit 3'], env, tmp_path)
+        assert ok.returncode == 3 and ok.stdout.strip() == "ran []", ok
+        bad = _run(shell, [*start, f"{RISKY}; New-Item ran"], env, tmp_path)
+        assert bad.returncode == checked_shell.REFUSED and not (tmp_path / "ran").exists(), bad
+    assert _run(shell, [*start, "New-Item ran"], _env(), tmp_path).returncode == 126
+    assert not (tmp_path / "ran").exists()
+
+
 # Haskap's checked server (injail/checked_server.py, as host_agents writes it) runs a server's
 # line only when the real check allows it, without the grant, and says when it cannot mark the
 # server for the exec check (no seccomp off Linux).
@@ -371,6 +402,8 @@ def _codex_ready() -> bool:
             and install.installed(cx) is not None and _bwrap_works())
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="interactive sessions are Gas City's alone, in "
+                                                    "tmux, which Windows does not have")
 @pytest.mark.skipif(not _codex_ready(), reason="Codex (or an orchestrator offering it) is not "
                                                "installed here, or no sandbox")
 def test_a_typed_escape_in_the_real_codex_terminal_is_checked(tmp_path):

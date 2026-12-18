@@ -25,7 +25,7 @@ from pathlib import Path
 # Makes ``place`` lead to ``target``: a symbolic link; on Windows, where a symbolic link needs
 # an administrator or Developer Mode, a directory junction for a folder (which needs neither)
 # and a copy of a file (what is placed here is read-only to the run either way).
-def _link(target: Path, place: Path) -> None:
+def link_to(target: Path, place: Path) -> None:
     target = Path(target)
     if sys.platform != "win32":
         os.symlink(target, place, target_is_directory=target.is_dir())
@@ -37,7 +37,7 @@ def _link(target: Path, place: Path) -> None:
         shutil.copy2(target, place)
 
 
-# Takes away what _link put at ``place`` before (a link, a junction or a copied file).
+# Takes away what link_to put at ``place`` before (a link, a junction or a copied file).
 def _unlink(place: Path) -> None:
     if place.is_symlink():
         place.unlink()
@@ -55,7 +55,7 @@ def link(skills: tuple[tuple[str, Path], ...], folder: Path) -> tuple[Path, ...]
     for old in folder.iterdir():
         _unlink(old)
     for name, target in skills:
-        _link(target, folder / name)
+        link_to(target, folder / name)
     return tuple(target for _name, target in skills)
 
 
@@ -79,7 +79,7 @@ def link_plugin_parts(pack_id: str, plugin: Path, shared: Path) -> tuple[Path, .
         if name == "hooks":
             checked_hooks_folder(target, place, shared, doc=packs.hooks_doc(pack))
         else:
-            _link(target, place)
+            link_to(target, place)
     return tuple(target for _name, target in parts)
 
 
@@ -99,7 +99,7 @@ def checked_hooks_folder(hooks: Path, place: Path, shared: Path,
         if entry.name == "hooks.json":
             continue
         _unlink(place / entry.name)
-        _link(entry.resolve(), place / entry.name)
+        link_to(entry.resolve(), place / entry.name)
     (place / "hooks.json").write_text(json.dumps(packs.checked_hooks_of(hooks, shared, doc),
                                                  indent=2), encoding="utf-8")
 
@@ -146,7 +146,7 @@ def make_pack_plugins(pack_id: str, skills: tuple[tuple[str, Path], ...], under:
         for name, target in p.parts:
             place = folder / name
             _unlink(place)
-            _link(target, place)
+            link_to(target, place)
         # Its whole folder, read-only: every entry linked here, and its hooks, are in it.
         ro.append(p.root)
         if p.hooks is not None:

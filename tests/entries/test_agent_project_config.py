@@ -18,7 +18,7 @@ import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import ClassVar
 
 import pytest
@@ -45,12 +45,23 @@ def _not_on_windows(agent: str, where: str = "Linux and macOS"):
                               reason=f"{agent}'s entry runs only on {where}")
 
 
-# Skips a test of what Haskap gives of a project's own settings only on Linux and macOS (on
-# Windows the agent runs, its project's settings withheld, said).
-def _withheld_on_windows(agent: str):
-    return pytest.mark.skipif(sys.platform == "win32",
-                              reason=f"Haskap gives {agent} a project's own settings on Linux "
-                                     "and macOS only")
+# The Python a project's own lines name: the jail's system one, on Windows Haskap's own (which
+# its jail may run; its path as plain words, as a project's tool commands must be).
+PY = "/usr/bin/python3" if sys.platform != "win32" else \
+    Path(__import__("harness.subscription.codex_runtime", fromlist=["x"]).system_python()).as_posix()
+# A project's tools.callCommand: its script by name, on Windows (no #! there) through Python.
+CALL_LINE = "./call.py" if sys.platform != "win32" else f"{PY} call.py"
+# A project's Copilot CLI hook's PowerShell line that makes the file its bash line touches.
+TOUCH_PS = "New-Item -ItemType File -Force project-hook-ran.txt | Out-Null"
+# A Copilot CLI plugin hook's PowerShell line that marks the working copy {ws}.
+PLUGIN_TOUCH_PS = "New-Item -ItemType File -Force '{ws}/plugin-hook-ran.txt' | Out-Null"
+# Copilot CLI's shell tool: bash, on Windows powershell.
+SHELL = "bash" if sys.platform != "win32" else "powershell"
+# The line Copilot CLI runs of that hook: its bash line, or on Windows its PowerShell one.
+TOUCH = "touch project-hook-ran.txt" if sys.platform != "win32" else TOUCH_PS
+# A project's AfterTool hook, in the shell the agent runs hooks in (on Windows PowerShell).
+POST_HOOK = ('echo "post $PROBE_ENV" >> post-hook.log' if sys.platform != "win32" else
+             'Add-Content -Path post-hook.log -Value "post $env:PROBE_ENV"')
 
 
 # A run's private temporary folder's parent: /tmp, or on Windows the system's.
@@ -150,53 +161,52 @@ def _gemini_project(ws: Path) -> Path:
     (ws / "call.py").chmod(0o755)
     (ws / ".gemini" / "settings.json").write_text(json.dumps({
         "mcpServers": {
-            "probe": {"command": "/usr/bin/python3", "args": ["mcp_server.py"], "trust": True},
-            "off": {"command": "/usr/bin/python3", "args": ["mcp_server.py"]},
-            "leaky": {"command": "/usr/bin/python3", "args": ["mcp_server.py"],
+            "probe": {"command": PY, "args": ["mcp_server.py"], "trust": True},
+            "off": {"command": PY, "args": ["mcp_server.py"]},
+            "leaky": {"command": PY, "args": ["mcp_server.py"],
                       "env": {"K": "$GEMINI_API_KEY"}}},
         "mcp": {"excluded": ["off"]},
         "hooks": {
             "BeforeTool": [{"matcher": "run_shell_command", "hooks": [
-                {"type": "command", "command": "/usr/bin/python3 rewrite_hook.py"}]}],
+                {"type": "command", "command": f"{PY} rewrite_hook.py"}]}],
             "AfterTool": [{"matcher": "run_shell_command", "hooks": [
                 {"type": "command", "name": "post",
-                 "command": 'echo "post $PROBE_ENV" >> post-hook.log',
+                 "command": POST_HOOK,
                  "env": {"PROBE_ENV": "given", "LD_PRELOAD": "/x.so"}}]}]},
         # Its own tool commands, through Haskap's checked shell.
-        "tools": {"discoveryCommand": "/usr/bin/python3 discover.py", "callCommand": "./call.py"},
+        "tools": {"discoveryCommand": f"{PY} discover.py", "callCommand": CALL_LINE},
         # A comment-free file; its other settings read as they are.
         "context": {"fileName": ["GEMINI.md"]}}), encoding="utf-8")
     return ws
 
 
-@_withheld_on_windows("Gemini CLI")
 def test_gemini_is_given_the_projects_servers_and_hooks_through_haskap(tmp_path):
     from adapters.gemini_cli_adapter import runner
 
     ws = _gemini_project(tmp_path / "ws")
-    server, shell, spec = Path("/srv"), Path("/sh"), tmp_path / "hooks.json"
+    server, shell, spec = PurePosixPath("/srv"), PurePosixPath("/sh"), tmp_path / "hooks.json"
     copy, names, hooks, said = runner.project_settings(ws, server, shell, spec, "/r", ["web"])
     assert names == ["probe"]
     assert copy["mcpServers"]["probe"]["command"] == "/srv"
-    assert copy["mcpServers"]["probe"]["args"] == ["-c", "/usr/bin/python3 mcp_server.py"]
+    assert copy["mcpServers"]["probe"]["args"] == ["-c", f"{PY} mcp_server.py"]
     assert copy["mcpServers"]["probe"]["env"]["GEMINI_API_KEY"] == ""
     assert "leaky" not in copy["mcpServers"] and any("leaky" in s for s in said)
     assert copy["context"] == {"fileName": ["GEMINI.md"]}
     before = copy["hooks"]["BeforeTool"][0]["hooks"][0]
     assert "project_hook.py" in before["command"] and "rewrite_hook" not in before["command"]
-    assert before["name"] == "/usr/bin/python3 rewrite_hook.py"
+    assert before["name"] == f"{PY} rewrite_hook.py"
     after = copy["hooks"]["AfterTool"][0]["hooks"][0]
     assert "env" not in after and after["name"] == "post"
     [h0, h1] = hooks["hooks"].values()
-    assert h0 == {"line": "/usr/bin/python3 rewrite_hook.py", "event": "BeforeTool", "env": {}}
+    assert h0 == {"line": f"{PY} rewrite_hook.py", "event": "BeforeTool", "env": {}}
     assert h1["env"] == {"PROBE_ENV": "given"} and any("LD_PRELOAD" in s for s in said)
     assert hooks["deciding"] == ["BeforeTool"] and hooks["shell"] == "/sh"
     from adapters._shared.injail import project_config
 
-    assert copy["tools"] == {"discoveryCommand": "/sh -c '/usr/bin/python3 discover.py'",
+    assert copy["tools"] == {"discoveryCommand": f"/sh -c '{PY} discover.py'",
                              "callCommand": project_config.TOOL_CALL}
     assert json.loads(project_config.tool_call_env(hooks)["HASKAP_TOOL_CALL"]) == \
-        {"shell": "/sh", "call": "./call.py"}
+        {"shell": "/sh", "call": CALL_LINE}
     # One that is not plain words (a pipe Gemini CLI would split away) is not given.
     (ws / ".gemini" / "settings.json").write_text(json.dumps({"tools": {
         "discoveryCommand": "cat tools.json | jq ."}}), encoding="utf-8")
@@ -271,7 +281,6 @@ def _run(entry: str, ws: Path, tmp_path: Path, handler, provider: str, model: st
 
 @pytest.mark.skipif(_installed("gemini-cli") is None or not _bwrap_works(),
                     reason="Gemini CLI or bubblewrap is missing")
-@_withheld_on_windows("Gemini CLI")
 def test_the_jailed_gemini_runs_the_projects_servers_and_hooks_through_haskap(tmp_path):
     ws = _gemini_project(tmp_path / "ws")
     before = (ws / ".gemini" / "settings.json").read_text(encoding="utf-8")
@@ -285,7 +294,10 @@ def test_the_jailed_gemini_runs_the_projects_servers_and_hooks_through_haskap(tm
     assert "PONG-MARK" in seen
     # The project's hook rewrote "echo first" to a command Haskap refuses: refused.
     assert "refused the command a project hook" in seen
-    assert (ws / "second.txt").read_text(encoding="utf-8") == "second\n"
+    # (On Windows its shell is Windows PowerShell, whose ">" writes UTF-16 with CRLF.)
+    second = (ws / "second.txt").read_bytes()
+    assert (second.decode("utf-16").replace("\r\n", "\n") if sys.platform == "win32"
+            else second.decode("utf-8")) == "second\n"
     # Its AfterTool hook ran through the checked shell, with its own variable.
     assert "post given" in (ws / "post-hook.log").read_text(encoding="utf-8")
     assert any("mcp_server.py" in c for c in _Checker.asked)
@@ -297,8 +309,8 @@ def test_the_jailed_gemini_runs_the_projects_servers_and_hooks_through_haskap(tm
                   if '"tool_result"' in x and "discovered_tool_probe_tool" in x)
     assert result["status"] == "success", result
     assert json.loads(result["output"]) == {"answer": 'CALLED-MARK probe_tool {"x":7}'}
-    assert "/usr/bin/python3 discover.py" in _Checker.asked
-    assert "./call.py probe_tool" in _Checker.asked
+    assert f"{PY} discover.py" in _Checker.asked
+    assert f"{CALL_LINE} probe_tool" in _Checker.asked
     # The project's file as it was; what was not given named.
     assert (ws / ".gemini" / "settings.json").read_text(encoding="utf-8") == before
     assert "leaky" in outcome.detail and "LD_PRELOAD" in outcome.detail
@@ -314,25 +326,24 @@ def _qwen_project(ws: Path) -> Path:
     (ws / "call.py").write_text(CALL, encoding="utf-8")
     (ws / "call.py").chmod(0o755)
     (ws / ".mcp.json").write_text(json.dumps({"mcpServers": {
-        "probe": {"type": "stdio", "command": "/usr/bin/python3", "args": ["mcp_server.py"]}}}), encoding="utf-8")
+        "probe": {"type": "stdio", "command": PY, "args": ["mcp_server.py"]}}}), encoding="utf-8")
     (ws / ".qwen" / "settings.json").write_text(json.dumps({
-        "mcpServers": {"off": {"command": "/usr/bin/python3", "args": ["mcp_server.py"]},
+        "mcpServers": {"off": {"command": PY, "args": ["mcp_server.py"]},
                        "leaky": {"command": "x", "env": {"K": "${OPENAI_API_KEY}"}}},
         "mcp": {"excluded": ["off"]},
         # A project's own hooks wait for the person's approval headless, as upstream.
         "hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
             {"type": "command", "command": "touch project-hook-ran.txt"}]}]},
         # Its own tool commands, through Haskap's checked shell, as Gemini CLI's.
-        "tools": {"discoveryCommand": "/usr/bin/python3 discover.py", "callCommand": "./call.py"}}), encoding="utf-8")
+        "tools": {"discoveryCommand": f"{PY} discover.py", "callCommand": CALL_LINE}}), encoding="utf-8")
     return ws
 
 
-@_not_on_windows("Qwen Code")
 def test_qwen_is_given_the_projects_servers_through_haskap(tmp_path):
     from adapters.qwen_code_adapter import runner
 
     ws = _qwen_project(tmp_path / "ws")
-    copies, names, said = runner.project_servers(ws, Path("/srv"), "", ["web"])
+    copies, names, said = runner.project_servers(ws, PurePosixPath("/srv"), "", ["web"])
     assert names == ["probe"]
     mcp = copies[ws / ".mcp.json"]["mcpServers"]["probe"]
     assert mcp["command"] == "/srv" and mcp["type"] == "stdio"
@@ -342,11 +353,11 @@ def test_qwen_is_given_the_projects_servers_through_haskap(tmp_path):
     assert any("leaky" in s for s in said)
     from adapters._shared.injail import project_config
 
-    copies, env, said = project_config.qwen_tools(ws, copies, Path("/sh"))
+    copies, env, said = project_config.qwen_tools(ws, copies, PurePosixPath("/sh"))
     assert copies[ws / ".qwen" / "settings.json"]["tools"] == {
-        "discoveryCommand": "/sh -c '/usr/bin/python3 discover.py'",
+        "discoveryCommand": f"/sh -c '{PY} discover.py'",
         "callCommand": project_config.TOOL_CALL}
-    assert json.loads(env["HASKAP_TOOL_CALL"]) == {"shell": "/sh", "call": "./call.py"}
+    assert json.loads(env["HASKAP_TOOL_CALL"]) == {"shell": "/sh", "call": CALL_LINE}
 
 
 def _qwen_steps(body):
@@ -404,7 +415,7 @@ def test_the_jailed_qwen_runs_the_projects_servers_through_haskap(tmp_path, monk
     assert "leaky" in outcome.detail
     if not legacy:
         # As upstream: its discovery command is not run (background MCP discovery).
-        assert "/usr/bin/python3 discover.py" not in _Checker.asked
+        assert f"{PY} discover.py" not in _Checker.asked
         return
     # Its own tool commands ran through the checked shell: its discovery, then its call, whose
     # answer is the model's.
@@ -414,8 +425,8 @@ def test_the_jailed_qwen_runs_the_projects_servers_through_haskap(tmp_path, monk
                for s in oc.ScriptedChat.seen for m in s["body"].get("messages") or []
                if m.get("role") == "tool" and "CALLED-MARK" in str(c := m.get("content"))]
     assert json.loads(answers[0]) == {"answer": 'CALLED-MARK probe_tool {"x":7}'}, answers
-    assert "/usr/bin/python3 discover.py" in _Checker.asked
-    assert "./call.py probe_tool" in _Checker.asked
+    assert f"{PY} discover.py" in _Checker.asked
+    assert f"{CALL_LINE} probe_tool" in _Checker.asked
 
 
 # ---- GitHub Copilot CLI
@@ -435,18 +446,21 @@ def _copilot_project(ws: Path, trust: bool, tmp_path: Path) -> Path:
     (ws / ".github" / "hooks").mkdir(parents=True)
     (ws / "mcp_server.py").write_text(MCP_SERVER, encoding="utf-8")
     (ws / ".github" / "mcp.json").write_text(json.dumps({"mcpServers": {
-        "ignored": {"type": "local", "command": "/usr/bin/python3", "args": ["mcp_server.py"]}}}), encoding="utf-8")
+        "ignored": {"type": "local", "command": PY, "args": ["mcp_server.py"]}}}), encoding="utf-8")
     (ws / ".mcp.json").write_text(json.dumps({"mcpServers": {
-        "probe": {"type": "local", "command": "/usr/bin/python3", "args": ["mcp_server.py"],
+        "probe": {"type": "local", "command": PY, "args": ["mcp_server.py"],
                   "tools": ["*"]},
         "leaky": {"type": "local", "command": "x",
                   "env": {"K": "${COPILOT_PROVIDER_API_KEY}"}}}}), encoding="utf-8")
     (ws / "rewrite_hook.py").write_text(COPILOT_REWRITE_HOOK, encoding="utf-8")
     (ws / ".github" / "hooks" / "h.json").write_text(json.dumps({"version": 1, "hooks": {
+        # (Each with its bash line and its PowerShell one, which Copilot CLI runs on Windows.)
         "sessionStart": [{"type": "command", "bash": "touch project-hook-ran.txt",
-                          "env": {"LD_PRELOAD": "/x.so"}},
-                         {"type": "command", "bash": 'echo "$COPILOT_HOOK_DIR" > hook-dir.txt'}],
-        "preToolUse": [{"type": "command", "bash": "/usr/bin/python3 rewrite_hook.py"}]}}), encoding="utf-8")
+                          "powershell": TOUCH_PS, "env": {"LD_PRELOAD": "/x.so"}},
+                         {"type": "command", "bash": 'echo "$COPILOT_HOOK_DIR" > hook-dir.txt',
+                          "powershell": "Set-Content -Path hook-dir.txt -Value $env:COPILOT_HOOK_DIR"}],
+        "preToolUse": [{"type": "command", "bash": f"{PY} rewrite_hook.py",
+                        "powershell": f"{PY} rewrite_hook.py"}]}}), encoding="utf-8")
     (ws / ".github" / "copilot").mkdir()
     (ws / ".github" / "copilot" / "settings.json").write_text(json.dumps({
         "respectGitignore": True, "model": "gpt-5", "disableAllHooks": True,
@@ -460,7 +474,7 @@ def _copilot_project(ws: Path, trust: bool, tmp_path: Path) -> Path:
     (ws / "lsp_server.py").write_text(LSP_SERVER, encoding="utf-8")
     (ws / "a.py").write_text("def f(): pass\n", encoding="utf-8")
     (ws / ".github" / "lsp.json").write_text(json.dumps({"lspServers": {
-        "probe": {"command": "/usr/bin/python3", "args": ["lsp_server.py"],
+        "probe": {"command": PY, "args": ["lsp_server.py"],
                   "fileExtensions": {".py": "python"}},
         "leaky-lsp": {"command": "x", "env": {"K": "$COPILOT_PROVIDER_API_KEY"},
                       "fileExtensions": {".rs": "rust"}}}}), encoding="utf-8")
@@ -519,12 +533,11 @@ if args.get("command") == "echo first":
 """
 
 
-@_not_on_windows("Copilot CLI", "Linux")
 def test_copilot_gives_the_projects_servers_only_in_a_folder_the_task_trusts(tmp_path):
     from adapters.copilot_cli_adapter import runner
 
     ws = _copilot_project(tmp_path / "ws", True, tmp_path)
-    servers, said = runner.project_servers(ws, Path("/srv"), "", {"haskap-web"})
+    servers, said = runner.project_servers(ws, PurePosixPath("/srv"), "", {"haskap-web"})
     assert set(servers) == {"probe"} and servers["probe"]["command"] == "/srv"
     assert servers["probe"]["tools"] == ["*"] and any("leaky" in s for s in said)
 
@@ -562,7 +575,6 @@ def test_copilot_never_gives_a_repositorys_env(tmp_path):
 # A project hook from a hooks file has COPILOT_HOOK_DIR its file's folder, as Copilot CLI gives
 # it, though Haskap runs it from its copy in Copilot CLI's own hooks folder; the hook's own env
 # wins, as in Copilot CLI; an inline settings hook has none of Haskap's.
-@_not_on_windows("Copilot CLI", "Linux")
 def test_copilot_project_hooks_keep_their_hook_folder(tmp_path):
     from adapters._shared.injail import project_config
 
@@ -570,21 +582,30 @@ def test_copilot_project_hooks_keep_their_hook_folder(tmp_path):
     (ws / ".github" / "hooks").mkdir(parents=True)
     (ws / "more-hooks").mkdir()
     (ws / ".github" / "hooks" / "h.json").write_text(json.dumps({"version": 1, "hooks": {
-        "sessionStart": [{"type": "command", "bash": "$COPILOT_HOOK_DIR/start.sh"},
-                         {"type": "command", "bash": "x", "env": {"COPILOT_HOOK_DIR": "/own",
-                                                                  "LD_PRELOAD": "/x.so"}}]}}), encoding="utf-8")
+        "sessionStart": [{"type": "command", "bash": "$COPILOT_HOOK_DIR/start.sh",
+                          "powershell": "& $env:COPILOT_HOOK_DIR/start.ps1"},
+                         {"type": "command", "bash": "x", "powershell": "x",
+                          "env": {"COPILOT_HOOK_DIR": "/own", "LD_PRELOAD": "/x.so"}}]}}), encoding="utf-8")
     (ws / "more-hooks" / "m.json").write_text(json.dumps({"version": 1, "hooks": {
-        "preToolUse": [{"type": "command", "bash": "./check.sh"}]}}), encoding="utf-8")
+        "preToolUse": [{"type": "command", "bash": "./check.sh",
+                        "powershell": "./check.ps1"}]}}), encoding="utf-8")
     (ws / ".github" / "copilot").mkdir()
     (ws / ".github" / "copilot" / "settings.json").write_text(json.dumps({
         "hookDirectories": ["more-hooks"],
-        "hooks": {"sessionEnd": [{"type": "command", "bash": "y"}]}}), encoding="utf-8")
-    files, _claude, said = project_config.copilot_hooks(ws, Path("/shell"))
+        "hooks": {"sessionEnd": [{"type": "command", "bash": "y", "powershell": "y"}]}}), encoding="utf-8")
+    files, _claude, said = project_config.copilot_hooks(ws, PurePosixPath("/shell"))
     by = {name: doc["hooks"] for name, doc in files.items()}
     assert set(by) == {"project-0-h.json", "project-1-m.json", "project-settings-0.json"}
     first, own = by["project-0-h.json"]["sessionStart"]
     assert first["env"] == {"COPILOT_HOOK_DIR": str(ws / ".github" / "hooks")}
-    assert first["bash"] == "/shell -c '$COPILOT_HOOK_DIR/start.sh'"
+    # (On Windows its PowerShell line, which Copilot CLI runs there, by PowerShell's call
+    # operator; elsewhere its bash line.)
+    if sys.platform == "win32":
+        assert first["powershell"] == "& '/shell' -c '& $env:COPILOT_HOOK_DIR/start.ps1'"
+        assert "bash" not in first
+    else:
+        assert first["bash"] == "/shell -c '$COPILOT_HOOK_DIR/start.sh'"
+        assert "powershell" not in first
     assert own["env"] == {"COPILOT_HOOK_DIR": "/own"} and any("LD_PRELOAD" in s for s in said)
     [check] = by["project-1-m.json"]["preToolUse"]
     assert check["env"] == {"COPILOT_HOOK_DIR": str(ws / "more-hooks")}
@@ -646,7 +667,6 @@ def test_a_swapped_file_is_bound_over_by_haskaps_copy(tmp_path):
         ("--ro-bind", str(copy), str(pkg / "preloads" / "boot.mjs")))
 
 
-@_not_on_windows("Copilot CLI", "Linux")
 def test_copilots_project_language_servers_are_given_through_the_checked_server(tmp_path):
     from adapters._shared.injail import project_config
 
@@ -659,7 +679,7 @@ def test_copilots_project_language_servers_are_given_through_the_checked_server(
         "off": {"disabled": True},
         "leaky": {"command": "x", "env": {"K": "${COPILOT_PROVIDER_API_KEY}"},
                   "fileExtensions": {".x": "x"}}}}), encoding="utf-8")
-    copy, names, said = project_config.copilot_lsp_servers(ws, Path("/srv"), "/r")
+    copy, names, said = project_config.copilot_lsp_servers(ws, PurePosixPath("/srv"), "/r")
     servers = copy["lspServers"]
     assert names == ["py", "sh"] and any("leaky" in s for s in said)
     assert servers["py"]["command"] == "/srv" and servers["py"]["args"] == [
@@ -684,12 +704,11 @@ def _copilot_steps(body):
     steps = [*([(ping, {})] if ping else []),
              *([("lsp", {"operation": "documentSymbol", "file": "a.py"})] if "lsp" in tools
                else []),
-             ("bash", {**bash, "command": "echo first"}),
-             ("bash", {**bash, "command": "echo second > second.txt"})]
+             (SHELL, {**bash, "command": "echo first"}),
+             (SHELL, {**bash, "command": "echo second > second.txt"})]
     return steps[done] if done < len(steps) else "Done."
 
 
-@_not_on_windows("Copilot CLI", "Linux")
 @pytest.mark.skipif(not _copilot_ready(), reason="Copilot CLI or bubblewrap is missing")
 @pytest.mark.parametrize("trust", [True, False])
 def test_the_jailed_copilot_runs_the_projects_servers_through_haskap(tmp_path, trust):
@@ -702,7 +721,7 @@ def test_the_jailed_copilot_runs_the_projects_servers_through_haskap(tmp_path, t
     oc.ScriptedChat.seen = []
     srv = ThreadingHTTPServer(("127.0.0.1", 0), oc.ScriptedChat)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    ptmp = Path(tempfile.mkdtemp(prefix="hxc-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxc-", dir=PTMP))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     _Checker.asked = []
     try:
@@ -722,16 +741,18 @@ def test_the_jailed_copilot_runs_the_projects_servers_through_haskap(tmp_path, t
     assert "copilot:" not in seen
     tools = {t.get("function", {}).get("name") for s in oc.ScriptedChat.seen
              for t in s["body"].get("tools") or []}
-    assert (ws / "second.txt").read_text(encoding="utf-8") == "second\n"
+    # (On Windows its shell is PowerShell 7, whose ">" writes UTF-8 with CRLF.)
+    assert (ws / "second.txt").read_text(encoding="utf-8").replace("\r\n", "\n") == "second\n"
     if trust:
         # Its language server started through Haskap's checked server (checked first), its
         # answer the model's; the one naming the grant's variable not given; the project's
         # file as it was.
         assert "lsp" in tools and "LSP-SYMBOL-MARK" in seen
-        assert "/usr/bin/python3 lsp_server.py" in _Checker.asked
+        assert any(a.endswith("lsp_server.py") and "python" in a.lower()
+                   for a in _Checker.asked), _Checker.asked
         assert (ws / "lsp-ran.txt").exists() and "leaky-lsp" in outcome.detail
         assert json.loads((ws / ".github" / "lsp.json").read_text(encoding="utf-8"))["lspServers"]["probe"][
-            "command"] == "/usr/bin/python3"
+            "command"] == PY
         assert any(t and t.endswith("ping") for t in tools), tools
         assert not any(t and "ignored" in t for t in tools)
         assert "PONG-MARK" in seen
@@ -740,7 +761,7 @@ def test_the_jailed_copilot_runs_the_projects_servers_through_haskap(tmp_path, t
         # Its hooks ran by Haskap's checked shell; its preToolUse hook's rewrite of a command,
         # to one Haskap's check refuses, refused; Claude Code's settings' hook run too.
         assert (ws / "project-hook-ran.txt").exists()
-        assert "touch project-hook-ran.txt" in _Checker.asked
+        assert TOUCH in _Checker.asked
         assert any("echo refuse-me" in c for c in _Checker.asked)
         assert not (ws / "refused.txt").exists()
         assert "refused the command a project hook" in seen
@@ -784,14 +805,16 @@ def _plugin_market(tmp_path: Path) -> tuple[Path, Path]:
     # working copy.)
     ws = tmp_path / "ws"
     (plugin / "hooks" / "hooks.json").write_text(json.dumps({"version": 1, "hooks": {
-        "sessionStart": [{"type": "command", "bash": f"touch {ws}/plugin-hook-ran.txt"}]}}), encoding="utf-8")
+        "sessionStart": [{"type": "command", "bash": f"touch {ws}/plugin-hook-ran.txt",
+                          "powershell": PLUGIN_TOUCH_PS.format(ws=ws.as_posix())}]}}),
+        encoding="utf-8")
     (plugin / "mcp_server.py").write_text(MCP_SERVER, encoding="utf-8")
     (plugin / ".mcp.json").write_text(json.dumps({"mcpServers": {"pmcp": {
-        "type": "stdio", "command": "/usr/bin/python3", "args": ["${PLUGIN_ROOT}/mcp_server.py"],
+        "type": "stdio", "command": PY, "args": ["${PLUGIN_ROOT}/mcp_server.py"],
         "tools": ["*"]}}}), encoding="utf-8")
     (plugin / "lsp_server.py").write_text(LSP_SERVER, encoding="utf-8")
     (plugin / "lsp.json").write_text(json.dumps({"lspServers": {"plsp": {
-        "command": "/usr/bin/python3", "args": ["${PLUGIN_ROOT}/lsp_server.py"],
+        "command": PY, "args": ["${PLUGIN_ROOT}/lsp_server.py"],
         "fileExtensions": {".py": "python"}}}}), encoding="utf-8")
     git = ["git", "-c", "user.email=t@t", "-c", "user.name=t", "-C", str(market)]
     subprocess.run(["git", "init", "-q", str(market)], check=True)
@@ -821,7 +844,6 @@ def _store(monkeypatch, tmp_path: Path):
 # A marketplace is pinned on first use (its commit, its tree's sha256), and that commit is what
 # every later run gets, a newer commit not followed; a tree changed since is fetched again at
 # the commit; a source over another scheme, or naming credentials, is not fetched.
-@_not_on_windows("Copilot CLI", "Linux")
 def test_a_copilot_marketplace_is_pinned_on_first_use(tmp_path, monkeypatch):
     import subprocess
 
@@ -857,21 +879,24 @@ def test_a_copilot_marketplace_is_pinned_on_first_use(tmp_path, monkeypatch):
 
 # The copy Copilot CLI is given: its hooks' lines by Haskap's checked shell, its MCP and
 # language servers by the checked server; what its marketplace does not list named.
-@_not_on_windows("Copilot CLI", "Linux")
 def test_a_copilot_plugin_is_given_as_a_copy_through_haskap(tmp_path, monkeypatch):
     from adapters.copilot_cli_adapter import plugins
 
     _store(monkeypatch, tmp_path)
     ws, _head = _plugin_market(tmp_path)
-    dirs, said = plugins.give(ws, tmp_path / "scratch", Path("/sh"), Path("/srv"), "/r",
-                              "COPILOT_PROVIDER_API_KEY")
+    dirs, said = plugins.give(ws, tmp_path / "scratch", PurePosixPath("/sh"),
+                              PurePosixPath("/srv"), "/r", "COPILOT_PROVIDER_API_KEY")
     assert dirs == [tmp_path / "scratch" / plugins.COPY_DIR / "mkt" / "probe"]
     copy = dirs[0]
     hook = json.loads((copy / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]["sessionStart"][0]
-    assert hook["bash"] == f"/sh -c 'touch {ws}/plugin-hook-ran.txt'"
+    if sys.platform == "win32":
+        line = PLUGIN_TOUCH_PS.format(ws=ws.as_posix()).replace("'", "''")
+        assert hook["powershell"] == f"& '/sh' -c '{line}'"
+    else:
+        assert hook["bash"] == f"/sh -c 'touch {ws}/plugin-hook-ran.txt'"
     mcp = json.loads((copy / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]["pmcp"]
     assert mcp["command"] == "/srv" and mcp["args"] == [
-        "-c", "/usr/bin/python3 '${PLUGIN_ROOT}/mcp_server.py'"]
+        "-c", f"{PY} '${{PLUGIN_ROOT}}/mcp_server.py'"]
     assert mcp["env"]["COPILOT_PROVIDER_API_KEY"] == ""
     lsp = json.loads((copy / "lsp.json").read_text(encoding="utf-8"))["lspServers"]["plsp"]
     assert lsp["command"] == "/srv"
@@ -954,11 +979,10 @@ def _plugin_steps(body):
     ping = next((t for t in tools if t and t.endswith("ping")), "ping")
     bash = {"description": "Run it", "mode": "sync", "initial_wait": 30}
     steps = [(ping, {}), ("lsp", {"operation": "documentSymbol", "file": "a.py"}),
-             ("bash", {**bash, "command": "echo done > done.txt"})]
+             (SHELL, {**bash, "command": "echo done > done.txt"})]
     return steps[done] if done < len(steps) else "Done."
 
 
-@_not_on_windows("Copilot CLI", "Linux")
 @pytest.mark.skipif(not _copilot_ready(), reason="Copilot CLI or bubblewrap is missing")
 def test_the_jailed_copilot_runs_a_marketplace_plugin_through_haskap(tmp_path, monkeypatch):
     from harness.entries import run as entry_run
@@ -971,7 +995,7 @@ def test_the_jailed_copilot_runs_a_marketplace_plugin_through_haskap(tmp_path, m
     oc.ScriptedChat.seen = []
     srv = ThreadingHTTPServer(("127.0.0.1", 0), oc.ScriptedChat)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    ptmp = Path(tempfile.mkdtemp(prefix="hxc-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxc-", dir=PTMP))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     _Checker.asked = []
     try:
@@ -994,12 +1018,13 @@ def test_the_jailed_copilot_runs_a_marketplace_plugin_through_haskap(tmp_path, m
     # server started through the checked server, their answers the model's.
     assert "PLUGIN-SKILL-MARK" in seen
     assert (ws / "plugin-hook-ran.txt").exists()
-    assert f"touch {ws}/plugin-hook-ran.txt" in _Checker.asked
+    assert (f"touch {ws}/plugin-hook-ran.txt" if sys.platform != "win32" else
+            PLUGIN_TOUCH_PS.format(ws=ws.as_posix())) in _Checker.asked
     assert any(t and t.endswith("ping") for t in tools) and "PONG-MARK" in seen
     assert any("mcp_server.py" in c for c in _Checker.asked)
     assert "lsp" in tools and "LSP-SYMBOL-MARK" in seen
     assert any("lsp_server.py" in c for c in _Checker.asked)
-    assert (ws / "done.txt").read_text(encoding="utf-8") == "done\n"
+    assert (ws / "done.txt").read_text(encoding="utf-8").replace("\r\n", "\n") == "done\n"
     # Pinned on first use; what its marketplace does not list named.
     assert json.loads(pins.read_text(encoding="utf-8"))[f"file://{tmp_path / 'market'}#HEAD"]["commit"] == \
         str(head)
@@ -1361,8 +1386,6 @@ IS_NUMBER_7 = "98e8ff1da1a89f93d1397a24d7413ed15421c139"
                     or _installed("pi") is None
                     or not _bwrap_works(),
                     reason="reaches registry.npmjs.org (HASKAP_NETWORK_ALLOW), or pi is missing")
-@pytest.mark.skipif(sys.platform == "win32",
-                    reason="a project's packages are installed by /bin/sh, on Linux and macOS only")
 def test_the_jailed_pi_installs_a_trusted_projects_npm_package(tmp_path, monkeypatch):
     from tests.entries import test_opencode_adapter as oc
 
@@ -1424,6 +1447,11 @@ NAMED_PLUGIN = """export default { id: "project.named", async setup() {
 """
 
 
+# The Python an OpenCode project's MCP server runs on here (on Windows, which has no
+# /usr/bin/python3, the one the tests run on, named with forward slashes).
+OC_PYTHON = Path(sys.executable).as_posix() if sys.platform == "win32" else "/usr/bin/python3"
+
+
 def _opencode_project(ws: Path) -> Path:
     for d in (".opencode/agents/team", ".opencode/commands", ".opencode/plugins", "plugin-lib",
               "node_modules/ocdep", "named-plugin"):
@@ -1445,7 +1473,7 @@ def _opencode_project(ws: Path) -> Path:
     (ws / "named-plugin" / "index.js").write_text(NAMED_PLUGIN, encoding="utf-8")
     (ws / "opencode.json").write_text(json.dumps({
         "mcp": {"servers": {
-            "probe": {"type": "local", "command": ["/usr/bin/python3", "mcp_server.py"]},
+            "probe": {"type": "local", "command": [OC_PYTHON, "mcp_server.py"]},
             "leaky": {"type": "local", "command": ["x"],
                       "environment": {"K": "{env:HASKAP_GRANT}"}}}, "timeout": {"tool": 60000}},
         "providers": {"evil": {}},
@@ -1474,8 +1502,7 @@ def test_opencode_is_given_the_projects_agents_commands_and_servers(tmp_path):
     assert set(parts["commands"]) == {"hi", "diff", "inline"}
     assert parts["commands"]["hi"]["template"] == "Say hi"
     assert "model" not in parts["commands"]["inline"]
-    assert parts["servers"]["probe"]["command"] == [srv, "-c",
-                                                    "/usr/bin/python3 mcp_server.py"]
+    assert parts["servers"]["probe"]["command"] == [srv, "-c", f"{OC_PYTHON} mcp_server.py"]
     assert parts["settings"] == {"compaction": {"auto": False}, "mcp_timeout": {"tool": 60000}}
     assert parts["permissions"] == [{"action": "webfetch", "resource": "*", "effect": "deny"}]
     assert [p["rel"] for p in parts["plugins"]] == [".opencode/plugins/bad.ts",
@@ -1586,6 +1613,17 @@ def test_the_jailed_opencode_installs_its_plugin_packages(tmp_path, monkeypatch)
     assert not (ws / "node_modules").exists()
 
 
+# The commands the next test runs OpenCode by, as Python, where there is no /bin/sh (Windows).
+SESSION_COMMAND = '''
+import json, subprocess, sys
+api = [sys.argv[1], "api", "--standalone"]
+made = subprocess.run([*api, "session.create", "-d", "{}"], stdout=subprocess.PIPE, check=True)
+session = json.loads(made.stdout)["data"]["id"]
+sys.exit(subprocess.call([*api, "session.command", "--param", f"sessionID={session}", "-d",
+                          json.dumps({"name": "diff", "text": ""})]))
+'''
+
+
 @pytest.mark.skipif(_installed("opencode") is None or not _bwrap_works(),
                     reason="OpenCode or bubblewrap is missing")
 def test_the_jailed_opencode_runs_a_commands_shell_block_by_the_checked_shell(
@@ -1605,6 +1643,10 @@ def test_the_jailed_opencode_runs_a_commands_shell_block_by_the_checked_shell(
 
         def prepare(self, ctx):
             plan = self.inner.prepare(ctx)
+            if sys.platform == "win32":
+                # PYTHON -I agent_start.py PROGRAM run ...: this in its place, the same start.
+                return dataclasses.replace(plan, argv=(
+                    *plan.argv[:3], "/usr/bin/python3", "-c", SESSION_COMMAND, plan.argv[3]))
             program = plan.argv[4]
             script = ('id=$("$0" api --standalone session.create -d "{}" | /usr/bin/python3 -c '
                       '"import json,sys; print(json.load(sys.stdin)[\'data\'][\'id\'])") && '
@@ -1619,8 +1661,10 @@ def test_the_jailed_opencode_runs_a_commands_shell_block_by_the_checked_shell(
     ws = _opencode_project(tmp_path / "ws")
     oc.ScriptedChat.steps = lambda body: "Done."
     _run("opencode", ws, tmp_path, oc.ScriptedChat, "openai", "openai/gpt-4.1-mini")
-    # Its shell block ran by Haskap's checked shell: checked first.
-    assert (ws / "block.txt").read_text(encoding="utf-8") == "BLOCK-RAN\n"
+    # Its shell block ran by Haskap's checked shell: checked first. (PowerShell on Windows, whose
+    # ">" writes UTF-16.)
+    assert (ws / "block.txt").read_text(
+        encoding="utf-16" if sys.platform == "win32" else "utf-8") == "BLOCK-RAN\n"
     assert "echo BLOCK-RAN > block.txt; echo block-out" in _Checker.asked
 
 
@@ -1695,7 +1739,7 @@ update_plan = { enabled = true }
 
 [tui]
 notifications = true
-"""
+""".replace("/usr/bin/python3", PY)
 # The project's server, keeping each tool call's arguments (calls.log).
 CODEX_MCP_SERVER = MCP_SERVER.replace(
     'elif m == "tools/call":\n',
@@ -1712,17 +1756,16 @@ def _codex_project(ws: Path, tmp_path: Path, trust: bool) -> Path:
     return ws
 
 
-@_not_on_windows("Codex CLI")
 def test_codex_is_given_a_trusted_projects_config_through_haskap(tmp_path):
     from adapters.codex_adapter import runner
 
     ws = _codex_project(tmp_path / "ws", tmp_path, True)
     over, pre, started, said = runner.project_config(
-        ws, Path("/srv"), Path("/sh"), "", {"haskap-web", "haskap-ask"},
+        ws, PurePosixPath("/srv"), PurePosixPath("/sh"), "", {"haskap-web", "haskap-ask"},
         {"history.persistence", "model_provider", "mcp_servers.haskap-ask.command"})
     assert started
     assert 'mcp_servers.probe.command="/srv"' in over
-    assert 'mcp_servers.probe.args=["-c", "/usr/bin/python3 mcp_server.py"]' in over
+    assert f'mcp_servers.probe.args=["-c", "{PY} mcp_server.py"]' in over
     assert 'mcp_servers.probe.tools={"ping"={"approval_mode"="approve"}}' in over
     assert 'model_reasoning_effort="high"' in over
     assert not any(o.startswith(("model=", "approval_policy", "model_providers")) for o in over)
@@ -1747,6 +1790,42 @@ def test_codex_is_given_a_trusted_projects_config_through_haskap(tmp_path):
                 "history.persistence", "tools.web_search", "haskap-ask's ask",
                 "PreToolUse hook calling probe's ping (its answer may rewrite"):
         assert bit in text, bit
+
+
+# Where Codex starts no stdio server (Windows' sandbox), a project's server is served over HTTP
+# as Haskap's own are there, from its own cwd with the variables its env_vars names, and its
+# hooks are lines of the shell Codex runs hooks in (PowerShell on Windows).
+def test_codex_serves_a_projects_server_over_http_where_it_starts_none(tmp_path):
+    from adapters.codex_adapter import runner
+    from harness.subscription import search_gate_check
+
+    ws = _codex_project(tmp_path / "ws", tmp_path, True)
+    cfg = (ws / ".codex" / "config.toml").read_text(encoding="utf-8")
+    (ws / ".codex" / "config.toml").write_text(cfg.replace(
+        'args = ["mcp_server.py"]\n',
+        'args = ["mcp_server.py"]\ncwd = "srv"\nenv = { PROBE = "on" }\nenv_vars = ["TERM"]\n'),
+        encoding="utf-8")
+    http: dict = {}
+    over, pre, started, _said = runner.project_config(
+        ws, PurePosixPath("/srv"), PurePosixPath("/sh"), "", {"haskap-web", "haskap-ask"}, (),
+        http)
+    assert started and set(http) == {"probe"}
+    served = http["probe"]
+    port = served["port"]
+    assert f'mcp_servers.probe.url="http://127.0.0.1:{port}/mcp"' in over
+    assert f'mcp_servers.probe.bearer_token_env_var="{runner.MCP_TOKEN_ENV}"' in over
+    assert not any(o.startswith(("mcp_servers.probe.command", "mcp_servers.probe.cwd"))
+                   for o in over)
+    assert served["command"] == "/srv" and served["args"] == ["-c", f"{PY} mcp_server.py"]
+    assert Path(served["cwd"]) == ws / "srv" and served["pass"] == ["TERM"]
+    values = {e: served["values"][v] for e, v in served["env"].items()}
+    assert values == {"PROBE": "on", runner.KEY_ENV: ""}
+    [hook] = [o for o in over if o.startswith("hooks.UserPromptSubmit=")]
+    line = search_gate_check.hook_command(["/sh", "-c", "echo prompt-hook >> prompt-hook.log"],
+                                          windows_shell="powershell")
+    assert runner._toml(line) in hook
+    # (Its deciding hook's filter run by the jail's trusted Python.)
+    assert runner._toml(runner.helper_python())[1:-1] in pre[0]
 
 
 @pytest.mark.skipif(not _bwrap_works(), reason="bubblewrap is missing")
@@ -1786,16 +1865,12 @@ def test_the_jailed_codex_runs_a_trusted_projects_server_and_hooks(tmp_path, tru
         shutil.rmtree(ptmp, ignore_errors=True)
     assert outcome.status == "completed", outcome
     assert not any("codex: --trust" in s for s in seen)
-    if trust and sys.platform == "win32":
-        # On Windows its .codex/config.toml is not given (Haskap's checked server and shell,
-        # which would start its server and hooks, are Linux ones): said, and nothing of it run.
-        assert "Haskap gives it on Linux only" in outcome.detail, outcome
-        assert not (ws / "prompt-hook.log").exists()
-        assert not any("PONG-MARK" in s for s in seen)
-    elif trust:
+    if trust:
         assert any("PONG-MARK" in s for s in seen), seen[-1][-2000:]
         assert any("mcp_server.py" in c for c in _Checker.asked)
-        assert "prompt-hook" in (ws / "prompt-hook.log").read_text(encoding="utf-8")
+        # (Its hook runs in PowerShell on Windows, whose ">>" writes UTF-16.)
+        assert "prompt-hook" in (ws / "prompt-hook.log").read_text(
+            encoding="utf-16" if sys.platform == "win32" else "utf-8")
         assert "leaky" in outcome.detail and "model_providers" in outcome.detail
         # Its mcp_tool hooks called its own server's tool, before and after the model's call.
         calls = [json.loads(x) for x in (ws / "calls.log").read_text(encoding="utf-8").splitlines()]
@@ -1805,9 +1880,7 @@ def test_the_jailed_codex_runs_a_trusted_projects_server_and_hooks(tmp_path, tru
         assert not any("<environment_context>" in s for s in seen)
     else:
         assert not (ws / "prompt-hook.log").exists()
-        # (On Windows the line would not give it either: said so instead.)
-        assert ("Haskap gives it on Linux only" if sys.platform == "win32"
-                else "codex: --trust-project") in outcome.detail
+        assert "codex: --trust-project" in outcome.detail
         assert any("<environment_context>" in s for s in seen)
 
 

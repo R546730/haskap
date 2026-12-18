@@ -201,7 +201,8 @@ def test_its_brief_names_where_the_sdk_is(tmp_path, monkeypatch):
     monkeypatch.setattr(install, "own_installed",
                         lambda x: sdk_root if x.id == "android-sdk" else tmp_path)
     text = packs.brief(_skills(), tmp_path / "out")
-    assert f"{sdk_root.resolve()}/sdk" in text and f"{sdk_root.resolve()}/debug.keystore" in text
+    sdk = sdk_root.resolve().as_posix()
+    assert f"{sdk}/sdk" in text and f"{sdk}/debug.keystore" in text
     assert "{android-sdk}" not in text and "Google's **Android CLI** is installed as" in text
 
 

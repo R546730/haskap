@@ -335,9 +335,6 @@ def test_the_measurement_and_the_claim_are_read():
 
 
 def test_the_evaluator_is_read_at_the_base_and_hash_checked(tmp_path):
-    from tests.host.host_world import needs_sandboxed_git
-
-    needs_sandboxed_git(tmp_path)
     repo = tmp_path / "repo"
     repo.mkdir()
     script = b"print(1)\n"

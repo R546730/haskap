@@ -172,10 +172,6 @@ def _installation(root: Path) -> dict:
 #   Claude Code session folder, resolves recorded paths to the new place, hands the pair to
 #   sandboxed commands, and records the move only once.
 def test_a_moved_root_is_found_and_its_git_and_sessions_repaired(tmp_path, monkeypatch):
-    from tests.host.host_world import needs_sandboxed_git
-
-    # (Its copies' git is repaired by Haskap's sandboxed git.)
-    needs_sandboxed_git(tmp_path)
     for name in ("HASKAP_LAYOUT", "HASKAP_DATA_HOME", "HASKAP_SANDBOX", storage.MOVES_ENV):
         monkeypatch.delenv(name, raising=False)
     root = tmp_path / "root"

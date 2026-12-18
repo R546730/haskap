@@ -421,10 +421,11 @@ class _Runner:
             str(p.parent) for root in (tess, tools) for p in root.glob("usr/lib/*/lib*.so*")))
         if sys.platform == "win32":
             # The Tesseract project's Windows build (its DLLs beside tesseract.exe, in the
-            # folder its tessdata is in) and Artifex's Ghostscript (gswin64c, its DLL beside
-            # it), then Windows' own programs; no library path.
+            # folder its tessdata is in), Artifex's Ghostscript (gswin64c, its DLL beside
+            # it) and MSYS2's jbig2 and pngquant (their DLLs beside them), then Windows' own
+            # programs; no library path.
             path = os.pathsep.join([str(tessdata(inst).parent), str(tools / "gs" / "bin"),
-                                    *_system32()])
+                                    str(tools / "msys2"), *_system32()])
         else:
             path = f"{tess / 'usr' / 'bin'}:{tools / 'usr' / 'bin'}:/usr/bin:/bin"
         env = {"HOME": str(ctx.scratch), "TMPDIR": str(ctx.scratch), "LANG": "C.UTF-8",

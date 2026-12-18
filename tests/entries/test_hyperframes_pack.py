@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import sys
@@ -216,8 +217,8 @@ def test_its_brief_points_hyperframes_at_the_pinned_programs_and_its_accounts():
     assert "HEYGEN_API_KEY" in text and "npm or npx" in text and "auth login" in text
     assert "hyperframes lint" in text and "hyperframes snapshot" in text
     if install.installed(e):
-        assert f"{out}/video.mp4" in text and f"{out}/still.png" in text
-        assert f"{e.source_dir}/skills/hyperframes/SKILL.md" in text
+        assert f"{out.as_posix()}/video.mp4" in text and f"{out.as_posix()}/still.png" in text
+        assert f"{e.source_dir.as_posix()}/skills/hyperframes/SKILL.md" in text
 
 
 # A composition of one two-second title, as HyperFrames's own starter has it.
@@ -242,12 +243,6 @@ def _ready() -> bool:
 
 
 @pytest.mark.skipif(not _ready(), reason="HyperFrames is not installed here, or no sandbox")
-# (On Windows HyperFrames installs, and its lint runs in the sandbox, but its render drives
-# Chrome over Chrome's DevTools pipe (Puppeteer's pipe: true), which does not connect inside an
-# AppContainer yet: the browser in Windows' sandbox is still being built.)
-@pytest.mark.skipif(sys.platform == "win32", reason=(
-    "its render drives Chrome over its DevTools pipe, which does not connect in Windows' "
-    "sandbox yet"))
 def test_the_jail_renders_a_composition_to_an_mp4_with_no_network(tmp_path):
     e = _entry()
     inst = install.installed(e)
@@ -255,17 +250,29 @@ def test_the_jail_renders_a_composition_to_an_mp4_with_no_network(tmp_path):
     for d in (ws / "video", out, scratch / "home"):
         d.mkdir(parents=True)
     (ws / "video" / "index.html").write_text(COMPOSITION, encoding="utf-8")
+    # Its pinned programs, this platform's builds of them (on Windows run from BusyBox's sh, a
+    # copy the jail may read).
+    tool = {k: (inst / v).as_posix()
+            for k, v in e.manifest.pack.platform_tools[install.platform_key()].items()}
+    shell = ["/bin/sh"]
+    if sys.platform == "win32":
+        from harness.runtime import toolchains
+
+        busybox = toolchains.busybox()
+        if busybox is None:
+            pytest.skip("BusyBox, the shell of commands on Windows, is not installed")
+        shell = [shutil.copy2(busybox, scratch / busybox.name), "sh"]
     env = {"HOME": str(scratch / "home"), "TMPDIR": str(scratch), "LANG": "C.UTF-8",
-           "PATH": f"{inst}/node/bin:/usr/bin:/bin",
+           "PATH": os.pathsep.join([str(Path(tool["node"]).parent), "/usr/bin", "/bin"]),
            **e.manifest.pack.env,
-           "HYPERFRAMES_BROWSER_PATH": f"{inst}/browser/chrome-headless-shell",
-           "HYPERFRAMES_FFMPEG_PATH": f"{inst}/ffmpeg/bin/ffmpeg",
-           "HYPERFRAMES_FFPROBE_PATH": f"{inst}/ffmpeg/bin/ffprobe"}
-    hyperframes = f"{inst}/node_modules/hyperframes/bin/hyperframes.mjs"
+           "HYPERFRAMES_BROWSER_PATH": tool["chromium"],
+           "HYPERFRAMES_FFMPEG_PATH": tool["ffmpeg"],
+           "HYPERFRAMES_FFPROBE_PATH": tool["ffprobe"]}
+    hyperframes = f"{inst.as_posix()}/node_modules/hyperframes/bin/hyperframes.mjs"
     script = (f"set -e\nnode {hyperframes} lint\n"
-              f"node {hyperframes} render --quality draft -o {out}/video.mp4\n"
-              f"{inst}/ffmpeg/bin/ffmpeg -loglevel error -y -ss 1 -i {out}/video.mp4 "
-              f"-frames:v 1 {out}/still.png\n")
+              f"node {hyperframes} render --quality draft -o {out.as_posix()}/video.mp4\n"
+              f"{tool['ffmpeg']} -loglevel error -y -ss 1 -i {out.as_posix()}/video.mp4 "
+              f"-frames:v 1 {out.as_posix()}/still.png\n")
     ptmp = Path(tempfile.mkdtemp(prefix="hxh-", dir="/tmp"))
     # No gate: the jail's one way out is a socket nothing answers, so it reaches nothing.
     dead = winsock_unix.unix_bind(str(ptmp / "relay.sock"))
@@ -277,7 +284,7 @@ def test_the_jail_renders_a_composition_to_an_mp4_with_no_network(tmp_path):
 
     try:
         request = {"op": "launch", "entry": e.id,
-                   "plan": {"argv": ["/bin/sh", "-c", script], "env": env, "chdir": str(ws / "video"),
+                   "plan": {"argv": [*shell, "-c", script], "env": env, "chdir": str(ws / "video"),
                             "ro": [str(inst), str(ws)], "rw": [str(ws / "video"), str(out),
                                                                str(scratch)]},
                    "proxy_socket": "/tmp/relay.sock", "signin": False, "risk_socket": ""}

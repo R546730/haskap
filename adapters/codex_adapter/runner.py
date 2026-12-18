@@ -254,12 +254,46 @@ def without_codex_lines(text: str) -> str:
 #   whether a server it starts is given, what is not given, each said), as injail/
 #   project_config.codex_config reads it: ``server`` Haskap's checked server, ``shell`` its
 #   checked shell, ``risk_socket`` the run's, ``own`` Haskap's own servers' names (a project
-#   server named so is not given).
+#   server named so is not given). On Windows (``http`` given) a server it starts is served
+#   over HTTP as Haskap's own are there (_served), and its hooks are PowerShell lines, as Codex
+#   runs every hook in Windows PowerShell there, their filter run by the jail's trusted Python.
 def project_config(workspace: Path, server: Path, shell: Path, risk_socket: str, own=(),
-                   taken=()) -> tuple[list[str], list[str], bool, list[str]]:
+                   taken=(), http: dict | None = None
+                   ) -> tuple[list[str], list[str], bool, list[str]]:
     from adapters._shared.injail import project_config as config
 
-    return config.codex_config(workspace, server, shell, risk_socket, own, KEY_ENV, taken)
+    if http is None:
+        return config.codex_config(workspace, server, shell, risk_socket, own, KEY_ENV, taken)
+    from harness.subscription import search_gate_check
+
+    return config.codex_config(
+        workspace, server, shell, risk_socket, own, KEY_ENV, taken,
+        serve=lambda name, wrapped, cfg: _served(http, workspace, name, wrapped, cfg),
+        line=lambda argv: search_gate_check.hook_command(argv, windows_shell="powershell"),
+        python=helper_python())
+
+
+# Returns: The `-c` settings of a project's MCP server ``name`` (``wrapped``: its command line
+#   through Haskap's checked server; ``cfg``: the project's own table) served over HTTP in the
+#   Windows sandbox (_windows_mcp), added to ``http``: started in its own cwd (the workspace
+#   ``workspace``'s by default, as Codex starts it), given the variables its env_vars names,
+#   each value of its own in one of Codex's variables, so the jail rewrites the places they name.
+def _served(http: dict, workspace: Path, name: str, wrapped: dict, cfg: dict) -> list[str]:
+    from adapters._shared.injail import project_config as config
+    from harness.runtime import windows_jail
+
+    n = len(http)
+    env = {e: f"HASKAP_MCP_{n}_{i}" for i, e in enumerate(sorted(wrapped["env"]))}
+    cwd = cfg.get("cwd") if isinstance(cfg.get("cwd"), str) and cfg["cwd"] else str(workspace)
+    passed = [v for v in cfg.get("env_vars") or [] if isinstance(v, str)] \
+        if isinstance(cfg.get("env_vars"), list) else []
+    http[name] = {"port": windows_jail.free_port(), "command": str(wrapped["command"]),
+                  "args": [str(a) for a in wrapped["args"]],
+                  "cwd": str(Path(workspace) / cwd), "env": env, "pass": passed,
+                  "values": {env[e]: str(v) for e, v in wrapped["env"].items()}}
+    k = f"mcp_servers.{name}"
+    return [f"{k}.url={config.toml_string(f'http://127.0.0.1:{http[name]["port"]}/mcp')}",
+            f"{k}.bearer_token_env_var={config.toml_string(MCP_TOKEN_ENV)}"]
 
 
 # Returns: What is not given of the project's own configuration (the list ``prepare`` wrote in
@@ -569,7 +603,7 @@ class _Runner:
         # The project's own .codex/config.toml, a key Haskap sets kept Haskap's; its PreToolUse
         # hooks after Haskap's own.
         project_over, project_pre, project_ro = self._project(
-            ctx, mac, {o.split("=", 1)[0] for o in over})
+            ctx, mac, {o.split("=", 1)[0] for o in over}, http)
         if project_pre:
             at = next(i for i, o in enumerate(over) if o.startswith("hooks.PreToolUse=["))
             over[at] = over[at][:-1] + "".join(", " + h for h in project_pre) + "]"
@@ -683,9 +717,12 @@ class _Runner:
     #   task marks the project trusted (trusts_project, project_config); nothing otherwise, the
     #   file then named for the outcome. Hosted for an orchestrator, none here (each session's
     #   own folder's, as it starts: adapters/_shared/injail/project_session.py); in the native
-    #   Mac app and on Windows, none (Haskap's checked server and shell, which it would start
-    #   them by, are Linux ones), named for the outcome.
-    def _project(self, ctx, mac: bool, taken=()) -> tuple[list[str], list[str], tuple[Path, ...]]:
+    #   Mac app, none (Haskap's checked server and shell, which it would start them by, are
+    #   Linux ones), named for the outcome. On Windows (``http``, the servers _windows_mcp
+    #   serves) its servers are served over HTTP, and its hooks run by Haskap's checked
+    #   PowerShell (Windows PowerShell, which Codex runs its hooks in there).
+    def _project(self, ctx, mac: bool, taken=(), http: dict | None = None
+                 ) -> tuple[list[str], list[str], tuple[Path, ...]]:
         from adapters._shared import ask_tool, host_agents, web_tool
         from adapters.roo_cli_adapter import runner as roo
 
@@ -694,20 +731,24 @@ class _Runner:
         said: list[str] = []
         out: tuple[list[str], list[str], tuple[Path, ...]] = ([], [], ())
         present = (Path(ctx.workspace) / PROJECT_CONFIG).exists()
-        linux_only = mac or sys.platform == "win32"
-        if trusts_project(ctx) and not linux_only:
+        if trusts_project(ctx) and not mac:
             folder = ctx.scratch / "codex-project"
-            server = roo.write_checked_server(folder / "server", HERE.parent / "_shared" / "injail")
-            shell = host_agents.write_checked_shell(folder / "shell")
+            if sys.platform == "win32":
+                server = host_agents.write_checked_server(folder / "server")
+                shell = host_agents.write_checked_powershell(folder / "shell")
+            else:
+                server = roo.write_checked_server(folder / "server",
+                                                  HERE.parent / "_shared" / "injail")
+                shell = host_agents.write_checked_shell(folder / "shell")
             own = {*web_tool.servers(ctx), *ask_tool.servers(ctx)}
             over, pre, started, said = project_config(ctx.workspace, server, shell,
-                                                      ctx.risk_socket or "", own, taken)
+                                                      ctx.risk_socket or "", own, taken, http)
             out = (over, pre, (folder,) if over or pre else ())
             del started
         elif present:
             said = [f"its {PROJECT_CONFIG} (as without Haskap, Codex loads it only in a project "
                     "marked trusted"
-                    + ("; Haskap gives it on Linux only" if linux_only else
+                    + ("; Haskap gives it on Linux and Windows" if mac else
                        f"; a task line `codex: {TRUST}` marks it") + ")"]
         ctx.scratch.mkdir(parents=True, exist_ok=True)
         (ctx.scratch / WITHHELD).write_text(json.dumps(said) + "\n", encoding="utf-8")

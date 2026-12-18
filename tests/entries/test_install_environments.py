@@ -441,6 +441,37 @@ def test_a_tar_bz2_download_is_unpacked(tmp_path):
     assert (work / "src" / "configure").read_bytes() == b"#!\n"
 
 
+# A tar.zst download (an MSYS2 package for Windows) is unpacked as a tar.gz one is, only the
+# members it names kept; one that decompresses to more than the cap, or is not zstd, is refused.
+def test_a_tar_zst_download_is_unpacked(tmp_path, monkeypatch):
+    import zstandard
+
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:") as t:
+        for name, data in (("ucrt64/bin/libz-1.dll", b"MZ-dll"), ("ucrt64/bin/zlib.exe", b"MZ"),
+                           (".PKGINFO", b"pkgname = zlib\n")):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            t.addfile(info, io.BytesIO(data))
+    got = tmp_path / "got"
+    got.write_bytes(zstandard.ZstdCompressor().compress(buf.getvalue()))
+    d = manifest.Download(url="https://repo.msys2.org/mingw/ucrt64/z-any.pkg.tar.zst",
+                          sha256="c" * 64, unpack="tar.zst", to="tools/msys2", strip=2,
+                          only=("ucrt64/bin/libz-1.dll",))
+    work = tmp_path / "work"
+    work.mkdir()
+    install._place(d, got, work)
+    assert [p.name for p in (work / "tools" / "msys2").iterdir()] == ["libz-1.dll"]
+    assert (work / "tools" / "msys2" / "libz-1.dll").read_bytes() == b"MZ-dll"
+    monkeypatch.setattr(install, "MAX_DEB_DATA", 100)
+    with pytest.raises(InstallError, match="decompresses to more than"):
+        install._place(d, got, tmp_path / "work2")
+    monkeypatch.undo()
+    got.write_bytes(buf.getvalue())
+    with pytest.raises(InstallError, match="could not be decompressed"):
+        install._place(d, got, tmp_path / "work3")
+
+
 WHEEL_URL = "https://vendor.example/sdk.whl#vendorsdk-2.0-py3-none-any.whl"
 
 

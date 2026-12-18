@@ -64,7 +64,11 @@
 #   system Python (claude_code_adapter.runner.streamed); Haskap's MCP servers started by
 #   Haskap's own interpreter, their values by variables of their own ("${VAR}" in its settings,
 #   which it expands; the jail rewrites them in its environment, as in no file); a pack's skills
-#   given as junctions to their read-only folders (a link needs a privilege there).
+#   given as junctions to their read-only folders (a link needs a privilege there); a project's
+#   own servers by Haskap's checked server (host_agents.write_checked_server's Windows program),
+#   its hooks and tool commands by Haskap's checked PowerShell (write_checked_powershell), its
+#   hook runner started as Haskap's own hook is (claude_code_adapter.runner.hook_line) and its
+#   tool caller a program of its own (host_agents.write_tool_call).
 # Used by: harness.entries.run (loaded from this file as RUNNER).
 
 from __future__ import annotations
@@ -134,11 +138,20 @@ def _context(ctx) -> int:
 #   gemini_settings reads it (``server`` Haskap's checked server, ``shell`` its checked shell,
 #   ``spec`` the hooks' list's path, ``own`` Haskap's servers' names).
 def project_settings(workspace: Path, server: Path, shell: Path, spec: Path, risk_socket: str,
-                     own=()) -> tuple[dict | None, list[str], dict, list[str]]:
+                     own=(), tool_call=None) -> tuple[dict | None, list[str], dict, list[str]]:
     from adapters._shared.injail import project_config
 
-    return project_config.gemini_settings(workspace, server, shell, spec, risk_socket, own,
-                                          GRANT_ENV)
+    # (On Windows its hooks run in PowerShell, Haskap's hook runner started as Haskap's own
+    # hooks are there: claude_code_adapter.runner.hook_line.)
+    line = None
+    if sys.platform == "win32":
+        from adapters.claude_code_adapter import runner as claude
+
+        def line(hook, target, hook_id):
+            return claude.hook_line(Path(hook), target, hook_id)
+    return project_config.gemini_settings(
+        workspace, server, shell, spec, risk_socket, own, GRANT_ENV,
+        tool_call=tool_call or project_config.TOOL_CALL, hook_line=line)
 
 
 # Returns: The names Gemini CLI gives the hooks of the project's own .gemini/settings.json
@@ -377,14 +390,20 @@ class _Runner:
 
         folder = ctx.scratch / PROJECT_DIR
         folder.mkdir(parents=True, exist_ok=True)
-        if sys.platform == "win32":
-            return self._withheld_on_windows(ctx, folder)
         shared = HERE.parent / "_shared" / "injail"
-        server = roo.write_checked_server(folder / "server", shared)
-        shell = host_agents.write_checked_shell(folder / "shell")
+        if sys.platform == "win32":
+            # Windows: its servers by Haskap's checked server as a program of its own, and its
+            # hooks and tool commands by Haskap's checked PowerShell, the shell Gemini CLI runs
+            # them in there.
+            server = host_agents.write_checked_server(folder / "server")
+            shell = host_agents.write_checked_powershell(folder / "shell")
+        else:
+            server = roo.write_checked_server(folder / "server", shared)
+            shell = host_agents.write_checked_shell(folder / "shell")
         spec = folder / "hooks.json"
-        copy, names, hooks, said = project_settings(ctx.workspace, server, shell, spec,
-                                                    ctx.risk_socket or "", own)
+        copy, names, hooks, said = project_settings(
+            ctx.workspace, server, shell, spec, ctx.risk_socket or "", own,
+            host_agents.write_tool_call(folder / "tool-call"))
         (folder / "withheld.json").write_text(json.dumps(said) + "\n", encoding="utf-8")
         if copy is None:
             return [], [], (), {}
@@ -396,27 +415,6 @@ class _Runner:
         from adapters._shared.injail import project_config
 
         return names, [option], (folder,), project_config.tool_call_env(hooks)
-
-    # Returns: What _project returns on Windows: the project's own .gemini/settings.json read by
-    #   Gemini CLI as an empty copy (none of it given: its servers and hooks would run through
-    #   Haskap's checked server and shell, Linux ones), said for the outcome; nothing for a
-    #   project with no settings file.
-    def _withheld_on_windows(self, ctx, folder: Path
-                             ) -> tuple[list[str], list[str], tuple[Path, ...], dict]:
-        from adapters._shared import agent_project
-
-        present = (Path(ctx.workspace) / PROJECT_SETTINGS).is_file()
-        said = [(f"its {PROJECT_SETTINGS.as_posix()} (Haskap gives a project's own settings on "
-                 "Linux and macOS only, where its servers and hooks run through Haskap's "
-                 "checked server and shell)")] if present else []
-        (folder / "withheld.json").write_text(json.dumps(said) + "\n", encoding="utf-8")
-        if not present:
-            return [], [], (), {}
-        served = folder / "settings.json"
-        served.write_text("{}\n", encoding="utf-8")
-        option = agent_project.swap_option(
-            {Path(ctx.workspace) / PROJECT_SETTINGS: served}, folder / "swap.json")
-        return [], [option], (folder,), {}
 
     # Returns: completed when its result says success; failed otherwise, saying what it
     #   reported.

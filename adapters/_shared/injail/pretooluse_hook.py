@@ -61,8 +61,8 @@ def _shown(spec, tool_input: dict) -> str:
     return "python3 -c " + shlex.quote(text if code is not None else "")
 
 
-# Returns: Where the jail has Haskap's sign-in socket: /run/haskap-signin.sock, or (a Mac jail,
-#   which has no /run) where HASKAP_SIGNIN_SOCKET says (harness.entries.signin_hold.SOCKET_ENV,
+# Returns: Where the jail has Haskap's sign-in socket: /run/haskap-signin.sock, or (a Mac or
+#   Windows jail, which has no /run) where HASKAP_SIGNIN_SOCKET says (harness.entries.signin_hold.SOCKET_ENV,
 #   given on by injail/signin_hold.py).
 def _signin_socket() -> str:
     return os.environ.get("HASKAP_SIGNIN_SOCKET") or "/run/haskap-signin.sock"

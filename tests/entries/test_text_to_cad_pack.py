@@ -228,8 +228,8 @@ def test_the_brief_says_how_to_build_and_deliver_offline(tmp_path, monkeypatch):
     text = packs.brief(_entry(), tmp_path / "out")
     assert "<!--" not in text and "{outputs}" not in text
     for said in ("cad doctor", "cad run", "orca-slicer --appimage-extract", "from PyPI",
-                 f"{tmp_path / 'out'}/part.step",
-                 f"{tmp_path / 'out'}/part.glb", f"{tmp_path / 'out'}/preview.png"):
+                 f"{(tmp_path / 'out').as_posix()}/part.step",
+                 f"{(tmp_path / 'out').as_posix()}/part.glb", f"{(tmp_path / 'out').as_posix()}/preview.png"):
         assert said in text, said
     assert "curl" in text and "refused" in text
 
@@ -237,9 +237,6 @@ def test_the_brief_says_how_to_build_and_deliver_offline(tmp_path, monkeypatch):
 @pytest.mark.skipif(sys.platform == "darwin",
                     reason="needs a virtual X display: on a Mac it runs in this Mac's Linux "
                            "VM, and natively is refused (test_sandbox_needs)")
-@pytest.mark.skipif(sys.platform == "win32",
-                    reason="text-to-cad runs only on Linux and macOS (its manifest names no "
-                           "Windows build), and needs a virtual X display Windows refuses")
 def test_the_broker_gives_the_host_cad_and_its_switches_never_over_the_hosts(
         tmp_path, monkeypatch):
     inst = _installed(tmp_path, monkeypatch)

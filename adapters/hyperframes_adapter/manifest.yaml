@@ -263,6 +263,8 @@ account_use:
   figma: {why: "Bring your Figma designs, brand tokens and frames into a video (the figma skill), through Figma's MCP server."}
 sandbox:
   workspace: rw
+  # On Windows its esbuild, at each render lists every folder above the project.
+  windows_lists_above: true
 compute:
   local: true
   machine: true

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import shlex
 import shutil
 import sys
 import tempfile
@@ -53,14 +54,6 @@ PTMP = None if sys.platform == "win32" else "/tmp"
 
 def _entry():
     return registry.get(ENTRY)
-
-
-# A project's own settings and servers are given on Linux and macOS only (on Windows they are
-# withheld, said: test_on_windows_a_projects_own_settings_are_withheld_and_said).
-NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32",
-                                 reason="a project's own settings and servers are given on Linux "
-                                        "and macOS only, through Haskap's checked server and "
-                                        "shell (Linux ones)")
 
 
 def _installed():
@@ -135,7 +128,7 @@ def test_its_settings_are_haskaps_and_nothing_of_the_persons(tmp_path):
         assert env["ComSpec"].lower().endswith("powershell.exe") and Path(env["ComSpec"]).is_file()
         assert check["hooks"][0]["command"].startswith("& {")
         assert s["tools"]["shell"] == {"enableInteractiveShell": False}
-        assert Path(plan.argv[4]).name == "node.exe"
+        assert Path(plan.argv[3]).name == "node.exe"
         # Its bundled CLI started directly, as its launcher would (which, as a program of its
         # own, would be started without the grant).
         at = plan.argv.index("--expose-gc")
@@ -155,7 +148,6 @@ def test_its_settings_are_haskaps_and_nothing_of_the_persons(tmp_path):
 @pytest.mark.parametrize("settings,why", [
     ({"disableAllHooks": True}, "turns Qwen Code's hooks off"),
 ])
-@NOT_WINDOWS
 def test_a_project_that_would_turn_haskaps_check_off_is_refused(tmp_path, settings, why):
     from adapters.qwen_code_adapter import runner
 
@@ -170,7 +162,6 @@ def test_a_project_that_would_turn_haskaps_check_off_is_refused(tmp_path, settin
 # Haskap's tool caller (its calls), as Gemini CLI's are: in Haskap's copy of its settings, read
 # in place of the file, the tool caller told the call command in Qwen Code's environment.
 @pytest.mark.skipif(_installed() is None, reason="Qwen Code is not installed here")
-@NOT_WINDOWS
 def test_a_projects_tool_commands_are_given_through_the_checked_shell(tmp_path):
     from adapters._shared.injail import project_config
     from adapters.qwen_code_adapter import runner
@@ -181,12 +172,18 @@ def test_a_projects_tool_commands_are_given_through_the_checked_shell(tmp_path):
         {"tools": {"discoveryCommand": "./tools.sh --all", "callCommand": "./call.sh"}}), encoding="utf-8")
     plan = runner.RUNNER.prepare(ctx)
     call = json.loads(plan.env[project_config.TOOL_CALL_ENV])
-    assert call["call"] == "./call.sh" and Path(call["shell"]).name == "bash"
+    # (On Windows Haskap's checked PowerShell, the shell Qwen Code runs them in there.)
+    assert call["call"] == "./call.sh" and Path(call["shell"]).name == (
+        "powershell.exe" if sys.platform == "win32" else "bash")
     assert any(Path(call["shell"]).is_relative_to(p) for p in plan.sealed)
     copy = json.loads(next(p for p in (ctx.scratch / runner.PROJECT_DIR).glob("*-settings.json"))
                       .read_text(encoding="utf-8"))
-    assert copy["tools"] == {"discoveryCommand": f"{call['shell']} -c './tools.sh --all'",
-                             "callCommand": project_config.TOOL_CALL}
+    # (On Windows, where a #! script cannot run by name, Haskap's tool caller as a program.)
+    caller = project_config.TOOL_CALL if sys.platform != "win32" else \
+        str(ctx.scratch / runner.PROJECT_DIR / "tool-call" / "tool-call.exe")
+    assert copy["tools"] == {"discoveryCommand": shlex.join([call["shell"], "-c",
+                                                             "./tools.sh --all"]),
+                             "callCommand": caller}
     # One that is not plain words (a pipe Qwen Code would split away) is not given, named.
     (ctx.workspace / ".qwen" / "settings.json").write_text(
         json.dumps({"tools": {"discoveryCommand": "cat t.json | jq ."}}), encoding="utf-8")
@@ -213,30 +210,6 @@ def test_its_web_tools_are_haskaps_and_its_own_are_off(tmp_path):
     assert s["mcpServers"] == servers
     assert runner.mcp_servers(_ctx(tmp_path / "b")) == {}
     assert "mcpServers" not in runner.settings(_ctx(tmp_path / "b"), "hook")
-
-
-# On Windows a project's own .qwen/settings.json and .mcp.json are read by Qwen Code as empty
-# copies (their servers and tool commands would run through Haskap's checked server and shell,
-# Linux ones), and the outcome says so.
-@pytest.mark.skipif(sys.platform != "win32" or _installed() is None,
-                    reason="Windows' own form, where Qwen Code is installed")
-def test_on_windows_a_projects_own_settings_are_withheld_and_said(tmp_path):
-    from adapters.qwen_code_adapter import runner
-
-    ctx = _ctx(tmp_path)
-    plan = runner.RUNNER.prepare(ctx)
-    assert not any("file_swap" in a for a in plan.argv) and runner.withheld_said(ctx.scratch) == ""
-    (ctx.workspace / ".qwen").mkdir()
-    (ctx.workspace / ".qwen" / "settings.json").write_text(json.dumps(
-        {"mcpServers": {"x": {"command": "x"}}}), encoding="utf-8")
-    (ctx.workspace / ".mcp.json").write_text("{}", encoding="utf-8")
-    plan = runner.RUNNER.prepare(ctx)
-    assert any("file_swap" in a for a in plan.argv)
-    folder = ctx.scratch / runner.PROJECT_DIR
-    assert folder in plan.sealed
-    assert sorted(f.read_text(encoding="utf-8") for f in folder.glob("[0-9]-*")) == ["{}\n"] * 2
-    said = runner.withheld_said(ctx.scratch)
-    assert ".qwen/settings.json" in said and ".mcp.json" in said and "Linux and macOS only" in said
 
 
 def _ready() -> bool:

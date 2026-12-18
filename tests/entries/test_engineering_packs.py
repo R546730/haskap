@@ -113,7 +113,7 @@ def test_what_a_person_starts_is_named_by_its_brief(pack_id, tmp_path):
     for point in e.manifest.entry_points:
         text = packs.brief(e, tmp_path, None, point)
         assert f"**{point.id}**" in text and "{" not in re.sub(r"`[^`]*`", "", text)
-        for rel in re.findall(re.escape(str(e.source_dir)) + r"/([A-Za-z0-9_./-]+\.md)", text):
+        for rel in re.findall(re.escape(e.source_dir.as_posix()) + r"/([A-Za-z0-9_./-]+\.md)", text):
             assert (e.source_dir / rel).is_file(), rel
         if pack_id == MATT:
             for rel in re.findall(r"`((?:engineering|productivity|in-progress|misc)/[a-z-]+)(?:/SKILL\.md)?`", text):
@@ -456,11 +456,12 @@ def _claude_ready() -> bool:
 # The real, pinned Claude Code given exactly the runner's flags and environment, its model
 #   unreachable: what its init message lists.
 def claude_init(tmp_path, monkeypatch, pack_id: str) -> dict:
+    from adapters.claude_code_adapter.runner import streamed
     from harness.subscription import claude_code as cc
 
     real = cc.installed()["binary"]
     ctx, plan = _claude_plan(tmp_path, monkeypatch, pack_id)
-    inner = list(plan.argv[4:])
+    inner = list(plan.argv[len(streamed([])):])
     inner[0] = str(real)
     env = {**plan.env, "PATH": "/usr/bin:/bin", "ANTHROPIC_API_KEY": "sk-ant-none",
            "ANTHROPIC_BASE_URL": "http://127.0.0.1:9", "CLAUDE_CONFIG_DIR": str(

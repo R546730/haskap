@@ -151,6 +151,8 @@ network:
   hosts: [fonts.googleapis.com, fonts.gstatic.com, www.plantuml.com]
 sandbox:
   workspace: rw
+  # On Windows Vite's esbuild, at each build and preview lists every folder above the project.
+  windows_lists_above: true
 compute:
   local: true
   machine: true

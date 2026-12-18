@@ -81,13 +81,13 @@ You test the app in this folder in a real browser with **Playwright Test 1.64.1*
 ## What this sandbox has, and what it does not
 
 - Your shell is PowerShell. `playwright` (Playwright Test's own command line) and `node`
-  (Node 24) are on your PATH. Its packages are in `{install}\packages\node_modules`: set
+  (Node 24) are on your PATH. Its packages are in `{install}/packages/node_modules`: set
   `$env:NODE_PATH` to that folder in every `playwright` command so tests and the config can
   import `@playwright/test`. Nothing can be installed (`npm install`, `npx playwright
   install`): there is no network.
 - Requests to the app must not go through a proxy: run every `playwright` command (and
   anything else that talks to the app) with the proxy variables removed, as below.
-- The browser is **Chrome Headless Shell** at `{install}\browser\chrome-headless-shell.exe`.
+- The browser is **Chrome Headless Shell** at `{install}/browser/chrome-headless-shell.exe`.
   It runs headless only; there is no display. Keep the launch options below as they are: its
   network service must run inside the browser process here.
 - The app runs only inside this sandbox, on `127.0.0.1`. Start it with Playwright's own
@@ -103,24 +103,24 @@ You test the app in this folder in a real browser with **Playwright Test 1.64.1*
 Put the tests in `e2e\` as `*.spec.ts`, importing from `@playwright/test`, using relative
 URLs (`page.goto('/')`) so they work anywhere. Cover what the task asks for; keep it small.
 In each test save at least one screenshot of what it checked:
-``await page.screenshot({ path: String.raw`{outputs}\screenshots\<test-name>.png` })``.
+``await page.screenshot({ path: String.raw`{outputs}/screenshots/<test-name>.png` })``.
 
 ## 2. Run them with this configuration
 
-Write this file as `{outputs}\playwright.config.ts` (it is this run's own; do not put it in
+Write this file as `{outputs}/playwright.config.ts` (it is this run's own; do not put it in
 this folder), changing only the `webServer` command, its port and `testDir` if needed:
 
 ```ts
 import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: String.raw`<this folder>\e2e`,
-  outputDir: String.raw`{outputs}\test-results`,
-  reporter: [['json', { outputFile: String.raw`{outputs}\report.json` }],
-             ['html', { outputFolder: String.raw`{outputs}\report`, open: 'never' }], ['list']],
+  outputDir: String.raw`{outputs}/test-results`,
+  reporter: [['json', { outputFile: String.raw`{outputs}/report.json` }],
+             ['html', { outputFolder: String.raw`{outputs}/report`, open: 'never' }], ['list']],
   webServer: { command: '<how this app starts>', url: 'http://127.0.0.1:<port>',
                cwd: String.raw`<this folder>`, timeout: 120000 },
   use: { baseURL: 'http://127.0.0.1:<port>', headless: true, screenshot: 'on',
-         launchOptions: { executablePath: String.raw`{install}\browser\chrome-headless-shell.exe`,
+         launchOptions: { executablePath: String.raw`{install}/browser/chrome-headless-shell.exe`,
                           args: ['--no-proxy-server', '--enable-features=CDPScreenshotNewSurface,'
                                  + 'NetworkServiceInProcess2,NetworkServiceInProcess'] } },
 });
@@ -134,7 +134,7 @@ command: `node -e "require('http').createServer((q,s)=>require('fs').readFile('.
 
 Then run, as one command:
 
-    Remove-Item Env:HTTP_PROXY, Env:HTTPS_PROXY, Env:ALL_PROXY -ErrorAction SilentlyContinue; $env:NODE_PATH = '{install}\packages\node_modules'; playwright test --config '{outputs}\playwright.config.ts'
+    Remove-Item Env:HTTP_PROXY, Env:HTTPS_PROXY, Env:ALL_PROXY -ErrorAction SilentlyContinue; $env:NODE_PATH = '{install}/packages/node_modules'; playwright test --config '{outputs}/playwright.config.ts'
 
 If the browser cannot load the app (a `net::ERR_...` error) while the server answers, run
 the same command once more with `$env:DEBUG = 'pw:browser';` added at its start and report
@@ -142,7 +142,7 @@ what Chrome printed; do not try other ways around it.
 
 ## 3. Deliver
 
-`{outputs}\report.json` (Playwright's JSON report) and `{outputs}\screenshots\*.png` are what
+`{outputs}/report.json` (Playwright's JSON report) and `{outputs}/screenshots/*.png` are what
 the person sees. If a test fails because the app is wrong, keep the test and report the
 failure; fix a test only when the test itself is wrong. Finish with a short summary: what was
 tested, what passed and what failed.

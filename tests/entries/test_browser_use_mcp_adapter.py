@@ -136,8 +136,10 @@ def test_it_gives_three_of_upstreams_four_tools_and_its_login_only_on_the_accoun
 
 def _installed(tmp_path: Path, monkeypatch) -> Path:
     inst = tmp_path / "inst"
-    (inst / "venv" / "bin").mkdir(parents=True)
-    (inst / "venv" / "bin" / "python").write_bytes(b"")
+    # (Its environment's interpreter where this system's venv has it: Scripts\python.exe on
+    # Windows, which packs.mcp_servers runs for the manifest's venv/bin/python.)
+    install.venv_python(inst / "venv").parent.mkdir(parents=True)
+    install.venv_python(inst / "venv").write_bytes(b"")
     monkeypatch.setattr(install, "installed", lambda entry: inst)
     return inst
 
@@ -148,7 +150,7 @@ def test_its_server_runs_the_shim_on_its_source_with_its_switches(tmp_path, monk
     inst = _installed(tmp_path, monkeypatch)
     e = _entry()
     assert packs.mcp_servers(e) == {"browser": {
-        "command": str(inst / "venv" / "bin" / "python"),
+        "command": str(install.venv_python(inst / "venv")),
         "args": ["-I", f"{e.adapter_dir}/shim/haskap_browser_use_mcp.py", str(e.source_dir)],
         "env": {**SWITCHES, "HASKAP_ASK_SOCKET": "/run/haskap-ask.sock"},
         "tools": list(TOOLS), "code_tools": {"browser_exec": "code"},
@@ -164,7 +166,7 @@ def test_its_server_runs_the_shim_on_its_source_with_its_switches(tmp_path, monk
 def test_its_brief_says_how_to_use_the_browser_and_where_the_answer_goes(tmp_path):
     text = packs.brief(_entry(), tmp_path / "out")
     assert "<!--" not in text and "{outputs}" not in text
-    for said in (*TOOLS, "new_tab(url)", f"{tmp_path / 'out'}/result.md", "approval",
+    for said in (*TOOLS, "new_tab(url)", f"{(tmp_path / 'out').as_posix()}/result.md", "approval",
                  "start_remote_daemon", "page limit"):
         assert said in text, said
     assert text.rstrip().endswith("## The task")

@@ -212,7 +212,7 @@ def test_its_shim_finds_the_bundled_tiktoken_encodings(tmp_path, monkeypatch):
 def test_its_brief_says_how_to_research_and_where_the_report_goes(tmp_path):
     text = packs.brief(_entry(), tmp_path / "out")
     assert "<!--" not in text and "{outputs}" not in text
-    for said in (*TOOLS, "research_id", f"{tmp_path / 'out'}/report.md", "Tavily"):
+    for said in (*TOOLS, "research_id", f"{(tmp_path / 'out').as_posix()}/report.md", "Tavily"):
         assert said in text, said
     assert text.rstrip().endswith("## The task")
 

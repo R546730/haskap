@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -37,16 +38,22 @@ from tests.support.sources import assert_source
 HERE = Path(__file__).resolve().parents[2]
 PLUGIN = HERE / "adapters" / "opencode_adapter" / "plugin" / "index.js"
 # The POSIX shell a refused command's stand-in is run in here (on Windows Git's sh).
-SH = "/bin/sh" if sys.platform != "win32" else (shutil.which("sh") or "sh")
-STEPS = [("shell", {"command": "printf 'hello from opencode\\n' > hello.txt",
+WINDOWS = sys.platform == "win32"
+# (On Windows its shell is PowerShell.)
+STEPS = [("shell", {"command": ("[IO.File]::WriteAllText(\"$PWD\\hello.txt\", \"hello from opencode`n\")"
+                                if WINDOWS else "printf 'hello from opencode\\n' > hello.txt"),
                     "description": "Write hello.txt"}),
          # What a command sees of the grant's variable: nothing (Haskap's plugin's shell hook).
-         ("shell", {"command": 'echo "[${HASKAP_GRANT:-none}]" > grant.txt',
+         ("shell", {"command": ('[IO.File]::WriteAllText("$PWD\\grant.txt", '
+                                '"[$(if ($env:HASKAP_GRANT) { $env:HASKAP_GRANT } else { \'none\' })]`n")'
+                                if WINDOWS else 'echo "[${HASKAP_GRANT:-none}]" > grant.txt'),
                     "description": "Show the grant"}),
          # Nor anywhere else a program in the jail could look (tests/support/grant_probe.py).
-         ("shell", {"command": grant_probe.command() + " > probe.txt",
+         ("shell", {"command": grant_probe.command(powershell=True)
+                    + (" | Out-File -Encoding utf8 probe.txt" if WINDOWS else " > probe.txt"),
                     "description": "Look for the grant"}),
-         ("shell", {"command": "touch blocked.txt", "description": "Touch blocked.txt"}),
+         ("shell", {"command": "New-Item blocked.txt" if WINDOWS else "touch blocked.txt",
+                    "description": "Touch blocked.txt"}),
          None]
 
 
@@ -124,7 +131,7 @@ def scenario(run_dir: Path):
     srv = _serve()
     task = run_dir / "task.md"
     task.write_text("Create hello.txt containing 'hello from opencode'.\n", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxo-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxo-", dir=None if WINDOWS else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[run_dir]).start()
     try:
         outcome = entry_run.run_entry(
@@ -193,7 +200,9 @@ def test_its_configuration_reaches_only_the_proxy_and_offers_nothing_past_its_sa
     p = c["providers"][runner.PROVIDER]
     assert c["model"] == "haskap/gpt-4.1-mini"
     assert p["package"].endswith("/openai-compatible")
-    assert p["settings"] == {"baseURL": "http://127.0.0.1:18080", "apiKey": "{env:HASKAP_GRANT}"}
+    # (On Windows its address is a variable too, which the jail puts its real port in.)
+    base = "{env:" + runner.BASE_ENV + "}" if WINDOWS else "http://127.0.0.1:18080"
+    assert p["settings"] == {"baseURL": base, "apiKey": "{env:HASKAP_GRANT}"}
     assert c["policies"][0] == {"action": "provider.use", "resource": "*", "effect": "deny"}
     assert c["update"] == "disable" and c["share"] == "disabled" and c["lsp"] is False
     off = {r["action"] for r in c["permissions"] if r["effect"] == "deny"}
@@ -203,7 +212,8 @@ def test_its_configuration_reaches_only_the_proxy_and_offers_nothing_past_its_sa
     # An Anthropic key: its Messages runtime, the proxy's /v1 as its base.
     a = runner.config(_ctx(tmp_path, "anthropic/claude-haiku-5-5", "api_key"))
     assert a["providers"]["haskap"]["package"].endswith("/anthropic")
-    assert a["providers"]["haskap"]["settings"]["baseURL"].endswith("/v1")
+    assert runner._wire(_ctx(tmp_path, "anthropic/claude-haiku-5-5", "api_key"))[1].endswith("/v1")
+    assert WINDOWS or a["providers"]["haskap"]["settings"]["baseURL"].endswith("/v1")
     # Re-hosted on a plan: Chat Completions, whatever the plan's model family.
     r = runner.config(_ctx(tmp_path, "claude-code/claude-haiku-5-5", "claude_sub"))
     assert r["providers"]["haskap"]["package"].endswith("/openai-compatible")
@@ -247,13 +257,23 @@ def _node() -> str | None:
     return str(Path(found["bin"]) / "node") if found else shutil.which("node")
 
 
-@pytest.mark.skipif(_node() is None, reason="no Node to load the plugin module with")
-@pytest.mark.skipif(sys.platform == "win32",
-                    reason="OpenCode is not run on Windows (docs/install/windows.md), and Node there "
-                           "opens a named pipe for a path, never the Unix socket Haskap's check is on")
+# Returns: (The program that loads the plugin's module, its environment): Node, or on Windows, where
+#   Node opens a named pipe for a path and never a Unix socket, the runtime OpenCode itself is
+#   built on (Bun, which its own program is too: BUN_BE_BUN); (None, None) when it is not here.
+def _runtime() -> tuple[str | None, dict | None]:
+    if not WINDOWS:
+        return _node(), None
+    found = _installed()
+    return (str(found / "bin" / "opencode.exe"), {**os.environ, "BUN_BE_BUN": "1"}) \
+        if found else (None, None)
+
+
 def test_its_plugin_fails_closed_without_a_safety_check(tmp_path):
     # The plugin's ask(), loaded as OpenCode loads it (an ES module): no socket configured, a
     # socket nobody answers on, and a refusal, each refuse; an allowance allows.
+    program, env = _runtime()
+    if program is None:
+        pytest.skip("no Node (on Windows no OpenCode) here to load the plugin module with")
     sock = tmp_path / "risk.sock"
     srv = winsock_unix.unix_listen(str(sock), 4)
 
@@ -276,8 +296,8 @@ def test_its_plugin_fails_closed_without_a_safety_check(tmp_path):
         f"out.push(await ask('ls', '/', {json.dumps(str(sock))}))\n"
         "out.push(commandOf('{\"command\": \"ls\"}') ?? null, commandOf({}) ?? null)\n"
         "console.log(JSON.stringify(out))\n", encoding="utf-8")
-    got = subprocess.run([_node(), str(script)], capture_output=True, text=True, timeout=60,
-                         check=True)
+    got = subprocess.run([program, str(script)], capture_output=True, text=True, timeout=60,
+                         check=True, env=env)
     srv.close()
     a, b, c, d, cmd, none = json.loads(got.stdout)
     assert a["allowed"] is False and "not reachable" in a["reason"]
@@ -292,6 +312,9 @@ def test_its_plugin_fails_closed_without_a_safety_check(tmp_path):
 # about twice; any other is asked about, and a refused one only says so and fails.
 @pytest.mark.skipif(_node() is None, reason="no Node to load the plugin module with")
 def test_every_shell_it_starts_is_checked_once(tmp_path):
+    # (As OpenCode starts each: PowerShell on Windows, whose lines end as Windows' do.)
+    shell = ["powershell", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command"] if WINDOWS \
+        else ["/bin/sh", "-c"]
     script = tmp_path / "shell.mjs"
     script.write_text(
         f"import {{ checkShell }} from {json.dumps(PLUGIN.as_uri())}\n"
@@ -304,8 +327,9 @@ def test_every_shell_it_starts_is_checked_once(tmp_path):
         "const b = await checkShell({ command: 'rm -rf /tmp/x', cwd: '/' }, allowed, ask)\n"
         "const c = await checkShell({ command: 'echo hi', cwd: '/' }, allowed, ask)\n"
         "let out = ''\n"
-        f"try {{ execFileSync({json.dumps(SH)}, ['-c', b.command], {{ stdio: 'pipe' }}) }}\n"
-        "catch (e) { out = String(e.stderr) + '|' + e.status }\n"
+        f"try {{ execFileSync({json.dumps(shell[0])}, [...{json.dumps(shell[1:])}, b.command], "
+        "{ stdio: 'pipe' }) }\n"
+        "catch (e) { out = String(e.stderr).replaceAll('\\r\\n', '\\n') + '|' + e.status }\n"
         "console.log(JSON.stringify({ a: a.command, c: c.command, seen, out, "
         "left: [...allowed] }))\n", encoding="utf-8")
     got = json.loads(subprocess.run([_node(), str(script)], capture_output=True, text=True,
@@ -367,7 +391,12 @@ def skill_scenario(tmp: Path):
             d.mkdir(parents=True, exist_ok=True)
         (tmp / "task.md").write_text("Greet me.\n", encoding="utf-8")
         plan = runner.RUNNER.prepare(ctx)
-        subprocess.run(list(plan.argv), env=plan.env, cwd=plan.chdir, timeout=180,
+        argv, env = list(plan.argv), dict(plan.env)
+        if WINDOWS:
+            # (As its jail has them: Haskap's interpreter by its own name, Windows' own variables.)
+            argv[0] = sys.executable
+            env = {**{k: os.environ[k] for k in ("SYSTEMROOT", "SYSTEMDRIVE", "TEMP", "TMP")}, **env}
+        subprocess.run(argv, env=env, cwd=plan.chdir, timeout=180,
                        capture_output=True, check=False)
     finally:
         srv.shutdown()

@@ -134,7 +134,7 @@ def test_its_brief_says_how_to_design_and_where_the_exports_go():
     assert "high_level_overview" in text and "execute_code" in text
     assert "export_shape" in text and "/out" in text and ".penpot" in text
     assert "sourcesanspro" in text and "uploadMediaData" in text
-    assert f"{e.source_dir}/mcp" in text
+    assert f"{e.source_dir.as_posix()}/mcp" in text
     assert "<!--" not in text
 
 

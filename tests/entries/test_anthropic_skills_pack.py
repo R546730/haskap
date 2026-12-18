@@ -43,12 +43,6 @@ with sync_playwright() as p:
     print('browser', page.inner_text('#t'))
     b.close()
 """
-# A PDF its pdf skill's reportlab writes, where Windows has no LibreOffice to make one.
-PDF_PY = """
-from reportlab.pdfgen import canvas
-c = canvas.Canvas('berry.pdf'); c.setFont('Helvetica-Bold', 40)
-c.drawString(72, 700, 'HASKAP BERRIES'); c.save()
-"""
 
 
 def _ready() -> bool:
@@ -100,11 +94,12 @@ def test_its_programs_and_packages_do_the_skills_work_in_the_jail(tmp_path):
         "python3 browser.py"])
     windows = sys.platform == "win32"
     if windows:
-        # Windows x64: no LibreOffice (an installer only), so the PDF is reportlab's, and the
-        # rest of the programs (Tesseract too) read it as on Linux.
-        (ws / "make_pdf.py").write_text(PDF_PY, encoding="utf-8")
+        # Windows x64: the pinned LibreOffice's soffice itself (the skill's soffice.py asks
+        # Python for socket.AF_UNIX, which Python on Windows has not, with or without Haskap),
+        # and the rest of the programs (Tesseract too) read its PDF as on Linux.
         # (Its Python as python: this bare jail has no workspace shell's python3 beside it.)
-        cmd = ("node make.js; python make_pdf.py; echo lo=$?; "
+        cmd = ("node make.js; soffice --headless --convert-to pdf berry.docx > lo.log 2>&1; "
+               "echo lo=$?; "
                "pdftoppm -png -r 60 berry.pdf page; echo ppm=$?; pandoc -t plain berry.docx; "
                "qpdf --check berry.pdf > /dev/null; echo qpdf=$?; "
                "pdftotext berry.pdf -; "
@@ -162,14 +157,14 @@ def test_its_node_packages_are_locked_and_found_from_anywhere():
 
 
 # Windows x64: each program's own Windows build (named .exe there), the same names as on Linux
-# but LibreOffice's (an installer only); Tesseract taken out of its project's installer, never
+# (LibreOffice's Windows Installer package unpacked, never installed); Tesseract taken out of its project's installer, never
 # run, with the same pinned language data; and skill-creator not offered (its nested claude is
 # no command a Windows jail can name).
 def test_its_windows_builds_and_what_windows_leaves_out():
     m = registry.get("anthropic-skills").manifest
     assert "windows-x64" in m.compute.platforms
     lin, win = m.pack.platform_tools["linux-x64"], m.pack.platform_tools["windows-x64"]
-    assert set(lin) - set(win) == {"soffice"}
+    assert set(lin) == set(win) and win["soffice"] == "libreoffice/program/soffice.exe"
     assert all(v.endswith(".exe") for k, v in win.items() if k not in ("npm", "npx"))
     urls = [d.url for d in m.install.extra["windows-x64"]]
     assert any("win-x64.zip" in u for u in urls) and any("mingw64.zip" in u for u in urls)

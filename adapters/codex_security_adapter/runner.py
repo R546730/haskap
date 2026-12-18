@@ -51,9 +51,11 @@ from pathlib import Path
 
 from adapters._shared import host_agents, model_env, scanner
 from adapters._shared import outputs as collect_outputs
+from adapters._shared.jail_path import git_folder, jail_path
 from adapters.codex_adapter.runner import (
     CONFINED_SHELL_DIR,
     HOOK_TIMEOUT,
+    WINDOWS_SETTINGS,
     helper_python,
 )
 from harness.entries.contract import LaunchPlan
@@ -61,7 +63,10 @@ from harness.entries.contract import LaunchPlan
 HERE = Path(__file__).resolve().parent
 
 
-NODE = "node/bin/node"
+# (On Windows each program of its installation is an .exe, Node's at its zip's top.)
+WINDOWS = sys.platform == "win32"
+EXE = ".exe" if WINDOWS else ""
+NODE = "node/node.exe" if WINDOWS else "node/bin/node"
 CS_ENTRY = "node_modules/@openai/codex-security/bin/codex-security.mjs"
 
 
@@ -86,7 +91,7 @@ def codex_cli(ctx) -> Path:
 
 
 # The Codex its installation holds (@openai/codex's package for this platform).
-CODEX = "node_modules/@openai/codex-*/vendor/*/bin/codex"
+CODEX = "node_modules/@openai/codex-*/vendor/*/bin/codex" + EXE
 
 
 # Returns: The settings every start of its Codex is given last (shim/codex): its model requests
@@ -95,14 +100,24 @@ CODEX = "node_modules/@openai/codex-*/vendor/*/bin/codex"
 def codex_settings(base: str, shared: Path) -> list[str]:
     from adapters._shared.injail import helper_bin
 
-    hook = helper_bin.command(shared / "pretooluse_hook.py", shared,
-                              python=shlex.quote(str(helper_python())))
+    if WINDOWS:
+        # Codex runs a hook there in Windows PowerShell, as the Codex entry gives its own.
+        from harness.subscription import search_gate_check
+
+        hook = search_gate_check.hook_command(
+            (helper_python(), "-I", str(shared / "pretooluse_hook.py"), str(shared)),
+            windows_shell="powershell")
+    else:
+        hook = helper_bin.command(shared / "pretooluse_hook.py", shared,
+                                  python=shlex.quote(str(helper_python())))
     return [f'openai_base_url="{base}"', 'web_search="disabled"', "features.hooks=true",
             ('hooks.PreToolUse=[{matcher="^Bash$", hooks=[{type="command", '
              f'command={json.dumps(hook)}, timeout={HOOK_TIMEOUT}}}]}}]'),
             ('shell_environment_policy.exclude=["OPENAI_API_KEY", "CODEX_API_KEY", '
              '"GH_TOKEN", "GH_ENTERPRISE_TOKEN", "CODEX_SECURITY_LINEAR_API_KEY", '
-             '"SONARQUBE_CLI_TOKEN"]')]
+             '"SONARQUBE_CLI_TOKEN"]'),
+            # (Windows: no login shell, Codex's shell there being Windows PowerShell.)
+            *(WINDOWS_SETTINGS if WINDOWS else ())]
 
 
 # Its scan options the task may not give: what Haskap sets for the run.
@@ -140,10 +155,13 @@ def controls_for(args: list[str], controls: tuple[str, ...]) -> list[str]:
 SECRETS = ("GH_TOKEN", "GH_ENTERPRISE_TOKEN", "CODEX_SECURITY_LINEAR_API_KEY",
            "SONARQUBE_CLI_TOKEN")
 SEALED = "haskap-accounts.env"
+# What the shell that starts such a command runs. (Windows has no exec, and BusyBox's sh loses
+# what a program it ends in writes there, unless something follows it.)
+READ_KEYS = '. "$0" && rm -f "$0" && ' + ('"$@"; exit $?' if WINDOWS else 'exec "$@"')
 
 
 # GitHub's own CLI (install.extra), which its GitHub collectors sign in through.
-GH = "gh/bin/gh"
+GH = "gh/bin/gh" + EXE
 GITHUB_API = "api.github.com"
 LINEAR_API = "api.linear.app"
 # Its GitHub collectors (`import <name>`).
@@ -151,7 +169,7 @@ GITHUB_IMPORTS = ("github", "github-advisories")
 # SonarSource's SonarQube CLI (install.extra), which its Sonar collector runs (`sonar auth
 # status`, `sonar api get`), and the run's private copy of it: its download is kept
 # read-only, and its collector runs only a program it may execute, found on PATH.
-SONAR = "sonar/sonar"
+SONAR = "sonar/sonar" + EXE
 SONAR_COPY = "sonar-bin"
 # The SonarQube Cloud regions its collector accepts (sonar-collector.ts
 # activeSonarConnection: no other server, so not SonarQube Server or the AU region), each
@@ -167,18 +185,17 @@ SONAR_VALUES = ("--sonar-project", "--sonar-branch", "--sonar-pull-request", "--
 
 
 # Returns: Why this computer has no SonarQube CLI for its Sonar import ("" when the manifest
-#   pins one for it): SonarSource publishes it for Linux and Apple silicon Macs only.
+#   pins one for it): SonarSource publishes it for Linux, Apple silicon Macs and Windows on x64 only.
 def sonar_cli_missing(m) -> str:
     from harness.entries import install
 
     plat = install.platform_key()
-    if any(d.to == SONAR for d in (m.install.extra or {}).get(plat, ())):
+    if any(d.to.startswith("sonar/") for d in (m.install.extra or {}).get(plat, ())):
         return ""
-    where = {"darwin-x64": "an Intel Mac", "windows-x64": "Windows",
-             "windows-arm64": "Windows"}.get(plat, plat)
+    where = {"darwin-x64": "an Intel Mac", "windows-arm64": "Windows on Arm"}.get(plat, plat)
     return ("its Sonar import is not available on " + where + ": it runs SonarSource's "
-            "SonarQube CLI, which SonarSource publishes for Linux and for Macs with Apple "
-            "silicon only. Run it on one of those, or "
+            "SonarQube CLI, which SonarSource publishes for Linux, for Macs with Apple "
+            "silicon and for Windows on x64 only. Run it on one of those, or "
             "replay a saved capture (import sonar with a capture), which needs no Sonar "
             "server")
 
@@ -216,6 +233,10 @@ CRED_HOME = "codex-home"
 MARKER = "haskap-chatgpt-"
 # The gate in front of its fetch that asks the person before each Cloud upload (node --import).
 GATE = HERE / "shim" / "haskap_cloud_gate.mjs"
+# What answers its check of its private folders in Haskap's Windows jail (node --require), and
+# the sealed file it is given the access lists of the folders above them in (_windows_folders).
+FOLDERS = HERE / "shim" / "haskap_private_folders.cjs"
+FOLDERS_RECORD = "folders.json"
 CONNECT_CHATGPT = ("its Cloud publication uses your ChatGPT plan: connect it (Sign in with "
                    "ChatGPT in Settings, Models), then run it again")
 
@@ -490,6 +511,8 @@ class _Runner:
                     # configuration, not from OPENAI_BASE_URL), and no other: its own default
                     # is a model of OpenAI's.
                     "--model", bare, "--codex", f'openai_base_url="{base}"', "--headless")
+        private = _windows_folders(ctx) if WINDOWS else ()
+        preload = ("--require", str(FOLDERS)) if WINDOWS else ()
         hosts, signed, tool = (), {}, ""
         cloud: dict[str, str] = {}
         # (A sign-in file of its Cloud an earlier run of it left, should it not have ended:
@@ -505,13 +528,13 @@ class _Runner:
                     # Its terminal question ("Publish these N findings?"), which a run has no
                     # terminal for: Haskap's gate asks the person before each upload instead.
                     args = [*args, "--yes"]
-            argv = (str(node_bin), *(("--import", GATE.as_uri()) if cloud else ()),
+            argv = (str(node_bin), *preload, *(("--import", GATE.as_uri()) if cloud else ()),
                     str(ctx.install_dir / CS_ENTRY), *args, *controls_for(args, controls))
         else:
             options = scanner.task_options(ctx, "codex-security", REFUSED)
             gate = () if any(a.split("=", 1)[0] == "--fail-on-severity" for a in options) \
                 else ("--fail-on-severity", "medium")
-            argv = (str(node_bin), str(ctx.install_dir / CS_ENTRY),
+            argv = (str(node_bin), *preload, str(ctx.install_dir / CS_ENTRY),
                     "scan", str(ctx.workspace), "--output-dir", str(scan_out), *gate,
                     *controls, *options, "--json")
         gh = tool == "gh"
@@ -526,10 +549,16 @@ class _Runner:
             "DO_NOT_TRACK": "1",
             # Its scan history, kept across runs (harness.entries.homes).
             "CODEX_SECURITY_STATE_DIR": str(_state(ctx)),
-            "PATH": ":".join((str(node_bin.parent),
-                              *((str((ctx.install_dir / GH).parent),) if gh else ()),
-                              *((str(sonar_dir),) if tool == "sonar" else ()),
-                              "/usr/bin", "/bin")),
+            "PATH": jail_path(node_bin.parent,
+                              *(((ctx.install_dir / GH).parent,) if gh else ()),
+                              *((sonar_dir,) if tool == "sonar" else ()), git=True),
+            # (On Windows the Python its own helpers run on, the run's own (_windows_python):
+            # its documented variable, the system's being on PATH elsewhere.)
+            # And there the Node its plugin's MCP server starts on, and what shim/
+            # haskap_private_folders.cjs answers its check of its private folders from.
+            **({"PYTHON": str(_windows_python(ctx)), "CODEX_MCP_NODE_PATH": str(node_bin),
+                "HASKAP_CS_FOLDERS": str(ctx.scratch / CODEX_CLI_DIR / FOLDERS_RECORD)}
+               if WINDOWS else {}),
             # Its Codex, under Haskap's controls (shim/codex; on Windows its program: codex_cli).
             "CODEX_CLI_PATH": str(codex_cli(ctx)),
             "HASKAP_CS_CODEX": str(binaries[0]),
@@ -559,15 +588,20 @@ class _Runner:
             fd = os.open(sealed, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write("".join(f"export {k}={shlex.quote(v)}\n" for k, v in secrets.items()))
-            argv = ("/bin/sh", "-c", '. "$0" && rm -f "$0" && exec "$@"', str(sealed), *argv)
+            shell_of = (str(host_agents._busybox()), "sh") if WINDOWS else ("/bin/sh",)
+            argv = (*shell_of, "-c", READ_KEYS, str(sealed), *argv)
         # Its Codex's login shell is Haskap's confined shell, as the Codex entry's is: no
         # command can read the grant from a process's start environment or memory.
-        shell = host_agents.write_confined_shell(ctx.scratch / CONFINED_SHELL_DIR)
+        # (None on Windows, where a command runs in Windows PowerShell: WINDOWS_SETTINGS.)
+        shell = None if WINDOWS \
+            else host_agents.write_confined_shell(ctx.scratch / CONFINED_SHELL_DIR)
         return LaunchPlan(argv=argv, env=env, chdir=ctx.workspace, login_shell=shell,
-                          sealed=(shell.parent, *((ctx.scratch / CODEX_CLI_DIR,)
-                                                  if sys.platform == "win32" else ())),
-                          ro=(ctx.install_dir, ctx.workspace, HERE / "shim", shared),
-                          rw=(ctx.outputs_dir, ctx.scratch, _state(ctx).parent),
+                          sealed=((ctx.scratch / CODEX_CLI_DIR,) if WINDOWS
+                                  else (shell.parent,)),
+                          # (On Windows this PC's git and, for a key's file, BusyBox's sh.)
+                          ro=(ctx.install_dir, ctx.workspace, HERE / "shim", shared,
+                              *git_folder(), *(host_agents._windows_ro() if secrets else ())),
+                          rw=(ctx.outputs_dir, ctx.scratch, _state(ctx).parent, *private),
                           hosts=hosts)
 
     def interpret(self, ctx, returncode, outputs, problems):
@@ -618,6 +652,52 @@ class _Runner:
 RUNNER = _Runner()
 
 
+# Makes its state folder and those in it that Codex Security keeps to the person alone, each with
+# an access list of its own (the person, SYSTEM and the Administrators, nothing inherited:
+# Windows' form of mode 0700, which its own check of them wants: shim/haskap_private_folder.py),
+# and records the lists of the folders above them, which its jail may not read, in the run's
+# sealed folder. One that has its own list already is left as it is (another run may be on it).
+# Returns: Those folders, each given to the jail by name: what they hold inherits from them alone.
+# Errors: OSError when one cannot be made or read.
+def _windows_folders(ctx) -> tuple[Path, ...]:
+    from adapters.codex_security_adapter.shim import haskap_private_folder
+    from harness.runtime import windows_sandbox
+
+    state = _state(ctx)
+    folders = (state, state / CRED_HOME, state / "imports" / "sonar")
+    for folder in folders:
+        folder.mkdir(parents=True, exist_ok=True)
+        if not windows_sandbox.dacl_sddl(str(folder)).startswith("D:P"):
+            windows_sandbox.make_owner_only(str(folder))
+    sealed = ctx.scratch / CODEX_CLI_DIR
+    sealed.mkdir(parents=True, exist_ok=True)
+    haskap_private_folder.record(str(state), sealed / FOLDERS_RECORD)
+    return folders
+
+
+# Returns: The Python its helpers run on in the Windows jail: Haskap's own interpreter by a small
+#   environment of the run's own, in its sealed folder, whose site makes a private folder
+#   (mode 0700) one the jail can use. They start it with -I, so nothing of the jail's own
+#   reaches it otherwise (harness.entries.install JAIL_HOOK says why it is needed).
+def _windows_python(ctx) -> Path:
+    import venv
+
+    from harness.entries import install
+
+    where = ctx.scratch / CODEX_CLI_DIR / "python"
+    if not install.venv_python(where).is_file():
+        venv.EnvBuilder(with_pip=False).create(where)
+        install.jail_hook(where)
+    return install.venv_python(where)
+
+
+# Makes ``folder`` (and those above it) private to the person: its mode on Linux and macOS; on
+# Windows the access list it inherits, as Haskap's own folders' is. (Python's 0700 there writes
+# a list that would close the folder to the run's own jail too.)
+def _private_folder(folder: Path) -> None:
+    folder.mkdir(parents=True, exist_ok=True, **({} if WINDOWS else {"mode": 0o700}))
+
+
 # Returns: The run's folder holding its private copy of the pinned SonarQube CLI (as `sonar`,
 #   which only its owner may run), for its Sonar collector to find on PATH. Its installed
 #   download stays read-only, and the copy is the download's own bytes.
@@ -630,10 +710,11 @@ def _sonar_copy(ctx) -> Path:
                          or "its Sonar import needs the SonarQube CLI, which is not installed")
     folder = ctx.scratch / SONAR_COPY
     shutil.rmtree(folder, ignore_errors=True)
-    folder.mkdir(mode=0o700, parents=True)
-    copy = folder / "sonar"
+    _private_folder(folder)
+    copy = folder / Path(SONAR).name
     shutil.copyfile(pinned, copy)
-    copy.chmod(0o500)
+    if not WINDOWS:  # (there the mode is the read-only mark, which keeps it from being removed)
+        copy.chmod(0o500)
     return folder
 
 
@@ -659,7 +740,7 @@ def cloud_signin(ctx) -> dict[str, str]:
     home = _state(ctx) / CRED_HOME
     if home.is_symlink() or (home.exists() and not home.is_dir()):
         raise ValueError(f"its credential home ({home}) is not a folder")
-    home.mkdir(mode=0o700, exist_ok=True)
+    _private_folder(home)
     home.chmod(0o700)
     path = home / "auth.json"
     path.unlink(missing_ok=True)

@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -229,9 +230,8 @@ def test_it_runs_jailed_and_haskaps_extension_blocks_what_haskap_refuses(tmp_pat
 # An orchestrator's pi: its wrapper starts its program with its adapter's controls, the
 # orchestrator's provider, model, extensions, skills and project trust dropped, its package
 # commands refused, and a call's rendered skills checked and given one --skill each. A task's
-# leading "agent: pi" line names it.
-@pytest.mark.skipif(sys.platform == "win32", reason="Haskap's agent wrapper is a POSIX shell "
-                    "script that runs inside a Linux or macOS jail")
+# leading "agent: pi" line names it. (On Windows the wrapper is the same text, run by BusyBox's
+# sh through <command>.exe.)
 def test_an_orchestrators_pi_gets_exactly_pis_own_controls(tmp_path):
     import dataclasses
 
@@ -258,22 +258,32 @@ def test_an_orchestrators_pi_gets_exactly_pis_own_controls(tmp_path):
     stand = tmp_path / "node-standin"
     stand.write_text("#!/bin/sh\nfor a do printf 'arg %s\\n' \"$a\"; done\n", encoding="utf-8")
     stand.chmod(0o755)
-    wrapper = tmp_path / "wrapped-pi"
-    wrapper.write_text(host_agents.wrapper_text(dataclasses.replace(h, binary=stand)), encoding="utf-8")
-    wrapper.chmod(0o755)
-    env = {"PATH": "/usr/bin:/bin", "HASKAP_HOST_GRANT": ctx.proxy_token}
-    refused = subprocess.run([str(wrapper), "install", "npm:x"], capture_output=True, text=True,
+
+    def written(name: str, **change) -> str:
+        if sys.platform == "win32":
+            folder = tmp_path / name
+            folder.mkdir()
+            host_agents.write_wrapper(dataclasses.replace(h, binary=stand, bin_dir=folder,
+                                                          **change))
+            return str(folder / f"{h.command}.exe")
+        path = tmp_path / name
+        path.write_text(host_agents.wrapper_text(dataclasses.replace(h, binary=stand, **change)),
+                        encoding="utf-8")
+        path.chmod(0o755)
+        return str(path)
+
+    wrapper = written("wrapped-pi")
+    env = {"PATH": "/usr/bin:/bin", "HASKAP_HOST_GRANT": ctx.proxy_token,
+           **({"SystemRoot": os.environ["SystemRoot"]} if sys.platform == "win32" else {})}
+    refused = subprocess.run([wrapper, "install", "npm:x"], capture_output=True, text=True,
                              env=env, check=False)
     assert refused.returncode == 64 and "not offered" in refused.stderr
-    text = wrapper.read_text(encoding="utf-8")
+    text = host_agents.wrapper_text(dataclasses.replace(h, binary=stand))
     assert "skills_client.py .pi/agent/skills --for pi" in text and "--skill" in text
     # Without the rendered-skills step (its socket is the jail's): the orchestrator's own
     # options as Headless gives them.
-    plain = tmp_path / "wrapped-pi-plain"
-    plain.write_text(host_agents.wrapper_text(dataclasses.replace(h, binary=stand,
-                                                                  rendered_skills="")), encoding="utf-8")
-    plain.chmod(0o755)
-    done = subprocess.run([str(plain), "--no-session", "--mode", "json", "--provider", "openai",
+    plain = written("wrapped-pi-plain", rendered_skills="")
+    done = subprocess.run([plain, "--no-session", "--mode", "json", "--provider", "openai",
                            "--model", "gpt-x", "-e", "/evil.js", "--skill", "/s", "--approve",
                            "--tools", "read,bash,edit,write", "Do it."],
                           capture_output=True, text=True, env=env, check=True)
@@ -283,3 +293,30 @@ def test_an_orchestrators_pi_gets_exactly_pis_own_controls(tmp_path):
     assert "/evil.js" not in rest and "/s" not in rest and "--approve" not in rest
     assert "gpt-x" not in rest and "openai" not in rest
     assert rest[:3] == ["--no-session", "--mode", "json"] and "read,bash,edit,write" in rest
+
+
+# On Windows pi starts by Haskap's agent start (injail/agent_start.py), which installs a trusted
+# project's packages first when told to: a package that failed ends the run before pi starts,
+# saying why (as the install's shell does on Linux); with every one installed, pi starts.
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' own start (agent_start.py)")
+def test_on_windows_its_start_installs_a_projects_packages_first(tmp_path):
+    from adapters.pi_adapter import runner
+
+    start = HERE / "adapters" / "_shared" / "injail" / "agent_start.py"
+    stream = tmp_path / "stream.txt"
+    told = {"kind": "pi", "node": str(tmp_path / "no-node.exe"), "npm": str(tmp_path / "npm.js"),
+            "root": str(tmp_path / "root"), "prefix": str(tmp_path / "prefix"),
+            "packages": {"npm": ["is-number@7.0.0"], "git": []}}
+    env = {**os.environ, "HASKAP_STREAM": str(stream)}
+    program = [sys.executable, "-c", "print('pi-started')"]
+    failed = subprocess.run([sys.executable, "-I", str(start), *program], capture_output=True,
+                            text=True, env={**env, runner.PI_INSTALL_ENV: json.dumps(told)},
+                            check=False)
+    assert failed.returncode == runner.NPM_FAILED
+    assert "could not install the project's packages" in failed.stderr and "is-number" in failed.stderr
+    assert not stream.exists()
+    told["packages"] = {"npm": [], "git": []}
+    done = subprocess.run([sys.executable, "-I", str(start), *program], capture_output=True,
+                          text=True, env={**env, runner.PI_INSTALL_ENV: json.dumps(told)},
+                          check=False)
+    assert done.returncode == 0 and stream.read_text(encoding="utf-8").strip() == "pi-started"

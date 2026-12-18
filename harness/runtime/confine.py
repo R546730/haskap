@@ -391,7 +391,10 @@ NONE, REGISTRIES, OPEN, LOOPBACK = "none", "registries", "open", "loopback"
 #   command and its descendants (confine_net.supervise); chrome (macOS only) gives the
 #   Seatbelt policy macos_seatbelt.chrome_rules, for a tool that runs headless Chrome ("webgl"
 #   adds its WebGL rule); Linux
-#   ignores it (Chrome there runs in bubblewrap's view).
+#   ignores it (Chrome there runs in bubblewrap's view); ways_down (Windows only) lets it list
+#   and look at the folders above its places, each holding the way down alone, as Linux and
+#   macOS let it (windows_jail.WinJail.lists_above), for git, which looks at every folder above
+#   a repository.
 # Returns: The argv list ending in "--" and argv. Nothing is started here.
 # Errors: ValueError for any other net or REGISTRIES without a proxy, or a writable path that
 #   is in the toolchains' root, but an entry's cache or staging folders
@@ -399,7 +402,7 @@ NONE, REGISTRIES, OPEN, LOOPBACK = "none", "registries", "open", "loopback"
 def command(argv: list[str], writable: list[Path | str], *, net: str = NONE,
             proxy: str = "", indexes: Sequence[str] = (), parent: int = 0,
             hidden: Sequence[Path | str] = (), readable: Sequence[Path | str] = (),
-            chrome: bool | str = False) -> list[str]:
+            chrome: bool | str = False, ways_down: bool = False) -> list[str]:
     # Nothing under the toolchains' root is writable but an entry's cache and staging folders:
     # an installation's files may be hard links shared with others (harness.entries.shared_files).
     from harness.entries.shared_files import writable_refusal
@@ -430,7 +433,8 @@ def command(argv: list[str], writable: list[Path | str], *, net: str = NONE,
         readable = [str(p) for p in readable if not str(p).startswith(LIST_ONLY)]
         return windows_jail.confine_argv(argv, [str(p) for p in writable], net=net,
                                          hidden=[str(p) for p in hidden], readable=readable,
-                                         proxy=proxy, indexes=indexes, listable=listable)
+                                         proxy=proxy, indexes=indexes, listable=listable,
+                                         ways_down=ways_down)
     out = [sys.executable, *PYTHON_FLAGS, str(CONFINE_PY)]
     if parent:
         out += ["--parent", str(int(parent))]

@@ -38,6 +38,8 @@ _WSA_FLAG_NO_HANDLE_INHERIT = 0x80
 _FIONBIO = 0x8004667E
 _WSAEWOULDBLOCK = 10035
 _SOL_SOCKET = 0xFFFF
+# WSAIoctl's code asking an AF_UNIX socket for its peer's pid (afunix.h).
+_SIO_AF_UNIX_GETPEERPID = 0x58000100
 _SO_ERROR = 0x1007
 _FILE_ATTRIBUTE_REPARSE_POINT = 0x400
 _IS_WINDOWS = sys.platform == "win32"
@@ -86,6 +88,10 @@ def _ws2():
     lib.getsockopt.argtypes = [sock_t, ctypes.c_int, ctypes.c_int, ctypes.c_void_p,
                                ctypes.POINTER(ctypes.c_int)]
     lib.getsockopt.restype = ctypes.c_int
+    lib.WSAIoctl.argtypes = [sock_t, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                             ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+                             ctypes.c_void_p, ctypes.c_void_p]
+    lib.WSAIoctl.restype = ctypes.c_int
     data = ctypes.create_string_buffer(512)
     code = lib.WSAStartup(0x0202, data)
     if code != 0:
@@ -288,6 +294,20 @@ def connect(path: str, timeout: float | None = None) -> socket.socket:
         raise
     sock.settimeout(timeout)
     return sock
+
+
+# Returns: The pid of the process at the other end of the AF_UNIX socket ``sock`` as Windows
+#   recorded it when the connection was made (SIO_AF_UNIX_GETPEERPID), or 0 when it does not say.
+def peer_pid(sock: socket.socket) -> int:
+    if not _IS_WINDOWS:
+        raise NotImplementedError("winsock_unix.peer_pid is for Windows")
+    from ctypes import wintypes
+
+    pid, got = wintypes.DWORD(0), wintypes.DWORD(0)
+    if _ws2().WSAIoctl(sock.fileno(), _SIO_AF_UNIX_GETPEERPID, None, 0, ctypes.byref(pid),
+                       ctypes.sizeof(pid), ctypes.byref(got), None, None) != 0:
+        return 0
+    return int(pid.value)
 
 
 # Returns: a socket ``ssl`` can wrap that carries ``sock``'s bytes both ways: ``sock`` itself,

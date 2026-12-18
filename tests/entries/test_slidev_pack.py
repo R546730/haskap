@@ -70,7 +70,7 @@ def test_it_is_a_sound_pack_of_the_pinned_cli():
 def test_its_brief_names_the_installed_cli():
     e = _entry()
     text = packs.brief(e, Path("/out"))
-    assert f"--format pdf --output {Path('/out')}/slides --executable-path " in text
+    assert f"--format pdf --output {Path('/out').as_posix()}/slides --executable-path " in text
     assert ("chrome-headless-shell.exe" in text) == (sys.platform == "win32")
     # The installation's folder in the Vite config is written with / (a JavaScript string).
     assert f"allow: ['{install.installed(e).resolve().as_posix()}/node_modules']" in text

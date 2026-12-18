@@ -142,7 +142,7 @@ def test_its_brief_names_files_that_are_there(tmp_path):
     e = _entry()
     for point in e.manifest.entry_points:
         text = packs.brief(e, tmp_path / "out", tmp_path / "studio", point)
-        assert f"bash {tmp_path / 'studio'}/haskap-open.sh" in text and f"**{point.id}**" in text
+        assert f"bash {(tmp_path / 'studio').as_posix()}/haskap-open.sh" in text and f"**{point.id}**" in text
         for rel in re.findall(r"\.claude/(?:scripts|hooks|genres)/[A-Za-z0-9_./-]*[a-z]", text):
             assert (e.source_dir / rel).exists(), rel
     started = {n for n, folder in packs.skills(e)

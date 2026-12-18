@@ -105,9 +105,19 @@ def test_its_manifest_and_pins():
         "https://github.com/tesseract-ocr/tesseract/releases/download/5.5.0/")
     assert win.to == "tesseract/usr/share/tesseract-ocr/5" and win.size
     assert m.install.programs["windows-x64"] == win.to + "/tesseract.exe"
-    gs = m.install.extra["windows-x64"]
-    assert [(d.unpack, d.to) for d in gs] == [("nsis", "tools/gs")]
-    assert gs[0].url.startswith("https://github.com/ArtifexSoftware/ghostpdl-downloads/")
+    [gs, *msys2] = m.install.extra["windows-x64"]
+    assert (gs.unpack, gs.to) == ("nsis", "tools/gs")
+    assert gs.url.startswith("https://github.com/ArtifexSoftware/ghostpdl-downloads/")
+    # And MSYS2's jbig2enc and pngquant with the libraries they load: only their DLLs and the
+    # two programs, side by side in tools/msys2, each package's licence files kept, from its
+    # permanent package addresses.
+    assert all(d.unpack == "tar.zst" and d.to == "tools/msys2" and d.strip == 2 and d.size
+               and len(d.sha256) == 64 and d.url.startswith("https://repo.msys2.org/mingw/ucrt64/")
+               and d.only and all((o.startswith("ucrt64/bin/") and o.endswith((".dll", ".exe")))
+                                  or o.startswith("ucrt64/share/licenses/") for o in d.only)
+               for d in msys2)
+    programs = {o for d in msys2 for o in d.only if o.endswith(".exe")}
+    assert programs == {"ucrt64/bin/jbig2.exe", "ucrt64/bin/pngquant.exe"}
     assert m.platforms == ("linux-x64", "windows-x64")
 
 
@@ -587,10 +597,9 @@ def _images(path: Path) -> list[tuple[str, str]]:
 # Its optional steps' helper programs, the pinned ones from tools/: unpaper cleans each page
 # (--clean, --clean-final: the run fails if it cannot), jbig2 re-encodes a black-and-white
 # page as JBIG2 and pngquant a colour one to a palette (--optimize 3; without them it would
-# leave both as they were).
+# leave both as they were). On Windows jbig2 and pngquant are MSYS2's; unpaper is not offered
+# there (the manifest says why).
 @pytest.mark.skipif(not _ready(), reason="OCRmyPDF or bubblewrap is missing")
-@pytest.mark.skipif(sys.platform == "win32", reason="unpaper, jbig2enc and pngquant publish no "
-                    "Windows build of these versions, so these steps are not offered there")
 def test_the_jail_cleans_with_unpaper_and_optimises_with_jbig2_and_pngquant(tmp_path):
     from PIL import Image, ImageDraw, ImageFont
 
@@ -605,7 +614,8 @@ def test_the_jail_cleans_with_unpaper_and_optimises_with_jbig2_and_pngquant(tmp_
     draw.rectangle((150, 900, 1500, 1400), fill=(40, 90, 200))
     draw.text((150, 300), "HASKAP BERRIES", fill=(160, 20, 30), font=font)
     colour.save(ws / "colour.png", dpi=(200, 200))
-    outcome, out = _go(tmp_path, ws, "ocrmypdf: --clean --clean-final --optimize 3\n")
+    clean = "" if sys.platform == "win32" else "--clean --clean-final "
+    outcome, out = _go(tmp_path, ws, f"ocrmypdf: {clean}--optimize 3\n")
     assert outcome.status == "completed", outcome
     assert "2 of 2" in outcome.detail
     for stem in ("mono", "colour"):
