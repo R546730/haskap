@@ -2242,6 +2242,8 @@
  "Install git (Ubuntu: sudo apt install git).": "התקינו את git (Ubuntu: sudo apt install git).",
  "Install Python 3.12 or later.": "התקינו Python 3.12 ומעלה.",
  "Install Google Chrome (google.com/chrome) on this host; Chromium does not do.": "התקינו את Google Chrome (google.com/chrome) במארח הזה; Chromium לא מתאים.",
+ "Haskap's Windows sandbox did not pass its checks: in the Haskap folder, run .\\.venv\\Scripts\\python.exe -m harness.cli sandbox-check to see which one.": "ארגז החול של Haskap ב-Windows לא עבר את הבדיקות שלו: בתיקייה של Haskap, הריצו .\\.venv\\Scripts\\python.exe -m harness.cli sandbox-check כדי לראות איזו.",
+ "Run .\\setup.ps1 install chrome in the Haskap folder: it installs the Google Chrome Haskap pins into Haskap's own folder, checked against Google's sha256 and signature. An installed Chrome counts only when Google's signature on it checks out.": "הריצו .\\setup.ps1 install chrome בתיקייה של Haskap: הוא מתקין את Google Chrome ש-Haskap מצמיד לתיקייה של Haskap עצמו, אחרי בדיקה מול ה-sha256 והחתימה של Google. Chrome מותקן נחשב רק כשהחתימה של Google עליו תקינה.",
  "Install Docker Engine and add your user to the docker group.": "התקינו את Docker Engine והוסיפו את המשתמש שלך לקבוצה docker.",
  "In the Haskap checkout: ./setup.sh install node (Node from nodejs.org, checked against the sha256 in config/toolchains.yaml).": "בעותק המקומי של Haskap: ./setup.sh install node (Node מ-nodejs.org, נבדק מול ה-sha256 שב-config/toolchains.yaml).",
  "The document readers are missing from this installation: in the Haskap checkout, run ./setup.sh to repair it.": "קוראי המסמכים חסרים בהתקנה הזו: בעותק המקומי של Haskap, הריצו ./setup.sh כדי לתקן אותה.",

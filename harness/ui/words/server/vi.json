@@ -769,6 +769,8 @@
  "Install git (Ubuntu: sudo apt install git).": "Hãy cài git (Ubuntu: sudo apt install git).",
  "Install Python 3.12 or later.": "Hãy cài Python 3.12 trở lên.",
  "Install Google Chrome (google.com/chrome) on this host; Chromium does not do.": "Hãy cài Google Chrome (google.com/chrome) trên host này; Chromium không dùng được.",
+ "Haskap's Windows sandbox did not pass its checks: in the Haskap folder, run .\\.venv\\Scripts\\python.exe -m harness.cli sandbox-check to see which one.": "Hộp cát Windows của Haskap không vượt qua các bước kiểm tra: trong thư mục Haskap, chạy .\\.venv\\Scripts\\python.exe -m harness.cli sandbox-check để xem bước nào.",
+ "Run .\\setup.ps1 install chrome in the Haskap folder: it installs the Google Chrome Haskap pins into Haskap's own folder, checked against Google's sha256 and signature. An installed Chrome counts only when Google's signature on it checks out.": "Chạy .\\setup.ps1 install chrome trong thư mục Haskap: lệnh này cài bản Google Chrome mà Haskap ghim vào thư mục riêng của Haskap, được kiểm tra theo sha256 và chữ ký của Google. Chrome đã cài chỉ được tính khi chữ ký của Google trên nó hợp lệ.",
  "Install Docker Engine and add your user to the docker group.": "Hãy cài Docker Engine và thêm người dùng của bạn vào nhóm docker.",
  "In the Haskap checkout: ./setup.sh install node (Node from nodejs.org, checked against the sha256 in config/toolchains.yaml).": "Trong bản checkout Haskap: ./setup.sh install node (Node từ nodejs.org, được đối chiếu với sha256 trong config/toolchains.yaml).",
  "The document readers are missing from this installation: in the Haskap checkout, run ./setup.sh to repair it.": "Bản cài này thiếu các trình đọc tài liệu: trong bản checkout Haskap, hãy chạy ./setup.sh để sửa.",

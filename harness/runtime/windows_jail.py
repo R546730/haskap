@@ -927,6 +927,9 @@ def argv(layout: JailSpec, inner: Sequence[str], *, missing: Exception) -> list[
 #   confine.WINDOWS_PASSED_ENV), with the jail's own home, application data and temporary
 #   folders. The private folder is removed when this process ends. ``ways_down``: the folders
 #   above its places listed and looked at as holding the way down alone (WinJail.lists_above).
+#   ``pipes``: its programs' named pipes, by whatever name, are its container's own (the plan's
+#   pipe_names, windows_sandbox.new_pipe_names), for a program that makes one outside
+#   \\.\pipe\LOCAL\ (Google Chrome's crash reporter, which stops Chrome when it is refused).
 # Errors: ValueError for a network Windows has no confined form of yet (the proxied registries,
 #   or an open network: an AppContainer reaches the internet only with a capability no jail
 #   is given); Unsupported for what the jail cannot give; ``missing``-style RuntimeError when
@@ -934,7 +937,7 @@ def argv(layout: JailSpec, inner: Sequence[str], *, missing: Exception) -> list[
 def confine_argv(argv: Sequence[str], writable: Sequence[str], *, net: str = "none",
                  hidden: Sequence[str] = (), readable: Sequence[str] = (), proxy: str = "",
                  indexes: Sequence[str] = (), listable: Sequence[str] = (),
-                 ways_down: bool = False) -> list[str]:
+                 ways_down: bool = False, pipes: bool = False) -> list[str]:
     if net not in ("none", "loopback", "registries"):
         raise ValueError(f"a confined process with the {net!r} network has no Windows form yet")
     if net == "registries" and indexes:
@@ -973,7 +976,8 @@ def confine_argv(argv: Sequence[str], writable: Sequence[str], *, net: str = "no
             mounts.append(jail.setenv(name, "localhost,127.0.0.1,::1"))
     layout = JailSpec(chdir=Path(here[0]) if here else Path("/tmp"), mounts=tuple(mounts),
                       forward=forward)
-    return argv_inheriting(layout, list(argv), listable=list(listable), ways_down=ways_down)
+    return argv_inheriting(layout, list(argv), listable=list(listable), ways_down=ways_down,
+                           pipes=pipes)
 
 
 # The port a registry-only process is told its proxy is on (rewritten to its forwarder's own).
@@ -1037,15 +1041,19 @@ def _registry_way(proxy: str) -> str:
 
 # Returns: argv(layout, inner) whose program is given the allow-listed part of the environment
 #   its launcher is started with (the jail's own places, from rewrite_env, over it), as
-#   confine.py's command is (windows_launch.allowed_env); ``ways_down`` as confine_argv's.
+#   confine.py's command is (windows_launch.allowed_env); ``ways_down`` and ``pipes`` as
+#   confine_argv's.
 # Errors: as argv, with RuntimeError when this PC cannot sandbox.
 def argv_inheriting(layout: JailSpec, inner: Sequence[str],
-                    listable: Sequence[str] = (), ways_down: bool = False) -> list[str]:
+                    listable: Sequence[str] = (), ways_down: bool = False,
+                    pipes: bool = False) -> list[str]:
     if problem():
         raise RuntimeError(f"the Windows sandbox cannot be used here: {problem()}")
     made = build(layout, inner, listable=listable)
     if ways_down:
         made.lists_above()
+    if pipes:
+        made.plan["pipe_names"] = True
     made.plan["inherit_env"] = True
     made.plan["allowed_env"] = True
     made.plan["aliases"] = [list(a) for a in made.aliases]

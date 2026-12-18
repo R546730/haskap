@@ -390,16 +390,29 @@ def _claude_code_detail(version: str, detail: str, found) -> tuple[str, str, obj
 
 
 # Returns: The optional Google Chrome component; installable (and "missing"
-#   rather than "unavailable") only on Debian or Ubuntu with apt-get.
+#   rather than "unavailable") on a Mac, on Windows, and on Debian or Ubuntu with apt-get.
 def _chrome() -> Component:
     from harness.runtime import toolchain_install
 
     refused = toolchain_install.chrome_unavailable()
+    where = "PC" if sys.platform == "win32" else "Mac"
     if refused:
-        # macOS with no verifiable Chrome declared: none is downloaded and browser roles stay off.
+        # macOS or Windows with no verifiable Chrome declared: none is downloaded and browser
+        # roles stay off.
         return Component("chrome", "Google Chrome", False, "Browser roles", "unavailable",
-                         f"Browser roles are off on this Mac: {refused}.")
+                         f"Browser roles are off on this {where}: {refused}.")
     ok = toolchain_install.chrome_installed()
+    if sys.platform == "win32":
+        # A Chrome the person installed, once Google's signature on it is checked; else the
+        # pinned one, into the toolchains from Google's offline installer (never run, no
+        # administrator).
+        return Component("chrome", "Google Chrome", False, "Browser roles",
+                         "ready" if ok else "missing",
+                         "" if ok else "Not installed yet, or not signed by Google: setup "
+                                       "installs the pinned Google Chrome from Google's own "
+                                       "installer, without running it, after checking its "
+                                       "sha256 and Google's signature.",
+                         installable=True)
     if platform.system() == "Darwin":
         # Installed into the toolchains from Google's signed, notarized disk image (no sudo).
         return Component("chrome", "Google Chrome", False, "Browser roles",

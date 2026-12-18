@@ -327,6 +327,39 @@ browser:
     app: "Google Chrome.app"
     binary: "Contents/MacOS/Google Chrome"
     checked: "2026-11-02"        # signature, team and notarization verified with codesign and spctl
+  # Windows (x64 and ARM64): a Google Chrome the person installed (for this Windows user in
+  # %LOCALAPPDATA%\Google\Chrome\Application, or for every user in Program Files) is used only
+  # when Windows accepts the Authenticode signature of chrome.exe and of every program and
+  # library in its folder, and their signer's certificate names `signer` (its common name and
+  # organization); a library Chrome carries from another publisher (Microsoft's
+  # d3dcompiler_47.dll) only when signed by one of `also_signed_by`
+  # (harness/runtime/windows_signature.py). When there is none, Google Chrome stable
+  # 159.0.8154.113 is installed from Google's own offline installer of that version as Google's
+  # update server (tools.google.com/service/update2, app {8A69D345-D564-463C-AFF1-A69D9E530F96},
+  # ap x64-stable-multi-chrome or arm64-stable-multi-chrome) gives it: its versioned URL, size and
+  # sha256 (hash_sha256). The installer is never run (so no Google updater is installed and Chrome
+  # never updates itself): only its Chrome archive (its BN resource CHROME.7Z) is kept and
+  # unpacked by the pinned 7-Zip into the toolchains folder, no administrator, and everything in
+  # it must pass the same signature check (harness/runtime/toolchain_install.py,
+  # install_chrome). A newer Chrome comes as a new pin.
+  win32-x64:
+    version: "159.0.8154.113"
+    url: https://dl.google.com/release2/chrome/heozedttcijaqlsmbnaqw5ksja_159.0.8154.113/159.0.8154.113_chrome_installer_uncompressed.exe
+    sha256: 4e16a0e8bc94b24c0218ddc69caf5cb1c053026f4d4249a242e65dc3e965137c
+    size: 543382440
+    signer: Google LLC
+    also_signed_by: ["Microsoft Corporation"]
+    binary: Chrome-bin/chrome.exe
+    checked: "2026-12-18"        # Google's update server's hash_sha256 and size for this package; installed Chrome 159.0.8154.112 signed by Google LLC (WinVerifyTrust)
+  win32-arm64:
+    version: "159.0.8154.113"
+    url: https://dl.google.com/release2/chrome/ed7uwnnineuu2dyjwtsf7vvyay_159.0.8154.113/159.0.8154.113_chrome_installer_uncompressed.exe
+    sha256: ad25d1f425853cfda0d2ba64cb5e5232a53f9a43be977df20136c30618cf78d6
+    size: 513523112
+    signer: Google LLC
+    also_signed_by: ["Microsoft Corporation"]
+    binary: Chrome-bin/chrome.exe
+    checked: "2026-12-18"        # Google's update server's hash_sha256 and size for this package
 # The Python the Mac app runs its local API with: python-build-standalone's relocatable
 # CPython (install_only_stripped), checked against the sha256 in the release's SHA256SUMS,
 # bundled into the Electron Mac build by desktop/electron/stage_runtime.py together with

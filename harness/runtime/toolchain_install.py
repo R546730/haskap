@@ -2,7 +2,8 @@
 # Purpose: Downloads, verifies against pinned digests, and installs the pinned toolchains (not uv), Google Chrome, the document readers and Haskap's own git.
 # Used by: harness.install (the `harness setup` command, which ./setup.sh hands over to).
 # Installs the toolchains config/toolchains.yaml pins (Node, Codex, Claude Code, the
-# Kimi Code CLI, GitHub Copilot CLI) under toolchains.install_root(), and Google Chrome system-wide; uv is
+# Kimi Code CLI, GitHub Copilot CLI) under toolchains.install_root(), and Google Chrome (system-wide
+# on Linux, into the toolchains on a Mac and on Windows); uv is
 # installed by ./setup.sh itself. Nothing here uses a credential or signs in.
 # Verified before anything is unpacked: Node's tarball against the pinned sha256; an npm
 # registry tarball (Codex, Claude Code) against the pinned sha512 (required) and the
@@ -23,7 +24,13 @@
 # or darwin-x64 pins with the same checks; a toolchain with no pin for this Mac is refused
 # before any download, with the reason. Google Chrome installs on a Mac from Google's universal
 # disk image, taken only when the image and the copied app carry Google's Developer ID
-# signature (team EQHXZ8M8AV) and pass notarization (install_chrome).
+# signature (team EQHXZ8M8AV) and pass notarization (install_chrome). On Windows a Chrome the
+# person installed is used once Windows accepts the Authenticode signature of every program and
+# library in its folder, signed by the pinned "Google LLC" (harness.runtime.windows_signature);
+# otherwise Google's own offline installer of one version, by the sha256 Google's update server
+# gives for it (pinned), is never run: its Chrome archive is taken out of it as it downloads and
+# unpacked by the pinned 7-Zip into the toolchains folder (no administrator, no updater), and
+# what it holds must pass the same signature check (install_chrome).
 # Google Chrome (Debian or Ubuntu, x86_64 or aarch64): Google's signing key must have the pinned
 # fingerprint, gpgv must report a valid signature by that primary key on the repository's
 # InRelease, the package list must match the signed index's sha256, and the .deb must match
@@ -912,14 +919,21 @@ def install_kimi_code() -> str:
 
 # ------------------------------------------------------------------ Google Chrome
 
-# Returns why setup installs no Chrome on this computer ("" where it can): on macOS, the
-# reason config/toolchains.yaml's browser darwin block gives when it declares none.
+# Returns why setup installs no Chrome on this computer ("" where it can): on macOS and Windows,
+# the reason config/toolchains.yaml's browser block for this machine gives when it declares none
+# (on Windows also when it pins no versioned installer by its sha256, or no signer to check
+# Chrome against).
 def chrome_unavailable() -> str:
-    if not toolchains.is_darwin():
+    darwin = toolchains.is_darwin()
+    if not darwin and sys.platform != "win32":
         return ""
     decl = toolchains.declared().get("browser") or {}
-    return toolchains.unavailable(decl) or ("" if decl.get("url") else
-                                            "no verifiable Chrome is pinned for macOS")
+    if darwin:
+        return toolchains.unavailable(decl) or ("" if decl.get("url") else
+                                                "no verifiable Chrome is pinned for macOS")
+    return toolchains.unavailable(decl) or (
+        "" if all(decl.get(k) for k in ("version", "url", "sha256", "signer", "binary")) else
+        "no verifiable Chrome is pinned for Windows")
 
 
 # Returns the Chrome app folder installed under the toolchains on a Mac (verified at install,
@@ -996,32 +1010,174 @@ def _verified_bundle(candidate: Path, decl: dict) -> Path | None:
 # Returns the Google Chrome app bundle a Mac may run (its real path), or None: the toolchains'
 # copy (chrome_app: installed and marked from the pinned declaration), then SYSTEM_CHROME_APP,
 # each only when _verified_bundle accepts it against the declaration's team, bundle id and
-# executable. None off macOS and when no verifiable Chrome is declared for this Mac.
+# executable. On Windows the folder of the first Google Chrome of windows_chrome_folders (this
+# user's, every user's, then the pinned one in the toolchains) that _verified_windows_folder
+# accepts against the declaration's signer. None elsewhere and when no verifiable Chrome is declared
+# for this Mac or PC.
 def resolve_chrome_app() -> Path | None:
-    if not toolchains.is_darwin() or chrome_unavailable():
+    darwin = toolchains.is_darwin()
+    if not (darwin or sys.platform == "win32") or chrome_unavailable():
         return None
     decl = toolchains.declared().get("browser") or {}
+    if not darwin:
+        for folder in windows_chrome_folders():
+            if (found := _verified_windows_folder(folder, decl)) is not None:
+                return found
+        return None
     for candidate in (chrome_app(), SYSTEM_CHROME_APP):
         if candidate is not None and (app := _verified_bundle(candidate, decl)) is not None:
             return app
     return None
 
 
-# Returns the executable inside resolve_chrome_app(), or None.
+# Returns the executable inside resolve_chrome_app(), or None. On Windows that folder holds the
+# program itself (the declaration's binary names it inside the pinned installation's home), so
+# it is the binary's own name there.
 def resolve_chrome_executable() -> Path | None:
     app = resolve_chrome_app()
     binary = (toolchains.declared().get("browser") or {}).get("binary")
-    return app / binary if app and binary else None
+    if not (app and binary):
+        return None
+    return app / binary if toolchains.is_darwin() else app / Path(binary).name
 
 
-# Returns whether a usable verified Chrome is installed: on a Mac, one resolve_chrome_app
-# accepts (checked now, not only at install); elsewhere google-chrome or google-chrome-stable
-# is on PATH or /opt/google/chrome/chrome exists.
+# Returns whether a usable verified Chrome is installed: on a Mac or Windows, one
+# resolve_chrome_app accepts (checked now, not only at install); elsewhere google-chrome or
+# google-chrome-stable is on PATH or /opt/google/chrome/chrome exists.
 def chrome_installed() -> bool:
-    if toolchains.is_darwin():
+    if toolchains.is_darwin() or sys.platform == "win32":
         return resolve_chrome_executable() is not None
     return bool(shutil.which("google-chrome") or shutil.which("google-chrome-stable")
                 or Path("/opt/google/chrome/chrome").exists())
+
+
+# Where Google's installer puts Chrome on Windows, as the environment names them, in the order
+# they are tried: for this Windows user, then for every user (Program Files, then its 32-bit one).
+WINDOWS_CHROME_FOLDERS = ("LOCALAPPDATA", "ProgramFiles", "ProgramW6432", "ProgramFiles(x86)")
+# The programs and libraries of a Chrome folder whose signatures are checked (every one there).
+_WINDOWS_CODE = (".exe", ".dll")
+# Of those, Chrome's own (its program's version folder's), which only the pinned signer may sign.
+_WINDOWS_OWN = ("chrome.dll", "chrome_elf.dll")
+
+
+# Returns: The folders Google Chrome may be installed in on Windows, in the order they are tried:
+#   the person's own (WINDOWS_CHROME_FOLDERS, each <it>\Google\Chrome\Application, each once),
+#   then the pinned one in the toolchains (pinned_windows_chrome), when it is there.
+def windows_chrome_folders() -> list[Path]:
+    out: list[Path] = []
+    for var in WINDOWS_CHROME_FOLDERS:
+        base = os.environ.get(var)
+        folder = Path(base) / "Google" / "Chrome" / "Application" if base else None
+        if folder is not None and all(os.path.normcase(folder) != os.path.normcase(f) for f in out):
+            out.append(folder)
+    pinned = pinned_windows_chrome(toolchains.declared().get("browser") or {})
+    return [*out, pinned] if pinned is not None else out
+
+
+# Returns: The folder Google Chrome for Windows is installed in from declaration ``decl``
+#   (chrome-<version>-<platform> under the toolchains).
+def windows_chrome_home(decl: dict) -> Path:
+    return toolchains.install_root() / f"chrome-{decl.get('version', '')}-{toolchains.platform_tag()}"
+
+
+# Returns: The folder holding the pinned Google Chrome's program (the declaration's ``binary``,
+#   Chrome-bin\chrome.exe) when it is installed as pinned (its marker the pinned installer's
+#   sha256), else None. Not checked here: resolve_chrome_app checks its signatures as every
+#   Chrome's.
+def pinned_windows_chrome(decl: dict) -> Path | None:
+    if not (decl.get("version") and decl.get("sha256") and decl.get("binary")):
+        return None
+    home = windows_chrome_home(decl)
+    try:
+        marker = (home / toolchains.MARKER).read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    exe = home / str(decl["binary"])
+    return exe.parent if marker == decl["sha256"] and exe.is_file() else None
+
+
+# Returns: Every program and library (_WINDOWS_CODE) in ``folder`` and the folders below it,
+#   sorted; None when any folder or file there is a link or a junction (what is checked must be
+#   what is there) or it cannot be read.
+def _windows_code(folder: Path) -> list[Path] | None:
+    out: list[Path] = []
+    todo = [folder]
+    try:
+        while todo:
+            with os.scandir(todo.pop()) as entries:
+                for e in entries:
+                    if e.is_symlink() or e.is_junction():
+                        return None
+                    if e.is_dir(follow_symlinks=False):
+                        todo.append(Path(e.path))
+                    elif e.name.lower().endswith(_WINDOWS_CODE):
+                        out.append(Path(e.path))
+    except OSError:
+        return None
+    return sorted(out)
+
+
+# Returns: What identifies the code ``files`` hold now, cheaply: each one's (name, index, size,
+#   modification time); None when one is gone.
+def _code_key(files: list[Path]) -> tuple | None:
+    out = []
+    for f in files:
+        try:
+            st = os.stat(f, follow_symlinks=False)
+        except OSError:
+            return None
+        out.append((str(f), st.st_ino, st.st_size, st.st_mtime_ns))
+    return tuple(out)
+
+
+# Returns: ``folder`` (absolute) when it is a Google Chrome Application folder this PC may run:
+#   no link or junction in it or at it; its program (the declaration's ``binary``'s name) there, with
+#   the version folder its version resource names holding chrome.dll; and Windows accepting the
+#   Authenticode signature of every program and library in it (windows_signature.signer), signed
+#   by the pinned ``signer``, or, for one that is not Chrome's own (chrome.exe, chrome.dll,
+#   chrome_elf.dll), by one of ``also_signed_by``. Else None. A pass is reused while the files
+#   (_code_key) and the pins are unchanged; a failure is never cached.
+def _verified_windows_folder(folder: Path, decl: dict) -> Path | None:
+    from harness.runtime import windows_signature
+
+    signer, binary = str(decl.get("signer") or ""), str(decl.get("binary") or "")
+    also = tuple(str(a) for a in decl.get("also_signed_by") or ())
+    if not (signer and binary):
+        return None
+    folder = Path(os.path.abspath(folder))
+    try:
+        if not folder.is_dir() or os.path.normcase(os.path.realpath(folder)) != \
+                os.path.normcase(str(folder)):
+            return None
+    except OSError:
+        return None
+    exe = folder / Path(binary).name
+    version = windows_signature.file_version(exe) if exe.is_file() else ""
+    if not version or not (folder / version / "chrome.dll").is_file():
+        return None
+    files = _windows_code(folder)
+    key = _code_key(files) if files else None
+    if key is None or exe not in files:
+        return None
+    pins = (signer, also)
+    if _VERIFIED.get(str(folder)) == (key, pins):
+        return folder
+    _VERIFIED.pop(str(folder), None)
+    own = {os.path.normcase(exe), *(os.path.normcase(folder / version / n) for n in _WINDOWS_OWN)}
+    for f in files:
+        try:
+            who = windows_signature.signer(f)
+        except (windows_signature.SignatureError, OSError):
+            return None
+        names = {who.common_name, who.organization}
+        if names == {signer}:
+            continue
+        if os.path.normcase(f) in own or not any(names == {a} for a in also):
+            return None
+    if _code_key(files) != key:      # changed while it was being checked
+        return None
+    _VERIFIED[str(folder)] = (key, pins)
+    return folder
 
 
 def _chrome_marker(decl: dict) -> str:
@@ -1119,6 +1275,151 @@ def _install_chrome_mac() -> str:
         _inherit(dest)
     return (f"{version.strip()} installed at {dest} (Google's Developer ID signature, team "
             f"{decl['team_id']}, and notarization checked)")
+
+
+# Returns: (file offset, size) of the resource named ``name`` (any type and language) in the PE
+#   file whose first bytes are ``head``, or None when it is not there (or not inside ``head``'s
+#   resource folder's first part). Reads only Windows' own layout: the section table, then the
+#   .rsrc section's directory tree.
+def _pe_resource(head: bytes, name: str) -> tuple[int, int] | None:
+    import struct
+
+    try:
+        pe = struct.unpack_from("<I", head, 0x3C)[0]
+        if head[pe:pe + 4] != b"PE\0\0":
+            return None
+        count, opt = struct.unpack_from("<H", head, pe + 6)[0], struct.unpack_from("<H", head, pe + 20)[0]
+        rsrc = None
+        for i in range(count):
+            sec, _vsize, va, _rsize, raw = struct.unpack_from("<8sIIII", head, pe + 24 + opt + 40 * i)
+            if sec.rstrip(b"\0") == b".rsrc":
+                rsrc = (va, raw)
+        if rsrc is None:
+            return None
+        va, raw = rsrc
+
+        # Returns: The name a resource folder entry's label at ``off`` gives.
+        def label(off: int) -> str:
+            n = struct.unpack_from("<H", head, raw + off)[0]
+            return head[raw + off + 2:raw + off + 2 + 2 * n].decode("utf-16-le")
+
+        # Returns: (offset, size) of the first resource named ``name`` below the folder at
+        #   ``off`` (``depth`` 0 types, 1 names, 2 languages), or None.
+        def walk(off: int, depth: int, named: bool):
+            _c, _t, _ma, _mi, nn, ni = struct.unpack_from("<IIHHHH", head, raw + off)
+            for i in range(nn + ni):
+                ident, data = struct.unpack_from("<II", head, raw + off + 16 + 8 * i)
+                this = named or (depth == 1 and bool(ident & 0x80000000)
+                                 and label(ident & 0x7FFFFFFF).upper() == name.upper())
+                if data & 0x80000000:
+                    if depth < 2:
+                        got = walk(data & 0x7FFFFFFF, depth + 1, this)
+                        if got:
+                            return got
+                elif this:
+                    rva, size = struct.unpack_from("<II", head, raw + data)
+                    return raw + rva - va, size
+            return None
+
+        return walk(0, 0, False)
+    except (struct.error, UnicodeDecodeError):
+        return None
+
+
+# Installs Google Chrome on Windows into the toolchains folder (no administrator) unless a Chrome
+# that passes its signature check is there already (resolve_chrome_app: the person's own, or the
+# pinned one installed before): Google's offline installer of the pinned version (its URL, size
+# and the sha256 Google's update server gives for it) is downloaded and checked whole, but only
+# its Chrome archive (the BN resource CHROME.7Z) is kept as it comes; the installer is never run,
+# so no Google updater is installed and Chrome never updates itself (a newer one comes as a new
+# pin). The archive is unpacked by the pinned 7-Zip in Windows' sandbox, and every program and
+# library it holds must pass the signature check every Chrome passes (_verified_windows_folder:
+# Google LLC's, or a pinned other publisher's for a library not Chrome's own) before it is
+# marked installed.
+# Returns: A line for the person.
+# Errors: InstallError when nothing is pinned for this PC, its download is not the pinned one,
+#   has no Chrome archive, or what it holds fails the signature check (nothing is installed);
+#   network and OSError propagate.
+def _install_chrome_windows() -> str:
+    decl = toolchains.declared().get("browser") or {}
+    _require_pin("Google Chrome", decl)
+    why = chrome_unavailable()
+    if why:
+        _refuse(f"refused: Google Chrome cannot be installed on this PC: {why}")
+    have = resolve_chrome_app()
+    if have is not None:
+        return f"Google Chrome is installed at {have}"
+    seven = install_seven_zip()
+    dest = windows_chrome_home(decl)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    pinned = int(decl.get("size") or 0)
+    with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".chrome-") as tmp:
+        given, out, kept = Path(tmp) / "given", Path(tmp) / "out", Path(tmp) / "kept"
+        for folder in (given, out, kept):
+            folder.mkdir()
+        archive = given / "chrome.7z"
+
+        # Downloads the installer from ``url``, keeping only its Chrome archive, and checks the
+        # whole download against the pinned sha256 and size.
+        def attempt(url: str) -> None:
+            digest, size, head, where = hashlib.sha256(), 0, b"", None
+            with urllib.request.urlopen(url, timeout=900) as resp, open(archive, "wb") as fh:
+                while chunk := resp.read(1 << 20):
+                    start = size
+                    size += len(chunk)
+                    digest.update(chunk)
+                    if size > pinned > 0:
+                        _refuse("refused: Google Chrome's installer is larger than pinned")
+                    if where is None:
+                        # Its resource folder is at its start: found once enough of it is here.
+                        head += chunk
+                        if len(head) >= (4 << 20) or size >= pinned:
+                            where = _pe_resource(head, "CHROME.7Z")
+                            if where is None:
+                                _refuse("refused: Google Chrome's installer holds no Chrome "
+                                        "archive (CHROME.7Z)")
+                            chunk, start, head = head, 0, b""
+                        else:
+                            continue
+                    off, length = where
+                    lo, hi = max(off, start), min(off + length, start + len(chunk))
+                    if lo < hi:
+                        fh.write(chunk[lo - start:hi - start])
+            if digest.hexdigest() != decl["sha256"] or (pinned and size != pinned):
+                _refuse(f"refused: Google Chrome's installer has sha256 {digest.hexdigest()} "
+                        f"({size} bytes), not the pinned {decl['sha256']}")
+
+        came = _original_or_mirror(decl["url"], decl["sha256"], attempt)
+        # Unpacked in Windows' sandbox (reading only the archive's folder, writing only its own),
+        # then each plain file copied out and the sandbox's own deleted as it goes: a file the
+        # sandbox wrote carries the low integrity label, and a program so labelled runs at low
+        # integrity; a copy is labelled as its new folder is.
+        run_confined([seven, "x", "-y", "-bd", "-snl-", f"-o{out}", str(archive)], [out], [given],
+                     "unpacking Google Chrome's archive", timeout=1800)
+        archive.unlink()
+        for root, _dirs, files in os.walk(out):
+            for f in files:
+                src = Path(root) / f
+                if src.is_symlink():
+                    _refuse(f"refused: Google Chrome's archive holds a link, {f!r}")
+                to = kept / src.relative_to(out)
+                to.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src, to)
+                src.unlink()
+        exe = kept / str(decl["binary"])
+        if not exe.is_file():
+            _refuse(f"refused: Google Chrome's archive does not hold {decl['binary']}")
+        if _verified_windows_folder(exe.parent, decl) is None:
+            _refuse(f"refused: what Google Chrome's installer holds is not all validly signed by "
+                    f"{decl['signer']}; nothing was installed")
+        _VERIFIED.pop(str(exe.parent), None)
+        (kept / toolchains.MARKER).write_text(decl["sha256"] + "\n", encoding="utf-8")
+        _note_fetched(kept, decl["url"], came)
+        file_lock.rmtree(dest, ignore_errors=True)
+        kept.rename(dest)
+        _inherit(dest)
+    return (f"Google Chrome {decl['version']} installed at {dest} (Google's sha256 of its "
+            f"installer and {decl['signer']}'s signature on every program and library checked)")
 
 
 # Downloads url's body, reading at most limit + 1 bytes.
@@ -1280,7 +1581,8 @@ def download_chrome(dest_dir: Path) -> tuple[Path, str]:
 
 
 # Installs Google Chrome unless chrome_installed(): on a Mac into the toolchains (_install_chrome_mac),
-# elsewhere with sudo apt-get.
+# on Windows into the toolchains from Google's pinned offline installer, never run
+# (_install_chrome_windows), elsewhere with sudo apt-get.
 # Returns: A line for the person.
 # Errors: InstallError when the machine is not x86_64 or aarch64 Debian or Ubuntu with apt-get, sudo is
 # missing, apt fails or Chrome is still not found afterwards; and through download_chrome.
@@ -1291,6 +1593,8 @@ def download_chrome(dest_dir: Path) -> tuple[Path, str]:
 def install_chrome() -> str:
     if toolchains.is_darwin():
         return _install_chrome_mac()
+    if sys.platform == "win32":
+        return _install_chrome_windows()
     if chrome_installed():
         return "Google Chrome is installed"
     if toolchains.machine() not in _DEB_ARCH or not (Path("/etc/debian_version").exists()

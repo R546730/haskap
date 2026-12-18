@@ -373,9 +373,41 @@ runs with `--no-sandbox` (its network service's sandbox off too), as it does ins
 on Linux. Its renderers are then not sandboxed apart from the browser process, but every Chrome
 process, renderers included, is inside the browser's AppContainer, which is the sandbox: a page
 that took over a renderer could reach no file, no network and no program of yours that the
-browser process itself could not, and the entry's own jail sees none of it. The full Chrome is
-not used on Windows, because it stops in an AppContainer: its crash reporter makes a named pipe
-outside `\\.\pipe\LOCAL\`, which an AppContainer may not do.
+browser process itself could not, and the entry's own jail sees none of it. The relay does not
+use the full Chrome on Windows: its crash reporter makes a named pipe outside
+`\\.\pipe\LOCAL\`, which an AppContainer may not do unless its launch is given pipe names of its
+own, as the browser roles' Chrome is (below).
+
+Haskap's own browser roles (Browser acceptance, Visual inspector, and a saved agent with "Use the
+app in a browser") need Google Chrome itself, as on Linux and macOS, and the Windows sandbox. On
+Windows Haskap uses a Google Chrome only when Windows accepts its Authenticode signature:
+
+- It looks for Chrome installed for you (`%LOCALAPPDATA%\Google\Chrome\Application`), then for
+  every user (Program Files). Every program and library in that folder must carry a signature
+  Windows accepts, made with a certificate that names Google LLC (pinned in
+  `config/toolchains.yaml`, as the Mac's Developer ID team is). Chrome's own `chrome.exe`,
+  `chrome.dll` and `chrome_elf.dll` must be Google's; a library Chrome carries from another
+  publisher (Microsoft's `d3dcompiler_47.dll`) only one of the publishers pinned beside it.
+  Haskap checks this itself, through Windows' `WinVerifyTrust`, not by asking PowerShell. A
+  Chrome that fails, or any folder or file in it that is a link or a junction, is not used.
+- When there is none, `.\setup.ps1 install chrome` (and setup's own run) installs Google Chrome
+  stable of one pinned version into Haskap's toolchains folder, with no administrator: Google's
+  own offline installer of that version, by the URL, size and sha256 Google's update server gives
+  for it (`config/toolchains.yaml`, `browser`, x64 and ARM64). The installer is never run, so no
+  Google updater is installed and this Chrome never updates itself (a newer one comes as a new
+  pin): only the Chrome archive inside it is kept as it downloads, unpacked by the pinned 7-Zip in
+  Windows' sandbox, and everything it holds must pass the same signature check before it is
+  used. A Chrome you installed yourself is used before it, as it is, when it passes. On Windows
+  on Arm the ARM64 installer is pinned too, but 7-Zip is pinned for x64 only, so there setup
+  refuses to install it and only a Chrome you installed yourself is used.
+- The Machines page counts "chrome" only for such a Chrome, and "bubblewrap" (the sandbox the
+  roles need) once the Windows sandbox's checks pass. "python3" is Haskap's own Python, never the
+  Microsoft Store's stand-in that a bare `python3` finds on Windows.
+
+A tool that runs this Chrome is given its Application folder to read and run, and nothing more of
+it; its launch's named pipes are its container's own, so Chrome's crash reporter starts in the
+AppContainer. Chrome runs there with `--no-sandbox`, the AppContainer being its sandbox, as the
+relay's browser does.
 
 An entry's model cache is shown to its run at the cache folder's own place. Windows' Hugging
 Face client keeps copies, not links, in it. For an entry that keeps its other downloads too,
@@ -611,7 +643,6 @@ as on Linux, with git from your PC.
   Steam there and is not offered.
 - The GPU inside Windows' sandbox: entries that can use an NVIDIA GPU (Paper2All, Docling,
   AIDE) run on the CPU there, and Paper2Video, which needs one, is not offered.
-- Google Chrome must be installed by hand.
 - Ralph Orchestrator: its project publishes no Windows build ("Windows excluded: Ralph requires
   Unix PTY and signal handling"), and its source does not build for Windows (it needs the
   Unix-only nix crate on every platform).

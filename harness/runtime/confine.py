@@ -388,9 +388,11 @@ NONE, REGISTRIES, OPEN, LOOPBACK = "none", "registries", "open", "loopback"
 #   ("address:port" on loopback) are passed only with REGISTRIES or OPEN; parent is the
 #   pid that will start
 #   it: if that process is gone, confine.py refuses to run, and its supervisor kills the
-#   command and its descendants (confine_net.supervise); chrome (macOS only) gives the
-#   Seatbelt policy macos_seatbelt.chrome_rules, for a tool that runs headless Chrome ("webgl"
-#   adds its WebGL rule); Linux
+#   command and its descendants (confine_net.supervise); chrome, for a tool that runs headless
+#   Google Chrome, gives on macOS the Seatbelt policy macos_seatbelt.chrome_rules ("webgl" adds
+#   its WebGL rule), and on Windows read and run of the signature-verified Chrome's folder
+#   (host_view.windows_chrome; refused when there is none) with the launch's own pipe names,
+#   where Chrome's crash reporter makes its pipe (windows_jail.confine_argv pipes); Linux
 #   ignores it (Chrome there runs in bubblewrap's view); ways_down (Windows only) lets it list
 #   and look at the folders above its places, each holding the way down alone, as Linux and
 #   macOS let it (windows_jail.WinJail.lists_above), for git, which looks at every folder above
@@ -398,7 +400,8 @@ NONE, REGISTRIES, OPEN, LOOPBACK = "none", "registries", "open", "loopback"
 # Returns: The argv list ending in "--" and argv. Nothing is started here.
 # Errors: ValueError for any other net or REGISTRIES without a proxy, or a writable path that
 #   is in the toolchains' root, but an entry's cache or staging folders
-#   (harness.entries.shared_files.writable_refusal).
+#   (harness.entries.shared_files.writable_refusal); on Windows, chrome with no Google Chrome
+#   that passes its signature check.
 def command(argv: list[str], writable: list[Path | str], *, net: str = NONE,
             proxy: str = "", indexes: Sequence[str] = (), parent: int = 0,
             hidden: Sequence[Path | str] = (), readable: Sequence[Path | str] = (),
@@ -431,10 +434,20 @@ def command(argv: list[str], writable: list[Path | str], *, net: str = NONE,
 
         listable = [str(p)[len(LIST_ONLY):] for p in readable if str(p).startswith(LIST_ONLY)]
         readable = [str(p) for p in readable if not str(p).startswith(LIST_ONLY)]
+        if chrome:
+            # Google Chrome: its folder only once it passes its signature check now, never one
+            # that does not; Chrome runs with --no-sandbox in it, the jail being its sandbox.
+            from harness.runtime import host_view
+
+            apps = host_view.windows_chrome()
+            if not apps:
+                raise ValueError("refused: Google Chrome is not installed on this PC, or does "
+                                 "not pass its signature check (signed by Google LLC)")
+            readable += [str(a) for a in apps]
         return windows_jail.confine_argv(argv, [str(p) for p in writable], net=net,
                                          hidden=[str(p) for p in hidden], readable=readable,
                                          proxy=proxy, indexes=indexes, listable=listable,
-                                         ways_down=ways_down)
+                                         ways_down=ways_down, pipes=bool(chrome))
     out = [sys.executable, *PYTHON_FLAGS, str(CONFINE_PY)]
     if parent:
         out += ["--parent", str(int(parent))]

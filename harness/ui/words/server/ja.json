@@ -2242,6 +2242,8 @@
  "Install git (Ubuntu: sudo apt install git).": "git をインストールしてください (Ubuntu: sudo apt install git)。",
  "Install Python 3.12 or later.": "Python 3.12 以降をインストールしてください。",
  "Install Google Chrome (google.com/chrome) on this host; Chromium does not do.": "このホストに Google Chrome (google.com/chrome) をインストールしてください。Chromium では動きません。",
+ "Haskap's Windows sandbox did not pass its checks: in the Haskap folder, run .\\.venv\\Scripts\\python.exe -m harness.cli sandbox-check to see which one.": "Haskap の Windows サンドボックスがチェックに合格しませんでした: Haskap フォルダーで .\\.venv\\Scripts\\python.exe -m harness.cli sandbox-check を実行して、どれかを確認してください。",
+ "Run .\\setup.ps1 install chrome in the Haskap folder: it installs the Google Chrome Haskap pins into Haskap's own folder, checked against Google's sha256 and signature. An installed Chrome counts only when Google's signature on it checks out.": "Haskap フォルダーで .\\setup.ps1 install chrome を実行してください: Haskap が固定した Google Chrome を、Google の sha256 と署名を確認したうえで Haskap 自身のフォルダーにインストールします。インストール済みの Chrome は、その Google の署名が正しい場合にだけ使われます。",
  "Install Docker Engine and add your user to the docker group.": "Docker Engine をインストールし、ユーザーを docker グループに追加してください。",
  "In the Haskap checkout: ./setup.sh install node (Node from nodejs.org, checked against the sha256 in config/toolchains.yaml).": "Haskap のチェックアウトで: ./setup.sh install node (nodejs.org の Node を config/toolchains.yaml の sha256 で検証します)。",
  "The document readers are missing from this installation: in the Haskap checkout, run ./setup.sh to repair it.": "このインストールには文書リーダーがありません。Haskap のチェックアウトで ./setup.sh を実行して修復してください。",

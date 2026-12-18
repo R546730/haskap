@@ -2242,6 +2242,8 @@
  "Install git (Ubuntu: sudo apt install git).": "git을 설치하세요(Ubuntu: sudo apt install git).",
  "Install Python 3.12 or later.": "Python 3.12 이상을 설치하세요.",
  "Install Google Chrome (google.com/chrome) on this host; Chromium does not do.": "이 호스트에 Google Chrome(google.com/chrome)을 설치하세요. Chromium으로는 안 됩니다.",
+ "Haskap's Windows sandbox did not pass its checks: in the Haskap folder, run .\\.venv\\Scripts\\python.exe -m harness.cli sandbox-check to see which one.": "Haskap의 Windows 샌드박스가 검사를 통과하지 못했습니다: Haskap 폴더에서 .\\.venv\\Scripts\\python.exe -m harness.cli sandbox-check를 실행해 어떤 검사인지 확인하세요.",
+ "Run .\\setup.ps1 install chrome in the Haskap folder: it installs the Google Chrome Haskap pins into Haskap's own folder, checked against Google's sha256 and signature. An installed Chrome counts only when Google's signature on it checks out.": "Haskap 폴더에서 .\\setup.ps1 install chrome를 실행하세요: Haskap이 고정한 Google Chrome을 Google의 sha256과 서명으로 확인한 뒤 Haskap 자체 폴더에 설치합니다. 이미 설치된 Chrome은 그 Google 서명이 올바를 때만 인정됩니다.",
  "Install Docker Engine and add your user to the docker group.": "Docker Engine을 설치하고 사용자를 docker 그룹에 추가하세요.",
  "In the Haskap checkout: ./setup.sh install node (Node from nodejs.org, checked against the sha256 in config/toolchains.yaml).": "Haskap 체크아웃에서: ./setup.sh install node(nodejs.org의 Node를 config/toolchains.yaml의 sha256으로 검사).",
  "The document readers are missing from this installation: in the Haskap checkout, run ./setup.sh to repair it.": "이 설치에 문서 리더가 없습니다. Haskap 체크아웃에서 ./setup.sh를 실행해 복구하세요.",
