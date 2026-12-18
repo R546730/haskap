@@ -7,7 +7,8 @@
 #   has a working bubblewrap sandbox (user and network namespaces), and the link carries a
 #   socket each way; on WSL only Haskap's own distribution was made, and it is gone afterwards.
 #   It downloads the pins (about 30 MB for WSL; 540 MB for QEMU) and takes several minutes (an
-#   hour or more for QEMU's first boot).
+#   hour or more for QEMU's first boot). The downloads need the network the test session
+#   otherwise closes: run it with HASKAP_LIVE_PROVIDER_TESTS=1 too.
 # Used by: pytest, by hand (scripts/run_tests.py collects it; it skips without the variable).
 
 from __future__ import annotations

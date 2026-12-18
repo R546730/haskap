@@ -489,15 +489,18 @@ def slice_limit(memory_mb: int, tasks: int = 8192) -> str:
 
 
 # Returns: The apt sources of Debian's archive as of ``snapshot`` (snapshot.debian.org, a
-#   "YYYYMMDDTHHMMSSZ" date: the pinned root file system's), checked by Debian's keys.
+#   "YYYYMMDDTHHMMSSZ" date: the pinned root file system's), checked by Debian's keys. (Over
+#   plain HTTP, as Debian's own images fetch it: the slim root file system has no CA
+#   certificates, and apt checks every list by its signature and every package by the
+#   lists' digests either way.)
 def apt_sources(snapshot: str) -> str:
     if not re.fullmatch(r"\d{8}T\d{6}Z", snapshot or ""):
         raise MachineError("refused: the VM's pin names no Debian snapshot date")
     keyring = "/usr/share/keyrings/debian-archive-keyring.gpg"
-    return (f"Types: deb\nURIs: https://snapshot.debian.org/archive/debian/{snapshot}\n"
+    return (f"Types: deb\nURIs: http://snapshot.debian.org/archive/debian/{snapshot}\n"
             "Suites: trixie trixie-updates\nComponents: main\n"
             f"Signed-By: {keyring}\nCheck-Valid-Until: no\n\n"
-            f"Types: deb\nURIs: https://snapshot.debian.org/archive/debian-security/{snapshot}\n"
+            f"Types: deb\nURIs: http://snapshot.debian.org/archive/debian-security/{snapshot}\n"
             "Suites: trixie-security\nComponents: main\n"
             f"Signed-By: {keyring}\nCheck-Valid-Until: no\n")
 
@@ -761,7 +764,7 @@ def wsl_create(*, progress=None, opener=urllib.request.urlopen) -> None:
         p = run(first_boot_script(snap), root=True, timeout=FIRST_BOOT_WAIT)
         if p.returncode != 0:
             raise MachineError("This PC's Linux VM's first start failed: {why}",
-                               why=(str(p.stdout or "") + str(p.stderr or ""))[-400:])
+                               why=(str(p.stdout or "") + str(p.stderr or ""))[-1500:])
         _wsl(["--terminate", distro()], timeout=120)
         _save(first_boot=True)
 
