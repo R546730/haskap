@@ -499,6 +499,13 @@ class _Runner:
         ctx.scratch.mkdir(parents=True, exist_ok=True)
         ctx.scratch.chmod(0o700)
         scan_out = ctx.scratch / "scan-output"
+        if sys.platform == "win32":
+            # Windows: made here, empty, in the run's own scratch (which only the run's jail
+            # and the person may open). Its own step would make it with a security descriptor of
+            # the person's account alone (createPrivateWindowsDirectory), which Windows refuses
+            # to a process in an AppContainer (error 5); one already there and empty it takes,
+            # as it does on every platform.
+            scan_out.mkdir(exist_ok=True)
         bare = ctx.model.split("/", 1)[1] if "/" in ctx.model else ctx.model
         node_bin = ctx.install_dir / NODE
         binaries = sorted(ctx.install_dir.glob(CODEX))

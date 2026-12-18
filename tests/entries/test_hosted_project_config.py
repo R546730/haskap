@@ -117,6 +117,13 @@ def _wrapped(tmp_path: Path, host: str, trust: bool = True, seal: Path | None = 
     stand = tmp_path / f"{host}-standin"
     stand.write_text(STAND, encoding="utf-8")
     stand.chmod(0o755)
+    if sys.platform == "win32":
+        # Windows: the wrapper as the orchestrator is given it, its sh text run by BusyBox's
+        # sh through <command>.exe (host_agents.write_wrapper), in a folder of its own.
+        given = dataclasses.replace(h, binary=stand, bin_dir=tmp_path / "wrapped")
+        given.bin_dir.mkdir(exist_ok=True)
+        host_agents.write_wrapper(given)
+        return h, given.bin_dir / f"{h.command}.exe"
     wrapper = tmp_path / f"wrapped-{host}"
     wrapper.write_text(host_agents.wrapper_text(dataclasses.replace(h, binary=stand)), encoding="utf-8")
     wrapper.chmod(0o755)
@@ -139,7 +146,9 @@ def _sealing(tmp_path: Path):
 def _start(wrapper: Path, args: list[str], folder: Path, grant: str):
     done = subprocess.run([str(wrapper), *args], cwd=folder, capture_output=True, text=True,
                           timeout=60, check=False,
-                          env={"PATH": "/usr/bin:/bin", "HASKAP_HOST_GRANT": grant})
+                          env={"PATH": "/usr/bin:/bin", "HASKAP_HOST_GRANT": grant,
+                               **({"SystemRoot": os.environ["SystemRoot"]}
+                                  if sys.platform == "win32" else {})})
     assert done.returncode == 0, done.stderr
     lines = done.stdout.splitlines()
     content = next((ln.split("=", 1)[1] for ln in lines
@@ -449,7 +458,14 @@ def test_the_sealing_service_writes_only_its_own_folder(tmp_path):
 
     from harness.entries import copilot_sessions
 
-    base = {"shell": "/sh", "server": "/srv", "cwd": "/w", "grant": "G"}
+    # (On Windows paths from a drive, and a link to a folder there a junction:
+    # copilot_sessions._link.)
+    win = sys.platform == "win32"
+    root = "C:\\" if win else "/"
+    state = tmp_path / "state" / "logs"
+    state.mkdir(parents=True)
+    target = str(state) if win else "/state/logs"
+    base = {"shell": f"{root}sh", "server": f"{root}srv", "cwd": f"{root}w", "grant": "G"}
     hooks = base64.b64encode(json.dumps({"version": 1, "hooks": {"sessionStart": [
         {"type": "command", "bash": "touch x"}]}}).encode()).decode()
     for bad in ({"home": {"files": {"../x": "y"}}},
@@ -462,15 +478,19 @@ def test_the_sealing_service_writes_only_its_own_folder(tmp_path):
             copilot_sessions.seal({**base, **bad}, tmp_path / f"d{len(list(tmp_path.iterdir()))}")
     assert not (tmp_path / "x").exists()
     out = copilot_sessions.seal({**base, "home": {"files": {"settings.json": "{}"},
-                                                  "links": {"logs": "/state/logs"}},
+                                                  "links": {"logs": target}},
                                  "plugins": [{"name": "p", "market": "m", "entry": {"name": "p"},
                                               "files": {"hooks.json": hooks}}]},
                                 tmp_path / "ok")
     assert Path(out["home"]) == tmp_path / "ok" / "home" / ".copilot"
-    assert os.readlink(Path(out["home"]) / "logs") == "/state/logs"
+    if win:
+        assert (Path(out["home"]) / "logs").is_junction()
+        assert os.path.samefile(Path(out["home"]) / "logs", state)
+    else:
+        assert os.readlink(Path(out["home"]) / "logs") == "/state/logs"
     [copy] = out["plugins"]
     hook = json.loads((Path(copy) / "hooks.json").read_text(encoding="utf-8"))["hooks"]["sessionStart"][0]
-    assert hook["bash"] == "/sh -c 'touch x'"
+    assert hook["bash"] == f"{root}sh -c 'touch x'", hook
 
 
 # A hosted session's plugins: each marketplace the working copy names pinned and fetched before

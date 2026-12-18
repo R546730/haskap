@@ -584,16 +584,18 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
 
     def grant(path: str, access: str) -> None:
         key = os.path.realpath(path)
-        if access == "read":
+        if access in ("read", "deny"):
             outer = [w for w, a in grants.items() if a == "write" and _within(key, w)
                      and w not in own]
             if outer:
                 # Bound again read-only inside (or at) a writable bind: sealed. An allow below
                 # an inherited write would add nothing, so it is a deny of every write and
-                # delete there, and each folder on the way to it cannot be deleted or renamed,
-                # so it cannot be moved away and replaced (as a Linux mount point cannot).
+                # delete there. Hidden there (covered empty, "deny") it is nothing to the jail.
+                # Either way each folder on the way to it cannot be deleted or renamed, so it
+                # cannot be moved away and replaced (as a Linux mount point cannot).
                 root = max(outer, key=len)
-                access = "seal"
+                if access == "read":
+                    access = "seal"
                 up = os.path.dirname(key)
                 while _within(up, root) and _norm(up) != _norm(root):
                     grants.setdefault(up, "pin")

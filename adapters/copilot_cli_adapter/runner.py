@@ -643,7 +643,8 @@ class _Runner:
                 if windows else roo.write_checked_server(ctx.scratch / "copilot-project-server",
                                                          shared)
             doc = json.loads(mcp.read_text(encoding="utf-8"))
-            servers, s = project_servers(ctx.workspace, server, ctx.risk_socket or "",
+            servers, s = project_servers(ctx.workspace, server,
+                                         project_config.risk_value(ctx.risk_socket or ""),
                                          set(doc["mcpServers"]))
             said += s
             if servers:
@@ -655,7 +656,8 @@ class _Runner:
                 # of its .github/lsp.json, which Copilot CLI reads in the file's place (bound
                 # read-only over it: LaunchPlan.swapped); its lsp tool on.
                 copy, _names, s = project_config.copilot_lsp_servers(
-                    ctx.workspace, server, ctx.risk_socket or "", GRANT_ENV)
+                    ctx.workspace, server, project_config.risk_value(ctx.risk_socket or ""),
+                    GRANT_ENV)
                 said += s
                 if copy is None:
                     more = (LSP_OFF,)
@@ -696,7 +698,8 @@ class _Runner:
             from adapters.copilot_cli_adapter import plugins
 
             dirs, s = plugins.give(ctx.workspace, ctx.scratch, shell, server,
-                                   ctx.risk_socket or "", GRANT_ENV, python=python)
+                                   project_config.risk_value(ctx.risk_socket or ""), GRANT_ENV,
+                                   python=python)
             said += s
             if dirs:
                 more = (*more, *(a for d in dirs for a in ("--plugin-dir", str(d))))

@@ -1867,6 +1867,11 @@ def test_its_cloud_findings_runs_codex_with_its_skill_on_the_grant_alone(tmp_pat
     person = _chatgpt_signin(monkeypatch, tmp_path / "subs", "acct-person-5")
     plan = runner.RUNNER.prepare(ctx)
     argv = list(plan.argv)
+    if sys.platform == "win32":
+        # Windows: after the program serving its MCP servers over HTTP, as the codex entry's
+        # (/usr/bin/python3 -I codex_mcp_stdio_http.py SPEC --).
+        assert argv[0] == "/usr/bin/python3" and argv[2].endswith("codex_mcp_stdio_http.py")
+        argv = argv[argv.index("--") + 1:]
     # Its own pinned Codex, with the codex entry's settings.
     assert argv[0] == str(next(inst.glob(runner.CODEX))) and argv[1] == "exec"
     assert "features.apps=true" in argv

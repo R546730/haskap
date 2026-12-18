@@ -465,6 +465,25 @@ def test_a_read_only_place_inside_a_writable_one_is_sealed_and_its_way_pinned(pl
         made.close()
 
 
+# A place hidden inside a writable one (covered empty and read-only, as Codex's repository skill
+# folder is): denied, and each folder on the way to it pinned, so the folder holding it cannot
+# be renamed aside and made again with a skill in it (as a Linux mount point cannot be moved).
+def test_a_hidden_place_inside_a_writable_one_has_its_way_pinned(place):
+    skills = place.work / "repo" / ".agents" / "skills"
+    skills.mkdir(parents=True)
+    layout = jail.JailSpec(chdir=place.work, mounts=(
+        jail.rw(place.work), ("--tmpfs", str(skills)), ("--remount-ro", str(skills))))
+    made = build(place, layout)
+    try:
+        g = grants(made)
+        assert g[os.path.realpath(place.work)] == "write"
+        assert g[os.path.realpath(skills)] == "deny"
+        assert g[os.path.realpath(skills.parent)] == "pin"
+        assert g[os.path.realpath(skills.parent.parent)] == "pin"
+    finally:
+        made.close()
+
+
 def test_sweep_leaves_a_launch_under_way(tmp_path, monkeypatch):
     # A folder with neither ledger nor plan is a launch between build() and popen(): only an
     # old one is left over.

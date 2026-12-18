@@ -53,9 +53,9 @@
 //     Copilot CLI's own rule (--deny-tool=extension-env-access) still denies any request that
 //     names it.
 //   Its spec, a JSON file Haskap writes for the run (read-only), is named in this module's own
-//   address (`?spec=<path>`): {"check": code_check.py, "risk_socket", "trusted": [folders whose
-//   code is not checked], "record", "join": haskap_extension_join.mjs, "withheld": [the
-//   variables no extension is given]}.
+//   address (`?spec=<path>`; on Windows `&risk=<the run's risk socket>` too): {"check":
+//   code_check.py, "risk_socket", "trusted": [folders whose code is not checked], "record",
+//   "join": haskap_extension_join.mjs, "withheld": [the variables no extension is given]}.
 // Used by: haskap_extension_bootstrap.mjs (and, through `--import`, every worker thread of an
 //   extension's process). Node's own modules only.
 
@@ -83,6 +83,11 @@ const MAX_SHOWN = 16000;
 const OVERLAP = 2000;
 // How long one part's check may take (its answer can wait for the person's approval).
 const ASK_TIMEOUT_MS = 600000;
+// The run's risk socket: the spec's; on Windows the one this process was started with, as the
+// jail rewrote it (a path in a file is not rewritten there), given in this module's address
+// (`&risk=<path>`) by haskap_extension_bootstrap.mjs.
+const RISK_SOCKET = (process.platform === "win32" && new URL(SELF).searchParams.get("risk"))
+	|| spec.risk_socket || "";
 
 const real = (p) => {
 	try {
@@ -148,7 +153,7 @@ function ask(commands) {
 	// (On Windows the jail's trusted Python, which starts only with Windows' own folder named.)
 	const r = spawnSync(spec.python || "/usr/bin/python3", ["-I", spec.check], {
 		input: JSON.stringify({ commands, cwd: process.cwd() }),
-		env: { HASKAP_RISK_SOCKET: spec.risk_socket || "",
+		env: { HASKAP_RISK_SOCKET: RISK_SOCKET,
 			...(process.platform === "win32" ? { SystemRoot: process.env.SystemRoot || "" } : {}) },
 		timeout: ASK_TIMEOUT_MS * Math.max(commands.length, 1), encoding: "utf8",
 	});

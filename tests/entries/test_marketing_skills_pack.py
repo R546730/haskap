@@ -159,7 +159,7 @@ def test_the_jail_runs_its_collector_through_the_public_web_way_out(tmp_path, mo
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[run])
     req = {"entry": "claude-code", "pack": "marketing-skills",
            "proxy_socket": "/tmp/" + gate.path.relative_to(ptmp).as_posix(),
-           "plan": {"argv": [*_shell(run), f"node '{script.as_posix()}' site {name} --out urls.csv"],
+           "plan": {"argv": [*_shell(ws), f"node '{script.as_posix()}' site {name} --out urls.csv"],
                     # The stand-in's authority, for Node's TLS.
                     "env": {"HOME": str(ws), "NODE_EXTRA_CA_CERTS": str(certs / "ca.pem")},
                     "chdir": str(ws), "ro": [str(script.parent.parent)], "rw": [str(ws)]}}

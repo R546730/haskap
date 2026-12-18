@@ -138,8 +138,9 @@ def gemini(spec: dict, folder: Path, command: list[str]):
     if why:
         raise Refused(why)
     copy, names, hooks, said = project_config.gemini_settings(
-        folder, spec["server"], spec["shell"], None, spec.get("risk_socket") or "",
-        spec.get("own") or (), spec["grant"])
+        folder, spec["server"], spec["shell"], None,
+        project_config.risk_value(spec.get("risk_socket") or ""), spec.get("own") or (),
+        spec["grant"])
     path = folder / project_config.GEMINI_SETTINGS
     text = json.dumps(copy) if copy is not None else _as_is(path)
     given = [*(f"MCP server {n}" for n in names),
@@ -160,8 +161,8 @@ def qwen(spec: dict, folder: Path, command: list[str]):
     if why:
         raise Refused(why)
     copies, names, said = project_config.qwen_servers(
-        folder, spec["server"], spec.get("risk_socket") or "", spec.get("own") or (),
-        spec["grant"])
+        folder, spec["server"], project_config.risk_value(spec.get("risk_socket") or ""),
+        spec.get("own") or (), spec["grant"])
     # (Its tool commands by the checked shell, as Gemini CLI's: Haskap's tool caller told the
     # call command in the environment the agent is started with, this process's.)
     copies, tool_env, s = project_config.qwen_tools(folder, copies, spec["shell"], spec["grant"])
@@ -197,8 +198,8 @@ def copilot(spec: dict, folder: Path, command: list[str]):
                 ] if present else []
         return off, command, [], [*said, *lsp_said]
     servers, said = project_config.copilot_servers(
-        folder, spec["server"], spec.get("risk_socket") or "", spec.get("own") or (),
-        spec["grant"])
+        folder, spec["server"], project_config.risk_value(spec.get("risk_socket") or ""),
+        spec.get("own") or (), spec["grant"])
     given = [f"MCP server {n}" for n in servers]
     shared = os.environ.get("COPILOT_HOME") or ""
     prompt = any(a in ("-p", "--prompt") or a.startswith("--prompt=") for a in command)
@@ -274,7 +275,8 @@ def _copilot_sealed(spec: dict, folder: Path, shared: str):
     answer = _ask_seal(spec, {"cwd": str(folder), "home": {"files": files, "links": links},
                               "plugins": plugins, "shell": spec["shell"],
                               "server": spec["server"],
-                              "risk_socket": spec.get("risk_socket") or "",
+                              "risk_socket": project_config.risk_value(
+                                  spec.get("risk_socket") or ""),
                               "grant": spec["grant"]})
     if answer is None:
         why = ("on this computer Haskap writes them where the orchestrator's jail sees them "
@@ -545,9 +547,12 @@ def codex(spec: dict, folder: Path, command: list[str]):
 #   preload in OpenCode's own process (BUN_INSPECT_PRELOAD), every file checked again as it
 #   loads (the folders are the run's to write); without it, none.
 def opencode(spec: dict, folder: Path, base: dict):
+    # (On Windows by the variable holding it, in OpenCode's own form: project_config.risk_value.)
+    risk = spec.get("risk_socket") or ""
     parts, said = project_config.opencode_parts(
-        folder, spec["server"], spec.get("risk_socket") or "", spec.get("own") or (),
-        spec["grant"])
+        folder, spec["server"],
+        "{env:HASKAP_RISK_SOCKET}" if sys.platform == "win32" and risk else risk,
+        spec.get("own") or (), spec["grant"])
     oc = spec.get("opencode") or {}
     env: dict = {}
     package_names: list[str] = []

@@ -63,9 +63,13 @@ export async function start(specFile) {
 			refuse(`it could not be started in a Landlock domain of its own (${e.code || e})`);
 		}
 	}
+	// (On Windows the run's risk socket as the jail rewrote it in this environment, which no
+	// path in a file is, given to the hooks by their address before it is taken out.)
+	const risk = process.platform === "win32" && env.HASKAP_RISK_SOCKET
+		? `&risk=${encodeURIComponent(env.HASKAP_RISK_SOCKET)}` : "";
 	for (const name of Object.keys(env)) {
 		if (name.startsWith("HASKAP_")) delete env[name];
 	}
-	await import(`${pathToFileURL(spec.hooks).href}?spec=${encodeURIComponent(specFile)}`);
+	await import(`${pathToFileURL(spec.hooks).href}?spec=${encodeURIComponent(specFile)}${risk}`);
 	await import(pathToFileURL(spec.upstream).href);
 }

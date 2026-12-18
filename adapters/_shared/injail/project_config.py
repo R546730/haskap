@@ -150,6 +150,15 @@ def read_json(path) -> tuple[dict | None, str]:
 #   given: one that names ``grant`` (or a variable of Haskap's), one whose ``env`` sets a
 #   variable that changes what its checked line runs (claude_settings.claude_env_loads: PATH,
 #   LD_PRELOAD, NODE_OPTIONS, BASH_FUNC_*...), or one Haskap cannot read as a command line.
+# Returns: ``risk_socket`` (the run's) as an agent's settings name it for a server or hook it
+#   starts: on Windows, where the jail puts a place's real address only in the environment it
+#   starts the agent with, never in a file, the agent's own variable holding it
+#   (${HASKAP_RISK_SOCKET}, which Gemini CLI, Qwen Code and GitHub Copilot CLI expand in their
+#   settings); elsewhere the path itself.
+def risk_value(risk_socket: str) -> str:
+    return "${HASKAP_RISK_SOCKET}" if sys.platform == "win32" and risk_socket else risk_socket
+
+
 def wrap(cfg, server, risk_socket: str, grant: str, *, command_key: str = "command",
          args_key: str = "args", env_key: str = "env") -> tuple[dict | None, str]:
     if not isinstance(cfg, dict):
@@ -887,6 +896,11 @@ def copilot_session_home(shared, folder, shell, state) -> tuple[dict, dict, list
         (state / name).mkdir(parents=True, exist_ok=True)
         links[name] = str(state / name)
     links.update({name: str(state / name) for name in COPILOT_HOME_STATE_FILES})
+    if sys.platform == "win32":
+        # (There each is a hard link to its file, so the file is made first, empty, as
+        # Copilot CLI finds a new one: harness.entries.copilot_sessions._link.)
+        for name in COPILOT_HOME_STATE_FILES:
+            (state / name).touch(exist_ok=True)
     return {"settings.json": json.dumps(merged, indent=2) + "\n"}, links, given, said
 
 # ---- pi

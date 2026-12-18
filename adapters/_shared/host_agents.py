@@ -1667,16 +1667,29 @@ def _controls(host: str, argv: list[str]) -> tuple[str, tuple[str, ...]]:
         binary, rest = argv[4], argv[5:]
     elif host == "copilot-cli":
         # /bin/sh -c 'exec "$@" > "$HASKAP_STREAM"' sh BINARY -p PROMPT ...: its prompt and
-        # output are the orchestrator's.
-        if argv[:2] != ["/bin/sh", "-c"] or len(argv) < 7 or argv[5] != "-p":
+        # output are the orchestrator's. On Windows /usr/bin/python3 -I agent_start.py NODE
+        # index.js -p PROMPT ... (its package on Haskap's pinned Node, its stream kept by the
+        # system Python: copilot_cli_adapter.runner.program_line, claude_code_adapter's
+        # streamed): its package kept as its first control, as Roo Code's launcher.
+        if len(argv) >= 7 and argv[1] == "-I" and Path(argv[2]).name == "agent_start.py" \
+                and Path(argv[4]).name == "index.js" and argv[5] == "-p":
+            binary, rest = argv[3], argv[4:]
+        elif argv[:2] != ["/bin/sh", "-c"] or len(argv) < 7 or argv[5] != "-p":
             raise ValueError("GitHub Copilot CLI's adapter launch is not the one this reads")
-        binary, rest = argv[4], argv[5:]
+        else:
+            binary, rest = argv[4], argv[5:]
     elif host == "pi":
         # /bin/sh -c 'exec "$@" > "$HASKAP_STREAM"' sh NODE CLI -p --mode json ... PROMPT: its
-        # program (CLI) is kept as its first control, on the pinned Node.
-        if argv[:2] != ["/bin/sh", "-c"] or len(argv) < 7 or not argv[5].endswith("cli.js"):
+        # program (CLI) is kept as its first control, on the pinned Node. On Windows
+        # /usr/bin/python3 -I agent_start.py NODE CLI ... (its stream kept by the system Python:
+        # claude_code_adapter.runner.streamed).
+        if len(argv) >= 6 and argv[1] == "-I" and Path(argv[2]).name == "agent_start.py" \
+                and argv[4].endswith("cli.js"):
+            binary, rest = argv[3], argv[4:-1]
+        elif argv[:2] != ["/bin/sh", "-c"] or len(argv) < 7 or not argv[5].endswith("cli.js"):
             raise ValueError("pi's adapter launch is not the one this reads")
-        binary, rest = argv[4], argv[5:-1]
+        else:
+            binary, rest = argv[4], argv[5:-1]
     else:
         raise ValueError(f"no host agent {host!r}")
     with_value, alone = _PER_RUN[host]

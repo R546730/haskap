@@ -314,7 +314,8 @@ class _Runner:
             server = roo.write_checked_server(folder / "server",
                                               HERE.parent / "_shared" / "injail")
             shell = host_agents.write_checked_shell(folder / "checked-shell")
-        copies, names, said = project_servers(ctx.workspace, server, ctx.risk_socket or "", own)
+        copies, names, said = project_servers(
+            ctx.workspace, server, project_config.risk_value(ctx.risk_socket or ""), own)
         copies, tool_env, s = project_config.qwen_tools(
             ctx.workspace, copies, shell, GRANT_ENV,
             host_agents.write_tool_call(folder / "tool-call"))

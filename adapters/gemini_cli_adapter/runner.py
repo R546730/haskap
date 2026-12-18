@@ -386,6 +386,7 @@ class _Runner:
     def _project(self, ctx, own: list[str]
                  ) -> tuple[list[str], list[str], tuple[Path, ...], dict]:
         from adapters._shared import agent_project, host_agents
+        from adapters._shared.injail import project_config
         from adapters.roo_cli_adapter import runner as roo
 
         folder = ctx.scratch / PROJECT_DIR
@@ -402,7 +403,8 @@ class _Runner:
             shell = host_agents.write_checked_shell(folder / "shell")
         spec = folder / "hooks.json"
         copy, names, hooks, said = project_settings(
-            ctx.workspace, server, shell, spec, ctx.risk_socket or "", own,
+            ctx.workspace, server, shell, spec,
+            project_config.risk_value(ctx.risk_socket or ""), own,
             host_agents.write_tool_call(folder / "tool-call"))
         (folder / "withheld.json").write_text(json.dumps(said) + "\n", encoding="utf-8")
         if copy is None:
