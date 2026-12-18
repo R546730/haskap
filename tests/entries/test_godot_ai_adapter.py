@@ -363,7 +363,7 @@ def test_on_windows_the_shim_waits_for_the_servers_session_line(tmp_path):
 def test_the_brief_is_filled_in_for_the_run(tmp_path):
     text = packs.brief(_entry(), tmp_path / "outputs")
     assert not text.startswith("<!--") and "Used by:" not in text
-    assert f"cp screenshot.png {tmp_path / 'outputs'}/screenshot.png" in text
+    assert f"cp screenshot.png {(tmp_path / 'outputs').as_posix()}/screenshot.png" in text
     assert 'source="cinematic"' in text and "{outputs}" not in text
     assert text.rstrip().endswith("## The task")
 
