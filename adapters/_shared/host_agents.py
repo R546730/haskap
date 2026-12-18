@@ -1081,7 +1081,8 @@ def _json_object(path: Path) -> dict:
 # Returns: (what Haskap's session-start step (injail/project_session.py) is told for ``host``'s
 #   sessions in ``ctx``'s orchestrator (Hosted.project_session): Haskap's checked server (and
 #   checked shell, for Gemini CLI's, Copilot CLI's and Codex's hooks, and Gemini CLI's and Qwen
-#   Code's tool commands) its project servers and hooks run by,
+#   Code's tool commands; on Windows Copilot CLI's is Haskap's checked PowerShell) its project
+#   servers and hooks run by,
 #   the names of Haskap's own servers (a project's of the same name is not given), the variable
 #   of the run's grant (no project server may name it), whether the run's task trusts a
 #   session's folder as the agent's own adapter reads that line (`copilot: --trust-folder`,
@@ -1096,7 +1097,14 @@ def session_spec(ctx, host: str, flags: tuple[str, ...], env: dict, bin_dir: Pat
     server = write_checked_server(bin_dir.parent / "checked-server")
     sealed, ro = [server.parent], []
     shell = None
-    if host in ("gemini-cli", "qwen-code", "copilot-cli", "codex"):
+    if host == "copilot-cli" and sys.platform == "win32":
+        # (On Windows Copilot CLI runs a hook's "powershell" line, in its pinned PowerShell 7:
+        # Haskap's checked PowerShell on that one, as its own adapter gives a working copy's.)
+        from adapters.copilot_cli_adapter import runner as copilot
+
+        shell = write_checked_powershell(bin_dir.parent / "checked-shell", copilot.pwsh())
+        sealed.append(shell.parent)
+    elif host in ("gemini-cli", "qwen-code", "copilot-cli", "codex"):
         shell = write_checked_shell(bin_dir.parent / "checked-shell")
         sealed.append(shell.parent)
     own: list[str] = []

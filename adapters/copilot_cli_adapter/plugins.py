@@ -439,12 +439,13 @@ def prefetch(workspace: Path, pins: Path | None = None, trees: Path | None = Non
 # Makes the plugin copy ``dest`` from ``files`` ({path inside it: bytes}, as an orchestrator's
 #   session read them: copilot_plugins.gather) and its catalog ``entry``: written into a new
 #   folder of Haskap's own, rewritten there (``rewrite``: what in it starts programs through
-#   ``shell`` and ``server``), and only then moved to ``dest`` (in the folder the jail sees
-#   read-only: harness.entries.copilot_sessions).
+#   ``shell`` and ``server``, a deciding hook's answer filtered on ``python``), and only then
+#   moved to ``dest`` (in the folder the jail sees read-only: harness.entries.copilot_sessions).
 # Returns: What is not given of it, each said.
 # Errors: Withheld when it cannot be given.
 def seal_copy(files: dict[str, bytes], entry: dict, dest: Path, shell: Path, server: Path,
-              risk_socket: str, grant: str, workspace: Path) -> list[str]:
+              risk_socket: str, grant: str, workspace: Path,
+              python: str = "/usr/bin/python3") -> list[str]:
     work = Path(tempfile.mkdtemp(prefix="haskap-copilot-plugin-"))
     try:
         copy = work / "copy"
@@ -455,7 +456,7 @@ def seal_copy(files: dict[str, bytes], entry: dict, dest: Path, shell: Path, ser
             fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o644)
             with os.fdopen(fd, "wb") as f:
                 f.write(data)
-        said = rewrite(copy, entry, shell, server, risk_socket, grant, Path(workspace))
+        said = rewrite(copy, entry, shell, server, risk_socket, grant, Path(workspace), python)
         Path(dest).parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(copy), str(dest))
         return said

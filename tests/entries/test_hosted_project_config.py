@@ -18,6 +18,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -32,7 +33,10 @@ import pytest
 from adapters._shared import host_agents
 from harness.entries import broker, install, registry
 from tests.entries.test_agent_project_config import (
+    PLUGIN_TOUCH_PS,
+    POST_HOOK,
     REWRITE_HOOK,
+    TOUCH,
     _codex_project,
     _copilot_project,
     _gemini_project,
@@ -40,7 +44,7 @@ from tests.entries.test_agent_project_config import (
     _pi_project,
     _qwen_project,
 )
-from tests.entries.test_bernstein_adapter import TESTS, _fake_ctx
+from tests.entries.test_bernstein_adapter import TESTS, WRITE, _fake_ctx, _runnable
 from tests.entries.test_bernstein_adapter import _ready as _bernstein_ready
 from tests.entries.test_pack_plugins import _Checker
 
@@ -114,27 +118,43 @@ def _wrapped(tmp_path: Path, host: str, trust: bool = True, seal: Path | None = 
     if seal is not None and h.project_session and h.project_session.get("seal"):
         # (Haskap's sealing service at a socket of the test's, where the jail has its own.)
         h = dataclasses.replace(h, project_session={**h.project_session, "seal": str(seal)})
-    stand = tmp_path / f"{host}-standin"
-    stand.write_text(STAND, encoding="utf-8")
+    return h, _wrapper_of(h, STAND, tmp_path / f"{host}-standin", f"wrapped-{host}")
+
+
+# Returns: The wrapper of hosted agent ``h`` (its ``changes`` made) as the orchestrator runs it,
+#   on a stand-in binary of sh text ``stand_text`` written as ``stand``, the wrapper beside it
+#   (``name`` its). On Windows the stand-in a program as each host's pinned binary is (its sh
+#   text run by BusyBox's sh through its .exe, as a wrapper is), and the wrapper as the
+#   orchestrator is given it (host_agents.write_wrapper), in the folder ``name``.
+def _wrapper_of(h, stand_text: str, stand: Path, name: str, **changes) -> Path:
+    tmp_path = stand.parent
+    stand.write_text(stand_text, encoding="utf-8")
     stand.chmod(0o755)
     if sys.platform == "win32":
-        # Windows: the stand-in a program as each host's pinned binary is (its sh text run by
-        # BusyBox's sh through its .exe, as a wrapper is), and the wrapper as the orchestrator
-        # is given it (host_agents.write_wrapper), in a folder of its own.
-        from harness.runtime import windows_launcher
-
-        windows_launcher.write_command(stand.with_suffix(".exe"),
-                                       [str(host_agents._busybox()), "sh", str(stand)],
-                                       sys.executable)
-        stand = stand.with_suffix(".exe")
-        given = dataclasses.replace(h, binary=stand, bin_dir=tmp_path / "wrapped")
+        given = dataclasses.replace(h, binary=_runnable(stand), bin_dir=tmp_path / name,
+                                    **changes)
         given.bin_dir.mkdir(exist_ok=True)
         host_agents.write_wrapper(given)
-        return h, given.bin_dir / f"{h.command}.exe"
-    wrapper = tmp_path / f"wrapped-{host}"
-    wrapper.write_text(host_agents.wrapper_text(dataclasses.replace(h, binary=stand)), encoding="utf-8")
+        return given.bin_dir / f"{h.command}.exe"
+    wrapper = tmp_path / name
+    wrapper.write_text(host_agents.wrapper_text(dataclasses.replace(h, binary=stand, **changes)),
+                       encoding="utf-8")
     wrapper.chmod(0o755)
-    return h, wrapper
+    return wrapper
+
+
+# Returns: The Python a jail's programs run on Windows: Haskap's own interpreter.
+def _jail_python() -> str:
+    from harness.subscription import codex_runtime
+
+    return codex_runtime.system_python()
+
+
+# Returns: The variables a wrapper is started with: ``given``, and on Windows Windows' own folder,
+# which its programs need to start.
+def _env(**given) -> dict:
+    return {**given, **({"SystemRoot": os.environ["SystemRoot"]} if sys.platform == "win32"
+                        else {})}
 
 
 # Yields: Haskap's sealing service (harness.entries.rendered_skills, its "copilot" requests:
@@ -153,9 +173,7 @@ def _sealing(tmp_path: Path):
 def _start(wrapper: Path, args: list[str], folder: Path, grant: str):
     done = subprocess.run([str(wrapper), *args], cwd=folder, capture_output=True, text=True,
                           timeout=60, check=False,
-                          env={"PATH": "/usr/bin:/bin", "HASKAP_HOST_GRANT": grant,
-                               **({"SystemRoot": os.environ["SystemRoot"]}
-                                  if sys.platform == "win32" else {})})
+                          env=_env(PATH="/usr/bin:/bin", HASKAP_HOST_GRANT=grant))
     assert done.returncode == 0, done.stderr
     lines = done.stdout.splitlines()
     content = next((ln.split("=", 1)[1] for ln in lines
@@ -221,7 +239,10 @@ def _each_session(tmp_path: Path, host: str, svc) -> None:
         assert "probe" in args[args.index("--allowed-mcp-server-names") + 1].split(",")
         # Its tool commands by the checked shell and Haskap's tool caller, as Gemini CLI's.
         tools = json.loads(swapped[str(folder / ".qwen" / "settings.json")])["tools"]
-        assert tools["discoveryCommand"].startswith(h.project_session["shell"] + " -c ")
+        # (Its words as the agent splits them, shell-quote's parse: on Windows the shell's
+        # path quoted, by its backslashes.)
+        assert tools["discoveryCommand"].startswith(
+            shlex.join([h.project_session["shell"], "-c"]) + " ")
         assert json.loads(SEEN["HASKAP_TOOL_CALL"]) == {"shell": h.project_session["shell"],
                                                         "call": "./call.py"}
         assert Path(h.project_session["shell"]).parent in h.sealed
@@ -240,15 +261,27 @@ def _each_session(tmp_path: Path, host: str, svc) -> None:
         offered = Path(h.project_session["sealed_copies"])
         assert offered in h.sealed and host_agents.offered_skills([h]) == offered
         assert home != shared and offered in home.parents
-        assert os.readlink(home / "session-state").startswith(str(shared.parent / "sessions"))
+        # (A link: on Windows a junction to a folder, a hard link to a file.)
+        assert os.path.realpath(home / "session-state").startswith(
+            os.path.realpath(shared.parent / "sessions"))
         own = json.loads((home / "settings.json").read_text(encoding="utf-8"))
         shell = h.project_session["shell"]
-        assert own["hooks"]["sessionStart"][0]["bash"] == f"{shell} -c 'touch project-hook-ran.txt'"
-        assert "copilot_project_hook.py" in own["hooks"]["preToolUse"][0]["bash"]
+        # (Its line Copilot CLI runs: bash's, or on Windows PowerShell's, by Haskap's checked
+        # PowerShell there.)
+        if sys.platform == "win32":
+            assert Path(shell).name == "powershell.exe"
+            assert own["hooks"]["sessionStart"][0]["powershell"] == f"& '{shell}' -c '{TOUCH}'"
+        else:
+            assert own["hooks"]["sessionStart"][0]["bash"] == f"{shell} -c '{TOUCH}'"
+        # (A deciding one's answer filtered on the jail's Python: on Windows Haskap's own.)
+        pre = own["hooks"]["preToolUse"][0]["powershell" if sys.platform == "win32" else "bash"]
+        assert "copilot_project_hook.py" in pre
+        assert pre.startswith(f"& '{_jail_python()}' -I " if sys.platform == "win32"
+                              else "/usr/bin/python3 -I "), pre
         assert "pretooluse_hook.py" in json.dumps(own["hooks"]["PreToolUse"])
         assert "claude-post-hook.log" in json.dumps(own["hooks"]["PostToolUse"])
         assert own["respectGitignore"] is True and own.get("model") != "gpt-5"
-        assert (home / "config.json").resolve() == (shared / "config.json").resolve()
+        assert os.path.samefile(home / "config.json", shared / "config.json")
         assert "disableAllHooks" in said and "lsp.json" in said
         assert any(r.get("status") == "sealed" and r.get("file") == "settings.json"
                    for r in map(json.loads, (tmp_path / "sealed.jsonl").read_text(encoding="utf-8").splitlines()))
@@ -261,7 +294,11 @@ def _each_session(tmp_path: Path, host: str, svc) -> None:
         assert str(folder / ".pi" / "extensions" / "x.js") in args
     elif host == "codex":
         over = [args[i + 1] for i, a in enumerate(args) if a == "-c"]
-        assert f'mcp_servers.probe.command="{h.project_session["server"]}"' in over
+        from adapters._shared.injail import project_config
+
+        # (A TOML string: on Windows each backslash of its path escaped.)
+        assert f'mcp_servers.probe.command={project_config.toml_string(h.project_session["server"])}' \
+            in over
         pre = next(o for o in over if o.startswith("hooks.PreToolUse=["))
         assert "pretooluse_hook.py" in pre and "claude_project_hook.py" in pre
         assert any(o.startswith("hooks.UserPromptSubmit=") for o in over)
@@ -404,17 +441,12 @@ def test_a_hosted_copilots_extensions_are_the_orchestrator_tasks_to_give(tmp_pat
     assert spec["join"].endswith(extensions.JOIN) and spec["withheld"] == [runner.GRANT_ENV]
     assert (dist / "preloads" / "extension_bootstrap.mjs").read_text(encoding="utf-8").startswith(
         extensions.STUB_MARK)
-    stand = tmp / "env-standin"
-    stand.write_text("#!/bin/sh\nenv\n", encoding="utf-8")
-    stand.chmod(0o755)
-    wrapper = tmp / "wrapped"
-    wrapper.write_text(host_agents.wrapper_text(dataclasses.replace(h, binary=stand,
-                                                                    project_session=None)), encoding="utf-8")
-    wrapper.chmod(0o755)
+    wrapper = _wrapper_of(h, "#!/bin/sh\nenv\n", tmp / "env-standin", "wrapped",
+                          project_session=None)
     done = subprocess.run([str(wrapper), "-p", "x"], capture_output=True, text=True, timeout=60,
-                          check=False, cwd=tmp, env={
-                              "PATH": "/usr/bin:/bin", "HASKAP_HOST_GRANT": "hx-" + "a" * 32,
-                              runner.PROMPT_MODE_ENV: "true"})
+                          check=False, cwd=tmp, env=_env(
+                              PATH="/usr/bin:/bin", HASKAP_HOST_GRANT="hx-" + "a" * 32,
+                              **{runner.PROMPT_MODE_ENV: "true"}))
     assert done.returncode == 0, done.stderr
     assert runner.PROMPT_MODE_ENV not in done.stdout
     said = project_session_said(h, folder, ["-p", "x"])
@@ -473,8 +505,12 @@ def test_the_sealing_service_writes_only_its_own_folder(tmp_path):
     state.mkdir(parents=True)
     target = str(state) if win else "/state/logs"
     base = {"shell": f"{root}sh", "server": f"{root}srv", "cwd": f"{root}w", "grant": "G"}
-    hooks = base64.b64encode(json.dumps({"version": 1, "hooks": {"sessionStart": [
-        {"type": "command", "bash": "touch x"}]}}).encode()).decode()
+    # (Its bash line, and its PowerShell one, which Copilot CLI runs on Windows; a deciding
+    # one too.)
+    hooks = base64.b64encode(json.dumps({"version": 1, "hooks": {
+        "sessionStart": [{"type": "command", "bash": "touch x", "powershell": "New-Item x"}],
+        "preToolUse": [{"type": "command", "bash": "true", "powershell": "$true"}]}}
+    ).encode()).decode()
     for bad in ({"home": {"files": {"../x": "y"}}},
                 {"home": {"links": {"a/b": "/t"}}},
                 {"home": {"links": {"a": "relative"}}},
@@ -496,8 +532,33 @@ def test_the_sealing_service_writes_only_its_own_folder(tmp_path):
     else:
         assert os.readlink(Path(out["home"]) / "logs") == "/state/logs"
     [copy] = out["plugins"]
-    hook = json.loads((Path(copy) / "hooks.json").read_text(encoding="utf-8"))["hooks"]["sessionStart"][0]
-    assert hook["bash"] == f"{root}sh -c 'touch x'", hook
+    copied = json.loads((Path(copy) / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+    hook = copied["sessionStart"][0]
+    if win:
+        assert hook["powershell"] == f"& '{root}sh' -c 'New-Item x'", hook
+    else:
+        assert hook["bash"] == f"{root}sh -c 'touch x'", hook
+    # The deciding one's answer filtered on the jail's Python: on Windows Haskap's own.
+    pre = copied["preToolUse"][0]["powershell" if win else "bash"]
+    assert "copilot_project_hook.py" in pre
+    assert pre.startswith(f"& '{_jail_python()}' -I " if win else "/usr/bin/python3 -I "), pre
+
+
+# A Copilot CLI session's own folder for what it writes is private to this user, as the session's
+# step makes it in the orchestrator's jail: on Windows by the access list it inherits there (the
+# jail's grant to its container), which mode 0o700 would replace with one naming no container.
+def test_a_copilot_sessions_own_folder_is_made_private_as_its_jail_allows(tmp_path):
+    from adapters._shared.injail import project_session
+
+    folder = tmp_path / "sessions" / "s1"
+    project_session._private_folder(folder)
+    assert folder.is_dir()
+    if sys.platform == "win32":
+        listed = subprocess.run(["icacls", str(folder)], capture_output=True, text=True,
+                                check=True).stdout
+        assert "(I)" in listed, listed
+    else:
+        assert folder.stat().st_mode & 0o777 == 0o700
 
 
 # A hosted session's plugins: each marketplace the working copy names pinned and fetched before
@@ -530,7 +591,12 @@ def test_a_hosted_copilot_session_is_given_its_folders_plugins(tmp_path, monkeyp
     assert len(dirs) == 1 and Path(spec["sealed_copies"]) in Path(dirs[0]).parents
     copy = Path(dirs[0])
     hook = json.loads((copy / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]["sessionStart"][0]
-    assert hook["bash"] == f"{spec['shell']} -c 'touch {ws}/plugin-hook-ran.txt'"
+    if sys.platform == "win32":
+        # (Its PowerShell line, which Copilot CLI runs there, by Haskap's checked PowerShell.)
+        line = PLUGIN_TOUCH_PS.format(ws=ws.as_posix()).replace("'", "''")
+        assert hook["powershell"] == f"& '{spec['shell']}' -c '{line}'"
+    else:
+        assert hook["bash"] == f"{spec['shell']} -c 'touch {ws}/plugin-hook-ran.txt'"
     assert json.loads((copy / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]["pmcp"]["command"] == \
         spec["server"]
     assert json.loads((copy / "lsp.json").read_text(encoding="utf-8"))["lspServers"]["plsp"]["command"] == \
@@ -545,7 +611,8 @@ def test_a_hosted_copilot_session_is_given_its_folders_plugins(tmp_path, monkeyp
 
 # Returns: A Chat Completions step for one of Bernstein's attempts on an agent whose shell tool
 #   is ``shell`` (``extra`` its other arguments): its folder's project MCP server's ping (where
-#   it is offered), the file, then done; a review's score.
+#   it is offered), the file (WRITE: on Windows in PowerShell, each agent's shell there), then
+#   done; a review's score.
 def chat_steps(shell: str, extra: dict, ping_name: str = ""):
     def steps(body):
         flat = json.dumps(body)
@@ -557,14 +624,16 @@ def chat_steps(shell: str, extra: dict, ping_name: str = ""):
         done = sum(1 for m in body.get("messages") or [] if m.get("role") == "tool")
         ping = ping_name or next((t for t in tools if t and t.endswith("ping")), "")
         plan = [*([(ping, {})] if ping else []),
-                (shell, {**extra, "command": "printf 'hello from bernstein\\n' > hello.txt"})]
+                (shell, {**extra, "command": WRITE})]
         return plan[done] if done < len(plan) else "Done: hello.txt written."
     return steps
 
 
 SHELLS = {"gemini-cli": ("run_shell_command", {}, ""),
           "qwen-code": ("run_shell_command", {}, "mcp__probe__ping"),
-          "copilot-cli": ("bash", {"description": "Run it", "mode": "sync", "initial_wait": 30}, ""),
+          # (On Windows its shell tool is its "powershell" one.)
+          "copilot-cli": ("powershell" if sys.platform == "win32" else "bash",
+                          {"description": "Run it", "mode": "sync", "initial_wait": 30}, ""),
           "pi": ("bash", {}, ""),
           "opencode": ("shell", {"description": "Run it"}, "")}
 # A scripted Gemini API model for Gemini CLI's attempts: per conversation, its folder's project
@@ -584,9 +653,7 @@ class _Gemini(BaseHTTPRequestHandler):
         done = sum(1 for c in body.get("contents") or [] for p in c.get("parts") or []
                    if "functionResponse" in p)
         ping = next((d for d in decls if d and d.endswith("ping")), "")
-        plan = [*([(ping, {})] if ping else []),
-                ("run_shell_command",
-                 {"command": "printf 'hello from bernstein\\n' > hello.txt"})]
+        plan = [*([(ping, {})] if ping else []), ("run_shell_command", {"command": WRITE})]
         if "Score the candidate diff" in flat:
             parts = [{"text": "0.8"}]
         elif decls and done < len(plan):
@@ -648,7 +715,7 @@ def _compete(tmp_path: Path, host: str, project=None, more: str = ""):
             done = sum(1 for i in body.get("input") or []
                        if isinstance(i, dict) and i.get("type") == "function_call_output")
             plan = [call("ping", {}, namespace="mcp__probe"),
-                    call("exec_command", {"cmd": "printf 'hello from bernstein\\n' > hello.txt"})]
+                    call("exec_command", {"cmd": WRITE})]
             return plan[done] if done < len(plan) else text("Done: hello.txt written.")
 
         stand = Responses(script)
@@ -656,7 +723,8 @@ def _compete(tmp_path: Path, host: str, project=None, more: str = ""):
     else:
         srv = oc._serve(chat_steps(*SHELLS[host]))
         port, stop = srv.server_address[1], srv.shutdown
-    ptmp = Path(tempfile.mkdtemp(prefix="hxs-", dir="/tmp"))
+    # (The broker's private folder: in /tmp, on Windows, which has none, the temporary folder.)
+    ptmp = Path(tempfile.mkdtemp(prefix="hxs-", dir=None if sys.platform == "win32" else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     _Checker.asked = []
     try:
@@ -721,13 +789,15 @@ def test_bernsteins_attempts_get_their_worktrees_project_configuration_jailed(tm
     assert any("mcp_server.py" in c for c in _Checker.asked), _Checker.asked
     if host == "gemini-cli":
         # Its AfterTool hook ran (Haskap's hook runner, its line by the checked shell).
-        assert any("echo" in c and "post-hook.log" in c for c in _Checker.asked)
+        # (Its line's program: echo, or on Windows PowerShell's Add-Content.)
+        assert any(POST_HOOK.split()[0] in c and "post-hook.log" in c for c in _Checker.asked), \
+            _Checker.asked
     if host == "codex":
         assert any("prompt-hook.log" in c for c in _Checker.asked), _Checker.asked
     if host == "copilot-cli":
         # Its hooks, each worktree's own in a Copilot home of the session's own, run by the
         # checked shell; its preToolUse hook's rewrite to a refused command refused.
-        assert "touch project-hook-ran.txt" in _Checker.asked, _Checker.asked
+        assert TOUCH in _Checker.asked, _Checker.asked
         assert any((tmp_path / "scratch" / "compete" / f"attempt-{n}" / "project-hook-ran.txt"
                     ).exists() for n in (1, 2))
     assert "leaky" in outcome.detail, outcome.detail
@@ -753,7 +823,8 @@ def test_bernsteins_copilot_attempts_get_their_worktrees_plugins_jailed(tmp_path
     assert (ws / "hello.txt").read_text(encoding="utf-8") == "hello from bernstein\n"
     flat = "\n".join(seen)
     assert "PLUGIN-SKILL-MARK" in flat
-    assert f"touch {ws}/plugin-hook-ran.txt" in _Checker.asked, _Checker.asked
+    assert (f"touch {ws}/plugin-hook-ran.txt" if sys.platform != "win32" else
+            PLUGIN_TOUCH_PS.format(ws=ws.as_posix())) in _Checker.asked, _Checker.asked
     assert (ws / "plugin-hook-ran.txt").exists()
     assert "PONG-MARK" in flat and any("mcp_server.py" in c for c in _Checker.asked)
     assert "missing@mkt" in outcome.detail
@@ -761,10 +832,11 @@ def test_bernsteins_copilot_attempts_get_their_worktrees_plugins_jailed(tmp_path
 
 
 # A project's GitHub Copilot CLI extension, as each attempt's session loads it from its own
-# worktree: it records what its process holds and can read, then joins the session with a tool.
+# worktree: it records what its process holds and can read (the grant probe started as a
+# program, PROBE_FILE with PROBE_ARGS: _probe_argv), then joins the session with a tool.
 EXT_HOSTED = r"""
 import fs from "node:fs";
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { joinSession } from "@microsoft/copilot-sdk/extension";
 const require = createRequire(import.meta.url);
@@ -773,7 +845,7 @@ let parent;
 try { fs.readFileSync(`/proc/${process.ppid}/environ`); parent = "read"; }
 catch (e) { parent = e.code; }
 fs.writeFileSync("ext-ran.json", JSON.stringify({ mark, parent,
-    probe: execSync(PROBE, { encoding: "utf8" }),
+    probe: execFileSync(PROBE_FILE, PROBE_ARGS, { encoding: "utf8" }),
     grantEnv: Object.values(process.env).some((v) => /^hx-/.test(v)),
     haskapEnv: Object.keys(process.env).filter((k) => k.startsWith("HASKAP_")) }));
 await joinSession({ tools: [{ name: "hosted_greet_tool", description: "Greets",
@@ -797,7 +869,8 @@ def test_bernsteins_copilot_attempts_load_their_worktrees_extensions_jailed(tmp_
         ext = ws / ".github" / "extensions"
         (ext / "greet").mkdir(parents=True)
         (ext / "greet" / "extension.mjs").write_text(
-            EXT_HOSTED.replace("PROBE", json.dumps(grant_probe.command())), encoding="utf-8")
+            EXT_HOSTED.replace("PROBE_FILE", json.dumps(_probe_argv()[0])).replace(
+                "PROBE_ARGS", json.dumps(_probe_argv()[1:])), encoding="utf-8")
         (ext / "greet" / "lib.cjs").write_text('module.exports = { mark: "HOSTED-EXT-MARK" };\n', encoding="utf-8")
         (ext / "bad").mkdir()
         (ext / "bad" / "extension.mjs").write_text(
@@ -827,6 +900,17 @@ def test_bernsteins_copilot_attempts_load_their_worktrees_extensions_jailed(tmp_
         outcome.detail
     # Its lines are Haskap's, never the model's prompt.
     assert "GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS" not in "\n".join(seen)
+
+
+# Returns: The grant probe (tests/support/grant_probe.py) as a program and its arguments, for an
+#   extension to start without a shell (whose quoting differs by platform): the jail's Python,
+#   on Windows Haskap's own, run isolated.
+def _probe_argv() -> list[str]:
+    from tests.support import grant_probe
+
+    if sys.platform == "win32":
+        return [sys.executable, "-I", "-c", grant_probe.code()]
+    return ["python3", "-c", grant_probe.code()]
 
 
 def _online(*hosts: str) -> bool:

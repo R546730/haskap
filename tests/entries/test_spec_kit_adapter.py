@@ -613,6 +613,11 @@ def test_its_workflow_launch_puts_haskaps_hosted_agent_first_on_its_path(tmp_pat
         assert not cgot or cgot["before"][0][:4] == ["init", "--here", "--integration", "codex"]
 
 
+# Its shell step's line: it marks that it ran and counts the grant's variable it was given. On
+# Windows spec-kit runs a shell step in cmd.exe (Python's shell=True there), so in cmd's words.
+AFTER = ("echo approved> after.txt& (if defined HASKAP_HOST_GRANT (echo 1) else (echo 0))> grant.txt"
+         if WINDOWS else
+         "echo approved > after.txt; env | grep -c ^HASKAP_HOST_GRANT= > grant.txt || true")
 # A small workflow of the test's own: a command step (its /speckit-constitution) and a prompt
 # step on Claude Code, a review gate, then a shell step that runs only once the gate is
 # approved.
@@ -644,8 +649,8 @@ steps:
     on_reject: abort
   - id: after
     type: shell
-    run: "echo approved > after.txt; env | grep -c ^HASKAP_HOST_GRANT= > grant.txt || true"
-"""
+    run: "AFTER"
+""".replace("AFTER", AFTER)
 
 
 # Returns: The stand-in model's reply: for the prompt step's request, its Bash command writing
@@ -676,7 +681,8 @@ def _run_workflow(run_dir: Path, ws: Path, task: str, port: int, person,
     from harness.runtime import proxy
 
     (run_dir / "task.md").write_text(task, encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxskw-", dir="/tmp"))
+    # (The broker's private folder: in /tmp, on Windows, which has none, the temporary folder.)
+    ptmp = Path(tempfile.mkdtemp(prefix="hxskw-", dir=None if WINDOWS else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[run_dir]).start()
     checker = Checker(run_dir)
     threading.Thread(target=person, args=(run_dir,), daemon=True).start()

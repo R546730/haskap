@@ -267,9 +267,12 @@ def _copilot_sealed(spec: dict, folder: Path, shared: str):
     import secrets
 
     state = Path(shared).parent / "sessions" / secrets.token_hex(12)
-    state.mkdir(parents=True, mode=0o700)
+    _private_folder(state)
+    # (A deciding hook's answer is filtered on the Python running this step: on Windows the
+    # jail's own, where there is no /usr/bin/python3.)
     files, links, given, said = project_config.copilot_session_home(
-        shared, folder, spec["shell"], state)
+        shared, folder, spec["shell"], state,
+        sys.executable if sys.platform == "win32" else "/usr/bin/python3")
     plugins, s = _copilot_plugins(spec, folder)
     said += s
     answer = _ask_seal(spec, {"cwd": str(folder), "home": {"files": files, "links": links},
@@ -290,6 +293,19 @@ def _copilot_sealed(spec: dict, folder: Path, shared: str):
     dirs = [str(d) for d in answer.get("plugins") or []]
     given += [f"plugin {Path(d).name}@{Path(d).parent.name}" for d in dirs]
     return given, said, dirs
+
+
+# Makes folder ``path`` (and its parents) private to this user (mode 0o700). On Windows, where
+#   Python 3.12.4 and later turn mode 0o700 into an access list of its own that names no
+#   container, which a program in Haskap's jail (an AppContainer) is refused making (WinError 5),
+#   it is made without a mode and inherits the access list of the jail's folder it is in, which
+#   is private to this user and its container already (as harness.runtime.file_lock.mkdir_private
+#   and the jail's sitecustomize, which a step run as `python -I` does not load).
+def _private_folder(path: Path) -> None:
+    if sys.platform == "win32":
+        path.mkdir(parents=True)
+    else:
+        path.mkdir(parents=True, mode=0o700)
 
 
 # Returns: (each plugin the repository settings in ``folder`` turn on, as the sealing service

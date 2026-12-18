@@ -115,6 +115,9 @@ def seal(req: dict, dest: Path) -> dict:
         len(p.get("files") or {}) for p in plugin_reqs if isinstance(p, dict))
     if count > MAX_FILES:
         raise Refused("it is larger than Haskap copies for a session")
+    # (A deciding hook's answer is filtered on the jail's Python: on Windows Haskap's own, where
+    # there is no /usr/bin/python3.)
+    python = _jail_python()
     dest = Path(dest)
     dest.mkdir(parents=True)
     out: dict = {"plugins": [], "said": []}
@@ -146,13 +149,23 @@ def seal(req: dict, dest: Path) -> dict:
         entry = p.get("entry") if isinstance(p.get("entry"), dict) else {}
         copy = dest / "plugins" / p["market"] / p["name"]
         try:
-            said = plugins.seal_copy(files, entry, copy, shell, server, risk, grant, cwd)
+            said = plugins.seal_copy(files, entry, copy, shell, server, risk, grant, cwd, python)
         except plugins.Withheld as exc:
             out["said"].append(f"{what} ({exc})")
             continue
         out["said"] += [f"{what}: {s}" for s in said]
         out["plugins"].append(str(copy))
     return out
+
+
+# Returns: The Python a jail's program runs on: /usr/bin/python3, on Windows the jail's trusted
+#   interpreter (harness.subscription.codex_runtime.system_python).
+def _jail_python() -> str:
+    if sys.platform != "win32":
+        return "/usr/bin/python3"
+    from harness.subscription import codex_runtime
+
+    return codex_runtime.system_python()
 
 
 # Returns: The rows the run's record keeps of a sealed request ``req``: each file's sha256.

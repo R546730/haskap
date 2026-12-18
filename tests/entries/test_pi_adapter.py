@@ -27,6 +27,7 @@ from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
 from harness.runtime import proxy
 from tests.entries import test_opencode_adapter as oc
+from tests.entries.test_bernstein_adapter import _runnable
 from tests.support import grant_probe
 from tests.support.sources import assert_source
 
@@ -259,12 +260,14 @@ def test_an_orchestrators_pi_gets_exactly_pis_own_controls(tmp_path):
     stand = tmp_path / "node-standin"
     stand.write_text("#!/bin/sh\nfor a do printf 'arg %s\\n' \"$a\"; done\n", encoding="utf-8")
     stand.chmod(0o755)
+    # (On Windows a program, as the pinned binary is there: its sh text run by BusyBox's sh.)
+    runnable = _runnable(stand)
 
     def written(name: str, **change) -> str:
         if sys.platform == "win32":
             folder = tmp_path / name
             folder.mkdir()
-            host_agents.write_wrapper(dataclasses.replace(h, binary=stand, bin_dir=folder,
+            host_agents.write_wrapper(dataclasses.replace(h, binary=runnable, bin_dir=folder,
                                                           **change))
             return str(folder / f"{h.command}.exe")
         path = tmp_path / name

@@ -878,11 +878,13 @@ COPILOT_HOME_STATE_FILES = ("session-store.db", "settings.json.lock",
 #   settings.json changed by the session's own command did not change the hooks that ran).
 #   The home is written by Haskap outside the jail, where the jail sees it read-only
 #   (injail/project_session.py, harness.entries.copilot_sessions), so no other session's
-#   agent can change it before Copilot CLI reads it.
-def copilot_session_home(shared, folder, shell, state) -> tuple[dict, dict, list[str], list[str]]:
+#   agent can change it before Copilot CLI reads it. ``python``: what a deciding hook's answer
+#   is filtered on (copilot_hooks).
+def copilot_session_home(shared, folder, shell, state, python: str = "/usr/bin/python3"
+                         ) -> tuple[dict, dict, list[str], list[str]]:
     shared, folder, state = Path(shared), Path(folder), Path(state)
     own = json.loads((shared / "settings.json").read_text(encoding="utf-8"))
-    files, claude, said = copilot_hooks(folder, shell)
+    files, claude, said = copilot_hooks(folder, shell, python)
     given_settings, s = copilot_settings(folder)
     said += s
     said += [f"its {k} (Haskap's setting is the run's)" for k in given_settings if k in own]
