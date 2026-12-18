@@ -1556,6 +1556,34 @@ LangSmith tracing is never turned on.
   runtime 1.0 (LGPL-2.1-or-later), libiconv 1.19.1 (LGPL-2.1-or-later), GCC 16.2.0's runtime
   (GPL-3.0-or-later with the GCC Runtime Library Exception) and winpthreads (MIT and
   BSD-3-Clause). Their sources: https://github.com/msys2/MINGW-packages.
+* On Windows, its helper program unpaper 7.0.0 (GPL-2.0-only) is MSYS2's UCRT64 package too,
+  unmodified and run as a separate program, with the FFmpeg 9.1 libraries it reads and writes its
+  pages with (avcodec, avformat, avutil, swresample; GPL-3.0-or-later as MSYS2 builds it) and
+  every library they load, from the same pinned packages beside jbig2enc's, each package's
+  licence files kept with it where the package has them: aom 3.15.3 (BSD-2-Clause), dav1d 1.5.5
+  (BSD-2-Clause), rav1e 0.8.1 (BSD-2-Clause), SVT-AV1 4.3.1 (BSD-3-Clause-Clear), libvpx 1.17.0
+  (BSD-3-Clause), x264 0.165 (GPL-2.0-or-later), x265 4.4 (GPL-2.0-or-later), Xvid 1.3.7
+  (GPL-2.0-or-later), libjxl 0.13.0 (BSD-3-Clause), highway 1.4.0 (Apache-2.0), libtheora 1.2.0
+  (BSD-3-Clause), libogg 1.3.6 (BSD-3-Clause), libvorbis 1.3.7 (BSD-3-Clause), opus 1.6.1
+  (BSD-3-Clause), speex 1.2.1 (BSD-3-Clause), LAME 4.1 (LGPL-2.0-or-later), mpg123 1.34.1
+  (LGPL-2.1-or-later), opencore-amr 0.1.6 (Apache-2.0), GSM 1.0.24 (TU Berlin's permissive
+  licence), liblc3 1.1.3 (Apache-2.0), libsoxr 0.1.3 (LGPL-2.1-or-later), libgme 0.6.6
+  (LGPL-2.1-or-later), libmodplug 0.8.9.2 (public domain), libbluray 1.5.0 (LGPL-2.1-or-later),
+  zvbi 0.2.46 (GPL-2.0-or-later, LGPL-2.1-or-later, BSD-2-Clause and MIT), libva 2.24.1 (MIT),
+  libvpl 2.17.0 (MIT), GnuTLS 3.8.14 (LGPL-2.1-or-later), Nettle 4.0 (LGPL-3.0-or-later or
+  GPL-2.0-or-later), GMP 6.3.0 (LGPL-3.0-or-later or GPL-2.0-or-later), libtasn1 4.21.0
+  (LGPL-2.1-or-later), p11-kit 0.26.6 (BSD-3-Clause), libidn2 2.3.8 (LGPL-3.0-or-later or
+  GPL-2.0-or-later), libunistring 1.5 (LGPL-3.0-or-later or GPL-3.0-or-later), OpenSSL 4.1.1's
+  libcrypto (Apache-2.0), libssh 0.12.2 (LGPL-2.1-or-later), SRT 1.5.7 (MPL-2.0), rtmpdump 2.6's
+  librtmp (LGPL-2.1-or-later), libxml2 2.15.4 (MIT), librsvg 2.63.5 (LGPL-2.1-or-later), Cairo
+  1.18.6 (LGPL-2.1-or-later or MPL-1.1), pixman 0.46.4 (MIT), Pango 1.59.0 (LGPL-2.1-or-later),
+  HarfBuzz 15.2.0 (MIT), graphite2 1.3.15 (LGPL-2.1-or-later), FriBidi 1.0.18
+  (LGPL-2.1-or-later), libthai 0.1.30 and libdatrie 0.2.14 (LGPL-2.1-or-later), FreeType 2.15.0
+  (FTL or GPL-2.0-or-later), Fontconfig 2.18.4 (MIT-style), GLib 2.90.2 (LGPL-2.1-or-later),
+  gdk-pixbuf 2.44.8 (LGPL-2.1-or-later), PCRE2 10.50 (BSD-3-Clause), libffi 3.8.3 (MIT), expat
+  2.11.0 (MIT), brotli 1.2.1 (MIT), bzip2 1.0.8 (bzip2's BSD-style licence) and GCC 16.2.0's
+  OpenMP runtime libgomp (GPL-3.0-or-later with the GCC Runtime Library Exception). Their
+  sources: https://github.com/msys2/MINGW-packages.
 * Every other language of tessdata_fast at the same commit (Apache-2.0), fetched on request.
 
 **Excalidraw CLI 0.3.0**

@@ -273,11 +273,14 @@ the pinned 7-Zip (`config/toolchains.yaml` `seven_zip`), which reads installers 
 empty folder. Haskap then copies the files it needs into the entry's installation, leaving out
 the installer's own plug-ins and uninstaller. 7-Zip itself is taken out of 7-Zip's installer the
 same way, by its standalone `7zr.exe`. The first such install takes a few minutes more. OCRmyPDF's
-higher `--optimize` levels use jbig2enc and pngquant, whose projects publish no Windows build:
-Haskap pins MSYS2's Windows builds of them and the libraries they load, from MSYS2's signed
-package database, and unpacks only their programs, DLLs and licence files. Its `--clean` needs
-unpaper, which has no Windows build small enough to pin (MSYS2's loads its whole FFmpeg): on
-Windows, OCRmyPDF stops and says it is missing.
+`--clean` and `--clean-final` use unpaper, and its higher `--optimize` levels jbig2enc and
+pngquant, whose projects publish no Windows build: Haskap pins MSYS2's Windows builds of them and
+the libraries they load, from MSYS2's signed package database, and unpacks only their programs,
+DLLs and licence files, side by side in one folder of the installation that the sandbox may only
+read, where OCRmyPDF finds the three programs on its PATH. unpaper reads and writes its pages with
+FFmpeg's libraries, so its part is FFmpeg 9.1's and every DLL they load (its codecs, its network
+protocols' TLS and SSH, librsvg's Cairo, Pango and GLib), worked out from each DLL's import table:
+a 181 MB download that takes about 143 MB once unpacked, on top of OCRmyPDF's other files.
 
 An entry that needs a display (on Linux an Xvfb of its own: Blender, Godot, text-to-cad's
 snapshots) is given a desktop of its own on Windows: a new desktop in your sign-in's window
@@ -596,9 +599,6 @@ as on Linux, with git from your PC.
 - The GPU inside Windows' sandbox: entries that can use an NVIDIA GPU (Paper2All, Docling,
   AIDE) run on the CPU there, and Paper2Video, which needs one, is not offered.
 - Google Chrome must be installed by hand.
-- OCRmyPDF's `--clean` and `--clean-final`: unpaper publishes no Windows build, and MSYS2's
-  loads its whole FFmpeg, so OCRmyPDF says unpaper is missing. Its OCR, PDF/A, `--optimize 3`
-  and the rest run.
 - Ralph Orchestrator: its project publishes no Windows build ("Windows excluded: Ralph requires
   Unix PTY and signal handling"), and its source does not build for Windows (it needs the
   Unix-only nix crate on every platform).

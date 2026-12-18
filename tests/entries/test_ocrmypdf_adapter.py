@@ -12,7 +12,10 @@
 #   back; made PDF/A-2b on request by its internal backend, and by Ghostscript when asked;
 #   images cleaned by unpaper and optimised by jbig2 and pngquant; pages drawn by Ghostscript;
 #   and, where the data is here or its host reachable, a language fetched on request and the
-#   RapidOCR engine.
+#   RapidOCR engine. On Windows: MSYS2's unpaper (with FFmpeg and every DLL it loads), jbig2enc
+#   and pngquant pinned side by side, each package once, every DLL one of them imports pinned
+#   beside it or Windows' own, their folder on OCRmyPDF's PATH and read-only in the sandbox,
+#   and a scanned PDF's specks cleaned away by unpaper there.
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations
@@ -117,8 +120,100 @@ def test_its_manifest_and_pins():
                                   or o.startswith("ucrt64/share/licenses/") for o in d.only)
                for d in msys2)
     programs = {o for d in msys2 for o in d.only if o.endswith(".exe")}
-    assert programs == {"ucrt64/bin/jbig2.exe", "ucrt64/bin/pngquant.exe"}
+    assert programs == {"ucrt64/bin/jbig2.exe", "ucrt64/bin/pngquant.exe",
+                        "ucrt64/bin/unpaper.exe"}
     assert m.platforms == ("linux-x64", "windows-x64")
+
+
+# Returns: {package name: its download} of the manifest's MSYS2 packages, by their file names
+#   (mingw-w64-ucrt-x86_64-<name>-<version>-<release>-any.pkg.tar.zst).
+def _msys2_packages() -> dict:
+    found = {}
+    for d in _entry().manifest.install.extra["windows-x64"]:
+        got = re.fullmatch(r"https://repo\.msys2\.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-"
+                           r"(.+)-([^-]+)-(\d+)-any\.pkg\.tar\.zst", d.url)
+        if got:
+            assert got.group(1) not in found, f"{got.group(1)} is pinned twice"
+            found[got.group(1)] = d
+    return found
+
+
+# unpaper on Windows (--clean, --clean-final): MSYS2's package of it and of the FFmpeg it reads
+# and writes pages with, each by its sha256 and size, unpacked beside jbig2 and pngquant; each
+# package once, each DLL from one package only, and no FFmpeg program (ffmpeg.exe, ffplay.exe)
+# or library unpaper does not load.
+def test_unpaper_and_its_ffmpeg_are_pinned_for_windows():
+    pkgs = _msys2_packages()
+    assert pkgs["unpaper"].url.endswith("/mingw-w64-ucrt-x86_64-unpaper-7.0.0-3-any.pkg.tar.zst")
+    assert pkgs["unpaper"].only == ("ucrt64/bin/unpaper.exe",)
+    ffmpeg = pkgs["ffmpeg"]
+    assert "-ffmpeg-9.1-" in ffmpeg.url
+    assert set(ffmpeg.only) == {f"ucrt64/bin/{n}.dll" for n in (
+        "avcodec-63", "avformat-63", "avutil-61", "swresample-7")}
+    # Its codecs' and protocols' libraries too, and the earlier ones' kept.
+    assert {"aom", "dav1d", "x265", "libx264", "gnutls", "librsvg", "glib2", "zlib", "libpng",
+            "jbig2enc", "pngquant", "leptonica"} <= set(pkgs)
+    files = [o.rsplit("/", 1)[1].lower() for d in pkgs.values() for o in d.only
+             if o.startswith("ucrt64/bin/")]
+    assert len(files) == len(set(files)), "a DLL is unpacked from two packages"
+    assert not {"ffmpeg.exe", "ffplay.exe", "ffprobe.exe", "avfilter-12.dll"} & set(files)
+    assert all(len(d.sha256) == 64 and d.size > 0 for d in pkgs.values())
+    assert len(pkgs) == 81
+
+
+# Returns: The names of the DLLs the PE image ``data`` (a program or a DLL) imports, from its
+#   import table and its delay-load import table; read, never run.
+def _pe_imports(data: bytes) -> set[str]:
+    import struct
+
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    assert data[pe:pe + 4] == b"PE\0\0"
+    sections = struct.unpack_from("<H", data, pe + 6)[0]
+    optional = pe + 24
+    directories = optional + (112 if struct.unpack_from("<H", data, optional)[0] == 0x20B else 96)
+    table = optional + struct.unpack_from("<H", data, pe + 20)[0]
+    spans = [struct.unpack_from("<IIII", data, table + 40 * i + 8) for i in range(sections)]
+
+    def at(rva: int) -> int:
+        for size, va, raw_size, raw in spans:
+            if va <= rva < va + max(size, raw_size):
+                return rva - va + raw
+        raise ValueError(f"RVA {rva:#x} is in no section")
+
+    names = set()
+    for index, step, name_at in ((1, 20, 12), (13, 32, 4)):
+        rva = struct.unpack_from("<I", data, directories + 8 * index)[0]
+        o = at(rva) if rva else None
+        while o is not None and any(data[o:o + step]):
+            start = at(struct.unpack_from("<I", data, o + name_at)[0])
+            names.add(data[start:data.index(b"\0", start)].decode("ascii"))
+            o += step
+    return names
+
+
+# Where it is installed on Windows: every DLL that unpaper, jbig2 or pngquant loads, and every
+# DLL those load, is one pinned beside them or Windows' own (System32, or an API set), so each
+# starts with nothing missing; read from their import tables, nothing run.
+@pytest.mark.skipif(sys.platform != "win32" or install.installed(registry.get("ocrmypdf")) is None,
+                    reason="OCRmyPDF is not installed here on Windows")
+def test_every_dll_the_windows_helpers_load_is_pinned_beside_them():
+    folder = install.installed(_entry()) / "tools" / "msys2"
+    here = {p.name.lower(): p for p in folder.iterdir() if p.suffix.lower() in (".dll", ".exe")}
+    system = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32"
+    todo, seen, missing = ["unpaper.exe", "jbig2.exe", "pngquant.exe"], set(), set()
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        for dll in _pe_imports(here[name].read_bytes()):
+            if dll.lower() in here:
+                todo.append(dll.lower())
+            elif not (dll.lower().startswith(("api-ms-win-", "ext-ms-win-"))
+                      or (system / dll).is_file()):
+                missing.add(dll)
+    assert missing == set()
+    assert {"avcodec-63.dll", "avformat-63.dll", "avutil-61.dll"} <= seen
 
 
 def test_only_an_installed_language_is_taken(tmp_path):
@@ -276,6 +371,33 @@ def test_pdfa_is_internal_unless_the_task_names_ghostscript(tmp_path, monkeypatc
     task.write_text("output: none\n", encoding="utf-8")
     argv = r.RUNNER.prepare(ctx).argv
     assert argv[-1] == os.devnull and "--pdfa-backend" not in argv
+
+
+# On Windows its helper programs are found on its PATH: Tesseract's folder, Ghostscript's, then
+# the one folder of MSYS2's unpaper, jbig2 and pngquant (their DLLs beside them), then Windows'
+# own; that folder is in the installation, which the sandbox may only read.
+def test_its_windows_path_finds_unpaper_jbig2_and_pngquant(tmp_path, monkeypatch):
+    r = _runner()
+    task = tmp_path / "task.md"
+    task.write_text("ocrmypdf: --clean --clean-final\n", encoding="utf-8")
+    inst = tmp_path / "inst"
+    monkeypatch.setattr(r, "pdfs", lambda ctx: [(tmp_path / "scan.pdf", "scan.pdf")])
+    monkeypatch.setattr(r, "language", lambda ctx, engine="tesseract": "eng")
+    monkeypatch.setattr(r, "language_data", lambda ctx, lang: (tmp_path, []))
+    monkeypatch.setattr(install, "interpreter_root", lambda p: None)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv("SYSTEMROOT", "C:\\Windows")
+    ctx = SimpleNamespace(inputs={"task": task}, install_dir=inst, outputs_dir=tmp_path / "out",
+                          scratch=tmp_path / "scratch", workspace=tmp_path, entry=_entry())
+    plan = r.RUNNER.prepare(ctx)
+    tools = inst / "tools"
+    assert plan.env["PATH"].split(os.pathsep) == [
+        str(r.tessdata(inst).parent), str(tools / "gs" / "bin"), str(tools / "msys2"),
+        os.path.join("C:\\Windows", "System32")]
+    assert "LD_LIBRARY_PATH" not in plan.env
+    assert inst in plan.ro and not any(inst.is_relative_to(w) for w in plan.rw)
+    i = plan.argv.index("--clean")
+    assert plan.argv[i:i + 2] == ("--clean", "--clean-final")
 
 
 @pytest.mark.skipif(install.installed(registry.get("ocrmypdf")) is None,
@@ -597,8 +719,7 @@ def _images(path: Path) -> list[tuple[str, str]]:
 # Its optional steps' helper programs, the pinned ones from tools/: unpaper cleans each page
 # (--clean, --clean-final: the run fails if it cannot), jbig2 re-encodes a black-and-white
 # page as JBIG2 and pngquant a colour one to a palette (--optimize 3; without them it would
-# leave both as they were). On Windows jbig2 and pngquant are MSYS2's; unpaper is not offered
-# there (the manifest says why).
+# leave both as they were). On Windows all three are MSYS2's.
 @pytest.mark.skipif(not _ready(), reason="OCRmyPDF or bubblewrap is missing")
 def test_the_jail_cleans_with_unpaper_and_optimises_with_jbig2_and_pngquant(tmp_path):
     from PIL import Image, ImageDraw, ImageFont
@@ -614,14 +735,77 @@ def test_the_jail_cleans_with_unpaper_and_optimises_with_jbig2_and_pngquant(tmp_
     draw.rectangle((150, 900, 1500, 1400), fill=(40, 90, 200))
     draw.text((150, 300), "HASKAP BERRIES", fill=(160, 20, 30), font=font)
     colour.save(ws / "colour.png", dpi=(200, 200))
-    clean = "" if sys.platform == "win32" else "--clean --clean-final "
-    outcome, out = _go(tmp_path, ws, f"ocrmypdf: {clean}--optimize 3\n")
+    outcome, out = _go(tmp_path, ws, "ocrmypdf: --clean --clean-final --optimize 3\n")
     assert outcome.status == "completed", outcome
     assert "2 of 2" in outcome.detail
     for stem in ("mono", "colour"):
         assert "HASKAP" in (out / "text" / f"{stem}.txt").read_text(encoding="utf-8").upper()
     assert any("JBIG2Decode" in f for f, _cs in _images(out / "searchable" / "mono.pdf"))
     assert any("Indexed" in cs for _f, cs in _images(out / "searchable" / "colour.pdf"))
+
+
+# Returns: The one picture PDF page ``page`` draws, as a Pillow image. A Flate stream with PNG
+#   predictors (as OCRmyPDF writes a cleaned black-and-white page) is a PNG's own image data, so
+#   it is read as one: pypdf reads a 1-bit one of those wrongly.
+def _page_image(page):
+    import io
+    import struct
+    import zlib
+
+    from PIL import Image
+
+    [xobject] = [o.get_object() for o in page["/Resources"]["/XObject"].values()
+                 if o.get_object()["/Subtype"] == "/Image"]
+    parms = xobject.get("/DecodeParms") or {}
+    if xobject.get("/Filter") != "/FlateDecode" or parms.get("/Predictor", 1) < 10 \
+            or xobject["/ColorSpace"] != "/DeviceGray":
+        return next(iter(page.images)).image
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data)))
+
+    header = struct.pack(">IIBBBBB", xobject["/Width"], xobject["/Height"],
+                         xobject["/BitsPerComponent"], 0, 0, 0, 0)
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", xobject._data)
+           + chunk(b"IEND", b""))
+    return Image.open(io.BytesIO(png))
+
+
+# --clean-final on a scanned PDF: unpaper (on Windows MSYS2's, with its FFmpeg, in the
+# sandbox) cleans the page, its noise filter taking away specks of dirt, and that cleaned page
+# is the one the PDF keeps, its words still read.
+@pytest.mark.skipif(not _ready(), reason="OCRmyPDF or its sandbox is missing")
+def test_the_jail_cleans_a_scanned_pdf_with_unpaper(tmp_path):
+    from PIL import Image, ImageDraw, ImageFont
+    from pypdf import PdfReader
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    # (Black and white, kept losslessly: no JPEG blur around a speck.)
+    page = Image.new("1", (1700, 2200), 1)
+    draw = ImageDraw.Draw(page)
+    draw.text((150, 300), "HASKAP BERRIES", fill=0, font=ImageFont.load_default(size=90))
+    # Specks of dirt, each a 2 by 2 dot (unpaper's noise filter takes clusters of up to 4 dark
+    # pixels), well away from the words.
+    specks = [(200 + 60 * i, 1200 + 45 * (i % 7)) for i in range(20)]
+    for x, y in specks:
+        draw.rectangle((x, y, x + 1, y + 1), fill=0)
+    page.save(ws / "scan.pdf", "PDF", resolution=200.0)
+
+    # Returns: How many dark pixels the PDF at ``path`` has where the specks were drawn.
+    def dirt(path: Path) -> int:
+        image = _page_image(PdfReader(str(path)).pages[0]).convert("L")
+        scale = image.width / 1700
+        box = [round(v * scale) for v in (180, 1180, 1460, 1520)]
+        return sum(1 for v in image.crop(box).tobytes() if v < 128)
+
+    assert dirt(ws / "scan.pdf") >= 4 * len(specks)
+    # (--optimize 0: the cleaned page kept as it is, not made JBIG2, which pypdf cannot read.)
+    outcome, out = _go(tmp_path, ws, "ocrmypdf: --clean --clean-final --optimize 0\n")
+    assert outcome.status == "completed", outcome
+    assert dirt(out / "searchable.pdf") < len(specks)
+    assert "HASKAP" in (out / "text.txt").read_text(encoding="utf-8").upper()
 
 
 # Ghostscript (the pinned one, its resources, fonts and CMaps from tools/): PDF/A made by it

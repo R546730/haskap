@@ -812,9 +812,9 @@ steps work as upstream: `ocrmypdf: --clean` (unpaper), `--optimize 3` (jbig2 and
 `--rasterizer ghostscript`. Tesseract, unpaper, jbig2enc, pngquant and Ghostscript are Ubuntu
 26.04's own builds, pinned by their packages' sha256 and run unmodified as separate programs
 (Ghostscript is AGPL-3.0); unpaper uses the computer's FFmpeg libraries. On Windows, Tesseract
-and Ghostscript are their projects' own Windows builds, and jbig2enc and pngquant MSYS2's, with
-the libraries they load; unpaper is not offered there. A PDF that already has
-text is said so (`mode: skip`, `redo` or `force` says what to do with it).
+and Ghostscript are their projects' own Windows builds, and unpaper, jbig2enc and pngquant
+MSYS2's, with the libraries they load (for unpaper, MSYS2's FFmpeg 9.1 and what it loads). A PDF
+that already has text is said so (`mode: skip`, `redo` or `force` says what to do with it).
 
 **Pandoc** converts documents between its formats. Its `docx`, `html` and `epub` entry points turn the working copy's Markdown (or the file a `file:` line names, in any format it reads) into a Word document, a standalone HTML page or an EPUB book; its `convert` entry point writes any format it has (`to: pptx`, `odt`, `latex`, `beamer`, `revealjs`, `typst`, `man`, `jats`...), or a PDF as pandoc makes one: through LaTeX with pdflatex, its default, or the `--pdf-engine` a `pandoc:` line names (`xelatex`, `lualatex`, `latexmk`: TinyTeX v2026.11, pinned, with the packages pandoc's default template uses and every babel language; Latin Modern fonts; SVG pictures made PDF by rsvg-convert, on Linux), or `typst` (Typst, pinned beside it). On a Mac and on Windows its engines are TinyTeX's and Typst's own builds for them, with the same added packages and TinyTeX's formats as it ships them: hyphenation for English and French only, which a PDF of other languages says. `from:` names its reader, `url:` a page it fetches itself, and `pandoc:` lines give any other of its options (`--toc`, `--citeproc --bibliography refs.bib`, `--template`, `--reference-doc`, `--lua-filter`...); its output and log are the run's. It puts a document's own pictures in and fetches remote ones; every program it starts (a filter, its PDF engine) is checked first. Its JSON log of warnings is kept as `pandoc-log.json`.
 

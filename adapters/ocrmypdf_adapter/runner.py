@@ -422,8 +422,8 @@ class _Runner:
         if sys.platform == "win32":
             # The Tesseract project's Windows build (its DLLs beside tesseract.exe, in the
             # folder its tessdata is in), Artifex's Ghostscript (gswin64c, its DLL beside
-            # it) and MSYS2's jbig2 and pngquant (their DLLs beside them), then Windows' own
-            # programs; no library path.
+            # it) and MSYS2's unpaper, jbig2 and pngquant (their DLLs beside them: unpaper's
+            # FFmpeg and what it loads too), then Windows' own programs; no library path.
             path = os.pathsep.join([str(tessdata(inst).parent), str(tools / "gs" / "bin"),
                                     str(tools / "msys2"), *_system32()])
         else:
