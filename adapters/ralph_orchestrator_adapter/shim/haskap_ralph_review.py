@@ -7,7 +7,8 @@
 #     files included), else its last commit; read with git under settings that run nothing
 #     of the reviewed repository's own (its filter drivers, external diff and text
 #     conversion commands, file system monitor are off);
-#   * working-copy: a link to the working copy, which its jail binds read-only;
+#   * working-copy: a link to the working copy (on Windows a junction), which its jail
+#     binds read-only;
 #   * PROMPT.md: the objective, the task and what the change is.
 #   Then the loop: each reviewer hat writes .ralph/review/<id>.json and .md, the coordinator
 #   .ralph/review/verdict.json and report.md. The coordinated verdict is checked (accept,
@@ -91,6 +92,17 @@ def workspace_change(workspace: Path) -> tuple[str, str]:
         return text, "the working copy's uncommitted changes"
     shown, _ = _git(workspace, safe, "show", *flags, "--format=commit %H%n%n%B", "HEAD")
     return shown, "the working copy's last commit"
+
+
+# Makes LINK lead to folder TARGET: a symbolic link; on Windows a junction (a symbolic link
+# there needs a privilege that no jail has).
+def link_folder(target: Path, link: Path) -> None:
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
 
 
 # Returns: The diff at DIFF: the file itself, or a folder's .diff and .patch files in order.
@@ -223,8 +235,8 @@ def main(argv: list[str] | None = None) -> int:
             diff = diff[:MAX_DIFF] + "\n[... the rest of the diff is cut here ...]\n"
         (review / "change.diff").write_text(diff, encoding="utf-8")
         link = review / "working-copy"
-        if not link.is_symlink():
-            link.symlink_to(args.workspace.resolve(), target_is_directory=True)
+        if not os.path.lexists(link):
+            link_folder(args.workspace.resolve(), link)
         record["change"] = {"source": source, "files": files}
         what = (f"The change ({source}) is in `change.diff`, touching "
                 f"{len(files)} files: {', '.join(files[:40])}" if diff.strip() else

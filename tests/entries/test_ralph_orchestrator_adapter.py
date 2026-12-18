@@ -110,13 +110,16 @@ def test_its_release_is_the_projects_own_published_build():
         "x86_64-apple-darwin": "055dcbc48065ecb04e1d8baac54e37bdc0955c2f183bc84ec5841d724e263c04",
         "aarch64-apple-darwin": "ef4dc3298c2d56f1ea15b8ce19bc242b3b02f71d4d60f8b46acace5b9a29e2a1",
     }
-    for d in m.install.release.values():
+    for key, d in m.install.release.items():
+        if key == "windows-x64":
+            continue
         assert "/releases/download/v2.12.0/ralph-cli-" in d.url and d.strip == 1
         assert published[d.url.rsplit("ralph-cli-", 1)[1].removesuffix(".tar.xz")] == d.sha256
     assert (SOURCE / "LICENSE").read_text(encoding="utf-8").startswith("MIT License")
-    # No Windows build: the project builds none ("Windows excluded: Ralph requires Unix PTY
-    # and signal handling"), and its adapters crate needs nix, a Unix-only crate, everywhere;
-    # so Windows is refused for that alone.
+    # The project builds none for Windows ("Windows excluded: Ralph requires Unix PTY and
+    # signal handling"; its adapters crate needs nix, a Unix-only crate, everywhere): Haskap
+    # builds the pinned source there itself, with its own Windows stand-ins for the Unix parts
+    # (tests/entries/test_ralph_orchestrator_windows.py).
     cargo = tomllib.loads((SOURCE / "Cargo.toml").read_text(encoding="utf-8"))
     targets = cargo["workspace"]["metadata"]["dist"]["targets"]
     assert targets and not any("windows" in t for t in targets)
@@ -124,12 +127,16 @@ def test_its_release_is_the_projects_own_published_build():
     adapters = tomllib.loads((SOURCE / "crates" / "ralph-adapters" / "Cargo.toml").read_text(
         encoding="utf-8"))
     assert "nix" in adapters["dependencies"]
-    assert not any(p.startswith("windows") for p in m.platforms)
+    assert "windows-x64" in m.platforms and "windows-x64" in m.install.builds
     inst = _installed("ralph-orchestrator")
     if inst is None:
         pytest.skip("Ralph Orchestrator is not installed here")
-    out = subprocess.run([str(inst / "ralph"), "--version"], capture_output=True, text=True,
-                         check=True, env={"PATH": "/usr/bin:/bin", "RALPH_NO_UPDATE_CHECK": "1"})
+    env = {"PATH": "/usr/bin:/bin", "RALPH_NO_UPDATE_CHECK": "1"}
+    if sys.platform == "win32":
+        env = {"PATH": os.environ.get("PATH", ""), "SystemRoot": os.environ["SystemRoot"],
+               "RALPH_NO_UPDATE_CHECK": "1"}
+    out = subprocess.run([str(inst / m.install.programs.get(install.platform_key(), "ralph")),
+                          "--version"], capture_output=True, text=True, check=True, env=env)
     assert out.stdout.strip() == "ralph 2.12.0"
     # The licence shipped in the build is the pinned source's.
     assert (inst / "LICENSE").read_bytes() == (SOURCE / "LICENSE").read_bytes()

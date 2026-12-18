@@ -16,13 +16,20 @@
 #     .host_view), an empty home.
 #   Each step's output is kept in the scratch; a failed step, or a build that did not make
 #   what it names, refuses the installation with the end of its output.
-# Used by: harness.entries.install (_release, lock_sha256), tests/entries/test_source_build.py.
+#   A build may be given files of its entry's adapter (Build.adapter_files: Haskap's own sources
+#   it builds with, Ralph Orchestrator's Windows stand-ins), copied into its scratch, which its
+#   steps and env name as "{adapter}". On Windows (Windows' sandbox, harness.runtime
+#   .windows_jail) Zig's cc, c++, ar and ranlib are programs (cc.exe ...) that give Zig a clang
+#   target of four parts as its own three.
+# Used by: harness.entries.install (_release, lock_sha256), tests/entries/test_source_build.py,
+#   tests/entries/test_ralph_orchestrator_windows.py.
 
 from __future__ import annotations
 
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -32,6 +39,10 @@ from harness.runtime.toolchain_install import InstallError
 
 # The programs a build's "zig" toolchain gives, each the pinned Zig's own subcommand.
 ZIG_PROGRAMS = {"cc": "cc", "c++": "c++", "ar": "ar", "ranlib": "ranlib"}
+# And on Windows its dlltool (LLVM's, `zig dlltool`), which Rust's windows-gnu target runs to
+# make a Windows DLL's import library (a crate's raw-dylib links): MinGW's own needs an
+# assembler that no build has.
+WINDOWS_ZIG_PROGRAMS = {"dlltool": "dlltool"}
 # The computer's own compiler drivers, hidden from a build (bound over with an empty file).
 HIDDEN = ("cc", "c++", "gcc", "g++", "cpp", "clang", "clang++", "c89", "c99", "ocamlfind",
           "ocamlopt", "ocamlc", "rustc", "cargo")
@@ -48,9 +59,11 @@ def tools_pin(entry) -> dict[str, dict[str, str]]:
                 "sha256": str(toolchains.declared_one(n).get("sha256", ""))} for n in names}
 
 
-# Returns: ``value`` with "{install}" and "{source}" filled in.
-def _fill(value: str, dest: Path, source: Path) -> str:
-    return value.replace("{install}", str(dest)).replace("{source}", str(source))
+# Returns: ``value`` with "{install}", "{source}" and "{adapter}" (the folder its adapter's
+#   files were copied into) filled in.
+def _fill(value: str, dest: Path, source: Path, adapter: Path | None = None) -> str:
+    value = value.replace("{install}", str(dest)).replace("{source}", str(source))
+    return value.replace("{adapter}", str(adapter)) if adapter is not None else value
 
 
 # Returns: (the folders for its PATH from its pinned tools, the variables naming them, the
@@ -71,16 +84,20 @@ def _tools(b, shared: Path) -> tuple[list[str], dict[str, str], list[Path]]:
         if name == "zig":
             bin_dir = shared / "zig-bin"
             bin_dir.mkdir(parents=True, exist_ok=True)
-            for prog, sub in ZIG_PROGRAMS.items():
-                f = bin_dir / prog
+            ext = ".exe" if sys.platform == "win32" else ""
+            for prog, sub in {**ZIG_PROGRAMS, **(WINDOWS_ZIG_PROGRAMS if ext else {})}.items():
+                f = bin_dir / (prog + ext)
+                if ext:
+                    _zig_program(f, program, sub)
+                    continue
                 f.write_text(f"#!/bin/sh\nexec {shlex.quote(str(program))} {sub} \"$@\"\n",
                              encoding="utf-8")
                 f.chmod(0o755)
             folders.append(str(bin_dir))
             ro.append(bin_dir)
             (shared / "zig-cache").mkdir(exist_ok=True)
-            env.update(CC=str(bin_dir / "cc"), CXX=str(bin_dir / "c++"),
-                       AR=str(bin_dir / "ar"), RANLIB=str(bin_dir / "ranlib"),
+            env.update(CC=str(bin_dir / f"cc{ext}"), CXX=str(bin_dir / f"c++{ext}"),
+                       AR=str(bin_dir / f"ar{ext}"), RANLIB=str(bin_dir / f"ranlib{ext}"),
                        ZIG_GLOBAL_CACHE_DIR=str(shared / "zig-cache"),
                        ZIG_LOCAL_CACHE_DIR=str(shared / "zig-cache"))
         else:
@@ -88,6 +105,48 @@ def _tools(b, shared: Path) -> tuple[list[str], dict[str, str], list[Path]]:
             if name == "ninja":
                 env.update(CMAKE_GENERATOR="Ninja", CMAKE_MAKE_PROGRAM=str(program))
     return folders, env, ro
+
+
+# What a Windows build's Zig program runs (its Zig and subcommand filled in): Zig's own
+# subcommand with the arguments it was given, a clang target of four parts
+# (x86_64-pc-windows-gnu, as Rust's cc crate names one) given as Zig names it, without the
+# vendor (x86_64-windows-gnu); for dlltool, without the arguments only MinGW's has (its
+# assembler's flags, its temporary files' prefix, its leading-underscore switch, which
+# x86-64 has no use for). It exits with Zig's status.
+_ZIG_PROGRAM = """import subprocess, sys
+ZIG, SUB = {zig!r}, {sub!r}
+GNU_ONLY = {{"-f": 1, "--temp-prefix": 1, "--no-leading-underscore": 0}}
+
+
+def target(t):
+    parts = t.split("-")
+    return "-".join([parts[0], *parts[2:]]) if len(parts) == 4 else t
+
+
+args, rest = [], iter(sys.argv[1:])
+for a in rest:
+    if SUB == "dlltool" and (a in GNU_ONLY or a.startswith("--temp-prefix=")):
+        for _ in range(GNU_ONLY.get(a, 0)):
+            next(rest, None)
+    elif a in ("-target", "--target"):
+        args += ["-target", target(next(rest, ""))]
+    elif a.startswith("--target="):
+        args += ["-target", target(a.split("=", 1)[1])]
+    else:
+        args.append(a)
+sys.exit(subprocess.call([ZIG, SUB, *args]))
+"""
+
+
+# Writes ``exe``, a Windows program (harness.runtime.windows_launcher: a #! script cannot run by
+#   its name there) that runs Zig ``zig``'s subcommand ``sub`` as _ZIG_PROGRAM does, on the
+#   jail's trusted interpreter.
+def _zig_program(exe: Path, zig: Path, sub: str) -> None:
+    from harness.runtime import windows_launcher
+    from harness.subscription import codex_runtime
+
+    windows_launcher.write_program(exe, codex_runtime.system_python(),
+                                   _ZIG_PROGRAM.format(zig=str(zig), sub=sub))
 
 
 # Returns: The bwrap arguments hiding the computer's own compilers: each found in /usr/bin,
@@ -137,10 +196,19 @@ def build(entry, b, work: Path, dest: Path, scratch: Path,
     where = work if windows else dest
     source = where / b.source
     folders, tool_env, ro = _tools(b, shared)
+    # The adapter's own files it is given, copied into its scratch (which it may read).
+    adapter = scratch / "adapter" if b.adapter_files else None
+    for a in b.adapter_files:
+        given = entry.adapter_dir / a
+        if not given.is_file() or given.is_symlink():
+            raise InstallError(f"refused: {entry.manifest.name}'s build of {b.name} is given "
+                               f"{a}, which is not a file of its adapter")
+        (adapter / a).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(given, adapter / a)
     from adapters._shared.jail_path import system_folders
 
     path = [str(where / p) for p in b.path] + folders + system_folders()
-    env = {**tool_env, **{k: _fill(v, where, source) for k, v in b.env.items()},
+    env = {**tool_env, **{k: _fill(v, where, source, adapter) for k, v in b.env.items()},
            "PATH": os.pathsep.join(path), "HOME": str(home), "TMPDIR": str(tmp),
            "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "SOURCE_DATE_EPOCH": "0",
            "DO_NOT_TRACK": "1"}
@@ -175,14 +243,12 @@ def build(entry, b, work: Path, dest: Path, scratch: Path,
         start = {**{k: os.environ[k] for k in WINDOWS_SYSTEM_ENV if k in os.environ},
                  "PATH": os.pathsep.join(system_folders())}
     for n, step in enumerate(b.steps):
-        argv = [_fill(a, where, source) for a in step]
+        argv = [_fill(a, where, source, adapter) for a in step]
         if windows and argv[0] == "sh":
             # Windows has no shell of its own for a shell script: the pinned BusyBox's.
             argv[:1] = [str(busybox), "sh"]
         elif windows and not os.path.isabs(argv[0]):
             # A Windows program is started by its path: its name found on the build's PATH.
-            import shutil
-
             argv[0] = shutil.which(argv[0], path=os.pathsep.join(path)) or argv[0]
         cmd = jail.argv(layout, argv, missing=missing)
         try:

@@ -2116,6 +2116,21 @@ in Haskap requires it. The Android SDK is what Android Skills (below) needs.
 * It runs as the project's own release build, installed as pinned by sha256, which ships
   the same LICENSE. Its build entry point runs the code-assist hat collection built into that
   binary, unmodified.
+* On Windows x64, for which the project publishes no build, Haskap builds the same commit's
+  source, unmodified (GitHub's archive of it, pinned by sha256), at install in Windows'
+  sandbox with no network, and keeps only ralph.exe, its LICENSE and README. The build uses
+  **Rust** 1.100.0 for x86_64-pc-windows-gnu (rustc, cargo, the standard library and
+  rust-mingw, MinGW-w64's linker and runtime; The Rust Project Developers, MIT OR Apache-2.0,
+  with the third-party licences its COPYRIGHT names; MinGW-w64's runtime under its own
+  permissive licences), the Rust project's own builds from static.rust-lang.org, each pinned by
+  the sha256 its channel file records and removed once Ralph is built; the pinned **Zig**
+  0.17.1 (MIT) as the C compiler of ring's C code; and the 531 crates its Cargo.lock names, each
+  crates.io's own .crate file pinned by the checksum the lock records, compiled into ralph.exe
+  under their own open-source licences, listed with each crate in
+  `adapters/ralph_orchestrator_adapter/crate-licences.jsonl` (MIT, Apache-2.0, BSD, ISC, Zlib,
+  Unicode-3.0, MPL-2.0, CDLA-Permissive-2.0, BlueOak-1.0.0, WTFPL and the like). Haskap's own
+  Windows stand-ins for the Unix parts of Rust's standard library, nix and Tokio that Ralph
+  calls are in `adapters/ralph_orchestrator_adapter/windows/`, Haskap's licence.
 
 **Gas City** v1.5.1 (https://github.com/gastownhall/gascity, commit
 4f698fe2a7eefae49e545c5e38189f1b63fb9b39).

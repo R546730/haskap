@@ -632,12 +632,22 @@ class Build(_Strict):
     steps: tuple[tuple[str, ...], ...]
     # What it must have made (paths in the installation), checked once it is done.
     makes: tuple[str, ...]
+    # Files of its adapter folder (paths in it) the build is given, copied beside it into a
+    #   folder its steps and env name as "{adapter}" (Haskap's own sources it builds with, such
+    #   as Ralph Orchestrator's Windows stand-ins); their content is part of the pin.
+    adapter_files: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def _sound(self) -> Build:
         from harness.runtime.toolchains import PINNED_TOOLS
 
         _inside(self.source, "a build's source")
+        for a in self.adapter_files:
+            _inside(a, "a build's adapter file")
+        named = [v for v in (*(a for st in self.steps for a in st), *self.env.values())
+                 if "{adapter}" in v]
+        if named and not self.adapter_files:
+            raise ValueError("a build names {adapter} only with the adapter_files it is given")
         for p in (*self.path, *self.makes):
             _inside(p, "a build's path or what it makes")
         bad = [t for t in self.toolchains if t not in PINNED_TOOLS]

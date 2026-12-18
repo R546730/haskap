@@ -1,6 +1,8 @@
 # adapters/ralph_orchestrator_adapter/runner.py
 # Purpose: How Haskap starts Ralph Orchestrator (unmodified, its project's own pinned release
-#   build) for "Review this change", and reads how it ended. Everything Ralph does is set
+#   build; on Windows x64, for which it publishes none, its pinned source built by Haskap with
+#   Windows stand-ins for its Unix calls, manifest install.builds) for "Review this change",
+#   and reads how it ended. Everything Ralph does is set
 #   through its documented configuration (docs/guide/configuration.md, backends.md): a hat
 #   collection of several reviewer hats, each reviewing the change on its own from a lens of
 #   its own and handing off through `ralph emit`, then a coordinator hat that weighs their
@@ -47,6 +49,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from adapters._shared import host_agents
+from adapters._shared.jail_path import git_folder, jail_path
 from harness.entries import meter_service
 from harness.entries.contract import LaunchPlan, Outcome, request_bound
 
@@ -367,7 +370,9 @@ class _Runner:
         env = {
             "HOME": str(ctx.scratch / "home"), "TMPDIR": str(ctx.scratch), "LANG": "C.UTF-8",
             "TERM": "dumb", "NO_COLOR": "1",
-            "PATH": f"{bin_dir}:{program.parent}:/usr/bin:/bin",
+            # Its agents' wrappers, Ralph itself, then the system's (on Windows also this PC's
+            # git, which its loop, its worktrees and the review's diff run).
+            "PATH": jail_path(bin_dir, program.parent, git=True),
             # Its documented switch for its update check (its only call home).
             "RALPH_NO_UPDATE_CHECK": "1",
             **({"HASKAP_RISK_SOCKET": ctx.risk_socket} if ctx.risk_socket else {}),
@@ -381,7 +386,7 @@ class _Runner:
         # The grant token its agents' wrappers read (never written into them).
         for h in inside:
             env.update(h.orchestrator_env)
-        ro = [*shared_ro, ctx.install_dir, HERE / "shim", shared,
+        ro = [*shared_ro, ctx.install_dir, HERE / "shim", shared, *git_folder(),
               *(p for h in inside for p in h.ro)]
         rw = [ctx.outputs_dir, ctx.scratch,
               *(p for h in inside for p in h.rw if p not in keep_out)]
@@ -470,12 +475,15 @@ class _Runner:
             **hosted.orchestrator_env,
             "HOME": str(ctx.scratch / "home"), "TMPDIR": str(ctx.scratch), "LANG": "C.UTF-8",
             "TERM": "dumb", "NO_COLOR": "1",
-            "PATH": f"{bin_dir}:{program.parent}:/usr/bin:/bin",
+            # Its agents' wrappers, Ralph itself, then the system's (on Windows also this PC's
+            # git, which its loop, its worktrees and the review's diff run).
+            "PATH": jail_path(bin_dir, program.parent, git=True),
             "RALPH_NO_UPDATE_CHECK": "1",
             **({"HASKAP_RISK_SOCKET": ctx.risk_socket} if ctx.risk_socket else {}),
         }
         (ctx.scratch / "home").mkdir(parents=True, exist_ok=True)
-        ro = [ctx.install_dir, HERE / "shim", HERE.parent / "_shared" / "injail", *hosted.ro]
+        ro = [ctx.install_dir, HERE / "shim", HERE.parent / "_shared" / "injail", *hosted.ro,
+              *git_folder()]
         rw = [ctx.workspace, ctx.outputs_dir, ctx.scratch, *hosted.rw]
         return LaunchPlan(argv=tuple(argv), env=env, chdir=ctx.scratch,
                           ro=tuple(dict.fromkeys(p for p in ro if p not in rw)),

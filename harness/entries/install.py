@@ -208,6 +208,12 @@ def lock_sha256(entry: Entry) -> str:
             from harness.entries import source_build
 
             pinned["build_tools"] = source_build.tools_pin(entry)
+            # And the adapter's own files its builds are given, by content.
+            given = {a for bs in m.builds.values() for b in bs for a in b.adapter_files}
+            if given:
+                pinned["build_adapter_files"] = {
+                    a: hashlib.sha256((entry.adapter_dir / a).read_bytes()).hexdigest()
+                    for a in sorted(given)}
         if m.lockfile:
             # A release with a Python environment of its own: its lockfile pins it too.
             pinned["lockfile_sha256"] = hashlib.sha256(

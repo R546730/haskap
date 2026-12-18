@@ -966,6 +966,14 @@ it runs on. The review reads the working copy read-only. The change it reviews i
 It reads the change with git, and nothing of the repository's own (filters, hooks)
 runs.
 
+On Windows x64, for which its project publishes no build, Haskap builds the pinned source,
+unmodified, as it installs, with Rust's own Windows toolchain and Haskap's Windows stand-ins
+for the Unix calls Ralph makes (its file locks, signals, process groups and worktree links), so
+its tasks, memories, loop lock, parallel loops and `loops stop` work there as on Linux
+([Windows](../install/windows.md)). An entry's build is given such files of its adapter by its
+manifest's `adapter_files`, which its steps name as `{adapter}`; their content is part of the
+installation's pin.
+
 A run can give Ralph a second connection, so its reviewers come from two model families:
 for example, one reviewer on the Claude plan through Claude Code and the other on the
 ChatGPT plan through Codex.

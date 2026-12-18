@@ -595,6 +595,25 @@ jail has Haskap's command check and request meter too, which on Linux sit in the
 request limit on the Claude plan its watch ends its agents with everything they started, since
 Windows has no process groups, and keeps what they made.
 
+Ralph Orchestrator runs on Windows x64, though its project publishes no Windows build ("Windows
+excluded: Ralph requires Unix PTY and signal handling"). Haskap builds the pinned commit's
+source, unmodified, as the entry installs: in Windows' sandbox with no network, with Rust
+1.100.0's own windows-gnu toolchain (rustc, cargo, its standard library and rust-mingw, its
+MinGW linker, so no Visual Studio and no admin), the pinned Zig as the C compiler of ring's C
+code, and the 531 crates its Cargo.lock names, each pinned by the checksum the lock records,
+read from a vendored folder (`--locked --offline`, one job at a time). Ralph's own code is
+compiled with its Unix parts in, and Haskap's Windows stand-ins
+(`adapters/ralph_orchestrator_adapter/windows/`) give its crates the Unix calls they make,
+done with Windows' own: file locks (its task list, memories and loop lock) are byte-range
+locks, as flock leaves the file readable; a process group is its leader's process tree; a
+signal reaches a Ralph process that listens for it (`ralph loops stop`, its SIGHUP and SIGTERM
+handling) and ends any other with the signal in its exit status; a worktree's links to the
+main loop's memories, specs and tasks are junctions or hard links when Windows allows no
+symbolic link. Its agents run in a ConPTY where Ralph asks for a terminal. Once ralph.exe is
+built, the toolchain, crates and source are removed (the build needs about 2 GB while it
+runs and takes an hour or more on a laptop). Its jail is given your PC's git, which its
+loops and worktrees run, and the review's working copy is a junction to your project.
+
 mini-swe-agent runs on Windows x64. The commands it runs (it runs them with `shell=True`, which
 is cmd.exe on Windows) run in the pinned BusyBox's sh, as on Linux they run in `/bin/sh`, each
 checked first. Its prompts, which need a console on Windows, read end of input as they do
@@ -757,9 +776,6 @@ which does not run on Windows.
 - Artex, which runs on a Linux machine of its own (its appliance needs a real Docker).
 - The GPU inside Windows' sandbox: entries that can use an NVIDIA GPU (Paper2All, Docling,
   AIDE) run on the CPU there, and Paper2Video, which needs one, is not offered.
-- Ralph Orchestrator: its project publishes no Windows build ("Windows excluded: Ralph requires
-  Unix PTY and signal handling"), and its source does not build for Windows (it needs the
-  Unix-only nix crate on every platform).
 - Gas City: its project publishes no Windows build, its `gc` locks files with `flock`, which Go
   has not on Windows, and every session of a city runs in tmux, which has no Windows build.
 - Voice input and voice calls on Windows on ARM (ONNX Runtime 1.23.2, which the voice call's
