@@ -172,7 +172,7 @@ def entry_python(entry: registry.Entry) -> Path | None:
     found = install.installed(entry)
     if found is None:
         return None
-    py = found / "venv" / "bin" / "python"
+    py = install.venv_python(found / "venv")
     return py if py.exists() else None
 
 

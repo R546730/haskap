@@ -433,7 +433,7 @@ def _spoken_video(entry, video: Path) -> None:
             "s = k.Speech(sys.argv[2], sys.argv[3]); st, _t, b = s.answer('POST', "
             "'/v1/audio/speech', json.dumps({'input': sys.argv[5], 'voice': 'af_heart', "
             "'response_format': 'wav'}).encode()); open(sys.argv[4], 'wb').write(b)")
-    subprocess.run([str(home / "venv" / "bin" / "python"), "-I", "-c", code,
+    subprocess.run([str(install.venv_python(home / "venv")), "-I", "-c", code,
                     str(ROOT / "adapters" / "_shared" / "injail"),
                     str(home / "assets" / "kokoro-v1.0.int8.onnx"),
                     str(home / "assets" / "voices-v1.0.bin"), str(wav), SPOKEN],

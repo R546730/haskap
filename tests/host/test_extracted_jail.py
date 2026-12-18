@@ -28,6 +28,7 @@ from harness.host import graph
 from harness.host import workflow as hw
 from harness.record import events
 from harness.record.audit import AuditLog
+from harness.runtime import socket_path
 from tests.entries.test_run_entry import _bwrap_works
 from tests.support import grant_probe
 
@@ -91,7 +92,7 @@ def test_the_extracted_agent_runs_in_its_entrys_jail_under_the_runs_controls(tmp
     (ws / "app.py").write_text("def greet():\n    return 'hello'\n", encoding="utf-8")
     audit = AuditLog(root, "host-extracted")
     b = broker.Broker(Path(tempfile.mkdtemp(prefix="hxb-", dir="/tmp")) / broker.SOCKET_NAME,
-                      private_tmp=Path("/tmp"), writable=[run_dir]).start()
+                      private_tmp=Path(socket_path.SHORT_DIR), writable=[run_dir]).start()
     monkeypatch.setenv(broker.SOCKET_ENV, str(b.path))
     # The run's safety model is asked on the run's own connection, through the run's proxy
     # (harness.runtime.risk_model.RunConnectionCaller). The proxy here is the stand-in, which

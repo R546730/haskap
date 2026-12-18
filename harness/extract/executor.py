@@ -95,6 +95,28 @@ def _kill_group(proc: subprocess.Popen) -> None:
     os.killpg(proc.pid, signal.SIGKILL)
 
 
+# Returns: ``command`` as Popen is given it: the string /bin/sh -c runs (shell=True), or on
+#   Windows, where shell=True is cmd.exe, the same sh -c of the pinned BusyBox, as the entry
+#   itself runs its commands there: the one its runner names in a jail (HASKAP_SH), else this
+#   checkout's.
+# Errors: RuntimeError on Windows when neither is here.
+def _in_sh(command: str) -> dict:
+    if sys.platform != "win32":
+        return {"args": command, "shell": True}
+    sh = os.environ.get("HASKAP_SH", "")
+    if not sh:
+        try:
+            from harness.runtime import toolchains
+        except ImportError:  # (In a jail, beside no more of Haskap than its staged files.)
+            found = None
+        else:
+            found = toolchains.busybox()
+        if found is None:
+            raise RuntimeError("the commands' sh (the pinned BusyBox's) is not here")
+        sh = str(found)
+    return {"args": [sh, "sh", "-c", command]}
+
+
 class LocalShell:
     """Runs a command as the spec's tool says: /bin/sh -c in its own session, stderr joined
     to stdout, the whole process group killed at the timeout. The variables ``hidden`` names
@@ -108,7 +130,7 @@ class LocalShell:
     def run(self, command: str, *, cwd: str, env: dict, timeout: int, error_text: str) -> dict:
         full = {k: v for k, v in (os.environ | env).items() if k not in self.hidden}
         try:
-            proc = subprocess.Popen(command, shell=True, text=True, cwd=cwd or None,
+            proc = subprocess.Popen(**_in_sh(command), text=True, cwd=cwd or None,
                                     env=full, encoding="utf-8", errors="replace",
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     start_new_session=True,
@@ -137,6 +159,7 @@ class Executor:
                  shell: LocalShell | None = None, sleep: Callable[[float], None] = time.sleep,
                  clock: Callable[[], float] = time.time,
                  process_env: dict | None = None) -> None:
+        doc = agentspec.for_system(doc)
         problems = agentspec.validate(doc)
         if problems:
             raise SpecError("the spec is not valid: " + "; ".join(problems))
