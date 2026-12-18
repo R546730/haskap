@@ -31,8 +31,10 @@ from typing import ClassVar
 import pytest
 
 from adapters._shared import host_agents
+from adapters._shared.injail import project_config
 from harness.entries import broker, install, registry
 from tests.entries.test_agent_project_config import (
+    CALL_LINE,
     PLUGIN_TOUCH_PS,
     POST_HOOK,
     REWRITE_HOOK,
@@ -44,7 +46,13 @@ from tests.entries.test_agent_project_config import (
     _pi_project,
     _qwen_project,
 )
-from tests.entries.test_bernstein_adapter import TESTS, WRITE, _fake_ctx, _runnable
+from tests.entries.test_bernstein_adapter import (
+    TESTS,
+    WRITE,
+    _fake_ctx,
+    _runnable,
+    _sh_seen,
+)
 from tests.entries.test_bernstein_adapter import _ready as _bernstein_ready
 from tests.entries.test_pack_plugins import _Checker
 
@@ -228,7 +236,14 @@ def _each_session(tmp_path: Path, host: str, svc) -> None:
         copy = json.loads(swapped[str(folder / ".gemini" / "settings.json")])
         assert copy["mcpServers"]["probe"]["command"] == h.project_session["server"]
         hook = copy["hooks"]["BeforeTool"][0]["hooks"][0]["command"]
-        assert "project_hook.py" in hook and " b64:" in hook and "rewrite_hook" not in hook
+        assert "project_hook.py" in hook and "rewrite_hook" not in hook
+        # (On Windows the line Windows PowerShell runs, by Haskap's own interpreter, as Gemini
+        # CLI's own adapter starts its hooks there; its hook list a quoted word.)
+        if sys.platform == "win32":
+            assert hook.startswith("& {") and f"& '{_jail_python()}' '-I' " in hook
+            assert " 'b64:" in hook and Path(h.project_session["tool_call"]).parent in h.sealed
+        else:
+            assert " b64:" in hook
         names = args[args.index("--allowed-mcp-server-names") + 1].split(",")
         assert "probe" in names and "off" not in names and "haskap-none" not in names
         assert "leaky" in said
@@ -243,8 +258,15 @@ def _each_session(tmp_path: Path, host: str, svc) -> None:
         # path quoted, by its backslashes.)
         assert tools["discoveryCommand"].startswith(
             shlex.join([h.project_session["shell"], "-c"]) + " ")
-        assert json.loads(SEEN["HASKAP_TOOL_CALL"]) == {"shell": h.project_session["shell"],
-                                                        "call": "./call.py"}
+        # (On Windows its shell Haskap's checked PowerShell and its tool caller a program of its
+        # own; the value as the stand-in's sh sees it, _sh_seen.)
+        call = {"shell": h.project_session["shell"], "call": CALL_LINE}
+        assert json.loads(SEEN["HASKAP_TOOL_CALL"]) == json.loads(_sh_seen(json.dumps(call)))
+        assert tools["callCommand"] == h.project_session.get("tool_call",
+                                                             project_config.TOOL_CALL)
+        if sys.platform == "win32":
+            assert Path(h.project_session["shell"]).name == "powershell.exe"
+            assert Path(h.project_session["tool_call"]).parent in h.sealed
         assert Path(h.project_session["shell"]).parent in h.sealed
     elif host == "copilot-cli":
         at = [i for i, a in enumerate(args) if a == "--additional-mcp-config"][-1]
@@ -294,13 +316,19 @@ def _each_session(tmp_path: Path, host: str, svc) -> None:
         assert str(folder / ".pi" / "extensions" / "x.js") in args
     elif host == "codex":
         over = [args[i + 1] for i, a in enumerate(args) if a == "-c"]
-        from adapters._shared.injail import project_config
-
-        # (A TOML string: on Windows each backslash of its path escaped.)
-        assert f'mcp_servers.probe.command={project_config.toml_string(h.project_session["server"])}' \
-            in over
+        if sys.platform == "win32":
+            # (On Windows served over HTTP by the program serving Haskap's own, which Codex
+            # reaches with its token: Codex starts no stdio server in its sandbox.)
+            assert any(o.startswith('mcp_servers.probe.url="http://127.0.0.1:') for o in over)
+            assert 'mcp_servers.probe.bearer_token_env_var="HASKAP_MCP_TOKEN"' in over
+        else:
+            assert f'mcp_servers.probe.command={project_config.toml_string(h.project_session["server"])}' \
+                in over
         pre = next(o for o in over if o.startswith("hooks.PreToolUse=["))
         assert "pretooluse_hook.py" in pre and "claude_project_hook.py" in pre
+        if sys.platform == "win32":
+            # (Its hooks lines Windows PowerShell runs, by the jail's Python.)
+            assert f"& '{_jail_python()}' '-I' " in pre, pre
         assert any(o.startswith("hooks.UserPromptSubmit=") for o in over)
     else:
         assert content["agents"]["team/reviewer"]["system"] == "Review it."
@@ -550,15 +578,97 @@ def test_the_sealing_service_writes_only_its_own_folder(tmp_path):
 def test_a_copilot_sessions_own_folder_is_made_private_as_its_jail_allows(tmp_path):
     from adapters._shared.injail import project_session
 
-    folder = tmp_path / "sessions" / "s1"
+    jail = tmp_path / "jail"
+    jail.mkdir()
+    if sys.platform == "win32":
+        # (A grant on the jail's folder to containers, as the jail's to its own: here to every
+        # one, ALL APPLICATION PACKAGES, which an access list of mode 0o700 would not name.)
+        subprocess.run(["icacls", str(jail), "/grant", "*S-1-15-2-1:(OI)(CI)(RX)"],
+                       capture_output=True, check=True)
+    folder = jail / "sessions" / "s1"
     project_session._private_folder(folder)
     assert folder.is_dir()
     if sys.platform == "win32":
         listed = subprocess.run(["icacls", str(folder)], capture_output=True, text=True,
                                 check=True).stdout
-        assert "(I)" in listed, listed
+        assert "ALL APPLICATION PACKAGES:(I)" in listed, listed
     else:
         assert folder.stat().st_mode & 0o777 == 0o700
+
+
+# A Copilot CLI session asks Haskap's sealing service where its jail has it: at the spec's
+# place, or on Windows, whose jail has no /run, where the jail's environment says (that variable
+# rewritten there); with none there, nothing is sealed and none is asked.
+def test_a_session_asks_the_sealing_service_where_its_jail_has_it(tmp_path, monkeypatch):
+    from adapters._shared.injail import project_session
+    from harness.runtime import winsock_unix
+
+    sock = tmp_path / "seal.sock"
+    listener = winsock_unix.unix_listen(str(sock))
+    asked: list[bytes] = []
+
+    def serve():
+        conn, _ = listener.accept()
+        with conn:
+            asked.append(conn.recv(1 << 16))
+            conn.sendall(b'{"home": "sealed-home"}\n')
+
+    threading.Thread(target=serve, daemon=True).start()
+    monkeypatch.delenv(project_session.SKILLS_SOCKET_ENV, raising=False)
+    inside = "/run/haskap-skills.sock"
+    try:
+        if sys.platform == "win32":
+            assert project_session._ask_seal({"seal": inside}, {"cwd": "x"}) is None
+            monkeypatch.setenv(project_session.SKILLS_SOCKET_ENV, str(sock))
+            spec = {"seal": inside}
+        else:
+            spec = {"seal": str(sock)}
+        assert project_session._ask_seal(spec, {"cwd": "x"}) == {"home": "sealed-home"}
+        assert json.loads(asked[0]) == {"copilot": {"cwd": "x"}}
+    finally:
+        listener.close()
+
+
+# On Windows a hosted Codex session's folder's own MCP server is served over HTTP by the program
+# serving Haskap's own (Codex starts no stdio server in its sandbox): added to that program's
+# spec in its command, never a file, through Haskap's checked server, its variables in this
+# process's environment, Haskap's check where the jail's environment says it is.
+def test_a_codex_sessions_own_server_is_served_where_codex_reaches_it(tmp_path, monkeypatch):
+    from adapters._shared.injail import project_session
+
+    folder = tmp_path / "ws"
+    (folder / ".codex").mkdir(parents=True)
+    (folder / ".codex" / "config.toml").write_text(
+        '[mcp_servers.probe]\ncommand = "probe-server"\nargs = ["--x"]\nenv = {A = "1"}\n'
+        'env_vars = ["PROBE_ENV"]\n', encoding="utf-8")
+    spec_file = tmp_path / "servers.json"
+    spec_file.write_text(json.dumps({"servers": {"haskap-ask": {"port": 1}},
+                                     "drop": ["HASKAP_CODEX_GRANT"]}), encoding="utf-8")
+    monkeypatch.setenv("HASKAP_RISK_SOCKET", "C:/real/risk.sock")
+    served: dict = {}
+    over = project_session._served(served, folder, "probe", {
+        "command": "checked-server", "args": ["-c", "probe-server --x"],
+        "env": {"A": "1", "HASKAP_CODEX_GRANT": "", "HASKAP_RISK_SOCKET": "/run/risk"}},
+        {"command": "probe-server", "env_vars": ["PROBE_ENV", 3]})
+    port = served["probe"]["port"]
+    assert over == [f'mcp_servers.probe.url="http://127.0.0.1:{port}/mcp"',
+                    'mcp_servers.probe.bearer_token_env_var="HASKAP_MCP_TOKEN"']
+    assert served["probe"]["command"] == "checked-server" and served["probe"]["pass"] == ["PROBE_ENV"]
+    assert served["probe"]["cwd"] == os.path.join(str(folder), ".")
+    env = served["probe"]["env"]
+    assert {k: os.environ[v] for k, v in env.items()} == {
+        "A": "1", "HASKAP_CODEX_GRANT": "", "HASKAP_RISK_SOCKET": "C:/real/risk.sock"}
+    command = ["python", "-I", str(tmp_path / "codex_mcp_stdio_http.py"), str(spec_file), "--",
+               "codex", "exec", "x"]
+    given = project_session._with_served(command, served)
+    assert given[:3] == command[:3] and given[4:] == command[4:]
+    assert json.loads(given[3]) == {"servers": {"haskap-ask": {"port": 1}, **served},
+                                    "drop": ["HASKAP_CODEX_GRANT"]}
+    # (Given again, from the spec in the command itself.)
+    again = project_session._with_served(given, {"other": {"port": 2}})
+    assert set(json.loads(again[3])["servers"]) == {"haskap-ask", "probe", "other"}
+    with pytest.raises(project_session.Refused, match="no program serving them"):
+        project_session._with_served(["codex", "exec", "x"], served)
 
 
 # A hosted session's plugins: each marketplace the working copy names pinned and fetched before
@@ -611,8 +721,9 @@ def test_a_hosted_copilot_session_is_given_its_folders_plugins(tmp_path, monkeyp
 
 # Returns: A Chat Completions step for one of Bernstein's attempts on an agent whose shell tool
 #   is ``shell`` (``extra`` its other arguments): its folder's project MCP server's ping (where
-#   it is offered), the file (WRITE: on Windows in PowerShell, each agent's shell there), then
-#   done; a review's score.
+#   it is offered), the file (WRITE: on Windows in PowerShell, each agent's shell there, but a
+#   "bash" tool's, a POSIX shell there too: pi's, Haskap's confined BusyBox one), then done; a
+#   review's score.
 def chat_steps(shell: str, extra: dict, ping_name: str = ""):
     def steps(body):
         flat = json.dumps(body)
@@ -624,9 +735,13 @@ def chat_steps(shell: str, extra: dict, ping_name: str = ""):
         done = sum(1 for m in body.get("messages") or [] if m.get("role") == "tool")
         ping = ping_name or next((t for t in tools if t and t.endswith("ping")), "")
         plan = [*([(ping, {})] if ping else []),
-                (shell, {**extra, "command": WRITE})]
+                (shell, {**extra, "command": POSIX_WRITE if shell == "bash" else WRITE})]
         return plan[done] if done < len(plan) else "Done: hello.txt written."
     return steps
+
+
+# The file written in a POSIX shell (chat_steps).
+POSIX_WRITE = "printf 'hello from bernstein\\n' > hello.txt"
 
 
 SHELLS = {"gemini-cli": ("run_shell_command", {}, ""),

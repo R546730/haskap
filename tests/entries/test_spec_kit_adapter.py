@@ -601,7 +601,10 @@ def test_its_workflow_launch_puts_haskaps_hosted_agent_first_on_its_path(tmp_pat
         cplan = _runner().prepare(_ctx(tmp_path / "codex", "integration: codex\nAdd x.\n",
                                        point="workflow", model="openai/gpt-5.4"))
         (jail,) = [j for j in cplan.agent_jails if j.host == "codex"]
-        assert jail.binary.name == "codex" and "skills-launch" in str(jail.binary)
+        # (Its launcher's sh text; on Windows run by BusyBox's sh through codex.exe beside it.)
+        launch = jail.binary.with_suffix("") if WINDOWS else jail.binary
+        assert launch.name == "codex" and "skills-launch" in str(jail.binary)
+        assert jail.binary.name == ("codex.exe" if WINDOWS else "codex")
         assert cplan.offered_skills in jail.ro and cplan.offered_skills in cplan.sealed
         cgot = json.loads((tmp_path / "codex" / "scratch" / "specify-workflow.json").read_text(encoding="utf-8")
                           if (tmp_path / "codex" / "scratch" / "specify-workflow.json").exists()
@@ -609,8 +612,45 @@ def test_its_workflow_launch_puts_haskaps_hosted_agent_first_on_its_path(tmp_pat
         cwrapper = (Path(cplan.env["PATH"].split(os.pathsep)[0]) / "codex").read_text(
             encoding="utf-8")
         assert "skills_client.py" in cwrapper and "--haskap-skills-home" in cwrapper
-        assert "--haskap-skills-home" in jail.binary.read_text(encoding="utf-8")
+        assert "--haskap-skills-home" in launch.read_text(encoding="utf-8")
         assert not cgot or cgot["before"][0][:4] == ["init", "--here", "--integration", "codex"]
+
+
+# Codex's own jail's launcher starts Codex for `codex exec` only, its home a checked copy of the
+# call's skills (one of Haskap's in the folder of checked copies, call-<n>.codex); another home,
+# or another use, starts nothing. (On Windows it is a program, its sh text run by BusyBox's sh,
+# and the folder's path is Windows' own, with backslashes.)
+def test_codexs_own_jail_starts_it_only_with_a_checked_copy_of_the_calls_skills(tmp_path):
+    import subprocess
+
+    from adapters._shared import host_agents
+    from tests.entries.test_bernstein_adapter import _runnable
+
+    stand = tmp_path / "codex-standin"
+    stand.write_text("#!/bin/sh\nfor a do printf 'arg %s\\n' \"$a\"; done\n", encoding="utf-8")
+    stand.chmod(0o755)
+    offered = tmp_path / "offered"
+    home = offered / "call-3.codex"
+    (home / ".agents" / "skills").mkdir(parents=True)
+    (tmp_path / "elsewhere" / "call-3.codex" / ".agents" / "skills").mkdir(parents=True)
+    launcher = host_agents.write_launcher(tmp_path / "skills-launch" / "codex", _runnable(stand),
+                                          offered)
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path),
+           **({"SystemRoot": os.environ["SystemRoot"]} if WINDOWS else {})}
+
+    def run(*args: str):
+        return subprocess.run([str(launcher), *args], capture_output=True, text=True, env=env,
+                              timeout=60, check=False)
+
+    done = run("exec", host_agents.SKILLS_HOME_OPTION, str(home), "Do it.")
+    assert done.returncode == 0, done.stderr
+    args = [ln[4:] for ln in done.stdout.splitlines() if ln.startswith("arg ")]
+    assert args[0] == "exec" and args[-1] == "Do it." and host_agents.SKILLS_HOME_OPTION not in args
+    for other in (tmp_path / "elsewhere" / "call-3.codex", offered / "call-x.codex"):
+        refused = run("exec", host_agents.SKILLS_HOME_OPTION, str(other), "Do it.")
+        assert refused.returncode == 64 and "has not checked" in refused.stderr, refused
+    assert run("exec", "Do it.").returncode == 64
+    assert run("login").returncode == 64
 
 
 # Its shell step's line: it marks that it ran and counts the grant's variable it was given. On
@@ -653,16 +693,25 @@ steps:
 """.replace("AFTER", AFTER)
 
 
-# Returns: The stand-in model's reply: for the prompt step's request, its Bash command writing
-#   built.txt, then (after the command's result) "Done."; "Done." to any other request.
+# The command a prompt step's agent runs: it writes built.txt (on Windows in PowerShell, the
+# shell Claude Code's PowerShell tool and Codex run it in there).
+BUILD = ("'built' | Out-File -Encoding ascii built.txt" if WINDOWS else
+         "echo built > built.txt")
+
+
+# Returns: The stand-in model's reply: for the prompt step's request, its shell command writing
+#   built.txt (BUILD), then (after the command's result) "Done."; "Done." to any other request.
 def _model(body: dict) -> dict:
     flat = json.dumps(body)
     done = any(isinstance(m.get("content"), list) and any(
         isinstance(b, dict) and b.get("type") == "tool_result" for b in m["content"])
         for m in body.get("messages") or [])
     if "HASKAP-PROMPT-STEP" in flat and not done:
-        content = [{"type": "tool_use", "id": "toolu_1", "name": "Bash",
-                    "input": {"command": "echo built > built.txt", "description": "build"}}]
+        # (Its shell tool: Bash, or on Windows its PowerShell tool, adapters/claude_code_adapter.)
+        tools = [t.get("name") for t in body.get("tools") or [] if isinstance(t, dict)]
+        content = [{"type": "tool_use", "id": "toolu_1",
+                    "name": "PowerShell" if "PowerShell" in tools else "Bash",
+                    "input": {"command": BUILD, "description": "build"}}]
         stop = "tool_use"
     else:
         content, stop = [{"type": "text", "text": "Done."}], "end_turn"
@@ -762,7 +811,7 @@ def test_its_workflow_runs_its_steps_on_haskaps_claude_code_and_asks_its_gate(tm
     offered = [json.loads(x) for x in (tmp_path / "offered-skills.jsonl").read_text(encoding="utf-8").splitlines()]
     assert offered and {o["status"] for o in offered} == {"offered"}, offered
     # Its command was checked by Haskap (Claude Code's hook, and at exec).
-    assert any("echo built > built.txt" in c for c in checker.asked), checker.asked
+    assert any(BUILD in c for c in checker.asked), checker.asked
     # Its gate was asked of the person, its options the choices; approved, the run went on.
     assert [q["question"].splitlines()[-1] for q in asked] == ["Keep what the agent built?"]
     assert [c["label"] for c in asked[0]["choices"]] == ["approve", "reject"]
@@ -845,7 +894,7 @@ def _run_codex_flow(tmp_path: Path):
         done = any(isinstance(i, dict) and i.get("type") == "function_call_output"
                    for i in body.get("input") or [])
         if "HASKAP-PROMPT-STEP" in flat and not done:
-            return call("exec_command", {"cmd": "echo built > built.txt"})
+            return call("exec_command", {"cmd": BUILD})
         return text("Done.")
 
     ws = tmp_path / "ws"
@@ -884,7 +933,7 @@ def test_its_workflow_runs_codex_in_a_jail_of_its_own_with_spec_kits_skills_chec
     assert {o["cwd"] for o in offered} == {str(ws)}
     # Its prompt step's command, checked by Haskap, wrote into the working copy.
     assert (ws / "built.txt").read_text(encoding="utf-8") == "built\n"
-    assert any("echo built > built.txt" in c for c in checker.asked), checker.asked
+    assert any(BUILD in c for c in checker.asked), checker.asked
 
 
 # Codex is offered the checked skills in a home of their own (call-<n>.codex, outside the

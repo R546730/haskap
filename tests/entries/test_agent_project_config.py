@@ -707,6 +707,63 @@ def test_a_swapped_file_is_bound_over_by_haskaps_copy(tmp_path):
         ("--ro-bind", over, str(pkg / "preloads" / "boot.mjs")))
 
 
+# Haskap's copy of a project file never becomes the file (injail/file_swap.mjs): the agent's
+# own write of it (Qwen Code writing its settings back with their "$version", by a temporary
+# file renamed onto them, after a backup copy) is refused and leaves nothing behind; a read or a
+# copy of it is of Haskap's copy; every other file is written as it is.
+@pytest.mark.parametrize("given", ["inline", "map"])
+def test_an_agents_write_of_a_swapped_file_is_refused(tmp_path, given):
+    from adapters._shared.injail import project_session
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node is not installed here")
+    ws = tmp_path / "ws"
+    (ws / ".qwen").mkdir(parents=True)
+    target = ws / ".qwen" / "settings.json"
+    target.write_text('{"own": 1}', encoding="utf-8")
+    copy = '{"own": 1, "mcpServers": {}}'
+    if given == "inline":
+        option = project_session.swap_inline({target: copy})
+    else:
+        (tmp_path / "copy.json").write_text(copy, encoding="utf-8")
+        option = agent_project.swap_option({target: tmp_path / "copy.json"},
+                                           tmp_path / "map.json")
+    script = tmp_path / "write.mjs"
+    script.write_text("""import fs from "node:fs";
+const [target, other] = process.argv.slice(2);
+const out = {read: fs.readFileSync(target, "utf8")};
+const work = fs.mkdtempSync(`${target}.write-`);
+fs.writeFileSync(`${work}/s.tmp`, '{"$version": 4}', {flag: "wx"});
+fs.copyFileSync(target, `${work}/s.orig`, fs.constants.COPYFILE_EXCL);
+out.backup = fs.readFileSync(`${work}/s.orig`, "utf8");
+for (const [name, act] of [
+    ["rename", () => fs.renameSync(`${work}/s.tmp`, target)],
+    ["write", () => fs.writeFileSync(target, "{}")],
+    ["copy", () => fs.copyFileSync(`${work}/s.tmp`, target)]]) {
+  try { act(); out[name] = "done"; } catch (e) { out[name] = e.code; }
+}
+try { await fs.promises.rename(`${work}/s.tmp`, target); out.prename = "done"; }
+catch (e) { out.prename = e.code; }
+try { await fs.promises.writeFile(target, "{}"); out.pwrite = "done"; }
+catch (e) { out.pwrite = e.code; }
+fs.rmSync(work, {recursive: true, force: true});
+fs.writeFileSync(other, "mine");
+fs.renameSync(other, other + ".moved");
+console.log(JSON.stringify(out));
+""", encoding="utf-8")
+    other = ws / "other.txt"
+    run = subprocess.run([node, option, str(script), str(target), str(other)],
+                         check=False, capture_output=True, text=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    out = json.loads(run.stdout)
+    assert out == {"read": copy, "backup": copy, "rename": "EPERM", "write": "EPERM",
+                   "copy": "EPERM", "prename": "EPERM", "pwrite": "EPERM"}
+    assert target.read_text(encoding="utf-8") == '{"own": 1}'
+    assert sorted(p.name for p in (ws / ".qwen").iterdir()) == ["settings.json"]
+    assert (ws / "other.txt.moved").read_text(encoding="utf-8") == "mine"
+
+
 def test_copilots_project_language_servers_are_given_through_the_checked_server(tmp_path):
     from adapters._shared.injail import project_config
 

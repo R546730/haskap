@@ -13,7 +13,9 @@
 #   SPEC (a JSON file): {"servers": {name: {"port", "command", "args", "cwd", "env": {variable:
 #   the variable of this program's environment holding its value}, "pass": [variable...]}},
 #   "drop": [variable...]}. Values are read from the
-#   environment so the jail rewrites a place it names as it rewrites every variable.
+#   environment so the jail rewrites a place it names as it rewrites every variable. SPEC may be
+#   that JSON itself (a hosted Codex session's step adds its folder's own servers to Haskap's:
+#   adapters/_shared/injail/project_session.py).
 #   A server is started with BASE and the variables its "pass" names of this program's
 #   environment, never the run's grant (``drop``) or the bridge's token, and its own variables.
 # Used by: adapters/codex_adapter/runner.py (_windows_mcp), copied with codex_mcp_http.py and
@@ -78,8 +80,11 @@ def main(argv: list[str]) -> int:
     import codex_mcp_http
     import mcp_bridge
 
-    with open(argv[1], encoding="utf-8") as f:
-        spec = json.load(f)
+    if argv[1].startswith("{"):
+        spec = json.loads(argv[1])
+    else:
+        with open(argv[1], encoding="utf-8") as f:
+            spec = json.load(f)
     token = os.environ.get(codex_mcp_http.TOKEN_ENV, "")
     if len(token) < 32:
         sys.stderr.write(f"codex_mcp_stdio_http.py: no token in {codex_mcp_http.TOKEN_ENV}\n")

@@ -80,6 +80,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import claude_settings
 import pi_filter
 import project_config
 
@@ -93,6 +94,9 @@ except ImportError:
 MARK = "--haskap-project-session"
 SWAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "file_swap.mjs")
 REFUSED = 64
+# The variable naming Haskap's skill and sealing service where a jail has it elsewhere than at
+# the spec's "seal" (harness.entries.rendered_skills.SOCKET_ENV).
+SKILLS_SOCKET_ENV = "HASKAP_SKILLS_SOCKET"
 
 
 class Refused(Exception):
@@ -137,10 +141,14 @@ def gemini(spec: dict, folder: Path, command: list[str]):
     why = project_config.gemini_refusal(folder)
     if why:
         raise Refused(why)
+    # (On Windows, where it runs hooks in Windows PowerShell, Haskap's hook runner is started
+    # as Haskap's own hooks are there, by this Python, the jail's own; its tool caller a
+    # program of its own: host_agents.session_spec.)
     copy, names, hooks, said = project_config.gemini_settings(
         folder, spec["server"], spec["shell"], None,
         project_config.risk_value(spec.get("risk_socket") or ""), spec.get("own") or (),
-        spec["grant"])
+        spec["grant"], tool_call=spec.get("tool_call") or project_config.TOOL_CALL,
+        hook_line=_windows_hook_line if sys.platform == "win32" else None)
     path = folder / project_config.GEMINI_SETTINGS
     text = json.dumps(copy) if copy is not None else _as_is(path)
     given = [*(f"MCP server {n}" for n in names),
@@ -165,7 +173,8 @@ def qwen(spec: dict, folder: Path, command: list[str]):
         spec.get("own") or (), spec["grant"])
     # (Its tool commands by the checked shell, as Gemini CLI's: Haskap's tool caller told the
     # call command in the environment the agent is started with, this process's.)
-    copies, tool_env, s = project_config.qwen_tools(folder, copies, spec["shell"], spec["grant"])
+    copies, tool_env, s = project_config.qwen_tools(folder, copies, spec["shell"], spec["grant"],
+                                                    spec.get("tool_call"))
     said += s
     os.environ.pop(project_config.TOOL_CALL_ENV, None)
     os.environ.update(tool_env)
@@ -352,6 +361,11 @@ def _copilot_plugins(spec: dict, folder: Path) -> tuple[list[dict], list[str]]:
 # Errors: Refused when it refuses, or does not answer as it should.
 def _ask_seal(spec: dict, req: dict) -> dict | None:
     where = spec.get("seal") or ""
+    if sys.platform == "win32" and where.startswith("/run/"):
+        # A Windows jail has no /run: the socket is where the jail's environment says
+        # (harness.entries.rendered_skills.SOCKET_ENV, rewritten there; an orchestrator that
+        # filters its agents' environment lets it through, host_agents.JAIL_PLACES).
+        where = os.environ.get(SKILLS_SOCKET_ENV, "")
     if not where or not os.path.exists(where):
         return None
     try:
@@ -521,7 +535,25 @@ def codex_folder(command: list[str], cwd: str) -> Path:
     return Path(os.path.join(cwd, found))
 
 
-# Returns: As ``gemini``, for Codex.
+# Returns: The line Windows PowerShell runs Haskap's hook runner ``hook`` by, told the hook
+#   list ``target`` and the hook ``hook_id`` (project_config.hook_command's ``line``): by this
+#   Python, the jail's own, as Haskap's own hooks are run there (claude_settings.windows_hook).
+def _windows_hook_line(hook: str, target: str, hook_id: str) -> str:
+    return claude_settings.windows_hook([sys.executable, "-I", hook, target, hook_id])
+
+
+# The program that serves Codex's MCP servers over HTTP in its Windows sandbox, at the head of
+# its command there (adapters/codex_adapter/shim/codex_mcp_stdio_http.py SPEC --).
+CODEX_MCP_PROGRAM = "codex_mcp_stdio_http.py"
+# The variable holding the token Codex sends those servers (codex_adapter.runner.MCP_TOKEN_ENV).
+CODEX_MCP_TOKEN_ENV = "HASKAP_MCP_TOKEN"
+
+
+# Returns: As ``gemini``, for Codex. On Windows, where Codex starts no stdio MCP server in its
+#   sandbox (the named pipes it makes for one are refused there), a server the folder's
+#   configuration starts is served over HTTP by the program serving Haskap's own (_served,
+#   _with_served), and its hooks are lines Windows PowerShell runs, as Codex runs them there
+#   (their filter by this Python, the jail's own).
 def codex(spec: dict, folder: Path, command: list[str]):
     present = (folder / project_config.CODEX_CONFIG).exists()
     if not spec.get("trust"):
@@ -529,12 +561,16 @@ def codex(spec: dict, folder: Path, command: list[str]):
                 "project marked trusted; a task line `codex: --trust-project` marks it)")
                 ] if present else []
         return [], command, [], said
+    served: dict = {}
+    windows = {"serve": lambda name, wrapped, cfg: _served(served, folder, name, wrapped, cfg),
+               "line": claude_settings.windows_hook,
+               "python": sys.executable} if sys.platform == "win32" else {}
     over, pre, _started, said = project_config.codex_config(
         folder, spec["server"], spec["shell"], spec.get("risk_socket") or "",
         spec.get("own") or (), spec["grant"],
         # (A key Haskap's command sets stays Haskap's; its PreToolUse hooks are added to.)
-        project_config.codex_keys(command) - {"hooks.PreToolUse"})
-    command = list(command)
+        project_config.codex_keys(command) - {"hooks.PreToolUse"}, **windows)
+    command = _with_served(list(command), served) if served else list(command)
     if pre:
         at = next((i for i, a in enumerate(command)
                    if a.startswith("hooks.PreToolUse=[") and i and command[i - 1] == "-c"), None)
@@ -549,6 +585,56 @@ def codex(spec: dict, folder: Path, command: list[str]):
                             *([f"{len(pre)} PreToolUse hooks"] if pre else []),
                             *(o.split("=", 1)[0] for o in over
                               if not o.startswith("mcp_servers."))], said
+
+
+# Returns: The `-c` settings of the folder's MCP server ``name`` (``wrapped``: its command line
+#   through Haskap's checked server; ``cfg``: the folder's own table) served over HTTP on a port
+#   of the jail's loopback, as Codex's adapter serves a working copy's on Windows
+#   (codex_adapter.runner._served), added to ``served``: started in its own cwd (``folder`` by
+#   default), given the variables its env_vars names, each of its own values in a variable of
+#   this process's environment, which the program serving it inherits; Haskap's check where the
+#   jail's environment says it is.
+def _served(served: dict, folder: Path, name: str, wrapped: dict, cfg: dict) -> list[str]:
+    import socket
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    values = dict(wrapped["env"])
+    if "HASKAP_RISK_SOCKET" in values and os.environ.get("HASKAP_RISK_SOCKET"):
+        values["HASKAP_RISK_SOCKET"] = os.environ["HASKAP_RISK_SOCKET"]
+    n = len(served)
+    env = {e: f"HASKAP_MCP_S{n}_{i}" for i, e in enumerate(sorted(values))}
+    os.environ.update({env[e]: v for e, v in values.items()})
+    cwd = cfg["cwd"] if isinstance(cfg.get("cwd"), str) and cfg["cwd"] else "."
+    passed = [v for v in cfg["env_vars"] if isinstance(v, str)] \
+        if isinstance(cfg.get("env_vars"), list) else []
+    served[name] = {"port": port, "command": str(wrapped["command"]),
+                    "args": [str(a) for a in wrapped["args"]],
+                    "cwd": os.path.join(str(folder), cwd), "env": env, "pass": passed}
+    k = f"mcp_servers.{name}"
+    return [f"{k}.url={project_config.toml_string(f'http://127.0.0.1:{port}/mcp')}",
+            f"{k}.bearer_token_env_var={project_config.toml_string(CODEX_MCP_TOKEN_ENV)}"]
+
+
+# Returns: ``command`` with ``served`` (_served's) added to what the program at its head serves
+#   (CODEX_MCP_PROGRAM SPEC --): its spec, Haskap's file (sealed), given with them in the command
+#   itself, which no other session's agent can change before it is read, as a file could be.
+# Errors: Refused where the command has no such program.
+def _with_served(command: list[str], served: dict) -> list[str]:
+    at = next((i for i, a in enumerate(command[:-2])
+               if os.path.basename(a) == CODEX_MCP_PROGRAM and command[i + 2] == "--"), None)
+    if at is None:
+        raise Refused("its MCP servers cannot be served to Codex here (its command has no "
+                      "program serving them)")
+    given = command[at + 1]
+    if given.startswith("{"):
+        spec = json.loads(given)
+    else:
+        with open(given, encoding="utf-8") as f:
+            spec = json.load(f)
+    spec = {**spec, "servers": {**(spec.get("servers") or {}), **served}}
+    return [*command[:at + 1], json.dumps(spec, separators=(",", ":")), *command[at + 2:]]
 
 
 # Returns: (OpenCode's configuration for a session in ``folder``: ``base`` (the configuration

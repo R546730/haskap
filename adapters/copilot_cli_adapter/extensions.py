@@ -42,6 +42,8 @@ import tarfile
 import uuid
 from pathlib import Path
 
+from harness.runtime import file_lock
+
 HERE = Path(__file__).resolve().parent
 SHIM = HERE / "shim"
 BOOTSTRAP = "haskap_extension_bootstrap.mjs"
@@ -132,7 +134,9 @@ def _unpack(binary: Path, into: Path) -> None:
 
 # Returns: The package of the pinned ``binary`` unpacked in its cache folder ``cache_home``
 #   (COPILOT_CACHE_HOME: pkg/<platform>/<version>, where it looks for it), as its loader would
-#   unpack it there (into a folder of its own first, then moved into place).
+#   unpack it there (into a folder of its own first, then moved into place: on Windows tried
+#   again for a moment while the virus scanner still reads what was just written, file_lock
+#   .replace).
 # Errors: ValueError as _unpack; OSError when the folder cannot be written.
 def unpack(binary: Path, cache_home: Path) -> Path:
     platform, version = _platform(binary)
@@ -144,7 +148,7 @@ def unpack(binary: Path, cache_home: Path) -> Path:
     try:
         tmp.mkdir()
         _unpack(Path(binary), tmp)
-        os.rename(tmp, final)
+        file_lock.replace(tmp, final)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return final

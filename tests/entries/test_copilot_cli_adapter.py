@@ -490,6 +490,39 @@ def test_its_extensions_are_given_with_the_tasks_lines(tmp_path, monkeypatch):
     assert runner.RUNNER.prepare(told).env[runner.PROMPT_MODE_ENV] == "true"
 
 
+# Its package is unpacked into a folder of its own, then moved into place in its cache folder:
+# on Windows, where a file another process still has open (the virus scanner reading what was
+# just written) refuses that move for a moment, it is tried again until it is let go.
+def test_its_package_is_moved_into_place_once_what_holds_it_lets_go(tmp_path, monkeypatch):
+    import threading
+    import time
+
+    from adapters.copilot_cli_adapter import extensions
+
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "package.json").write_text(
+        '{"os": ["win32"], "cpu": ["x64"], "version": "9.9.9"}', encoding="utf-8")
+    held = threading.Event()
+
+    def unpack(_binary, into):
+        (into / "index.js").write_text("// package", encoding="utf-8")
+        (into / extensions.COMPLETE).write_bytes(b"")
+        reader = open(into / "index.js", "rb")  # noqa: SIM115
+
+        def let_go():
+            time.sleep(0.5)
+            reader.close()
+
+        threading.Thread(target=let_go, daemon=True).start()
+        held.set()
+
+    monkeypatch.setattr(extensions, "_unpack", unpack)
+    final = extensions.unpack(tmp_path / "bin" / "copilot", tmp_path / "cache")
+    assert held.is_set() and final == tmp_path / "cache" / "pkg" / "win32-x64" / "9.9.9"
+    assert (final / "index.js").read_text(encoding="utf-8") == "// package"
+    assert [p.name for p in final.parent.iterdir()] == ["9.9.9"]
+
+
 # The person's own extensions (their Copilot folder's, $COPILOT_HOME or ~/.copilot, as upstream
 # reads them) are given in a run given its extensions: each folder copied into the run's own
 # extensions folder (writable, as upstream's is, the copy the run's alone), its links followed,

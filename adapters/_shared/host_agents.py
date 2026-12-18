@@ -910,8 +910,8 @@ def prepare(ctx, host: str, bin_dir: Path, *, interactive: bool = False,
                                       *(Path(d) / ".codex" for d in dirs))))
     launcher = None
     if host == "codex" and own_jail and rendered_skills:
-        launcher = safe_write_program(scratch / "skills-launch" / "codex",
-                                      launcher_text(Path(binary), Path(offered)))
+        launcher = write_launcher(scratch / "skills-launch" / "codex", Path(binary),
+                                  Path(offered))
     spec = None
     hosts: tuple[str, ...] = ()
     http_hosts: tuple[str, ...] = ()
@@ -1097,6 +1097,7 @@ def session_spec(ctx, host: str, flags: tuple[str, ...], env: dict, bin_dir: Pat
     server = write_checked_server(bin_dir.parent / "checked-server")
     sealed, ro = [server.parent], []
     shell = None
+    extra: dict = {}
     if host == "copilot-cli" and sys.platform == "win32":
         # (On Windows Copilot CLI runs a hook's "powershell" line, in its pinned PowerShell 7:
         # Haskap's checked PowerShell on that one, as its own adapter gives a working copy's.)
@@ -1104,12 +1105,21 @@ def session_spec(ctx, host: str, flags: tuple[str, ...], env: dict, bin_dir: Pat
 
         shell = write_checked_powershell(bin_dir.parent / "checked-shell", copilot.pwsh())
         sealed.append(shell.parent)
+    elif host in ("gemini-cli", "qwen-code", "codex") and sys.platform == "win32":
+        # (On Windows Gemini CLI, Qwen Code and Codex run a project's hooks, and the first two
+        # its tool commands, in Windows PowerShell: Haskap's checked PowerShell, and a tool
+        # caller that is a program of its own, as their own adapters give a working copy's.)
+        shell = write_checked_powershell(bin_dir.parent / "checked-shell")
+        sealed.append(shell.parent)
+        if host != "codex":
+            call = write_tool_call(bin_dir.parent / "tool-call")
+            sealed.append(call.parent)
+            extra["tool_call"] = str(call)
     elif host in ("gemini-cli", "qwen-code", "copilot-cli", "codex"):
         shell = write_checked_shell(bin_dir.parent / "checked-shell")
         sealed.append(shell.parent)
     own: list[str] = []
     grant, trust, pylib = "", False, ""
-    extra: dict = {}
     if host == "gemini-cli":
         from adapters.gemini_cli_adapter import runner as gemini
 
@@ -2118,7 +2128,9 @@ SKILLS_HOME_OPTION = "--haskap-skills-home"
 #   (SKILLS_HOME_OPTION), which must be one of Haskap's under ``offered`` (call-<n>, with its
 #   .agents/skills), else nothing starts; the commands Codex runs keep the jail's real HOME.
 def launcher_text(binary: Path, offered: Path) -> str:
-    codex, root = shlex.quote(str(binary)), str(Path(offered))
+    # (The folder of checked copies with its separator, as the relay names a copy in it:
+    # Windows' own path there, with backslashes.)
+    codex, root = shlex.quote(str(binary)), shlex.quote(os.path.join(str(Path(offered)), ""))
     refuse = ('{ echo "codex: Haskap has not checked this call\'s skills, so Codex was not '
               'started" >&2; exit 64; }')
     return "\n".join([
@@ -2137,15 +2149,31 @@ def launcher_text(binary: Path, offered: Path) -> str:
         f'  if [ "$a" = {SKILLS_HOME_OPTION} ]; then take=1; continue; fi',
         '  set -- "$@" "$a"',
         "done",
-        f'case "$home" in {shlex.quote(root)}/call-[0-9]*) ;; *) {refuse};; esac',
+        f'case "$home" in {root}call-[0-9]*) ;; *) {refuse};; esac',
         # (call-<n>, or call-<n>.codex: a copy of it for Codex alone, outside the plugin
         # folder, whose manifest would make Codex name each skill "<plugin>:<name>".)
-        f'n=${{home#{root}/call-}}; n=${{n%.codex}}',
+        # (The root quoted in the pattern, so a backslash of a Windows path is its own.)
+        f'n=${{home#{root}call-}}; n=${{n%.codex}}',
         f'case "$n" in *[!0-9]*|"") {refuse};; esac',
         f'[ -d "$home/.agents/skills" ] || {refuse}',
         'real_home=$HOME; export HOME="$home"',
         f'exec {codex} exec -c "shell_environment_policy.set.HOME=\\"$real_home\\"" "$@"',
     ]) + "\n"
+
+
+# Writes the launcher of Codex's own jail (launcher_text, for ``binary`` and ``offered``) as
+#   ``path``, as safe_write_program. Returns: what the jail starts: ``path``, or on Windows,
+#   where only a program starts by its path, ``path``.exe beside it, which runs its sh text by
+#   BusyBox's sh (as a wrapper is run there: write_wrapper).
+def write_launcher(path: Path, binary: Path, offered: Path) -> Path:
+    written = safe_write_program(path, launcher_text(binary, offered))
+    if sys.platform != "win32":
+        return written
+    from harness.runtime import windows_launcher
+
+    return windows_launcher.write_command(path.with_suffix(".exe"),
+                                          [str(_busybox()), "sh", str(written)],
+                                          _system_python())
 
 
 def wrapper_text(h: Hosted) -> str:
@@ -3198,10 +3226,12 @@ def platform_wrapper_text(h: Hosted) -> str:
 
 # The jail's system Python as a wrapper names it (each of its helpers is run by it).
 SYSTEM_PYTHON = "/usr/bin/python3"
-# The variables naming a socket of the jail's /run (Haskap's check, its meter, its sign-in hold),
-# which on Windows a wrapper takes from the environment it is started with (wrapper_text), and an
+# The variables naming a socket of the jail's /run (Haskap's check, its meter, its sign-in hold,
+# its skill and sealing service), which on Windows a wrapper (wrapper_text) and its session-start
+# step (injail/project_session.py) take from the environment they are started with, and an
 # orchestrator that filters its agents' environment lets through (Bernstein's, on Windows).
-JAIL_PLACES = ("HASKAP_RISK_SOCKET", "HASKAP_METER_SOCKET", SIGNIN_SOCKET_ENV)
+JAIL_PLACES = ("HASKAP_RISK_SOCKET", "HASKAP_METER_SOCKET", SIGNIN_SOCKET_ENV,
+               "HASKAP_SKILLS_SOCKET")
 
 
 # The way out's address in the jail as a Linux jail has it (harness.entries.broker.PROXY_PORT),
