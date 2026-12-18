@@ -5,7 +5,8 @@
 #   scripts); Claude Code given one plugin folder each, as its marketplace installs it, with
 #   its skills, agents, commands, Workflow scripts (the Workflow tool allowed, every agent a
 #   script starts on the run's model) and hooks, each command hook run through Haskap's
-#   command check first (adapters/_shared/injail/hook_check.py); Codex given the agents as
+#   command check first (adapters/_shared/injail/hook_check.py; on Windows its Windows form,
+#   windows_hook_check.py, which runs the hook's line in BusyBox's sh); Codex given the agents as
 #   agent roles and OpenCode as agents, with its commands; and, with the pinned Claude Code
 #   installed, a jailed run against a stand-in that lists every command and agent in its init,
 #   runs gh-cli's hooks through the check and starts one of fp-check's agents as shipped.
@@ -34,13 +35,23 @@ from harness.entries import broker, manifest, packs, registry
 from harness.paths import harness_root
 from tests.entries.test_skill_packs import _claude_plan, _ctx, _flag
 
-NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "the hook check runs inside the Linux or macOS jail by /usr/bin/python3, and Trail of "
-    "Bits Skills runs only there (its manifest names no Windows platform)"))
-
 ID = "trail-of-bits-skills"
 SHARED = harness_root() / "adapters" / "_shared" / "injail"
 HOOK_CHECK = SHARED / "hook_check.py"
+WINDOWS_HOOK_CHECK = SHARED / "windows_hook_check.py"
+
+
+# Returns: Why a plugin hook cannot run on this computer ("" when it can): on Windows its line
+#   runs in the pinned BusyBox's sh.
+def _no_hook_shell() -> str:
+    from harness.runtime import toolchains
+
+    if sys.platform == "win32" and toolchains.busybox() is None:
+        return "BusyBox, the shell a plugin hook runs in on Windows, is not installed"
+    return ""
+
+
+NEEDS_HOOK_SHELL = pytest.mark.skipif(bool(_no_hook_shell()), reason=_no_hook_shell() or "ready")
 COMMANDS = {"burpsuite-project-parser:burp-search", "constant-time-analysis:ct-check",
             "differential-review:diff-review", "entry-point-analyzer:entry-points",
             "firebase-apk-scanner:scan-apk", "git-cleanup:git-cleanup",
@@ -135,22 +146,32 @@ def test_sound_parts_of_a_plugin_pass(tmp_path):
     assert packs.plugin_problems(ok) == []
 
 
-@NOT_WINDOWS
+@NEEDS_HOOK_SHELL
 def test_each_command_hook_is_run_through_haskaps_check():
     from adapters._shared.injail import helper_bin
+    from adapters._shared.injail.claude_settings import windows_hook
+    from harness.runtime import toolchains
 
     gh = next(p for p in packs.pack_plugins(_entry()) if p.name == "gh-cli")
     doc = packs.checked_hooks(gh, SHARED)
     original = json.loads((gh.hooks / "hooks.json").read_text(encoding="utf-8"))
     # Started as Haskap starts its helpers here (helper_bin): `/usr/bin/python3 -I <script>`, or
     # the native haskap-helper with the script where one is built and current; either names
-    # hook_check.py.
+    # hook_check.py. On Windows the PowerShell line that runs windows_hook_check.py on Haskap's
+    # own interpreter, told BusyBox's sh.
     check = helper_bin.command(HOOK_CHECK, SHARED, "--")
     assert str(HOOK_CHECK) in check
     for event, groups in doc["hooks"].items():
         for i, group in enumerate(groups):
             for j, h in enumerate(group["hooks"]):
                 was = original["hooks"][event][i]["hooks"][j]["command"]
+                if sys.platform == "win32":
+                    assert h["shell"] == "powershell"
+                    assert h["command"] == windows_hook((
+                        sys.executable, "-I", str(WINDOWS_HOOK_CHECK), str(SHARED),
+                        str(toolchains.busybox()), "--", was))
+                    continue
+                assert "shell" not in h
                 assert h["command"].startswith(f"{check} ")
                 assert h["command"].endswith(was.replace("'", "'\"'\"'") + "'")
     fp = next(p for p in packs.pack_plugins(_entry()) if p.name == "fp-check")
@@ -169,27 +190,37 @@ class _Checker:
         return risk_checker.Decision(ok, "fine" if ok else "not this one")
 
 
+# Runs plugin hook ``command`` through Haskap's check as Claude Code would (hook_check.py by
+#   /usr/bin/python3; on Windows windows_hook_check.py by this interpreter, with BusyBox's sh),
+#   given a session's JSON on stdin and the run's risk socket ``sock``.
+# Returns: The finished process.
 def _hook(tmp_path: Path, command: str, sock: Path) -> subprocess.CompletedProcess:
-    return subprocess.run(["/usr/bin/python3", "-I", str(HOOK_CHECK), str(SHARED), "--",
-                           command], input='{"session_id": "s1"}', capture_output=True,
-                          text=True, timeout=30, check=False, cwd=tmp_path,
-                          env={"PATH": "/usr/bin:/bin", "TMPDIR": str(tmp_path),
-                               "HASKAP_RISK_SOCKET": str(sock),
-                               "CLAUDE_PLUGIN_ROOT": str(tmp_path / "plugin")})
+    env = {"PATH": "/usr/bin:/bin", "TMPDIR": str(tmp_path), "HASKAP_RISK_SOCKET": str(sock),
+           "CLAUDE_PLUGIN_ROOT": str(tmp_path / "plugin")}
+    argv = ["/usr/bin/python3", "-I", str(HOOK_CHECK), str(SHARED), "--", command]
+    if sys.platform == "win32":
+        from harness.runtime import toolchains
+
+        env.update(PATH=os.environ.get("PATH", ""), SYSTEMROOT=os.environ.get("SYSTEMROOT", ""))
+        argv = [sys.executable, "-I", str(WINDOWS_HOOK_CHECK), str(SHARED),
+                str(toolchains.busybox()), "--", command]
+    return subprocess.run(argv, input='{"session_id": "s1"}', capture_output=True, text=True,
+                          timeout=60, check=False, cwd=tmp_path, env=env)
 
 
-@NOT_WINDOWS
+@NEEDS_HOOK_SHELL
 def test_hook_check_asks_first_then_runs_the_hook_unchanged(tmp_path):
     from harness.entries.risk_service import RiskService
 
     sock = Path(tempfile.mkdtemp(prefix="hxk-", dir="/tmp")) / "risk.sock"
     service = RiskService(sock, _Checker(), agent=ID).start()
     _Checker.asked = []
+    root = str(tmp_path / "plugin")
     try:
         cmd = 'cat; echo " root=${CLAUDE_PLUGIN_ROOT:-.}"'
         r = _hook(tmp_path, cmd, sock)
-        assert r.returncode == 0 and r.stdout == f'{{"session_id": "s1"}} root={tmp_path}/plugin\n'
-        assert _Checker.asked == [f'cat; echo " root={tmp_path}/plugin"']
+        assert r.returncode == 0 and r.stdout == f'{{"session_id": "s1"}} root={root}\n', r
+        assert _Checker.asked == [f'cat; echo " root={root}"']
         # Allowed once, it is not asked about again in this session.
         assert _hook(tmp_path, cmd, sock).returncode == 0 and len(_Checker.asked) == 1
         r = _hook(tmp_path, "echo refuse-me > out.txt", sock)
@@ -387,14 +418,40 @@ def test_the_jailed_claude_code_lists_every_command_and_agent_and_runs_one(tmp_p
 
 
 # Haskap's check is one word to the shell however its folder is named: an installed app's
-# (/Applications/Haskap OSS.app on a Mac) or a checkout under a folder with a space in its name.
-def test_a_hooks_check_survives_a_folder_with_a_space(tmp_path):
+# (/Applications/Haskap OSS.app on a Mac) or a checkout under a folder with a space in its name;
+# on Windows each part one quoted word of the PowerShell line.
+def test_a_hooks_check_survives_a_folder_with_a_space(tmp_path, monkeypatch):
+    from adapters._shared.injail.claude_settings import windows_hook
+    from harness.runtime import toolchains
+
     shared = tmp_path / "Haskap OSS.app" / "injail"
+    busybox = tmp_path / "Busy Box" / "busybox.exe"
+    monkeypatch.setattr(toolchains, "busybox", lambda: busybox)
     doc = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
         {"type": "command", "command": "echo 'it ran'"}]}]}}
     command = packs.checked_hooks_of(tmp_path, shared, doc)["hooks"]["PreToolUse"][0]["hooks"][0]
+    if sys.platform == "win32":
+        assert command["shell"] == "powershell"
+        assert command["command"] == windows_hook((
+            sys.executable, "-I", str(shared / "windows_hook_check.py"), str(shared), str(busybox),
+            "--", "echo 'it ran'"))
+        assert f"'{shared / 'windows_hook_check.py'}'" in command["command"]
+        assert "'echo ''it ran'''" in command["command"]
+        return
     assert shlex.split(command["command"]) == [
         "/usr/bin/python3", "-I", str(shared / "hook_check.py"), str(shared), "--", "echo 'it ran'"]
+
+
+# On Windows a plugin's hooks need BusyBox's sh: without it they are refused, never given unchecked
+# or left to a shell that is not there.
+def test_without_busybox_a_windows_plugin_hook_is_refused(tmp_path, monkeypatch):
+    from harness.runtime import toolchains
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(toolchains, "busybox", lambda: None)
+    doc = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+    with pytest.raises(ValueError, match="BusyBox"):
+        packs.checked_hooks_of(tmp_path, SHARED, doc)
 
 
 # Claude Code's reading of a plugin's commands and agents (packs.plugin_commands,

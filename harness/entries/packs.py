@@ -909,7 +909,11 @@ def checked_hooks(p: PackPlugin, shared: Path) -> dict | None:
 
 # Returns: The hooks.json of hooks folder ``hooks`` (a pack plugin's, or a pack's own plugin's:
 #   pack.plugin) with every command hook's command run through Haskap's check first
-#   (checked_hooks).
+#   (checked_hooks). On Windows, where Claude Code runs Haskap's hooks in PowerShell and there is
+#   no /bin/sh, each is the PowerShell line (claude_settings.windows_hook, "shell": "powershell")
+#   that runs the check's Windows form (injail/windows_hook_check.py, on Haskap's own
+#   interpreter), which runs the hook's POSIX line in the pinned BusyBox's sh once allowed.
+# Errors: ValueError on Windows when BusyBox is not installed (a hook could not run).
 def checked_hooks_of(hooks: Path, shared: Path, doc: dict | None = None) -> dict:
     import copy
     import json
@@ -919,12 +923,28 @@ def checked_hooks_of(hooks: Path, shared: Path, doc: dict | None = None) -> dict
            else json.loads((hooks / "hooks.json").read_text(encoding="utf-8")))
     from adapters._shared.injail import helper_bin
 
-    check = helper_bin.command(shared / "hook_check.py", shared, "--")
+    if sys.platform == "win32":
+        from adapters._shared.injail.claude_settings import windows_hook
+        from harness.runtime import toolchains
+        from harness.subscription import codex_runtime
+
+        busybox = toolchains.busybox()
+        if busybox is None:
+            raise ValueError("a plugin's hooks run on Windows in BusyBox's sh, which is not "
+                             "installed yet (.\\setup.ps1 install busybox)")
+        head = (codex_runtime.system_python(), "-I", str(shared / "windows_hook_check.py"),
+                str(shared), str(busybox), "--")
+    else:
+        check = helper_bin.command(shared / "hook_check.py", shared, "--")
     for groups in doc.get("hooks", {}).values():
         for group in groups if isinstance(groups, list) else []:
             for h in group.get("hooks", []) if isinstance(group, dict) else []:
                 if isinstance(h, dict) and h.get("type") == "command":
-                    h["command"] = f"{check} {shlex.quote(str(h['command']))}"
+                    if sys.platform == "win32":
+                        h["command"] = windows_hook((*head, str(h["command"])))
+                        h["shell"] = "powershell"
+                    else:
+                        h["command"] = f"{check} {shlex.quote(str(h['command']))}"
     return doc
 
 
