@@ -719,6 +719,36 @@ def test_a_wrapper_finds_its_grant_in_its_orchestrator_but_a_confined_command_ca
     assert got.stdout == ""
 
 
+# The winning attempt's change reaches the working copy exactly as the attempt made it: its patch
+# kept as git wrote it, so a file's own CRLF line ends, an empty new file and a binary one all
+# apply (a patch read and written as text on Windows would have CRLF everywhere, which git apply
+# cannot read), and no line end converted (as Git for Windows' own core.autocrlf would).
+def test_the_winning_change_is_applied_exactly_as_the_attempt_made_it(tmp_path, monkeypatch):
+    if shutil.which("git") is None:
+        pytest.skip("git is not installed here")
+    monkeypatch.delenv("HASKAP_INJAIL", raising=False)
+    monkeypatch.syspath_prepend(str(ADAPTER / "shim"))
+    import haskap_bernstein_compete as c
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "README.md").write_text("A project.\n", encoding="utf-8")
+    base = tmp_path / "base"
+    sha = c.make_base(ws, base)
+    attempt = tmp_path / "attempt"
+    c._git("worktree", "add", "-q", "--detach", str(attempt), sha, cwd=base)
+    files = {"crlf.txt": b"one\r\ntwo\r\n", "empty.txt": b"", "bin.dat": bytes(range(256)),
+             "README.md": b"A project, changed.\n"}
+    for name, data in files.items():
+        (attempt / name).write_bytes(data)
+    patch = c.change_of(attempt, sha)
+    assert sorted(c.files_of(patch)) == sorted(files)
+    (tmp_path / "work").mkdir()
+    c.apply_winner(base, sha, patch, tmp_path / "work", ws)
+    for name, data in files.items():
+        assert (ws / name).read_bytes() == data, name
+
+
 # Windows: no process of a jail can read another's start environment, so Bernstein's own process
 # lets the grant's variable through its allow-list of its agents' variables (its shim), and closes
 # itself to every other process of the jail; nothing else of its environment is passed on.

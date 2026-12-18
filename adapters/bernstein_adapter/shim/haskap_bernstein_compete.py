@@ -54,8 +54,12 @@ SERVER_PORT = 8052
 SERVER_WAIT = 900 if sys.platform == "win32" else 90
 # The most of an attempt's change kept in the record of a run stopped at its limit.
 MAX_KEPT = 200_000
+# What every git command of its own is run with: its own name, no signing or hooks, and no line
+# end conversion (Git for Windows' own settings turn core.autocrlf on, which would give the
+# attempts, and then the working copy, each changed text file with CRLF line ends it never had).
 GIT_ID = ("-c", "user.name=Haskap", "-c", "user.email=haskap@localhost",
-          "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null")
+          "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
+          "-c", "core.autocrlf=false")
 
 
 # Returns: ``argv`` started through Haskap's tool shell (HASKAP_INJAIL/tool_shell.py): in a
@@ -109,6 +113,26 @@ def _git(*args: str, cwd: Path, check: bool = True) -> str:
     if check and out.returncode != 0:
         raise RuntimeError(f"git {' '.join(args)}: {out.stderr.strip()[:500]}")
     return out.stdout
+
+
+# Returns: The output of git ``args`` in ``cwd`` exactly as git wrote it, as text: its bytes
+#   read as UTF-8, any other byte kept as itself (surrogateescape, so ``exact_bytes`` gives them
+#   back), its line endings as they are. A patch read as _git reads text would lose a file's
+#   own carriage returns (on Windows each CRLF becomes LF) and be written back with CRLF line
+#   ends, which git apply cannot read.
+# Errors: RuntimeError when git fails.
+def _git_exact(*args: str, cwd: Path) -> str:
+    out = subprocess.run(confined(["git", *GIT_ID, *args]), cwd=cwd, capture_output=True,
+                         check=False)
+    if out.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)}: "
+                           f"{out.stderr.decode('utf-8', 'replace').strip()[:500]}")
+    return out.stdout.decode("utf-8", "surrogateescape")
+
+
+# Returns: ``text`` (_git_exact's) as the bytes git wrote.
+def exact_bytes(text: str) -> bytes:
+    return text.encode("utf-8", "surrogateescape")
 
 
 # Makes BASE a git repository holding the workspace's files (its own history left out) and
@@ -232,12 +256,12 @@ def checked(command: str, cwd: Path) -> tuple[bool, str]:
     return ask(command, str(cwd))
 
 
-# Returns: The attempt's change against BASE_SHA, as a binary git patch, Bernstein's own
-#   runtime files left out.
+# Returns: The attempt's change against BASE_SHA, as a binary git patch exactly as git wrote it
+#   (_git_exact), Bernstein's own runtime files left out.
 def change_of(worktree: Path, base_sha: str) -> str:
     _git("add", "-A", "--", ".", *(f":(exclude){p}" for p in OWN), cwd=worktree)
-    return _git("diff", "--cached", "--binary", base_sha, "--", ".",
-                *(f":(exclude){p}" for p in OWN), cwd=worktree)
+    return _git_exact("diff", "--cached", "--binary", base_sha, "--", ".",
+                      *(f":(exclude){p}" for p in OWN), cwd=worktree)
 
 
 # Puts the winning change into WORKSPACE: PATCH applied to a fresh worktree of BASE at
@@ -247,7 +271,7 @@ def change_of(worktree: Path, base_sha: str) -> str:
 def apply_winner(base: Path, base_sha: str, patch: str, work: Path, workspace: Path) -> None:
     fresh = work / "winner"
     _git("worktree", "add", "-q", "--detach", str(fresh), base_sha, cwd=base)
-    (work / "winner.patch").write_text(patch, encoding="utf-8")
+    (work / "winner.patch").write_bytes(exact_bytes(patch))
     _git("apply", "--binary", "--whitespace=nowarn", str(work / "winner.patch"), cwd=fresh)
     _git("add", "-A", cwd=fresh)
     rows = _git("diff", "--cached", "--name-status", "--no-renames", base_sha,
