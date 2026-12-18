@@ -5317,5 +5317,11 @@
  "Open it big": "大きく開く",
  "Phone": "スマートフォン",
  "This browser can’t show the page here. Open Haskap in Chrome, Edge or Firefox to see it.": "このブラウザではここにページを表示できません。Chrome、Edge、Firefox で Haskap を開くと表示できます。",
- "What it looks like": "実際の見た目"
+ "What it looks like": "実際の見た目",
+ "Delete all": "すべて削除",
+ "Delete everything in Trash?": "ゴミ箱の中身をすべて削除しますか？",
+ "Everything in Trash is deleted permanently: conversations with their messages and attached files, your agents with their saved models, and workflows. You cannot undo this.": "ゴミ箱の中身はすべて完全に削除されます。会話とそのメッセージや添付ファイル、あなたのエージェントとその保存されたモデル、そしてワークフローです。元に戻すことはできません。",
+ "Built-in agents stay in Trash: they can only be restored.": "組み込みエージェントはゴミ箱に残ります。復元することしかできません。",
+ "Some of these agents are used by workflows. Once they are deleted permanently, those workflows cannot get them back.": "これらのエージェントの一部はワークフローで使われています。完全に削除すると、それらのワークフローはエージェントを取り戻せません。",
+ "Some could not be deleted and are still in Trash: {names}.": "削除できなかったものがあり、ゴミ箱に残っています: {names}。"
 }

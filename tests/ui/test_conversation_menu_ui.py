@@ -239,6 +239,49 @@ def test_delete_undo_dont_ask_again_and_trash(ui, tmp_path, size):
         page.close()
 
 
+# Trash's Delete all: shown only while more than one thing in Trash can be deleted permanently,
+# it always asks first (Cancel focused, nothing deleted on Cancel), then deletes each through the
+# same route its own Delete permanently uses, and Trash is empty.
+@pytest.mark.parametrize("size", ["desktop", "phone"])
+def test_delete_all_empties_trash_after_asking(ui, tmp_path, size):
+    root = ui["state"].tickets_root
+    ids = [_conversation(ui, f"Fix the {w} report.") for w in ("weekly", "monthly", "yearly")]
+    page = _open(ui, tmp_path, size)
+
+    # Moves conversation cid to Trash through its route, as its menu's Delete does.
+    def trash(cid):
+        assert page.js(f"return (await post('/api/conversation/{cid}/trash', {{dont_ask: true}})).trashed")
+
+    # Opens Trash again and returns whether Delete all is there, once its items are drawn.
+    def opened(n):
+        page.js("location.hash = '#settings/system/trash'; render(); return 1")
+        return page.js(f"await until(() => document.querySelectorAll('[data-part=trash-item]').length === {n});"
+                       " return !!document.querySelector('[data-part=trash-purge-all]')")
+    try:
+        trash(ids[0])
+        assert opened(1) is False, "one thing in Trash: its own Delete permanently is enough"
+        trash(ids[1])
+        trash(ids[2])
+        assert opened(3) is True
+        _shot(page, "6-trash-delete-all", size)
+        page.click("[data-part=trash-purge-all]")
+        d = page.js("await until(() => document.querySelector('[data-part=purge-all-dialog]')"
+                    " && document.activeElement.id === 'purge-all-cancel', 3000);"
+                    " return document.querySelector('[data-part=purge-all-dialog]').innerText")
+        assert "Delete everything in Trash?" in d and "You cannot undo this." in d, d
+        _shot(page, "7-delete-all-dialog", size)
+        page.click("#purge-all-cancel")
+        assert all(conv.get(root, c)["trashed_at"] for c in ids), "Cancel deletes nothing"
+        page.click("[data-part=trash-purge-all]")
+        page.js("await until(() => document.getElementById('purge-all-confirm')); return 1")
+        page.click("#purge-all-confirm")
+        page.js("await until(() => document.querySelector('[data-part=trash]')"
+                " && /Trash is empty/.test(document.querySelector('[data-part=trash]').innerText), 10000); return 1")
+        assert not any((conversation.store() / f"{c}.json").exists() for c in ids)
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+
 # Settings, System, Conversations: asking again is a switch, reversible; moving inactive ones to
 # Trash is Never, 7 to 180 days or a custom number, refuses 0 and 3651 in words, says the server's
 # preview of what it would move, and saves; Never turns it off again.

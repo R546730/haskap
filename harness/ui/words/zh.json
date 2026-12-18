@@ -5317,5 +5317,11 @@
  "Open it big": "放大打开",
  "Phone": "手机",
  "This browser can’t show the page here. Open Haskap in Chrome, Edge or Firefox to see it.": "此浏览器无法在这里显示该页面。请在 Chrome、Edge 或 Firefox 中打开 Haskap 查看。",
- "What it looks like": "实际效果"
+ "What it looks like": "实际效果",
+ "Delete all": "全部删除",
+ "Delete everything in Trash?": "要清空回收站吗？",
+ "Everything in Trash is deleted permanently: conversations with their messages and attached files, your agents with their saved models, and workflows. You cannot undo this.": "回收站中的所有内容都将被永久删除：对话及其消息和附件、你的智能体及其保存的模型，以及工作流。此操作无法撤销。",
+ "Built-in agents stay in Trash: they can only be restored.": "内置智能体会留在回收站中：它们只能被恢复。",
+ "Some of these agents are used by workflows. Once they are deleted permanently, those workflows cannot get them back.": "其中一些智能体被工作流使用。永久删除后，这些工作流将无法找回它们。",
+ "Some could not be deleted and are still in Trash: {names}.": "有些内容无法删除，仍在回收站中：{names}。"
 }

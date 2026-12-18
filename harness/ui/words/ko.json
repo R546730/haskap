@@ -5317,5 +5317,11 @@
  "Open it big": "크게 열기",
  "Phone": "휴대전화",
  "This browser can’t show the page here. Open Haskap in Chrome, Edge or Firefox to see it.": "이 브라우저에서는 여기에 페이지를 표시할 수 없습니다. Chrome, Edge 또는 Firefox에서 Haskap을 열어 확인하세요.",
- "What it looks like": "실제 모습"
+ "What it looks like": "실제 모습",
+ "Delete all": "모두 삭제",
+ "Delete everything in Trash?": "휴지통의 모든 항목을 삭제할까요?",
+ "Everything in Trash is deleted permanently: conversations with their messages and attached files, your agents with their saved models, and workflows. You cannot undo this.": "휴지통의 모든 항목이 영구 삭제됩니다. 대화와 그 메시지 및 첨부 파일, 내 에이전트와 저장된 모델, 그리고 워크플로가 삭제됩니다. 되돌릴 수 없습니다.",
+ "Built-in agents stay in Trash: they can only be restored.": "기본 제공 에이전트는 휴지통에 남습니다. 복원만 할 수 있습니다.",
+ "Some of these agents are used by workflows. Once they are deleted permanently, those workflows cannot get them back.": "이 에이전트 중 일부는 워크플로에서 사용됩니다. 영구 삭제하면 그 워크플로는 에이전트를 되찾을 수 없습니다.",
+ "Some could not be deleted and are still in Trash: {names}.": "일부 항목은 삭제할 수 없어 휴지통에 남아 있습니다: {names}."
 }
