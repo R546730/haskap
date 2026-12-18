@@ -835,3 +835,39 @@ def test_its_inspector_needs_results_and_its_built_pages(tmp_path):
     plan = runner.RUNNER.prepare(dataclasses.replace(ctx, inputs={"results": tmp_path / "r"}))
     assert plan.argv[2] == "haskap_agsci_inspect" and "--results" in plan.argv
     assert tmp_path / "r" in plan.ro
+
+
+# Its study's agent, which runs in AI-Scientist-v3's own jail, is named to the broker with the
+# launch (LaunchPlan.hosted), so on Windows the jail is given what that agent's manifest
+# asks of a Windows jail. Its agent is a stand-in here (host_agents.prepare's Hosted), its
+# installation the files the study looks for.
+def test_its_agent_in_its_jail_is_named_with_the_launch(tmp_path, monkeypatch):
+    from adapters._shared import host_agents
+    from adapters.ai_scientist_v3_adapter import runner
+    from harness.entries.contract import RunContext
+
+    e = registry.get("ai-scientist-v3")
+    if e is None:
+        pytest.skip("AI-Scientist-v3 is not listed here")
+
+    def prepare(ctx, host, bin_dir, **kw):
+        return host_agents.Hosted(host=host, command=host_agents.COMMANDS.get(host, host),
+                                  binary=bin_dir / host, flags=(), env={}, bin_dir=bin_dir,
+                                  ro=(), rw=())
+
+    monkeypatch.setattr(host_agents, "prepare", prepare)
+    inst = tmp_path / "inst"
+    tex = runner.TEX_BINS.get(runner.platform_key(), runner.TEX_BINS["linux-x64"])
+    for rel in (runner.NODE, runner.HEADLESS, runner.TSX, f"{tex}/pdflatex"):
+        (inst / rel).parent.mkdir(parents=True, exist_ok=True)
+        (inst / rel).write_text("", encoding="utf-8")
+    for d in ("ws", "out", "scratch"):
+        (tmp_path / d).mkdir()
+    task = tmp_path / "task.md"
+    task.write_text("agent: opencode\nStudy it.\n", encoding="utf-8")
+    point = next(x for x in e.manifest.entry_points if x.id == "study")
+    ctx = RunContext(entry=e, entry_point=point, install_dir=inst, workspace=tmp_path / "ws",
+                     outputs_dir=tmp_path / "out", scratch=tmp_path / "scratch",
+                     inputs={"task": task}, connection="api_key", model="openai/gpt-4.1-mini",
+                     proxy_port=18080, proxy_token="hx-grant")
+    assert runner.RUNNER.prepare(ctx).hosted == ("opencode",)

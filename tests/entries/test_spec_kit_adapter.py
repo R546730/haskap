@@ -537,6 +537,32 @@ def test_only_its_agents_wrappers_are_started_with_the_grant(tmp_path):
         assert not shim.is_agent(args, shell, exe, env, str(agents)), args
 
 
+# Its workflow's agent, when it runs in Spec Kit's own jail, is named to the broker with the
+# launch (LaunchPlan.hosted), so on Windows the jail is given what that agent's manifest asks of
+# a Windows jail (a hosted Copilot CLI's pipes by their names); Codex, in a jail of its own, is
+# not. Its agents are stand-ins here (host_agents.prepare's Hosted).
+def test_its_agent_in_its_jail_is_named_with_the_launch(tmp_path, monkeypatch):
+    from adapters._shared import host_agents
+
+    if _entry() is None or install.installed(_entry()) is None:
+        pytest.skip("spec-kit is not installed here")
+
+    def prepare(ctx, host, bin_dir, *, own_jail=False, **kw):
+        return host_agents.Hosted(host=host, command=host_agents.COMMANDS.get(host, host),
+                                  binary=bin_dir / host, flags=(), env={}, bin_dir=bin_dir,
+                                  ro=(), rw=(), own_jail=own_jail)
+
+    monkeypatch.setattr(host_agents, "prepare", prepare)
+    monkeypatch.setattr(host_agents, "agent_jail", lambda h, connection, **kw: h.host)
+    for key, host, hosted in (("copilot", "copilot-cli", ("copilot-cli",)),
+                              ("codex", "codex", ())):
+        (tmp_path / key).mkdir()
+        plan = _runner().prepare(_ctx(tmp_path / key, f"integration: {key}\nAdd x.\n",
+                                      point="workflow", model="openai/gpt-4.1-mini"))
+        assert plan.hosted == hosted, key
+        assert (host in plan.agent_jails) == (not hosted)
+
+
 needs_workflow = pytest.mark.skipif(
     not _ready() or install.installed(registry.get("claude-code")) is None,
     reason="spec-kit or Claude Code is not installed here, no sandbox, or no exec check")

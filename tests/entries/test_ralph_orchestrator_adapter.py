@@ -381,6 +381,41 @@ def _fake_ctx(base: Path, connection: str, model: str):
                       risk_socket=broker.RISK_INSIDE)
 
 
+# Its agents that run in Ralph's own jail are named to the broker with the launch
+# (LaunchPlan.hosted), so on Windows the jail is given what each one's manifest asks of a Windows
+# jail (a hosted Copilot CLI's pipes by their names); with two connections each runs in a jail of
+# its own, and none is named. Its agents are stand-ins here (host_agents.prepare's Hosted).
+@pytest.mark.parametrize("point", ["review", "build"])
+def test_its_agents_in_its_jail_are_named_with_the_launch(tmp_path, monkeypatch, point):
+    import dataclasses
+
+    from adapters._shared import host_agents
+    from harness.entries.contract import Connection
+
+    e = _entry()
+    if e is None:
+        pytest.skip("Ralph is not listed here")
+
+    def prepare(ctx, host, bin_dir, *, own_jail=False, **kw):
+        return host_agents.Hosted(host=host, command=host_agents.COMMANDS.get(host, host),
+                                  binary=bin_dir / host, flags=(), env={}, bin_dir=bin_dir,
+                                  ro=(), rw=(), own_jail=own_jail)
+
+    monkeypatch.setattr(host_agents, "prepare", prepare)
+    ctx = _fake_ctx(tmp_path / "one", "api_key", "openai/gpt-5.4")
+    ctx = dataclasses.replace(ctx, entry_point=next(
+        x for x in e.manifest.entry_points if x.id == point))
+    plan = _runner().RUNNER.prepare(ctx)
+    assert plan.hosted == (host_agents.choose(ctx, e.manifest.agents),)
+    if point == "review":
+        two = dataclasses.replace(_fake_ctx(tmp_path / "two", "api_key", "openai/gpt-5.4"),
+                                  entry_point=ctx.entry_point, more=(Connection(
+                                      "anthropic_key", "anthropic/claude-sonnet-4-6",
+                                      "hx-" + "b" * 32),))
+        apart = _runner().RUNNER.prepare(two)
+        assert apart.hosted == () and len(apart.agent_jails) == 2
+
+
 # Returns: A git working copy at ``ws`` with one commit and an uncommitted change to it.
 def _repo(ws: Path) -> Path:
     ws.mkdir(parents=True)

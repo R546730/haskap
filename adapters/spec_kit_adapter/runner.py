@@ -557,6 +557,9 @@ class _Runner:
             # by Haskap: host_agents.offered_skills.)
             offered_skills=host_agents.offered_skills(inside,
                                                       offered_dir if rendered else None),
+            # Its agents that run in this jail, whose manifests' Windows needs the jail is given
+            # (a hosted Copilot CLI's pipes by their names).
+            hosted=host_agents.in_jail(inside),
             login_shell=next((h.login_shell for h in inside if h.login_shell), None),
             agent_jails=jails, meter_bound=bound,
             model_names=names, gemini_client=any(h.gemini_client for h in hosted),

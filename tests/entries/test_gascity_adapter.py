@@ -1308,6 +1308,9 @@ def test_an_opencode_or_pi_city_runs_its_terminal_with_its_own_controls(tmp_path
     ctx.inputs["task"].write_text(f"agent: {host}\n- Add a.txt\n", encoding="utf-8")
     lp = runner.RUNNER.prepare(ctx)
     assert lp.argv[lp.argv.index("--provider") + 1] == runner.PROVIDERS[host]
+    # Its agent runs in the city's own jail, named to the broker with the launch
+    # (LaunchPlan.hosted): on Windows that jail gets what the agent's manifest asks of one.
+    assert lp.hosted == (host,)
     h = host_agents.prepare(ctx, host, tmp_path / "bin2", interactive=True,
                             extensions=((ctx.entry.source_dir / runner.PI_HOOKS,)
                                         if host == "pi" else ()))
@@ -1698,6 +1701,9 @@ def test_a_copilot_or_kimi_city_gets_gas_citys_hooks_and_checked_lines(tmp_path,
     lp = runner.RUNNER.prepare(ctx)
     gc = str(inst / ctx.entry.manifest.install.program)
     assert lp.argv[lp.argv.index("--provider") + 1] == runner.PROVIDERS[host]
+    # (Named to the broker with the launch, LaunchPlan.hosted: on Windows the city's jail gets
+    # Copilot CLI's pipes by their own names and the folders above its places listed.)
+    assert lp.hosted == (host,)
     command = {"copilot-cli": "copilot", "kimi-cli": "kimi"}[host]
     wrapper = (ctx.scratch / "bin" / command).read_text(encoding="utf-8")
     assert 'PATH="$PATH${_hx:+:$_hx}"' in wrapper
