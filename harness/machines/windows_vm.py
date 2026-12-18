@@ -490,6 +490,49 @@ def slice_limit(memory_mb: int, tasks: int = 8192) -> str:
             f"MemoryMax={int(memory_mb)}M\nMemorySwapMax=0\nTasksMax={int(tasks)}\n")
 
 
+# The QEMU guest's memory setting as QEMU gives it at each start (-fw_cfg: harness/machines/
+#   windows_vm.py qemu_argv), read by BOOT_LIMIT at each boot.
+FW_CFG_MEMORY = "opt/haskap/memory_mb"
+BOOT_LIMIT = "/usr/local/lib/haskap/slice-limit"
+BOOT_UNIT = "/etc/systemd/system/haskap-slice-limit.service"
+
+# The QEMU guest's root script, run by BOOT_UNIT at each boot before USER's manager starts:
+#   USER's slice held to the memory setting this start of QEMU gives (a change in Settings
+#   applies at the next start, though nothing runs as root there after setup). Without it (an
+#   older QEMU command, no fw_cfg in the kernel), the first boot's limit stays.
+BOOT_LIMIT_SCRIPT = f"""#!/bin/sh
+# Haskap (harness/machines/windows_vm.py): USER's slice held to this VM's memory setting.
+set -eu
+modprobe qemu_fw_cfg 2>/dev/null || true
+f=/sys/firmware/qemu_fw_cfg/by_name/{FW_CFG_MEMORY}/raw
+if [ ! -r "$f" ]; then
+  echo "haskap: QEMU gave no memory setting; the first boot's limit stays" >&2
+  exit 0
+fi
+mb=$(tr -dc 0-9 < "$f" | head -c 7)
+if [ -z "$mb" ] || [ "$mb" -lt 256 ]; then
+  echo "haskap: QEMU's memory setting ($mb) is not one; the first boot's limit stays" >&2
+  exit 0
+fi
+systemctl set-property --runtime user-{UID}.slice MemoryMax="${{mb}}M" MemorySwapMax=0
+"""
+
+BOOT_UNIT_TEXT = f"""# Haskap (harness/machines/windows_vm.py): this VM's memory setting, at each boot.
+[Unit]
+Description=Haskap: hold {USER}'s slice to this VM's memory setting
+After=systemd-modules-load.service
+Before=user@{UID}.service systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart={BOOT_LIMIT}
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
 # Returns: The apt sources of Debian's archive as of ``snapshot`` (snapshot.debian.org, a
 #   "YYYYMMDDTHHMMSSZ" date: the pinned root file system's), checked by Debian's keys. (Over
 #   plain HTTP, as Debian's own images fetch it: the slim root file system has no CA
@@ -511,12 +554,15 @@ def apt_sources(snapshot: str) -> str:
 #   Debian's PACKAGES from the pinned snapshot, USER with no password and no sudo, ENTER, the
 #   folders of a run's places (GUEST_DRIVES) and Haskap's data, USER's manager kept running
 #   (linger) and, on QEMU, this PC's own address refused (``qemu``) and USER's slice held to
-#   ``memory_mb`` (WSL sets it at each start instead: wsl_start; QEMU's guest has no root after
-#   this, and its whole memory is the setting's too, -m).
+#   ``memory_mb``, then at each boot to the setting QEMU gives (BOOT_UNIT; WSL sets it at each
+#   start instead: wsl_start).
 def first_boot_script(snapshot: str, qemu: bool = False, memory_mb: int = 0) -> str:
     files = {"/etc/apt/sources.list.d/debian.sources": apt_sources(snapshot), ENTER: ENTER_SCRIPT}
     if qemu and memory_mb:
         files[f"/etc/systemd/system/user-{UID}.slice.d/50-haskap.conf"] = slice_limit(memory_mb)
+    if qemu:
+        files[BOOT_LIMIT] = BOOT_LIMIT_SCRIPT
+        files[BOOT_UNIT] = BOOT_UNIT_TEXT
     lines = ["set -eu", "export DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8",
              "rm -f /etc/apt/sources.list"]
     for path, text in files.items():
@@ -541,8 +587,11 @@ def first_boot_script(snapshot: str, qemu: bool = False, memory_mb: int = 0) -> 
                    "  ip daddr 10.0.2.2 reject\n }\n}\nHASKAP_EOF"),
                   # (In force now, not only from the next boot: setup goes on in this one.)
                   "systemctl enable nftables.service", "systemctl restart nftables.service",
+                  # USER's slice held to the memory setting at each boot, this one too.
+                  f"chmod 0755 {BOOT_LIMIT}", "systemctl daemon-reload",
+                  "systemctl enable haskap-slice-limit.service",
+                  "systemctl start haskap-slice-limit.service",
                   # USER's manager running from now on (its login over SSH needs it).
-                  "systemctl daemon-reload",
                   f"loginctl enable-linger {USER}", f"systemctl start user@{UID}.service"]
     return "\n".join(lines) + "\n"
 
@@ -961,7 +1010,9 @@ def qemu_argv(qemu: str, conf: dict, *, port: int, first_boot: bool = False) -> 
                           f"file.dir={p['seed']},file.label=cidata")] if first_boot else []),
             "-netdev", f"user,id=n0,hostfwd=tcp:127.0.0.1:{int(port)}-:22",
             "-device", "virtio-net-pci,netdev=n0,romfile=",
-            "-device", "virtio-rng-pci"]
+            "-device", "virtio-rng-pci",
+            # Its memory setting, read by the guest at each boot (BOOT_LIMIT_SCRIPT).
+            "-fw_cfg", f"name={FW_CFG_MEMORY},string={int(conf['memory_mb'])}"]
 
 
 # Returns: A free port of this PC's loopback.
@@ -1339,7 +1390,9 @@ CONTAINER_WORDS = {"container": N_("needs its Linux container image as its sandb
 # Returns: Why ``m`` runs in this PC's Linux VM on Windows ("" when it runs natively, or is
 #   refused for a reason the VM does not take away): it runs Linux containers (sandbox.needs),
 #   and has a Linux build; or, once the VM is set up, it is a skill pack whose skills that run
-#   Linux containers (sandbox.optional_needs container-daemon) are offered only on Linux. An
+#   Linux containers (sandbox.optional_needs container-daemon, or the container daemon among
+#   its Linux needs where Windows' leave it out: sandbox.platform_needs) are offered only on
+#   Linux. An
 #   entry that requires a GPU is not one: the VM has none. A clause after the entry's name, its
 #   English keeping its saying.
 def reason(m) -> str:
@@ -1354,8 +1407,10 @@ def reason(m) -> str:
     for need in getattr(m.sandbox, "needs", ()) or ():
         if need in CONTAINER_WORDS:
             return kept(known_saying(CONTAINER_WORDS[need]))
+    linux_needs = (getattr(m.sandbox, "platform_needs", None) or {}).get(there) or ()
     if (getattr(m, "kind", "") == "skill-pack" and state().get("ready")
-            and "container-daemon" in (getattr(m.sandbox, "optional_needs", ()) or ())
+            and ("container-daemon" in (getattr(m.sandbox, "optional_needs", ()) or ())
+                 or "container-daemon" in linux_needs)
             and any(there in (getattr(s, "platforms", ()) or ())
                     and here not in (getattr(s, "platforms", ()) or ())
                     for s in (getattr(getattr(m, "pack", None), "skills", ()) or ()))):

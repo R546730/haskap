@@ -42,7 +42,8 @@
 # daemon (sandbox.platform_needs), so aflpp, atheris (whose own builds are Linux's and macOS'),
 # ossfuzz (Docker images) and ruzzy (Linux only, as its README says) are offered on Linux and
 # macOS only (PackSkill.platforms); devcontainer-setup, trailmark and codeql say their container
-# steps are not there.
+# steps are not there. Once this PC's Linux VM is set up (harness.machines.windows_vm), the pack
+# runs in it on Windows instead, as on Linux: its container daemon and all its skills.
 # What a skill fetches when it runs (PyPI packages through uv, crates, npm and Go modules,
 # Maven Central, Solidity compilers, Semgrep's rule registry, Lean's Mathlib cache, a target
 # app's Firebase endpoints) comes through the public-web way out (network.web), each
@@ -1386,10 +1387,15 @@ sandbox:
   workspace: rw
   # A real container daemon for its Docker and kind steps (harness.runtime.podman_engine).
   needs: [container-daemon]
-  # On Windows, where Haskap runs no container daemon (its Podman is Linux's), its skills run
-  # without one: those whose purpose is containers are not offered there (pack.skills).
+  # On Windows natively, where Haskap runs no container daemon (its Podman is Linux's), its
+  # skills run without one: those whose purpose is containers are not offered there
+  # (pack.skills). Once this PC's Linux VM is set up, the whole pack runs there instead, as on
+  # Linux, with the daemon and every skill (harness.machines.windows_vm.reason reads the Linux
+  # needs named here).
   platform_needs:
     windows-x64: []
+    linux-x64: [container-daemon]
+    linux-arm64: [container-daemon]
 compute:
   local: true
   machine: true

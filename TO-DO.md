@@ -712,6 +712,19 @@ Each needs the hardware; the owner chose to leave these open for now (2026-12-02
       vale, opencode (x64 and Arm), opengrep, goose, auto-editor (x64), ruff, shellcheck, typos,
       pandoc, syft, trivy. The rest have no Windows build at their pinned version, need a Python
       shim or Linux-only extras, or are refused on Windows.
+- [~] Linux containers on Windows: this PC's Linux VM (harness/machines/windows_vm.py), a WSL 2
+      distribution of Haskap's own, else Debian in a pinned QEMU, where Strix, AI Scientist v3,
+      Penpot and the skill packs' container skills (Scientific Skills, Knowledge Work, Trail of
+      Bits) run. WSL 2 passed its real test on Windows 11 (2026-12-18,
+      tests/machines/test_real_windows_vm.py). Still open:
+      - [ ] QEMU end to end (M; needs about 2.5 GB of free memory under the guarded runner): its
+            download, 7-Zip extraction, first boot and Debian's packages passed on 2026-12-18
+            (first boot about 5 minutes under TCG), then the run stopped where its user's
+            manager had not started, since fixed; two later runs were stopped by the memory
+            guard during the first boot (free memory 0.6 to 0.8 GB). Run
+            `HASKAP_REAL_WINDOWS_VM=1 HASKAP_LIVE_PROVIDER_TESTS=1
+            HASKAP_REAL_WINDOWS_VM_BACKEND=qemu` with that test, and check its boot unit
+            (haskap-slice-limit.service) after a memory change.
 - [x] The Windows desktop CI jobs pass (x64 and arm64, 2026-12-03; see section 1).
 
 ## 9. Crews (new)

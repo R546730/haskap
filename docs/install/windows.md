@@ -508,7 +508,9 @@ and leave out what has no Windows build they can use:
   C library and SDK, which come only with Visual Studio. The pinned BusyBox is its `bash` and
   `sh`. Not on Windows: AFL++ (no Windows build), Valgrind and the container daemon (rootless
   Podman, Linux's), so its aflpp, atheris, ossfuzz and ruzzy skills are not offered there, and
-  devcontainer-setup writes a dev container without trying it.
+  devcontainer-setup writes a dev container without trying it. Once this PC's Linux VM is set up
+  (below), the whole pack runs there instead, as on Linux: all 97 skills and the container
+  daemon.
 - Scientific Writer runs TeX from TinyTeX's Windows build of the same release (its programs
   as `.exe` files; `latexmk`, `texcount` and the other script programs on the Perl TeX Live
   ships for Windows), the same added poster and slide packages, and poppler-windows'
@@ -651,7 +653,8 @@ as on Linux, with git from your PC.
 
 The entries that run Linux container images (Strix, AI Scientist v3, Penpot, and once it is set
 up the skill packs whose skills run containers, such as Scientific Skills' pacsomatic,
-qiime2-amplicon, cellprofiler and tiledbvcf) run in a small Debian 13 VM of Haskap's own. Set it
+qiime2-amplicon, cellprofiler and tiledbvcf, and Trail of Bits' ossfuzz and the container steps
+of devcontainer-setup, trailmark and codeql) run in a small Debian 13 VM of Haskap's own. Set it
 up in Settings, Machines (or `harness machines vm set-up`); nothing is downloaded before that.
 No administrator rights are needed either way.
 

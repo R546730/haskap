@@ -121,8 +121,11 @@ def test_on_windows_each_tool_is_its_projects_windows_build():
             NOT_ON_WINDOWS, key=[s.name for s in m.pack.skills].index),
         "here": install.platform_key() != "windows-x64"}]
     assert sum(1 for s in m.pack.skills if not s.platforms) == 93
-    # No container daemon there (Haskap's is rootless Podman, Linux's).
-    assert m.sandbox.platform_needs == {"windows-x64": ()}
+    # No container daemon natively there (Haskap's is rootless Podman, Linux's); Linux's needs
+    # name it, which this PC's Linux VM gives the whole pack once it is set up
+    # (harness.machines.windows_vm.reason).
+    assert m.sandbox.platform_needs == {"windows-x64": (), "linux-x64": ("container-daemon",),
+                                        "linux-arm64": ("container-daemon",)}
     assert ("container-daemon" in m.sandbox.needs) == (install.platform_key() != "windows-x64")
 
 

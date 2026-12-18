@@ -19,6 +19,7 @@ from __future__ import annotations
 import gzip
 import io
 import json
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -304,6 +305,51 @@ def test_the_qemu_guest_is_emulated_with_ssh_on_this_pcs_loopback_alone(tmp_path
     first = " ".join(windows_vm.qemu_argv("q.exe", {"memory_mb": 1024, "cpus": 1}, port=1,
                                           first_boot=True))
     assert "file.driver=vvfat" in first and "file.label=cidata" in first and "readonly=on" in first
+    # Its memory setting goes with each start, for the guest to hold its user's slice to.
+    assert argv[argv.index("-fw_cfg") + 1] == "name=opt/haskap/memory_mb,string=1536"
+
+
+# A memory setting changed after setup applies at the QEMU guest's next boot: its root-owned
+# unit reads the setting QEMU gives, before the user's manager starts, and holds the user's
+# slice to it; with none given, the first boot's limit stays.
+def test_the_qemu_guest_holds_its_users_slice_to_the_setting_at_each_boot():
+    script = windows_vm.first_boot_script("20261123T000000Z", qemu=True, memory_mb=1024)
+    assert windows_vm.BOOT_LIMIT in script and windows_vm.BOOT_UNIT in script
+    assert script.index("systemctl enable haskap-slice-limit.service") \
+        < script.index("systemctl start user@1000.service")
+    assert windows_vm.BOOT_UNIT not in windows_vm.first_boot_script("20261123T000000Z")
+    unit = windows_vm.BOOT_UNIT_TEXT
+    assert "Before=user@1000.service" in unit and f"ExecStart={windows_vm.BOOT_LIMIT}" in unit
+    assert "WantedBy=multi-user.target" in unit and "Type=oneshot" in unit
+
+
+@pytest.mark.skipif(shutil.which("sh") is None or sys.platform == "win32",
+                    reason="runs the guest's script with a POSIX shell, as Linux's")
+@pytest.mark.parametrize("given, want", [("2048", "MemoryMax=2048M"), (None, ""), ("12", ""),
+                                         ("abc", "")])
+def test_the_boot_unit_reads_the_setting_qemu_gives(tmp_path, given, want):
+    fw = tmp_path / "fw"
+    if given is not None:
+        (fw / windows_vm.FW_CFG_MEMORY).mkdir(parents=True)
+        (fw / windows_vm.FW_CFG_MEMORY / "raw").write_text(given)
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    called = tmp_path / "called"
+    for tool, body in (("systemctl", f'echo "$*" >> {called}'), ("modprobe", "exit 1")):
+        (bin_ / tool).write_text(f"#!/bin/sh\n{body}\n")
+        (bin_ / tool).chmod(0o755)
+    script = tmp_path / "slice-limit"
+    script.write_text(windows_vm.BOOT_LIMIT_SCRIPT.replace(
+        "/sys/firmware/qemu_fw_cfg/by_name", str(fw)))
+    p = subprocess.run(["sh", str(script)], capture_output=True, text=True, timeout=30,
+                       env={"PATH": f"{bin_}:/usr/bin:/bin"}, check=False)
+    assert p.returncode == 0, p.stderr
+    got = called.read_text() if called.exists() else ""
+    if want:
+        assert got.split() == ["set-property", "--runtime", "user-1000.slice", want,
+                               "MemorySwapMax=0"]
+    else:
+        assert got == "" and "first boot's limit stays" in p.stderr
 
 
 def test_the_qemu_guests_first_boot_gives_one_user_its_key_alone(monkeypatch):
@@ -505,6 +551,30 @@ def test_what_runs_in_the_vm_on_windows(monkeypatch):
     assert windows_vm.reason(pack) == ""
     windows_vm._save(ready=True)
     assert "containers" in windows_vm.reason(pack)
+    # One whose container daemon is among its Linux needs alone (Windows' leave it out,
+    # sandbox.platform_needs): there too once the VM is set up.
+    tob = _entry(kind="skill-pack", platforms=("linux-x64", "windows-x64"),
+                 sandbox=SimpleNamespace(needs=(), optional_needs=(), platform_needs={
+                     "windows-x64": (), "linux-x64": ("container-daemon",)}),
+                 pack=SimpleNamespace(skills=(SimpleNamespace(platforms=("linux-x64",)),)))
+    assert "containers" in windows_vm.reason(tob)
+    tob.sandbox.platform_needs = {"windows-x64": (), "linux-x64": ()}
+    assert windows_vm.reason(tob) == ""
+
+
+# Trail of Bits' skills: natively on Windows without their container steps, and the whole pack,
+# its container daemon and all its skills, in this PC's Linux VM once it is set up.
+@WINDOWS
+def test_trail_of_bits_runs_in_the_vm_once_it_is_set_up(monkeypatch):
+    from harness.entries import registry, support
+
+    m = registry.get("trail-of-bits-skills").manifest
+    assert m.sandbox.needs == () and "container-daemon" in m.sandbox.platform_needs["linux-x64"]
+    monkeypatch.setattr(windows_vm, "state", dict)
+    assert windows_vm.reason(m) == ""
+    monkeypatch.setattr(windows_vm, "state", lambda: {"ready": True})
+    assert windows_vm.reason(m) == "has skills that run Linux containers"
+    assert support.here_refusal(m, "api_key", "local") == ""
 
 
 @WINDOWS
