@@ -864,11 +864,15 @@ def schedules(home: Path) -> list[dict]:
         if not isinstance(j, dict):
             continue
         sched = j.get("schedule")
+        if isinstance(sched, dict):
+            words = str(sched.get("display") or sched.get("expr") or "")
+        else:
+            words = str(sched or "")
+        nxt = j.get("next_run_at")
         out.append({"id": str(j.get("id") or ""), "name": str(j.get("name") or j.get("prompt")
                                                               or "")[:120],
-                    "schedule": str((sched or {}).get("display") or (sched or {}).get("expr")
-                                    if isinstance(sched, dict) else sched or ""),
-                    "next": str(j.get("next_run_at") or ""),
+                    "schedule": words,
+                    "next": "" if nxt is None or nxt == "" else str(nxt),
                     "enabled": j.get("enabled", True) is not False})
     return out
 
