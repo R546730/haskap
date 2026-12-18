@@ -373,6 +373,10 @@ account_use:
   google-custom-search: {why: "paper-2-web's poster logo search with Google's Custom Search."}
 sandbox:
   workspace: rw
+  # On Windows TeX (kpathsea) and TeX Live's script runner find each folder's name as it
+  # is written by searching the folder above it for it, from the drive's root down:
+  # the folders above its places listed, holding only the way down to them.
+  windows_lists_above: true
 compute:
   local: true
   machine: true
