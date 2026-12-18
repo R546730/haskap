@@ -25,17 +25,12 @@ pytestmark = pytest.mark.skipif(
     reason="sets up a real VM: HASKAP_REAL_WINDOWS_VM=1 on Windows")
 
 
+# (Its Haskap data is the tests' scratch one (tests/conftest.py), so its distribution's name,
+# made from that folder, is never the person's VM's.)
 @pytest.fixture(scope="module")
-def vm(tmp_path_factory):
-    import harness.paths
+def vm():
     from harness.machines import windows_vm
 
-    base = tmp_path_factory.mktemp("winvm")
-    conf, data = base / "settings", base / "data"
-    conf.mkdir()
-    data.mkdir()
-    saved = harness.paths.config_dir, harness.paths.data_dir
-    harness.paths.config_dir, harness.paths.data_dir = (lambda: conf), (lambda: data)
     try:
         backend = os.environ.get("HASKAP_REAL_WINDOWS_VM_BACKEND", "wsl")
         windows_vm.save_settings({"backend": backend, "memory_mb": 1024, "cpus": 2})
@@ -43,15 +38,11 @@ def vm(tmp_path_factory):
         phases = []
         windows_vm.set_up(lambda phase, done=0, total=0: phases.append(
             (phase, round(time.monotonic() - started))) if not done else None)
-        windows_vm.SETUP_SECONDS = round(time.monotonic() - started)
-        print(f"\nset up on {backend} in {windows_vm.SETUP_SECONDS} s: {phases}; "
+        print(f"\nset up on {backend} in {round(time.monotonic() - started)} s: {phases}; "
               f"disk {windows_vm.disk_bytes() // (1 << 20)} MB")
         yield windows_vm
     finally:
-        try:
-            print(windows_vm.remove())
-        finally:
-            harness.paths.config_dir, harness.paths.data_dir = saved
+        print(windows_vm.remove())
 
 
 def _run(vm, command: str, **kw) -> subprocess.CompletedProcess:
@@ -110,7 +101,7 @@ def test_the_link_carries_a_socket_each_way(vm, tmp_path):
     there = "/tmp/hx-real-link/relay.sock"
     _run(vm, "mkdir -p -m 700 /tmp/hx-real-link")
     cmd = ("python3 -c 'import socket; s = socket.socket(socket.AF_UNIX); "
-           f"s.connect({there!r}); s.sendall(b\"ping\"); print(s.recv(10).decode())'")
+           f"s.connect(\"{there}\"); s.sendall(b\"ping\"); print(s.recv(10).decode())'")
     argv = vm.ssh_argv(cmd, reverse=((there, str(home)),))
     t0 = time.monotonic()
     p = subprocess.run(argv, capture_output=True, timeout=300, env=vm.subprocess_env(),

@@ -77,8 +77,9 @@ def _dial(path: str, line: str = "hello there\n") -> str:
 
 
 def test_the_commands_input_output_and_status_come_through():
-    cmd = ("import sys; data = sys.stdin.read(); print(data.upper(), end=''); "
-           "sys.exit(3)")
+    # (Bytes as they are: the stand-in guest may be Windows' Python, whose text adds \r.)
+    cmd = ("import sys; data = sys.stdin.buffer.read(); sys.stdout.buffer.write(data.upper()); "
+           "sys.stdout.flush(); sys.exit(3)")
     p = _client({"command": cmd})
     out, err = p.communicate(b"from windows\n", timeout=60)
     assert out == b"FROM WINDOWS\n", err

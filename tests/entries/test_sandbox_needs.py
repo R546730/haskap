@@ -151,6 +151,20 @@ def test_a_need_is_supported_exactly_where_this_computer_can_give_it(probes, nee
                               "Mac's Linux VM"), why
         assert all(support.refusal(m, "api_key", k) for k in support.COMPUTE)
         return
+    if sys.platform == "win32" and need == "container":
+        # On Windows a container is given by this PC's Linux VM (harness.machines.windows_vm
+        # .reason): supported exactly when it is set up, else refused saying so and how.
+        from harness.machines import windows_vm
+
+        monkeypatch.setattr(windows_vm, "state", lambda: {"ready": True})
+        assert support.refusal(m, "api_key") == ""
+        monkeypatch.setattr(windows_vm, "state", dict)
+        monkeypatch.setattr(windows_vm, "unavailable", lambda: "")
+        why = support.refusal(m, "api_key")
+        assert why.startswith(f"Echo agent {windows_vm.reason(m)}, which on Windows runs in "
+                              "this PC's Linux VM"), why
+        assert all(support.refusal(m, "api_key", k) for k in support.COMPUTE)
+        return
     assert support.refusal(m, "api_key") == ""
     probes[need] = f"needs {need}, and this computer lacks the piece"
     assert support.refusal(m, "api_key") == f"Echo agent needs {need}, and this computer lacks the piece"
@@ -175,7 +189,7 @@ def test_needs_are_refused_off_linux_macos_and_windows(monkeypatch):
     monkeypatch.setattr(needs.sys, "platform", "freebsd14")
     assert "only on Linux and macOS" in needs.problem("container")
     monkeypatch.setattr(needs.sys, "platform", "win32")
-    assert "WSL or a virtual machine" in needs.problem("container")
+    assert "this PC's Linux VM" in needs.problem("container")
 
 
 # ---------------------------------------------------------------------------------------

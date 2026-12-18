@@ -567,3 +567,21 @@ def test_its_headless_run_runs_live_with_its_container(tmp_path, monkeypatch):
     out = tmp_path / "out"
     assert (out / "findings.sarif.json").is_file() and (out / "report.md").is_file()
     assert list((out / "strix").glob("*/penetration_test_report.md"))
+
+
+# Strix's terminal shim and the container tool start on Windows too (their Linux jail is in this
+# PC's Linux VM, but the scripts are Haskap's own and load anywhere): each signal they name
+# directly is one this platform's signal module has (Windows has no SIGHUP), the others only
+# when present.
+@pytest.mark.parametrize("script", ["adapters/strix_adapter/shim/haskap_strix_tui.py",
+                                    "adapters/_shared/injail/container_tool.py"])
+def test_its_scripts_name_only_signals_this_platform_has(script):
+    import ast
+    import signal
+
+    tree = ast.parse((Path(__file__).resolve().parents[2] / script).read_text(encoding="utf-8"))
+    named = {n.attr for n in ast.walk(tree)
+             if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name)
+             and n.value.id == "signal" and n.attr.startswith("SIG") and n.attr.isupper()}
+    assert all(hasattr(signal, s) for s in named), sorted(s for s in named
+                                                          if not hasattr(signal, s))

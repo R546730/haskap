@@ -112,6 +112,21 @@ def test_wsl_status_is_read_as_wsl_says_it():
            "configuration. Please enable the Virtual Machine Platform"))
 
 
+# The catalog asks per entry: WSL is asked once, and its answer kept for a while.
+@pytest.mark.skipif(sys.platform != "win32", reason="WSL is part of Windows")
+def test_wsl_is_asked_once_and_its_answer_kept(monkeypatch, tmp_path):
+    asked = []
+    monkeypatch.setattr(windows_vm, "_wsl_probe", [0.0, None])
+    monkeypatch.setattr(windows_vm, "wsl_exe", lambda: Path(sys.executable))
+    monkeypatch.setattr(windows_vm, "_wsl", lambda args, timeout=0: asked.append(args) or
+                        subprocess.CompletedProcess(args, 1, b"no kernel", b""))
+    first = windows_vm.wsl_problem()
+    assert "not ready" in first and windows_vm.wsl_problem() == first and len(asked) == 1
+    monkeypatch.setattr(windows_vm, "WSL_PROBE_S", 0)
+    windows_vm.wsl_problem()
+    assert len(asked) == 2
+
+
 # ---------------------------------------------------------------- pins
 
 

@@ -306,6 +306,11 @@ class Session:
                 self.m.sh("rm -rf -- " + " ".join(shlex.quote(g) for g in gone))
 
 
+# Windows marks a Unix socket's file with this reparse tag (IO_REPARSE_TAG_AF_UNIX); its
+#   stat mode says no socket.
+_AF_UNIX_TAG = 0x80000023
+
+
 # Returns: (the Unix sockets ``request`` names that exist here; the folders it names in the
 #   run's private tmp that are not sockets, e.g. its interception folder), each found among
 #   its top-level text values. A value the run names as /tmp/<relative> (harness.entries.run's
@@ -317,10 +322,11 @@ def _sockets_and_folders(request: dict, tmp: Path) -> tuple[list[str], list[Path
             continue
         real = str(Path(tmp) / v[len("/tmp/"):]) if v.startswith("/tmp/") else v
         try:
-            mode = os.stat(real).st_mode
+            st = os.lstat(real) if sys.platform == "win32" else os.stat(real)
         except OSError:
             continue
-        if stat.S_ISSOCK(mode):
+        mode = st.st_mode
+        if stat.S_ISSOCK(mode) or getattr(st, "st_reparse_tag", 0) == _AF_UNIX_TAG:
             socks.append(real)
         elif stat.S_ISDIR(mode) and key in ("intercept_dir", "skills_dir"):
             folders.append(Path(real))
