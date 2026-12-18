@@ -207,8 +207,10 @@ def test_it_runs_jailed_and_no_command_of_its_finds_the_grant(tmp_path):
     write = "'made' | Out-File -Encoding ascii made.txt" if windows else "echo made > made.txt"
     probe = grant_probe.command(powershell=True) + (
         " | Out-File -Encoding ascii probe.txt" if windows else " > probe.txt")
+    # A program its shell finds on PATH (on Windows cmd, which PowerShell finds there alone).
+    found = 'cmd /c "echo by-path>found.txt"' if windows else "sh -c 'echo by-path > found.txt'"
     model = _Model("PowerShell" if windows else "Bash",
-                   [write, "echo refuse-me > refused.txt", probe])
+                   [write, "echo refuse-me > refused.txt", probe, found])
     ws = tmp_path / "ws"
     ws.mkdir()
     task = tmp_path / "task.md"
@@ -232,5 +234,6 @@ def test_it_runs_jailed_and_no_command_of_its_finds_the_grant(tmp_path):
     assert (ws / "made.txt").is_file(), said
     assert (ws / "made.txt").read_text(encoding="utf-8").strip() == "made", said
     assert not (ws / "refused.txt").exists() and any("refuse-me" in c for c in asked)
+    assert (ws / "found.txt").read_text(encoding="utf-8").strip() == "by-path", said
     probed = (ws / "probe.txt").read_text(encoding="utf-8")
     assert grant_probe.found(probed) == "none", probed

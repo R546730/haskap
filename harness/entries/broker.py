@@ -1280,6 +1280,14 @@ class Broker:
                     raise Refused(f"{m.name} {why}")
         root, image_env = _container_root(entry.manifest)
         env = {**image_env, **{str(k): str(v) for k, v in (plan.get("env") or {}).items()}}
+        if "PATH" not in env and sys.platform == "win32" and not remote:
+            # The system's program folders, as a Linux jail's /usr/bin and /bin are: on this
+            # Windows PC its System32 (and BusyBox's POSIX names), so a shell that looks a
+            # command up on PATH alone (PowerShell, as Claude Code's PowerShell tool runs every
+            # command) finds cmd, where /usr/bin:/bin names nothing.
+            from adapters._shared.jail_path import jail_path
+
+            env["PATH"] = jail_path()
         env.setdefault("PATH", "/usr/bin:/bin")
         # ONNX Runtime's own telemetry (the 1DS upload its Linux wheels carry from 1.31, to
         # Microsoft's events host) off for every entry, by its own switch: an entry that reads
