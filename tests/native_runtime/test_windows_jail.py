@@ -160,6 +160,22 @@ def test_a_file_shown_at_a_place_no_jail_makes_is_refused(place):
     assert os.listdir(place.scratch) == []
 
 
+# A file shown in place of another inside a folder given as it is (a working copy in the
+# person's home folder, whose files a program reads where they are) is refused, never only
+# renamed in the command: the program would read the file that is really there.
+def test_a_file_shown_in_place_of_one_in_a_given_folder_is_refused(place):
+    work = os.path.join(place.home, "project")
+    os.makedirs(os.path.join(work, ".github"))
+    open(os.path.join(work, ".github", "lsp.json"), "w", encoding="utf-8").close()
+    copy = place.tmp / "copy.json"
+    copy.write_text("{}", encoding="utf-8")
+    layout = jail.JailSpec(chdir=work, mounts=(
+        jail.rw(work), ("--ro-bind", str(copy), os.path.join(work, ".github", "lsp.json"))))
+    with pytest.raises(windows_jail.Unsupported, match="in place of"):
+        build(place, layout)
+    assert os.listdir(place.scratch) == []
+
+
 @pytest.mark.parametrize("group,words", [
     (("--dev-bind", "/dev/dri", "/dev/dri"), "GPU"),
     (("--unshare-user",), "--unshare-user"),
@@ -288,6 +304,10 @@ def test_the_program_is_told_its_own_home_appdata_and_temp(place):
         assert env["TEMP"] == str(made.scratch / "tmp" / "mine")
         assert env["TMP"] == str(made.scratch / "tmp")
         assert "SystemRoot" in env
+        # It is told which processor it runs on, as every Windows program is (Python's
+        # platform.machine() reads it where WMI is closed to an AppContainer).
+        assert env["PROCESSOR_ARCHITECTURE"] == os.environ["PROCESSOR_ARCHITECTURE"]
+        assert env["NUMBER_OF_PROCESSORS"] == os.environ["NUMBER_OF_PROCESSORS"]
         # A home the launch names (a run's, kept across its commands) holds its application
         # data too, as a Linux program's ~/.cache is in its $HOME; one it sets itself is kept.
         named = str(place.work / "runhome")
@@ -533,6 +553,42 @@ def test_a_helper_on_the_system_python_runs_in_the_jail(tmp_path):
     assert p.returncode == 0 and p.stdout.strip() == "1", p.stderr[-1500:]
 
 
+# A launch given no input starts its launcher on an empty pipe, which is no terminal and ends
+# at once (as Linux's /dev/null), never on Windows' NUL device, which Windows calls a terminal;
+# the pipe is not left open here afterwards.
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' standard handles")
+def test_a_launch_given_no_input_reads_an_empty_pipe_not_nul(place, monkeypatch):
+    import subprocess
+
+    made = build(place, jail.JailSpec(chdir=place.work, mounts=(jail.rw(place.work),)))
+    seen = {}
+
+    class Started:
+        pid = 4242
+
+    def fake_popen(argv, *, stdin, **_kw):
+        seen["tty"], seen["read"] = os.isatty(stdin), os.read(stdin, 1)
+        seen["fd"] = stdin
+        return Started()
+
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+    r, w = os.pipe()
+    try:
+        windows_jail.popen(made, r, env={}, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    finally:
+        os.close(r)
+        os.close(w)
+    assert seen["tty"] is False and seen["read"] == b""
+    with pytest.raises(OSError):
+        os.fstat(seen["fd"])
+    nul = os.open("NUL", os.O_RDONLY)
+    try:
+        assert os.isatty(nul)  # (why NUL is not given)
+    finally:
+        os.close(nul)
+
+
 # An entry's finished installation and a pinned toolchain under Haskap's toolchains, given to
 # read, are public code its launcher shares with every container once (no launch rewrites
 # their files' access lists, holding the ACL lock); a gated model set fetched on the person's
@@ -702,7 +758,8 @@ def test_the_helpers_are_added_to_node_options_and_pythonpath_never_over_them(pl
 
 # Checks, in a real AppContainer of this PC, that Python makes its private folders there
 # (tempfile.mkdtemp and TemporaryDirectory return, and the folder is usable), that the
-# PYTHONPATH the command is given is kept, and that a sitecustomize of its own still runs.
+# PYTHONPATH the command is given is kept, that a sitecustomize of its own still runs, and that
+# socket.AF_UNIX is named there and makes a Unix socket (the Anthropic Skills' soffice.py asks).
 @pytest.mark.skipif(sys.platform != "win32" or bool(windows_jail.problem()),
                     reason="Windows' sandbox")
 def test_python_makes_private_folders_in_the_jail_and_keeps_its_own_pythonpath(tmp_path,
@@ -720,6 +777,8 @@ def test_python_makes_private_folders_in_the_jail_and_keeps_its_own_pythonpath(t
             "open(os.path.join(d, 'f'), 'w').write('x')\n"
             "with tempfile.TemporaryDirectory() as t:\n"
             "    os.makedirs(os.path.join(t, 'a', 'b'), mode=0o700)\n"
+            "import socket\n"
+            "socket.socket(socket.AF_UNIX, socket.SOCK_STREAM).close()\n"
             "print(os.environ.get('OWN_SITE'), os.path.isfile(os.path.join(d, 'f')))\n")
     monkeypatch.setenv("PYTHONPATH", str(work / "lib"))
     argv = confine.command([sys.executable, "-c", code], [str(work)])

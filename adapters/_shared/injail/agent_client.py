@@ -52,8 +52,10 @@ def main() -> int:
     def stop(*_):
         send({"op": "stop"})
 
-    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        signal.signal(sig, stop)
+    # (Windows has no SIGHUP; its console's Ctrl+Break is SIGBREAK there.)
+    for name in ("SIGTERM", "SIGINT", "SIGHUP", "SIGBREAK"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stop)
 
     def pump():
         try:

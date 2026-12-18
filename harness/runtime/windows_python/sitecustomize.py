@@ -41,7 +41,11 @@
 #   numba's own folder for what it compiles is where it is on Linux, ~/.cache/numba in the
 #   run's home (kept across its commands), unless NUMBA_CACHE_DIR names one: on Windows it
 #   would be under LOCALAPPDATA, which Windows names after each launch's container, so every
-#   command would compile it all again (over a minute for pymatting). Then the next
+#   command would compile it all again (over a minute for pymatting). And Python on Windows
+#   names no socket.AF_UNIX, though Windows makes Unix sockets (Winsock's AF_UNIX, 1, which
+#   Haskap's own clients use there: adapters/_shared/injail/unix_client.py): a program that asks
+#   for one to see whether its sandbox allows it (the Anthropic Skills' soffice.py, before it
+#   starts LibreOffice) would stop at the missing name; in a jail it is named. Then the next
 #   sitecustomize on sys.path, if any, runs.
 # Used by: every Python program the Windows jail starts without -I or -E
 #   (windows_jail.with_helpers puts this folder first on PYTHONPATH), and
@@ -548,6 +552,19 @@ def _numba_caches_in_home() -> None:
         os.environ["NUMBA_CACHE_DIR"] = os.path.join(base, "numba")
 
 
+# Names socket.AF_UNIX (Winsock's, 1) where Python on Windows does not: now if the program
+#   has imported socket already, else once it does.
+def _unix_family_named() -> None:
+    def fix(module) -> None:
+        if not hasattr(module, "AF_UNIX"):
+            module.AF_UNIX = 1
+
+    if "socket" in sys.modules:
+        fix(sys.modules["socket"])
+    else:
+        _after_import("socket", fix)
+
+
 # Runs the sitecustomize this one stands in front of, as site would have.
 def _next_sitecustomize() -> None:
     import importlib.machinery
@@ -578,4 +595,5 @@ if sys.platform == "win32":
         _multiprocessing_pipes_local()
         _tempfile_sees_refusals()
         _numba_caches_in_home()
+        _unix_family_named()
 _next_sitecustomize()

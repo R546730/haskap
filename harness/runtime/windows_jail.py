@@ -96,6 +96,9 @@ LEDGER_NAME = "ledger.json"
 # The environment names a Windows program reads its home and temporary folder from.
 HOME_VARS = ("HOME", "USERPROFILE")
 TEMP_VARS = ("TMPDIR", "TEMP", "TMP")
+# What Windows tells every program about the computer: its system drive and processor.
+PROCESSOR_ENV = ("SystemDrive", "OS", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
+                 "PROCESSOR_IDENTIFIER", "PROCESSOR_LEVEL", "PROCESSOR_REVISION")
 # The folders under the empty home Windows programs keep their settings in.
 APPDATA_VARS = {"APPDATA": ("AppData", "Roaming"), "LOCALAPPDATA": ("AppData", "Local")}
 # The system Python a Linux jail's helpers name (bound there from the host): here the trusted
@@ -253,6 +256,13 @@ class WinJail:
         out.setdefault("windir", root)
         out.setdefault("ComSpec", ntpath.join(root, "System32", "cmd.exe"))
         out.setdefault("PATHEXT", ".COM;.EXE;.BAT;.CMD")
+        # And what Windows gives every program about the computer it runs on (never a secret):
+        # its processor and system drive. Python's platform.machine() reads
+        # PROCESSOR_ARCHITECTURE where Windows' WMI is closed to an AppContainer, so a program
+        # without it would name no processor (mini-swe-agent's prompt names it).
+        for k in PROCESSOR_ENV:
+            if os.environ.get(k):
+                out.setdefault(k, os.environ[k])
         # What every Node and Python program needs here (with_helpers), unless the launcher adds
         # it to the environment it inherits.
         return with_helpers(out) if helpers else out
@@ -635,6 +645,12 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
         if _norm(named) == _norm(real):
             aliases.setdefault(named, named)
         else:
+            # (Inside a place given at its own place, the program would read what really is
+            # there, not ``real``: refused, never only renamed in its command.)
+            given = [n for n, r in aliases.items() if n == r and _within(named, n)]
+            if given:
+                raise Unsupported(f"Windows cannot show {real} in place of {named}, which is "
+                                  f"inside {given[0]}, given as it is")
             mapped(named)  # refused unless it is under a place the jail makes for itself
             aliases[named] = os.path.realpath(real)
         grant(real, "write" if write else "read")
@@ -1096,12 +1112,21 @@ def sweep(scratch_parent: str | None = None) -> int:
 #   handle of ``env_fd`` (a pipe's read end the broker writes the program's environment to), that
 #   handle the only one it inherits besides its standard ones, and its job recorded for
 #   ``job_of``. ``env`` is the launcher's own start environment (no token), with what Windows
-#   needs to start a program added; stdio as subprocess.Popen takes them.
+#   needs to start a program added; stdio as subprocess.Popen takes them. No input
+#   (subprocess.DEVNULL) is an empty pipe, not Windows' NUL device: a program reads its end at
+#   once either way, but NUL is a character device, which Windows calls a terminal (isatty), so
+#   a program asking whether it may prompt (mini-swe-agent at its limits) would prompt and fail,
+#   where Linux's /dev/null is no terminal.
 # Errors: OSError when it cannot be started.
 def popen(made: WinJail, env_fd: int, *, env: dict[str, str], stdin, stdout, stderr):
     import msvcrt
     import subprocess
 
+    empty = None
+    if stdin == subprocess.DEVNULL:
+        empty, w = os.pipe()
+        os.close(w)
+        stdin = empty
     handle = msvcrt.get_osfhandle(env_fd)
     os.set_handle_inheritable(handle, True)
     made.write_plan(handle)
@@ -1123,5 +1148,7 @@ def popen(made: WinJail, env_fd: int, *, env: dict[str, str], stdin, stdout, std
     finally:
         # Only the launcher was to inherit it; no later process of this one may.
         os.set_handle_inheritable(handle, False)
+        if empty is not None:
+            os.close(empty)
     started(proc.pid, made.job_name)
     return proc
