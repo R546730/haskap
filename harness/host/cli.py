@@ -433,11 +433,9 @@ def services(run_dir: Path, run_id: str, root: Path, max_usd: float, max_searche
     prior = graph.read_json(run_dir / graph.HOST_DIR / "ledger.json")
     if isinstance(prior, dict):
         ledger.carry(prior)
-    from harness.runtime import switchgate
+    from harness.runtime import socket_path
 
-    # (A short folder, for the sockets' path limit: /tmp, or on Windows, which has none, the
-    # user's local application data.)
-    sock_dir = Path(tempfile.mkdtemp(prefix="hxh-", dir=switchgate._SHORT_DIR))
+    sock_dir = Path(tempfile.mkdtemp(prefix="hxh-", dir=socket_path.SHORT_DIR))
     # The run's folder: each entry's folders are under host/, and the kernel-level exec
     # check's record (harness.runtime.execve_guard) is beside the run's risk-check record.
     writable = [run_dir]
@@ -472,7 +470,7 @@ def services(run_dir: Path, run_id: str, root: Path, max_usd: float, max_searche
 
         p.state.web_limit = max(0, min(max_web or entry_run.WEB_LIMIT,
                                        entry_run.MAX_WEB_LIMIT))
-        b = broker.Broker(sock_dir / broker.SOCKET_NAME, private_tmp=Path("/tmp"),
+        b = broker.Broker(sock_dir / broker.SOCKET_NAME, private_tmp=Path(socket_path.SHORT_DIR),
                           writable=writable).start()
         old = os.environ.get(broker.SOCKET_ENV)
         os.environ[broker.SOCKET_ENV] = str(b.path)

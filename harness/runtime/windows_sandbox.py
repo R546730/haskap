@@ -1411,7 +1411,7 @@ def new_desktop(name: str, sid: str) -> Desktop:
 # (harness.runtime.windows_exec_guard). WaitNamedPipe, which opens the folder of all pipes, finds
 # none in the map and fails at once, so only a launch that needs the names asks for this. A pipe a
 # program makes with an access list of its own, and the pipes Rust's library makes with no name,
-# are put right as each process starts (harness.runtime.windows_pipe_calls).
+# are put right as each process starts (harness.runtime.windows_ntdll_calls).
 PIPES_TARGET = "\\Device\\NamedPipe\\LOCAL"
 _DIRECTORY_ALL_ACCESS, _SYMBOLIC_LINK_ALL_ACCESS = 0x000F000F, 0x000F0001
 _OBJ_CASE_INSENSITIVE = 0x40
@@ -1437,17 +1437,18 @@ class PipeNames:
     sd: bytes = b""
 
     # Gives the process ``handle`` (a debugger's, before the process runs) this map, and its
-    #   ways of making pipes put right.
+    #   ways of making pipes put right (and, with ``tree``, its listing of the folders above
+    #   its places: windows_ntdll_calls.give, which writes both into NtOpenFile).
     # Errors: OSError when Windows refuses.
-    def give(self, handle: int) -> None:
-        from harness.runtime import windows_pipe_calls
+    def give(self, handle: int, tree: str | None = None) -> None:
+        from harness.runtime import windows_ntdll_calls
 
         value = HANDLE(self.directory)
         status = _api().NtSetInformationProcess(handle, _ProcessDeviceMap, ctypes.byref(value),
                                                 ctypes.sizeof(value))
         if status < 0:
             raise _error("NtSetInformationProcess(ProcessDeviceMap)", status & 0xFFFFFFFF)
-        windows_pipe_calls.give(handle, self.sd)
+        windows_ntdll_calls.give(handle, self.sd, tree)
 
     # Closes the launcher's handles (a process given the map keeps it). Safe to call twice.
     def close(self) -> None:

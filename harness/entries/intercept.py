@@ -1006,9 +1006,9 @@ class KeyGate:
         self._named: dict[str, str] = {}
         if parent is None and sys.platform == "win32":
             # A short folder of this user's own (a Unix socket's path has 107 bytes at most).
-            from harness.runtime import switchgate
+            from harness.runtime import socket_path
 
-            parent = switchgate._SHORT_DIR
+            parent = socket_path.SHORT_DIR
         self._dir = Path(tempfile.mkdtemp(prefix="hxk-", dir=parent))
         os.chmod(self._dir, 0o700)
         self.path = self._dir / "k.sock"

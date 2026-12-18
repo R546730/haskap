@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -104,3 +105,37 @@ def test_no_jail_has_the_internet_beside_haskaps_way_out(tmp_path):
                                      made.scratch)
     finally:
         made.close()
+
+
+# A program on a terminal of its own: it has a screen and keys, its working folder and only the
+# environment given, and what it printed last is read before its screen ends.
+@windows
+def test_a_program_is_started_on_a_terminal_of_its_own(tmp_path):
+    code = ("import os, sys; print(sys.stdin.isatty(), sys.stdout.isatty(), os.getcwd(), "
+            "os.environ['GIVEN'], 'HASKAP_NOT_GIVEN' in os.environ); print('got', input()); "
+            "sys.exit(7)")
+    env = {k: v for k, v in os.environ.items() if k.upper() in ("SYSTEMROOT", "PATH")}
+    program = wt.Program([sys.executable, "-I", "-c", code], cwd=str(tmp_path),
+                                       env={**env, "GIVEN": "mine"}, columns=400)
+    os.write(program.typed, b"typed\r")
+    screen = b""
+    while data := _read(program.shown):
+        screen += data
+    said = wt.Words().take(screen)
+    assert f"True True {tmp_path} mine False" in said and "got typed" in said
+    assert program.wait(10) == 7 and program.returncode == 7
+
+
+@windows
+def test_a_program_windows_cannot_start_is_said_to_be(tmp_path):
+    with pytest.raises(OSError):
+        wt.Program([str(tmp_path / "none.exe")], cwd=str(tmp_path),
+                                 env=dict(os.environ))
+
+
+# Returns: What is read next from ``fd``, b"" at its end.
+def _read(fd: int) -> bytes:
+    try:
+        return os.read(fd, 4096)
+    except OSError:
+        return b""

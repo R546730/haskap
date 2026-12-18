@@ -26,8 +26,9 @@
 // child that is not Node.
 //   It also keeps an agent's grant out of every program the agent starts, as Linux's confined
 //   shell does there: the variables HASKAP_CLIENT_ONLY names (comma-separated, any case, as
-//   Windows names variables) are left out of every child's environment, whatever the agent
-//   passes it, by every call above and fork.
+//   Windows names variables), and HASKAP_MCP_* (from which the agent fills in its MCP servers'
+//   own), are left out of every child's environment, whatever the agent passes it, by every call
+//   above and fork.
 'use strict';
 
 if (process.platform === 'win32') {
@@ -36,14 +37,17 @@ if (process.platform === 'win32') {
   // environment ("NAME=value" pairs, as Node hands them to libuv).
   const clientOnly = new Set(String(process.env.HASKAP_CLIENT_ONLY || '').split(',')
     .map((n) => n.trim().toUpperCase()).filter(Boolean));
+  const mcpValue = /^HASKAP_MCP_[0-9]+_[0-9]+$/;
+  const kept = (name) => clientOnly.has(name) || mcpValue.test(name);
+  const keeps = Object.keys(process.env).some((name) => kept(name.toUpperCase()));
   const scrub = (options) => {
-    if (clientOnly.size && options && Array.isArray(options.envPairs)) {
+    if (keeps && options && Array.isArray(options.envPairs)) {
       options.envPairs = options.envPairs.filter(
-        (pair) => !clientOnly.has(String(pair).split('=', 1)[0].toUpperCase()));
+        (pair) => !kept(String(pair).split('=', 1)[0].toUpperCase()));
     }
     return options;
   };
-  if (clientOnly.size) {
+  if (keeps) {
     const binding = process.binding('spawn_sync');
     const origSync = binding.spawn;
     binding.spawn = function spawn(options) { return origSync.call(this, scrub(options)); };

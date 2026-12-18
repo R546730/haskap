@@ -769,10 +769,10 @@ def _relay_dir() -> Path:
     home = kimi_code_home()
     if len(str(home / "relay" / RELAY_SOCKET).encode()) <= 107:
         return home / "relay"
-    from harness.runtime import switchgate
+    from harness.runtime import socket_path
 
     tag = hashlib.sha256(str(home).encode()).hexdigest()[:10]
-    return Path(switchgate._SHORT_DIR) / f"hk-kimi-{tag}"
+    return Path(socket_path.SHORT_DIR) / f"hk-kimi-{tag}"
 
 
 # Returns: The relay's folder, this user's alone, with a fresh copy of the relay and of the

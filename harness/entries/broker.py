@@ -2190,6 +2190,10 @@ class Broker:
                 if any(e is not None and e.manifest.sandbox.windows_pipes
                        for e in (got.entry, pack)):
                     win.plan["pipe_names"] = True
+                # And the folders above its places listed, empty (sandbox.windows_lists_above).
+                if any(e is not None and e.manifest.sandbox.windows_lists_above
+                       for e in (got.entry, pack)):
+                    win.lists_above()
             if not enforce and record is None:
                 return None
             if win is None or windows_exec_guard.problem():
@@ -3226,6 +3230,11 @@ def _pack_tool_mounts(req: dict, base: Path | None):
     if root is not None:
         out += [("--ro-bind", str(root), str(root)),
                 *(("--symlink", str(p), f"{packs.TOOLS_INSIDE}/{name}") for name, p in found)]
+        # (Haskap's own shims among them, pack.platform_adapter_tools: their folder in its
+        # adapter, which is read above only for a pack with MCP servers.)
+        if not pack.manifest.pack.mcp:
+            out += [("--ro-bind", d, d) for d in dict.fromkeys(
+                str(p.parent) for _n, p in found if root not in p.parents)]
     ctools = packs.container_tools(pack)
     if ctools:
         # Its programs that run on its pinned images: each a link to Haskap's container tool,

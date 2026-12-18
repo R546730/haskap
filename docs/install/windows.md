@@ -102,9 +102,9 @@ ShellCheck's "fix" applies its changes with git: install Git for Windows in Prog
 where every sandboxed program may run it.
 
 A skill pack's MCP server may name a different program per platform (REA's MCP server runs
-its pinned `node.exe` on Windows). A pack's brief may write `{install_posix}`,
-`{outputs_posix}` and `{exe}`, for paths with forward slashes (JavaScript strings, Vite
-settings) and `.exe` where Windows needs it. Slidev and Motion Canvas lock their native
+its pinned `node.exe` on Windows). A pack's brief names every folder with forward slashes on
+Windows too, so its commands work in BusyBox's shell, PowerShell and JavaScript alike, and
+writes `{exe}` for the `.exe` Windows needs. Slidev and Motion Canvas lock their native
 packages for every platform as optional packages, and npm installs the one for the PC it runs
 on. A big npm install on a slow connection may take up to an hour before Haskap gives up on it.
 
@@ -131,10 +131,12 @@ where `b` is not a shell built-in), what `b` writes is lost inside an AppContain
 is. Ending such a line in `; exit $?` keeps `b` an ordinary child, and its output arrives.
 
 A program that holds a run's grant keeps it from the commands it starts: they are started
-without it, and on Windows the program's process lets no other process of its AppContainer open
-it (its access list names only you and SYSTEM; a process of the same AppContainer could
-otherwise read its memory). A process of one run cannot open another run's at all: each run is
-an AppContainer of its own.
+without it, and on Windows no other process of its AppContainer may read it, write to it or copy
+from it (any process of the same AppContainer could otherwise read its memory). Haskap's launcher
+gives each process that holds the grant an access list of its own as it starts, before its first
+instruction (`harness/runtime/windows_private.py`): the jail's other programs may only ask whether
+it runs, wait for it and end it. A Python program that holds the grant closes itself. A process of
+one run cannot open another run's at all: each run is an AppContainer of its own.
 
 gstack installs on Windows x64 from Bun's Windows build of its pinned Bun and the Windows files
 of the Chrome, FFmpeg, gh and glab it pins, each by its sha256. Its build is gstack's own bash
@@ -272,11 +274,21 @@ of the launch a device map of its own, a feature of Windows, in which `\\.\pipe\
 container's own pipes, so a pipe of any name is made and opened there. It is set from outside as
 each process starts, before it runs, and the programs themselves are run as they are pinned. No
 pipe outside the container can be reached by it. Two other ways of making pipes are put
-right as each process starts (`harness/runtime/windows_pipe_calls.py`). A pipe made for "its
+right as each process starts (`harness/runtime/windows_ntdll_calls.py`). A pipe made for "its
 owner only" shuts out an AppContainer, even the program that made it, so the container is named
 in its access list too; GitHub Copilot CLI makes the pipes of every program it starts this way.
 And Rust's library makes the pipes of what it starts in the folder of all pipes, which is opened
 for it by its device.
+
+A program in the jail may look at each folder above the places it is given (the drive's root,
+`C:\Users`, your own folder) but not list what is in them. esbuild, which Vite runs at every
+build, lists every folder above the project as it looks for `node_modules` and `package.json`,
+and stops at the first it is refused. An entry that runs it says so in its manifest
+(`sandbox.windows_lists_above`: Motion Canvas, Hyperframes, Slidev, Claude Code Game Studios).
+Each of those folders is then listed as an empty folder of the jail's own, which it may only
+read, as on Linux the folders above a jail's mounts hold nothing but the way down. It is put
+right in the same way as the pipes, as each process starts. Only a folder the program may
+already look at is listed so: any other folder, and every file, is refused as before.
 
 An entry that needs a browser (on Linux a browser in a bubblewrap jail of its own behind Haskap's
 browser relay: browser-use, OpenHands, Hermes Agent) is given the same relay on Windows. Its
@@ -333,6 +345,21 @@ given the pinned BusyBox as `bash.exe`, which runs them (and a `#!` script they 
 POSIX shell. A pack's plugin hooks, which are POSIX shell, do not run on Windows yet. A build an
 install runs from source (Modern Web Guidance's launchers) runs in Windows' sandbox too, with no
 network.
+
+Godogen names Windows x64 too: Godot 4.7.2 and its .NET build, the .NET 9 SDK, Rust 1.99.1's
+windows-gnu toolchain (which links with its own MinGW linker, so Bevy builds with no Visual
+Studio), Node.js and the Chrome Headless Shell for its three.js and Babylon.js targets, FFmpeg,
+ImageMagick's portable build (published only as a 7z archive, which the pinned 7-Zip unpacks in
+Windows' sandbox, as it does an NSIS installer) and Tripo's CLI, each that project's own Windows
+build by its sha256. Its publisher, `publish.sh`, runs in the pinned BusyBox as `bash`, with
+Haskap's own `rsync` (`adapters/godogen_adapter/shim/rsync.py`: the folder copy that script asks
+for, and nothing else), which neither Windows nor BusyBox has. Its asset generation uses the paid
+APIs there, as upstream sets it up without a godogen_assets checkout: godogen_assets' local
+generators, their environments and the programs they fetch are Linux's alone, so on Windows
+they are not offered.
+
+A brief names every folder with forward slashes on Windows, so a command in it works in BusyBox's
+shell, PowerShell and JavaScript alike.
 
 Claude SEO's own scripts refuse a proxy at a loopback address, and a proxy is a Windows
 jail's only way out, so its site audit's own crawler fetches nothing there; its one-page review,
@@ -414,11 +441,6 @@ run says so: on Linux they run through Haskap's checked shell and server.
 
 - Catalog entries without a Windows build (most of the catalog today: each needs a Windows
   pin), and entries that need system packages, containers or the GPU.
-- OpenCode: on Linux each command it runs is kept from its connection's grant by a sandbox of
-  its own. On Windows a command runs in OpenCode's own AppContainer, which could read
-  OpenCode's memory unless OpenCode's process closes itself to the container as Haskap's grant
-  guard does; that, and a Windows form of its start and its confined shell (POSIX scripts
-  today), are not done yet, so it is not run on Windows.
 - Google Chrome must be installed by hand.
 - OCRmyPDF's `--clean`, `--clean-final` and `--optimize 2` and `3`: unpaper, jbig2enc and
   pngquant publish no Windows build of the pinned versions, so OCRmyPDF says which program is

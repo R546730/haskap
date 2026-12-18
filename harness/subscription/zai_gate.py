@@ -82,14 +82,9 @@ class Gate:
         # /private/tmp), so its folder and name add as little as they can to ``parent``'s.
         from harness.runtime import socket_path
 
-        # (Windows has no /tmp: this user's own local application data, as the connection
-        # switch's gate, harness.runtime.switchgate.)
-        if parent is None and sys.platform == "win32":
-            from harness.runtime import switchgate
-
-            parent = Path(switchgate._SHORT_DIR)
-        socket_path.check_mac_in(parent or "/tmp", "hx-gate-", "gate.sock")
-        self._dir = Path(tempfile.mkdtemp(prefix="hx-gate-", dir=str(parent or "/tmp")))
+        parent = parent or socket_path.SHORT_DIR
+        socket_path.check_mac_in(parent, "hx-gate-", "gate.sock")
+        self._dir = Path(tempfile.mkdtemp(prefix="hx-gate-", dir=str(parent)))
         os.chmod(self._dir, 0o700)
         if sys.platform == "win32":
             from harness.runtime import windows_sandbox

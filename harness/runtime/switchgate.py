@@ -39,6 +39,8 @@ import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+from harness.runtime import socket_path
+
 # How long one gate waits for the route's earlier leases before applying a switch turned off.
 APPLY_SECONDS = 30.0
 REGISTRY = "switch-gates"
@@ -380,7 +382,7 @@ class Gate:
                 # or a person's, any depth): a Unix socket's path is limited to 107 bytes.
                 # (Windows: in this user's local application data, which only they may read;
                 # Winsock's AF_UNIX, as harness.runtime.winsock_unix makes it.)
-                self._dir = Path(tempfile.mkdtemp(prefix="haskap-switch-", dir=_SHORT_DIR))
+                self._dir = Path(tempfile.mkdtemp(prefix="haskap-switch-", dir=socket_path.SHORT_DIR))
                 os.chmod(self._dir, 0o700)
                 path = self._dir / "gate.sock"
                 if sys.platform == "win32":
@@ -815,13 +817,6 @@ def _start_time(pid: int) -> str | None:
     except (OSError, IndexError):
         return None
 
-
-
-# Where a gate's socket folder is made: a short folder (a Unix socket's path is limited to 107
-# bytes), /tmp and never TMPDIR (a test root's or a person's, any depth); on Windows this user's
-# local application data, which only they may read.
-_SHORT_DIR = (os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) if sys.platform == "win32" \
-    else "/tmp"
 
 
 # Records in the registry ``entry`` where this process's gate listens (``target``): a symlink to

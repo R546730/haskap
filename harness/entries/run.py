@@ -52,6 +52,7 @@ from harness.runtime import (
     file_lock,
     proxy_socket,
     request_limit,
+    socket_path,
     winsock_unix,
 )
 
@@ -296,8 +297,9 @@ SAID_MAX = 12_000
 #   are folders the run may write (the broker refuses others); inputs map input names to
 #   files; connection and model are what it runs on; checker is the run's RiskChecker;
 #   broker_path is the broker's socket as the run sees it; tmp is the run's private /tmp
-#   as it sees it (where the relay and risk sockets are made); call_id is the call admitted
-#   on the run's budget ledger that its model requests are reserved and charged against;
+#   as it sees it, where the relay and risk sockets are made (on Windows, which has no /tmp,
+#   socket_path.SHORT_DIR); call_id is the call admitted on the run's budget ledger that its
+#   model requests are reserved and charged against;
 #   machine names a machine (Settings, Machines) to run it on ("" for this computer: the
 #   broker runs it there through harness.entries.remote, its way out and risk check
 #   tunnelled back here); runner is the Runner to use instead of the adapter's own
@@ -328,7 +330,7 @@ SAID_MAX = 12_000
 def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: int,
               provider: str, workspace: Path, outputs_dir: Path, scratch: Path,
               inputs: dict[str, Path], connection: str, model: str, checker,
-              broker_path: str, tmp: Path = Path("/tmp"), base: Path | None = None,
+              broker_path: str, tmp: Path = Path(socket_path.SHORT_DIR), base: Path | None = None,
               controls: Controls | None = None, goal: str = "", call_id: str = "",
               on_event: Callable[[dict], None] | None = None, machine: str = "",
               runner: Runner | None = None,
@@ -1251,7 +1253,8 @@ FIRST_USE_ASK_BYTES = 1 << 30
 
 # Fetches the optional data sets skill pack ``pack`` offers its host on first use
 # (install.optional_data with first_use) before its run starts, each that is not here yet and
-# that this run may use: none on a machine (its sets are this computer's); a set for an NVIDIA
+# that this run may use: none on a machine (its sets are this computer's); none for another
+# platform alone (its ``platforms``); a set for an NVIDIA
 # GPU (gpu "nvidia") only when the pack takes the GPU and this computer has one. Each is
 # fetched by its pinned sha256s and sizes into Haskap's data store (harness.entries.install
 # .fetch_optional) and kept for later runs; the broker binds it read-only and names it to the
@@ -1266,10 +1269,11 @@ FIRST_USE_ASK_BYTES = 1 << 30
 # once it is here. Each fetched or left is an ``adapter_control`` event.
 def _pack_first_use(pack, checker, emit, machine: str = "") -> None:
     sets = getattr(getattr(pack.manifest, "install", None), "optional_data", None) or {}
-    wanted = [n for n, d in sorted(sets.items()) if d.first_use]
+    from harness.entries import install, needs, optional_terms
+
+    wanted = [n for n, d in sorted(sets.items()) if d.first_use and install.for_here(d)]
     if not wanted or machine:
         return
-    from harness.entries import install, needs, optional_terms
 
     c = getattr(getattr(pack.manifest, "pack", None), "checkout", None)
     first = c.optional if c is not None else ""

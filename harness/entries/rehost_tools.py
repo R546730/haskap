@@ -25,6 +25,8 @@ import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from harness.runtime import socket_path
+
 PROTOCOL = "2025-06-18"
 MAX_LINE = 64 * 1024 * 1024
 # How long a call waits for the entry's result before it is answered as not carried out.
@@ -46,16 +48,12 @@ class Tools:
     # Binds a socket (0600, in a new 0700 folder under ``parent``) and serves ``tools``
     # (harness.entries.rehost.Tool) until ``close``. Each call is put on ``events`` as
     # ("call", Pending).
-    def __init__(self, tools, events: queue.Queue, parent: str = "/tmp"):
+    def __init__(self, tools, events: queue.Queue, parent: str = socket_path.SHORT_DIR):
         self.tools = {t.name: t for t in tools}
         self.events = events
         # Bound in a private 0700 folder and made 0600 there, then moved to ``parent`` under
         # the name the Mac's native plan runtimes accept for a session's tool server
         # (haskap-tools-*.sock: harness.subscription.native_claude, native_codex).
-        if sys.platform == "win32" and parent == "/tmp":
-            # Windows has no /tmp: this user's local application data, which only they may
-            # read (and a short path: a Unix socket's is limited to 107 bytes).
-            parent = os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()
         self._dir = Path(tempfile.mkdtemp(prefix="hxr-", dir=parent))
         os.chmod(self._dir, 0o700)
         self.path = Path(parent) / f"haskap-tools-{secrets.token_hex(8)}.sock"

@@ -192,6 +192,11 @@ def _inside(v: str, what: str) -> str:
     return v
 
 
+# What only Windows unpacks (a download's ``unpack``): an NSIS installer and a 7z archive (by the
+# pinned 7-Zip) and a Windows Installer package (by the pinned lessmsi), each in its sandbox.
+WINDOWS_PACKED = ("nsis", "7z", "msi")
+
+
 # One pinned download of a release install: where the project publishes it, its sha256
 # (checked against the project's own published checksums or signature when it was pinned),
 # how it is unpacked and where it lands in the installation. Nothing downloaded is ever run
@@ -206,8 +211,15 @@ class Download(_Strict):
     #   project that publishes each file compressed, such as DuckDB's extensions); "nsis": a
     #   Windows installer (NSIS: the Tesseract and Ghostscript projects publish their Windows
     #   builds only so), its files unpacked into ``to`` by the pinned 7-Zip in Windows' sandbox,
-    #   never run (harness.entries.install._unnsis), for a windows-* platform only.
-    unpack: Literal["tar.gz", "tar.xz", "tar.bz2", "zip", "deb", "file", "gz", "nsis"]
+    #   never run (harness.entries.install._un7zip), for a windows-* platform only; "7z": a 7z
+    #   archive (ImageMagick publishes its portable Windows build only so), unpacked the same
+    #   way, for a windows-* platform only; "msi": a Windows Installer package (The Document
+    #   Foundation publishes LibreOffice for Windows only so), its files unpacked into ``to``
+    #   under the folders it would install them in by the pinned lessmsi in Windows' sandbox,
+    #   never installed and none of its actions run (harness.entries.install._unmsi), for a
+    #   windows-* platform only.
+    unpack: Literal["tar.gz", "tar.xz", "tar.bz2", "zip", "deb", "file", "gz", "nsis", "7z",
+                    "msi"]
     to: str = ""
     # An archive's leading folders left out when it is unpacked (its one top folder named
     #   by version and platform), so the program has the same path on every platform.
@@ -261,8 +273,9 @@ class Download(_Strict):
                 _inside(member, "a download's 'only' member")
         if self.skip and self.unpack in ("file", "gz"):
             raise ValueError("only an archive's members can be left out ('skip')")
-        if self.unpack == "nsis" and self.member:
-            raise ValueError("a Windows installer ('nsis') has no 'member' to unpack")
+        if self.unpack in WINDOWS_PACKED and self.member:
+            raise ValueError("a Windows installer ('nsis', 'msi') or a 7z archive has no "
+                             "'member' to unpack")
         if self.debs and self.unpack not in ("tar.gz", "tar.xz"):
             raise ValueError("a download of Debian packages ('debs') is a tar.gz or tar.xz")
         if self.member:
@@ -351,9 +364,15 @@ class OptionalData(_Strict):
     #   repository's files (HubFile, ``hub`` its repo and commit), only once the person has
     #   connected it and their account has accepted the repository's licence; "" for none.
     account: str = ""
+    # The platforms it is for (PLATFORMS), when its programs or the environment that uses it
+    #   are for those alone: elsewhere it is neither asked about nor fetched; () for every one.
+    platforms: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def _plain(self) -> OptionalData:
+        unknown = sorted(set(self.platforms) - set(PLATFORMS))
+        if unknown:
+            raise ValueError(f"an optional data set names unknown platforms {unknown}")
         gated = [f for f in self.files if isinstance(f, HubFile)]
         if gated and (not self.account or not self.hub or len(gated) != len(self.files)):
             raise ValueError("an optional data set of gated Hub files names the account that "
@@ -881,14 +900,16 @@ class Install(_Strict):
                 raise ValueError(f"unknown install.extra platforms {unknown}")
         elif self.data and self.method not in ("pip-venv", "npm-ci"):
             raise ValueError("data is for install.method release, pip-venv and npm-ci only")
-        # A Windows installer is unpacked on Windows alone (by the pinned 7-Zip, in its sandbox).
-        nsis = [plat for plat, d in self.release.items() if d.unpack == "nsis"
-                and not plat.startswith("windows-")]
-        nsis += [plat for plat, ds in self.extra.items() for d in ds if d.unpack == "nsis"
+        # A Windows installer and a 7z archive are unpacked on Windows alone (by the pinned
+        # 7-Zip or lessmsi, in its sandbox).
+        seven = [plat for plat, d in self.release.items() if d.unpack in WINDOWS_PACKED
                  and not plat.startswith("windows-")]
-        if nsis or any(d.unpack == "nsis" for d in self.data):
-            raise ValueError("a Windows installer ('nsis') is a download for a windows-* "
-                             f"platform only{': ' + ', '.join(sorted(set(nsis))) if nsis else ''}")
+        seven += [plat for plat, ds in self.extra.items() for d in ds
+                  if d.unpack in WINDOWS_PACKED and not plat.startswith("windows-")]
+        if seven or any(d.unpack in WINDOWS_PACKED for d in self.data):
+            raise ValueError("a Windows installer ('nsis', 'msi') or a 7z archive is a download "
+                             "for a windows-* platform only"
+                             f"{': ' + ', '.join(sorted(set(seven))) if seven else ''}")
         if self.node_packages:
             _inside(self.node_packages, "install.node_packages")
             if Path(self.node_packages).name != "package-lock.json":
@@ -1718,6 +1739,13 @@ class Sandbox(_Strict):
     # program of its jail, and no program is changed (harness.runtime.windows_sandbox
     # .new_pipe_names). For a skill pack, its host's run. Other systems ignore it.
     windows_pipes: bool = False
+    # Windows only: its programs list every folder above where they run (esbuild, as each Vite
+    # build does, looking for node_modules and package.json), which a Windows sandbox lets
+    # them look at but not list: each such folder is then listed as an empty one, as on
+    # Linux the folders above a jail's mounts hold nothing but the way down, and no program
+    # is changed (harness.runtime.windows_jail WinJail.lists_above). For a skill pack, its
+    # host's run. Other systems ignore it.
+    windows_lists_above: bool = False
     # The host agents an orchestrator drives in a terminal (interactively, in tmux panes:
     # adapters/_shared/host_agents.py ``interactive``). "codex": Codex's terminal, which
     # runs only with Haskap's checked shell as the jail's login shell (LaunchPlan
@@ -2092,7 +2120,9 @@ class PackMcpAccount(_Strict):
 
 # An MCP server a pack gives its host (MCP for Blender's), served over stdio by a program of
 # the pack's installation inside the host's jail. In ``args`` and ``env``, "{install}",
-# "{source}" and "{adapter}" are the pack's installation, pinned source and adapter folder.
+# "{source}" and "{adapter}" are the pack's installation, pinned source and adapter folder;
+# "{adapter_url}" that folder as a file: URL (what Node's --import takes on every platform: on
+# Windows it reads "C:\..." as a URL of scheme "c:").
 class PackMcp(_Strict):
     # The program, a path in the pack's installation ("venv/bin/python").
     command: str
@@ -2507,6 +2537,10 @@ class Pack(_Strict):
     #   relay browser), for a pack with MCP servers, whose adapter folder its host's jail reads:
     #   each a link first on its host's PATH beside ``tools`` (harness.entries.packs.tools).
     adapter_tools: dict[str, str] = Field(default_factory=dict)
+    # Haskap's own shims in its adapter folder on some platforms only (PLATFORMS), by platform
+    #   then command name: a program its source's own scripts call that such a computer lacks
+    #   (rsync on Windows: {"windows-x64": {"rsync": "shim/rsync.py"}}), given as ``tools`` are.
+    platform_adapter_tools: dict[str, dict[str, str]] = Field(default_factory=dict)
     # The sign-ins of sites the person chooses from a browser on this computer, which the pack's
     #   own cookie import reads from that browser's folder and keyring (gstack's
     #   setup-browser-cookies): its adapter folder's browser_signins.py lists the browsers'
@@ -2681,6 +2715,16 @@ class Pack(_Strict):
                                  "own, or the pack has no MCP server (whose adapter folder its "
                                  "host reads)")
             _inside(path, f"pack.adapter_tools {name}")
+        for plat, named in self.platform_adapter_tools.items():
+            if plat not in PLATFORMS:
+                raise ValueError(f"pack.platform_adapter_tools names an unknown platform {plat!r}")
+            for name, path in named.items():
+                if not _TOOL_NAME.match(name) or name in self.tools \
+                        or name in self.adapter_tools \
+                        or name in self.platform_tools.get(plat, {}):
+                    raise ValueError(f"pack.platform_adapter_tools: {name!r} is not a command "
+                                     "name of its own")
+                _inside(path, f"pack.platform_adapter_tools {plat} {name}")
         for name in self.container_tools:
             if not _TOOL_NAME.match(name) or name in self.tools:
                 raise ValueError(f"pack.container_tools: {name!r} is not a command name of "
@@ -2733,6 +2777,7 @@ class Pack(_Strict):
     def tier(self) -> str:
         tiers = [s.risk for s in self.skills] + (["R1"] if self.tools or self.mcp
                                                   or self.adapter_tools
+                                                  or self.platform_adapter_tools
                                                   or self.platform_tools
                                                   or self.python or self.container_tools
                                                   or (self.plugin and self.plugin.hooks)

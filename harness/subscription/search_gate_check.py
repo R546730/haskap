@@ -69,8 +69,13 @@ def hook_command(argv, *, windows_shell: str = "cmd") -> str:
     if sys.platform != "win32":
         return " ".join(shlex.quote(a) for a in parts)
     if windows_shell == "powershell":
-        return _POWERSHELL.format(" ".join("'" + a.replace("'", "''") + "'" for a in parts))
+        return powershell_command(parts)
     return subprocess.list2cmdline([Path(parts[0]).name, *parts[1:]])
+
+
+# Returns: ``argv`` as ``hook_command`` gives it for PowerShell, on any system.
+def powershell_command(argv) -> str:
+    return _POWERSHELL.format(" ".join("'" + a.replace("'", "''") + "'" for a in argv))
 
 
 # Returns: What the environment of a Windows runtime that runs a ``hook_command`` of the cmd

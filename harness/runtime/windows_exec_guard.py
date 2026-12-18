@@ -44,6 +44,8 @@
 #   each process given its device map at the same event (``each``); one with no exec check is
 #   debugged for that alone (``WindowsExecGuard.unchecked``): nothing is decided, recorded or
 #   refused.
+# - A process whose environment holds the run's grant is closed to the jail's other programs at
+#   the same event (``keep``: harness.runtime.windows_private); one that cannot be is ended.
 # - Windows' taskkill cannot work in an AppContainer: once allowed, what it asks is done here in
 #   its place, for this jail's processes only (harness.runtime.windows_taskkill), and it ends
 #   with that answer without running.
@@ -249,9 +251,11 @@ class _Program(execve_guard._Program):
 class WindowsExecGuard(execve_guard.Decisions):
 
     def __init__(self, *, decide=None, record=None, agent: str = "", enforce: bool = True,
-                 trusted=(), each=None, check: bool = True) -> None:
-        # Called with each new process's handle before it runs (None: nothing is).
+                 trusted=(), each=None, keep=None, check: bool = True) -> None:
+        # Called with each new process's handle before it runs (None: nothing is); one whose
+        # ``keep`` fails never runs (harness.runtime.windows_private).
         self._each = each
+        self._keep = keep
         self._check = check
         self.decide = decide
         self.agent = agent
@@ -284,19 +288,20 @@ class WindowsExecGuard(execve_guard.Decisions):
 
     # Returns: A guard as a launch plan's "exec_check" asks for it: {"enforce", "record",
     #   "risk" (the risk service's socket), "agent"}; ``trusted`` its exactly trusted argvs,
-    #   ``each`` called with each new process's handle before it runs.
+    #   ``each`` and ``keep`` called with each new process's handle before it runs.
     @classmethod
-    def from_plan(cls, check: dict, trusted=(), each=None) -> WindowsExecGuard:
+    def from_plan(cls, check: dict, trusted=(), each=None, keep=None) -> WindowsExecGuard:
         risk = str(check.get("risk") or "")
         record = str(check.get("record") or "")
         return cls(decide=execve_guard.service(risk) if risk else None,
                    record=record or None, agent=str(check.get("agent") or ""),
-                   enforce=bool(check.get("enforce", True)), trusted=trusted, each=each)
+                   enforce=bool(check.get("enforce", True)), trusted=trusted, each=each,
+                   keep=keep)
 
-    # Returns: The debugger of a launch with no exec check, for ``each`` alone.
+    # Returns: The debugger of a launch with no exec check, for ``each`` and ``keep`` alone.
     @classmethod
-    def unchecked(cls, each) -> WindowsExecGuard:
-        return cls(enforce=False, each=each, check=False)
+    def unchecked(cls, each, keep=None) -> WindowsExecGuard:
+        return cls(enforce=False, each=each, keep=keep, check=False)
 
     def _names(self, prog, argv: list[str]) -> list[str]:
         return [plain_name(n) for n in super()._names(prog, argv) if n]
@@ -385,6 +390,14 @@ class WindowsExecGuard(execve_guard.Decisions):
                 # (It runs as it would have without: in the same sandbox, its pipes refused.)
                 print(f"haskap: a program of the jail could not be given its pipe names: {exc}",
                       file=sys.stderr)
+        if self._keep is not None:
+            try:
+                self._keep(handle)
+            except OSError as exc:
+                _tell(handle, "haskap: a program of the jail could not be closed to its commands, "
+                              f"so it was not run: {exc}\n")
+                k.TerminateProcess(handle, EXIT_REFUSED)
+                return True
         if not self._check:
             return not self._stood_in(pid, tid, handle)
         started = time.monotonic()
@@ -617,6 +630,18 @@ def _image(handle) -> str:
     if not k.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
         raise ctypes.WinError(ctypes.get_last_error())
     return buf.value
+
+
+# Returns: The full path of the program file of the process that started the process ``handle``
+#   ("" when it has ended, cannot be asked, or is this launcher).
+def _parent_image(handle) -> str:
+    _k, nt = _api()
+    info = _BasicInfo()
+    status = nt.NtQueryInformationProcess(handle, _ProcessBasicInformation, ctypes.byref(info),
+                                          ctypes.sizeof(info), None)
+    if status != _STATUS_SUCCESS or not info.parent or info.parent == os.getpid():
+        return ""
+    return _image_of(int(info.parent))
 
 
 # Returns: The full path of the program file of process ``pid`` ("" when it has ended).

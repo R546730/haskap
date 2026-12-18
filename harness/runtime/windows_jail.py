@@ -184,6 +184,31 @@ class WinJail:
     def job_name(self) -> str:
         return "Local\\" + self.name
 
+    # Lets its programs list the folders above the places it is given (the drive's root,
+    #   C:\Users, the person's own folder), which they may only look at: each lists as the
+    #   same folder of a tree of the jail's own, given to it read-only, holding the way down to
+    #   each place it is given and nothing else, as a Linux jail's folders above its mounts do
+    #   (windows_ntdll_calls): an empty folder for a folder, an empty file for a file, under
+    #   its drive's letter (C:\Users\me\work as <tree>\C\Users\me\work). For a launch whose
+    #   programs list every folder above where they run (esbuild, as every Vite build does;
+    #   LibreOffice, finding each folder's name as it is written): manifest
+    #   sandbox.windows_lists_above.
+    def lists_above(self) -> None:
+        tree = self.scratch / "above"
+        for path, access in self.plan["grants"]:
+            drive, rest = os.path.splitdrive(path)
+            if access in ("deny", "attrs") or len(drive) != 2 or not rest.strip("\\") \
+                    or not os.path.exists(path):
+                continue
+            # (Its long form: the way down to a deep place is longer than a Windows path.)
+            there = "\\\\?\\" + str(tree.joinpath(drive[0], rest.strip("\\")))
+            os.makedirs(there if os.path.isdir(path) else os.path.dirname(there), exist_ok=True)
+            if not os.path.isdir(path):
+                open(there, "a").close()
+        tree.mkdir(exist_ok=True)
+        self.plan["grants"].append([str(tree), "read"])
+        self.plan["way_down"] = str(tree)
+
     # Returns: ``value`` with every named place a jail shows elsewhere (``aliases``, the
     #   longest first) replaced by where it really is on this PC.
     def rewrite(self, value: str) -> str:
@@ -193,7 +218,11 @@ class WinJail:
     #   them, the jail's own empty home, its application data folders and its temporary folder:
     #   on Linux the jail's $HOME is an empty tmpfs and /tmp its own, so a program that sets
     #   neither still lands in them; here the real home is not readable at all, so the empty
-    #   one is named, as Windows programs look for it (USERPROFILE, APPDATA, TEMP).
+    #   one is named, as Windows programs look for it (USERPROFILE, APPDATA, TEMP). A home the
+    #   launch names (a run's, kept across its commands) holds its application data folders
+    #   too, as a Linux program's ~/.cache and ~/.local are in its $HOME: what a tool caches
+    #   there (numba's compiled functions, a package manager's downloads) is kept for the run's
+    #   next command, not made again by each.
     def rewrite_env(self, env: dict[str, str], helpers: bool = True) -> dict[str, str]:
         out = {k: self.rewrite(v) for k, v in env.items()}
         for k, v in self.setenv.items():
@@ -205,7 +234,14 @@ class WinJail:
         for k in HOME_VARS:
             out.setdefault(k, home)
         for k, parts in APPDATA_VARS.items():
-            out.setdefault(k, str(Path(home).joinpath(*parts)))
+            if k not in out:
+                out[k] = str(Path(out["USERPROFILE"]).joinpath(*parts))
+                # (Made in a home the launch named, as the jail's own has them: Windows names
+                # an AppContainer's TEMP under its LOCALAPPDATA, made only where that is there,
+                # windows_launch._container_temp.)
+                if os.path.isdir(out["USERPROFILE"]):
+                    with contextlib.suppress(OSError):
+                        os.makedirs(out[k], exist_ok=True)
         for k in TEMP_VARS:
             out.setdefault(k, str(self.scratch / "tmp"))
         # What a Windows program needs to start at all, from this PC's own (never a person's
@@ -230,6 +266,14 @@ class WinJail:
             # the NODE_OPTIONS and PYTHONPATH it is given are kept (windows_launch.run).
             plan["env"] = self.rewrite_env(dict(self.plan["env"]),
                                            helpers=not plan.get("inherit_env"))
+            # Which of them are only the jail's own places, named because the plan named
+            # none (its home, application data and temporary folders): a launcher that passes
+            # its own environment on keeps one of those it was given that the jail may write
+            # (windows_launch.own_places_given), as bubblewrap keeps its caller's $HOME.
+            named = {k.upper() for k in (*self.plan["env"], *self.setenv)}
+            plan["own_places"] = sorted(
+                k for k in plan["env"] if k.upper() not in named
+                and k in (*HOME_VARS, *APPDATA_VARS, *TEMP_VARS))
         path = self.scratch / PLAN_NAME
         data = json.dumps(plan, indent=1).encode("utf-8")
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0),
@@ -259,10 +303,21 @@ def _named(value) -> str:
     return s
 
 
+# Returns: ``value`` (one argument or variable) with each place of ``aliases`` (longest name
+#   first) it names given as where that really is on this PC. One that is JSON stays JSON: the
+#   strings in it are what is rewritten, since a Windows path has backslashes to escape there.
 def _rewrite(value: str, aliases: list[tuple[str, str]]) -> str:
     if not aliases or ("/" not in value and "127.0.0.1" not in value
                        and "localhost" not in value):
         return value
+    if value.lstrip()[:1] in ("{", "["):
+        try:
+            doc = json.loads(value)
+        except ValueError:
+            pass
+        else:
+            new = _rewrite_json(doc, aliases)
+            return value if new == doc else json.dumps(new, ensure_ascii=False)
     pattern = re.compile(_BEFORE + "(" + "|".join(re.escape(k) for k, _v in aliases) + ")"
                          + _AFTER + _TAIL)
     table = dict(aliases)
@@ -276,6 +331,18 @@ def _rewrite(value: str, aliases: list[tuple[str, str]]) -> str:
         return real + tail
 
     return pattern.sub(sub, value)
+
+
+# Returns: ``doc`` (a JSON document, read) with each string in it, but an object's names,
+#   rewritten (_rewrite).
+def _rewrite_json(doc, aliases: list[tuple[str, str]]):
+    if isinstance(doc, str):
+        return _rewrite(doc, aliases)
+    if isinstance(doc, list):
+        return [_rewrite_json(x, aliases) for x in doc]
+    if isinstance(doc, dict):
+        return {k: _rewrite_json(v, aliases) for k, v in doc.items()}
+    return doc
 
 
 # Returns: Whether Linux-style named place ``path`` is ``parent`` or below it.
@@ -888,14 +955,14 @@ def _registry_way(proxy: str) -> str:
     import threading
     from urllib.parse import urlsplit
 
-    from harness.runtime import switchgate, windows_sandbox, winsock_unix
+    from harness.runtime import socket_path, windows_sandbox, winsock_unix
 
     if proxy in _ways:
         return _ways[proxy]
     u = urlsplit(proxy)
     if u.hostname not in ("127.0.0.1", "localhost") or not u.port:
         raise ValueError(f"the registry proxy {proxy} is not on this PC's loopback")
-    folder = tempfile.mkdtemp(prefix="hx-reg-", dir=switchgate._SHORT_DIR)
+    folder = tempfile.mkdtemp(prefix="hx-reg-", dir=socket_path.SHORT_DIR)
     windows_sandbox.make_owner_only(folder)
     path = os.path.join(folder, "r.sock")
     srv = winsock_unix.unix_listen(path, 64)

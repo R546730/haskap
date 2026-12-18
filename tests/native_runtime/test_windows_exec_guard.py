@@ -384,6 +384,117 @@ def test_a_launchs_programs_name_their_pipes_as_they_like(tmp_path, given, check
         assert {"launch", "classify"} <= {r["via"] for r in rows if r["decision"] == "allow"}
 
 
+ABOVE = r'''
+import ctypes, os, subprocess, sys
+from ctypes import wintypes as w
+
+k = ctypes.WinDLL("kernel32", use_last_error=True)
+k.CreateFileW.restype = w.HANDLE
+
+# Lists a folder as FindFirstFile does (NtOpenFile), and opens it as Go and Node do to read it
+# (CreateFile: NtCreateFile).
+def look(path):
+    try:
+        listed = "listed " + ",".join(sorted(os.listdir(path)))
+    except OSError as exc:
+        listed = f"refused {exc.winerror}"
+    h = k.CreateFileW(path, 0x80000000, 7, None, 3, 0x02000000, None)
+    if h in (None, w.HANDLE(-1).value):
+        return f"{listed} open refused {ctypes.get_last_error()}"
+    k.CloseHandle(w.HANDLE(h))
+    return f"{listed} opened"
+
+for name, path in zip(("work", "above", "root", "beside", "file"), sys.argv[2:]):
+    print(sys.argv[1], name, look(path), flush=True)
+# A folder's name as it is written, found by searching the folder above for it (FindFirstFile on
+# the folder's own name, as LibreOffice and GetLongPathName do).
+k.GetLongPathNameW.restype = w.DWORD
+got = ctypes.create_unicode_buffer(1024)
+n = k.GetLongPathNameW(sys.argv[2].upper(), got, 1024)
+print(sys.argv[1], "long name", got.value if n else f"refused {ctypes.get_last_error()}", flush=True)
+if sys.argv[1] == "parent":
+    sys.exit(subprocess.run([sys.executable, "-I", __file__, "child", *sys.argv[2:]]).returncode)
+'''
+
+
+# With the folders above its places listed (manifest sandbox.windows_lists_above, WinJail
+#   .lists_above) every program of the launch lists each folder on the way to them as holding
+#   the way down alone, both ways Windows programs open a folder to list it, with and without
+#   pipe names of its own (whose code shares NtOpenFile's place), and finds a folder's name as
+#   it is written; a folder off the way and a file there are refused as before. Without, each
+#   folder above is refused.
+@windows
+@pytest.mark.parametrize("given, pipes", [(True, False), (True, True), (False, False)])
+def test_a_launchs_programs_list_the_folders_above_their_places(tmp_path, given, pipes):
+    import json
+    import subprocess
+    from pathlib import Path
+
+    from harness.runtime import jail, windows_jail
+
+    if windows_jail.problem():
+        pytest.skip(windows_jail.problem())
+    exe = getattr(sys, "_base_executable", None) or sys.executable
+    work = tmp_path / "work"
+    work.mkdir()
+    (tmp_path / "beside").mkdir()
+    (tmp_path / "file.txt").write_text("not the jail's", encoding="utf-8")
+    (work / "above.py").write_text(ABOVE, encoding="utf-8")
+    root = os.path.splitdrive(str(work))[0] + "\\"
+    layout = jail.JailSpec(chdir=work, mounts=(jail.rw(work), jail.ro(Path(sys.base_prefix)),
+                                               jail.ro(Path(exe).parent)))
+    made = windows_jail.build(layout, [exe, "-I", str(work / "above.py"), "parent", str(work),
+                                       str(tmp_path), root, str(tmp_path / "beside"),
+                                       str(tmp_path / "file.txt")], python=exe)
+    if given:
+        made.lists_above()
+    if pipes:
+        made.plan["pipe_names"] = True
+    r, w = os.pipe()
+    try:
+        os.write(w, json.dumps(made.rewrite_env({"PYTHONIOENCODING": "utf-8"})).encode())
+        os.close(w)
+        proc = windows_jail.popen(made, r, env={}, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        out = proc.communicate(timeout=120)[0].decode("utf-8", "replace")
+    finally:
+        os.close(r)
+        made.close()
+    assert proc.returncode == 0, out
+    said = {line.strip() for line in out.splitlines()}
+    first = Path(os.path.splitdrive(str(work))[1]).parts[1]
+    # (Its name as it is written, as this process finds it.)
+    import ctypes
+
+    written = ctypes.create_unicode_buffer(1024)
+    assert ctypes.windll.kernel32.GetLongPathNameW(str(work).upper(), written, 1024)
+    for who in ("parent", "child"):
+        assert f"{who} work listed above.py opened" in said, out
+        if given:
+            assert {f"{who} above listed work opened",
+                    f"{who} long name {written.value}"} <= said, out
+            assert any(line.startswith(f"{who} root listed ") and line.endswith(" opened")
+                       and first in line.split()[3].split(",") for line in said), out
+        else:
+            assert {f"{who} above refused 5 open refused 5",
+                    f"{who} root refused 5 open refused 5"} <= said, out
+            assert f"{who} long name {written.value}" not in said, out
+        assert f"{who} beside refused 5 open refused 5" in said, out
+        assert any(line.startswith(f"{who} file refused") and line.endswith("open refused 5")
+                   for line in said), out
+
+
+def test_the_code_put_in_ntdlls_place_fits_its_page():
+    from harness.runtime import windows_ntdll_calls as nc
+
+    longest = min(nc._SD_AT - nc._TREE_AT, nc._BUF_LEN // 2)
+    opened = nc.pipe_folder_code(nc._NAME_AT - nc._OPEN_AT)
+    opened += nc.listing_code(1, 2, 0, longest)
+    assert len(opened) <= nc._FILE_AT - nc._OPEN_AT
+    assert nc._FILE_AT + len(nc.listing_code(1, 2, 0, longest)) <= nc._NAME_AT
+    assert nc._CREATE_AT + len(nc.create_code(1, 0, 0)) <= nc._OPEN_AT
+
+
 def test_a_taskkill_command_is_read_as_taskkill_reads_it():
     from harness.runtime import windows_taskkill as tk
 
@@ -483,3 +594,146 @@ def test_a_jails_taskkill_ends_its_own_processes_and_no_other(tmp_path, checked)
     # (A virtual environment's python.exe would add one to each tree; this is the base one.)
     assert said.count("tree 0 2  1 False") == 2, out
     assert "one 0 True 1" in said and "outside 128 True" in said, out
+
+
+# Runs ``argv`` in a jail whose one writable folder is ``tmp_path``/work, ``env`` in its environment,
+#   its programs checked at exec when ``checked``. Returns: what it wrote, errors among it.
+def _in_jail(tmp_path, argv: list[str], env: dict[str, str], *, checked: bool) -> str:
+    import json
+    import subprocess
+    from pathlib import Path
+
+    from harness.runtime import jail, windows_jail
+
+    exe, work = getattr(sys, "_base_executable", None) or sys.executable, tmp_path / "work"
+    layout = jail.JailSpec(chdir=work, mounts=(jail.rw(work), jail.ro(Path(sys.base_prefix)),
+                                               jail.ro(Path(exe).parent)))
+    made = windows_jail.build(layout, argv, python=exe)
+    if checked:
+        made.plan["exec_check"] = {"enforce": True, "record": str(tmp_path / "record.jsonl"),
+                                   "risk": "", "agent": "test"}
+    r, w = os.pipe()
+    try:
+        os.write(w, json.dumps(made.rewrite_env({
+            "PYTHONIOENCODING": "utf-8",
+            "PATH": os.path.join(os.environ["SYSTEMROOT"], "System32"), **env})).encode())
+        os.close(w)
+        proc = windows_jail.popen(made, r, env={}, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        return proc.communicate(timeout=120)[0].decode("utf-8", "replace")
+    finally:
+        os.close(r)
+        made.close()
+
+
+HOLDS = r'''
+import ctypes, os, subprocess, sys, time
+k = ctypes.WinDLL("kernel32", use_last_error=True)
+k.OpenProcess.restype = ctypes.c_void_p
+READ, DUPLICATE, WRITE, END, ASK, QUERY = 0x0010, 0x0040, 0x0020, 0x0001, 0x1000, 0x0400
+
+def may(pid, access):
+    return bool(k.OpenProcess(access, False, pid))
+
+# (A program that waits, and is no Python: Windows' own cmd.)
+def waits(env):
+    return subprocess.Popen([os.path.join(os.environ["SYSTEMROOT"], "System32", "cmd.exe"),
+                             "/d", "/q", "/k"], env=env, stdin=subprocess.PIPE,
+                            stdout=subprocess.DEVNULL)
+
+plain = {n: v for n, v in os.environ.items() if n != "THE_KEY"}
+for name, env in (("holder", os.environ), ("command", plain)):
+    p = waits(env)
+    time.sleep(0.3)
+    print(name, *(may(p.pid, a) for a in (READ, DUPLICATE, WRITE, END, ASK, QUERY)), flush=True)
+    got = subprocess.run(["taskkill", "/pid", str(p.pid), "/T", "/F"], capture_output=True)
+    print(name, "ended", got.returncode, p.wait(), flush=True)
+'''
+
+
+# A process given the run's grant cannot be opened to be read, written or copied from by the
+#   jail's other programs, which may still end it by its id and ask about it; one without the
+#   grant is as Windows makes it. PowerShell (.NET, which opens its own process to ask about it)
+#   given one runs.
+@windows
+@pytest.mark.parametrize("checked", [True, False])
+def test_a_process_that_holds_the_grant_is_closed_to_the_jails_commands(tmp_path, checked):
+    from harness.runtime import windows_jail
+
+    if windows_jail.problem():
+        pytest.skip(windows_jail.problem())
+    exe = getattr(sys, "_base_executable", None) or sys.executable
+    (tmp_path / "work").mkdir()
+    (tmp_path / "work" / "holds.py").write_text(HOLDS, encoding="utf-8")
+    out = _in_jail(tmp_path, [exe, "-I", str(tmp_path / "work" / "holds.py")],
+                   {"THE_KEY": "hx-" + "a" * 32}, checked=checked)
+    said = [line.strip() for line in out.splitlines()]
+    assert said == ["holder False False False True True True", "holder ended 0 1",
+                    "command True True True True True True", "command ended 0 1"], out
+    ps = os.path.join(os.environ["SYSTEMROOT"], "System32", "WindowsPowerShell", "v1.0",
+                      "powershell.exe")
+    out = _in_jail(tmp_path, [ps, "-NoProfile", "-NonInteractive", "-Command", "'ps-ok'"],
+                   {"THE_KEY": "hx-" + "a" * 32}, checked=checked)
+    assert out.strip() == "ps-ok", out
+
+
+# The grants only an agent may hold are the ones of the variables it names and of its MCP servers'
+#   values: a server's own, filled in from one of those, is not.
+def test_the_grants_only_an_agent_may_hold_are_told_from_the_others():
+    from harness.runtime import windows_private as private
+
+    key, search, other = ("hx-" + c * 32 for c in "abc")
+    text = "\0".join(["=C:=C:\\w", f"The_Key=Bearer {key}", "HASKAP_CLIENT_ONLY=A, THE_KEY",
+                      f"HASKAP_MCP_0_1={search}", f"HASKAP_SEARCH_TOKEN={search}",
+                      f"OTHER={other}", "", ""])
+    assert [text[a:b] for a, b in private._clients(text)] == [key, search]
+
+
+AGENT = r'''
+import os, subprocess, sys
+env = dict(os.environ, SERVERS_OWN=os.environ["HASKAP_MCP_0_1"])
+show = "echo %THE_KEY% %HASKAP_MCP_0_1% %SERVERS_OWN%"
+print(subprocess.run(["cmd.exe", "/d", "/c", show], env=env, capture_output=True,
+                     text=True).stdout.strip(), flush=True)
+del env["SERVERS_OWN"]
+ps = os.path.join(os.environ["SYSTEMROOT"], "System32", "WindowsPowerShell", "v1.0",
+                  "powershell.exe")
+got = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command", "'ran'; $env:THE_KEY"],
+                     env=env, capture_output=True, text=True)
+print(got.returncode, *got.stdout.split(), flush=True)
+'''
+
+
+# What an agent starts is given none of the grants only it may hold, whatever environment the agent
+#   passes on, and runs as it would: Windows PowerShell among them, which cannot run closed.
+@windows
+def test_what_an_agent_starts_is_given_none_of_its_own_grants(tmp_path):
+    from pathlib import Path
+
+    from harness.runtime import windows_jail, windows_private
+
+    if windows_jail.problem():
+        pytest.skip(windows_jail.problem())
+    exe = getattr(sys, "_base_executable", None) or sys.executable
+    (tmp_path / "work").mkdir()
+    (tmp_path / "work" / "agent.py").write_text(AGENT, encoding="utf-8")
+    key, search = "hx-" + "a" * 32, "hx-" + "b" * 32
+    out = _in_jail(tmp_path, [exe, "-I", str(tmp_path / "work" / "agent.py")], {
+        "THE_KEY": key, "HASKAP_MCP_0_1": search, "HASKAP_CLIENT_ONLY": "THE_KEY",
+        windows_private.CLIENT_ENV: str(Path(exe))}, checked=False)
+    blank = "x" * 35
+    assert [line.strip() for line in out.splitlines()] == \
+        [f"{blank} {blank} {search}", f"0 ran {blank}"], out
+
+
+def test_a_virtual_environments_python_is_no_interpreter_of_its_own(tmp_path):
+    from harness.runtime import windows_private as private
+
+    (tmp_path / "env" / "Scripts").mkdir(parents=True)
+    (tmp_path / "env" / "pyvenv.cfg").touch()
+    assert not private._is_python(str(tmp_path / "env" / "Scripts" / "python.exe"))
+    assert private._is_python(str(tmp_path / "base" / "python.exe"))
+    assert private._is_python(str(tmp_path / "base" / "python3.12.exe"))
+    assert not private._is_python(str(tmp_path / "base" / "node.exe"))
+    assert private.holds_grant({"A": "Bearer hx-" + "b" * 32})
+    assert not private.holds_grant({"A": "hx-short"})

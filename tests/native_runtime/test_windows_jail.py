@@ -134,6 +134,21 @@ def test_places_shown_under_run_and_tmp_are_rewritten_to_where_they_are(place):
         made.close()
 
 
+# A variable or an argument that is JSON stays JSON: the places in its strings (and in JSON
+#   inside one of those) are rewritten, with the backslashes of a Windows path escaped.
+def test_places_named_in_json_are_rewritten_in_its_strings():
+    aliases = [("/run/haskap-ask.sock", "C:\\Users\\me\\ask.sock"), ("/usr/bin/python3", "C:\\py.exe")]
+    doc = {"ask": {"command": "/usr/bin/python3", "n": 3, "env": {
+        "SOCK": "/run/haskap-ask.sock", "INNER": json.dumps(["/usr/bin/python3"])}}}
+    said = json.loads(windows_jail._rewrite(json.dumps(doc), aliases))
+    assert said["ask"]["command"] == "C:\\py.exe" and said["ask"]["n"] == 3
+    assert said["ask"]["env"]["SOCK"] == "C:\\Users\\me\\ask.sock"
+    assert json.loads(said["ask"]["env"]["INNER"]) == ["C:\\py.exe"]
+    assert windows_jail._rewrite('{"a":"/elsewhere"}', aliases) == '{"a":"/elsewhere"}'
+    assert windows_jail._rewrite("[ -S /run/haskap-ask.sock ]", aliases) == \
+        "[ -S C:\\Users\\me\\ask.sock ]"
+
+
 def test_a_file_shown_at_a_place_no_jail_makes_is_refused(place):
     passwd = place.tmp / "passwd"
     passwd.write_text("x", encoding="utf-8")
@@ -273,6 +288,17 @@ def test_the_program_is_told_its_own_home_appdata_and_temp(place):
         assert env["TEMP"] == str(made.scratch / "tmp" / "mine")
         assert env["TMP"] == str(made.scratch / "tmp")
         assert "SystemRoot" in env
+        # A home the launch names (a run's, kept across its commands) holds its application
+        # data too, as a Linux program's ~/.cache is in its $HOME; one it sets itself is kept.
+        named = str(place.work / "runhome")
+        env = made.rewrite_env({"HOME": named, "APPDATA": str(place.work / "own")})
+        assert env["USERPROFILE"] == named
+        assert env["LOCALAPPDATA"] == str(Path(named) / "AppData" / "Local")
+        assert env["APPDATA"] == str(place.work / "own")
+        # (Made where the named home is there: Windows names the container's TEMP under it.)
+        Path(named).mkdir()
+        env = made.rewrite_env({"HOME": named})
+        assert Path(env["LOCALAPPDATA"]).is_dir() and Path(env["APPDATA"]).is_dir()
     finally:
         made.close()
 

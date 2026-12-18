@@ -127,7 +127,7 @@ def undo_ledger(path: Path, *, only_dead: bool = False) -> bool:
 # Runs the plan at ``plan_path``. Returns: the program's exit code (SETUP_FAILED when the jail
 #   could not be made: nothing of the entry ran).
 def run(plan_path: Path) -> int:
-    from harness.runtime import windows_sandbox
+    from harness.runtime import windows_private, windows_sandbox
 
     plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
     env = dict(plan.get("env") or {})
@@ -142,7 +142,8 @@ def run(plan_path: Path) -> int:
 
         names = [tuple(a) for a in plan.get("aliases") or []]
         given = allowed_env(os.environ) if plan.get("allowed_env") else os.environ
-        env = with_helpers(merged_env({k: _rewrite(v, names) for k, v in given.items()}, env))
+        given = {k: _rewrite(v, names) for k, v in given.items()}
+        env = with_helpers(merged_env(given, own_places_given(env, given, plan)))
     ledger = Ledger(Path(plan["ledger"]))
     container = None
     grants: list = []
@@ -217,15 +218,25 @@ def run(plan_path: Path) -> int:
             # Its programs' named pipes, by whatever name, are the container's own
             # (windows_sandbox.new_pipe_names), given to each process as it starts.
             pipes = windows_sandbox.new_pipe_names(container.sid)
-        if check or pipes:
+        # A run's grant in its environment is kept from the commands its agent starts: each
+        # process that holds it is closed to the others as it starts (windows_private).
+        private = windows_private.holds_grant(env)
+        # A launch whose programs list every folder above where they run (WinJail.lists_above)
+        # lists those it may only look at as the same folders of its tree of the way down
+        # (windows_ntdll_calls).
+        tree = plan.get("way_down") or None
+        if check or pipes or private or tree:
             # Every program the jail starts is checked before it runs: this thread is the
             # debugger of the whole tree (harness.runtime.windows_exec_guard).
-            from harness.runtime import windows_exec_guard
+            from harness.runtime import windows_exec_guard, windows_ntdll_calls
 
-            each = pipes.give if pipes else None
+            each = (lambda handle: pipes.give(handle, tree)) if pipes else \
+                (lambda handle: windows_ntdll_calls.give(handle, tree=tree)) if tree else None
+            sid = container.sid
+            keep = (lambda handle: windows_private.keep(handle, sid)) if private else None
             guard = windows_exec_guard.WindowsExecGuard.from_plan(
-                check, trusted=[plan["argv"]], each=each) if check \
-                else windows_exec_guard.WindowsExecGuard.unchecked(each)
+                check, trusted=[plan["argv"]], each=each, keep=keep) if check \
+                else windows_exec_guard.WindowsExecGuard.unchecked(each, keep)
             name, value = windows_exec_guard.NO_DEBUG_HEAP
             env = {**env, name: value}
         if plan.get("terminal"):
@@ -298,6 +309,22 @@ def allowed_env(env) -> dict[str, str]:
 
     return merged_env({k: v for k, v in env.items() if k.upper() in WINDOWS_PASSED_ENV},
                       untrusted_environment(env))
+
+
+# Returns: ``env`` (a plan's) without each of the jail's own places it names only because the
+#   plan named none (plan "own_places": its home, application data and temporary folders) where
+#   ``given`` (the environment the launcher passes on) names one inside a folder the plan grants
+#   write: a run's home the broker named (HOME, its APPDATA under it) is kept, as bubblewrap keeps
+#   its caller's $HOME; one the jail cannot write (the person's own home) is still replaced.
+def own_places_given(env: dict[str, str], given: dict[str, str],
+                     plan: dict) -> dict[str, str]:
+    from harness.runtime.windows_jail import _within
+
+    writable = [p for p, access in plan.get("grants") or [] if access == "write"]
+    upper = {k.upper(): v for k, v in given.items()}
+    keep = {k.upper() for k in plan.get("own_places") or ()
+            if upper.get(k.upper()) and any(_within(upper[k.upper()], w) for w in writable)}
+    return {k: v for k, v in env.items() if k.upper() not in keep}
 
 
 # Returns: ``base`` with ``over``'s variables in place of its own, names compared as Windows
