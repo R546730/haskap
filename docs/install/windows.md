@@ -44,9 +44,10 @@ The first time a jail runs, Haskap's Python folder and its Python environment ar
 by every AppContainer, as Program Files is (they hold only public code), so later launches start
 in about a second.
 
-These catalog entries name Windows, and each installs there: auto-editor, gitleaks, opengrep
-(and its rules), OSV-Scanner, Ruff, ShellCheck, typos and Vale (gitleaks has also been run
-confined from start to end). Every download is checked against its pinned digest. Tar
+Every catalog entry names Windows and installs there, apart from the few under
+[What does not work on Windows yet](#what-does-not-work-on-windows-yet): each one's own Windows
+build, or the same source on Windows' builds of the programs it runs. Every download is checked
+against its pinned digest. Tar
 archives are unpacked by Haskap itself, because the last Python 3.12 installer for Windows
 (3.12.10) has the known `tarfile` filter bypasses; nothing in one becomes a link.
 
@@ -439,8 +440,13 @@ run says so: on Linux they run through Haskap's checked shell and server.
 
 ## What does not work on Windows yet
 
-- Catalog entries without a Windows build (most of the catalog today: each needs a Windows
-  pin), and entries that need system packages, containers or the GPU.
+- Entries whose tools run in containers (Strix, AI Scientist v3, Penpot): Windows has no
+  container engine without WSL or a virtual machine. Artex, which runs on a Linux machine of
+  its own.
+- Android Skills, SteamCMD and Unity CLI: their vendors' Windows builds are not pinned yet
+  (each is fetched only once you accept its vendor's licence).
+- The GPU inside Windows' sandbox: entries that can use an NVIDIA GPU (Paper2All, Docling,
+  AIDE) run on the CPU there, and Paper2Video, which needs one, is not offered.
 - Google Chrome must be installed by hand.
 - OCRmyPDF's `--clean`, `--clean-final` and `--optimize 2` and `3`: unpaper, jbig2enc and
   pngquant publish no Windows build of the pinned versions, so OCRmyPDF says which program is
