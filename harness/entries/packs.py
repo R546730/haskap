@@ -1479,7 +1479,8 @@ def _copy_into(src: Path, d: int, skip: tuple[str, ...]) -> None:
 # Returns: The text of ``pack``'s brief (manifest pack.brief, a file in its adapter folder;
 #   entry point ``point``'s own brief instead, when it names one) with "{outputs}" made ``outputs_dir``, "{workdir}" its working copy (``workdir``,
 #   prepare_workdir), "{install}" its installation, "{exe}" what a program's name ends with
-#   here (".exe" on Windows), "{source}" its
+#   here (".exe" on Windows), "{bin}" the folder of a Python environment's programs here
+#   ("Scripts" on Windows, "bin" elsewhere: install.venv_bin), "{source}" its
 #   pinned source (bound read-only into its host's jail by the broker, so the host runs the
 #   pack's own programs, unmodified), "{<id>}" the installation of a vendor program it needs
 #   (pack.requires) and "{entry_point}" the id of the entry point it runs
@@ -1506,6 +1507,8 @@ def brief(pack: registry.Entry, outputs_dir: Path, workdir: Path | None = None,
         text = text.replace("{install}", root.as_posix())
     # What a program's file name ends with on this computer (.exe on Windows).
     text = text.replace("{exe}", ".exe" if sys.platform == "win32" else "")
+    # Where a Python environment keeps its programs on this computer (Scripts on Windows).
+    text = text.replace("{bin}", "Scripts" if sys.platform == "win32" else "bin")
     from harness.entries import install
 
     for need in install.requirements(pack):

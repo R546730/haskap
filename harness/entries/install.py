@@ -1341,7 +1341,11 @@ PRELOAD_PTH = "_haskap_preload.pth"
 # interpreter's own folder, "{site}/..." under its site-packages, "{install}/..." under
 # installation ``installed``, the one it is installed into in place) loaded by its full path with
 # ctypes as its Python starts, so a package that later loads it by name finds it loaded.
+# Nothing on Windows: there a package finds its DLLs itself, in its own folder or the
+# interpreter's, and the libraries a manifest names are Linux's (PyEnvironment.preload).
 def _preload_in(env: Path, libs: tuple[str, ...], installed: Path | None = None) -> None:
+    if sys.platform == "win32":
+        return
     sites = venv_site_packages(env)
     if len(sites) != 1:
         _refuse(f"refused: {env} has no single site-packages to preload its libraries from")

@@ -124,7 +124,9 @@ def test_its_brief_names_their_environments_keys_and_the_ask_tool():
     for key in ("HF_TOKEN", "ROWAN_API_KEY"):
         assert f"`{key}`" in raw
     assert "never print it" in raw.lower() and "skip it" in raw
-    assert "{install}/envs/rowan/bin/python" in raw and "{install}/envs/deepspot/bin/python" in raw
+    # (Each environment's interpreter where it is on this computer: {bin} and {exe}.)
+    assert "{install}/envs/rowan/{bin}/python{exe}" in raw \
+        and "{install}/envs/deepspot/{bin}/python{exe}" in raw
 
 
 # ------------------------------------------------------------------ DeepSpot-M
@@ -250,12 +252,13 @@ def test_rowans_skill_is_never_mirrored_and_each_install_fetches_it_from_its_ori
 
 def test_restore_and_install_fetch_each_part():
     import subprocess
+    import sys
 
     from harness.entries import install
 
     # The restore script names each part as <entry>/<part>; install restores each part's own
-    # copy beside the entry's.
-    out = subprocess.run([str(registry.root() / ".venv/bin/python"),
+    # copy beside the entry's. (Run by Haskap's own Python, the one running these tests.)
+    out = subprocess.run([sys.executable,
                           str(registry.root() / "scripts/upstream_restore.py"), "--non-free",
                           f"{SCIENCE}/what-if-oracle"], capture_output=True, text=True,
                          timeout=120, check=False)

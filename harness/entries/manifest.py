@@ -432,6 +432,9 @@ class PyEnvironment(_Strict):
     #   ``with_data``), "{install}/<path>" (the installation's own folder: a library built at
     #   install, such as godogen's PortAudio without a PulseAudio backend, found by sounddevice
     #   by its soname ahead of the computer's). Nothing changes the library path itself.
+    #   Linux's and macOS's alone: on Windows nothing is preloaded, as a package there loads its
+    #   DLLs from its own folder or the interpreter's (openslide-python finds the openslide-bin
+    #   wheel's itself, libroadrunner the interpreter's python3.dll).
     preload: tuple[str, ...] = ()
     # The platforms it is installed on (install.platform_key: "linux-x64", "linux-arm64",
     #   "darwin-arm64"...); () for every platform the entry runs on. For an optional part that

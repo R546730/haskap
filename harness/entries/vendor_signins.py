@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import shlex
+import sys
 from pathlib import Path
 
 from harness import paths
@@ -160,8 +161,10 @@ def card(entry) -> dict | None:
 
 # Returns: The vendor's own sign-in (``action`` "signin") or sign-out ("signout") of entry
 #   ``entry``'s account, before it is put in its sandbox: {"argv" (the command, "{account}" and
-#   "{install}" filled in after the words were split), "env" (the account's settings, then the
-#   settings the command names before itself, "HOME=..."), "how", "folder", "install"}.
+#   "{install}" filled in after the words were split; on Windows a program of its installation
+#   named without .exe is its Windows build's, the name with .exe, as a pack's tools are), "env"
+#   (the account's settings, then the settings the command names before itself, "HOME=..."),
+#   "how", "folder", "install"}.
 # Errors: ValueError when it has no own account, no such command, or is not installed.
 def launch(entry, action: str = "signin") -> dict:
     import re as _re
@@ -185,5 +188,8 @@ def launch(entry, action: str = "signin") -> dict:
         k, v = words.pop(0).split("=", 1)
         settings[k] = v.replace("{account}", str(where)).replace("{install}", str(inst))
     argv = [w.replace("{account}", str(where)).replace("{install}", str(inst)) for w in words]
+    if sys.platform == "win32" and argv and not os.path.exists(argv[0]) \
+            and os.path.isfile(argv[0] + ".exe"):
+        argv[0] += ".exe"
     return {"argv": argv, "env": settings, "how": account.signin_how, "folder": where,
             "install": inst}
