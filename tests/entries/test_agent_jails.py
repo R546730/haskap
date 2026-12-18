@@ -84,6 +84,52 @@ def test_codex_is_started_only_as_codex_exec_in_its_folders():
         AGENT_BIN, "exec", "--controls", "-mg", "hi"]
 
 
+# On Windows, where Codex finds user skills in $CODEX_HOME/skills and never by $HOME, a Codex call
+# given a checked copy of its skills (call-<n>.codex, in a folder bound read-only) gets a
+# CODEX_HOME of its own beside its own-jail home: that home's files and folders copied (a sealed
+# one sealed), its skills folder a junction per skill of the copy and of the home's own skills,
+# sealed. A copy outside its read-only folders, or not named as Haskap names one, gets none
+# (Codex's launcher refuses it); elsewhere none is made (Codex reads them by $HOME).
+def test_a_codex_call_gets_a_home_of_its_own_with_its_checked_skills(tmp_path):
+    base = tmp_path / "agent" / "codex-home"
+    (base / "agents").mkdir(parents=True)
+    (base / "agents" / "role.toml").write_text("x = 1\n", encoding="utf-8")
+    (base / "AGENTS.md").write_text("notes\n", encoding="utf-8")
+    (base / "skills" / ".system" / "own").mkdir(parents=True)
+    offered = tmp_path / "offered"
+    copy = offered / "call-2.codex"
+    (copy / ".agents" / "skills" / "speckit-x").mkdir(parents=True)
+    (copy / ".agents" / "skills" / "speckit-x" / "SKILL.md").write_text("CHECKED-MARK\n",
+                                                                       encoding="utf-8")
+    spec = AgentJail(host="codex", command="codex", connection="chatgpt", binary=Path(AGENT_BIN),
+                     flags=(), env={"CODEX_HOME": str(base)}, ro=(offered,),
+                     rw=(tmp_path / "agent",), sealed=(base / "skills", base / "agents"))
+    argv = [AGENT_BIN, "exec", host_agents.SKILLS_HOME_OPTION, str(copy), "hi"]
+    made = agent_jails.codex_call_home(spec, argv)
+    if sys.platform != "win32":
+        assert made is None
+        return
+    home, sealed = made
+    assert home == tmp_path / "agent" / agent_jails.CALL_HOMES / "call-2"
+    assert set(sealed) == {home / "skills", home / "agents"}
+    assert (home / "AGENTS.md").read_text(encoding="utf-8") == "notes\n"
+    assert (home / "agents" / "role.toml").is_file() and not (home / "agents").is_junction()
+    assert sorted(p.name for p in (home / "skills").iterdir()) == [".system", "speckit-x"]
+    assert all((home / "skills" / n).is_junction() for n in (".system", "speckit-x"))
+    assert (home / "skills" / "speckit-x" / "SKILL.md").read_text(encoding="utf-8") == \
+        "CHECKED-MARK\n"
+    # Made fresh for each call of that number.
+    (home / "left.txt").write_text("x", encoding="utf-8")
+    assert agent_jails.codex_call_home(spec, argv)[0] == home and not (home / "left.txt").exists()
+    assert (copy / ".agents" / "skills" / "speckit-x" / "SKILL.md").is_file()
+    (tmp_path / "other" / "call-2.codex" / ".agents" / "skills").mkdir(parents=True)
+    (offered / "call-x.codex" / ".agents" / "skills").mkdir(parents=True)
+    for other in (tmp_path / "other" / "call-2.codex", offered / "call-x.codex"):
+        assert agent_jails.codex_call_home(spec, [AGENT_BIN, "exec", host_agents.SKILLS_HOME_OPTION,
+                                                  str(other), "hi"]) is None
+    assert agent_jails.codex_call_home(spec, [AGENT_BIN, "exec", "hi"]) is None
+
+
 def test_the_codex_tui_is_refused_even_inside_an_orchestrator_session(tmp_path):
     # An orchestrator may start Codex as an interactive TUI; Haskap's wrapper refuses it, because the
     # pinned Codex 0.160.0 TUI's `!command` shell escape runs a command with no PreToolUse

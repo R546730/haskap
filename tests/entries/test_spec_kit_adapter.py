@@ -883,18 +883,31 @@ needs_workflow_run = pytest.mark.skipif(
     not _ready(), reason="spec-kit is not installed here, no sandbox, or no exec check")
 
 
+# Returns: The command that tries to write into the skills folder of each Codex call's own
+#   CODEX_HOME under ``root`` (agent_jails.CALL_HOMES: on Windows, where Codex reads its checked
+#   skills there), in PowerShell, as Codex runs it there.
+def _skill_write(root: Path) -> str:
+    return (f"Get-ChildItem -LiteralPath '{root}' -Directory | ForEach-Object {{ Set-Content "
+            "-LiteralPath (Join-Path $_.FullName 'skills\\written.txt') -Value x }")
+
+
 # Runs CODEX_FLOW on Codex (a Responses stand-in: the prompt step's request gets its command
-# writing built.txt, then "Done."; any other request "Done."), init first in the same run.
+# writing built.txt, on Windows then one trying to write into its call's skills folder
+# (_skill_write), then "Done."; any other request "Done."), init first in the same run.
 # Returns: (the Outcome, the Checker, the run's record, every request body as JSON text).
 def _run_codex_flow(tmp_path: Path):
+    from harness.entries import agent_jails
     from tests.support.standin_responses import Responses, call, text
+
+    plan = [BUILD, *([_skill_write(tmp_path / "scratch.agents" / "codex" / agent_jails.CALL_HOMES)]
+                     if WINDOWS else [])]
 
     def script(body, _n):
         flat = json.dumps(body)
-        done = any(isinstance(i, dict) and i.get("type") == "function_call_output"
-                   for i in body.get("input") or [])
-        if "HASKAP-PROMPT-STEP" in flat and not done:
-            return call("exec_command", {"cmd": BUILD})
+        done = sum(1 for i in body.get("input") or []
+                   if isinstance(i, dict) and i.get("type") == "function_call_output")
+        if "HASKAP-PROMPT-STEP" in flat and done < len(plan):
+            return call("exec_command", {"cmd": plan[done]})
         return text("Done.")
 
     ws = tmp_path / "ws"
@@ -934,6 +947,17 @@ def test_its_workflow_runs_codex_in_a_jail_of_its_own_with_spec_kits_skills_chec
     # Its prompt step's command, checked by Haskap, wrote into the working copy.
     assert (ws / "built.txt").read_text(encoding="utf-8") == "built\n"
     assert any(BUILD in c for c in checker.asked), checker.asked
+    if WINDOWS:
+        # Each call's own CODEX_HOME, where Codex reads them there: its skills folder holds
+        # the checked copy's skills, and the jail could not write into it.
+        from harness.entries import agent_jails
+
+        homes = sorted((tmp_path / "scratch.agents" / "codex" / agent_jails.CALL_HOMES).iterdir())
+        assert homes, "no call's own CODEX_HOME"
+        for home in homes:
+            listed = sorted(p.name for p in (home / "skills").iterdir())
+            assert "speckit-constitution" in listed and "written.txt" not in listed, listed
+        assert any("written.txt" in c for c in checker.asked), checker.asked
 
 
 # Codex is offered the checked skills in a home of their own (call-<n>.codex, outside the
