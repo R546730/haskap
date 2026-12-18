@@ -707,9 +707,7 @@ Each needs the hardware; the owner chose to leave these open for now (2026-12-02
       themselves or need interception, a display, a browser, containers, the GPU, a live preview,
       a login shell, and the exec-time command check.
 - [ ] Open on Windows, to settle on a real PC: whether a grant's ACL change follows junctions out
-      of the granted folder; harness/anthropic anchored.py opens folders with O_DIRECTORY and
-      dir_fd at import, so repo copies cannot be made on Windows yet; harness/github/drafts.py
-      still locks with fcntl.
+      of the granted folder; harness/github/drafts.py still locks with fcntl.
 - [ ] Windows pins in each entry's install section (S per entry). Pinned: gitleaks, osv-scanner,
       vale, opencode (x64 and Arm), opengrep, goose, auto-editor (x64), ruff, shellcheck, typos,
       pandoc, syft, trivy. The rest have no Windows build at their pinned version, need a Python
