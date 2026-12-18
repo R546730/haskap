@@ -1,7 +1,8 @@
 # tests/installation/test_busybox.py
 # Purpose: Checks BusyBox, the shell of workspace commands on Windows: it is pinned only for
-#   Windows, counts as installed only with its checked marker and its python3, installs only the
-#   pinned bytes, and the workspace driver runs a command in the shell its request names.
+#   Windows, counts as installed only with its checked marker, its python3 and its copies named sh
+#   and bash (the folder a Windows jail's PATH gives as a POSIX /bin), installs only the pinned
+#   bytes, and the workspace driver runs a command in the shell its request names.
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations
@@ -43,7 +44,8 @@ def windows(tmp_path, monkeypatch):
     return decl, program
 
 
-# Counts as installed only with its program, its python3 and a marker holding the pinned sha256.
+# Counts as installed only with its program, its python3, its POSIX names and a marker holding the
+# pinned sha256.
 def test_busybox_counts_only_with_its_python3_and_a_checked_marker(windows):
     decl, _program = windows
     home = toolchains.busybox_home_dir()
@@ -54,7 +56,12 @@ def test_busybox_counts_only_with_its_python3_and_a_checked_marker(windows):
     (home / toolchains.MARKER).write_text(decl["sha256"], encoding="utf-8")
     assert toolchains.busybox() is None, "no python3"
     (home / "python3").write_text(toolchains.PYTHON3_SHIM, encoding="utf-8")
+    assert toolchains.busybox() is None and toolchains.busybox_posix() is None, "no sh or bash"
+    (home / toolchains.POSIX_FOLDER).mkdir()
+    for name in toolchains.POSIX_NAMES:
+        (home / toolchains.POSIX_FOLDER / f"{name}.exe").write_bytes(b"x")
     assert toolchains.busybox() == home / "busybox.exe"
+    assert toolchains.busybox_posix() == home / toolchains.POSIX_FOLDER
 
 
 # Installs the pinned bytes, with its python3 and marker; other bytes are refused and nothing is
@@ -73,6 +80,10 @@ def test_busybox_installs_only_the_pinned_program(windows, monkeypatch):
     exe = toolchains.busybox()
     assert exe is not None and exe.read_bytes() == program
     assert (exe.parent / "python3").read_text(encoding="utf-8") == toolchains.PYTHON3_SHIM
+    # sh and bash: copies of the same program (BusyBox acts as the applet it is named), not links.
+    for name in ("sh", "bash"):
+        copy = toolchains.busybox_posix() / f"{name}.exe"
+        assert copy.read_bytes() == program and not copy.samefile(exe)
 
 
 # Where it is not pinned nothing is downloaded.

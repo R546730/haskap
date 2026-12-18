@@ -19,11 +19,15 @@ def test_its_own_folders_come_first_then_the_systems():
 
 def test_the_system_folders_are_the_platforms_own():
     if sys.platform == "win32":
+        from harness.runtime import toolchains
+
         root = os.environ.get("SystemRoot", r"C:\Windows")
-        assert jp.system_folders() == [os.path.join(root, "System32")]
+        posix = toolchains.busybox_posix()
+        first = [str(posix)] if posix is not None else []
+        assert jp.system_folders() == [*first, os.path.join(root, "System32")]
         with_git = jp.system_folders(git=True)
         assert with_git[-1] == os.path.join(root, "System32")
-        assert [Path(p) for p in with_git[:-1]] == jp.git_folder()
+        assert [Path(p) for p in with_git[len(first):-1]] == jp.git_folder()
     else:
         assert jp.system_folders() == ["/usr/bin", "/bin"]
         assert jp.system_folders(git=True) == ["/usr/bin", "/bin"]

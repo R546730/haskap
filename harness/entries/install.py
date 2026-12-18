@@ -342,10 +342,9 @@ def _environments_pin(entry: Entry) -> dict:
     return out
 
 
-# Returns: This computer's platform as a release names it (manifest.PLATFORMS):
-#   "linux-x64", "darwin-arm64", ...
-# Returns: Whether the other Python environment ``env`` (install.environments) is installed on
-#   this computer's platform (its ``platforms``, or every platform when it names none).
+# Returns: Whether ``env`` (another Python environment, install.environments, or an optional
+#   data set, install.optional_data) is for this computer's platform (its ``platforms``, or
+#   every platform when it names none).
 def for_here(env) -> bool:
     return not env.platforms or platform_key() in env.platforms
 
@@ -1972,9 +1971,12 @@ def _read_body(resp, part: Path, hasher, size: int, size_pin: int, url: str,
 
 # Places the checked download ``got`` as pinned download ``d`` says, in installation
 # ``work``: kept as a file at its path, or unpacked into its folder (a zip by _unzip, a tar
-# through _tar_filter: no link or path leading out, no special file).
+# through _tar_filter: no link or path leading out, no special file). ``unpacked`` (when
+# given): a folder of the installation's own temporary space where a Windows installer,
+# 7z archive or package is kept once unpacked, by its sha256, for the next download pinning
+# the same file (its other folders) to be placed from it (_windows_unpacked).
 # Errors: InstallError when an archive is refused or cannot be unpacked.
-def _place(d, got: Path, work: Path) -> None:
+def _place(d, got: Path, work: Path, unpacked: Path | None = None) -> None:
     target = work / d.to
     if d.unpack == "file":
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -1996,9 +1998,9 @@ def _place(d, got: Path, work: Path) -> None:
                 _extract_tar(tar, target, d.strip, d.only, d.skip, Path(d.url))
         except (tarfile.TarError, OSError) as exc:
             _refuse(f"refused: {Path(d.url).name} could not be unpacked: {exc}")
-    elif d.unpack == "nsis":
+    elif d.unpack in ("nsis", "7z", "msi"):  # (manifest.WINDOWS_PACKED)
         target.mkdir(parents=True, exist_ok=True)
-        _unnsis(got, d, target)
+        _windows_unpacked(got, d, target, unpacked)
     elif getattr(d, "debs", False):
         target.mkdir(parents=True, exist_ok=True)
         _untar_debs(got, d, target)
@@ -2012,49 +2014,107 @@ def _place(d, got: Path, work: Path) -> None:
             _refuse(f"refused: {Path(d.url).name} could not be unpacked: {exc}")
 
 
-# Unpacks the checked Windows installer ``got`` (download ``d``, "nsis") into ``target`` without
-#   running it: the pinned 7-Zip (toolchain_install.install_seven_zip, installed first when it
-#   is not) takes its files out in Windows' sandbox, reading a folder holding only a copy of it
-#   and writing only a folder of its own beside ``target``; then each plain file it wrote is
-#   copied into ``target`` as an archive's member is (``d.strip``, ``d.only`` and ``d.skip``
-#   naming the paths the installer gives them; a name that is not a plain path inside it, or a
-#   link, is refused). The folders it used are removed afterwards.
-# Errors: InstallError off Windows, when 7-Zip fails, or for a member refused.
-def _unnsis(got: Path, d, target: Path) -> None:
+# Places the checked Windows installer, 7z archive or Windows Installer package ``got``
+#   (download ``d``: "nsis", "7z" or "msi") into ``target``, never running an installer: it is
+#   unpacked in Windows' sandbox (_un7zip, _unmsi) into a folder of its own, then each file is
+#   placed (_place_unpacked). With ``unpacked``, that folder is kept there by ``d.sha256`` and
+#   reused by a later download pinning the same file; without it, it is beside ``target`` and
+#   removed afterwards.
+# Errors: InstallError off Windows, when the unpacker fails, or for a file refused.
+def _windows_unpacked(got: Path, d, target: Path, unpacked: Path | None) -> None:
     name = Path(d.url).name
     if sys.platform != "win32":
-        _refuse(f"refused: {name} is a Windows installer, unpacked on Windows only")
+        kind = {"nsis": "installer", "7z": "archive", "msi": "Installer package"}[d.unpack]
+        _refuse(f"refused: {name} is a Windows {kind}, unpacked on Windows only")
+    if unpacked is not None:
+        kept = unpacked / d.sha256
+        if not kept.is_dir():
+            unpacked.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=unpacked) as tmp:
+                done = (_unmsi if d.unpack == "msi" else _un7zip)(got, d, Path(tmp))
+                done.rename(kept)
+        _place_unpacked(kept, d, target, name)
+        return
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        _place_unpacked((_unmsi if d.unpack == "msi" else _un7zip)(got, d, Path(tmp)), d,
+                        target, name)
+
+
+# Unpacks the checked Windows installer or 7z archive ``got`` (download ``d``, "nsis" or "7z")
+#   into a new folder in the empty folder ``tmp``, never running an installer: the pinned 7-Zip
+#   (toolchain_install.install_seven_zip, installed first when it is not) takes its files out in
+#   Windows' sandbox, reading a folder holding only a copy of it and writing only that one.
+# Returns: The folder its files are in.
+# Errors: InstallError when 7-Zip fails.
+def _un7zip(got: Path, d, tmp: Path) -> Path:
     from harness.runtime import toolchain_install
 
     seven = toolchain_install.install_seven_zip()
-    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
-        given, out = Path(tmp) / "given", Path(tmp) / "out"
-        given.mkdir()
-        out.mkdir()
-        installer = given / "installer.exe"
-        shutil.copyfile(got, installer)
-        toolchain_install.run_confined(
-            [seven, "x", "-y", "-bd", "-snl-", f"-o{out}", str(installer)], [out], [given],
-            f"unpacking {name}")
-        copied = 0
-        for root, dirs, files in os.walk(out):
-            here = Path(root)
-            for n in [*dirs, *files]:
-                if (here / n).is_symlink() or _is_reparse(here / n):
-                    _refuse(f"refused: {name} holds {n!r}, which is a link")
-            for f in files:
-                rel = (here / f).relative_to(out).as_posix()
-                if _not_windows_plain(rel):
-                    _refuse(f"refused: {name} holds {rel!r}, which is not a plain file inside it")
-                if not _wanted(rel, d.only, d.skip):
-                    continue
-                parts = PurePosixPath(rel).parts[d.strip:]
-                if not parts:
-                    continue
-                dest = target.joinpath(*parts)
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(here / f, dest)
-                copied += 1
+    given, out = tmp / "given", tmp / "out"
+    given.mkdir()
+    out.mkdir()
+    packed = given / ("installer.exe" if d.unpack == "nsis" else "archive.7z")
+    shutil.copyfile(got, packed)
+    toolchain_install.run_confined(
+        [seven, "x", "-y", "-bd", "-snl-", f"-o{out}", str(packed)], [out], [given],
+        f"unpacking {Path(d.url).name}")
+    return out
+
+
+# Unpacks the checked Windows Installer package ``got`` (download ``d``, "msi") into a new
+#   folder in the empty folder ``tmp`` without installing it: the pinned lessmsi
+#   (config/toolchains.yaml lessmsi, installed first when it is not) reads its tables and
+#   cabinets in Windows' sandbox, reading a folder holding only a copy of it and writing only
+#   that one, each file under the folder the package would install it in (SourceDir\
+#   ProgramFiles64Folder\..., Fonts\..., System64\...), with no Windows Installer service and
+#   none of its actions run.
+# Returns: Its SourceDir (``d.strip``, ``d.only`` and ``d.skip`` name the paths below it).
+# Errors: InstallError when lessmsi fails or writes no SourceDir.
+def _unmsi(got: Path, d, tmp: Path) -> Path:
+    from harness.runtime import toolchain_install
+
+    lessmsi = toolchain_install.install_pinned_tool("lessmsi")
+    given, out = tmp / "given", tmp / "out"
+    given.mkdir()
+    out.mkdir()
+    packed = given / "package.msi"
+    shutil.copyfile(got, packed)
+    # (lessmsi reads its own folder's libraries, and the folder named last ends with \.)
+    toolchain_install.run_confined(
+        [lessmsi, "x", str(packed), str(out) + "\\"], [out], [given, lessmsi.parent],
+        f"unpacking {Path(d.url).name}")
+    source = out / "SourceDir"
+    if not source.is_dir():
+        _refuse(f"refused: lessmsi wrote no SourceDir for {Path(d.url).name}")
+    return source
+
+
+# Copies each plain file a sandboxed unpacker wrote under ``out`` into ``target`` as an archive's
+#   member is (download ``d``'s ``strip``, ``only`` and ``skip`` naming the paths below ``out``):
+#   a copy, never the sandbox's own file (a program the sandbox wrote carries the low integrity
+#   label, and would run at low integrity). ``name``: the download's file name, for messages.
+# Errors: InstallError for a name that is not a plain path inside it, a link, or none of
+#   ``d.only`` there.
+def _place_unpacked(out: Path, d, target: Path, name: str) -> None:
+    copied = 0
+    for root, dirs, files in os.walk(out):
+        here = Path(root)
+        for n in [*dirs, *files]:
+            if (here / n).is_symlink() or _is_reparse(here / n):
+                _refuse(f"refused: {name} holds {n!r}, which is a link")
+        for f in files:
+            rel = (here / f).relative_to(out).as_posix()
+            if _not_windows_plain(rel):
+                _refuse(f"refused: {name} holds {rel!r}, which is not a plain file inside it")
+            if not _wanted(rel, d.only, d.skip):
+                continue
+            parts = PurePosixPath(rel).parts[d.strip:]
+            if not parts:
+                continue
+            dest = target.joinpath(*parts)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(here / f, dest)
+            copied += 1
     if not copied:
         _refuse(f"refused: {name} holds none of " + (", ".join(d.only) or "its files"))
 
@@ -2236,6 +2296,9 @@ def fetch_optional(entry: Entry, name: str, data_url: str = "") -> Path:
     sets = entry.manifest.install.optional_data
     if name not in sets:
         _refuse(f"refused: {entry.manifest.name} has no optional data named {name!r}")
+    if not for_here(sets[name]):
+        _refuse(f"refused: {entry.manifest.name}'s optional data {name!r} is for "
+                f"{', '.join(sets[name].platforms)} only")
     ready = optional_ready(entry, name)
     if ready is not None:
         return ready
@@ -2829,10 +2892,14 @@ def _release(entry: Entry, *, index_url: str = "") -> str:
         work.mkdir()
         fetched.mkdir()
         sources: dict[str, str] = {}
+        # A file pinned twice (one package's folders placed in two places) is fetched once,
+        # and a Windows package unpacked once (_place's ``unpacked``).
+        gots: dict[str, Path] = {}
         for n, d in enumerate(_downloads(entry)):
-            got = fetched / str(n)
-            sources[d.sha256] = _fetch(d.url, d.sha256, got, index_url, d.size)
-            _place(d, got, work)
+            if d.sha256 not in gots:
+                gots[d.sha256] = fetched / str(n)
+                sources[d.sha256] = _fetch(d.url, d.sha256, gots[d.sha256], index_url, d.size)
+            _place(d, gots[d.sha256], work, Path(tmp) / "unpacked")
         # What it builds from its pinned source here (install.builds), each in a sandbox of
         # its own with no network, on pinned tools only (harness.entries.source_build).
         for b in m.builds.get(here, ()):
@@ -2886,6 +2953,9 @@ def _release(entry: Entry, *, index_url: str = "") -> str:
 #   (broker._tools_path), where a command is found by its file's name (a tool named as on Linux
 #   is its .exe: bun/bun is bun.exe, its bunx a copy bunx.exe). A copy, not a hard link:
 #   a hard link's one access list is changed by every launch that is given either name.
+#   A console wrapper (Godot's Godot_..._console.exe, which runs the program of its own name
+#   less "_console" and refuses any other name) is not copied: the broker gives the tool's name
+#   a launcher that runs it where it is (broker._windows_tool_programs).
 def _windows_command_names(entry: Entry, work: Path, here: str) -> None:
     pack = entry.manifest.pack
     if pack is None:
@@ -2893,7 +2963,8 @@ def _windows_command_names(entry: Entry, work: Path, here: str) -> None:
     for name, rel in {**pack.tools, **pack.platform_tools.get(here, {})}.items():
         tool = _exe_here(work / rel)
         alias = tool.with_name(name + ".exe")
-        if tool.suffix.lower() == ".exe" and tool.is_file() and not alias.exists():
+        if tool.suffix.lower() == ".exe" and tool.is_file() and not alias.exists() \
+                and not tool.stem.lower().endswith("_console"):
             shutil.copy2(tool, alias)
 
 

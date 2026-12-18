@@ -961,7 +961,7 @@ NESTED_CODEX_HOME = "/run/haskap-nested-codex"
 def tools(pack: registry.Entry) -> tuple[Path | None, tuple[tuple[str, Path], ...]]:
     m = pack.manifest
     if m.pack is None or not (m.pack.tools or m.pack.platform_tools or m.pack.python
-                              or m.pack.adapter_tools
+                              or m.pack.adapter_tools or m.pack.platform_adapter_tools
                               or (m.pack.workdir and m.pack.workdir.links)):
         return None, ()
     if m.install.method == "none" and m.install.platform_method and not (
@@ -989,9 +989,12 @@ def tools(pack: registry.Entry) -> tuple[Path | None, tuple[tuple[str, Path], ..
             raise ValueError(f"{m.name}: tool {name} ({rel}) is not a program in its "
                              "installation")
         out.append((name, real))
-    # Haskap's own shims in its adapter folder (pack.adapter_tools), which its host's jail reads.
+    # Haskap's own shims in its adapter folder (pack.adapter_tools, and those of this platform
+    # alone: pack.platform_adapter_tools), which its host's jail reads.
     adapter = pack.adapter_dir.resolve()
-    for name, rel in sorted(m.pack.adapter_tools.items()):
+    shims = {**m.pack.adapter_tools,
+             **m.pack.platform_adapter_tools.get(install.platform_key(), {})}
+    for name, rel in sorted(shims.items()):
         real = (adapter / rel).resolve()
         if adapter not in real.parents or not real.is_file() or not os.access(real, os.X_OK):
             raise ValueError(f"{m.name}: tool {name} ({rel}) is not a program in its adapter "
@@ -1447,16 +1450,17 @@ def _copy_into(src: Path, d: int, skip: tuple[str, ...]) -> None:
 
 # Returns: The text of ``pack``'s brief (manifest pack.brief, a file in its adapter folder;
 #   entry point ``point``'s own brief instead, when it names one) with "{outputs}" made ``outputs_dir``, "{workdir}" its working copy (``workdir``,
-#   prepare_workdir), "{install}" its installation ("{install_posix}" written with /),
-#   "{exe}" what a program's name ends with here (".exe" on Windows), "{outputs_posix}" its
-#   outputs folder written with /, "{source}" its
+#   prepare_workdir), "{install}" its installation, "{exe}" what a program's name ends with
+#   here (".exe" on Windows), "{source}" its
 #   pinned source (bound read-only into its host's jail by the broker, so the host runs the
 #   pack's own programs, unmodified), "{<id>}" the installation of a vendor program it needs
 #   (pack.requires) and "{entry_point}" the id of the entry point it runs
 #   as (one brief for a pack whose entry points each start a different skill of it); "" for
 #   a pack without one. Its lines between "<!-- windows -->" and "<!-- /windows -->" are kept
 #   only on Windows, and those between "<!-- not windows -->" and "<!-- /not windows -->"
-#   only elsewhere (each marker on a line of its own, left out).
+#   only elsewhere (each marker on a line of its own, left out). Each folder is written with /
+#   on Windows too, which its programs, PowerShell and BusyBox's shell all read: in a shell's
+#   command or a JavaScript string, Windows' \ is an escape and would be lost.
 # Errors: ValueError when the brief names its installation and the pack is not installed.
 def brief(pack: registry.Entry, outputs_dir: Path, workdir: Path | None = None,
           point=None) -> str:
@@ -1469,12 +1473,9 @@ def brief(pack: registry.Entry, outputs_dir: Path, workdir: Path | None = None,
         # Its file's own header comment is for maintainers, not the host.
         text = text.split("-->", 1)[-1]
     text = platform_sections(text, sys.platform == "win32")
-    if "{install}" in text or "{install_posix}" in text:
+    if "{install}" in text:
         root, _found = tools(pack)
-        # (Its installation with / between its folders, for a path written in code: a
-        # JavaScript string, where Windows' \\ would be an escape.)
-        text = text.replace("{install_posix}", root.as_posix())
-        text = text.replace("{install}", str(root))
+        text = text.replace("{install}", root.as_posix())
     # What a program's file name ends with on this computer (.exe on Windows).
     text = text.replace("{exe}", ".exe" if sys.platform == "win32" else "")
     from harness.entries import install
@@ -1486,13 +1487,12 @@ def brief(pack: registry.Entry, outputs_dir: Path, workdir: Path | None = None,
             if here is None:
                 raise ValueError(f"{need.manifest.name} is not installed as pinned (harness "
                                  f"entries install {pack.id})")
-            text = text.replace("{" + need.id + "}", str(here.resolve()))
-    text = text.replace("{source}", str(pack.source_dir))
+            text = text.replace("{" + need.id + "}", here.resolve().as_posix())
+    text = text.replace("{source}", Path(pack.source_dir or "").as_posix())
     text = text.replace("{entry_point}", str(getattr(point, "id", "") or ""))
     if workdir is not None:
-        text = text.replace("{workdir}", str(workdir))
-    text = text.replace("{outputs_posix}", Path(outputs_dir).as_posix())
-    return text.replace("{outputs}", str(outputs_dir)).strip() + "\n"
+        text = text.replace("{workdir}", Path(workdir).as_posix())
+    return text.replace("{outputs}", Path(outputs_dir).as_posix()).strip() + "\n"
 
 
 # Returns: ``text`` (a brief) with its Windows sections (between "<!-- windows -->" and
@@ -1538,7 +1538,7 @@ def _windows_arg(arg: str, root: str) -> str:
 
 # Returns: The MCP servers ``pack`` gives its host, by name, each as {"command", "args",
 #   "env", "tools", "code_tools"} with its folders filled in ("{install}", "{source}",
-#   "{adapter}"); {} for a pack without any. "code_tools" holds what the host's pre-tool check
+#   "{adapter}", "{adapter_url}"); {} for a pack without any. "code_tools" holds what the host's pre-tool check
 #   sees: each code tool maps to the argument holding its code (Python), or to {"arg",
 #   "language"} for code in another language (GDScript), and a tool offered for some of its
 #   ops alone (its ops) to {"ops"} (with "arg" and "language" when it runs code too), as the
@@ -1564,6 +1564,7 @@ def mcp_servers(pack: registry.Entry) -> dict[str, dict]:
         raise ValueError(f"{m.name}'s MCP server is not installed as pinned (harness entries "
                          f"install {pack.id})")
     places = {"{install}": str(found), "{source}": str(pack.source_dir),
+              "{adapter_url}": pack.adapter_dir.resolve().as_uri(),
               "{adapter}": str(pack.adapter_dir)}
 
     def fill(text: str) -> str:

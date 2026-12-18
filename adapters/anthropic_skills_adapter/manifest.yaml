@@ -10,10 +10,11 @@
 # licence file and is not imported. All 18 imported skills are offered.
 # What they run, all pinned in its installation (each download by its project's own
 # published sha256; nothing downloaded is run while installing):
-# * LibreOffice 26.8.2 (The Document Foundation's own Linux build, its .deb set's data only)
-#   for docx, pptx and xlsx: PDF previews, legacy formats, formula recalculation. TDF builds
-#   it for Linux alone (for Windows only as an installer), so on a Mac or Windows those steps
-#   say LibreOffice is not there.
+# * LibreOffice 26.8.2 (The Document Foundation's own Linux build, its .deb set's data only;
+#   on Windows x64 its own Windows build, taken out of its Windows Installer package, never
+#   installed) for docx, pptx and xlsx: PDF previews, legacy formats, formula recalculation.
+#   TDF builds it for Linux and Windows alone (for a Mac only as a disk image), so on a Mac
+#   those steps say LibreOffice is not there.
 # * pandoc 3.13 (its own static builds).
 # * qpdf 12.3.2 (Ubuntu 26.04's qpdf, on the system's libqpdf30), pdftoppm (Ubuntu 26.04's
 #   poppler-utils, on the system's libpoppler) and Tesseract 5.5.0
@@ -201,8 +202,6 @@ install:
         to: pandoc
         strip: 1
     # Windows x64: each project's own Windows build (each by its release's published sha256).
-    # The Document Foundation publishes LibreOffice for Windows only as an MSI installer, which
-    # Haskap never runs: on Windows those steps say it is not there, as on a Mac.
     windows-x64:
       # Node's Windows zip, laid out as Node lays itself out there: node.exe, npm and npx (its
       # sh scripts and .cmd files) and npm's own package beside them.
@@ -259,6 +258,36 @@ install:
                "tesseract-uninstall.exe", "winpath.exe", "tessdata/*.traineddata"]
       - *tessdata-eng
       - *tessdata-osd
+      # LibreOffice 26.8.2, The Document Foundation's own Windows build, published for Windows
+      # only as a Windows Installer package (its signature checked against TDF's key when
+      # pinned): unpacked by the pinned lessmsi in Windows' sandbox, never installed and none
+      # of its actions run (unpack: msi), laid out as its installer lays it out but in the
+      # installation: its program folder; its fonts, which the installer adds to Windows', in
+      # its own font folder, where it finds them first; and the Visual C++ runtime the
+      # installer adds to Windows, its x64 build (not the ARM64 one beside it, which the
+      # package names *.duplicate1), beside the program. One download, unpacked once.
+      - url: https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.2.2/win/x86_64/LibreOffice_26.8.2.2_Win_x86-64.msi
+        sha256: ff4b911403b67ee9e6249f820f9782c44bb32c94fdaa45b0da53a8e419e5307a
+        size: 375934976
+        unpack: msi
+        to: libreoffice
+        strip: 1
+        only: [LibreOffice]
+      - url: https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.2.2/win/x86_64/LibreOffice_26.8.2.2_Win_x86-64.msi
+        sha256: ff4b911403b67ee9e6249f820f9782c44bb32c94fdaa45b0da53a8e419e5307a
+        size: 375934976
+        unpack: msi
+        to: libreoffice/share/fonts/truetype
+        strip: 1
+        only: [Fonts]
+      - url: https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.2.2/win/x86_64/LibreOffice_26.8.2.2_Win_x86-64.msi
+        sha256: ff4b911403b67ee9e6249f820f9782c44bb32c94fdaa45b0da53a8e419e5307a
+        size: 375934976
+        unpack: msi
+        to: libreoffice/program
+        strip: 1
+        only: [System64]
+        skip: ["*.duplicate1"]
 pack:
   # Claude Code first: it is the Claude plan's own client; Codex is the ChatGPT plan's.
   hosts: [claude-code, codex, opencode]
@@ -306,8 +335,8 @@ pack:
   # platform's own build of the rest (on Windows as Windows names them).
   tools:
     pnpm: pnpm/bin/pnpm.cjs
-  # LibreOffice is built for Linux alone; pdftoppm, Tesseract and the browser are pinned for
-  # 64-bit Intel and AMD Linux and Windows x64.
+  # LibreOffice is built for Linux and Windows; pdftoppm, Tesseract and the browser are pinned
+  # for 64-bit Intel and AMD Linux and Windows x64.
   platform_tools:
     linux-x64:
       node: node/bin/node
@@ -343,6 +372,7 @@ pack:
       npx: node/npx
       pandoc: pandoc/bin/pandoc.exe
       qpdf: qpdf/bin/qpdf.exe
+      soffice: libreoffice/program/soffice.exe
       pdftoppm: poppler/Library/bin/pdftoppm.exe
       pdfimages: poppler/Library/bin/pdfimages.exe
       pdftotext: poppler/Library/bin/pdftotext.exe
@@ -383,12 +413,15 @@ network:
   hosts: [registry.npmjs.org, pypi.org, files.pythonhosted.org]
 sandbox:
   workspace: rw
+  # On Windows LibreOffice names its own pipe (\\.\pipe\OSL_PIPE_...) and finds each
+  # folder's name as it is written by searching the folder above it for it.
+  windows_pipes: true
+  windows_lists_above: true
 compute:
   local: true
   machine: true
   # No macOS Intel wheels: cryptography and onnxruntime publish macOS wheels for Apple
-  # silicon only, and onnxruntime's needs macOS 14 or newer. Windows x64 without LibreOffice
-  # (install.extra says why).
+  # silicon only, and onnxruntime's needs macOS 14 or newer.
   platforms: [linux-x64, linux-arm64, darwin-arm64, windows-x64]
   gpu: none
   memory_mb: 2048

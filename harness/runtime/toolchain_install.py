@@ -239,7 +239,8 @@ def install_uv() -> str:
 
 
 # Installs the pinned BusyBox (Windows: the shell of workspace commands) unless toolchains.busybox()
-# already reports it: its one program, checked against its pinned sha256.
+# already reports it: its one program, checked against its pinned sha256, with its copies under the
+# names a POSIX /bin gives it (toolchains.POSIX_NAMES, in toolchains.POSIX_FOLDER).
 # Returns: A line for the person.
 # Errors: InstallError where it is not pinned (Linux and macOS) or the download is not the pinned
 # file (nothing installed); network and OSError errors propagate.
@@ -268,6 +269,9 @@ def install_busybox() -> str:
 
         came = _original_or_mirror(decl["url"], decl["sha256"], attempt)
         (home / "python3").write_bytes(toolchains.PYTHON3_SHIM.encode("ascii"))
+        (home / toolchains.POSIX_FOLDER).mkdir()
+        for name in toolchains.POSIX_NAMES:
+            shutil.copyfile(exe, home / toolchains.POSIX_FOLDER / f"{name}.exe")
         (home / toolchains.MARKER).write_text(decl["sha256"] + "\n", encoding="utf-8")
         _note_fetched(home, decl["url"], came)
         file_lock.rmtree(dest, ignore_errors=True)

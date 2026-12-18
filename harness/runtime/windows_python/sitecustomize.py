@@ -25,7 +25,17 @@
 #   no asyncio subprocess with a pipe, so no MCP server a Python agent starts): in a jail they
 #   are named under the container's own "\\.\pipe\LOCAL\", and so are multiprocessing's (its
 #   Queue and Pipe, which a spawned worker talks over: AIDE's interpreter, a Pool), for the same
-#   reason. Then the next sitecustomize on sys.path, if any, runs.
+#   reason. And tempfile, refused a file in a folder the jail lets it only read (numba checking
+#   that a package's __pycache__ may hold its compiled functions), takes the refusal for a name
+#   already in use whenever os.access says the folder may be written, which on Windows reads
+#   only its read-only attribute, never its access list: it tries the next name about 2**31
+#   times, so pymatting (rembg's) never finishes importing. In a jail that question is answered
+#   by making a file there: a folder it may only read is refused at once, as on Linux. And
+#   numba's own folder for what it compiles is where it is on Linux, ~/.cache/numba in the
+#   run's home (kept across its commands), unless NUMBA_CACHE_DIR names one: on Windows it
+#   would be under LOCALAPPDATA, which Windows names after each launch's container, so every
+#   command would compile it all again (over a minute for pymatting). Then the next
+#   sitecustomize on sys.path, if any, runs.
 # Used by: every Python program the Windows jail starts without -I or -E
 #   (windows_jail.with_helpers puts this folder first on PYTHONPATH), and
 #   tests/native_runtime/test_windows_jail.py.
@@ -326,6 +336,66 @@ def _multiprocessing_pipes_local() -> None:
     _after_import("multiprocessing.connection", fix)
 
 
+# What tempfile is given as its os module in a jail: the same, but whether a folder may be
+#   written (os.access W_OK, which tempfile asks only after Windows refused it a file there) is
+#   found by making an empty file in it and removing it again, not from its read-only attribute.
+class _WritableTried:
+
+    def __init__(self, real) -> None:
+        self._real = real
+
+    def access(self, path, mode, *args, **kwargs):
+        real = self._real
+        if not mode & real.W_OK or args or kwargs or not real.path.isdir(path):
+            return real.access(path, mode, *args, **kwargs)
+        import secrets
+
+        probe = real.path.join(real.fsdecode(path), f".haskap-writable-{secrets.token_hex(8)}")
+        try:
+            fd = real.open(probe, real.O_CREAT | real.O_EXCL | real.O_WRONLY, 0o600)
+        except FileExistsError:
+            return True
+        except OSError:
+            return False
+        real.close(fd)
+        try:
+            real.unlink(probe)
+        except OSError:
+            pass
+        return True
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+
+# Makes tempfile, once a program imports it (or now, if it is already), stop at a folder it may
+#   not write (_WritableTried) instead of trying about 2**31 names there.
+def _tempfile_sees_refusals() -> None:
+    def fix(module):
+        real = getattr(module, "_os", None)
+        if real is not None and not isinstance(real, _WritableTried):
+            module._os = _WritableTried(real)
+
+    if "tempfile" in sys.modules:
+        fix(sys.modules["tempfile"])
+    else:
+        _after_import("tempfile", fix)
+
+
+# Gives numba, unless NUMBA_CACHE_DIR names one, the folder it caches in on Linux:
+#   $XDG_CACHE_HOME/numba, else ~/.cache/numba in the home the jail names (a run's, kept across
+#   its commands; HOME, else USERPROFILE).
+def _numba_caches_in_home() -> None:
+    if os.environ.get("NUMBA_CACHE_DIR"):
+        return
+    base = os.environ.get("XDG_CACHE_HOME", "")
+    home = os.environ.get("HOME") or os.environ.get("USERPROFILE") or ""
+    if not base and home:
+        base = os.path.join(home, ".cache")
+    if base:
+        os.environ["NUMBA_CACHE_DIR"] = os.path.join(base, "numba")
+
+
 # Runs the sitecustomize this one stands in front of, as site would have.
 def _next_sitecustomize() -> None:
     import importlib.machinery
@@ -354,4 +424,6 @@ if sys.platform == "win32":
         _loopback_ports()
         _asyncio_pipes_local()
         _multiprocessing_pipes_local()
+        _tempfile_sees_refusals()
+        _numba_caches_in_home()
 _next_sitecustomize()

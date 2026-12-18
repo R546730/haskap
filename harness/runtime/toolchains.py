@@ -384,17 +384,35 @@ def busybox_home_dir(decl: dict | None = None) -> Path:
     return install_root() / f"busybox-{decl.get('version', '')}-{platform_tag()}"
 
 
-# Returns the pinned BusyBox's program when it is installed (with its python3, PYTHON3_SHIM) and
-# its marker is the pinned sha256, else None (and always None where it is not pinned: Linux and macOS).
+# The pinned BusyBox under the names a POSIX system's /bin gives its shell (sh, bash), in its
+# folder POSIX_FOLDER: each a copy of busybox.exe (which acts as the applet it is named), so a
+# Windows jail's PATH finds them as a Linux jail's finds /bin/sh and /bin/bash
+# (adapters/_shared/jail_path.system_folders): a skill's `bash script.sh` runs from PowerShell too.
+# Copies, not hard links: a hard link's one access list is changed by every launch given either name.
+POSIX_FOLDER = "posix"
+POSIX_NAMES = ("sh", "bash")
+
+
+# Returns the pinned BusyBox's program when it is installed (with its python3, PYTHON3_SHIM, and its
+# POSIX names) and its marker is the pinned sha256, else None (and always None where it is not
+# pinned: Linux and macOS).
 def busybox() -> Path | None:
     decl = declared().get("busybox") or {}
     if not decl.get("version") or unavailable(decl):
         return None
     home = busybox_home_dir(decl)
     exe = home / "busybox.exe"
-    if exe.is_file() and (home / "python3").is_file() and _marker(home) == decl.get("sha256", ""):
+    if exe.is_file() and (home / "python3").is_file() and _marker(home) == decl.get("sha256", "") \
+            and all((home / POSIX_FOLDER / f"{n}.exe").is_file() for n in POSIX_NAMES):
         return exe
     return None
+
+
+# Returns the folder of the pinned BusyBox's POSIX names (POSIX_FOLDER) when it is installed, else
+# None (always None on Linux and macOS, whose /bin has them).
+def busybox_posix() -> Path | None:
+    exe = busybox()
+    return exe.parent / POSIX_FOLDER if exe is not None else None
 
 
 # Returns the folder of the pinned Windows launcher (config/toolchains.yaml windows_launcher).
@@ -719,11 +737,12 @@ def entry_python(version: str) -> Path | None:
 # The pinned single tools an entry's jail may be given (config/toolchains.yaml: a url, sha256,
 # unpack ("zip", "tar.gz" or "tar.xz") and binary per platform): the browser relay's browser, the
 # desktop driver of computer use, and the build toolchain of an entry's source builds (Zig as its
-# C and C++ compiler, CMake, Ninja); and the container daemon a run that builds and runs its own
+# C and C++ compiler, CMake, Ninja); the container daemon a run that builds and runs its own
 # containers talks to (harness.runtime.podman_engine: rootless Podman with its pieces, the Docker
-# CLI and kind given to the run).
+# CLI and kind given to the run); and what unpacks a Windows Installer package an entry pins
+# (lessmsi: harness.entries.install._unmsi).
 PINNED_TOOLS = ("relay_browser", "cua_driver", "zig", "cmake", "ninja", "podman", "docker_cli",
-                "kind")
+                "kind", "lessmsi")
 
 
 # Returns: The folder of pinned tool ``name`` (<name>-<version>-<platform>).

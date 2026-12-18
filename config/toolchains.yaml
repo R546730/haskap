@@ -388,6 +388,11 @@ entry_python_3_14:
     sha256: 2fd8becd48cf0ff5f0a15df3c0db7cae7aa708dcaacf901bd30d6cdd6229370b
     binary: python/bin/python3.14
     checked: "2026-11-20"        # against the release's SHA256SUMS
+  win32-x64:
+    url: https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.14.10%2B20261026-x86_64-pc-windows-msvc-install_only_stripped.tar.gz
+    sha256: c1876a9795d3a94ee49a1499a69cd91e26ca3e2829593f93fa6e4db90d05402b
+    binary: python/python.exe
+    checked: "2026-12-17"        # against the release's SHA256SUMS
 # The Python 3.11 and 3.10 an entry's other environment is built from where its packages need
 # an older Python (install.environments python: Scientific Skills' pytdc and histolab skills on
 # 3.11, whose pinned releases have no 3.12 build; torchdrug on 3.10, which supports nothing
@@ -416,6 +421,11 @@ entry_python_3_11:
     sha256: d38edc2df25e7e7f886c802bf2fa552422b097c509dbdcbae828827470356095
     binary: python/bin/python3.11
     checked: "2026-11-20"        # against the release's SHA256SUMS
+  win32-x64:
+    url: https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.11.18%2B20261026-x86_64-pc-windows-msvc-install_only_stripped.tar.gz
+    sha256: 67215a7bf1643e33d01b17ee3f1e91a8b0b39163746855ee02594bf0608f68b4
+    binary: python/python.exe
+    checked: "2026-12-17"        # against the release's SHA256SUMS
 entry_python_3_10:
   version: "3.10.22"
   release: "20261009"
@@ -438,6 +448,11 @@ entry_python_3_10:
     sha256: 7c579c3d9913a36b86a63772704cc08960de9b819b8915455218a536dbd4f3f2
     binary: python/bin/python3.10
     checked: "2026-11-20"        # against the asset's digest
+  win32-x64:
+    url: https://github.com/astral-sh/python-build-standalone/releases/download/20261009/cpython-3.10.22%2B20261009-x86_64-pc-windows-msvc-install_only_stripped.tar.gz
+    sha256: f20288c45ff11e7fe026f40ddcfb2acfe695cec18860746639e289142a589745
+    binary: python/python.exe
+    checked: "2026-12-17"        # against the release's SHA256SUMS
 # The browser Haskap's browser relay runs for an entry whose sandbox needs one (manifest
 # sandbox.needs: browser; harness.runtime.browser_relay), in a jail of its own, on every platform:
 # Chrome for Testing 156.0.8078.80, the builds and sha256 Hermes Agent's own package lock pins
@@ -501,6 +516,12 @@ cua_driver:
     sha256: 19e5e652db83cc0324e7a3898ee875b87b265ad7e1c09fd862ef78869480f61d
     binary: cua-driver
     checked: "2026-11-20"        # against Hermes Agent v0.23.3's pm/lock.json
+  win32-x64:
+    url: https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.52.0/cua-driver-rs-0.52.0-windows-x86_64-binary.zip
+    sha256: 788178cbdcce4de0121f6d04ef6cb5e9d512503371e60a70563aa6f69cdd50af
+    unpack: zip
+    binary: cua-driver.exe
+    checked: "2026-12-17"        # against Hermes Agent v0.23.3's pm/lock.json
 # The build toolchain of an entry's source builds (Hermes Agent's extras its lock pins only as
 # source: harness.entries' extras run, adapters/hermes_agent_adapter/extras.py), so a build never
 # depends on the computer having a compiler: Zig 0.17.1 as its C and C++ compiler, archiver and
@@ -598,6 +619,26 @@ ninja:
     sha256: 07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65
     binary: ninja.exe
     checked: "2026-12-13"        # against the GitHub release asset's digest
+# What unpacks a Windows Installer package an entry pins (a release download "unpack: msi":
+# The Document Foundation publishes LibreOffice for Windows only so), without installing it:
+# lessmsi 2.12.10 (Scott Willeke's, MIT), which reads the package's own tables and cabinets and
+# writes each file under the folder the package would install it in, with no Windows Installer
+# service and none of the package's own actions run (harness.entries.install._unmsi). Its
+# release zip, by GitHub's sha256 of the release asset; every run of it is in Windows' sandbox
+# (an AppContainer of its own with no network), reading only the package and writing only the
+# folder it unpacks into. Windows only.
+lessmsi:
+  version: "2.12.10"
+  licence: MIT
+  source: https://github.com/activescott/lessmsi
+  unavailable: "only Windows unpacks a Windows Installer package"
+  win32-x64:
+    url: https://github.com/activescott/lessmsi/releases/download/v2.12.10/lessmsi-v2.12.10.zip
+    sha256: b4848a10ddd66ef34310d1266b69a4cc96b77aba7c35297c490a34ea52b17016
+    unpack: zip
+    binary: lessmsi.exe
+    unavailable: ""
+    checked: "2026-12-17"        # against GitHub's asset digest for activescott/lessmsi v2.12.10
 # What unpacks a Windows installer an entry pins (a release download "unpack: nsis": the
 # Tesseract and Ghostscript projects publish their Windows builds only as NSIS installers),
 # without running the installer: 7-Zip 26.06's own 7z.exe and 7z.dll, which read NSIS

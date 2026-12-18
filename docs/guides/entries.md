@@ -1442,7 +1442,9 @@ repository, unmodified at a pinned commit.
   engine up differently (godogen's targets);
 * Haskap's own shims in its adapter folder as commands (`pack.adapter_tools`), for a pack with
   MCP servers, whose adapter folder its host's jail reads: browser-use's agent mode's `browser-use`,
-  browser-use's own CLI on its pinned environment at the relay's browser;
+  browser-use's own CLI on its pinned environment at the relay's browser; and such shims on some
+  platforms only (`pack.platform_adapter_tools`): a program its source's scripts call that such
+  a computer lacks (godogen's `rsync` on Windows), given whether or not it has MCP servers;
 * its install where its skills name it (`pack.home_links`): a link under its host's jail home to
   a folder of its read-only installation (gstack's skills run `~/.claude/skills/gstack/bin/...`),
   never a home's own settings or keys;
