@@ -1896,8 +1896,11 @@ class Broker:
                for p in asked):
             raise Refused("its service hosts' ports are not TCP ports")
         service_ports = tuple(sorted({*asked, *((25,) if mail else ())}))
+        # On Windows, its mail checks are carried by the jail's mail relay instead
+        # (jail.Forward mail).
+        windows_mail = False
         if sys.platform == "win32" and not remote and proxy_sock is not None \
-                and (whois or asked) and not mail:
+                and (whois or asked):
             # Windows has no transparent way out: its WHOIS look-ups and its service hosts'
             # ports are carried by name instead. A client that honours the proxy variables
             # CONNECTs through the way out to the host and port (the gate allows a service host
@@ -1905,8 +1908,6 @@ class Broker:
             # socket to one of those ports is made the same way by the jail's sitecustomize
             # (harness/runtime/windows_python: HASKAP_TUNNEL_PORTS, through its forwarder at
             # HASKAP_TUNNEL_WAY_OUT, rewritten by the jail to where it listens).
-            # (Mail checks look mail servers up by their MX records, which needs the jail's own
-            # resolver: still refused there, by the transparent way out they ask for.)
             for name in ("HTTPS_PROXY", "https_proxy"):
                 env.setdefault(name, f"http://127.0.0.1:{PROXY_PORT}")
             for name in ("NO_PROXY", "no_proxy"):
@@ -1915,6 +1916,13 @@ class Broker:
                 str(p) for p in sorted({*asked, *((43,) if whois else ())}))
             env["HASKAP_TUNNEL_WAY_OUT"] = f"127.0.0.1:{PROXY_PORT}"
             whois, service_ports = False, ()
+        if sys.platform == "win32" and not remote and proxy_sock is not None and mail:
+            # Its mail checks (a native program's own MX look-ups and port-25 connections:
+            # lychee's) are carried by the launch's debugger to the jail's mail relay, which asks
+            # the gate for each as Linux's in-jail resolver and relay do
+            # (harness.runtime.windows_mail_calls, harness.runtime.windows_forward --mail): the
+            # gate allows and records each as on Linux.
+            windows_mail, service_ports = True, ()
         transparent = ((reads_web and not web_by_proxy) or whois or bool(service_ports)
                        or (intercept_dir is not None and not intercept_by_proxy))
         appliance_launch = "machine-appliance" in sandbox_needs
@@ -1923,7 +1931,7 @@ class Broker:
             forwarder=Path(netjail_forward.__file__) if transparent else FORWARDER,
             port=PROXY_PORT, python=_system_python(), inside=PROXY_INSIDE,
             transparent=transparent, intercept=intercept_dir, whois=whois,
-            extra_ports=service_ports)
+            extra_ports=service_ports, mail=windows_mail)
         if appliance_launch:
             # The appliance's launcher (trusted Haskap code) keeps the machine's own network: it
             # drives the appliance on the machine's loopback, and reads nothing from the public

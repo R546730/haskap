@@ -46,6 +46,10 @@
 #   refused.
 # - A process whose environment holds the run's grant is closed to the jail's other programs at
 #   the same event (``keep``: harness.runtime.windows_private); one that cannot be is ended.
+# - A launch whose programs check mail addresses themselves (manifest network.mail) has each
+#   process's calls for them carried to the jail's mail relay (``calls``:
+#   harness.runtime.windows_mail_calls), put right at its loader's breakpoint, and the
+#   breakpoints of its stubs answered here.
 # - Windows' taskkill cannot work in an AppContainer: once allowed, what it asks is done here in
 #   its place, for this jail's processes only (harness.runtime.windows_taskkill), and it ends
 #   with that answer without running.
@@ -251,11 +255,13 @@ class _Program(execve_guard._Program):
 class WindowsExecGuard(execve_guard.Decisions):
 
     def __init__(self, *, decide=None, record=None, agent: str = "", enforce: bool = True,
-                 trusted=(), each=None, keep=None, check: bool = True) -> None:
+                 trusted=(), each=None, keep=None, check: bool = True, calls=None) -> None:
         # Called with each new process's handle before it runs (None: nothing is); one whose
         # ``keep`` fails never runs (harness.runtime.windows_private).
         self._each = each
         self._keep = keep
+        # The calls carried for each process (windows_mail_calls.MailCalls), or None.
+        self._calls = calls
         self._check = check
         self.decide = decide
         self.agent = agent
@@ -288,20 +294,23 @@ class WindowsExecGuard(execve_guard.Decisions):
 
     # Returns: A guard as a launch plan's "exec_check" asks for it: {"enforce", "record",
     #   "risk" (the risk service's socket), "agent"}; ``trusted`` its exactly trusted argvs,
-    #   ``each`` and ``keep`` called with each new process's handle before it runs.
+    #   ``each`` and ``keep`` called with each new process's handle before it runs, ``calls``
+    #   the calls carried for each process.
     @classmethod
-    def from_plan(cls, check: dict, trusted=(), each=None, keep=None) -> WindowsExecGuard:
+    def from_plan(cls, check: dict, trusted=(), each=None, keep=None,
+                  calls=None) -> WindowsExecGuard:
         risk = str(check.get("risk") or "")
         record = str(check.get("record") or "")
         return cls(decide=execve_guard.service(risk) if risk else None,
                    record=record or None, agent=str(check.get("agent") or ""),
                    enforce=bool(check.get("enforce", True)), trusted=trusted, each=each,
-                   keep=keep)
+                   keep=keep, calls=calls)
 
-    # Returns: The debugger of a launch with no exec check, for ``each`` and ``keep`` alone.
+    # Returns: The debugger of a launch with no exec check, for ``each``, ``keep`` and
+    #   ``calls`` alone.
     @classmethod
-    def unchecked(cls, each, keep=None) -> WindowsExecGuard:
-        return cls(enforce=False, each=each, keep=keep, check=False)
+    def unchecked(cls, each, keep=None, calls=None) -> WindowsExecGuard:
+        return cls(enforce=False, each=each, keep=keep, check=False, calls=calls)
 
     def _names(self, prog, argv: list[str]) -> list[str]:
         return [plain_name(n) for n in super()._names(prog, argv) if n]
@@ -350,16 +359,25 @@ class WindowsExecGuard(execve_guard.Decisions):
                     continue
                 go = _DBG_CONTINUE
                 if ev.code == _CREATE_PROCESS:
+                    if self._calls is not None:
+                        self._calls.started(ev.pid, ev.u.create.process, ev.u.create.base or 0)
                     if not self._created(ev, first):
                         continue                    # held: answered from _made later
                 elif ev.code == _LOAD_DLL:
                     if ev.u.dll.file:
                         k.CloseHandle(ev.u.dll.file)
                 elif ev.code == _EXCEPTION:
-                    if ev.u.exception.record.code not in _LOADER_BREAKS:
+                    record = ev.u.exception.record
+                    if (record.code == _LOADER_BREAKS[0] and self._calls is not None
+                            and self._calls.trap(ev.pid, ev.tid, record.address or 0)):
+                        pass                        # the loader's, or a carried call's
+                    elif record.code not in _LOADER_BREAKS:
                         go = _DBG_EXCEPTION_NOT_HANDLED
-                elif ev.code == _EXIT_PROCESS and ev.pid == first:
-                    code = int(ev.u.exit_code)
+                elif ev.code == _EXIT_PROCESS:
+                    if self._calls is not None:
+                        self._calls.ended(ev.pid)
+                    if ev.pid == first:
+                        code = int(ev.u.exit_code)
                 k.ContinueDebugEvent(ev.pid, ev.tid, go)
         finally:
             if self._port:

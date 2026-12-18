@@ -7,7 +7,10 @@
 #   ends but a hard kill) it ends the whole job, takes its grants off and deletes the container.
 #   A hard kill of this launcher closes its job handle, which ends every process of the jail
 #   (kill on job close); what it had granted is in its ledger, which the next broker's sweep
-#   undoes (windows_jail.sweep, ``undo_ledger``).
+#   undoes (windows_jail.sweep, ``undo_ledger``). For an entry that checks mail addresses itself
+#   (plan forward "mail"), the forwarder also serves the jail's mail relay, which this launcher
+#   tells, as its debugger, where each port-25 connection was made to
+#   (harness.runtime.windows_mail_calls).
 # Used by: harness.runtime.windows_jail (the command it builds), harness.entries.broker.
 #
 #   python -I windows_launch.py PLAN.json
@@ -154,6 +157,9 @@ def run(plan_path: Path) -> int:
     desktop = None
     pipes = None
     terminal = None
+    # Its mail relay, when its programs check mail addresses (the forwarder's --mail):
+    # {"dns", "port", "tell"} once the forwarder is ready.
+    mail: dict | None = None
     try:
         container = windows_sandbox.new_container(plan["name"])
         ledger.container(container.name)
@@ -201,7 +207,8 @@ def run(plan_path: Path) -> int:
         job = "Local\\" + plan["name"]
         fwd = plan.get("forward")
         if fwd:
-            forwarder = _forwarder(plan, fwd, container, env, limits, job)
+            mail = {} if fwd.get("mail") else None
+            forwarder = _forwarder(plan, fwd, container, env, limits, job, mail=mail)
             if forwarder is None:
                 print("haskap: the jail's way out did not start", file=sys.stderr)
                 return SETUP_FAILED
@@ -225,7 +232,15 @@ def run(plan_path: Path) -> int:
         # lists those it may only look at as the same folders of its tree of the way down
         # (windows_ntdll_calls).
         tree = plan.get("way_down") or None
-        if check or pipes or private or tree:
+        # A launch whose programs check mail addresses has their calls for them carried to its
+        # mail relay (harness.runtime.windows_mail_calls).
+        calls = None
+        if mail is not None:
+            from harness.runtime import windows_mail_calls
+
+            calls = windows_mail_calls.MailCalls(dns=mail["dns"], relay=(mail["dns"], mail["port"]),
+                                                 gate=fwd["socket"], tell=mail["tell"])
+        if check or pipes or private or tree or calls:
             # Every program the jail starts is checked before it runs: this thread is the
             # debugger of the whole tree (harness.runtime.windows_exec_guard).
             from harness.runtime import windows_exec_guard, windows_ntdll_calls
@@ -235,8 +250,8 @@ def run(plan_path: Path) -> int:
             sid = container.sid
             keep = (lambda handle: windows_private.keep(handle, sid)) if private else None
             guard = windows_exec_guard.WindowsExecGuard.from_plan(
-                check, trusted=[plan["argv"]], each=each, keep=keep) if check \
-                else windows_exec_guard.WindowsExecGuard.unchecked(each, keep)
+                check, trusted=[plan["argv"]], each=each, keep=keep, calls=calls) if check \
+                else windows_exec_guard.WindowsExecGuard.unchecked(each, keep, calls=calls)
             name, value = windows_exec_guard.NO_DEBUG_HEAP
             env = {**env, name: value}
         if plan.get("terminal"):
@@ -276,6 +291,9 @@ def run(plan_path: Path) -> int:
                     s.close()
         if terminal is not None:
             terminal.close()
+        if mail and mail.get("fd") is not None:
+            with contextlib.suppress(OSError):
+                os.close(mail["fd"])
         if desktop is not None:
             desktop.close()
         if pipes is not None:
@@ -371,24 +389,55 @@ def _list_preview_ports(preview, started):
 # Returns: The forwarder ``fwd`` of ``plan`` (its "forward", the way out, or one of its "serves")
 #   started in ``container`` in the launch's job ``job`` once it says it listens, or None when it
 #   does not say so in time (FORWARD_WAIT).
-def _forwarder(plan: dict, fwd: dict, container, env: dict[str, str], limits, job: str):
+def _forwarder(plan: dict, fwd: dict, container, env: dict[str, str], limits, job: str,
+               mail: dict | None = None):
     import msvcrt
 
     from harness.runtime import windows_sandbox
 
     r, w = os.pipe()
     more = ["--intercept", fwd["intercept"]] if fwd.get("intercept") else []
+    # Its mail relay (windows_forward --mail): told by its standard input, a pipe this launcher
+    # keeps the other end of (mail "fd", closed when the launch ends).
+    told = os.pipe() if mail is not None else None
     try:
         started = windows_sandbox.start(
-            [plan["python"], "-I", fwd["script"], str(fwd["port"]), fwd["socket"], *more],
+            [plan["python"], "-I", fwd["script"], str(fwd["port"]), fwd["socket"], *more,
+             *(("--mail",) if told else ())],
             container=container, cwd=os.path.dirname(fwd["script"]),
-            env=_base_env(env), limits=limits, job_name=job, stdout=msvcrt.get_osfhandle(w))
+            env=_base_env(env), limits=limits, job_name=job, stdout=msvcrt.get_osfhandle(w),
+            stdin=msvcrt.get_osfhandle(told[0]) if told else None)
+    except BaseException:
+        if told:
+            for fd in told:
+                os.close(fd)
+        raise
     finally:
         os.close(w)
-    if not _ready(r, FORWARD_WAIT):
+    if told:
+        os.close(told[0])
+        mail["fd"] = told[1]
+    said = _ready(r, FORWARD_WAIT)
+    if not said or (mail is not None and not _relay_said(said, mail)):
         started.close()
         return None
     return started
+
+
+# Returns: Whether the forwarder's "ready" line ``said`` names where its mail relay is
+#   ("ready ADDRESS PORT"), which is then put in ``mail`` ("dns", "port", and "tell", which
+#   writes a line to the relay's standard input).
+def _relay_said(said: bytes, mail: dict) -> bool:
+    parts = said.decode("ascii", "replace").split()
+    if len(parts) != 3 or not parts[2].isdigit():
+        return False
+    fd = mail["fd"]
+
+    def tell(line: str) -> None:
+        os.write(fd, line.encode("ascii"))
+
+    mail.update(dns=parts[1], port=int(parts[2]), tell=tell)
+    return True
 
 
 # Returns: The environment the forwarder starts with: only what Windows needs to start a
@@ -398,15 +447,22 @@ def _base_env(env: dict[str, str]) -> dict[str, str]:
     return {k: env[k] for k in keep if k in env}
 
 
-# Returns: Whether the forwarder wrote "ready" to pipe ``fd`` within ``timeout`` seconds.
-def _ready(fd: int, timeout: float) -> bool:
+# Returns: The line the forwarder wrote to pipe ``fd`` within ``timeout`` seconds when it says
+#   "ready" (with where its mail relay is, for one that serves it), else b"".
+def _ready(fd: int, timeout: float) -> bytes:
     import threading
 
     got: list[bytes] = []
 
     def read() -> None:
+        line = b""
         with contextlib.suppress(OSError):
-            got.append(os.read(fd, 16))
+            while not line.endswith(b"\n") and len(line) < 128:
+                more = os.read(fd, 128 - len(line))
+                if not more:
+                    break
+                line += more
+        got.append(line)
 
     t = threading.Thread(target=read, daemon=True)
     t.start()
@@ -415,7 +471,7 @@ def _ready(fd: int, timeout: float) -> bool:
         t.join(0.05)
     with contextlib.suppress(OSError):
         os.close(fd)
-    return bool(got) and got[0].startswith(b"ready")
+    return got[0].strip() if got and got[0].startswith(b"ready") else b""
 
 
 def main(argv: list[str]) -> int:

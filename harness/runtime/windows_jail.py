@@ -36,7 +36,10 @@
 #   container, listening on loopback for the container's own programs, which Windows allows
 #   between processes of one container and refuses to every other program. Ports are this
 #   PC's, not a namespace's, so the port is this launch's own (free from the kernel) and every
-#   string naming Linux's fixed port is rewritten to it.
+#   string naming Linux's fixed port is rewritten to it. An entry that checks mail addresses
+#   itself (jail.Forward mail: manifest network.mail) has the forwarder serve the jail's mail
+#   relay too, and its programs' calls for those checks carried there by the launch's debugger
+#   (harness.runtime.windows_mail_calls): still no network of its own.
 # * Pause, resume and stop act on the job: every process the entry started is in it and cannot
 #   leave it, and closing the job ends them all (windows_sandbox.job_signal).
 # Every jail built here is checked as the sandbox it must be before it is returned
@@ -738,6 +741,10 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
         grant(os.path.dirname(script), "read")
         port = free_port()
         forward = {"port": port, "socket": sock, "script": script}
+        if layout.forward.mail:
+            # Its programs' own mail checks, carried to its mail relay (the forwarder's --mail)
+            # by the launch's debugger (harness.runtime.windows_mail_calls).
+            forward["mail"] = True
         if layout.forward.intercept is not None:
             # The hosts its tools hard-code, stood in for by the forwarder (their routes and
             # certificates, read only), named where a Linux jail binds them.

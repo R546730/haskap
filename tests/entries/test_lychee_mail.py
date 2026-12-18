@@ -7,10 +7,13 @@
 #   only the mail servers that answer named, lets port 25 through only to their addresses, and
 #   records each (harness.entries.way_out "mail": true); and, jailed through Haskap's real run
 #   path, lychee finds a taken address, a refused one and a domain with no mail servers as it
-#   does without Haskap, against a stand-in mail server.
+#   does without Haskap, against a stand-in mail server: on Linux through the jail's
+#   transparent way out, on Windows through the jail's mail relay and the launch's debugger
+#   (harness.runtime.windows_mail_calls).
 # Used by: pytest (scripts/run_tests.py collects it). The way out's and jailed checks are
-#   skipped where this harness has no network.mail yet, lychee is not installed, or bubblewrap
-#   cannot start a sandbox.
+#   skipped where this harness has no network.mail yet, lychee is not installed, or this
+#   computer cannot start a sandbox (bubblewrap and its network on Linux, an AppContainer on
+#   Windows).
 
 from __future__ import annotations
 
@@ -282,7 +285,18 @@ def test_the_jails_resolver_answers_an_mx_query_with_the_way_outs_mail_servers(t
 
 # ------------------------------------------------------------------ lychee, jailed
 
-@pytest.mark.skipif(not (HARNESS_MAIL and _lychee_ready()),
+# Returns: Whether lychee can run jailed here with its mail checks: installed, and a sandbox
+#   that carries them (Linux's with its own network, or Windows' AppContainer).
+def _jailed_ready() -> bool:
+    if sys.platform != "win32":
+        return _lychee_ready()
+    from tests.entries.test_run_entry import _bwrap_works
+
+    e = registry.get("lychee")
+    return e is not None and install.installed(e) is not None and _bwrap_works()
+
+
+@pytest.mark.skipif(not (HARNESS_MAIL and _jailed_ready()),
                     reason="no mail checks in this harness, lychee is not installed, or no "
                            "sandbox")
 def test_lychee_checks_mail_addresses_through_the_way_out(tmp_path, stand_ins):

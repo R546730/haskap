@@ -11,17 +11,34 @@
 #   run's grant, as Linux's in-jail relay does (harness.runtime.netjail_forward, loaded beside
 #   this file). The container has no network of its own, so a tool that ignores its proxy
 #   variables reaches nothing, and one that honours them reaches only the gate or this.
+#   With ``--mail`` (manifest network.mail: lychee's mail checks), it is also the jail's mail
+#   relay, on an address of the container's own loopback (MAIL_RANGE) it picks and says after
+#   "ready" ("ready ADDRESS PORT"): a DNS server on its port 53 (UDP and TCP), which answers an
+#   MX query with the mail servers the gate gives (as Linux's in-jail resolver,
+#   harness.runtime.netjail_forward, which it loads, does), and a relay on PORT for the port-25
+#   connections the launch's debugger sends there (harness.runtime.windows_mail_calls), each
+#   made from an address of its own the debugger names, with the mail server it was made to,
+#   on a line of this process's standard input ("map FROM TO"): each is asked of the gate as a
+#   CONNECT to TO's port 25, which the gate allows only to a mail server's address an MX
+#   look-up gave, or a domain literal's public address, and records.
 # Used by: harness.runtime.windows_launch (started inside the container, before the program);
 #   harness.runtime.windows_jail grants its folder read to the container.
 # Standard library only, plus winsock_unix.py beside it, loaded by path (it is run with -I).
 #
-#   python -I windows_forward.py PORT SOCKET [--intercept DIR]
+#   python -I windows_forward.py PORT SOCKET [--intercept DIR] [--mail]
 
 import importlib.util
 import os
+import secrets
 import socket
 import sys
 import threading
+
+# The addresses of the container's own loopback the mail relay picks its own from
+# (127.53.x.y), and how long it waits for the line that names where a connection to it was
+# made to, in seconds.
+MAIL_RANGE = "127.53."
+MAP_WAIT = 10.0
 
 
 # Returns: The winsock_unix module beside this file (Unix sockets on Windows Python).
@@ -39,10 +56,12 @@ def _beside(name: str, as_name: str):
 
 
 # Returns: Linux's in-jail relay (netjail_forward.py beside this file), its routes read from
-# folder ``where`` and its connections to the gate made to Unix socket paths through ``unix``.
-def _relay(where: str, unix):
+# folder ``where`` (none when None) and its connections to the gate made to Unix socket paths
+# through ``unix``.
+def _relay(where: str | None, unix):
     mod = _beside("netjail_forward.py", "haskap_netjail_forward")
-    mod.load_intercept(where)
+    if where:
+        mod.load_intercept(where)
 
     def gate(path):
         up = unix.unix_connect(path, timeout=10)
@@ -135,19 +154,151 @@ def _pipe(a: socket.socket, b: socket.socket) -> None:
                 pass
 
 
+# Returns: A socket of ``kind`` bound to ``where`` (host, port) alone: no other program of this
+#   PC may take the same address and port over it. Errors: OSError when it is taken.
+def _exclusive(where: tuple[str, int], kind: int = socket.SOCK_STREAM) -> socket.socket:
+    s = socket.socket(socket.AF_INET, kind)
+    try:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        s.bind(where)
+    except OSError:
+        s.close()
+        raise
+    return s
+
+
+# The jail's mail relay (``--mail``): its DNS server and its relay of port-25 connections, on
+# an address of the container's own loopback, and where each connection the launch's debugger
+# sent here was made to, by the address it was made from.
+class MailRelay:
+
+    def __init__(self, path: str, netjail) -> None:
+        self.path = path
+        self.netjail = netjail
+        self.to: dict[str, str] = {}
+        self.named = threading.Condition()
+        self.address, self.port, self._socks = self._bind()
+
+    # Returns: (its address, its relay's port, [its DNS server's UDP and TCP sockets, its
+    #   relay's]), on a free address of MAIL_RANGE. Errors: OSError when none is free.
+    @staticmethod
+    def _bind():
+        last = None
+        for _ in range(64):
+            address = f"{MAIL_RANGE}{secrets.randbelow(256)}.{1 + secrets.randbelow(254)}"
+            made = []
+            try:
+                made.append(_exclusive((address, 53), socket.SOCK_DGRAM))
+                made.append(_exclusive((address, 53)))
+                made.append(_exclusive((address, 0)))
+            except OSError as exc:
+                last = exc
+                for s in made:
+                    s.close()
+                continue
+            for s in made[1:]:
+                s.listen(64)
+            return address, made[2].getsockname()[1], made
+        raise last or OSError("no address of the container's loopback is free")
+
+    # Serves its DNS server and its relay, and reads the lines of ``lines`` (a binary file),
+    # each on a thread of its own (daemons: they end with the forwarder).
+    def start(self, lines) -> None:
+        udp, tcp, relay = self._socks
+        for target, args in ((self._dns_udp, (udp,)),
+                             (self._accepting, (tcp, self._dns_tcp)),
+                             (self._accepting, (relay, self._relay)),
+                             (self._read, (lines,))):
+            threading.Thread(target=target, args=args, daemon=True).start()
+
+    # Answers each DNS query on ``udp``, from the address it was asked at, each on a thread of
+    # its own.
+    def _dns_udp(self, udp: socket.socket) -> None:
+        while True:
+            try:
+                query, peer = udp.recvfrom(4096)
+            except OSError:
+                continue
+            threading.Thread(target=self._dns_answer, args=(udp, query, peer),
+                             daemon=True).start()
+
+    # Sends the gate's answer to DNS ``query`` (netjail_forward._answer: an MX query's mail
+    # servers, an A query's public addresses) to ``peer`` on ``udp``.
+    def _dns_answer(self, udp: socket.socket, query: bytes, peer) -> None:
+        try:
+            udp.sendto(self.netjail._answer(self.path, query), peer)
+        except OSError:
+            pass
+
+    # Answers one DNS query over TCP (netjail_forward._dns_tcp_one), then closes ``conn``.
+    def _dns_tcp(self, conn: socket.socket) -> None:
+        self.netjail._dns_tcp_one(conn, self.path)
+
+    # Takes each connection to ``srv`` to ``handle``, each on a thread of its own.
+    @staticmethod
+    def _accepting(srv: socket.socket, handle) -> None:
+        while True:
+            try:
+                conn, _ = srv.accept()
+            except OSError:
+                continue
+            threading.Thread(target=handle, args=(conn,), daemon=True).start()
+
+    # Reads "map FROM TO" lines from ``lines`` (the launch's debugger's, through this process's
+    # standard input) until it closes: TO (an IPv4 address) is where a connection from FROM (an
+    # address of the container's own loopback) was made to.
+    def _read(self, lines) -> None:
+        for raw in lines:
+            parts = raw.decode("ascii", "replace").split()
+            if len(parts) == 3 and parts[0] == "map" and _ipv4(parts[1]) and _ipv4(parts[2]):
+                with self.named:
+                    self.to[parts[1]] = parts[2]
+                    self.named.notify_all()
+
+    # Returns: Where a connection from ``source`` was made to, once its line is read (waiting up
+    #   to MAP_WAIT seconds for it), or None.
+    def where(self, source: str) -> str | None:
+        with self.named:
+            self.named.wait_for(lambda: source in self.to, MAP_WAIT)
+            return self.to.get(source)
+
+    # Joins one connection the launch's debugger sent here to port 25 of where it was made to,
+    # through the gate (netjail_forward._tunnel: a CONNECT the gate allows or refuses, and
+    # records); closes one it has no line for.
+    def _relay(self, conn: socket.socket) -> None:
+        try:
+            to = self.where(conn.getpeername()[0])
+        except OSError:
+            to = None
+        if to is None:
+            conn.close()
+            return
+        self.netjail._tunnel(conn, self.path, to, 25, "")
+
+
+# Returns: Whether ``text`` is an IPv4 address in its dotted form.
+def _ipv4(text: str) -> bool:
+    parts = text.split(".")
+    return len(parts) == 4 and all(p.isdigit() and len(p) <= 3 and int(p) < 256 for p in parts)
+
+
 # Listens on 127.0.0.1:``port``, says "ready", then joins each accepted connection to a new
 # connection to the Unix socket ``path``, standing in for the hosts the routes in folder
-# ``intercept`` name (when given). Never returns; ends with its job.
-def serve(port: int, path: str, unix=None, intercept: str | None = None) -> None:
+# ``intercept`` name (when given). With ``mail``, serves the jail's mail relay too (MailRelay,
+# told by its standard input) and says where after "ready". Never returns; ends with its job.
+def serve(port: int, path: str, unix=None, intercept: str | None = None,
+          mail: bool = False) -> None:
     unix = unix or _unix()
     relay = _relay(intercept, unix) if intercept else None
-    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    # Exclusive: no other program of this PC may take the same port over it.
-    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
-        srv.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-    srv.bind(("127.0.0.1", port))
+    mailing = None
+    if mail:
+        mailing = MailRelay(path, relay or _relay(None, unix))
+        mailing.start(sys.stdin.buffer)
+    srv = _exclusive(("127.0.0.1", port))
     srv.listen(64)
-    sys.stdout.write("ready\n")
+    sys.stdout.write("ready\n" if mailing is None
+                     else f"ready {mailing.address} {mailing.port}\n")
     sys.stdout.flush()
     while True:
         conn, _ = srv.accept()
@@ -165,13 +316,15 @@ def serve(port: int, path: str, unix=None, intercept: str | None = None) -> None
 
 
 def main(argv: list[str]) -> None:
+    mail = "--mail" in argv[2:]
+    argv = [a for i, a in enumerate(argv) if i < 2 or a != "--mail"]
     intercept = None
     if len(argv) == 4 and argv[2] == "--intercept":
         intercept = argv[3]
         argv = argv[:2]
     if len(argv) != 2:
-        raise SystemExit("usage: windows_forward.py PORT SOCKET [--intercept DIR]")
-    serve(int(argv[0]), argv[1], intercept=intercept)
+        raise SystemExit("usage: windows_forward.py PORT SOCKET [--intercept DIR] [--mail]")
+    serve(int(argv[0]), argv[1], intercept=intercept, mail=mail)
 
 
 if __name__ == "__main__":

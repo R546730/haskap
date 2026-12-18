@@ -131,6 +131,21 @@ def _transparent(conn, path):
         name = _sni(first) or (_host(first) if port == 80 else "")
         if port == 443 and name in INTERCEPT["routes"]:
             return _intercept(conn, name, path)
+        _tunnel(conn, path, ip, port, name)
+    except OSError:
+        try:
+            conn.close()
+        except OSError:
+            pass
+
+
+# Joins ``conn`` to ``ip``:``port`` through the gate at Unix socket ``path``: a CONNECT naming
+#   ``name`` (the name the client gave, for the gate's records; "" for none), the connection
+#   closed when the gate refuses it, cannot be reached, or either side breaks. Also Windows' mail
+#   relay's (harness.runtime.windows_forward --mail), for a port-25 connection its launch's
+#   debugger sent there.
+def _tunnel(conn, path, ip, port, name):
+    try:
         up = _gate(path)
         head = f"CONNECT {ip}:{port} HTTP/1.1\r\nHost: {ip}:{port}\r\n"
         if name and all(c.isalnum() or c in ".-" for c in name):

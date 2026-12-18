@@ -180,8 +180,24 @@ There is no transparent way out, so nothing redirects their ports. A client that
 ports and a WHOIS server, by its name, on port 43. A Python program's own socket to one of those
 ports (python-whois opens one itself) is carried the same way by the jail's `sitecustomize`
 (`HASKAP_TUNNEL_PORTS`), an asyncio client's too.
-Mail address checks (lychee's `--include-mail`) still need the jail's own resolver for MX
-look-ups, so they are not offered on Windows yet.
+Mail address checks (lychee's `--include-mail`) are carried the same way, with no
+administrator. lychee looks up each domain's MX records with its own resolver, then reaches the
+mail server on port 25 by name. Neither honours a proxy setting, and Windows has no way to
+redirect them, so the jail's launcher, which already debugs every process of the jail, steps in
+for lychee's own calls. It points them at small stubs in lychee's memory when it starts:
+
+- The computer's DNS servers, as lychee reads them, are the jail's mail relay alone. The relay
+  is a DNS server that the forwarder in the jail runs on an address of the container's own
+  loopback (`127.53.x.y`). It answers an MX query with the mail servers the gate gives, as the
+  Linux jail's resolver does.
+- A mail server's name is looked up by the gate, which answers with its public address.
+- A connection to port 25 goes to the relay instead, from a loopback address that stands for the
+  address it asked for. The relay asks the gate to connect to that address's port 25.
+
+The gate allows a connection only to a mail server's address that an MX look-up gave, or to a
+domain literal's public address (`user@[203.0.113.7]`), and records each look-up and connection
+as on Linux. The jail is given no network: every connection still leaves only through its way
+out.
 
 An AppContainer shares the PC's TCP ports. A server the person runs on this PC (a Qdrant
 server, a model server on `localhost`, a target app) already holds its own port, so the forwarder

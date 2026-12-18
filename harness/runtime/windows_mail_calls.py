@@ -1,0 +1,612 @@
+# harness/runtime/windows_mail_calls.py
+# Purpose: Carries the mail checks of a native program in a Windows jail (lychee's
+#   --include-mail: its mailify-lib looks each address's domain up by its MX records with
+#   hickory's resolver, then reaches the mail server on port 25 by its name, through the C
+#   library's getaddrinfo) to Haskap's gate, as a Linux jail's transparent way out does
+#   (harness.runtime.netjail_forward), for a launch whose manifest has network.mail. The jail's
+#   AppContainer has no network, and Windows gives no way to redirect a program's own
+#   connections without an administrator, so its calls are carried instead, in each of its
+#   processes, by the launch's debugger (harness.runtime.windows_exec_guard), as
+#   windows_ntdll_calls carries its pipes and folder listings:
+#   * GetAdaptersAddresses (where hickory reads the computer's DNS servers): answered with the
+#     jail's mail relay alone (harness.runtime.windows_forward --mail: a DNS server on an
+#     address of the container's own loopback), which asks the gate for an MX query's mail
+#     servers, as the Linux jail's resolver does. Its answers come from the address hickory
+#     asked, as hickory checks.
+#   * getaddrinfo (a mail server's name, looked up for its connection): a name is asked of the
+#     gate (RESOLVE, as a Linux jail's resolver asks it) and answered with the first public
+#     address the gate gives, which the gate then lets port 25 reach; refused, the look-up
+#     fails as it does on Linux. A numeric address and "localhost" are looked up as they were.
+#   * connect to port 25 of an IPv4 address: made to the jail's mail relay instead, from an
+#     address of the container's own loopback that stands for the one it asked
+#     (FROM_RANGE), which the relay is told of first; the relay asks the gate to CONNECT to
+#     that address's port 25, which the gate allows only to a mail server's address it gave,
+#     or a domain literal's public address (user@[203.0.113.7]), and records. A refused one
+#     is closed, as on Linux.
+#   Each is a call through the program's own import table (its IAT: the program's own calls
+#   into ws2_32.dll and iphlpapi.dll, as lychee makes them), put right at the loader's
+#   breakpoint (the imports are bound then, and nothing of the program has run): the table's
+#   entry is pointed at a few instructions of Haskap's in a page of the process's own, which
+#   stop at a breakpoint the debugger answers, and then make the call itself. Nothing is granted:
+#   every connection still leaves only through the jail's way out, and the gate decides.
+# Used by: harness.runtime.windows_launch (with the jail's mail relay, plan forward "mail"),
+#   harness.runtime.windows_exec_guard (its debug loop calls ``started``, ``trap``, ``ended``);
+#   tests/native_runtime/test_windows_mail_calls.py.
+
+from __future__ import annotations
+
+import contextlib
+import ctypes
+import ipaddress
+import json
+import socket
+import struct
+import threading
+from collections.abc import Callable
+from ctypes import wintypes
+
+from harness.runtime import windows_ntdll_calls
+
+# The addresses of the container's own loopback a port-25 connection is made from, one for each
+# address it asked for (127.77.x.y); the relay finds where it was made to by them.
+FROM_RANGE = (127, 77)
+# How long a look-up may wait for the gate, in seconds.
+RESOLVE_WAIT = 30.0
+# getaddrinfo's answers when the gate refuses a name or has no address for it, and when the
+# gate cannot be reached (WSAHOST_NOT_FOUND, WSATRY_AGAIN).
+NOT_FOUND, TRY_AGAIN = 11001, 11002
+# The calls carried, by the DLL whose import they are.
+CALLS = {("ws2_32.dll", b"connect"): "connect", ("ws2_32.dll", b"getaddrinfo"): "lookup",
+         ("iphlpapi.dll", b"GetAdaptersAddresses"): "adapters"}
+_STATUS_BREAKPOINT = 0x80000003
+_AF_INET = 2
+_MEM_COMMIT_RESERVE, _PAGE_READWRITE, _PAGE_EXECUTE_READ = 0x3000, 0x04, 0x20
+_THREAD_RIGHTS = 0x0002 | 0x0008 | 0x0010 | 0x0040      # suspend/resume, context, query
+# An x64 CONTEXT: its size, the flags asking for its control and integer registers, and where
+# each register used here is in it.
+_CONTEXT_SIZE, _CONTEXT_FULL = 0x4D0, 0x100003
+_FLAGS, _RAX, _RCX, _RDX, _RSP = 0x30, 0x78, 0x80, 0x88, 0x98
+# Where a thread's last error is in its TEB (x64).
+_TEB_LAST_ERROR = 0x68
+# In an IP_ADAPTER_ADDRESSES (x64): the next one, its first DNS server, its state (1: up).
+_NEXT, _DNS, _OPER = 0x08, 0x30, 0x68
+_MAX_ADAPTERS = 512
+
+_API = None
+
+
+# Returns: (kernel32, ntdll) with the functions used here declared.
+def _api():
+    global _API
+    if _API is None:
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        nt = ctypes.WinDLL("ntdll")
+        ptr, size = ctypes.c_void_p, ctypes.c_size_t
+        for fn, res, args in (
+                (k.OpenThread, wintypes.HANDLE, [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]),
+                (k.GetThreadContext, wintypes.BOOL, [wintypes.HANDLE, ptr]),
+                (k.SetThreadContext, wintypes.BOOL, [wintypes.HANDLE, ptr]),
+                (k.SuspendThread, wintypes.DWORD, [wintypes.HANDLE]),
+                (k.ResumeThread, wintypes.DWORD, [wintypes.HANDLE]),
+                (k.CloseHandle, wintypes.BOOL, [wintypes.HANDLE]),
+                (k.GetModuleHandleW, ptr, [wintypes.LPCWSTR]),
+                (k.LoadLibraryW, ptr, [wintypes.LPCWSTR]),
+                (k.GetProcAddress, ptr, [ptr, ctypes.c_char_p]),
+                (k.ReadProcessMemory, wintypes.BOOL, [wintypes.HANDLE, ptr, ptr, size,
+                                                      ctypes.POINTER(size)]),
+                (k.VirtualAllocEx, ptr, [wintypes.HANDLE, ptr, size, wintypes.DWORD,
+                                         wintypes.DWORD]),
+                (nt.NtQueryInformationThread, ctypes.c_long,
+                 [wintypes.HANDLE, ctypes.c_int, ptr, wintypes.ULONG, ptr])):
+            fn.restype, fn.argtypes = res, args
+        _API = (k, nt)
+    return _API
+
+
+# ------------------------------------------------------------------ the instructions
+
+# Returns: ``parts`` joined: each bytes as it is, ("at", label) a place of no size, ("short",
+#   <opcode>, label) a short jump there, ("rip", <the instruction's first two bytes>, label) an
+#   instruction whose operand is [rip + label] (a call or jump through a pointer kept there),
+#   ("q", label) eight bytes for a pointer, and the places of the labels from the start.
+def _assemble(*parts) -> tuple[bytes, dict[str, int]]:
+    places, at = {}, 0
+    for p in parts:
+        if isinstance(p, bytes):
+            at += len(p)
+        elif p[0] in ("at", "q"):
+            places[p[1]] = at
+            at += 8 if p[0] == "q" else 0
+        else:
+            at += {"short": 2, "rip": 6}[p[0]]
+    out = b""
+    for p in parts:
+        if isinstance(p, bytes):
+            out += p
+        elif p[0] == "short":
+            out += bytes([p[1]]) + struct.pack("<b", places[p[2]] - len(out) - 2)
+        elif p[0] == "rip":
+            out += p[1] + struct.pack("<i", places[p[2]] - len(out) - 6)
+        elif p[0] == "q":
+            out += b"\0" * 8
+    return out, places
+
+
+_PUSH_RBX, _POP_RBX, _RET, _INT3 = b"\x53", b"\x5b", b"\xc3", b"\xcc"
+_CALL, _JUMP = b"\xff\x15", b"\xff\x25"
+
+
+# Returns: (the code put in connect's place, the places of its labels): a call naming an
+#   IPv4 address's port 25 stops at "trap" (the debugger writes, in its frame, the address it
+#   is made from at [rsp+20h] and the relay's at [rsp+30h]), binds the socket to the first and
+#   connects it to the second; any other call is connect's own ("real", through "connect").
+def connect_code() -> tuple[bytes, dict[str, int]]:
+    return _assemble(
+        b"\x41\x83\xf8\x10", ("short", 0x7C, "real"),               # cmp r8d, 16; jl
+        b"\x66\x83\x3a\x02", ("short", 0x75, "real"),               # cmp word [rdx], AF_INET
+        b"\x66\x81\x7a\x02\x00\x19", ("short", 0x75, "real"),       # cmp word [rdx+2], htons 25
+        _PUSH_RBX, b"\x48\x83\xec\x40",                             # push rbx; sub rsp, 40h
+        b"\x48\x89\xcb",                                            # mov rbx, rcx (the socket)
+        ("at", "trap"), _INT3,
+        b"\x48\x89\xd9\x48\x8d\x54\x24\x20",                        # rcx = rbx; rdx = rsp+20h
+        b"\x41\xb8\x10\x00\x00\x00", ("rip", _CALL, "bind"),        # r8d = 16; call bind
+        b"\x48\x89\xd9\x48\x8d\x54\x24\x30",                        # rcx = rbx; rdx = rsp+30h
+        b"\x41\xb8\x10\x00\x00\x00", ("rip", _CALL, "connect"),     # r8d = 16; call connect
+        b"\x48\x83\xc4\x40", _POP_RBX, _RET,                        # add rsp, 40h; pop rbx; ret
+        ("at", "real"), ("rip", _JUMP, "connect"),
+        ("q", "connect"), ("q", "bind"))
+
+
+# Returns: (the code put in getaddrinfo's place, its labels): it stops at "trap" with eax 0,
+#   where the debugger may name another host (written in its frame at [rsp+20h], 40 bytes, and
+#   put in rcx), then makes the call ("real"); or, when the debugger puts an error in eax,
+#   returns it without the call. (Its own return either way: nothing moves the instruction
+#   pointer but the program, as a shadow stack requires.)
+def lookup_code() -> tuple[bytes, dict[str, int]]:
+    return _assemble(
+        b"\x48\x83\xec\x48\x31\xc0",                                # sub rsp, 48h; xor eax, eax
+        ("at", "trap"), _INT3,
+        b"\x85\xc0", ("short", 0x75, "done"),                       # test eax, eax; jnz done
+        ("rip", _CALL, "real"),
+        ("at", "done"), b"\x48\x83\xc4\x48", _RET,                  # add rsp, 48h; ret
+        ("q", "real"))
+
+
+# Returns: (the code put in GetAdaptersAddresses' place, its labels): it makes the call (its
+#   fifth argument passed on from the caller's stack), keeps the list's address in its own
+#   home space ([rsp+58h] at "trap"), and stops at "trap" after it, where the debugger may
+#   change the list the call wrote.
+def adapters_code() -> tuple[bytes, dict[str, int]]:
+    return _assemble(
+        b"\x4c\x89\x4c\x24\x20",                                    # mov [rsp+20h], r9
+        b"\x48\x83\xec\x38",                                        # sub rsp, 38h
+        b"\x48\x8b\x44\x24\x60\x48\x89\x44\x24\x20",                # [rsp+20h] = [rsp+60h]
+        ("rip", _CALL, "real"),
+        ("at", "trap"), _INT3,
+        b"\x48\x83\xc4\x38", _RET,                                  # add rsp, 38h; ret
+        ("q", "real"))
+
+
+# Where each stub is in a process's page of them, and how large the page is.
+_STUBS = {"connect": (0x000, connect_code), "lookup": (0x100, lookup_code),
+          "adapters": (0x200, adapters_code)}
+_CODE_PAGE = 0x1000
+
+
+# ------------------------------------------------------------------ what the debugger decides
+
+# Returns: The host name a getaddrinfo call for ``node`` asks the gate for (lower case, its
+#   final dot left out), or None when it is looked up as it was: no name, a numeric address,
+#   "localhost", or not a host name at all.
+def asked_name(node: bytes | None) -> str | None:
+    if not node:
+        return None
+    try:
+        name = node.decode("ascii").strip().rstrip(".").lower()
+    except UnicodeDecodeError:
+        return None
+    try:
+        ipaddress.ip_address(name.strip("[]").split("%", 1)[0])
+        return None
+    except ValueError:
+        pass
+    labels = name.split(".")
+    if (not name or len(name) > 253 or name == "localhost" or name.endswith(".localhost")
+            or not all(lb and len(lb) <= 63 and all(c.isalnum() or c in "-_" for c in lb)
+                       for lb in labels)):
+        return None
+    return name
+
+
+# Returns: The gate's public IPv4 addresses for ``name`` (a RESOLVE, as Linux's in-jail
+#   resolver asks it: harness.runtime.netjail_forward), [] when it refuses or has none.
+# Errors: OSError when the gate at Unix socket ``gate`` cannot be reached.
+def resolve(gate: str, name: str) -> list[str]:
+    from harness.runtime import winsock_unix
+
+    with contextlib.closing(winsock_unix.unix_connect(gate, timeout=RESOLVE_WAIT)) as up:
+        up.sendall(f"RESOLVE {name} HTTP/1.1\r\n\r\n".encode("ascii"))
+        got = b""
+        while True:
+            chunk = up.recv(4096)
+            if not chunk:
+                break
+            got += chunk
+    head, _, body = got.partition(b"\r\n\r\n")
+    if not head.startswith(b"HTTP/1.1 200"):
+        return []
+    try:
+        found = json.loads(body or b"[]")
+    except ValueError:
+        return []
+    out = []
+    for a in found if isinstance(found, list) else ():
+        with contextlib.suppress(ValueError, TypeError):
+            if ipaddress.ip_address(a).version == 4:
+                out.append(str(a))
+    return out
+
+
+# Returns: ``ip`` and ``port`` as a sockaddr_in.
+def sockaddr(ip: str, port: int) -> bytes:
+    return struct.pack("<H", _AF_INET) + struct.pack("!H", port) + socket.inet_aton(ip) + b"\0" * 8
+
+
+# Points the list of network adapters GetAdaptersAddresses wrote at ``first`` (``read`` and
+#   ``write`` reach the memory it is in) at the one DNS server ``server`` (the address of an
+#   IP_ADAPTER_DNS_SERVER_ADDRESS naming the jail's mail relay): the first adapter that is up
+#   (else the first, made up) names it alone, and no other names any. hickory reads only the
+#   servers of adapters that are up.
+def one_dns_server(read: Callable[[int, int], bytes], write: Callable[[int, bytes], None],
+                   first: int, server: int) -> None:
+    adapters, at = [], first
+    while at and len(adapters) < _MAX_ADAPTERS:
+        adapters.append(at)
+        at = struct.unpack("<Q", read(at + _NEXT, 8))[0]
+    if not adapters:
+        return
+    up = next((a for a in adapters if struct.unpack("<I", read(a + _OPER, 4))[0] == 1),
+              adapters[0])
+    for a in adapters:
+        write(a + _DNS, struct.pack("<Q", server if a == up else 0))
+    write(up + _OPER, struct.pack("<I", 1))
+
+
+# ------------------------------------------------------------------ a process's memory
+
+# Returns: ``n`` bytes at ``at`` in the process ``handle``.
+# Errors: OSError when Windows refuses.
+def _read(handle, at: int, n: int) -> bytes:
+    k, _nt = _api()
+    buf = ctypes.create_string_buffer(n)
+    got = ctypes.c_size_t()
+    if not k.ReadProcessMemory(handle, at, buf, n, ctypes.byref(got)) or got.value != n:
+        raise ctypes.WinError(ctypes.get_last_error())
+    return buf.raw
+
+
+# Writes ``data`` at ``at`` in the process ``handle`` (memory it may already write).
+# Errors: OSError when Windows refuses.
+def _poke(handle, at: int, data: bytes) -> None:
+    k = windows_ntdll_calls._api()
+    if not k.WriteProcessMemory(handle, at, data, len(data), None):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
+# Returns: The NUL-ended string at ``at`` in the process ``handle`` (at most ``most`` bytes;
+#   None for a longer one).
+def _string(handle, at: int, most: int = 256) -> bytes | None:
+    out = b""
+    while len(out) <= most:
+        chunk = _read(handle, at + len(out), 64 - (at + len(out)) % 64)
+        if b"\0" in chunk:
+            return out + chunk[:chunk.index(b"\0")]
+        out += chunk
+    return None
+
+
+# Returns: {ordinal: name} of what the DLL ``dll`` (one of this Windows') exports by name, read
+#   from this process's own copy of it (the same file as every process's).
+# Errors: OSError when it cannot be loaded.
+def export_names(dll: str) -> dict[int, bytes]:
+    k, _nt = _api()
+    module = k.LoadLibraryW(dll)
+    if not module:
+        raise ctypes.WinError(ctypes.get_last_error())
+
+    def at(offset: int, n: int) -> bytes:
+        return ctypes.string_at(module + offset, n)
+
+    nt = struct.unpack("<I", at(0x3C, 4))[0]
+    table = struct.unpack("<I", at(nt + 0x88, 4))[0]
+    base, _count, names, _fns, name_at, ordinal_at = struct.unpack("<IIIIII", at(table + 0x10, 24))
+    out = {}
+    for i in range(names):
+        where = struct.unpack("<I", at(name_at + 4 * i, 4))[0]
+        index = struct.unpack("<H", at(ordinal_at + 2 * i, 2))[0]
+        out[base + index] = ctypes.string_at(module + where)
+    return out
+
+
+# Returns: {(its DLL's name, in lower case; the function's name): the address of its entry in
+#   the import table} of the program image at ``base`` in the process ``handle`` (a 64-bit
+#   one), for the calls CALLS names, imported by name or by ordinal (curl's from ws2_32.dll);
+#   none for an image that is not a 64-bit one.
+# Errors: OSError when its headers cannot be read.
+def imports(handle, base: int) -> dict[tuple[str, bytes], int]:
+    if _read(handle, base, 2) != b"MZ":
+        raise OSError("not a program image")
+    nt = base + struct.unpack("<I", _read(handle, base + 0x3C, 4))[0]
+    head = _read(handle, nt, 0x108)
+    if head[:4] != b"PE\0\0" or struct.unpack_from("<H", head, 0x18)[0] != 0x20B:
+        return {}
+    table, size = struct.unpack_from("<II", head, 0x90)
+    wanted = {dll for dll, _fn in CALLS}
+    out: dict[tuple[str, bytes], int] = {}
+    ordinals: dict[str, dict[int, bytes]] = {}
+    at = base + table
+    for _ in range(max(size // 20, 0) or 4096):
+        names, _stamp, _chain, name, iat = struct.unpack("<IIIII", _read(handle, at, 20))
+        at += 20
+        if not name:
+            break
+        dll = (_string(handle, base + name) or b"").decode("ascii", "replace").lower()
+        if dll not in wanted or not names:
+            continue
+        for i in range(65536):
+            thunk = struct.unpack("<Q", _read(handle, base + names + 8 * i, 8))[0]
+            if not thunk:
+                break
+            if thunk >> 63:
+                if dll not in ordinals:
+                    ordinals[dll] = export_names(dll)
+                fn = ordinals[dll].get(thunk & 0xFFFF, b"")
+            else:
+                fn = _string(handle, base + (thunk & 0x7FFFFFFF) + 2) or b""
+            if (dll, fn) in CALLS:
+                out[(dll, fn)] = base + iat + 8 * i
+    return out
+
+
+# Returns: {name: its offset in ws2_32.dll} for ``names``, from this process's own copy (the same
+#   file as every process's of this Windows).
+# Errors: OSError when it cannot be loaded.
+def _ws2_offsets(*names: bytes) -> dict[bytes, int]:
+    k, _nt = _api()
+    module = k.LoadLibraryW("ws2_32.dll")
+    if not module:
+        raise ctypes.WinError(ctypes.get_last_error())
+    out = {}
+    for n in names:
+        at = k.GetProcAddress(module, n)
+        if not at:
+            raise ctypes.WinError(ctypes.get_last_error())
+        out[n] = at - module
+    return out
+
+
+# A thread's registers, held while the debugger reads and changes them.
+class _Context:
+
+    def __init__(self, thread) -> None:
+        k, _nt = _api()
+        self.thread = thread
+        self._raw = ctypes.create_string_buffer(_CONTEXT_SIZE + 16)
+        self.at = (ctypes.addressof(self._raw) + 15) & ~15
+        ctypes.c_uint32.from_address(self.at + _FLAGS).value = _CONTEXT_FULL
+        if not k.GetThreadContext(thread, self.at):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    def __getitem__(self, where: int) -> int:
+        return ctypes.c_uint64.from_address(self.at + where).value
+
+    def __setitem__(self, where: int, value: int) -> None:
+        ctypes.c_uint64.from_address(self.at + where).value = value
+
+    # Gives the thread its registers as changed here.
+    # Errors: OSError when Windows refuses.
+    def save(self) -> None:
+        k, _nt = _api()
+        if not k.SetThreadContext(self.thread, self.at):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+
+# One process of the jail, as carried: its handle, and where each stub's breakpoint is.
+class _Process:
+
+    def __init__(self, handle, base: int) -> None:
+        self.handle = handle
+        self.base = base
+        self.patched = False
+        # {the address of a stub's breakpoint: what it is}; the DNS server its adapters name.
+        self.traps: dict[int, str] = {}
+        self.server = 0
+
+
+# The carried calls of one launch's processes (harness.runtime.windows_exec_guard calls each
+# method from its debug loop): its mail relay's DNS server at ``dns`` (an address of the
+# container's loopback, port 53), its relay of port-25 connections at ``relay`` (address, port),
+# the gate's Unix socket ``gate``, and ``tell``, which gives the relay a line.
+class MailCalls:
+
+    def __init__(self, dns: str, relay: tuple[str, int], gate: str,
+                 tell: Callable[[str], None]) -> None:
+        self.dns = dns
+        self.relay = relay
+        self.gate = gate
+        self.tell = tell
+        self._procs: dict[int, _Process] = {}
+        self._from: dict[str, str] = {}
+        self._lock = threading.Lock()
+
+    # Takes the start of process ``pid`` (``handle`` its debug event's handle, ``base`` where
+    # its program image is).
+    def started(self, pid: int, handle, base: int) -> None:
+        self._procs[int(pid)] = _Process(handle, int(base or 0))
+
+    # Takes the end of process ``pid``.
+    def ended(self, pid: int) -> None:
+        self._procs.pop(int(pid), None)
+
+    # Answers a breakpoint of thread ``tid`` of process ``pid`` at ``address``: the loader's
+    # first (its calls are put right then) or one of its stubs'.
+    # Returns: Whether it was one of those (the debug loop goes on with it as handled).
+    def trap(self, pid: int, tid: int, address: int) -> bool:
+        proc = self._procs.get(int(pid))
+        if proc is None:
+            return False
+        if not proc.patched:
+            proc.patched = True
+            try:
+                self._patch(proc)
+            except OSError as exc:
+                import sys
+
+                print(f"haskap: a program of the jail could not be given its mail checks: {exc}",
+                      file=sys.stderr)
+            return True
+        kind = proc.traps.get(int(address or 0))
+        if kind is None:
+            return False
+        k, _nt = _api()
+        thread = k.OpenThread(_THREAD_RIGHTS, False, int(tid))
+        if not thread:
+            return False
+        held = None
+        try:
+            # (Its instruction pointer is left as it is: the thread goes on past the breakpoint,
+            # as from the loader's, and nothing but the program moves it, as a shadow stack
+            # requires.)
+            ctx = _Context(thread)
+            if kind == "connect":
+                self._connect(proc, ctx)
+            elif kind == "adapters":
+                self._adapters(proc, ctx)
+            else:
+                held = asked_name(_string(proc.handle, ctx[_RCX]) if ctx[_RCX] else None)
+            ctx.save()
+            if held is not None:
+                # Looked up on a thread of its own while this thread is held: the rest of the
+                # program runs on meanwhile.
+                if k.SuspendThread(thread) == 0xFFFFFFFF:
+                    raise ctypes.WinError(ctypes.get_last_error())
+                threading.Thread(target=self._answer, args=(proc, thread, held),
+                                 name="mail-lookup", daemon=True).start()
+        except OSError:
+            held = None
+        finally:
+            if held is None:
+                k.CloseHandle(thread)
+        return True
+
+    # Points the program's import table at its stubs (in a page of its own) for each call of
+    # CALLS it imports.
+    # Errors: OSError when Windows refuses, or the table is not as Haskap knows it.
+    def _patch(self, proc: _Process) -> None:
+        if not proc.base:
+            return
+        slots = imports(proc.handle, proc.base)
+        if not slots:
+            return
+        now = {CALLS[key]: struct.unpack("<Q", _read(proc.handle, at, 8))[0]
+               for key, at in slots.items()}
+        offsets = _ws2_offsets(b"connect", b"getaddrinfo", b"bind")
+        # Where ws2_32.dll is in the process, by the calls into it.
+        ws2 = {now[k] - offsets[n] for k, n in (("connect", b"connect"),
+                                                 ("lookup", b"getaddrinfo")) if k in now}
+        if len(ws2) > 1:
+            raise OSError("its calls into ws2_32.dll are not ws2_32.dll's own")
+        k, _nt = _api()
+        page = k.VirtualAllocEx(proc.handle, None, _CODE_PAGE * 2, _MEM_COMMIT_RESERVE,
+                                _PAGE_READWRITE)
+        if not page:
+            raise ctypes.WinError(ctypes.get_last_error())
+        # The one DNS server its adapters name (one_dns_server), in the page after its stubs:
+        # an IP_ADAPTER_DNS_SERVER_ADDRESS, its sockaddr after it.
+        proc.server = page + _CODE_PAGE
+        _poke(proc.handle, proc.server, struct.pack("<IIQQi4x", 0x20, 0, 0, proc.server + 0x20,
+                                                    16) + sockaddr(self.dns, 53))
+        body = bytearray(_CODE_PAGE)
+        for kind, real in now.items():
+            at, make = _STUBS[kind]
+            code, places = make()
+            code = bytearray(code)
+            pointers = {"connect": real, "bind": next(iter(ws2)) + offsets[b"bind"]} \
+                if kind == "connect" else {"real": real}
+            for label, value in pointers.items():
+                struct.pack_into("<Q", code, places[label], value)
+            body[at:at + len(code)] = code
+            proc.traps[page + at + places["trap"]] = kind
+        windows_ntdll_calls._write(proc.handle, page, bytes(body), _PAGE_EXECUTE_READ)
+        for key, slot in slots.items():
+            windows_ntdll_calls._write(proc.handle, slot,
+                                       struct.pack("<Q", page + _STUBS[CALLS[key]][0]))
+
+    # A connect to port 25 of an IPv4 address (its sockaddr at rdx): made from the address of
+    # the container's loopback that stands for it, to the relay, which is told of it first.
+    def _connect(self, proc: _Process, ctx: _Context) -> None:
+        to = socket.inet_ntoa(_read(proc.handle, ctx[_RDX] + 4, 4))
+        source = self._source(to)
+        frame = ctx[_RSP]
+        _poke(proc.handle, frame + 0x20, sockaddr(source, 0) + sockaddr(*self.relay))
+
+    # Returns: The address of the container's loopback a connection to ``to`` is made from
+    #   (the same each time), the relay told of it the first time.
+    def _source(self, to: str) -> str:
+        with self._lock:
+            source = self._from.get(to)
+            if source is None:
+                n = len(self._from)
+                high, low = divmod(n % (254 * 256), 254)
+                source = f"{FROM_RANGE[0]}.{FROM_RANGE[1]}.{high}.{low + 1}"
+                self._from[to] = source
+                fresh = True
+            else:
+                fresh = False
+        if fresh:
+            with contextlib.suppress(OSError):
+                self.tell(f"map {source} {to}\n")
+        return source
+
+    # After GetAdaptersAddresses: on success (eax 0), its list names the relay's DNS server
+    # alone (one_dns_server).
+    def _adapters(self, proc: _Process, ctx: _Context) -> None:
+        if ctx[_RAX] & 0xFFFFFFFF:
+            return
+        first = struct.unpack("<Q", _read(proc.handle, ctx[_RSP] + 0x58, 8))[0]
+        one_dns_server(lambda at, n: _read(proc.handle, at, n),
+                       lambda at, data: _poke(proc.handle, at, data), first, proc.server)
+
+    # Asks the gate for ``name`` (a getaddrinfo call's host, held at its stub's breakpoint), then
+    # lets the held ``thread`` go on: into getaddrinfo for the first address the gate gave, or
+    # out of it with its error (in eax and its last error) when there is none.
+    def _answer(self, proc: _Process, thread, name: str) -> None:
+        k, _nt = _api()
+        try:
+            try:
+                found = resolve(self.gate, name)
+                code = 0 if found else NOT_FOUND
+            except OSError:
+                found, code = [], TRY_AGAIN
+            with contextlib.suppress(OSError):
+                ctx = _Context(thread)
+                frame = ctx[_RSP]
+                if found:
+                    _poke(proc.handle, frame + 0x20, found[0].encode("ascii") + b"\0")
+                    ctx[_RCX] = frame + 0x20
+                else:
+                    self._last_error(proc, thread, code)
+                    ctx[_RAX] = code
+                ctx.save()
+        finally:
+            k.ResumeThread(thread)
+            k.CloseHandle(thread)
+
+    # Sets the last error of ``thread`` (in its TEB) to ``code``, as WSASetLastError does.
+    @staticmethod
+    def _last_error(proc: _Process, thread, code: int) -> None:
+        _k, nt = _api()
+        info = ctypes.create_string_buffer(0x30)
+        if nt.NtQueryInformationThread(thread, 0, info, 0x30, None) == 0:
+            teb = struct.unpack_from("<Q", info.raw, 8)[0]
+            _poke(proc.handle, teb + _TEB_LAST_ERROR, struct.pack("<I", code))

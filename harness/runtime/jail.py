@@ -86,6 +86,11 @@ class Forward:
     # A transparent way out that carries these TCP ports too, for the person's own service
     # hosts its accounts name (manifest network.account_ports): a mail server's, IRC's.
     extra_ports: tuple[int, ...] = ()
+    # On Windows, which has no transparent way out: a way out that carries the entry's own mail
+    # checks (manifest network.mail: their MX look-ups and port-25 connections), through the
+    # jail's mail relay and the launch's debugger (harness.runtime.windows_mail_calls). A
+    # Linux jail carries them by its transparent way out (port 25 in ``extra_ports``).
+    mail: bool = False
 
     # Returns: The bwrap arguments for the way out (in the order the forwarder needs).
     def mounts(self) -> tuple[str, ...]:
