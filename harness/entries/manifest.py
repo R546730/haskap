@@ -1750,6 +1750,15 @@ class Sandbox(_Strict):
     # is changed (harness.runtime.windows_jail WinJail.lists_above). For a skill pack, its
     # host's run. Other systems ignore it.
     windows_lists_above: bool = False
+    # Windows only: its programs reach the public web themselves and take no proxy setting
+    # (SteamCMD: its own update downloads and its Steam connections), which a Windows sandbox,
+    # whose only way out is Haskap's proxy, would leave with no network at all: their name
+    # look-ups and their connections to ports 80 and 443 are carried to the way out's gate by the
+    # launch's debugger (harness.runtime.windows_mail_calls), as a Linux jail's transparent way
+    # out carries them, and the gate decides on each by its rules for the public web (network.web:
+    # public, which it needs) and records it. For a skill pack, its host's run. Other systems
+    # ignore it.
+    windows_web_calls: bool = False
     # The host agents an orchestrator drives in a terminal (interactively, in tmux panes:
     # adapters/_shared/host_agents.py ``interactive``). "codex": Codex's terminal, which
     # runs only with Haskap's checked shell as the jail's login shell (LaunchPlan
@@ -3241,6 +3250,9 @@ class EntryManifest(_Strict):
         if stray or (self.network.on_request and not self.network.input_hosts):
             raise ValueError("network.on_request is given with input_hosts, each account it "
                              f"names one it declares: {stray}")
+        if self.sandbox.windows_web_calls and self.network.web != "public":
+            raise ValueError("sandbox.windows_web_calls carries a program's own connections to the "
+                             "public web: it needs network.web: public")
         if any(p.exposes for p in self.entry_points) and not self.sandbox.preview:
             raise ValueError("an entry point that exposes a port has sandbox.preview (its "
                              "bridge carries the port in)")

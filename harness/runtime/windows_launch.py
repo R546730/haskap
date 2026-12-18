@@ -10,7 +10,8 @@
 #   undoes (windows_jail.sweep, ``undo_ledger``). For an entry that checks mail addresses itself
 #   (plan forward "mail"), the forwarder also serves the jail's mail relay, which this launcher
 #   tells, as its debugger, where each port-25 connection was made to
-#   (harness.runtime.windows_mail_calls).
+#   (harness.runtime.windows_mail_calls); so does one whose programs reach the public web
+#   themselves (plan forward "web"), for their connections to ports 80 and 443.
 # Used by: harness.runtime.windows_jail (the command it builds), harness.entries.broker.
 #
 #   python -I windows_launch.py PLAN.json
@@ -207,7 +208,8 @@ def run(plan_path: Path) -> int:
         job = "Local\\" + plan["name"]
         fwd = plan.get("forward")
         if fwd:
-            mail = {} if fwd.get("mail") else None
+            # (Its relay serves its programs' own web connections too: fwd "web".)
+            mail = {} if fwd.get("mail") or fwd.get("web") else None
             forwarder = _forwarder(plan, fwd, container, env, limits, job, mail=mail)
             if forwarder is None:
                 print("haskap: the jail's way out did not start", file=sys.stderr)
@@ -233,14 +235,17 @@ def run(plan_path: Path) -> int:
         # (windows_ntdll_calls).
         tree = plan.get("way_down") or None
         # A launch whose programs check mail addresses has their calls for them carried to its
-        # mail relay (harness.runtime.windows_mail_calls).
+        # mail relay (harness.runtime.windows_mail_calls); one whose programs reach the public
+        # web themselves, taking no proxy setting, has those calls carried there too.
         calls = None
         if mail is not None:
             from harness.runtime import windows_mail_calls
 
             calls = windows_mail_calls.MailCalls(dns=mail["dns"], relay=(mail["dns"], mail["port"]),
                                                  gate=fwd["socket"], tell=mail["tell"],
-                                                 dns_port=mail["dns_port"])
+                                                 dns_port=mail["dns_port"],
+                                                 mail=bool(fwd.get("mail")),
+                                                 web=bool(fwd.get("web")))
         if check or pipes or private or tree or calls:
             # Every program the jail starts is checked before it runs: this thread is the
             # debugger of the whole tree (harness.runtime.windows_exec_guard).

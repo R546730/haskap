@@ -91,6 +91,12 @@ class Forward:
     # jail's mail relay and the launch's debugger (harness.runtime.windows_mail_calls). A
     # Linux jail carries them by its transparent way out (port 25 in ``extra_ports``).
     mail: bool = False
+    # On Windows: a way out that carries its programs' own public web connections too, for a
+    # program that takes no proxy setting (manifest sandbox.windows_web_calls: SteamCMD), their
+    # look-ups and their connections to ports 80 and 443, through the same relay and the
+    # launch's debugger (harness.runtime.windows_mail_calls). A Linux jail carries them by its
+    # transparent way out.
+    web: bool = False
 
     # Returns: The bwrap arguments for the way out (in the order the forwarder needs).
     def mounts(self) -> tuple[str, ...]:

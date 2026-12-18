@@ -39,7 +39,9 @@
 #   string naming Linux's fixed port is rewritten to it. An entry that checks mail addresses
 #   itself (jail.Forward mail: manifest network.mail) has the forwarder serve the jail's mail
 #   relay too, and its programs' calls for those checks carried there by the launch's debugger
-#   (harness.runtime.windows_mail_calls): still no network of its own.
+#   (harness.runtime.windows_mail_calls): still no network of its own. So has one whose
+#   programs reach the public web themselves, taking no proxy setting (jail.Forward web:
+#   manifest sandbox.windows_web_calls): their look-ups and connections to ports 80 and 443.
 # * Pause, resume and stop act on the job: every process the entry started is in it and cannot
 #   leave it, and closing the job ends them all (windows_sandbox.job_signal).
 # Every jail built here is checked as the sandbox it must be before it is returned
@@ -765,6 +767,9 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
             # Its programs' own mail checks, carried to its mail relay (the forwarder's --mail)
             # by the launch's debugger (harness.runtime.windows_mail_calls).
             forward["mail"] = True
+        if layout.forward.web:
+            # Its programs' own public web connections, carried to the same relay.
+            forward["web"] = True
         if layout.forward.intercept is not None:
             # The hosts its tools hard-code, stood in for by the forwarder (their routes and
             # certificates, read only), named where a Linux jail binds them.

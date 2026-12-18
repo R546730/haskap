@@ -22,7 +22,11 @@
 #   made from an address of its own the debugger names, with the mail server it was made to,
 #   on a line of this process's standard input ("map FROM TO"): each is asked of the gate as a
 #   CONNECT to TO's port 25, which the gate allows only to a mail server's address an MX
-#   look-up gave, or a domain literal's public address, and records.
+#   look-up gave, or a domain literal's public address, and records. The same relay carries a
+#   program's own public web connections (manifest sandbox.windows_web_calls: SteamCMD's), on
+#   a line naming the port and the name the gate gave TO for ("map FROM TO PORT NAME", NAME "-"
+#   for none): each asked of the gate as a CONNECT to TO's PORT with that name, which the gate
+#   allows by its rules for the public web, and records.
 # Used by: harness.runtime.windows_launch (started inside the container, before the program);
 #   harness.runtime.windows_jail grants its folder read to the container.
 # Standard library only, plus winsock_unix.py beside it, loaded by path (it is run with -I).
@@ -178,7 +182,9 @@ class MailRelay:
     def __init__(self, path: str, netjail) -> None:
         self.path = path
         self.netjail = netjail
-        self.to: dict[str, str] = {}
+        # {the address a connection is made from: (where it was made to, its port, the name the
+        # gate gave that address for, "" for none)}.
+        self.to: dict[str, tuple[str, int, str]] = {}
         self.named = threading.Condition()
         self.address, self.port, self._socks = self._bind()
         # Its DNS server's UDP port (the launch's debugger sends there what is sent to port 53).
@@ -249,25 +255,25 @@ class MailRelay:
                 continue
             threading.Thread(target=handle, args=(conn,), daemon=True).start()
 
-    # Reads "map FROM TO" lines from ``lines`` (the launch's debugger's, through this process's
-    # standard input) until it closes: TO (an IPv4 address) is where a connection from FROM (an
-    # address of the container's own loopback) was made to.
+    # Reads "map FROM TO" and "map FROM TO PORT NAME" lines from ``lines`` (the launch's
+    # debugger's, through this process's standard input) until it closes (_mapped).
     def _read(self, lines) -> None:
         for raw in lines:
-            parts = raw.decode("ascii", "replace").split()
-            if len(parts) == 3 and parts[0] == "map" and _ipv4(parts[1]) and _ipv4(parts[2]):
+            got = _mapped(raw.decode("ascii", "replace"))
+            if got is not None:
                 with self.named:
-                    self.to[parts[1]] = parts[2]
+                    self.to[got[0]] = got[1:]
                     self.named.notify_all()
 
-    # Returns: Where a connection from ``source`` was made to, once its line is read (waiting up
-    #   to MAP_WAIT seconds for it), or None.
-    def where(self, source: str) -> str | None:
+    # Returns: (where a connection from ``source`` was made to, its port, the name the gate gave
+    #   that address for), once its line is read (waiting up to MAP_WAIT seconds for it), or
+    #   None.
+    def where(self, source: str) -> tuple[str, int, str] | None:
         with self.named:
             self.named.wait_for(lambda: source in self.to, MAP_WAIT)
             return self.to.get(source)
 
-    # Joins one connection the launch's debugger sent here to port 25 of where it was made to,
+    # Joins one connection the launch's debugger sent here to the port of where it was made to,
     # through the gate (netjail_forward._tunnel: a CONNECT the gate allows or refuses, and
     # records); closes one it has no line for.
     def _relay(self, conn: socket.socket) -> None:
@@ -278,7 +284,23 @@ class MailRelay:
         if to is None:
             conn.close()
             return
-        self.netjail._tunnel(conn, self.path, to, 25, "")
+        self.netjail._tunnel(conn, self.path, to[0], to[1], to[2])
+
+
+# Returns: (FROM, TO, port, name) of a "map FROM TO" line (port 25, no name) or a "map FROM TO
+#   PORT NAME" line (NAME "-" for none, given as ""), FROM and TO IPv4 addresses; None for any
+#   other line.
+def _mapped(line: str) -> tuple[str, str, int, str] | None:
+    parts = line.split()
+    if len(parts) not in (3, 5) or parts[0] != "map" or not (_ipv4(parts[1]) and _ipv4(parts[2])):
+        return None
+    if len(parts) == 3:
+        return parts[1], parts[2], 25, ""
+    port, name = parts[3], parts[4]
+    if not port.isdigit() or not 0 < int(port) < 65536 or not (
+            name == "-" or (len(name) <= 253 and all(c.isalnum() or c in ".-_" for c in name))):
+        return None
+    return parts[1], parts[2], int(port), "" if name == "-" else name
 
 
 # Returns: Whether ``text`` is an IPv4 address in its dotted form.

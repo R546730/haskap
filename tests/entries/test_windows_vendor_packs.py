@@ -83,11 +83,13 @@ def signin(monkeypatch):
 # Each has its Windows downloads pinned by sha256: those its vendor publishes (the Unity CLI's,
 # the Android CLI's, Temurin's), and those whose vendor names a sha1 alone (Google's SDK parts)
 # or nothing (Valve's bootstrapper) by the file it served. All but SteamCMD are listed for
-# Windows x64: SteamCMD uses no proxy setting, and a Windows run's only way out is a proxy.
+# Windows x64: SteamCMD takes no proxy setting, and its calls, carried to the way out, do not
+# yet include the ones it connects to Steam with.
 def test_each_has_its_windows_downloads_pinned_and_all_but_steamcmd_are_listed():
     for eid in (UNITY, "android-sdk", "android-skills"):
         assert "windows-x64" in _e(eid).manifest.compute.platforms, eid
     assert _e(STEAM).manifest.compute.platforms == ("linux-x64",)
+    assert _e(STEAM).manifest.sandbox.windows_web_calls is True
     assert "no proxy setting" in (_e(STEAM).adapter_dir / "manifest.yaml").read_text(
         encoding="utf-8")
     steam = _e(STEAM).manifest.install.release["windows-x64"]
@@ -185,6 +187,8 @@ def test_steams_sign_in_asks_on_the_guided_terminal(steam, signin):
     v = signin(STEAM, lambda v: v["state"] != "running")
     assert v["state"] == "ended" and v["signed_in"] is True, v
     assert "hunter2" not in json.dumps(v)
+    # The sign-in is what updates it: its launcher's word about that is not shown there.
+    assert "not been updated" not in "\n".join(v["lines"]), v
     home = accounts.folder(STEAM) / "home"
     assert (home / "Steam" / "steamcmd.exe").is_file()
     assert accounts.card(e)["signed_in"] is True
@@ -194,6 +198,27 @@ def test_steams_sign_in_asks_on_the_guided_terminal(steam, signin):
     sessions.send(STEAM, "x;rm -rf ~")
     v = signin(STEAM, lambda v: v["state"] != "running")
     assert "letters, digits and _ only" in "\n".join(v["lines"]), v
+
+
+# Until SteamCMD has updated itself to its 64-bit build (steamclient64.dll beside it), its
+# launcher says the sign-in updates it, and runs it all the same; once updated it says nothing.
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' launcher")
+def test_the_launcher_says_when_steamcmd_is_not_updated(steam, tmp_path):
+    env = {"HOME": str(tmp_path / "h"), "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""),
+           "PATH": os.path.dirname(sys.executable)}
+
+    # SteamCMD's launcher run in BusyBox's sh as a run does, its output and error together.
+    def launch():
+        return subprocess.run(
+            [str(toolchains.busybox()), "sh", str(steam / "bin" / "steamcmd"), "+quit"],
+            check=False, env=env, capture_output=True, text=True, timeout=120)
+
+    first = launch()
+    assert "has not been updated yet" in first.stderr, first
+    assert "stand-in in Steam asked +quit" in first.stdout, first
+    (tmp_path / "h" / "Steam" / "steamclient64.dll").write_bytes(b"")
+    again = launch()
+    assert again.stderr == "" and "asked +quit" in again.stdout, again
 
 
 # A run's jail: ``argv`` with the mounts and environment the broker gives for ``pack``'s account

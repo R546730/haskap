@@ -49,7 +49,9 @@
 # - A launch whose programs check mail addresses themselves (manifest network.mail) has each
 #   process's calls for them carried to the jail's mail relay (``calls``:
 #   harness.runtime.windows_mail_calls), put right at its loader's breakpoint, and the
-#   breakpoints of its stubs answered here.
+#   breakpoints of its stubs answered here; so are a program's own public web connections, for a
+#   launch whose programs take no proxy setting (manifest sandbox.windows_web_calls), each module
+#   it loads told to them as it is loaded (``loaded``).
 # - Windows' taskkill cannot work in an AppContainer: once allowed, what it asks is done here in
 #   its place, for this jail's processes only (harness.runtime.windows_taskkill), and it ends
 #   with that answer without running.
@@ -366,6 +368,9 @@ class WindowsExecGuard(execve_guard.Decisions):
                 elif ev.code == _LOAD_DLL:
                     if ev.u.dll.file:
                         k.CloseHandle(ev.u.dll.file)
+                    if self._calls is not None and hasattr(self._calls, "loaded"):
+                        # (A module its carried calls may need to reach: ws2_32.dll.)
+                        self._calls.loaded(ev.pid, ev.u.dll.base or 0)
                 elif ev.code == _EXCEPTION:
                     record = ev.u.exception.record
                     if (record.code == _LOADER_BREAKS[0] and self._calls is not None

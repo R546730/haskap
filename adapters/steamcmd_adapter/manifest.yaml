@@ -44,19 +44,27 @@
 # needs a sandbox with its own network, which Haskap gives only on Linux
 # (harness.entries.vendor_signin_session).
 #
-# Windows x64: Valve's Windows bootstrapper (steamcmd.zip: one steamcmd.exe, signed by Valve),
-# pinned by the sha256 of the file Valve served (Valve publishes none; unchanged since 2013), with
-# a launcher and sign-in of Haskap's for it (install.builds windows-x64, BusyBox sh scripts) that
-# do what Linux's do: steamcmd.exe is copied into ~/Steam once and runs from there, where it
-# updates itself. It runs in Windows' sandbox (an AppContainer) as it is. It is not offered there
-# yet (compute.platforms) for one reason: a run's only way out on Windows is Haskap's proxy, which
-# a program must be told to use, and SteamCMD uses no proxy setting: in Windows' sandbox with
-# HTTP_PROXY and HTTPS_PROXY naming the way out it made no connection to it and stopped ("Steam
-# needs to be online to update", tried 2026-12-18), so a run could neither update it nor reach
-# Steam to sign in or upload. In the sandbox a sign-in has (Windows' own internet access) it
-# updated itself to Valve's current SteamCMD and started it, the same day. A run needs the
-# transparent way out Linux's jails have, which Windows gives a sandboxed native program only
-# with an administrator's help.
+# Windows x64: Valve's Windows bootstrapper (steamcmd.zip: one steamcmd.exe, signed by Valve), pinned
+# by the sha256 of the file Valve served (Valve publishes none; unchanged since 2013), with a
+# launcher and sign-in of Haskap's for it (install.builds windows-x64, BusyBox sh scripts) that do
+# what Linux's do: steamcmd.exe is copied into ~/Steam once and runs from there, where it updates
+# itself. It runs in Windows' sandbox (an AppContainer) as it is. SteamCMD takes no proxy setting
+# (in Windows' sandbox with HTTP_PROXY and HTTPS_PROXY naming the way out it made no connection to
+# it and stopped, "Steam needs to be online to update", tried 2026-12-18), and Windows gives a
+# sandboxed program's own connections no transparent way out without an administrator: so its
+# calls are carried instead (sandbox.windows_web_calls: harness.runtime.windows_mail_calls), its
+# name look-ups (getaddrinfo, gethostbyname) answered by the way out's gate and its connections to
+# ports 80 and 443 made through the jail's relay to the gate, which allows them by its rules for
+# the public web and records each, as a Linux jail's transparent way out does; in every module of
+# each process, steamclient64.dll (which it loads later) among them. The bootstrapper is a 32-bit
+# program, whose calls are not carried; its first start, which updates it to Valve's current
+# SteamCMD (64-bit: steamcmd.exe, steamclient64.dll; checked 2026-12-18), is its sign-in, in the
+# sandbox a sign-in has (Windows' own internet access), and every run then starts the updated one,
+# whose own later updates are carried. Its launcher says so when it has not been updated yet.
+# It is not offered on Windows yet (compute.platforms): carried so, its name look-ups reach the
+# gate, but its connections to Steam are not made through ws2_32's connect, which is what is
+# carried, so it reaches nothing ("Connecting anonymously to Steam Public... FAILED (No
+# Connection)", tried 2026-12-18).
 #
 # Sign-in: SteamCMD signs in with the person's Steam account, Steam Guard included, only at its
 # own prompts. The person presses Sign in on this entry's page (or on a plan's card that waits
@@ -170,10 +178,11 @@ install:
         makes: [bin/steamcmd, bin/steam-signin]
     windows-x64:
       # The same two for Windows, run in BusyBox's sh (harness.entries.packs.windows_command):
-      # `steamcmd` copies the pinned steamcmd.exe into ~/Steam once and runs it from there (Valve's
-      # Windows build is 64-bit and needs nothing of the computer's); `steam-signin` is the same
-      # questions. Neither ends in exec: BusyBox's sh on Windows loses what a program started so
-      # writes.
+      # `steamcmd` copies the pinned steamcmd.exe into ~/Steam once and runs it from there (once
+      # updated, Valve's Windows build is 64-bit and needs nothing of the computer's), and says so
+      # when it has not been updated yet (no steamclient64.dll: the sign-in updates it);
+      # `steam-signin` is the same questions. Neither ends in exec: BusyBox's sh on Windows loses
+      # what a program started so writes.
       - name: SteamCMD launcher
         source: steamcmd-bootstrap
         steps:
@@ -193,6 +202,9 @@ install:
               if [ ! -f "$root/steamcmd.exe" ]; then
                 mkdir -p "$root" && cp "$inst/steamcmd-bootstrap/steamcmd.exe" "$root/" || exit 1
               fi
+              if [ -z "$HASKAP_STEAM_SIGNIN" ] && [ ! -f "$root/steamclient64.dll" ]; then
+                echo "SteamCMD has not been updated yet: press Sign in on SteamCMD's page in Haskap first, which updates it." >&2
+              fi
               "$root/steamcmd.exe" "$@"
               exit $?
               EOF
@@ -206,7 +218,7 @@ install:
               case "$name" in
                 ""|*[!A-Za-z0-9_]*) echo "A Steam account name is letters, digits and _ only."; exit 2;;
               esac
-              sh "$(dirname "$(readlink -f "$0")")/steamcmd" +login "$name" +quit
+              HASKAP_STEAM_SIGNIN=1 sh "$(dirname "$(readlink -f "$0")")/steamcmd" +login "$name" +quit
               exit $?
               EOF
         makes: [bin/steamcmd, bin/steam-signin]
@@ -266,6 +278,9 @@ network:
   web: public
 sandbox:
   workspace: rw
+  # On Windows SteamCMD takes no proxy setting, so its name look-ups and its connections to ports
+  # 80 and 443 are carried to the public-web way out (harness.runtime.windows_mail_calls).
+  windows_web_calls: true
 notices:
   - >-
     SteamCMD's Linux build is 32-bit: it needs this computer's 32-bit C library (lib32gcc-s1 on

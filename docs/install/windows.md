@@ -201,6 +201,19 @@ domain literal's public address (`user@[203.0.113.7]`), and records each look-up
 as on Linux. The jail is given no network: every connection still leaves only through its way
 out.
 
+An entry whose program takes no proxy setting can have its web calls carried the same way, as
+SteamCMD's entry does. SteamCMD takes no proxy setting, so its entry asks for its calls to be
+carried (`sandbox.windows_web_calls`, allowed only with the
+public web). In every module of each of its processes, steamclient64.dll among them, which it
+loads after it starts, the launcher points its name look-ups (`getaddrinfo`, `gethostbyname`) at
+the gate, which answers with a public address, and its connections to ports 80 and 443 at the
+relay, which asks the gate to connect to that address and port by the name it was looked up by.
+The gate allows them by its rules for the public web and records each. Only 64-bit programs are
+carried. Valve's bootstrapper is 32-bit, so it is updated to SteamCMD's 64-bit build by the
+sign-in, which has Windows' own internet access. Until you sign in, its launcher says so.
+SteamCMD itself is not offered on Windows yet: its connections to Steam do not go through the
+carried `connect`.
+
 An AppContainer shares the PC's TCP ports. A server the person runs on this PC (a Qdrant
 server, a model server on `localhost`, a target app) already holds its own port, so the forwarder
 in the jail listens on a free port instead. Every `localhost:PORT` and `127.0.0.1:PORT` in the
@@ -462,7 +475,7 @@ programs look each name up through Haskap's way out and connect through it, with
 setting, as a Linux jail's transparent way out carries them; the gate checks each look-up and
 connection as on Linux. Claude SEO's own scripts, which refuse a proxy at a loopback address,
 crawl a site this way. A program that is not Python and ignores its proxy variables still
-reaches nothing.
+reaches nothing, unless its entry has its calls carried as SteamCMD's are.
 
 Some skill packs name Windows x64 with each program as its project builds it for Windows,
 and leave out what has no Windows build they can use:
@@ -638,9 +651,9 @@ as on Linux, with git from your PC.
 - Entries whose tools run in containers (Strix, AI Scientist v3, Penpot): Windows has no
   container engine without WSL or a virtual machine. Artex, which runs on a Linux machine of
   its own.
-- SteamCMD: Valve's Windows `steamcmd.zip` is pinned and its launcher is built, but SteamCMD
-  uses no proxy setting, and a run's only way out on Windows is a proxy, so it cannot reach
-  Steam there and is not offered.
+- SteamCMD: Valve's Windows `steamcmd.zip` is pinned, its launcher is built and its calls are
+  carried (below), but SteamCMD connects to Steam other than through the carried `connect`, so
+  it cannot reach Steam there yet and is not offered.
 - The GPU inside Windows' sandbox: entries that can use an NVIDIA GPU (Paper2All, Docling,
   AIDE) run on the CPU there, and Paper2Video, which needs one, is not offered.
 - Ralph Orchestrator: its project publishes no Windows build ("Windows excluded: Ralph requires

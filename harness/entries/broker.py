@@ -1934,6 +1934,15 @@ class Broker:
             # (harness.runtime.windows_mail_calls, harness.runtime.windows_forward --mail): the
             # gate allows and records each as on Linux.
             windows_mail, service_ports = True, ()
+        # Its programs' own public web connections, for one that takes no proxy setting
+        # (sandbox.windows_web_calls: SteamCMD's update downloads and Steam connections): their
+        # look-ups and connections to ports 80 and 443 carried by the launch's debugger to the
+        # jail's relay, and on to the gate, as Linux's transparent way out carries them
+        # (harness.runtime.windows_mail_calls, jail.Forward web).
+        windows_web = (sys.platform == "win32" and not remote and proxy_sock is not None
+                       and reads_web and any(
+                           m is not None and getattr(m.sandbox, "windows_web_calls", False)
+                           for m in (entry.manifest, pack_m)))
         transparent = ((reads_web and not web_by_proxy) or whois or bool(service_ports)
                        or (intercept_dir is not None and not intercept_by_proxy))
         appliance_launch = "machine-appliance" in sandbox_needs
@@ -1942,7 +1951,7 @@ class Broker:
             forwarder=Path(netjail_forward.__file__) if transparent else FORWARDER,
             port=PROXY_PORT, python=_system_python(), inside=PROXY_INSIDE,
             transparent=transparent, intercept=intercept_dir, whois=whois,
-            extra_ports=service_ports, mail=windows_mail)
+            extra_ports=service_ports, mail=windows_mail, web=windows_web)
         if appliance_launch:
             # The appliance's launcher (trusted Haskap code) keeps the machine's own network: it
             # drives the appliance on the machine's loopback, and reads nothing from the public
