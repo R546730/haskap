@@ -37,8 +37,14 @@ def vm():
         windows_vm.save_settings({"backend": backend, "memory_mb": 1024, "cpus": 2})
         started = time.monotonic()
         phases = []
-        windows_vm.set_up(lambda phase, done=0, total=0: phases.append(
-            (phase, round(time.monotonic() - started))) if not done else None)
+
+        # Each phase as it begins, kept and shown at once (a long QEMU set-up shows where it is).
+        def said(phase, done=0, total=0):
+            if not done:
+                phases.append((phase, round(time.monotonic() - started)))
+                print(f"\n{phases[-1]}", flush=True)
+
+        windows_vm.set_up(said)
         print(f"\nset up on {backend} in {round(time.monotonic() - started)} s: {phases}; "
               f"disk {windows_vm.disk_bytes() // (1 << 20)} MB")
         yield windows_vm

@@ -685,6 +685,12 @@ Haskap quits. Settings, Machines shows its state, disk use, memory and cores (by
 and 2 cores) and lets you stop or remove it; `harness machines vm settings --backend qemu`
 chooses QEMU even where WSL 2 is there.
 
+`HASKAP_REAL_WINDOWS_VM=1 HASKAP_LIVE_PROVIDER_TESTS=1` with
+`tests/machines/test_real_windows_vm.py` sets one up for real in a scratch data folder and
+removes it afterwards (`HASKAP_REAL_WINDOWS_VM_BACKEND=qemu` for QEMU). On WSL 2.7.13 under
+Windows 11 it first passed on 2026-12-18: set up in about two and a half minutes, 520 MB of
+disk, a socket round trip over the link in under a second.
+
 ## What does not work on Windows yet
 
 - Artex, which runs on a Linux machine of its own (its appliance needs a real Docker).

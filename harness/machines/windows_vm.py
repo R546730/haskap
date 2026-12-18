@@ -920,8 +920,13 @@ def cloud_init(k: dict) -> tuple[str, str]:
     return user, f"instance-id: {ID}\nlocal-hostname: haskap-vm\n"
 
 
+# The QEMU guest's translated-code cache (MB), counted against this PC's memory with the guest's.
+TCG_CACHE_MB = 128
+
+
 # Returns: QEMU's command for the guest with ``conf`` (memory_mb, cpus) and SSH on loopback
-#   ``port``: software emulation (TCG), no default devices or configuration file, its one disk
+#   ``port``: software emulation (TCG, its code cache TCG_CACHE_MB), no default devices or
+#   configuration file, its one disk
 #   (and on the first boot the first-boot data, a read-only FAT drive labelled "cidata"), a
 #   user-mode network whose only way in is SSH on that loopback port, entropy, the console to a
 #   log file. Nothing of this PC's is shared with it.
@@ -933,7 +938,9 @@ def qemu_argv(qemu: str, conf: dict, *, port: int, first_boot: bool = False) -> 
             raise MachineError("This PC's Linux VM's folder has a comma in its path ({path}), "
                                "which QEMU cannot take.", path=str(v))
     return [qemu, "-name", "haskap-vm", "-nodefaults", "-no-user-config",
-            "-machine", "q35,accel=tcg", "-cpu", "max",
+            # (TCG's code cache held to 128 MB: QEMU's own default is 1 GB of this PC's
+            # memory, on top of the guest's.)
+            "-machine", "q35", "-accel", f"tcg,tb-size={TCG_CACHE_MB}", "-cpu", "max",
             "-m", str(int(conf["memory_mb"])), "-smp", str(int(conf["cpus"])),
             "-L", str(Path(qemu).parent / "share"),
             "-device", "bochs-display", "-display", "none",

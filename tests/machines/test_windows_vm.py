@@ -289,7 +289,7 @@ def test_the_qemu_guest_is_emulated_with_ssh_on_this_pcs_loopback_alone(tmp_path
     argv = windows_vm.qemu_argv(str(tmp_path / "qemu-system-x86_64.exe"),
                                 {"memory_mb": 1536, "cpus": 2}, port=40022)
     joined = " ".join(argv)
-    assert "accel=tcg" in joined and "-nodefaults" in argv and "-no-user-config" in argv
+    assert "tcg,tb-size=128" in joined and "-nodefaults" in argv and "-no-user-config" in argv
     assert argv[argv.index("-m") + 1] == "1536" and argv[argv.index("-smp") + 1] == "2"
     assert "hostfwd=tcp:127.0.0.1:40022-:22" in joined and "0.0.0.0" not in joined
     assert "-display" in argv and argv[argv.index("-display") + 1] == "none"
