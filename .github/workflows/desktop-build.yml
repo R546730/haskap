@@ -32,8 +32,14 @@ on:
       - '.github/workflows/desktop-build.yml'
 permissions:
   contents: read
+# A newer push to the same branch makes an older run's packages moot: it is cancelled.
+concurrency:
+  group: desktop-build-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   desktop:
+    # (A package build takes about 20 minutes; one that hangs ends here, not at six hours.)
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -66,20 +72,8 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/electron/package-lock.json
       # The desktop icons and the startup logo are drawn from harness/ui/assets/haskap-oss.svg
-      # by the checkout's .venv (build.cjs brandPython), which ./setup.sh makes. The tests and
-      # the package need only its logo renderer: make .venv with resvg-py and Pillow, the
-      # hash-pinned wheels in the project lock.
-      - name: Make .venv with the logo renderer
-        shell: bash
-        run: |
-          python -m venv .venv
-          for name in resvg-py pillow; do
-            awk -v start="^$name==" '$0 ~ start {p=1} p {print} p && !/\\$/ {exit}' requirements.lock
-          done > "$RUNNER_TEMP/brand-packages.txt"
-          test "$(grep -c '==' "$RUNNER_TEMP/brand-packages.txt")" -eq 2
-          if [ -x .venv/Scripts/python.exe ]; then venv=.venv/Scripts/python.exe; else venv=.venv/bin/python; fi
-          "$venv" -m pip install --require-hashes --only-binary :all: -r "$RUNNER_TEMP/brand-packages.txt"
-          "$venv" -I -c 'import resvg_py, PIL'
+      # by the checkout's .venv (build.cjs brandPython): the same action as desktop-release.yml.
+      - uses: ./.github/actions/brand-venv
       - run: npm ci
         working-directory: desktop/electron
       - run: npm test
@@ -229,6 +223,7 @@ jobs:
           if-no-files-found: error
   developer-tools:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
