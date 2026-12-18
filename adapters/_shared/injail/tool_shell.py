@@ -18,7 +18,8 @@
 #   The command is run as the agent gives it: one argument is a shell command line, run by
 #   /bin/bash -c; several starting with an option are a shell's (`-c line`, as an agent runs
 #   its shell), given to /bin/bash; otherwise a program and its arguments. On Windows the
-#   program is started and waited for (no exec there), its status this one's.
+#   program is started and waited for (no exec there), its status this one's, this process
+#   closed to it first (confine.protect_process), as it still holds the grants.
 # Used by: adapters/claude_code_adapter/runner.py (CLAUDE_CODE_SHELL_PREFIX),
 #   adapters/goose_adapter/runner.py (GOOSE_SHELL),
 #   adapters/hermes_agent_adapter/windows_bash.py (command_env). Standard library only, run with the system
@@ -73,9 +74,17 @@ def main(argv: list[str]) -> int:
     if sys.platform == "win32":
         # Windows has no exec (os.execve starts another process and ends this one at once, so
         # its caller would not wait for the command): the command is started and waited for,
-        # found by its PATH as Windows finds a program (PATHEXT); no Landlock there.
+        # found by its PATH as Windows finds a program (PATHEXT); no Landlock there. This
+        # process, which still holds the grants in its environment, is closed to every other
+        # process of the jail first (confine.protect_process), the command among them, which
+        # could otherwise open it and read them from its memory; nothing runs when it cannot be.
         import shutil
         import subprocess
+
+        if not confine.protect_process():
+            sys.stderr.write("tool_shell: this process could not be closed to the command, "
+                             "which would read the grant from it; not run\n")
+            return 126
 
         found = cmd[0] if os.path.isabs(cmd[0]) else shutil.which(cmd[0], path=env.get("PATH"))
         try:
