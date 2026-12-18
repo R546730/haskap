@@ -504,6 +504,33 @@ def test_a_hidden_place_inside_a_writable_one_has_its_way_pinned(place):
         made.close()
 
 
+# As the broker lays it out (broker._covers), each folder on the way to a hidden or sealed place
+# is bound again writable at its own place, a mount point on Linux that cannot be moved: each is
+# pinned too, up to the outermost writable bind, so neither the hidden folder nor a sealed file
+# can be moved aside and replaced.
+def test_folders_bound_again_on_the_way_to_a_cover_are_pinned(place):
+    skills = place.work / "repo" / ".agents" / "skills"
+    skills.mkdir(parents=True)
+    github = place.work / "repo" / ".github"
+    github.mkdir()
+    lsp = github / "lsp.json"
+    lsp.write_text("{}", encoding="utf-8")
+    layout = jail.JailSpec(chdir=place.work, mounts=(
+        jail.rw(place.work), jail.rw(skills.parent.parent), jail.rw(skills.parent),
+        jail.rw(github), ("--tmpfs", str(skills)), ("--remount-ro", str(skills)),
+        ("--ro-bind", str(lsp), str(lsp))))
+    made = build(place, layout)
+    try:
+        g = grants(made)
+        assert g[os.path.realpath(place.work)] == "write"
+        assert g[os.path.realpath(skills)] == "deny"
+        assert g[os.path.realpath(lsp)] == "seal"
+        for folder in (skills.parent, skills.parent.parent, github):
+            assert g[os.path.realpath(folder)] == "pin", folder
+    finally:
+        made.close()
+
+
 def test_sweep_leaves_a_launch_under_way(tmp_path, monkeypatch):
     # A folder with neither ledger nor plan is a launch between build() and popen(): only an
     # old one is left over.

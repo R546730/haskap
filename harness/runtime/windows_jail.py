@@ -602,13 +602,17 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
                 # an inherited write would add nothing, so it is a deny of every write and
                 # delete there. Hidden there (covered empty, "deny") it is nothing to the jail.
                 # Either way each folder on the way to it cannot be deleted or renamed, so it
-                # cannot be moved away and replaced (as a Linux mount point cannot).
-                root = max(outer, key=len)
+                # cannot be moved away and replaced (as a Linux mount point cannot), up to the
+                # outermost writable bind: a folder on the way bound again writable at its own
+                # place (broker._covers binds each so) is a mount point on Linux too, so it is
+                # pinned, keeping its write for what is inside it.
+                root = min(outer, key=len)
                 if access == "read":
                     access = "seal"
                 up = os.path.dirname(key)
                 while _within(up, root) and _norm(up) != _norm(root):
-                    grants.setdefault(up, "pin")
+                    if grants.get(up) in (None, "write"):
+                        grants[up] = "pin"
                     up = os.path.dirname(up)
         grants.pop(key, None)
         grants[key] = access
