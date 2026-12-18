@@ -118,7 +118,7 @@ def test_its_manifest_pin_placement_risk_and_controls():
     assert m.sandbox.needs == ("browser", "display") and m.sandbox.home is True
     assert m.sandbox.browser == ""
     assert m.install.toolchains == ("cua_driver", "zig", "cmake", "ninja")
-    assert m.platforms == ("linux-x64", "linux-arm64", "darwin-arm64")
+    assert m.platforms == ("linux-x64", "linux-arm64", "darwin-arm64", "windows-x64")
     assert m.compute.machine is True
     # Its own accounts, its gateway service and its scheduled jobs' entry point.
     assert m.accounts[:5] == ("telegram", "discord", "slack", "nous-portal", "fal")
@@ -225,7 +225,8 @@ def test_its_environment_records_its_source_as_its_install(tmp_path):
     assert len(apps) == 1 and apps[0].url.endswith("/" + commit) and apps[0].strip == 1
     assert apps[0].only == (f"hermes-agent-{commit}/apps/shared",
                             f"hermes-agent-{commit}/apps/desktop")
-    assert sorted(m.extra) == ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64"]
+    assert sorted(m.extra) == ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64",
+                               "windows-x64"]
     assert all(len(ds) == 1 and "cffi-2.1.1-cp314-cp314-" in ds[0].to and
                ds[0].to.startswith("build-wheels/") for ds in m.extra.values())
     lock = extras.load_lock(_source() / "uv.lock")
@@ -260,6 +261,8 @@ def test_its_python_3_14_is_pinned_for_every_platform_and_pins_its_installation(
             "cpython-3.14.10%2B20261026-"), tag
         assert decl["url"].endswith("-install_only_stripped.tar.gz"), tag
         assert len(decl["sha256"]) == 64 and decl["binary"] == "python/bin/python3.14", tag
+    assert raw["win32-x64"]["url"].endswith("-x86_64-pc-windows-msvc-install_only_stripped.tar.gz")
+    assert raw["win32-x64"]["binary"] == "python/python.exe"
     assert toolchains.entry_python_decl("3.13") == {}
     # Its installation is pinned by that interpreter too, so moving it moves the folder.
     e = _entry()
@@ -289,20 +292,45 @@ def _ctx(tmp: Path, model: str = "openai/gpt-4.1-mini", connection: str = "api_k
                       search_token=search_token)
 
 
+# Makes the stand-in interpreter of ``ctx``'s installation, where this platform keeps one.
+def _python_of(ctx) -> None:
+    python = install.venv_python(ctx.install_dir / "venv")
+    python.parent.mkdir(parents=True, exist_ok=True)
+    python.write_text("", encoding="utf-8")
+
+
+# Returns: What ``plan`` runs inside what keeps its output: /bin/sh, on Windows agent_start.py.
+def _inner(plan) -> tuple[str, ...]:
+    if sys.platform == "win32":
+        assert plan.argv[:2] == ("/usr/bin/python3", "-I")
+        assert Path(plan.argv[2]).name == "agent_start.py"
+        return plan.argv[3:]
+    return plan.argv[plan.argv.index("sh", 3) + 1:]
+
+
+# Returns: ``value``, an address in its configuration; on Windows the variable ``name`` there,
+#   as the jail puts a place's real address in an environment, never in a file.
+def _said(name: str, value: str) -> str:
+    return "${" + name + "}" if sys.platform == "win32" else value
+
+
 def test_its_configuration_reaches_only_the_proxy_and_offers_every_tool(tmp_path):
     from adapters.hermes_agent_adapter import runner
 
     c = runner.config(_ctx(tmp_path))
     assert c["model"]["provider"] == "custom" and c["model"]["default"] == "gpt-4.1-mini"
-    assert c["model"]["base_url"] == "http://127.0.0.1:18080"
+    assert c["model"]["base_url"] == _said(runner.BASE_ENV, "http://127.0.0.1:18080")
     assert c["model"]["key_env"] == "HASKAP_GRANT" and "api_key" not in c["model"]
     (hook,) = c["hooks"]["pre_tool_call"]
     assert hook["matcher"] == "terminal|process_manage|execute_code|browser_exec"
     assert hook["fail_closed"] is True
     # (Started by the system Python, or by the native helper when it is built: helper_bin.)
     from adapters._shared.injail import helper_bin
-    assert hook["command"] == helper_bin.command(HOOK) or hook["command"].startswith(
-        helper_bin.command(HOOK) + " "), hook["command"]
+    from harness.subscription import codex_runtime
+
+    starts = helper_bin.command(HOOK) if sys.platform != "win32" else \
+        subprocess.list2cmdline([codex_runtime.system_python(), "-I", str(HOOK)])
+    assert hook["command"] == starts or hook["command"].startswith(starts + " "), hook["command"]
     assert c["hooks_auto_accept"] is True
     assert c["approvals"]["mode"] == "off"
     # Its gateway ignores anyone not allowed: never a pairing code a stranger could be
@@ -313,10 +341,11 @@ def test_its_configuration_reaches_only_the_proxy_and_offers_every_tool(tmp_path
         assert key not in c, key
     # Its own web search is Haskap's recorded search, and only that; its browser is Haskap's.
     assert c["web"] == {"search_backend": "searxng", "keyless_rescue": False}
-    assert c["browser"] == {"cdp_url": "http://127.0.0.1:9222"}
+    assert c["browser"] == {"cdp_url": _said("BROWSER_CDP_URL", "http://127.0.0.1:9222")}
     # Its images through Haskap's proxy on the run's grant.
     assert c["image_gen"] == {"provider": "openai", "openai": {
-        "base_url": "http://127.0.0.1:18080", "key_env": "HASKAP_GRANT"}}
+        "base_url": _said(runner.BASE_ENV, "http://127.0.0.1:18080"),
+        "key_env": "HASKAP_GRANT"}}
     assert c["updates"]["check"] is False and c["model_catalog"]["enabled"] is False
     assert c["plugins"]["auto_update_check_hours"] == 0
     assert c["telemetry"]["shared_metrics"] == {"enabled": False, "send": False}
@@ -347,10 +376,24 @@ def test_on_a_search_grant_its_search_and_haskaps_web_tools_go_to_haskap(tmp_pat
     ctx = _ctx(tmp_path, search_token="hx-search")
     c = runner.config(ctx)
     (name, srv), = c["mcp_servers"].items()
-    assert name == "haskap-web" and srv["command"] == "/usr/bin/python3"
-    assert srv["env"]["HASKAP_SEARCH_TOKEN"] == "hx-search"
+    assert name == "haskap-web"
+    if sys.platform == "win32":
+        from harness.subscription import codex_runtime
+
+        # (Its values are variables of its environment, which it fills in.)
+        given = runner._mcp_values(ctx)
+        assert srv["command"] == codex_runtime.system_python()
+        assert given[srv["env"]["HASKAP_SEARCH_TOKEN"][2:-1]] == "hx-search"
+    else:
+        assert srv["command"] == "/usr/bin/python3"
+        assert srv["env"]["HASKAP_SEARCH_TOKEN"] == "hx-search"
     assert runner.searxng_url(ctx) == "http://127.0.0.1:18080/haskap/searxng/hx-search"
     assert runner.searxng_url(_ctx(tmp_path)) == ""
+
+
+# Returns: Whether ``place`` is a link (on Windows a junction, which needs no administrator).
+def _is_link(place: Path) -> bool:
+    return place.is_junction() if sys.platform == "win32" else place.is_symlink()
 
 
 def test_its_launch_keeps_what_it_learns_in_its_home_and_seals_its_settings(tmp_path,
@@ -363,11 +406,10 @@ def test_its_launch_keeps_what_it_learns_in_its_home_and_seals_its_settings(tmp_
     accounts.save("fal", {"FAL_KEY": STANDIN_TOKEN})
     accounts.save("discord", {"DISCORD_BOT_TOKEN": STANDIN_TOKEN})      # not complete
     ctx = _ctx(tmp_path, search_token="hx-search")
-    (ctx.install_dir / "venv" / "bin").mkdir(parents=True)
-    (ctx.install_dir / "venv" / "bin" / "python").write_text("", encoding="utf-8")
+    _python_of(ctx)
     plan = runner.RUNNER.prepare(ctx)
     hermes = ctx.scratch / "hermes-home"
-    inner = plan.argv[plan.argv.index("sh", 3) + 1:]
+    inner = _inner(plan)
     assert inner[1] == str(ctx.entry.source_dir / "hermes")
     assert inner[2:6] == ("chat", "--oneshot", "-Q", "--query-file")
     assert inner[6] == str(ctx.inputs["task"])
@@ -375,7 +417,7 @@ def test_its_launch_keeps_what_it_learns_in_its_home_and_seals_its_settings(tmp_
     assert "--toolsets" not in inner and "--max-turns" not in inner
     # Its memory and skills are the home Haskap keeps for it; the rest is the run's own.
     for name in ("memories", "skills", "cron", "sessions"):
-        assert (hermes / name).is_symlink() and (hermes / name).resolve() == kept / name
+        assert _is_link(hermes / name) and (hermes / name).resolve() == (kept / name).resolve()
         assert (kept / name).is_dir()
     assert plan.env["HERMES_HOME"] == str(hermes) and plan.env["HOME"].startswith(
         str(ctx.scratch))
@@ -410,8 +452,9 @@ def test_its_launch_keeps_what_it_learns_in_its_home_and_seals_its_settings(tmp_
     tool = toolchains.pinned_tool_home("cua_driver")
     # (after its confined shell, its pip and its extras' scripts:
     # test_its_launch_puts_its_extras_layer_and_pip_first)
-    assert plan.env["PATH"].split(":")[3] == str(tool) and tool in plan.ro
-    assert plan.env["HERMES_CUA_DRIVER_CMD"] == str(tool / "cua-driver")
+    assert plan.env["PATH"].split(os.pathsep)[3] == str(tool) and tool in plan.ro
+    assert plan.env["HERMES_CUA_DRIVER_CMD"] == str(
+        tool / ("cua-driver.exe" if sys.platform == "win32" else "cua-driver"))
     assert runner.config(ctx)["security"]["allow_lazy_installs"] is True
     conf = yaml.safe_load((hermes / "config.yaml").read_text(encoding="utf-8"))
     assert conf == runner.config(ctx)
@@ -836,7 +879,8 @@ def _installed():
 def _ready() -> bool:
     from tests.entries.test_run_entry import _bwrap_works
 
-    return _installed() is not None and _bwrap_works() and os.path.exists("/usr/bin/python3")
+    return _installed() is not None and _bwrap_works() and (
+        sys.platform == "win32" or os.path.exists("/usr/bin/python3"))
 
 
 @pytest.mark.skipif(not _ready(), reason="Hermes Agent is not installed here, or no sandbox")
@@ -882,9 +926,16 @@ def test_its_terminal_runs_haskaps_confined_shell_without_its_grant(tmp_path, mo
 
     ctx = _ctx(tmp_path)
     monkeypatch.setattr(homes, "home", lambda entry_id: tmp_path / "kept-home")
-    (ctx.install_dir / "venv" / "bin").mkdir(parents=True)
-    (ctx.install_dir / "venv" / "bin" / "python").write_text("", encoding="utf-8")
+    _python_of(ctx)
     plan = hermes.RUNNER.prepare(ctx)
+    if sys.platform == "win32":
+        # Its own override names the bash its commands run in: windows_bash.py's, no grant given.
+        shell = Path(plan.env["HERMES_GIT_BASH_PATH"])
+        assert shell.name == "bash.exe" and shell.parent in plan.sealed and "SHELL" not in plan.env
+        assert plan.env["PATH"].split(os.pathsep)[0] == str(shell.parent)
+        assert b"windows_bash" in shell.read_bytes()
+        assert plan.env["HASKAP_CLIENT_ONLY"] == "HASKAP_GRANT"
+        return
     shell = Path(plan.env["SHELL"])
     # The first bash on its PATH (what its terminal runs), and its SHELL (its background
     # processes): Haskap's confined shell, sealed read-only.
@@ -1336,28 +1387,31 @@ def test_its_launch_puts_its_extras_layer_and_pip_first(tmp_path, monkeypatch):
     ctx = _ctx(tmp_path)
     kept = tmp_path / "kept-home"
     monkeypatch.setattr(homes, "home", lambda entry_id: kept)
-    inst = ctx.install_dir / "venv" / "bin"
-    inst.mkdir(parents=True, exist_ok=True)
-    (inst / "python").write_text("", encoding="utf-8")
+    _python_of(ctx)
     plan = runner.RUNNER.prepare(ctx)
     layer = extras.site_dir(kept)
-    assert plan.env["PYTHONPATH"].split(":") == [str(runner.STARTUP), str(ctx.entry.source_dir),
-                                                 str(layer)]
-    path = plan.env["PATH"].split(":")
+    windows = sys.platform == "win32"
+    end = ".exe" if windows else ""
+    assert plan.env["PYTHONPATH"].split(os.pathsep) == [
+        str(runner.STARTUP), str(ctx.entry.source_dir), str(layer)]
+    path = plan.env["PATH"].split(os.pathsep)
     # (After the folder holding only its terminal's bash, Haskap's confined shell.)
     assert path[0] == str(ctx.scratch / runner.CONFINED_SHELL_DIR)
-    assert os.listdir(path[0]) == ["bash"]
+    assert os.listdir(path[0]) == ["bash" + end]
     assert path[1] == str(ctx.scratch / runner.EXTRAS_BIN)
-    pip = (ctx.scratch / runner.EXTRAS_BIN / "pip").read_text(encoding="utf-8")
-    assert str(runner.HERE / "extras.py") in pip and str(kept) in pip
-    assert "uv.lock" in pip and os.access(ctx.scratch / runner.EXTRAS_BIN / "pip3", os.X_OK)
+    pip = (ctx.scratch / runner.EXTRAS_BIN / f"pip{end}").read_text(encoding="utf-8",
+                                                                    errors="replace")
+    # (A Windows program holds its Python source, where a path's backslashes are doubled.)
+    for part in (str(runner.HERE / "extras.py"), str(kept), "uv.lock"):
+        assert (part.replace("\\", "\\\\") if windows else part) in pip
+    assert os.access(ctx.scratch / runner.EXTRAS_BIN / f"pip3{end}", os.X_OK)
     assert runner.HERE in plan.ro and kept in plan.rw
     # Its own installer: where it always works, kept in the home's extras folder; no index, and
     # a source build's tools only from its installation's pinned copies; the system compilers.
     hermes = ctx.scratch / "hermes-home"
     for rel in runner.OWN_INSTALLER:
-        assert (hermes / rel).is_symlink()
-        assert (hermes / rel).resolve() == kept / "python-extras" / "hermes" / rel
+        assert _is_link(hermes / rel)
+        assert (hermes / rel).resolve() == (kept / "python-extras" / "hermes" / rel).resolve()
     assert plan.env["UV_NO_INDEX"] == "1"
     assert plan.env["UV_FIND_LINKS"] == str(ctx.install_dir / runner.BUILD_WHEELS)
     assert plan.env["HASKAP_EXTRAS_BUILD_WHEELS"] == plan.env["UV_FIND_LINKS"]
@@ -1366,17 +1420,24 @@ def test_its_launch_puts_its_extras_layer_and_pip_first(tmp_path, monkeypatch):
 
     bin_dir = ctx.scratch / runner.BUILD_BIN
     zig = toolchains.pinned_tool_home("zig") / toolchains.declared()["zig"]["binary"]
-    assert plan.env["CC"] == str(bin_dir / "cc") and plan.env["CXX"] == str(bin_dir / "c++")
-    assert (bin_dir / "cc").read_text(encoding="utf-8") == f"#!/bin/sh\nexec {zig} cc \"$@\"\n"
-    assert (bin_dir / "g++").read_text(encoding="utf-8") == f"#!/bin/sh\nexec {zig} c++ \"$@\"\n"
-    assert (bin_dir / "ar").read_text(encoding="utf-8").endswith(" ar \"$@\"\n")
-    assert plan.env["LDSHARED"] == f"{bin_dir / 'cc'} -pthread -shared"
+    assert plan.env["CC"] == str(bin_dir / f"cc{end}")
+    assert plan.env["CXX"] == str(bin_dir / f"c++{end}")
+    for name, sub in (("cc", "cc"), ("g++", "c++"), ("ar", "ar")):
+        if windows:
+            made = (bin_dir / f"{name}.exe").read_bytes().decode("utf-8", "replace")
+            assert f"COMMAND = {[str(zig), sub]!r}" in made
+        else:
+            assert (bin_dir / name).read_text(encoding="utf-8") == \
+                f"#!/bin/sh\nexec {zig} {sub} \"$@\"\n"
+    if not windows:
+        assert plan.env["LDSHARED"] == f"{bin_dir / 'cc'} -pthread -shared"
     assert plan.env["CMAKE_GENERATOR"] == "Ninja"
-    assert plan.env["CMAKE_MAKE_PROGRAM"].endswith("/ninja")
+    assert Path(plan.env["CMAKE_MAKE_PROGRAM"]).name == f"ninja{end}"
     assert plan.env["CMAKE_TOOLCHAIN_FILE"] == str(runner.HERE / "build-toolchain.cmake")
     assert plan.env["ZIG_GLOBAL_CACHE_DIR"] == str(kept / "python-extras" / "zig-cache")
-    path = plan.env["PATH"].split(":")
-    assert path.index(str(bin_dir)) < path.index("/usr/bin")
+    from adapters._shared import jail_path
+
+    assert path.index(str(bin_dir)) < path.index(jail_path.system_folders()[0])
     for name in ("zig", "cmake", "ninja"):
         assert toolchains.pinned_tool_home(name) in plan.ro
     # A solve run still sees the computer's own tools; its extras run does not.
@@ -1397,7 +1458,8 @@ def test_its_build_toolchain_is_pinned_for_every_platform():
     for name, version in (("zig", "0.17.1"), ("cmake", "4.4.4"), ("ninja", "1.13.2")):
         decl = raw[name]
         assert decl["version"] == version
-        builds = [decl, decl["aarch64"], decl["darwin-arm64"], decl["darwin-x64"]]
+        builds = [decl, decl["aarch64"], decl["darwin-arm64"], decl["darwin-x64"],
+                  decl["win32-x64"]]
         for b in builds:
             assert re.fullmatch(r"[0-9a-f]{64}", b["sha256"]) and b["url"].startswith("https://")
             assert version in b["url"] and b.get("binary", decl["binary"])
@@ -1433,11 +1495,10 @@ def test_its_extras_entry_point_installs_the_extra_setup_asked_for(tmp_path, mon
                      connection="api_key", model="openai/gpt-4.1-mini", proxy_port=18080,
                      proxy_token="hx-test")
     monkeypatch.setattr(homes, "home", lambda entry_id: tmp_path / "kept")
-    (ctx.install_dir / "venv" / "bin").mkdir(parents=True)
-    (ctx.install_dir / "venv" / "bin" / "python").write_text("", encoding="utf-8")
+    _python_of(ctx)
     plan = runner.RUNNER.prepare(ctx)
     assert plan.system_build_tools is False
-    inner = plan.argv[plan.argv.index("sh", 3) + 1:]
+    inner = _inner(plan)
     assert inner[1:] == ("-I", str(runner.HERE / "extras.py"), "pip", "install",
                          "--haskap-request-file", str(tmp_path / "task.md"))
     assert plan.env["HASKAP_EXTRAS_HOME"] == str(tmp_path / "kept")
@@ -1608,10 +1669,9 @@ def test_its_surfaces_launch_upstreams_own_commands_through_surfaces_py(tmp_path
             "webapp": ["gateway", "run", "--quiet"]}
     for point, hermes_args in want.items():
         ctx = _surface_ctx(tmp_path / point, point)
-        (ctx.install_dir / "venv" / "bin").mkdir(parents=True)
-        (ctx.install_dir / "venv" / "bin" / "python").write_text("", encoding="utf-8")
+        _python_of(ctx)
         plan = runner.RUNNER.prepare(ctx)
-        inner = list(plan.argv[plan.argv.index("sh", 3) + 1:])
+        inner = list(_inner(plan))
         own, hermes = inner[:inner.index("--")], inner[inner.index("--") + 1:]
         assert own[1] == str(runner.HERE / "surfaces.py")
         assert hermes[1] == str(ctx.entry.source_dir / "hermes") and hermes[2:] == hermes_args
