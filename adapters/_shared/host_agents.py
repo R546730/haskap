@@ -1669,16 +1669,13 @@ def _controls(host: str, argv: list[str]) -> tuple[str, tuple[str, ...]]:
     elif host == "roo-cli":
         # /bin/sh -c 'exec "$@" > "$HASKAP_STREAM"' sh NODE ROO --print --prompt-file TASK ...:
         # its program (ROO, its launcher) kept as its first control, on the pinned Node; its
-        # print mode, prompt and output are the orchestrator's. On Windows /usr/bin/python3 -I
-        # agent_start.py NODE INDEX --print ...: its bundle (INDEX) in its launcher's place, as
-        # Haskap starts it there (roo_cli_adapter.runner.WINDOWS_CLI).
-        if argv[:2] == ["/bin/sh", "-c"] and len(argv) >= 7 and Path(argv[5]).name == "roo":
-            binary, rest = argv[4], argv[5:]
-        elif len(argv) >= 6 and argv[1] == "-I" and Path(argv[2]).name == "agent_start.py" \
-                and Path(argv[4]).name == "index.js":
-            binary, rest = argv[3], argv[4:]
-        else:
+        # print mode, prompt and output are the orchestrator's. On Windows its bundle (INDEX)
+        # in its launcher's place, as Haskap starts it there (roo_cli_adapter.runner.WINDOWS_CLI),
+        # its agent_start.py form read as the shell's form above.
+        if argv[:2] != ["/bin/sh", "-c"] or len(argv) < 7 \
+                or Path(argv[5]).name not in ("roo", "index.js"):
             raise ValueError("Roo Code CLI's adapter launch is not the one this reads")
+        binary, rest = argv[4], argv[5:]
     elif host == "copilot-cli":
         # /bin/sh -c 'exec "$@" > "$HASKAP_STREAM"' sh BINARY -p PROMPT ...: its prompt and
         # output are the orchestrator's. On Windows /usr/bin/python3 -I agent_start.py NODE
