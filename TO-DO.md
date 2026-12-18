@@ -698,11 +698,11 @@ Each needs the hardware; the owner chose to leave these open for now (2026-12-02
       entry's Windows parts; goose's data folder.
 - [ ] The native backend on a real Windows PC: it is built (entries in an AppContainer and job
       object of their own, harness/runtime/windows_jail.py, windows_sandbox.py, windows_launch.py,
-      behind readiness checks that refuse every entry until they pass; the desktop app's opt-in
-      HASKAP_DESKTOP_BACKEND=native-windows) but not yet run on one. Run
-      `py -3.12 scripts\windows_check.py` on Windows 10 and 11 (x64 and Arm) and fix what it finds;
-      carry the backend's packages in the Windows installer (desktop/electron/stage_runtime.py);
-      check each entry pinned for Windows live; then make native the default over Docker.
+      behind readiness checks that refuse every entry until they pass; the desktop app's default
+      backend, on the installer's own Python and locked packages, with Docker as the opt-in
+      HASKAP_DESKTOP_BACKEND=docker). Run `py -3.12 scripts\windows_check.py` on Windows 10 and
+      11 (x64 and Arm) and fix what it finds; run the installed app on Windows 11 on Arm (its
+      x64 Python under emulation); check each entry pinned for Windows live.
       Refused on Windows today, each with its reason: entries whose tools read the public web
       themselves or need interception, a display, a browser, containers, the GPU, a live preview,
       a login shell, and the exec-time command check.

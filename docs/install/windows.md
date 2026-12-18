@@ -4,7 +4,7 @@ Native Windows support is **experimental**. Haskap runs on Windows itself, with 
 WSL or virtual machine, and has been run on a Windows 11 PC (x64): the sandbox passes every
 check, the app starts and serves its interface, catalog entries with a Windows build install
 and run confined, and Haskap's own checks and git run confined. Windows 10 and Windows on Arm
-have not been run yet. The desktop app keeps its Docker backend unless you opt in (below).
+have not been run yet. The desktop app runs Haskap this way too, by default ([below](#the-desktop-app)).
 
 ## Installing from a checkout
 
@@ -595,13 +595,33 @@ as on Linux, with git from your PC.
 
 ## The desktop app
 
-The desktop app stays on its Docker backend unless you opt in:
+The Windows installer carries everything Haskap needs to run: Python 3.12
+(python-build-standalone's build, pinned by sha256 in `config/toolchains.yaml` as
+`python_runtime`) with every package of `requirements.lock` installed in it, each checked
+against its hash. Nobody installs Python, Docker, WSL or a virtual machine first. The app
+starts Haskap as a process of your own on that Python, and agents run in Windows' sandbox as
+described above. You need Windows 10 (version 1809) or later, or Windows 11, and Git for
+Windows; no administrator rights.
+
+The sandbox is checked at every start. If a check fails, agent commands stay off and chat
+still works; **Backend > Check backend sandbox** shows each check.
+`HASKAP_NATIVE_WORKFLOWS=0` turns agent runs off.
+
+The ARM64 installer carries the x64 build of Python and the x64 packages, because
+cryptography, fastuuid, litellm and tiktoken publish no Windows on Arm build. Windows 11 on Arm
+runs them through its own x64 emulation, so the ARM64 package needs Windows 11.
+
+The installer's Python and packages are staged by `desktop/electron/stage_runtime.py
+--windows-runtime win32-x64|win32-arm64` (what `node build.cjs windows` runs), with a
+`RUNTIME-MANIFEST.json` that records every file's sha256. The app checks the interpreter
+against it at every start, and the whole runtime is checked once more when the package is made.
+
+The earlier Docker backend, which runs Haskap's Linux backend in Docker Desktop's Linux engine,
+is still there if you ask for it:
 
 ```powershell
-$env:HASKAP_DESKTOP_BACKEND = "native-windows"
+$env:HASKAP_DESKTOP_BACKEND = "docker"
 ```
-
-`HASKAP_NATIVE_WORKFLOWS=0` turns native runs off again.
 
 ## Checking it on your PC
 

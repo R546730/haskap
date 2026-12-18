@@ -3,7 +3,8 @@
 The desktop app is an Electron window around the same Haskap that `./setup.sh`
 installs from source. On Linux it runs x86-64 (built and tested) and ARM64
 (built from source, not verified). The macOS app is described in the
-[macOS](macos.md) section below. Windows is not supported.
+[macOS](macos.md) section below, and the Windows app (experimental) in
+[Windows](windows.md#the-desktop-app).
 
 ## Install and remove
 

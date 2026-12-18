@@ -51,6 +51,17 @@ test('every catalogue translates the same texts, each with its placeholders, and
   for(const code of words.LANGUAGES)for(const key of ['File','Start / reconnect','Open Haskap','Remove Haskap'])assert.notEqual(catalogue(code)[key],key,code+': '+key);
 });
 
+// The startup window's requirements (main.cjs requirements: each platform's rows, and Windows' for
+// its native and its opt-in Docker backend) reach the page through t(label) and t(text), which the
+// literal scan above does not see: every label and text is in every catalogue.
+test('every requirement row the startup window shows is translated',()=>{
+  const source=read('main.cjs');const block=source.slice(source.indexOf('const requirements={'),source.indexOf('}[process.platform];'));
+  const rows=[...block.matchAll(/\['((?:[^'\\]|\\.)*)','((?:[^'\\]|\\.)*)'\]/g)].map(m=>[m[1],m[2]]);
+  assert(rows.length>=15,'the rows are found');
+  assert(rows.some(([label,text])=>label==='Agent isolation'&&/AppContainer/.test(text)),'Windows names its native sandbox');
+  for(const code of words.LANGUAGES){const cat=catalogue(code);for(const[label,text]of rows)for(const key of [label,text])assert(Object.hasOwn(cat,key),code+' lacks: '+key);}
+});
+
 test('the language: the server’s last one remembered, else the system’s; English and unknown languages are English as written',()=>{
   assert.equal(words.pick('de-DE'),'de');assert.equal(words.pick('zh_Hans_CN'),'zh');assert.equal(words.pick('it-IT'),'en');assert.equal(words.pick('../de'),'en');assert.equal(words.pick(''),'en');
   const profile=temp();
@@ -204,7 +215,7 @@ test('the tray and the dialogs are in the language in force, and the tray follow
 function node(tag,text=''){return{tagName:String(tag).toUpperCase(),className:'',hidden:false,disabled:false,textContent:text,value:'',dataset:{},attributes:{},children:[],open:false,
   append(...c){this.children.push(...c);},replaceChildren(...c){this.children=c;},setAttribute(k,v){this.attributes[k]=String(v);},getAttribute(k){return this.attributes[k];},focus(){}};}
 function page(file,bundle,{marked=[],extra={}}={}){
-  const ids=['status','log','log-empty','start','platform-requirements','requirements-title','python-doc','requirements-panel','requirements','startup-state','startup-details','card','welcome-title','lead','loader','loader-text','flow','steps','first-note','footer','footer-browser','remove-app','remove-all','phrase','phrase-label','cancel','language-pick','language-select'];
+  const ids=['status','log','log-empty','start','platform-requirements','requirements-title','requirements-panel','requirements','startup-state','startup-details','card','welcome-title','lead','loader','loader-text','flow','steps','first-note','footer','footer-browser','remove-app','remove-all','phrase','phrase-label','cancel','language-pick','language-select'];
   const elements=Object.fromEntries(ids.map(id=>[id,node('div')]));Object.assign(elements,extra);
   const document={createElement:node,getElementById:id=>elements[id],querySelector:()=>elements['startup-details'],querySelectorAll:selector=>selector==='[data-t]'?marked:[],documentElement:{lang:'en'},title:''};
   let onStatus,removed=[];

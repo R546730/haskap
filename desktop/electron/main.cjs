@@ -20,16 +20,18 @@ let startup=null,workspace=null,busy=false,allowedOrigin=null,logTail='',current
 // Notifications (haskap://app/notify and /tray, policy.appAction): the tray choice the page last gave (Settings > Notifications, off by default),
 // the tray icon while the window is hidden to it, whether the app is quitting, and the notifications still shown.
 let keepInTray=false,tray=null,quitting=false;const shownNotes=new Set();
-const docs={python:'https://www.python.org/downloads/',support:'https://github.com/haskap-oss/Haskap'};
+const docs={support:'https://github.com/haskap-oss/Haskap'};
 const source=app.isPackaged?path.join(process.resourcesPath,'Haskap'):path.join(__dirname,'staged','Haskap');
 let nativeRoot=null,backendStarted=false;
 const backend=runtime.backendFor(process.platform,process.env.HASKAP_DESKTOP_BACKEND||'');
-// Mac and the opt-in native-windows backend run one managed local API process (no VM).
+// Mac and Windows (native-windows, its default) run one managed local API process (no VM).
 const localApi=['native-macos','native-windows'].includes(backend);
 const dataHome=path.join(app.getPath('userData'),'backend-data');
 const requirements={
   darwin:{platform:'macOS',items:[['Operating system','macOS 13 or later.'],['Runtime','Python 3.12 is bundled. No separate Python, Homebrew or virtual machine is required.'],['Agent isolation','Agent commands require all native isolation checks to pass at startup. If a check fails, agent commands are disabled; chat remains available.']]},
-  win32:{platform:'Windows',items:[['Architecture','x86-64 or ARM64. Install the matching Haskap package.'],['Python','Included with Haskap. Nothing to install.'],['Container engine','Docker Desktop for Windows (docs.docker.com/desktop/setup/install/windows-install), using Linux containers. If it is installed but not running, Start Haskap starts it for you.'],['Agent isolation','The engine must support Landlock ABI 6 or later, seccomp user notification and bubblewrap. Kernel capabilities are checked at startup; WSL alone does not establish compatibility.'],['Resource limits','CPU and memory limits are configured in Docker or WSL settings. Haskap does not change them.']]},
+  // Windows: the native backend (agents in Windows' AppContainer sandbox, on the installer's own
+  // Python), or Docker's Linux engine when HASKAP_DESKTOP_BACKEND=docker asked for it.
+  win32:{platform:'Windows',items:backend==='docker'?[['Architecture','x86-64 or ARM64. Install the matching Haskap package.'],['Python','Included with Haskap. Nothing to install.'],['Container engine','Docker Desktop for Windows (docs.docker.com/desktop/setup/install/windows-install), using Linux containers. If it is installed but not running, Start Haskap starts it for you.'],['Agent isolation','The engine must support Landlock ABI 6 or later, seccomp user notification and bubblewrap. Kernel capabilities are checked at startup; WSL alone does not establish compatibility.'],['Resource limits','CPU and memory limits are configured in Docker or WSL settings. Haskap does not change them.']]:[['Operating system','Windows 10 (version 1809) or later, or Windows 11. No administrator rights are needed.'],['Architecture','x86-64, or ARM64 with Windows 11. Install the matching Haskap package.'],['Python','Included with Haskap. Nothing to install.'],['Git','Git for Windows (git-scm.com/downloads/win). Every run works in a git copy of your project.'],['Agent isolation','Agents run in Windows’ own sandbox (an AppContainer in a job object), with no Docker, WSL or virtual machine. The sandbox is checked at every start; if a check fails, agent commands are disabled and chat remains available.']]},
   linux:{platform:'Linux',items:[['Architecture','x86-64 or ARM64. Install the matching Haskap package; architecture emulation is not supported.'],['Agent isolation','Landlock ABI 6 or later, seccomp user notification and bubblewrap.'],['System packages','Required system packages must be installed before startup. The desktop app cannot request sudo authorization.']]}
 }[process.platform];
 // The Linux desktop's first start (setup_flow.cjs): setupState is where this computer is
