@@ -55,8 +55,10 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
+import sys
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -446,7 +448,8 @@ def prefetch(workspace: Path, pins: Path | None = None, trees: Path | None = Non
 def seal_copy(files: dict[str, bytes], entry: dict, dest: Path, shell: Path, server: Path,
               risk_socket: str, grant: str, workspace: Path,
               python: str = "/usr/bin/python3") -> list[str]:
-    work = Path(tempfile.mkdtemp(prefix="haskap-copilot-plugin-"))
+    Path(dest).parent.mkdir(parents=True, exist_ok=True)
+    work = _work_folder(Path(dest).parent)
     try:
         copy = work / "copy"
         copy.mkdir()
@@ -457,8 +460,24 @@ def seal_copy(files: dict[str, bytes], entry: dict, dest: Path, shell: Path, ser
             with os.fdopen(fd, "wb") as f:
                 f.write(data)
         said = rewrite(copy, entry, shell, server, risk_socket, grant, Path(workspace), python)
-        Path(dest).parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(copy), str(dest))
         return said
     finally:
         file_lock.rmtree(work, ignore_errors=True)
+
+
+# Returns: A new folder of Haskap's own a plugin copy is made in before it is moved beside it into
+#   ``beside``: in the system's temporary folder, or on Windows in ``beside`` itself (made without
+#   mode 0o700: file_lock.mkdir_private), so the copy inherits the access list of the folder the
+#   jail reads, its read grant with it (a folder moved keeps the list it had: one made in the
+#   temporary folder would stay unreadable there, and Copilot CLI would find no plugin in it).
+def _work_folder(beside: Path) -> Path:
+    if sys.platform != "win32":
+        return Path(tempfile.mkdtemp(prefix="haskap-copilot-plugin-"))
+    while True:
+        work = beside / f".haskap-copilot-plugin-{secrets.token_hex(8)}"
+        try:
+            file_lock.mkdir_private(work)
+        except FileExistsError:
+            continue
+        return work

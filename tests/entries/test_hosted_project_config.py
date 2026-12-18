@@ -521,7 +521,8 @@ def test_a_copilot_session_home_is_given_only_as_haskaps_sealed_copy(tmp_path):
 
 # The sealing service writes only inside the folder it is given: a request naming a path out of
 # it, or a home entry that is not a plain name, is refused; a plugin's copy is rewritten there
-# (its hooks by the checked shell) before the jail can read it.
+# (its hooks by the checked shell) before the jail can read it, and on Windows the jail can read
+# it (the access list of the folder it is in, which a copy made elsewhere and moved would lack).
 def test_the_sealing_service_writes_only_its_own_folder(tmp_path):
     import base64
 
@@ -550,11 +551,24 @@ def test_the_sealing_service_writes_only_its_own_folder(tmp_path):
         with pytest.raises(copilot_sessions.Refused):
             copilot_sessions.seal({**base, **bad}, tmp_path / f"d{len(list(tmp_path.iterdir()))}")
     assert not (tmp_path / "x").exists()
+    if win:
+        # (A grant on the folder the jail reads, as the jail's to its own: here to every
+        # container, ALL APPLICATION PACKAGES.)
+        subprocess.run(["icacls", str(tmp_path), "/grant", "*S-1-15-2-1:(OI)(CI)(RX)"],
+                       capture_output=True, check=True)
     out = copilot_sessions.seal({**base, "home": {"files": {"settings.json": "{}"},
                                                   "links": {"logs": target}},
                                  "plugins": [{"name": "p", "market": "m", "entry": {"name": "p"},
                                               "files": {"hooks.json": hooks}}]},
                                 tmp_path / "ok")
+    if win:
+        # The plugin's copy, made in a folder of Haskap's own before it is moved into place,
+        # inherits that grant where the jail reads it; nothing else is left beside it.
+        for made in (Path(out["plugins"][0]), Path(out["plugins"][0]) / "hooks.json"):
+            listed = subprocess.run(["icacls", str(made)], capture_output=True, text=True,
+                                    check=True).stdout
+            assert "ALL APPLICATION PACKAGES:(I)" in listed, listed
+        assert [x.name for x in (tmp_path / "ok" / "plugins" / "m").iterdir()] == ["p"]
     assert Path(out["home"]) == tmp_path / "ok" / "home" / ".copilot"
     if win:
         assert (Path(out["home"]) / "logs").is_junction()
