@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import os
+import platform
 import shutil
 import sys
 import tempfile
@@ -401,6 +402,14 @@ def look(path):
     h = k.CreateFileW(path, 0x80000000, 7, None, 3, 0x02000000, None)
     if h in (None, w.HANDLE(-1).value):
         return f"{listed} open refused {ctypes.get_last_error()}"
+    # Where Windows says the handle is (GetFinalPathNameByHandle), as a program that checks each
+    # folder on the way to a place asks: its DOS name and its device's.
+    named = []
+    for flags in (0, 2):
+        got = ctypes.create_unicode_buffer(1024)
+        n = k.GetFinalPathNameByHandleW(w.HANDLE(h), got, 1024, flags)
+        named.append(got.value if n else f"refused {ctypes.get_last_error()}")
+    print(sys.argv[1], "named", path, "|", " | ".join(named), flush=True)
     k.CloseHandle(w.HANDLE(h))
     return f"{listed} opened"
 
@@ -465,6 +474,11 @@ def test_a_launchs_programs_list_the_folders_above_their_places(tmp_path, given,
                                        str(tmp_path / "file.txt")], python=exe)
     if given:
         made.lists_above()
+        # (Its tree lets in this user by name, as the folders above do, not OWNER RIGHTS.)
+        from harness.runtime.windows_sandbox import dacl_sddl, user_sid
+
+        listed = dacl_sddl(made.plan["way_down"])
+        assert user_sid() in listed and ";;;OW)" not in listed, listed
     if pipes:
         made.plan["pipe_names"] = True
     r, w = os.pipe()
@@ -485,9 +499,26 @@ def test_a_launchs_programs_list_the_folders_above_their_places(tmp_path, given,
 
     written = ctypes.create_unicode_buffer(1024)
     assert ctypes.windll.kernel32.GetLongPathNameW(str(work).upper(), written, 1024)
+    # (Each folder's names, as Windows gives them outside the jail.)
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateFileW.restype = ctypes.c_void_p
+
+    def names(path):
+        h = k.CreateFileW(str(path), 0, 7, None, 3, 0x02000000, None)
+        got = []
+        for flags in (0, 2):
+            buf = ctypes.create_unicode_buffer(1024)
+            assert k.GetFinalPathNameByHandleW(ctypes.c_void_p(h), buf, 1024, flags)
+            got.append(buf.value)
+        k.CloseHandle(ctypes.c_void_p(h))
+        return " | ".join(got).lower()
+
     for who in ("parent", "child"):
         assert f"{who} work listed above.py opened" in said, out
         if given:
+            # Named where they are, though opened through the jail's tree of the way down.
+            for path in (tmp_path, root):
+                assert f"{who} named {path} | {names(path)}".lower() in {x.lower() for x in said}, out
             assert {f"{who} above listed work opened", f"{who} above attrs directory directory",
                     f"{who} long name {written.value}"} <= said, out
             assert any(line.startswith(f"{who} root listed ") and line.endswith(" opened")
@@ -534,8 +565,84 @@ def test_the_code_put_in_ntdlls_place_fits_its_page():
     assert len(opened) <= nc._FILE_AT - nc._OPEN_AT
     assert nc._FILE_AT + len(nc.listing_code(1, 0, longest)) <= nc._NAME_AT
     query = nc.listing_code(1, 0, longest, named=1, stack=0)
-    assert nc._QUERY_AT + len(query) <= nc._FULL_AT and nc._FULL_AT + len(query) <= nc._PAGE
+    assert nc._QUERY_AT + len(query) <= nc._FULL_AT and nc._FULL_AT + len(query) <= nc._INFO_AT
     assert nc._CREATE_AT + len(nc.create_code(1, 0, 0)) <= nc._OPEN_AT
+    assert nc._INFO_AT + len(nc.file_name_code(1, 0, 2)) <= nc._OBJECT_AT
+    assert nc._OBJECT_AT + len(nc.object_name_code(1, 0, 2, 2)) <= nc._ON_VOLUME_AT
+
+
+# Calls, in this process, the code put in NtQueryInformationFile's and NtQueryObject's places in a
+#   jail's program, as each is called, on handles to the folders of a tree of the way down: each
+#   folder in its drive folder is named as the folder it stands for (on its volume, and with its
+#   device), its drive folder as the drive itself, in whatever case it was opened; the tree itself,
+#   a folder beside its drive folder, and every other answer, are left as they were.
+@windows
+@pytest.mark.skipif(platform.machine().lower() not in ("amd64", "x86_64"), reason="x64 code")
+def test_a_folder_of_the_way_down_is_named_as_the_folder_it_stands_for(tmp_path):
+    import ctypes
+    import struct
+    from ctypes import wintypes as w
+
+    from harness.runtime import windows_ntdll_calls as nc
+
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.VirtualAlloc.restype = ctypes.c_void_p
+    k.VirtualAlloc.argtypes = [ctypes.c_void_p, ctypes.c_size_t, w.DWORD, w.DWORD]
+    k.VirtualFree.argtypes = [ctypes.c_void_p, ctypes.c_size_t, w.DWORD]
+    k.CreateFileW.restype = w.HANDLE
+    k.CreateFileW.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, ctypes.c_void_p, w.DWORD, w.DWORD,
+                              w.HANDLE]
+    k.CloseHandle.argtypes = [w.HANDLE]
+    tree = tmp_path / "above"
+    (tree / "C" / "Users" / "me").mkdir(parents=True)
+    (tree / "Cx").mkdir()
+    dos, on_volume, with_device = nc._tree_names(str(tree))
+    device = with_device[:len(with_device) - len(on_volume)]
+    assert device.startswith("\\Device\\") and on_volume.endswith("\\above\\C")
+    (_, info_n), (_, obj_n) = nc._system_calls(k.GetCurrentProcess(), b"NtQueryInformationFile",
+                                               b"NtQueryObject")
+    page = k.VirtualAlloc(None, 0x2000, 0x3000, 0x40)            # PAGE_EXECUTE_READWRITE
+    try:
+        ov, wd = on_volume.encode("utf-16-le"), with_device.encode("utf-16-le")
+        for at, data in ((0, nc.file_name_code(info_n, 0x1000, len(ov))),
+                         (0x800, nc.object_name_code(obj_n, 0xC00, len(wd), len(wd) - len(ov))),
+                         (0x1000, ov), (0x1400, wd)):
+            ctypes.memmove(page + at, data, len(data))
+        info = ctypes.WINFUNCTYPE(ctypes.c_long, w.HANDLE, ctypes.c_void_p, ctypes.c_void_p,
+                                  w.ULONG, ctypes.c_int)(page)
+        obj = ctypes.WINFUNCTYPE(ctypes.c_long, w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.ULONG,
+                                 ctypes.c_void_p)(page + 0x800)
+
+        def named(path):
+            h = k.CreateFileW(str(path), 0, 7, None, 3, 0x02000000, None)
+            assert h not in (None, w.HANDLE(-1).value), ctypes.get_last_error()
+            try:
+                got = []
+                for cls in (9, 48):                     # its name, as opened and normalized
+                    buf = ctypes.create_string_buffer(4096)
+                    assert info(h, ctypes.create_string_buffer(16), buf, 4096, cls) == 0
+                    size = struct.unpack_from("<I", buf.raw)[0]
+                    got.append(buf.raw[4:4 + size].decode("utf-16-le"))
+                buf = ctypes.create_string_buffer(4096)
+                assert obj(h, 1, buf, 4096, None) == 0
+                size, where = struct.unpack_from("<H6xQ", buf.raw)
+                got.append(ctypes.wstring_at(where, size // 2))
+                # (Any other answer as it was: its type's.)
+                assert obj(h, 2, ctypes.create_string_buffer(4096), 4096, None) == 0
+                return got
+            finally:
+                k.CloseHandle(h)
+
+        assert named(tree / "C") == ["\\", "\\", device + "\\"]
+        assert [n.lower() for n in named(tree / "c" / "USERS")] == \
+            ["\\users", "\\users", (device + "\\users").lower()]
+        assert named(tree / "C" / "Users" / "me") == \
+            ["\\Users\\me", "\\Users\\me", device + "\\Users\\me"]
+        real = dos[2:]
+        assert named(tree) == [real, real, device + real]
+        assert named(tree / "Cx") == [real + "\\Cx", real + "\\Cx", device + real + "\\Cx"]
+    finally:
+        k.VirtualFree(page, 0, 0x8000)
 
 
 def test_a_taskkill_command_is_read_as_taskkill_reads_it():

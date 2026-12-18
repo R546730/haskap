@@ -241,6 +241,9 @@ sandbox:
   home: true
   # On Windows its Codex names the pipes of the MCP server it starts (its plugin's own) itself.
   windows_pipes: true
+  # On Windows its scan-folder check opens every folder on the way to the scan folder and checks
+  # each is where it asked for it (its native module's openScanReadRoot).
+  windows_lists_above: true
 compute:
   local: true
   machine: true

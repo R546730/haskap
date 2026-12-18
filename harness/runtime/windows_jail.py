@@ -202,7 +202,15 @@ class WinJail:
     #   sandbox.windows_lists_above; and for git, which looks at every folder above a
     #   repository (confine.command ways_down).
     def lists_above(self) -> None:
+        from harness.runtime import windows_sandbox
+
         tree = self.scratch / "above"
+        # Its folders let in this user, SYSTEM and the Administrators by their own names, as the
+        # folders they stand for do (a profile's, a drive's root), not the private folder's
+        # OWNER RIGHTS (tempfile.mkdtemp's list): a program that checks no other identity may
+        # replace a folder on the way to its own (Codex Security's credential home) trusts them.
+        tree.mkdir(exist_ok=True)
+        windows_sandbox.make_owner_only(str(tree))
         for path, access in self.plan["grants"]:
             drive, rest = os.path.splitdrive(path)
             if access in ("deny", "attrs") or len(drive) != 2 or not rest.strip("\\") \
@@ -213,7 +221,6 @@ class WinJail:
             os.makedirs(there if os.path.isdir(path) else os.path.dirname(there), exist_ok=True)
             if not os.path.isdir(path):
                 open(there, "a").close()
-        tree.mkdir(exist_ok=True)
         self.plan["grants"].append([str(tree), "read"])
         self.plan["way_down"] = str(tree)
 

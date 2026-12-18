@@ -112,6 +112,8 @@ def test_its_manifest_is_a_model_using_scanner():
     assert [o.glob for o in p.outputs] == ["findings.sarif.json", "scan/**/*"]
     assert [x.id for x in m.entry_points] == ["scan", "command", "cloud-findings"]
     assert m.sandbox.home
+    # On Windows its scan-folder check opens each folder on the way to its scan folder.
+    assert m.sandbox.windows_lists_above
     assert p.check is not None
     # It runs commands, with no sandbox but Haskap's: said so, and each checked first.
     assert m.risk.tier == "R3" and "sandbox is off" in " ".join(m.risk.reasons)

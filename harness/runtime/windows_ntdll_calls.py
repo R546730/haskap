@@ -22,7 +22,12 @@
 #     it may not. Such a folder, refused, is opened as the same folder of a tree of the jail's
 #     own instead (WinJail.lists_above), which holds the way down to each place it is given and
 #     nothing else, as a Linux jail's folders above its mounts do, and which the jail may only
-#     read: anything else, and any change, is refused as before.
+#     read: anything else, and any change, is refused as before. A folder so opened is named
+#     as the folder it stands for wherever a program asks Windows for a handle's name (its
+#     path: the names NtQueryInformationFile and NtQueryObject give, which
+#     GetFinalPathNameByHandle reads), as a Linux jail's folders above its mounts are named: a
+#     program that checks each folder on the way to a place is where it opened it (Codex
+#     Security's scan folder) finds it there.
 # Used by: harness.runtime.windows_sandbox (PipeNames.give), harness.runtime.windows_launch;
 #   tests/native_runtime/test_windows_exec_guard.py.
 #
@@ -50,10 +55,16 @@ _MEM_COMMIT_RESERVE, _PAGE_READWRITE, _PAGE_EXECUTE_READ = 0x3000, 0x04, 0x20
 _PAGE_EXECUTE_READWRITE = 0x40
 # Where each part is in the pages written into a process: the code put in NtCreateNamedPipeFile's,
 # NtOpenFile's and NtCreateFile's places, the name of the folder of all pipes, the start of each
-# name in the tree of the way down (\\??\\<the tree>\\), the pipes' access list, and the code
-# put in NtQueryAttributesFile's and NtQueryFullAttributesFile's places.
-_CREATE_AT, _OPEN_AT, _FILE_AT, _NAME_AT, _TREE_AT, _SD_AT, _QUERY_AT, _FULL_AT, _PAGE = (
-    0, 0x80, 0x380, 0x620, 0x680, 0x800, 0x1000, 0x1300, 0x2000)
+# name in the tree of the way down (\\??\\<the tree>\\), the pipes' access list, the code
+# put in NtQueryAttributesFile's and NtQueryFullAttributesFile's places, then in
+# NtQueryInformationFile's and NtQueryObject's, and the two names of the tree's drive folder they
+# look for (on its volume, and with its device).
+_CREATE_AT, _OPEN_AT, _FILE_AT, _NAME_AT, _TREE_AT, _SD_AT, _QUERY_AT, _FULL_AT = (
+    0, 0x80, 0x380, 0x620, 0x680, 0x800, 0x1000, 0x1300)
+_INFO_AT, _OBJECT_AT, _ON_VOLUME_AT, _WITH_DEVICE_AT, _PAGE = 0x1600, 0x1700, 0x1800, 0x1B00, 0x2000
+# The classes of NtQueryInformationFile that give a handle's name (FileNameInformation,
+# FileNormalizedNameInformation) and NtQueryObject's (ObjectNameInformation).
+_FILE_NAME_CLASSES, _OBJECT_NAME_CLASS = (9, 48), 1
 _STATUS_ACCESS_DENIED = 0xC0000022
 _OBJ_CASE_INSENSITIVE = 0x40
 
@@ -75,7 +86,13 @@ def _api():
                                                      ptr]),
                 (k.ReadProcessMemory, wintypes.BOOL, [wintypes.HANDLE, ptr, ptr, size, ptr]),
                 (k.WriteProcessMemory, wintypes.BOOL, [wintypes.HANDLE, ptr, ptr, size, ptr]),
-                (k.FlushInstructionCache, wintypes.BOOL, [wintypes.HANDLE, ptr, size])):
+                (k.FlushInstructionCache, wintypes.BOOL, [wintypes.HANDLE, ptr, size]),
+                (k.CreateFileW, wintypes.HANDLE, [wintypes.LPCWSTR, wintypes.DWORD,
+                                                  wintypes.DWORD, ptr, wintypes.DWORD,
+                                                  wintypes.DWORD, wintypes.HANDLE]),
+                (k.GetFinalPathNameByHandleW, wintypes.DWORD, [wintypes.HANDLE, wintypes.LPWSTR,
+                                                               wintypes.DWORD, wintypes.DWORD]),
+                (k.CloseHandle, wintypes.BOOL, [wintypes.HANDLE])):
             fn.restype, fn.argtypes = res, args
         _API = k
     return _API
@@ -96,7 +113,8 @@ _IF_ZERO, _IF_NOT = ("skip", b"\x74"), ("skip", b"\x75")
 
 # Returns: ``parts`` joined, where each is bytes, ("at", <label>) (a place, of no size),
 #   ("jump", <0x84: if zero, 0x85: if not>, <label>) (a near conditional jump there) or
-#   ("lea", <the instruction's first three bytes>, <label>) (its address, rip-relative). A
+#   ("lea", <the instruction's first three bytes>, <label>) (its address, rip-relative) or
+#   ("go", <label>) (a near jump there). A
 #   label not among them is one of ``outside``: its place from the start of these.
 def _labelled(*parts, outside: dict[str, int] | None = None) -> bytes:
     places, at = dict(outside or {}), 0
@@ -106,13 +124,15 @@ def _labelled(*parts, outside: dict[str, int] | None = None) -> bytes:
         elif p[0] == "at":
             places[p[1]] = at
         else:
-            at += 6 if p[0] == "jump" else 7
+            at += {"jump": 6, "go": 5}.get(p[0], 7)
     out = b""
     for p in parts:
         if isinstance(p, bytes):
             out += p
         elif p[0] == "jump":
             out += bytes([0x0F, p[1]]) + struct.pack("<i", places[p[2]] - len(out) - 6)
+        elif p[0] == "go":
+            out += b"\xe9" + struct.pack("<i", places[p[1]] - len(out) - 5)
         elif p[0] == "lea":
             out += p[1] + struct.pack("<i", places[p[2]] - len(out) - 7)
     return out
@@ -250,6 +270,102 @@ def listing_code(number: int, prefix: int, prefix_len: int, named: int = 3,
         outside={"prefix": prefix})
 
 
+# Returns: The instructions, after a name query has given ``rdi`` (the name), ``edx`` (its length
+#   in bytes) and ``r8`` (where that length is kept, ``wide`` 4 bytes or 2), that name a folder of
+#   the tree of the way down as the folder it stands for: when the name is the ``prefix_len``
+#   bytes ``prefix`` bytes after this code's start (the tree's drive folder: <the tree>\<the
+#   drive's letter>, in any case) alone or followed by "\", what follows ("\" for the drive
+#   itself) is moved to just after its first ``kept`` bytes (the device, in an object's name),
+#   its length kept with it. Then rsi and rdi, pushed before, are popped, and the call's status
+#   (success) returned.
+def _naming(prefix: int, prefix_len: int, wide: int, kept: int = 0) -> bytes:
+    keep = b"\x41\x89\x10" if wide == 4 else b"\x66\x41\x89\x10"     # mov [r8], edx / dx
+    return _labelled(
+        ("lea", b"\x48\x8d\x35", "prefix"), b"\xb9" + struct.pack("<I", prefix_len),  # rsi; ecx
+        b"\x39\xca", ("jump", 0x82, "kept"),                          # cmp edx, ecx; below: kept
+        b"\x49\x89\xf9\x49\x81\xc1" + struct.pack("<I", kept),          # r9 = rdi + kept
+        b"\x41\x89\xd2\x41\x29\xca",                                  # r10d = edx - ecx
+        ("at", "same"),
+        b"\x0f\xb7\x07\x44\x0f\xb7\x1e"                               # eax = [rdi]; r11d = [rsi]
+        b"\x83\xc8\x20\x41\x83\xcb\x20\x44\x39\xd8",                  # both | 20h (its case); cmp
+        ("jump", 0x85, "kept"),
+        b"\x48\x83\xc7\x02\x48\x83\xc6\x02\x83\xe9\x02",              # rdi, rsi += 2; ecx -= 2
+        ("jump", 0x85, "same"),
+        b"\x45\x85\xd2", ("jump", 0x84, "drive"),                     # test r10d: nothing after
+        b"\x66\x83\x3f\x5c", ("jump", 0x85, "kept"),                  # cmp word [rdi], '\'
+        b"\x48\x89\xfe\x4c\x89\xcf\x44\x89\xd1\xf3\xa4"               # rsi = rdi; rdi = r9; copy
+        b"\x44\x89\xd2\x81\xc2" + struct.pack("<I", kept) + keep,      # edx = r10d + kept
+        ("go", "kept"),
+        ("at", "drive"),
+        b"\x66\x41\xc7\x01\x5c\x00\xba" + struct.pack("<I", kept + 2) + keep,  # [r9] = '\'; edx
+        ("at", "kept"), b"\x5f\x5e\x31\xc0\xc3",                      # pop rdi, rsi; eax = 0; ret
+        outside={"prefix": prefix})
+
+
+# The registers a system call takes its first four arguments in, kept in the caller's home space.
+_HOME = (b"\x48\x89\x4c\x24\x08\x48\x89\x54\x24\x10"                 # mov [rsp+8], rcx; +10h, rdx
+         b"\x4c\x89\x44\x24\x18\x4c\x89\x4c\x24\x20")                # mov [rsp+18h], r8; +20h, r9
+
+
+# Returns: The code in NtQueryInformationFile's place (system call ``number``): the call made as
+#   it was, and when it gave a handle's name (_FILE_NAME_CLASSES: a FILE_NAME_INFORMATION, its
+#   length then its name on its volume), a folder of the tree of the way down named as the folder
+#   it stands for (_naming; the tree's drive folder's name on its volume ``prefix`` bytes after
+#   this code's start).
+def file_name_code(number: int, prefix: int, prefix_len: int) -> bytes:
+    head = _labelled(
+        _HOME, _call(number),
+        b"\x85\xc0", ("jump", 0x85, "done"),                          # test eax, eax
+        b"\x8b\x4c\x24\x28",                                          # ecx = its class
+        b"\x83\xf9" + bytes([_FILE_NAME_CLASSES[0]]), ("jump", 0x84, "name"),
+        b"\x83\xf9" + bytes([_FILE_NAME_CLASSES[1]]), ("jump", 0x85, "done"),
+        ("at", "name"),
+        b"\x4c\x8b\x44\x24\x18\x4d\x85\xc0", ("jump", 0x84, "done"),  # r8 = its answer; test
+        ("go", "named"), ("at", "done"), b"\xc3", ("at", "named"))
+    start = b"\x56\x57\x49\x8d\x78\x04\x41\x8b\x10"                   # push rsi, rdi; rdi; edx
+    return head + start + _naming(prefix - len(head) - len(start), prefix_len, 4)
+
+
+# Returns: The code in NtQueryObject's place (system call ``number``): the call made as it was,
+#   and when it gave an object's name (_OBJECT_NAME_CLASS: a UNICODE_STRING, its length, its
+#   room and where it is), a folder of the tree of the way down named as the folder it stands for
+#   (_naming; the tree's drive folder's name with its device ``prefix`` bytes after this code's
+#   start, that device ``device_len`` bytes of it, kept).
+def object_name_code(number: int, prefix: int, prefix_len: int, device_len: int) -> bytes:
+    head = _labelled(
+        _HOME, _call(number),
+        b"\x85\xc0", ("jump", 0x85, "done"),                          # test eax, eax
+        b"\x83\x7c\x24\x10" + bytes([_OBJECT_NAME_CLASS]), ("jump", 0x85, "done"),
+        b"\x4c\x8b\x44\x24\x18\x4d\x85\xc0", ("jump", 0x84, "done"),  # r8 = its answer; test
+        b"\x49\x8b\x40\x08\x48\x85\xc0", ("jump", 0x84, "done"),      # rax = where it is; test
+        ("go", "named"), ("at", "done"), b"\xc3", ("at", "named"))
+    start = b"\x56\x57\x48\x89\xc7\x41\x0f\xb7\x10"                   # push rsi, rdi; rdi; edx
+    return head + start + _naming(prefix - len(head) - len(start), prefix_len, 2, device_len)
+
+
+# Returns: (the tree of the way down ``tree`` as Windows names it, its drive folder's name on its
+#   volume, the same with its device: as a handle opened through it is named), as
+#   GetFinalPathNameByHandle gives them (the tree's long name, as Windows keeps it).
+# Errors: OSError when the tree cannot be opened.
+def _tree_names(tree: str) -> tuple[str, str, str]:
+    k = _api()
+    h = k.CreateFileW(tree, 0, 7, None, 3, 0x02000000, None)          # FILE_FLAG_BACKUP_SEMANTICS
+    if h in (None, wintypes.HANDLE(-1).value):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        names = []
+        for flags in (0, 4, 2):         # its DOS name; on its volume alone; with its device
+            buf = ctypes.create_unicode_buffer(1024)
+            n = k.GetFinalPathNameByHandleW(h, buf, len(buf), flags)
+            if not n or n >= len(buf):
+                raise ctypes.WinError(ctypes.get_last_error())
+            names.append(buf.value.rstrip("\\"))
+    finally:
+        k.CloseHandle(h)
+    dos = names[0].removeprefix("\\\\?\\")
+    return dos, names[1] + "\\" + dos[0], names[2] + "\\" + dos[0]
+
+
 # Returns: (where, number) of each of ntdll's system calls ``names`` in the process ``handle``
 #   (ntdll is at one address in every process until Windows restarts).
 # Errors: OSError when Windows refuses, or when one is not a system call as Haskap knows it.
@@ -268,6 +384,16 @@ def _system_calls(handle: int, *names: bytes) -> list[tuple[int, int]]:
     return out
 
 
+_NAMES: dict[str, tuple[str, str, str]] = {}
+
+
+# Returns: _tree_names(``tree``), found once for each tree (every process of a launch asks).
+def _names_of(tree: str) -> tuple[str, str, str]:
+    if tree not in _NAMES:
+        _NAMES[tree] = _tree_names(tree)
+    return _NAMES[tree]
+
+
 # Puts right in the process ``handle`` (held before it runs): with ``sd`` its pipes (their
 #   access list the self-relative security descriptor ``sd``, and the folder of all pipes); with
 #   ``tree`` (a folder the jail may read, holding the way down to each place it is given, each
@@ -276,12 +402,16 @@ def _system_calls(handle: int, *names: bytes) -> list[tuple[int, int]]:
 #   process is then left as it was).
 def give(handle: int, sd: bytes | None = None, tree: str | None = None) -> None:
     k = _api()
-    (create, create_n), (opened, open_n), (made, made_n), (query, query_n), (full, full_n) = \
-        _system_calls(handle, b"NtCreateNamedPipeFile", b"NtOpenFile", b"NtCreateFile",
-                      b"NtQueryAttributesFile", b"NtQueryFullAttributesFile")
+    (create, create_n), (opened, open_n), (made, made_n), (query, query_n), (full, full_n), \
+        (info, info_n), (obj, obj_n) = _system_calls(
+            handle, b"NtCreateNamedPipeFile", b"NtOpenFile", b"NtCreateFile",
+            b"NtQueryAttributesFile", b"NtQueryFullAttributesFile", b"NtQueryInformationFile",
+            b"NtQueryObject")
     if sd is not None and len(sd) > _QUERY_AT - _SD_AT:
         raise OSError("the access list of the jail's pipes is too long")
-    prefix = ("\\??\\" + tree.rstrip("\\") + "\\").encode("utf-16-le") if tree else b""
+    named = _names_of(tree) if tree else None
+    # (The tree by the name Windows keeps for it, so a handle opened through it is named so.)
+    prefix = ("\\??\\" + named[0] + "\\").encode("utf-16-le") if named else b""
     if len(prefix) > min(_SD_AT - _TREE_AT, _BUF_LEN // 2):
         raise OSError(f"the name of the jail's tree of the way down is too long: {tree}")
     page = k.VirtualAllocEx(handle, None, _PAGE, _MEM_COMMIT_RESERVE, _PAGE_READWRITE)
@@ -308,11 +438,28 @@ def give(handle: int, sd: bytes | None = None, tree: str | None = None) -> None:
         patched.append((made, _FILE_AT))
         # A folder's attributes, asked for by its name (GetFileAttributes, git's lstat).
         for number, stub, at, end in ((query_n, query, _QUERY_AT, _FULL_AT),
-                                      (full_n, full, _FULL_AT, _PAGE)):
+                                      (full_n, full, _FULL_AT, _INFO_AT)):
             part = listing_code(number, _TREE_AT - at, len(prefix), named=1, stack=0)
             if len(part) > end - at:
                 raise OSError("the code put in an attribute query's place is too long")
             body[at:at + len(part)] = part
+            patched.append((stub, at))
+        # A handle opened through the tree named as the folder it stands for.
+        on_volume, with_device = (n.encode("utf-16-le") for n in named[1:])
+        if len(on_volume) > _WITH_DEVICE_AT - _ON_VOLUME_AT \
+                or len(with_device) > _PAGE - _WITH_DEVICE_AT:
+            raise OSError(f"the name of the jail's tree of the way down is too long: {tree}")
+        body[_ON_VOLUME_AT:_ON_VOLUME_AT + len(on_volume)] = on_volume
+        body[_WITH_DEVICE_AT:_WITH_DEVICE_AT + len(with_device)] = with_device
+        for code, stub, at, end in (
+                (file_name_code(info_n, _ON_VOLUME_AT - _INFO_AT, len(on_volume)), info,
+                 _INFO_AT, _OBJECT_AT),
+                (object_name_code(obj_n, _WITH_DEVICE_AT - _OBJECT_AT, len(with_device),
+                                  len(with_device) - len(on_volume)), obj,
+                 _OBJECT_AT, _ON_VOLUME_AT)):
+            if len(code) > end - at:
+                raise OSError("the code put in a name query's place is too long")
+            body[at:at + len(code)] = code
             patched.append((stub, at))
     else:
         rest = _go_on(open_n, opened)
