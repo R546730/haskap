@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -107,4 +108,12 @@ def test_each_host_names_haskaps_web_tools_as_its_own_tools(tmp_path):
     assert 'mcp_servers.haskap-web.enabled_tools=["fetch", "search"]' in over
     web = opencode._web(ctx("opencode"))["mcp"]["servers"]["haskap-web"]
     assert web["type"] == "local" and web["codemode"] is False
-    assert web["environment"]["HASKAP_SEARCH_TOKEN"] == "hx-t"
+    token = web["environment"]["HASKAP_SEARCH_TOKEN"]
+    if sys.platform == "win32":
+        # (On Windows a variable of its environment it fills in, which holds the token:
+        # gemini_cli_adapter.runner.mcp_values.)
+        from adapters.gemini_cli_adapter import runner as gemini
+
+        assert token.startswith("{env:HASKAP_MCP_") and token.endswith("}"), token
+        token = gemini.mcp_values(ctx("opencode"))[token[5:-1]]
+    assert token == "hx-t"

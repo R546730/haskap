@@ -7,7 +7,10 @@
 #   it names none), on loopback or at the address the account's host variable names (as
 #   upstream binds it there), and carries each connection to that port in the jail through the
 #   in-jail bridge (adapters/_shared/injail/preview_bridge.py: its socket's first line names
-#   the port). Each connection is recorded. Also a port an entry point exposes to this
+#   the port). Each connection is recorded. On Windows, whose jail's loopback ports are this
+#   PC's (so its server cannot listen at the port Haskap listens at for it), its server is given
+#   a free port of its own on loopback by the account's variables (``inside``), which the bridge
+#   carries each connection to. Also a port an entry point exposes to this
 #   computer for one run (LaunchPlan.exposed_port: ZAP's proxy for the person's own browser),
 #   listened for on loopback and carried in through its preview's bridge (exposed,
 #   serve_exposed). For a jail on a machine, its preview's bridge here (serve_machine_bridge):
@@ -72,15 +75,15 @@ def listeners(m) -> list[tuple[str, int, str]]:
 
 
 # Returns: What to tell the person, one sentence for each inbound server of ``m`` whose
-#   account is connected, when it cannot be carried into the run's jail: on a Mac or Windows
-#   (the sandbox lets a program bind no port of its own that this computer's services could
+#   account is connected, when it cannot be carried into the run's jail: on a Mac (the
+#   sandbox lets a program bind no port of its own that this computer's services could
 #   reach, and Haskap does not loosen it) or in a jail on a machine (``machine``). [] on
-#   Linux on this computer, which carries them (listeners), or for an entry with none.
+#   Linux and Windows on this computer, which carry them (listeners), or for an entry with
+#   none.
 def unavailable(m, platform: str, machine: bool = False) -> list[str]:
-    if platform.startswith("linux") and not machine:
+    if carried(platform) and not machine:
         return []
-    where = ("on a machine" if machine else
-             "on a Mac" if platform == "darwin" else "on Windows")
+    where = "on a machine" if machine else "on a Mac"
     why = ("a jail on a machine carries no webhook in yet" if machine else
            "its sandbox lets a program listen on no port that a service of yours could "
            "reach, and Haskap does not loosen it for this")
@@ -90,6 +93,43 @@ def unavailable(m, platform: str, machine: bool = False) -> list[str]:
             for _h, _p, account in listeners(m)]
 
 
+# Returns: Whether a jail on this computer, on ``platform`` (a sys.platform), has its webhooks
+#   carried in: on Linux (its own network) and Windows (its server on a port of its own,
+#   ``inside``).
+def carried(platform: str) -> bool:
+    return platform.startswith("linux") or platform == "win32"
+
+
+# Returns: (each port of ``listen`` (listeners) -> the port its server listens at in the jail,
+#   the variables of manifest ``m``'s inbound servers that tell it so): on Windows, whose jail's
+#   loopback ports are this PC's, a free port of this PC's for each, on loopback (where the
+#   bridge reaches it, as a Linux jail's own network has only loopback), given by each
+#   connected account's port and host variables; elsewhere each its own port, and none.
+def inside(m, listen: list[tuple[str, int, str]],
+           platform: str = sys.platform) -> tuple[dict[int, int], dict[str, str]]:
+    if platform != "win32":
+        return {port: port for _h, port, _a in listen}, {}
+    from harness.entries import accounts
+    from harness.runtime import windows_jail
+
+    ports = {port: windows_jail.free_port() for _h, port, _a in listen}
+    by_account = {account: port for _h, port, account in listen}
+    given = accounts.env_for(m)
+    env: dict[str, str] = {}
+    for i in getattr(getattr(m, "network", None), "inbound", ()) or ():
+        # (An account sharing another's port is the same listener: listeners lists it once.)
+        port = by_account.get(i.account)
+        if port is None:
+            named = str(given.get(i.port_env) or "").strip()
+            port = int(named) if named.isdigit() else i.port
+            if port not in ports or not accounts.connected(i.account):
+                continue
+        env[i.port_env] = str(ports[port])
+        env[i.host_env] = "127.0.0.1"
+    return ports, env
+
+
+# Copies what ``src`` sends to ``dst`` until it ends, then shuts both down.
 def _pipe(src: socket.socket, dst: socket.socket) -> None:
     try:
         while True:
@@ -151,11 +191,13 @@ def _carry(conn: socket.socket, bridge: Path, port: int) -> None:
 
 
 # Listens at each of ``listen`` ([(address, port, account)]) while the block runs, carrying
-#   each connection to its port in the jail through the bridge in ``folder``; ``emit`` is told
-#   of each listener and each connection.
+#   each connection to its port in the jail (``ports``: the port its server listens at there,
+#   when not its own: ``inside``) through the bridge in ``folder``; ``emit`` is told of each
+#   listener and each connection.
 # Errors: OSError (with the address) when one cannot be listened at (another program has it).
 @contextlib.contextmanager
-def serve(listen: list[tuple[str, int, str]], folder: Path, emit):
+def serve(listen: list[tuple[str, int, str]], folder: Path, emit,
+          ports: dict[int, int] | None = None):
     servers: list[socket.socket] = []
     stop = threading.Event()
     bridge = Path(folder) / BRIDGE
@@ -168,7 +210,8 @@ def serve(listen: list[tuple[str, int, str]], folder: Path, emit):
                 return
             emit({"event": "adapter_control", "control": "inbound_connection",
                   "port": port, "account": account, "from": str(peer[0])})
-            threading.Thread(target=_carry, args=(conn, bridge, port), daemon=True).start()
+            threading.Thread(target=_carry, args=(conn, bridge, (ports or {}).get(port, port)),
+                             daemon=True).start()
 
     try:
         for host, port, account in listen:

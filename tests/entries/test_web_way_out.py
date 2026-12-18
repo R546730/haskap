@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import http.server
 import json
+import os
 import shutil
 import socket
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -24,7 +26,7 @@ from typing import ClassVar
 import pytest
 
 from adapters._shared.injail import unix_client
-from harness.entries import registry, way_out
+from harness.entries import broker, registry, way_out
 
 
 # Sends ``request`` (bytes) to the gate's socket and returns the start of its answer.
@@ -234,6 +236,60 @@ def test_the_jails_own_network_has_one_way_out_it_cannot_change(tmp_path, site):
     # The jail cannot change its routes or its redirections.
     assert [ln for ln in got.stdout.splitlines() if ln.startswith("change")] == [
         "change 2", "change 1"]
+    rows = way_out.rows(tmp_path)
+    assert [(r["target"], r["allowed"]) for r in rows] == [
+        (f"{NAME} ({SITE}):80", True), ("10.0.0.1:443", False)]
+
+
+# The probe's Windows form: no routes or redirections to try to change (an AppContainer has no
+# network of its own), and no proxy setting, as claude-seo's scripts set none.
+WINDOWS_PROBE = PROBE.split("for argv in", 1)[0]
+
+
+# Returns: Whether a Windows jail can be made on this PC.
+def _windows_jail_ready() -> bool:
+    if sys.platform != "win32":
+        return False
+    from harness.runtime import windows_jail
+
+    return not windows_jail.problem()
+
+
+# On Windows, whose jail has no network of its own and no transparent way out, a Python program
+# of a run that reads the public web reaches it through the way out all the same, with no proxy
+# setting (harness/runtime/windows_python: HASKAP_TUNNEL_WEB, as the broker sets it for such a
+# run): its names looked up by the gate, its connections to ports 80 and 443 CONNECTed through
+# it naming the name, and nothing else leaves; the gate records each as on Linux.
+@pytest.mark.skipif(not _windows_jail_ready(), reason="Windows' sandbox")
+def test_on_windows_a_python_program_reaches_the_web_through_the_way_out_without_a_proxy(
+        tmp_path, site):
+    import subprocess
+
+    from harness.runtime import jail
+
+    gate = way_out.HostsGate((), web=True, web_limit=10, local=False, parent=tmp_path,
+                             record=tmp_path / way_out.RECORD, entry_id="probe")
+    probe = tmp_path / "probe.py"
+    probe.write_text(WINDOWS_PROBE, encoding="utf-8")
+    fwd = jail.Forward(socket=gate.path, forwarder=broker.FORWARDER, port=broker.PROXY_PORT,
+                       python="/usr/bin/python3")
+    way = f"127.0.0.1:{broker.PROXY_PORT}"
+    spec = jail.JailSpec(chdir=tmp_path, mounts=(
+        jail.ro(tmp_path), ("--setenv", "HASKAP_TUNNEL_WEB", "80,443"),
+        ("--setenv", "HASKAP_TUNNEL_WAY_OUT", way)), forward=fwd)
+    argv = jail.argv(spec, ["/usr/bin/python3", str(probe)], missing=RuntimeError())
+    env = {k: os.environ[k] for k in ("SystemRoot", "LOCALAPPDATA") if k in os.environ}
+    try:
+        got = subprocess.run(argv, capture_output=True, text=True, timeout=180, env=env,
+                             check=False)
+    finally:
+        gate.close()
+    said = dict(line.split(" ", 1) for line in got.stdout.splitlines() if " " in line)
+    assert said.get("name") == SITE, got.stdout + got.stderr[-2000:]
+    assert said["site"].startswith("HTTP/1.0 200") and _Pages.paths == ["/one"]
+    # A private address: refused by the gate; another port, or loopback: never leaves.
+    assert said["private"] == "ConnectionRefusedError", said
+    assert not said["port"].startswith("HTTP") and not said["loopback"].startswith("HTTP")
     rows = way_out.rows(tmp_path)
     assert [(r["target"], r["allowed"]) for r in rows] == [
         (f"{NAME} ({SITE}):80", True), ("10.0.0.1:443", False)]

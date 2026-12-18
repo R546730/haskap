@@ -147,6 +147,14 @@ jail, because its crash reporter needs a named pipe that an AppContainer may not
 headed browser runs without a window and without gstack's sidebar extension, and its live view on
 port 7690 is the run's preview, as on Linux.
 
+A skill pack that runs another agent itself (gstack's `codex` and `gemini` reviews, Anthropic
+Skills' skill-creator, Matt Pocock's handoff) gets that agent's pinned `claude`, `codex` or
+`gemini` on Windows too, as a small `.exe` Haskap writes beside the pack. It runs in the same
+sandbox under the same controls as on Linux: its shell tool is PowerShell, every command it runs
+goes through Haskap's check, and nothing it starts is given its key. Codex cannot start a local
+tool server inside the sandbox on Windows, so Haskap serves the web tools it gives Codex over a
+local port only that run can reach.
+
 Entries that check every command before it runs (on Linux, seccomp stops each exec and asks
 Haskap) are checked on Windows too: the jail's launcher starts the entry as the debugger of its
 whole process tree, a right Windows gives you over the programs you start, with no
@@ -171,7 +179,7 @@ There is no transparent way out, so nothing redirects their ports. A client that
 `HTTPS_PROXY` asks the gate for the host and port, and the gate allows a service host on its own
 ports and a WHOIS server, by its name, on port 43. A Python program's own socket to one of those
 ports (python-whois opens one itself) is carried the same way by the jail's `sitecustomize`
-(`HASKAP_TUNNEL_PORTS`); an asyncio client's own socket to such a port is not carried yet.
+(`HASKAP_TUNNEL_PORTS`), an asyncio client's too.
 Mail address checks (lychee's `--include-mail`) still need the jail's own resolver for MX
 look-ups, so they are not offered on Windows yet.
 
@@ -201,6 +209,13 @@ scans or tests) is reached through the same way out's proxy, and the gate lets i
 address. On Windows a jail's loopback ports are your PC's, so no listener in the jail can take the
 target's own port (as one does on Linux). A port an entry exposes to your PC for a run (OWASP
 ZAP's proxy for your browser) is always at a port Windows picks, never the jail program's own.
+
+Webhooks an entry runs for your own services to call into (Hermes Agent's BlueBubbles, LINE,
+Teams, WhatsApp Cloud, SMS and A2A servers) are carried in on Windows as on Linux. Haskap listens
+at the port and address your connected account names, and carries each call through the same
+in-jail bridge as a live preview. Because the jail's ports are your PC's, its server listens at a
+port Windows picks, on the jail's loopback, given by the account's port and host variables (Hermes
+reads them from its environment there, not from its `.env`).
 
 OWASP ZAP runs without containers on Windows x64, in its own jail: ZAP's own 2.17.0
 cross-platform release on Eclipse Temurin's Java 21 JRE, both pinned by sha256, started as
@@ -377,9 +392,12 @@ they are not offered.
 A brief names every folder with forward slashes on Windows, so a command in it works in BusyBox's
 shell, PowerShell and JavaScript alike.
 
-Claude SEO's own scripts refuse a proxy at a loopback address, and a proxy is a Windows
-jail's only way out, so its site audit's own crawler fetches nothing there; its one-page review,
-which reads the page through Haskap's fetch tool, works.
+A Windows jail has no network of its own, so for an entry that reads the public web its Python
+programs look each name up through Haskap's way out and connect through it, with no proxy
+setting, as a Linux jail's transparent way out carries them; the gate checks each look-up and
+connection as on Linux. Claude SEO's own scripts, which refuse a proxy at a loopback address,
+crawl a site this way. A program that is not Python and ignores its proxy variables still
+reaches nothing.
 
 Some skill packs name Windows x64 with each program as its project builds it for Windows,
 and leave out what has no Windows build they can use:
@@ -401,7 +419,7 @@ and leave out what has no Windows build they can use:
   of the Tesseract project's installer by the pinned 7-Zip, never run, with the same pinned
   English and orientation data as on Linux); not LibreOffice, which publishes Windows builds
   only as an MSI installer, so those steps say it is not there, as on a Mac. Its skill-creator
-  is not offered there (its nested `claude` is a wrapper a Windows jail cannot name).
+  runs its `claude -p` on the pinned Claude Code in the same sandbox, as on Linux.
 - Trail of Bits Skills runs 93 of its 97 skills on each tool's own Windows build: Rust's
   windows-gnu toolchain with its MinGW linker, Go, Temurin's JDK, the .NET SDK, Node.js,
   RubyInstaller's Ruby (published only as a 7z archive, which the pinned 7-Zip unpacks), Lean,
@@ -433,7 +451,11 @@ are your PC's. On Linux an agent's wrapper reads the run's grant from Bernstein'
 through `/proc`, as Bernstein gives its agents an environment of its own; no process of a
 Windows jail can read another's start environment, so there Bernstein lets the grant's one
 variable through to its agents and closes its own process to every other process of the jail.
-The commands its agents run still never get it.
+The commands its agents run still never get it. It lets through the variables naming where the
+jail has Haskap's command check and request meter too, which on Linux sit in the jail's `/run`
+(a Windows jail has none), so its Claude Code agents are checked and counted as there. At your
+request limit on the Claude plan its watch ends its agents with everything they started, since
+Windows has no process groups, and keeps what they made.
 
 mini-swe-agent runs on Windows x64. The commands it runs (it runs them with `shell=True`, which
 is cmd.exe on Windows) run in the pinned BusyBox's sh, as on Linux they run in `/bin/sh`, each

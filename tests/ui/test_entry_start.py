@@ -149,7 +149,6 @@ def test_starting_a_scanner_on_the_project(ui, ready):  # noqa: F811
 # The Researcher's two starts of GPT Researcher (harness.haskap_agents.researcher.HostEngines): its
 # quick answer and its report, each a host run of that entry point, on nothing of the person's, with
 # the question as its task.
-@pytest.mark.skipif(sys.platform == "win32", reason="GPT Researcher runs only on Linux and macOS: on Windows it rightly cannot start")
 def test_the_researchers_engines_start_gpt_researchers_two_ways_of_working(ui, ready):  # noqa: F811
     from harness.haskap_agents import researcher
 
@@ -188,7 +187,6 @@ def test_web_search_and_pages_can_be_turned_off_for_a_run(ui, ready):  # noqa: F
 # Documents are uploaded as attachments and copied, each by its name, into a folder of their own
 # that the host makes the run's copy of; refusals (no task, a connection it does not work on, a
 # machine, no documents, a document still being read, a bad limit) start nothing.
-@pytest.mark.skipif(sys.platform == "win32", reason="GPT Researcher runs only on Linux and macOS: on Windows it rightly cannot start")
 def test_starting_research_on_attached_documents(ui, ready):  # noqa: F811
     import base64
 

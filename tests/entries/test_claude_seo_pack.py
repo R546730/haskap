@@ -445,9 +445,6 @@ class _Allow:
 
 
 @pytest.mark.skipif(not _jail_ready(), reason="claude-seo, Codex or bubblewrap is missing")
-@pytest.mark.skipif(sys.platform == "win32", reason=(
-    "a Windows jail's only way out is a proxy at a loopback address, which claude-seo's own "
-    "scripts refuse (url_safety: a proxy must be a public address)"))
 def test_codex_jailed_audit_fetches_through_the_public_web_way_out(tmp_path, monkeypatch):
     import http.server
     import shutil
@@ -495,12 +492,21 @@ def test_codex_jailed_audit_fetches_through_the_public_web_way_out(tmp_path, mon
     cmd = ("env -u HTTPS_PROXY -u https_proxy -u HTTP_PROXY -u http_proxy python3 "
            f"{scripts}/fetch_page.py http://{name}/ --output home.html; "
            f"printf '# SEO audit\\n\\nOne page.\\n' > {out}/report.md")
+    if sys.platform == "win32":
+        # Codex's commands run in Windows PowerShell there; with no proxy setting its scripts
+        # reach the page through the jail's Python (harness/runtime/windows_python:
+        # HASKAP_TUNNEL_WEB), as a Linux jail's transparent way out carries them.
+        cmd = ("Remove-Item Env:HTTPS_PROXY, Env:https_proxy, Env:HTTP_PROXY, Env:http_proxy "
+               f"-ErrorAction SilentlyContinue; python3 {scripts.as_posix()}/fetch_page.py "
+               f"http://{name}/ --output home.html; Set-Content -Encoding utf8 -Path "
+               f"'{out}/report.md' -Value '# SEO audit', '', 'One page.'")
     steps = [call("exec_command", {"cmd": cmd, "yield_time_ms": 60000}),
              text("Done: report.md.")]
     stand = Responses(lambda body, n: steps[min(n, len(steps) - 1)])
     task = tmp_path / "task.md"
     task.write_text(f"Audit http://{name}/.\n", encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxc-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxc-", dir=None if sys.platform == "win32"
+                                 else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp,
                       writable=[tmp_path]).start()
     try:

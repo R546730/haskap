@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import pytest
 
+from harness.entries import install
 from harness.haskap_agents import hosting, opening, planner
 from harness.haskap_agents.conversation import AgentError
 from harness.subscription import broker
@@ -114,8 +115,12 @@ def test_new_agent_from_a_pack_names_it(packs, monkeypatch, tmp_path):
 
 
 # New workflow: what a workflow is, the installed entries, and three suggestions each chaining two
-# entries; opened from a pack's "Add to a workflow", every suggestion uses the pack.
-def test_new_workflow_chains_entries_and_names_the_chosen_pack(packs):
+# entries; opened from a pack's "Add to a workflow", every suggestion uses the pack. (Only the
+# packs above are installed: an entry this computer has installed would come first.)
+def test_new_workflow_chains_entries_and_names_the_chosen_pack(packs, monkeypatch):
+    only_packs = install.installed
+    monkeypatch.setattr(install, "installed",
+                        lambda e: only_packs(e) if e.manifest.pack is not None else None)
     o = opening.assemble("workflow")
     assert o["text"].startswith("I'm Haskap. " + LEAD) and len(o["suggestions"]) == 3
     # Hand-written examples, each a real sentence.

@@ -1331,8 +1331,16 @@ def metered(host: str, bound: int) -> dict:
     from harness.entries import meter_service
 
     hook = Path(__file__).resolve().parent / "injail" / "meter_hook.py"
-    run = [{"type": "command", "timeout": 60,
-            "command": helper_bin.command(hook, meter_service.SOCKET_INSIDE)}]
+    if sys.platform == "win32":
+        from adapters.claude_code_adapter import runner as cc
+
+        # As Claude Code's own (cc._meter_hooks): in PowerShell, the socket as the jail shows it
+        # by the variable its environment holds (a hook's line in its settings is not rewritten).
+        run = [{"type": "command", "timeout": 60, **cc.HOOK_SHELL,
+                "command": cc.hook_line(hook, tail=f"$env:{cc.METER_SOCKET_ENV}")}]
+    else:
+        run = [{"type": "command", "timeout": 60,
+                "command": helper_bin.command(hook, meter_service.SOCKET_INSIDE)}]
     return {"keep_sessions": True, "hooks": {
         "PostToolUse": [{"matcher": "*", "hooks": run}], "Stop": [{"hooks": run}],
         "SubagentStop": [{"hooks": run}], "SessionEnd": [{"hooks": run}]}}
@@ -1685,10 +1693,6 @@ def _controls(host: str, argv: list[str]) -> tuple[str, tuple[str, ...]]:
     return binary, tuple(kept)
 
 
-# Returns: ``hooks`` when an orchestrator's adapter may add them: a mapping of events of
-#   EXTRA_HOOK_EVENTS to lists of {"matcher", "hooks": [{"type": "command", "command",
-#   "timeout"}]} entries, nothing else.
-# Errors: ValueError naming what is not allowed.
 # Returns: What its adapter's launch ``argv`` of ``host`` starts its binary with: on Windows,
 #   Codex's MCP servers' program (/usr/bin/python3 -I codex_mcp_stdio_http.py SPEC --, which
 #   serves them over HTTP: Codex starts no stdio MCP server in an AppContainer); else ().
@@ -1698,6 +1702,10 @@ def _launch_prefix(host: str, argv: list[str]) -> tuple[str, ...]:
     return ()
 
 
+# Returns: ``hooks`` when an orchestrator's adapter may add them: a mapping of events of
+#   EXTRA_HOOK_EVENTS to lists of {"matcher", "hooks": [{"type": "command", "command",
+#   "timeout", "shell": "powershell" (how a hook runs on Windows)}]} entries, nothing else.
+# Errors: ValueError naming what is not allowed.
 def _checked_hooks(hooks: dict) -> dict:
     if not isinstance(hooks, dict):
         raise ValueError("added hooks are a mapping of hook events to entries")  # noqa: TRY004 (callers catch ValueError)
@@ -1713,11 +1721,13 @@ def _checked_hooks(hooks: dict) -> dict:
                     or not isinstance(entry.get("hooks"), list):
                 raise ValueError(f"a {event} hook entry is {{'matcher', 'hooks'}} only")
             for h in entry["hooks"]:
-                if not isinstance(h, dict) or set(h) - {"type", "command", "timeout"} \
+                if not isinstance(h, dict) or set(h) - {"type", "command", "timeout", "shell"} \
+                        or h.get("shell", "powershell") != "powershell" \
                         or h.get("type") != "command" or not isinstance(h.get("command"), str) \
                         or not isinstance(h.get("timeout", 60), int):
                     raise ValueError(f"a {event} hook is a command hook "
-                                     "({'type', 'command', 'timeout'}) only")
+                                     "({'type', 'command', 'timeout', 'shell': 'powershell'}) "
+                                     "only")
     return hooks
 
 
@@ -2152,10 +2162,16 @@ def wrapper_text(h: Hosted) -> str:
                if h.host == "opencode" else []),
              # A grant token from the orchestrator's own variable, never written here; where
              # the orchestrator gave its agent a filtered environment without it (Bernstein's),
-             # from the orchestrator's own process (injail/host_grant.py).
+             # from the orchestrator's own process (injail/host_grant.py). On Windows a socket
+             # of the jail's /run (Haskap's check, its meter) is where the jail's environment
+             # says (JAIL_PLACES): a Windows jail has no /run, and rewrites only its
+             # environment, never this file.
              "export " + " ".join(
                  f'{k}="${{{h.env_refs[k]}:-$({_host_grant(h.env_refs[k])})}}"'
-                 if k in h.env_refs else f"{k}={shlex.quote(v)}"
+                 if k in h.env_refs else
+                 f'{k}="${{{k}:-{v}}}"' if sys.platform == "win32" and k in JAIL_PLACES
+                 and v.startswith("/run/") and v == shlex.quote(v)
+                 else f"{k}={shlex.quote(v)}"
                  for k, v in sorted(env.items()))]
     if h.interactive and "PATH" in env:
         # A session in an orchestrator's pane runs the orchestrator's own programs (Gas City's
@@ -3138,6 +3154,10 @@ def write_wrapper(h: Hosted) -> Path:
 
 # The jail's system Python as a wrapper names it (each of its helpers is run by it).
 SYSTEM_PYTHON = "/usr/bin/python3"
+# The variables naming a socket of the jail's /run (Haskap's check, its meter, its sign-in hold),
+# which on Windows a wrapper takes from the environment it is started with (wrapper_text), and an
+# orchestrator that filters its agents' environment lets through (Bernstein's, on Windows).
+JAIL_PLACES = ("HASKAP_RISK_SOCKET", "HASKAP_METER_SOCKET", SIGNIN_SOCKET_ENV)
 
 
 # Returns: On Windows the interpreter a wrapper runs Haskap's helpers with: Haskap's own, which the

@@ -1404,6 +1404,10 @@ class Broker:
             home = self.private_tmp.with_name(
                 f"{self.private_tmp.name}.nested-codex-{secrets.token_hex(4)}")
             more, client_env = _client_mounts(pack_entry, self.base, env=env, home=home)
+            if sys.platform == "win32":
+                # (Each a program of its name there, which runs its wrapper: Windows runs only
+                # an .exe by name.)
+                more = _windows_tool_programs(pack_entry, more, self.private_tmp)
             pack_mounts = [*pack_mounts, *more]
             env.update(client_env)
         if pack_mounts:
@@ -1591,9 +1595,9 @@ class Broker:
             # listeners on this computer reach (harness.entries.inbound), only for its ports.
             if not getattr(getattr(entry.manifest, "network", None), "inbound", ()):
                 raise Refused(f"{entry.manifest.name} runs no server for a service to call into")
-            if remote or not sys.platform.startswith("linux"):
+            if remote or not (sys.platform.startswith("linux") or sys.platform == "win32"):
                 raise Refused(f"{entry.manifest.name}'s webhooks are carried into its jail on "
-                              "Linux on this computer only")
+                              "Linux and Windows on this computer only")
             ports = req.get("inbound_ports") or ()
             if not ports or any(not isinstance(p, int) or isinstance(p, bool)
                                 or not 1024 <= p <= 65535
@@ -1608,10 +1612,20 @@ class Broker:
             bridge = str(shared / "preview_bridge.py")
             if ("--ro-bind", bridge, bridge) not in mounts:
                 mounts.append(("--ro-bind", bridge, bridge))
+            unix: list[str] = []
+            if sys.platform == "win32":
+                # Windows' Python has no socket.AF_UNIX: the bridge makes its socket through
+                # winsock_unix, read-only at its own path (as its preview's does).
+                from harness.runtime import winsock_unix
+
+                unix_py = str(Path(winsock_unix.__file__).resolve())
+                if ("--ro-bind", unix_py, unix_py) not in mounts:
+                    mounts.append(("--ro-bind", unix_py, unix_py))
+                unix = ["--unix-module", unix_py]
             argv = [_system_python(), "-I", bridge, str(where),
                     "--exclude", str(PROXY_PORT), "--exclude", str(jail.WEB_TCP_PORT),
                     "--exclude", str(jail.WEB_DNS_PORT),
-                    *(x for p in forwarded for x in ("--exclude", str(p))), "--", *argv]
+                    *(x for p in forwarded for x in ("--exclude", str(p))), *unix, "--", *argv]
         # Public web pages, for an entry (or a pack) that reads them itself: its jail's network
         # sends every connection to ports 80 and 443, and every DNS query, to its way out
         # (jail.Forward ``transparent``, harness.runtime.netjail), so its tools need no proxy
@@ -1652,6 +1666,10 @@ class Broker:
 
             sock = self._tmp_path(meter_sock)
             mounts.append(("--bind", str(sock), meter_service.SOCKET_INSIDE))
+            if sys.platform == "win32":
+                # A Windows jail has no /run: its sessions' hooks find the socket by this name,
+                # which the jail's environment gives where it really is.
+                env[meter_service.SOCKET_ENV] = meter_service.SOCKET_INSIDE
             if remote:
                 tunnelled.append(sock)
         ask_sock = str(req.get("ask_socket") or "")
@@ -1840,6 +1858,15 @@ class Broker:
                 if name in env and not intercept_by_proxy:
                     env[name] = ",".join([env[name], *sorted(
                         intercept_mod.hosts_in(intercept_dir))])
+        if web_by_proxy and proxy_sock is not None and not remote:
+            # A Python program that ignores or refuses its proxy variables (claude-seo's
+            # scripts take a proxy at a loopback address for an unsafe one) looks each page's
+            # host up through the way out and reaches it there all the same, as a Linux jail's
+            # transparent way out carries it (harness/runtime/windows_python: HASKAP_TUNNEL_WEB,
+            # through its forwarder at HASKAP_TUNNEL_WAY_OUT, rewritten by the jail to where it
+            # listens); the gate checks each look-up and connection as on Linux.
+            env["HASKAP_TUNNEL_WEB"] = "80,443"
+            env["HASKAP_TUNNEL_WAY_OUT"] = f"127.0.0.1:{PROXY_PORT}"
         # Its WHOIS look-ups (network.whois): port 43 redirected to its way out too.
         whois = _whois(entry.manifest) or (pack_m is not None and _whois(pack_m))
         # Its mail checks (network.mail): port 25 redirected to its way out too.
@@ -3514,7 +3541,9 @@ def _account_mounts(entry_id: str, account, home: Path, *,
 #   (harness.subscription.claude_code.QUIET); for "codex", the pinned Codex the same way
 #   (_codex_client_mounts); ([], {}) for a pack with none. ``env`` is the host's environment
 #   so far (read, never changed) and ``home`` a folder of the run's own, not yet made, for the
-#   nested Codex's placeholder home.
+#   nested Codex's placeholder home. On Windows each is also told Haskap's command check as the
+#   line PowerShell runs (NESTED_HOOK_ENV: _windows_nested_hook), which each runs its hooks in
+#   there.
 # Errors: Refused when a pinned client is not installed, or is not the published build.
 def _client_mounts(pack, base: Path | None = None, env: dict | None = None,
                    home: Path | None = None) -> tuple[list[tuple[str, ...]], dict[str, str]]:
@@ -3530,7 +3559,25 @@ def _client_mounts(pack, base: Path | None = None, env: dict | None = None,
     if "gemini-cli" in p.clients:
         more, more_env = _gemini_client_mounts(pack, base)
         mounts, out = [*mounts, *more], {**out, **more_env}
+    if sys.platform == "win32" and mounts:
+        out[NESTED_HOOK_ENV] = _windows_nested_hook(base)
     return mounts, out
+
+
+# On Windows, the variable telling a nested client's wrapper (injail/nested_claude.py,
+# nested_codex.py, nested_gemini.py) Haskap's command check as the line PowerShell runs.
+NESTED_HOOK_ENV = "HASKAP_NESTED_HOOK"
+
+
+# Returns: Haskap's PreToolUse hook (injail/pretooluse_hook.py) as the line Windows PowerShell
+#   runs it, on the jail's trusted interpreter (claude_code_adapter.runner.hook_line): what each
+#   nested client runs its hooks in on Windows.
+def _windows_nested_hook(base: Path | None = None) -> str:
+    from adapters.claude_code_adapter import runner as claude
+    from harness.paths import harness_root
+
+    shared = ((base or harness_root()) / "adapters" / "_shared" / "injail").resolve()
+    return claude.hook_line(shared / "pretooluse_hook.py", shared)
 
 
 # Returns: (the jail arguments, the environment) giving pack ``pack``'s scripts `gemini`
@@ -3598,6 +3645,9 @@ def _claude_client_mounts(pack, base: Path | None = None) -> tuple[list[tuple[st
 #   holding only the placeholder sign-in for the way the run reaches OpenAI's models
 #   (HASKAP_NESTED_CODEX_ACCOUNT in ``env``, set by harness.entries.run: "chatgpt" when the
 #   route is answered by the ChatGPT plan), named as CODEX_HOME unless the host has its own.
+#   On Windows its hook is the line PowerShell runs and it has no login shell, as the Codex
+#   entry there; the Codex entry's shim that serves its MCP servers over HTTP is copied beside
+#   that home, read-only (HASKAP_NESTED_CODEX_MCP), with the interpreter that runs it.
 # Errors: Refused when the pinned Codex is not installed, or its home cannot be written.
 def _codex_client_mounts(pack, base: Path | None, env: dict,
                          home: Path | None) -> tuple[list[tuple[str, ...]], dict[str, str]]:
@@ -3625,7 +3675,9 @@ def _codex_client_mounts(pack, base: Path | None, env: dict,
     shared = wrapper.parent.resolve()
     from adapters._shared.injail import helper_bin
 
-    hook = helper_bin.command(shared / "pretooluse_hook.py", shared)
+    windows = sys.platform == "win32"
+    hook = _windows_nested_hook(base) if windows \
+        else helper_bin.command(shared / "pretooluse_hook.py", shared)
     account = "chatgpt" if env.get("HASKAP_NESTED_CODEX_ACCOUNT") == "chatgpt" else "apikey"
     try:
         file_lock.mkdir_private(home)
@@ -3635,17 +3687,37 @@ def _codex_client_mounts(pack, base: Path | None, env: dict,
             json.dump(nested_codex.placeholder_auth(account), fh)
     except OSError as exc:
         raise Refused(f"the nested Codex's home could not be made: {exc.strerror}") from exc
+    settings = nested_settings(f"http://127.0.0.1:{PROXY_PORT}", route.key_env, hook)
+    served: list[tuple[str, ...]] = []
+    if windows:
+        # Its settings there as the Codex entry's (no login shell), and the Codex entry's shim
+        # that serves its MCP servers over HTTP, copied with the bridge it runs beside the home
+        # (nested_codex._served), on the jail's trusted interpreter.
+        from adapters.codex_adapter.runner import MCP_HTTP_SHIM, WINDOWS_SETTINGS
+        from harness.subscription import codex_mcp_http, codex_runtime, mcp_bridge
+
+        settings["after"] += list(WINDOWS_SETTINGS)
+        mcp = home.with_name(home.name + "-mcp")
+        try:
+            file_lock.mkdir_private(mcp)
+            for src in (MCP_HTTP_SHIM, Path(codex_mcp_http.__file__), Path(mcp_bridge.__file__)):
+                shutil.copyfile(src, mcp / src.name)
+        except OSError as exc:
+            raise Refused(f"the nested Codex's tools could not be set up: {exc.strerror}") \
+                from exc
+        served = [("--ro-bind", str(mcp.resolve()), str(mcp.resolve()))]
     out = {"HASKAP_NESTED_CODEX": str(Path(found["binary"]).resolve()),
            "HASKAP_NESTED_CODEX_ROUTE": json.dumps([route.base_url_env, route.key_env]),
            "HASKAP_NESTED_CODEX_ACCOUNT": account,
-           "HASKAP_NESTED_CODEX_CONFIG": json.dumps(nested_settings(
-               f"http://127.0.0.1:{PROXY_PORT}", route.key_env, hook))}
+           "HASKAP_NESTED_CODEX_CONFIG": json.dumps(settings),
+           **({"HASKAP_NESTED_CODEX_MCP": str(mcp.resolve()),
+               "HASKAP_NESTED_PYTHON": codex_runtime.system_python()} if windows else {})}
     if "CODEX_HOME" not in env:
         out["CODEX_HOME"] = packs.NESTED_CODEX_HOME
     codex_home = Path(found["home"]).resolve()
     return [("--ro-bind", str(codex_home), str(codex_home)),
             ("--ro-bind", str(shared), str(shared)),
-            ("--ro-bind", str(home.resolve()), packs.NESTED_CODEX_HOME),
+            ("--ro-bind", str(home.resolve()), packs.NESTED_CODEX_HOME), *served,
             ("--symlink", str(wrapper.resolve()), f"{packs.TOOLS_INSIDE}/codex")], out
 
 

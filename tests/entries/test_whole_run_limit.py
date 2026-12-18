@@ -37,6 +37,10 @@ sys.path.append(str(ROOT / "injail"))
 import limit_watch
 
 HOOK = ROOT / "injail" / "meter_hook.py"
+WINDOWS = sys.platform == "win32"
+# Where a meter's socket is made: a short path on Linux and macOS (a Unix socket's is at most 107
+# bytes); on Windows, which has no /tmp, the tests' own temporary folder.
+SHORT = None if WINDOWS else Path("/tmp")
 
 
 @pytest.fixture(autouse=True)
@@ -98,7 +102,9 @@ def test_only_a_number_on_the_plans_own_client_opens_the_meter(tmp_path, signed_
         # Every Claude Code session it starts reports to the meter, when there is one.
         wrapper = (tmp_path / str(n) / "scratch" / "bin" / "claude").read_text(encoding="utf-8")
         assert ("meter_hook.py" in wrapper) is bool(bound)
-        assert (meter_service.SOCKET_INSIDE in wrapper) is bool(bound)
+        # (On Windows, in PowerShell, by the variable naming it where the jail has it.)
+        told = f"$env:{meter_service.SOCKET_ENV}" if WINDOWS else meter_service.SOCKET_INSIDE
+        assert (told in wrapper) is bool(bound)
         # (Bernstein asks for no session record, which the count is read from.)
         assert ("--no-session-persistence" in wrapper) is bool(bound)
 
@@ -128,7 +134,7 @@ def _ids(n: int, tag: str = "A") -> list[str]:
 # under another session id with the earlier messages in its own transcript: those requests were
 # made once. Another agent's, in parallel, add to them; a retried session is a new one.
 def test_a_resumed_sessions_messages_are_counted_once_and_parallel_ones_together(tmp_path):
-    with meter_service.serve(bound=9, parent=Path("/tmp")) as svc:
+    with meter_service.serve(bound=9, parent=SHORT) as svc:
         _report(svc.path, "s1", _transcript(tmp_path / "a.jsonl", _ids(4)))
         _report(svc.path, "s2", _transcript(tmp_path / "b.jsonl", _ids(4) + _ids(2, "B")))
         got = svc.total()
@@ -146,7 +152,7 @@ def test_a_resumed_sessions_messages_are_counted_once_and_parallel_ones_together
 
 def test_what_the_proxy_carried_for_the_runs_other_agents_is_added(tmp_path):
     made = [0]
-    with meter_service.serve(bound=5, parent=Path("/tmp"), also=lambda: made[0]) as svc:
+    with meter_service.serve(bound=5, parent=SHORT, also=lambda: made[0]) as svc:
         svc.add("s1", "claude-code", _ids(3), {}, [])
         made[0] = 2
         assert entry_run._meter_over(svc, "Raise it.") == "" and svc.total()["requests"] == 5
@@ -159,15 +165,24 @@ def test_what_the_proxy_carried_for_the_runs_other_agents_is_added(tmp_path):
         assert limit_watch.total(str(svc.path))["requests"] == 6
 
 
-def _read(p: Path) -> bytes:
-    try:
-        return p.read_bytes()
-    except OSError:
-        return b""
+# Returns: Whether a process whose command line holds ``mark`` still runs.
+def _left(mark: str) -> list:
+    if WINDOWS:
+        from harness.runtime import windows_process
+
+        return [p for p in windows_process.pids() if mark in windows_process.cmdline(p)]
+    out = []
+    for p in Path("/proc").glob("[0-9]*/cmdline"):
+        try:
+            if mark.encode() in p.read_bytes():
+                out.append(p)
+        except OSError:
+            pass
+    return out
 
 
 def test_the_watch_ends_a_program_past_the_limit_and_leaves_one_that_is_not(tmp_path):
-    with meter_service.serve(bound=2, parent=Path("/tmp")) as svc:
+    with meter_service.serve(bound=2, parent=SHORT) as svc:
         done = limit_watch.run([sys.executable, "-c", "print(1)"], str(svc.path), 30,
                                stdout=subprocess.DEVNULL)
         assert done == (0, "")
@@ -182,7 +197,7 @@ def test_the_watch_ends_a_program_past_the_limit_and_leaves_one_that_is_not(tmp_
         assert got == "limit" and "more than the 2 model requests" in why
         assert time.monotonic() - began < 15
         time.sleep(0.5)
-        left = [p for p in Path("/proc").glob("[0-9]*/cmdline") if mark.encode() in _read(p)]
+        left = _left(mark)
         assert not left, left
     # No limit: no watch. A program past its time is ended as before.
     assert limit_watch.run([sys.executable, "-c", "import time; time.sleep(60)"], "", 1) == (
@@ -192,8 +207,13 @@ def test_the_watch_ends_a_program_past_the_limit_and_leaves_one_that_is_not(tmp_
 
 def test_a_meter_that_cannot_be_reached_stops_nothing(tmp_path):
     sock = tmp_path / "dead.sock"
-    with socket.socket(socket.AF_UNIX) as s:
-        s.bind(str(sock))
+    if WINDOWS:
+        from harness.runtime import winsock_unix
+
+        winsock_unix.listen(str(sock)).close()
+    else:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.bind(str(sock))
     assert limit_watch.run([sys.executable, "-c", "import time; time.sleep(1.5)"], str(sock),
                            30) == (0, "")
 
@@ -225,10 +245,15 @@ class Stand:
                     said = reply(body)
                 else:
                     said = "A title"
+                # Its shell tool: Bash, or on Windows its PowerShell tool, each said in its own
+                # words (_said).
+                tools = [t.get("name") for t in body.get("tools") or [] if isinstance(t, dict)]
+                shell = "PowerShell" if "PowerShell" in tools else "Bash"
                 blocks, stop = (([{"type": "text", "text": said}], "end_turn")
                                 if isinstance(said, str) else
-                                ([{"type": "tool_use", "name": "Bash", "input": {
-                                    "command": said[0], "description": "a step"}}], "tool_use"))
+                                ([{"type": "tool_use", "name": shell, "input": {
+                                    "command": _said(said[0], shell),
+                                    "description": "a step"}}], "tool_use"))
                 data = _sse(_message(str(body.get("model") or "claude"), blocks, stop))
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
@@ -244,6 +269,25 @@ class Stand:
     def close(self) -> None:
         self.srv.shutdown()
         self.srv.server_close()
+
+
+# Returns: ``line`` (POSIX shell) in PowerShell's words when ``shell`` is PowerShell: each step
+#   appends a line to a file, waits, or both.
+def _said(line: str, shell: str) -> str:
+    if shell != "PowerShell":
+        return line
+    out = []
+    for part in (p.strip() for p in line.split(";")):
+        if part.startswith("sleep "):
+            out.append(f"Start-Sleep -Milliseconds {int(float(part.split()[1]) * 1000)}")
+        elif part.startswith("echo ") and " >> " in part:
+            words, file = part[5:].split(" >> ")
+            out.append(f"Add-Content -Path {file} -Value '{words}' -Encoding ascii")
+        elif part.startswith("echo "):
+            out.append(f"Write-Output '{part[5:]}'")
+        else:
+            out.append(part)
+    return "; ".join(out)
 
 
 def _done(body: dict) -> int:
@@ -279,7 +323,7 @@ def _run(tmp_path, monkeypatch, entry_id, point, reply, git=False):
     task.write_text("Write the steps.\n", encoding="utf-8")
     checker = _Checker()
     checker.run_dir = tmp_path / "rec"
-    ptmp = Path(tempfile.mkdtemp(prefix="hxw-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxw-", dir=SHORT))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     events: list[dict] = []
     began = time.monotonic()

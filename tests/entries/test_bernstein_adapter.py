@@ -669,6 +669,8 @@ def test_a_wrapper_finds_its_grant_in_its_orchestrator_but_a_confined_command_ca
 def test_on_windows_bernstein_passes_the_grant_to_its_agents(tmp_path):
     import subprocess
 
+    from adapters._shared import host_agents
+
     if sys.platform != "win32":
         pytest.skip("elsewhere its agents' wrappers find the grant in its process (above)")
     e = _entry()
@@ -684,11 +686,14 @@ def test_on_windows_bernstein_passes_the_grant_to_its_agents(tmp_path):
     env = {**{k: v for k, v in os.environ.items() if k in ("SystemRoot", "PATH")},
            "PYTHONPATH": str(ADAPTER / "shim"), "HASKAP_HOST_GRANT": token,
            "HASKAP_INJAIL": str(ROOT / "adapters" / "_shared" / "injail"),
-           "ANTHROPIC_API_KEY": "sk-not-passed", "OTHER_SECRET": "x"}
+           "ANTHROPIC_API_KEY": "sk-not-passed", "OTHER_SECRET": "x",
+           # (And the places of the jail's sockets, which its agents' wrappers read there.)
+           **{name: f"C:\\run\\{name}.sock" for name in host_agents.JAIL_PLACES}}
     got = subprocess.run([str(install.venv_python(inst / "venv")), "-c", code], env=env,
                          capture_output=True, text=True, timeout=600, check=True)
     before, after = json.loads(got.stdout.strip().splitlines()[-1])
     assert before is None and after["HASKAP_HOST_GRANT"] == token
+    assert all(after[name] == env[name] for name in host_agents.JAIL_PLACES), after
     assert "OTHER_SECRET" not in after and "ANTHROPIC_API_KEY" not in after
 
 

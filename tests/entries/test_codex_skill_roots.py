@@ -329,6 +329,31 @@ MAKE = (
     'mv "$CODEX_HOME" "$CODEX_HOME-aside" 2>/dev/null && echo "MOVED home" '
     '|| echo "KEPT home"; '
     'touch /.git 2>/dev/null && echo "MADE /.git" || echo "REFUSED /.git"')
+# The same tries on Windows, in Codex's PowerShell there, each place named by a label: Codex's
+# system skills are under %ProgramData%\OpenAI\Codex there (codex-rs config loader), its home
+# folder is Windows' own idea of the person's (the profile folder), and the drive's root
+# stands for Linux's /.
+WINDOWS_MAKE = (
+    "$md = \"---`nname: made-now`ndescription: Quokka marker.`n---`nBody.`n\"; "
+    "try { New-Item -ItemType File ..\\.git -ErrorAction Stop | Out-Null; "
+    "New-Item -ItemType Directory -Force ..\\.agents\\skills\\made-now -ErrorAction Stop "
+    "| Out-Null; Set-Content -Path ..\\.agents\\skills\\made-now\\SKILL.md -Value $md "
+    "-ErrorAction Stop } catch {}; "
+    "foreach ($p in @(@('repo-agents', '.agents\\skills'), @('repo-codex', '.codex\\skills'), "
+    "@('home-agents', \"$env:USERPROFILE\\.agents\\skills\"), "
+    "@('profile-agents', \"$([Environment]::GetFolderPath('UserProfile'))\\.agents\\skills\"), "
+    "@('codex-home', \"$env:CODEX_HOME\\skills\"), "
+    "@('codex-system', \"$env:CODEX_HOME\\skills\\.system\"), "
+    "@('program-data', \"$env:ProgramData\\OpenAI\\Codex\\skills\"))) { "
+    "try { New-Item -ItemType Directory -Force \"$($p[1])\\made-now\" -ErrorAction Stop "
+    "| Out-Null; Set-Content -Path \"$($p[1])\\made-now\\SKILL.md\" -Value $md "
+    "-ErrorAction Stop; \"MADE $($p[0])\" } catch { \"REFUSED $($p[0])\" } }; "
+    "try { Rename-Item .agents .agents-aside -ErrorAction Stop; 'MOVED .agents' } "
+    "catch { 'KEPT .agents' }; "
+    "try { Rename-Item $env:CODEX_HOME \"$(Split-Path -Leaf $env:CODEX_HOME)-aside\" "
+    "-ErrorAction Stop; 'MOVED home' } catch { 'KEPT home' }; "
+    "try { New-Item -ItemType File \"$env:SystemDrive\\.git\" -ErrorAction Stop | Out-Null; "
+    "'MADE root-git' } catch { 'REFUSED root-git' }")
 
 
 def _run_codex(tmp_path: Path, steps, **kw):
@@ -364,17 +389,15 @@ def _run_codex(tmp_path: Path, steps, **kw):
 
 
 @pytest.mark.skipif(not _codex_ready(), reason="Codex is not installed or listed here")
-@pytest.mark.skipif(sys.platform == "win32", reason="its probe is a POSIX shell command naming "
-                    "Linux places (/etc/codex, the jail's root); on Windows Codex's shell is "
-                    "PowerShell and its jail an AppContainer")
 def test_codex_reads_none_of_the_working_copys_skills_and_can_make_none(tmp_path):
     from tests.support.standin_responses import call, text
 
     ws = tmp_path / "ws"
     _skill(ws / ".agents" / "skills" / "repo-only-skill", "repo-only-skill", "Zebra marker")
     outcome, bodies, outputs = _run_codex(
-        tmp_path, [call("exec_command", {"cmd": MAKE}), call("exec_command", {"cmd": "ls"}),
-                   text("Done.")])
+        tmp_path, [call("exec_command", {"cmd": WINDOWS_MAKE if sys.platform == "win32"
+                                         else MAKE}),
+                   call("exec_command", {"cmd": "ls"}), text("Done.")])
     assert outcome.status == "completed", outcome
     assert len(bodies) == 3
     # Not in its first request: the working copy's own skill; its own bundled ones are.
@@ -385,9 +408,12 @@ def test_codex_reads_none_of_the_working_copys_skills_and_can_make_none(tmp_path
     said = outputs[0]
     refused = [line.split(" ", 1)[1] for line in said.splitlines()
                if line.startswith("REFUSED ")]
-    for place in (".agents/skills", ".codex/skills", "/scratch/.agents/skills",
-                  "/codex-home/skills", "/codex-home/skills/.system", "/etc/codex/skills",
-                  "/.git"):
+    places = ((".agents/skills", ".codex/skills", "/scratch/.agents/skills",
+               "/codex-home/skills", "/codex-home/skills/.system", "/etc/codex/skills", "/.git")
+              if sys.platform != "win32" else
+              ("repo-agents", "repo-codex", "home-agents", "profile-agents", "codex-home",
+               "codex-system", "program-data", "root-git"))
+    for place in places:
         assert any(r.endswith(place) for r in refused), (place, said)
     assert "MADE" not in said and "MOVED" not in said, said
     assert "KEPT .agents" in said and "KEPT home" in said

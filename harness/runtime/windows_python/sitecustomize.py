@@ -19,7 +19,14 @@
 #   out on Windows), is made through the jail's way out instead (HASKAP_TUNNEL_WAY_OUT, its
 #   forwarder's host:port), as a CONNECT to the host and port it asked for, which Haskap's gate
 #   allows or refuses as on Linux: python-whois's own socket, a client that ignores its proxy
-#   variables. A connection to this computer's loopback on a port the jail serves on another
+#   variables. And for a run that reads the public web (HASKAP_TUNNEL_WEB: ports 80 and 443),
+#   each name looked up for one of those ports is asked of the way out (a RESOLVE, as Linux's
+#   in-jail resolver asks it: harness.runtime.netjail_forward), answered with the public
+#   addresses Haskap's gate gives, and a connection to one is made through it as a CONNECT
+#   naming the name looked up, as Linux's jail redirects it: a program that ignores or refuses
+#   its proxy variables (claude-seo's scripts, which take a proxy at a loopback address for an
+#   unsafe one) reaches the public web as on Linux, each look-up and connection checked by the
+#   gate. A connection to this computer's loopback on a port the jail serves on another
 #   (HASKAP_LOOPBACK_PORTS) goes to that one. And asyncio names the pipes it starts a program
 #   with "\\.\pipe\python-pipe-...", which an AppContainer may not make (ERROR_ACCESS_DENIED:
 #   no asyncio subprocess with a pipe, so no MCP server a Python agent starts): in a jail they
@@ -151,65 +158,165 @@ def _carried(host, port, ports) -> bool:
 
 
 # Makes ``sock`` (an IPv4 stream socket) a connection to ``host``:``port`` through the way out
-#   at ``way_out`` (host, port): a CONNECT, its answer read up to its blank line and no further,
-#   in the socket's own timeout (a non-blocking socket's made blocking meanwhile).
+#   at ``way_out`` (host, port): a CONNECT (naming ``name``, the name the address was looked
+#   up by, when there is one), its answer read up to its blank line and no further, in the
+#   socket's own timeout (a non-blocking socket's made blocking meanwhile).
 # Errors: ConnectionRefusedError when the way out refuses it (its status line said); OSError.
-def _connect_through(sock, connect, way_out, host, port) -> None:
+def _connect_through(sock, connect, way_out, host, port, name: str = "") -> None:
     timeout = sock.gettimeout()
     if timeout == 0.0:
         sock.settimeout(None)
     try:
         connect(sock, way_out)
-        target = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
-        sock.sendall(f"CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n".encode())
+        target, ask = _connect_head(host, port, name)
+        sock.sendall(ask)
         head = b""
         while not head.endswith(b"\r\n\r\n"):
             byte = sock.recv(1)
-            if not byte or len(head) > 65536:
-                raise ConnectionResetError(f"Haskap's way out closed the connection to {target}")
+            _answer_byte(byte, head, target)
             head += byte
-        status = head.split(b"\r\n", 1)[0].decode("latin-1", "replace")
-        if status.split(" ")[1:2] != ["200"]:
-            raise ConnectionRefusedError(f"Haskap's way out refused {target}: {status}")
+        _answered(head, target)
     finally:
         if timeout == 0.0:
             sock.settimeout(0.0)
 
 
+# The same for an asyncio event loop's ``sock_connect`` (Windows' proactor connects by
+#   ConnectEx, never socket.connect): ``real`` (the loop class's own) to the way out, then the
+#   CONNECT through the loop's own sends and receives.
+# Errors: as _connect_through.
+async def _connect_through_async(loop, sock, real, way_out, host, port, name: str = "") -> None:
+    await real(loop, sock, way_out)
+    target, ask = _connect_head(host, port, name)
+    await loop.sock_sendall(sock, ask)
+    head = b""
+    while not head.endswith(b"\r\n\r\n"):
+        byte = await loop.sock_recv(sock, 1)
+        _answer_byte(byte, head, target)
+        head += byte
+    _answered(head, target)
+
+
+# Returns: (``host``:``port`` as a CONNECT names it, the CONNECT's head, naming ``name`` when
+#   it may be sent).
+def _connect_head(host: str, port: int, name: str) -> tuple[str, bytes]:
+    target = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+    named = f"X-Haskap-Name: {name}\r\n" if _plain_name(name) else ""
+    return target, f"CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n{named}\r\n".encode()
+
+
+# Errors: ConnectionResetError when the way out closed before answering (``byte`` empty) or
+#   answered more than a head may be (``head`` so far).
+def _answer_byte(byte: bytes, head: bytes, target: str) -> None:
+    if not byte or len(head) > 65536:
+        raise ConnectionResetError(f"Haskap's way out closed the connection to {target}")
+
+
+# Errors: ConnectionRefusedError unless the way out's answer ``head`` is a 200.
+def _answered(head: bytes, target: str) -> None:
+    status = head.split(b"\r\n", 1)[0].decode("latin-1", "replace")
+    if status.split(" ")[1:2] != ["200"]:
+        raise ConnectionRefusedError(f"Haskap's way out refused {target}: {status}")
+
+
+# Returns: Whether ``name`` is a host name that may be sent in a header (letters, digits, dots
+#   and hyphens).
+def _plain_name(name: str) -> bool:
+    return bool(name) and name.isascii() and all(c.isalnum() or c in ".-" for c in name)
+
+
+# Returns: Whether ``host`` is an IP address (not a name to look up).
+def _address(host: str) -> bool:
+    import ipaddress
+
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+    except ValueError:
+        return False
+    return True
+
+
+# Returns: The public IPv4 addresses Haskap's gate gives for ``name``, asked through the way
+#   out at ``way_out`` with ``connect`` (a RESOLVE, as Linux's in-jail resolver asks it).
+# Errors: socket.gaierror when the gate refuses it or gives none; OSError.
+def _resolved(connect, way_out, name: str) -> list[str]:
+    import json
+    import socket
+
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.settimeout(30)
+        connect(s, way_out)
+        s.sendall(f"RESOLVE {name} HTTP/1.1\r\n\r\n".encode("ascii"))
+        got = b""
+        while len(got) < 65536:
+            chunk = s.recv(4096)
+            if not chunk:
+                break
+            got += chunk
+    finally:
+        s.close()
+    head, _, body = got.partition(b"\r\n\r\n")
+    addresses = []
+    if head.startswith(b"HTTP/1.1 200"):
+        try:
+            addresses = [a for a in json.loads(body or b"[]") if isinstance(a, str)
+                         and _address(a) and ":" not in a]
+        except ValueError:
+            addresses = []
+    if not addresses:
+        raise socket.gaierror(socket.EAI_NONAME,
+                              f"Haskap's way out gave no public address for {name}")
+    return addresses
+
+
 # Carries each connection to a port of HASKAP_TUNNEL_PORTS (not to loopback) through the way out
 #   HASKAP_TUNNEL_WAY_OUT names: socket.connect (and connect_ex) of an IPv4 stream socket, and
 #   socket.getaddrinfo, which answers such a name with itself (the gate looks it up, as it
-#   does for a proxy's CONNECT), so a client that resolves first still connects by name.
+#   does for a proxy's CONNECT), so a client that resolves first still connects by name. And
+#   each to a port of HASKAP_TUNNEL_WEB (80 and 443, a run that reads the public web), with
+#   every name looked up (getaddrinfo, gethostbyname) asked of the gate (_resolved), each
+#   address it gives remembered with the name: a connection to one is CONNECTed through the
+#   way out naming it (X-Haskap-Name), as Linux's jail redirects it and its DNS queries
+#   (harness.runtime.netjail_forward).
 def _tunnel_ports() -> None:
     import socket
 
     try:
         ports = {int(p) for p in os.environ.get("HASKAP_TUNNEL_PORTS", "").split(",") if p}
+        web = {int(p) for p in os.environ.get("HASKAP_TUNNEL_WEB", "").split(",") if p} - ports
         host, _, port = os.environ.get("HASKAP_TUNNEL_WAY_OUT", "").rpartition(":")
         way_out = (host, int(port))
     except ValueError:
         return
-    if not ports or not host:
+    if not (ports or web) or not host:
         return
+    # {address the gate gave: the name it was looked up by}, for the CONNECT that names it.
+    looked_up: dict[str, str] = {}
     real_connect, real_connect_ex = socket.socket.connect, socket.socket.connect_ex
     real_getaddrinfo = socket.getaddrinfo
 
     def ours(sock, address) -> bool:
         return (sock.family == socket.AF_INET and sock.type == socket.SOCK_STREAM
                 and isinstance(address, tuple) and len(address) == 2
-                and _carried(address[0], address[1], ports))
+                and _carried(address[0], address[1], ports | web))
+
+    def through(sock, address) -> None:
+        host = str(address[0])
+        _connect_through(sock, real_connect, way_out, host, int(address[1]),
+                         looked_up.get(host, ""))
 
     def connect(self, address):
         if not ours(self, address):
             return real_connect(self, address)
-        _connect_through(self, real_connect, way_out, str(address[0]), int(address[1]))
+        through(self, address)
         return None
 
     def connect_ex(self, address):
         if not ours(self, address):
             return real_connect_ex(self, address)
         try:
-            _connect_through(self, real_connect, way_out, str(address[0]), int(address[1]))
+            through(self, address)
         except OSError as exc:
             return exc.errno or 10061        # WSAECONNREFUSED
         return 0
@@ -219,10 +326,55 @@ def _tunnel_ports() -> None:
                 and _carried(host, port, ports):
             return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "",
                      (host, int(port)))]
+        if family in (0, socket.AF_INET) and type in (0, socket.SOCK_STREAM) \
+                and looked_up_here(host):
+            number = 0 if port is None else port
+            if isinstance(number, str) and not number.isdigit():
+                number = socket.getservbyname(number, "tcp")
+            return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "",
+                     (a, int(number))) for a in look_up(host)]
         return real_getaddrinfo(host, port, family, type, proto, flags)
+
+    # Whether ``host`` is a name the gate looks up (a run that reads the public web: every
+    # name but this computer's own, as Linux's jail sends every DNS query to it).
+    def looked_up_here(host) -> bool:
+        return bool(web) and isinstance(host, str) and bool(host.strip(".")) \
+            and not _address(host) and host.lower().rstrip(".") != "localhost"
+
+    # The gate's addresses for ``host``, each remembered with its name.
+    def look_up(host: str) -> list[str]:
+        name = host.lower().rstrip(".")
+        found = _resolved(real_connect, way_out, name)
+        for a in found:
+            looked_up[a] = name
+        return found
+
+    real_by_name, real_by_name_ex = socket.gethostbyname, socket.gethostbyname_ex
+
+    def gethostbyname(host):
+        return look_up(host)[0] if looked_up_here(host) else real_by_name(host)
+
+    def gethostbyname_ex(host):
+        if not looked_up_here(host):
+            return real_by_name_ex(host)
+        return host, [], look_up(host)
 
     socket.socket.connect, socket.socket.connect_ex = connect, connect_ex
     socket.getaddrinfo = getaddrinfo
+    # asyncio's event loops connect without socket.connect (Windows' proactor by ConnectEx):
+    # an async client's connection to such a port is carried the same way.
+    from asyncio import proactor_events, selector_events
+
+    for cls in (selector_events.BaseSelectorEventLoop, proactor_events.BaseProactorEventLoop):
+        def sock_connect(self, sock, address, _real=cls.sock_connect):
+            if not ours(sock, address):
+                return _real(self, sock, address)
+            host = str(address[0])
+            return _connect_through_async(self, sock, _real, way_out, host, int(address[1]),
+                                          looked_up.get(host, ""))
+        cls.sock_connect = sock_connect
+    if web:
+        socket.gethostbyname, socket.gethostbyname_ex = gethostbyname, gethostbyname_ex
 
 
 # Sends each connection to a port of this computer's loopback that the jail serves on another

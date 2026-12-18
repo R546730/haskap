@@ -340,12 +340,17 @@ def kept_home(ctx) -> Path:
 # Returns: Its .env's text for ``ctx``: the accounts the person connected for it
 #   (harness.entries.accounts.env_for), one KEY="value" a line, its documented variables; and
 #   never everyone allowed on its gateway (GATEWAY_ALLOW_ALL_USERS false: only each bot's
-#   allowed users).
+#   allowed users). On Windows its webhook servers' ports and hosts are left to its environment,
+#   where Haskap gives each a port of the jail's own on loopback (harness.entries.inbound
+#   .inside; its .env would be read over them).
 def dotenv_text(ctx) -> str:
     from harness.entries import accounts
 
     lines = ['GATEWAY_ALLOW_ALL_USERS="false"']
     bots = bot_variables(ctx.entry.manifest) if ctx.entry_point.id in SURFACES else set()
+    if sys.platform == "win32":
+        bots |= {name for i in ctx.entry.manifest.network.inbound
+                 for name in (i.port_env, i.host_env)}
     for k, v in sorted(accounts.env_for(ctx.entry.manifest).items()):
         if k not in bots:
             lines.append(k + "=" + json.dumps(v))

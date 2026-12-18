@@ -143,7 +143,12 @@ def test_its_settings_go_through_haskaps_controls(tmp_path):
     line = pre[1]["hooks"][0]["command"]
     assert "claude_project_hook.py" in line and "Bash,Edit,Read" in line
     assert pre[1]["hooks"][0]["timeout"] == 30
-    assert doc["hooks"]["PostToolUse"][0]["hooks"][0]["command"].startswith(f"{shell} -c ")
+    post = doc["hooks"]["PostToolUse"][0]["hooks"][0]["command"]
+    if sys.platform == "win32":
+        # Windows: the PowerShell line that runs the checked shell (claude_settings.windows_hook).
+        assert post.startswith("& {") and f"'{shell}' '-c'" in post, post
+    else:
+        assert post.startswith(f"{shell} -c ")
     assert "Stop" not in doc["hooks"]
     assert doc["permissions"]["deny"] == ["Bash(rm:*)", "Bash(curl:*)"]
     assert doc["permissions"]["ask"] == ["Bash(git push:*)"]

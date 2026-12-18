@@ -319,12 +319,9 @@ pack:
         Its evaluation harness asks Anthropic's models through Haskap's proxy on the run's
         grant: on an Anthropic key, or on the Claude plan through the plan's own client; on
         other connections it needs an Anthropic key connected.
-    # Not on Windows: its `claude` is Haskap's nested Claude Code wrapper, which a Windows jail
-    # cannot name as a command (each pack tool there is a folder on PATH holding the program).
     - name: skill-creator
       path: skills/skill-creator
       risk: R1
-      platforms: [linux-x64, linux-arm64, darwin-arm64]
       note: >-
         Its claude -p runs the pinned Claude Code inside the run's sandbox under Haskap's
         controls, on the run's grant for Anthropic's models; it needs Claude Code installed.

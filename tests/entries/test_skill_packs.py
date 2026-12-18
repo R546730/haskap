@@ -35,11 +35,6 @@ from harness.entries.contract import RunContext
 from harness.machines import local_vm
 from tests.support.sources import assert_source
 
-NOT_WINDOWS = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "Claude Code runs only on Linux and macOS (its manifest names no Windows platform), and "
-    "these check bubblewrap's and Seatbelt's binds; the jail binding the pack read-only is "
-    "Claude Code's"))
-
 PERMISSIVE = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC"}
 # A copyleft pack the owner chose to offer, always run unmodified from its pinned source
 # (OpenMontage was dropped on 2026-11-15): Strudel (approved 2026-11-17), run as its
@@ -344,7 +339,6 @@ def test_codex_is_offered_the_packs_skills_read_only_and_only_them(tmp_path, mon
     ("claude-code", "no-such-pack", False, "no skill pack"),
     ("mini-swe-agent", "premortem", False, "does not run on"),
 ])
-@NOT_WINDOWS
 def test_the_broker_lets_a_host_read_only_a_pack_it_hosts(tmp_path, monkeypatch, host,
                                                           pack_id, ok, why):
     real_get = registry.get
@@ -358,9 +352,15 @@ def test_the_broker_lets_a_host_read_only_a_pack_it_hosts(tmp_path, monkeypatch,
     monkeypatch.setattr(install, "installed", lambda e: inst)
     monkeypatch.setattr(install, "interpreter_root", lambda p: None)
     skill = registry.entries()["premortem"].source_dir / "skills" / "premortem"
+    # Its program, never started here: /bin/true, or on Windows a program of the run's own
+    # (Windows has none of the jail's system programs).
+    true = "/bin/true"
+    if sys.platform == "win32":
+        (ws / "true.exe").write_bytes(b"MZ")
+        true = str(ws / "true.exe")
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[tmp_path / "run"])
     req = {"op": "launch", "entry": host, "pack": pack_id, "proxy_socket": "/tmp/relay.sock",
-           "plan": {"argv": ["/bin/true"], "env": {}, "chdir": str(ws),
+           "plan": {"argv": [true], "env": {}, "chdir": str(ws),
                     "ro": [str(skill)], "rw": [str(ws)]}}
     if ok:
         cmd, _env, _tok = b.command(req)
@@ -369,6 +369,12 @@ def test_the_broker_lets_a_host_read_only_a_pack_it_hosts(tmp_path, monkeypatch,
             real = os.path.realpath(skill)
             assert f'(allow file-read* (subpath "{real}"))' in cmd[2]
             assert f'(allow file-write* (subpath "{real}"))' not in cmd[2]
+            return
+        if sys.platform == "win32":
+            # Windows' sandbox: its folder granted to read, never to write.
+            grants = {os.path.normcase(os.path.realpath(p)): a
+                      for p, a in b._commanded[-1].win.plan["grants"]}
+            assert grants.get(os.path.normcase(os.path.realpath(skill))) == "read", grants
             return
         i = cmd.index(str(skill.resolve()))
         assert cmd[i - 1] == "--ro-bind"

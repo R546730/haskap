@@ -127,7 +127,7 @@ TOOLS = (*SHELLS, "Read", "Edit", "Write", "MultiEdit", "Glob", "Grep", "LS", "N
 # the jail rewrites (a hook's line in its settings is not); each MCP server's value, by a
 # variable of its own (MCP_VALUE).
 HOOK_SHELL = {"shell": "powershell"} if sys.platform == "win32" else {}
-METER_SOCKET_ENV = "HASKAP_METER_SOCKET"
+METER_SOCKET_ENV = "HASKAP_METER_SOCKET"  # (harness.entries.meter_service.SOCKET_ENV)
 MCP_VALUE = "HASKAP_MCP_{}_{}"
 # Its stream kept whole in its scratch where there is no /bin/sh (Windows): the system Python
 # starts the program with the arguments it is given, its output the stream, its status its own.

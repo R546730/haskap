@@ -545,6 +545,12 @@ def _broker_req(tmp_path, monkeypatch, pack: str = "scientific-skills"):
     # A stand-in of Scientific Skills' installed Python environment (DeepSpot-M's part's cache).
     (inst / "venv" / "bin" / "python3").write_text("#!/bin/sh\n")
     (ptmp / "relay.sock").touch()
+    # Its program, never started here: /bin/true, or on Windows a program of the run's own
+    # (Windows has none of the jail's system programs).
+    true = "/bin/true"
+    if sys.platform == "win32":
+        (ws / "true.exe").write_bytes(b"MZ")
+        true = str(ws / "true.exe")
     monkeypatch.setattr(install, "installed", lambda e: inst)
     monkeypatch.setattr(install, "interpreter_root", lambda p: None)
     # (Scientific Skills' many programs are not in this stand-in installation: none is given.)
@@ -570,7 +576,7 @@ def _broker_req(tmp_path, monkeypatch, pack: str = "scientific-skills"):
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[tmp_path / "run"])
     return b, {"op": "launch", "entry": "claude-code", "proxy_socket": "/tmp/relay.sock",
                **({"pack": pack} if pack else {}),
-               "plan": {"argv": ["/bin/true"], "env": {"HF_HUB_CACHE": "/tmp/own"},
+               "plan": {"argv": [true], "env": {"HF_HUB_CACHE": "/tmp/own"},
                         "chdir": str(ws), "ro": [], "rw": [str(ws)]}}
 
 
@@ -578,7 +584,27 @@ def _binds(cmd: list[str]) -> list[tuple[str, str]]:
     return [(cmd[i + 1], cmd[i + 2]) for i, a in enumerate(cmd) if a == "--bind"]
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="runs /bin/true in a Linux jail")
+# Returns: The places launch ``got`` (broker._Launch, its jail made: cmd) binds, (where it is,
+#   where its jail names it): bubblewrap's arguments; on Windows, whose jail has no mounts
+#   (harness.runtime.windows_jail), the places its layout asks for.
+def _bound(got, cmd: list[str]) -> list[tuple[str, str]]:
+    if sys.platform != "win32":
+        return _binds(cmd)
+    return [(str(m[1]), str(m[2])) for m in got.layout.mounts if str(m[0]) == "--bind"]
+
+
+# Checks that on Windows launch ``got`` (its jail made) is given its model cache's ``hub``
+#   folder to write, and is told it where it really is (its jail shows it at its own place).
+def _granted_on_windows(got, hub: str) -> None:
+    if sys.platform != "win32":
+        return
+    env = got.win.rewrite_env(got.env)
+    real = os.path.realpath(hub)
+    assert env["HF_HUB_CACHE"] == env["HUGGINGFACE_HUB_CACHE"] == real, env
+    grants = {os.path.normcase(p): a for p, a in got.win.plan["grants"]}
+    assert grants.get(os.path.normcase(real)) == "write", grants
+
+
 def test_the_broker_binds_it_at_its_one_place_only_for_an_entry_that_keeps_one(tc, tmp_path,
                                                                               monkeypatch):
     if _deepspot().source_refusal():
@@ -593,20 +619,22 @@ def test_the_broker_binds_it_at_its_one_place_only_for_an_entry_that_keeps_one(t
         repo = "models--ratschlab--DeepSpotM"
         # Bound read-write at its one fixed place, its variables over the run's own: its other
         # downloads' folder there, and DeepSpot-M's checked files over their place in it.
-        binds = _binds(cmd)
+        binds = _bound(got, cmd)
         mine = [b for b in binds if b[1].startswith(entry_cache.INSIDE)]
         assert mine == [(hub, entry_cache.INSIDE),
                         (f"{files}/{repo}", f"{entry_cache.INSIDE}/{repo}")], mine
         assert got.env["HF_HUB_CACHE"] == got.env["HUGGINGFACE_HUB_CACHE"] == entry_cache.INSIDE
         assert "HF_HOME" not in got.env
+        _granted_on_windows(got, hub)
         assert got.cache_report["phase"] == "checked" and entry_cache.in_use("scientific-skills")
         # Its folder is the only place added: the run's writable places are as they were.
-        added = {s for s, _d in _binds(cmd)} - {str((tmp_path / "run" / "ws").resolve())}
+        added = {s for s, _d in binds} - {str((tmp_path / "run" / "ws").resolve())}
         assert {hub, f"{files}/{repo}"} <= added
         assert not any(Path(s) == entry_cache.folder("scientific-skills").resolve() for s in added)
         # A second launch of it meanwhile is not given it, and says so.
         other = b._launch(req)
-        assert entry_cache.INSIDE not in other.cmd() and other.cache_report["phase"] == "busy"
+        assert entry_cache.INSIDE not in other.cmd() + [d for _s, d in _bound(other, [])]
+        assert other.cache_report["phase"] == "busy"
         assert other.env.get("HF_HUB_CACHE") == "/tmp/own"
         other.unmake()
     finally:
@@ -619,12 +647,13 @@ def test_the_broker_binds_it_at_its_one_place_only_for_an_entry_that_keeps_one(t
     remote.unmake()
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="runs /bin/true in a Linux jail")
 def test_an_entry_that_keeps_none_gets_no_cache_and_a_run_cannot_name_it(tc, tmp_path,
                                                                         monkeypatch):
     b, req = _broker_req(tmp_path, monkeypatch, pack="")
     got = b._launch(req)
-    assert entry_cache.INSIDE not in got.cmd() and got.cache_report is None
+    cmd = got.cmd()
+    assert entry_cache.INSIDE not in cmd + [d for _s, d in _bound(got, cmd)]
+    assert got.cache_report is None
     assert got.env["HF_HUB_CACHE"] == "/tmp/own"
     got.unmake()
     # Its folder is never one of the places a run may name, to read or to write.

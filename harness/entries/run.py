@@ -786,12 +786,18 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
         target_addr = _target_addr(m, inputs)
         services = run_services(m, pack)
         # Its servers the person's own services call into, where their accounts are
-        # connected (manifest network.inbound): listened for on this computer, on Linux (a Mac
-        # jail has no network of its own to carry them into); not on a machine.
+        # connected (manifest network.inbound): listened for on this computer, on Linux and
+        # Windows (a Mac jail has no network of its own to carry them into); not on a machine.
+        # On Windows its server listens at a port of its own in the jail (inbound.inside).
         from harness.entries import inbound
 
-        inbound_at = (inbound.listeners(m) if sys.platform.startswith("linux") and not machine
+        inbound_at = (inbound.listeners(m) if inbound.carried(sys.platform) and not machine
                       else [])
+        inbound_ports, inbound_env = inbound.inside(m, inbound_at)
+        if inbound_env:
+            from dataclasses import replace as _replace_inbound
+
+            plan = _replace_inbound(plan, env={**dict(plan.env), **inbound_env})
         # Where it cannot be carried (a Mac, Windows, a machine), said, not left to receive
         # nothing without a word.
         for words in inbound.unavailable(m, sys.platform, machine):
@@ -1045,12 +1051,14 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
                 # Its servers the person's own services call into (manifest network.inbound):
                 # the bridge's folder in its jail and their ports there.
                 **({"inbound_dir": str(scratch / inbound.DIR),
-                    "inbound_ports": [p for _h, p, _a in inbound_at]} if inbound_at else {}),
+                    "inbound_ports": [inbound_ports[p] for _h, p, _a in inbound_at]}
+                   if inbound_at else {}),
             }
             if inbound_at:
                 # Listened for on this computer while it runs, each connection carried in.
                 try:
-                    stack.enter_context(inbound.serve(inbound_at, scratch / inbound.DIR, emit))
+                    stack.enter_context(inbound.serve(inbound_at, scratch / inbound.DIR, emit,
+                                                      inbound_ports))
                 except OSError as exc:
                     raise EntryRefused("{name}: {error}", name=m.name, error=str(exc)) from exc
             if exposed_at is not None:

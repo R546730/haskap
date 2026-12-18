@@ -44,8 +44,6 @@ ROOT = Path(__file__).resolve().parents[2]
 CLIENT = ROOT / "adapters" / "_shared" / "injail" / "signin_hold.py"
 # The Python a jail runs Haskap's helpers with: the jail's system one, on Windows Haskap's own.
 JAIL_PYTHON = "/usr/bin/python3" if sys.platform != "win32" else cc.system_python()
-# A program that does nothing and succeeds.
-TRUE = "/bin/true" if sys.platform != "win32" else "C:/Windows/System32/whoami.exe"
 # A program that prints its arguments, then the variable naming the sign-in socket.
 ECHO = ("import os, sys; print(' '.join(sys.argv[1:])); "
         "print('HASKAP_SIGNIN_SOCKET=' + os.environ.get('HASKAP_SIGNIN_SOCKET', ''))")
@@ -194,6 +192,12 @@ def test_the_broker_holds_the_sign_in_for_a_jail_that_gets_it(tmp_path, monkeypa
     for d in (signin, inst, ws, ptmp):
         d.mkdir(parents=True)
     (ptmp / "relay.sock").touch()
+    # Its program, never started here: /bin/true, or on Windows a program of the run's own
+    # (Windows has none of the jail's system programs).
+    true = "/bin/true"
+    if sys.platform == "win32":
+        (ws / "true.exe").write_bytes(b"MZ")
+        true = str(ws / "true.exe")
     monkeypatch.setenv("HASKAP_CLAUDE_CODE_HOME", str(home))
     fake = SimpleNamespace(
         id=entry_id, source_dir=None, adapter_dir=tmp_path,
@@ -203,7 +207,7 @@ def test_the_broker_holds_the_sign_in_for_a_jail_that_gets_it(tmp_path, monkeypa
     monkeypatch.setattr(install, "interpreter_root", lambda p: None)
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[tmp_path / "run"])
     req = {"op": "launch", "entry": entry_id, "signin": asked, "proxy_socket": "/tmp/relay.sock",
-           "plan": {"argv": [TRUE], "env": {}, "chdir": str(ws), "ro": [],
+           "plan": {"argv": [true], "env": {}, "chdir": str(ws), "ro": [],
                     "rw": [str(ws), *([str(signin)] if asked else [])]}}
     got = b._launch(req)
     try:
@@ -291,6 +295,33 @@ def test_the_wrapper_and_client_find_the_socket_the_jail_names(tmp_path, monkeyp
     assert f"{signin_hold.SOCKET_ENV}={service.path}\n" in done.stdout
 
 
+# On Windows, which has no /run, an agent's wrapper takes the sockets of the jail's /run (Haskap's
+# check, its meter) from the environment it is started with, where the jail says they really are
+# (host_agents.JAIL_PLACES); elsewhere it names them at /run, whatever it is given.
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+def test_a_wrapper_takes_the_jails_sockets_where_the_jail_names_them(tmp_path, monkeypatch,
+                                                                     platform):
+    from adapters._shared import host_agents
+
+    sh = _sh()
+    monkeypatch.setattr(sys, "platform", platform)
+    text = host_agents.wrapper_text(host_agents.Hosted(
+        host="claude-code", command="claude", binary=Path("/bin/echo"), flags=(),
+        env={"HASKAP_RISK_SOCKET": "/run/haskap-risk.sock",
+             "HASKAP_METER_SOCKET": "/run/haskap-meter.sock", "LANG": "C.UTF-8"},
+        bin_dir=tmp_path, ro=(), rw=()))
+    monkeypatch.undo()
+    export = next(ln for ln in text.splitlines() if ln.startswith("export "))
+    there = str(tmp_path / "risk.sock")
+    said = subprocess.run([*sh, export + '; printf "%s|%s|%s" "$HASKAP_RISK_SOCKET" '
+                           '"$HASKAP_METER_SOCKET" "$LANG"'], capture_output=True, text=True,
+                          timeout=30, check=True,
+                          env={**os.environ, "HASKAP_RISK_SOCKET": there,
+                               "LANG": "elsewhere"}).stdout
+    risk = there if platform == "win32" else "/run/haskap-risk.sock"
+    assert said == f"{risk}|/run/haskap-meter.sock|C.UTF-8", said
+
+
 # A Claude Code that writes no transcript (Bernstein's, --no-session-persistence) is known to be
 # answered by the command check its own hook asks for: that hold alone is let go, at the word of
 # a process that runs under that Claude Code, never of another.
@@ -325,7 +356,11 @@ def test_a_claude_code_that_asks_for_a_command_has_been_answered(tmp_path, monke
             "c.sendall(chr(123).encode() + b\\'\"op\": \"answered\"}\\' + chr(10).encode())\\n"
             "c.recv(1)', sys.argv[1], sys.argv[2]])\n"
             "print('said', flush=True); sys.stdin.readline()\n")
-    procs = [subprocess.Popen([sys.executable, "-c", code, str(service.path),
+    # (Each the interpreter itself, which the service knows by its process id: a virtual
+    # environment's python.exe on Windows only starts it.)
+    python = getattr(sys, "_base_executable", sys.executable) if sys.platform == "win32" \
+        else sys.executable
+    procs = [subprocess.Popen([python, "-c", code, str(service.path),
                                str(CLIENT.parent)], text=True,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE) for _ in range(2)]
     try:

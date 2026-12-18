@@ -246,9 +246,15 @@ def test_the_broker_gives_the_host_cad_and_its_switches_never_over_the_hosts(
     ptmp.mkdir()
     (ptmp / "relay.sock").touch()
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[tmp_path / "run"])
+    # (On Windows a program of the run's own: Windows has no /bin/true, and the jail is only
+    # built here, never started.)
+    true = "/bin/true"
+    if sys.platform == "win32":
+        (ws / "true.exe").write_bytes(b"MZ")
+        true = str(ws / "true.exe")
     req = {"op": "launch", "entry": "claude-code", "pack": "text-to-cad",
            "proxy_socket": "/tmp/relay.sock",
-           "plan": {"argv": ["/bin/true"], "env": {"DO_NOT_TRACK": "host's"},
+           "plan": {"argv": [true], "env": {"DO_NOT_TRACK": "host's"},
                     "chdir": str(ws), "ro": [], "rw": [str(ws)]}}
 
     class Screen:
@@ -258,6 +264,9 @@ def test_the_broker_gives_the_host_cad_and_its_switches_never_over_the_hosts(
         def env(self):
             return {"DISPLAY": ":99"}
 
+    if sys.platform == "win32":
+        _on_windows(b, req, inst)
+        return
     cmd, env, _tok = b.command(req, display=Screen())
     pairs = list(zip(cmd, cmd[1:], cmd[2:], strict=False))
     assert ("--symlink", str((inst / "venv" / "bin" / "cad").resolve()),
@@ -273,6 +282,29 @@ def test_the_broker_gives_the_host_cad_and_its_switches_never_over_the_hosts(
     # A host run without the pack gets none of it.
     _cmd, bare, _tok = b.command({**req, "pack": ""}, display=Screen())
     assert "CAD_TELEMETRY" not in bare and packs.TOOLS_INSIDE not in bare["PATH"]
+
+
+# Windows: the host's cad is its install's own cad.exe, shown at the pack's tools place and first
+# on its PATH; the pinned source and the install are read, never written; its switches are
+# given; it needs a desktop of its own; a run without the pack gets none of it.
+def _on_windows(b, req: dict, inst: Path) -> None:
+    from harness.runtime import display
+
+    real = lambda p: os.path.normcase(os.path.realpath(p))
+    _cmd, env, _tok = b.command(req, display=display.WindowsDesktop())
+    plan = b._commanded[-1].win.plan
+    scripts = inst / "venv" / "Scripts"
+    shown = {a: real(r) for a, r in plan["aliases"]}
+    assert shown.get(f"{packs.TOOLS_INSIDE}/cad") == real(scripts / "cad.exe"), shown
+    assert real(env["PATH"].split(";")[0]) == real(scripts)
+    grants = {real(p): a for p, a in plan["grants"]}
+    assert grants.get(real(_entry().source_dir)) == "read" and grants.get(real(inst)) == "read"
+    assert env["CAD_TELEMETRY"] == "0" and env["CAD_UPDATE_CHECK"] == "0"
+    assert env["DO_NOT_TRACK"] == "host's"
+    with pytest.raises(broker.Refused, match="virtual display"):
+        b.command(req)
+    _cmd, bare, _tok = b.command({**req, "pack": ""}, display=display.WindowsDesktop())
+    assert "CAD_TELEMETRY" not in bare and str(scripts) not in bare["PATH"]
 
 
 def _ready() -> bool:

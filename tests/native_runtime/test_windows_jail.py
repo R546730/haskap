@@ -767,6 +767,77 @@ def test_python_reaches_a_carried_port_through_the_way_out_by_name(tmp_path, mon
                                         "not carried", "3"], (p.stdout, p.stderr[-1500:])
 
 
+# Checks, in a real AppContainer of this PC, that for a run that reads the public web
+# (HASKAP_TUNNEL_WEB) a Python program that sets no proxy looks a page's host up through the
+# way out (a RESOLVE), gets the gate's public addresses, as claude-seo's own check wants them,
+# and connects to one through it as a CONNECT naming that host, an asyncio client (whose loop
+# connects by ConnectEx) too; a name the gate refuses is not found; another port, and its own
+# loopback, are not carried.
+@pytest.mark.skipif(sys.platform != "win32" or bool(windows_jail.problem()),
+                    reason="Windows' sandbox")
+def test_python_reaches_the_public_web_through_the_way_out_without_a_proxy(tmp_path):
+    import subprocess
+
+    work = tmp_path / "w"
+    work.mkdir()
+    port = windows_jail.free_port()
+    # A stand-in way out in the same container: it gives farm.example.org one public address,
+    # refuses every other name, and answers a CONNECT to that address on 443.
+    code = (
+        "import socket, threading\n"
+        "srv = socket.socket(); srv.bind(('127.0.0.1', PORT)); srv.listen(8)\n"
+        "asked = []\n"
+        "def serve():\n"
+        "    while True:\n"
+        "        c, _ = srv.accept(); head = b''\n"
+        "        while b'\\r\\n\\r\\n' not in head: head += c.recv(1)\n"
+        "        lines = head.decode().split('\\r\\n'); asked.append(lines[0])\n"
+        "        named = [x for x in lines if x.startswith('X-Haskap-Name:')]\n"
+        "        if lines[0] == 'RESOLVE farm.example.org HTTP/1.1':\n"
+        "            c.sendall(b'HTTP/1.1 200 OK\\r\\nContent-Length: 17\\r\\n\\r\\n[\"93.184.215.14\"]')\n"
+        "        elif lines[0].startswith('CONNECT 93.184.215.14:443 '):\n"
+        "            c.sendall(b'HTTP/1.1 200 Connection established\\r\\n\\r\\n')\n"
+        "            c.sendall(named[0].encode() + b' ' + c.recv(100))\n"
+        "        else:\n"
+        "            c.sendall(b'HTTP/1.1 403 Forbidden\\r\\n\\r\\n')\n"
+        "        c.close()\n"
+        "threading.Thread(target=serve, daemon=True).start()\n"
+        "found = socket.getaddrinfo('farm.example.org', 443, socket.AF_UNSPEC, socket.SOCK_STREAM)\n"
+        "print(sorted({f[4][0] for f in found}))\n"
+        "s = socket.create_connection(('farm.example.org', 443), timeout=10)\n"
+        "s.sendall(b'hello'); print(s.recv(100).decode())\n"
+        "import asyncio\n"
+        "async def fetch():\n"
+        "    r, w = await asyncio.open_connection('farm.example.org', 443)\n"
+        "    w.write(b'async'); await w.drain(); print((await r.read(100)).decode()); w.close()\n"
+        "asyncio.run(fetch())\n"
+        "try:\n"
+        "    socket.getaddrinfo('private.example.org', 443)\n"
+        "except socket.gaierror:\n"
+        "    print('not found')\n"
+        "try:\n"
+        "    socket.create_connection(('93.184.215.14', 8443), timeout=5)\n"
+        "except OSError:\n"
+        "    print('not carried')\n"
+        "try:\n"
+        "    socket.create_connection(('127.0.0.1', 443), timeout=5)\n"
+        "except OSError:\n"
+        "    print('not carried')\n"
+        "print([a for a in asked if ':8443' in a or '127.0.0.1' in a])\n").replace("PORT", str(port))
+    layout = jail.JailSpec(chdir=work, mounts=(
+        jail.rw(work), ("--unshare-net",), ("--setenv", "HASKAP_TUNNEL_WEB", "80,443"),
+        ("--setenv", "HASKAP_TUNNEL_WAY_OUT", f"127.0.0.1:{port}")))
+    argv = jail.argv(layout, ["/usr/bin/python3", "-c", code], missing=RuntimeError("no sandbox"))
+    env = {k: os.environ[k] for k in ("SystemRoot", "LOCALAPPDATA") if k in os.environ}
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=300, env=env, cwd=work,
+                       check=False)
+    assert p.returncode == 0, (p.stdout, p.stderr[-1500:])
+    assert p.stdout.split("\n")[:7] == [
+        "['93.184.215.14']", "X-Haskap-Name: farm.example.org hello",
+        "X-Haskap-Name: farm.example.org async", "not found", "not carried", "not carried",
+        "[]"], (p.stdout, p.stderr[-1500:])
+
+
 # Checks, in a real AppContainer of this PC, that a program reaches a Unix socket of Haskap's the
 # jail is given to serve (windows_jail.SERVE_MOUNT, as the browser relay's) at the loopback
 # address its environment names, through the forwarder in its container, with no network.

@@ -33,6 +33,9 @@ from pathlib import Path
 from harness.runtime import file_lock, sock_compat
 
 SOCKET_INSIDE = "/run/haskap-meter.sock"
+# The variable naming it where the jail has it, on a Mac or Windows, which have no /run: the
+# jail's environment gives where it really is (harness.entries.broker).
+SOCKET_ENV = "HASKAP_METER_SOCKET"
 RECORD = "meter.json"
 MAX_REQUEST = 4 * 1024 * 1024
 MAX_IDS = 100_000

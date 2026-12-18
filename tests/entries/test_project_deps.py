@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -101,17 +102,19 @@ def test_a_failed_install_leaves_the_entry_without_them(world):
                    for p in (Path(ctx.entry.id),))
 
 
-# (They are given to the Linux and macOS entries that run a project's code, Pynguin, mutmut and
-# CrewAI, whose jails join PYTHONPATH with ":".)
+# (They are given to the entries that run a project's code, Pynguin, mutmut and CrewAI, whose
+# jails join PYTHONPATH with the system's separator: ":", and ";" on Windows.)
 def test_a_python_started_with_them_finds_them_after_its_own(world, tmp_path):
     ctx, project, _asked, _result = world
     (project / "requirements.txt").write_text("humanize\n", encoding="utf-8")
     deps = project_deps.install(ctx, Path(sys.executable), project)
     env = project_deps.env(deps, "/shim")
-    assert env["PYTHONPATH"].split(":")[0] == "/shim"
+    assert env["PYTHONPATH"].split(os.pathsep)[0] == "/shim"
     assert set(project_deps.ro(deps)) == {deps.folder, project_deps.INJAIL}
     out = subprocess.run(
         [sys.executable, "-c", ("import sys, humanize; print(humanize.NAME); "
                                "print(sys.path.index(sys.argv[1]) > 0)"), env[project_deps.ENV]],
-        env={"PATH": "/usr/bin:/bin", **env}, capture_output=True, text=True, check=True)
+        env={"PATH": "/usr/bin:/bin", **env,
+             **({"SYSTEMROOT": os.environ["SYSTEMROOT"]} if sys.platform == "win32" else {})},
+        capture_output=True, text=True, check=True)
     assert out.stdout.split() == ["from", "the", "project", "True"]
