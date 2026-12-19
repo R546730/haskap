@@ -14,11 +14,16 @@
 #   PATH and the Hub cache offline, and naming nothing when no part is installed (a computer
 #   without an NVIDIA GPU). The manifest refuses a checkout variable of Haskap's own and a hub
 #   that is not <org>/<repo>@<commit>. Its parts' builds: kimodo-viser's web client built before
-#   its wheel (--npm), and mesh's Eigen submodules from GitHub's archives of their commits.
+#   its wheel (--npm), and mesh's Eigen submodules from GitHub's archives of their commits. On
+#   Windows (harness.runtime.anchored's Windows form): the same copy kept until its set changes,
+#   a set's folder laid out as a junction and a set's file (and a Hub snapshot's) as a copy, and
+#   the junctions, hard links and symbolic links a jail plants in it never followed, each
+#   removed itself.
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -32,13 +37,23 @@ REV = "d26bb61231c349cf6b7896fa83353113880e1ba3"
 
 @pytest.fixture
 def godogen(tmp_path, monkeypatch):
-    from harness import paths
-
     if sys.platform == "win32":
-        # (The tests of its manifest alone run everywhere.)
-        pytest.skip("Godogen, the one pack with a checkout, runs only on Linux (its manifest "
-                    "names linux-x64 alone): its checkout is made with descriptor-relative "
-                    "opens Windows has not")
+        # (Its links are symbolic links in these; Windows' own cases, with junctions and
+        # copies, use godogen_anywhere below.)
+        pytest.skip("these check the checkout's symbolic links and the Linux broker's binds")
+    return _stand_in(tmp_path, monkeypatch)
+
+
+# Godogen with a stand-in installation and godogen_assets here, on any system.
+@pytest.fixture
+def godogen_anywhere(tmp_path, monkeypatch):
+    return _stand_in(tmp_path, monkeypatch)
+
+
+# Returns: (godogen's entry, its stand-in installation, {set: its stand-in folder}), godogen_assets
+#   laid out as its optional data set is once fetched, Haskap's data in ``tmp_path``.
+def _stand_in(tmp_path, monkeypatch):
+    from harness import paths
 
     root = tmp_path / "install"
     root.mkdir()
@@ -501,3 +516,125 @@ def test_godogen_assets_is_asked_about_once_before_the_sets_laid_out_in_it(godog
     else:
         # Asked once and not answered: never asked about on a run again.
         assert fetched == [] and not ask_person.pending(second) and not ask_person.ended(second)
+
+
+# Lays out godogen's Blender and Make-It-Animatable sets (and Qwen-Image's Hub snapshot) in
+#   ``tmp_path``'s stand-in store, each file holding its own name, and names them here.
+def _sets_here(e, here, tmp_path, names=("blender", "make-it-animatable", "qwen-image")):
+    sets = e.manifest.install.optional_data
+    for name in names:
+        ready = tmp_path / "store" / name
+        for f in sets[name].files:
+            p = ready / f.to
+            p.parent.mkdir(parents=True, exist_ok=True)
+            if f.unpack == "file" or sets[name].hub:
+                p.write_text(f.to, encoding="utf-8")
+            else:
+                p.mkdir()
+        here[name] = ready
+
+
+windows_only = pytest.mark.skipif(sys.platform != "win32", reason="Windows' junctions and copies")
+
+
+# On Windows the checkout is the same writable copy kept until its set changes; a set's folder
+# is laid out as a junction to it (made through the held folder), a set's file and a Hub
+# snapshot's file as a copy (an ordinary user may make no symbolic link), each removed again
+# with its set.
+@windows_only
+def test_on_windows_a_sets_folder_is_a_junction_and_its_file_a_copy(godogen_anywhere, tmp_path):
+    e, _root, here = godogen_anywhere
+    _sets_here(e, here, tmp_path)
+    where = packs.prepare_checkout(e)
+    assert (where / "image" / "cli.py").read_text(encoding="utf-8") == "print('cli')\n"
+    (where / "image" / "cli.py").write_text("tuned by the host\n", encoding="utf-8")
+    assert (where / "image" / ".venv").is_dir() and not (where / "image" / ".venv").is_junction()
+    blender = where / "deps" / "blender"
+    assert blender.is_junction() and blender.resolve() == (tmp_path / "store" / "blender" /
+                                                           "blender").resolve()
+    weights = where / "rig" / "Make-It-Animatable" / "output" / "best" / "new" / "bw.pth"
+    assert not weights.is_symlink() and weights.read_text(encoding="utf-8") == "output/best/new/bw.pth"
+    snap = where / "hf-hub" / "models--Qwen--Qwen-Image-2.1" / "snapshots" / REV
+    assert (snap / "transformer" / "config.json").read_text(encoding="utf-8") == \
+        "transformer/config.json"
+    packs.prepare_checkout(e)
+    assert (where / "image" / "cli.py").read_text(encoding="utf-8") == "tuned by the host\n"
+    del here["make-it-animatable"]
+    packs.prepare_checkout(e)
+    assert not weights.exists() and blender.is_junction()
+    assert (tmp_path / "store" / "make-it-animatable" / "output" / "best" / "new" /
+            "bw.pth").read_text(encoding="utf-8") == "output/best/new/bw.pth"
+
+
+# On Windows, what a jail plants in the checkout (a junction at the marker, at a part's .venv,
+# at a data link's folder and at the hub, a hard link at a pinned file, a symbolic link at a
+# pinned file where this user may make one) never sends the next prepare_checkout out of it:
+# each is removed itself, the person's folders and files untouched, the layout made again.
+@windows_only
+def test_on_windows_junctions_a_jail_plants_in_the_checkout_are_never_followed(godogen_anywhere,
+                                                                              tmp_path):
+    import _winapi
+    import shutil
+
+    e, _root, here = godogen_anywhere
+    _sets_here(e, here, tmp_path, ("blender", "make-it-animatable"))
+    where = packs.prepare_checkout(e)
+    home = tmp_path / "home"
+    (home / "elsewhere").mkdir(parents=True)
+    (home / "elsewhere" / ".gitkeep").write_text("keep\n", encoding="utf-8")
+    (home / "venv-file").write_text("the person's own venv-file\n", encoding="utf-8")
+    (home / ".profile").write_text("the person's own .profile\n", encoding="utf-8")
+    (where / packs.CHECKOUT_MARK).unlink()
+    _winapi.CreateJunction(str(home / "elsewhere"), str(where / packs.CHECKOUT_MARK))
+    (where / "image" / ".venv").rmdir()
+    _winapi.CreateJunction(str(home / "elsewhere"), str(where / "image" / ".venv"))
+    (where / "bin" / "qwen-image").unlink()
+    os.link(home / "venv-file", where / "bin" / "qwen-image")
+    data = where / "rig" / "Make-It-Animatable" / "data"
+    shutil.rmtree(data)
+    _winapi.CreateJunction(str(home / "elsewhere"), str(data))
+    os.rmdir(where / "deps" / "blender")
+    (where / "deps").rmdir()
+    _winapi.CreateJunction(str(home), str(where / "deps"))
+    symlinked = True
+    (where / "image" / "cli.py").unlink()
+    try:
+        os.symlink(home / ".profile", where / "image" / "cli.py")
+    except OSError:
+        symlinked = False
+        (where / "image" / "cli.py").write_text("print('cli')\n", encoding="utf-8")
+    packs.prepare_checkout(e)
+    assert sorted(x.name for x in (home / "elsewhere").iterdir()) == [".gitkeep"]
+    assert (home / "elsewhere" / ".gitkeep").read_text(encoding="utf-8") == "keep\n"
+    assert (home / "venv-file").read_text(encoding="utf-8") == "the person's own venv-file\n"
+    assert (home / ".profile").read_text(encoding="utf-8") == "the person's own .profile\n"
+    assert sorted(x.name for x in home.iterdir()) == [".profile", "elsewhere", "venv-file"]
+    mark = where / packs.CHECKOUT_MARK
+    assert not mark.is_junction() and mark.read_text(encoding="utf-8").strip().endswith(
+        "godogen_assets")
+    venv = where / "image" / ".venv"
+    assert venv.is_dir() and not venv.is_junction() and not any(venv.iterdir())
+    assert (where / "bin" / "qwen-image").stat().st_nlink == 1
+    assert not data.is_junction() and (data / ".gitkeep").read_text(encoding="utf-8") == \
+        "data/.gitkeep"
+    assert not (where / "deps").is_junction() and (where / "deps" / "blender").is_junction()
+    if symlinked:
+        assert not (where / "image" / "cli.py").is_symlink()
+        assert (where / "image" / "cli.py").read_text(encoding="utf-8") == "print('cli')\n"
+    hub = where / "hf-hub"
+    shutil.rmtree(hub)
+    _winapi.CreateJunction(str(home / "elsewhere"), str(hub))
+    packs.prepare_checkout(e)
+    assert hub.is_dir() and not hub.is_junction()
+    assert sorted(x.name for x in (home / "elsewhere").iterdir()) == [".gitkeep"]
+
+
+# A data set whose file resolves outside its own folder (a link in the set to elsewhere) is
+# never laid out in the checkout.
+def test_a_sets_file_outside_its_folder_is_refused(tmp_path):
+    ready = tmp_path / "set"
+    (ready / "sub").mkdir(parents=True)
+    (ready / "sub" / "f.bin").write_bytes(b"x")
+    assert packs._in_set(ready, "sub/f.bin") == (ready / "sub" / "f.bin").resolve()
+    with pytest.raises(ValueError):
+        packs._in_set(ready, "../elsewhere")

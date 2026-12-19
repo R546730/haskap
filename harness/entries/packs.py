@@ -1267,7 +1267,11 @@ def checkout_source(pack: registry.Entry) -> Path | None:
 # a link, file or anything else where a folder of the layout belongs is removed (the entry
 # itself) and the folder made; each file the copy or the hub writes is made anew (the old
 # entry removed, the new one created exclusively), never written through; the marker is read
-# without following a link.
+# without following a link. Every step is harness.runtime.anchored's, the same on Windows (each
+# entry opened by its name in a held folder's handle, a junction taken for a link): there a
+# set's folder is laid out as a junction to it and a set's file as a copy (anchored.link_at),
+# since an ordinary user may make no symbolic link; a link in the source has no Windows form and
+# is refused.
 # Returns: The checkout's folder, or None for a pack without one or without its source
 #   (checkout_source).
 # Errors: ValueError when it is not installed as pinned, or its source is outside it;
@@ -1324,7 +1328,7 @@ def prepare_checkout(pack: registry.Entry) -> Path | None:
                     for f in od.files:
                         with _beneath(hub, f"{model}/snapshots/{commit}/{f.to}") as (at, ln):
                             _clear(at, ln)
-                            os.symlink((ready / f.to).resolve(), ln, dir_fd=at)
+                            anchored.link_at(at, ln, _in_set(ready, f.to))
             finally:
                 os.close(hub)
         for where, set_name in sorted(c.data.items()):
@@ -1338,43 +1342,43 @@ def prepare_checkout(pack: registry.Entry) -> Path | None:
                     continue
                 with _beneath(top, rel) as (d, ln):
                     _clear(d, ln)
-                    os.symlink((ready / f.to).resolve(), ln, dir_fd=d)
+                    anchored.link_at(d, ln, _in_set(ready, f.to))
     finally:
         os.close(top)
     return dest
 
 
-# Removes the entry ``name`` in the folder open as ``d`` whatever it is, never following a
-# link: a link, file or other entry unlinked itself, a folder removed with all it holds
-# (shutil.rmtree with dir_fd, which follows no link inside it). Nothing there is no error.
-def _clear(d: int, name: str) -> None:
-    import os
-    import shutil
-    import stat
+# Returns: The file or folder ``to`` of the data set at ``ready`` (its installed folder), resolved,
+#   as the checkout's link to it names it.
+# Errors: ValueError when it resolves outside the set's folder (a link in it to elsewhere).
+def _in_set(ready: Path, to: str) -> Path:
+    root = ready.resolve()
+    target = (root / to).resolve()
+    if root not in target.parents:
+        raise ValueError(f"{to} of the data set at {ready} is not inside it")
+    return target
 
-    try:
-        st = os.stat(name, dir_fd=d, follow_symlinks=False)
-    except FileNotFoundError:
-        return
-    if stat.S_ISDIR(st.st_mode):
-        shutil.rmtree(name, dir_fd=d)
-    else:
-        os.unlink(name, dir_fd=d)
+
+# Removes the entry ``name`` in the folder open as ``d`` whatever it is, never following a
+# link: a link (a junction on Windows), file or other entry removed itself, a folder removed
+# with all it holds, no link inside it followed (anchored.remove_at). Nothing there is no error.
+def _clear(d: int, name: str) -> None:
+    from harness.runtime import anchored
+
+    anchored.remove_at(d, name)
 
 
 # Returns: A descriptor (the caller closes it) of the real folder ``name`` in the folder open
 #   as ``d``, made when missing; anything else there (a link planted in its place, a file) is
 #   removed first, never followed.
 def _folder_at(d: int, name: str) -> int:
-    import os
-
     from harness.runtime import anchored
 
     try:
         return anchored.descend(d, name, create=True)
     except anchored.UnsafePath:
         _clear(d, name)
-        os.mkdir(name, 0o755, dir_fd=d)
+        anchored.mkdir_at(d, name)
         return anchored.descend(d, name)
 
 
@@ -1420,7 +1424,7 @@ def _remove_entry(top: int, rel: str, folders: bool = True) -> None:
                 return
             fds.append(d)
         try:
-            st = os.stat(names[-1], dir_fd=d, follow_symlinks=False)
+            st = anchored.lstat_at(d, names[-1])
         except FileNotFoundError:
             return
         if folders or not stat.S_ISDIR(st.st_mode):
@@ -1436,9 +1440,10 @@ def _remove_entry(top: int, rel: str, folders: bool = True) -> None:
 def _write_new(d: int, name: str, data: bytes, mode: int) -> None:
     import os
 
+    from harness.runtime import anchored
+
     _clear(d, name)
-    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | file_lock.NOFOLLOW | file_lock.CLOEXEC,
-                 0o600, dir_fd=d)
+    fd = anchored.create_at(d, name, 0o600)
     try:
         view = memoryview(data)
         while view:
@@ -1453,19 +1458,23 @@ def _write_new(d: int, name: str, data: bytes, mode: int) -> None:
 # _write_new) with its mode and times plus its owner's write bit (the installation's files are
 # read-only; the copy's are the checkout's own), each folder a real one (_folder_at); names
 # matching ``skip`` (glob patterns, at any depth) left out; entries ``src`` does not hold kept.
+# A link in ``src`` (a junction too) is copied as a link (anchored.symlink_at: refused on
+# Windows, where none may be made).
 def _copy_into(src: Path, d: int, skip: tuple[str, ...]) -> None:
     import fnmatch
     import os
     import shutil
     import stat
 
+    from harness.runtime import anchored
+
     for entry in sorted(os.scandir(src), key=lambda e: e.name):
         if any(fnmatch.fnmatch(entry.name, p) for p in skip):
             continue
         st = entry.stat(follow_symlinks=False)
-        if stat.S_ISLNK(st.st_mode):
+        if stat.S_ISLNK(st.st_mode) or entry.is_junction():
             _clear(d, entry.name)
-            os.symlink(os.readlink(entry.path), entry.name, dir_fd=d)
+            anchored.symlink_at(d, entry.name, os.readlink(entry.path))
         elif stat.S_ISDIR(st.st_mode):
             sub = _folder_at(d, entry.name)
             try:
@@ -1476,13 +1485,12 @@ def _copy_into(src: Path, d: int, skip: tuple[str, ...]) -> None:
                 os.close(sub)
         elif stat.S_ISREG(st.st_mode):
             _clear(d, entry.name)
-            fd = os.open(entry.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | file_lock.NOFOLLOW
-                         | file_lock.CLOEXEC, 0o600, dir_fd=d)
+            fd = anchored.create_at(d, entry.name, 0o600)
             try:
                 with open(entry.path, "rb") as fin, os.fdopen(fd, "wb", closefd=False) as fout:
                     shutil.copyfileobj(fin, fout)
                 file_lock.fchmod(fd, stat.S_IMODE(st.st_mode) | 0o200)
-                os.utime(fd, ns=(st.st_atime_ns, st.st_mtime_ns))
+                anchored.set_times(fd, st.st_atime_ns, st.st_mtime_ns)
             finally:
                 os.close(fd)
 

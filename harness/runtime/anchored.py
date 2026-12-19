@@ -21,9 +21,16 @@
 # inside the one held before it, a reparse point (a symbolic link, a junction, a mount point)
 # at any component refused with the same UnsafePath, and every folder of the way held so it
 # cannot be renamed or deleted until the operation is done. The descriptors are C runtime
-# ones, so callers close them with os.close there too. Opens the callers make themselves with
-# dir_fd (harness.entries.packs, harness.record.reclaim) have no Windows form: those run only
-# on Linux and macOS.
+# ones, so callers close them with os.close there too.
+# Beside the walk, what a caller does to the entries of a folder it holds is here too, the same
+# on every system (harness.entries.packs' checkout uses them, and has no Windows form of its
+# own): an entry looked at as itself (lstat_at: a link, any reparse point on Windows, is
+# S_IFLNK), a folder made (mkdir_at), an entry removed whatever it is, a folder with all it holds
+# and a link as itself (remove_at), a new file made only where nothing is (create_at), a file's
+# times set (set_times), and a link made to a folder or file of Haskap's own (link_at: a symbolic
+# link elsewhere; on Windows, where an ordinary user may make none, a junction made through the
+# held folder for a folder, and for a file a copy of it). Opens harness.record.reclaim makes
+# itself with dir_fd have no Windows form: it runs only on Linux and macOS.
 
 from __future__ import annotations
 
@@ -209,3 +216,103 @@ def unlink(root: Path | str, rel: str) -> None:
             (os.unlink if _win is None else _win.unlink)(name, dir_fd=d)
     except FileNotFoundError:
         return
+
+
+# Returns: The os.stat_result of the entry ``name`` in the folder open as ``fd``, never followed:
+#   a link (on Windows any reparse point: a junction too) is S_IFLNK.
+# Errors: FileNotFoundError when nothing is there; other OSError as os.stat.
+def lstat_at(fd: int, name: str) -> os.stat_result:
+    if _win is not None:
+        return _win.lstat(name, dir_fd=fd)
+    return os.stat(name, dir_fd=fd, follow_symlinks=False)
+
+
+# Makes the folder ``name`` in the folder open as ``fd`` (0755 less the umask).
+# Errors: FileExistsError when anything is there (a link too, not followed); other OSError.
+def mkdir_at(fd: int, name: str) -> None:
+    (os.mkdir if _win is None else _win.mkdir)(name, 0o755, dir_fd=fd)
+
+
+# Removes the entry ``name`` in the folder open as ``fd`` whatever it is, never following a
+#   link: a link (a junction too) or a file removed itself, a folder removed with all it holds
+#   (shutil.rmtree with dir_fd; on Windows windows_anchored.rmtree, each entry opened as itself
+#   and a reparse point removed as an entry, never gone into). Nothing there is no error.
+# Errors: OSError when it cannot be removed.
+def remove_at(fd: int, name: str) -> None:
+    import shutil
+
+    try:
+        st = lstat_at(fd, name)
+    except FileNotFoundError:
+        return
+    if stat.S_ISDIR(st.st_mode):
+        if _win is not None:
+            _win.rmtree(name, dir_fd=fd)
+        else:
+            shutil.rmtree(name, dir_fd=fd)
+    elif _win is not None:
+        _win.unlink(name, dir_fd=fd)
+    else:
+        os.unlink(name, dir_fd=fd)
+
+
+# Returns: A descriptor (the caller closes it) of the new file ``name`` in the folder open as
+#   ``fd``, open for writing, made only where nothing is (O_CREAT | O_EXCL | O_NOFOLLOW): a link
+#   or anything else there is refused, never written through; ``mode`` its permission bits (on
+#   Windows only its owner write bit counts: without it the file is read-only).
+# Errors: FileExistsError when anything is there; other OSError.
+def create_at(fd: int, name: str, mode: int = 0o600) -> int:
+    if _win is not None:
+        return _win.create_file(name, dir_fd=fd, mode=mode)
+    return os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+                   | getattr(os, "O_CLOEXEC", 0), mode, dir_fd=fd)
+
+
+# Sets the access and modification times of the file open for writing as ``fd`` (os.utime's
+#   ns; on Windows through its handle, which os.utime cannot take).
+# Errors: OSError.
+def set_times(fd: int, atime_ns: int, mtime_ns: int) -> None:
+    if _win is not None:
+        _win.set_times(fd, atime_ns, mtime_ns)
+    else:
+        os.utime(fd, ns=(atime_ns, mtime_ns))
+
+
+# Makes ``name`` in the folder open as ``fd`` stand for ``target`` (an absolute path of a folder
+#   or file of Haskap's own, outside the tree: an installed data set's): a symbolic link to it;
+#   on Windows, where an ordinary user may make no symbolic link (only with Developer Mode), a
+#   junction for a folder (made through the held folder: windows_anchored.junction), and for a
+#   file a copy of it (a junction is a folder's alone, and a hard link would share the
+#   installed file's access list with the tree, which a jail may change), its times kept.
+#   Nothing may be at ``name`` already.
+# Errors: FileExistsError when anything is there; FileNotFoundError for a missing target; other
+#   OSError.
+def link_at(fd: int, name: str, target: Path | str) -> None:
+    import shutil
+
+    if _win is None:
+        os.symlink(os.fspath(target), name, dir_fd=fd)
+        return
+    if os.path.isdir(target):
+        _win.junction(name, os.fspath(target), dir_fd=fd)
+        return
+    src = os.stat(target)
+    out = create_at(fd, name, 0o644)
+    try:
+        with open(target, "rb") as fin, os.fdopen(out, "wb", closefd=False) as fout:
+            shutil.copyfileobj(fin, fout, 1 << 20)
+        set_times(out, src.st_atime_ns, src.st_mtime_ns)
+    finally:
+        os.close(out)
+
+
+# Makes ``name`` in the folder open as ``fd`` a symbolic link whose text is ``text``, as a
+#   folder copied from a source tree holds one.
+# Errors: OSError ENOTSUP on Windows, where an ordinary user may make none and a junction cannot
+#   stand for a link's text (a relative one): refused, never made into something else; other
+#   OSError as os.symlink.
+def symlink_at(fd: int, name: str, text: str) -> None:
+    if _win is not None:
+        raise OSError(errno.ENOTSUP, "a symbolic link cannot be made here: Windows lets an "
+                      "ordinary user make none", name)
+    os.symlink(text, name, dir_fd=fd)

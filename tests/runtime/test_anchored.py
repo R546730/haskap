@@ -9,7 +9,12 @@
 #   refused. A folder held is the one written: elsewhere a held folder renamed still takes the
 #   write; on Windows it cannot be renamed while held. On Windows also: a name with a backslash
 #   or a colon refused, a folder Windows places anywhere but in the one held refused, a file
-#   made without its write bit read-only and still removable.
+#   made without its write bit read-only and still removable. The helpers on a held folder's
+#   entries (lstat_at, mkdir_at, create_at, set_times, remove_at, link_at, symlink_at): an entry
+#   seen as itself, a new file only where nothing is, a folder removed whole with the links
+#   planted in it (a junction, a symbolic link where one may be made) removed themselves and
+#   their targets untouched, and a link to Haskap's own folder or file (a junction and a copy on
+#   Windows).
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations
@@ -225,3 +230,115 @@ def test_a_file_made_without_its_write_bit_is_read_only_and_still_removed(tree):
     assert anchored.read_bytes(root, "ro.txt") == b"r"
     anchored.unlink(root, "ro.txt")
     assert not (root / "ro.txt").exists()
+
+
+# The entry helpers a caller holding a folder uses (anchored.lstat_at, mkdir_at, create_at,
+# set_times, remove_at): an entry looked at as itself, a linked folder (a junction on Windows)
+# S_IFLNK; a new file made only where nothing is, a planted link there refused and its target
+# untouched; times set through the file's own descriptor; a folder removed with all it holds,
+# the linked folder planted inside it removed itself and the folder it points to whole.
+def test_a_held_folders_entries_are_looked_at_made_and_removed_as_themselves(tree):
+    import stat
+
+    root, outside = tree
+    (outside / "inner").mkdir()
+    (outside / "inner" / "deep.txt").write_bytes(b"deep\n")
+    top = anchored.open_anchor(root)
+    try:
+        anchored.mkdir_at(top, "made")
+        assert stat.S_ISDIR(anchored.lstat_at(top, "made").st_mode)
+        with pytest.raises(FileExistsError):
+            anchored.mkdir_at(top, "made")
+        made = anchored.descend(top, "made")
+        try:
+            fd = anchored.create_at(made, "new.txt", 0o644)
+            try:
+                os.write(fd, b"new\n")
+                anchored.set_times(fd, 1_000_000_000_000_000_000, 1_100_000_000_000_000_000)
+            finally:
+                os.close(fd)
+            with pytest.raises(FileExistsError):
+                os.close(anchored.create_at(made, "new.txt"))
+            st = anchored.lstat_at(made, "new.txt")
+            assert stat.S_ISREG(st.st_mode) and st.st_size == 4 and st.st_nlink == 1
+            assert st.st_mtime_ns == 1_100_000_000_000_000_000
+            _link_folder(outside, root / "made" / "planted")
+            assert stat.S_ISLNK(anchored.lstat_at(made, "planted").st_mode)
+            # A new file is never made through a planted link.
+            with pytest.raises(FileExistsError):
+                os.close(anchored.create_at(made, "planted"))
+            (root / "made" / "sub").mkdir()
+            _link_folder(outside / "inner", root / "made" / "sub" / "deeper")
+        finally:
+            os.close(made)
+        with pytest.raises(FileNotFoundError):
+            anchored.lstat_at(top, "missing")
+        anchored.remove_at(top, "missing")
+        anchored.remove_at(top, "made")
+        assert not os.path.lexists(root / "made")
+        # A linked folder as the entry itself: removed itself.
+        _link_folder(outside, root / "link")
+        anchored.remove_at(top, "link")
+        assert not os.path.lexists(root / "link")
+    finally:
+        os.close(top)
+    assert (outside / "victim.txt").read_bytes() == b"the person's own\n"
+    assert (outside / "inner" / "deep.txt").read_bytes() == b"deep\n"
+    assert sorted(p.name for p in outside.iterdir()) == ["inner", "victim.txt"]
+
+
+# A symbolic link to a file planted inside a folder being removed (where this user may make one)
+# is removed itself, its target kept; one at a new file's name is refused.
+def test_a_planted_file_link_is_removed_itself_and_never_written_through(tree):
+    root, outside = tree
+    (root / "folder").mkdir()
+    _link_file(outside / "victim.txt", root / "folder" / "link.txt")
+    top = anchored.open_anchor(root)
+    try:
+        folder = anchored.descend(top, "folder")
+        try:
+            with pytest.raises(FileExistsError):
+                os.close(anchored.create_at(folder, "link.txt"))
+        finally:
+            os.close(folder)
+        anchored.remove_at(top, "folder")
+    finally:
+        os.close(top)
+    assert not os.path.lexists(root / "folder")
+    assert (outside / "victim.txt").read_bytes() == b"the person's own\n"
+
+
+# A link to a folder or file of Haskap's own (anchored.link_at): a symbolic link elsewhere; on
+# Windows a junction made through the held folder for a folder and a copy for a file. Nothing
+# may be at its name already. A link's own text has no Windows form and is refused there.
+def test_a_link_is_made_to_a_folder_or_file_of_haskaps_own(tree):
+    import stat
+
+    root, outside = tree
+    (outside / "set").mkdir()
+    (outside / "set" / "weights.bin").write_bytes(b"w" * 3000)
+    top = anchored.open_anchor(root)
+    try:
+        anchored.link_at(top, "folder", outside / "set")
+        anchored.link_at(top, "file", outside / "set" / "weights.bin")
+        with pytest.raises(FileExistsError):
+            anchored.link_at(top, "folder", outside)
+        assert stat.S_ISLNK(anchored.lstat_at(top, "folder").st_mode)
+        assert (root / "folder" / "weights.bin").read_bytes() == b"w" * 3000
+        assert (root / "file").read_bytes() == b"w" * 3000
+        if WINDOWS:
+            assert os.path.isjunction(root / "folder")
+            assert not os.path.islink(root / "file") and (root / "file").stat().st_mtime_ns == (
+                outside / "set" / "weights.bin").stat().st_mtime_ns
+            with pytest.raises(OSError) as caught:
+                anchored.symlink_at(top, "text", "../elsewhere")
+            assert caught.value.errno == errno.ENOTSUP
+        else:
+            assert os.path.islink(root / "file")
+            anchored.symlink_at(top, "text", "../elsewhere")
+            assert os.readlink(root / "text") == "../elsewhere"
+        anchored.remove_at(top, "folder")
+        anchored.remove_at(top, "file")
+    finally:
+        os.close(top)
+    assert (outside / "set" / "weights.bin").read_bytes() == b"w" * 3000
