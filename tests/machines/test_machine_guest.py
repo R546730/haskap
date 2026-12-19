@@ -290,6 +290,27 @@ def test_the_runs_sockets_there_are_in_a_short_folder_of_its_own(tmp_path, monke
     assert any(c.startswith("rm -rf") and own in c for c in t.ran)
 
 
+# After a run the folders that held its places' copies there are removed when left empty, up
+# to the folders just inside Haskap's folder of this PC's drives (hx), never hx or above it;
+# a folder still holding another run's copy stays (rmdir removes only an empty one).
+def test_the_empty_folders_that_held_a_runs_copies_there_are_removed_up_to_hx():
+    hx = f"{BASE}/hx"
+    gone = [f"{hx}/c/Users/x/run/ws", f"{hx}/c/Users/x/run/out", f"{BASE}/runs/hx-vm-1",
+            f"{hx}/d/w", "/elsewhere/a/b"]
+    assert vm_session._emptied_parents(gone, hx) == [
+        f"{hx}/c/Users/x/run", f"{hx}/c/Users/x", f"{hx}/c/Users", f"{hx}/c", f"{hx}/d"]
+    assert vm_session._emptied_parents(gone, None) == []
+    # Through a session's end on the machine.
+    t = _Transport()
+    s = vm_session.Session(transport=t, popen=None, guest="PY", backend=_guest(t))
+    s.places = [Path("C:/Users/x/run/ws")]
+    s.close()
+    rm = next(c for c in t.ran if c.startswith("rmdir -- "))
+    assert rm.split()[2:6] == [f"{BASE}/hx/c/Users/x/run", f"{BASE}/hx/c/Users/x",
+                               f"{BASE}/hx/c/Users", f"{BASE}/hx/c"]
+    assert f"{BASE}/hx" not in rm.split() and BASE not in rm.split()
+
+
 def test_the_plans_own_sign_in_is_never_sent_to_the_machine():
     s = vm_session.Session(transport=_Transport(), popen=None, guest="PY",
                            backend=_guest(_Transport()))

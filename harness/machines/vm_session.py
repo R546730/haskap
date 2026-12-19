@@ -51,7 +51,7 @@ import sys
 import tempfile
 import threading
 import uuid
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from harness.entries import remote
 from harness.entries.remote_agent import tree_digest
@@ -467,6 +467,35 @@ class Session:
         if gone:
             with contextlib.suppress(Exception):
                 self.m.sh("rm -rf -- " + " ".join(shlex.quote(g) for g in gone))
+        # On a machine, the folders that held its copies there and are left empty (in the VM its
+        # drives are this PC's own, never touched).
+        empty = _emptied_parents(gone, getattr(self.b, "drives", None)) \
+            if hasattr(self.b, "runs_dir") else []
+        if empty:
+            # (rmdir removes a folder only when it is empty: another run's places stay.)
+            with contextlib.suppress(Exception):
+                self.m.sh("rmdir -- " + " ".join(shlex.quote(d) for d in empty)
+                          + " 2>/dev/null || true")
+
+
+# Returns: The folders that held ``gone`` (a run's copies there, removed) below ``drives`` (a
+#   machine's folder of this PC's drives, MachineGuest.drives), deepest first, each before its
+#   own parent: up to the folders just inside ``drives``, never ``drives`` or above it. None
+#   without ``drives`` (a VM's).
+def _emptied_parents(gone, drives) -> list[str]:
+    if not isinstance(drives, str) or not drives.startswith("/"):
+        return []
+    top = PurePosixPath(drives)
+    found: set[PurePosixPath] = set()
+    for g in gone:
+        p = PurePosixPath(g)
+        if top not in p.parents:
+            continue
+        for d in p.parents:
+            if d == top or top not in d.parents:
+                break
+            found.add(d)
+    return [str(d) for d in sorted(found, key=lambda d: (-len(d.parts), str(d)))]
 
 
 # Windows marks a Unix socket's file with this reparse tag (IO_REPARSE_TAG_AF_UNIX); its
