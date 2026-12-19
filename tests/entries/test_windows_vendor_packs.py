@@ -82,13 +82,11 @@ def signin(monkeypatch):
 
 # Each has its Windows downloads pinned by sha256: those its vendor publishes (the Unity CLI's,
 # the Android CLI's, Temurin's), and those whose vendor names a sha1 alone (Google's SDK parts)
-# or nothing (Valve's bootstrapper) by the file it served. All but SteamCMD are listed for
-# Windows x64: SteamCMD takes no proxy setting, and its calls, carried to the way out, do not
-# yet include the ones it connects to Steam with.
-def test_each_has_its_windows_downloads_pinned_and_all_but_steamcmd_are_listed():
-    for eid in (UNITY, "android-sdk", "android-skills"):
+# or nothing (Valve's bootstrapper) by the file it served, and all are listed for Windows x64:
+# SteamCMD, which takes no proxy setting, with its calls carried to the way out.
+def test_each_has_its_windows_downloads_pinned_and_all_are_listed():
+    for eid in (UNITY, "android-sdk", "android-skills", STEAM):
         assert "windows-x64" in _e(eid).manifest.compute.platforms, eid
-    assert _e(STEAM).manifest.compute.platforms == ("linux-x64",)
     assert _e(STEAM).manifest.sandbox.windows_web_calls is True
     assert "no proxy setting" in (_e(STEAM).adapter_dir / "manifest.yaml").read_text(
         encoding="utf-8")

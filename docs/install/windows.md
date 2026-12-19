@@ -206,13 +206,12 @@ SteamCMD's entry does. SteamCMD takes no proxy setting, so its entry asks for it
 carried (`sandbox.windows_web_calls`, allowed only with the
 public web). In every module of each of its processes, steamclient64.dll among them, which it
 loads after it starts, the launcher points its name look-ups (`getaddrinfo`, `gethostbyname`) at
-the gate, which answers with a public address, and its connections to ports 80 and 443 at the
+the gate, which answers with a public address, and its connections to ports 80 and 443 (by
+`connect`, and by `ConnectEx`, which a program asks `WSAIoctl` for, as SteamCMD does) at the
 relay, which asks the gate to connect to that address and port by the name it was looked up by.
 The gate allows them by its rules for the public web and records each. Only 64-bit programs are
 carried. Valve's bootstrapper is 32-bit, so it is updated to SteamCMD's 64-bit build by the
 sign-in, which has Windows' own internet access. Until you sign in, its launcher says so.
-SteamCMD itself is not offered on Windows yet: its connections to Steam do not go through the
-carried `connect`.
 
 An AppContainer shares the PC's TCP ports. A server the person runs on this PC (a Qdrant
 server, a model server on `localhost`, a target app) already holds its own port, so the forwarder
@@ -651,9 +650,6 @@ as on Linux, with git from your PC.
 - Entries whose tools run in containers (Strix, AI Scientist v3, Penpot): Windows has no
   container engine without WSL or a virtual machine. Artex, which runs on a Linux machine of
   its own.
-- SteamCMD: Valve's Windows `steamcmd.zip` is pinned, its launcher is built and its calls are
-  carried (below), but SteamCMD connects to Steam other than through the carried `connect`, so
-  it cannot reach Steam there yet and is not offered.
 - The GPU inside Windows' sandbox: entries that can use an NVIDIA GPU (Paper2All, Docling,
   AIDE) run on the CPU there, and Paper2Video, which needs one, is not offered.
 - Ralph Orchestrator: its project publishes no Windows build ("Windows excluded: Ralph requires

@@ -115,9 +115,9 @@ def test_it_gives_steam_publish_at_r3_with_its_reasons():
 
 def test_its_bootstrapper_runtime_and_launcher_are_pinned():
     m = _e().manifest
-    # (Its Windows bootstrapper is pinned too, but not offered: test_windows_vendor_packs.py.)
+    # (Its Windows bootstrapper is pinned and offered too: test_windows_vendor_packs.py.)
     assert set(m.install.release) == {"linux-x64", "windows-x64"}
-    assert m.compute.platforms == ("linux-x64",)
+    assert m.compute.platforms == ("linux-x64", "windows-x64")
     assert m.install.release["linux-x64"].sha256 == (
         "cebf0046bfd08cf45da6bc094ae47aa39ebf4155e5ede41373b579b8f1071e7c")
     # Its 32-bit build runs on the computer's own 32-bit C library, as Valve's instructions say

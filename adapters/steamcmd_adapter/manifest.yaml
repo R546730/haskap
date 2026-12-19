@@ -54,17 +54,15 @@
 # sandboxed program's own connections no transparent way out without an administrator: so its
 # calls are carried instead (sandbox.windows_web_calls: harness.runtime.windows_mail_calls), its
 # name look-ups (getaddrinfo, gethostbyname) answered by the way out's gate and its connections to
-# ports 80 and 443 made through the jail's relay to the gate, which allows them by its rules for
+# ports 80 and 443 (by connect, and by ConnectEx, which it asks WSAIoctl for and connects to
+# Steam with) made through the jail's relay to the gate, which allows them by its rules for
 # the public web and records each, as a Linux jail's transparent way out does; in every module of
 # each process, steamclient64.dll (which it loads later) among them. The bootstrapper is a 32-bit
 # program, whose calls are not carried; its first start, which updates it to Valve's current
 # SteamCMD (64-bit: steamcmd.exe, steamclient64.dll; checked 2026-12-18), is its sign-in, in the
 # sandbox a sign-in has (Windows' own internet access), and every run then starts the updated one,
 # whose own later updates are carried. Its launcher says so when it has not been updated yet.
-# It is not offered on Windows yet (compute.platforms): carried so, its name look-ups reach the
-# gate, but its connections to Steam are not made through ws2_32's connect, which is what is
-# carried, so it reaches nothing ("Connecting anonymously to Steam Public... FAILED (No
-# Connection)", tried 2026-12-18).
+# Carried so, it signed in to Steam anonymously in Windows' sandbox (tried 2026-12-18).
 #
 # Sign-in: SteamCMD signs in with the person's Steam account, Steam Guard included, only at its
 # own prompts. The person presses Sign in on this entry's page (or on a plan's card that waits
@@ -288,7 +286,7 @@ notices:
 compute:
   local: true
   machine: true
-  platforms: [linux-x64]
+  platforms: [linux-x64, windows-x64]
   gpu: none
   memory_mb: 2048
 controls:
