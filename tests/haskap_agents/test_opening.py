@@ -115,18 +115,31 @@ def test_new_agent_from_a_pack_names_it(packs, monkeypatch, tmp_path):
 
 
 # New workflow: what a workflow is, the installed entries, and three suggestions each chaining two
-# entries; opened from a pack's "Add to a workflow", every suggestion uses the pack. (Only the
-# packs above are installed: an entry this computer has installed would come first.)
-def test_new_workflow_chains_entries_and_names_the_chosen_pack(packs, monkeypatch):
+# entries, the hand-written ones whose entries are all installed first; opened from a pack's "Add
+# to a workflow", every suggestion uses the pack. Only the packs above (and, later, mutmut) are
+# installed, whatever this computer has installed, so the order is the same on every computer.
+def test_new_workflow_chains_entries_and_names_the_chosen_pack(packs, monkeypatch, tmp_path):
     only_packs = install.installed
+    extra: set[str] = set()
     monkeypatch.setattr(install, "installed",
-                        lambda e: only_packs(e) if e.manifest.pack is not None else None)
+                        lambda e: only_packs(e) if e.manifest.pack is not None
+                        else (tmp_path if e.id in extra else None))
     o = opening.assemble("workflow")
     assert o["text"].startswith("I'm Haskap. " + LEAD) and len(o["suggestions"]) == 3
-    # Hand-written examples, each a real sentence.
+    # Hand-written examples, each a real sentence: Slidev's first (its one entry is installed),
+    # then the others in their own order.
+    slidev = "Turn my notes into a slide deck with Slidev, then check that it reads well."
+    superpowers = "Build a fix with Superpowers, scan it for secrets with gitleaks, then ask me."
+    devops = ("Write my Kubernetes, Terraform or CI setup with Cloud and DevOps Skills, then "
+              "check it with GuardDog.")
+    mutmut = "Measure how good my tests are with mutmut, then write up what to improve."
     says = [s["request"] for s in o["suggestions"]]
-    assert "Measure how good my tests are with mutmut, then write up what to improve." in says, says
+    assert says == [slidev, superpowers, devops], says
     assert all(s["request"].endswith(".") and "?" not in s["request"] for s in o["suggestions"])
+    # mutmut installed too: its example comes first, as an installed entry's does.
+    extra.add("mutmut")
+    says = [s["request"] for s in opening.assemble("workflow")["suggestions"]]
+    assert says == [mutmut, slidev, superpowers], says
     p = opening.assemble("workflow", pack="slidev")
     assert p["text"].startswith("I'm Haskap. " + LEAD + " I'll build it around Slidev, to make developer slides.")
     assert all("Slidev" in s["request"] for s in p["suggestions"]), p["suggestions"]
