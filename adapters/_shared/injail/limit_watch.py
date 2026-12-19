@@ -129,7 +129,7 @@ def running(program: str) -> list:
     want = os.path.realpath(program)
     if WINDOWS:
         want = os.path.normcase(want)
-        return [p for p in _job() if p != os.getpid()
+        return [p for p in _windows_jailed() if p != os.getpid()
                 and os.path.normcase(_windows_image(p)) == want and _windows_runs(p)]
     out = []
     for d in os.listdir("/proc"):
@@ -233,6 +233,27 @@ def _job() -> list:
     listed = int.from_bytes(buf.raw[4:8], "little")
     return [int.from_bytes(buf.raw[8 + i * step:8 + (i + 1) * step], "little")
             for i in range(min(listed, room))]
+
+
+# Returns: The ids of this jail's processes this process can reach (Windows): those of its job,
+#   and every process it started and those started, from one snapshot (_parents). A venv's
+#   python.exe (a launcher, as Bernstein's is) runs the interpreter in a job of its own that what
+#   the interpreter starts silently leaves, so that job holds this process alone, and what it
+#   starts is in the jail's job above it.
+def _windows_jailed() -> set:
+    found = set(_job())
+    parents = _parents()
+    children: dict = {}
+    for pid, parent in parents.items():
+        children.setdefault(parent, []).append(pid)
+    seen, todo = {os.getpid()}, [os.getpid()]
+    while todo:
+        for child in children.get(todo.pop(), ()):
+            if child not in seen:
+                seen.add(child)
+                found.add(child)
+                todo.append(child)
+    return found
 
 
 # Returns: {pid: its parent's pid} of every process now, from one snapshot (Windows).

@@ -218,6 +218,24 @@ def test_a_meter_that_cannot_be_reached_stops_nothing(tmp_path):
                            30) == (0, "")
 
 
+# Windows: a program a venv's launcher runs (as Bernstein's shim is run) finds the agents it
+# started, though the interpreter's own job, which the launcher makes, holds it alone.
+@pytest.mark.skipif(not WINDOWS or sys.executable == getattr(sys, "_base_executable", ""),
+                    reason="a venv's python.exe launcher on Windows")
+def test_on_a_venvs_launcher_it_finds_the_agents_it_started(tmp_path):
+    import os
+
+    code = (f"import subprocess, sys, time; sys.path.insert(0, {str(Path(limit_watch.__file__).parent)!r})\n"
+            "import limit_watch\n"
+            f"p = subprocess.Popen([{sys._base_executable!r}, '-c', 'import time; time.sleep(30)'])\n"
+            "time.sleep(1)\n"
+            f"print(p.pid in limit_watch._job(), limit_watch.running({sys._base_executable!r}) == [p.pid])\n"
+            "p.kill()\n")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60,
+                         check=True, env={**os.environ, "PYTHONPATH": ""})
+    assert out.stdout.split() == ["False", "True"], (out.stdout, out.stderr)
+
+
 # ------------------------------------------------------------------ jailed
 
 # A Messages stand-in, streamed: an agent works in ``steps`` commands, one request each, then
@@ -368,7 +386,9 @@ def test_bernsteins_parallel_agents_are_held_together_and_their_work_kept(tmp_pa
     assert "Raise it, or choose No limit, in Catalog > Bernstein > View workflow" in outcome.detail
     assert 30 < counted["requests"] <= 40 and counted["bound"] == 30, counted
     assert turns <= 44, turns
-    assert not (ws / "steps.txt").exists() and took < 120
+    # (Windows: Bernstein's own start takes half a minute there, and each tool call of its
+    # agents starts Windows PowerShell three times, for the command and Haskap's two hooks.)
+    assert not (ws / "steps.txt").exists() and took < (180 if sys.platform == "win32" else 120)
     assert any(o.name == "scores" for o in outcome.outputs), outcome
     rec = json.loads((tmp_path / "out" / "compete.json").read_text(encoding="utf-8"))
     assert rec["winner"] is None and "more than the 30 model requests" in rec["why"]
