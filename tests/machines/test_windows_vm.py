@@ -250,6 +250,11 @@ def test_the_first_boot_installs_from_the_snapshot_and_gives_no_sudo():
     assert "10.0.2.2" not in script
     qemu = windows_vm.first_boot_script("20261123T000000Z", qemu=True)
     assert "ip daddr 10.0.2.2 reject" in qemu
+    # Only what the guest opens to it: the replies of the SSH QEMU brings in from that address
+    # (a forwarded connection's source there) go out, or Haskap could never log in.
+    rules = qemu.split("chain out {")[1].split("}")[0]
+    assert rules.index("ct state established,related accept") < rules.index("10.0.2.2 reject")
+    assert rules.count("accept") == 1
     # In force in the boot that goes on with the setup, not only from the next one, and the
     # user's manager running for its logins.
     assert "systemctl restart nftables.service" in qemu
@@ -523,8 +528,9 @@ def test_the_guests_environment_is_the_pinned_wheels_its_linux_side_imports():
 
 
 # Setting the guest up copies Haskap there, makes its environment from the pinned wheels and
-# installs the pinned uv (which installs entries' environments there), each with Haskap's
-# home there; the guest is ready only when that uv is in place, and nothing is sent again
+# installs the pinned uv (which installs entries' environments there) and by it the Python
+# Haskap has on Linux, each with Haskap's home there; the guest is ready only when they are
+# in place, and nothing is sent again
 # while Haskap's files are the same.
 def test_setting_the_guest_up_installs_the_pinned_uv_there(monkeypatch, tmp_path):
     import harness.paths
@@ -538,7 +544,7 @@ def test_setting_the_guest_up_installs_the_pinned_uv_there(monkeypatch, tmp_path
 
     def call(command, *, stdin=None, input=None, timeout=0):
         calls.append(command)
-        fails = "pinned_uv() is None" in command and not uv_there[0]
+        fails = "python\", \"install" in command and not uv_there[0]
         return SimpleNamespace(returncode=1 if fails else 0, stdout="no uv", stderr="")
 
     with pytest.raises(MachineError):
@@ -546,7 +552,11 @@ def test_setting_the_guest_up_installs_the_pinned_uv_there(monkeypatch, tmp_path
     assert not windows_vm.state().get("ready")
     uv = calls[-1]
     assert "install_uv()" in uv and uv.count(f"HASKAP_HOME={windows_vm.GUEST_HOME}") == 2
-    assert uv.index("install_uv()") < uv.index("pinned_uv() is None")
+    then = f'[str(uv), "python", "install", "{windows_vm.GUEST_ENTRY_PYTHON}"]'
+    assert uv.index("install_uv()") < uv.index(then)
+    # (The Python version Haskap's own environment has on Linux.)
+    setup = (ROOT / "setup.sh").read_text(encoding="utf-8")
+    assert f"\nPY_VERSION={windows_vm.GUEST_ENTRY_PYTHON}\n" in setup
     uv_there[0] = True
     calls.clear()
     windows_vm.provision(runner_=call)
@@ -626,6 +636,37 @@ def test_windows_offers_the_vm_for_container_entries_and_runs_them_there_once_se
         assert support.here_refusal(registry.get(eid).manifest, "api_key", "local") == "", eid
     # An entry that runs natively says nothing of the VM.
     assert "VM" not in support.here_refusal(registry.get("goose").manifest, "api_key", "local")
+
+
+# A Strix run on Windows goes to this PC's Linux VM: the run asked is made again there (the VM
+# held for it), saying so first; an entry that runs natively never opens the VM.
+@WINDOWS
+def test_a_strix_run_on_windows_is_made_in_the_vm(monkeypatch):
+    import contextlib
+
+    from harness.entries import run
+
+    opened, again, events = [], [], []
+
+    @contextlib.contextmanager
+    def session(**kw):
+        opened.append(kw)
+        yield "the session"
+
+    monkeypatch.setattr(vm_session, "open_session", session)
+    monkeypatch.setattr(run, "run_entry", lambda **kw: again.append(kw) or "outcome")
+    windows_vm._save(created=1.0, ready=True)
+    asked = {"entry_id": "strix", "entry_point_id": "", "connection": "api_key",
+             "model": "openai/gpt-5.5", "on_event": events.append}
+    assert run._in_linux_vm(asked) == "outcome"
+    assert len(opened) == 1 and again[0]["_vm"] == "the session"
+    assert {k: v for k, v in again[0].items() if k != "_vm"} == asked
+    assert events[0]["control"] == "linux_vm" and "this PC's Linux VM" in events[0]["reason"]
+    assert "containers" in events[0]["reason"]
+    opened.clear()
+    assert run._in_linux_vm({"entry_id": "goose", "entry_point_id": "",
+                             "connection": "api_key", "model": "m"}) is None
+    assert opened == []
 
 
 @WINDOWS

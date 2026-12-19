@@ -84,6 +84,10 @@ DISTRO_PREFIX = "haskap-vm-"
 # Where Haskap's copy, its Python environment and its data are in the guest.
 GUEST_ROOT = "/home/haskap/haskap"
 GUEST_VENV = "/home/haskap/haskap-env"
+# The Python version Haskap's own environment has on Linux (setup.sh's PY_VERSION), which uv
+# installs in the guest at setup as ./setup.sh has it do on Linux: the entries of that version
+# find it there (installs never download one).
+GUEST_ENTRY_PYTHON = "3.12"
 GUEST_HOME = "/home/haskap/haskap-data"
 # The command Haskap runs everything through there (made at setup, root's): as USER, in a scope
 # of USER's systemd manager, under the slice the VM's memory limit holds.
@@ -582,8 +586,11 @@ def first_boot_script(snapshot: str, qemu: bool = False, memory_mb: int = 0) -> 
     if qemu:
         lines += ["mkdir -p /etc/nftables.d",
                   ("cat > /etc/nftables.conf <<'HASKAP_EOF'\n#!/usr/sbin/nft -f\n"
-                   "# Haskap: this PC's own address (QEMU's 10.0.2.2) is refused.\nflush ruleset\n"
+                   "# Haskap: this PC's own address (QEMU's 10.0.2.2) is refused: nothing\n"
+                   "# here opens a connection to it (the replies of Haskap's SSH, which QEMU\n"
+                   "# brings in from that address, go out).\nflush ruleset\n"
                    "table inet haskap {\n chain out {\n  type filter hook output priority 0;\n"
+                   "  ct state established,related accept\n"
                    "  ip daddr 10.0.2.2 reject\n }\n}\nHASKAP_EOF"),
                   # (In force now, not only from the next boot: setup goes on in this one.)
                   "systemctl enable nftables.service", "systemctl restart nftables.service",
@@ -747,7 +754,7 @@ def guest_requirements(lock: str) -> str:
 
 # Makes the guest's copy of Haskap the one here (sent as an archive when it differs) and its
 # small Python environment (GUEST_WHEELS, pinned by hash), and the pinned uv that installs
-# entries there. The VM must be running.
+# entries there with the Python GUEST_ENTRY_PYTHON. The VM must be running.
 # Errors: MachineError with what failed.
 def provision(*, progress=None, runner_=None) -> None:
     from harness.paths import harness_root
@@ -782,11 +789,15 @@ def provision(*, progress=None, runner_=None) -> None:
         raise MachineError("Haskap's Linux side did not finish in this PC's Linux VM:\n{tail}",
                            tail=tail)
     # The pinned uv, which installs entries' Python environments there (checked by its sha256,
-    # as ./setup.sh does on Linux).
+    # as ./setup.sh does on Linux), then by it Python GUEST_ENTRY_PYTHON (fails when either
+    # is not in place).
+    then_python = ("from harness.runtime import toolchains; import subprocess, sys; "
+                   "uv = toolchains.pinned_uv(); sys.exit(1 if uv is None else subprocess.call("
+                   f"[str(uv), \"python\", \"install\", \"{GUEST_ENTRY_PYTHON}\"]))")
     uv = call(guest_env() + f"{guest_python()} -c 'from harness.runtime.toolchain_install "
               "import install_uv; print(install_uv())' 2>&1 | tail -n 8; "
-              + guest_env() + f"{guest_python()} -c 'from harness.runtime import toolchains; "
-              "raise SystemExit(toolchains.pinned_uv() is None)'", timeout=SETUP_TIMEOUT)
+              + guest_env() + f"{guest_python()} -c '{then_python}' 2>&1",
+              timeout=SETUP_TIMEOUT)
     if uv.returncode != 0:
         raise MachineError("Haskap's Linux side did not finish in this PC's Linux VM:\n{tail}",
                            tail=str(uv.stdout or "").strip()[-600:])

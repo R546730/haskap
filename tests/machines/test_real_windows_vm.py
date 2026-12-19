@@ -5,8 +5,9 @@
 #   drives and cannot run a Windows program, gets no Windows variable, holds Haskap's commands
 #   to the VM's memory limit in its user's slice, runs them as its one user with no sudo,
 #   has a working bubblewrap sandbox (user and network namespaces), and the link carries a
-#   socket each way, and runs one catalog entry (mutmut's interpreter on a probe) through
-#   Haskap's broker in its jail there, its way out carried home; on WSL only Haskap's own
+#   socket each way, and runs catalog entries (mutmut's and mini-SWE-agent's interpreters on
+#   a probe) through Haskap's broker in their jails there, a model's way out carried home
+#   to a stand-in; on WSL only Haskap's own
 #   distribution was made, and it is gone afterwards.
 #   It downloads the pins (about 30 MB for WSL; 540 MB for QEMU) and takes several minutes (an
 #   hour or more for QEMU's first boot). The downloads need the network the test session
@@ -40,7 +41,10 @@ def vm():
 
     try:
         backend = os.environ.get("HASKAP_REAL_WINDOWS_VM_BACKEND", "wsl")
-        windows_vm.save_settings({"backend": backend, "memory_mb": 1024, "cpus": 2})
+        # The least memory the setting allows; QEMU's emulated guest with one core (one
+        # translating thread of this PC's).
+        windows_vm.save_settings({"backend": backend, "memory_mb": 1024,
+                                  "cpus": 1 if backend == "qemu" else 2})
         started = time.monotonic()
         phases = []
 
@@ -156,17 +160,20 @@ def _answering(path) -> object:
 
 # One catalog entry through Haskap's broker in the guest, as a run there starts it (as
 # scripts/macos_vm_smoke.py does on a Mac): installed in the VM as pinned, its interpreter
-# running a probe in its bubblewrap jail, its one way out a stand-in relay on this PC carried
-# over the link, its commands checked at exec (mutmut's risky_commands), what it wrote brought
-# back here. The entry's own program is not run (no model): the probe reports what the jail
-# allows.
-def test_a_catalog_entry_runs_in_its_jail_there(vm, tmp_path):
-    from harness.entries import registry, risk_service
+# running a probe in its bubblewrap jail, what it wrote brought back here. The entry's own program is not run: the probe
+# reports what the jail allows. mutmut calls no model, so it has no way out at all, and its
+# commands are checked at exec (its risky_commands); mini-SWE-agent calls one, its way out the
+# stand-in model's relay here. Neither sees the guest user's own files.
+@pytest.mark.parametrize("entry_id", ["mutmut", "mini-swe-agent"])
+def test_a_catalog_entry_runs_in_its_jail_there(vm, tmp_path, entry_id):
+    from harness.entries import broker, registry, risk_service
     from harness.machines import vm_link, vm_session
     from harness.runtime import risk_checker
     from scripts import macos_entry_smoke as base
 
-    entry = registry.get("mutmut")
+    entry = registry.get(entry_id)
+    # A document of the guest's user's own, which no jail there shows.
+    _run(vm, "mkdir -p ~/Documents && echo private > ~/Documents/secret.txt")
     work, outputs, private = tmp_path / "work", tmp_path / "out", tmp_path / "t"
     for d in (work, outputs, private, tmp_path / "risk"):
         d.mkdir()
@@ -185,9 +192,9 @@ def test_a_catalog_entry_runs_in_its_jail_there(vm, tmp_path):
         interpreter = [str(PurePosixPath(home[0]).parent)] if home else []
         plan = {"argv": [f"{installed}/venv/bin/python", "-I",
                          vm.guest_path(work / "probe.py"), b"/home/haskap".hex(),
-                         b"/home/haskap/haskap-data".hex()],
-                "env": {"HTTPS_PROXY": "http://127.0.0.1:3128", "PATH": "/usr/bin:/bin",
-                        "LANG": "C.UTF-8"},
+                         b"/home/haskap/Documents".hex()],
+                "env": {"HTTPS_PROXY": f"http://127.0.0.1:{broker.PROXY_PORT}",
+                        "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
                 "chdir": str(work), "ro": [installed, *interpreter],
                 "rw": [str(work), str(outputs)]}
         request = {"op": "launch", "entry": entry.id, "proxy_socket": "/tmp/relay.sock",
@@ -222,10 +229,13 @@ def test_a_catalog_entry_runs_in_its_jail_there(vm, tmp_path):
     assert str(probe["documents"]).startswith("refused:"), probe
     assert str(probe["internet"]).startswith("refused:"), probe
     assert str(probe["dns"]).startswith("refused:"), probe
-    assert "200" in str(probe["way_out"]), probe
     assert not lost, lost
-    execs = outputs / "execs.jsonl"
-    assert execs.is_file() and execs.read_text(encoding="utf-8").count("\n") > 0
+    if entry_id == "mutmut":
+        assert str(probe["way_out"]).startswith("refused:"), probe
+        execs = outputs / "execs.jsonl"
+        assert execs.is_file() and execs.read_text(encoding="utf-8").count("\n") > 0
+    else:
+        assert "200" in str(probe["way_out"]), probe
 
 
 # On WSL only Haskap's own distribution is made, and stopping it stops it alone.
