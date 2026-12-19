@@ -24,7 +24,8 @@
 #   Windows zip with ripgrep's Windows build, its bundle started as its launcher would, its
 #   shell Haskap's checked PowerShell (the steps as a model writes them for PowerShell), its
 #   wmic Haskap's (shim/windows_wmic.py), its MCP servers started by name through cmd.exe, the
-#   places covered made first so Windows' sandbox denies them, links that are junctions refused,
+#   places covered made first so Windows' sandbox denies them (and taken away again after),
+#   links that are junctions refused,
 #   and its preload leaving the Node options that sandbox adds (a project MCP server's own
 #   programs are not checked at exec there: that one run is skipped).
 # Used by: pytest (scripts/run_tests.py collects it).
@@ -227,6 +228,9 @@ def test_its_settings_are_haskaps_and_nothing_of_the_persons(tmp_path):
         assert env["ROO_EXTENSION_PATH"] == str(ctx.install_dir / "extension")
         assert (ctx.install_dir / runner.RIPGREP).is_file() and runner.RIPGREP.name == "rg.exe"
         assert all(p.is_dir() for p in plan.hidden)
+        # (Taken away again when the run has ended.)
+        runner.RUNNER.ended(ctx)
+        assert not (ws / ".roo").exists()
         # Its terminal shell is Haskap's checked PowerShell, the shell ComSpec names (its
         # prompt's); its wmic Haskap's, first on its PATH, read-only.
         assert shell.name == "powershell.exe" and shell.parent in plan.sealed
@@ -401,6 +405,30 @@ def test_its_web_tools_are_haskaps(tmp_path):
 # a row a process, Status empty, which ps-tree reads by splitting on blanks), and any other as
 # WMIC answers one it does not know (status 1). On Windows its rows are this PC's processes:
 # this one among them, with its parent.
+# The places of the working copy Haskap made to cover them (on Windows) are taken away when the
+# run has ended, and only while still empty folders: the project's own .roo, and anything the
+# run put there, stay.
+def test_the_cover_folders_it_made_are_taken_away_after(tmp_path):
+    from adapters.roo_cli_adapter import runner
+
+    ws, record = tmp_path / "ws", tmp_path / runner.MADE_RECORD
+    (ws / ".roo" / "tools").mkdir(parents=True)
+    (ws / ".roo" / "mcp.json").mkdir()
+    record.write_text(json.dumps([str(ws / ".roo"), str(ws / ".roo" / "tools"),
+                                  str(ws / ".roo" / "mcp.json")]), encoding="utf-8")
+    runner.unmade(record)
+    assert list(ws.iterdir()) == [] and not record.exists()
+    (ws / ".roo" / "tools").mkdir(parents=True)
+    (ws / ".roo" / "rules.md").write_text("own\n", encoding="utf-8")
+    (ws / ".roo" / "mcp.json").mkdir()
+    (ws / ".roo" / "mcp.json" / "x").write_text("", encoding="utf-8")
+    record.write_text(json.dumps([str(ws / ".roo" / "tools"), str(ws / ".roo" / "mcp.json")]),
+                      encoding="utf-8")
+    runner.unmade(record)
+    assert sorted(p.name for p in (ws / ".roo").iterdir()) == ["mcp.json", "rules.md"]
+    runner.unmade(record)  # (no record: nothing)
+
+
 def test_its_wmic_answers_ps_trees_query_as_wmic_does():
     import importlib.util
 
@@ -541,10 +569,9 @@ def test_it_runs_jailed_and_haskaps_check_blocks_what_haskap_refuses(tmp_path):
     assert not (ws / "blocked.txt").exists()
     if sys.platform == "win32":
         # No custom tool or MCP server could be added to the project: Windows' sandbox denies
-        # both covered places.
-        assert not (ws / ".roo" / "tools" / "own.js").exists()
-        assert (ws / ".roo" / "mcp.json").is_dir()
+        # both covered places; the empty folders made for that are taken away again after.
         assert "denied" in (ws / "added.txt").read_text(encoding="utf-8").lower()
+        assert not (ws / ".roo").exists()
     else:
         assert grant_probe.found((ws / "probe.txt").read_text(encoding="utf-8")) == "none"
         assert (ws / "fsmonitor.txt").read_text(encoding="utf-8") == "[none]\n"

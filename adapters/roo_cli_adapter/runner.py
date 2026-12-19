@@ -67,7 +67,10 @@
 #     as given, on the jail's network;
 #   * a project whose .roo, .roo/tools or .roo/mcp.json is a link is refused, saying why
 #     (layout_refusal); in an orchestrator's other folders a project with custom tools or MCP
-#     servers of its own still is (project_refusal);
+#     servers of its own still is (project_refusal); on Windows, whose sandbox denies a place
+#     only when it is there, the places it covers are made empty before it starts and those
+#     made are taken away again when it has ended (MADE_RECORD), leaving the working copy as it
+#     was;
 #   * its web search and page reading are Haskap's (adapters/_shared/web_tool.py), as for every
 #     other host agent: Haskap's web server and Haskap's ask tool (ask_tool) as its global MCP
 #     servers, when the run holds a grant for them; it has no web tool of its own.
@@ -175,6 +178,9 @@ PROJECT_MCP = "roo-project-mcp.json"
 # Haskap's list of what the project's custom tools loaded as code, each checked as it loaded
 # (one JSON row a file: its name, sha256, whether it was allowed), written by the preload.
 LOADED_RECORD = "roo-tool-loads.jsonl"
+# On Windows the places of the working copy Haskap made to cover them (a JSON list of paths,
+# deepest last), taken away again when the run has ended (unmade).
+MADE_RECORD = "roo-made-covers.json"
 
 
 def _bare(ctx) -> str:
@@ -711,7 +717,11 @@ class _Runner:
         hidden, kept = covered(ctx.workspace)
         if windows:
             # (Windows' sandbox denies a place only when it is there: made first, empty, as
-            # bubblewrap makes the places it covers.)
+            # bubblewrap makes the places it covers; those made, and the .roo folder they are
+            # in, recorded to be taken away again when it has ended.)
+            made = [str(p) for p in (Path(ctx.workspace) / ".roo", *hidden)
+                    if not os.path.lexists(p)]
+            (ctx.scratch / MADE_RECORD).write_text(json.dumps(made), encoding="utf-8")
             for p in hidden:
                 p.mkdir(parents=True, exist_ok=True)
         pack_ro = tuple(Path(p) for _n, p in ctx.skills)
@@ -732,6 +742,11 @@ class _Runner:
                           # program they start checked at exec.
                           exec_check_marked=project_servers(ctx.workspace))
 
+    # Prepared but never launched, or launched and ended (harness.entries.run): on Windows the
+    # empty folders prepare made in the working copy to cover them are taken away again.
+    def ended(self, ctx):
+        unmade(ctx.scratch / MADE_RECORD)
+
     # Returns: completed when its result says it succeeded; failed otherwise, saying what it
     #   reported.
     def interpret(self, ctx, returncode, outputs, problems):
@@ -750,6 +765,23 @@ class _Runner:
                        detail=f"Roo Code CLI exited with status {returncode}{detail}"
                               + (f": {why}" if why else ".")
                               + loads_said(ctx.scratch / LOADED_RECORD))
+
+
+# Takes away the places ``record`` (MADE_RECORD) lists that are still empty folders, the deepest
+# first, then the record: what Haskap made in the working copy to cover it, and nothing the run
+# put there. Nothing when there is no record.
+def unmade(record: Path) -> None:
+    try:
+        made = json.loads(Path(record).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    for p in sorted(map(Path, made), key=lambda x: len(x.parts), reverse=True):
+        try:
+            if p.is_dir() and not p.is_symlink() and not any(p.iterdir()):
+                p.rmdir()
+        except OSError:
+            pass
+    Path(record).unlink(missing_ok=True)
 
 
 # Returns: What its jail must also read on Windows: the pinned BusyBox's folder (Haskap's checked
