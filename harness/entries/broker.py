@@ -1588,12 +1588,14 @@ class Broker:
                 own += ["--dial", PREVIEW_DIAL_INSIDE]
             if sys.platform == "win32" and not remote:
                 # Windows' Python has no socket.AF_UNIX: the bridge makes its socket through
-                # winsock_unix, read-only at its own path.
+                # winsock_unix, and closes itself to the jail's other programs (it holds the
+                # run's grant) through confine.py, each read-only at its own path.
                 from harness.runtime import winsock_unix
 
                 unix_py = str(Path(winsock_unix.__file__).resolve())
-                mounts.append(("--ro-bind", unix_py, unix_py))
-                own += ["--unix-module", unix_py]
+                confine_py = str(shared / "confine.py")
+                mounts += [("--ro-bind", unix_py, unix_py), ("--ro-bind", confine_py, confine_py)]
+                own += ["--unix-module", unix_py, "--confine-module", confine_py]
             argv = [_system_python(), "-I", str(shared / "preview_bridge.py"), str(where),
                     "--exclude", str(PROXY_PORT), "--exclude", str(jail.WEB_TCP_PORT),
                     "--exclude", str(jail.WEB_DNS_PORT), *own, "--", *argv]
@@ -1628,13 +1630,16 @@ class Broker:
             unix: list[str] = []
             if sys.platform == "win32":
                 # Windows' Python has no socket.AF_UNIX: the bridge makes its socket through
-                # winsock_unix, read-only at its own path (as its preview's does).
+                # winsock_unix, and closes itself through confine.py, each read-only at its own
+                # path (as its preview's does).
                 from harness.runtime import winsock_unix
 
                 unix_py = str(Path(winsock_unix.__file__).resolve())
-                if ("--ro-bind", unix_py, unix_py) not in mounts:
-                    mounts.append(("--ro-bind", unix_py, unix_py))
-                unix = ["--unix-module", unix_py]
+                confine_py = str(shared / "confine.py")
+                for f in (unix_py, confine_py):
+                    if ("--ro-bind", f, f) not in mounts:
+                        mounts.append(("--ro-bind", f, f))
+                unix = ["--unix-module", unix_py, "--confine-module", confine_py]
             argv = [_system_python(), "-I", bridge, str(where),
                     "--exclude", str(PROXY_PORT), "--exclude", str(jail.WEB_TCP_PORT),
                     "--exclude", str(jail.WEB_DNS_PORT),

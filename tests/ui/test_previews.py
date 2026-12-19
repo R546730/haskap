@@ -30,6 +30,7 @@ from harness.ui import previews
 
 BRIDGE = Path(__file__).resolve().parents[2] / "adapters" / "_shared" / "injail" / \
     "preview_bridge.py"
+CONFINE = BRIDGE.parent / "confine.py"
 # The broker's command line that starts the bridge is a Linux jail's (bubblewrap, a machine's,
 # the Mac's Linux VM); on Windows the bridge runs in the AppContainer's job, checked below.
 LINUX_JAIL = pytest.mark.skipif(sys.platform == "win32",
@@ -38,13 +39,15 @@ LINUX_JAIL = pytest.mark.skipif(sys.platform == "win32",
 
 
 # Returns: The bridge's own options this platform needs (on Windows the module that makes its
-#   Unix socket: its Python has no socket.AF_UNIX).
+#   Unix socket, its Python having no socket.AF_UNIX, and the one that closes it to the jail's
+#   other programs).
 def _bridge_opts() -> list[str]:
     if sys.platform != "win32":
         return []
     from harness.runtime import winsock_unix
 
-    return ["--unix-module", str(Path(winsock_unix.__file__).resolve())]
+    return ["--unix-module", str(Path(winsock_unix.__file__).resolve()),
+            "--confine-module", str(CONFINE)]
 
 
 def _free_port() -> int:
@@ -145,9 +148,10 @@ def test_on_windows_the_bridge_serves_a_page_from_its_jail(tmp_path):
     where.mkdir()
     unix_py = str(Path(winsock_unix.__file__).resolve())
     layout = jail.JailSpec(chdir=site, mounts=(jail.ro(site), jail.rw(where), jail.ro(BRIDGE),
-                                               jail.ro(Path(unix_py))))
+                                               jail.ro(Path(unix_py)), jail.ro(CONFINE)))
     made = windows_jail.build(layout, [sys.executable, "-I", str(BRIDGE), str(where),
-                                       "--unix-module", unix_py, "--", sys.executable, "-m",
+                                       "--unix-module", unix_py, "--confine-module",
+                                       str(CONFINE), "--", sys.executable, "-m",
                                        "http.server", str(port), "--bind", "127.0.0.1",
                                        "--directory", str(site)])
     made.plan.update(inherit_env=True, aliases=[list(a) for a in made.aliases],

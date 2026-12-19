@@ -22,13 +22,15 @@
 #   own processes alone; an AppContainer may not read that table, so in a jail ports.json is
 #   written by its launcher (harness.runtime.windows_launch, with this file's write_ports),
 #   which may. Its Unix socket is made through winsock_unix (the file --unix-module names:
-#   Windows' Python has no socket.AF_UNIX); and the command runs as its child, the bridge
-#   serving in this process until the command ends, with its exit code.
+#   Windows' Python has no socket.AF_UNIX); the bridge, which holds the command's environment
+#   and the run's grant in it, first closes itself to the jail's other programs (the file
+#   --confine-module names, confine.py's protect_process); and the command runs as its child,
+#   the bridge serving in this process until the command ends, with its exit code.
 # Used by: harness.entries.broker (an entry or pack with sandbox.preview, here or on a machine),
 #   read by harness.ui.previews (here) and harness.entries.inbound (on a machine).
 #
 #   python3 -I preview_bridge.py DIR [--exclude PORT ...] [--dial SOCKET]
-#       [--unix-module WINSOCK_UNIX_PY] -- COMMAND [ARGS...]
+#       [--unix-module WINSOCK_UNIX_PY] [--confine-module CONFINE_PY] -- COMMAND [ARGS...]
 
 import json
 import os
@@ -41,10 +43,12 @@ LISTEN = "0A"
 LOOPBACK4 = ("0100007F", "00000000")
 LOOPBACK6 = ("00000000000000000000000001000000", "00000000000000000000000000000000")
 WINDOWS = os.name == "nt"
-# On Windows: set when the command has ended (the bridge then stops), and the module that
-# makes Unix sockets there (--unix-module).
+# On Windows: set when the command has ended (the bridge then stops), the module that makes
+# Unix sockets there (--unix-module), and the one that closes this process to the jail's other
+# programs (--confine-module: adapters/_shared/injail/confine.py).
 DONE = threading.Event()
 UNIX = {}
+CONFINE = {}
 # On Windows: the command's process id, once started.
 CHILD = {}
 
@@ -66,11 +70,12 @@ def _unix_connect(path):
     return conn
 
 
-# Returns: The module of the Python file ``path`` (winsock_unix.py), loaded by its path.
-def _load(path):
+# Returns: The module of the Python file ``path`` (winsock_unix.py, or confine.py), loaded by
+#   its path as module ``name``.
+def _load(path, name="haskap_winsock_unix"):
     import importlib.util
 
-    spec = importlib.util.spec_from_file_location("haskap_winsock_unix", path)
+    spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -387,6 +392,9 @@ def main(argv):
         elif head[i] == "--unix-module" and i + 1 < len(head):
             UNIX["mod"] = _load(head[i + 1])
             i += 2
+        elif head[i] == "--confine-module" and i + 1 < len(head):
+            CONFINE["mod"] = _load(head[i + 1], "haskap_confine")
+            i += 2
         else:
             i += 1
     parent = os.getpid()
@@ -395,8 +403,16 @@ def main(argv):
         # child, and ends with it.
         import subprocess
 
-        if "mod" not in UNIX:
-            sys.stderr.write("preview_bridge.py: --unix-module is needed on Windows\n")
+        if "mod" not in UNIX or "mod" not in CONFINE:
+            sys.stderr.write("preview_bridge.py: --unix-module and --confine-module are needed "
+                             "on Windows\n")
+            return 2
+        # It starts the command with the jail's environment, the run's grant in it, so it is
+        # closed to the jail's other programs first; they may still watch it (a command run by
+        # BusyBox's sh, which asks about its parent before it waits at an exec).
+        if not CONFINE["mod"].protect_process(observable=True):
+            sys.stderr.write("preview_bridge.py: Windows did not close this process to the "
+                             "jail's other programs; the command is not started\n")
             return 2
         threading.Thread(target=bridge, args=(where, exclude, parent, dial),
                          daemon=True).start()
