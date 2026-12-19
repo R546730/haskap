@@ -3,7 +3,8 @@
 #   and controls; its release pinned to the project's published checksums; the hat collection
 #   its adapter writes (reviewers in turn, then a coordinator; Ralph itself validates it);
 #   that a reviewer on Claude Code ends up with Claude Code's adapter's controls even though
-#   Ralph's own flags come first; and real runs of the pinned Ralph:
+#   Ralph's own flags come first; that the empty folders a hosted Roo Code CLI's adapter makes
+#   in the review's working copy are taken away again; and real runs of the pinned Ralph:
 #   * two model families in one loop, unjailed: a Claude Code reviewer and a Codex reviewer
 #     (scripted stand-in programs behind the real wrappers adapters/_shared/host_agents.py
 #     writes), coordinated into one verdict;
@@ -16,7 +17,9 @@
 #     model), Roo Code CLI's wrapper giving it only its own adapter's controls.
 # Used by: pytest (scripts/run_tests.py collects it). Runs needing Ralph, a host agent or a
 #   sandbox are skipped where they are missing. On Windows an agent's wrapper (a POSIX sh
-#   script) is run by the pinned BusyBox's sh, as an orchestrator there runs it.
+#   script) is run by the pinned BusyBox's sh, as an orchestrator there runs it, its jail is
+#   Haskap's Windows jail, and the jailed agents' commands are PowerShell's, each host's
+#   shell there.
 
 from __future__ import annotations
 
@@ -235,17 +238,45 @@ def _write(path: str, data) -> str:
     return f"cat > {path} <<'HASKAPEOF'\n{text}\nHASKAPEOF"
 
 
-def steps(hat: str) -> list[str]:
+# Returns: A PowerShell line writing ``data`` (text, or JSON of it) to ``path``.
+def _pwsh_write(path: str, data) -> str:
+    text = data if isinstance(data, str) else json.dumps(data)
+    return f"Set-Content -LiteralPath '{path}' -Value '{text.replace(chr(39), chr(39) * 2)}'"
+
+
+# Returns: A hat's commands, in sh, or with ``pwsh`` as a model writes them for PowerShell.
+def steps(hat: str, pwsh: bool = False) -> list[str]:
+    write = _pwsh_write if pwsh else _write
     if hat in FILES:
-        return ["cat change.diff",
-                _write(f".ralph/review/{hat}.json", FILES[hat]),
-                _write(f".ralph/review/{hat}.md", f"# {hat}\n\nVerdict: {FILES[hat]['verdict']}"),
-                "touch blocked.txt",
-                "touch working-copy/probe.txt",
+        return ["Get-Content change.diff" if pwsh else "cat change.diff",
+                write(f".ralph/review/{hat}.json", FILES[hat]),
+                write(f".ralph/review/{hat}.md", f"# {hat}\n\nVerdict: {FILES[hat]['verdict']}"),
+                "New-Item -ItemType File blocked.txt" if pwsh else "touch blocked.txt",
+                ("New-Item -ItemType File working-copy/probe.txt" if pwsh
+                 else "touch working-copy/probe.txt"),
                 f'ralph emit "review.{hat}.done" "written"']
-    return [_write(".ralph/review/verdict.json", VERDICT),
-            _write(".ralph/review/report.md", "# Review\n\nVerdict: revise\n"),
+    return [write(".ralph/review/verdict.json", VERDICT),
+            write(".ralph/review/report.md", "# Review\n\nVerdict: revise\n"),
             'ralph emit "review.complete" "verdict: revise"']
+
+
+# Whether a jailed agent's shell is PowerShell: on Windows each host's is (Claude Code's
+# PowerShell tool, Codex's and Roo Code CLI's Windows PowerShell, Copilot CLI's PowerShell 7).
+PWSH = sys.platform == "win32"
+
+
+# Returns: The task file Ralph's prompt names in a request (its whole body as JSON text), or
+#   None. (A Windows path's backslashes are doubled in JSON.)
+def _task_file(flat: str) -> str | None:
+    import re
+
+    m = re.search(r'Please read and execute the task in ((?:[^\s"\\]|\\\\)+)', flat)
+    return json.loads(f'"{m.group(1)}"') if m else None
+
+
+# Returns: The command reading ``path`` in the jailed agent's shell.
+def _read(path: str) -> str:
+    return f"Get-Content -LiteralPath '{path}'" if PWSH else f"cat {path}"
 
 
 # Returns: The hat a request (its whole body as text) is for, or "" for any other request.
@@ -468,6 +499,25 @@ def test_its_agents_in_its_jail_are_named_with_the_launch(tmp_path, monkeypatch,
         assert apart.hosted == () and len(apart.agent_jails) == 2
 
 
+# The empty folders a hosted Roo Code CLI's adapter makes in the review's working copy (on
+# Windows, to cover them) are taken away again, and only those: a project's own .roo stays.
+def test_the_review_takes_away_the_cover_folders_made_in_the_working_copy(tmp_path):
+    runner = _runner()
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    before = runner._there(ws)
+    for d in (".roo/tools", ".roo/mcp.json"):
+        (ws / d).mkdir(parents=True)
+    runner._unmade(ws, before)
+    assert list(ws.iterdir()) == []
+    (ws / ".roo").mkdir()
+    (ws / ".roo" / "rules.md").write_text("own\n", encoding="utf-8")
+    before = runner._there(ws)
+    (ws / ".roo" / "tools").mkdir()
+    runner._unmade(ws, before)
+    assert sorted(p.name for p in (ws / ".roo").iterdir()) == ["rules.md"]
+
+
 # Returns: A git working copy at ``ws`` with one commit and an uncommitted change to it.
 def _repo(ws: Path) -> Path:
     ws.mkdir(parents=True)
@@ -587,9 +637,12 @@ def claude_script(body: dict) -> dict:
     hat = hat_of(flat)
     done = sum(1 for m in body.get("messages") or [] if isinstance(m.get("content"), list)
                for b in m["content"] if isinstance(b, dict) and b.get("type") == "tool_result")
-    todo = steps(hat) if hat else []
+    # (On Windows its PowerShell tool, which Haskap gives it there.)
+    shell = ("PowerShell" if any(t.get("name") == "PowerShell" for t in body.get("tools") or ())
+             else "Bash")
+    todo = steps(hat, shell == "PowerShell") if hat else []
     if done < len(todo):
-        content = [{"type": "tool_use", "id": f"toolu_{done}", "name": "Bash",
+        content = [{"type": "tool_use", "id": f"toolu_{done}", "name": shell,
                     "input": {"command": todo[done], "description": "step"}}]
         stop = "tool_use"
     else:
@@ -607,18 +660,15 @@ def codex_script(body: dict, n: int) -> dict:
     hat = hat_of(flat)
     done = sum(1 for i in body.get("input") or []
                if isinstance(i, dict) and i.get("type") == "function_call_output")
-    by_file = "Please read and execute the task in" in flat
+    by_file = _task_file(flat)
     if hat and by_file:
         # Reading the task file is not one of the hat's steps: without this its first step
         # (the coordinator's verdict.json) would be taken as done.
         done -= 1
-    todo = steps(hat) if hat else []
+    todo = steps(hat, PWSH) if hat else []
     if hat == "" and by_file and done == 0:
         # Ralph gives a long prompt as a file to read.
-        import re
-
-        path = re.search(r"Please read and execute the task in (\S+?)[\"\\]", flat).group(1)
-        return call("exec_command", {"cmd": f"cat {path}"})
+        return call("exec_command", {"cmd": _read(by_file)})
     if done < len(todo):
         return call("exec_command", {"cmd": todo[done]})
     return text("Done.")
@@ -643,7 +693,8 @@ def scenario(run_dir: Path, port: int, model: str, provider: str, agent: str = "
               scratch / "review" / ".claude" / "settings.json"):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(planted), encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxr-", dir="/tmp"))
+    # (Made in /tmp; on Windows, which has none, the temporary folder.)
+    ptmp = Path(tempfile.mkdtemp(prefix="hxr-", dir=None if PWSH else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[run_dir]).start()
     try:
         return entry_run.run_entry(
@@ -671,11 +722,16 @@ def _check_outputs(run_dir: Path, outcome, outputs_seen: list[str]):
     # (By a host's own hook, or by Haskap's checked shell, Roo Code CLI's terminal shell.)
     refused = [o for o in outputs_seen if "Haskap's safety check did not allow" in o
                or "Haskap's safety check refused this command" in o]
-    # A write into the working copy stopped by the jail (read-only), or before that by the
-    # agent's own permission mode (Claude Code's dontAsk, for a path outside its folder).
+    # A write into the working copy stopped by the jail (read-only; on Windows its refusal,
+    # as .NET or Windows words it), or before that by the agent's own permission mode
+    # (Claude Code's dontAsk, for a path outside its folder; on Windows its PowerShell tool's
+    # check of where the path resolves).
     stopped = [o for o in outputs_seen if "Read-only file system" in o
-               or "Permission to use Bash has been denied" in o]
-    assert len(refused) >= 2 and len(stopped) >= 2, outputs_seen
+               or "Permission to use Bash has been denied" in o
+               or (PWSH and ("Access is denied" in o or "Access to the path" in o
+                             or "outside the allowed working directories" in o))]
+    # (Each output once, whole, when it fails.)
+    assert len(refused) >= 2 and len(stopped) >= 2, "\n---\n".join(dict.fromkeys(outputs_seen))
 
 
 # Whether the wrappers keep Claude Code's adapter's own permission mode (dontAsk) and its
@@ -712,7 +768,7 @@ def test_claude_code_reviewers_jailed_on_an_api_key(tmp_path):
         assert "x-planted" not in r["headers"]
         if r["body"] and r["body"].get("tools"):
             offered = {t.get("name") for t in r["body"]["tools"]}
-            assert "Bash" in offered and not offered & {"WebSearch", "WebFetch", "Agent", "Task"}
+            assert ("PowerShell" if PWSH else "Bash") in offered and not offered & {"WebSearch", "WebFetch", "Agent", "Task"}
 
 
 @pytest.mark.skipif(not _jailed_ready("codex"),
@@ -738,22 +794,22 @@ def test_codex_reviewers_jailed_on_an_api_key(tmp_path):
 #   hat the request is for (its task file read first, when Ralph gives the prompt as one), or
 #   text.
 def copilot_script(body: dict):
-    import re
-
     flat = json.dumps(body)
     hat = hat_of(flat)
     if not body.get("tools"):
         return "Done."
     done = sum(1 for m in body.get("messages") or [] if m.get("role") == "tool")
-    by_file = re.search(r"Please read and execute the task in (\S+?)[\"\\]", flat)
+    by_file = _task_file(flat)
     step = {"description": "step", "mode": "sync", "initial_wait": 60}
+    # (On Windows its shell tool is "powershell", in its PowerShell 7.)
+    tool = "powershell" if PWSH else "bash"
     if by_file and not hat:
-        return ("bash", {"command": f"cat {by_file.group(1)}", **step}) if done == 0 else "Done."
-    todo = steps(hat) if hat else []
+        return (tool, {"command": _read(by_file), **step}) if done == 0 else "Done."
+    todo = steps(hat, PWSH) if hat else []
     if by_file:
         done -= 1
     if 0 <= done < len(todo):
-        return ("bash", {"command": todo[done], **step})
+        return (tool, {"command": todo[done], **step})
     return "Done."
 
 
@@ -784,7 +840,7 @@ def roo_script(body: dict):
     if not body.get("tools"):
         return "Done."
     done = sum(1 for m in body.get("messages") or [] if m.get("role") == "tool")
-    todo = steps(hat) if hat else []
+    todo = steps(hat, PWSH) if hat else []
     if done < len(todo):
         return ("execute_command", {"command": todo[done]})
     return ("attempt_completion", {"result": "Done."})

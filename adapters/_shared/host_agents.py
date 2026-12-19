@@ -842,6 +842,12 @@ def prepare(ctx, host: str, bin_dir: Path, *, interactive: bool = False,
             if why:
                 raise ValueError(f"{why} ({d})")
         covers = [roo.covered(d) for d in dirs[1:]]
+        if sys.platform == "win32":
+            # (Windows' sandbox denies a place only when it is there: each made first, empty,
+            # as Roo Code CLI's own adapter makes the working copy's.)
+            for h, _k in covers:
+                for p in h:
+                    p.mkdir(parents=True, exist_ok=True)
         hidden = tuple(dict.fromkeys((*hidden, *(p for h, _k in covers for p in h))))
         kept = tuple(p for _h, k in covers for p in k)
     elif host == "copilot-cli" and interactive:

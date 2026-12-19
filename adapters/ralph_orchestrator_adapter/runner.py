@@ -33,7 +33,9 @@
 #   "codex" only ask Haskap to start the agent there.
 #   The program is shim/haskap_ralph_review.py, which gives the reviewers the change (the
 #   diff given, else the working copy's), starts `ralph run` and checks what it left; on
-#   Windows the review folder's junction to the working copy is made here, before the jails.
+#   Windows the review folder's junction to the working copy is made here, before the jails,
+#   and the empty folders a hosted Roo Code CLI's adapter makes in the working copy to cover
+#   them are taken away again (the working copy is read-only to every agent in the review).
 #   "Build in milestones" (the build entry point) runs one of Ralph's own built-in hat
 #   collections, unmodified (code-assist by default: a Planner, a test-first Builder, a
 #   Fresh-Eyes Critic and a Finalizer over a task queue of milestones; or another a "hats:" task
@@ -296,6 +298,27 @@ def build_config(hat: Hat, runtime: int, turns: int | None) -> dict:
     }
 
 
+# Returns: The places of ``ws`` a hosted Roo Code CLI's adapter covers (its .roo/tools and
+#   .roo/mcp.json, roo_cli_adapter.runner.covered), and the .roo folder they are in, that are
+#   there now.
+def _there(ws: Path) -> set[Path]:
+    from adapters.roo_cli_adapter import runner as roo
+
+    hidden, _kept = roo.covered(ws)
+    return {p for p in (ws / ".roo", *hidden) if os.path.lexists(p)}
+
+
+# Takes away again, on Windows, the empty folders a hosted Roo Code CLI's adapter made in the
+# review's working copy ``ws`` (those of _there not in ``before``): Windows' sandbox denies a
+# place only when it is there, so its adapter makes each place it covers, but in the review
+# the working copy is read-only to Ralph and every agent, so nothing can be added there and
+# the working copy is left as it was.
+def _unmade(ws: Path, before: set[Path]) -> None:
+    for p in sorted(_there(ws) - before, key=lambda x: len(x.parts), reverse=True):
+        if p.is_dir() and not p.is_symlink() and not any(p.iterdir()):
+            p.rmdir()
+
+
 class _Runner:
 
     # Returns: The launch of the review or build program with the host agent that serves
@@ -327,25 +350,32 @@ class _Runner:
         # With two connections, each agent runs in a jail of its own holding only its own
         # connection's grant and way out; Ralph's jail holds neither.
         apart = bool(ctx.more)
+        # (On Windows what of the working copy's places a hosted Roo Code CLI covers is there
+        # before its adapter makes them: see _unmade.)
+        before = _there(Path(ctx.workspace)) if sys.platform == "win32" else set()
         hosts, agents = [], []
-        for i, c in enumerate((ctx, *(dataclasses.replace(ctx, connection=x.connection,
-                                                          model=x.model,
-                                                          proxy_token=x.proxy_token, more=())
-                                      for x in ctx.more))):
-            # (A task's agent: line may name one per connection, in order.)
-            host = host_agents.choose(c, offered, i)
-            if any(h.host == host for h in hosts):
-                raise ValueError(
-                    f"both connections would run on {host}: a second connection must be one "
-                    "another of its agents serves (Claude Code on the Claude plan or an "
-                    "Anthropic key; Codex on the ChatGPT plan or an OpenAI key)")
-            # Ralph starts its agents in the review folder.
-            hosts.append(host_agents.prepare(
-                c, host, bin_dir, own_jail=apart,
-                **host_agents.metered(host, host_agents.meter_bound(c, [(host, c.connection)])),
-                **({"workdirs": (review,)} if host in ("codex", "roo-cli") else {})))
-            bare = c.model.split("/", 1)[1] if "/" in c.model else c.model
-            agents.append((host, bare, c.connection))
+        try:
+            for i, c in enumerate((ctx, *(dataclasses.replace(ctx, connection=x.connection,
+                                                              model=x.model,
+                                                              proxy_token=x.proxy_token, more=())
+                                          for x in ctx.more))):
+                # (A task's agent: line may name one per connection, in order.)
+                host = host_agents.choose(c, offered, i)
+                if any(h.host == host for h in hosts):
+                    raise ValueError(
+                        f"both connections would run on {host}: a second connection must be one "
+                        "another of its agents serves (Claude Code on the Claude plan or an "
+                        "Anthropic key; Codex on the ChatGPT plan or an OpenAI key)")
+                # Ralph starts its agents in the review folder.
+                hosts.append(host_agents.prepare(
+                    c, host, bin_dir, own_jail=apart,
+                    **host_agents.metered(host, host_agents.meter_bound(c, [(host, c.connection)])),
+                    **({"workdirs": (review,)} if host in ("codex", "roo-cli") else {})))
+                bare = c.model.split("/", 1)[1] if "/" in c.model else c.model
+                agents.append((host, bare, c.connection))
+        finally:
+            if sys.platform == "win32":
+                _unmade(Path(ctx.workspace), before)
         reviewers, coordinator = assign(agents)
         runtime = max(60, ctx.entry_point.timeout_s - 120)
         cfg = ctx.scratch / "ralph.yml"

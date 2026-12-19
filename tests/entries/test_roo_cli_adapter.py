@@ -896,6 +896,9 @@ def test_in_a_jail_of_its_own_it_runs_as_its_wrapper_would(tmp_path):
     spec = host_agents.agent_jail(h, "api_key")
     assert set(spec.workdirs) == {ctx.workspace, review}
     assert review / ".roo" / "tools" in spec.hidden
+    if sys.platform == "win32":
+        # (Made, empty, as Windows' sandbox denies a place only when it is there.)
+        assert not any((review / ".roo" / "tools").iterdir())
     got = agent_jails.command_for(spec, ["--print", "--ephemeral", "--prompt-file", "t.md",
                                          "--provider", "x", "-k", "sk-x"], str(review))
     assert got[:len(spec.flags) + 1] == [str(spec.binary), *spec.flags]
