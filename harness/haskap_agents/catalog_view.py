@@ -528,11 +528,14 @@ class SkillUnavailable(ValueError):
 
 
 # Returns: Whether entry ``e`` is installed on this computer (harness.entries.install.installed;
-#   for a skill pack, its pinned source fetched here). An installation that cannot be read is
-#   not one.
+#   for a skill pack, its pinned source fetched here), or needs no installation here, being
+#   installed on the machine it runs on at its first run (install.on_its_machine). An
+#   installation that cannot be read is not one.
 def pack_installed(e) -> bool:
     from harness.entries import install
 
+    if install.on_its_machine(e):
+        return True
     try:
         return install.installed(e) is not None
     except Exception:  # noqa: BLE001 - an installation that cannot be read is not one

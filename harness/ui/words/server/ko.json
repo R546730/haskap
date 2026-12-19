@@ -2673,5 +2673,7 @@
  "Memory for this PC's Linux VM must be from {lo} GB to {hi} GB.": "이 PC의 Linux VM 메모리는 {lo}GB에서 {hi}GB 사이여야 합니다.",
  "This PC's Linux VM on Windows is for a Windows PC.": "Windows의 이 PC Linux VM은 Windows PC용입니다.",
  "Windows' OpenSSH client is not installed on this PC (Settings, System, Optional features: OpenSSH Client)": "이 PC에 Windows의 OpenSSH 클라이언트가 설치되어 있지 않습니다(설정, 시스템, 선택적 기능: OpenSSH 클라이언트)",
- "{machine} runs steps in Incus, which Haskap on Windows does not reach: add it as a machine without Incus (reached by SSH alone) to run entries there from this PC": "{machine}은(는) Incus에서 단계를 실행하는데, Windows의 Haskap은 Incus에 닿지 않습니다. 이 PC에서 그곳의 항목을 실행하려면 Incus 없이(SSH로만 연결) 머신으로 추가하세요"
+ "{machine} runs steps in Incus, which Haskap on Windows does not reach: add it as a machine without Incus (reached by SSH alone) to run entries there from this PC": "{machine}은(는) Incus에서 단계를 실행하는데, Windows의 Haskap은 Incus에 닿지 않습니다. 이 PC에서 그곳의 항목을 실행하려면 Incus 없이(SSH로만 연결) 머신으로 추가하세요",
+ "Installed on its machine at its first run": "첫 실행 때 해당 머신에 설치됨",
+ "{name} is installed on the machine it runs on, at its first run there, never on this PC.": "{name}은(는) 실행되는 머신에 그곳에서 처음 실행될 때 설치되며, 이 PC에는 설치되지 않습니다."
 }

@@ -2673,5 +2673,7 @@
  "Memory for this PC's Linux VM must be from {lo} GB to {hi} GB.": "この PC の Linux VM のメモリは {lo} GB から {hi} GB の範囲にしてください。",
  "This PC's Linux VM on Windows is for a Windows PC.": "Windows 向けのこの PC の Linux VM は Windows PC 専用です。",
  "Windows' OpenSSH client is not installed on this PC (Settings, System, Optional features: OpenSSH Client)": "この PC には Windows の OpenSSH クライアントがインストールされていません（設定、システム、オプション機能: OpenSSH クライアント）",
- "{machine} runs steps in Incus, which Haskap on Windows does not reach: add it as a machine without Incus (reached by SSH alone) to run entries there from this PC": "{machine} はステップを Incus で実行しますが、Windows 上の Haskap は Incus に届きません。この PC からそこでエントリーを実行するには、Incus なし（SSH のみで接続）のマシンとして追加してください"
+ "{machine} runs steps in Incus, which Haskap on Windows does not reach: add it as a machine without Incus (reached by SSH alone) to run entries there from this PC": "{machine} はステップを Incus で実行しますが、Windows 上の Haskap は Incus に届きません。この PC からそこでエントリーを実行するには、Incus なし（SSH のみで接続）のマシンとして追加してください",
+ "Installed on its machine at its first run": "最初の実行時にそのマシンにインストール",
+ "{name} is installed on the machine it runs on, at its first run there, never on this PC.": "{name} は実行されるマシンに、そこでの最初の実行時にインストールされます。この PC にはインストールされません。"
 }

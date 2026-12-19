@@ -399,6 +399,10 @@ class Session:
         self._local_sock = Path(sock_name)
         conf = {"socket": f"{own}/broker.sock", "private_tmp": self.there(tmp),
                 "writable": [self.there(p) for p in self.places]}
+        if hasattr(self.b, "runs_dir"):
+            # On a saved machine (never in a VM, which has no Docker of its own for one), an
+            # entry's appliance runs on the machine's own Docker, as on a machine run from Linux.
+            conf["own_docker"] = True
         if self._keys_dir is not None:
             conf["accounts_store"] = self.there(self._keys_dir / "entry-accounts.json")
         if self._ca_dir is not None:

@@ -6343,5 +6343,6 @@
  "Everything in Trash is deleted permanently: conversations with their messages and attached files, your agents with their saved models, and workflows. You cannot undo this.": "Всё, что лежит в Корзине, будет удалено навсегда: разговоры с их сообщениями и прикреплёнными файлами, ваши агенты с их сохранёнными моделями и воркфлоу. Это нельзя отменить.",
  "Built-in agents stay in Trash: they can only be restored.": "Встроенные агенты остаются в Корзине: их можно только восстановить.",
  "Some of these agents are used by workflows. Once they are deleted permanently, those workflows cannot get them back.": "Некоторые из этих агентов используются в воркфлоу. После окончательного удаления эти воркфлоу не смогут их вернуть.",
- "Some could not be deleted and are still in Trash: {names}.": "Часть не удалось удалить, и она осталась в Корзине: {names}."
+ "Some could not be deleted and are still in Trash: {names}.": "Часть не удалось удалить, и она осталась в Корзине: {names}.",
+ "Installed on its machine at its first run · {size}": "Устанавливается на свою машину при первом запуске · {size}"
 }

@@ -14,7 +14,9 @@
 #   sockets the SSH session forwards. On a saved machine run from Windows, its connected
 #   accounts are read from the run's own store the session sent (``accounts_store``: each key a
 #   placeholder, accounts.use_store), and its jails trust the run's KeyGate's authority
-#   (``keys_ca``), the gate itself staying on the computer the run belongs to.
+#   (``keys_ca``), the gate itself staying on the computer the run belongs to; and an entry's
+#   appliance runs on the machine's own Docker (``own_docker``: the machine is the sandbox
+#   boundary, as for a machine's remote launch; broker.Broker._appliance_here).
 # Used by: harness.machines.vm_session (over SSH), tests/machines/test_local_vm.py.
 
 from __future__ import annotations
@@ -174,7 +176,8 @@ def _broker() -> int:
     sock.parent.mkdir(parents=True, exist_ok=True)
     b = broker.Broker(sock, private_tmp=Path(conf["private_tmp"]),
                       writable=[Path(w) for w in conf["writable"]], dials_home=True,
-                      keys_ca=str(conf.get("keys_ca") or "")).start()
+                      keys_ca=str(conf.get("keys_ca") or ""),
+                      own_docker=bool(conf.get("own_docker"))).start()
     try:
         print("ready", flush=True)
         # Until the Mac's side closes the session.

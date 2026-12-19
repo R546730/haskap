@@ -974,7 +974,9 @@ def _start_appliance(spec: dict) -> None:
 
 # Relays TCP on ``listen_port`` (all interfaces, so the machine's Docker containers reach it at the
 # host gateway) to the way-out Unix socket ``way_out`` (the run's one way out, tunnelled home).
-def _appliance_egress_relay(listen_port: int, way_out: str) -> None:
+# Returns: Its listening socket (closing it ends the relay: Haskap's broker on a saved machine
+#   run from Windows closes it when the launch is undone, harness.entries.broker._appliance_here).
+def _appliance_egress_relay(listen_port: int, way_out: str):
     import socket
 
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -1021,6 +1023,7 @@ def _appliance_egress_relay(listen_port: int, way_out: str) -> None:
             threading.Thread(target=serve, args=(conn,), daemon=True).start()
 
     threading.Thread(target=loop, daemon=True).start()
+    return srv
 
 
 # Starts the service stack a request names (harness.runtime.service_stack, from the kit, its

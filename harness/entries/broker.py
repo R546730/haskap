@@ -852,11 +852,16 @@ class Broker:
     # computer the run belongs to, where the gate is): its jails hold placeholders for the
     # accounts' keys, and their way out goes home through that gate, so their TLS clients trust
     # its authority (bound at intercept.KEYS_CA_INSIDE), as a machine's jail does; "" for none.
+    # ``own_docker``: this broker is Haskap's on a saved machine run from Windows (a session's
+    # guest there): the machine is the sandbox boundary, so an entry's appliance (sandbox.needs
+    # "machine-appliance") runs on the machine's own Docker as a machine's agent runs it for a
+    # remote launch (_appliance_here).
     def __init__(self, path: Path, *, private_tmp: Path, writable: list[Path],
                  base: Path | None = None, machines=None, remote_root: str = "",
-                 dials_home: bool = False, keys_ca: str = "") -> None:
+                 dials_home: bool = False, keys_ca: str = "", own_docker: bool = False) -> None:
         self.path = Path(path)
         self.dials_home = dials_home
+        self.own_docker = own_docker
         self.keys_ca = keys_ca
         self.machines = machines
         self.remote_root = remote_root
@@ -1831,10 +1836,14 @@ class Broker:
             # containers up on it and drives them. The launcher runs nothing not named here.
             if engine is not None or machine_engine is not None or daemon_req is not None:
                 raise Refused(f"{entry.manifest.name} needs two container engines")
-            if not remote:
+            if not remote and not self.own_docker:
                 raise Refused(f"{entry.manifest.name} runs its appliance on a machine's own "
                               "Docker, which Haskap gives only on a machine you add in Machines")
             appliance_m = entry.manifest.sandbox.appliance
+            if not remote:
+                # This broker is on the machine itself (own_docker): the appliance there now.
+                self._appliance_here(entry, proxy_sock, mounts, env, closers)
+        if "machine-appliance" in sandbox_needs and remote:
             stand = Path(self.private_tmp) / f"appliance-{os.urandom(6).hex()}.sock"
             machine_appliance = {"images": {i.ref: i.digest for i in appliance_m.images},
                                  "socket": str(stand),
@@ -2163,6 +2172,47 @@ class Broker:
                        machine_keys=machine_keys,
                        machine_own=tuple(machine_own), closers=tuple(closers),
                        preview=preview)
+
+    # Makes ``entry``'s appliance (sandbox.needs "machine-appliance") ready on the machine this
+    # broker runs on (own_docker: a saved machine run from Windows, the session's guest there),
+    # as the machine's agent makes it ready for a remote launch: its pinned images pulled by
+    # digest on the machine's own Docker (remote_agent._start_appliance), that daemon's socket
+    # bound into the jail at DOCKER_INSIDE, a home of the appliance's own beside the run's
+    # private tmp bound at its own path (the daemon resolves its containers' -v against the
+    # machine's files), and, when it has egress and the launch a way out (``proxy_sock``), its
+    # containers' way out the run's: a relay on the machine's PROXY_PORT to that socket
+    # (remote_agent._appliance_egress_relay), closed by ``closers``. ``mounts`` and ``env`` get
+    # what the launcher is given (remote._run gives a remote launch's the same).
+    # Errors: Refused when the machine has no Docker this user may use, or an image would not
+    #   pull.
+    def _appliance_here(self, entry, proxy_sock, mounts: list, env: dict,
+                        closers: list) -> None:
+        import tempfile
+
+        from harness.entries import remote_agent
+
+        name = entry.manifest.name
+        appliance_m = entry.manifest.sandbox.appliance
+        docker = remote_agent._docker_socket()
+        if not docker:
+            raise Refused(f"{name} runs its appliance on the machine's own container daemon "
+                          "(real Docker), and the machine has none this user may use (install "
+                          "Docker Engine there and add the machine's user to the docker group)")
+        try:
+            remote_agent._start_appliance({"docker_host": docker, "images": {
+                i.ref: i.digest for i in appliance_m.images}})
+        except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
+            raise Refused(f"{name} could not be made ready: {exc}") from None
+        home = Path(tempfile.mkdtemp(prefix="appliance-home-",
+                                     dir=Path(self.private_tmp).parent))
+        mounts.append(("--bind", str(home), str(home)))
+        mounts.append(("--bind", docker, DOCKER_INSIDE))
+        env.setdefault("DOCKER_HOST", f"unix://{DOCKER_INSIDE}")
+        env.update({"HASKAP_APPLIANCE_HOME": str(home), "HASKAP_APPLIANCE_DOCKER": docker})
+        if appliance_m.egress and proxy_sock is not None:
+            relay = remote_agent._appliance_egress_relay(PROXY_PORT, str(proxy_sock))
+            closers.append(relay.close)
+            env["HASKAP_APPLIANCE_PROXY"] = f"host.docker.internal:{PROXY_PORT}"
 
     # Returns: The KeyPlan of a launch of ``entry`` (with skill pack ``pack_m``, or None) on a
     #   machine (harness.entries.intercept.plan), its KeyGate started (``gate``) when it gives a

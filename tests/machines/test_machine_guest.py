@@ -13,6 +13,8 @@
 #   connected accounts go as to any machine: the jail there gets placeholders (the run's own store
 #   there), every key is taken out of what is shipped and of the launch, the way out goes home
 #   through the run's KeyGate, and what comes back gets the keys back only where they were.
+#   ARTEX runs from Windows on a saved machine and is installed there at its first run: this
+#   PC installs and fetches nothing of it, and its card offers no Install here.
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations
@@ -283,6 +285,8 @@ def test_the_runs_sockets_there_are_in_a_short_folder_of_its_own(tmp_path, monke
     assert len(g.guest_path(tmp / "relay.sock").encode()) > 107
     conf = json.loads(stdin.getvalue().splitlines()[0])
     assert conf["private_tmp"] == f"{own}/t"
+    # The machine is the sandbox boundary: an entry's appliance runs on its own Docker there.
+    assert conf["own_docker"] is True
     made = next(c for c in t.ran if c.startswith("mkdir -p -m 700"))
     assert f"{own}/t" in made and "/hx/" not in made
     # (Its folder there, tmp and all, is removed at the end.)
@@ -384,7 +388,7 @@ def dispatch(monkeypatch):
         yield "the session"
 
     monkeypatch.setattr(vm_session, "open_session", session)
-    real = run.run_entry
+    real = got.real = run.run_entry
     monkeypatch.setattr(run, "run_entry", lambda **kw: got.again.append(kw) or "outcome")
     got.call = lambda **kw: real(**{
         "entry_id": "mini-swe-agent", "entry_point_id": "run", "proxy_state": None,
@@ -406,6 +410,93 @@ def test_a_saved_ssh_machine_runs_the_entry_as_a_sessions_guest(dispatch):
     assert again["_vm"] == "the session" and again["machine"] == "lab-box"
     assert dispatch.events[0]["control"] == "linux_vm"
     assert "the machine lab-box" in dispatch.events[0]["reason"]
+
+
+# ARTEX, whose appliance needs a machine's own Docker, runs from Windows on a saved machine as
+# any entry does (its broker there makes the appliance ready on that Docker: own_docker), the
+# machine checked for its memory first; never in this PC's Linux VM, which has no Docker of its
+# own for it (as a Linux PC's own VM has none: kvm_vm.PACKAGES).
+def test_artex_runs_from_windows_on_a_saved_machine(dispatch, monkeypatch):
+    from harness.entries import registry
+    from harness.machines import placement
+
+    m = registry.get("artex").manifest
+    fits = []
+    dispatch.target = placement.Target(remote="", project=None, machine=MACHINE)
+    monkeypatch.setattr(placement, "misfit", lambda t, launch: fits.append(launch) or "")
+    assert dispatch.call(entry_id="artex", entry_point_id="test") == "outcome"
+    assert isinstance(dispatch.opened[0], machine_guest.MachineGuest)
+    assert fits[0].need_mb == m.compute.memory_mb and fits[0].entry_name == m.name
+
+
+def test_on_windows_artex_is_offered_on_a_machine_and_never_in_this_pcs_vm(monkeypatch):
+    from harness.entries import registry, support
+    from harness.machines import kvm_vm, placement
+
+    m = registry.get("artex").manifest
+    assert windows_vm.reason(m) == "" and "docker.io" not in kvm_vm.PACKAGES
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(placement, "any_ready", lambda: "")
+    assert support.refusal(m, "api_key", "machine", "test") == ""
+    assert "machine" in support.refusal(m, "api_key", "local", "test")
+
+
+# On Windows ARTEX (it runs only on a machine) is installed on that machine at its first run,
+# never here: its card offers no Install and counts it ready, asking to install it queues and
+# fetches nothing, it is not one to uninstall here, and the installer refuses it before any
+# source is fetched (Windows Defender quarantines a file of ARTEX's source).
+def test_on_windows_artex_needs_no_install_on_this_pc(monkeypatch):
+    from harness.entries import install, install_queue, registry, upstream
+    from harness.haskap_agents import catalog_view
+    from harness.ui.entries_routes import install_block
+
+    def never(*a, **k):
+        raise AssertionError("nothing of ARTEX is installed or fetched on Windows")
+
+    for mod, name in ((upstream, "restore_from"), (upstream, "restore"),
+                      (install, "_pip_venv")):
+        monkeypatch.setattr(mod, name, never)
+    e = registry.get("artex")
+    monkeypatch.setattr(sys, "platform", "win32")
+    st = install_queue.state_of(e)
+    assert st["installed"] and st["on_machine"] and st["state"] == "on_machine"
+    assert st["job"] is None and catalog_view.pack_installed(e)
+    assert not install.removable(e)
+    assert "first run" in install_block(e.manifest)["install_block"]
+    code, body = install_queue.request("artex")
+    assert code == 200 and body["on_machine"] and install_queue.view("artex") is None
+    with pytest.raises(install.InstallError, match="installed on the machine it runs on"):
+        install.install(e)
+    # On Linux it is installed here as before (its launcher, shipped to its machine).
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert not install.on_its_machine(e) and install.removable(e)
+
+
+# The Catalog's Run of ARTEX on Windows goes to the saved machine and gets it installed there
+# (the session's guest: vm_guest installed --install) without the local install or a fetch of
+# its upstream source here, before the session and in the run inside it alike.
+def test_the_catalogs_run_of_artex_on_windows_installs_nothing_here(dispatch, monkeypatch):
+    from harness.entries import install, run, upstream
+    from harness.entries.refusals import EntryRefused
+    from harness.machines import placement
+
+    def never(*a, **k):
+        raise AssertionError("the local install or an upstream restore ran on Windows")
+
+    for mod, name in ((install, "install"), (upstream, "restore_from"), (upstream, "restore"),
+                      (run, "_restore_missing_source")):
+        monkeypatch.setattr(mod, name, never)
+    monkeypatch.setattr(sys, "platform", "win32")
+    dispatch.target = placement.Target(remote="", project=None, machine=MACHINE)
+    assert dispatch.call(entry_id="artex", entry_point_id="test") == "outcome"
+    asked = dispatch.again[0]
+    assert asked["_vm"] == "the session"
+    there = []
+    guest = SimpleNamespace(backend=object(), where="lab-box", use_keys=lambda *a: None,
+                            installed=lambda entry, emit: there.append(entry.id))
+    with pytest.raises(EntryRefused, match="not installed as pinned"):
+        dispatch.real(**{**asked, "_vm": guest})
+    assert there == ["artex"]
 
 
 def test_an_incus_machine_is_refused_from_windows(dispatch):

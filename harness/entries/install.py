@@ -112,6 +112,19 @@ def binary_found(toolchain: str) -> dict | None:
     return BINARIES[toolchain]()
 
 
+# Returns: Whether ``entry`` is installed only on the machine it runs on, never on this PC: on
+#   Windows, an entry that runs only on a machine (compute.local false, compute.machine true:
+#   ARTEX) runs there as a Session's guest (harness.machines.machine_guest), which fetches its
+#   pinned source, checks it and installs it on the machine at its first run (vm_guest installed
+#   --install). Nothing of it is installed or fetched here: its source need not be on Windows at
+#   all (Windows Defender quarantines a file of ARTEX's), so Install is not offered for it, it
+#   counts as ready for a run, and install() refuses it before fetching anything.
+#   ``entry`` may be its manifest instead.
+def on_its_machine(entry) -> bool:
+    c = getattr(entry, "manifest", entry).compute
+    return sys.platform == "win32" and not c.local and c.machine
+
+
 # Returns: Why ``entry`` is not installed as pinned, in the words a run's refusal gives.
 def not_installed(entry: Entry) -> str:
     m = entry.manifest.install
@@ -700,6 +713,10 @@ def _git_said(exc: BaseException) -> str:
 def install(entry: Entry, *, index_url: str = "", data_url: str = "") -> str:
     from harness.entries import upstream
 
+    if on_its_machine(entry):
+        # Installed on its machine at its first run there, never here: nothing is fetched.
+        _refuse(f"refused: {entry.manifest.name} is installed on the machine it runs on, at its "
+                "first run there, never on this PC")
     source_from = ""
     if entry.source_dir is not None and upstream.missing_source(entry.source_dir):
         # The repository keeps only the entry's pin record: its source is fetched at the
@@ -3488,9 +3505,10 @@ REMOVABLE = ("pip-venv", "npm-ci", "release")
 
 
 # Returns: Whether ``entry``'s installation is one Uninstall can remove (its method keeps it in
-#   a folder of its own); whether it is installed now is installed()'s question.
+#   a folder of its own, on this computer: not one installed only on its machine,
+#   on_its_machine); whether it is installed now is installed()'s question.
 def removable(entry: Entry) -> bool:
-    return entry.manifest.install.method in REMOVABLE
+    return entry.manifest.install.method in REMOVABLE and not on_its_machine(entry)
 
 
 # Removes ``path`` and everything in it; a folder unpacked without write permission (a tar's

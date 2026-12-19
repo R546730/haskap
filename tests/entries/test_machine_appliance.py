@@ -6,7 +6,9 @@
 #   daemon's socket is bound into the entry's jail (remote._map_mounts) so the entry's launcher
 #   drives it. Unit checks of the plumbing (the request the agent gets, the pull commands, the
 #   socket remap), then one real end-to-end run through harness.entries.remote on this computer's
-#   own Docker (LocalTransport), skipped where bubblewrap or Docker is not usable here.
+#   own Docker (LocalTransport), skipped where bubblewrap or Docker is not usable here. And
+#   Haskap's broker on a saved machine run from Windows (own_docker), which makes the appliance
+#   ready on that machine's Docker itself, as the agent does for a remote launch.
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import threading
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -221,3 +224,71 @@ def test_an_appliance_runs_on_this_computers_docker_through_the_remote_path(tmp_
     exited = next(e for e in events if e["event"] == "exited")
     assert exited["returncode"] == 0, exited
     assert (out / "result.txt").read_text() == "OK"
+
+
+# Haskap's broker ON a saved machine (own_docker: the guest of a session from Windows,
+# harness.machines.machine_guest) makes an appliance ready there itself, as a machine's agent does
+# for a remote launch: the pinned images pulled by digest on the machine's own Docker, that
+# daemon's socket bound into the jail, a home of the appliance's own bound at its own path, and its
+# containers' way out a relay to the run's way out, closed with the launch.
+def test_a_broker_on_a_machine_makes_the_appliance_ready_on_the_machines_docker(tmp_path,
+                                                                             monkeypatch):
+    from harness.entries import broker, registry
+
+    entry = registry.load_one("artex")
+    private = tmp_path / "own" / "t"
+    private.mkdir(parents=True)
+    pulled, relays = [], []
+    monkeypatch.setattr(remote_agent, "_docker_socket", lambda: "/run/docker.sock")
+    monkeypatch.setattr(remote_agent, "_start_appliance", pulled.append)
+
+    class Relay:
+        closed = False
+
+        def close(self):
+            Relay.closed = True
+
+    monkeypatch.setattr(remote_agent, "_appliance_egress_relay",
+                        lambda port, way_out: relays.append((port, way_out)) or Relay())
+    b = broker.Broker(private / "b.sock", private_tmp=private, writable=[], dials_home=True,
+                      own_docker=True)
+    mounts, env, closers = [], {}, []
+    b._appliance_here(entry, private / "relay.sock", mounts, env, closers)
+    assert pulled == [{"docker_host": "/run/docker.sock", "images": {
+        i.ref: i.digest for i in entry.manifest.sandbox.appliance.images}}]
+    home = env["HASKAP_APPLIANCE_HOME"]
+    assert ("--bind", home, home) in mounts and ("--bind", "/run/docker.sock",
+                                                 broker.DOCKER_INSIDE) in mounts
+    # Beside the run's private tmp, in the session's own folder there (removed with it).
+    assert Path(home).parent == tmp_path / "own"
+    assert env["DOCKER_HOST"] == f"unix://{broker.DOCKER_INSIDE}"
+    assert env["HASKAP_APPLIANCE_DOCKER"] == "/run/docker.sock"
+    assert relays == [(broker.PROXY_PORT, str(private / "relay.sock"))]
+    assert env["HASKAP_APPLIANCE_PROXY"] == f"host.docker.internal:{broker.PROXY_PORT}"
+    for close in closers:
+        close()
+    assert Relay.closed
+    # No way out: no relay, and the launcher is told none.
+    mounts, env, closers = [], {}, []
+    b._appliance_here(entry, None, mounts, env, closers)
+    assert "HASKAP_APPLIANCE_PROXY" not in env and closers == []
+
+
+# A machine with no Docker its user may use, or an image that will not pull, is refused there
+# with why, before anything starts (as Machine.problem and the agent refuse a remote launch).
+def test_a_broker_on_a_machine_refuses_an_appliance_it_cannot_make_ready(tmp_path, monkeypatch):
+    from harness.entries import broker, registry
+
+    entry = registry.load_one("artex")
+    b = broker.Broker(tmp_path / "b.sock", private_tmp=tmp_path, writable=[], own_docker=True)
+    monkeypatch.setattr(remote_agent, "_docker_socket", lambda: "")
+    with pytest.raises(broker.Refused, match="has none this user may use"):
+        b._appliance_here(entry, None, [], {}, [])
+
+    def no_pull(spec):
+        raise RuntimeError("the machine's Docker could not pull x@sha256:1: denied")
+
+    monkeypatch.setattr(remote_agent, "_docker_socket", lambda: "/run/docker.sock")
+    monkeypatch.setattr(remote_agent, "_start_appliance", no_pull)
+    with pytest.raises(broker.Refused, match="could not be made ready: .*could not pull"):
+        b._appliance_here(entry, None, [], {}, [])

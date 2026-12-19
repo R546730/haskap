@@ -5332,5 +5332,6 @@
  "Everything in Trash is deleted permanently: conversations with their messages and attached files, your agents with their saved models, and workflows. You cannot undo this.": "سيُحذف كل ما في سلة المهملات نهائيًا: المحادثات مع رسائلها وملفاتها المرفقة، ووكلاؤك مع نماذجهم المحفوظة، ومسارات العمل. لا يمكنك التراجع عن هذا.",
  "Built-in agents stay in Trash: they can only be restored.": "تبقى الوكلاء المدمجة في سلة المهملات: يمكن استعادتها فقط.",
  "Some of these agents are used by workflows. Once they are deleted permanently, those workflows cannot get them back.": "بعض هؤلاء الوكلاء تستخدمهم مسارات عمل. بمجرد حذفهم نهائيًا، لن تستطيع مسارات العمل هذه استعادتهم.",
- "Some could not be deleted and are still in Trash: {names}.": "تعذّر حذف بعض العناصر وما زالت في سلة المهملات: {names}."
+ "Some could not be deleted and are still in Trash: {names}.": "تعذّر حذف بعض العناصر وما زالت في سلة المهملات: {names}.",
+ "Installed on its machine at its first run · {size}": "مثبّت على جهازه عند أول تشغيل · {size}"
 }

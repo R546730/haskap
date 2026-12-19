@@ -364,6 +364,9 @@ def card(e) -> dict:
             # (linked), the person's own programs it uses where installed.
             "works_best": works_best(m),
             "installed": installed, "install_command": f"harness entries install {m.id}",
+            # Installed only on the machine it runs on, at its first run there (ARTEX on
+            # Windows: install.on_its_machine): no Install here, and its card says so.
+            "on_machine": bool(st.get("on_machine")),
             "removable": install.removable(e),
             "size": sizes.shown(st["size"]), "install": st["job"] if not installed else None,
             "support": sup, "needs_model": _protocol(m) != "none",
@@ -455,11 +458,17 @@ def cannot_give(m) -> list[str]:
 # Returns: {"install_block" (why Install is off here, short: "Not available on Mac (Apple
 #   silicon) yet", or "" when it can be installed), "install_block_why" (the same in full)}
 #   for ``m``: this computer's platform, which its pinned version can't run on yet, or a
-#   display, container or browser need this computer cannot give. The platforms it does run
+#   display, container or browser need this computer cannot give; or that it is installed
+#   only on its machine (install.on_its_machine). The platforms it does run
 #   on are not listed: adapters are to make entries work on every major system.
 def install_block(m) -> dict:
     from harness.entries import install, needs
 
+    if install.on_its_machine(m):
+        # Installed on its machine at its first run there, never on this PC (ARTEX on Windows).
+        return {"install_block": tr("Installed on its machine at its first run"),
+                "install_block_why": tr("{name} is installed on the machine it runs on, at its "
+                                        "first run there, never on this PC.", name=m.name)}
     here = install.platform_key()
     if here not in m.platforms:
         words = PLATFORM_WORDS.get(here, here)

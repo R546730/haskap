@@ -2973,5 +2973,7 @@
  "Memory for this PC's Linux VM must be from {lo} GB to {hi} GB.": "Память Linux-ВМ этого ПК должна быть от {lo} ГБ до {hi} ГБ.",
  "This PC's Linux VM on Windows is for a Windows PC.": "Linux-ВМ этого ПК в Windows предназначена для ПК с Windows.",
  "Windows' OpenSSH client is not installed on this PC (Settings, System, Optional features: OpenSSH Client)": "Клиент OpenSSH для Windows не установлен на этом ПК (Параметры, Система, Дополнительные компоненты: Клиент OpenSSH)",
- "{machine} runs steps in Incus, which Haskap on Windows does not reach: add it as a machine without Incus (reached by SSH alone) to run entries there from this PC": "{machine} выполняет шаги в Incus, до которого Haskap в Windows не достаёт: добавьте её как машину без Incus (доступную только по SSH), чтобы запускать там записи с этого ПК"
+ "{machine} runs steps in Incus, which Haskap on Windows does not reach: add it as a machine without Incus (reached by SSH alone) to run entries there from this PC": "{machine} выполняет шаги в Incus, до которого Haskap в Windows не достаёт: добавьте её как машину без Incus (доступную только по SSH), чтобы запускать там записи с этого ПК",
+ "Installed on its machine at its first run": "Устанавливается на свою машину при первом запуске",
+ "{name} is installed on the machine it runs on, at its first run there, never on this PC.": "{name} устанавливается на машину, на которой он работает, при первом запуске там, и никогда на этот ПК."
 }

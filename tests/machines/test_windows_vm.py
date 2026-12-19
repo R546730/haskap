@@ -454,12 +454,14 @@ def test_the_broker_there_gets_the_runs_sockets_at_the_guests_paths(tmp_path, mo
     tmp = tmp_path / "t"
     tmp.mkdir()
     srv = winsock_unix.unix_bind(str(tmp / "relay.sock"))
-    started = []
+    started, procs = [], []
 
     def popen(argv):
         started.append(argv)
-        return SimpleNamespace(stdin=io.BytesIO(), stdout=io.BytesIO(b"ready\n"),
-                               stderr=io.BytesIO(), kill=lambda: None, wait=lambda timeout=0: 0)
+        procs.append(SimpleNamespace(stdin=io.BytesIO(), stdout=io.BytesIO(b"ready\n"),
+                                     stderr=io.BytesIO(), kill=lambda: None,
+                                     wait=lambda timeout=0: 0))
+        return procs[-1]
 
     t = _Transport()
     s = vm_session.Session(transport=t, popen=popen, guest="PY")
@@ -488,6 +490,10 @@ def test_the_broker_there_gets_the_runs_sockets_at_the_guests_paths(tmp_path, mo
     made = next(c for c in t.ran if c.startswith("mkdir -p -m 700"))
     assert windows_vm.guest_path(tmp) in made and windows_vm.guest_path(record.parent) in made
     assert "C:" not in made and "\\" not in made
+    # This PC's Linux VM has no Docker of its own for an appliance: its broker is not told to
+    # use one (a saved machine's is: tests/machines/test_machine_guest.py).
+    conf = json.loads(procs[0].stdin.getvalue().splitlines()[0])
+    assert "own_docker" not in conf
 
 
 @WINDOWS

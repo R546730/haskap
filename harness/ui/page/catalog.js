@@ -558,9 +558,11 @@ function catalogCardRedraw(e, focus){
 // The words of an entry's state on this computer and its size, said alike on every card:
 // "Installed · about 2.1 GB" or "Not installed · about 2.1 GB" ("· size not known" when it was
 // never measured), with what its machine pulls for one that has an appliance ("Not installed ·
-// about 23 MB · about 9.5 GB on its machine": ARTEX).
+// about 23 MB · about 9.5 GB on its machine": ARTEX); one installed only on its machine
+// (e.on_machine: ARTEX on Windows) says "Installed on its machine at its first run · …".
 function entryInstallWords(e){
   const s = e.size || {}, size = (s.words || T('size not known')) + entryMachineSize(s);
+  if (e.on_machine) return T('Installed on its machine at its first run · {size}', {size});
   return e.installed ? T('Installed · {size}', {size}) : T('Not installed · {size}', {size});
 }
 // Returns: " · about 9.5 GB on its machine" for size s (harness.entries.sizes estimate) of an entry

@@ -812,9 +812,19 @@ snippet (`harness machines new --without-incus`, then `harness machines add
 haskap-steps@ADDRESS --without-incus --prepared`); setting up an existing one runs the pinned Ansible,
 which does not run on Windows.
 
+An entry whose appliance needs a real Docker (ARTEX) runs the same way on a saved machine that has
+Docker Engine, with the machine's user in its `docker` group (make the machine with `harness
+machines new --without-incus --appliances`). Haskap's broker on the machine pulls the appliance's
+pinned images there by digest and binds that Docker's socket into the launcher's jail. The
+appliance's containers reach the run's model proxy only through the run's way out. This is the
+same as when the run comes from a Linux PC. Its source is fetched and checked against its pin on
+the machine, so this PC never needs a copy. Its Catalog card offers no Install on Windows and says
+"Installed on its machine at its first run": nothing of it is installed or fetched on this PC, so
+Windows Defender's quarantine of one proof-of-concept file in its source never stops it. This PC's
+own Linux VM has no Docker for it, just as a Linux PC's own VM has none.
+
 ## What does not work on Windows yet
 
-- Artex, which runs on a Linux machine of its own (its appliance needs a real Docker).
 - Gas City: its project publishes no Windows build, its `gc` locks files with `flock`, which Go
   has not on Windows, and every session of a city runs in tmux, which has no Windows build.
 - Voice input and voice calls on Windows on ARM (ONNX Runtime 1.23.2, which the voice call's

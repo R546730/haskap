@@ -2676,5 +2676,7 @@
  "Memory for this PC's Linux VM must be from {lo} GB to {hi} GB.": "La mémoire de la VM Linux de ce PC doit être entre {lo} Go et {hi} Go.",
  "This PC's Linux VM on Windows is for a Windows PC.": "La VM Linux de ce PC sous Windows est destinée à un PC sous Windows.",
  "Windows' OpenSSH client is not installed on this PC (Settings, System, Optional features: OpenSSH Client)": "Le client OpenSSH de Windows n’est pas installé sur ce PC (Paramètres, Système, Fonctionnalités facultatives : Client OpenSSH)",
- "{machine} runs steps in Incus, which Haskap on Windows does not reach: add it as a machine without Incus (reached by SSH alone) to run entries there from this PC": "{machine} exécute les étapes dans Incus, que Haskap sous Windows n’atteint pas : ajoutez-la comme machine sans Incus (joignable par SSH seul) pour y exécuter des entrées depuis ce PC"
+ "{machine} runs steps in Incus, which Haskap on Windows does not reach: add it as a machine without Incus (reached by SSH alone) to run entries there from this PC": "{machine} exécute les étapes dans Incus, que Haskap sous Windows n’atteint pas : ajoutez-la comme machine sans Incus (joignable par SSH seul) pour y exécuter des entrées depuis ce PC",
+ "Installed on its machine at its first run": "Installé sur sa machine à sa première exécution",
+ "{name} is installed on the machine it runs on, at its first run there, never on this PC.": "{name} est installé sur la machine où il s'exécute, à sa première exécution là-bas, jamais sur ce PC."
 }

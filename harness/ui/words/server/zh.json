@@ -2673,5 +2673,7 @@
  "Memory for this PC's Linux VM must be from {lo} GB to {hi} GB.": "这台电脑的 Linux 虚拟机的内存必须在 {lo} GB 到 {hi} GB 之间。",
  "This PC's Linux VM on Windows is for a Windows PC.": "Windows 上这台电脑的 Linux 虚拟机只用于 Windows 电脑。",
  "Windows' OpenSSH client is not installed on this PC (Settings, System, Optional features: OpenSSH Client)": "此电脑未安装 Windows 的 OpenSSH 客户端（设置、系统、可选功能：OpenSSH 客户端）",
- "{machine} runs steps in Incus, which Haskap on Windows does not reach: add it as a machine without Incus (reached by SSH alone) to run entries there from this PC": "{machine} 在 Incus 中运行步骤，而 Windows 上的 Haskap 无法连到 Incus：请将它添加为不使用 Incus（仅通过 SSH 连接）的机器，以便从这台电脑在那里运行条目"
+ "{machine} runs steps in Incus, which Haskap on Windows does not reach: add it as a machine without Incus (reached by SSH alone) to run entries there from this PC": "{machine} 在 Incus 中运行步骤，而 Windows 上的 Haskap 无法连到 Incus：请将它添加为不使用 Incus（仅通过 SSH 连接）的机器，以便从这台电脑在那里运行条目",
+ "Installed on its machine at its first run": "首次运行时安装在其机器上",
+ "{name} is installed on the machine it runs on, at its first run there, never on this PC.": "{name} 安装在它运行的机器上，在那里首次运行时安装，绝不安装在这台电脑上。"
 }
