@@ -455,7 +455,8 @@ def test_its_scan_runs_jailed_on_windows(tmp_path, entry_home):
             return risk_checker.Decision(ok, "fine" if ok else "this file is off limits")
 
     stand = Responses(waiting([
-        call("exec_command", {"cmd": "Get-Content src/app.py"}),
+        # (Its scan's Codex works in the scan's folder; the repository is where it says.)
+        call("exec_command", {"cmd": "Get-Content \"$env:CODEX_SECURITY_REPOSITORY\\src\\app.py\""}),
         call("exec_command", {"cmd": "New-Item \"$env:CODEX_SECURITY_SCAN_DIR\\blocked.txt\""}),
         call("exec_command", {"cmd": DRAFT}), text("The scan is complete.")]))
     task = tmp_path / "target.md"
