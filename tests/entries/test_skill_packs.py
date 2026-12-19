@@ -6,7 +6,8 @@
 #   runner offers the pack's skills read-only where the pinned host looks for them, and only
 #   them; that the broker lets a host read a pack's skills only for a pack it hosts; and, with
 #   the real pinned binaries, that Claude Code discovers exactly the pack's skills from the
-#   runner's flags and that Codex, jailed, reads a pack skill and cannot change it.
+#   runner's flags and that Codex, jailed, reads a pack skill and cannot change it; and that a
+#   pack whose network is a target app gives its host's run the target its task names.
 # Used by: pytest (scripts/run_tests.py collects it). Live: scripts/live_entry.py premortem.
 
 from __future__ import annotations
@@ -628,6 +629,24 @@ def test_opencode_jailed_loads_a_pack_skill_and_cannot_change_it(tmp_path, monke
     if pack_id == "claude-bughunter":
         assert (ws / "target.txt").read_text(encoding="utf-8") == "TARGET-APP-PAGE\n"
         assert "rc=0" not in (ws / "other.txt").read_text(encoding="utf-8")
+
+
+# A pack whose network is a target app (Claude-BugHunter) gives its host's run (OpenCode, whose
+# own network has no target) the target its task names, which its jail then reaches; a pack
+# without one gives none, and a host's own target stays its own.
+def test_a_packs_target_app_is_its_hosts_runs(tmp_path):
+    from harness.entries import run as entry_run
+
+    target = tmp_path / "target.txt"
+    target.write_text("http://127.0.0.1:8765/\n", encoding="utf-8")
+    host = registry.get("opencode").manifest
+    assert host.network.target != "app"
+    inputs = {"target": target}
+    assert entry_run.run_target(host, registry.get("claude-bughunter"), inputs) == (
+        "127.0.0.1", 8765)
+    assert entry_run.run_target(host, registry.get("premortem"), inputs) is None
+    assert entry_run.run_target(host, None, inputs) is None
+    assert entry_run.run_target(host, registry.get("claude-bughunter"), {}) is None
 
 
 # Packs whose skills ask the person: each brief points the host at Haskap's ask_person tool

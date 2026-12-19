@@ -121,6 +121,17 @@ def _target_addr(m, inputs: dict[str, Path]) -> tuple[str, int] | None:
     return (host, port)
 
 
+# Returns: The confirmed target app of a run of manifest ``m`` (with skill pack ``pack``, or
+#   None) that its ``inputs`` name (_target_addr): its own, or, for a host agent running a pack
+#   whose network is a target app (Claude-BugHunter's), the pack's, as the pack's other network
+#   needs are its host's run's; None when neither has one.
+def run_target(m, pack, inputs: dict[str, Path]) -> tuple[str, int] | None:
+    own = _target_addr(m, inputs)
+    if own is not None or pack is None:
+        return own
+    return _target_addr(pack.manifest, inputs)
+
+
 # This computer's loopback, as a service host's name.
 _LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
@@ -788,7 +799,7 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
         gate_conn = next((c for c in mine if gated_ok(c)), "")
         proxied = any(not gated_ok(c) for c in mine)
         gated = bool(gate_conn)
-        target_addr = _target_addr(m, inputs)
+        target_addr = run_target(m, pack, inputs)
         services = run_services(m, pack)
         # Its servers the person's own services call into, where their accounts are
         # connected (manifest network.inbound): listened for on this computer, on Linux and
