@@ -506,6 +506,10 @@ class Machine:
             fh.seek(0)
             try:
                 with tarfile.open(fileobj=fh, mode="r:") as tar:
+                    problem = _archived_link_problem(tar.getmembers(), covered)
+                    if problem:
+                        raise RemoteRefused("what the entry wrote on the machine was refused "
+                                            f"when brought back: {problem}")
                     tar.extractall(into, filter=covered_filter(covered))
             except (tarfile.TarError, OSError) as exc:
                 raise RemoteRefused("what the entry wrote on the machine was refused "
@@ -564,6 +568,47 @@ def _covered_way_problem(root: Path, kept) -> str:
             if not stat.S_ISDIR(mode):
                 return (f"{shown} (which holds {rel}, a place the entry could not change) "
                         "came back as something other than a folder")
+    return ""
+
+
+# Returns: "" or why an archive Machine.fetch brought back (each path's copy "<index>/...") may
+#   not be unpacked, judged from its ``members`` before anything is unpacked, the way
+#   drop_covered and _escaping_link judge the unpacked copy: a folder on the way to one of a
+#   path's ``covered`` places came back as a link, a copy is itself a link, or a link in a copy
+#   leads out of it. (This computer may not make the links at all: Windows, without the right
+#   to make links, unpacks a link as a copy of what it names or drops it, so the unpacked copy
+#   no longer shows them.) A link inside a covered place is left out, as covered_filter does.
+def _archived_link_problem(members: list[tarfile.TarInfo],
+                           covered: dict[int, list[str]] | None) -> str:
+    links: dict[str, dict[tuple[str, ...], str]] = {}
+    for m in members:
+        parts = tuple(c for c in m.name.split("/") if c not in ("", "."))
+        if not parts:
+            continue
+        rel = parts[1:]
+        held = (covered or {}).get(int(parts[0]), ()) if parts[0].isdigit() else ()
+        inside = [Path(os.path.normpath(h)).parts for h in held]
+        if m.issym() and any(h and rel[:len(h)] == tuple(h) for h in inside):
+            continue
+        place = links.setdefault(parts[0], {})
+        if m.issym():
+            place[rel] = m.linkname
+        else:
+            place.pop(rel, None)
+    for index, place in links.items():
+        kept = tuple((covered or {}).get(int(index), ())) if index.isdigit() else ()
+        if () in place:
+            return f"the place itself came back as a link (to {place[()]})"
+        for k in kept:
+            ks = Path(os.path.normpath(k)).parts
+            for n in range(1, len(ks)):
+                if tuple(ks[:n]) in place:
+                    return (f"{'/'.join(ks[:n])} (which holds {k}, a place the entry could "
+                            "not change) came back as a link")
+        for rel, target in place.items():
+            if _absolute_link(target) or \
+                    _resolve(Path(), list(rel[:-1]), target, 0, kept, place) is None:
+                return f"{'/'.join(rel)} is a link that leads out of the place ({target})"
     return ""
 
 
@@ -695,23 +740,35 @@ def _escaping_link(root: Path, kept=()) -> str:
                 continue
             rel = p.relative_to(root)
             target = os.readlink(p)
-            if os.path.isabs(target) or \
+            if _absolute_link(target) or \
                     _resolve(root, list(rel.parts[:-1]), target, 0, kept) is None:
                 return f"{rel} is a link that leads out of the place ({target})"
     return ""
 
 
+# Returns: True when link target ``target`` names a place from the top of a file system: "/"
+#   first, or on Windows also a drive or "\\" first (where a "/" first is not "absolute" to
+#   os.path.isabs from Python 3.13 on).
+def _absolute_link(target: str) -> bool:
+    return target.startswith("/") or os.path.isabs(target) or \
+        (sys.platform == "win32" and (target.startswith("\\") or ":" in target))
+
+
 # Returns: The parts (from ``root``) that ``target`` resolves to from folder ``at`` (parts
 #   from ``root``), the links in ``root`` on the way followed; None when it leaves ``root``
 #   on the way, goes through an absolute link, through too many links, or into one of the
-#   ``kept`` places (relative paths from ``root``).
-def _resolve(root: Path, at: list[str], target: str, depth: int, kept=()
-             ) -> list[str] | None:
+#   ``kept`` places (relative paths from ``root``). With ``links`` ({parts: target}, every
+#   link in the tree: an archive's, _archived_link_problem) the links are looked up there,
+#   not in ``root``. On Windows a target's "\\" separates its parts too (as the system there
+#   follows it).
+def _resolve(root: Path, at: list[str], target: str, depth: int, kept=(),
+             links: dict[tuple[str, ...], str] | None = None) -> list[str] | None:
     held = [h for h in (Path(os.path.normpath(k)).parts for k in kept) if h]
     if depth > 40:
         return None
     parts = list(at)
-    for c in target.split("/"):
+    steps = target.replace("\\", "/") if sys.platform == "win32" else target
+    for c in steps.split("/"):
         if c in ("", "."):
             continue
         if c == "..":
@@ -722,12 +779,15 @@ def _resolve(root: Path, at: list[str], target: str, depth: int, kept=()
         parts.append(c)
         if any(tuple(parts[:len(h)]) == h for h in held):
             return None
-        p = root.joinpath(*parts)
-        if os.path.islink(p):
-            t = os.readlink(p)
-            if os.path.isabs(t):
+        if links is None:
+            p = root.joinpath(*parts)
+            t = os.readlink(p) if os.path.islink(p) else None
+        else:
+            t = links.get(tuple(parts))
+        if t is not None:
+            if _absolute_link(t):
                 return None
-            parts = _resolve(root, parts[:-1], t, depth + 1, kept)
+            parts = _resolve(root, parts[:-1], t, depth + 1, kept, links)
             if parts is None:
                 return None
     return parts
