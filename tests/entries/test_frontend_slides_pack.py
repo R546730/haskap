@@ -56,7 +56,7 @@ def _shell(into: Path) -> list[str]:
     busybox = toolchains.busybox()
     if busybox is None:
         pytest.skip("BusyBox, the shell of commands on Windows, is not installed")
-    return [shutil.copy2(busybox, into / busybox.name), "sh", "-c"]
+    return [str(shutil.copy2(busybox, into / busybox.name)), "sh", "-c"]
 
 
 @pytest.mark.skipif(not _ready(), reason="Frontend Slides is not installed, or no sandbox")

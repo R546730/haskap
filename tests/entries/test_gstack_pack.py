@@ -383,7 +383,7 @@ def _shell(into) -> list[str]:
     busybox = toolchains.busybox()
     if busybox is None:
         pytest.skip("BusyBox, the shell of commands on Windows, is not installed")
-    return [shutil.copy2(busybox, into / busybox.name), "sh", "-c"]
+    return [str(shutil.copy2(busybox, into / busybox.name)), "sh", "-c"]
 
 
 # A page its browser opens, served in the jail itself on its own loopback by the pinned Bun.

@@ -170,7 +170,7 @@ def _jailed(tmp_path: Path, script: str, timeout: int = 900) -> subprocess.Compl
     shell = ["/bin/sh", "-c"]
     if sys.platform == "win32":
         busybox = toolchains.busybox()
-        shell = [shutil.copy2(busybox, run / busybox.name), "sh", "-c"]
+        shell = [str(shutil.copy2(busybox, run / busybox.name)), "sh", "-c"]
     relay = winsock_unix.unix_bind(str(ptmp / "relay.sock"))
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[run])
     req = {"entry": "claude-code", "pack": "trail-of-bits-skills",

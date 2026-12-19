@@ -43,7 +43,7 @@ def shell(into: Path, posix: bool = False) -> list[str]:
     busybox = toolchains.busybox()
     if busybox is None:
         pytest.skip("BusyBox, the shell of POSIX commands on Windows, is not installed")
-    return [shutil.copy2(busybox, Path(into) / busybox.name), "sh", "-c"]
+    return [str(shutil.copy2(busybox, Path(into) / busybox.name)), "sh", "-c"]
 
 
 # Runs ``line`` (``windows``: its PowerShell form on Windows, else ``line`` itself) in ``pack``'s

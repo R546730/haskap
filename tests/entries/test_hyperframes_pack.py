@@ -261,7 +261,7 @@ def test_the_jail_renders_a_composition_to_an_mp4_with_no_network(tmp_path):
         busybox = toolchains.busybox()
         if busybox is None:
             pytest.skip("BusyBox, the shell of commands on Windows, is not installed")
-        shell = [shutil.copy2(busybox, scratch / busybox.name), "sh"]
+        shell = [str(shutil.copy2(busybox, scratch / busybox.name)), "sh"]
     env = {"HOME": str(scratch / "home"), "TMPDIR": str(scratch), "LANG": "C.UTF-8",
            "PATH": os.pathsep.join([str(Path(tool["node"]).parent), "/usr/bin", "/bin"]),
            **e.manifest.pack.env,
