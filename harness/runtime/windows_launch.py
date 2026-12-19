@@ -14,7 +14,9 @@
 #   themselves (plan forward "web"), for their connections to ports 80 and 443. A launch that
 #   serves ports of this computer's loopback on others of the container's own (plan "loopback":
 #   a confirmed target app) has its programs' connections to those ports carried there by the
-#   same debugger, so each reaches the target by its real address.
+#   same debugger, so each reaches the target by its real address. A first program that is the
+#   pinned BusyBox's shell given -c is started by a BusyBox shell of its own (busybox_parent), so
+#   the command its script ends with runs and is waited for.
 # Used by: harness.runtime.windows_jail (the command it builds), harness.entries.broker.
 #
 #   python -I windows_launch.py PLAN.json
@@ -275,7 +277,8 @@ def run(plan_path: Path) -> int:
             from harness.runtime import windows_terminal
 
             terminal = windows_terminal.Terminal()
-        started = windows_sandbox.start(plan["argv"], container=container, cwd=plan["cwd"],
+        started = windows_sandbox.start(busybox_parent(plan["argv"]), container=container,
+                                        cwd=plan["cwd"],
                                         env=env, limits=limits, job_name=job,
                                         debug=guard is not None,
                                         desktop=desktop.path if desktop else "",
@@ -324,6 +327,55 @@ def run(plan_path: Path) -> int:
             with contextlib.suppress(Exception):
                 container.delete()
         ledger.remove()
+
+
+# The script of the BusyBox shell that starts a jail's first BusyBox -c shell (busybox_parent):
+# that shell's own command line, exactly ("$0" and the rest, given after it), then its code.
+BUSYBOX_PARENT = '"$0" "$@"; exit $?'
+
+
+# Returns: The command to start as a jail's first program for ``argv``: when ``argv`` is a
+#   shell run with -c by BusyBox's names for one (busybox.exe sh -c ..., or one of its POSIX
+#   names, sh.exe or bash.exe, -c ...), that program running BUSYBOX_PARENT with ``argv`` after
+#   it, which starts ``argv`` exactly as given, waits for it and exits with its code; else
+#   ``argv``. (Known by its names alone: this launcher's environment need not name the pinned
+#   toolchains; and BUSYBOX_PARENT is plain POSIX sh, which any shell of those names runs to the
+#   same end, so another one, Git's sh, is only started by one more of itself.)
+# Why: BusyBox-w32 runs the last command of a -c script as an exec, which it emulates by
+#   starting the command and waiting for it, but exits 0 at once, its command left to run on its
+#   own, when its parent is gone (getppid() 1: win32/process.c wait_for_child). It looks for its
+#   parent in the system's process list, and an AppContainer's holds only its own processes, so
+#   the jail's first program never sees this launcher, takes itself for orphaned and ends: its
+#   command (a lone `python3 script.py`) was ended with the job before it ran, with no output and
+#   the launch's code 0. The shell started here has the outer one, in the same container, for
+#   its parent, so it waits. The outer shell runs its command as one that is not its last, which
+#   BusyBox starts and waits for as any other. Nothing else changes: the same program, granted
+#   nothing more; the exec check trusts the inner command as it trusted the first program (it
+#   is the plan's own argv), and the outer one is the jail's first program.
+def busybox_parent(argv: list[str]) -> list[str]:
+    if not argv or sys.platform != "win32":
+        return list(argv)
+    import ntpath
+
+    from harness.runtime import toolchains
+
+    name = ntpath.splitext(ntpath.basename(argv[0]))[0].lower()
+    if name == "busybox":
+        applet, rest = argv[1:2], argv[2:]
+        if not applet or applet[0].lower() not in toolchains.POSIX_NAMES:
+            return list(argv)
+    elif name in toolchains.POSIX_NAMES:
+        applet, rest = [], argv[1:]
+    else:
+        return list(argv)
+    options = []
+    for a in rest:
+        if not a.startswith("-") or a in ("-", "--"):
+            break
+        options.append(a)
+    if not any(o == "-c" or (not o.startswith("--") and "c" in o[1:]) for o in options):
+        return list(argv)
+    return [argv[0], *applet, "-c", BUSYBOX_PARENT, *argv]
 
 
 # Makes the folder Windows names as the TMP and TEMP of a program of container ``name`` given

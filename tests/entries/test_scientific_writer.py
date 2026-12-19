@@ -372,7 +372,10 @@ def test_its_citation_lookup_reaches_doi_org_through_its_hosts_alone(tmp_path, m
 # research-lookup's own script, unmodified, with openrouter.ai written into it: in the pack's
 # jail Haskap stands in for openrouter.ai, so its request reaches Haskap's proxy on the run's
 # OpenRouter grant (the key the script holds is the grant token, never a key), is charged to
-# the run and recorded; a stand-in OpenRouter answers.
+# the run and recorded, its search counted; a stand-in OpenRouter answers. On Windows, where the jail has no
+# network of its own, the script's client CONNECTs through its proxy, the jail's forwarder,
+# which stands in for openrouter.ai with the interception folder's authority (SSL_CERT_FILE and
+# REQUESTS_CA_BUNDLE its bundle); its command in the pinned BusyBox's sh, python3 the pack's own.
 @pytest.mark.skipif(not _codex_ready(), reason="Codex is not installed or listed, or no sandbox")
 def test_research_lookup_reaches_openrouter_only_through_the_proxy(tmp_path, monkeypatch):
     import subprocess
@@ -383,7 +386,7 @@ def test_research_lookup_reaches_openrouter_only_through_the_proxy(tmp_path, mon
     from harness.runtime.run_env import subprocess_env
 
     e = registry.entries()["scientific-writer"]
-    if install.installed(e) is None or not tr._netjail_ready():
+    if install.installed(e) is None or not tr._jail_ready():
         pytest.skip("Scientific Writer is not installed here, or no network jail")
     m = e.manifest.pack
     assert m.intercept == ("openrouter.ai", "api.openai.com")
@@ -391,14 +394,24 @@ def test_research_lookup_reaches_openrouter_only_through_the_proxy(tmp_path, mon
         ("openrouter", "OPENROUTER_API_KEY"), ("openai", "OPENAI_API_KEY")]
     monkeypatch.setattr(tr, "MODEL", "perplexity/sonar-reasoning-pro")
     up = tr._OpenRouter()
-    p, led, token = tr._proxy(tmp_path, monkeypatch, up)
+    p, led, _token = tr._proxy(tmp_path, monkeypatch, up)
+    # Its OpenRouter grant as a run gives it (run._model_grant, on its host's manifest): with
+    # the provider's own web search, which research-lookup's Sonar model is, because the pack's
+    # search is recorded (controls.search: the proxy counts and records each one).
+    assert e.manifest.controls["search"] == "recorded"
+    token, _ = entry_run._model_grant(registry.get("codex").manifest, p.state, "demo",
+                                      "openrouter", "api_key", "call-t", search=True)
     run = tmp_path / "run"
     ws = run / "ws"
     ws.mkdir(parents=True)
-    ptmp = Path(tempfile.mkdtemp(prefix="hxr-", dir="/tmp"))
+    windows = sys.platform == "win32"
+    ptmp = Path(tempfile.mkdtemp(prefix="hxr-", dir=None if windows else "/tmp"))
     intercept.prepare(ptmp / "ic", ["openrouter.ai"], {"openrouter": token})
     script = e.source_dir / "skills/research-lookup/scripts/research_lookup.py"
     env = {"HOME": str(ws), **entry_run.route_env(m.tool_routes, {"openrouter": token})}
+    from tests.entries.test_anthropic_skills_pack import _shell
+
+    shell = _shell(ws)
     b = broker.Broker(ptmp / "b.sock", private_tmp=ptmp, writable=[run])
     port = int(p.base_url.rsplit(":", 1)[1])
     try:
@@ -407,8 +420,8 @@ def test_research_lookup_reaches_openrouter_only_through_the_proxy(tmp_path, mon
                                 extra_hosts=e.manifest.network.hosts) as relay:
             req = {"entry": "codex", "pack": "scientific-writer",
                    "proxy_socket": entry_run._as_tmp(relay, ptmp), "intercept_dir": "/tmp/ic",
-                   "plan": {"argv": ["/bin/sh", "-c",
-                                     f"python3 {script} 'haskap cold hardiness'"],
+                   "plan": {"argv": [*shell, f"python3 {script.as_posix()} "
+                                             "'haskap cold hardiness'"],
                             "env": env, "chdir": str(ws), "ro": [str(script.parent)],
                             "rw": [str(ws)]}}
             argv, jenv, tok = b.command(req)
@@ -420,17 +433,13 @@ def test_research_lookup_reaches_openrouter_only_through_the_proxy(tmp_path, mon
         up.close()
         shutil.rmtree(ptmp, ignore_errors=True)
     # Its request reached the proxy, on the run's grant, as the model its script names.
+    assert (tmp_path / "proxy.jsonl").is_file(), (proc.stdout, proc.stderr[-3000:])
     rec = tr._records(tmp_path)[0]
     assert (rec["provider"], rec["route"], rec["model"], rec["role"]) == (
         "openrouter", "/chat/completions", "openrouter/perplexity/sonar-reasoning-pro",
         "entry:demo"), rec
     assert tr.KEY not in json.dumps(env) and tr.KEY not in proc.stdout
-    if rec["status"] != 200:
-        # The proxy bounds what an OpenRouter grant may buy (harness.providers.openrouter):
-        # a model it does not price is refused there, plainly, and never reaches OpenRouter.
-        assert rec["reason"] and not up.seen, rec
-        assert "400" in proc.stdout
-        return
+    assert (rec["status"], rec["hosted_tools"], rec["searches"]) == (200, ["web_search"], 1), rec
     assert "from-openrouter" in proc.stdout, (proc.stdout, proc.stderr[-3000:])
     path, auth, body = up.seen[0]
     assert path == "/api/v1/chat/completions" and auth == f"Bearer {tr.KEY}"
