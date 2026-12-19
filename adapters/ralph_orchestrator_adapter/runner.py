@@ -372,6 +372,9 @@ class _Runner:
         shared = HERE.parent / "_shared" / "injail"
         env = {
             "HOME": str(ctx.scratch / "home"), "TMPDIR": str(ctx.scratch), "LANG": "C.UTF-8",
+            # (On Windows Ralph's temporary files go where TMP names: Rust's temp_dir.)
+            **({"TMP": str(ctx.scratch), "TEMP": str(ctx.scratch)}
+               if sys.platform == "win32" else {}),
             "TERM": "dumb", "NO_COLOR": "1",
             # Its agents' wrappers, Ralph itself, then the system's (on Windows also this PC's
             # git, which its loop, its worktrees and the review's diff run).
@@ -485,6 +488,9 @@ class _Runner:
             # The grant token its agent's wrapper reads (never written into it).
             **hosted.orchestrator_env,
             "HOME": str(ctx.scratch / "home"), "TMPDIR": str(ctx.scratch), "LANG": "C.UTF-8",
+            # (On Windows Ralph's temporary files go where TMP names: Rust's temp_dir.)
+            **({"TMP": str(ctx.scratch), "TEMP": str(ctx.scratch)}
+               if sys.platform == "win32" else {}),
             "TERM": "dumb", "NO_COLOR": "1",
             # Its agents' wrappers, Ralph itself, then the system's (on Windows also this PC's
             # git, which its loop, its worktrees and the review's diff run).

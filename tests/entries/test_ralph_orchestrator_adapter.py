@@ -23,7 +23,6 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
-import shlex
 import shutil
 import subprocess
 import sys
@@ -324,13 +323,15 @@ def test_two_families_review_in_one_loop_and_are_coordinated(tmp_path, monkeypat
                                 **({"workdirs": (work / "review",)} if host == "codex" else {}))
         fake = standins / f"{h.command}-standin"
         if win:
-            script = standins / f"{h.command}-standin.py"
-            script.write_text(STANDIN, encoding="utf-8")
-            fake.write_text(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} -I "
-                            f'{shlex.quote(str(script))} "$@"\n', encoding="utf-8")
+            # (A Windows program, as the wrapper starts its agent as one: Haskap's launcher
+            # running the stand-in on this Python.)
+            from harness.runtime import windows_launcher
+
+            fake = windows_launcher.write_program(fake.with_suffix(".exe"), sys.executable,
+                                                  STANDIN)
         else:
             fake.write_text(STANDIN, encoding="utf-8")
-        fake.chmod(0o700)
+            fake.chmod(0o700)
         h = dataclasses.replace(h, binary=fake)
         host_agents.write_wrapper(h)
         hosted.append((h, model.split("/", 1)[1]))
@@ -356,7 +357,8 @@ def test_two_families_review_in_one_loop_and_are_coordinated(tmp_path, monkeypat
     env = {"PATH": os.pathsep.join(path), "HOME": str(work / "home"),
            "STANDIN_SH": json.dumps(shell), "TMPDIR": str(work), "RALPH_NO_UPDATE_CHECK": "1",
            "NO_COLOR": "1",
-           **({"SystemRoot": os.environ["SystemRoot"]} if win else {}),
+           **({"SystemRoot": os.environ["SystemRoot"], "TMP": str(work), "TEMP": str(work)}
+              if win else {}),
            # The grant token the wrappers read, as the runner gives Ralph's launch.
            **{k: v for h, _m in hosted for k, v in h.orchestrator_env.items()},
            "HASKAP_RISK_SOCKET": broker.RISK_INSIDE, "STANDIN_LOG": str(log),
@@ -454,6 +456,9 @@ def test_its_agents_in_its_jail_are_named_with_the_launch(tmp_path, monkeypatch,
         link = ctx.scratch / "review" / "working-copy"
         assert os.path.isjunction(link)
         assert os.path.samefile(os.path.realpath(link), ctx.workspace)
+    if sys.platform == "win32":
+        # Its temporary files go to its scratch (Rust's temp_dir reads TMP there).
+        assert plan.env["TMP"] == plan.env["TEMP"] == str(ctx.scratch)
     if point == "review":
         two = dataclasses.replace(_fake_ctx(tmp_path / "two", "api_key", "openai/gpt-5.4"),
                                   entry_point=ctx.entry_point, more=(Connection(
