@@ -3,7 +3,8 @@
 #   Python environment. Its manifest and pinned source (unchanged, MIT, its controls its
 #   hosts'); its scripts' packages as hash-locked wheels on Haskap's Python 3.12, its network
 #   features (narration, pictures, page fetching, web editor) in; its environment's bin first on its host's
-#   PATH (pack.python, which only a pack with its own Python environment may name); its brief;
+#   PATH (pack.python, which only a pack with its own Python environment may name), on Windows
+#   answering to python3 (an installation without its python3.exe is installed again); its brief;
 #   and, where it is installed, the pinned Codex in the real jail against a stand-in model:
 #   ppt-master's own integrity check, project, SVG checker and exporter make a deck, which is a
 #   `deck` result Haskap's preview draws.
@@ -175,6 +176,25 @@ def test_the_broker_puts_its_python_first_with_its_interpreter_and_skill(tmp_pat
     # A host run without the pack gets none of it.
     _cmd, bare, _tok = b.command({**req, "pack": ""})
     assert f"{real}/venv/bin" not in bare["PATH"]
+
+
+# On Windows an installation an earlier Haskap made without its environment's python3.exe
+# (the name its skills' commands run Python by) is not installed as pinned, so installing it
+# again makes it as this Haskap does; with it, it is. Elsewhere its own python3 is not looked
+# for.
+def test_its_installation_without_python3_is_not_installed_on_windows(tmp_path, monkeypatch):
+    import json
+
+    e = _entry()
+    dest = tmp_path / "entries" / "ppt-master" / "pin"
+    monkeypatch.setattr(install, "install_dir", lambda entry: dest)
+    _venv_python(dest).parent.mkdir(parents=True)
+    _venv_python(dest).write_bytes(b"")
+    (dest / install.MARKER).write_text(json.dumps(install._marker(e)), encoding="utf-8")
+    if sys.platform == "win32":
+        assert install.own_installed(e) is None
+        (install.venv_bin(dest / "venv") / "python3.exe").write_bytes(b"")
+    assert install.own_installed(e) == dest
 
 
 def test_a_missing_environment_is_refused(tmp_path, monkeypatch):

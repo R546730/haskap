@@ -582,10 +582,25 @@ def own_installed(entry: Entry) -> Path | None:
         return None
     if m.method != "release" and not _data_present(entry, dest):
         return None
+    if not _python3_present(entry, dest):
+        return None
     # Where each download came from (``fetched_from``) is a record, not part of the pin.
     pinned = {k: v for k, v in marker.items() if k != FETCHED} if isinstance(marker, dict) \
         else marker
     return dest if pinned == _marker(entry) else None
+
+
+# Returns: Whether the Python environment a pack's host runs its scripts with (pack.python,
+#   first on the host's PATH) answers to python3 in its installation ``dest``: on Windows its
+#   Scripts\python3.exe (jail_hook), the name its skills' commands run Python by, which an
+#   installation an earlier Haskap made lacks (so its host's shell finds no python3, and
+#   installing it again makes it as this Haskap does). Always True elsewhere, whose
+#   environments have python3 of their own, and for an entry without such an environment.
+def _python3_present(entry: Entry, dest: Path) -> bool:
+    pack = getattr(entry.manifest, "pack", None)
+    if sys.platform != "win32" or pack is None or not getattr(pack, "python", None):
+        return True
+    return (venv_bin(dest / pack.python) / "python3.exe").is_file()
 
 
 # Returns: Whether every pinned data file of an environment's installation ``dest`` that is
