@@ -19,7 +19,8 @@
 #   PC's (in its jail's PATH), and the grant reaches its agents through the environment it
 #   gives them (its shim lets the grant's variable through Bernstein's allow-list there), as no
 #   process of its jail can read another's start environment there (its own process is closed to
-#   them: injail/confine.protect_process).
+#   them: injail/confine.protect_process, and so is each of its workers holding the grant, still
+#   observable to it: shim/sitecustomize.py).
 # Used by: harness.entries.run (loaded from this file as RUNNER).
 
 from __future__ import annotations

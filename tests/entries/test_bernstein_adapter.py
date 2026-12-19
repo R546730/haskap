@@ -10,7 +10,8 @@
 #   safety check refuses is blocked in both, the person's test command scores them, a
 #   scripted review scores their diffs, and the winner's change lands in the workspace; the
 #   test command, run by Bernstein itself, finds the run's grant nowhere in its jail (its agents'
-#   wrappers find it, though Bernstein gives them an environment of its own without it).
+#   wrappers find it, though Bernstein gives them an environment of its own without it); on
+#   Windows no program of its jail can read a worker of its holding the grant.
 # Used by: pytest (scripts/run_tests.py collects it). The jailed run is skipped where
 #   Bernstein or Codex is not installed (test mode hides the toolchains folder) or no
 #   sandbox can start.
@@ -784,6 +785,93 @@ def test_on_windows_bernstein_passes_the_grant_to_its_agents(tmp_path):
     assert all(after[name] == env[name]
                for name in (*host_agents.JAIL_PLACES, host_agents.PROXY_ADDR_ENV)), after
     assert "OTHER_SECRET" not in after and "ANTHROPIC_API_KEY" not in after
+
+
+# Run in a Windows jail whose launch holds the run's grant, with Bernstein's shim on its path (as
+# Bernstein's jail runs every Python): starts a worker as Bernstein does (its venv's python.exe,
+# which starts the interpreter itself as a child; a Python holding its agent's environment), with
+# the grant and without it, and prints, for the process Bernstein started and the interpreter
+# itself, whether this other program of the jail can open it to read its memory or copy its
+# handles, and to see whether it runs, wait for it and end it.
+WORKER_OPENED = r"""
+import ctypes, json, os, subprocess, sys
+k = ctypes.WinDLL("kernel32", use_last_error=True)
+k.OpenProcess.restype = ctypes.c_void_p
+def opens(pid):
+    out = {}
+    for name, rights in (("read", 0x0010), ("dup", 0x0040), ("watch", 0x1000 | 0x100000 | 0x0001)):
+        h = k.OpenProcess(rights, False, pid)
+        if h:
+            k.CloseHandle(ctypes.c_void_p(h))
+        out[name] = bool(h)
+    return out
+grant = os.environ["HASKAP_HOST_GRANT"]
+seen = {}
+for name in ("plain", "grant"):
+    env = {key: v for key, v in os.environ.items() if key != "HASKAP_HOST_GRANT"}
+    if name == "grant":
+        env["HASKAP_HOST_GRANT"] = grant
+    w = subprocess.Popen([sys.argv[1], "-c", "import os; print(os.getpid(), flush=True); "
+                          "import sys; sys.stdin.read()"],
+                         env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    interpreter = int(w.stdout.readline())
+    seen[name] = {"started": opens(w.pid), "interpreter": opens(interpreter),
+                  "starter": w.pid != interpreter}
+    w.stdin.close()
+    w.wait()
+print(json.dumps(seen))
+"""
+
+
+# Windows: each Python process of Bernstein's jail that holds the run's grant (its workers, one
+# per agent, holding the agent's environment) is closed to the jail's other programs: the
+# interpreter itself before it runs (its shim's sitecustomize.py), a virtual environment's
+# python.exe that starts it (holding a handle to it with every right) as it starts, by the
+# launch (harness.runtime.windows_private). In a real AppContainer no other program can open
+# either to read its memory or copy its handles, as it can those of a worker without the grant;
+# Bernstein still sees whether each runs, waits for it and ends it.
+def test_no_program_of_its_jail_can_read_a_worker_holding_the_grant(tmp_path):
+    import subprocess
+
+    from harness.runtime import jail, windows_jail
+    from harness.subscription import codex_runtime
+
+    if sys.platform != "win32":
+        pytest.skip("elsewhere its processes are closed by Landlock and non-dumpable")
+    if windows_jail.problem():
+        pytest.skip("Windows' sandbox does not pass its checks here")
+    # (A worker as Bernstein starts it: on its venv's python.exe where there is one.)
+    e = _entry()
+    inst = install.installed(e) if e is not None else None
+    worker = str(install.venv_python(inst / "venv")) if inst is not None \
+        else codex_runtime.system_python()
+    python = windows_jail.relay_python(codex_runtime.system_python())
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    (tools / "opened.py").write_text(WORKER_OPENED, encoding="utf-8")
+    work = tmp_path / "w"
+    work.mkdir()
+    readable = [tools, Path(python).parent, Path(worker).parent.parent, ADAPTER / "shim",
+                ROOT / "adapters" / "_shared" / "injail"]
+    # (The grant in the jail's own environment, as the broker gives Bernstein's jail its own, so
+    # its launch closes each process holding it: a confined command's would drop it.)
+    layout = windows_jail.JailSpec(chdir=work, mounts=(
+        *(jail.ro(str(r)) for r in readable), jail.rw(str(work)),
+        jail.setenv("PYTHONPATH", str(ADAPTER / "shim")),
+        jail.setenv("HASKAP_HOST_GRANT", "hx-" + "g" * 32)))
+    argv = windows_jail.argv_inheriting(layout, [python, str(tools / "opened.py"), worker])
+    env = {k: os.environ[k] for k in ("SystemRoot", "LOCALAPPDATA") if k in os.environ}
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=300, env=env, cwd=work,
+                       check=False)
+    assert p.returncode == 0, (p.stdout, p.stderr[-1500:])
+    seen = json.loads(p.stdout.strip().splitlines()[-1])
+    open_all = {"read": True, "dup": True, "watch": True}
+    closed = {"read": False, "dup": False, "watch": True}
+    assert seen["plain"]["interpreter"] == open_all, seen
+    assert seen["grant"]["interpreter"] == closed, seen
+    if seen["grant"]["starter"]:
+        assert seen["plain"]["started"] == open_all, seen
+        assert seen["grant"]["started"] == closed, seen
 
 
 @pytest.mark.skipif(not _ready(), reason="Bernstein or Codex is not installed here, or no sandbox")
