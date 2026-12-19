@@ -154,7 +154,10 @@ def _req(tmp_path, monkeypatch, hosts):
     inst, ws, ptmp = tmp_path / "inst", tmp_path / "run" / "ws", tmp_path / "ptmp"
     for d in (ws, ptmp):
         d.mkdir(parents=True)
-    _standin_install(inst)
+    engine = _standin_install(inst)
+    if sys.platform == "win32":
+        # (The engine's name there: the manifest's Windows tool is bin/impeccable.exe.)
+        engine.with_name("impeccable.exe").write_bytes(b"MZ")
     (ptmp / "relay.sock").touch()
     monkeypatch.setattr(install, "installed", lambda e: inst)
     monkeypatch.setattr(install, "interpreter_root", lambda p: None)
