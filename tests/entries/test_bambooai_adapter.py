@@ -405,7 +405,7 @@ def test_its_web_app_runs_on_the_runs_model_in_its_kept_home(tmp_path, monkeypat
     assert argv[1].endswith("grant_run.py") and argv[2] == "haskap_bamboo_app"
     assert argv[argv.index("--home") + 1] == str(home)
     assert argv[argv.index("--app-port") + 1] == str(runner.APP_PORT) == "8080"
-    assert argv[argv.index("--source") + 1].endswith("containers/executor")
+    assert Path(argv[argv.index("--source") + 1]).parts[-2:] == ("containers", "executor")
     assert argv[argv.index("--exec-dir") + 1] == str(tmp_path / "scratch" / "executor")
     # The executor's port is internal plumbing, kept out of the person's preview; the web app's
     # port (not 5000) is what is previewed.
