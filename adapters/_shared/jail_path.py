@@ -21,7 +21,8 @@ def jail_path(*folders, git: bool = False) -> str:
 
 # Returns: The system's program folders a jail's PATH ends with. On Windows, first the pinned
 #   BusyBox under a POSIX /bin's names (sh, bash: harness.runtime.toolchains.busybox_posix), as a
-#   Linux jail's /bin has them, when it is installed (every Windows jail may read its folder).
+#   Linux jail's /bin has them, when it is installed (every Windows jail may read its folder);
+#   last System32 and Windows PowerShell's folder, as Windows' own PATH has them.
 def system_folders(*, git: bool = False) -> list[str]:
     if sys.platform != "win32":
         return ["/usr/bin", "/bin"]
@@ -30,7 +31,8 @@ def system_folders(*, git: bool = False) -> list[str]:
     posix = toolchains.busybox_posix()
     root = os.environ.get("SystemRoot", r"C:\Windows")
     return [*((str(posix),) if posix is not None else ()),
-            *(str(p) for p in (git_folder() if git else [])), os.path.join(root, "System32")]
+            *(str(p) for p in (git_folder() if git else [])), os.path.join(root, "System32"),
+            os.path.join(root, "System32", "WindowsPowerShell", "v1.0")]
 
 
 # Returns: On Windows the folder of this PC's git (harness.runtime.host_git), which a jail that
