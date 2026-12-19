@@ -421,6 +421,11 @@ def test_every_need_but_a_display_and_a_browser_is_refused_on_windows_with_its_r
             # in an AppContainer of its own (browser_relay): nothing to refuse.
             assert why == ""
             continue
+        if need == "machine-appliance":
+            # An appliance needs a machine with real Docker on every system, Linux too: its
+            # reason names where it runs (Machines), not what Windows lacks.
+            assert why and "Machines" in why, why
+            continue
         assert why and ("Windows" in why or "AppContainer" in why), need
     # The public web and interception are given, through the jail's one way out (its proxy).
     m = types.SimpleNamespace(network=types.SimpleNamespace(web="public"),
