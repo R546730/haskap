@@ -52,9 +52,15 @@ def test_the_stubs_stop_where_the_debugger_answers_and_call_through_their_pointe
     # Only an IPv4 sockaddr's port 25, whole, stops: anything else is connect's own.
     assert code.startswith(bytes.fromhex("4183f810"))
     assert bytes.fromhex("66833a02") in code and bytes.fromhex("66817a020019") in code
-    for jump in (4, 10, 18):
-        assert code[jump] in (0x7C, 0x75) and jump + 2 + struct.unpack_from(
-            "<b", code, jump + 1)[0] == at["real"]
+    # (jl and jne by 32-bit offsets, at 4 and 14; then, past port 25's check, jmp.)
+    for jump in (4, 14):
+        assert code[jump:jump + 2] in (b"\x0f\x8c", b"\x0f\x85") and jump + 6 + struct.unpack_from(
+            "<i", code, jump + 2)[0] == at["real"]
+    assert code[32] == 0xE9 and 37 + struct.unpack_from("<i", code, 33)[0] == at["real"]
+    assert code[26:28] == b"\x0f\x84" and 32 + struct.unpack_from("<i", code, 28)[0] == at["go"]
+    # Written nothing by the debugger, it binds nothing and connects to no address (length 0).
+    assert bytes.fromhex("66c74424200000") in code
+    assert bytes.fromhex("c744244c00000000") in code and bytes.fromhex("448b44244c") in code
     calls = [i for i in range(len(code) - 1) if code[i:i + 2] == b"\xff\x15"]
     assert [_through(code, i) for i in calls] == [at["bind"], at["connect"]]
     assert _through(code, at["real"]) == at["connect"]

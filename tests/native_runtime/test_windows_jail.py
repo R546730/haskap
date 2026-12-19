@@ -1234,7 +1234,8 @@ def test_an_installed_environments_python_with_dash_i_makes_private_folders_in_t
 # computer's loopback on a port the jail serves on another (HASKAP_LOOPBACK_PORTS, a server the
 # person runs here) goes to that one, wherever the program read the address, from a socket
 # or an asyncio loop; any other
-# loopback port is left as it is. And the jail names those ports for it.
+# loopback port is left as it is. And the jail names those ports for it, and its debugger's map
+# of them (plan "loopback"), leaving the program's own address as it was (the real one).
 def test_python_reaches_a_served_loopback_port_where_the_jail_serves_it(place, monkeypatch):
     import asyncio
     import importlib.util
@@ -1281,6 +1282,7 @@ def test_python_reaches_a_served_loopback_port_where_the_jail_serves_it(place, m
     try:
         port = made.loopback[6333]
         assert made.plan["env"]["HASKAP_LOOPBACK_PORTS"] == f"6333={port}"
-        assert made.plan["argv"][-1] == f"http://localhost:{port}/x"
+        assert made.plan["loopback"] == {"6333": port}
+        assert made.plan["argv"][-1] == "http://localhost:6333/x"
     finally:
         made.close()

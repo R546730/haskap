@@ -42,6 +42,10 @@
 #   (harness.runtime.windows_mail_calls): still no network of its own. So has one whose
 #   programs reach the public web themselves, taking no proxy setting (jail.Forward web:
 #   manifest sandbox.windows_web_calls): their look-ups and connections to ports 80 and 443.
+#   A confirmed target app on this PC's loopback (JailSpec.loopback_ports) holds its own port,
+#   which the container shares, so its in-jail forwarder listens on another of the launch's own,
+#   and the launch's debugger carries each connection to the target's real port there (plan
+#   "loopback"): its programs are told the target's real address, never another.
 # * Pause, resume and stop act on the job: every process the entry started is in it and cannot
 #   leave it, and closing the job ends them all (windows_sandbox.job_signal).
 # Every jail built here is checked as the sandbox it must be before it is returned
@@ -597,11 +601,25 @@ def relay_python(python: str) -> str:
     return python
 
 
-# Returns: A free TCP port on this PC's loopback, for one launch's forwarder.
-def free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+# Returns: A free TCP port on this PC's loopback, for one launch's forwarder; with ``both``, one
+#   free on ::1 too where this PC has IPv6 (a target's forwarder listens on both).
+# Errors: OSError when none is found.
+def free_port(both: bool = False) -> int:
+    for _ in range(64):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        if not both:
+            return port
+        try:
+            with socket.socket(socket.AF_INET6, socket.SOCK_STREAM) as s6:
+                s6.bind(("::1", port))
+            return port
+        except OSError as exc:
+            # (WSAEADDRNOTAVAIL, WSAEAFNOSUPPORT: no IPv6 here, its loopback 127.0.0.1 alone.)
+            if getattr(exc, "winerror", None) in (10047, 10049):
+                return port
+    raise OSError("no port of this PC's loopback is free on both 127.0.0.1 and ::1")
 
 
 def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, name: str,
@@ -784,15 +802,18 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
             grant(str(layout.forward.ca), "read")
     # This computer's loopback ports it names (a target app's, a service on this computer):
     # the container shares this computer's ports, where the server itself holds each, so its
-    # in-jail forwarder listens on a free one instead, and that is the one it is told of.
+    # in-jail forwarder (injail/target_forward.py, told by HASKAP_LOOPBACK_PORTS) listens on a
+    # free one instead, on 127.0.0.1 and ::1, and each connection its programs make to the port
+    # it names is carried to that one by the launch's debugger (plan "loopback",
+    # harness.runtime.windows_mail_calls): its programs are told the real address, as without
+    # a jail.
     loopback: dict[int, int] = {}
     for p in layout.loopback_ports:
         if forward is None:
             raise Unsupported("a port of this computer's loopback is reached through its way "
                               "out, and it has none")
-        loopback[int(p)] = free_port()
-        for host in ("127.0.0.1", "localhost"):
-            aliases[f"{host}:{int(p)}"] = f"{host}:{loopback[int(p)]}"
+        loopback[int(p)] = free_port(both=True)
+    targets = dict(loopback)
     # Each Unix socket served on loopback (SERVE_MOUNT): a forwarder in the container on a port
     # of its own, named where the jail names the port it stands for.
     serves: list[dict] = []
@@ -810,7 +831,8 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
         for host in ("127.0.0.1", "localhost"):
             aliases[f"{host}:{wanted}"] = f"{host}:{loopback[wanted]}"
     if loopback:
-        # And for a Python program, wherever it read the address (its sitecustomize).
+        # And for a Python program, wherever it read the address (its sitecustomize), and for
+        # the target's forwarder, the port it listens on.
         env["HASKAP_LOOPBACK_PORTS"] = ",".join(f"{p}={q}" for p, q in loopback.items())
     # Node's stdio help (NODE_STDIO) and Python's (PYTHON_SITE), named in every jailed
     # program's NODE_OPTIONS and PYTHONPATH.
@@ -903,6 +925,8 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
         plan["terminal"] = True
     if serves:
         plan["serves"] = serves
+    if targets:
+        plan["loopback"] = {str(p): q for p, q in targets.items()}
     from harness.runtime import windows_launch
 
     plan_path = scratch / PLAN_NAME

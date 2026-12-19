@@ -9,7 +9,12 @@
 #   recorded), then pipes the two. Then it replaces itself with the command; the forwarder goes
 #   on in a child of its own until the command's process is gone. On Windows (no fork, and no
 #   exec that keeps the process) it listens on threads of this process and runs the command as
-#   its child, ending with it with the command's exit code.
+#   its child, ending with it with the command's exit code; and since a container shares this
+#   computer's ports, the target's own is the target's: it listens instead on the port the jail
+#   serves the target's on (HASKAP_LOOPBACK_PORTS, "PORT=SERVED,...": harness.runtime
+#   .windows_jail), on 127.0.0.1 and on ::1 where the computer has IPv6, and the launch's
+#   debugger carries each connection the jail's programs make to the target's own port there
+#   (harness.runtime.windows_mail_calls).
 # Used by: harness.entries.broker (a launch request's "target_forward").
 #
 #   python3 -I target_forward.py --way-out [HOST:]PORT --target HOST:PORT [--as PORT]...
@@ -25,6 +30,7 @@ import threading
 CONNECT_TIMEOUT = 30
 
 
+# Copies ``src`` to ``dst`` until ``src`` ends, then shuts both down.
 def _pipe(src, dst):
     try:
         while True:
@@ -64,6 +70,8 @@ def _through(way_out, host, port):
         return None, b""
 
 
+# Joins the jail's connection ``conn`` to the target ``host``:``port`` through the way out,
+#   closing it when the way out refuses.
 def _serve(conn, way_out, host, port):
     up, rest = _through(way_out, host, port)
     if up is None:
@@ -80,6 +88,16 @@ def _serve(conn, way_out, host, port):
     _pipe(up, conn)
 
 
+# Returns: {the target's own port: the port the jail serves it on} (HASKAP_LOOPBACK_PORTS, on
+#   Windows), {} for none or a malformed one.
+def _served():
+    try:
+        return {int(a): int(b) for a, _, b in (
+            x.partition("=") for x in os.environ.get("HASKAP_LOOPBACK_PORTS", "").split(",") if x)}
+    except ValueError:
+        return {}
+
+
 # Returns: A socket listening on the jail's loopback at ``port`` (IPv6 for "::1").
 def _bound(host, port):
     family = socket.AF_INET6 if host == "::1" else socket.AF_INET
@@ -92,12 +110,27 @@ def _bound(host, port):
     return srv
 
 
+# Returns: A socket listening on ``host`` (127.0.0.1 or ::1) at ``port``, or None when this
+#   computer has no such address (no IPv6: WSAEADDRNOTAVAIL, WSAEAFNOSUPPORT).
+# Errors: OSError when it cannot listen there otherwise (the port taken).
+def _also(port, host):
+    try:
+        return _bound(host, port)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) in (10047, 10049):
+            return None
+        raise
+
+
+# Serves each connection ``srv`` accepts (to the target ``host``:``port``) on a thread of its own.
 def _accept(srv, way_out, host, port):
     while True:
         conn, _ = srv.accept()
         threading.Thread(target=_serve, args=(conn, way_out, host, port), daemon=True).start()
 
 
+# Returns: The command's exit code (on Linux it replaces this process instead), 64 for a
+#   malformed command line, 70 when a listener cannot be bound.
 def main(argv):
     if "--" not in argv:
         print("usage: target_forward.py --way-out PORT --target HOST:PORT -- COMMAND",
@@ -125,7 +158,12 @@ def main(argv):
     # (Each listener's port: the target's own, or the one named for it.)
     ports = [listen.get(k, p) for k, (_h, p) in enumerate(targets)]
     if sys.platform == "win32":
-        return _run_beside(command, way_out, targets, ports)
+        # (A target the jail serves on another port: listened for there.)
+        served = _served()
+        moved = {k for k, (_h, p) in enumerate(targets) if k not in listen and p in served}
+        ports = [served[p] if k in moved else at
+                 for k, ((_h, p), at) in enumerate(zip(targets, ports))]
+        return _run_beside(command, way_out, targets, ports, moved)
     parent = os.getpid()
     # Every listener bound before the command starts, so it finds them at once; one that
     # cannot be bound (its port taken in the jail) stops the run, saying which.
@@ -159,12 +197,19 @@ def main(argv):
 
 # Returns: The exit code of ``command``, run as this process's child once every listener of
 #   ``targets`` is bound (each on its port of ``ports``, served on threads of this process
-#   meanwhile); 70 when one cannot be.
-def _run_beside(command, way_out, targets, ports):
+#   meanwhile; one the jail serves on a port of its own, its index in ``moved``, on that port of
+#   the other of 127.0.0.1 and ::1 too, where this computer has IPv6, as the launch's debugger
+#   carries a connection to either there); 70 when one cannot be.
+def _run_beside(command, way_out, targets, ports, moved=()):
     import subprocess
 
     try:
         bound = [(_bound(h, at), h, p) for (h, p), at in zip(targets, ports)]
+        for k, ((h, p), at) in enumerate(zip(targets, ports)):
+            if k in moved and h in ("127.0.0.1", "localhost", "::1"):
+                other = _also(at, "127.0.0.1" if h == "::1" else "::1")
+                if other is not None:
+                    bound.append((other, h, p))
     except OSError as exc:
         print(f"Haskap could not listen for the target app here: {exc}", file=sys.stderr)
         return 70

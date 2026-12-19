@@ -919,13 +919,16 @@ def test_its_windows_scans_are_automation_framework_plans(tmp_path, monkeypatch)
         "-m": 4, "-z": ["-config", "a=b", "-config", "c=d"]}
 
 
-# On Windows a confirmed target app on this PC's loopback is reached through the way out's
-# proxy, never by a listener on its port in the jail (the port is the target's on this PC).
-def test_on_windows_a_loopback_target_is_reached_through_the_way_outs_proxy():
+# On Windows a confirmed target app on this PC's loopback is never given a listener on its own
+# port in the jail (the port is the target's on this PC): its forwarder listens on another the
+# jail serves it on (JailSpec.loopback_ports), where the launch's debugger carries connections
+# to the real one (tests/native_runtime/test_windows_loopback_calls.py).
+def test_on_windows_a_loopback_target_is_served_on_a_port_of_the_jails_own():
     import inspect
 
     src = inspect.getsource(broker.Broker._launch)
-    assert 'by_proxy_target = sys.platform == "win32" and not remote' in src
+    assert 'loopback_ports=tuple(forwarded) if sys.platform == "win32"' in src
+    assert "by_proxy_target" not in src
 
 
 # ZAP itself, jailed, live: its baseline scan of a stand-in app on this computer's loopback (the

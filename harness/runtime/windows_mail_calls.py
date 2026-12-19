@@ -54,9 +54,18 @@
 #   what it loaded before it ran, at the loader's breakpoint, and in ws2_32.dll's own export
 #   table (its exports' offsets pointed at the stubs, in a page above it), so a module it loads
 #   later (SteamCMD's steamclient64.dll) is bound to them, and a call found by name is theirs.
+#   The same carries a connection to a port of this computer's loopback that the launch serves on
+#   another port of the container's own (plan "loopback": JailSpec.loopback_ports, a confirmed
+#   target app the person runs here, whose own port the container shares with this computer, so
+#   no listener in the jail may take it): connect and ConnectEx to 127.0.0.1 or ::1 on one of the
+#   ports the plan maps are made to the same address on the port it is served on (where
+#   injail/target_forward.py listens, carrying each to the way out as a CONNECT to exactly the
+#   target), so a program reaches the target by its real address, which it is never told
+#   another of. Any other address on those ports, and every other port, is left as it was; no
+#   connection is given a way out it did not have, and the gate still decides.
 #   A 32-bit program is not carried (its calls are left as they are, and reach nothing).
 # Used by: harness.runtime.windows_launch (with the jail's relay, plan forward "mail" or
-#   "web"), harness.runtime.windows_exec_guard (its debug loop calls ``started``, ``loaded``,
+#   "web", and plan "loopback"), harness.runtime.windows_exec_guard (its debug loop calls ``started``, ``loaded``,
 #   ``trap``, ``ended``); tests/native_runtime/test_windows_mail_calls.py,
 #   tests/native_runtime/test_windows_web_calls.py.
 
@@ -96,7 +105,11 @@ SIO_EXTENSION = 0xC8000006
 WSAID_CONNECTEX = struct.pack("<IHH", 0x25A207B9, 0xDDF3, 0x4660) + bytes(
     (0x8E, 0xE9, 0x76, 0xE5, 0x8C, 0x74, 0x06, 0x3E))
 _STATUS_BREAKPOINT = 0x80000003
-_AF_INET = 2
+_AF_INET, _AF_INET6 = 2, 23
+# ::1, as it is in a sockaddr_in6.
+_IPV6_LOOPBACK = bytes(15) + b"\x01"
+# The most ports of this computer's loopback a launch's calls carry (each a check in its stubs).
+MAX_LOOPBACK = 16
 _MEM_COMMIT_RESERVE, _PAGE_READWRITE, _PAGE_EXECUTE_READ = 0x3000, 0x04, 0x20
 _THREAD_RIGHTS = 0x0002 | 0x0008 | 0x0010 | 0x0040      # suspend/resume, context, query
 # An x64 CONTEXT: its size, the flags asking for its control and integer registers, and where
@@ -143,7 +156,8 @@ def _api():
 # ------------------------------------------------------------------ the instructions
 
 # Returns: ``parts`` joined: each bytes as it is, ("at", label) a place of no size, ("short",
-#   <opcode>, label) a short jump there, ("rip", <the instruction's first two bytes>, label) an
+#   <opcode>, label) a short jump there, ("near", <its opcode bytes>, label) a jump there by a
+#   32-bit offset, ("rip", <the instruction's first two bytes>, label) an
 #   instruction whose operand is [rip + label] (a call or jump through a pointer kept there),
 #   ("q", label) eight bytes for a pointer, and the places of the labels from the start.
 def _assemble(*parts) -> tuple[bytes, dict[str, int]]:
@@ -154,6 +168,8 @@ def _assemble(*parts) -> tuple[bytes, dict[str, int]]:
         elif p[0] in ("at", "q"):
             places[p[1]] = at
             at += 8 if p[0] == "q" else 0
+        elif p[0] == "near":
+            at += len(p[1]) + 4
         else:
             at += {"short": 2, "rip": 6}[p[0]]
     out = b""
@@ -162,6 +178,8 @@ def _assemble(*parts) -> tuple[bytes, dict[str, int]]:
             out += p
         elif p[0] == "short":
             out += bytes([p[1]]) + struct.pack("<b", places[p[2]] - len(out) - 2)
+        elif p[0] == "near":
+            out += p[1] + struct.pack("<i", places[p[2]] - len(out) - len(p[1]) - 4)
         elif p[0] == "rip":
             out += p[1] + struct.pack("<i", places[p[2]] - len(out) - 6)
         elif p[0] == "q":
@@ -173,31 +191,49 @@ _PUSH_RBX, _POP_RBX, _RET, _INT3 = b"\x53", b"\x5b", b"\xc3", b"\xcc"
 _CALL, _JUMP = b"\xff\x15", b"\xff\x25"
 
 
+# Returns: The checks a stub begins with, its connection's address at rdx and that address's
+#   length in r8d: on to "go" for an IPv4 address (16 bytes or more) on one of ``v4``, or an IPv6
+#   one (28 bytes or more) on one of ``v6``; on to ``other`` for any other.
+def _port_checks(v4: tuple[int, ...], v6: tuple[int, ...], other: str) -> list:
+    # (cmp word [rdx+2], htons port; je go: by a 32-bit offset, as the checks may be many.)
+    def each(ports):
+        return [x for port in ports for x in (b"\x66\x81\x7a\x02" + struct.pack("!H", port),
+                                              ("near", b"\x0f\x84", "go"))]
+    return [b"\x41\x83\xf8\x10", ("near", b"\x0f\x8c", other),     # cmp r8d, 16; jl
+            b"\x66\x83\x3a\x02", ("near", b"\x0f\x85", "six" if v6 else other),  # AF_INET?
+            *each(v4), ("near", b"\xe9", other),
+            *([("at", "six"),
+               b"\x66\x83\x3a\x17", ("near", b"\x0f\x85", other),   # cmp word [rdx], AF_INET6
+               b"\x41\x83\xf8\x1c", ("near", b"\x0f\x8c", other),   # cmp r8d, 28; jl
+               *each(v6), ("near", b"\xe9", other)] if v6 else [])]
+
+
 # Returns: (the code put in connect's place, the places of its labels): a call naming one of
-#   ``ports`` (port 25 alone for mail checks) of an IPv4 address stops at "trap" (the debugger
-#   writes, in its frame, the address it is made from at [rsp+20h] and the relay's at
-#   [rsp+30h]), binds the socket to the first and connects it to the second; any other call is
-#   connect's own ("real", through "connect").
-def connect_code(ports: tuple[int, ...] = (25,)) -> tuple[bytes, dict[str, int]]:
-    # (cmp word [rdx+2], htons port: each but the last goes on to "go" when it is that port,
-    # the last to "real" when it is not.)
-    checks: list = []
-    for i, port in enumerate(ports):
-        last = i == len(ports) - 1
-        checks += [b"\x66\x81\x7a\x02" + struct.pack("!H", port),
-                   ("short", 0x75 if last else 0x74, "real" if last else "go")]
+#   ``ports`` (port 25 alone for mail checks) of an IPv4 address, or one of ``loopback`` (ports
+#   of this computer's loopback the launch serves on others) of an IPv4 or IPv6 one, stops at
+#   "trap", where the debugger writes, in its frame, an address to bind the socket to at
+#   [rsp+20h] (its family 0 for none), the address it connects to at [rsp+30h] (up to 28 bytes)
+#   and that address's length at [rsp+4Ch]; then it binds the socket to the first (unless none)
+#   and connects it to the second. Left as the stub sets them (the debugger wrote nothing), no
+#   bind is made and the connect, of no address, fails. Any other call is connect's own
+#   ("real", through "connect").
+def connect_code(ports: tuple[int, ...] = (25,),
+                 loopback: tuple[int, ...] = ()) -> tuple[bytes, dict[str, int]]:
     return _assemble(
-        b"\x41\x83\xf8\x10", ("short", 0x7C, "real"),               # cmp r8d, 16; jl
-        b"\x66\x83\x3a\x02", ("short", 0x75, "real"),               # cmp word [rdx], AF_INET
-        *checks, ("at", "go"),
-        _PUSH_RBX, b"\x48\x83\xec\x40",                             # push rbx; sub rsp, 40h
+        *_port_checks(tuple(dict.fromkeys((*ports, *loopback))), tuple(loopback), "real"),
+        ("at", "go"),
+        _PUSH_RBX, b"\x48\x83\xec\x50",                             # push rbx; sub rsp, 50h
         b"\x48\x89\xcb",                                            # mov rbx, rcx (the socket)
+        b"\x66\xc7\x44\x24\x20\x00\x00",                            # [rsp+20h] family = 0
+        b"\xc7\x44\x24\x4c\x00\x00\x00\x00",                        # [rsp+4Ch] = 0
         ("at", "trap"), _INT3,
+        b"\x66\x83\x7c\x24\x20\x00", ("short", 0x74, "bound"),       # no address to bind to?
         b"\x48\x89\xd9\x48\x8d\x54\x24\x20",                        # rcx = rbx; rdx = rsp+20h
         b"\x41\xb8\x10\x00\x00\x00", ("rip", _CALL, "bind"),        # r8d = 16; call bind
+        ("at", "bound"),
         b"\x48\x89\xd9\x48\x8d\x54\x24\x30",                        # rcx = rbx; rdx = rsp+30h
-        b"\x41\xb8\x10\x00\x00\x00", ("rip", _CALL, "connect"),     # r8d = 16; call connect
-        b"\x48\x83\xc4\x40", _POP_RBX, _RET,                        # add rsp, 40h; pop rbx; ret
+        b"\x44\x8b\x44\x24\x4c", ("rip", _CALL, "connect"),         # r8d = [rsp+4Ch]; call
+        b"\x48\x83\xc4\x50", _POP_RBX, _RET,                        # add rsp, 50h; pop rbx; ret
         ("at", "real"), ("rip", _JUMP, "connect"),
         ("q", "connect"), ("q", "bind"))
 
@@ -308,53 +344,56 @@ def ioctl_code() -> tuple[bytes, dict[str, int]]:
 
 
 # Returns: (the code ConnectEx is handed back as, its labels): a call naming one of ``ports`` of
-#   an IPv4 address asks getsockname for the port its socket is bound to (ConnectEx's socket is
-#   bound already, so it cannot be bound again to an address standing for where it goes, as
-#   connect's is), at [rsp+40h], and stops at "trap", where the debugger writes, at [rsp+50h],
-#   the address it connects to instead (the relay's, told of that port first); then ConnectEx
-#   ("real") is called with it, its other arguments as they were made. Any other call is
-#   ConnectEx's own.
-def connectex_code(ports: tuple[int, ...] = WEB_PORTS) -> tuple[bytes, dict[str, int]]:
-    # (cmp word [rdx+2], htons port: each goes on to "go" when it is that port; a call naming
-    # none of them is ConnectEx's own, just after.)
-    checks: list = []
-    for port in ports:
-        checks += [b"\x66\x81\x7a\x02" + struct.pack("!H", port), ("short", 0x74, "go")]
+#   an IPv4 address, or one of ``loopback`` of an IPv4 or IPv6 one, asks getsockname for the
+#   port its socket is bound to (ConnectEx's socket is bound already, so it cannot be bound
+#   again to an address standing for where it goes, as connect's is), at [rsp+40h], and stops
+#   at "trap", where the debugger writes, at [rsp+50h], the address it connects to instead (the
+#   relay's, told of that port first; or where the launch serves a loopback port), up to 28
+#   bytes, and its length at [rsp+6Ch]; then ConnectEx ("real") is called with it, its other
+#   arguments as they were made (left as the stub sets it, the length is 0, and ConnectEx
+#   fails). Any other call is ConnectEx's own.
+def connectex_code(ports: tuple[int, ...] = WEB_PORTS,
+                   loopback: tuple[int, ...] = ()) -> tuple[bytes, dict[str, int]]:
     return _assemble(
-        b"\x41\x83\xf8\x10", ("short", 0x7C, "own"),               # cmp r8d, 16; jl
-        b"\x66\x83\x3a\x02", ("short", 0x75, "own"),               # cmp word [rdx], AF_INET
-        *checks,
+        *_port_checks(tuple(dict.fromkeys((*ports, *loopback))), tuple(loopback), "own"),
         ("at", "own"), ("rip", _JUMP, "real"),
         ("at", "go"),
-        b"\x48\x83\xec\x68",                                        # sub rsp, 68h
-        b"\x48\x89\x4c\x24\x70\x48\x89\x54\x24\x78",                # [rsp+70h] = rcx; +78h, rdx
-        b"\x4c\x89\x84\x24" + struct.pack("<i", 0x80),               # [rsp+80h] = r8
-        b"\x4c\x89\x8c\x24" + struct.pack("<i", 0x88),               # [rsp+88h] = r9
+        b"\x48\x83\xec\x78",                                        # sub rsp, 78h
+        b"\x48\x89\x8c\x24" + struct.pack("<i", 0x80),               # [rsp+80h] = rcx
+        b"\x48\x89\x94\x24" + struct.pack("<i", 0x88),               # [rsp+88h] = rdx
+        b"\x4c\x89\x84\x24" + struct.pack("<i", 0x90),               # [rsp+90h] = r8
+        b"\x4c\x89\x8c\x24" + struct.pack("<i", 0x98),               # [rsp+98h] = r9
         b"\xc7\x44\x24\x38\x10\x00\x00\x00",                        # [rsp+38h] = 16
+        b"\xc7\x44\x24\x6c\x00\x00\x00\x00",                        # [rsp+6Ch] = 0
         b"\x48\x8d\x54\x24\x40\x4c\x8d\x44\x24\x38",                # rdx = rsp+40h; r8 = rsp+38h
         ("rip", _CALL, "getsockname"),
         ("at", "trap"), _INT3,
-        b"\x48\x8b\x4c\x24\x70\x48\x8d\x54\x24\x50",                # rcx = socket; rdx = rsp+50h
-        b"\x41\xb8\x10\x00\x00\x00",                                # r8d = 16
-        b"\x4c\x8b\x8c\x24" + struct.pack("<i", 0x88),               # r9 = [rsp+88h]
-        *[b"\x48\x8b\x84\x24" + struct.pack("<i", 0x90 + 8 * i)       # its stack arguments
+        b"\x48\x8b\x8c\x24" + struct.pack("<i", 0x80),               # rcx = socket
+        b"\x48\x8d\x54\x24\x50",                                    # rdx = rsp+50h
+        b"\x44\x8b\x44\x24\x6c",                                    # r8d = [rsp+6Ch]
+        b"\x4c\x8b\x8c\x24" + struct.pack("<i", 0x98),               # r9 = [rsp+98h]
+        *[b"\x48\x8b\x84\x24" + struct.pack("<i", 0xA0 + 8 * i)       # its stack arguments
           + b"\x48\x89\x44\x24" + bytes([0x20 + 8 * i]) for i in range(3)],
         ("rip", _CALL, "real"),
-        b"\x48\x83\xc4\x68", _RET,                                    # add rsp, 68h; ret
+        b"\x48\x83\xc4\x78", _RET,                                    # add rsp, 78h; ret
         ("q", "real"), ("q", "getsockname"))
 
 
-# Where each stub is in a process's page of them, and how large the page is.
-_STUBS = {"connect": (0x000, connect_code), "lookup": (0x100, lookup_code),
+# Where each stub is in a process's page of them (connect's and ConnectEx's, whose checks grow
+# with the ports carried, with room for them), and how large the page is.
+_STUBS = {"lookup": (0x100, lookup_code),
           "adapters": (0x200, adapters_code), "send": (0x300, send_code),
           "receive": (0x400, receive_code), "byname": (0x500, byname_code),
-          "ioctl": (0x600, ioctl_code), "connectex": (0x700, connectex_code)}
+          "ioctl": (0x600, ioctl_code), "connect": (0x800, connect_code),
+          "connectex": (0xC00, connectex_code)}
 # The calls carried for mail checks, and for a program's own public web connections (its
 # connects, by connect or by ConnectEx, which WSAIoctl hands out).
 MAIL_KINDS = frozenset({"connect", "lookup", "adapters", "send", "receive"})
 WEB_KINDS = frozenset({"connect", "lookup", "byname", "ioctl", "connectex"})
+# And for connections to ports of this computer's loopback the launch serves on others.
+LOOPBACK_KINDS = frozenset({"connect", "ioctl", "connectex"})
 # ws2_32.dll's exports a later module's imports, and GetProcAddress, are pointed at the stubs by,
-# for web connections (its export table changed in the process: harness.runtime
+# for web and loopback connections (its export table changed in the process: harness.runtime
 # .windows_mail_calls MailCalls.loaded), by the kind of each.
 EXPORTED = {b"connect": "connect", b"getaddrinfo": "lookup", b"gethostbyname": "byname",
             b"WSAIoctl": "ioctl"}
@@ -616,11 +655,17 @@ class _Process:
 # a process, not its program alone: the calls of the program and of what it loaded before it ran
 # in their import tables, and ws2_32.dll's own exports pointed at the stubs, so every module it
 # loads later (SteamCMD's steamclient64.dll), and every call it finds by name, takes them too.
+# ``loopback``: {a port of this computer's loopback: the port of the container's own the launch
+# serves it on} (plan "loopback"): a connection to 127.0.0.1 or ::1 on one of those ports, by
+# connect or ConnectEx, is made to the same address on the port it is served on, in every module
+# of a process as the web's are; nothing else of it is carried for it.
+# Errors: ValueError for a port that is not one, or more than MAX_LOOPBACK of them.
 class MailCalls:
 
     def __init__(self, dns: str, relay: tuple[str, int], gate: str,
                  tell: Callable[[str], None], dns_port: int = 53, *, mail: bool = True,
-                 web: bool = False, web_ports: tuple[int, ...] = WEB_PORTS) -> None:
+                 web: bool = False, web_ports: tuple[int, ...] = WEB_PORTS,
+                 loopback: dict[int, int] | None = None) -> None:
         self.dns = dns
         self.dns_port = dns_port
         self.relay = relay
@@ -628,7 +673,16 @@ class MailCalls:
         self.tell = tell
         self.mail = mail
         self.web = web
-        self.kinds = (MAIL_KINDS if mail else frozenset()) | (WEB_KINDS if web else frozenset())
+        self.loopback = {int(p): int(q) for p, q in (loopback or {}).items()}
+        if len(self.loopback) > MAX_LOOPBACK or not all(
+                0 < p < 65536 and 0 < q < 65536 for p, q in self.loopback.items()):
+            raise ValueError(f"the loopback ports to carry are not ports, or more than "
+                             f"{MAX_LOOPBACK}: {self.loopback}")
+        # Whether its calls are carried in every module of a process (ws2_32.dll's exports
+        # pointed at the stubs), not its program's import table alone.
+        self.everywhere = web or bool(self.loopback)
+        self.kinds = (MAIL_KINDS if mail else frozenset()) | (WEB_KINDS if web else frozenset()) \
+            | (LOOPBACK_KINDS if self.loopback else frozenset())
         self.ports = (*((25,) if mail else ()), *(tuple(web_ports) if web else ()))
         self._procs: dict[int, _Process] = {}
         self._from: dict[tuple[str, int], str] = {}
@@ -650,7 +704,7 @@ class MailCalls:
     # at the stubs at once (``_exports``), before any module bound to it.
     def loaded(self, pid: int, base: int) -> None:
         proc = self._procs.get(int(pid))
-        if proc is None or not base or not self.web:
+        if proc is None or not base or not self.everywhere:
             return
         proc.modules.append(int(base))
         if proc.patched and not proc.ws2:
@@ -678,7 +732,8 @@ class MailCalls:
                 import sys
 
                 print(f"haskap: a program of the jail could not be given its "
-                      f"{'way out' if self.web else 'mail checks'}: {exc}", file=sys.stderr)
+                      f"{'way out' if self.everywhere else 'mail checks'}: {exc}",
+                      file=sys.stderr)
             return True
         kind = proc.traps.get(int(address or 0))
         if kind is None:
@@ -721,8 +776,8 @@ class MailCalls:
         return True
 
     # Points the program's import table at its stubs (in a page of its own) for each call it
-    # imports that is carried (``kinds``); for web connections, ws2_32.dll's exports too, when
-    # it is loaded already.
+    # imports that is carried (``kinds``); for web and loopback connections, ws2_32.dll's
+    # exports too, when it is loaded already.
     # Errors: OSError when Windows refuses, or the table is not as Haskap knows it.
     def _patch(self, proc: _Process) -> None:
         if not proc.base:
@@ -730,7 +785,7 @@ class MailCalls:
         slots = {key: at for key, at in imports(proc.handle, proc.base).items()
                  if CALLS[key] in self.kinds}
         ws2_at = 0
-        if self.web:
+        if self.everywhere:
             ws2_at = next((b for b in proc.modules if _is_ws2(proc.handle, b)), 0)
         if not slots and not ws2_at:
             return
@@ -764,7 +819,7 @@ class MailCalls:
             return
         k, _nt = _api()
         page = 0
-        if self.web and ws2:
+        if self.everywhere and ws2:
             for at in range(ws2 + _STEP * 256, ws2 + _NEAR, _STEP):
                 page = k.VirtualAllocEx(proc.handle, at, _CODE_PAGE * 2, _MEM_COMMIT_RESERVE,
                                         _PAGE_READWRITE) or 0
@@ -778,11 +833,14 @@ class MailCalls:
         # The one DNS server its adapters name (one_dns_server), in the page after its stubs:
         # an IP_ADAPTER_DNS_SERVER_ADDRESS, its sockaddr after it.
         proc.server = page + _CODE_PAGE
-        _poke(proc.handle, proc.server, struct.pack("<IIQQi4x", 0x20, 0, 0, proc.server + 0x20,
-                                                    16) + sockaddr(self.dns, 53))
+        if self.mail:
+            _poke(proc.handle, proc.server, struct.pack("<IIQQi4x", 0x20, 0, 0,
+                                                        proc.server + 0x20, 16)
+                  + sockaddr(self.dns, 53))
         names = {"connect": b"connect", "lookup": b"getaddrinfo", "byname": b"gethostbyname",
                  "ioctl": b"WSAIoctl"}
         body = bytearray(_CODE_PAGE)
+        loop = tuple(sorted(self.loopback))
         for kind in sorted(self.kinds):
             real = (now or {}).get(kind) or (ws2 + offsets[names[kind]]
                                              if ws2 and kind in names else 0)
@@ -790,10 +848,11 @@ class MailCalls:
                 # (ConnectEx itself is known only once WSAIoctl hands it out: _ioctl.)
                 if not ws2:
                     continue
-                code, places = connectex_code(tuple(p for p in self.ports if p != 25))
+                code, places = connectex_code(tuple(p for p in self.ports if p != 25), loop)
                 code = bytearray(code)
                 struct.pack_into("<Q", code, places["getsockname"], ws2 + offsets[b"getsockname"])
                 at = _STUBS[kind][0]
+                _fits(kind, code)
                 body[at:at + len(code)] = code
                 proc.traps[page + at + places["trap"]] = kind
                 proc.connectex = (page + at, page + at + places["real"])
@@ -801,7 +860,7 @@ class MailCalls:
             if not real:
                 continue
             at, make = _STUBS[kind]
-            code, places = make(self.ports) if kind == "connect" else make()
+            code, places = make(self.ports, loop) if kind == "connect" else make()
             code = bytearray(code)
             pointers = {"connect": real, "bind": ws2 + offsets[b"bind"]} \
                 if kind == "connect" else {"real_fn" if kind == "send" else "real": real}
@@ -809,6 +868,7 @@ class MailCalls:
                 struct.pack_into("<Q", code, places[label], value)
             if kind == "receive":
                 struct.pack_into("!H", code, places["port"], self.dns_port)
+            _fits(kind, code)
             body[at:at + len(code)] = code
             proc.traps[page + at + places["trap"]] = kind
         windows_ntdll_calls._write(proc.handle, page, bytes(body), _PAGE_EXECUTE_READ)
@@ -836,14 +896,40 @@ class MailCalls:
                                        struct.pack("<I", proc.page + _STUBS[kind][0] - base))
         proc.ws2 = base
 
-    # A connect to one of its ports of an IPv4 address (its sockaddr at rdx): made from the
-    # address of the container's loopback that stands for it, to the relay, which is told of it
-    # first.
+    # A connect its stub stopped for (its sockaddr at rdx): to a loopback port the launch serves
+    # on another, made to that one (``served``); to one of its ports of an IPv4 address, made
+    # from the address of the container's loopback that stands for it, to the relay, which is
+    # told of it first; any other (another address on a loopback port), as it was asked.
     def _connect(self, proc: _Process, ctx: _Context) -> None:
-        port, raw = struct.unpack("!H4s", _read(proc.handle, ctx[_RDX] + 2, 6))
-        source = self._source(socket.inet_ntoa(raw), port)
-        frame = ctx[_RSP]
-        _poke(proc.handle, frame + 0x20, sockaddr(source, 0) + sockaddr(*self.relay))
+        given = _asked(proc.handle, ctx[_RDX])
+        moved = self.served(given)
+        if moved is not None:
+            bind, to = b"\0" * 16, moved
+        elif given[:2] == struct.pack("<H", _AF_INET) and \
+                struct.unpack("!H", given[2:4])[0] in self.ports:
+            port, raw = struct.unpack("!H4s", given[2:8])
+            bind, to = sockaddr(self._source(socket.inet_ntoa(raw), port), 0), \
+                sockaddr(*self.relay)
+        else:
+            bind, to = b"\0" * 16, given
+        _poke(proc.handle, ctx[_RSP] + 0x20,
+              bind + to.ljust(28, b"\0") + struct.pack("<I", len(to)))
+
+    # Returns: The address a connection to ``given`` (a sockaddr_in or sockaddr_in6) is made to
+    #   instead: 127.0.0.1 or ::1 on the port the launch serves its port on (``loopback``), all
+    #   else of it as it was; None for any other address or port.
+    def served(self, given: bytes) -> bytes | None:
+        if len(given) < 16:
+            return None
+        family, port = struct.unpack("<H", given[:2])[0], struct.unpack("!H", given[2:4])[0]
+        to = self.loopback.get(port)
+        if to is None:
+            return None
+        if family == _AF_INET and given[4:8] == b"\x7f\0\0\x01":
+            return given[:2] + struct.pack("!H", to) + given[4:16]
+        if family == _AF_INET6 and len(given) >= 28 and given[8:24] == _IPV6_LOOPBACK:
+            return given[:2] + struct.pack("!H", to) + given[4:28]
+        return None
 
     # After WSAIoctl handed out an extension's function (the call's arguments kept in the
     # caller's home space): when it was ConnectEx, its stub is handed out instead, calling
@@ -863,25 +949,27 @@ class MailCalls:
         windows_ntdll_calls._write(proc.handle, slot, struct.pack("<Q", real))
         _poke(proc.handle, out, struct.pack("<Q", stub))
 
-    # A ConnectEx to one of its ports of an IPv4 address (its sockaddr kept at [rsp+78h], the
-    # port its socket is bound to at [rsp+42h], getsockname's): made to the relay, told first
-    # where a connection from that port goes; as it was made when the port is not known.
+    # A ConnectEx its stub stopped for (its sockaddr kept at [rsp+88h], the port its socket is
+    # bound to at [rsp+42h], getsockname's): to a loopback port the launch serves on another,
+    # made to that one (``served``); to one of its ports of an IPv4 address, made to the relay,
+    # told first where a connection from that port goes; as it was asked when the port is not
+    # known, and for any other (another address on a loopback port).
     def _connectex(self, proc: _Process, ctx: _Context) -> None:
         frame = ctx[_RSP]
-        asked = struct.unpack("<Q", _read(proc.handle, frame + 0x78, 8))[0]
-        given = _read(proc.handle, asked, 16)
+        given = _asked(proc.handle, struct.unpack("<Q", _read(proc.handle, frame + 0x88, 8))[0])
+        to = self.served(given) or given
         local = _read(proc.handle, frame + 0x40, 4)
         own = struct.unpack("!H", local[2:4])[0] if ctx[_RAX] & 0xFFFFFFFF == 0 else 0
-        if not own:
-            _poke(proc.handle, frame + 0x50, given)
-            return
-        port, raw = struct.unpack("!H4s", given[2:8])
-        to = socket.inet_ntoa(raw)
-        with self._lock:
-            name = self._names.get(to, "-")
-        with contextlib.suppress(OSError):
-            self.tell(f"port {own} {to} {port} {name}\n")
-        _poke(proc.handle, frame + 0x50, sockaddr(*self.relay))
+        if to is given and own and given[:2] == struct.pack("<H", _AF_INET) and \
+                struct.unpack("!H", given[2:4])[0] in self.ports:
+            port, raw = struct.unpack("!H4s", given[2:8])
+            address = socket.inet_ntoa(raw)
+            with self._lock:
+                name = self._names.get(address, "-")
+            with contextlib.suppress(OSError):
+                self.tell(f"port {own} {address} {port} {name}\n")
+            to = sockaddr(*self.relay)
+        _poke(proc.handle, frame + 0x50, to.ljust(28, b"\0") + struct.pack("<I", len(to)))
 
     # A datagram to or from the relay's DNS server: one sent to its port 53 (its sockaddr at
     # rax, at sendto's "trap") is sent to its UDP port instead, and one received from there
@@ -965,6 +1053,22 @@ class MailCalls:
         if nt.NtQueryInformationThread(thread, 0, info, 0x30, None) == 0:
             teb = struct.unpack_from("<Q", info.raw, 8)[0]
             _poke(proc.handle, teb + _TEB_LAST_ERROR, struct.pack("<I", code))
+
+
+# Returns: The address a connect or ConnectEx call names at ``at`` in the process ``handle``: a
+#   sockaddr_in6's 28 bytes for an IPv6 one, else 16 (its stub let only these through).
+def _asked(handle, at: int) -> bytes:
+    family = struct.unpack("<H", _read(handle, at, 2))[0]
+    return _read(handle, at, 28 if family == _AF_INET6 else 16)
+
+
+# Checks that the code of the stub ``kind`` fits in its place in the page (_STUBS).
+# Errors: OSError when it does not (too many ports carried).
+def _fits(kind: str, code: bytes) -> None:
+    at = _STUBS[kind][0]
+    after = min([o for o, _m in _STUBS.values() if o > at] + [_CODE_PAGE])
+    if len(code) > after - at:
+        raise OSError(f"its {kind} stub does not fit its place: too many ports carried")
 
 
 # Returns: The name a 64-bit DLL at ``base`` in the process ``handle`` exports under (its

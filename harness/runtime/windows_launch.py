@@ -11,7 +11,10 @@
 #   (plan forward "mail"), the forwarder also serves the jail's mail relay, which this launcher
 #   tells, as its debugger, where each port-25 connection was made to
 #   (harness.runtime.windows_mail_calls); so does one whose programs reach the public web
-#   themselves (plan forward "web"), for their connections to ports 80 and 443.
+#   themselves (plan forward "web"), for their connections to ports 80 and 443. A launch that
+#   serves ports of this computer's loopback on others of the container's own (plan "loopback":
+#   a confirmed target app) has its programs' connections to those ports carried there by the
+#   same debugger, so each reaches the target by its real address.
 # Used by: harness.runtime.windows_jail (the command it builds), harness.entries.broker.
 #
 #   python -I windows_launch.py PLAN.json
@@ -236,16 +239,23 @@ def run(plan_path: Path) -> int:
         tree = plan.get("way_down") or None
         # A launch whose programs check mail addresses has their calls for them carried to its
         # mail relay (harness.runtime.windows_mail_calls); one whose programs reach the public
-        # web themselves, taking no proxy setting, has those calls carried there too.
+        # web themselves, taking no proxy setting, has those calls carried there too; one that
+        # serves ports of this computer's loopback on others has its programs' connections to
+        # those carried to where it serves them.
         calls = None
-        if mail is not None:
+        loopback = {int(p): int(q) for p, q in (plan.get("loopback") or {}).items()}
+        if mail is not None or loopback:
             from harness.runtime import windows_mail_calls
 
-            calls = windows_mail_calls.MailCalls(dns=mail["dns"], relay=(mail["dns"], mail["port"]),
-                                                 gate=fwd["socket"], tell=mail["tell"],
-                                                 dns_port=mail["dns_port"],
-                                                 mail=bool(fwd.get("mail")),
-                                                 web=bool(fwd.get("web")))
+            relay = mail or {"dns": "", "port": 0, "dns_port": 53, "tell": lambda line: None}
+            calls = windows_mail_calls.MailCalls(dns=relay["dns"],
+                                                 relay=(relay["dns"], relay["port"]),
+                                                 gate=(fwd or {}).get("socket") or "",
+                                                 tell=relay["tell"],
+                                                 dns_port=relay["dns_port"],
+                                                 mail=bool(mail is not None and fwd.get("mail")),
+                                                 web=bool(mail is not None and fwd.get("web")),
+                                                 loopback=loopback)
         if check or pipes or private or tree or calls:
             # Every program the jail starts is checked before it runs: this thread is the
             # debugger of the whole tree (harness.runtime.windows_exec_guard).

@@ -51,6 +51,12 @@ def _short(code: bytes, i: int) -> int:
     return i + 2 + struct.unpack_from("<b", code, i + 1)[0]
 
 
+# Returns: Where the near conditional jump (0f 8x) at ``i`` of ``code`` goes.
+def _near(code: bytes, i: int) -> int:
+    assert code[i] == 0x0F and 0x80 <= code[i + 1] <= 0x8F
+    return i + 6 + struct.unpack_from("<i", code, i + 2)[0]
+
+
 # The connect stub stops for the ports it carries, and any other call is connect's own.
 def test_the_connect_stub_stops_for_each_port_it_carries_and_no_other():
     # Mail checks' alone: as it always was.
@@ -60,10 +66,13 @@ def test_the_connect_stub_stops_for_each_port_it_carries_and_no_other():
     assert code[at["trap"]] == 0xCC
     first = code.index(bytes.fromhex("66817a020050"))           # htons 80
     second = code.index(bytes.fromhex("66817a0201bb"))          # htons 443
-    # Port 80 goes on to the breakpoint; any port but 443 after it is connect's own.
-    assert code[first + 6] == 0x74 and _short(code, first + 6) == at["go"]
-    assert code[second + 6] == 0x75 and _short(code, second + 6) == at["real"]
-    assert at["go"] == second + 8 and at["go"] < at["trap"]
+    # Ports 80 and 443 go on to the breakpoint; any other after them is connect's own.
+    assert _near(code, first + 6) == at["go"] and _near(code, second + 6) == at["go"]
+    assert code[second + 12] == 0xE9 and second + 17 + struct.unpack_from(
+        "<i", code, second + 13)[0] == at["real"]
+    assert at["go"] == second + 17 and at["go"] < at["trap"]
+    # An IPv6 address is none of them: no check for one without loopback ports.
+    assert bytes.fromhex("66833a17") not in code
     calls = [i for i in range(len(code) - 1) if code[i:i + 2] == b"\xff\x15"]
     assert [_through(code, i) for i in calls] == [at["bind"], at["connect"]]
     assert _through(code, at["real"]) == at["connect"]
@@ -109,9 +118,10 @@ def test_the_ioctl_and_connectex_stubs_stop_where_the_debugger_hands_out_connect
     assert calls[0] < at["trap"] < calls[1] and code[at["trap"]] == 0xCC
     assert _through(code, at["own"]) == at["real"]
     second = code.index(bytes.fromhex("66817a0201bb"))
-    assert code[second + 6] == 0x74 and _short(code, second + 6) == at["go"]
-    assert at["own"] == second + 8 and at["go"] == at["own"] + 6
+    assert _near(code, second + 6) == at["go"]
+    assert at["own"] == second + 17 and at["go"] == at["own"] + 6
     assert bytes.fromhex("488d542450") in code                   # lea rdx, [rsp+50h]
+    assert bytes.fromhex("448b44246c") in code                   # r8d = [rsp+6Ch]
     assert len(wmc.WSAID_CONNECTEX) == 16 and wmc.WSAID_CONNECTEX.hex().startswith("b907a225")
 
 
@@ -141,11 +151,12 @@ def test_connectex_is_handed_out_as_its_stub_and_tells_the_relay_its_port():
     calls._ioctl(proc, regs)
     assert out.value == ctypes.addressof(stub) and struct.unpack("<Q", slot.raw)[0] == 0x1234
     asked = ctypes.create_string_buffer(wmc.sockaddr("203.0.113.10", 443), 16)
-    struct.pack_into("<Q", frame, 0x78, ctypes.addressof(asked))
+    struct.pack_into("<Q", frame, 0x88, ctypes.addressof(asked))
     struct.pack_into("!HH", frame, 0x40, 2, 50123)
     calls._connectex(proc, regs)
     assert told == [f"port 50123 203.0.113.10 443 {NAME}\n"]
     assert frame.raw[0x50:0x60] == wmc.sockaddr("127.53.1.2", 4000)
+    assert struct.unpack_from("<I", frame.raw, 0x6C)[0] == 16
     regs[wmc._RAX] = 0xFFFFFFFF
     calls._connectex(proc, regs)
     assert len(told) == 1 and frame.raw[0x50:0x60] == asked.raw[:16]
