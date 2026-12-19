@@ -2181,7 +2181,7 @@ def write_launcher(path: Path, binary: Path, offered: Path) -> Path:
 
     return windows_launcher.write_command(path.with_suffix(".exe"),
                                           [str(_busybox()), "sh", str(written)],
-                                          _system_python())
+                                          _system_python(), private=True)
 
 
 def wrapper_text(h: Hosted) -> str:
@@ -3219,8 +3219,9 @@ def write_wrapper(h: Hosted) -> Path:
     if os.path.lexists(h.bin_dir / f"{h.command}.exe") \
             and not os.path.isfile(h.bin_dir / f"{h.command}.exe"):
         raise ValueError(f"refused to write {h.bin_dir / h.command}.exe: it is not a regular file")
+    # (Closed to the jail's other programs: it holds the agent's grant in its environment.)
     windows_launcher.write_command(h.bin_dir / f"{h.command}.exe",
-                                   [str(_busybox()), "sh", str(path)], python)
+                                   [str(_busybox()), "sh", str(path)], python, private=True)
     return path
 
 

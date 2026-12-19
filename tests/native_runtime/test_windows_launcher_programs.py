@@ -3,7 +3,7 @@
 #   (harness/runtime/windows_launcher.py): its pins (config/toolchains.yaml windows_launcher), and
 #   a program that runs a command with its own arguments (a #! script's interpreter: BusyBox's sh)
 #   or Python source, found by name, its arguments, standard streams and exit status kept, here and
-#   in a real AppContainer of this PC.
+#   in a real AppContainer of this PC; a private one closed to the other programs of its jail.
 # Used by: pytest (scripts/run_tests.py collects it). The programs run only on Windows with the
 #   launcher and BusyBox installed (setup installs both).
 
@@ -117,3 +117,57 @@ def test_a_python_program_runs_its_source_as_main(tmp_path):
     p = subprocess.run([str(exe), "q"], capture_output=True, text=True, timeout=120, check=False)
     assert p.returncode == 3, p.stderr
     assert p.stdout.strip() == "1 True ['q']"
+
+
+# What a command program's command prints: whether it can open the process that started it (the
+# program's own Python) to read its memory, then whether it can to watch it (whether it runs, ask
+# about it, wait for it, end it), as another program of the same jail would.
+OPENS_PARENT = (
+    "import ctypes, os\n"
+    "k = ctypes.WinDLL('kernel32', use_last_error=True)\n"
+    "k.OpenProcess.restype = ctypes.c_void_p\n"
+    "for want in (0x0010 | 0x1000, 0x0001 | 0x0400 | 0x1000 | 0x100000):\n"
+    "    print('opened' if k.OpenProcess(want, False, os.getppid()) else 'denied')\n")
+
+
+# A private command program (one running a hosted agent's wrapper, which holds the run's grant in
+# its environment) is closed to the other programs of its jail before it runs its command: in a
+# real AppContainer its command cannot open it to read its memory, as it can a plain one's, only
+# watch it; it still runs its command with its arguments and status, and BusyBox's sh run by one
+# (a wrapper's) still waits at its exec for the program it runs, which it does only while it can
+# watch its parent.
+@pytest.mark.skipif(bool(_ready()), reason=_ready() or "ready")
+def test_a_private_command_program_is_closed_to_its_jails_other_programs(tmp_path):
+    from harness.runtime import confine, windows_jail
+    from harness.subscription import codex_runtime
+
+    if windows_jail.problem():
+        pytest.skip("Windows' sandbox does not pass its checks here")
+    # (The interpreter itself, never a virtual environment's python.exe, which only starts it as
+    # a child: the process the program's command opens is then the one that closed itself.)
+    python = windows_jail.relay_python(codex_runtime.system_python())
+    tools = tmp_path / "tools"
+    work = tmp_path / "w"
+    work.mkdir()
+    env = {k: os.environ[k] for k in ("SystemRoot", "LOCALAPPDATA") if k in os.environ}
+
+    # Returns: the CompletedProcess of program ``name`` running ``command`` in a real jail.
+    def run(name: str, command: list[str], private: bool) -> subprocess.CompletedProcess:
+        exe = windows_launcher.write_command(tools / f"{name}.exe", command, python,
+                                             private=private)
+        argv = confine.command([str(exe)], [str(work)],
+                               readable=[str(tools), str(Path(python).parent),
+                                         str(toolchains.busybox().parent)])
+        return subprocess.run(argv, capture_output=True, text=True, timeout=300, env=env,
+                              cwd=work, check=False)
+
+    seen = {}
+    for private in (False, True):
+        p = run(f"p{int(private)}", [python, "-I", "-c", OPENS_PARENT], private)
+        assert p.returncode == 0, (p.stdout, p.stderr[-1500:])
+        seen[private] = p.stdout.split()
+    assert seen == {False: ["opened", "opened"], True: ["denied", "opened"]}
+    p = run("sh", [str(toolchains.busybox()), "sh", "-c",
+                   'exec "$0" -I -c "import time; time.sleep(2); print(5); raise SystemExit(5)"',
+                   python], True)
+    assert (p.returncode, p.stdout.strip()) == (5, "5"), p.stderr[-1500:]

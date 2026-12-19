@@ -829,9 +829,17 @@ def main(argv: list[str]) -> int:
     if sys.platform == "win32":
         # Windows has no exec: os.execv starts another process with its arguments joined
         # unquoted (an empty one, or one with spaces, lost) and ends this one at once, so its
-        # caller would not wait for it. The agent is started and waited for instead.
+        # caller would not wait for it. The agent is started and waited for instead, this
+        # process first closed to the jail's other programs, as it holds the agent's grant in
+        # its environment while it waits (confine.protect_process).
         import subprocess
 
+        import confine
+
+        if not confine.protect_process():
+            sys.stderr.write("Haskap could not close the agent's session step to the jail's "
+                             "other programs; the agent is not started.\n")
+            return REFUSED
         try:
             return subprocess.call(out)
         except OSError as exc:
