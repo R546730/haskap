@@ -736,7 +736,8 @@ def test_its_asset_gen_runs_on_haskaps_gemini_route_and_the_persons_accounts():
     # computer with an NVIDIA GPU; the main environment holds no NVIDIA library.
     assert "onnxruntime-gpu==" not in lock and "nvidia-" not in lock
     cuda = m.install.environments["cuda"]
-    assert cuda.gpu == "nvidia" and cuda.layered and cuda.platforms == ("linux-x64",)
+    assert cuda.gpu == "nvidia" and cuda.layered
+    assert cuda.platforms == ("linux-x64", "windows-x64")
     layer = (_godogen().adapter_dir / cuda.lockfile).read_text(encoding="utf-8")
     version = next(ln for ln in lock.splitlines() if ln.startswith("onnxruntime=="))
     assert f"onnxruntime-gpu=={version.split('==')[1].split()[0]}" in layer
@@ -869,7 +870,7 @@ def test_its_windows_pins_are_each_toolchains_own_windows_build():
 
 # godogen_assets and what its parts fetch are Linux's alone (its setup, launchers, CUDA
 # environments and programs): on Windows none is asked about, fetched or shown, and its briefs
-# say asset-gen has the paid APIs there.
+# say asset-gen has the paid APIs there. (asset-gen's own GPU layer, cuda, is on Windows too.)
 def test_godogen_assets_is_for_linux_alone(tmp_path, monkeypatch):
     from harness.entries import optional_terms
     from harness.entries import run as entry_run
@@ -878,7 +879,7 @@ def test_godogen_assets_is_for_linux_alone(tmp_path, monkeypatch):
     sets = e.manifest.install.optional_data
     assert sets and all(d.platforms == ("linux-x64",) for d in sets.values())
     assert all(env.platforms == ("linux-x64",) for name, env in
-               e.manifest.install.environments.items())
+               e.manifest.install.environments.items() if name != "cuda")
     monkeypatch.setattr(install, "platform_key", lambda: "windows-x64")
     monkeypatch.setattr(install, "data_store", lambda: tmp_path / "store")
     with pytest.raises(InstallError, match="linux-x64 only"):

@@ -22,14 +22,13 @@ import pytest
 from harness.entries import broker, install, manifest, registry
 from harness.runtime import confine_check, gpu, host_view
 
-# Godogen needs a virtual X display and its GPU environments are Linux's: on a Mac it runs
-# in this Mac's Linux VM, and natively is refused (test_sandbox_needs). Windows has no build of
-# it (its manifest names linux-x64 alone), and the command checked here is bubblewrap's.
+# Godogen needs a virtual X display: on a Mac it runs in this Mac's Linux VM, and natively is
+# refused (test_sandbox_needs). The command checked here is bubblewrap's (Windows' GPU layer on
+# its host's PATH: tests/entries/test_godogen_adapter.py).
 pytestmark = [pytest.mark.skipif(sys.platform == "darwin",
                                  reason="Godogen runs in this Mac's Linux VM"),
               pytest.mark.skipif(sys.platform == "win32",
-                                 reason="Godogen runs only on Linux (its manifest names "
-                                        "linux-x64 alone), in a bubblewrap jail")]
+                                 reason="the command checked here is bubblewrap's, Linux's jail")]
 
 BWRAP = "/usr/bin/bwrap"
 

@@ -394,7 +394,15 @@ project's Windows CUDA builds, which carry CUDA's libraries inside. Paper2Video 
 there: its environment has PyTorch's Windows CUDA 12.6 builds, its launcher tells each speech
 tool where its model is (Windows' sandbox lets no program make the links Linux's launcher
 makes), and its merge script runs on a pinned MSYS2 bash with gawk and coreutils' `seq`,
-`mkdir` and `basename`, in the same way as the hook scripts above.
+`mkdir` and `basename`, in the same way as the hook scripts above. Kokoro TTS's and Godogen's
+CUDA layers (onnxruntime-gpu with NVIDIA's CUDA 13 and cuDNN 9 wheels) install there too: each
+of those wheels is published for Windows, and their lockfiles already hold the Windows wheels'
+hashes beside Linux's, so ONNX Runtime loads NVIDIA's DLLs from the layer as it loads their
+`.so` files on Linux. Godogen's background removal (`rembg_matting.py`) only tries the GPU when
+`nvidia-smi` answers, which may not happen inside the sandbox (see below); it then runs on the
+CPU. Entries whose GPU environments stay on Linux are the ones that are not on Windows at all:
+DiffDock (Scientific Skills; its ESMFold path compiles OpenFold's CUDA extension) and
+godogen_assets' local generators.
 
 Because the graphics kernel is open to every AppContainer, a run that does not ask for the GPU
 could reach it too; Windows shuts it out only with its win32k lockdown, which would also stop

@@ -12,5 +12,8 @@
 #   the run is given that GPU (harness.entries.broker), so rembg_matting.py's own check
 #   (nvidia-smi) and onnxruntime's preload_dlls find CUDA as without Haskap. The nvidia-* wheels
 #   are under NVIDIA's own licence (LicenseRef-NVIDIA-Proprietary), not a free one.
+#   On Windows (x86-64) too: compiled for it (--python-platform x86_64-pc-windows-msvc, uv
+#   0.13.9) it pins the same versions, whose hashes the lock already holds, so the one lock
+#   serves both; preload_dlls finds NVIDIA's DLLs in the wheels' bin folders there.
 # Used by: maintainers, when a pin moves.
 onnxruntime-gpu[cuda,cudnn]==1.31.1

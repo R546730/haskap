@@ -114,9 +114,11 @@ install:
     # extras), a layer over the main environment (whose ONNX Runtime is the CPU build of the
     # same version), installed only on a computer with an NVIDIA GPU (gpu: nvidia; when one
     # comes later, on the first run given it) and first on the host's PATH only when the run is
-    # given it (harness.entries.broker). NVIDIA's libraries are under NVIDIA's own licence, not
-    # a free one.
-    cuda: {lockfile: envs/cuda.lock, layered: true, gpu: nvidia, platforms: [linux-x64]}
+    # given it (harness.entries.broker); on Linux and on Windows (x86-64), where each of its
+    # wheels is published too (each pin's hashes are its Linux and Windows wheels'). NVIDIA's
+    # libraries are under NVIDIA's own licence, not a free one.
+    cuda: {lockfile: envs/cuda.lock, layered: true, gpu: nvidia,
+           platforms: [linux-x64, windows-x64]}
     # godogen_assets' parts, each its own environment as its <part>/setup.sh makes it (its
     # requirements.txt; a package it installs from git built from that commit's archive),
     # installed only once godogen_assets is here (with_data: the person said yes to it, below;
