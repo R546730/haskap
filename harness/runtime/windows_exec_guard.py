@@ -226,6 +226,19 @@ def _debugger_only(record, first) -> bool:
     return low <= int(record.address or 0) < high
 
 
+# Returns: Whether the exception ``record`` (``first``: at its first chance) in process ``pid``
+#   is the loader's breakpoint that process raises once at its start (or WOW64's, once, in a
+#   32-bit one), which the debugger takes as its own; ``seen`` holds the (pid, code) already
+#   taken. A later breakpoint is the program's own (an int3 of a failed check), passed back as
+#   it would end the program undebugged, never stepped over.
+def _loader_break(record, first, pid: int, seen: set) -> bool:
+    code = int(record.code) & 0xFFFFFFFF
+    if not first or code not in _LOADER_BREAKS or (pid, code) in seen:
+        return False
+    seen.add((pid, code))
+    return True
+
+
 # Returns: Why this computer cannot run the Windows exec check ("" when it can): not Windows,
 #   not a 64-bit Python (the process parameters are read at their 64-bit places), or no
 #   NtCompareObjects (before Windows 10 1607).
@@ -392,6 +405,8 @@ class WindowsExecGuard(execve_guard.Decisions):
             self._watch_job()
         ev = _DebugEvent()
         code = None
+        # The loader's breakpoint (and WOW64's) each process raises once at its start, seen.
+        loader_seen: set = set()
         try:
             while code is None:
                 self._answer_made()
@@ -411,14 +426,18 @@ class WindowsExecGuard(execve_guard.Decisions):
                         self._calls.loaded(ev.pid, ev.u.dll.base or 0)
                 elif ev.code == _EXCEPTION:
                     record = ev.u.exception.record
+                    # (Taken first: the loader's comes before any code of the process runs.)
+                    loader = _loader_break(record, ev.u.exception.first, ev.pid, loader_seen)
                     if (record.code == _LOADER_BREAKS[0] and self._calls is not None
                             and self._calls.trap(ev.pid, ev.tid, record.address or 0)):
                         pass                        # the loader's, or a carried call's
                     elif _debugger_only(record, ev.u.exception.first):
                         pass                        # the call fails, as it would undebugged
-                    elif record.code not in _LOADER_BREAKS:
+                    elif not loader:
                         go = _DBG_EXCEPTION_NOT_HANDLED
                 elif ev.code == _EXIT_PROCESS:
+                    loader_seen.discard((ev.pid, _LOADER_BREAKS[0]))
+                    loader_seen.discard((ev.pid, _LOADER_BREAKS[1]))
                     if self._calls is not None:
                         self._calls.ended(ev.pid)
                     if ev.pid == first:

@@ -104,6 +104,11 @@ elif mode == "badhandle":
                         "except OSError as e:\n    print('failed', e.winerror, flush=True)\n"
                         "    raise SystemExit(3)"])
     print("child exit", r.returncode, flush=True)
+elif mode == "breakpoint":
+    # (A program's own breakpoint, as a failed check raises one: int3.)
+    r = subprocess.run([exe, "-c", "import ctypes\nctypes.windll.kernel32.DebugBreak()\n"
+                        "print('past', flush=True)"])
+    print("child exit", hex(r.returncode & 0xFFFFFFFF), flush=True)
 elif mode == "plain":
     r = subprocess.run([exe, "-c", "print('PLAIN RAN')"])
     print("plain exit", r.returncode, flush=True)
@@ -236,6 +241,34 @@ def test_a_handle_closed_that_is_not_one_fails_as_it_does_undebugged():
     assert code == 0, out
     assert "closed 0 6" in out and "raised" not in out, out
     assert "failed 6" in out and "child exit 3" in out, out
+
+
+# A program's own breakpoint ends it as it would undebugged (STATUS_BREAKPOINT), never stepped
+# over: only the loader's, once per process at its start, is the debugger's.
+@windows
+def test_a_programs_own_breakpoint_ends_it_as_it_does_undebugged():
+    code, out, _rows = _jailed("breakpoint")
+    assert code == 0, out
+    assert "past" not in out and "child exit 0x80000003" in out, out
+
+
+# The loader's breakpoint (and WOW64's) is taken once per process, at its first chance; a second
+# one of the same process, or one at its second chance, is the program's own.
+@windows
+def test_only_each_processs_first_loader_breakpoint_is_the_debuggers():
+    def record(code):
+        r = weg._ExcRecord()
+        r.code, r.address = code, 0x1000
+        return r
+
+    seen: set = set()
+    assert weg._loader_break(record(0x80000003), 1, 7, seen)
+    assert not weg._loader_break(record(0x80000003), 1, 7, seen)
+    assert weg._loader_break(record(0x4000001F), 1, 7, seen)
+    assert not weg._loader_break(record(0x4000001F), 1, 7, seen)
+    assert weg._loader_break(record(0x80000003), 1, 8, seen)
+    assert not weg._loader_break(record(0x80000003), 0, 9, seen)
+    assert not weg._loader_break(record(0xC0000005), 1, 10, seen)
 
 
 # Only that exception, only at its first chance, and only as Windows raises it (from ntdll): one
