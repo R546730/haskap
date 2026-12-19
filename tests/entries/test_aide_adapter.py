@@ -934,9 +934,20 @@ next(b for b in at.button if b.label == "Run AIDE").click().run()
 print("ERRORS", [x.value for x in at.error])
 ''', encoding="utf-8")
     env = {k: v for k, v in plan.env.items() if not k.startswith("HASKAP_")}
+    if sys.platform == "win32":
+        # (With Windows' own system variables, which its jail gives every program and without
+        # which its sockets cannot start, and its home (and its application data there) its
+        # HOME.)
+        from harness.runtime.confine import WINDOWS_PASSED_ENV
+
+        home = env["HOME"]
+        host = {**{k: v for k, v in os.environ.items() if k.upper() in WINDOWS_PASSED_ENV},
+                "USERPROFILE": home, "APPDATA": os.path.join(home, "AppData", "Roaming"),
+                "LOCALAPPDATA": os.path.join(home, "AppData", "Local")}
+    else:
+        host = {"PATH": "/usr/bin:/bin"}
     try:
-        done = subprocess.run([argv[0], str(drive)], check=False,
-                              env={**env, "PATH": "/usr/bin:/bin"},
+        done = subprocess.run([argv[0], str(drive)], check=False, env={**env, **host},
                               cwd=plan.chdir, capture_output=True, text=True, timeout=300)
     finally:
         srv.shutdown()
