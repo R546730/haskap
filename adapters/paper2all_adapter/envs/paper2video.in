@@ -10,6 +10,12 @@
 #   PyTorch 2.7.0 and torchvision 0.22.0 are PyPI's builds, for CUDA 12.6, with NVIDIA's
 #   libraries: its cursor step loads WhisperX on device "cuda" (cursor_gen.py), so the
 #   environment is for an NVIDIA GPU only (install.environments "paper2video", gpu: nvidia).
+#   Each line of that Linux compile is marked sys_platform == 'linux'. For Windows (x86-64) the
+#   same file is compiled with --python-platform x86_64-pc-windows-msvc (uv 0.13.9), each of its
+#   lines marked sys_platform == 'win32', and PyPI's torch, torchvision and torchaudio there
+#   (Windows' CPU builds) replaced by hand with the PyTorch project's Windows CUDA 12.6 builds
+#   of the same releases (download-r2.pytorch.org/whl/cu126, each by the sha256 its index
+#   gives), which carry CUDA's libraries inside and require nothing more.
 #   Its `whisper==1.1.10` is Graphite's whisper (a time-series database), not the speech model
 #   its subtitle_render.py loads (whisper.load_model("base")): openai-whisper 20250625 is built
 #   from its source at install instead (paper2video.builds), and Graphite's is left out

@@ -150,10 +150,21 @@ def test_paper2all_comes_from_its_own_repository_by_sha256():
     assert set(extra) == {"browsers/chromium_headless_shell-1161", "libreoffice", "poppler",
                           "tectonic", "ffmpeg/bin"}
     # On Windows each one's Windows build: LibreOffice's installer package unpacked (its
-    # program, fonts and x64 runtime), the revision of Chromium Playwright 1.51.0 pins.
+    # program, fonts and x64 runtime), the revision of Chromium Playwright 1.51.0 pins; and
+    # MSYS2's bash with the programs Paper2Video's merge script calls, each marked to fork in
+    # the jail, which its host's jail lets run (sandbox.windows_msys).
     win = [d for d in i.extra["windows-x64"]]
     assert {d.to for d in win} == set(extra) | {"libreoffice/share/fonts/truetype",
-                                                "libreoffice/program"}
+                                                "libreoffice/program", "msys2"}
+    msys = [d for d in win if d.to == "msys2"]
+    assert all(d.shared_base and d.url.startswith("https://repo.msys2.org/msys/x86_64/")
+               for d in msys)
+    assert {m for d in msys for m in d.only} >= {
+        "usr/bin/bash.exe", "usr/bin/msys-2.0.dll", "usr/bin/awk.exe", "usr/bin/seq.exe",
+        "usr/bin/mkdir.exe", "usr/bin/basename.exe", "usr/bin/msys-mpfr-6.dll",
+        "usr/bin/msys-gmp-10.dll", "usr/bin/msys-readline8.dll", "usr/bin/msys-ncursesw6.dll",
+        "usr/bin/msys-gcc_s-seh-1.dll", "usr/bin/msys-intl-8.dll", "usr/bin/msys-iconv-2.dll"}
+    assert _e().manifest.sandbox.windows_msys
     assert {d.url.rsplit("/", 1)[1] for d in win if d.unpack == "msi"} == {
         "LibreOffice_26.8.2.2_Win_x86-64.msi"}
     assert [d.url.rsplit("/", 2)[1:] for d in win if d.to.startswith("browsers/")] == [
@@ -216,8 +227,18 @@ def test_paper2video_and_markers_models_are_for_an_nvidia_gpu():
     m = _e().manifest
     env = m.install.environments["paper2video"]
     assert (env.python, env.gpu, env.layered) == ("3.10", "nvidia", False)
+    assert env.platforms == ("linux-x64", "windows-x64")
     lock = (ADAPTER / env.lockfile).read_text(encoding="utf-8")
-    assert "torch==2.7.0" in lock and "whisperx==3.4.3" in lock and "elevenlabs==" in lock
+    assert "torch==2.7.0 ; sys_platform == 'linux'" in lock and "whisperx==3.4.3" in lock
+    assert "elevenlabs==" in lock
+    # On Windows the PyTorch project's Windows CUDA 12.6 builds of the same releases, which
+    # carry CUDA's libraries inside: none of Linux's nvidia-* wheels or Triton there.
+    for build in ("torch-2.7.0%2Bcu126", "torchvision-0.22.0%2Bcu126", "torchaudio-2.7.0%2Bcu126"):
+        assert (f"https://download-r2.pytorch.org/whl/cu126/{build}-cp310-cp310-win_amd64.whl"
+                " ; sys_platform == 'win32'") in lock
+    for line in lock.splitlines():
+        if line.startswith(("nvidia-", "triton==")):
+            assert line.endswith("; sys_platform == 'linux' \\"), line
     assert not re.search(r"^whisper==", lock, re.MULTILINE)
     assert "openai_whisper-20250625.tar.gz" in (ADAPTER / env.builds).read_text(encoding="utf-8")
     for name in ("marker", "paper2video"):
@@ -328,6 +349,145 @@ def test_its_windows_layout_and_launcher(tmp_path):
     got = subprocess.run([sys.executable, str(inst / "bin" / "paper2video")], env=env,
                          capture_output=True, text=True, check=False)
     assert got.returncode == 3 and "NVIDIA GPU" in got.stderr
+
+
+# Stand-ins for the modules Haskap's start of Paper2Video on Windows changes (PyTorch,
+# faster-whisper, openai-whisper), each saying what it was asked, in ``where``.
+def _stand_ins(where: Path) -> None:
+    (where / "torch" / "lib").mkdir(parents=True)
+    (where / "torch" / "__init__.py").write_text("", encoding="utf-8")
+    (where / "faster_whisper").mkdir()
+    (where / "faster_whisper" / "__init__.py").write_text("", encoding="utf-8")
+    (where / "faster_whisper" / "transcribe.py").write_text(
+        "def download_model(size, *args, **kwargs):\n    return 'fetched ' + size\n",
+        encoding="utf-8")
+    (where / "whisper.py").write_text(
+        "def load_model(name, device=None, download_root=None, in_memory=False):\n"
+        "    return name, download_root\n", encoding="utf-8")
+
+
+# Paper2Video's Windows launcher, its environment there (a virtual environment standing in) and
+# stand-ins for its tools: it runs pipeline_light.py (or the script named first) in Paper2All's
+# copy in the home, as `python <script>` would (its own folder's modules found), on that
+# environment's Python, first on its PATH; faster-whisper's large-v3 read from its folder in
+# PAPER2VIDEO_MODELS, openai-whisper's models from their folder there and TORCH_HOME there; its
+# .bash merge script run on the pinned bash (a program running Python stands in), that bash's
+# folder first on its PATH. Without PAPER2VIDEO_MODELS each tool looks where it would.
+@pytest.mark.skipif(sys.platform != "win32", reason=(
+    "its Windows launcher runs envs\\paper2video\\Scripts\\python.exe"))
+def test_the_windows_paper2video_launcher_and_its_start(tmp_path):
+    from harness.runtime import windows_launcher
+
+    inst = tmp_path / "inst"
+    src = inst / "paper2all" / "paper2all" / "Paper2Video" / "src"
+    src.mkdir(parents=True)
+    (inst / "paper2all" / "paper2all" / "AutoPR").mkdir()
+    (inst / "paper2all" / "pipeline_all.py").write_text("", encoding="utf-8")
+    (src / "helper.py").write_text("WHERE = 'its src'\n", encoding="utf-8")
+    (src / "1_merage_light.bash").write_text(
+        "import os, sys\nprint('merged', sys.argv[1:], os.environ['PATH'].split(os.pathsep)[0])\n",
+        encoding="utf-8")
+    for name in ("pipeline_light.py", "pipeline.py"):
+        (src / name).write_text(
+            "import os, subprocess, sys\nimport faster_whisper.transcribe as t\nimport helper\n"
+            "import whisper\n"
+            "print('ran', os.getcwd(), sys.argv, __name__, helper.WHERE)\n"
+            "print('path', os.environ['PATH'].split(os.pathsep)[:2])\n"
+            "print('fw', t.download_model('large-v3'), t.download_model('small'))\n"
+            "print('wh', whisper.load_model('base'))\n"
+            "print('th', os.environ.get('TORCH_HOME'))\n"
+            "subprocess.run(['./1_merage_light.bash', 'a b', 'c'], check=True)\n",
+            encoding="utf-8")
+    script = _layout_script("windows-x64").replace("{install}", inst.as_posix())
+    subprocess.run([_sh(), "sh", "-c", script], check=True)
+    assert (inst / "bin" / "paper2video-start.py").is_file()
+    venv = inst / "envs" / "paper2video"
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv)], check=True)
+    bash = inst / "msys2" / "usr" / "bin" / "bash.exe"
+    try:
+        windows_launcher.write_command(bash, [sys.executable], sys.executable)
+    except windows_launcher.LauncherMissing as exc:
+        pytest.skip(str(exc))
+    fakes, models, home = tmp_path / "fakes", tmp_path / "models", tmp_path / "home"
+    _stand_ins(fakes)
+    models.mkdir()
+    home.mkdir()
+    # (Unbuffered, so what it prints comes before what its merge script prints.)
+    env = {**_bare_env(), "HOME": str(home), "USERPROFILE": str(home), "PYTHONUNBUFFERED": "1",
+           "PYTHONPATH": str(fakes), "PAPER2VIDEO_MODELS": str(models)}
+    launcher = [sys.executable, str(inst / "bin" / "paper2video")]
+    out = subprocess.run([*launcher, "--result_dir", "r"], env=env, capture_output=True,
+                         text=True, check=True).stdout.splitlines()
+    copy = home / "Paper2All" / "paper2all" / "Paper2Video" / "src"
+    assert out[0] == f"ran {copy} ['pipeline_light.py', '--result_dir', 'r'] __main__ its src"
+    # (PyTorch's own libraries first, for CTranslate2's CUDA, then its environment's Python.)
+    assert out[1] == f"path {[str(fakes / 'torch' / 'lib'), str(venv / 'Scripts')]}"
+    assert out[2] == f"fw {models / 'faster-whisper-large-v3'} fetched small"
+    assert out[3] == f"wh ('base', {str(models / 'whisper')!r})"
+    assert out[4] == f"th {models / 'torch'}"
+    assert out[5] == f"merged ['a b', 'c'] {bash.parent}"
+    env.pop("PAPER2VIDEO_MODELS")
+    out = subprocess.run([*launcher, "pipeline.py"], env=env, capture_output=True,
+                         text=True, check=True).stdout.splitlines()
+    assert out[0] == f"ran {copy} ['pipeline.py'] __main__ its src"
+    assert out[2:5] == ["fw fetched large-v3 fetched small", "wh ('base', None)", "th None"]
+
+
+# Returns: Paper2All's installation on Windows with its MSYS2 bash, else None.
+def _windows_installed() -> Path | None:
+    if sys.platform != "win32":
+        return None
+    e = registry.get(ID)
+    inst = install.installed(e) if e is not None else None
+    return inst if inst is not None and (inst / "msys2/usr/bin/bash.exe").is_file() else None
+
+
+# Paper2Video's own merge script (1_merage_light.bash, from the installation), run as its start
+# runs it (the pinned MSYS2 bash, its folder first on the PATH) in a jail of its own with no
+# network, the runtime's names its own (as its host's jail has them: sandbox.windows_msys), with
+# stand-ins for FFprobe and FFmpeg: each slide with its audio (a .wav, an .mp3) made a clip of
+# the audio's length, a slide without audio skipped, the clips listed and joined into the video.
+@pytest.mark.skipif(_windows_installed() is None,
+                    reason="Paper2All is not installed on Windows here")
+def test_paper2videos_merge_script_runs_on_the_pinned_bash_in_the_jail(tmp_path):
+    from harness.runtime import confine, windows_launcher
+    from harness.subscription import codex_runtime
+
+    inst = _windows_installed()
+    bash = inst / "msys2" / "usr" / "bin" / "bash.exe"
+    py = codex_runtime.system_python()
+    fakes, work = tmp_path / "fakes", tmp_path / "work"
+    fakes.mkdir()
+    (fakes / "ffprobe.py").write_text("print('2.5')\n", encoding="utf-8")
+    (fakes / "ffmpeg.py").write_text(
+        "import pathlib, sys\n"
+        "with open('ffmpeg.log', 'a', encoding='utf-8') as f:\n"
+        "    f.write(repr(sys.argv[1:]) + '\\n')\n"
+        "pathlib.Path(sys.argv[-1]).write_bytes(b'')\n", encoding="utf-8")
+    for name in ("ffprobe", "ffmpeg"):
+        windows_launcher.write_command(fakes / f"{name}.exe", [py, str(fakes / f"{name}.py")], py)
+    for d in ("slides", "audio"):
+        (work / d).mkdir(parents=True)
+    for n in (1, 2, 3):
+        (work / "slides" / f"{n}.png").write_bytes(b"png")
+    (work / "audio" / "0.wav").write_bytes(b"wav")
+    (work / "audio" / "1.mp3").write_bytes(b"mp3")
+    shutil.copyfile(inst / "paper2all/paper2all/Paper2Video/src/1_merage_light.bash",
+                    work / "1_merage_light.bash")
+    argv = confine.command([str(bash), "./1_merage_light.bash", "slides", "audio", "merage", "3",
+                            "1_merage.mp4", "ref"], [work],
+                           readable=[inst / "msys2", fakes, Path(py).parent], msys=True)
+    env = {**_bare_env(), "PATH": os.pathsep.join([str(bash.parent), str(fakes),
+                                                   os.environ["SYSTEMROOT"] + "\\System32"])}
+    r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       timeout=300, check=False, stdin=subprocess.DEVNULL, cwd=work, env=env)
+    assert r.returncode == 0, (r.stdout[-2000:], r.stderr[-2000:])
+    assert "Skip 3: no audio found for index 2" in r.stdout
+    calls = (work / "ffmpeg.log").read_text(encoding="utf-8").splitlines()
+    assert len(calls) == 3 and all("'2.500'" in c for c in calls[:2])
+    assert (work / "list.txt").read_text(encoding="utf-8").split("\n")[:2] == [
+        "file 'merage/page_001.mp4'", "file 'merage/page_002.mp4'"]
+    assert (work / "1_merage.mp4").is_file()
 
 
 # Returns: An environment with only what a Python needs to start on this system.

@@ -356,7 +356,8 @@ MSYS2's runtime (`msys-2.0.dll`, Cygwin's), which the bash a pack pins for its h
 on, makes the folders of its named objects as `\BaseNamedObjects\msys-2.0S5-<key>` and
 `\Sessions\BNOLINKS\<session>\msys-2.0S5-<key>`, and the pipes of a command substitution or a
 pipeline in the folder of all pipes, none of which an AppContainer may make: bash stops before
-its first line. An entry that runs it says so (`sandbox.windows_msys`: Academic Research Skills),
+its first line. An entry that runs it says so (`sandbox.windows_msys`: Academic Research Skills,
+and Paper2All for Paper2Video's merge script),
 and each such name is then made the container's own as each process starts, in the same way
 (`harness/runtime/windows_msys_names.py`): its folders in the container's own folder of named
 objects, and its pipes under `\Device\NamedPipe\LOCAL\`, where Windows puts the container's
@@ -376,6 +377,33 @@ ended as it started (`fork: Resource temporarily unavailable`). So the pack's MS
 DLLs are marked as they are installed to take the address Windows chooses for them instead,
 which is the same in every process (a download's `shared_base`, `harness/entries/pe_base.py`):
 that one bit of each file's header, and its checksum, are all that changes.
+
+An entry that can use a GPU (its manifest's `compute.gpu`) is given this PC's on Windows too.
+A program reaches a GPU on Windows through the graphics kernel (the `D3DKMT` calls that
+Direct3D 12, DirectML and NVIDIA's CUDA driver all make), and Windows lets every AppContainer
+make them, read the display driver's files in the DriverStore and read its registry key. So
+Haskap grants nothing for it: no capability, and no change to a device's access list (which
+would need an administrator). A run that asks for the GPU has that written in its jail's plan
+(`harness/runtime/windows_gpu.py`); a run that requires one where Windows lists no hardware
+display adapter is refused with that reason, and one that may use one runs on the CPU. On an
+Intel GPU, a jail with nothing granted made a Direct3D 12 device, ran a compute queue to a fence
+and made a DirectML device (`tests/native_runtime/test_windows_gpu.py`). Where the PC has an
+NVIDIA GPU and NVIDIA's display driver (`nvcuda.dll` in System32), the CUDA layers of
+Paper2All, Docling and AIDE install on Windows too, on the first run given the GPU: the PyTorch
+project's Windows CUDA builds, which carry CUDA's libraries inside. Paper2Video is offered
+there: its environment has PyTorch's Windows CUDA 12.6 builds, its launcher tells each speech
+tool where its model is (Windows' sandbox lets no program make the links Linux's launcher
+makes), and its merge script runs on a pinned MSYS2 bash with gawk and coreutils' `seq`,
+`mkdir` and `basename`, in the same way as the hook scripts above.
+
+Because the graphics kernel is open to every AppContainer, a run that does not ask for the GPU
+could reach it too; Windows shuts it out only with its win32k lockdown, which would also stop
+every entry that opens a window. On Linux such a run is given no GPU device node. NVIDIA's
+management library (NVML, which `nvidia-smi` uses) opens the driver's own device rather than
+going through the graphics kernel, and is not expected to work in the sandbox; PyTorch's CUDA
+does not need it. A GPU in TCC mode (some data-centre cards), which Windows does not list as a
+display adapter, is not used. CUDA in the sandbox has not yet been run on an NVIDIA GPU: the PC
+this was built on has an Intel GPU only.
 
 The vendor programs that run under terms you accept have Windows builds pinned too, each
 fetched only once you accept its vendor's licence: the Unity CLI's `unity-windows-x64.exe`, and
@@ -779,8 +807,6 @@ which does not run on Windows.
 ## What does not work on Windows yet
 
 - Artex, which runs on a Linux machine of its own (its appliance needs a real Docker).
-- The GPU inside Windows' sandbox: entries that can use an NVIDIA GPU (Paper2All, Docling,
-  AIDE) run on the CPU there, and Paper2Video, which needs one, is not offered.
 - Gas City: its project publishes no Windows build, its `gc` locks files with `flock`, which Go
   has not on Windows, and every session of a city runs in tmux, which has no Windows build.
 - Voice input and voice calls on Windows on ARM (ONNX Runtime 1.23.2, which the voice call's
