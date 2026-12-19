@@ -6,6 +6,9 @@
 #   one, writes its declared output, and the grant is revoked after. Also: the broker
 #   refuses a plan that reaches outside what the entry may use, a stop ends the jail, a
 #   time limit stops it, and an unsupported connection is refused before anything starts.
+#   The entry declares this computer's platform (Linux, or Windows, whose jail is the
+#   AppContainer one); a pause is seen to hold the jail by the gap in its ticks, and on Linux
+#   also by every process of it stopped.
 # Used by: pytest (scripts/run_tests.py collects it). Skipped where bubblewrap cannot
 #   start a sandbox here.
 
@@ -13,6 +16,8 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -49,7 +54,11 @@ try:
 except Exception:
     direct = "blocked"
 if os.environ.get("SLEEP"):
-    import time; time.sleep(float(os.environ["SLEEP"]))
+    # A tick in its home every tenth of a second while it works (a pause is a gap in them).
+    import time
+    with open(os.path.join(os.environ["HOME"], "ticks.txt"), "a") as fh:
+        for _ in range(int(float(os.environ["SLEEP"]) * 10)):
+            fh.write(f"{time.time()}\n"); fh.flush(); time.sleep(0.1)
 open(os.path.join(os.environ["OUT"], "report.md"), "w").write(
     f"# Echo\n\nanswer: {answer}\nrm: {allowed}\nls: {ls_ok}\ndirect: {direct}\n")
 '''
@@ -114,6 +123,14 @@ pytestmark = pytest.mark.skipif(not _bwrap_works(),
                                 reason="bubblewrap cannot start a sandbox here")
 
 
+# The test entry's platforms: this computer's (Windows too, which an entry names itself).
+HERE = {"compute": {"platforms": [install.platform_key()]}}
+
+# A folder no entry may read: /etc, or on Windows its registry's own folder.
+OUTSIDE = (str(Path(os.environ.get("SystemRoot") or r"C:\Windows") / "System32" / "config")
+           if sys.platform == "win32" else "/etc")
+
+
 class _Model(BaseHTTPRequestHandler):
     seen: ClassVar[list[dict]] = []
 
@@ -147,7 +164,7 @@ def world(tmp_path, monkeypatch):
     ad.mkdir(parents=True)
     shutil.copytree(harness_root() / "adapters" / "_shared", co / "adapters" / "_shared")
     (co / "adapters" / "index.yaml").write_text(yaml.safe_dump({"entries": ["echo-agent"]}), encoding="utf-8")
-    (ad / "manifest.yaml").write_text(yaml.safe_dump(_m()), encoding="utf-8")
+    (ad / "manifest.yaml").write_text(yaml.safe_dump(_m(**HERE)), encoding="utf-8")
     (ad / "runner.py").write_text(RUNNER, encoding="utf-8")
     src = co / "catalog_upstream" / "echo-agent"
     src.mkdir(parents=True)
@@ -209,9 +226,9 @@ def test_an_entry_runs_jailed_through_the_proxy_relay_and_risk_service(world):
 def test_the_broker_refuses_a_plan_reaching_outside_what_the_entry_may_use(world):
     req = {"op": "launch", "entry": "echo-agent",
            "plan": {"argv": ["/usr/bin/python3", "-c", "1"], "env": {}, "chdir":
-                    str(world["run"] / "ws"), "ro": ["/etc"], "rw": [str(world["run"])]},
+                    str(world["run"] / "ws"), "ro": [OUTSIDE], "rw": [str(world["run"])]},
            "proxy_socket": "/tmp/x.sock"}
-    with pytest.raises(broker.Refused, match="may not read /etc"):
+    with pytest.raises(broker.Refused, match="may not read " + re.escape(str(Path(OUTSIDE).resolve()))):
         world["broker"].command(req)
     req["plan"]["ro"] = []
     req["plan"]["rw"] = [str(Path.home())]
@@ -257,19 +274,28 @@ def test_a_pause_holds_the_whole_jail_and_is_recorded(world):
     controls = entry_run.Controls()
     events: list[dict] = []
     states: list[list[str]] = []
+    ticks = world["run"] / "scratch" / "ticks.txt"
 
     def pause_then_resume() -> None:
-        time.sleep(1.5)
+        # Paused once it is ticking, for 2.5 s.
+        end = time.monotonic() + 60
+        while time.monotonic() < end and not (ticks.is_file() and ticks.stat().st_size):
+            time.sleep(0.05)
         controls.paused.set()
         time.sleep(1.5)
-        states.append(_jail_states(str(world["co"] / "catalog_upstream" / "echo-agent")))
+        if sys.platform.startswith("linux"):
+            states.append(_jail_states(str(world["co"] / "catalog_upstream" / "echo-agent")))
         time.sleep(1.0)
         controls.paused.clear()
 
     threading.Thread(target=pause_then_resume, daemon=True).start()
     outcome = _run(world, model="gpt-x sleep=3", controls=controls, on_event=events.append)
     assert outcome.status == "completed", outcome
-    assert states and states[0] and set(states[0]) == {"T"}, states
+    if sys.platform.startswith("linux"):
+        assert states and states[0] and set(states[0]) == {"T"}, states
+    # It did nothing while paused: a gap of the pause in its ticks.
+    at = [float(t) for t in ticks.read_text(encoding="utf-8").split()]
+    assert max(b - a for a, b in zip(at, at[1:])) >= 2.0, at
     pause = [e for e in events if e.get("control") == "pause"]
     resume = [e for e in events if e.get("control") == "resume"]
     assert len(pause) == 1 and pause[0]["max_s"] == entry_run.PAUSE_MAX_S
