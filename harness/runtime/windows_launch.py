@@ -228,9 +228,11 @@ def run(plan_path: Path) -> int:
                 return SETUP_FAILED
             serving.append(served)
         check = plan.get("exec_check")
-        if plan.get("pipe_names"):
+        if plan.get("pipe_names") or plan.get("msys_names"):
             # Its programs' named pipes, by whatever name, are the container's own
-            # (windows_sandbox.new_pipe_names), given to each process as it starts.
+            # (windows_sandbox.new_pipe_names), given to each process as it starts. (MSYS2's
+            # runtime makes its signal pipe for its own user alone, which shuts its own
+            # AppContainer out of it: "couldn't create signal pipe, Win32 error 5".)
             pipes = windows_sandbox.new_pipe_names(container.sid)
         # A run's grant in its environment is kept from the commands its agent starts: each
         # process that holds it is closed to the others as it starts (windows_private).
@@ -239,6 +241,10 @@ def run(plan_path: Path) -> int:
         # lists those it may only look at as the same folders of its tree of the way down
         # (windows_ntdll_calls).
         tree = plan.get("way_down") or None
+        # A launch whose programs run on MSYS2's runtime (bash for a pack's hook scripts) has the
+        # names of its folders of named objects and of its pipes made the container's own
+        # (windows_msys_names).
+        msys = bool(plan.get("msys_names"))
         # A launch whose programs check mail addresses has their calls for them carried to its
         # mail relay (harness.runtime.windows_mail_calls); one whose programs reach the public
         # web themselves, taking no proxy setting, has those calls carried there too; one that
@@ -258,13 +264,15 @@ def run(plan_path: Path) -> int:
                                                  mail=bool(mail is not None and fwd.get("mail")),
                                                  web=bool(mail is not None and fwd.get("web")),
                                                  loopback=loopback)
-        if check or pipes or private or tree or calls:
+        if check or pipes or private or tree or calls or msys:
             # Every program the jail starts is checked before it runs: this thread is the
             # debugger of the whole tree (harness.runtime.windows_exec_guard).
             from harness.runtime import windows_exec_guard, windows_ntdll_calls
 
             each = (lambda handle: pipes.give(handle, tree)) if pipes else \
                 (lambda handle: windows_ntdll_calls.give(handle, tree=tree)) if tree else None
+            if msys:
+                each = _with_msys_names(each, container.sid, pipes.sd if pipes else None)
             sid = container.sid
             keep = (lambda handle: windows_private.keep(handle, sid)) if private else None
             guard = windows_exec_guard.WindowsExecGuard.from_plan(
@@ -376,6 +384,22 @@ def busybox_parent(argv: list[str]) -> list[str]:
     if not any(o == "-c" or (not o.startswith("--") and "c" in o[1:]) for o in options):
         return list(argv)
     return [argv[0], *applet, "-c", BUSYBOX_PARENT, *argv]
+
+
+# Returns: What puts right each process of a launch of container ``sid`` whose programs run on
+#   MSYS2's runtime: ``each`` (the launch's other changes, or None) first, then the names of the
+#   runtime's named objects and pipes (windows_msys_names.give), which go on into ``each``'s,
+#   its pipes made with the access list ``sd`` (the launch's PipeNames.sd) when one is given.
+def _with_msys_names(each, sid: str, sd: bytes | None = None):
+    from harness.runtime import windows_msys_names
+
+    # Puts right the process ``handle``: ``each``'s changes first, then the MSYS2 runtime's.
+    def both(handle: int) -> None:
+        if each is not None:
+            each(handle)
+        windows_msys_names.give(handle, sid, sd)
+
+    return both
 
 
 # Makes the folder Windows names as the TMP and TEMP of a program of container ``name`` given

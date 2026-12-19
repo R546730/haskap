@@ -2285,7 +2285,8 @@ class Broker:
     #   their named pipes by their own names (sandbox.windows_pipes: LibreOffice's
     #   \\.\pipe\OSL_PIPE_..., which it makes before anything else and, refused, waits for
     #   without end) and the folders above its places listed, empty
-    #   (sandbox.windows_lists_above). For every launch on Windows,
+    #   (sandbox.windows_lists_above), and the names of MSYS2's runtime made its own
+    #   (sandbox.windows_msys: a pack's pinned bash). For every launch on Windows,
     #   whoever starts it (a launch over the broker's socket, _exec_guard, or ``command``'s
     #   caller): the same jail either way. Nothing elsewhere, or with no Windows jail.
     def _windows_needs(self, got: _Launch, req: dict) -> None:
@@ -2298,6 +2299,8 @@ class Broker:
             win.plan["pipe_names"] = True
         if any(e is not None and e.manifest.sandbox.windows_lists_above for e in asking):
             win.lists_above()
+        if any(e is not None and e.manifest.sandbox.windows_msys for e in asking):
+            win.plan["msys_names"] = True
 
     # Returns: (whether execs are refused, the record's path or None) for ``got``: refused
     #   for an entry whose risky_commands delivery is execve-audit, and for a host running a

@@ -912,9 +912,14 @@ def checked_hooks(p: PackPlugin, shared: Path) -> dict | None:
 #   (checked_hooks). On Windows, where Claude Code runs Haskap's hooks in PowerShell and there is
 #   no /bin/sh, each is the PowerShell line (claude_settings.windows_hook, "shell": "powershell")
 #   that runs the check's Windows form (injail/windows_hook_check.py, on Haskap's own
-#   interpreter), which runs the hook's POSIX line in the pinned BusyBox's sh once allowed.
+#   interpreter), which runs the hook's POSIX line in the pinned BusyBox's sh once allowed: told
+#   the plugin's folder (CLAUDE_PLUGIN_ROOT, given the hook when Claude Code gives none) and the
+#   line base64-encoded (Windows PowerShell drops the double quotes of a program's argument:
+#   windows_hook_line). ``plugin`` is the plugin's folder Claude Code reads (the folder above
+#   ``hooks`` when not given); ``bash`` the pack's own bash.exe on Windows, when it pins one.
 # Errors: ValueError on Windows when BusyBox is not installed (a hook could not run).
-def checked_hooks_of(hooks: Path, shared: Path, doc: dict | None = None) -> dict:
+def checked_hooks_of(hooks: Path, shared: Path, doc: dict | None = None,
+                     plugin: Path | None = None, bash: Path | None = None) -> dict:
     import copy
     import json
     import shlex
@@ -932,8 +937,6 @@ def checked_hooks_of(hooks: Path, shared: Path, doc: dict | None = None) -> dict
         if busybox is None:
             raise ValueError("a plugin's hooks run on Windows in BusyBox's sh, which is not "
                              "installed yet (.\\setup.ps1 install busybox)")
-        head = (codex_runtime.system_python(), "-I", str(shared / "windows_hook_check.py"),
-                str(shared), str(busybox), "--")
     else:
         check = helper_bin.command(shared / "hook_check.py", shared, "--")
     for groups in doc.get("hooks", {}).values():
@@ -941,11 +944,30 @@ def checked_hooks_of(hooks: Path, shared: Path, doc: dict | None = None) -> dict
             for h in group.get("hooks", []) if isinstance(group, dict) else []:
                 if isinstance(h, dict) and h.get("type") == "command":
                     if sys.platform == "win32":
-                        h["command"] = windows_hook((*head, str(h["command"])))
+                        h["command"] = windows_hook(windows_hook_line(
+                            codex_runtime.system_python(), shared, busybox,
+                            plugin or hooks.parent,
+                            str(h["command"]), bash=bash))
                         h["shell"] = "powershell"
                     else:
                         h["command"] = f"{check} {shlex.quote(str(h['command']))}"
     return doc
+
+
+# Returns: The program and arguments of the PowerShell line that runs a plugin's hook ``command``
+#   on Windows: ``python`` running windows_hook_check.py in ``shared``, told ``busybox``, the
+#   plugin's folder ``plugin`` and the command base64-encoded, so that Windows PowerShell, which
+#   passes a program an argument holding double quotes without them, passes it as it is; and
+#   the pack's own bash.exe (``bash``, pack.platform_tools windows-x64 ``bash``) when it pins one,
+#   which then runs the line's `bash` instead of BusyBox's applet.
+def windows_hook_line(python, shared: Path, busybox, plugin: Path, command: str,
+                      bash: Path | None = None) -> tuple:
+    import base64
+
+    return (str(python), "-I", str(Path(shared) / "windows_hook_check.py"), str(shared),
+            str(busybox), str(plugin), "--b64",
+            base64.b64encode(command.encode("utf-8")).decode("ascii"),
+            *(("--bash", str(bash)) if bash is not None else ()))
 
 
 # Returns: The Markdown body of ``path`` after its front matter ("" when unreadable).

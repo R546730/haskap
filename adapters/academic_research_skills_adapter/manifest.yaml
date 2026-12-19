@@ -161,6 +161,61 @@ install:
         size: 21060223
         unpack: zip
         to: tectonic
+      # MSYS2's bash, for the plugin's SessionStart script (scripts/announce-ars-loaded.sh),
+      # which is written for bash (`[[ =~ ]]`, BASH_REMATCH, `+=`) and which BusyBox's bash
+      # applet cannot run: MSYS2's own packages (its runtime, msys-2.0.dll, GPL-3.0 with the
+      # Cygwin linking exception; bash, GPL-3.0; the coreutils its hook scripts call, GPL-3.0;
+      # gettext's and libiconv's runtime DLLs, LGPL), each sha256 the one MSYS2's package
+      # database (msys.db) lists, checked by download. Only the files the scripts use are
+      # unpacked, at their MSYS2 paths under msys2 (the runtime finds its root above usr/bin).
+      # Never run outside the jail: only as the `bash` of a plugin hook's line, in the jail
+      # the hook runs in (adapters/_shared/injail/windows_hook_check.py). Each program and DLL
+      # is marked to take the address Windows chooses for it (shared_base), so bash can fork
+      # in the jail.
+      - url: https://repo.msys2.org/msys/x86_64/msys2-runtime-3.6.12-1-x86_64.pkg.tar.zst
+        sha256: c0dbaa624e29be6d08cf5c65609dca6c749431109e4572bf446a3ca9b4c4fd7c
+        size: 2066848
+        unpack: tar.zst
+        to: msys2
+        shared_base: true
+        only: [usr/bin/msys-2.0.dll, usr/share/doc/Cygwin]
+      - url: https://repo.msys2.org/msys/x86_64/bash-5.3.20-3-x86_64.pkg.tar.zst
+        sha256: e7045fbbf82deb2551acd8386e1163236107c35952f0659bdbe4f5222269cd83
+        size: 2580791
+        unpack: tar.zst
+        to: msys2
+        shared_base: true
+        only: [usr/bin/bash.exe]
+      - url: https://repo.msys2.org/msys/x86_64/coreutils-9.0-1-x86_64.pkg.tar.zst
+        sha256: 5f7a90dcd42b9c01f254c87312e731344d84c46be495ac0432d674dab3ba2442
+        size: 2795737
+        unpack: tar.zst
+        to: msys2
+        shared_base: true
+        only:
+          - usr/bin/basename.exe
+          - usr/bin/cat.exe
+          - usr/bin/dirname.exe
+          - usr/bin/mktemp.exe
+          - usr/bin/rm.exe
+          - usr/bin/sleep.exe
+          - usr/bin/timeout.exe
+          - usr/bin/tr.exe
+          - usr/bin/true.exe
+      - url: https://repo.msys2.org/msys/x86_64/libintl-0.22.5-1-x86_64.pkg.tar.zst
+        sha256: 336d66b9d95cf9c1804958f8e260762a3e83bf158ed5981f783bc772a31073cf
+        size: 50537
+        unpack: tar.zst
+        to: msys2
+        shared_base: true
+        only: [usr/bin/msys-intl-8.dll]
+      - url: https://repo.msys2.org/msys/x86_64/libiconv-1.19.1-1-x86_64.pkg.tar.zst
+        sha256: 74efd2897aab2c68e465c6554e615d40c3c83d2e0a51a87309851030ca794cb9
+        size: 718984
+        unpack: tar.zst
+        to: msys2
+        shared_base: true
+        only: [usr/bin/msys-iconv-2.dll, usr/bin/msys-charset-1.dll]
   program: pandoc/bin/pandoc
   programs:
     windows-x64: pandoc/pandoc.exe
@@ -208,7 +263,9 @@ pack:
     linux-arm64: {pandoc: pandoc/bin/pandoc, tectonic: tectonic/tectonic}
     darwin-x64: {pandoc: pandoc/bin/pandoc, tectonic: tectonic/tectonic}
     darwin-arm64: {pandoc: pandoc/bin/pandoc, tectonic: tectonic/tectonic}
-    windows-x64: {pandoc: pandoc/pandoc.exe, tectonic: tectonic/tectonic.exe}
+    # (bash: MSYS2's, which runs its hook scripts there: windows_hook_check.py.)
+    windows-x64: {pandoc: pandoc/pandoc.exe, tectonic: tectonic/tectonic.exe,
+                  bash: msys2/usr/bin/bash.exe}
 entry_points:
   - id: pipeline
     summary: >-
@@ -304,6 +361,9 @@ network:
   hosts: [relay.fullyjustified.net, data1b.fullyjustified.net]
 sandbox:
   workspace: rw
+  # Windows: its hooks' MSYS2 bash runs in its host's jail, its runtime's named objects and
+  # pipes made the jail's own (harness.runtime.windows_msys_names).
+  windows_msys: true
 compute:
   local: true
   machine: true

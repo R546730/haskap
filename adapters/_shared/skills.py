@@ -77,19 +77,35 @@ def link_plugin_parts(pack_id: str, plugin: Path, shared: Path) -> tuple[Path, .
         place = plugin / name
         _unlink(place)
         if name == "hooks":
-            checked_hooks_folder(target, place, shared, doc=packs.hooks_doc(pack))
+            checked_hooks_folder(target, place, shared, doc=packs.hooks_doc(pack),
+                                 bash=windows_bash(pack))
         else:
             link_to(target, place)
     return tuple(target for _name, target in parts)
+
+
+# Returns: On Windows, the bash.exe pack ``pack`` pins for its hook scripts (its tool ``bash``,
+#   pack.platform_tools windows-x64: MSYS2's, for a script BusyBox's bash applet cannot run),
+#   in its installation; None elsewhere, for a pack with none, or one not installed as pinned.
+def windows_bash(pack) -> Path | None:
+    if sys.platform != "win32" or pack is None:
+        return None
+    from harness.entries import packs
+
+    try:
+        return dict(packs.tools(pack)[1]).get("bash")
+    except ValueError:
+        return None
 
 
 # Makes ``place`` the hooks folder Claude Code reads for hooks folder ``hooks`` of a pack's
 #   pinned source: a link to each of its own files and folders (the programs its hooks run, as
 #   ${CLAUDE_PLUGIN_ROOT}/hooks/... names them), and Haskap's hooks.json, its own with every
 #   command hook run through Haskap's check first (harness.entries.packs.checked_hooks_of:
-#   adapters/_shared/injail/hook_check.py in ``shared``).
+#   adapters/_shared/injail/hook_check.py in ``shared``), told the plugin's folder Claude Code
+#   reads, the one above ``place``, and on Windows the pack's own bash (``bash``, windows_bash).
 def checked_hooks_folder(hooks: Path, place: Path, shared: Path,
-                         doc: dict | None = None) -> None:
+                         doc: dict | None = None, bash: Path | None = None) -> None:
     import json
 
     from harness.entries import packs
@@ -100,8 +116,9 @@ def checked_hooks_folder(hooks: Path, place: Path, shared: Path,
             continue
         _unlink(place / entry.name)
         link_to(entry.resolve(), place / entry.name)
-    (place / "hooks.json").write_text(json.dumps(packs.checked_hooks_of(hooks, shared, doc),
-                                                 indent=2), encoding="utf-8")
+    (place / "hooks.json").write_text(json.dumps(
+        packs.checked_hooks_of(hooks, shared, doc, plugin=place.parent, bash=bash), indent=2),
+        encoding="utf-8")
 
 
 # A pack of several Claude Code plugins made ready for one run (make_pack_plugins).
@@ -150,7 +167,7 @@ def make_pack_plugins(pack_id: str, skills: tuple[tuple[str, Path], ...], under:
         # Its whole folder, read-only: every entry linked here, and its hooks, are in it.
         ro.append(p.root)
         if p.hooks is not None:
-            checked_hooks_folder(p.hooks, folder / "hooks", shared)
+            checked_hooks_folder(p.hooks, folder / "hooks", shared, bash=windows_bash(pack))
         folders.append(folder)
     return MadePlugins(folders=tuple(folders), ro=tuple(dict.fromkeys(ro)), rest=rest,
                        workflows=any(p.workflows is not None for p in plugins),

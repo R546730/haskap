@@ -1578,7 +1578,9 @@ installed: its four plugin agents (each with its own short list of tools) and it
 into the plugin folder Haskap gives Claude Code, read-only, beside Haskap's own hooks
 (manifest `pack.plugin`; `harness/entries/packs.py` refuses a plugin agent that sets hooks,
 MCP servers, a permission mode or its own model, and a hook that is not a command of the
-plugin's own). On Codex it runs as its skills alone: the agents' roles run as Codex's own
+plugin's own). On Windows its hooks run in the jail too: its start-up announce is a bash
+script BusyBox's shell cannot run, so the pack pins MSYS2's bash, runtime and the coreutils its
+scripts call (by sha256) for them. On Codex it runs as its skills alone: the agents' roles run as Codex's own
 sub-agents from the prompts in the skills, and no hook runs. Its checkpoints are kept: the
 task is your turn, any checkpoint the task does not answer ends the run with its question in
 the report, and in the pipeline each one is a reset boundary in its Material Passport

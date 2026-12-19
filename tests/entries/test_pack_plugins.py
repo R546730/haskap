@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import shlex
@@ -161,7 +162,7 @@ def test_each_command_hook_is_run_through_haskaps_check():
     # Started as Haskap starts its helpers here (helper_bin): `/usr/bin/python3 -I <script>`, or
     # the native haskap-helper with the script where one is built and current; either names
     # hook_check.py. On Windows the PowerShell line that runs windows_hook_check.py on Haskap's
-    # own interpreter, told BusyBox's sh.
+    # own interpreter, told BusyBox's sh, the plugin's folder and the command base64-encoded.
     check = helper_bin.command(HOOK_CHECK, SHARED, "--")
     assert str(HOOK_CHECK) in check
     for event, groups in doc["hooks"].items():
@@ -170,9 +171,9 @@ def test_each_command_hook_is_run_through_haskaps_check():
                 was = original["hooks"][event][i]["hooks"][j]["command"]
                 if sys.platform == "win32":
                     assert h["shell"] == "powershell"
-                    assert h["command"] == windows_hook((
-                        sys.executable, "-I", str(WINDOWS_HOOK_CHECK), str(SHARED),
-                        str(toolchains.busybox()), "--", was))
+                    assert h["command"] == windows_hook(packs.windows_hook_line(
+                        sys.executable, SHARED, toolchains.busybox(), gh.hooks.parent, was))
+                    assert '"' not in h["command"] or '"' not in was
                     continue
                 assert "shell" not in h
                 assert h["command"].startswith(f"{check} ")
@@ -205,8 +206,8 @@ def _hook(tmp_path: Path, command: str, sock: Path) -> subprocess.CompletedProce
         from harness.runtime import toolchains
 
         env.update(PATH=os.environ.get("PATH", ""), SYSTEMROOT=os.environ.get("SYSTEMROOT", ""))
-        argv = [sys.executable, "-I", str(WINDOWS_HOOK_CHECK), str(SHARED),
-                str(toolchains.busybox()), "--", command]
+        argv = list(packs.windows_hook_line(sys.executable, SHARED, toolchains.busybox(),
+                                            tmp_path / "plugin", command))
     return subprocess.run(argv, input='{"session_id": "s1"}', capture_output=True, text=True,
                           timeout=60, check=False, cwd=tmp_path, env=env)
 
@@ -446,14 +447,103 @@ def test_a_hooks_check_survives_a_folder_with_a_space(tmp_path, monkeypatch):
     command = packs.checked_hooks_of(tmp_path, shared, doc)["hooks"]["PreToolUse"][0]["hooks"][0]
     if sys.platform == "win32":
         assert command["shell"] == "powershell"
-        assert command["command"] == windows_hook((
-            sys.executable, "-I", str(shared / "windows_hook_check.py"), str(shared), str(busybox),
-            "--", "echo 'it ran'"))
+        assert command["command"] == windows_hook(packs.windows_hook_line(
+            sys.executable, shared, busybox, tmp_path.parent, "echo 'it ran'"))
         assert f"'{shared / 'windows_hook_check.py'}'" in command["command"]
-        assert "'echo ''it ran'''" in command["command"]
+        assert "'" + base64.b64encode(b"echo 'it ran'").decode() + "'" in command["command"]
         return
     assert shlex.split(command["command"]) == [
         "/usr/bin/python3", "-I", str(shared / "hook_check.py"), str(shared), "--", "echo 'it ran'"]
+
+
+# On Windows, through Windows PowerShell as Claude Code runs it, a hook's line holding double
+# quotes reaches BusyBox's sh as it was (PowerShell 5.1 passes a program an argument without its
+# double quotes), and the hook is given its plugin's folder as CLAUDE_PLUGIN_ROOT when Claude
+# Code's environment holds none.
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell")
+@NEEDS_HOOK_SHELL
+def test_a_windows_hook_line_reaches_its_shell_as_written(tmp_path):
+    from adapters._shared.injail.claude_settings import windows_hook
+    from harness.entries.risk_service import RiskService
+    from harness.runtime import toolchains
+
+    sock = Path(tempfile.mkdtemp(prefix="hxk-")) / "risk.sock"
+    service = RiskService(sock, _Checker(), agent=ID).start()
+    plugin = tmp_path / "my plugin"
+    plugin.mkdir()
+    (plugin / "say.sh").write_text('printf "[%s]" "$1"\n', encoding="utf-8")
+    line = windows_hook(packs.windows_hook_line(
+        sys.executable, SHARED, toolchains.busybox(), plugin,
+        'sh "${CLAUDE_PLUGIN_ROOT}/say.sh" "two words"'))
+    env = {k: v for k, v in os.environ.items() if k.upper() != "CLAUDE_PLUGIN_ROOT"}
+    env.update(TMPDIR=str(tmp_path), HASKAP_RISK_SOCKET=str(sock))
+    powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / \
+        "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    try:
+        r = subprocess.run([str(powershell), "-NoProfile", "-NonInteractive", "-Command", line],
+                           capture_output=True, text=True, timeout=120, check=False,
+                           cwd=tmp_path, env=env, stdin=subprocess.DEVNULL)
+    finally:
+        service.close()
+        shutil.rmtree(sock.parent, ignore_errors=True)
+    assert r.returncode == 0 and r.stdout == "[two words]", (r.stdout, r.stderr[-2000:])
+    assert _Checker.asked[-1] == f'sh "{plugin}/say.sh" "two words"'
+
+
+# A pack's own bash for Windows (pack.platform_tools windows-x64 bash) is named on each of its
+# hooks' lines after the command, and windows_hook_check.py reads it back: the shell's PATH then
+# starts with its folder and BusyBox runs a `bash` of the line as that program, not its applet
+# (nor Windows' own bash.exe, WSL's). A line without one, or a bash that is not a file, leaves the
+# rest of the environment as it was. Either way Haskap's own interpreter's folder comes last on
+# that PATH (once), so a hook script's `python` finds it, as a Linux jail's /usr/bin has python3.
+def test_a_packs_own_bash_reaches_its_hooks_shell(tmp_path, monkeypatch):
+    from adapters._shared.injail import windows_hook_check as check
+    from harness.runtime import toolchains
+
+    bash = tmp_path / "msys2" / "usr" / "bin" / "bash.exe"
+    bash.parent.mkdir(parents=True)
+    bash.write_bytes(b"")
+    busybox = tmp_path / "busybox.exe"
+    monkeypatch.setattr(toolchains, "busybox", lambda: busybox)
+    doc = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": 'bash "a b.sh"'}]}]}}
+    line = packs.windows_hook_line("py", SHARED, busybox, tmp_path, 'bash "a b.sh"', bash=bash)
+    assert line[-2:] == ("--bash", str(bash))
+    assert check._parsed(list(line[4:])) == (str(busybox), str(tmp_path), 'bash "a b.sh"',
+                                              str(bash))
+    assert check._parsed(list(line[4:-2])) == (str(busybox), str(tmp_path), 'bash "a b.sh"', "")
+    assert check._parsed(list(line[4:-1])) is None
+    if sys.platform == "win32":
+        got = packs.checked_hooks_of(tmp_path, SHARED, doc, bash=bash)
+        assert f"'--bash' '{bash}'" in got["hooks"]["Stop"][0]["hooks"][0]["command"]
+    py = str(tmp_path / "Python" / "python.exe")
+    here = str(Path(py).parent)
+    env = check.shell_env({"PATH": "C:\\Windows\\System32", "X": "1"}, str(bash), py)
+    assert env == {"PATH": os.pathsep.join([str(bash.parent), "C:\\Windows\\System32", here]),
+                   "X": "1", "BB_OVERRIDE_APPLETS": "bash"}
+    assert check.shell_env({"PATH": "p"}, "", py) == {"PATH": f"p{os.pathsep}{here}"}
+    assert check.shell_env({"PATH": "p"}, str(tmp_path / "none.exe"), py) == {
+        "PATH": f"p{os.pathsep}{here}"}
+    assert check.shell_env({"PATH": here}, "", py) == {"PATH": here}
+    assert check.shell_env({}, "", py) == {"PATH": here}
+    # By default, the base installation of the interpreter running it.
+    base = os.path.dirname(getattr(sys, "_base_executable", "") or sys.executable)
+    assert check.shell_env({"PATH": "p"}, "")["PATH"].split(os.pathsep)[-1] == base
+
+
+# Where a pack names no bash for Windows (or off Windows), its hooks name none.
+def test_a_pack_without_its_own_bash_gives_its_hooks_none(monkeypatch):
+    from adapters._shared import skills
+    from harness.entries import registry
+
+    pack = registry.get(ID)
+    assert skills.windows_bash(None) is None
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert skills.windows_bash(pack) is None
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(packs, "tools", lambda p: (Path("x"), (("pandoc", Path("p.exe")),)))
+    assert skills.windows_bash(pack) is None
+    monkeypatch.setattr(packs, "tools", lambda p: (Path("x"), (("bash", Path("b.exe")),)))
+    assert skills.windows_bash(pack) == Path("b.exe")
 
 
 # On Windows a plugin's hooks need BusyBox's sh: without it they are refused, never given unchecked

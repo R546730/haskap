@@ -981,6 +981,8 @@ def argv(layout: JailSpec, inner: Sequence[str], *, missing: Exception) -> list[
 #   ``pipes``: its programs' named pipes, by whatever name, are its container's own (the plan's
 #   pipe_names, windows_sandbox.new_pipe_names), for a program that makes one outside
 #   \\.\pipe\LOCAL\ (Google Chrome's crash reporter, which stops Chrome when it is refused).
+#   ``msys``: its programs run on MSYS2's runtime (a pack's pinned bash), whose folders of named
+#   objects and pipes are made its container's own (the plan's msys_names, windows_msys_names).
 # Errors: ValueError for a network Windows has no confined form of yet (the proxied registries,
 #   or an open network: an AppContainer reaches the internet only with a capability no jail
 #   is given); Unsupported for what the jail cannot give; ``missing``-style RuntimeError when
@@ -988,7 +990,8 @@ def argv(layout: JailSpec, inner: Sequence[str], *, missing: Exception) -> list[
 def confine_argv(argv: Sequence[str], writable: Sequence[str], *, net: str = "none",
                  hidden: Sequence[str] = (), readable: Sequence[str] = (), proxy: str = "",
                  indexes: Sequence[str] = (), listable: Sequence[str] = (),
-                 ways_down: bool = False, pipes: bool = False) -> list[str]:
+                 ways_down: bool = False, pipes: bool = False,
+                 msys: bool = False) -> list[str]:
     if net not in ("none", "loopback", "registries"):
         raise ValueError(f"a confined process with the {net!r} network has no Windows form yet")
     if net == "registries" and indexes:
@@ -1028,7 +1031,7 @@ def confine_argv(argv: Sequence[str], writable: Sequence[str], *, net: str = "no
     layout = JailSpec(chdir=Path(here[0]) if here else Path("/tmp"), mounts=tuple(mounts),
                       forward=forward)
     return argv_inheriting(layout, list(argv), listable=list(listable), ways_down=ways_down,
-                           pipes=pipes)
+                           pipes=pipes, msys=msys)
 
 
 # The port a registry-only process is told its proxy is on (rewritten to its forwarder's own).
@@ -1097,7 +1100,7 @@ def _registry_way(proxy: str) -> str:
 # Errors: as argv, with RuntimeError when this PC cannot sandbox.
 def argv_inheriting(layout: JailSpec, inner: Sequence[str],
                     listable: Sequence[str] = (), ways_down: bool = False,
-                    pipes: bool = False) -> list[str]:
+                    pipes: bool = False, msys: bool = False) -> list[str]:
     if problem():
         raise RuntimeError(f"the Windows sandbox cannot be used here: {problem()}")
     made = build(layout, inner, listable=listable)
@@ -1105,6 +1108,8 @@ def argv_inheriting(layout: JailSpec, inner: Sequence[str],
         made.lists_above()
     if pipes:
         made.plan["pipe_names"] = True
+    if msys:
+        made.plan["msys_names"] = True
     made.plan["inherit_env"] = True
     made.plan["allowed_env"] = True
     made.plan["aliases"] = [list(a) for a in made.aliases]

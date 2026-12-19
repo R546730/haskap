@@ -352,6 +352,31 @@ read, as on Linux the folders above a jail's mounts hold nothing but the way dow
 right in the same way as the pipes, as each process starts. Only a folder the program may
 already look at is listed so: any other folder, and every file, is refused as before.
 
+MSYS2's runtime (`msys-2.0.dll`, Cygwin's), which the bash a pack pins for its hook scripts runs
+on, makes the folders of its named objects as `\BaseNamedObjects\msys-2.0S5-<key>` and
+`\Sessions\BNOLINKS\<session>\msys-2.0S5-<key>`, and the pipes of a command substitution or a
+pipeline in the folder of all pipes, none of which an AppContainer may make: bash stops before
+its first line. An entry that runs it says so (`sandbox.windows_msys`: Academic Research Skills),
+and each such name is then made the container's own as each process starts, in the same way
+(`harness/runtime/windows_msys_names.py`): its folders in the container's own folder of named
+objects, and its pipes under `\Device\NamedPipe\LOCAL\`, where Windows puts the container's
+own. Nothing outside the jail sees them, and every other name is left as it was. As it starts,
+the runtime also gives its token's default access list, and its own process's, to its user,
+SYSTEM and the administrators alone, which would shut the container out of every pipe and
+process it makes (`prefork: couldn't create pipe process tracker, Win32 error 5` at its first
+fork); each is given this user, SYSTEM and the container instead, as the jail's pipes are. So is
+each named object it shares between its processes (its shared memory, events, mutexes and
+semaphores), which it makes for everyone but not the container (`fatal error in forked process -
+CreateFileMapping shared.5, Win32 error 5`), and so is the link each process makes from its
+Windows process id to its own (`winpid.<id>`), which a parent reads to learn its forked child's:
+unread, the parent took the child's id for 0 and went on as the child too. In an AppContainer, Windows also loads each program
+and DLL that asks for a fixed address at a new address in every process, even where that address
+is free, while the runtime's fork copies a child's memory from its parent by address: each child
+ended as it started (`fork: Resource temporarily unavailable`). So the pack's MSYS2 programs and
+DLLs are marked as they are installed to take the address Windows chooses for them instead,
+which is the same in every process (a download's `shared_base`, `harness/entries/pe_base.py`):
+that one bit of each file's header, and its checksum, are all that changes.
+
 The vendor programs that run under terms you accept have Windows builds pinned too, each
 fetched only once you accept its vendor's licence: the Unity CLI's `unity-windows-x64.exe`, and
 the Android SDK's Windows command-line tools, platform-tools, build-tools, NDK, CMake, the
@@ -450,8 +475,16 @@ given the pinned BusyBox as `bash.exe`, which runs them (and a `#!` script they 
 POSIX shell. A pack's plugin hooks are POSIX shell too: on Windows each runs as a PowerShell
 line that starts Haskap's check (`adapters/_shared/injail/windows_hook_check.py`, on Haskap's own
 Python), which asks Haskap's safety check first, as on Linux, and, once allowed, runs the hook's
-line in the pinned BusyBox's `sh` (refused, with nothing run, if BusyBox is not installed). A
-pack's Ruby scripts (RubyGems' `gem`, Bundler's `bundle`) run on the pack's own Ruby. A build an
+line in the pinned BusyBox's `sh` (refused, with nothing run, if BusyBox is not installed). The
+line comes to it base64-encoded, as Windows PowerShell 5.1 drops the double quotes of a
+program's argument, with the plugin's folder as `CLAUDE_PLUGIN_ROOT` when Claude Code gives the
+hook none. A pack whose hook scripts need a real bash (Academic Research Skills' start-up
+announce uses `[[ =~ ]]` and `BASH_REMATCH`, which BusyBox's bash applet has not) pins MSYS2's
+bash, its runtime and the few coreutils the scripts call, by sha256 (its `pack.platform_tools`
+windows-x64 `bash`): the line's `bash` then runs that program, in the same jail, never outside
+it. The hook's shell finds Haskap's own Python as `python`, last on its `PATH`, as a Linux jail
+has `/usr/bin/python3`: Academic Research Skills' write-scope guard is a Python script its hook
+starts, and with no Python found it lets every write through. A pack's Ruby scripts (RubyGems' `gem`, Bundler's `bundle`) run on the pack's own Ruby. A build an
 install runs from source (Modern Web Guidance's launchers) runs in Windows' sandbox too, with no
 network.
 

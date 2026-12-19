@@ -296,7 +296,7 @@ def test_claude_code_is_given_its_skills_agents_and_hooks_read_only(tmp_path, mo
                 if sys.platform == "win32":
                     # (On Windows the PowerShell line running windows_hook_check.py on Haskap's
                     # own interpreter, which runs it in BusyBox's sh: packs.checked_hooks_of.)
-                    assert h["shell"] == "powershell" and h["command"] == _windows_hook(check, was)
+                    assert h["shell"] == "powershell" and h["command"] == _windows_hook(check, was, hooks.parent)
                     continue
                 # (`/usr/bin/python3 -I`, or the native haskap-helper where one is built and
                 # current: adapters._shared.injail.helper_bin.)
@@ -353,54 +353,113 @@ def test_the_brief_names_the_skill_the_checkpoints_and_what_is_off(tmp_path, poi
     assert "gemini-4-argon" in text and "`pandoc` (3.13) and `tectonic` (0.17.0)" in text
     m = _entry().manifest
     # Its two programs on its host's PATH, each a .exe on Windows (x64 alone: Pandoc publishes
-    # no Windows Arm64 build).
+    # no Windows Arm64 build), and there MSYS2's bash too, for its hook scripts.
     assert m.install.method == "release" and m.pack.tools == {}
     assert set(m.pack.platform_tools) == set(m.install.release) == {
         "linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "windows-x64"}
     for plat, tools in m.pack.platform_tools.items():
         exe = ".exe" if plat.startswith("windows-") else ""
-        assert tools == ({"pandoc": f"pandoc/pandoc{exe}", "tectonic": f"tectonic/tectonic{exe}"}
+        assert tools == ({"pandoc": f"pandoc/pandoc{exe}", "tectonic": f"tectonic/tectonic{exe}",
+                          "bash": "msys2/usr/bin/bash.exe"}
                          if exe else {"pandoc": "pandoc/bin/pandoc",
                                       "tectonic": "tectonic/tectonic"})
         assert m.install.programs.get(plat, m.install.program) == tools["pandoc"]
+    # MSYS2's packages from its own repository, each pinned by sha256 and size, only the files
+    # its hook scripts use unpacked (the runtime, bash, eight coreutils and two DLLs they load),
+    # each program and DLL marked to take the address Windows chooses, so bash forks in the
+    # jail (shared_base: harness.entries.pe_base).
+    msys = [d for d in m.install.extra["windows-x64"] if "repo.msys2.org" in d.url]
+    assert [Path(d.url).name.split("-x86_64")[0] for d in msys] == [
+        "msys2-runtime-3.6.12-1", "bash-5.3.20-3", "coreutils-9.0-1", "libintl-0.22.5-1",
+        "libiconv-1.19.1-1"]
+    for d in msys:
+        assert d.url.startswith("https://repo.msys2.org/msys/x86_64/") and d.size
+        assert d.unpack == "tar.zst" and d.to == "msys2" and d.only and d.shared_base
+        assert all(o.startswith("usr/") for o in d.only)
+    assert "usr/bin/msys-2.0.dll" in msys[0].only and msys[1].only == ("usr/bin/bash.exe",)
+    assert not any("msys2" in str(d.url) for p, ds in m.install.extra.items()
+                   if p != "windows-x64" for d in ds)
     assert not text.startswith("<!--")
 
 
-# Returns: The PowerShell line a Windows hook ``was`` is given by (packs.checked_hooks_of): Haskap's
-#   interpreter running windows_hook_check.py beside ``check``, told the pinned BusyBox.
-def _windows_hook(check: Path, was: str) -> str:
+# Returns: The PowerShell line a Windows hook ``was`` of the plugin in ``plugin`` is given by
+#   (packs.checked_hooks_of): Haskap's interpreter running windows_hook_check.py beside
+#   ``check``, told the pinned BusyBox, the plugin's folder, the line (base64) and, on Windows,
+#   the pack's own MSYS2 bash.
+def _windows_hook(check: Path, was: str, plugin: Path) -> str:
+    from adapters._shared import skills
     from adapters._shared.injail.claude_settings import windows_hook
     from harness.runtime import toolchains
     from harness.subscription import codex_runtime
 
-    shared = check.parent
-    return windows_hook((codex_runtime.system_python(), "-I", str(shared / "windows_hook_check.py"),
-                         str(shared), str(toolchains.busybox()), "--", was))
+    return windows_hook(packs.windows_hook_line(codex_runtime.system_python(), check.parent,
+                                                toolchains.busybox(), plugin, was,
+                                                bash=skills.windows_bash(_entry())))
 
 
 # ------------------------------------------------------------------ its hooks, as shipped
 
+# Haskap's interpreter, in a Windows jail, sets the environment it is given (JSON) and runs the
+# rest of its arguments, waiting for them, as a broker's plan and windows_hook_check.py do.
+_SETS = ("import json, os, subprocess, sys; os.environ.update(json.loads(sys.argv[1])); "
+         "sys.exit(subprocess.run(sys.argv[2:], check=False).returncode)")
+
+
+# Returns: ``argv`` in a jail of its own with no network (confine.command: an AppContainer,
+#   MSYS2's names made the container's own, writing ``writable``, reading ``readable`` and
+#   Haskap's own interpreter), run there by that interpreter with ``env`` set first. A jail is
+#   given only the allow-listed part of its caller's environment (confine.WINDOWS_PASSED_ENV:
+#   a broker's plan sets the rest inside, as this does); and BusyBox run as a jail's first
+#   program, its parent outside and so unseen, ends at once when it hands its line's last
+#   command on, unwaited (busybox-w32's exec), where under a parent of the jail it waits.
+def _in_jail(argv: list[str], env: dict[str, str], writable: list[Path],
+             readable: list[Path]) -> list[str]:
+    from harness.runtime import confine
+    from harness.subscription import codex_runtime
+
+    python = codex_runtime.system_python()
+    return confine.command([python, "-I", "-c", _SETS, json.dumps(env), *argv], writable,
+                           readable=[*readable, Path(python).parent], msys=True)
+
+
 # Returns: (the command running the hook program ``script`` as its hooks.json runs it, `bash
-#   <script>`; the environment it runs in): bash with /usr/bin:/bin, or on Windows the pinned
-#   BusyBox's bash, as windows_hook_check.py runs a hook there, with Haskap's own interpreter's
-#   folder as PATH (a Windows jail's PATH names it first) and Windows' own SYSTEMROOT.
-def _bash(script: Path) -> tuple[list[str], dict[str, str]]:
+#   <script>`, with ``env`` and the plugin's folder as CLAUDE_PLUGIN_ROOT; the environment it
+#   is started in): bash with /usr/bin:/bin; or on Windows the line `bash "<script>"` in the
+#   pinned BusyBox's sh in a jail (_in_jail: reading only BusyBox, the pack's installation and
+#   source and ``plugin``; writing ``tmp`` and ``env``'s HOME), in the environment
+#   windows_hook_check.py gives it (shell_env: the pack's pinned MSYS2 bash first on PATH, run
+#   for the line's `bash`), with Haskap's own interpreter's folder on PATH (a Windows jail's
+#   PATH names it) and Windows' own SYSTEMROOT. MSYS2's bash is only ever run so, in a jail.
+def _bash(script: Path, plugin: Path, tmp: Path,
+          env: dict[str, str] | None = None) -> tuple[list[str], dict[str, str]]:
+    given = {**(env or {}), "CLAUDE_PLUGIN_ROOT": str(plugin)}
     if sys.platform != "win32":
-        return ["bash", str(script)], {"PATH": "/usr/bin:/bin"}
+        return ["bash", str(script)], {"PATH": "/usr/bin:/bin", **given}
+    from adapters._shared import skills
+    from adapters._shared.injail import windows_hook_check
     from harness.runtime import toolchains
     from harness.subscription import codex_runtime
 
     busybox = toolchains.busybox()
     assert busybox is not None, "BusyBox, which runs a plugin's hooks on Windows, is installed"
-    return [str(busybox), "bash", str(script)], {
-        "PATH": str(Path(codex_runtime.system_python()).parent),
-        "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""), "TMPDIR": tempfile.gettempdir()}
+    bash = skills.windows_bash(_entry())
+    assert bash is not None, "the pack's MSYS2 bash, which runs its hook scripts, is installed"
+    python = str(Path(codex_runtime.system_python()).parent)
+    root = packs.tools(_entry())[0]
+    outer = {"PATH": python, "SYSTEMROOT": os.environ.get("SYSTEMROOT", "")}
+    inside = windows_hook_check.shell_env({**outer, "TMPDIR": str(tmp), "TMP": str(tmp),
+                                           "TEMP": str(tmp), **given}, str(bash))
+    writable = [tmp, *([Path(given["HOME"])] if "HOME" in given else [])]
+    argv = _in_jail([str(busybox), "sh", "-c", f'bash "{script}"'], inside, writable,
+                    [busybox.parent, root, _entry().source_dir, plugin])
+    return argv, outer
 
 
-def _guard(plugin: Path, payload: dict) -> dict:
-    argv, env = _bash(plugin / "hooks" / "run_guard.sh")
+def _guard(plugin: Path, payload: dict, tmp: Path) -> dict:
+    argv, env = _bash(plugin / "hooks" / "run_guard.sh", plugin, tmp)
     proc = subprocess.run(argv, input=json.dumps(payload), capture_output=True, text=True,
-                          env={**env, "CLAUDE_PLUGIN_ROOT": str(plugin)}, timeout=60, check=True)
+                          env=env, timeout=60, check=False)
+    assert proc.returncode == 0 and proc.stdout.startswith("{"), (proc.stdout, proc.stderr[-3000:])
     return json.loads(proc.stdout)
 
 
@@ -408,30 +467,32 @@ def test_its_hooks_run_as_shipped_from_the_plugin_folder(tmp_path, monkeypatch):
     ctx, plan = _claude_plan(tmp_path, monkeypatch, ID)
     plugin = Path(_flag(plan.argv, "--plugin-dir"))
     ws = str(ctx.workspace)
+    tmp = tmp_path / "hook-tmp"
+    tmp.mkdir()
     base = {"session_id": "s", "cwd": ws, "hook_event_name": "PreToolUse"}
     write = {"tool_name": "Write", "tool_input": {"file_path": f"{ws}/phase4_x/out.md",
                                                   "content": "x"}}
     # The main session's write passes through (no decision: Haskap's rules decide).
-    main = _guard(plugin, {**base, **write})
+    main = _guard(plugin, {**base, **write}, tmp)
     assert main == {"hookSpecificOutput": {"hookEventName": "PreToolUse"}}
     # Its synthesis agent may write in its own phase only, and never run a shell.
     agent = {**base, "agent_id": "a", "agent_type": f"{ID}:synthesis-agent"}
-    out = _guard(plugin, {**agent, **write})["hookSpecificOutput"]
+    out = _guard(plugin, {**agent, **write}, tmp)["hookSpecificOutput"]
     assert out["permissionDecision"] == "deny"
     ok = _guard(plugin, {**agent, "tool_name": "Write", "tool_input": {
-        "file_path": f"{ws}/phase3_synthesis/out.md", "content": "x"}})
+        "file_path": f"{ws}/phase3_synthesis/out.md", "content": "x"}}, tmp)
     assert "permissionDecision" not in ok["hookSpecificOutput"]
-    shell = _guard(plugin, {**agent, "tool_name": "Bash", "tool_input": {"command": "ls"}})
+    shell = _guard(plugin, {**agent, "tool_name": "Bash", "tool_input": {"command": "ls"}}, tmp)
     assert shell["hookSpecificOutput"]["permissionDecision"] == "deny"
     # Its guard never answers "allow" (which would skip Haskap's own rules).
     guard = (_entry().source_dir / "scripts" / "ars_write_scope_guard.py").read_text(encoding="utf-8")
     assert '"permissionDecision": "allow"' not in guard
     # The announce: its routing rules, and no update check (ARS_UPDATE_CHECK=0).
-    argv, env = _bash(plugin / "scripts" / "announce-ars-loaded.sh")
-    env = {**env, "CLAUDE_PLUGIN_ROOT": str(plugin), **_entry().manifest.pack.env,
-           "HOME": str(tmp_path)}
+    argv, env = _bash(plugin / "scripts" / "announce-ars-loaded.sh", plugin, tmp,
+                      {**_entry().manifest.pack.env, "HOME": str(tmp_path)})
     proc = subprocess.run(argv, input='{"source": "startup"}', capture_output=True, text=True,
-                          env=env, timeout=60, check=True)
+                          env=env, timeout=60, check=False)
+    assert proc.returncode == 0, (proc.stdout, proc.stderr[-3000:])
     said = json.loads(proc.stdout)["hookSpecificOutput"]["additionalContext"]
     assert "academic-research-skills:deep-research" in said and "routing" in said.lower()
     assert not (tmp_path / ".cache" / "ars").exists()
@@ -447,7 +508,9 @@ def _claude_binary():
 
 # The real, pinned Claude Code, given exactly the runner's flags and environment (its model
 # unreachable, so nothing is sent anywhere): its init lists the pack's five skills and four
-# agents under the plugin's name, and its SessionStart hook ran and announced it.
+# agents under the plugin's name, and its SessionStart hook ran and announced it. On Windows it
+# runs in a jail of its own with no network (confine.command, with MSYS2's names made the
+# container's own), as its hook's MSYS2 bash is only ever run in a jail.
 @pytest.mark.skipif(_claude_binary() is None, reason="the pinned Claude Code is not installed")
 def test_the_pinned_claude_code_loads_its_skills_agents_and_hooks(tmp_path, monkeypatch):
     from adapters.claude_code_adapter.runner import streamed
@@ -469,18 +532,28 @@ def test_the_pinned_claude_code_loads_its_skills_agents_and_hooks(tmp_path, monk
         # (On Windows its hooks are PowerShell lines, which it finds on this PATH, with
         # Windows' own SYSTEMROOT: as test_pack_plugins._hook runs them.)
         env.update(PATH=os.environ.get("PATH", ""), SYSTEMROOT=os.environ.get("SYSTEMROOT", ""))
+        from harness.runtime import toolchains
+
+        # (Its environment set inside its jail, as the broker's plan sets it: _in_jail.)
+        inner = _in_jail(inner, env, [tmp_path, sock.parent], [
+            Path(real).parent, packs.tools(_entry())[0], _entry().source_dir,
+            toolchains.busybox().parent, Path(helper_bin.__file__).parent])
+        env = {k: env[k] for k in ("PATH", "SYSTEMROOT")}
     (ctx.scratch / "config").mkdir(exist_ok=True)
     try:
         proc = subprocess.run(inner, env=env, cwd=ctx.workspace, stdin=subprocess.DEVNULL,
-                              capture_output=True, text=True, timeout=15, check=False)
-        first = proc.stdout
+                              capture_output=True, text=True,
+                              timeout=60 if sys.platform == "win32" else 15, check=False)
+        first, said = proc.stdout, proc.stderr
     except subprocess.TimeoutExpired as exc:
         first = (exc.stdout or b"").decode() if isinstance(exc.stdout, bytes) else (
             exc.stdout or "")
+        said = "(timed out)"
     finally:
         service.close()
         shutil.rmtree(sock.parent, ignore_errors=True)
-    assert any("announce-ars-loaded.sh" in c for c in _Checker.asked), _Checker.asked
+    assert any("announce-ars-loaded.sh" in c for c in _Checker.asked), (
+        _Checker.asked, first[-3000:], said[-3000:])
     lines = [json.loads(line) for line in first.splitlines() if line.startswith("{")]
     init = next(d for d in lines if d.get("subtype") == "init")
     assert {f"{ID}:{s}" for s in SKILLS} <= set(init["skills"])
@@ -596,10 +669,11 @@ def test_jailed_its_synthesis_agent_keeps_to_its_tools_and_its_guard(tmp_path, m
     # Its own tools only (Read, Write, Edit, Grep, Glob): no shell, no web.
     assert "Write" in subs[0]["tools"] and "Read" in subs[0]["tools"]
     assert not {"Bash", "WebFetch", "WebSearch", "Agent"} & set(subs[0]["tools"]), subs[0]
-    # Its guard refused the write outside its phase and let the one in its phase through.
+    # Its guard refused the write outside its phase and let the one in its phase through (the
+    # path as it names it, in this system's own form: phase4_report\out.md on Windows).
     assert not (ws / "phase4_report" / "out.md").exists()
     assert "ARS scope guard: academic-research-skills:synthesis-agent may not write " \
-        "phase4_report/out.md" in subs[1]["text"], subs[1]["text"][-600:]
+        f"{Path('phase4_report', 'out.md')}" in subs[1]["text"], subs[1]["text"][-600:]
     assert (ws / "phase3_synthesis" / "synthesis.md").read_text(encoding="utf-8") == "themes\n"
     # The main session's own write went through.
     assert (out / "report.md").read_text(encoding="utf-8").startswith("# Report")
