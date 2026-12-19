@@ -7,8 +7,9 @@
 #     files included), else its last commit; read with git under settings that run nothing
 #     of the reviewed repository's own (its filter drivers, external diff and text
 #     conversion commands, file system monitor are off);
-#   * working-copy: a link to the working copy (on Windows a junction), which its jail
-#     binds read-only;
+#   * working-copy: a link to the working copy (on Windows a junction, made by the runner
+#     before the jail: a sandboxed process may make a mount point only to a folder it may
+#     write), which its jail binds read-only;
 #   * PROMPT.md: the objective, the task and what the change is.
 #   Then the loop: each reviewer hat writes .ralph/review/<id>.json and .md, the coordinator
 #   .ralph/review/verdict.json and report.md. The coordinated verdict is checked (accept,
@@ -27,6 +28,7 @@ import argparse
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -98,11 +100,48 @@ def workspace_change(workspace: Path) -> tuple[str, str]:
 # there needs a privilege that no jail has).
 def link_folder(target: Path, link: Path) -> None:
     if sys.platform == "win32":
-        import _winapi
-
-        _winapi.CreateJunction(str(target), str(link))
+        junction(target, link)
     else:
         link.symlink_to(target, target_is_directory=True)
+
+
+# Makes LINK, a new folder, a junction (a mount point) leading to folder TARGET, by the file
+# system's own call (FSCTL_SET_REPARSE_POINT), which a mount point needs no privilege for:
+# Python's _winapi.CreateJunction first turns on a privilege (SeRestorePrivilege) that a
+# jail's token cannot, and fails there. LINK is not left behind when it fails.
+def junction(target: Path, link: Path) -> None:
+    import ctypes
+    from ctypes import wintypes as w
+
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateFileW.restype = w.HANDLE
+    k.CreateFileW.argtypes = (w.LPCWSTR, w.DWORD, w.DWORD, ctypes.c_void_p, w.DWORD, w.DWORD,
+                              w.HANDLE)
+    k.DeviceIoControl.argtypes = (w.HANDLE, w.DWORD, ctypes.c_void_p, w.DWORD, ctypes.c_void_p,
+                                  w.DWORD, ctypes.POINTER(w.DWORD), ctypes.c_void_p)
+    k.CloseHandle.argtypes = (w.HANDLE,)
+    full = os.path.abspath(target)
+    # The reparse data of a mount point: its NT name, then the name it shows.
+    sub, shown = ("\\??\\" + full).encode("utf-16-le"), full.encode("utf-16-le")
+    data = struct.pack("<HHHH", 0, len(sub), len(sub) + 2, len(shown)) + sub + b"\0\0" + shown \
+        + b"\0\0"
+    buf = struct.pack("<IHH", 0xA0000003, len(data), 0) + data  # IO_REPARSE_TAG_MOUNT_POINT
+    os.mkdir(link)
+    try:
+        # GENERIC_WRITE, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT
+        h = k.CreateFileW(str(link), 0x40000000, 0, None, 3, 0x02000000 | 0x00200000, None)
+        if h in (None, ctypes.c_void_p(-1).value):
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            done = w.DWORD()
+            if not k.DeviceIoControl(h, 0x000900A4, buf, len(buf), None, 0, ctypes.byref(done),
+                                     None):
+                raise ctypes.WinError(ctypes.get_last_error())
+        finally:
+            k.CloseHandle(h)
+    except BaseException:
+        os.rmdir(link)
+        raise
 
 
 # Returns: The diff at DIFF: the file itself, or a folder's .diff and .patch files in order.

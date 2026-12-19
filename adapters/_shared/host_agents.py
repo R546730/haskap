@@ -2384,8 +2384,9 @@ def wrapper_text(h: Hosted) -> str:
                         "POSTHOG_API_KEY NODE_OPTIONS")
         # (Its program is its launcher, its first control.)
         program = shlex.quote(h.flags[0])
+        # (Each folder as `pwd -P` may give it: _shell_forms.)
         allowed = "|".join(shlex.quote(f) for f in dict.fromkeys(
-            g for d in h.workdirs for g in (os.path.abspath(d), os.path.realpath(d))))
+            g for d in h.workdirs for g in _shell_forms(d)))
         said = ", ".join(str(d) for d in h.workdirs).replace('"', "").replace(
             "$", "").replace("`", "")
         lines += ['case "$1" in',
@@ -2445,7 +2446,7 @@ def wrapper_text(h: Hosted) -> str:
                   '[ -t 0 ] || asked=1']
         if h.interactive:
             allowed = "|".join(shlex.quote(f) for f in dict.fromkeys(
-                g for d in h.workdirs for g in (os.path.abspath(d), os.path.realpath(d))))
+                g for d in h.workdirs for g in _shell_forms(d)))
             said = ", ".join(str(d) for d in h.workdirs).replace('"', "").replace(
                 "$", "").replace("`", "")
             lines += ['if [ "$asked" = 0 ]; then',

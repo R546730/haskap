@@ -32,7 +32,8 @@
 #   folder; Ralph's own jail holds neither grant and has no way out, and its "claude" and
 #   "codex" only ask Haskap to start the agent there.
 #   The program is shim/haskap_ralph_review.py, which gives the reviewers the change (the
-#   diff given, else the working copy's), starts `ralph run` and checks what it left.
+#   diff given, else the working copy's), starts `ralph run` and checks what it left; on
+#   Windows the review folder's junction to the working copy is made here, before the jails.
 #   "Build in milestones" (the build entry point) runs one of Ralph's own built-in hat
 #   collections, unmodified (code-assist by default: a Planner, a test-first Builder, a
 #   Fresh-Eyes Critic and a Finalizer over a task queue of milestones; or another a "hats:" task
@@ -44,6 +45,8 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
+import sys
 from collections import namedtuple
 from collections.abc import Sequence
 from pathlib import Path
@@ -379,6 +382,14 @@ class _Runner:
         }
         (ctx.scratch / "home").mkdir(parents=True, exist_ok=True)
         review.mkdir(parents=True, exist_ok=True)
+        # On Windows the review's junction to the working copy is made here, outside the
+        # jails: Windows lets a sandboxed process make a mount point only to a folder it may
+        # write, and the working copy is read-only in them.
+        link = review / "working-copy"
+        if sys.platform == "win32" and not os.path.lexists(link):
+            from adapters.ralph_orchestrator_adapter.shim import haskap_ralph_review
+
+            haskap_ralph_review.junction(Path(ctx.workspace).resolve(), link)
         # The working copy stays read-only, whatever its agents' own adapters would write.
         keep_out = (ctx.workspace, ctx.outputs_dir)
         shared_ro = (Path(task), *((Path(diff),) if diff is not None else ()), ctx.workspace)

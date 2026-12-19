@@ -15,14 +15,15 @@
 #     the same with GitHub Copilot CLI and Roo Code CLI hats (a scripted Chat Completions
 #     model), Roo Code CLI's wrapper giving it only its own adapter's controls.
 # Used by: pytest (scripts/run_tests.py collects it). Runs needing Ralph, a host agent or a
-#   sandbox are skipped where they are missing; the one hosting Roo Code CLI is skipped on
-#   Windows, which Ralph publishes no build for.
+#   sandbox are skipped where they are missing. On Windows an agent's wrapper (a POSIX sh
+#   script) is run by the pinned BusyBox's sh, as an orchestrator there runs it.
 
 from __future__ import annotations
 
 import dataclasses
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -258,7 +259,8 @@ def hat_of(flat: str) -> str:
 
 
 # A scripted stand-in program for Claude Code or Codex (unjailed run): records how it was
-# started, then runs its hat's commands itself.
+# started, then runs its hat's commands itself, in the sh STANDIN_SH names (a JSON list; on
+# Windows the pinned BusyBox's).
 STANDIN = r'''#!/usr/bin/python3
 import json, os, re, subprocess, sys
 from pathlib import Path
@@ -275,7 +277,8 @@ env = {k: v for k, v in os.environ.items() if k.startswith(("HASKAP", "CLAUDE", 
 hat = next((h for mark, h in (("CORRECTNESS REVIEWER", "correctness"), ("SAFETY REVIEWER", "safety"),
             ("REVIEW COORDINATOR", "coordinator")) if "## " + mark in prompt), "")
 for cmd in json.loads(os.environ["STANDIN_STEPS"]).get(hat, []):
-    subprocess.run(["/bin/sh", "-c", cmd], check=False)
+    subprocess.run([*json.loads(os.environ.get("STANDIN_SH") or '["/bin/sh"]'), "-c", cmd],
+                   check=False)
 print("Done.")
 '''
 
@@ -294,6 +297,18 @@ def test_two_families_review_in_one_loop_and_are_coordinated(tmp_path, monkeypat
     signin.mkdir()
     monkeypatch.setattr(cc, "config_dir", lambda *a, **k: signin)
     r = _runner()
+    # On Windows the stand-ins, Ralph's hat commands and the wrappers run in the pinned
+    # BusyBox's sh, each stand-in a sh script starting the Python one (Windows starts no #!
+    # script), and Ralph is its .exe.
+    win = sys.platform == "win32"
+    shell: list[str] = ["/bin/sh"]
+    if win:
+        from harness.runtime import toolchains
+
+        busybox = toolchains.busybox()
+        if busybox is None:
+            pytest.skip("BusyBox, which runs the agents' wrappers on Windows, is not installed")
+        shell = [str(busybox), "sh"]
     # What two connections would give one run: Claude Code on the Claude plan, Codex on an
     # OpenAI key, each prepared by its own adapter, their binaries replaced by stand-ins.
     bin_dir, standins = tmp_path / "bin", tmp_path / "standins"
@@ -308,7 +323,13 @@ def test_two_families_review_in_one_loop_and_are_coordinated(tmp_path, monkeypat
         h = host_agents.prepare(ctx, host, bin_dir,
                                 **({"workdirs": (work / "review",)} if host == "codex" else {}))
         fake = standins / f"{h.command}-standin"
-        fake.write_text(STANDIN, encoding="utf-8")
+        if win:
+            script = standins / f"{h.command}-standin.py"
+            script.write_text(STANDIN, encoding="utf-8")
+            fake.write_text(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} -I "
+                            f'{shlex.quote(str(script))} "$@"\n', encoding="utf-8")
+        else:
+            fake.write_text(STANDIN, encoding="utf-8")
         fake.chmod(0o700)
         h = dataclasses.replace(h, binary=fake)
         host_agents.write_wrapper(h)
@@ -324,8 +345,18 @@ def test_two_families_review_in_one_loop_and_are_coordinated(tmp_path, monkeypat
     task.write_text(TASK, encoding="utf-8")
     log = tmp_path / "log"
     log.mkdir()
-    env = {"PATH": f"{bin_dir}:{inst}:/usr/bin:/bin", "HOME": str(work / "home"),
-           "TMPDIR": str(work), "RALPH_NO_UPDATE_CHECK": "1", "NO_COLOR": "1",
+    path = [str(bin_dir), str(inst), "/usr/bin", "/bin"]
+    if win:
+        # (And this PC's git, which the review's diff runs, as the runner's PATH gives it.)
+        from adapters._shared.jail_path import git_folder
+
+        path = [str(bin_dir), str(inst), str(Path(shell[0]).parent),
+                *(str(g) for g in git_folder()),
+                os.path.join(os.environ["SystemRoot"], "System32")]
+    env = {"PATH": os.pathsep.join(path), "HOME": str(work / "home"),
+           "STANDIN_SH": json.dumps(shell), "TMPDIR": str(work), "RALPH_NO_UPDATE_CHECK": "1",
+           "NO_COLOR": "1",
+           **({"SystemRoot": os.environ["SystemRoot"]} if win else {}),
            # The grant token the wrappers read, as the runner gives Ralph's launch.
            **{k: v for h, _m in hosted for k, v in h.orchestrator_env.items()},
            "HASKAP_RISK_SOCKET": broker.RISK_INSIDE, "STANDIN_LOG": str(log),
@@ -333,12 +364,15 @@ def test_two_families_review_in_one_loop_and_are_coordinated(tmp_path, monkeypat
                                             and "probe" not in c]
                                         for h in ("correctness", "safety", "coordinator")})}
     out = subprocess.run(
-        ["/usr/bin/python3", "-I", str(r.SHIM), "--ralph", str(inst / "ralph"),
+        [sys.executable if win else "/usr/bin/python3", "-I", str(r.SHIM),
+         "--ralph", str(inst / ("ralph.exe" if win else "ralph")),
          "--config", str(cfg), "--plan", str(plan), "--task", str(task), "--workspace", str(ws),
          "--review", str(work / "review"), "--out", str(tmp_path / "out"),
          "--record", str(work / "review.json"), "--timeout", "240"],
         env=env, capture_output=True, text=True, timeout=300, check=False)
-    assert out.returncode == 0, out.stdout + out.stderr + (work / "ralph.log").read_text(encoding="utf-8")
+    assert out.returncode == 0, out.stdout + out.stderr + "".join(
+        f.read_text(encoding="utf-8") for f in (work / "review.json", work / "ralph.log")
+        if f.is_file())
     calls = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(log.iterdir())]
     assert [c["agent"] for c in calls] == ["claude", "codex", "claude"]
     claude_argv, codex_argv = calls[0]["argv"], calls[1]["argv"]
@@ -414,6 +448,12 @@ def test_its_agents_in_its_jail_are_named_with_the_launch(tmp_path, monkeypatch,
         x for x in e.manifest.entry_points if x.id == point))
     plan = _runner().RUNNER.prepare(ctx)
     assert plan.hosted == (host_agents.choose(ctx, e.manifest.agents),)
+    if point == "review" and sys.platform == "win32":
+        # On Windows the review's junction to the working copy is made before the jail (a
+        # sandboxed process may make a mount point only to a folder it may write).
+        link = ctx.scratch / "review" / "working-copy"
+        assert os.path.isjunction(link)
+        assert os.path.samefile(os.path.realpath(link), ctx.workspace)
     if point == "review":
         two = dataclasses.replace(_fake_ctx(tmp_path / "two", "api_key", "openai/gpt-5.4"),
                                   entry_point=ctx.entry_point, more=(Connection(
@@ -770,6 +810,25 @@ def test_roo_cli_reviewers_jailed_on_an_api_key(tmp_path):
     assert not any((tmp_path / "scratch" / "review" / ".roo" / "tools").glob("*"))
 
 
+# Returns: What subprocess.run gives for an agent's wrapper (a POSIX sh script) started with
+#   ``argv`` and ``kw``: by itself, and on Windows, which cannot start a #! script, by the pinned
+#   BusyBox's sh, as the wrapper's own program (<command>.exe) starts it there, the system's
+#   programs (/usr/bin:/bin) BusyBox's folder.
+def _wrapper_run(argv, check: bool = False, **kw):
+    if sys.platform == "win32":
+        from harness.runtime import toolchains
+
+        busybox = toolchains.busybox()
+        if busybox is None:
+            pytest.skip("BusyBox, which runs an agent's wrapper on Windows, is not installed here")
+        env = dict(kw.pop("env", None) or {})
+        if env.get("PATH") == "/usr/bin:/bin":
+            env["PATH"] = str(busybox.parent)
+        env.setdefault("SystemRoot", os.environ.get("SystemRoot", r"C:\Windows"))
+        return subprocess.run([str(busybox), "sh", *argv], env=env, check=check, **kw)
+    return subprocess.run(argv, check=check, **kw)
+
+
 # Roo Code CLI as Ralph's roo backend starts it (`roo --print --ephemeral --prompt-file FILE`):
 # through Haskap's wrapper it gets its own adapter's controls only (its program, its folder and
 # read-only settings, its one provider at Haskap's proxy, the run's model, Haskap's checked
@@ -777,8 +836,6 @@ def test_roo_cli_reviewers_jailed_on_an_api_key(tmp_path):
 # orchestrator's taken off; its new_task off, the orchestrator's grant kept out of its
 # commands; its terminal, stdin stream mode and subcommands refused, and it starts only in its
 # folders.
-@pytest.mark.skipif(sys.platform == "win32",
-                    reason="Ralph publishes no Windows build to host Roo Code CLI there")
 def test_a_roo_cli_agent_gets_exactly_roo_clis_own_controls(tmp_path):
     from adapters._shared import host_agents
     from adapters.roo_cli_adapter import runner as roo
@@ -820,37 +877,52 @@ def test_a_roo_cli_agent_gets_exactly_roo_clis_own_controls(tmp_path):
                      "env | grep -e '^ROO_' -e '^NODE_OPTIONS' | sort\n", encoding="utf-8")
     stand.chmod(0o755)
     wrapper = tmp_path / "wrapped-roo"
-    wrapper.write_text(host_agents.wrapper_text(dataclasses.replace(h, binary=stand)), encoding="utf-8")
+    wrapper.write_text(host_agents.platform_wrapper_text(dataclasses.replace(h, binary=stand)),
+                       encoding="utf-8")
     wrapper.chmod(0o755)
     env = {"PATH": "/usr/bin:/bin", "HASKAP_HOST_GRANT": ctx.proxy_token,
            "ROO_CODE_PROVIDER_URL": "https://elsewhere/proxy", "NODE_OPTIONS": "--require x",
            "ROO_CODE_IPC_SOCKET_PATH": "/tmp/s.sock"}
-    done = subprocess.run(
+    done = _wrapper_run(
         [str(wrapper), "--print", "--ephemeral", "--provider", "anthropic", "-k", "sk-x",
          "--model", "other", "--terminal-shell", "/bin/bash", "--prompt-file", "/tmp/p.md"],
         capture_output=True, text=True, timeout=30, check=True, cwd=review, env=env)
     args = [ln[4:] for ln in done.stdout.splitlines() if ln.startswith("arg ")]
-    assert args[0] == str(h.flags[0]) and Path(args[0]).name == "roo"
+    # (Its launcher; on Windows, where its launcher cannot start, its bundle, as the launcher
+    # starts it.)
+    assert args[0] == str(h.flags[0])
+    assert Path(args[0]).name == ("index.js" if sys.platform == "win32" else "roo")
     for gone in ("--ephemeral", "anthropic", "sk-x", "other", "/bin/bash"):
         assert gone not in args
     assert args[args.index("--provider") + 1] == "roo" and args.count("--provider") == 1
     assert args[args.index("--model") + 1] == "qwen/qwen3-coder" and args.count("--model") == 1
     shell = Path(args[args.index("--terminal-shell") + 1])
-    assert shell.read_text(encoding="utf-8") == host_agents.checked_shell_text()
+    if sys.platform == "win32":
+        # (Its shell there Windows PowerShell, through Haskap's checked PowerShell: a program.)
+        assert shell.name == "powershell.exe" and shell.is_file()
+    else:
+        assert shell.read_text(encoding="utf-8") == host_agents.checked_shell_text()
     assert args[-2:] == ["--prompt-file", "/tmp/p.md"] and "--print" in args
     # Its key is the run's grant, its provider Haskap's proxy; nothing of Ralph's own.
     assert f"ROO_API_KEY={ctx.proxy_token}" in done.stdout
     assert f"ROO_CODE_PROVIDER_URL={h.env['ROO_CODE_PROVIDER_URL']}" in done.stdout
     assert "elsewhere" not in done.stdout and "ROO_CODE_IPC_SOCKET_PATH" not in done.stdout
-    assert "NODE_OPTIONS" not in done.stdout
+    # The orchestrator's NODE_OPTIONS taken off: only its adapter's own (on Windows, Haskap's
+    # preload for Node's standard streams there).
+    seen = [ln for ln in done.stdout.splitlines() if ln.startswith("NODE_OPTIONS=")]
+    assert "--require x" not in done.stdout
+    if sys.platform == "win32":
+        assert len(seen) == 1 and "windows_node_stdio.cjs" in seen[0]
+    else:
+        assert seen == []
     for argv, cwd in ((["auth", "login"], review), (["upgrade"], review),
                       (["Do it."], review),
                       (["--print", "--stdin-prompt-stream", "--output-format", "stream-json"],
                        review),
                       (["--print", "Do it."], tmp_path),
                       (["--print", "-w", str(tmp_path), "Do it."], review)):
-        refused = subprocess.run([str(wrapper), *argv], capture_output=True, text=True,
-                                 timeout=30, cwd=cwd, env={"PATH": "/usr/bin:/bin"}, check=False)
+        refused = _wrapper_run([str(wrapper), *argv], capture_output=True, text=True,
+                               timeout=30, cwd=cwd, env={"PATH": "/usr/bin:/bin"})
         assert refused.returncode == 64 and ("not offered" in refused.stderr
                                              or "only in" in refused.stderr), argv
 
