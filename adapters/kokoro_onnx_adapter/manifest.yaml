@@ -93,9 +93,11 @@ install:
     # cuDNN 9 libraries from their PyPI wheels (its own cuda and cudnn extras), a layer the same
     # way, installed only on a computer with an NVIDIA GPU (gpu: nvidia; when one comes later,
     # on the first run given it) and put first on the speak program's path only when the run is
-    # given it (runner.nvidia_gpu); on Linux, where those wheels are published. NVIDIA's libraries are
+    # given it (runner.nvidia_gpu); on Linux and on Windows (x86-64), where those wheels are
+    # published (each pin's hashes are its Linux and Windows wheels'). NVIDIA's libraries are
     # under NVIDIA's own licence, not a free one; the CPU path never loads them.
-    cuda: {lockfile: envs/cuda.lock, layered: true, gpu: nvidia, platforms: [linux-x64, linux-arm64]}
+    cuda: {lockfile: envs/cuda.lock, layered: true, gpu: nvidia,
+           platforms: [linux-x64, linux-arm64, windows-x64]}
   # Its Japanese dictionary, UniDic 3.1.0 (BSD, GPL or LGPL, at the user's choice): the archive
   # `python -m unidic download` fetches (unidic 1.1.0's dicts.json, "latest"), with the size
   # its host gives, which fugashi reads for misaki's JAG2P. Fetched the first time a text in

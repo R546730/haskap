@@ -50,6 +50,7 @@ from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
 from harness.runtime import winsock_unix
+from tests.entries.test_gpu_environments import fake_gpu, venv_site
 from tests.entries.test_run_entry import _bwrap_works
 from tests.support.sources import assert_source
 
@@ -453,12 +454,12 @@ def test_its_launch_holds_no_token_and_reaches_nothing(tmp_path):
 
 
 # Its NVIDIA GPU: onnxruntime-gpu at the main onnxruntime's version (kokoro-onnx's gpu extra)
-# with NVIDIA's CUDA and cuDNN wheels, a layer on Linux holding only what the main environment
-# lacks, every package hash-pinned.
-def test_its_gpu_is_a_hash_locked_onnxruntime_gpu_layer_on_linux():
+# with NVIDIA's CUDA and cuDNN wheels, a layer on Linux and Windows holding only what the main
+# environment lacks, every package hash-pinned.
+def test_its_gpu_is_a_hash_locked_onnxruntime_gpu_layer_on_linux_and_windows():
     e = _entry()
     env = e.manifest.install.environments["cuda"]
-    assert env.layered and set(env.platforms) == {"linux-x64", "linux-arm64"}
+    assert env.layered and set(env.platforms) == {"linux-x64", "linux-arm64", "windows-x64"}
     lock = (e.adapter_dir / env.lockfile).read_text(encoding="utf-8")
     main = (e.adapter_dir / "requirements.lock").read_text(encoding="utf-8")
     pins = [ln for ln in lock.splitlines() if ln and not ln.startswith((" ", "#"))]
@@ -487,35 +488,29 @@ def _no_gpu_install(monkeypatch) -> list:
 
 
 def _gpu_ctx(tmp_path, monkeypatch, nodes, layer=True, compute="local"):
-    from harness.runtime import gpu
-
     install_dir = tmp_path / "install"
     (install_dir / "assets").mkdir(parents=True)
     if layer:
-        site = install_dir / "envs" / "cuda" / "lib" / "python3.12" / "site-packages"
+        site = venv_site(install_dir / "envs" / "cuda")
         site.mkdir(parents=True)
         (install_dir / "envs" / "cuda" / install.GPU_MARK).write_text(
             install._gpu_pin(_entry(), "cuda"), encoding="utf-8")
     _no_gpu_install(monkeypatch)
-    monkeypatch.setattr(gpu, "devices", lambda: gpu.Devices(
-        nodes=tuple(Path("/dev") / n for n in nodes)))
+    fake_gpu(monkeypatch, nodes)
     monkeypatch.setattr(pinned_files, "problem", lambda *_a: "")
     monkeypatch.setattr(pinned_files, "path_of", lambda _e, d, name: Path(d) / "assets" / name)
     return dataclasses.replace(_ctx(tmp_path, "Hello.", install_dir), compute=compute)
 
 
-@pytest.mark.skipif(sys.platform == "win32",
-                    reason="its CUDA layer is a Linux build, looked for only on Linux "
-                           "(install.nvidia_here)")
 def test_an_nvidia_gpu_puts_its_cuda_layer_first_and_lets_kokoro_pick_cuda(tmp_path,
                                                                            monkeypatch):
     ctx = _gpu_ctx(tmp_path, monkeypatch, ("nvidia0", "nvidiactl", "nvidia-uvm"))
     assert kokoro.cuda_site(ctx) is not None
     plan = entry_run.load_runner(_entry()).prepare(ctx)
-    site = ctx.install_dir / "envs" / "cuda" / "lib" / "python3.12" / "site-packages"
-    assert plan.env["PYTHONPATH"] == f"{SHIM}:{site}"
+    site = venv_site(ctx.install_dir / "envs" / "cuda")
+    assert plan.env["PYTHONPATH"] == f"{SHIM}{os.pathsep}{site}"
     assert "ONNX_PROVIDER" not in plan.env and plan.argv[-1] == "--cuda"
-    assert plan.argv[0] == str(ctx.install_dir / "venv" / "bin" / "python")
+    assert plan.argv[0] == str(install.venv_python(ctx.install_dir / "venv"))
     assert ctx.install_dir in plan.ro
 
 
