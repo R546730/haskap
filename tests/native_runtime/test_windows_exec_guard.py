@@ -1,12 +1,14 @@
 # tests/native_runtime/test_windows_exec_guard.py
 # Purpose: The exec check on Windows (harness.runtime.windows_exec_guard): every program a
 #   jail starts is held before it runs and decided on; a refused one never runs; one started out
-#   of the check's sight ends the jail; and the commands are read as on Linux (a shell's script,
-#   else the program's name and arguments). The real ones run Python in a real AppContainer.
+#   of the check's sight ends the jail; a handle closed that is not one fails as it does
+#   undebugged; and the commands are read as on Linux (a shell's script, else the program's
+#   name and arguments). The real ones run Python in a real AppContainer.
 
 from __future__ import annotations
 
 import base64
+import ctypes
 import os
 import platform
 import shutil
@@ -89,6 +91,19 @@ if mode == "both":
     print("allowed exit", r.returncode, flush=True)
     r = subprocess.run([exe, "-c", "print('REFUSED RAN')", "http://FORBIDDEN"])
     print("refused exit", r.returncode, flush=True)
+elif mode == "badhandle":
+    import ctypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CloseHandle.argtypes = [ctypes.c_void_p]
+    try:
+        print("closed", k.CloseHandle(0x1234), ctypes.get_last_error(), flush=True)
+    except OSError as e:
+        print("raised", e, flush=True)
+    # (_winapi calls CloseHandle with no handler of its own around it, as cmd.exe does.)
+    r = subprocess.run([exe, "-c", "import _winapi\ntry:\n    _winapi.CloseHandle(0x1234)\n"
+                        "except OSError as e:\n    print('failed', e.winerror, flush=True)\n"
+                        "    raise SystemExit(3)"])
+    print("child exit", r.returncode, flush=True)
 elif mode == "plain":
     r = subprocess.run([exe, "-c", "print('PLAIN RAN')"])
     print("plain exit", r.returncode, flush=True)
@@ -210,6 +225,40 @@ def test_a_program_started_out_of_sight_ends_the_whole_jail():
     assert code == weg.EXIT_ESCAPED
     assert "ESCAPED RAN" not in out and "escape exit" not in out
     assert any(r["via"] == "escaped" and r["decision"] == "deny" for r in rows)
+
+
+# Windows raises an exception in a debugged program alone when it closes a handle that is not
+# one: the guard has the call fail as it does undebugged, so a program that goes on (cmd.exe at
+# its end) exits with its own code, not with the exception's (Claude Code read "Exit code 8").
+@windows
+def test_a_handle_closed_that_is_not_one_fails_as_it_does_undebugged():
+    code, out, _rows = _jailed("badhandle")
+    assert code == 0, out
+    assert "closed 0 6" in out and "raised" not in out, out
+    assert "failed 6" in out and "child exit 3" in out, out
+
+
+# Only that exception, only at its first chance, and only as Windows raises it (from ntdll): one
+# a program raises itself, or any other, is still passed back unhandled.
+@windows
+def test_only_the_exceptions_windows_raises_for_a_debugger_are_continued():
+    low, high = weg._ntdll_span()
+    k = ctypes.WinDLL("kernel32")
+    k.GetModuleHandleW.restype = ctypes.c_void_p
+    kernelbase = k.GetModuleHandleW("kernelbase.dll")
+    assert low < high and not low <= kernelbase < high
+
+    def record(code, address):
+        r = weg._ExcRecord()
+        r.code, r.address = code, address
+        return r
+
+    inside = low + 0x1000
+    assert weg._debugger_only(record(0xC0000008, inside), 1)
+    assert weg._debugger_only(record(0xC0000235, inside), 1)
+    assert not weg._debugger_only(record(0xC0000008, inside), 0)
+    assert not weg._debugger_only(record(0xC0000008, kernelbase + 0x1000), 1)
+    assert not weg._debugger_only(record(0xC0000005, inside), 1)
 
 
 @windows

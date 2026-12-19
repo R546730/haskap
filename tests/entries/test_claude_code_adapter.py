@@ -4,8 +4,8 @@
 #   plan it is the plan's own client, reached through an allow-list gate to Anthropic alone
 #   with its own sign-in in its sandbox, which the broker binds for it and for no other
 #   entry; on an API key through Haskap's proxy with the run's grant token; and the real, pinned
-#   Claude Code run jailed against a stand-in model: it makes its change, and no command of its
-#   finds the run's grant anywhere in the jail.
+#   Claude Code run jailed against a stand-in model: it makes its change, no command of its
+#   finds the run's grant anywhere in the jail, and its commands end with their own exit codes.
 # Used by: pytest (scripts/run_tests.py collects it). Live: scripts/live_entry.py claude-code.
 
 from __future__ import annotations
@@ -237,3 +237,50 @@ def test_it_runs_jailed_and_no_command_of_its_finds_the_grant(tmp_path):
     assert (ws / "found.txt").read_text(encoding="utf-8").strip() == "by-path", said
     probed = (ws / "probe.txt").read_text(encoding="utf-8")
     assert grant_probe.found(probed) == "none", probed
+
+
+# Its shell's commands end with their own exit codes in the jail: one that succeeds is no error,
+# and one that fails says its own code. (On Windows its PowerShell tool runs each through cmd.exe,
+# which the jail's debugger once ended at its end with an exception's code: "Exit code 8" for
+# every command, harness.runtime.windows_exec_guard.)
+@pytest.mark.skipif(not _ready(), reason="the pinned Claude Code is not installed here, or no "
+                                         "sandbox")
+def test_its_commands_end_with_their_own_exit_codes(tmp_path):
+    from harness.entries import run as entry_run
+    from harness.runtime import proxy, risk_checker
+
+    class Checker:
+        async def check(self, action, **kw):
+            return risk_checker.Decision(True, "for the test")
+
+    windows = sys.platform == "win32"
+    model = _Model("PowerShell" if windows else "Bash",
+                   ["Write-Output hi", "Write-Output three; exit 3"] if windows
+                   else ["echo hi", "echo three; exit 3"])
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    task = tmp_path / "task.md"
+    task.write_text("Run two commands.\n", encoding="utf-8")
+    ptmp = Path(tempfile.mkdtemp(prefix="hxc-", dir="/tmp"))
+    b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
+    try:
+        outcome = entry_run.run_entry(
+            "claude-code", "change", proxy_state=proxy.ProxyState({}, generations={}),
+            proxy_port=model.port, provider="anthropic", workspace=ws,
+            outputs_dir=tmp_path / "out", scratch=tmp_path / "scratch", inputs={"task": task},
+            connection="api_key", model="anthropic/claude-sonnet-5-5", checker=Checker(),
+            broker_path=str(ptmp / broker.SOCKET_NAME), tmp=ptmp)
+    finally:
+        b.stop()
+        model.server.shutdown()
+        shutil.rmtree(ptmp, ignore_errors=True)
+    said = [c for body in model.seen[-1:] for m in body["messages"] if m["role"] == "user"
+            for c in (m["content"] if isinstance(m["content"], list) else [])
+            if c.get("type") == "tool_result"]
+    assert outcome.status == "completed", (outcome, said)
+    text = [c["content"] if isinstance(c["content"], str)
+            else "".join(p.get("text", "") for p in c["content"]) for c in said]
+    assert len(said) == 2, said
+    assert not said[0].get("is_error") and text[0].strip() == "hi", said
+    assert said[1].get("is_error") and text[1].startswith("Exit code 3"), said
+    assert "three" in text[1], said

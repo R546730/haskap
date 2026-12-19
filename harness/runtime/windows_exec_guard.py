@@ -39,7 +39,13 @@
 # - Being debugged: a program sees a debugger (IsDebuggerPresent); _NO_DEBUG_HEAP=1 keeps
 #   Windows from giving it the slow debug heap; every exception is passed back unhandled
 #   (first and second chance), so its own handlers run and a crash is the crash it would have
-#   been. When the launcher ends, every process it debugs ends (kill on exit), as its job does.
+#   been. But one: Windows raises an exception in a debugged process alone when it closes a
+#   handle that is not one, or one that may not be closed (CloseHandle: "If the application is
+#   running under a debugger, the function will throw an exception"). Undebugged the call only
+#   fails, and so it does here (_debugger_only): passed back, it ended the program with that
+#   exception's code, as cmd.exe did at its end in a jail, so Claude Code read "Exit code 8"
+#   (0xC0000008's low byte) for every command its PowerShell tool ran through cmd.
+#   When the launcher ends, every process it debugs ends (kill on exit), as its job does.
 # - A launch whose programs name their pipes as they like (windows_sandbox.new_pipe_names) has
 #   each process given its device map at the same event (``each``); one with no exec check is
 #   debugged for that alone (``WindowsExecGuard.unchecked``): nothing is decided, recorded or
@@ -90,6 +96,12 @@ _CREATE_PROCESS, _EXIT_PROCESS, _LOAD_DLL, _EXCEPTION = 3, 5, 6, 1
 _DBG_CONTINUE, _DBG_EXCEPTION_NOT_HANDLED = 0x00010002, 0x80010001
 # The loader's breakpoint in each new process (and WOW64's second one): the debugger's own.
 _LOADER_BREAKS = (0x80000003, 0x4000001F)
+# What Windows raises from ntdll in a debugged process alone, where an undebugged call returns
+# the error: a handle closed that is not one (STATUS_INVALID_HANDLE), or one that may not be
+# closed (STATUS_HANDLE_NOT_CLOSABLE).
+_DEBUGGER_ONLY = (0xC0000008, 0xC0000235)
+# In a PE image: where the offset of its NT headers is, and where in those its SizeOfImage is.
+_PE_HEADERS_AT, _PE_IMAGE_SIZE = 0x3C, 24 + 56
 _PROCESS_QUERY_INFORMATION, _PROCESS_VM_READ, _PROCESS_DUP_HANDLE = 0x0400, 0x0010, 0x0040
 _DUPLICATE_SAME_ACCESS = 0x2
 _ProcessBasicInformation, _ProcessDebugObjectHandle, _ProcessCommandLine = 0, 30, 60
@@ -186,6 +198,32 @@ def _api():
             fn.restype, fn.argtypes = res, args
         _API = (k, nt)
     return _API
+
+
+_NTDLL = None
+
+
+# Returns: (first, past the last) address of ntdll.dll, read from its image's own headers in this
+#   process: Windows maps it at the same place in every 64-bit process until it restarts.
+def _ntdll_span() -> tuple[int, int]:
+    global _NTDLL
+    if _NTDLL is None:
+        _k, nt = _api()
+        base = int(nt._handle)
+        headers = base + ctypes.c_uint32.from_address(base + _PE_HEADERS_AT).value
+        _NTDLL = (base, base + ctypes.c_uint32.from_address(headers + _PE_IMAGE_SIZE).value)
+    return _NTDLL
+
+
+# Returns: Whether the exception ``record`` (``first``: at its first chance) is one Windows raises
+#   only because the process is debugged (_DEBUGGER_ONLY, from ntdll's handling of the call's
+#   status), which, continued, has the call fail as it would undebugged. One a program raises
+#   itself (RaiseException, elsewhere than in ntdll) is not.
+def _debugger_only(record, first) -> bool:
+    if not first or (int(record.code) & 0xFFFFFFFF) not in _DEBUGGER_ONLY:
+        return False
+    low, high = _ntdll_span()
+    return low <= int(record.address or 0) < high
 
 
 # Returns: Why this computer cannot run the Windows exec check ("" when it can): not Windows,
@@ -376,6 +414,8 @@ class WindowsExecGuard(execve_guard.Decisions):
                     if (record.code == _LOADER_BREAKS[0] and self._calls is not None
                             and self._calls.trap(ev.pid, ev.tid, record.address or 0)):
                         pass                        # the loader's, or a carried call's
+                    elif _debugger_only(record, ev.u.exception.first):
+                        pass                        # the call fails, as it would undebugged
                     elif record.code not in _LOADER_BREAKS:
                         go = _DBG_EXCEPTION_NOT_HANDLED
                 elif ev.code == _EXIT_PROCESS:
