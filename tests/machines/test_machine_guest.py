@@ -244,6 +244,52 @@ def test_a_session_on_the_machine_ships_and_starts_its_broker_there(tmp_path, mo
         s._guest("installed", "x")
 
 
+# The run's private tmp is a short folder of the run's own there, so each socket the machine is
+# given in it (the run's way out, forwarded home) is within a Unix socket's 107 bytes there,
+# however long this PC's folders are; the machine's broker is told that folder as its tmp.
+@WINDOWS
+def test_the_runs_sockets_there_are_in_a_short_folder_of_its_own(tmp_path, monkeypatch):
+    from harness.runtime import winsock_unix
+
+    monkeypatch.setattr(tunnel, "dies_with_parent", list)
+    t = _Transport()
+    g = _guest(t)
+    # (Its input kept readable after the session closes it.)
+    class Kept(io.BytesIO):
+        def close(self):
+            pass
+
+    started, stdin = [], Kept()
+
+    def popen(argv):
+        started.append(argv)
+        return SimpleNamespace(stdin=stdin, stdout=io.BytesIO(b"ready\n"),
+                               stderr=io.BytesIO(), kill=lambda: None, wait=lambda timeout=0: 0)
+
+    s = vm_session.Session(transport=t, popen=popen, guest="PY", backend=g)
+    monkeypatch.setattr(s.m, "_agent", lambda *a, **kw: subprocess.CompletedProcess(a, 3, b"",
+                                                                                    b""))
+    monkeypatch.setattr(s.m, "_ship", lambda real, digest, dest: None)
+    tmp = tmp_path / ("a-long-folder-name-of-this-pc-" * 3) / "t"
+    tmp.mkdir(parents=True)
+    relay = winsock_unix.unix_listen(str(tmp / "relay.sock"), 1)
+    try:
+        s.broker({"op": "launch", "proxy_socket": "/tmp/relay.sock"}, tmp)
+    finally:
+        relay.close()
+    own = f"{BASE}/runs/hx-vm-{s.id}"
+    spec = json.loads(started[0][4])
+    assert spec["reverse"] == [[f"{own}/t/relay.sock", str(tmp / "relay.sock")]]
+    assert len(g.guest_path(tmp / "relay.sock").encode()) > 107
+    conf = json.loads(stdin.getvalue().splitlines()[0])
+    assert conf["private_tmp"] == f"{own}/t"
+    made = next(c for c in t.ran if c.startswith("mkdir -p -m 700"))
+    assert f"{own}/t" in made and "/hx/" not in made
+    # (Its folder there, tmp and all, is removed at the end.)
+    s.close()
+    assert any(c.startswith("rm -rf") and own in c for c in t.ran)
+
+
 def test_the_plans_own_sign_in_is_never_sent_to_the_machine():
     s = vm_session.Session(transport=_Transport(), popen=None, guest="PY",
                            backend=_guest(_Transport()))

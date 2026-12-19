@@ -174,6 +174,10 @@ class Session:
         self._keys_dir: Path | None = None
         self._gate = None
         self._ca_dir: Path | None = None
+        # On a machine: (the run's private tmp here, its short folder there), so each socket in
+        # it is within a Unix socket's 107 bytes there whatever this PC's and the machine
+        # user's folders are named (broker).
+        self._tmp: tuple[Path, str] | None = None
 
     # Has the run's accounts go to the guest as they go to a machine (harness.entries.remote):
     # ``keys`` (intercept.plan of the run's ``manifests``) gives a placeholder for each key
@@ -240,8 +244,16 @@ class Session:
         return subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, env=self.b.subprocess_env())
 
-    # Returns: Where path ``p`` here is in this session's guest.
+    # Returns: Where path ``p`` here is in this session's guest (on a machine, one in the run's
+    #   private tmp in that tmp's short folder there).
     def there(self, p) -> str:
+        if self._tmp is not None:
+            here, at = self._tmp
+            q = Path(p)
+            if q == here:
+                return at
+            if here in q.parents:
+                return f"{at}/{q.relative_to(here).as_posix()}"
         return there(p, self.backend)
 
     # Runs vm_guest's command ``args`` there (``input`` its standard input).
@@ -351,6 +363,11 @@ class Session:
         if request.get("agents_socket"):
             raise VmRefused("its agents each run in a jail of their own, which Haskap does not "
                             f"give in {name(self.backend)} yet")
+        # (Its own folder there: in /tmp in a VM; on a machine in Haskap's folder of the
+        # machine's user, backend.runs_dir, with the run's private tmp in it, short: "t".)
+        own = f"{getattr(self.b, 'runs_dir', '/tmp')}/hx-vm-{self.id}"
+        if hasattr(self.b, "runs_dir"):
+            self._tmp = (Path(tmp), f"{own}/t")
         if self.keys is not None:
             request.update(self._scrubbed(dict(request)))
             if self.keys.swaps and str(request.get("proxy_socket") or "").startswith("/tmp/"):
@@ -371,9 +388,6 @@ class Session:
         tmp = Path(tmp)
         self.push([*self.places, *(f for f in folders
                                    if not any(f == w or w in f.parents for w in self.places))])
-        # (Its own folder there: in /tmp in a VM; on a machine in Haskap's folder of the
-        # machine's user, backend.runs_dir.)
-        own = f"{getattr(self.b, 'runs_dir', '/tmp')}/hx-vm-{self.id}"
         dirs = sorted({self.there(Path(s).parent) for s in socks}
                       | ({self.there(Path(self._record).parent)} if self._record else set())
                       | {own, self.there(tmp)})
