@@ -52,10 +52,13 @@ FACTS = json.dumps({"cpus": 4, "memory_mb": 7900, "gpu": "", "gpu_memory_mb": 0,
 TOOLS = {"qemu": "/usr/bin/qemu-system-x86_64", "qemu_img": "/usr/bin/qemu-img",
          "iso": "/usr/bin/genisoimage", "ssh_keygen": "/usr/bin/ssh-keygen",
          "ssh": "/usr/bin/ssh"}
+# The tests of this PC's VM itself (QEMU with KVM on a Linux host: its unix sockets, waitpid,
+# sparse disk, 0600 files, its image's check): on Windows, where Haskap pins no build of it,
+# each says so with what Haskap says there (kvm_vm.unavailable; that it says it is
+# test_on_windows_haskap_says_this_pcs_vm_is_for_a_linux_pc).
 LINUX_HOST = pytest.mark.skipif(
     sys.platform == "win32",
-    reason="this PC's VM is QEMU with KVM on a Linux host (its unix sockets, waitpid, sparse disk, "
-           "0600 files): on Windows Haskap pins no build of it and says so")
+    reason="Haskap on Windows says: " + (kvm_vm.unavailable() if sys.platform == "win32" else ""))
 
 
 @pytest.fixture(autouse=True)
@@ -228,6 +231,18 @@ def test_the_qemu_version_is_read_from_its_own_words(tmp_path):
 # ---------------------------------------------------------------- the image
 
 
+# On Windows Haskap refuses this PC's VM, with its reason, before anything of it is made.
+@pytest.mark.skipif(sys.platform != "win32", reason="Haskap on Windows only")
+def test_on_windows_haskap_says_this_pcs_vm_is_for_a_linux_pc(monkeypatch):
+    assert kvm_vm.unavailable() == "this PC's Linux VM is for a Linux PC (a Mac has its own Linux VM)"
+    made = []
+    monkeypatch.setattr(kvm_vm, "fetch_image", lambda *a, **k: made.append(a))
+    with pytest.raises(MachineError, match="is for a Linux PC"):
+        kvm_vm.create()
+    assert made == []
+
+
+@LINUX_HOST
 def test_the_image_is_kept_only_with_its_pinned_size_sha256_and_sha512(tmp_path, monkeypatch):
     body = b"qcow2" * 1000
     _pin_bytes(monkeypatch, body)
