@@ -609,10 +609,15 @@ locks, as flock leaves the file readable; a process group is its leader's proces
 signal reaches a Ralph process that listens for it (`ralph loops stop`, its SIGHUP and SIGTERM
 handling) and ends any other with the signal in its exit status; a worktree's links to the
 main loop's memories, specs and tasks are junctions or hard links when Windows allows no
-symbolic link. Its agents run in a ConPTY where Ralph asks for a terminal. Once ralph.exe is
-built, the toolchain, crates and source are removed (the build needs about 2 GB while it
-runs and takes an hour or more on a laptop). Its jail is given your PC's git, which its
-loops and worktrees run, and the review's working copy is a junction to your project.
+symbolic link. Its agents run in a ConPTY where Ralph asks for a terminal. The import
+libraries for the Windows functions its crates link by name (raw-dylib) are made by
+rust-mingw's own dlltool, assembling with the pinned Zig, so that MinGW's linker binds every
+one; Haskap runs it in a short folder, as Cargo's build tree lies past the 260 characters it
+can open. Once ralph.exe is built, the toolchain, crates and source are removed, by a small program
+of Haskap's that reaches files past Windows' 260-character path limit (the build needs about
+2.5 GB while it runs and takes about half an hour on a laptop). Its jail is given your PC's
+git, which its loops and worktrees run, and the review's working copy is a junction to your
+project.
 
 mini-swe-agent runs on Windows x64. The commands it runs (it runs them with `shell=True`, which
 is cmd.exe on Windows) run in the pinned BusyBox's sh, as on Linux they run in `/bin/sh`, each

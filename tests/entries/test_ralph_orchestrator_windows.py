@@ -36,7 +36,7 @@ ADAPTER = ROOT / "adapters" / "ralph_orchestrator_adapter"
 SOURCE = ROOT / "catalog_upstream" / "ralph-orchestrator"
 COMMIT = "7d36cc76495e2145699d0191d35414f0e9d7a801"
 STAND_INS = ("windows/unix_rustc.rs", "windows/unix_std.rs", "windows/unix_nix.rs",
-             "windows/unix_tokio.rs")
+             "windows/unix_tokio.rs", "windows/remove_tree.rs", "windows/dlltool.rs")
 
 
 def _entry() -> registry.Entry:
@@ -137,27 +137,39 @@ def test_every_crate_it_builds_with_is_open_source():
 
 def test_its_build_runs_the_lock_as_it_is_offline_on_one_job():
     b = _build()
-    assert b.source == "ralph-src" and b.toolchains == ("zig",) and b.path == ("rust/bin",)
+    # The dlltool rustc finds first for raw-dylib links is Haskap's (windows/dlltool.rs), which
+    # runs rust-mingw's (GNU import libraries, which MinGW's ld binds right); linked by rustc's
+    # own default linker, not LLD.
+    assert b.source == "ralph-src" and b.toolchains == ("zig",) and b.path == (
+        "ralph-src/haskap-unix", "rust/bin")
     assert b.adapter_files == STAND_INS
     assert b.env["CARGO_BUILD_JOBS"] == "1" and b.env["CARGO_NET_OFFLINE"] == "true"
     assert b.env["CARGO_HOME"].startswith("{source}/")
     assert b.env["RUSTC_WRAPPER"] == "{source}/haskap-unix/unix_rustc.exe"
+    assert "CARGO_ENCODED_RUSTFLAGS" not in b.env and "RUSTFLAGS" not in b.env
     cargo = next(s for s in b.steps if s[0] == "cargo")
     assert cargo[:4] == ("cargo", "build", "--release", "--locked")
     assert "--offline" in cargo and cargo[cargo.index("--target") + 1] == "x86_64-pc-windows-gnu"
     # Cargo reads crates only from the vendored folder, each checked by the lock's checksum.
     first = b.steps[0][2]
     assert "replace-with = 'vendored'" in first and "{install}/ralph-vendor" in first
-    assert '"package"' in first and "Cargo.lock" in first
+    assert '\\"package\\"' in first and "Cargo.lock" in first
     # The stand-ins are compiled from the adapter's copies, for the same target.
     rustc = [s for s in b.steps if s[0] == "rustc"]
     assert [next(a for a in s if a.startswith("{adapter}/")) for s in rustc] == [
-        "{adapter}/windows/unix_rustc.rs", "{adapter}/windows/unix_std.rs",
-        "{adapter}/windows/unix_nix.rs"]
-    assert all(s[s.index("--target") + 1] == "x86_64-pc-windows-gnu" for s in rustc[1:])
-    # Once built, the toolchain, crates and source are removed: only Ralph is kept.
+        "{adapter}/windows/unix_rustc.rs", "{adapter}/windows/dlltool.rs",
+        "{adapter}/windows/unix_std.rs", "{adapter}/windows/unix_nix.rs",
+        "{adapter}/windows/remove_tree.rs"]
+    assert rustc[1][-2:] == ("-o", "{source}/haskap-unix/dlltool.exe")
+    assert all(s[s.index("--target") + 1] == "x86_64-pc-windows-gnu" for s in rustc[2:4])
+    # Once built, the toolchain, crates and source are removed (by remove_tree, which reaches
+    # their files past Windows' path limit): only Ralph is kept.
+    assert rustc[4][-2:] == ("-o", "{adapter}/windows/remove_tree.exe")
     last = b.steps[-1][2]
-    assert "rm -rf rust ralph-vendor ralph-src" in last
+    assert ("'{adapter}/windows/remove_tree.exe' '{install}/rust' '{install}/ralph-vendor' \\\n"
+            "  '{install}/ralph-src'") in last
+    assert 'for d in rust ralph-vendor ralph-src; do test ! -e "$d"; done' in last
+    assert "rm -rf" not in last
     assert b.makes == ("ralph.exe", "LICENSE")
 
 
@@ -172,6 +184,25 @@ def test_the_wrapper_gives_the_stand_ins_to_ralphs_own_crates_alone():
     for name in STAND_INS:
         text = (ADAPTER / name).read_text(encoding="utf-8")
         assert text.startswith(f"// adapters/ralph_orchestrator_adapter/{name}\n"), name
+
+
+# Haskap's dlltool runs MinGW's in a short folder of its own, with the files by their own names
+# there (Cargo's build tree lies past the 260 characters MinGW's can open), and names the Zig
+# toolchain's as for it.
+def test_the_dlltool_runs_mingws_in_a_short_folder_with_zigs_as():
+    src = (ADAPTER / "windows" / "dlltool.rs").read_text(encoding="utf-8")
+    # rust-mingw's dlltool, in the toolchain of the rustc on PATH.
+    assert 'on_path("rustc.exe")' in src and 'on_path("as.exe")' in src
+    assert '"lib/rustlib/x86_64-pc-windows-gnu/bin/self-contained/dlltool.exe"' in src
+    assert 'out.push("-S".into())' in src
+    for given in ('Some("-d" | "--input-def")', 'Some("-l" | "--output-lib")',
+                  "path.file_name()", ".current_dir(&own)", 'env::var_os("TMPDIR")'):
+        assert given in src, given
+    # The library keeps its name: dlltool names its import descriptor's symbols after it, so
+    # one name for every DLL would put all their functions under the first.
+    assert '"i.lib"' not in src
+    assert "fs::copy(own.join(l.file_name().unwrap_or_default()), here.join(l))" in src
+    assert "fs::remove_dir_all(&own)" in src
 
 
 def test_a_build_names_its_adapter_only_with_the_files_it_is_given():
@@ -245,8 +276,8 @@ def test_the_zig_programs_name_a_target_as_zig_does(tmp_path):
     echo.write_text("import json, sys\nprint(json.dumps(sys.argv[1:]))\n", encoding="utf-8")
     prog = tmp_path / "zigcc.py"
     # Zig stood in for by Python running echo.py (as "zig cc" would be run).
-    prog.write_text(source_build._ZIG_PROGRAM.format(zig=sys.executable, sub=str(echo)),
-                    encoding="utf-8")
+    prog.write_text(source_build._ZIG_PROGRAM.format(zig=sys.executable, sub=str(echo),
+                                                     as_=False), encoding="utf-8")
 
     def args(*given: str) -> list[str]:
         out = subprocess.run([sys.executable, str(prog), *given], capture_output=True,
@@ -261,19 +292,20 @@ def test_the_zig_programs_name_a_target_as_zig_does(tmp_path):
     assert args("-I", "x y", "-DX=1") == ["-I", "x y", "-DX=1"]
 
 
-# Zig's dlltool (LLVM's) is given rustc's call of MinGW's without what only MinGW's has.
-def test_the_zig_dlltool_is_given_what_llvms_takes(tmp_path):
+# Zig's as is given MinGW dlltool's call of GNU as as Zig's cc assembling for x86-64 Windows,
+# without GNU as's word-size switch; MinGW's dlltool (rust-mingw's) is the one rustc finds.
+def test_the_zig_as_is_given_what_zigs_cc_takes(tmp_path):
     echo = tmp_path / "echo.py"
     echo.write_text("import json, sys\nprint(json.dumps(sys.argv[1:]))\n", encoding="utf-8")
-    prog = tmp_path / "dlltool.py"
-    prog.write_text(source_build._ZIG_PROGRAM.format(zig=sys.executable, sub=str(echo)).replace(
-        'SUB == "dlltool"', "True"), encoding="utf-8")
-    out = subprocess.run([sys.executable, str(prog), "-d", "k.def", "-D", "kernel32.dll", "-l",
-                          "k.lib", "-m", "i386:x86-64", "-f", "--64", "--no-leading-underscore",
-                          "--temp-prefix", "t"], capture_output=True, text=True, check=True)
-    assert json.loads(out.stdout) == ["-d", "k.def", "-D", "kernel32.dll", "-l", "k.lib", "-m",
-                                      "i386:x86-64"]
-    assert source_build.WINDOWS_ZIG_PROGRAMS == {"dlltool": "dlltool"}
+    prog = tmp_path / "as.py"
+    prog.write_text(source_build._ZIG_PROGRAM.format(zig=sys.executable, sub=str(echo),
+                                                     as_=True), encoding="utf-8")
+    out = subprocess.run([sys.executable, str(prog), "--64", "-o", "dh.o", "dh.s"],
+                         capture_output=True, text=True, check=True)
+    assert json.loads(out.stdout) == ["-c", "-x", "assembler", "-target", "x86_64-windows-gnu",
+                                      "-o", "dh.o", "dh.s"]
+    assert source_build.WINDOWS_ZIG_PROGRAMS == {"as": "cc"}
+    assert "dlltool" not in source_build.WINDOWS_ZIG_PROGRAMS
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows programs")
@@ -316,6 +348,14 @@ def test_the_reviews_working_copy_link_is_a_folder_link(tmp_path):
     assert (link / "a.txt").read_text(encoding="utf-8") == "x"
     # (A junction on Windows: no privilege needed, and reading it is reading the folder.)
     assert os.path.realpath(link) == os.path.realpath(target)
+    if sys.platform == "win32":
+        assert os.path.isjunction(link)
+        # Made by the file system's own call, not _winapi.CreateJunction, which asks for a
+        # privilege a jail's token cannot take; a link that cannot be made is not left behind.
+        src = (ADAPTER / "shim" / "haskap_ralph_review.py").read_text(encoding="utf-8")
+        assert "CreateJunction(" not in src and "0x000900A4" in src
+        with pytest.raises(OSError):
+            review.junction(target, tmp_path / "no-such-folder" / "link")
 
 
 # ------------------------------------------------------------------ the built ralph.exe
@@ -452,8 +492,15 @@ def test_the_built_ralph_stops_on_sigterm_and_ends_its_agent(tmp_path):
     try:
         lock = json.loads((ws / ".ralph" / "loop.lock").read_text(encoding="utf-8"))
         assert lock["pid"] == proc.pid
-        listed = _run(ws, "loops", "list")
-        assert listed.returncode == 0 and str(proc.pid) in listed.stdout + listed.stderr, listed
+        # loops list finds its process alive: by its registry entry, else by the lock (the
+        # primary loop).
+        reg = ws / ".ralph" / "loops.json"
+        ids = [x["id"] for x in (json.loads(reg.read_text(encoding="utf-8"))["loops"]
+                                 if reg.is_file() else []) if x["pid"] == proc.pid]
+        listed = _run(ws, "loops", "list", "--json")
+        assert listed.returncode == 0, listed
+        assert [(r["id"], r["status"]) for r in json.loads(listed.stdout)] == [
+            ((ids or ["(primary)"])[0], "running")]
         assert _running(agent)
         assert _signal(proc.pid, 15)
         proc.wait(timeout=60)

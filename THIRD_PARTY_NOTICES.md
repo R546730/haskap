@@ -2120,11 +2120,12 @@ in Haskap requires it. The Android SDK is what Android Skills (below) needs.
   source, unmodified (GitHub's archive of it, pinned by sha256), at install in Windows'
   sandbox with no network, and keeps only ralph.exe, its LICENSE and README. The build uses
   **Rust** 1.100.0 for x86_64-pc-windows-gnu (rustc, cargo, the standard library and
-  rust-mingw, MinGW-w64's linker and runtime; The Rust Project Developers, MIT OR Apache-2.0,
-  with the third-party licences its COPYRIGHT names; MinGW-w64's runtime under its own
-  permissive licences), the Rust project's own builds from static.rust-lang.org, each pinned by
-  the sha256 its channel file records and removed once Ralph is built; the pinned **Zig**
-  0.17.1 (MIT) as the C compiler of ring's C code; and the 531 crates its Cargo.lock names, each
+  rust-mingw, MinGW-w64's linker, dlltool and runtime; The Rust Project Developers, MIT OR
+  Apache-2.0, with the third-party licences its COPYRIGHT names; GNU binutils' ld and dlltool
+  GPL-3.0, run as programs; MinGW-w64's runtime under its own permissive licences), the Rust
+  project's own builds from static.rust-lang.org, each pinned by the sha256 its channel file
+  records and removed once Ralph is built; the pinned **Zig** 0.17.1 (MIT) as the C compiler of
+  ring's C code and the assembler of dlltool's import libraries; and the 531 crates its Cargo.lock names, each
   crates.io's own .crate file pinned by the checksum the lock records, compiled into ralph.exe
   under their own open-source licences, listed with each crate in
   `adapters/ralph_orchestrator_adapter/crate-licences.jsonl` (MIT, Apache-2.0, BSD, ISC, Zlib,

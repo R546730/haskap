@@ -80,8 +80,8 @@ install:
   extra:
     windows-x64:
       # Rust 1.100.0 for x86_64-pc-windows-gnu (the build only; removed once Ralph is built):
-      # rustc, cargo, the standard library and rust-mingw (MinGW's linker and C runtime Rust
-      # links a Windows program with, so nothing of the computer's own is used and no admin
+      # rustc, cargo, the standard library and rust-mingw (MinGW's linker, dlltool and C runtime
+      # Rust links a Windows program with, so nothing of the computer's own is used and no admin
       # install of Microsoft's build tools is needed), each the Rust project's own, by the
       # sha256 in static.rust-lang.org/dist/2026-11-12/channel-rust-stable.toml.
       - {url: https://static.rust-lang.org/dist/2026-11-12/rustc-1.100.0-x86_64-pc-windows-gnu.tar.xz,
@@ -1868,10 +1868,15 @@ install:
     windows-x64:
       - name: Ralph Orchestrator 2.12.0
         source: ralph-src
-        path: [rust/bin]
+        # First on its PATH, the dlltool rustc runs for raw-dylib links (windows/dlltool.rs):
+        # rust-mingw's own (beside rustc), making GNU import libraries, which MinGW's linker
+        # binds right even with several for one DLL (Zig's dlltool, LLVM's, makes ones it
+        # leaves some functions of unbound), run in a short folder (Cargo's build tree lies
+        # past the 260 characters it can open) with the Zig toolchain's as.
+        path: [ralph-src/haskap-unix, rust/bin]
         toolchains: [zig]
         adapter_files: [windows/unix_rustc.rs, windows/unix_std.rs, windows/unix_nix.rs,
-                        windows/unix_tokio.rs]
+                        windows/unix_tokio.rs, windows/remove_tree.rs, windows/dlltool.rs]
         env:
           CARGO_TARGET_DIR: "{source}/target"
           CARGO_HOME: "{source}/.cargo-home"
@@ -1895,6 +1900,8 @@ install:
               cp '{adapter}/windows/unix_tokio.rs' haskap-unix/unix_tokio.rs
           - [rustc, --edition, "2021", -O, "{adapter}/windows/unix_rustc.rs",
              -o, "{source}/haskap-unix/unix_rustc.exe"]
+          - [rustc, --edition, "2021", -O, "{adapter}/windows/dlltool.rs",
+             -o, "{source}/haskap-unix/dlltool.exe"]
           - [rustc, --crate-type, rlib, --crate-name, haskap_unix_std, --edition, "2021", -O,
              --target, x86_64-pc-windows-gnu, "{adapter}/windows/unix_std.rs",
              -o, "{source}/haskap-unix/libhaskap_unix_std.rlib"]
@@ -1902,6 +1909,11 @@ install:
              --target, x86_64-pc-windows-gnu, "{adapter}/windows/unix_nix.rs",
              --extern, "haskap_unix_std={source}/haskap-unix/libhaskap_unix_std.rlib",
              -o, "{source}/haskap-unix/libhaskap_unix_nix.rlib"]
+          # (What removes the toolchain, crates and source once Ralph is built: their deepest
+          # files are past Windows' path limit, which BusyBox's rm cannot reach. Kept in the
+          # build's scratch, removed with it.)
+          - [rustc, --edition, "2021", -O, "{adapter}/windows/remove_tree.rs",
+             -o, "{adapter}/windows/remove_tree.exe"]
           - [cargo, build, --release, --locked, --offline, -p, ralph-cli, --bin, ralph,
              --target, x86_64-pc-windows-gnu]
           - - sh
@@ -1911,7 +1923,9 @@ install:
               cp target/x86_64-pc-windows-gnu/release/ralph.exe '{install}/ralph.exe'
               cp LICENSE README.md '{install}/'
               cd '{install}'
-              rm -rf rust ralph-vendor ralph-src
+              '{adapter}/windows/remove_tree.exe' '{install}/rust' '{install}/ralph-vendor' \
+                '{install}/ralph-src'
+              for d in rust ralph-vendor ralph-src; do test ! -e "$d"; done
         makes: [ralph.exe, LICENSE]
 entry_points:
   - id: review

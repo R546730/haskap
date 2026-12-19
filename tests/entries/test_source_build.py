@@ -5,7 +5,8 @@
 #   nothing it makes; its builds are part of the installation's pin; its sandbox has no
 #   network, binds the installation at the path it will have, hides the computer's own
 #   compilers and gives only the build's own settings; a link the build leaves leading out of
-#   the installation is refused; and, where Trail of Bits Skills is
+#   the installation is refused; on Windows a program it made loses the sandbox's low
+#   integrity label; and, where Trail of Bits Skills is
 #   installed, the real sandbox builds AFL++ 5.03c from its pinned source on the pack's own
 #   LLVM, its own build check (an afl-cc program's instrumentation seen by afl-showmap)
 #   passing, and installs afl-fuzz and afl-clang-fast; and Game Dev Skills' selene for Linux ARM
@@ -357,3 +358,28 @@ def test_the_sandbox_builds_selene_from_its_pinned_source_and_crates(tmp_path):
     out = subprocess.run([str(selene), "a.lua"], cwd=tmp_path / "lint", capture_output=True,
                          text=True, timeout=60, check=False)
     assert "unused_variable" in out.stdout and "undefined_variable" in out.stdout, out.stdout
+
+
+# On Windows a program a build made in Windows' sandbox carries the low integrity label (and
+# would run at low integrity, unable to write the folders it is given): each is replaced by
+# Haskap's own copy, with its bytes and without the label; other files are left as they are.
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' integrity labels")
+def test_a_windows_build_s_programs_lose_the_sandbox_s_low_label(tmp_path):
+    work = tmp_path / "work"
+    (work / "bin").mkdir(parents=True)
+    exe, data = work / "bin" / "tool.exe", work / "notes.txt"
+    exe.write_bytes(b"MZ program")
+    data.write_text("notes", encoding="utf-8")
+
+    def label(p: Path) -> str:
+        return subprocess.run(["icacls", str(p)], capture_output=True, text=True,
+                              check=True).stdout
+
+    for p in (exe, data):
+        subprocess.run(["icacls", str(p), "/setintegritylevel", "low"], capture_output=True,
+                       check=True)
+        assert "Low Mandatory Level" in label(p)
+    source_build._unlabelled_programs(work)
+    assert "Low Mandatory Level" not in label(exe) and exe.read_bytes() == b"MZ program"
+    assert "Low Mandatory Level" in label(data)
+    assert sorted(p.name for p in work.rglob("*")) == ["bin", "notes.txt", "tool.exe"]

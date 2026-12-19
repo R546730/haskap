@@ -20,7 +20,7 @@
 #   it builds with, Ralph Orchestrator's Windows stand-ins), copied into its scratch, which its
 #   steps and env name as "{adapter}". On Windows (Windows' sandbox, harness.runtime
 #   .windows_jail) Zig's cc, c++, ar and ranlib are programs (cc.exe ...) that give Zig a clang
-#   target of four parts as its own three.
+#   target of four parts as its own three, with an as (Zig's cc assembling) for MinGW's dlltool.
 # Used by: harness.entries.install (_release, lock_sha256), tests/entries/test_source_build.py,
 #   tests/entries/test_ralph_orchestrator_windows.py.
 
@@ -39,10 +39,11 @@ from harness.runtime.toolchain_install import InstallError
 
 # The programs a build's "zig" toolchain gives, each the pinned Zig's own subcommand.
 ZIG_PROGRAMS = {"cc": "cc", "c++": "c++", "ar": "ar", "ranlib": "ranlib"}
-# And on Windows its dlltool (LLVM's, `zig dlltool`), which Rust's windows-gnu target runs to
-# make a Windows DLL's import library (a crate's raw-dylib links): MinGW's own needs an
-# assembler that no build has.
-WINDOWS_ZIG_PROGRAMS = {"dlltool": "dlltool"}
+# And on Windows an assembler, as (GNU as's arguments, given to Zig's clang as assembler
+# source for x86-64 Windows), which MinGW's dlltool runs: Rust's windows-gnu target runs that
+# dlltool (rust-mingw's) to make a Windows DLL's import library (a crate's raw-dylib links),
+# whose GNU form MinGW's linker binds right even with several for one DLL.
+WINDOWS_ZIG_PROGRAMS = {"as": "cc"}
 # The computer's own compiler drivers, hidden from a build (bound over with an empty file).
 HIDDEN = ("cc", "c++", "gcc", "g++", "cpp", "clang", "clang++", "c89", "c99", "ocamlfind",
           "ocamlopt", "ocamlc", "rustc", "cargo")
@@ -110,12 +111,10 @@ def _tools(b, shared: Path) -> tuple[list[str], dict[str, str], list[Path]]:
 # What a Windows build's Zig program runs (its Zig and subcommand filled in): Zig's own
 # subcommand with the arguments it was given, a clang target of four parts
 # (x86_64-pc-windows-gnu, as Rust's cc crate names one) given as Zig names it, without the
-# vendor (x86_64-windows-gnu); for dlltool, without the arguments only MinGW's has (its
-# assembler's flags, its temporary files' prefix, its leading-underscore switch, which
-# x86-64 has no use for). It exits with Zig's status.
+# vendor (x86_64-windows-gnu); for as, Zig's cc assembling its files for x86-64 Windows,
+# without GNU as's word-size switch. It exits with Zig's status.
 _ZIG_PROGRAM = """import subprocess, sys
-ZIG, SUB = {zig!r}, {sub!r}
-GNU_ONLY = {{"-f": 1, "--temp-prefix": 1, "--no-leading-underscore": 0}}
+ZIG, SUB, AS = {zig!r}, {sub!r}, {as_!r}
 
 
 def target(t):
@@ -125,15 +124,16 @@ def target(t):
 
 args, rest = [], iter(sys.argv[1:])
 for a in rest:
-    if SUB == "dlltool" and (a in GNU_ONLY or a.startswith("--temp-prefix=")):
-        for _ in range(GNU_ONLY.get(a, 0)):
-            next(rest, None)
+    if AS and a in ("--64", "--32"):
+        continue
     elif a in ("-target", "--target"):
         args += ["-target", target(next(rest, ""))]
     elif a.startswith("--target="):
         args += ["-target", target(a.split("=", 1)[1])]
     else:
         args.append(a)
+if AS:
+    args = ["-c", "-x", "assembler", "-target", "x86_64-windows-gnu", *args]
 sys.exit(subprocess.call([ZIG, SUB, *args]))
 """
 
@@ -145,8 +145,8 @@ def _zig_program(exe: Path, zig: Path, sub: str) -> None:
     from harness.runtime import windows_launcher
     from harness.subscription import codex_runtime
 
-    windows_launcher.write_program(exe, codex_runtime.system_python(),
-                                   _ZIG_PROGRAM.format(zig=str(zig), sub=sub))
+    windows_launcher.write_program(exe, codex_runtime.system_python(), _ZIG_PROGRAM.format(
+        zig=str(zig), sub=sub, as_=exe.stem == "as"))
 
 
 # Returns: The bwrap arguments hiding the computer's own compilers: each found in /usr/bin,
@@ -167,7 +167,8 @@ def _hide_compilers(empty: Path) -> list[tuple[str, ...]]:
 # with ``scratch`` for its home, temporary files and logs; ``extra_ro`` are more folders it
 # reads (a test's installation it links its pinned compilers from).
 #   On Windows in Windows' sandbox (harness.runtime.windows_jail), its installation seen where
-#   it is being made.
+#   it is being made; each program it made (a .exe) is then replaced by Haskap's own copy
+#   (_unlabelled_programs).
 # Errors: InstallError on macOS (no sandbox to build in), when bubblewrap is missing, its
 #   source folder is missing, a step fails or times out, or it did not make what it names.
 def build(entry, b, work: Path, dest: Path, scratch: Path,
@@ -269,7 +270,23 @@ def build(entry, b, work: Path, dest: Path, scratch: Path,
         raise InstallError(f"refused: building {b.name} did not make {', '.join(missing_made)}: "
                            f"{_tail(log)}")
     _no_link_out(work, b.name)
+    if windows:
+        _unlabelled_programs(work)
     file_lock.rmtree(scratch, ignore_errors=True)
+
+
+# Replaces each program (a .exe) under ``work`` with a copy of it Haskap writes: a file Windows'
+#   sandbox writes carries Windows' low integrity label, and a program so labelled runs at low
+#   integrity, unable to write the folders it is given; a copy is labelled as its folder is.
+# Side effects: Rewrites those files in place (a copy beside each, renamed over it).
+def _unlabelled_programs(work: Path) -> None:
+    for folder, _dirs, files in os.walk(work):
+        for n in files:
+            if n.lower().endswith(".exe"):
+                made = Path(folder) / n
+                copy = made.with_name(f".{n}.haskap-copy")
+                shutil.copyfile(made, copy)
+                os.replace(copy, made)
 
 
 # Refuses what build ``name`` left in installation folder ``work`` when any link in it leads
