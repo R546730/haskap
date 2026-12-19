@@ -415,18 +415,22 @@ def test_an_entry_on_every_default_platform_declares_no_platform_limit():
     assert limited(one)
 
 
-def test_every_need_but_a_display_and_a_browser_is_refused_on_windows_with_its_reason(
+def test_every_need_but_a_display_a_browser_and_a_gpu_is_refused_on_windows_with_its_reason(
         monkeypatch):
     import sys
 
     from harness.entries import needs
+    from harness.runtime import windows_gpu
 
     monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(windows_gpu, "adapters", lambda: [windows_gpu.Adapter(
+        "a GPU", windows_gpu.INTEL, 1, 1 << 30, 1)])
     for need in needs.NEEDS:
         why = needs.problem(need)
-        if need in ("display", "browser"):
-            # A desktop of the launch's own (display.WindowsDesktop), and the relay's browser
-            # in an AppContainer of its own (browser_relay): nothing to refuse.
+        if need in ("display", "browser", "gpu"):
+            # A desktop of the launch's own (display.WindowsDesktop), the relay's browser in an
+            # AppContainer of its own (browser_relay), and this PC's GPU, which every
+            # AppContainer reaches (windows_gpu): nothing to refuse.
             assert why == ""
             continue
         if need == "machine-appliance":

@@ -2419,7 +2419,7 @@ class Broker:
                 readable=readable, sockets=given, also_ports=(PROXY_PORT,),
                 memory_mb=int(m.compute.memory_mb or 4096), socket_dir=self.private_tmp,
                 # The GPU for its containers when it takes one and this computer has one.
-                devices=[a for op, a, *_ in _gpu_mounts(m) if op == "--dev-bind"])
+                devices=[g[1] for g in _gpu_mounts(m) if g[0] == "--dev-bind"])
         except podman_engine.DaemonError as exc:
             raise Refused(f"{m.name}'s container daemon could not start: {exc}") from exc
 
@@ -4157,7 +4157,10 @@ def _container_root(m) -> tuple[jail.Root | None, dict[str, str]]:
 
 
 # Returns: The jail arguments giving an entry this computer's GPU (harness.runtime.gpu)
-#   when its manifest asks for it and there is one; none otherwise.
+#   when its manifest asks for it and there is one; none otherwise. On Windows the jail's GPU
+#   group (windows_jail.GPU_MOUNT) when this PC has a hardware display adapter
+#   (harness.runtime.windows_gpu): an AppContainer reaches it through the graphics kernel with
+#   nothing granted, so the group only records that the run was given it.
 # Errors: Refused when it requires a GPU and there is none it may use.
 def _gpu_mounts(m) -> list[tuple[str, ...]]:
     from harness.entries import needs
@@ -4165,6 +4168,15 @@ def _gpu_mounts(m) -> list[tuple[str, ...]]:
     mode = needs.gpu_mode(m)
     if mode == "none":
         return []
+    if sys.platform == "win32":
+        from harness.runtime import windows_gpu, windows_jail
+
+        why = windows_gpu.problem()
+        if why:
+            if mode == "required":
+                raise Refused(f"{m.name} {why}")
+            return []
+        return [(windows_jail.GPU_MOUNT,)]
     from harness.runtime import gpu
 
     found = gpu.devices()

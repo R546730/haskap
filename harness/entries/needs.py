@@ -157,6 +157,7 @@ _RUNTIME_REASONS = (
     N_("a memory limit could not be read on this Mac ({why})"),
     N_("needs a GPU, and this computer has no GPU device this user may use (no /dev/dri render "
        "node, /dev/kfd or /dev/nvidia* it can open)"),
+    N_("needs a GPU, and this PC has no hardware display adapter Windows lists (DXGI) for it"),
 )
 
 
@@ -246,19 +247,23 @@ WINDOWS_REFUSALS = {
     "machine-appliance": N_("needs a machine with a container daemon of its own (real Docker) to "
                             "run its appliance; add a Linux machine in Machines and Haskap runs it "
                             "there"),
-    "gpu": N_("needs a GPU passed into its sandbox, and Haskap's Windows sandbox (an "
-              "AppContainer) is given no GPU access"),
 }
 
 
 # Returns: Why this Windows PC cannot give ``need`` ("" when it can): a display is a desktop
 #   of the launch's own, and a browser the pinned Chrome Headless Shell in an AppContainer of its
 #   own behind the relay (harness.runtime.browser_relay), which the Windows sandbox makes
-#   wherever it runs; every other need is refused for now (WINDOWS_REFUSALS).
+#   wherever it runs; the GPU is given where this PC has a hardware display adapter
+#   (harness.runtime.windows_gpu: an AppContainer reaches it through the graphics kernel); every
+#   other need is refused for now (WINDOWS_REFUSALS).
 # Errors: ValueError for a need Haskap does not have.
 def windows_problem(need: str) -> str:
     if need not in NEEDS:
         raise ValueError(f"unknown sandbox need {need!r}")
+    if need == "gpu":
+        from harness.runtime import windows_gpu
+
+        return _said(windows_gpu.problem())
     if need not in WINDOWS_REFUSALS:
         return ""
     return kept(known_saying(WINDOWS_REFUSALS[need]))

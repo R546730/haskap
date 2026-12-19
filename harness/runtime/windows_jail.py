@@ -91,6 +91,12 @@ INTERNET_MOUNT = "--haskap-internet"
 # The mount group that runs the jail's program on a terminal of its own, its launcher's input and
 # output (harness.runtime.windows_terminal).
 TERMINAL_MOUNT = "--haskap-terminal"
+# The mount group that gives a run this PC's GPU, where a Linux jail is given its device nodes
+# (harness.runtime.gpu, --dev-bind): Windows lets every AppContainer use the GPU through the
+# graphics kernel already (harness.runtime.windows_gpu says what that needs and why nothing is
+# granted for it), so the jail is not widened; the plan records that the run was given it
+# ("gpu").
+GPU_MOUNT = "--haskap-gpu"
 # The places a Linux jail makes for itself, mapped to folders of this launch.
 JAIL_ROOTS = ("/run", "/tmp")
 # The loopback port a Linux jail's forwarder listens on (harness.entries.broker.PROXY_PORT):
@@ -674,6 +680,7 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
     desktop = False
     internet = False
     terminal = False
+    gpu = False
     # (socket, the port it is named by) of each SERVE_MOUNT.
     served: list[tuple[str, int]] = []
 
@@ -751,6 +758,9 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
             internet = True
         elif op == TERMINAL_MOUNT and len(g) == 1:
             terminal = True
+        elif op == GPU_MOUNT and len(g) == 1:
+            # The GPU (windows_gpu): nothing to grant, recorded in its plan.
+            gpu = True
         elif op == SERVE_MOUNT and len(g) == 3 and str(g[2]).isdigit():
             served.append((g[1], int(g[2])))
         else:
@@ -923,6 +933,8 @@ def _build(layout: JailSpec, inner: Sequence[str], home: str, scratch: Path, nam
         plan["desktop"] = True
     if terminal:
         plan["terminal"] = True
+    if gpu:
+        plan["gpu"] = True
     if serves:
         plan["serves"] = serves
     if targets:

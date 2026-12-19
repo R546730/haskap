@@ -1188,8 +1188,17 @@ GPU_MARK = ".haskap-gpu-environment"
 
 
 # Returns: Whether this computer has an NVIDIA GPU this user may use: its driver's control
-#   node and a GPU's node among the GPU device nodes a jail is given (harness.runtime.gpu).
+#   node and a GPU's node among the GPU device nodes a jail is given (harness.runtime.gpu); on
+#   Windows an NVIDIA display adapter (a WDDM one, which a jail reaches) with NVIDIA's CUDA
+#   driver installed (harness.runtime.windows_gpu).
 def nvidia_here() -> bool:
+    if sys.platform == "win32":
+        from harness.runtime import windows_gpu
+
+        try:
+            return any(a.cuda() for a in windows_gpu.adapters())
+        except OSError:
+            return False
     if not sys.platform.startswith("linux"):
         return False
     from harness.runtime import gpu
