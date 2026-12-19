@@ -258,10 +258,14 @@ def test_the_first_boot_installs_from_the_snapshot_and_gives_no_sudo():
     # In force in the boot that goes on with the setup, not only from the next one, and the
     # user's manager running for its logins.
     assert "systemctl restart nftables.service" in qemu
-    assert "loginctl enable-linger haskap" in qemu and "systemctl start user@1000.service" in qemu
+    # (Started again after the packages: Haskap's SSH logins during this boot started it
+    # before its bus was installed.)
+    assert "loginctl enable-linger haskap" in qemu
+    assert "systemctl restart user@1000.service" in qemu
+    assert qemu.index("dbus-user-session") < qemu.index("systemctl restart user@1000.service")
     held = windows_vm.first_boot_script("20261123T000000Z", qemu=True, memory_mb=1024)
     assert "user-1000.slice.d/50-haskap.conf" in held and "MemoryMax=1024M" in held
-    assert held.index("MemoryMax=1024M") < held.index("systemctl start user@1000.service")
+    assert held.index("MemoryMax=1024M") < held.index("systemctl restart user@1000.service")
     with pytest.raises(MachineError):
         windows_vm.first_boot_script("latest")
 
@@ -322,7 +326,7 @@ def test_the_qemu_guest_holds_its_users_slice_to_the_setting_at_each_boot():
     script = windows_vm.first_boot_script("20261123T000000Z", qemu=True, memory_mb=1024)
     assert windows_vm.BOOT_LIMIT in script and windows_vm.BOOT_UNIT in script
     assert script.index("systemctl enable haskap-slice-limit.service") \
-        < script.index("systemctl start user@1000.service")
+        < script.index("systemctl restart user@1000.service")
     assert windows_vm.BOOT_UNIT not in windows_vm.first_boot_script("20261123T000000Z")
     unit = windows_vm.BOOT_UNIT_TEXT
     assert "Before=user@1000.service" in unit and f"ExecStart={windows_vm.BOOT_LIMIT}" in unit

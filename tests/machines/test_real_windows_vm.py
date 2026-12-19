@@ -7,10 +7,10 @@
 #   has a working bubblewrap sandbox (user and network namespaces), and the link carries a
 #   socket each way, and runs catalog entries (mutmut's and mini-SWE-agent's interpreters on
 #   a probe) through Haskap's broker in their jails there, a model's way out carried home
-#   to a stand-in; on WSL only Haskap's own
-#   distribution was made, and it is gone afterwards.
-#   It downloads the pins (about 30 MB for WSL; 540 MB for QEMU) and takes several minutes (an
-#   hour or more for QEMU's first boot). The downloads need the network the test session
+#   to a stand-in; a memory setting changed after setup holds at its next start; on WSL
+#   only Haskap's own distribution was made, and it is gone afterwards.
+#   It downloads the pins (about 30 MB for WSL; 540 MB for QEMU) and takes several minutes
+#   (about 20 for QEMU, its first boot about 8, on a 2026 laptop). The downloads need the network the test session
 #   otherwise closes: run it with HASKAP_LIVE_PROVIDER_TESTS=1 too.
 # Used by: pytest, by hand (scripts/run_tests.py collects it; it skips without the variable).
 
@@ -33,12 +33,17 @@ pytestmark = pytest.mark.skipif(
     reason="sets up a real VM: HASKAP_REAL_WINDOWS_VM=1 on Windows")
 
 
+# The settings folder the VM was set up with (its SSH keys and pinned host key are there).
+_SET_UP_WITH: dict[str, str] = {}
+
+
 # (Its Haskap data is the tests' scratch one (tests/conftest.py), so its distribution's name,
 # made from that folder, is never the person's VM's.)
 @pytest.fixture(scope="module")
 def vm():
     from harness.machines import windows_vm
 
+    _SET_UP_WITH["XDG_CONFIG_HOME"] = os.environ.get("XDG_CONFIG_HOME", "")
     try:
         backend = os.environ.get("HASKAP_REAL_WINDOWS_VM_BACKEND", "wsl")
         # The least memory the setting allows; QEMU's emulated guest with one core (one
@@ -59,7 +64,15 @@ def vm():
               f"disk {windows_vm.disk_bytes() // (1 << 20)} MB")
         yield windows_vm
     finally:
+        os.environ["XDG_CONFIG_HOME"] = _SET_UP_WITH["XDG_CONFIG_HOME"]
         print(windows_vm.remove())
+
+
+# Each test uses the VM with the settings folder it was set up with, not the fresh one
+# tests/conftest.py gives each test (_own_state_dir), or QEMU's SSH would have no key.
+@pytest.fixture(autouse=True)
+def _vms_settings(vm, _own_state_dir, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", _SET_UP_WITH["XDG_CONFIG_HOME"])
 
 
 # Returns: ``command``'s result in the guest, as its user (windows_vm.run), within ten minutes.
@@ -236,6 +249,17 @@ def test_a_catalog_entry_runs_in_its_jail_there(vm, tmp_path, entry_id):
         assert execs.is_file() and execs.read_text(encoding="utf-8").count("\n") > 0
     else:
         assert "200" in str(probe["way_out"]), probe
+
+
+# A memory setting changed after setup holds the user's slice from the VM's next start (on
+# QEMU its boot unit reads what QEMU gives, as nothing runs as root there after setup).
+def test_a_memory_change_applies_at_the_next_start(vm):
+    vm.save_settings({"memory_mb": 1280})
+    vm.stop()
+    vm.start()
+    p = _run(vm, "systemctl show -p MemoryMax --value user-1000.slice; "
+                 "systemctl show -p MemorySwapMax --value user-1000.slice")
+    assert p.stdout.split() == [str(1280 * 1024 * 1024), "0"], p.stdout + str(p.stderr)
 
 
 # On WSL only Haskap's own distribution is made, and stopping it stops it alone.

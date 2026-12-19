@@ -598,8 +598,10 @@ def first_boot_script(snapshot: str, qemu: bool = False, memory_mb: int = 0) -> 
                   f"chmod 0755 {BOOT_LIMIT}", "systemctl daemon-reload",
                   "systemctl enable haskap-slice-limit.service",
                   "systemctl start haskap-slice-limit.service",
-                  # USER's manager running from now on (its login over SSH needs it).
-                  f"loginctl enable-linger {USER}", f"systemctl start user@{UID}.service"]
+                  # USER's manager running from now on (its login over SSH needs it), started
+                  # again: Haskap's SSH probes during this boot started it before its bus
+                  # (dbus-user-session) was installed, and it would run on without one.
+                  f"loginctl enable-linger {USER}", f"systemctl restart user@{UID}.service"]
     return "\n".join(lines) + "\n"
 
 
