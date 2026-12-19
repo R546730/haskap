@@ -1993,9 +1993,31 @@ def _read_body(resp, part: Path, hasher, size: int, size_pin: int, url: str,
 # through _tar_filter: no link or path leading out, no special file). ``unpacked`` (when
 # given): a folder of the installation's own temporary space where a Windows installer,
 # 7z archive or package is kept once unpacked, by its sha256, for the next download pinning
-# the same file (its other folders) to be placed from it (_windows_unpacked).
+# the same file (its other folders) to be placed from it (_windows_unpacked). A download with
+# ``shared_base`` then has its programs and DLLs marked so (_shared_base).
 # Errors: InstallError when an archive is refused or cannot be unpacked.
 def _place(d, got: Path, work: Path, unpacked: Path | None = None) -> None:
+    _placed(d, got, work, unpacked)
+    if getattr(d, "shared_base", False):
+        _shared_base(d, work / d.to)
+
+
+# Marks the programs and DLLs download ``d`` placed at ``target`` (its file, or its folder:
+#   the members its ``only`` names there, else all of it) to take the address Windows chooses
+#   for them (harness.entries.pe_base, a download's shared_base).
+def _shared_base(d, target: Path) -> None:
+    from harness.entries import pe_base
+
+    if target.is_dir() and d.only:
+        named = [target.joinpath(*PurePosixPath(m).parts[d.strip:]) for m in d.only]
+        pe_base.mark([p for p in named if p.exists()])
+    else:
+        pe_base.mark([target])
+
+
+# Places the checked download ``got`` as _place says, before any marking.
+# Errors: InstallError when an archive is refused or cannot be unpacked.
+def _placed(d, got: Path, work: Path, unpacked: Path | None = None) -> None:
     target = work / d.to
     if d.unpack == "file":
         target.parent.mkdir(parents=True, exist_ok=True)

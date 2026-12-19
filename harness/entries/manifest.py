@@ -246,6 +246,14 @@ class Download(_Strict):
     debs: bool = False
     # Its exact size in bytes, checked as it is downloaded (0: not pinned; the sha256 is).
     size: int = Field(default=0, ge=0)
+    # Windows: each program and DLL it places that asks for a fixed address (a PE file whose
+    #   header lacks DYNAMIC_BASE, its relocations kept) is marked to take the address Windows
+    #   chooses for it instead, that bit of its header alone (harness.entries.pe_base). In an
+    #   AppContainer, Haskap's jail, Windows loads such a file at a new address in every
+    #   process; one it chooses is the same in each. An MSYS2 (Cygwin) program, whose fork
+    #   copies the child's memory from its parent by address, can fork there only so (a pack's
+    #   MSYS2 bash: sandbox.windows_msys). With ``only``, the files it names alone.
+    shared_base: bool = False
 
     @field_validator("url")
     @classmethod
@@ -1750,6 +1758,12 @@ class Sandbox(_Strict):
     # is changed (harness.runtime.windows_jail WinJail.lists_above). For a skill pack, its
     # host's run. Other systems ignore it.
     windows_lists_above: bool = False
+    # Windows only: its programs include MSYS2's (a pack's pinned bash, for hook scripts
+    # BusyBox's shell cannot run), whose runtime makes the folders of its named objects and its
+    # pipes by names a Windows sandbox refuses: each is then made the sandbox's own, and no
+    # program is changed (harness.runtime.windows_msys_names). For a skill pack, its host's run.
+    # Other systems ignore it.
+    windows_msys: bool = False
     # Windows only: its programs reach the public web themselves and take no proxy setting
     # (SteamCMD: its own update downloads and its Steam connections), which a Windows sandbox,
     # whose only way out is Haskap's proxy, would leave with no network at all: their name
