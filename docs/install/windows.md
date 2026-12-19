@@ -692,7 +692,9 @@ chooses QEMU even where WSL 2 is there.
 `tests/machines/test_real_windows_vm.py` sets one up for real in a scratch data folder and
 removes it afterwards (`HASKAP_REAL_WINDOWS_VM_BACKEND=qemu` for QEMU). On WSL 2.7.13 under
 Windows 11 it first passed on 2026-12-18: set up in about two and a half minutes, 520 MB of
-disk, a socket round trip over the link in under a second.
+disk, a socket round trip over the link in under a second. QEMU passed on 2026-12-19 with
+1 GB and one core: set up in about nine minutes, about 930 MB of disk, its first catalog
+entry installed there in about three minutes.
 
 ## What does not work on Windows yet
 
