@@ -6,8 +6,8 @@
 #   x64), no setting of Haskap's; its upstream copy pinned; its brief; and, where it is installed
 #   and this computer's sandbox can start, the real jail rendering a small composition with the
 #   brief's own commands (pointed at the pinned Chrome and FFmpeg through HyperFrames's
-#   documented variables), with no network, to an MP4 (not yet on Windows, where Chrome's
-#   DevTools pipe does not connect in the sandbox).
+#   documented variables and with Chrome's own sandbox off by its own switch, as for Haskap's
+#   browser relay), with no network, to an MP4.
 # Used by: pytest (scripts/run_tests.py collects it). A jailed render is skipped where the
 #   entry is not installed (`harness entries install hyperframes`) or no sandbox can start.
 
@@ -66,11 +66,32 @@ def test_it_is_a_sound_pack_of_the_pinned_release():
     assert m.pack.remote_mcp["figma"].url == "https://mcp.figma.com/mcp"
     assert m.pack.env == {"HYPERFRAMES_NO_TELEMETRY": "1", "HYPERFRAMES_NO_UPDATE_CHECK": "1",
                           "HYPERFRAMES_NO_AUTO_INSTALL": "1",
-                          "HYPERFRAMES_NO_OPTIONAL_INSTALL": "1"}
+                          "HYPERFRAMES_NO_OPTIONAL_INSTALL": "1",
+                          "HYPERFRAMES_CHROME_SANDBOX": "0"}
 
 
 # The platforms it runs on.
 PLATFORMS = ("linux-x64", "linux-arm64", "darwin-arm64", "windows-x64")
+
+
+# Its Chrome runs without Chrome's own sandbox, by HyperFrames's own switch, as Haskap's browser
+# relay runs its Chrome (--no-sandbox): that sandbox cannot be made in Haskap's jail (in
+# Windows' AppContainer Chrome ends at once with 0xC000001D), which confines Chrome instead.
+# Upstream keeps the sandbox on Windows and a Mac unless HYPERFRAMES_CHROME_SANDBOX is "0",
+# and adds Chrome's --no-sandbox when it is off.
+def test_its_chrome_runs_without_its_own_sandbox_by_hyperframes_own_switch():
+    from harness.runtime import browser_relay
+
+    assert _entry().manifest.pack.env["HYPERFRAMES_CHROME_SANDBOX"] == "0"
+    assert "--no-sandbox" in browser_relay.CHROME_FLAGS
+    source = _entry().source_dir / "packages" / "core" / "src" / "chromeSandbox.ts"
+    if not source.is_file():
+        pytest.skip("HyperFrames's pinned source is not fetched here")
+    text = source.read_text(encoding="utf-8")
+    assert 'const override = host.env.HYPERFRAMES_CHROME_SANDBOX;' in text
+    assert 'if (override === "0" || override === "1") return override === "1";' in text
+    assert 'NO_SANDBOX_ARGS = ["--no-sandbox", "--disable-setuid-sandbox", "--no-zygote"]' in text
+    assert "return sandbox ? [] : NO_SANDBOX_ARGS;" in text
 
 
 # Every SKILL.md of its pinned source is offered, but its own test fixture.

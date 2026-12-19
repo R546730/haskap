@@ -17,7 +17,8 @@
 # (HYPERFRAMES_BROWSER_PATH) and the pinned FFmpeg and FFprobe (HYPERFRAMES_FFMPEG_PATH,
 # HYPERFRAMES_FFPROBE_PATH), which its brief has the host set from its PATH; its telemetry,
 # update check and downloads of a browser or optional tools are switched off by its own
-# variables (pack.env). FFmpeg is the GPL build Haskap
+# variables (pack.env), and so is Chrome's own sandbox, as for Haskap's browser relay: the jail
+# confines Chrome instead. FFmpeg is the GPL build Haskap
 # pins for its own use (config/toolchains.yaml ffmpeg, the PyPI wheel portable-ffmpeg-full 0.5.0),
 # unmodified, with libx264, in that wheel's build for each platform.
 # Source: catalog_upstream/hyperframes at the v0.9.85 tag's commit (its skills and docs, read by
@@ -231,6 +232,15 @@ pack:
     HYPERFRAMES_NO_UPDATE_CHECK: "1"
     HYPERFRAMES_NO_AUTO_INSTALL: "1"
     HYPERFRAMES_NO_OPTIONAL_INSTALL: "1"
+    # HyperFrames's own switch for starting its Chrome without Chrome's own sandbox, as Haskap's
+    # browser relay starts its Chrome (--no-sandbox) and Marp's and VHS's adapters theirs:
+    # Chrome's sandbox cannot be made inside Haskap's jail (on Linux it needs a user namespace
+    # of its own, on a Mac a Seatbelt policy of its own, which does not nest; on Windows it
+    # makes restricted tokens and AppContainers of its own, which a program in an AppContainer
+    # may not, and Chrome ends at once with 0xC000001D, an IMMEDIATE_CRASH, before it logs a
+    # line), so the jail confines every Chrome process instead. HyperFrames keeps Chrome's
+    # sandbox on Windows and a Mac unless this says 0.
+    HYPERFRAMES_CHROME_SANDBOX: "0"
   brief: brief.md
 entry_points:
   - id: make-video
