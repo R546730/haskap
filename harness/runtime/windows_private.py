@@ -18,8 +18,9 @@
 #   The console host Windows starts for a program is given a copy of its environment too, and
 #   must stay open to it: the grant is blanked out of that copy, which it never reads.
 #   A Python program is left to close itself (adapters/_shared/injail/confine.py,
-#   protect_process: grant_guard, grant_run, agent_start): a child of its multiprocessing must
-#   open its parent, so one that uses it is closed only where its own adapter knows it can be.
+#   protect_process: grant_guard, grant_run, agent_start): a child of its multiprocessing opens
+#   its parent as Python makes it, so it is closed where its multiprocessing gives each child
+#   what it would take instead (grant_guard's).
 #   A virtual environment's python.exe is closed: it only starts the real one and waits, and
 #   nothing opens it.
 # Used by: harness.runtime.windows_launch; tests/native_runtime/test_windows_exec_guard.py.

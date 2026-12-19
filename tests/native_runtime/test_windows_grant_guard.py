@@ -143,15 +143,20 @@ def test_off_windows_a_private_folder_is_mkdtemps(tmp_path, monkeypatch):
 
 
 # What a guarded program run --forked (AIDE's, whose interpreter runs its model's Python in a
-# worker of its own) does on Windows: the worker multiprocessing spawns there takes its pipes from
-# it and talks back over a Queue, without the grant.
+# worker of its own) does on Windows: the worker multiprocessing spawns there is given its pipes
+# by it and talks back over a Queue, without the grant, and says whether it can open the guarded
+# program to read its memory or copy its handles.
 FORKED = r'''
-import multiprocessing as mp, os, sys
+import ctypes, multiprocessing as mp, os, sys
 sys.path.insert(0, sys.argv[1])
 import grant_guard
 
 def work(q):
-    q.put("grant=" + str("HX_GRANT" in os.environ))
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.OpenProcess.restype = ctypes.c_void_p
+    q.put(" ".join("%s=%s" % (name, bool(k.OpenProcess(rights, False, os.getppid())))
+                   for name, rights in (("read", 0x0010), ("dup", 0x0040)))
+          + " grant=" + str("HX_GRANT" in os.environ))
 
 if __name__ == "__main__":
     os.environ.update(HX_GRANT="hx-" + "g" * 32, HASKAP_CLIENT_ONLY="HX_GRANT")
@@ -179,7 +184,8 @@ def test_a_forked_guarded_programs_spawned_worker_talks_back_in_the_container(tm
     p = subprocess.run(argv, capture_output=True, text=True, timeout=300, env=env, cwd=work,
                        check=False)
     assert p.returncode == 0, p.stderr[-1500:]
-    assert p.stdout.split() == ["grant=False", "held=hx-"], (p.stdout, p.stderr[-1500:])
+    assert p.stdout.split() == ["read=False", "dup=False", "grant=False", "held=hx-"], (
+        p.stdout, p.stderr[-1500:])
 
 
 # Checks the premise: without the guard, a process of the same container opens another to read

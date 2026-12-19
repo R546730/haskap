@@ -20,6 +20,8 @@
 #   On Windows (sys.platform == "win32"), where the jail is Windows' sandbox (an AppContainer)
 #   and neither Landlock nor /proc exists: the grant is still read in-process only and kept from
 #   every program it starts, but no program is given a preexec_fn (Windows' Popen refuses one);
+#   a worker its multiprocessing spawns (AIDE's interpreter's; there is no fork there) is given
+#   its pipes by the process in place of opening it to take them, so that one is closed too;
 #   and an environment it gives a program has each value that is exactly ${HASKAP_MCP_<n>_<i>}
 #   filled from its own (windows_values: Haskap's MCP servers' values, which the jail rewrites
 #   in an environment but never in a file, as gemini_cli_adapter.runner.windows_servers names
@@ -87,10 +89,11 @@ def install(*, forked: bool = False) -> dict:
     if _INSTALLED:
         return dict(_INSTALLED)
     names = confine.client_only()
-    # Windows, ``forked``: left as Windows makes it, for its own children are spawned there
-    # (multiprocessing has no fork) and each opens it to take its pipes (PROCESS_DUP_HANDLE,
-    # which is as good as reading it): what a forked child's copy of its memory is on Linux.
-    dumpable_off = not (forked and sys.platform == "win32") and confine.not_dumpable()
+    if sys.platform == "win32":
+        # Its multiprocessing's children (spawned: Windows has no fork) then never open it,
+        # which protect_process closes to them as to every other process of the jail.
+        _spawn_unopened()
+    dumpable_off = confine.not_dumpable()
     held = {n: os.environ[n] for n in names if n in os.environ}
     for n in held:
         del os.environ[n]  # unsetenv: no child started with env=None inherits it
@@ -224,6 +227,84 @@ def hand_on(workers: dict) -> None:
 # grant stripping would not apply to them; asyncio's own loop starts them through Popen.
 def _no_uvloop() -> None:
     sys.modules["uvloop"] = None  # `import uvloop` now raises ImportError
+
+
+# Windows: makes each child multiprocessing spawns (its start method there, as Windows has no
+# fork) start without opening this process, which a child does to copy its handles from it
+# (PROCESS_DUP_HANDLE, as good as reading it) and which protect_process refuses it: the pipe a
+# child reads its process object from is inherited by it alone (PROC_THREAD_ATTRIBUTE_HANDLE_
+# LIST) in place of copied from here by the child, and a pipe connection pickled for it (a
+# Queue's) is copied into it by this process, through the handle that started it, in place of
+# taken from here by the child. Each child has no handle to this process then
+# (multiprocessing.parent_process() cannot wait for it); otherwise it runs as one started as
+# Python starts it, its environment the same.
+def _spawn_unopened() -> None:
+    import _winapi
+    import msvcrt
+    from multiprocessing import context, popen_spawn_win32, reduction, spawn, util
+
+    # multiprocessing's Popen.__init__ for Windows (popen_spawn_win32), as Python 3.12 has it
+    # but for how the child gets its pipe (above).
+    def start(self, process_obj):
+        prep_data = spawn.get_preparation_data(process_obj._name)
+        rhandle, whandle = _winapi.CreatePipe(None, 0)
+        wfd = msvcrt.open_osfhandle(whandle, 0)
+        cmd = spawn.get_command_line(pipe_handle=rhandle)
+        python_exe = spawn.get_executable()
+        env = None
+        if popen_spawn_win32.WINENV and popen_spawn_win32._path_eq(python_exe, sys.executable):
+            cmd[0] = python_exe = sys._base_executable
+            env = os.environ.copy()
+            env["__PYVENV_LAUNCHER__"] = sys.executable
+        cmd = " ".join(f"\"{x}\"" for x in cmd)
+        with open(wfd, "wb", closefd=True) as to_child:
+            try:
+                os.set_handle_inheritable(rhandle, True)
+                try:
+                    info = subprocess.STARTUPINFO(lpAttributeList={"handle_list": [rhandle]})
+                    hp, ht, pid, _tid = _winapi.CreateProcess(python_exe, cmd, None, None, True,
+                                                              0, env, None, info)
+                finally:
+                    os.set_handle_inheritable(rhandle, False)
+                _winapi.CloseHandle(ht)
+            except BaseException:
+                _winapi.CloseHandle(rhandle)
+                raise
+            self.pid = pid
+            self.returncode = None
+            self._handle = hp
+            self.sentinel = int(hp)
+            self.finalizer = util.Finalize(self, popen_spawn_win32._close_handles,
+                                           (self.sentinel, int(rhandle)))
+            context.set_spawning_popen(self)
+            try:
+                reduction.dump(prep_data, to_child)
+                reduction.dump(process_obj, to_child)
+            finally:
+                context.set_spawning_popen(None)
+
+    given = reduction.DupHandle.__init__
+
+    # reduction.DupHandle.__init__: a handle for the child being spawned is copied into it, one
+    # for this process copied through its own handle to itself; any other as Python does.
+    def dup(self, handle, access, pid=None):
+        popen = context.get_spawning_popen()
+        if pid is None and getattr(popen, "_handle", None) is not None:
+            # For the child being spawned: into it.
+            into, pid = int(popen._handle), popen.pid
+        elif pid is None or pid == os.getpid():
+            # Into this process itself (its own handle to itself, never opened by its id).
+            into, pid = _winapi.GetCurrentProcess(), os.getpid()
+        else:
+            given(self, handle, access, pid)
+            return
+        self._handle = _winapi.DuplicateHandle(_winapi.GetCurrentProcess(), handle, into,
+                                               access, False, 0)
+        self._access = access
+        self._pid = pid
+
+    popen_spawn_win32.Popen.__init__ = start
+    reduction.DupHandle.__init__ = dup
 
 
 # Returns: (argv, env) for a launch of ``argv`` with ``env`` (None: this process's) when it
