@@ -847,11 +847,17 @@ class Broker:
     # stand-in (default ~/.cache/haskap-remote). ``dials_home``: this broker is Haskap's in a
     # Mac's Linux VM (harness.machines.vm_guest), whose jails' preview bridges dial home to the
     # Mac through the VM's SSH session (a launch's preview_socket), as a machine's do.
+    # ``keys_ca``: on a saved machine run from Windows (harness.machines.machine_guest), the
+    # folder of the run's KeyGate's authority (intercept.KeyGate.write_ca, made on the
+    # computer the run belongs to, where the gate is): its jails hold placeholders for the
+    # accounts' keys, and their way out goes home through that gate, so their TLS clients trust
+    # its authority (bound at intercept.KEYS_CA_INSIDE), as a machine's jail does; "" for none.
     def __init__(self, path: Path, *, private_tmp: Path, writable: list[Path],
                  base: Path | None = None, machines=None, remote_root: str = "",
-                 dials_home: bool = False) -> None:
+                 dials_home: bool = False, keys_ca: str = "") -> None:
         self.path = Path(path)
         self.dials_home = dials_home
+        self.keys_ca = keys_ca
         self.machines = machines
         self.remote_root = remote_root
         self.private_tmp = Path(private_tmp).resolve()
@@ -2010,6 +2016,13 @@ class Broker:
             # hosts; its jail there trusts the gate's authority (made for this run, its
             # certificate alone bound in). A key of any other service is not given there.
             machine_keys = self._machine_keys(entry, pack_m, proxy_sock, mounts, env, closers)
+        elif self.keys_ca and proxy_sock is not None:
+            # (Its keys' placeholders are its accounts here: harness.machines.vm_guest.)
+            from harness.entries import intercept as intercept_mod
+
+            mounts.append(("--ro-bind", str(Path(self.keys_ca).resolve()),
+                           intercept_mod.KEYS_CA_INSIDE))
+            env.update(intercept_mod.keys_env(Path(intercept_mod.KEYS_CA_INSIDE), env))
         cache, cache_report = self._cache_for(entry, pack_entry, remote, mounts, env)
         if plan.get("no_system_build_tools"):
             # Its builds use only the pinned toolchain it is given: the computer's own

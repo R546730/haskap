@@ -7,7 +7,8 @@
 #   has a working bubblewrap sandbox (user and network namespaces), and the link carries a
 #   socket each way, and runs catalog entries (mutmut's and mini-SWE-agent's interpreters on
 #   a probe) through Haskap's broker in their jails there, a model's way out carried home
-#   to a stand-in; a memory setting changed after setup holds at its next start; on WSL
+#   to a stand-in; it serves as a saved Linux machine reached from Windows (Haskap's Linux side
+#   set up in its user's own folder, an entry run there); a memory setting changed after setup holds at its next start; on WSL
 #   only Haskap's own distribution was made, and it is gone afterwards.
 #   It downloads the pins (about 30 MB for WSL; 540 MB for QEMU) and takes several minutes
 #   (about 20 for QEMU, its first boot about 8, on a 2026 laptop). The downloads need the network the test session
@@ -35,6 +36,17 @@ pytestmark = pytest.mark.skipif(
 
 # The settings folder the VM was set up with (its SSH keys and pinned host key are there).
 _SET_UP_WITH: dict[str, str] = {}
+# The free space this PC's system drive keeps while the VM exists (bytes); it is not set up
+# with less than START_FREE free.
+KEEP_FREE = 21 << 30
+START_FREE = 23 << 30
+
+
+# Returns: The free bytes of this PC's system drive (where the VM's disk is).
+def _free() -> int:
+    import shutil
+
+    return shutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\").free
 
 
 # (Its Haskap data is the tests' scratch one (tests/conftest.py), so its distribution's name,
@@ -44,6 +56,9 @@ def vm():
     from harness.machines import windows_vm
 
     _SET_UP_WITH["XDG_CONFIG_HOME"] = os.environ.get("XDG_CONFIG_HOME", "")
+    if _free() < START_FREE:
+        pytest.skip(f"the system drive has {_free() >> 30} GB free, less than "
+                    f"{START_FREE >> 30} GB to set the VM up with")
     try:
         backend = os.environ.get("HASKAP_REAL_WINDOWS_VM_BACKEND", "wsl")
         # The least memory the setting allows; QEMU's emulated guest with one core (one
@@ -249,6 +264,104 @@ def test_a_catalog_entry_runs_in_its_jail_there(vm, tmp_path, entry_id):
         assert execs.is_file() and execs.read_text(encoding="utf-8").count("\n") > 0
     else:
         assert "200" in str(probe["way_out"]), probe
+
+
+# This PC's Linux VM as a saved Linux machine reached from Windows (harness.machines
+# .machine_guest), its SSH stood in by wsl.exe (the same commands and the same link): Haskap's
+# Linux side set up in the machine user's own folder, without root (its pinned uv sent from here,
+# Python and the pinned wheels by it), set up once; then mini-SWE-agent installed there as pinned
+# and its interpreter running the probe in its jail through Haskap's broker there, its way out
+# the stand-in model's relay here, what it wrote brought back; the folder the user's alone.
+def test_a_saved_machine_runs_an_entry_from_windows(vm, tmp_path):
+    from harness.entries import broker, registry
+    from harness.machines import machine_guest, vm_link, vm_session
+    from scripts import macos_entry_smoke as base
+
+    # The machine's ssh, stood in by wsl.exe as this PC's VM's user.
+    class Wsl:
+        def run(self, command, *, stdin=None, stdout=None, timeout=120.0):
+            kw = {"input": stdin} if isinstance(stdin, bytes) or stdin is None else {
+                "stdin": stdin}
+            return vm.run(command, timeout=timeout, stdout=stdout, binary=True, **kw)
+
+    # Its session, over wsl.exe in place of the machine's ssh.
+    class Guest(machine_guest.MachineGuest):
+        def transport_argv(self, command):
+            return vm.command_argv(command)
+
+    record = {"id": "m-wsl", "kind": "ssh", "label": "wsl-standin",
+              "ssh": {"user": "haskap", "host": "wsl-standin", "port": 22}}
+    g = Guest(record, transport=Wsl())
+    t0 = time.monotonic()
+    g.provision(progress=lambda phase: print(f"\n  set-up: {phase}", flush=True))
+    assert _free() > KEEP_FREE, f"{_free() >> 30} GB left on the system drive"
+    print(f"\nHaskap's Linux side set up on the machine: {round(time.monotonic() - t0)} s")
+    assert g.base == "/home/haskap/.cache/haskap-remote/linux", g.base
+    owner = _run(vm, f"stat -c '%U %a' {g.base}").stdout.split()
+    assert owner == ["haskap", "700"], owner
+    t1 = time.monotonic()
+    g.provision()
+    assert time.monotonic() - t1 < 60, "set up again"
+    entry = registry.get("mini-swe-agent")
+    work, outputs, private = tmp_path / "work", tmp_path / "out", tmp_path / "t"
+    for d in (work, outputs, private):
+        d.mkdir()
+    (work / "probe.py").write_text(base.PROBE, encoding="utf-8")
+    relay = _answering(private / "relay.sock")
+    with vm_session.open_session(backend=g) as s:
+        t0 = time.monotonic()
+        installed = str(s.installed(entry, lambda e: print("  … " + str(e.get("reason")),
+                                                           flush=True))).replace("\\", "/")
+        print(f"entry installed on the machine: {round(time.monotonic() - t0, 1)} s")
+        assert _free() > KEEP_FREE, f"{_free() >> 30} GB left on the system drive"
+        assert installed.startswith(g.base + "/haskap-data/"), installed
+        s.places = [work, outputs]
+        s.push(s.places)
+        cfg = vm.run("sed -n 's/^home *= *//p' " + shlex.quote(f"{installed}/venv/pyvenv.cfg"))
+        home = (cfg.stdout or "").strip().splitlines()
+        interpreter = [str(PurePosixPath(home[0]).parent)] if home else []
+        plan = {"argv": [f"{installed}/venv/bin/python", "-I",
+                         g.guest_path(work / "probe.py"), b"/home/haskap".hex(),
+                         b"/home/haskap/Documents".hex()],
+                "env": {"HTTPS_PROXY": f"http://127.0.0.1:{broker.PROXY_PORT}",
+                        "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+                "chdir": str(work), "ro": [installed, *interpreter],
+                "rw": [str(work), str(outputs)]}
+        request = {"op": "launch", "entry": entry.id, "proxy_socket": "/tmp/relay.sock",
+                   "plan": plan}
+        here = s.broker(request, private)
+        assert request["plan"]["chdir"] == g.guest_path(work)
+        with vm_link.connect(here) as c:
+            c.settimeout(300)
+            f = c.makefile("rwb", buffering=0)
+            f.write(json.dumps(request).encode() + b"\n")
+            first = json.loads(f.readline() or b"{}")
+            ended = {}
+            while first.get("event") == "started":
+                line = f.readline()
+                if not line:
+                    break
+                answer = json.loads(line)
+                if answer.get("event") == "exited":
+                    ended = answer
+                    break
+        (work / "probe.py").unlink()
+        lost = s.finish()
+    relay.close()
+    assert first.get("event") == "started", first
+    lines = [ln for ln in str(ended.get("output") or "").splitlines() if ln.startswith("{")]
+    probe = json.loads(lines[-1]) if lines else {}
+    print("probe: " + json.dumps(probe))
+    assert probe, ended
+    assert str(probe["documents"]).startswith("refused:"), probe
+    assert str(probe["internet"]).startswith("refused:"), probe
+    assert "200" in str(probe["way_out"]), probe
+    assert not lost, lost
+    # What the entry's folder held there came back (the probe, removed here before the end).
+    assert (work / "probe.py").is_file()
+    # Nothing of the run is left in Haskap's folder there but its set-up.
+    left = _run(vm, f"ls -A {g.base}/runs 2>/dev/null; ls -A {g.base}/hx/c 2>/dev/null").stdout
+    print(f"left there: {left!r}")
 
 
 # A memory setting changed after setup holds the user's slice from the VM's next start (on

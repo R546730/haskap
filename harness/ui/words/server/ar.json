@@ -2674,5 +2674,7 @@
  "A key for this PC's Linux VM could not be made: {why}": "تعذّر إنشاء مفتاح لجهاز Linux الافتراضي لهذا الكمبيوتر: {why}",
  "Cores for this PC's Linux VM must be from {lo} to {hi}.": "يجب أن تكون أنوية جهاز Linux الافتراضي لهذا الكمبيوتر من {lo} إلى {hi}.",
  "Memory for this PC's Linux VM must be from {lo} GB to {hi} GB.": "يجب أن تكون ذاكرة جهاز Linux الافتراضي لهذا الكمبيوتر من {lo} غيغابايت إلى {hi} غيغابايت.",
- "This PC's Linux VM on Windows is for a Windows PC.": "جهاز Linux الافتراضي لهذا الكمبيوتر على Windows مخصّص لكمبيوتر يعمل بـ Windows."
+ "This PC's Linux VM on Windows is for a Windows PC.": "جهاز Linux الافتراضي لهذا الكمبيوتر على Windows مخصّص لكمبيوتر يعمل بـ Windows.",
+ "Windows' OpenSSH client is not installed on this PC (Settings, System, Optional features: OpenSSH Client)": "عميل OpenSSH الخاص بـ Windows غير مثبت على هذا الكمبيوتر (الإعدادات، النظام، الميزات الاختيارية: OpenSSH Client)",
+ "{machine} runs steps in Incus, which Haskap on Windows does not reach: add it as a machine without Incus (reached by SSH alone) to run entries there from this PC": "يشغّل {machine} الخطوات في Incus، الذي لا يصل إليه Haskap على Windows: أضفه كجهاز بدون Incus (يُوصل إليه عبر SSH فقط) لتشغيل الإدخالات هناك من هذا الكمبيوتر"
 }

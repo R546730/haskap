@@ -386,6 +386,10 @@ def here_refusal(m: EntryManifest, connection: str, compute: str = "local",
     from harness.entries import install
 
     here = install.platform_key()
+    if sys.platform == "win32" and compute == "machine":
+        # From Windows a saved machine runs it by Haskap's Linux side there, as its Linux build
+        # (harness.machines.machine_guest): a Linux machine of this PC's architecture.
+        here = "linux-" + here.split("-", 1)[1]
     if here not in m.platforms:
         return kept(saying("{name} runs only on {platforms}, and this computer is {platform}",
                            name=m.name, platforms=platforms_name(m.platforms),

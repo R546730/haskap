@@ -124,10 +124,14 @@ def test_the_transport_is_haskaps_ssh_with_pinned_keys_and_reverse_forwards(monk
     t = ssh_machine.SSHTransport(_record())
     argv = t.session_argv("python3 -I -c run", [("/home/haskap-steps/r/way.sock",
                                                  "/run/here/way.sock")])
-    ssh = argv[argv.index("ssh"):]
+    # (On Windows its own OpenSSH, "none" where POSIX names /dev/null, the file's path quoted.)
+    windows = sys.platform == "win32"
+    ssh = argv[argv.index(tunnel.ssh_program()):]
     opts = " ".join(ssh)
-    for o in ("BatchMode=yes", "StrictHostKeyChecking=yes", "GlobalKnownHostsFile=/dev/null",
-              f"UserKnownHostsFile={tunnel.known_hosts()}", "ForwardAgent=no",
+    hosts = (f'"{tunnel.known_hosts().as_posix()}"' if windows else str(tunnel.known_hosts()))
+    for o in ("BatchMode=yes", "StrictHostKeyChecking=yes",
+              f"GlobalKnownHostsFile={'none' if windows else '/dev/null'}",
+              f"UserKnownHostsFile={hosts}", "ForwardAgent=no",
               "StreamLocalBindUnlink=yes", "ExitOnForwardFailure=yes"):
         assert o in opts, o
     assert "-i" not in ssh and "-L" not in ssh

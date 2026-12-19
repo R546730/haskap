@@ -2674,5 +2674,7 @@
  "A key for this PC's Linux VM could not be made: {why}": "לא ניתן היה ליצור מפתח עבור המכונה הווירטואלית של Linux במחשב הזה: {why}",
  "Cores for this PC's Linux VM must be from {lo} to {hi}.": "מספר הליבות של המכונה הווירטואלית של Linux במחשב הזה חייב להיות בין {lo} ל-{hi}.",
  "Memory for this PC's Linux VM must be from {lo} GB to {hi} GB.": "הזיכרון של המכונה הווירטואלית של Linux במחשב הזה חייב להיות בין {lo} GB ל-{hi} GB.",
- "This PC's Linux VM on Windows is for a Windows PC.": "המכונה הווירטואלית של Linux במחשב הזה ב-Windows מיועדת למחשב Windows."
+ "This PC's Linux VM on Windows is for a Windows PC.": "המכונה הווירטואלית של Linux במחשב הזה ב-Windows מיועדת למחשב Windows.",
+ "Windows' OpenSSH client is not installed on this PC (Settings, System, Optional features: OpenSSH Client)": "לקוח OpenSSH של Windows אינו מותקן במחשב הזה (הגדרות, מערכת, תכונות אופציונליות: OpenSSH Client)",
+ "{machine} runs steps in Incus, which Haskap on Windows does not reach: add it as a machine without Incus (reached by SSH alone) to run entries there from this PC": "{machine} מריצה שלבים ב-Incus, ש-Haskap ב-Windows לא מגיע אליו: הוסף אותה כמכונה בלי Incus (נגישה דרך SSH בלבד) כדי להריץ שם רשומות מהמחשב הזה"
 }

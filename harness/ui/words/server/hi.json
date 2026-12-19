@@ -2674,5 +2674,7 @@
  "A key for this PC's Linux VM could not be made: {why}": "इस PC के Linux VM के लिए कुंजी नहीं बनाई जा सकी: {why}",
  "Cores for this PC's Linux VM must be from {lo} to {hi}.": "इस PC के Linux VM के कोर {lo} से {hi} तक होने चाहिए।",
  "Memory for this PC's Linux VM must be from {lo} GB to {hi} GB.": "इस PC के Linux VM की मेमोरी {lo} GB से {hi} GB तक होनी चाहिए।",
- "This PC's Linux VM on Windows is for a Windows PC.": "Windows पर इस PC का Linux VM Windows PC के लिए है।"
+ "This PC's Linux VM on Windows is for a Windows PC.": "Windows पर इस PC का Linux VM Windows PC के लिए है।",
+ "Windows' OpenSSH client is not installed on this PC (Settings, System, Optional features: OpenSSH Client)": "Windows का OpenSSH क्लाइंट इस PC पर इंस्टॉल नहीं है (सेटिंग्स, सिस्टम, वैकल्पिक सुविधाएँ: OpenSSH Client)",
+ "{machine} runs steps in Incus, which Haskap on Windows does not reach: add it as a machine without Incus (reached by SSH alone) to run entries there from this PC": "{machine} चरणों को Incus में चलाती है, जहाँ Windows पर Haskap नहीं पहुँचता: इस PC से वहाँ एंट्री चलाने के लिए इसे Incus के बिना मशीन के रूप में जोड़ें (केवल SSH से पहुँची जाने वाली)"
 }

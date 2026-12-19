@@ -2671,5 +2671,7 @@
  "A key for this PC's Linux VM could not be made: {why}": "Kunci untuk VM Linux PC ini tidak dapat dibuat: {why}",
  "Cores for this PC's Linux VM must be from {lo} to {hi}.": "Inti untuk VM Linux PC ini harus dari {lo} hingga {hi}.",
  "Memory for this PC's Linux VM must be from {lo} GB to {hi} GB.": "Memori untuk VM Linux PC ini harus dari {lo} GB hingga {hi} GB.",
- "This PC's Linux VM on Windows is for a Windows PC.": "VM Linux PC ini di Windows ditujukan untuk PC Windows."
+ "This PC's Linux VM on Windows is for a Windows PC.": "VM Linux PC ini di Windows ditujukan untuk PC Windows.",
+ "Windows' OpenSSH client is not installed on this PC (Settings, System, Optional features: OpenSSH Client)": "Klien OpenSSH Windows tidak terpasang di PC ini (Pengaturan, Sistem, Fitur opsional: OpenSSH Client)",
+ "{machine} runs steps in Incus, which Haskap on Windows does not reach: add it as a machine without Incus (reached by SSH alone) to run entries there from this PC": "{machine} menjalankan langkah di Incus, yang tidak dijangkau Haskap di Windows: tambahkan sebagai mesin tanpa Incus (dijangkau hanya lewat SSH) untuk menjalankan entri di sana dari PC ini"
 }

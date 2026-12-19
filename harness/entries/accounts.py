@@ -1496,7 +1496,20 @@ ACCOUNTS.update({a.id: a for a in (
 
 # Returns: The file the accounts are kept in (hidden from every sandbox).
 def store_path() -> Path:
+    if _STORE:
+        return _STORE[-1]
     return config_dir() / "entry-accounts.json"
+
+
+# The accounts store this process reads in place of the person's (use_store), or none.
+_STORE: list[Path] = []
+
+
+# Makes this process read its accounts from ``path``: on a saved machine run from Windows,
+# Haskap's Linux side there (harness.machines.vm_guest) reads the run's own store, whose keys are
+# placeholders (harness.machines.vm_session: the keys stay on the computer the run belongs to).
+def use_store(path: Path) -> None:
+    _STORE[:] = [Path(path)]
 
 
 def _read() -> dict:

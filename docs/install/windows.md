@@ -729,6 +729,29 @@ disk, a socket round trip over the link in under a second. QEMU passed on 2026-1
 1 GB and one core: set up in about nine minutes, about 930 MB of disk, its first catalog
 entry installed there in about three minutes.
 
+## Running an entry on a saved Linux machine
+
+A saved machine reached by SSH alone (added without Incus) runs an entry from Windows the way
+this PC's Linux VM does. Haskap on Windows installs entries for Windows, so their installation
+is never sent; instead Haskap's own Linux side is set up on the machine, in its user's home
+(`~/.cache/haskap-remote/linux`: a copy of Haskap's source without your data, settings or keys,
+the pinned uv checked against its sha256, Python 3.12 and Haskap's small environment pinned by
+hash), and nothing there needs root. That side installs the entry there as pinned (its Linux
+build), its adapter prepares it, and Haskap's broker there starts it in its bubblewrap jail.
+The run itself stays on this PC: its grant on the model proxy, the command check, your
+answers and its records. The run's folders are sent there checked by digest and brought back
+when it ends, and its service sockets are reached from there only through the one SSH session,
+made by Windows' own OpenSSH client with the machine's pinned host key (never trusted on first
+use). Only the run's grant crosses: an entry that would carry the plan's own sign-in is refused
+there, and the accounts you connected go as they go to any machine: its jail there holds a
+placeholder for each key whose service Haskap stands in for, the run's key gate on this PC puts
+the key in each request to that service, and every key is taken out of what is sent (and put
+back, only where it was, in what comes back). A machine whose steps run in Incus is refused from
+Windows. Adding a machine needs no Ansible when it was made from Haskap's cloud-init
+snippet (`harness machines new --without-incus`, then `harness machines add
+haskap-steps@ADDRESS --without-incus --prepared`); setting up an existing one runs the pinned Ansible,
+which does not run on Windows.
+
 ## What does not work on Windows yet
 
 - Artex, which runs on a Linux machine of its own (its appliance needs a real Docker).
@@ -739,9 +762,6 @@ entry installed there in about three minutes.
   Unix-only nix crate on every platform).
 - Gas City: its project publishes no Windows build, its `gc` locks files with `flock`, which Go
   has not on Windows, and every session of a city runs in tmux, which has no Windows build.
-- Running an entry on a saved machine: the machine agent is a Linux program (bubblewrap,
-  Linux's resource limits), and a machine is given this PC's installation of the entry, which
-  is a Windows one, so a Linux machine refuses it.
 - Voice input and voice calls on Windows on ARM (ONNX Runtime 1.23.2, which the voice call's
   end-of-turn model runs on, has no wheel for it), and tool search's model there (PyTorch's
   CPU build is pinned for x64). On x64 all three work.

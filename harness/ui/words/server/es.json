@@ -2674,5 +2674,7 @@
  "A key for this PC's Linux VM could not be made: {why}": "No se pudo crear una clave para la VM Linux de este PC: {why}",
  "Cores for this PC's Linux VM must be from {lo} to {hi}.": "Los núcleos de la VM Linux de este PC deben ser de {lo} a {hi}.",
  "Memory for this PC's Linux VM must be from {lo} GB to {hi} GB.": "La memoria de la VM Linux de este PC debe ser de {lo} GB a {hi} GB.",
- "This PC's Linux VM on Windows is for a Windows PC.": "La VM Linux de este PC en Windows es para un PC con Windows."
+ "This PC's Linux VM on Windows is for a Windows PC.": "La VM Linux de este PC en Windows es para un PC con Windows.",
+ "Windows' OpenSSH client is not installed on this PC (Settings, System, Optional features: OpenSSH Client)": "El cliente OpenSSH de Windows no está instalado en este PC (Configuración, Sistema, Características opcionales: Cliente OpenSSH)",
+ "{machine} runs steps in Incus, which Haskap on Windows does not reach: add it as a machine without Incus (reached by SSH alone) to run entries there from this PC": "{machine} ejecuta los pasos en Incus, al que Haskap en Windows no llega: añádela como máquina sin Incus (accesible solo por SSH) para ejecutar entradas allí desde este PC"
 }

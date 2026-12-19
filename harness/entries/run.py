@@ -351,6 +351,11 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
               stops: tuple[str, ...] = (), watch_files: bool = True,
               capabilities: frozenset[str] | None = None, as_check: bool = False,
               key_hosts: tuple[str, ...] = (), _vm=None) -> Outcome:
+    if sys.platform == "win32" and _vm is None and machine:
+        # On Windows a saved Linux machine runs it the way this PC's Linux VM does
+        # (harness.machines.machine_guest): Haskap on Windows installs entries for Windows,
+        # so their installation is never what goes there.
+        return _on_saved_machine(dict(locals()))
     if sys.platform in ("darwin", "win32") and _vm is None and not machine:
         # On a Mac, an entry macOS cannot hold natively runs in this Mac's Linux VM, and on
         # Windows one that runs Linux containers in this PC's Linux VM
@@ -445,7 +450,26 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
 
     if _vm is not None:
         # In this computer's Linux VM: its Linux build, installed there (the first run installs
-        # it).
+        # it). On a saved machine alike (from Windows: harness.machines.machine_guest), where
+        # its connected accounts' keys never go: as on any machine (harness.entries.remote), its
+        # jail there holds a placeholder for each key whose service Haskap stands in for, the
+        # run's KeyGate here puts the key in each request to it, and every key is taken out of
+        # what is sent there (vm_session.Session.use_keys).
+        if getattr(_vm, "backend", None) is not None:
+            if runner is not None:
+                raise refused_as(f"{m.name} runs on {_vm.where}, where only its own adapter's "
+                                 "runner prepares it")
+            if _connected_accounts(m, pack):
+                from harness.entries import intercept
+
+                owners = (pack.manifest if pack is not None else None, m)
+                keys = intercept.plan(*owners)
+                try:
+                    _vm.use_keys(keys, owners)
+                except ValueError as exc:
+                    raise refused_as(exc) from exc
+                for said in keys.said:
+                    emit(said)
         if runner is not None and sys.platform == "win32":
             raise EntryRefused("{name} runs in this PC's Linux VM, where only its own "
                                "adapter's runner prepares it", name=m.name)
@@ -1035,8 +1059,9 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
                 # The kernel-level exec check's record (harness.runtime.execve_guard), in
                 # the run's folder when its checker has one.
                 "exec_record": exec_record,
-                # A machine to run it on ("" for this computer).
-                "machine": machine,
+                # A machine to run it on ("" for this computer; and for the broker on a
+                # session's guest, which runs it there itself).
+                "machine": machine if _vm is None else "",
                 # Its browser's record, downloads folder, upload folders and pages left, for
                 # an entry whose browser runs in a jail of its own (the broker starts it).
                 **({"browser": browser.request} if browser is not None else {}),
@@ -1138,6 +1163,14 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
             if _vm is not None:
                 # What it wrote there, back in the run's places here before they are read.
                 lost = _vm.finish()
+                # Each request the run's KeyGate here put an account's key in, and each
+                # presigned URL signed again in what it wrote (a saved machine's run from
+                # Windows), as a machine's run records them.
+                keyed = list(getattr(_vm, "key_events", lambda: [])())
+                for ev in keyed:
+                    emit({**ev, "grant_id": grant_id})
+                if left := [str(r["problem"]) for r in keyed if r.get("problem")]:
+                    exited = {**exited, "problems": [*(exited.get("problems") or ()), *left]}
                 if lost and exited.get("event") != "refused":
                     exited = {**exited, "returncode": -1,
                               "output": (str(exited.get("output") or "") + "\n" + lost).strip()}
@@ -1273,6 +1306,66 @@ def _in_linux_vm(asked: dict) -> Outcome | None:
             return run_entry(**{**asked, "_vm": vm})
     except vm_session.VmRefused as exc:
         raise refused_as(exc) from exc
+
+
+# Runs the run_entry call ``asked`` (its arguments by name) on Windows on the saved machine it
+# names: a machine reached by SSH alone (harness.machines.ssh_machine) runs it the way this PC's
+# Linux VM does, as the guest of a session (harness.machines.machine_guest as
+# harness.machines.vm_session's backend: the entry installed there as pinned, its adapter and
+# Haskap's broker there, the run itself here). Refused before anything is sent there: what
+# support.refusal refuses on a machine, a machine whose steps run in Incus, and a step that
+# does not fit the machine (placement.misfit, as for any step placed on one).
+# Returns: The Outcome.
+# Errors: EntryRefused.
+def _on_saved_machine(asked: dict) -> Outcome:
+    from types import SimpleNamespace
+
+    from harness.entries import needs as entry_needs
+    from harness.machines import machine_guest, placement, vm_session
+    from harness.machines.registry import MachineError
+
+    entry = registry.get(asked["entry_id"], asked.get("base"))
+    if entry is None:
+        raise EntryRefused("no catalog entry “{id}”", id=asked["entry_id"])
+    m = entry.manifest
+    why = support.refusal(m, asked["connection"], "machine", asked["entry_point_id"])
+    if why:
+        raise refused_as(why)
+    try:
+        t = placement.target(asked["machine"])
+    except MachineError as exc:
+        raise refused_as(exc) from exc
+    if not t.ssh_only:
+        raise EntryRefused("{machine} runs steps in Incus, which Haskap on Windows does not "
+                           "reach: add it as a machine without Incus (reached by SSH alone) to "
+                           "run entries there from this PC",
+                           machine=str((t.machine or {}).get("label") or asked["machine"]))
+    gpu = entry_needs.gpu_mode(m)
+    if gpu == "required" and not t.gpu:
+        raise refused_as(f"{m.name} needs a GPU, and that machine has none")
+    misfit = placement.misfit(t, SimpleNamespace(entry_name=m.name, memory_mb=0,
+                                                 need_mb=int(m.compute.memory_mb), gpu=gpu))
+    if misfit:
+        raise refused_as(misfit)
+    emit = asked.get("on_event") or (lambda _e: None)
+    guest = machine_guest.MachineGuest(t.machine)
+    try:
+        with vm_session.open_session(backend=guest) as session:
+            emit({"event": "adapter_control", "control": "linux_vm",
+                  "reason": f"{m.name} runs by Haskap's Linux side on {guest.name()}"})
+            return run_entry(**{**asked, "_vm": session})
+    except vm_session.VmRefused as exc:
+        raise refused_as(exc) from exc
+
+
+# Returns: The accounts the person connected (harness.entries.accounts.connected) of manifest
+#   ``m`` and of skill pack ``pack`` (or None).
+def _connected_accounts(m, pack) -> list[str]:
+    from harness.entries import accounts
+
+    owners = [m, *((pack.manifest,) if pack is not None else ())]
+    return [a for o in owners for a in (getattr(o, "accounts", ()) or ())
+            if a in accounts.ACCOUNTS and accounts.connected(a)]
 
 
 # A skill pack's optional data set larger than this is fetched only once the person says yes.

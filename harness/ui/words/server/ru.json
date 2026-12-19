@@ -2971,5 +2971,7 @@
  "A key for this PC's Linux VM could not be made: {why}": "Не удалось создать ключ для Linux-ВМ этого ПК: {why}",
  "Cores for this PC's Linux VM must be from {lo} to {hi}.": "Число ядер Linux-ВМ этого ПК должно быть от {lo} до {hi}.",
  "Memory for this PC's Linux VM must be from {lo} GB to {hi} GB.": "Память Linux-ВМ этого ПК должна быть от {lo} ГБ до {hi} ГБ.",
- "This PC's Linux VM on Windows is for a Windows PC.": "Linux-ВМ этого ПК в Windows предназначена для ПК с Windows."
+ "This PC's Linux VM on Windows is for a Windows PC.": "Linux-ВМ этого ПК в Windows предназначена для ПК с Windows.",
+ "Windows' OpenSSH client is not installed on this PC (Settings, System, Optional features: OpenSSH Client)": "Клиент OpenSSH для Windows не установлен на этом ПК (Параметры, Система, Дополнительные компоненты: Клиент OpenSSH)",
+ "{machine} runs steps in Incus, which Haskap on Windows does not reach: add it as a machine without Incus (reached by SSH alone) to run entries there from this PC": "{machine} выполняет шаги в Incus, до которого Haskap в Windows не достаёт: добавьте её как машину без Incus (доступную только по SSH), чтобы запускать там записи с этого ПК"
 }

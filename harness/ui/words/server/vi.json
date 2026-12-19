@@ -2671,5 +2671,7 @@
  "A key for this PC's Linux VM could not be made: {why}": "Không thể tạo khóa cho Linux VM của PC này: {why}",
  "Cores for this PC's Linux VM must be from {lo} to {hi}.": "Số nhân cho Linux VM của PC này phải từ {lo} đến {hi}.",
  "Memory for this PC's Linux VM must be from {lo} GB to {hi} GB.": "Bộ nhớ cho Linux VM của PC này phải từ {lo} GB đến {hi} GB.",
- "This PC's Linux VM on Windows is for a Windows PC.": "Linux VM của PC này trên Windows là dành cho PC chạy Windows."
+ "This PC's Linux VM on Windows is for a Windows PC.": "Linux VM của PC này trên Windows là dành cho PC chạy Windows.",
+ "Windows' OpenSSH client is not installed on this PC (Settings, System, Optional features: OpenSSH Client)": "Máy khách OpenSSH của Windows chưa được cài trên PC này (Cài đặt, Hệ thống, Tính năng tùy chọn: OpenSSH Client)",
+ "{machine} runs steps in Incus, which Haskap on Windows does not reach: add it as a machine without Incus (reached by SSH alone) to run entries there from this PC": "{machine} chạy các bước trong Incus, nơi Haskap trên Windows không tới được: hãy thêm nó như một máy không có Incus (chỉ kết nối qua SSH) để chạy mục ở đó từ PC này"
 }

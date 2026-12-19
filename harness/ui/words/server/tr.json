@@ -2671,5 +2671,7 @@
  "A key for this PC's Linux VM could not be made: {why}": "Bu bilgisayarın Linux VM'i için anahtar oluşturulamadı: {why}",
  "Cores for this PC's Linux VM must be from {lo} to {hi}.": "Bu bilgisayarın Linux VM'i için çekirdek sayısı {lo} ile {hi} arasında olmalı.",
  "Memory for this PC's Linux VM must be from {lo} GB to {hi} GB.": "Bu bilgisayarın Linux VM'i için bellek {lo} GB ile {hi} GB arasında olmalı.",
- "This PC's Linux VM on Windows is for a Windows PC.": "Bu bilgisayarın Windows'taki Linux VM'i bir Windows bilgisayarı içindir."
+ "This PC's Linux VM on Windows is for a Windows PC.": "Bu bilgisayarın Windows'taki Linux VM'i bir Windows bilgisayarı içindir.",
+ "Windows' OpenSSH client is not installed on this PC (Settings, System, Optional features: OpenSSH Client)": "Windows'un OpenSSH istemcisi bu bilgisayarda yüklü değil (Ayarlar, Sistem, İsteğe bağlı özellikler: OpenSSH İstemcisi)",
+ "{machine} runs steps in Incus, which Haskap on Windows does not reach: add it as a machine without Incus (reached by SSH alone) to run entries there from this PC": "{machine} adımları Incus'ta çalıştırır ve Windows'taki Haskap Incus'a ulaşamaz: bu bilgisayardan orada girdi çalıştırmak için onu Incus'suz (yalnızca SSH ile ulaşılan) bir makine olarak ekleyin"
 }

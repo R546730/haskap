@@ -266,6 +266,14 @@ def test_its_keys_are_its_own_and_the_host_key_is_pinned_before_the_first_boot(m
     assert len(tunnel.known_hosts().read_text(encoding="utf-8").splitlines()) == 1
 
 
+# Returns: Haskap's known-hosts file as ssh's option names it (on Windows quoted, with forward
+#   slashes: harness.machines.tunnel.options).
+def _hosts_file() -> str:
+    if sys.platform == "win32":
+        return f'"{tunnel.known_hosts().as_posix()}"'
+    return str(tunnel.known_hosts())
+
+
 def test_ssh_to_it_uses_its_own_key_and_pinned_host_key_alone(monkeypatch):
     monkeypatch.setenv("SSH_AUTH_SOCK", "/run/user/1000/agent.sock")
     kvm_vm._save(port=40022)
@@ -273,7 +281,7 @@ def test_ssh_to_it_uses_its_own_key_and_pinned_host_key_alone(monkeypatch):
     opts = " ".join(argv)
     for o in ("IdentitiesOnly=yes", "IdentityAgent=none", f"HostKeyAlias={kvm_vm.HOST_ALIAS}",
               "StrictHostKeyChecking=yes", "UpdateHostKeys=no", "ForwardAgent=no",
-              f"UserKnownHostsFile={tunnel.known_hosts()}"):
+              f"UserKnownHostsFile={_hosts_file()}"):
         assert o in opts, o
     assert argv[argv.index("-i") + 1] == str(kvm_vm.secrets_dir() / "id_ed25519")
     assert argv[argv.index("-p") + 1] == "40022"

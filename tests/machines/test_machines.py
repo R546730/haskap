@@ -179,10 +179,14 @@ def test_the_tunnel_pins_keys_uses_the_agent_and_opens_no_port_there(monkeypatch
     argv = tunnel.argv(m, local=((40111, incus.REMOTE_API),),
                        reverse=(("/var/lib/haskap/tunnels/hx-1-0.sock", "/run/here.sock"),))
     opts = " ".join(argv)
-    assert argv[:3] == ["ssh", "-F", "/dev/null"]
-    for o in ("BatchMode=yes", "StrictHostKeyChecking=yes", "GlobalKnownHostsFile=/dev/null",
+    # (On Windows its own OpenSSH, "none" for no file, the known-hosts path quoted.)
+    windows = sys.platform == "win32"
+    null = "none" if windows else "/dev/null"
+    hosts = f'"{tunnel.known_hosts().as_posix()}"' if windows else str(tunnel.known_hosts())
+    assert argv[:3] == [tunnel.ssh_program(), "-F", null]
+    for o in ("BatchMode=yes", "StrictHostKeyChecking=yes", f"GlobalKnownHostsFile={null}",
               "UpdateHostKeys=no", "ForwardAgent=no", "PasswordAuthentication=no",
-              f"UserKnownHostsFile={tunnel.known_hosts()}", "ExitOnForwardFailure=yes"):
+              f"UserKnownHostsFile={hosts}", "ExitOnForwardFailure=yes"):
         assert o in opts
     assert "-i" not in argv and "IdentityAgent=none" not in opts
     # The API is reached on the machine's own loopback, from this PC's loopback.

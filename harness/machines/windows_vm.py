@@ -625,22 +625,23 @@ def bake_rootfs(src: Path, dst: Path) -> None:
 
 # Returns: Where ``p`` (a path on this PC) is in the guest: C:\a\b at /hx/c/a/b; a path with no
 #   drive (one the guest gave, read back on Windows as \home\...) as the guest's /home/...; any
-#   other text as it is.
-def guest_path(p) -> str:
+#   other text as it is. ``drives``: the guest's folder of this PC's drives (a saved machine's:
+#   harness.machines.machine_guest).
+def guest_path(p, drives: str = GUEST_DRIVES) -> str:
     s = str(p)
     m = re.fullmatch(r"([A-Za-z]):(?:[\\/](.*))?", s, re.DOTALL)
     if m:
         rest = (m.group(2) or "").replace("\\", "/").strip("/")
-        return f"{GUEST_DRIVES}/{m.group(1).lower()}" + (f"/{rest}" if rest else "")
+        return f"{drives}/{m.group(1).lower()}" + (f"/{rest}" if rest else "")
     if s.startswith("\\") and not s.startswith("\\\\"):
         return s.replace("\\", "/")
     return s
 
 
 # Returns: The path on this PC of guest path ``s`` (guest_path's inverse): /hx/c/a/b is C:\a\b;
-#   any other text as it is.
-def host_path(s: str) -> str:
-    m = re.fullmatch(rf"{GUEST_DRIVES}/([a-z])(/.*)?", str(s), re.DOTALL)
+#   any other text as it is. ``drives`` as for guest_path.
+def host_path(s: str, drives: str = GUEST_DRIVES) -> str:
+    m = re.fullmatch(rf"{re.escape(drives)}/([a-z])(/.*)?", str(s), re.DOTALL)
     if not m:
         return str(s)
     rest = (m.group(2) or "").strip("/").replace("/", "\\")
@@ -649,16 +650,18 @@ def host_path(s: str) -> str:
 
 # Returns: ``value`` with every text in it that is an absolute path of this PC (C:\... or a
 #   drive-less \...) given as the guest's (guest_path), through lists, tuples and dicts.
-def guest_data(value):
+#   ``drives`` as for guest_path.
+def guest_data(value, drives: str = GUEST_DRIVES):
     if isinstance(value, str):
-        return guest_path(value) if re.match(r"[A-Za-z]:[\\/]|\\(?!\\)", value) else value
+        return (guest_path(value, drives) if re.match(r"[A-Za-z]:[\\/]|\\(?!\\)", value)
+                else value)
     if isinstance(value, Path):
-        return guest_path(value)
+        return guest_path(value, drives)
     if isinstance(value, dict):
-        return {k: guest_data(v) for k, v in value.items()}
+        return {k: guest_data(v, drives) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
-        return type(value)(guest_data(v) for v in value) if isinstance(value, tuple) else [
-            guest_data(v) for v in value]
+        return type(value)(guest_data(v, drives) for v in value) if isinstance(value, tuple) \
+            else [guest_data(v, drives) for v in value]
     return value
 
 

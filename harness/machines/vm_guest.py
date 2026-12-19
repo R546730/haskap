@@ -11,7 +11,10 @@
 #     every launch and builds its bubblewrap jail exactly as on a Linux PC.
 #   Nothing here holds a provider key or a sign-in: the run's services (its model proxy relay,
 #   the command check, the person's answers) stay on the Mac and are reached through the Unix
-#   sockets the SSH session forwards.
+#   sockets the SSH session forwards. On a saved machine run from Windows, its connected
+#   accounts are read from the run's own store the session sent (``accounts_store``: each key a
+#   placeholder, accounts.use_store), and its jails trust the run's KeyGate's authority
+#   (``keys_ca``), the gate itself staying on the computer the run belongs to.
 # Used by: harness.machines.vm_session (over SSH), tests/machines/test_local_vm.py.
 
 from __future__ import annotations
@@ -138,10 +141,21 @@ def _installed(entry_id: str, do_install: bool) -> int:
     return 0
 
 
+# Has this process read the run's accounts from ``store`` (a file the session sent: each key a
+# placeholder) in place of the guest's own, when one is given.
+def _use_accounts(store: str) -> None:
+    if store:
+        from harness.entries import accounts
+
+        accounts.use_store(Path(store))
+
+
 def _prepare() -> int:
     from harness.entries.run import load_runner
 
-    ctx = context_from(json.loads(sys.stdin.readline()))
+    data = json.loads(sys.stdin.readline())
+    _use_accounts(data.pop("accounts_store", ""))
+    ctx = context_from(data)
     try:
         plan = load_runner(ctx.entry).prepare(ctx)
     except ValueError as exc:
@@ -155,10 +169,12 @@ def _broker() -> int:
     from harness.entries import broker
 
     conf = json.loads(sys.stdin.readline())
+    _use_accounts(conf.get("accounts_store") or "")
     sock = Path(conf["socket"])
     sock.parent.mkdir(parents=True, exist_ok=True)
     b = broker.Broker(sock, private_tmp=Path(conf["private_tmp"]),
-                      writable=[Path(w) for w in conf["writable"]], dials_home=True).start()
+                      writable=[Path(w) for w in conf["writable"]], dials_home=True,
+                      keys_ca=str(conf.get("keys_ca") or "")).start()
     try:
         print("ready", flush=True)
         # Until the Mac's side closes the session.
