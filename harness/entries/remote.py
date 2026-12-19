@@ -1568,13 +1568,23 @@ class PullGate:
         self.realms: set[str] = set()
         # What it fetched and refused: (url, status), for the run's record and tests.
         self.seen: list[tuple[str, int]] = []
-        self._dir = Path(tempfile.mkdtemp(prefix="hxp-"))
-        os.chmod(self._dir, 0o700)
-        self.path = self._dir / "p.sock"
-        self._srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self._srv.bind(str(self.path))
-        os.chmod(self.path, 0o600)
-        self._srv.listen(16)
+        if sys.platform == "win32":
+            # A short folder of this user's own (a Unix socket's path has 107 bytes at most);
+            # Python names no AF_UNIX there, Winsock has it (harness.runtime.winsock_unix).
+            from harness.runtime import socket_path, winsock_unix, windows_sandbox
+
+            self._dir = Path(tempfile.mkdtemp(prefix="hxp-", dir=socket_path.SHORT_DIR))
+            windows_sandbox.make_owner_only(str(self._dir))
+            self.path = self._dir / "p.sock"
+            self._srv = winsock_unix.unix_listen(str(self.path), 16)
+        else:
+            self._dir = Path(tempfile.mkdtemp(prefix="hxp-"))
+            os.chmod(self._dir, 0o700)
+            self.path = self._dir / "p.sock"
+            self._srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self._srv.bind(str(self.path))
+            os.chmod(self.path, 0o600)
+            self._srv.listen(16)
         threading.Thread(target=self._accept, daemon=True, name="pull-gate").start()
 
     def close(self) -> None:
