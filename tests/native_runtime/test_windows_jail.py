@@ -2,7 +2,7 @@
 # Purpose: The Windows jail for catalog entries (harness.runtime.windows_jail): how each part
 #   of a bubblewrap JailSpec becomes an AppContainer launch plan (grants, denies, the way out,
 #   the rewritten command and environment), what is refused, the check every plan passes,
-#   and the support rules and needs on Windows.
+#   the support rules and needs on Windows, and the ports a launch's preview lists.
 # Used by: pytest (scripts/run_tests.py collects it). Runs on any platform: the plan is data, and
 #   only the system Python's test starts a program in an AppContainer (on Windows alone;
 #   harness.runtime.windows_sandbox.available is the Windows PC's own check).
@@ -1291,3 +1291,45 @@ def test_python_reaches_a_served_loopback_port_where_the_jail_serves_it(place, m
         assert made.plan["argv"][-1] == "http://localhost:6333/x"
     finally:
         made.close()
+
+
+# What a program of a launch runs to listen: on a loopback port of its own, which it prints,
+# until its input ends.
+LISTENS = ("import socket, sys\n"
+           "s = socket.socket()\n"
+           "s.bind(('127.0.0.1', 0))\n"
+           "s.listen()\n"
+           "print(s.getsockname()[1], flush=True)\n"
+           "sys.stdin.read()\n")
+
+
+# A launch's preview lists the loopback ports its programs listen on, never those of Haskap's own
+# processes in its job (its way out, whose port the jail picks on Windows): they are no page.
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' table of listeners")
+def test_a_preview_lists_its_programs_ports_but_never_haskaps_own(tmp_path):
+    import subprocess
+    import time
+
+    from harness.runtime import windows_launch
+
+    procs = [subprocess.Popen([sys._base_executable, "-I", "-c", LISTENS],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+             for _ in range(2)]
+    try:
+        page, way_out = (int(p.stdout.readline()) for p in procs)
+        job = types.SimpleNamespace(pids=lambda: [p.pid for p in procs])
+        own = types.SimpleNamespace(pid=procs[1].pid)
+        listed = tmp_path / "ports.json"
+        done = windows_launch._list_preview_ports({"dir": str(tmp_path), "exclude": []}, job,
+                                                  (own, None))
+        try:
+            deadline = time.monotonic() + 30
+            while not listed.exists() and time.monotonic() < deadline:
+                time.sleep(0.2)
+        finally:
+            done.set()
+        assert json.loads(listed.read_text(encoding="utf-8"))["ports"] == [page], way_out
+    finally:
+        for p in procs:
+            p.stdin.close()
+            p.wait(30)

@@ -282,7 +282,7 @@ def run(plan_path: Path) -> int:
                                         internet="internet" in (plan.get("capabilities") or ()),
                                         console=terminal.handle if terminal else None,
                                         inherit=tuple(int(h) for h in plan.get("inherit") or ()))
-        listed = _list_preview_ports(plan.get("preview"), started)
+        listed = _list_preview_ports(plan.get("preview"), started, (forwarder, *serving))
         try:
             if guard is not None:
                 code = guard.run(started, exempt=[p for s in (forwarder, *serving) if s
@@ -373,9 +373,11 @@ def merged_env(base: dict[str, str], over: dict[str, str]) -> dict[str, str]:
 # ``preview["dir"]`` (its ports.json, as the preview bridge writes it on Linux, those in
 # ``preview["exclude"]`` left out) every second, on a thread, until the returned event is set:
 # an AppContainer may not read Windows' table of listeners, and this launcher, outside it, may.
-# The bridge in the jail serves them (adapters/_shared/injail/preview_bridge.py, whose
-# write_ports this is). Nothing for no preview.
-def _list_preview_ports(preview, started):
+# Those of Haskap's own processes in the job, ``own`` (its way out, whose port the jail picks
+# here, and the services it serves), are no page and are left out too. The bridge in the jail
+# serves them (adapters/_shared/injail/preview_bridge.py, whose write_ports this is). Nothing
+# for no preview.
+def _list_preview_ports(preview, started, own=()):
     import importlib.util
     import threading
 
@@ -389,10 +391,12 @@ def _list_preview_ports(preview, started):
     bridge = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bridge)
     exclude = {int(p) for p in preview.get("exclude") or ()}
+    # (Each its own process, in the program's job: that job's processes are all of theirs too.)
+    mine = {s.pid for s in own if s}
 
     def ports():
         try:
-            return bridge._windows_listening(exclude, set(started.pids()))
+            return bridge._windows_listening(exclude, set(started.pids()) - mine)
         except OSError:
             return []
 
