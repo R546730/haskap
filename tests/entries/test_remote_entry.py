@@ -13,6 +13,10 @@
 #   stand-in Incus client (tests/machines/incus_standin.py), and its reverse tunnels through
 #   real ssh -R when an sshd can be started here without root (HASKAP_TEST_SSHD names an sshd
 #   binary, or /usr/sbin/sshd exists).
+#   The stand-in is a Linux computer's: where Haskap refuses this computer as a machine (it has
+#   no bubblewrap: Windows, whose Haskap runs an entry on a saved machine through its own session,
+#   tests/machines/test_machine_guest.py), each test that runs on the stand-in says so with that
+#   refusal.
 #   Also the kernel-level exec check (harness.runtime.execve_guard) wired into the broker:
 #   an execve-audit entry has a refused program fail with EPERM and both execs recorded; a
 #   hooks entry is recorded only.
@@ -22,6 +26,7 @@
 from __future__ import annotations
 
 import contextlib
+import functools
 import io
 import json
 import os
@@ -98,12 +103,30 @@ class _Tee:
         return getattr(self.inner, name)
 
 
+# Returns: Why Haskap refuses this computer as a machine (remote.Machine.sandbox_problem of
+#   the stand-in, LocalTransport): "" where it has a working bubblewrap (Linux).
+@functools.cache
+def _stand_in_refusal() -> str:
+    return remote.Machine(remote.LocalTransport()).sandbox_problem()
+
+
+# Skips a test that runs on the stand-in machine where Haskap refuses this computer as one,
+# with Haskap's own reason.
+def _needs_the_stand_in() -> None:
+    why = _stand_in_refusal()
+    if why:
+        pytest.skip(f"Haskap refuses this computer as a machine: {why}")
+
+
 # Makes a checkout with one entry (``script`` as its source), its runner, and a broker
-# for a run, whose machine "m1" is this computer through ``transport``.
+# for a run, whose machine "m1" is this computer through ``transport`` (``stand_in``: the
+# test runs on it, so it is skipped where Haskap refuses this computer as a machine).
 def _world(tmp_path, monkeypatch, *, script: str = ECHO, transport=None, hook: bool = True,
-           **changes):
+           stand_in: bool = True, **changes):
     from harness.paths import harness_root
 
+    if stand_in:
+        _needs_the_stand_in()
     co = tmp_path / "co"
     ad = co / "adapters" / "echo_agent_adapter"
     ad.mkdir(parents=True)
@@ -398,6 +421,7 @@ def _fake_emulator(into: Path) -> Path | None:
 # every program here.)
 def test_another_machines_programs_run_through_its_shipped_emulator_there(tmp_path,
                                                                          monkeypatch):
+    _needs_the_stand_in()
     if os.uname().machine != "x86_64":
         pytest.skip("the mirror check registers an emulator for aarch64 programs")
     if not remote_agent._binfmt()[0]:
@@ -1086,10 +1110,12 @@ def test_a_skill_packs_service_stack_runs_there(tmp_path, monkeypatch):
     assert any(u.endswith(f"/manifests/{digest}") for u, _h in reg.calls)
 
 
-def test_the_support_matrix_names_the_missing_machine(world, monkeypatch):
+def test_the_support_matrix_names_the_missing_machine(tmp_path, monkeypatch):
     from harness.machines import incus
     from harness.machines import registry as machines
 
+    world, close = _world(tmp_path, monkeypatch, stand_in=False)
+    close()
     m = registry.get("echo-agent", world["co"]).manifest
     assert support.refusal(m, "api_key", "machine") == ""
     monkeypatch.undo()
@@ -1104,6 +1130,28 @@ def test_the_support_matrix_names_the_missing_machine(world, monkeypatch):
     monkeypatch.setattr(machines, "load", list)
     monkeypatch.setattr(incus, "local_socket", lambda: Path("/var/lib/incus/unix.socket.user"))
     assert support.refusal(m, "api_key", "machine") == ""
+
+
+# This computer stands in for a machine only where Haskap would take it as one: on Linux, with
+# its working bubblewrap; on any other computer the stand-in's own probe has Haskap refuse it,
+# saying it has no bubblewrap (the remote agent there answers its probe alone).
+def test_this_computer_stands_in_for_a_machine_only_where_haskap_takes_it_as_one():
+    import sys
+
+    if sys.platform.startswith("linux"):
+        assert _stand_in_refusal() == ""
+        return
+    if sys.platform == "win32":
+        from harness.runtime import toolchains
+
+        if toolchains.busybox() is None:
+            pytest.skip("the pinned BusyBox is not installed here")
+    assert _stand_in_refusal().startswith("the machine has no bubblewrap (bwrap)")
+    facts = remote.Machine(remote.LocalTransport()).probe()
+    assert facts["platform"] == install.platform_key() and facts["bwrap_works"] is False
+    # Nothing but its probe runs there.
+    p = remote.LocalTransport().run(remote.agent_command("clean", "nothing-here"))
+    assert p.returncode == 2 and b"runs only on a Linux machine" in p.stderr
 
 
 # The machine stand-in runs a command line with this computer's sh: /bin/sh, or on Windows,
@@ -1361,6 +1409,7 @@ def _incus_world(tmp_path, monkeypatch, *, script=WRITER, ssh=None, reverse=None
     from harness.machines import incus, placement
     from harness.machines import registry as machines
 
+    _needs_the_stand_in()
     state = tmp_path / "standin"
     monkeypatch.setenv("HX_INCUS_STANDIN", str(state))
     monkeypatch.setattr(incus, "client", lambda: STANDIN)

@@ -278,7 +278,10 @@ def probe(root: str) -> int:
         "python_path": sys.executable, "system_python": os.access("/usr/bin/python3", os.X_OK),
         "tar_filter": hasattr(tarfile, "data_filter"), "bwrap": bwrap, "bwrap_works": works,
         "bwrap_problem": why, "notify": _notify(), "home": home, "root": root,
-        "uid": os.getuid(), "gid": os.getgid(), "scope": scope, "scope_problem": scope_why,
+        # (None on a computer without them, Windows: its probe says no bwrap, and Haskap
+        # refuses it with that.)
+        "uid": getattr(os, "getuid", lambda: None)(),
+        "gid": getattr(os, "getgid", lambda: None)(), "scope": scope, "scope_problem": scope_why,
         "xvfb": os.access(SYSTEM_XVFB, os.X_OK), "binfmt": binfmt,
         "binfmt_problem": binfmt_why, "docker": _docker_socket()}))
     return 0
@@ -1287,11 +1290,19 @@ def run() -> int:
 
 def main(argv: list) -> int:
     # No core dump, from this agent or anything it starts (the jail and its X server inherit
-    # the limit, soft and hard): one would hold the memory of a run and its tokens.
-    import resource
-
-    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    # the limit, soft and hard): one would hold the memory of a run and its tokens. A computer
+    # without POSIX limits (Windows) is answered only its probe, which says it has no
+    # bubblewrap (Haskap refuses it as a machine with that); nothing else runs there.
     cmd, args = (argv[0], argv[1:]) if argv else ("", [])
+    try:
+        import resource
+    except ImportError:
+        if cmd == "probe":
+            return probe(args[0] if args else "")
+        print("remote_agent.py runs only on a Linux machine (this one has no POSIX limits)",
+              file=sys.stderr)
+        return 2
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     if cmd == "probe":
         return probe(args[0] if args else "")
     if cmd == "have" and len(args) == 2:

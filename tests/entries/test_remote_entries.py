@@ -11,7 +11,9 @@
 #   its folder on disk (/var/tmp), never memory, and kept for the whole file so each
 #   installation is shipped once.
 # Used by: pytest (scripts/run_tests.py collects it). Skipped where bubblewrap cannot start a
-#   sandbox or an entry is not installed. Run it alone (one remote test file at a time).
+#   sandbox or an entry is not installed, and a run on the stand-in where Haskap refuses this
+#   computer as a machine, with its reason (Windows: tests/entries/test_remote_entry.py
+#   _needs_the_stand_in). Run it alone (one remote test file at a time).
 
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ from harness.entries import broker, install, registry, remote
 from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.runtime import jail, proxy
+from tests.entries.test_remote_entry import _needs_the_stand_in
 from tests.entries.test_run_entry import _bwrap_works
 
 pytestmark = pytest.mark.skipif(not _bwrap_works(),
@@ -43,6 +46,7 @@ def _installed(entry_id: str) -> bool:
 # The machine's folder, on disk, for the whole file (each installation shipped once).
 @pytest.fixture(scope="module")
 def machine_root():
+    _needs_the_stand_in()
     root = Path(tempfile.mkdtemp(prefix="hxr-", dir="/var/tmp"))
     spool = root.parent / (root.name + "-spool")
     spool.mkdir()

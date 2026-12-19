@@ -405,6 +405,18 @@ class Machine:
             self.root = self.facts["root"]
         return self.facts
 
+    # Returns: Why the machine cannot keep any entry in a sandbox ("" when it can): no bwrap,
+    #   or a bwrap that cannot start one (a computer that is not Linux, Windows say, has
+    #   none: its probe says so).
+    def sandbox_problem(self) -> str:
+        f = self.probe()
+        if not f.get("bwrap"):
+            return ("the machine has no bubblewrap (bwrap), so the entry cannot be kept "
+                    "in a sandbox there (Ubuntu: sudo apt install bubblewrap)")
+        if not f.get("bwrap_works"):
+            return f"the machine's {f.get('bwrap_problem') or 'bubblewrap does not work'}"
+        return ""
+
     # Returns: Why the machine cannot run this launch ("" when it can): no working bwrap,
     #   another platform than the installation's, no /usr/bin/python3 for the forwarder,
     #   no tar filter, no exec check when the entry needs it.
@@ -412,11 +424,9 @@ class Machine:
         from harness.entries import install
 
         f = self.probe()
-        if not f.get("bwrap"):
-            return ("the machine has no bubblewrap (bwrap), so the entry cannot be kept "
-                    "in a sandbox there (Ubuntu: sudo apt install bubblewrap)")
-        if not f.get("bwrap_works"):
-            return f"the machine's {f.get('bwrap_problem') or 'bubblewrap does not work'}"
+        why = self.sandbox_problem()
+        if why:
+            return why
         if f.get("platform") != install.platform_key():
             return (f"the machine is {f.get('platform')}, and the entry is installed here "
                     f"for {install.platform_key()}")
