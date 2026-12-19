@@ -29,9 +29,10 @@ ENV = (["env"] if sys.platform != "win32" else
        [sys.executable, "-c", "import os\nfor k, v in os.environ.items(): print(f'{k}={v}')"])
 # The names a confined command may be given besides PASSED_ENV and LC_*: on Windows, what
 # Windows needs to run a program (confine.WINDOWS_PASSED_ENV), and the Node options its jail
-# gives every Node program (windows_jail.with_helpers).
-PLATFORM_ENV = (confine.WINDOWS_PASSED_ENV | {"NODE_OPTIONS"} if sys.platform == "win32"
-                else frozenset())
+# gives every Node program (windows_jail.with_helpers), and the numba cache folder its Python
+# names in the jail's own home, as numba finds it on Linux (windows_python/sitecustomize).
+PLATFORM_ENV = (confine.WINDOWS_PASSED_ENV | {"NODE_OPTIONS", "NUMBA_CACHE_DIR"}
+                if sys.platform == "win32" else frozenset())
 
 
 # Parses `env` output into a name-to-value dict (lines without "=" are skipped).
@@ -56,6 +57,10 @@ def test_a_confined_command_gets_only_the_allowed_environment(tmp_path):
 
         kept["PYTHONPATH"] = f"{windows_jail.PYTHON_SITE};{KEPT['PYTHONPATH']}"
     assert all(seen.get(k) == v for k, v in kept.items()), seen
+    if "NUMBA_CACHE_DIR" in seen:
+        # Named by the jail's Python from the home the jail gives it, never taken from outside.
+        home = seen.get("XDG_CACHE_HOME") or seen.get("HOME") or seen.get("USERPROFILE") or ""
+        assert home and seen["NUMBA_CACHE_DIR"].startswith(home), seen
     assert "PATH" in seen and set(seen) <= (confine.PASSED_ENV | PLATFORM_ENV
                                             | {k for k in seen if k.startswith("LC_")})
 
