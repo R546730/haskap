@@ -331,3 +331,27 @@ def test_name_role_models_refuses_a_model_the_connection_does_not_serve(monkeypa
     # An unreadable/empty registry falls back to the adapter's own check (accepts).
     monkeypatch.setattr(capabilities, "models_on", lambda route: [])
     assert st.name_role_models("g1", {"any": "whatever-model"})
+
+
+# A request refused before its body is read (no grant, a path the proxy does not relay) whose
+# body comes only after the refusal was sent still gets the refusal: the proxy reads what is
+# still coming before it closes, so the system does not reset the connection under the answer
+# (Windows throws away an answer not yet read when a reset comes; a client's request whose
+# body is sent apart from its headers, as Python's http.client sends one, meets this under load).
+def test_a_refusal_sent_before_the_body_arrives_is_still_read(proxy):
+    import socket
+    import time
+    import urllib.parse
+
+    u = urllib.parse.urlsplit(proxy.base_url)
+    body = b"{" + b" " * 4000 + b"}"
+    with socket.create_connection((u.hostname, u.port), timeout=10) as s:
+        s.sendall(b"POST /v1/not-a-route HTTP/1.1\r\nHost: x\r\nContent-Type: application/json"
+                  b"\r\nContent-Length: %d\r\n\r\n" % len(body))
+        time.sleep(0.5)  # (the refusal is sent meanwhile)
+        s.sendall(body)
+        time.sleep(0.5)  # (and the body has reached the proxy before the answer is read)
+        got = b""
+        while chunk := s.recv(65536):
+            got += chunk
+    assert got.split(b" ", 2)[1] == b"403" and b"route not permitted" in got
