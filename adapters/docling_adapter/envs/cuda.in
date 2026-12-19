@@ -10,12 +10,19 @@
 #     uv pip compile --python-version 3.12 --python-platform x86_64-manylinux_2_28 \
 #       --only-binary :all: --generate-hashes --no-header --exclude-newer 2026-11-12 \
 #       -c <requirements.lock without torch, torchvision, torchaudio> cuda.in -o cuda.lock
-#   x86-64 Linux only: the PyTorch project publishes no arm64 Linux CUDA builds of torchvision
-#   0.24.0 or torchaudio 2.9.0. The runner puts the layer first on the path only when the run
-#   is given an NVIDIA GPU (runner.nvidia_gpu); otherwise the main environment's CPU builds
-#   run, as before. The nvidia-* wheels are under NVIDIA's own licence
+#   x86-64 Linux and Windows: the PyTorch project publishes no arm64 Linux CUDA builds of
+#   torchvision 0.24.0 or torchaudio 2.9.0. Windows' lines (sys_platform == 'win32') are its
+#   win_amd64 CUDA 12.8 builds at the address its index names (download-r2.pytorch.org), each by
+#   the sha256 the index gives, added to cuda.lock by hand: they carry CUDA's libraries inside
+#   and require only what the main lockfile pins, so none of Linux's nvidia-* wheels or Triton,
+#   whose lines are marked sys_platform == 'linux'. The runner puts the layer first on the path
+#   only when the run is given an NVIDIA GPU (runner.nvidia_gpu); otherwise the main
+#   environment's CPU builds run, as before. The nvidia-* wheels are under NVIDIA's own licence
 #   (LicenseRef-NVIDIA-Proprietary), not a free one.
 # Used by: maintainers, when a pin moves.
-torch @ https://download.pytorch.org/whl/cu128/torch-2.9.0%2Bcu128-cp312-cp312-manylinux_2_28_x86_64.whl
-torchvision @ https://download.pytorch.org/whl/cu128/torchvision-0.24.0%2Bcu128-cp312-cp312-manylinux_2_28_x86_64.whl
-torchaudio @ https://download.pytorch.org/whl/cu128/torchaudio-2.9.0%2Bcu128-cp312-cp312-manylinux_2_28_x86_64.whl
+torch @ https://download.pytorch.org/whl/cu128/torch-2.9.0%2Bcu128-cp312-cp312-manylinux_2_28_x86_64.whl ; sys_platform == 'linux'
+torch @ https://download-r2.pytorch.org/whl/cu128/torch-2.9.0%2Bcu128-cp312-cp312-win_amd64.whl ; sys_platform == 'win32'
+torchvision @ https://download.pytorch.org/whl/cu128/torchvision-0.24.0%2Bcu128-cp312-cp312-manylinux_2_28_x86_64.whl ; sys_platform == 'linux'
+torchvision @ https://download-r2.pytorch.org/whl/cu128/torchvision-0.24.0%2Bcu128-cp312-cp312-win_amd64.whl ; sys_platform == 'win32'
+torchaudio @ https://download.pytorch.org/whl/cu128/torchaudio-2.9.0%2Bcu128-cp312-cp312-manylinux_2_28_x86_64.whl ; sys_platform == 'linux'
+torchaudio @ https://download-r2.pytorch.org/whl/cu128/torchaudio-2.9.0%2Bcu128-cp312-cp312-win_amd64.whl ; sys_platform == 'win32'

@@ -46,10 +46,12 @@ install:
     # installed only on a computer with an NVIDIA GPU (gpu: nvidia; when one comes later, on the
     # first run given it) and put before the main one only when the run is given it
     # (runner.nvidia_gpu), so the code its model writes can use torch.cuda as on such a
-    # computer without Haskap. x86-64 Linux only
-    # (no arm64 CUDA builds of torchvision and torchaudio at these releases). NVIDIA's
+    # computer without Haskap. x86-64 Linux (no arm64 CUDA builds of torchvision and
+    # torchaudio at these releases) and Windows, there the PyTorch project's Windows CUDA
+    # builds of the same releases, which carry CUDA's libraries inside. NVIDIA's
     # libraries are under NVIDIA's own licence, not a free one; the CPU path never loads them.
-    cuda: {lockfile: envs/cuda.lock, layered: true, gpu: nvidia, platforms: [linux-x64]}
+    cuda: {lockfile: envs/cuda.lock, layered: true, gpu: nvidia,
+           platforms: [linux-x64, windows-x64]}
 entry_points:
   - id: experiment
     summary: >-

@@ -152,9 +152,11 @@ install:
     # (envs/cuda.in says what and why): a layer over the main environment, installed only on a
     # computer with an NVIDIA GPU (gpu: nvidia; when one comes later, on the first run given
     # it), its PyTorch then the CUDA build, so docling's models and marker's fallback parser
-    # (device="cuda") run on the GPU. NVIDIA's libraries are under NVIDIA's own licence; the
-    # CPU path never loads them.
-    cuda: {lockfile: envs/cuda.lock, layered: true, gpu: nvidia, platforms: [linux-x64]}
+    # (device="cuda") run on the GPU. On Windows the PyTorch project's Windows CUDA 12.4 builds
+    # of the same releases, which carry CUDA's libraries inside. NVIDIA's libraries are under
+    # NVIDIA's own licence; the CPU path never loads them.
+    cuda: {lockfile: envs/cuda.lock, layered: true, gpu: nvidia,
+           platforms: [linux-x64, windows-x64]}
     # Paper2Video's own environment (envs/paper2video.in says what and why): Python 3.10, as
     # its README makes it, with its requirements.txt's pins (PyTorch 2.7.0 and torchvision
     # 0.22.0 for CUDA 12.6, WhisperX 3.4.3, moviepy, ui_tars, camel), what its code imports

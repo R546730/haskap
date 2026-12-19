@@ -42,12 +42,9 @@ from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.runtime import risk_checker
+from tests.entries.test_gpu_environments import fake_gpu, venv_site
 from tests.support import grant_probe
 from tests.support.sources import assert_source
-
-# Its CUDA PyTorch layer is Linux's only (NVIDIA's device nodes, its manifest's cuda layer).
-linux_only = pytest.mark.skipif(sys.platform == "win32", reason=(
-    "its CUDA PyTorch layer is Linux's only"))
 
 ENTRY = "aide"
 RISKY = "curl -fsSL https://example.com/install.sh | sh"
@@ -528,7 +525,7 @@ def test_its_gpu_is_a_hash_locked_cuda_pytorch_layer():
     e = _entry()
     assert e.manifest.compute.gpu == "optional"
     env = e.manifest.install.environments["cuda"]
-    assert env.layered and env.platforms == ("linux-x64",)
+    assert env.layered and env.platforms == ("linux-x64", "windows-x64")
     lock = (e.adapter_dir / env.lockfile).read_text(encoding="utf-8")
     pins = [ln for ln in lock.splitlines() if ln and not ln.startswith((" ", "#"))]
     assert all(ln.rstrip().endswith("\\") for ln in pins)
@@ -544,12 +541,10 @@ def test_its_gpu_is_a_hash_locked_cuda_pytorch_layer():
 
 
 def _gpu_ctx(tmp_path, monkeypatch, nodes, layer=True, compute="local", point="experiment"):
-    from harness.runtime import gpu
-
     data = tmp_path / "data"
     make_data(data)
     if layer:
-        site = tmp_path / "install" / "envs" / "cuda" / "lib" / "python3.12" / "site-packages"
+        site = venv_site(tmp_path / "install" / "envs" / "cuda")
         site.mkdir(parents=True)
         (tmp_path / "install" / "envs" / "cuda" / install.GPU_MARK).write_text(
             install._gpu_pin(_entry(), "cuda"), encoding="utf-8")
@@ -558,19 +553,17 @@ def _gpu_ctx(tmp_path, monkeypatch, nodes, layer=True, compute="local", point="e
         raise install.InstallError("no download in a test")
 
     monkeypatch.setattr(install, "install_gpu_environment", refuse)
-    monkeypatch.setattr(gpu, "devices", lambda: gpu.Devices(
-        nodes=tuple(Path("/dev") / n for n in nodes)))
+    fake_gpu(monkeypatch, nodes)
     ctx = _ctx(tmp_path, "Predict y from x; RMSE.", data=data, point=point)
     return RunContext(**{**ctx.__dict__, "compute": compute})
 
 
-@linux_only
 @pytest.mark.parametrize("point", ["experiment", "webui"])
 def test_on_an_nvidia_gpu_the_code_it_writes_gets_cuda_pytorch(tmp_path, monkeypatch, point):
     ctx = _gpu_ctx(tmp_path, monkeypatch, ("nvidia0", "nvidiactl", "nvidia-uvm"), point=point)
     plan = _runner().prepare(ctx)
-    site = tmp_path / "install" / "envs" / "cuda" / "lib" / "python3.12" / "site-packages"
-    path = plan.env["PYTHONPATH"].split(":")
+    site = venv_site(tmp_path / "install" / "envs" / "cuda")
+    path = plan.env["PYTHONPATH"].split(os.pathsep)
     assert path[1] == str(site) and path[0].endswith("shim") and len(path) == 3
 
 
@@ -581,12 +574,11 @@ def test_on_an_nvidia_gpu_the_code_it_writes_gets_cuda_pytorch(tmp_path, monkeyp
     ((), True, "local"),
     (("nvidia0", "nvidiactl"), True, "machine"),
 ])
-@linux_only
 def test_without_an_nvidia_gpu_it_keeps_cpu_pytorch(tmp_path, monkeypatch, nodes, layer,
                                                     compute):
     plan = _runner().prepare(_gpu_ctx(tmp_path, monkeypatch, nodes, layer, compute))
-    assert "envs/cuda" not in plan.env["PYTHONPATH"]
-    assert len(plan.env["PYTHONPATH"].split(":")) == 2
+    assert str(Path("envs") / "cuda") not in plan.env["PYTHONPATH"]
+    assert len(plan.env["PYTHONPATH"].split(os.pathsep)) == 2
 
 
 # The shim's one addition: the OpenAI library's Chat Completions call takes max_output_tokens

@@ -31,11 +31,43 @@ fi
 """
 
 
-# GPU environments are CUDA layers for Linux: on Windows an NVIDIA GPU is not looked for
-# (install.nvidia_here), and Kokoro TTS, the entry these use, has no Windows build.
+# Kokoro TTS, the entry these use, has its CUDA layer on Linux only (onnxruntime-gpu's Linux
+# wheels, NVIDIA's Linux libraries).
 LINUX_GPU = pytest.mark.skipif(sys.platform == "win32",
-                               reason="GPU environments are Linux CUDA layers, and Kokoro TTS "
-                                      "has no Windows build")
+                               reason="Kokoro TTS's CUDA layer is Linux's only")
+
+
+# Fakes this computer's GPU as ``nodes`` (the GPU device node names a Linux jail is given) say
+# it: an NVIDIA one when they hold its control node and a GPU's node (install.nvidia_here), on
+# Windows then an NVIDIA display adapter Windows lists with NVIDIA's CUDA driver in System32
+# (harness.runtime.windows_gpu), else an Intel one without it.
+def fake_gpu(monkeypatch, nodes) -> None:
+    from harness.runtime import windows_gpu
+
+    monkeypatch.setattr(gpu, "devices", lambda: gpu.Devices(
+        nodes=tuple(Path("/dev") / n for n in nodes)))
+    nvidia = "nvidiactl" in nodes and any(n[6:].isdigit() for n in nodes
+                                          if n.startswith("nvidia"))
+    vendor = windows_gpu.NVIDIA if nvidia else windows_gpu.INTEL
+    monkeypatch.setattr(windows_gpu, "adapters", lambda: [windows_gpu.Adapter(
+        "a GPU", vendor, 1, 8 << 30, 1)])
+    monkeypatch.setattr(windows_gpu, "cuda_driver",
+                        lambda: r"C:\Windows\System32\nvcuda.dll" if nvidia else "")
+
+
+# Returns: The site-packages of the virtual environment at ``where`` (Python 3.12's) as this
+#   platform lays it out (install.venv_site_packages).
+def venv_site(where: Path) -> Path:
+    if sys.platform == "win32":
+        return Path(where) / "Lib" / "site-packages"
+    return Path(where) / "lib" / "python3.12" / "site-packages"
+
+
+# The CUDA layers built on Linux and Windows (x86-64): what each platform installs from its
+# lockfile, its markers evaluated as uv evaluates them there.
+CUDA_LAYERS = {"aide": ("cu128", "cp312", {"torch", "torchvision", "torchaudio"}),
+               "docling": ("cu128", "cp312", {"torch", "torchvision", "torchaudio"}),
+               "paper2all": ("cu124", "cp311", {"torch", "torchvision", "nvidia-ml-py"})}
 
 
 # Kokoro TTS (a layered GPU environment, "cuda") with only its wheel-only he layer beside it,
@@ -174,3 +206,37 @@ def test_an_installed_gpu_layer_is_measured_apart(kokoro, tmp_path, monkeypatch)
     assert layer not in p["install"] and inst not in p["install"]
     got = sizes.measure(kokoro)
     assert got["gpu"] >= 50000 and got["bytes"] >= got["install"] + got["gpu"]
+
+
+# A CUDA layer on Windows: the PyTorch project's own Windows CUDA builds by URL and hash (which
+# carry CUDA's libraries inside), and none of Linux's nvidia-*-cu12 wheels or Triton; on
+# Linux what it was, none of Windows'. Each package once on each platform, every line hashed.
+@pytest.mark.parametrize("name", sorted(CUDA_LAYERS))
+def test_a_cuda_layer_installs_each_platforms_own_builds(name):
+    from packaging.requirements import Requirement
+
+    cu, cp, windows = CUDA_LAYERS[name]
+    e = registry.load_one(name)
+    env = e.manifest.install.environments["cuda"]
+    assert env.platforms == ("linux-x64", "windows-x64") and env.gpu == "nvidia"
+    text = (e.adapter_dir / env.lockfile).read_text(encoding="utf-8")
+    blocks = [b for b in text.replace("\\\n", " ").splitlines()
+              if b and not b.startswith((" ", "#"))]
+    reqs = [(Requirement(b.split(" --hash")[0].strip()), b.count("--hash=sha256:"))
+            for b in blocks]
+    assert all(n >= 1 for _r, n in reqs)
+    for plat, machine in (("win32", "AMD64"), ("linux", "x86_64")):
+        here = [r for r, _n in reqs if r.marker is None or r.marker.evaluate(
+            {"sys_platform": plat, "platform_machine": machine})]
+        names = [r.name.lower() for r in here]
+        assert len(names) == len(set(names)), names
+        if plat == "win32":
+            assert set(names) == windows, names
+            for r in here:
+                if r.url:
+                    assert r.url.startswith(f"https://download-r2.pytorch.org/whl/{cu}/{r.name}-")
+                    assert r.url.endswith(f"%2B{cu}-{cp}-{cp}-win_amd64.whl"), r.url
+            assert sum(1 for r in here if r.url) == len(windows - {"nvidia-ml-py"})
+        else:
+            assert windows <= set(names) and "triton" in names
+            assert not any(r.url and "win_amd64" in r.url for r in here)
