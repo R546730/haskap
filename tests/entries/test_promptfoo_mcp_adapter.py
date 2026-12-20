@@ -322,7 +322,8 @@ def test_the_jail_serves_its_tools_and_validates_a_config(tmp_path, monkeypatch)
     try:
         cmd, env, tok = b.command(req)
         proc = subprocess.run(cmd, env={**subprocess_env(env, harness_tools=False), **tok},
-                              capture_output=True, text=True, timeout=300, check=False)
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=300, check=False)
     finally:
         relay.close()
         shutil.rmtree(ptmp, ignore_errors=True)
@@ -544,7 +545,8 @@ class CloudStandin:
         self.connects.append(target[1])
         conn.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
         try:
-            tls = self.tls.wrap_socket(conn, server_side=True)
+            # (tls_ready: a Winsock Unix socket on Windows, which ssl cannot wrap as it is.)
+            tls = self.tls.wrap_socket(winsock_unix.tls_ready(conn), server_side=True)
         except OSError:
             conn.close()
             return
@@ -685,7 +687,8 @@ def test_the_jail_shares_an_eval_and_generates_remotely_on_the_persons_cloud_acc
         assert tok.get("PROMPTFOO_API_KEY") == "pf-cloud-key" or \
             env.get("PROMPTFOO_API_KEY") == "pf-cloud-key", sorted(tok)
         proc = subprocess.run(cmd, env={**subprocess_env(env, harness_tools=False), **tok},
-                              capture_output=True, text=True, timeout=300, check=False)
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=300, check=False)
     finally:
         cloud.close()
         shutil.rmtree(ptmp, ignore_errors=True)
