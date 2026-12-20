@@ -18,8 +18,6 @@
 import json
 import os
 import sys
-import urllib.error
-import urllib.request
 
 PROTOCOL = "2025-06-18"
 # The most of a page's text given back to the agent in one answer (the whole page is
@@ -52,6 +50,12 @@ SEARCH = {"name": "search", "title": "Search the web (Haskap)",
 
 # Returns: (HTTP status, the service's JSON answer) for doc posted to url with the grant.
 def _post(url: str, doc: dict) -> tuple[int, dict]:
+    # (Loaded here, at the first fetch or search: urllib.request brings http.client, email and
+    # ssl with it, about 9 MiB a server would otherwise hold for a whole session it may never
+    # call a web tool in.)
+    import urllib.error
+    import urllib.request
+
     req = urllib.request.Request(url, data=json.dumps(doc).encode(), method="POST", headers={
         "Content-Type": "application/json",
         "Authorization": "Bearer " + os.environ.get("HASKAP_SEARCH_TOKEN", "")})
