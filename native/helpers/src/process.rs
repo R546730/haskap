@@ -185,6 +185,17 @@ fn exec_path(pyenv: &PyEnv, env: Option<&[(S, S)]>) -> Vec<S> {
 #[cfg(target_os = "linux")]
 pub fn run_captured(pyenv: &PyEnv, args: &[S], env: Option<&[(S, S)]>, input: &[u8])
                     -> PyResult<(i32, Vec<u8>)> {
+    run_child(pyenv, args, env, Some(input), false).map(|(code, out, _err)| (code, out))
+}
+
+// Returns: (exit status, standard output, standard error) of subprocess.run as run_captured
+//   describes it, its standard input this process's own when ``input`` is None, its standard
+//   error read too when ``capture_err`` (capture_output: both read side by side, so a program
+//   that fills one is never left waiting), else this process's own (empty here). Errors: as
+//   run_captured's.
+#[cfg(target_os = "linux")]
+pub fn run_child(pyenv: &PyEnv, args: &[S], env: Option<&[(S, S)]>, input: Option<&[u8]>,
+                 capture_err: bool) -> PyResult<(i32, Vec<u8>, Vec<u8>)> {
     let envp: Vec<CString> = match env {
         Some(pairs) => {
             let mut out = Vec::with_capacity(pairs.len());
@@ -226,8 +237,9 @@ pub fn run_captured(pyenv: &PyEnv, args: &[S], env: Option<&[(S, S)]>, input: &[
         }
         Ok((fds[0], fds[1]))
     };
-    let (in_r, in_w) = pipe()?;
+    let (in_r, in_w) = if input.is_some() { pipe()? } else { (-1, -1) };
     let (out_r, out_w) = pipe()?;
+    let (cap_r, cap_w) = if capture_err { pipe()? } else { (-1, -1) };
     let (err_r, err_w) = pipe()?;
     let pid = unsafe { libc::fork() };
     if pid < 0 {
@@ -236,8 +248,13 @@ pub fn run_captured(pyenv: &PyEnv, args: &[S], env: Option<&[(S, S)]>, input: &[
     if pid == 0 {
         // The child: only system calls from here to the program (no allocation).
         unsafe {
-            libc::dup2(in_r, 0);
+            if in_r >= 0 {
+                libc::dup2(in_r, 0);
+            }
             libc::dup2(out_w, 1);
+            if cap_w >= 0 {
+                libc::dup2(cap_w, 2);
+            }
             // close_fds: every descriptor past standard error closed at the program's start
             // (CLOSE_RANGE_CLOEXEC, 4), the error pipe's included.
             if libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, 4u32) != 0 {
@@ -262,9 +279,11 @@ pub fn run_captured(pyenv: &PyEnv, args: &[S], env: Option<&[(S, S)]>, input: &[
         }
     }
     unsafe {
-        libc::close(in_r);
-        libc::close(out_w);
-        libc::close(err_w);
+        for fd in [in_r, out_w, cap_w, err_w] {
+            if fd >= 0 {
+                libc::close(fd);
+            }
+        }
     }
     let mut errno = [0u8; 4];
     let got = loop {
@@ -283,8 +302,11 @@ pub fn run_captured(pyenv: &PyEnv, args: &[S], env: Option<&[(S, S)]>, input: &[
     };
     if got == 4 {
         unsafe {
-            libc::close(in_w);
-            libc::close(out_r);
+            for fd in [in_w, out_r, cap_r] {
+                if fd >= 0 {
+                    libc::close(fd);
+                }
+            }
         }
         wait();
         let mut name = S::new();
@@ -294,49 +316,70 @@ pub fn run_captured(pyenv: &PyEnv, args: &[S], env: Option<&[(S, S)]>, input: &[
     }
     // communicate(): the input written beside the output read (a program that stops reading
     // leaves the rest unwritten, as a broken pipe there is ignored).
-    let data = input.to_vec();
-    let writer = std::thread::Builder::new().stack_size(64 << 10).spawn(move || {
-        let mut rest: &[u8] = &data;
-        while !rest.is_empty() {
-            let n = unsafe { libc::write(in_w, rest.as_ptr().cast(), rest.len()) };
-            if n < 0 {
-                if last_errno() == libc::EINTR {
-                    continue;
+    let writer = input.map(|data| {
+        let data = data.to_vec();
+        std::thread::Builder::new().stack_size(64 << 10).spawn(move || {
+            let mut rest: &[u8] = &data;
+            while !rest.is_empty() {
+                let n = unsafe { libc::write(in_w, rest.as_ptr().cast(), rest.len()) };
+                if n < 0 {
+                    if last_errno() == libc::EINTR {
+                        continue;
+                    }
+                    break;
                 }
-                break;
+                rest = &rest[n as usize..];
             }
-            rest = &rest[n as usize..];
-        }
+            unsafe {
+                libc::close(in_w);
+            }
+        })
+    });
+    if matches!(writer, Some(Err(_))) {
         unsafe {
             libc::close(in_w);
         }
-    });
-    let mut out = Vec::new();
+    }
+    // Its output and error read as they come, whichever is ready.
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut open = vec![(out_r, 0usize)];
+    if cap_r >= 0 {
+        open.push((cap_r, 1));
+    }
     let mut buf = vec![0u8; 65536];
-    loop {
-        let n = unsafe { libc::read(out_r, buf.as_mut_ptr().cast(), buf.len()) };
-        if n < 0 {
+    while !open.is_empty() {
+        let mut fds: Vec<libc::pollfd> = open.iter()
+            .map(|&(fd, _)| libc::pollfd { fd, events: libc::POLLIN, revents: 0 }).collect();
+        if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, -1) } < 0 {
             if last_errno() == libc::EINTR {
                 continue;
             }
             break;
         }
-        if n == 0 {
-            break;
+        let mut still = Vec::new();
+        for (p, &(fd, which)) in fds.iter().zip(open.iter()) {
+            if p.revents == 0 {
+                still.push((fd, which));
+                continue;
+            }
+            let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
+            if n > 0 {
+                if which == 0 { &mut out } else { &mut err }.extend_from_slice(&buf[..n as usize]);
+                still.push((fd, which));
+            } else if n < 0 && last_errno() == libc::EINTR {
+                still.push((fd, which));
+            } else {
+                unsafe {
+                    libc::close(fd);
+                }
+            }
         }
-        out.extend_from_slice(&buf[..n as usize]);
+        open = still;
     }
-    unsafe {
-        libc::close(out_r);
-    }
-    if let Ok(w) = writer {
+    if let Some(Ok(w)) = writer {
         let _ = w.join();
-    } else {
-        unsafe {
-            libc::close(in_w);
-        }
     }
-    Ok((wait(), out))
+    Ok((wait(), out, err))
 }
 
 // Ends the process as Python does on uncaught exception ``e``: the traceback's last line on

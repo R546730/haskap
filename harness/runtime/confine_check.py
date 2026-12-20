@@ -165,8 +165,11 @@ def jailed(argv: list[str]) -> list[str]:
         if at > 3 and all("=" in a for a in argv[3:at]):
             jailed(argv[at + 1:])
             return argv
-    if len(argv) > 5 and argv[1:3] == ["-I", netjail.__file__]:
-        at = 5
+    # (Its native form, haskap-helper NETJAIL TCP DNS ..., where the jail is given one:
+    # harness.runtime.jail.Forward.helper.)
+    native = len(argv) > 4 and argv[1] == netjail.__file__ and Path(argv[0]).name == "haskap-helper"
+    if native or (len(argv) > 5 and argv[1:3] == ["-I", netjail.__file__]):
+        at = 4 if native else 5
         while len(argv) > at and argv[at] in ("--whois", "--ports"):
             at += 1 if argv[at] == "--whois" else 2
         if len(argv) > at and argv[at] == "--":

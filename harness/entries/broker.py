@@ -1764,8 +1764,14 @@ class Broker:
         appliance_launch = "machine-appliance" in sandbox_needs
         # A transparent way out's relay natively where the binary is chosen for it (Linux,
         # built and current: adapters/_shared/injail/helper_bin.py); on a machine, its Python.
+        from harness.runtime import netjail
+
         relay_native = (helper_bin.binary(netjail_forward.__file__)
                         if transparent and not remote else None)
+        # (The jail's network launcher, netjail.py, is started by the same binary: chosen for
+        # both, or the Python runs both.)
+        if relay_native and helper_bin.binary(netjail.__file__) != relay_native:
+            relay_native = None
         forward = None if proxy_sock is None else jail.Forward(
             socket=proxy_sock,
             forwarder=Path(netjail_forward.__file__) if transparent else FORWARDER,

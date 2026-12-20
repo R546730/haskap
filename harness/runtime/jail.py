@@ -89,7 +89,8 @@ class Forward:
     # The native relay (haskap-helper, adapters/_shared/injail/helper_bin.py) a transparent way
     # out's relay is started with in place of ``python``, bound read-only at its own path; the
     # script is then bound under its own name (RELAY_INSIDE), which the binary acts for only
-    # when it finds it unchanged. None: the system Python runs the script.
+    # when it finds it unchanged; the jail's network launcher (netjail.py) is started by it too.
+    # None: the system Python runs both.
     helper: str | None = None
 
     # Returns: Where the forwarder script is inside the jail.
@@ -141,7 +142,8 @@ class Forward:
             return bwrap_argv
         from harness.runtime import netjail
 
-        return [self.python, "-I", netjail.__file__, str(WEB_TCP_PORT), str(WEB_DNS_PORT),
+        start = [self.helper] if self.helper else [self.python, "-I"]
+        return [*start, netjail.__file__, str(WEB_TCP_PORT), str(WEB_DNS_PORT),
                 *(("--whois",) if self.whois else ()),
                 *(("--ports", ",".join(str(p) for p in self.extra_ports))
                   if self.extra_ports else ()), "--", *bwrap_argv]
