@@ -687,18 +687,36 @@ def test_setup_sh_stops_before_installing_when_the_size_does_not_fit(tmp_path):
 
 
 # Checks that a second setup run while one holds the setup lock stops at once,
-# saying setup is already running, and runs no sudo.
+# saying setup is already running, and runs no sudo. Where flock is installed the lock is
+# flock's; where it is not (Git Bash on Windows has none) it is setup's stand-in, the lock
+# folder naming a setup that is still running.
 def test_setup_sh_refuses_to_run_twice_at_once(tmp_path):
-    import fcntl
-
     root = _bare_checkout(tmp_path)
-    path, asked = _path_without(tmp_path)
     state = root / "haskap-data" / "state"
     state.mkdir(parents=True)
-    with open(state / "setup.lock", "a+") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        out = _setup_sh(root, path, "--size", "light", "--no-browser",
-                        HASKAP_LINUX_DESKTOP="1")
+    if shutil.which("flock"):
+        import fcntl
+
+        path, asked = _path_without(tmp_path)
+        with open(state / "setup.lock", "a+") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            out = _setup_sh(root, path, "--size", "light", "--no-browser",
+                            HASKAP_LINUX_DESKTOP="1")
+    else:
+        path, asked = _path_without(tmp_path, "flock")
+        # A running setup as bash sees one: its own process number (bash's, which kill -0
+        # checks), left in the lock folder.
+        other = subprocess.Popen(["bash", "-c", "echo $$; exec sleep 60"],
+                                 stdout=subprocess.PIPE, text=True)
+        try:
+            (state / ".setup.lockdir").mkdir()
+            (state / ".setup.lockdir" / "pid").write_text(other.stdout.readline())
+            out = _setup_sh(root, path, "--size", "light", "--no-browser",
+                            HASKAP_LINUX_DESKTOP="1")
+        finally:
+            other.kill()
+            other.wait()
+        assert (state / ".setup.lockdir").is_dir()
     assert out.returncode == 1 and "Setup is already running" in out.stderr, out.stderr
     assert not asked.exists() and not (root / ".venv").exists()
 
