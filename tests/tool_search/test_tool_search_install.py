@@ -206,3 +206,41 @@ def test_the_runtime_install_keeps_uv_cache_in_its_own_folder(tmp_path, monkeypa
     with pytest.raises(InstallError):
         install._engine(tmp_path / "uv", tmp_path / "home", tmp_path / "r.txt", tmp_path)
     assert seen["UV_CACHE_DIR"] == str(tmp_path / "uv-cache")
+
+
+# How much memory is free, on Linux and on Windows alike, so a worker is kept beside the model
+# only when the computer has room for it (worker.KEEP_FREE_MB), never stopped after every call
+# for want of a reading.
+def test_the_free_memory_is_read_on_every_system():
+    from harness.tool_search import worker
+
+    free = worker.available_mb()
+    assert isinstance(free, int) and free > 0
+
+
+# A stop after one thread's call waits for another thread's call on the shared worker to end:
+# it never ends the worker the other has just started and is asking (the index's background
+# rebuild beside a search).
+def test_a_workers_stop_waits_for_the_call_under_way():
+    import threading
+    from types import SimpleNamespace
+
+    from harness.tool_search import worker
+
+    w = worker.Worker(SimpleNamespace(home="stand-in"))
+    events: list[str] = []
+    w.embed = lambda texts, *, query, seconds: events.append("asked") or []
+    w.close = lambda: events.append("closed")
+    real_shared, real_free = worker.shared, worker.available_mb
+    worker.shared, worker.available_mb = (lambda rt: w), (lambda: 0)
+    try:
+        w.lock.acquire()  # (another thread's call under way)
+        t = threading.Thread(target=worker.embed, args=(w.rt, ["a"]), kwargs={"query": True})
+        t.start()
+        t.join(0.5)
+        assert t.is_alive() and events == ["asked"]
+        w.lock.release()
+        t.join(5)
+        assert events == ["asked", "closed"]
+    finally:
+        worker.shared, worker.available_mb = real_shared, real_free

@@ -110,8 +110,21 @@ def boot_id() -> str:
 # Returns: This computer's physical memory in bytes (GlobalMemoryStatusEx), or 0 when it cannot
 #   be read (or off Windows).
 def memory_bytes() -> int:
+    m = _memory_status()
+    return int(m.ullTotalPhys) if m is not None else 0
+
+
+# Returns: The physical memory available now in bytes (GlobalMemoryStatusEx's ullAvailPhys, as
+#   Linux's MemAvailable), or None when it cannot be read (or off Windows).
+def available_memory_bytes() -> int | None:
+    m = _memory_status()
+    return int(m.ullAvailPhys) if m is not None else None
+
+
+# Returns: GlobalMemoryStatusEx's MEMORYSTATUSEX, or None when it cannot be read (or off Windows).
+def _memory_status():
     if sys.platform != "win32":
-        return 0
+        return None
     from ctypes import wintypes as w
 
     class MEMORYSTATUSEX(ctypes.Structure):
@@ -126,8 +139,8 @@ def memory_bytes() -> int:
     m = MEMORYSTATUSEX()
     m.dwLength = ctypes.sizeof(m)
     if not ctypes.WinDLL("kernel32").GlobalMemoryStatusEx(ctypes.byref(m)):
-        return 0
-    return int(m.ullTotalPhys)
+        return None
+    return m
 
 
 # Returns: The ids of the threads of process ``pid`` ([] when it has ended).
