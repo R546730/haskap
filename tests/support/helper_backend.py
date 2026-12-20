@@ -46,7 +46,7 @@ def install() -> None:
 
     if helper_bin.binary() is None:
         raise RuntimeError("HASKAP_HELPERS=native, and no current haskap-helper is built "
-                           "(cargo build --release in native/helpers)")
+                           "(cargo build --release in harness/platform/shared/sandbox-helpers)")
 
     def init(self, args, *a, **kw):
         _ORIGINAL(self, _rewritten(args), *a, **kw)

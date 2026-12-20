@@ -71,7 +71,7 @@ keep-alive न मिलने पर expire हो जाता है और e
 और request की सीमाएँ लागू होती हैं। उसके commands Haskap के जोखिम भरे command की जाँच
 (`harness/entries/risk_service.py`) से गुज़रते हैं, जो fail closed होती है; जिस entry में इसके
 लिए कोई hook नहीं है, उसे kernel पर जाँचा जाता है, हर उस program पर जो वह शुरू करती है
-(`harness/runtime/execve_guard.py`; Linux पर यह काम एक छोटा Rust प्रोग्राम, `native/exec_guard`, जेल की पैरेंट प्रोसेस के रूप में करता है, बीच में Python के बिना)। जिस entry को अपने hosts तक पहुँचना हो, उसे ठीक वही hosts
+(`harness/runtime/execve_guard.py`; Linux पर यह काम एक छोटा Rust प्रोग्राम, `harness/platform/linux/command-check`, जेल की पैरेंट प्रोसेस के रूप में करता है, बीच में Python के बिना)। जिस entry को अपने hosts तक पहुँचना हो, उसे ठीक वही hosts
 मिलते हैं जो उसका manifest बताता है, एक allow-list वाले रास्ते से
 (`harness/entries/way_out.py`); बाक़ी सब अस्वीकार होता है और रिकॉर्ड किया जाता है। Entry का
 browser कोई login, payment या purchase करने वाला हो, तो entry तब तक रुकी रहती है जब तक आप जवाब

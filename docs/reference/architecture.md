@@ -24,7 +24,7 @@ named here, not around it.
 | Model requests | `harness/runtime/proxy.py` | A model client points at the run's egress proxy with a per-run grant | Nothing run by Haskap holds a provider key; the proxy routes by the grant, reserves each request's worst case and counts the answer |
 | Credential storage | `harness/runtime/credentials.py`, `harness/runtime/provider_keys.py`, `harness/github/auth.py` | `secret_for(name)`; the provider key service | Keys are kept in Haskap's settings folder (mode 700), which every sandbox hides; never in a prompt, tool environment, log or record |
 | Sandboxes | `harness/runtime/jail.py` (an entry's or agent's jail; `macos_jail.py`, `windows_jail.py`), `harness/entries/broker.py`, `harness/runtime/confine.py`, `confine_net.py`, `confine_check.py` | The broker decides what a jail may reach; `untrusted.py` and `confined_driver.py` confine Haskap's own processes | Enforcement is in code: bubblewrap, Seatbelt, Landlock, seccomp, network namespaces ([security.md](security.md#sandbox)) |
-| Helpers inside a jail | `adapters/_shared/injail/` and `harness/runtime/netjail_forward.py` (Python scripts, the reference), `native/helpers/` (`haskap-helper`, their native form), `adapters/_shared/injail/helper_bin.py` (which one a command starts) | The command lines a runner writes into an agent's hooks and shell settings, and the transparent way out's relay | The scripts decide behaviour; the binary does exactly what they do, acts only for the exact scripts it was built from, and is compared with them byte for byte ([In-jail helpers](#in-jail-helpers)) |
+| Helpers inside a jail | `adapters/_shared/injail/` and `harness/runtime/netjail_forward.py` (Python scripts, the reference), `harness/platform/shared/sandbox-helpers/` (`haskap-helper`, their native form), `adapters/_shared/injail/helper_bin.py` (which one a command starts) | The command lines a runner writes into an agent's hooks and shell settings, and the transparent way out's relay | The scripts decide behaviour; the binary does exactly what they do, acts only for the exact scripts it was built from, and is compared with them byte for byte ([In-jail helpers](#in-jail-helpers)) |
 | Billing and limits | `harness/subscription/policy.py`, `harness/record/budget.py`, `harness/record/prices.py`, `harness/runtime/dispatch_gate.py` | The run's one API spending limit, its ledger | Spending on API keys only inside the limit, each request held at its worst case first; an unknown price is unknown, never $0 ([billing-and-limits.md](../models/billing-and-limits.md)) |
 | Research | `harness/providers/search/` | `web_search` and `fetch_url` | Public addresses only; content is untrusted; each billed search is charged to the ledger ([research.md](../guides/research.md)) |
 | Machines | `harness/machines/`, `harness/compute/` | `harness machines`; Settings → Machines | A step on a machine runs in an Incus instance of its own with the same controls ([machines.md](../guides/machines.md)) |
@@ -62,7 +62,7 @@ itself from the command lines its runner writes into the agent's settings:
 Each is a Python script, started by the system Python (`/usr/bin/python3 -I`). Python's start
 takes about 18 ms on a fast idle computer and 60 ms or more on a busy laptop, and a tool call
 can start two or three of them, so each also has a native form: `haskap-helper`, one static
-program built from `native/helpers/` (Rust, `libc` its only dependency), started in place of
+program built from `harness/platform/shared/sandbox-helpers/` (Rust, `libc` its only dependency), started in place of
 Python with the same arguments (`haskap-helper <script> ARGS`). It starts in about a
 millisecond.
 
@@ -121,10 +121,10 @@ macOS and Windows. AI-Scientist-v3's agent containers on Haskap's container daem
 binary into each container and its `docker` shim starts the relay with it instead: 12 ms then
 1.3 ms, 7.4 MiB then 0.4 MiB held (this computer's Python measured; an image's may be slower).
 
-**Where it is looked for**, first found wins: `native/bin/haskap-helper` in Haskap's root (where
+**Where it is looked for**, first found wins: `harness/platform/bin/haskap-helper` in Haskap's root (where
 the desktop build stages it), then the Cargo output of a source checkout:
-`native/helpers/target/<arch>-unknown-linux-musl/release/`, `.../<arch>-unknown-linux-gnu/release/`
-and `native/helpers/target/release/` (on a Mac `<arch>-apple-darwin` and `release`).
+`harness/platform/shared/sandbox-helpers/target/<arch>-unknown-linux-musl/release/`, `.../<arch>-unknown-linux-gnu/release/`
+and `harness/platform/shared/sandbox-helpers/target/release/` (on a Mac `<arch>-apple-darwin` and `release`).
 
 **How a jail gets it.** The broker binds the chosen binary read-only at its own path into
 every jail that has the helpers' folder (`harness/entries/broker.py`). On a machine it is
@@ -134,11 +134,11 @@ named in the jail's Seatbelt policy. On Windows these helpers are not started th
 the scripts are kept.
 
 **Built static.** A jail's root can be the host's, a container image's or a machine's, so the
-binary must not depend on their C library. `native/helpers/.cargo/config.toml` makes every
+binary must not depend on their C library. `harness/platform/shared/sandbox-helpers/.cargo/config.toml` makes every
 Linux build static: the GNU targets link glibc statically, and the musl targets
 (`x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`, preferred for releases: smaller,
 and they cross-build for arm64 with Rust's own linker) are static already. Build it with
-`cargo build --release` in `native/helpers` (add `--target <arch>-unknown-linux-musl` for a
+`cargo build --release` in `harness/platform/shared/sandbox-helpers` (add `--target <arch>-unknown-linux-musl` for a
 release).
 
 **What differs.** Both forms give the same output, exit status, requests and files for
@@ -157,7 +157,7 @@ binary differs only where the Python interpreter itself, not the script, decides
   used (under an address-space limit too small for its 256 MiB stack, it stops at 1,500
   levels).
 * `str.isprintable()` and `str.isalnum()` (in `repr()` and the meter's session ids) follow the
-  Unicode tables of the Python the binary was built against (`native/helpers/gen_tables.py`).
+  Unicode tables of the Python the binary was built against (`harness/platform/shared/sandbox-helpers/gen_tables.py`).
 * Locales: the binary treats every locale as UTF-8, and decides whether one exists from
   glibc's locale archive and folders, not from `LOCPATH`.
 * A Ctrl-C while the PreToolUse hook or the checked shell waits for the risk service ends the
@@ -171,4 +171,4 @@ binary differs only where the Python interpreter itself, not the script, decides
   `tests/entries/test_native_relays.py`, `tests/entries/test_native_forward_env.py`, the
   project hooks' `tests/entries/test_native_project_hooks.py`.
 
-`native/helpers/bench.py` measures each helper both ways.
+`harness/platform/shared/sandbox-helpers/bench.py` measures each helper both ways.

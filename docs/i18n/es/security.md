@@ -85,7 +85,7 @@ se mantenga viva y que se revoca cuando la entrada termina, así que se aplican
 los límites de gasto y de solicitudes. Sus comandos pasan por la comprobación
 de comandos arriesgados de Haskap (`harness/entries/risk_service.py`), que
 falla cerrada; una entrada sin hook para ella se comprueba en el kernel, en
-cada programa que inicia (`harness/runtime/execve_guard.py`; en Linux lo hace un pequeño programa en Rust, `native/exec_guard`, como proceso padre de la jaula, sin Python de por medio). Una entrada que
+cada programa que inicia (`harness/runtime/execve_guard.py`; en Linux lo hace un pequeño programa en Rust, `harness/platform/linux/command-check`, como proceso padre de la jaula, sin Python de por medio). Una entrada que
 debe llegar a hosts propios obtiene exactamente los hosts que nombra su
 manifiesto, a través de una única salida con lista de permitidos
 (`harness/entries/way_out.py`); todo lo demás se rechaza y se registra. Un

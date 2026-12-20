@@ -81,7 +81,7 @@ cd haskap
 
 `setup.sh` जो कुछ missing है उसे install करता है और हर download को उसके pinned hash से जाँचता है।
 किसी install को जारी रखने या ठीक करने के लिए आप इसे कभी भी दोबारा चला सकते हैं। अगर आपके पास Rust
-installed है, तो यह `native/` में native programs भी build करता है। Rust के बिना Haskap उनके Python
+installed है, तो यह `harness/platform/` में native programs भी build करता है। Rust के बिना Haskap उनके Python
 versions इस्तेमाल करता है।
 
 बिना किसी key के interface आज़माने के लिए `make demo-empty` चलाइए। यह scripted एजेंटों और local
@@ -170,7 +170,7 @@ Haskap की अपनी कोई नई feature [प्रयोग](../../i
   लिए कोई migration या compatibility code नहीं है। Formats को सीधे बदलिए।
 - हर file एक छोटे header comment से शुरू होती है (उसका path, वह किस लिए है और उसे क्या इस्तेमाल करता
   है), और हर function के ऊपर एक comment होता है। अपने आसपास की files का style अपनाइए।
-- `native/` के Rust programs उस Python code की नकल हैं जो उनके fallback के रूप में बना रहता है। एक को
+- `harness/platform/` के Rust programs उस Python code की नकल हैं जो उनके fallback के रूप में बना रहता है। एक को
   बदलें तो दूसरे को भी बदलिए। तुलना वाले tests (`tests/entries/test_exec_guard_rust.py` और
   `tests/entries/test_native_helpers.py`) जाँचते हैं कि दोनों अब भी एक जैसा व्यवहार करते हैं।
 - Interface में, उसे इस्तेमाल करने वाले व्यक्ति के लिए आसान शब्दों में लिखिए। Sidebar किसी भी तरफ़ हो

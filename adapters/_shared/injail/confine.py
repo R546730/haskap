@@ -31,7 +31,7 @@
 #   wrapper (harness.runtime.windows_launcher.write_command, which carries a copy).
 #   Standard library only (ctypes); safe to import from any Python in a jail.
 #   haskap-helper, the native form of tool_shell.py and checked_shell.py, does what restrict(),
-#   without_client_only() and the loader variables do (native/helpers/src/confine.rs): a change
+#   without_client_only() and the loader variables do (harness/platform/shared/sandbox-helpers/src/confine.rs): a change
 #   here is a change there too (tests/entries/test_native_helpers.py).
 
 from __future__ import annotations

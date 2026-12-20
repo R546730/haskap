@@ -1,5 +1,5 @@
 # tests/entries/test_exec_guard_rust.py
-# Purpose: The exec check's Rust supervisor (native/exec_guard) decides and records exactly as
+# Purpose: The exec check's Rust supervisor (harness/platform/linux/command-check) decides and records exactly as
 #   its Python reference (harness.runtime.execve_guard): the same scripted exec workloads
 #   (trusted launch, allow-cache, the deterministic step, the risk service allowing, refusing,
 #   failing in every way, missing PATH folders, scripts, fexecve and memfd, unreadable and
@@ -11,7 +11,7 @@
 #   against the running Python's; and the supervisor's place in the tree (parent of the jail,
 #   outside a memory scope, exit codes and signals passed on, no GIL in the way).
 # Used by: pytest (scripts/run_tests.py collects it). Skipped where the kernel has no seccomp
-#   user notification or the binary is not built (cargo build --release in native/exec_guard),
+#   user notification or the binary is not built (cargo build --release in harness/platform/linux/command-check),
 #   unless HASKAP_EXEC_GUARD=rust asks for it.
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ pytestmark = [
                        reason="no seccomp user notification on this machine"),
     pytest.mark.skipif(BIN is None and os.environ.get(eg.BACKEND_ENV) != "rust",
                        reason="the Rust supervisor is not built (cargo build --release in "
-                              "native/exec_guard)"),
+                              "harness/platform/linux/command-check)"),
 ]
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -763,7 +763,7 @@ def test_the_unicode_tables_and_the_filter_are_pythons():
     got = _ask_rust([{"op": "tables"}, {"op": "program"}])
     tables, program = got
     assert tables["unicode"] == unicodedata.unidata_version, (
-        "the Rust tables are of another Unicode version: run native/exec_guard/gen_tables.py "
+        "the Rust tables are of another Unicode version: run harness/platform/linux/command-check/gen_tables.py "
         "with this Python and rebuild")
     assert tables["word"] == _ranges(lambda c: re.fullmatch(r"\w", c) is not None)
     assert tables["digit"] == _ranges(lambda c: re.fullmatch(r"\d", c) is not None)

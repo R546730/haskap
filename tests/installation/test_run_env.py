@@ -309,6 +309,10 @@ SANITIZERS = ("subprocess_env", "untrusted_environment")
 # Spawns reviewed one by one whose env= no syntactic rule can prove clean, by
 # (file, enclosing function), each with why it inherits nothing it should not.
 REVIEWED = {
+    # timed() of a developer's benchmark of the sandbox helpers (run by hand, never by Haskap):
+    # every helper it times is started with the fixed dict main() writes (PATH, LANG, TMPDIR and
+    # the fake services' sockets), nothing of its own environment.
+    ("harness/platform/shared/sandbox-helpers/bench.py", "timed"),
     # Haskap's workspace worker (standard library only, copied into a scratch folder and
     # started -I -S -B): it runs one command with the environment it was started with, which
     # harness.runtime.confined_driver.run built from subprocess_env(harness_tools=False), with

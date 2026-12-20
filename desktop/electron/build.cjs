@@ -56,12 +56,14 @@ function brandPython(root=path.resolve(__dirname,'..','..'),platform=process.pla
   if(!fs.existsSync(python))throw Error('The desktop icons are made from harness/ui/assets/haskap-oss.svg by Haskap\'s Python environment, and '+python+' is missing. Run ./setup.sh in '+root+' first (it makes .venv with the logo renderer), then build again.');
   return python;
 }
-// Haskap's native programs: every Cargo project directly under native/ (a folder with its own
-// Cargo.toml) is built in release mode (cargo build --release --locked) and its binaries are
-// staged at staged/Haskap/native/bin/, where Haskap looks for them before a checkout's
-// native/*/target/release (harness.runtime.execve_guard.binary). A project whose Cargo.toml
+// Haskap's native programs: every Cargo project in a system's folder of harness/platform/
+// (harness/platform/<linux|macos|windows|shared>/<project>, with its own Cargo.toml) is built in
+// release mode (cargo build --release --locked) and its binaries are staged at
+// staged/Haskap/harness/platform/bin/, where Haskap looks for them before a checkout's
+// <project>/target/release (harness.runtime.execve_guard.binary). A project whose Cargo.toml
 // names its systems ([package.metadata.haskap] platforms = ["linux", "macos", "windows"]) is
-// built only on those: native/exec_guard, the exec check's supervisor, is Linux's alone (the
+// built only on those: harness/platform/linux/command-check, the exec check's supervisor, is
+// Linux's alone (the
 // Mac app refuses an entry that needs the exec check, Windows checks each program with its own
 // launcher, harness/runtime/windows_exec_guard.py, and the opt-in Docker backend's image builds
 // the Linux binaries itself: desktop/windows/backend/Dockerfile).
@@ -82,32 +84,38 @@ function cargoProject(text,folder){
   const named=bins.filter(Boolean);
   return{name:name||folder,platforms,bins:named.length?named:[name||folder]};
 }
-// Returns: The Cargo projects under ``native`` to build on ``platform`` ({folder, manifest, bins}).
-function nativeProjects(native,platform=process.platform){
-  if(!fs.existsSync(native))return[];
+// Returns: The Cargo projects in the system folders of ``platformDir`` (harness/platform) to
+//   build on ``platform`` ({folder: "<system>/<project>", manifest, bins}).
+function nativeProjects(platformDir,platform=process.platform){
+  if(!fs.existsSync(platformDir))return[];
   const out=[];
-  for(const folder of fs.readdirSync(native).sort()){
-    const manifest=path.join(native,folder,'Cargo.toml');
-    if(!fs.existsSync(manifest))continue;
-    const project=cargoProject(fs.readFileSync(manifest,'utf8'),folder);
-    if(project.platforms&&!project.platforms.includes(PLATFORM_NAMES[platform]))continue;
-    out.push({folder,manifest,bins:project.bins});
+  for(const system of fs.readdirSync(platformDir).sort()){
+    const within=path.join(platformDir,system);
+    if(!fs.statSync(within).isDirectory())continue;
+    for(const name of fs.readdirSync(within).sort()){
+      const manifest=path.join(within,name,'Cargo.toml');
+      if(!fs.existsSync(manifest))continue;
+      const project=cargoProject(fs.readFileSync(manifest,'utf8'),name);
+      if(project.platforms&&!project.platforms.includes(PLATFORM_NAMES[platform]))continue;
+      out.push({folder:system+'/'+name,manifest,bins:project.bins});
+    }
   }
   return out;
 }
 // Builds every native project for this system and stages its binaries into ``staged``. Cargo runs
-// in the project's own folder, so its .cargo/config.toml applies (native/helpers: a static binary,
-// which the helpers need; one built elsewhere is dynamic and Haskap would not use it).
+// in the project's own folder, so its .cargo/config.toml applies
+// (harness/platform/shared/sandbox-helpers: a static binary, which the helpers need; one built
+// elsewhere is dynamic and Haskap would not use it).
 // Returns: the staged binaries' paths. Errors: a project that does not build (or no cargo).
 function buildNative(staged,root=path.resolve(__dirname,'..','..'),platform=process.platform,runner=spawnSync){
-  const bin=path.join(staged,'native','bin'),done=[];
-  for(const project of nativeProjects(path.join(root,'native'),platform)){
+  const platformDir=path.join(root,'harness','platform'),bin=path.join(staged,'harness','platform','bin'),done=[];
+  for(const project of nativeProjects(platformDir,platform)){
     const result=runner('cargo',['build','--release','--locked','--manifest-path',project.manifest],{cwd:path.dirname(project.manifest),stdio:'inherit',shell:false});
-    if(result.error)throw Error('native/'+project.folder+' is built with Rust\'s cargo, which did not run ('+result.error.message+'). Install Rust (rustup.rs), then build again.');
-    if(result.status!==0)throw Error('cargo build failed for native/'+project.folder+' (above).');
+    if(result.error)throw Error('harness/platform/'+project.folder+' is built with Rust\'s cargo, which did not run ('+result.error.message+'). Install Rust (rustup.rs), then build again.');
+    if(result.status!==0)throw Error('cargo build failed for harness/platform/'+project.folder+' (above).');
     fs.mkdirSync(bin,{recursive:true});
     for(const name of project.bins){
-      const file=name+(platform==='win32'?'.exe':''),from=path.join(root,'native',project.folder,'target','release',file),to=path.join(bin,file);
+      const file=name+(platform==='win32'?'.exe':''),from=path.join(path.dirname(project.manifest),'target','release',file),to=path.join(bin,file);
       fs.copyFileSync(from,to);fs.chmodSync(to,0o755);done.push(to);
     }
   }

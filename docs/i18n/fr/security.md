@@ -86,7 +86,7 @@ par la vérification des commandes risquées de Haskap
 (`harness/entries/risk_service.py`), qui échoue en position fermée (fail
 closed) ; une entrée qui n'a pas de hook pour cette vérification est vérifiée
 au niveau du noyau, pour chaque programme qu'elle lance
-(`harness/runtime/execve_guard.py`; sous Linux, un petit programme Rust, `native/exec_guard`, s'en charge en tant que processus parent de la prison, sans Python sur son chemin). Une entrée qui doit joindre ses propres
+(`harness/runtime/execve_guard.py`; sous Linux, un petit programme Rust, `harness/platform/linux/command-check`, s'en charge en tant que processus parent de la prison, sans Python sur son chemin). Une entrée qui doit joindre ses propres
 hôtes reçoit exactement les hôtes que nomme son manifeste, par une unique
 sortie sur liste d'autorisation (`harness/entries/way_out.py`) ; tout le reste
 est refusé et enregistré. Une ouverture de session, un paiement ou un achat que

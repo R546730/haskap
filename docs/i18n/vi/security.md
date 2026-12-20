@@ -88,7 +88,7 @@ model proxy của Haskap với một quyền được cấp sẽ hết hạn n�
 mục kết thúc, nên các giới hạn chi tiêu và yêu cầu được áp dụng. Lệnh của nó đi qua
 bước kiểm tra lệnh rủi ro của Haskap (`harness/entries/risk_service.py`), vốn chặn khi
 lỗi (fail closed); một mục không có hook cho việc đó được kiểm tra ở cấp kernel, với từng chương trình nó
-khởi động (`harness/runtime/execve_guard.py`; trên Linux, một chương trình Rust nhỏ, `native/exec_guard`, làm việc này với vai trò tiến trình cha của jail, không có Python chen vào). Một mục cần kết nối tới host
+khởi động (`harness/runtime/execve_guard.py`; trên Linux, một chương trình Rust nhỏ, `harness/platform/linux/command-check`, làm việc này với vai trò tiến trình cha của jail, không có Python chen vào). Một mục cần kết nối tới host
 riêng sẽ nhận đúng những host mà manifest của nó nêu tên, qua một lối ra duy nhất có danh sách cho phép
 (`harness/entries/way_out.py`); mọi thứ khác bị từ chối và ghi lại. Một
 lần đăng nhập, thanh toán hay mua hàng mà trình duyệt của một mục sắp thực hiện sẽ dừng

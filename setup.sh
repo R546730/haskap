@@ -888,23 +888,24 @@ else
 	printf '%s\n' "$want" >.venv/.haskap-installed
 	say "  installed"
 fi
-# Haskap's native programs (each folder of native/ with a Cargo.toml: native/exec_guard is
-# the exec check's supervisor) are built when Rust's cargo is here, as the desktop app's
+# Haskap's native programs (each folder of harness/platform/<system>/ with a Cargo.toml:
+# harness/platform/linux/command-check is the exec check's supervisor) are built when Rust's
+# cargo is here, as the desktop app's
 # build builds them (desktop/electron/build.cjs); one whose Cargo.toml names other systems
 # is skipped. Without cargo, or when one does not build, Haskap uses its Python equivalent
 # (harness.runtime.execve_guard), so setup goes on either way.
 native_os=linux
 [ "$(uname -s)" = Darwin ] && native_os=macos
-for manifest in native/*/Cargo.toml; do
+for manifest in harness/platform/*/*/Cargo.toml; do
 	[ -e "$manifest" ] || continue
 	only="$(grep -E '^[[:space:]]*platforms[[:space:]]*=' "$manifest" || true)"
 	if [ -n "$only" ] && ! printf '%s' "$only" | grep -q "\"$native_os\""; then
 		continue
 	fi
-	# Already staged beside the source (native/bin: the desktop app's, or the Docker
+	# Already staged beside the source (harness/platform/bin: the desktop app's, or the Docker
 	# backend image's own build stage): nothing to build.
 	bin="$(sed -n '/^\[\[bin\]\]/,/^name/s/^name[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$manifest")"
-	if [ -n "$bin" ] && [ -x "native/bin/$bin" ]; then
+	if [ -n "$bin" ] && [ -x "harness/platform/bin/$bin" ]; then
 		say "Native program ${manifest%/Cargo.toml}: staged"
 		continue
 	fi
@@ -912,7 +913,8 @@ for manifest in native/*/Cargo.toml; do
 		say "Native programs: Rust's cargo is not installed; their Python equivalents are used"
 		break
 	fi
-	# (In the project's own folder, so its .cargo/config.toml applies: native/helpers is static.)
+	# (In the project's own folder, so its .cargo/config.toml applies: the sandbox helpers are
+	# static.)
 	if (cd "${manifest%/Cargo.toml}" && cargo build --quiet --release --locked) >/dev/null 2>&1; then
 		say "Native program ${manifest%/Cargo.toml}: built"
 	else

@@ -1,6 +1,6 @@
 # tests/entries/test_native_relays.py
 # Purpose: haskap-helper's native preview bridge and target forwarder
-#   (native/helpers/src/preview_bridge.rs, target_forward.rs) against the Python scripts they
+#   (harness/platform/shared/sandbox-helpers/src/preview_bridge.rs, target_forward.rs) against the Python scripts they
 #   stand in for (adapters/_shared/injail/preview_bridge.py, target_forward.py: the reference),
 #   each run both ways in a network and pid namespace of its own: for the bridge, the ports it
 #   lists, and what each connection to bridge.sock and to its socket home (--dial) gets for
@@ -8,7 +8,7 @@
 #   way out is sent for generated way-out answers; and for both, how the command is found and
 #   started (PATH, a missing program, a port it cannot listen on), all of which must be the same.
 #   The binary acts only for an unchanged script, and the lookup chooses it on Linux alone.
-# Used by: pytest (needs a built haskap-helper: cargo build --release in native/helpers, and a
+# Used by: pytest (needs a built haskap-helper: cargo build --release in harness/platform/shared/sandbox-helpers, and a
 #   sandbox with ip and nft; skipped without them).
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ SEED = 20261220
 
 pytestmark = [
     pytest.mark.skipif(BINARY is None, reason="no current haskap-helper is built "
-                                              "(cargo build --release in native/helpers)"),
+                                              "(cargo build --release in harness/platform/shared/sandbox-helpers)"),
     pytest.mark.skipif(not _ready(), reason="no sandbox, or ip, nft or unshare are missing"),
 ]
 

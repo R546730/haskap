@@ -7,7 +7,7 @@
 #   under the entry's own Python. Standard library only; imports nothing from Haskap but
 #   unix_client beside it.
 #   haskap-helper, the native form of the hooks and shells that use it, does what ask() and
-#   ask_with_note() do (native/helpers/src/risk.rs): a change here is a change there too
+#   ask_with_note() do (harness/platform/shared/sandbox-helpers/src/risk.rs): a change here is a change there too
 #   (tests/entries/test_native_helpers.py).
 
 from __future__ import annotations
