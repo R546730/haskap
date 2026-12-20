@@ -15,7 +15,11 @@
 #     (for the exec check), so it cannot read another process's environment or memory
 #     through /proc either;
 #   * with ``forked=True``, a child made by fork alone (multiprocessing's fork start method,
-#     os.fork) that runs code of the model's is confined the same way and forgets them.
+#     os.fork) that runs code of the model's is confined the same way and forgets them;
+#   * with ``observable=True``, on Windows the other processes of the AppContainer may still
+#     wait for it, ask about it and end it, never read it (confine.protect_process
+#     ``observable``): for a program whose worker watches it by its id (browser-use's REPL
+#     worker, which exits at once when it cannot open its parent to wait for it).
 #   install() returns what applied, for the shim's record.
 #   On Windows (sys.platform == "win32"), where the jail is Windows' sandbox (an AppContainer)
 #   and neither Landlock nor /proc exists: the grant is still read in-process only and kept from
@@ -83,9 +87,9 @@ class _Held(type(os.environ)):
         self.__dict__["_held"] = {}
 
 
-# Installs the guard (see the header) once per process. Returns: {"dumpable": bool,
-#   "held": [names], "landlock": ABI or 0}.
-def install(*, forked: bool = False) -> dict:
+# Installs the guard (see the header) once per process; ``forked`` and ``observable`` as there.
+# Returns: {"dumpable": bool, "held": [names], "landlock": ABI or 0}.
+def install(*, forked: bool = False, observable: bool = False) -> dict:
     if _INSTALLED:
         return dict(_INSTALLED)
     names = confine.client_only()
@@ -93,7 +97,7 @@ def install(*, forked: bool = False) -> dict:
         # Its multiprocessing's children (spawned: Windows has no fork) then never open it,
         # which protect_process closes to them as to every other process of the jail.
         _spawn_unopened()
-    dumpable_off = confine.not_dumpable()
+    dumpable_off = confine.not_dumpable(observable)
     held = {n: os.environ[n] for n in names if n in os.environ}
     for n in held:
         del os.environ[n]  # unsetenv: no child started with env=None inherits it

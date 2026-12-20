@@ -176,11 +176,12 @@ def prepared():
 
 
 # Marks the calling process non-dumpable (see the header); on Windows, closes it to the other
-# processes of its AppContainer (protect_process), what that does on Linux.
+# processes of its AppContainer (protect_process), what that does on Linux: with ``observable``,
+# they may still wait for it, ask about it and end it, never read it (as protect_process).
 # Returns: whether it now is.
-def not_dumpable() -> bool:
+def not_dumpable(observable: bool = False) -> bool:
     if sys.platform == "win32":
-        return protect_process()
+        return protect_process(observable)
     if not sys.platform.startswith("linux"):
         return False
     try:

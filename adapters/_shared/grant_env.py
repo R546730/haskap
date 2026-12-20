@@ -167,9 +167,10 @@ def guarded(env: dict[str, str]) -> dict[str, str]:
 
 # Returns: ``plan`` (a LaunchPlan starting a Python program: `python -m MODULE ...` or
 #   `python SCRIPT ...`) started with Haskap's grant guard in its process (GRANT_RUN), its
-#   environment guarded() and the in-jail helpers read-only; ``forked`` as run().
+#   environment guarded() and the in-jail helpers read-only; ``forked`` and ``observable`` as
+#   run().
 # Errors: ValueError for a plan that does not start Python that way.
-def guard_python(plan, *, forked: bool = False):
+def guard_python(plan, *, forked: bool = False, observable: bool = False):
     import dataclasses
 
     argv = [str(a) for a in plan.argv]
@@ -179,13 +180,17 @@ def guard_python(plan, *, forked: bool = False):
         rest = argv[1:]
     else:
         raise ValueError(f"not a Python program's launch: {argv[:3]}")
-    return dataclasses.replace(plan, argv=run(argv[0], *rest, forked=forked),
+    return dataclasses.replace(plan, argv=run(argv[0], *rest, forked=forked,
+                                              observable=observable),
                                env=guarded(dict(plan.env)), ro=(*plan.ro, SHARED))
 
 
 # Returns: The argv that runs Python module (or script) ``target`` with ``python`` and Haskap's
 #   grant guard installed in its process first (GRANT_RUN), ``args`` after it; ``forked``:
-#   a child it makes by fork alone (that runs code of the model's) is confined too.
-def run(python, target: str, *args, forked: bool = False) -> tuple[str, ...]:
-    return (str(python), str(GRANT_RUN), *(("--forked",) if forked else ()), target,
-            *(str(a) for a in args))
+#   a child it makes by fork alone (that runs code of the model's) is confined too;
+#   ``observable``: on Windows the jail's other programs may still wait for it, ask about it and
+#   end it, never read it (a program whose worker watches it by its id).
+def run(python, target: str, *args, forked: bool = False,
+        observable: bool = False) -> tuple[str, ...]:
+    return (str(python), str(GRANT_RUN), *(("--forked",) if forked else ()),
+            *(("--observable",) if observable else ()), target, *(str(a) for a in args))

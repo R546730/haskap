@@ -176,6 +176,11 @@ def main() -> int:
     ap.add_argument("--options", default="")
     ap.add_argument("--sensitive", default="")
     args = ap.parse_args()
+    if sys.platform == "win32":
+        # browser-harness's daemon socket in the jail's own short temporary folder: Windows
+        # has no /tmp, and C:\tmp is not the jail's to write.
+        os.environ.setdefault("BH_RUNTIME_DIR", os.path.join(
+            os.environ.get("TEMP") or os.environ.get("TMP") or ".", "haskap-bh"))
     try:
         return asyncio.run(_run(args))
     except (ValueError, TypeError, RuntimeError, OSError, ImportError) as exc:

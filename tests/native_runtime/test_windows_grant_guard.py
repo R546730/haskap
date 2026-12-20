@@ -33,7 +33,8 @@ def _sandbox_problem() -> str:
 
 # What the guarded program runs, holding the grant: the guard installed (or confine_others, with "others"), a
 # child started (it would raise ValueError with a preexec_fn), which reports whether it has the
-# grant and whether it can open its parent to read its memory.
+# grant, whether it can open its parent to read its memory, and whether it can open it to wait
+# for it (as browser-use's REPL worker does: the guard installed "observable").
 PROGRAM = r'''
 import ctypes, os, subprocess, sys
 sys.path.insert(0, sys.argv[1])
@@ -48,10 +49,13 @@ if mode == "child":
     k.OpenProcess.restype = wintypes.HANDLE
     k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
     h = k.OpenProcess(0x0010 | 0x0400, False, int(sys.argv[3]))
-    print("grant=" + str("HX_GRANT" in os.environ), "open=" + str(bool(h)))
+    w = k.OpenProcess(0x00100000, False, int(sys.argv[3]))
+    print("grant=" + str("HX_GRANT" in os.environ), "open=" + str(bool(h)),
+          "wait=" + str(bool(w)))
     sys.exit(0)
-got = grant_guard.install() if mode == "install" else grant_guard.confine_others()
-env = None if mode == "install" else {k: v for k, v in os.environ.items() if k != "HX_GRANT"}
+got = grant_guard.install(observable=mode == "observable") if mode != "confine_others" \
+    else grant_guard.confine_others()
+env = None if mode != "confine_others" else {k: v for k, v in os.environ.items() if k != "HX_GRANT"}
 p = subprocess.run([sys.executable, "-I", __file__, sys.argv[1], "child", str(os.getpid())],
                    capture_output=True, text=True, env=env)
 print(p.stdout.strip() or p.stderr[-400:])
@@ -73,8 +77,10 @@ def test_a_guarded_program_starts_its_commands_on_windows(tmp_path, mode):
     assert "grant=False" in p.stdout, p.stdout
 
 
+# None can read it; one guarded "observable" (browser-use's program, whose REPL worker waits on
+# it by its id) may still be waited for, which no other may.
 @pytest.mark.skipif(bool(_sandbox_problem()), reason="Windows' sandbox does not pass its checks")
-@pytest.mark.parametrize("mode", ["install", "confine_others"])
+@pytest.mark.parametrize("mode", ["install", "confine_others", "observable"])
 def test_no_other_process_of_the_container_can_read_the_guarded_one(tmp_path, mode):
     from harness.runtime import confine
 
@@ -91,6 +97,7 @@ def test_no_other_process_of_the_container_can_read_the_guarded_one(tmp_path, mo
                        check=False)
     assert p.returncode == 0, p.stderr[-1500:]
     assert "grant=False open=False" in p.stdout, (p.stdout, p.stderr[-1500:])
+    assert f"wait={mode == 'observable'}" in p.stdout, (p.stdout, p.stderr[-1500:])
 
 
 # What a program run with -I (as the nested clients' wrappers are, so the jail's sitecustomize
@@ -196,9 +203,10 @@ def test_without_the_guard_a_process_of_the_container_can_read_another(tmp_path)
 
     prog = tmp_path / "prog" / "plain.py"
     prog.parent.mkdir()
-    prog.write_text(PROGRAM.replace("got = grant_guard.install() if mode == \"install\" "
-                                    "else grant_guard.confine_others()", "pass"),
-                    encoding="utf-8")
+    guard = ('got = grant_guard.install(observable=mode == "observable") if mode != '
+             '"confine_others" \\\n    else grant_guard.confine_others()')
+    assert guard in PROGRAM
+    prog.write_text(PROGRAM.replace(guard, "pass"), encoding="utf-8")
     work = tmp_path / "w"
     work.mkdir()
     argv = confine.command([sys.executable, "-I", str(prog), str(INJAIL), "install"],

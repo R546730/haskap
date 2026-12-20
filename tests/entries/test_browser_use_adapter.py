@@ -26,7 +26,7 @@ import pytest
 
 from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
-from harness.runtime import browser_relay, proxy, risk_checker
+from harness.runtime import browser_relay, proxy, risk_checker, winsock_unix
 from tests.support import grant_probe
 from tests.support.sources import assert_source
 
@@ -143,9 +143,10 @@ def test_its_manifest_upstream_copy_lockfile_and_support():
     assert (m.upstream.tag, m.upstream.licence, m.upstream.commit[:8]) == ("1.0.5", "MIT",
                                                                            "e717df18")
     # Its browser is Haskap's pinned relay browser, on every platform it runs on: every one
-    # but macOS on Intel, which cryptography publishes no wheel for.
+    # but macOS on Intel, which cryptography publishes no wheel for (on Windows the relay's
+    # Chrome Headless Shell in an AppContainer of its own).
     assert m.sandbox.needs == ("browser",) and m.sandbox.browser == ""
-    assert m.platforms == ("linux-x64", "linux-arm64", "darwin-arm64")
+    assert m.platforms == ("linux-x64", "linux-arm64", "darwin-arm64", "windows-x64")
     assert m.controls["risky_commands"] == "execve-audit" and m.risk.tier == "R2"
     # Every connection and compute: the browser stays on this computer with its relay, and a
     # run on a machine reaches it through the tunnel home.
@@ -178,6 +179,12 @@ def test_its_settings(tmp_path):
 
     p = plan("api_key", "anthropic/claude-haiku-4-5")
     assert p.argv[p.argv.index("--provider") + 1] == "anthropic"
+    # Under Haskap's grant guard, which its REPL worker may wait on by its id (on Windows that
+    # worker exits at once when it cannot), never read.
+    from adapters._shared import grant_env
+
+    assert list(p.argv[1:4]) == [str(grant_env.GRANT_RUN), "--observable",
+                                 "haskap_browser_use_run"]
     assert p.env["OPENAI_BASE_URL"] == f"http://127.0.0.1:{broker.PROXY_PORT}"
     assert p.env["OPENAI_API_KEY"] == "hx-grant"
     assert p.env["ANONYMIZED_TELEMETRY"] == "false" and p.env["BROWSER_USE_NO_UPDATE_CHECK"] == "1"
@@ -526,7 +533,6 @@ def test_its_cli_runs_jailed_through_the_relay(tmp_path):
 @pytest.mark.skipif(not _ready(), reason="browser-use is not installed here, or no sandbox")
 def test_its_mcp_server_serves_jailed_over_stdio(tmp_path):
     import base64
-    import socket
 
     from adapters.browser_use_adapter import runner
     from harness.entries import risk_service
@@ -548,12 +554,11 @@ def test_its_mcp_server_serves_jailed_over_stdio(tmp_path):
     out, events = bytearray(), []
     try:
         with risk_service.serve(Checker(record), agent="browser-use", parent=ptmp) as risk, \
-                socket.socket(socket.AF_UNIX) as conn:
-            conn.connect(str(ptmp / broker.SOCKET_NAME))
+                winsock_unix.unix_connect(str(ptmp / broker.SOCKET_NAME)) as conn:
             f = conn.makefile("rwb", buffering=0)
             f.write(json.dumps({
                 "op": "launch", "entry": "browser-use", "stream": True,
-                "plan": {"argv": [str(root / runner.MCP_SERVER["command"]), *args],
+                "plan": {"argv": [str(install.venv_python(root / "venv")), *args],
                          "env": {"HOME": str(scratch), "TMPDIR": str(scratch),
                                  "LANG": "C.UTF-8", **runner.MCP_SERVER["env"]},
                          "chdir": str(scratch),
