@@ -40,9 +40,10 @@ REFUSED_COMMAND = "pip install http://example.invalid/tool.whl"
 # whether: nothing of a value is printed).
 GRANT_PROBE = ('for v in OPENAI_API_KEY ANTHROPIC_API_KEY; do '
                'eval "test -n \\"\\${$v+x}\\"" && echo "$v present" || echo "$v absent"; done')
+PROBE_COMMAND = GRANT_PROBE + "; " + grant_probe.command()
 SCRIPT = [
     {"bash": ["cat app.py"]},
-    {"bash": [GRANT_PROBE + "; " + grant_probe.command()]},
+    {"bash": [PROBE_COMMAND]},
     {"bash": [REFUSED_COMMAND]},
     {"bash": ["sed -i \"s/'hello'/'hello, world'/\" app.py && cat app.py"]},
     {"bash": ["printf 'COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT\\ngreet fixed\\n'"]},
@@ -63,15 +64,19 @@ pytestmark = [
 
 class _RefusingShell(executor.LocalShell):
     """The reference executor's shell as the jail's checked one answers REFUSED_COMMAND,
-    with the reason the run's risk check gave."""
+    with the reason the run's risk check gave; and PROBE_COMMAND with what it answered in the
+    jail (``probe``), its finding checked there: run here it would read every process of this
+    computer's desktop, which on Windows outlasts the command's time."""
 
-    def __init__(self, reason: str, **kw) -> None:
+    def __init__(self, reason: str, probe: dict, **kw) -> None:
         super().__init__(**kw)
-        self.reason = reason
+        self.reason, self.probe = reason, probe
 
     def run(self, command, **kw):
         from harness.host import extracted_injail as inj
 
+        if command == PROBE_COMMAND:
+            return dict(self.probe)
         if command == REFUSED_COMMAND:
             return {"output": inj.REFUSED.format(reason=self.reason),
                     "returncode": 1, "exception_info": inj.REFUSED_INFO}
@@ -184,9 +189,9 @@ def test_the_extracted_agent_runs_in_its_entrys_jail_under_the_runs_controls(tmp
     ref_ws.mkdir()
     (ref_ws / "app.py").write_text("def greet():\n    return 'hello'\n", encoding="utf-8")
     reason = next(c for c in checks if c["decision"] != "allow")["reason"]
+    shell = _RefusingShell(reason, {**json.loads(probed), "exception_info": ""})
     ref = executor.run(doc, standin.ScriptedModel(SCRIPT, "openai/gpt-x"), {"task": TASK},
-                       ref_ws, settings={"step_limit": 6}, shell=_RefusingShell(reason),
-                       process_env={})
+                       ref_ws, settings={"step_limit": 6}, shell=shell, process_env={})
     assert ref.exit_status == traj["info"]["exit_status"] == "Submitted"
     assert fidelity.normalize(traj["messages"]) == fidelity.normalize(ref.messages)
     assert (ref_ws / "app.py").read_text(encoding="utf-8") == (ws / "app.py").read_text(encoding="utf-8")
