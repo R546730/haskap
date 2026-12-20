@@ -116,8 +116,10 @@ Python, then the binary): the bridge 17 ms then 1.9 ms before the program starts
 then 1.4 MiB held, the forwarder 17 ms then 1.6 ms and 9.0 MiB then 1.2 MiB. The bridge's
 reading of the jail's listening ports each second costs about the same either way (it is
 mostly the kernel's work of writing `/proc/net/tcp`). Both stay the Python on a machine and on
-macOS and Windows. The container relay of AI-Scientist-v3 (`way_out_relay.py`) is not ported:
-it runs inside each container on the image's own Python.
+macOS and Windows. AI-Scientist-v3's agent containers on Haskap's container daemon start behind
+`way_out_relay.py`, by the image's own Python; where the binary is chosen, its runner binds the
+binary into each container and its `docker` shim starts the relay with it instead: 12 ms then
+1.3 ms, 7.4 MiB then 0.4 MiB held (this computer's Python measured; an image's may be slower).
 
 **Where it is looked for**, first found wins: `native/bin/haskap-helper` in Haskap's root (where
 the desktop build stages it), then the Cargo output of a source checkout:

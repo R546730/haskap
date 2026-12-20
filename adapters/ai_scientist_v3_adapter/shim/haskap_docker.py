@@ -196,9 +196,17 @@ def rewrite(real: str, cfg: dict, args: list[str]) -> list[str]:
                 command = list(theirs.get("Cmd") or [])
         if entry or command:
             way, port = cfg["way_out"]
-            added += ["--entrypoint", cfg["python"]]
-            command = ["-I", cfg["relay"], str(cfg["port"]), str(way), str(port), "--",
-                       *entry, *command]
+            # (By its native form where the runner gave one and it is here, else the image's
+            # Python: adapters/_shared/injail/helper_bin.py.)
+            native = cfg.get("relay_native") or ""
+            if native and os.path.exists(native):
+                added += ["--entrypoint", native]
+                command = [cfg["relay"], str(cfg["port"]), str(way), str(port), "--",
+                           *entry, *command]
+            else:
+                added += ["--entrypoint", cfg["python"]]
+                command = ["-I", cfg["relay"], str(cfg["port"]), str(way), str(port), "--",
+                           *entry, *command]
     return [*opts, *added, image, *command]
 
 

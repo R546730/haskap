@@ -119,6 +119,18 @@ def test_only_the_agent_image_on_a_network_is_changed(tmp_path, monkeypatch):
     # On --network host the daemon's namespace serves the port: no relay.
     host = w.rewrite("docker", cfg, ["--network=host", "agent:1", "sleep", "1"])
     assert "--entrypoint" not in host and host[-2:] == ["sleep", "1"]
+    # The relay's native form where the runner gave one that is here (helper_bin), started
+    # as the entrypoint with the relay's script; one that is not here: the Python, as before.
+    native = tmp_path / "haskap-helper"
+    native.touch()
+    got = w.rewrite("docker", {**cfg, "relay_native": str(native)},
+                    ["--network", "bridge", "agent:1", "sleep", "1"])
+    at = got.index("agent:1")
+    assert got[got.index("--entrypoint") + 1] == str(native)
+    assert got[at + 1:] == ["/r.py", "18080", "169.254.1.3", "3128", "--", "sleep", "1"]
+    got = w.rewrite("docker", {**cfg, "relay_native": str(tmp_path / "gone")},
+                    ["--network", "bridge", "agent:1", "sleep", "1"])
+    assert got[got.index("--entrypoint") + 1] == "/usr/local/bin/python3"
 
 
 def test_skills_are_sent_from_a_container_and_checked_the_same(tmp_path):

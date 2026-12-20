@@ -5,7 +5,8 @@
 //   it), a thread started as threading.Thread starts one (its failure the RuntimeError Python
 //   raises), the last line of a thread's uncaught exception on stderr, and two sockets joined
 //   both ways until either ends (_pipe). Linux only, with the relays.
-// Used by: netjail_forward.rs, preview_bridge.rs, target_forward.rs.
+// Used by: netjail_forward.rs, preview_bridge.rs, target_forward.rs, claude_forward.rs,
+//   way_out_relay.rs.
 
 use crate::pyerr::{last_errno, PyErr};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
@@ -95,18 +96,24 @@ pub fn socket(domain: libc::c_int, kind: libc::c_int) -> Result<Sock, i32> {
 
 // Calls ``f`` with loopback ``port``'s address (::1 when ``v6``, else 127.0.0.1) and its length.
 fn with_loopback<T>(v6: bool, port: u16, f: impl FnOnce(*const libc::sockaddr, libc::socklen_t) -> T) -> T {
-    if v6 {
+    with_address(if v6 { None } else { Some([127, 0, 0, 1]) }, port, f)
+}
+
+// Calls ``f`` with the address of IPv4 ``ip``:``port`` (None: [::1]:``port``) and its length.
+fn with_address<T>(ip: Option<[u8; 4]>, port: u16,
+                   f: impl FnOnce(*const libc::sockaddr, libc::socklen_t) -> T) -> T {
+    if let Some(ip) = ip {
+        let mut a: libc::sockaddr_in = unsafe { std::mem::zeroed() };
+        a.sin_family = libc::AF_INET as libc::sa_family_t;
+        a.sin_port = port.to_be();
+        a.sin_addr.s_addr = u32::from_be_bytes(ip).to_be();
+        f((&a as *const libc::sockaddr_in).cast(), std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t)
+    } else {
         let mut a: libc::sockaddr_in6 = unsafe { std::mem::zeroed() };
         a.sin6_family = libc::AF_INET6 as libc::sa_family_t;
         a.sin6_port = port.to_be();
         a.sin6_addr.s6_addr[15] = 1;
         f((&a as *const libc::sockaddr_in6).cast(), std::mem::size_of::<libc::sockaddr_in6>() as libc::socklen_t)
-    } else {
-        let mut a: libc::sockaddr_in = unsafe { std::mem::zeroed() };
-        a.sin_family = libc::AF_INET as libc::sa_family_t;
-        a.sin_port = port.to_be();
-        a.sin_addr.s_addr = u32::from_be_bytes([127, 0, 0, 1]).to_be();
-        f((&a as *const libc::sockaddr_in).cast(), std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t)
     }
 }
 
@@ -167,8 +174,15 @@ pub fn listen_on(s: &Sock, backlog: i32) -> Result<(), i32> {
 //   then blocking (socket.create_connection(..., timeout) then settimeout(None)). Errors: the
 //   errno (ETIMEDOUT for a wait that ran out).
 pub fn tcp_connect(v6: bool, port: u16, timeout: u64) -> Result<Sock, i32> {
-    let s = socket(if v6 { libc::AF_INET6 } else { libc::AF_INET }, libc::SOCK_STREAM | libc::SOCK_NONBLOCK)?;
-    let r = with_loopback(v6, port, |a, len| unsafe { libc::connect(s.fd(), a, len) });
+    connect_to(if v6 { None } else { Some([127, 0, 0, 1]) }, port, timeout)
+}
+
+// Returns: A connection to IPv4 ``ip``:``port`` (None: [::1]:``port``) made within ``timeout``
+//   seconds, then blocking (tcp_connect's, at any address). Errors: the errno.
+pub fn connect_to(ip: Option<[u8; 4]>, port: u16, timeout: u64) -> Result<Sock, i32> {
+    let s = socket(if ip.is_none() { libc::AF_INET6 } else { libc::AF_INET },
+                   libc::SOCK_STREAM | libc::SOCK_NONBLOCK)?;
+    let r = with_address(ip, port, |a, len| unsafe { libc::connect(s.fd(), a, len) });
     if r != 0 {
         let e = last_errno();
         if e != libc::EINPROGRESS && e != libc::EINTR {
