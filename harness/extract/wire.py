@@ -26,6 +26,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from harness.extract import agentspec
 from harness.extract import responses_standin as rs
 from harness.runtime import file_lock, socket_path, winsock_unix
 
@@ -420,7 +421,9 @@ def call_arms(doc: dict, name: str, kind: str, output, offered: dict) -> list[tu
         if text.startswith(disp["hook_blocked"].split("{")[0]):
             return arms + [("hook.pre_tool_use", "blocked")]
         arms.append(("hook.pre_tool_use", "allowed"))
-        if text.startswith(rt["unified_exec"]["spawn_failed"][:20]):
+        # A refused login shell also ends before there is any process output.
+        if text == rt["unified_exec"].get("login_refused") or text.startswith(
+                rt["unified_exec"]["spawn_failed"][:20]):
             return arms + [("exec.start", "failed")]
         if text == rt["unified_exec"]["escalation_rejected"]:
             return arms + [("exec.start", "escalation_rejected")]
@@ -463,6 +466,9 @@ def call_arms(doc: dict, name: str, kind: str, output, offered: dict) -> list[tu
 # Returns: The branch arms the run whose ``requests`` (each with its reply) ended with
 #   ``exit_code`` took, read from its traffic, as Counter{(branch point, arm): times}.
 def arms_from_traffic(doc: dict, requests: list, exit_code: int) -> Counter:
+    # Match the prompts and tools the binary on this system sends, including the line
+    # endings in the embedded compaction prompt.
+    doc = agentspec.for_system(doc)
     meta = _meta(doc)
     arms: Counter = Counter()
     if not requests:

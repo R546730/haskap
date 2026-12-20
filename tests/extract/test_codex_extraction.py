@@ -265,11 +265,36 @@ def test_branch_arms_are_read_from_traffic(doc):
     assert set(meta["retry"]["errors"]) >= {"http", "failed", "incomplete", "closed_early"}
 
 
+# A failed compaction still counts as a compaction on the system whose binary ran.
+def test_compaction_is_recognised_from_the_systems_own_prompt(doc):
+    prompt = agentspec.for_system(doc)["metadata"]["haskap"]["compaction"]["prompt_item"]
+    requests = [
+        {"body": {"tools": [{"name": "apply_patch"}]},
+         "reply": responses_standin.reply({"exec": ["echo hi"]}, 1)},
+        {"body": {"input": [prompt]}, "reply": responses_standin.Reply(status=400)},
+    ]
+    arms = wire.arms_from_traffic(doc, requests, 1)
+    assert arms["context.check", "compact"] == arms["context.compaction", "failed"] == 1
+    assert not arms["context.check", "below_limit"]
+
+
+# A refused login shell produces no command output to truncate.
+def test_a_disabled_login_shell_does_not_produce_an_output(doc):
+    there = agentspec.for_system(doc, "win32")
+    refused = there["metadata"]["haskap"]["tools_runtime"]["unified_exec"]["login_refused"]
+    arms = wire.call_arms(there, "exec_command", "function_call", refused,
+                          {"exec_command": "unified_exec"})
+    assert ("exec.start", "failed") in arms
+    assert not any(branch == "exec.output" for branch, _ in arms)
+
+
 def test_what_is_different_on_windows_is_put_in_there_alone(doc):
     there = agentspec.for_system(doc, "win32")
     assert agentspec.for_system(doc, "linux") is doc and agentspec.validate(there) == []
     settings = there["metadata"]["haskap"]["settings"]
     assert settings["shell_name"]["default"] == "powershell"
+    assert there["metadata"]["haskap"]["tools_runtime"]["unified_exec"]["workdir_error"] == 267
+    assert "os error 2)" in doc["metadata"]["haskap"]["tools_runtime"]["unified_exec"]["spawn_failed"]
     assert "pretooluse_hook.py" in json.dumps(settings["hooks"]["default"])
     run = there["$referenced_components"]["exec_command"]["metadata"]["haskap"]["wire_schema"]
     assert "10000-30000 ms" in json.dumps(run)

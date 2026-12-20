@@ -430,5 +430,7 @@ cases:
         - calls: [{name: exec_command, arguments: {cmd: echo hi, environment_id: other}}]
         - calls: [{name: exec_command, arguments: {cmd: "1..400", max_output_tokens: 50}}]
         - calls: [{name: exec_command, arguments: {cmd: "echo %OS%", shell: cmd}}]
-        - calls: [{name: exec_command, arguments: {cmd: echo hi, tty: true}}]
+        # Probe the actual terminal in one write. With echo's separate newline, ConPTY
+        # can send the window title between the text and the newline or after both.
+        - calls: [{name: exec_command, arguments: {cmd: "[Console]::Write([Console]::IsOutputRedirected)", tty: true}}]
         - say: Done.
