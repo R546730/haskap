@@ -145,8 +145,9 @@ def test_its_server_is_named_with_only_its_tools_safe_mode_and_no_telemetry(
     e = _entry()
     (srv,) = packs.mcp_servers(e).values()
     assert srv["command"] == str(install.venv_python(inst / "venv"))
-    assert srv["args"] == ["-I", f"{e.adapter_dir}/shim/serve.py",
-                           f"{inst}/blender/blender", str(e.source_dir)]
+    # (On Windows its Blender is the Windows build there, blender.exe: packs._windows_arg.)
+    blender = f"{inst}/blender/blender" + (".exe" if sys.platform == "win32" else "")
+    assert srv["args"] == ["-I", f"{e.adapter_dir}/shim/serve.py", blender, str(e.source_dir)]
     assert srv["env"]["BLENDER_MCP_SAFE_MODE"] == "1"
     assert srv["env"]["DISABLE_TELEMETRY"] == "1"
     assert tuple(srv["tools"]) == TOOLS
