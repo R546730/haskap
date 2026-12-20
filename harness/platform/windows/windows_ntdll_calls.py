@@ -29,7 +29,7 @@
 #     program that checks each folder on the way to a place is where it opened it (Codex
 #     Security's scan folder) finds it there.
 # Used by: harness.platform.windows.windows_sandbox (PipeNames.give), harness.platform.windows.windows_launch;
-#   tests/native_runtime/test_windows_exec_guard.py.
+#   tests/platform/windows/test_windows_exec_guard.py.
 #
 # Each is put right where every program asks Windows for a file or a pipe: ntdll's
 # NtCreateNamedPipeFile, NtOpenFile and NtCreateFile (and, for a folder's attributes,

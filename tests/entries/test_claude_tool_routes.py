@@ -246,7 +246,7 @@ class _Allow:
 @NEEDS_PACK
 @pytest.mark.skipif(sys.platform == "win32", reason="this runs Claude Code outside a jail, "
                     "through Haskap's tool shell; on Windows the jail's launcher gives a pack's "
-                    "routes to its commands (tests/native_runtime/test_windows_exec_guard.py)")
+                    "routes to its commands (tests/platform/windows/test_windows_exec_guard.py)")
 def test_the_pinned_claude_code_uses_its_grant_and_its_commands_get_the_routes(tmp_path,
                                                                               monkeypatch):
     from adapters.claude_code_adapter.runner import streamed

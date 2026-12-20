@@ -27,7 +27,7 @@ from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
 from harness.entries.manifest import CONNECTIONS
 from harness.runtime import winsock_unix
-from tests.entries.test_mac_catalog import on_a_mac  # noqa: F401 (a fixture)
+from tests.platform.macos.test_mac_catalog import on_a_mac  # noqa: F401 (a fixture)
 from tests.entries.test_run_entry import _bwrap_works
 from tests.support.sources import assert_source
 
@@ -323,7 +323,7 @@ def test_the_jail_renders_a_composition_to_an_mp4_with_no_network(tmp_path):
     assert (out / "video.mp4").stat().st_size > 2_000
 
 
-# On a Mac with its sandbox ready (stood in: tests/entries/test_mac_catalog.py's on_a_mac), its
+# On a Mac with its sandbox ready (stood in: tests/platform/macos/test_mac_catalog.py's on_a_mac), its
 # one need macOS cannot hold natively is the public web its skills read, which runs in the Mac's
 # Linux VM (harness.machines.local_vm), as for every entry that reads it: until that VM is set
 # up, it says so.

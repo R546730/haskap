@@ -11,7 +11,7 @@
 #   Java the program starts too (JAVA_TOOL_OPTIONS): the run's way out, as HTTPS_PROXY names it,
 #   and the jail's home (it would ask Windows for the person's own, which a jail cannot read).
 # Used by: harness.entries.packs.windows_command (a pack's .bat tool); usage: java_bat.py
-#   <script.bat> [arguments]. tests/entries/test_windows_vendor_packs.py. Standard library only.
+#   <script.bat> [arguments]. tests/platform/windows/test_windows_vendor_packs.py. Standard library only.
 
 import ntpath
 import os

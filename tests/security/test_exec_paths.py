@@ -40,7 +40,7 @@ needs_landlock = pytest.mark.skipif(confine.abi() < 6, reason="Landlock ABI belo
 @pytest.mark.skipif(sys.platform == "win32",
                     reason="the connection supervisor is seccomp user notification (Linux); "
                            "Windows' jail reaches no network but its own way out "
-                           "(tests/native_runtime/test_windows_jail.py, "
+                           "(tests/platform/windows/test_windows_jail.py, "
                            "test_no_network_means_no_way_out_and_no_capability)")
 @pytest.mark.parametrize("kind", sorted(untrusted.NETWORK))
 def test_every_kind_of_check_refuses_without_seccomp_notification(monkeypatch, tmp_path, kind):

@@ -17,7 +17,7 @@
 //     (ENOTTY: a Windows console has no foreground process group);
 //   * errno::Errno with Linux's numbers and nix's own text.
 // Used by: adapters/ralph_orchestrator_adapter/manifest.yaml (install.builds, windows-x64);
-//   unix_rustc.rs; tests/entries/test_ralph_orchestrator_windows.py.
+//   unix_rustc.rs; tests/platform/windows/test_ralph_orchestrator_windows.py.
 
 #![allow(clippy::all)]
 #![allow(non_camel_case_types, dead_code)]

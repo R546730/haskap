@@ -174,7 +174,7 @@ def test_the_glm_turn_never_touches_the_anthropic_connection(glm, tmp_path, monk
 # gets Z.ai's documented settings.
 @pytest.mark.skipif(sys.platform == "win32", reason="reads each process's environment, which "
                     "Windows lets no other process read; the bridge's own is checked by "
-                    "tests/subscriptions/test_mcp_bridge_windows.py")
+                    "tests/platform/windows/test_mcp_bridge_windows.py")
 def test_the_key_is_in_claude_codes_process_and_nowhere_else_of_the_turn(glm):
     sock = tools_socket("key")
     tools = Tools(sock, delay=1.5)

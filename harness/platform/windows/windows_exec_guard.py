@@ -8,7 +8,7 @@
 #   record. The "execve-audit" delivery of the risky_commands control on Windows, run by the
 #   jail's launcher (harness.platform.windows.windows_launch, plan "exec_check") around its program.
 # Used by: harness.platform.windows.windows_launch, harness.entries.broker (asks for it in the plan),
-#   harness.entries.support (problem); tests/native_runtime/test_windows_exec_guard.py.
+#   harness.entries.support (problem); tests/platform/windows/test_windows_exec_guard.py.
 #
 # How it works:
 # - The launcher starts the program as its debugger (windows_sandbox.start debug=True:

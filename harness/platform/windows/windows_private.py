@@ -27,7 +27,7 @@
 #   what it would take instead (grant_guard's).
 #   A virtual environment's python.exe is closed: it only starts the real one and waits, and
 #   nothing opens it.
-# Used by: harness.platform.windows.windows_launch; tests/native_runtime/test_windows_exec_guard.py.
+# Used by: harness.platform.windows.windows_launch; tests/platform/windows/test_windows_exec_guard.py.
 
 from __future__ import annotations
 

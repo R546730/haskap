@@ -43,7 +43,7 @@
 #   both places are the container's own.
 # Used by: harness.platform.windows.windows_launch (a plan's "msys_names": WinJail.msys_names, which the
 #   broker asks for a pack whose manifest says sandbox.windows_msys, and confine.command msys);
-#   tests/native_runtime/test_windows_msys_names.py.
+#   tests/platform/windows/test_windows_msys_names.py.
 #
 # As windows_ntdll_calls does for its calls, each is put right where the runtime asks Windows for
 # it, in the started process alone, by the launch's debugger, before it runs its first

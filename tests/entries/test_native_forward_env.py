@@ -26,7 +26,7 @@ import pytest
 from adapters._shared.injail import helper_bin
 from harness.runtime import env_exec, jail
 from harness.subscription import claude_forward
-from tests.entries.test_native_netjail_forward import (
+from tests.platform.linux.test_native_netjail_forward import (
     ENVS,
     ON_PLAIN,
     START,

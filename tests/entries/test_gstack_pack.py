@@ -217,7 +217,7 @@ def test_its_skills_find_their_install_and_its_state_is_kept():
     assert {"browse", "make-pdf", "ffmpeg", "gh", "glab", "gstack-runaway"} <= set(p.tools)
 
     # On Windows the Node its browser's server runs on there; its programs are found as their
-    # .exe builds, its scripts run by their #! line (as tests/entries/test_windows_pack_tools.py).
+    # .exe builds, its scripts run by their #! line (as tests/platform/windows/test_windows_pack_tools.py).
     assert p.platform_tools["windows-x64"] == {"node": "node/node.exe"}
 
 def test_captain_runs_on_the_person_s_capy_account_and_merges_only_with_their_yes():

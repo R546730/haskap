@@ -7,7 +7,7 @@
 #   resumed, never a later process given its pid. Also the computer's memory, which Linux and
 #   macOS give through os.sysconf.
 # Used by: harness.runtime.run_control, harness.install, harness.runtime.switchgate,
-#   harness.compute.resources, harness.voice.runtime, tests/native_runtime/test_windows_process.py.
+#   harness.compute.resources, harness.voice.runtime, tests/platform/windows/test_windows_process.py.
 #
 # A process's identity here is its pid with its creation time (100 ns ticks since 1601, which no
 # later process with the pid shares) and the boot id. Windows has no process groups or sessions

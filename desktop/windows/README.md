@@ -40,6 +40,6 @@ files exposed. It and the installer configuration live here:
   or Rebuild and waits up to five minutes for the engine; if it is not installed, the
   person sees install steps instead of a Docker pipe error.
 
-Tests: `tests/windows_backend/` (image pinning, architecture checks, stale-image
+Tests: `tests/platform/windows/backend/` (image pinning, architecture checks, stale-image
 refusals). CI builds the image on the Linux runners of `desktop-build.yml` and
 runs the security suite inside it in `security-arm64.yml`.

@@ -208,7 +208,7 @@ for argv in (["/usr/sbin/ip", "route", "del", "default"], ["/usr/sbin/nft", "flu
 
 
 # Each form of the relay: the Python script, and the native one where it is built
-# (adapters/_shared/injail/helper_bin.py; tests/entries/test_native_netjail_forward.py).
+# (adapters/_shared/injail/helper_bin.py; tests/platform/linux/test_native_netjail_forward.py).
 def _relays() -> list:
     from adapters._shared.injail import helper_bin
     from harness.platform.linux import netjail_forward

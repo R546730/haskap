@@ -36,7 +36,7 @@ def _foreign_pid() -> int | None:
 @pytest.mark.skipif(sys.platform == "win32",
                     reason="confine.self_check checks a Landlock domain from inside (Linux); "
                            "Windows' jail is checked by its probe's controls "
-                           "(tests/native_runtime/test_windows_sandbox.py)")
+                           "(tests/platform/windows/test_windows_sandbox.py)")
 def test_a_refused_signal_to_another_users_process_is_no_proof(monkeypatch):
     pid = _foreign_pid()
     if pid is None:

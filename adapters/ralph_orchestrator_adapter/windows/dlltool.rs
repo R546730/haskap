@@ -10,7 +10,7 @@
 //   Zig toolchain's as (found on PATH), as rust-mingw has none.
 // Used by: adapters/ralph_orchestrator_adapter/manifest.yaml (install.builds, windows-x64:
 //   compiled with the pinned rustc into the build's haskap-unix folder, first on its PATH);
-//   tests/entries/test_ralph_orchestrator_windows.py.
+//   tests/platform/windows/test_ralph_orchestrator_windows.py.
 
 use std::env;
 use std::ffi::OsString;

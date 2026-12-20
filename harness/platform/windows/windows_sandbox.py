@@ -9,7 +9,7 @@
 #   allowed to run.
 # Used by: harness.platform.windows.windows_launch (the trusted launcher a jail starts through),
 #   harness.platform.windows.windows_jail, the broker (job_pids / job_signal), and
-#   tests/native_runtime/test_windows_sandbox.py (with the Win32 layer faked).
+#   tests/platform/windows/test_windows_sandbox.py (with the Win32 layer faked).
 #
 # Everything Windows-only is loaded on first use (``_api``), so this module imports anywhere;
 # off Windows ``problem`` says so and nothing else can be called. Every Win32 call has explicit

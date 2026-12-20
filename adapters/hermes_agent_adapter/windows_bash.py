@@ -15,7 +15,7 @@
 #   holding one: HOLDS), and this process, which held them, is closed to the jail's other
 #   programs first (confine.protect_process): nothing runs when it cannot be.
 # Used by: adapters/hermes_agent_adapter/runner.py (windows_bash: the bash.exe it writes runs
-#   main here), tests/entries/test_hermes_windows_bash.py. Standard library only; run with -I,
+#   main here), tests/platform/windows/test_hermes_windows_bash.py. Standard library only; run with -I,
 #   with adapters/_shared/injail on its sys.path.
 
 from __future__ import annotations

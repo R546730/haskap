@@ -10,7 +10,7 @@
 # Used by: harness.platform.windows.windows_launch (Terminal), harness.platform.windows.windows_jail (the program
 #   it starts), harness.entries.vendor_signin_session (Words), harness.extract.responses_agent
 #   (Program; staged beside it into its jail, harness.host.extracted),
-#   tests/native_runtime/test_windows_terminal.py. Standard library only.
+#   tests/platform/windows/test_windows_terminal.py. Standard library only.
 
 from __future__ import annotations
 

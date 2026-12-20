@@ -922,7 +922,7 @@ def test_its_windows_scans_are_automation_framework_plans(tmp_path, monkeypatch)
 # On Windows a confirmed target app on this PC's loopback is never given a listener on its own
 # port in the jail (the port is the target's on this PC): its forwarder listens on another the
 # jail serves it on (JailSpec.loopback_ports), where the launch's debugger carries connections
-# to the real one (tests/native_runtime/test_windows_loopback_calls.py).
+# to the real one (tests/platform/windows/test_windows_loopback_calls.py).
 def test_on_windows_a_loopback_target_is_served_on_a_port_of_the_jails_own():
     import inspect
 

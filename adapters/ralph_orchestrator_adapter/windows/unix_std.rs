@@ -21,7 +21,7 @@
 //   signal), and the exit status a signal leaves.
 // Used by: adapters/ralph_orchestrator_adapter/manifest.yaml (install.builds, windows-x64: built
 //   first with the pinned rustc, then given to Ralph's crates by unix_rustc.rs);
-//   tests/entries/test_ralph_orchestrator_windows.py.
+//   tests/platform/windows/test_ralph_orchestrator_windows.py.
 
 #![allow(clippy::all)]
 #![allow(non_camel_case_types, non_snake_case, dead_code)]

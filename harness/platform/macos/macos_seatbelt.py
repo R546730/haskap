@@ -242,7 +242,7 @@ def release_mark(mark):
 # DebugBridge Swift package for generic/platform=iOS, and codesign with an identity in a
 # keychain of the user's search list: first under a policy that reported every operation it
 # allowed ("(with report)"), then under this one with each rule taken out in turn, the failing
-# step and its denials noted for each (tests/native_runtime/test_macos_apple_devices.py runs
+# step and its denials noted for each (tests/platform/macos/test_macos_apple_devices.py runs
 # them under the real jail). Rules that a build asked for but did without (FSEvents,
 # DiskArbitration, configd, logd, CoreSimulator's service, the Metal toolchain's cryptex, the
 # system keychains, the MDS database) are not given.

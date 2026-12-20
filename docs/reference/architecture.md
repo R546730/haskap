@@ -167,7 +167,7 @@ binary differs only where the Python interpreter itself, not the script, decides
   only the traceback's last line; the gate's JSON nested past 58,000 levels gives its
   `RecursionError` without saying whether an array or an object was being read. Addresses are
   read as glibc's `inet_aton` reads them in every build, musl's included. The relays'
-  comparisons are `tests/entries/test_native_netjail_forward.py` and
+  comparisons are `tests/platform/linux/test_native_netjail_forward.py` and
   `tests/entries/test_native_relays.py`, `tests/entries/test_native_forward_env.py`, the
   project hooks' `tests/entries/test_native_project_hooks.py`.
 

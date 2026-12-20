@@ -9,7 +9,7 @@
 #   harness.subscription.zai_gate (the hosts gate a run's way out is: harness.entries.way_out)
 #   (each checks before it binds on macOS); for SHORT_DIR also harness.entries.run, intercept and
 #   rehost_tools, harness.host.cli, harness.extract, harness.haskap_agents.tools,
-#   harness.runtime.switchgate and windows_jail, and harness.subscription.kimi_server; tests/entries/test_entry_services_macos.py.
+#   harness.runtime.switchgate and windows_jail, and harness.subscription.kimi_server; tests/platform/macos/test_entry_services_macos.py.
 
 from __future__ import annotations
 
