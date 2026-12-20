@@ -8,16 +8,20 @@
 //   confine.py), is byte for byte the one it was built from (embedded below); otherwise, and
 //   for any script it does not implement, it becomes `/usr/bin/python3 -I <script> ARGS...`, so
 //   an edited script is never silently out of step. Implemented: pretooluse_hook.py,
-//   meter_hook.py, tool_shell.py, checked_shell.py and hook_check.py.
+//   meter_hook.py, tool_shell.py, checked_shell.py and hook_check.py; and, on Linux,
+//   harness/runtime/netjail_forward.py, the relay a jail with a transparent way out starts
+//   behind (`haskap-helper <dir>/netjail_forward.py ARGS`, netjail_forward.rs).
 //   `haskap-helper --version` says which Python's tables it carries;
 //   `haskap-helper --references` prints the SHA-256 of each embedded script, for Haskap's
 //   runners to check the binary against the checkout before choosing it
 //   (adapters/_shared/injail/helper_bin.py).
 //   The start itself is entry.rs; off Unix (Windows) the program is only a stub.
 // Used by: the commands adapters/_shared/injail/helper_bin.py builds (hooks, shell prefixes,
-//   checked shells), inside entries' jails. Built from native/helpers (cargo build --release).
+//   checked shells), and harness.runtime.jail (the transparent way out's relay), inside entries'
+//   jails. Built from native/helpers (cargo build --release).
 
-#![cfg_attr(unix, no_main)]
+// (A test build keeps Rust's own entry, which runs the tests.)
+#![cfg_attr(all(unix, not(test)), no_main)]
 
 #[cfg(unix)]
 mod checked_shell;
@@ -29,6 +33,8 @@ mod hook_check;
 mod json;
 #[cfg(unix)]
 mod meter;
+#[cfg(target_os = "linux")]
+mod netjail_forward;
 #[cfg(unix)]
 mod pretooluse;
 #[cfg(unix)]

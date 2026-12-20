@@ -953,9 +953,11 @@ def test_the_lookup_chooses_the_binary_only_for_these_scripts(tmp_path, monkeypa
     out = subprocess.run([BINARY, "--references"], capture_output=True, check=True,
                          timeout=30).stdout.decode()
     import hashlib
+    paths = helper_bin.references()
     for line in out.splitlines():
         name, digest = line.split()
-        assert hashlib.sha256((SHARED / name).read_bytes()).hexdigest() == digest, name
+        assert hashlib.sha256(Path(paths[name]).read_bytes()).hexdigest() == digest, name
+    assert sorted(paths) == sorted(line.split()[0] for line in out.splitlines())
 
 
 # The broker binds the binary read-only, at its own path, into a jail that has the helpers'

@@ -86,6 +86,15 @@ class Forward:
     # A transparent way out that carries these TCP ports too, for the person's own service
     # hosts its accounts name (manifest network.account_ports): a mail server's, IRC's.
     extra_ports: tuple[int, ...] = ()
+    # The native relay (haskap-helper, adapters/_shared/injail/helper_bin.py) a transparent way
+    # out's relay is started with in place of ``python``, bound read-only at its own path; the
+    # script is then bound under its own name (RELAY_INSIDE), which the binary acts for only
+    # when it finds it unchanged. None: the system Python runs the script.
+    helper: str | None = None
+
+    # Returns: Where the forwarder script is inside the jail.
+    def _script(self) -> str:
+        return RELAY_INSIDE if self.transparent and self.helper else self.script_inside
 
     # Returns: The bwrap arguments for the way out (in the order the forwarder needs).
     def mounts(self) -> tuple[str, ...]:
@@ -102,7 +111,8 @@ class Forward:
                    *(a for name in RESOLV_NAMES
                      for a in ("--ro-bind", str(RESOLV_CONF), f"/run/systemd/resolve/{name}")),
                    "--bind", str(self.socket), self.inside,
-                   "--ro-bind", str(self.forwarder), self.script_inside)
+                   "--ro-bind", str(self.forwarder), self._script(),
+                   *(("--ro-bind", self.helper, self.helper) if self.helper else ()))
         else:
             out = ("--unshare-net", "--bind", str(self.socket), self.inside,
                    "--ro-bind", str(self.forwarder), self.script_inside)
@@ -118,7 +128,8 @@ class Forward:
         env = ["--env-fd", str(env_fd)] if env_fd is not None else []
         if self.transparent:
             more = ["--intercept", self.intercept_inside] if self.intercept is not None else []
-            return [self.python, "-I", self.script_inside, *env, str(self.port),
+            start = [self.helper] if self.helper else [self.python, "-I"]
+            return [*start, self._script(), *env, str(self.port),
                     str(WEB_TCP_PORT), str(WEB_DNS_PORT), self.inside, *more, "--", *inner]
         return [self.python, "-I", self.script_inside, *env, str(self.port), self.inside,
                 "--", *inner]
@@ -136,6 +147,9 @@ class Forward:
                   if self.extra_ports else ()), "--", *bwrap_argv]
 
 
+# Where a transparent way out's relay script is bound when the native relay starts it
+# (Forward.helper): under its own name, which the binary goes by.
+RELAY_INSIDE = "/run/haskap-relay/netjail_forward.py"
 # The in-jail ports a transparent way out's redirections go to (harness.runtime.netjail).
 WEB_TCP_PORT = 18443
 WEB_DNS_PORT = 18053

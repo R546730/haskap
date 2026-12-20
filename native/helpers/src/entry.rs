@@ -9,7 +9,7 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
 // The scripts this binary was built from, which it must find unchanged to act for them.
-const REFERENCES: [(&str, &[u8]); 7] = [
+const REFERENCES: [(&str, &[u8]); 8] = [
     ("pretooluse_hook.py", include_bytes!("../../../adapters/_shared/injail/pretooluse_hook.py")),
     ("risk_client.py", include_bytes!("../../../adapters/_shared/injail/risk_client.py")),
     ("meter_hook.py", include_bytes!("../../../adapters/_shared/injail/meter_hook.py")),
@@ -17,6 +17,7 @@ const REFERENCES: [(&str, &[u8]); 7] = [
     ("confine.py", include_bytes!("../../../adapters/_shared/injail/confine.py")),
     ("checked_shell.py", include_bytes!("../../../adapters/_shared/injail/checked_shell.py")),
     ("hook_check.py", include_bytes!("../../../adapters/_shared/injail/hook_check.py")),
+    ("netjail_forward.py", include_bytes!("../../../harness/runtime/netjail_forward.py")),
 ];
 // The Python the scripts are run by when this binary does not act for them.
 const PYTHON: &str = "/usr/bin/python3";
@@ -33,7 +34,7 @@ fn reference(name: &str) -> &'static [u8] {
 //   not shadowed by a package of that name beside it, which Python would import instead).
 fn unchanged(path: &Path, name: &str) -> bool {
     if name != "pretooluse_hook.py" && name != "meter_hook.py" && name != "tool_shell.py"
-        && name != "checked_shell.py" && name != "hook_check.py" {
+        && name != "checked_shell.py" && name != "hook_check.py" && name != "netjail_forward.py" {
         let package = path.with_extension("");
         if package.join("__init__.py").exists() {
             return false;
@@ -97,8 +98,20 @@ fn may_act(name: &str, script: &[u8], args: &[Vec<u8>]) -> bool {
             // (Its usage error comes before any import.)
             _ => true,
         },
+        "netjail_forward.py" => relay_takes(args),
         _ => false,
     }
+}
+
+// Returns: Whether the relay (netjail_forward.rs) takes ``args`` itself: Linux only.
+#[cfg(target_os = "linux")]
+fn relay_takes(args: &[Vec<u8>]) -> bool {
+    crate::netjail_forward::takes(args)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn relay_takes(_args: &[Vec<u8>]) -> bool {
+    false
 }
 
 // Becomes the Python original: `/usr/bin/python3 -I <script> ARGS...`, with the environment
@@ -129,6 +142,7 @@ fn print_references() -> ! {
 
 // The process's entry, as C's (no Rust runtime start: it would reopen a closed standard input,
 // output or error on /dev/null, which Python sees as closed, and set signals of its own).
+#[cfg(not(test))]
 #[no_mangle]
 pub extern "C" fn main(argc: libc::c_int, argv: *const *const libc::c_char) -> libc::c_int {
     let raw: Vec<Vec<u8>> = (0..argc.max(0) as usize)
@@ -155,6 +169,12 @@ pub extern "C" fn main(argc: libc::c_int, argv: *const *const libc::c_char) -> l
         .file_name().map(|n| n.as_bytes()).unwrap_or(b"")).into_owned();
     if !may_act(&name, &script, &args) {
         become_python(&script, &args);
+    }
+    // The relay forks and serves for the jail's life: it starts on this, the process's own
+    // thread, before any other is made.
+    #[cfg(target_os = "linux")]
+    if name == "netjail_forward.py" {
+        crate::netjail_forward::run(&script, &args);
     }
     // A failure of this binary itself fails closed, as each original's own failures do: the
     // hook blocks (2), the meter changes nothing (0), the others run nothing (1).

@@ -1024,8 +1024,9 @@ def _run(m: Machine, launch: Launch, run_dir: str, send, ops, on_start, jail,
         # forwarder every jail has.
         relay = (launch.spec.forward.forwarder if launch.spec.forward.transparent
                  else Path(forwarder))
+        # (Started by the machine's Python: this computer's native relay is not there.)
         forward = replace(launch.spec.forward, socket=Path(there),
-                          forwarder=Path(m.tree(Path(relay))))
+                          forwarder=Path(m.tree(Path(relay))), helper=None)
     display = None
     if launch.display:
         # Its own X server there (the machine's own Xvfb, else the pinned one shipped): the

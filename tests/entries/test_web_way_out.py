@@ -16,6 +16,7 @@ import http.server
 import json
 import shutil
 import socket
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -206,8 +207,21 @@ for argv in (["/usr/sbin/ip", "route", "del", "default"], ["/usr/sbin/nft", "flu
 """
 
 
+# Each form of the relay: the Python script, and the native one where it is built
+# (adapters/_shared/injail/helper_bin.py; tests/entries/test_native_netjail_forward.py).
+def _relays() -> list:
+    from adapters._shared.injail import helper_bin
+    from harness.runtime import netjail_forward
+
+    native = helper_bin.binary(netjail_forward.__file__) if sys.platform == "linux" else None
+    return [pytest.param(None, id="python"),
+            pytest.param(native, id="native", marks=pytest.mark.skipif(
+                native is None, reason="no current haskap-helper is built"))]
+
+
 @pytest.mark.skipif(not _netjail_ready(), reason="no sandbox, or ip and nft are missing")
-def test_the_jails_own_network_has_one_way_out_it_cannot_change(tmp_path, site):
+@pytest.mark.parametrize("helper", _relays())
+def test_the_jails_own_network_has_one_way_out_it_cannot_change(tmp_path, site, helper):
     import subprocess
 
     from harness.runtime import jail
@@ -219,7 +233,7 @@ def test_the_jails_own_network_has_one_way_out_it_cannot_change(tmp_path, site):
     from harness.runtime import netjail_forward
 
     fwd = jail.Forward(socket=gate.path, forwarder=Path(netjail_forward.__file__), port=18080,
-                       python="/usr/bin/python3", transparent=True)
+                       python="/usr/bin/python3", transparent=True, helper=helper)
     spec = jail.JailSpec(chdir=tmp_path, mounts=(jail.ro(probe),), forward=fwd)
     argv = jail.argv(spec, ["/usr/bin/python3", "-I", str(probe)], missing=RuntimeError())
     try:
