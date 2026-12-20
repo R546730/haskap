@@ -13,6 +13,7 @@
 //   is given, before bubblewrap), harness/runtime/netjail_forward.py (that way out's relay),
 //   harness/subscription/claude_forward.py (every other jail's way out),
 //   harness/runtime/env_exec.py (a jail's program given its environment from a descriptor),
+//   way_out_relay.py (an agent container's way out on Haskap's container daemon),
 //   preview_bridge.py (a live preview's, or webhooks') and target_forward.py (a target app's),
 //   each `haskap-helper <dir>/<name>.py ARGS` (netjail_forward.rs, preview_bridge.rs,
 //   target_forward.rs, sharing relay.rs); and, on Linux, the hooks that run a working copy's own
@@ -64,6 +65,8 @@ mod project_hook;
 mod relay;
 #[cfg(target_os = "linux")]
 mod target_forward;
+#[cfg(target_os = "linux")]
+mod way_out_relay;
 #[cfg(unix)]
 mod pretooluse;
 #[cfg(unix)]

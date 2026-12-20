@@ -26,7 +26,8 @@
 #   target app's (target_forward.py), which the broker starts and binds itself; every other
 #   jail's way out (harness/subscription/claude_forward.py, also through Forward) and the
 #   starter of a jail's program with its environment from a descriptor
-#   (harness/runtime/env_exec.py, JailSpec.env_helper); and for the
+#   (harness/runtime/env_exec.py, JailSpec.env_helper); an agent container's way out on
+#   Haskap's container daemon (way_out_relay.py: AI-Scientist-v3's shim); and for the
 #   hooks that run a working copy's own agent hooks (project_hook.py, claude_project_hook.py,
 #   copilot_project_hook.py: the commands project_config.py and claude_settings.py write).
 #   The broker binds the chosen binary read-only into every jail that has this folder
@@ -66,6 +67,7 @@ HELPERS = {
     "netjail.py": (RUNTIME, ("linux",)),
     "claude_forward.py": (SUBSCRIPTION, ("linux",)),
     "env_exec.py": (RUNTIME, ("linux",)),
+    "way_out_relay.py": (HERE, ("linux",)),
     "preview_bridge.py": (HERE, ("linux",)),
     "target_forward.py": (HERE, ("linux",)),
     "project_hook.py": (HERE, ("linux",)),

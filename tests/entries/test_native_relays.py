@@ -379,3 +379,99 @@ def test_the_lookup_chooses_the_binary_for_these_relays_on_linux_alone(tmp_path,
         assert helper_bin.binary(copy) is None
     monkeypatch.setattr(sys, "platform", "darwin")
     assert helper_bin.binary(BRIDGE) is None and helper_bin.binary(FORWARD) is None
+
+
+# ------------------------------------------------------------------------- the container relay
+
+RELAY = SHARED / "way_out_relay.py"
+# The command behind the container relay: a stand-in way out on 127.0.0.2:3128 (answering
+# "W:" and what it was sent, up to END), then the cases, each a connection to the relay's port.
+CONTAINER_PROBE = r"""
+import concurrent.futures, json, socket, sys, threading
+cases, out = json.load(open(sys.argv[1])), sys.argv[2]
+w = socket.socket(); w.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+w.bind(("127.0.0.2", 3128)); w.listen(64)
+def one(c):
+    got = b""
+    c.settimeout(10)
+    try:
+        while not got.endswith(b"END"):
+            chunk = c.recv(65536)
+            if not chunk:
+                break
+            got += chunk
+        c.sendall(b"W:" + got)
+    except OSError:
+        pass
+    c.close()
+threading.Thread(target=lambda: [threading.Thread(target=one, args=(w.accept()[0],),
+                 daemon=True).start() for _ in iter(int, 1)], daemon=True).start()
+def client(c):
+    try:
+        s = socket.create_connection(("127.0.0.1", 18080), timeout=10)
+        s.sendall(bytes.fromhex(c))
+        got = b""
+        while True:
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            got += chunk
+        return [got.hex(), None]
+    except OSError as e:
+        return [None, type(e).__name__]
+with concurrent.futures.ThreadPoolExecutor(16) as pool:
+    json.dump(list(pool.map(client, cases)), open(out, "w"))
+"""
+
+
+def test_the_container_relay_carries_the_same_on_generated_connections():
+    r = random.Random(SEED + 2)
+    cases = [(r.randbytes(r.randrange(0, 5000)).replace(b"END", b"") + b"END").hex()
+             for _ in range(200)]
+    text = probe(CONTAINER_PROBE)
+    out = {}
+    for name, start in forms(RELAY).items():
+        folder = tempfile.mkdtemp(prefix="nrc")
+        try:
+            Path(folder, "cases.json").write_text(json.dumps(cases))
+            code, _stdout, stderr = jailed(start, ["18080", "127.0.0.2", "3128"],
+                                           [PYTHON, "-I", text, os.path.join(folder, "cases.json"),
+                                            os.path.join(folder, "out.json")])
+            assert code == 0, (code, stderr)
+            out[name] = json.loads(Path(folder, "out.json").read_text())
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+    assert out["python"] == out["native"]
+    assert all(got and bytes.fromhex(got[0]).startswith(b"W:") for got in out["native"])
+
+
+@pytest.mark.parametrize("c", range(len(COMMANDS)))
+@pytest.mark.parametrize("e", range(len(ENVIRONS)))
+def test_the_container_relay_starts_its_command_the_same(c, e):
+    py, native = both_started(RELAY, lambda f: ["18080", "127.0.0.2", "3128"], COMMANDS[c],
+                              ENVIRONS[e])
+    assert py == native
+
+
+# Takes 127.0.0.1:18080 (kept across exec), then becomes the relay given after it: its port is
+# then served already, as on the daemon's own network.
+HOLD = r"""
+import os, socket, sys
+s = socket.socket(); s.bind(("127.0.0.1", 18080)); s.listen(1); os.set_inheritable(s.fileno(), True)
+os.execv(sys.argv[1], sys.argv[1:])
+"""
+
+
+def test_a_container_relay_whose_port_is_served_only_starts_the_command():
+    out = {}
+    folder = tempfile.mkdtemp(prefix="nrh")
+    try:
+        Path(folder, "start.sh").write_text(START)
+        os.chmod(os.path.join(folder, "start.sh"), 0o755)
+        for name, start in forms(RELAY).items():
+            got = jailed([PYTHON, "-I", "-c", HOLD, *start], ["18080", "127.0.0.2", "3128"],
+                         [os.path.join(folder, "start.sh")], env=ENVIRONS[0](folder))
+            out[name] = (got[0], got[1].replace(folder.encode(), b"<F>"), exceptions(got[2]))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    assert out["python"] == out["native"] and out["native"][0] == 0
