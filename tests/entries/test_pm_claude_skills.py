@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -130,11 +131,17 @@ def test_codex_jailed_follows_a_pack_skill(tmp_path, point, skill, wrote):
     # (Each given two minutes to finish: a jailed command on a busy Windows PC may take more
     # than Codex's default ten seconds to start.)
     wait = {"yield_time_ms": 120000}
-    steps = [call("exec_command", {"cmd": f"head -3 {skills}/{skill}/SKILL.md", **wait}),
-             call("exec_command", {"cmd": f"printf '# Done\\n\\nOne line.\\n' > {wrote} "
-                                          "&& echo wrote", **wait}),
-             call("exec_command", {"cmd": f"touch {skills}/{skill}/x; echo rc=$?", **wait}),
-             text("Done.")]
+    cmds = [f"head -3 {skills}/{skill}/SKILL.md",
+            f"printf '# Done\\n\\nOne line.\\n' > {wrote} && echo wrote",
+            f"touch {skills}/{skill}/x; echo rc=$?"]
+    if sys.platform == "win32":
+        # (Codex's shell on Windows is PowerShell 5.1: no head, printf, touch or &&, and its
+        # `>` writes UTF-16, so the same three steps in its own words.)
+        cmds = [f"Get-Content \"$env:CODEX_HOME\\skills\\{skill}\\SKILL.md\" -TotalCount 3",
+                f"[IO.File]::WriteAllText(\"$PWD\\{wrote}\", \"# Done`n`nOne line.`n\"); 'wrote'",
+                (f"try {{ [IO.File]::WriteAllText(\"$env:CODEX_HOME\\skills\\{skill}\\x\", 'x');"
+                 " 'rc=0' } catch { 'rc=1 ' + $_.Exception.Message }")]
+    steps = [*(call("exec_command", {"cmd": c, **wait}) for c in cmds), text("Done.")]
     stand = Responses(lambda body, n: steps[min(n, len(steps) - 1)])
     (tmp_path / "ws").mkdir()
     task = tmp_path / "task.md"
