@@ -560,6 +560,108 @@ def test_sweep_leaves_a_launch_under_way(tmp_path, monkeypatch):
     assert fresh.exists() and not old.exists()
 
 
+# A folder with a plan and no ledger is one whose launcher ended and undid its own: an old one
+# is removed, a fresh one (its launcher about to write its ledger) is kept, and one with a
+# ledger is undone first, only once its launcher has ended.
+def test_sweep_removes_an_old_folder_whose_launcher_undid_its_own(tmp_path, monkeypatch):
+    from harness.runtime import windows_launch
+
+    monkeypatch.setattr(windows_jail.sys, "platform", "win32")
+    undone = []
+    monkeypatch.setattr(windows_launch, "undo_ledger",
+                        lambda path, only_dead=False: undone.append(path.parent.name) or True)
+    for name in ("fresh", "old", "killed"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / windows_jail.PLAN_NAME).write_text("{}", encoding="utf-8")
+    (tmp_path / "killed" / windows_jail.LEDGER_NAME).write_text("{}", encoding="utf-8")
+    os.utime(tmp_path / "old", (1, 1))
+    assert windows_jail.sweep(str(tmp_path)) == 1
+    assert undone == ["killed"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["fresh"]
+
+
+# Closing a jail removes its private folder only once what its launcher changed is undone: a
+# ledger left by a launcher that ended without undoing it (killed) is undone first; one whose
+# launcher still runs keeps the folder, ledger and all, for the sweep.
+def test_close_undoes_a_killed_launchers_ledger_and_keeps_a_running_ones(tmp_path,
+                                                                         monkeypatch):
+    from harness.runtime import windows_launch
+
+    answers = {"dead": True, "running": False}
+    asked = []
+
+    # Undoes the ledger of a launcher that has ended (``answers`` says which have).
+    def undo(path, only_dead=False):
+        asked.append((path.parent.name, only_dead))
+        return answers[path.parent.name]
+
+    monkeypatch.setattr(windows_launch, "undo_ledger", undo)
+    for name in ("dead", "running", "done"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / windows_jail.PLAN_NAME).write_text("{}", encoding="utf-8")
+        if name != "done":
+            (tmp_path / name / windows_jail.LEDGER_NAME).write_text("{}", encoding="utf-8")
+        windows_jail.WinJail.close(types.SimpleNamespace(scratch=tmp_path / name))
+    assert asked == [("dead", True), ("running", True)]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["running"]
+
+
+# A ledger's launcher is running only when its pid is a running process created when the
+# ledger says: a later process given the same pid is not it.
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' processes")
+def test_a_ledgers_launcher_is_known_by_its_pid_and_creation_time():
+    from harness.runtime import windows_launch, windows_process
+
+    me = windows_process.stat(os.getpid())["start"]
+    assert windows_launch.launcher_alive({"pid": os.getpid(), "start": me})
+    assert windows_launch.launcher_alive({"pid": os.getpid()})
+    assert not windows_launch.launcher_alive({"pid": os.getpid(), "start": str(int(me) - 1)})
+    assert not windows_launch.launcher_alive({"pid": 0})
+
+
+# Returns: Whether this user has an AppContainer profile named ``name``.
+def _profile_exists(name: str) -> bool:
+    import winreg
+
+    from harness.runtime import windows_sandbox
+
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, windows_sandbox.MAPPINGS_KEY) as root:
+        for i in range(winreg.QueryInfoKey(root)[0]):
+            try:
+                with winreg.OpenKey(root, winreg.EnumKey(root, i)) as key:
+                    if winreg.QueryValueEx(key, "Moniker")[0] == name:
+                        return True
+            except OSError:
+                continue
+    return False
+
+
+# Checks, with real AppContainer profiles of this PC (named for this test alone), that the
+# profile sweep keeps the profile of a jail whose launcher still runs (its ledger names it and
+# this process, by pid and creation time), even with no job of its name open, and deletes the
+# profile of one that is gone.
+@pytest.mark.skipif(sys.platform != "win32" or bool(windows_jail.problem()),
+                    reason="Windows' sandbox")
+def test_the_profile_sweep_keeps_a_running_jails_profile(tmp_path):
+    import secrets
+
+    from harness.runtime import windows_launch, windows_sandbox
+
+    tag = windows_sandbox.PROFILE_PREFIX + "sweeptest" + secrets.token_hex(4) + "."
+    live = windows_sandbox.new_container(tag + "live")
+    gone = windows_sandbox.new_container(tag + "gone")
+    try:
+        (tmp_path / "w1").mkdir()
+        windows_launch.Ledger(tmp_path / "w1" / windows_jail.LEDGER_NAME).container(live.name)
+        keep = windows_launch.live_containers(tmp_path)
+        assert keep == {live.name}
+        assert windows_sandbox.sweep(tag, keep=keep, min_age=0) == 1
+        assert _profile_exists(live.name) and not _profile_exists(gone.name)
+    finally:
+        live.delete()
+        gone.delete()
+
+
 # Checks that the system Python a Linux jail's helpers are run with (/usr/bin/python3, in the
 # command and in its arguments) is the jail's trusted interpreter here, and that any other Linux
 # system program as the command is refused, saying so.

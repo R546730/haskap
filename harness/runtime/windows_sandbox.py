@@ -38,6 +38,9 @@ from dataclasses import dataclass, field
 
 ONLY_WINDOWS = "Windows sandboxing is only on Windows"
 PROFILE_PREFIX = "haskap.jail."
+# How old a profile must be before the sweep may delete it (sweep), in seconds: far longer
+# than any launch takes to open its job, or this sandbox's probe takes to run.
+SWEEP_PROFILE_AGE = 600.0
 # Windows 10 1809: the first with AppContainer job lists, AF_UNIX and the loopback filter.
 MIN_BUILD = 17763
 PROBE_TIMEOUT = 60.0
@@ -460,12 +463,15 @@ def new_container(name: str | None = None) -> Container:
 
 
 # Returns: How many leftover profiles named ``prefix``... were deleted: those whose launch is
-#   gone (no job of their name is open any more) and older than a minute (so a launch between
-#   making its profile and its job is never swept). Never raises: a profile that cannot be
-#   read or deleted is left for the next sweep. ACEs a dead launch left on folders are not
-#   found here (they name a SID that no longer exists and grant nothing); the launcher's ledger
-#   (windows_launch.undo_ledger) takes them off.
-def sweep(prefix: str = PROFILE_PREFIX) -> int:
+#   gone (no job of their name is open any more), not in ``keep`` (the profiles of launches
+#   whose launchers are still running, by pid and creation time:
+#   windows_launch.live_containers) and older than ``min_age`` seconds (so a launch between
+#   making its profile and its job, or this sandbox's own probe, is never swept). Never raises:
+#   a profile that cannot be read or deleted is left for the next sweep. ACEs a dead launch left
+#   on folders are not found here (they name a SID that no longer exists and grant nothing);
+#   the launcher's ledger (windows_launch.undo_ledger) takes them off.
+def sweep(prefix: str = PROFILE_PREFIX, *, keep: frozenset[str] | set[str] = frozenset(),
+          min_age: float = SWEEP_PROFILE_AGE) -> int:
     if problem():
         return 0
     import winreg
@@ -489,7 +495,8 @@ def sweep(prefix: str = PROFILE_PREFIX) -> int:
                     changed = winreg.QueryInfoKey(key)[2]
             except OSError:
                 continue
-            if not moniker.startswith(prefix) or now - changed < 60 * 10_000_000:
+            if not moniker.startswith(prefix) or moniker in keep \
+                    or now - changed < min_age * 10_000_000:
                 continue
             job = api.OpenJobObjectW(JOB_OBJECT_QUERY, False, "Local\\" + moniker)
             if job:

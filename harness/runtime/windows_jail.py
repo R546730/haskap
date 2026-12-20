@@ -316,7 +316,17 @@ class WinJail:
             f.write(data)
         return path
 
+    # Removes its private folder. Its ledger there is the only record of what its launcher
+    #   changed (each grant, its container), so a launcher that ended without undoing it (killed)
+    #   has it undone first; one still running keeps its folder, ledger and all, for the sweep
+    #   to undo once it has ended (``sweep``).
     def close(self) -> None:
+        ledger = self.scratch / LEDGER_NAME
+        if ledger.exists():
+            from harness.runtime import windows_launch
+
+            if not windows_launch.undo_ledger(ledger, only_dead=True):
+                return
         file_lock.rmtree(self.scratch, ignore_errors=True)
 
 
@@ -1172,13 +1182,16 @@ def _older_than(d: Path, seconds: float) -> bool:
 
 # Takes off what launchers that are no longer running left behind (each grant they recorded,
 # their container profile) and removes their private folders: a launcher killed before it
-# could clean up leaves its ledger. Run when the broker starts.
+# could clean up leaves its ledger. A folder with no ledger is one whose launcher ended and
+# undid its own (or never started): an old one is removed too, as are the container profiles
+# of launches that are gone (windows_sandbox.sweep: none of their jobs is open). Run before
+# each launch is built.
 # Returns: How many launches were cleaned up.
 def sweep(scratch_parent: str | None = None) -> int:
     parent = Path(scratch_parent) if scratch_parent else scratch_root()
     if sys.platform != "win32" or not parent.is_dir():
         return 0
-    from harness.runtime import windows_launch
+    from harness.runtime import windows_launch, windows_sandbox
 
     done = 0
     for d in parent.iterdir():
@@ -1189,9 +1202,14 @@ def sweep(scratch_parent: str | None = None) -> int:
             if windows_launch.undo_ledger(ledger, only_dead=True):
                 file_lock.rmtree(d, ignore_errors=True)
                 done += 1
-        elif not (d / PLAN_NAME).exists() and _older_than(d, SWEEP_MIN_AGE):
-            # (A launch under way has its folder before its plan: only an old one is left over.)
+        elif _older_than(d, SWEEP_MIN_AGE):
+            # (A launch under way has its folder before its plan, and its plan before its
+            # launcher writes its ledger: only an old one is left over.)
             file_lock.rmtree(d, ignore_errors=True)
+    if scratch_parent is None:
+        # (Profiles are this user's, not a folder's: only for the real scratch root, every
+        # profile a running launcher's ledger there names kept, whatever its job.)
+        windows_sandbox.sweep(keep=windows_launch.live_containers(parent))
     return done
 
 

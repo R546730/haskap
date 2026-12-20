@@ -44,6 +44,8 @@ from harness.runtime import file_lock
 # What a launch whose jail could not be made exits with (as bubblewrap's own failures do,
 # never the program's code).
 SETUP_FAILED = 125
+# The ledger's name in a launch's private folder (windows_jail.LEDGER_NAME, the same).
+LEDGER_FILE = "ledger.json"
 # How long the forwarder has to say it listens.
 FORWARD_WAIT = 20.0
 
@@ -76,7 +78,10 @@ class Ledger:
 
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
-        self.data = {"pid": os.getpid(), "container": "", "grants": []}
+        # Its launcher by pid and creation time (windows_process.stat), so a later process given
+        # the same pid is never taken for it (launcher_alive).
+        self.data = {"pid": os.getpid(), "start": _start_of(os.getpid()), "container": "",
+                     "grants": []}
         self._save()
 
     def _save(self) -> None:
@@ -99,11 +104,52 @@ class Ledger:
             self.path.unlink()
 
 
-# Returns: Whether process ``pid`` is still running on this PC.
-def _alive(pid: int) -> bool:
-    from harness.runtime import windows_sandbox
+# Returns: The creation time of process ``pid`` (windows_process.stat's "start"), or "" when it
+#   cannot be read.
+def _start_of(pid: int) -> str:
+    from harness.runtime import windows_process
 
-    return windows_sandbox.process_alive(pid)
+    with contextlib.suppress(OSError):
+        got = windows_process.stat(pid)
+        if got is not None:
+            return str(got["start"])
+    return ""
+
+
+# Returns: Whether the launcher a ledger's ``data`` names is still running on this PC: its pid
+#   is a running process created when the ledger says ("start"; a ledger that records none is
+#   taken at its pid alone). One that is there but cannot be opened (not this user's to ask) is
+#   taken to be it, so nothing of a launch that may still run is ever undone.
+def launcher_alive(data: dict) -> bool:
+    from harness.runtime import windows_process, windows_sandbox
+
+    pid = int(data.get("pid") or 0)
+    if pid <= 0:
+        return False
+    try:
+        got = windows_process.stat(pid)
+    except OSError:
+        got = None
+    if got is None:
+        return windows_sandbox.process_alive(pid)
+    start = str(data.get("start") or "")
+    return got["state"] == "R" and (not start or str(got["start"]) == start)
+
+
+# Returns: The container profiles named by the ledgers in the private folders under ``parent``
+#   (windows_jail.scratch_root's) whose launchers are still running (launcher_alive): what the
+#   profile sweep (windows_sandbox.sweep) must keep, whatever it finds of their jobs.
+def live_containers(parent: Path) -> set[str]:
+    out: set[str] = set()
+    with contextlib.suppress(OSError):
+        for ledger in Path(parent).glob("*/" + LEDGER_FILE):
+            try:
+                data = json.loads(ledger.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(data, dict) and data.get("container") and launcher_alive(data):
+                out.add(str(data["container"]))
+    return out
 
 
 # Undoes what the ledger at ``path`` records: each grant taken off, the container deleted, the
@@ -116,8 +162,7 @@ def undo_ledger(path: Path, *, only_dead: bool = False) -> bool:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
-    pid = int(data.get("pid") or 0)
-    if only_dead and pid and _alive(pid):
+    if only_dead and int(data.get("pid") or 0) and launcher_alive(data):
         return False
     if data.get("grants"):
         with contextlib.suppress(Exception), windows_sandbox.one_change():
