@@ -1762,15 +1762,16 @@ class Broker:
         service_ports = tuple(sorted({*asked, *((25,) if mail else ())}))
         transparent = reads_web or whois or bool(service_ports) or intercept_dir is not None
         appliance_launch = "machine-appliance" in sandbox_needs
-        # A transparent way out's relay natively where the binary is chosen for it (Linux,
-        # built and current: adapters/_shared/injail/helper_bin.py); on a machine, its Python.
+        # The way out's forwarder natively where the binary is chosen for it (Linux, built and
+        # current: adapters/_shared/injail/helper_bin.py); on a machine, or in a container's
+        # root (started through the host's loader), its Python.
         from harness.runtime import netjail
 
-        relay_native = (helper_bin.binary(netjail_forward.__file__)
-                        if transparent and not remote else None)
+        relay_native = (helper_bin.binary(netjail_forward.__file__ if transparent else FORWARDER)
+                        if not remote and root is None else None)
         # (The jail's network launcher, netjail.py, is started by the same binary: chosen for
         # both, or the Python runs both.)
-        if relay_native and helper_bin.binary(netjail.__file__) != relay_native:
+        if transparent and relay_native and helper_bin.binary(netjail.__file__) != relay_native:
             relay_native = None
         forward = None if proxy_sock is None else jail.Forward(
             socket=proxy_sock,
@@ -2601,8 +2602,15 @@ class Broker:
                 # Its environment reaches its program through a descriptor (JailSpec.env_fd),
                 # never through the start environment of bubblewrap or the forwarder.
                 env_r, env_w = os.pipe()
-                got.layout = dataclasses.replace(got.layout, env_fd=env_r,
-                                                 env_python=_system_python())
+                from adapters._shared.injail import helper_bin
+                from harness.runtime import env_exec
+
+                # (env_exec natively where the binary is chosen for it, but not in a container's
+                # root, whose programs start through the host's loader.)
+                got.layout = dataclasses.replace(
+                    got.layout, env_fd=env_r, env_python=_system_python(),
+                    env_helper=(helper_bin.binary(env_exec.__file__)
+                                if got.layout.root is None else None))
                 cmd, asked, tokens = got.cmd(), got.env, got.tokens
                 guard = self._exec_guard(got, req)
                 if guard is not None:

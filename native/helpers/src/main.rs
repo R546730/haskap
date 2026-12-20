@@ -11,6 +11,8 @@
 //   meter_hook.py, tool_shell.py, checked_shell.py and hook_check.py; and, on Linux, the relays
 //   a jail starts behind: harness/runtime/netjail.py (the network a transparent way out's jail
 //   is given, before bubblewrap), harness/runtime/netjail_forward.py (that way out's relay),
+//   harness/subscription/claude_forward.py (every other jail's way out),
+//   harness/runtime/env_exec.py (a jail's program given its environment from a descriptor),
 //   preview_bridge.py (a live preview's, or webhooks') and target_forward.py (a target app's),
 //   each `haskap-helper <dir>/<name>.py ARGS` (netjail_forward.rs, preview_bridge.rs,
 //   target_forward.rs, sharing relay.rs); and, on Linux, the hooks that run a working copy's own
@@ -43,9 +45,15 @@ mod netjail;
 #[cfg(target_os = "linux")]
 mod netjail_forward;
 #[cfg(target_os = "linux")]
+mod claude_forward;
+#[cfg(target_os = "linux")]
 mod claude_project_hook;
 #[cfg(target_os = "linux")]
 mod copilot_project_hook;
+#[cfg(target_os = "linux")]
+mod env_exec;
+#[cfg(target_os = "linux")]
+mod env_fd;
 #[cfg(target_os = "linux")]
 mod hook_answer;
 #[cfg(target_os = "linux")]

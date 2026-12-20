@@ -829,12 +829,17 @@ def test_an_entry_that_calls_no_model_has_no_network_unless_it_has_hosts(brokere
         port = int(env["HTTPS_PROXY"].rsplit(":", 1)[1])
         assert f'(allow network-outbound (remote tcp "localhost:{port}"))' in cmd[2]
         return
+    # (The forwarder, as the Python starts it or as its native form does: jail.Forward.)
+    def forwarder(cmd):
+        return any(a in ("/run/haskap-forward.py", f"{jail.RELAY_DIR}/claude_forward.py")
+                   for a in cmd)
+
     opts = cmd[:cmd.index("--")]
-    assert "--unshare-net" in opts and "/run/haskap-forward.py" not in cmd
+    assert "--unshare-net" in opts and not forwarder(cmd)
     assert cmd[cmd.index("--") + 1:] == ["/bin/true"] and tokens == {}
     # With hosts of its own: its gate is its way out, behind the forwarder.
     cmd, env, _ = brokered(_manifest(**NO_MODEL, network={"hosts": ["api.osv.dev"]}))
-    assert "/run/haskap-forward.py" in cmd and env["HTTPS_PROXY"].endswith(":18080")
+    assert forwarder(cmd) and env["HTTPS_PROXY"].endswith(":18080")
 
 
 def test_the_way_out_of_an_entry_that_calls_no_model(tmp_path):

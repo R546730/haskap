@@ -98,6 +98,16 @@ provider's address Haskap stands in for: its TLS server needs a TLS library the 
 not carry), on a machine, and on macOS and Windows, which have no such way out. Which helper
 the binary is chosen for on which system is the `HELPERS` table in `helper_bin.py`.
 
+**Every jail's way out and its environment.** On Linux the binary also starts the way out
+every other jail with a network of its own has (`harness/subscription/claude_forward.py`: its
+proxy port joined to the run's socket, for the jail's life) and the starter of a jail's program
+with its environment from a descriptor (`harness/runtime/env_exec.py`): the forwarder 11 to 13 ms
+then about 2 ms before the program starts and 7.8 MiB then 0.5 MiB held, env_exec 12 to 14 ms
+then 0.5 to 2 ms. Both
+are bound in `/run/haskap-relay/` under their own names (`Forward.helper`,
+`JailSpec.env_helper`). A container's root keeps the Python for both (its programs start through
+the host's loader), as do a machine, macOS and Windows.
+
 **The preview bridge and the target forwarder.** Also on Linux, the binary stands in for
 `preview_bridge.py` (an entry's live preview, and its webhooks) and `target_forward.py` (a
 confirmed target app on this computer's loopback), which the broker starts in front of the
@@ -156,7 +166,7 @@ binary differs only where the Python interpreter itself, not the script, decides
   `RecursionError` without saying whether an array or an object was being read. Addresses are
   read as glibc's `inet_aton` reads them in every build, musl's included. The relays'
   comparisons are `tests/entries/test_native_netjail_forward.py` and
-  `tests/entries/test_native_relays.py`, the project hooks'
-  `tests/entries/test_native_project_hooks.py`.
+  `tests/entries/test_native_relays.py`, `tests/entries/test_native_forward_env.py`, the
+  project hooks' `tests/entries/test_native_project_hooks.py`.
 
 `native/helpers/bench.py` measures each helper both ways.

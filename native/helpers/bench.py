@@ -6,8 +6,9 @@
 #   the checked shell on an allowed `true` (it becomes bash), hook_check on a hook already
 #   allowed (it becomes /bin/sh -c true), the project hooks on an answer their line gives (it
 #   runs /bin/sh); the fake services answer at once. On Linux also the
-#   launcher of a transparent way out's network (harness/runtime/netjail.py) and the relays a
-#   jail starts behind (netjail_forward.py, preview_bridge.py, target_forward.py), each until
+#   launcher of a transparent way out's network (harness/runtime/netjail.py), env_exec.py, and
+#   the relays a jail starts behind (claude_forward.py, netjail_forward.py, preview_bridge.py,
+#   target_forward.py), each until
 #   /bin/true, the command it becomes, has run (the relay it leaves serving is ended after
 #   each run). Prints the median
 #   and the 90th percentile of N runs (default 50) for each, in milliseconds.
@@ -79,11 +80,19 @@ def relay_timed(start, script: str, args, n: int) -> tuple:
     for i in range(n):
         if "preview_bridge" in script:
             os.makedirs(args(i)[0], exist_ok=True)
-        given = [str(a) for a in args(i)]
+        given, fds = [str(a) for a in args(i)], ()
+        if script.endswith("env_exec.py"):
+            # (Its environment from a descriptor, as a jail gives it.)
+            r, w = os.pipe()
+            os.write(w, b'{"PATH": "/usr/bin:/bin"}')
+            os.close(w)
+            given, fds = [str(r)], (r,)
         t = time.perf_counter()
         subprocess.run([*start, script, *given, "--", "/bin/true"], check=False,
-                       stderr=subprocess.DEVNULL)
+                       stderr=subprocess.DEVNULL, pass_fds=fds)
         times.append((time.perf_counter() - t) * 1000)
+        for fd in fds:
+            os.close(fd)
         time.sleep(0.05)
         for pid in os.listdir("/proc"):
             try:
@@ -147,6 +156,11 @@ def main() -> int:
     relays = [
         ("netjail (until /bin/true)", os.path.join(ROOT, "harness", "runtime", "netjail.py"),
          lambda i: [base + 18, base + 19]),
+        ("env_exec (until /bin/true)", os.path.join(ROOT, "harness", "runtime", "env_exec.py"),
+         lambda i: []),
+        ("claude_forward (until /bin/true)", os.path.join(ROOT, "harness", "subscription",
+                                                          "claude_forward.py"),
+         lambda i: [base + 12 + i % 6, os.path.join(work, "gate.sock")]),
         ("netjail_forward (until /bin/true)", os.path.join(ROOT, "harness", "runtime",
                                                            "netjail_forward.py"),
          lambda i: [base + i % 6 * 3, base + i % 6 * 3 + 1, base + i % 6 * 3 + 2,
