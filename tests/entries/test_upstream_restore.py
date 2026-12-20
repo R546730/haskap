@@ -146,18 +146,21 @@ def test_a_system_folder_without_a_record_is_not_a_pinned_source(tmp_path):
     assert not ok and "no readable upstream record" in line
 
 
-def test_a_fetch_is_the_commits_bytes_whatever_the_repositorys_attributes_say(tmp_path,
-                                                                             monkeypatch):
-    # A repository's .gitattributes may ask for CRLF line ends, or give files to a filter such
-    # as Git LFS's (which Git for Windows, and any git with git-lfs installed, runs at checkout,
-    # putting the large file in place of the pointer the commit holds): either would make the
-    # tree another than the pinned one (vhs, HyperFrames and Roo Code were refused so on Windows).
+def test_a_fetch_is_the_repositorys_own_checkout_whatever_this_computers_git_says(tmp_path,
+                                                                                monkeypatch):
+    # A repository's .gitattributes apply as its own checkout applies them (impeccable's
+    # `*.cmd text eol=crlf`: its launchers have CRLF, and its pinned tree holds them so); this
+    # computer's own git settings do not: Git for Windows' core.autocrlf, and Git LFS's filter
+    # (which Git for Windows, and any git with git-lfs installed, runs at checkout, putting the
+    # large file in place of the pointer the commit holds: vhs, HyperFrames and Roo Code were
+    # refused so on Windows).
     from harness.runtime import run_env
 
     repo = tmp_path / "origin"
     repo.mkdir()
-    (repo / ".gitattributes").write_bytes(b"*.txt text eol=crlf\n*.bin filter=boom\n")
+    (repo / ".gitattributes").write_bytes(b"*.cmd text eol=crlf\n*.bin filter=lfs\n")
     (repo / "a.txt").write_bytes(b"one\ntwo\n")
+    (repo / "run.cmd").write_bytes(b"@echo off\necho hi\n")
     pointer = b"version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 9\n"
     (repo / "big.bin").write_bytes(pointer)
     _git(repo, "init", "-q")
@@ -165,18 +168,23 @@ def test_a_fetch_is_the_commits_bytes_whatever_the_repositorys_attributes_say(tm
     _git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "one")
     _git(repo, "config", "uploadpack.allowAnySHA1InWant", "true")
     commit = _git(repo, "rev-parse", "HEAD")
-    # This computer's git has the filter, and it fails (a required filter that fails stops
-    # the checkout, so the test sees it run).
+    # This computer's git: Windows' line-end conversion on, and an LFS filter that puts the
+    # large file in place of the pointer unless told to skip (as git-lfs does), required.
     real = run_env.subprocess_env
+    smudge = "sh -c 'if [ -n \"$GIT_LFS_SKIP_SMUDGE\" ]; then cat; else echo the-large-file; fi'"
     monkeypatch.setattr(run_env, "subprocess_env", lambda **kw: {
-        **real(**kw), "GIT_CONFIG_COUNT": "2",
-        "GIT_CONFIG_KEY_0": "filter.boom.smudge", "GIT_CONFIG_VALUE_0": "false",
-        "GIT_CONFIG_KEY_1": "filter.boom.required", "GIT_CONFIG_VALUE_1": "true"})
+        **real(**kw), "GIT_CONFIG_COUNT": "3",
+        "GIT_CONFIG_KEY_0": "core.autocrlf", "GIT_CONFIG_VALUE_0": "true",
+        "GIT_CONFIG_KEY_1": "filter.lfs.smudge", "GIT_CONFIG_VALUE_1": smudge,
+        "GIT_CONFIG_KEY_2": "filter.lfs.required", "GIT_CONFIG_VALUE_2": "true"})
     work = tmp_path / "fetched"
     work.mkdir()
     upstream.fetch(f"file://{repo}", commit, work)
     assert (work / "a.txt").read_bytes() == b"one\ntwo\n"
+    assert (work / "run.cmd").read_bytes() == b"@echo off\r\necho hi\r\n"
     assert (work / "big.bin").read_bytes() == pointer
+
+
 def test_two_restores_of_one_source_at_once(tmp_path, origin):
     # An install and scripts/upstream_restore.py restoring one source at once: one
     # fetches and swaps it in, the other waits and finds it unchanged; neither

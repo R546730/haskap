@@ -407,17 +407,18 @@ def fetch(repo: str, commit: str, work: Path, keep: tuple[str, ...] = (), *,
 # history, as a mirror served as plain files needs.
 def _fetch_from(repo: str, commit: str, work: Path, keep: tuple[str, ...] = (),
                 shallow_first: bool = False) -> None:
-    from harness.runtime.git_ops import EMPTY_TREE
     from harness.runtime.run_env import subprocess_env
 
-    # Checked out byte for byte as the commit holds it, whatever this computer's git settings
-    # and the repository's own attributes say: Git for Windows turns line ends into CRLF by
-    # default, and it (or any git with git-lfs installed) puts the large files a repository's
-    # .gitattributes gives to Git LFS in place of the small pointer files the commit holds (vhs's
-    # GIFs, Roo Code's demo): either way the tree would not be the pinned one. It also refuses
-    # paths past Windows' old 260 characters unless core.longpaths says otherwise.
+    # Checked out as the repository's own checkout gives it, whatever this computer's git
+    # settings say: its .gitattributes apply as they do anywhere (impeccable's `*.cmd text
+    # eol=crlf` gives its launchers CRLF, and its pinned tree holds them so), but not this
+    # computer's own line-end conversion (Git for Windows turns line ends into CRLF by default)
+    # nor Git LFS's (any git with git-lfs installed puts the large files a .gitattributes gives
+    # to Git LFS in place of the small pointer files the commit holds: vhs's GIFs, Roo Code's
+    # demo): either would give another tree than the pinned one. It also refuses paths past
+    # Windows' old 260 characters unless core.longpaths says otherwise.
     def git(*a: str) -> str:
-        return subprocess.run(["git", f"--attr-source={EMPTY_TREE}", "-c", "core.autocrlf=false",
+        return subprocess.run(["git", "-c", "core.autocrlf=false",
                                "-c", "core.eol=lf", "-c", "core.longpaths=true",
                                "-C", str(work), *a], check=True,
                               env={**subprocess_env(harness_tools=False),
