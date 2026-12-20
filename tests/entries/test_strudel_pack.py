@@ -57,7 +57,8 @@ def test_it_is_a_sound_pack_of_the_pinned_packages():
     out, work = Path("/out"), Path("/w/strudel")   # (on Windows \out and \w\strudel)
     text = packs.brief(e, out, work)
     assert f"node {work.as_posix()}/haskap-render.mjs pattern.js --out {out.as_posix()}/music.wav" in text
-    assert f"{work}/website/src/pages" in text and "API key" in text
+    # (Its places in forward slashes, as the brief writes them on every system.)
+    assert f"{work.as_posix()}/website/src/pages" in text and "API key" in text
 
 
 def test_its_lockfile_pins_only_open_source_packages():
