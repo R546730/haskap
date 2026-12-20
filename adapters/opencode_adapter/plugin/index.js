@@ -160,7 +160,7 @@ export function withoutClientOnly(event, names = clientOnly()) {
 // Starts the shell through Haskap's confined shell (HASKAP_CONFINED_SHELL, a "bash" that runs
 // bash in a Landlock domain of its own: adapters/_shared/injail/tool_shell.py), so no command
 // can read OpenCode's start environment or memory through /proc. On Windows that is Windows
-// PowerShell itself, OpenCode's own process being closed to it (harness/runtime/windows_private.py). In
+// PowerShell itself, OpenCode's own process being closed to it (harness/platform/windows/windows_private.py). In
 // place.
 export function confined(event, shell = process.env.HASKAP_CONFINED_SHELL) {
   if (event && shell) event.shell = shell

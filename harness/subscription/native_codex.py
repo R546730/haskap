@@ -84,7 +84,7 @@ def readiness() -> tuple[bool, str]:
         return False, "native ChatGPT (Codex) workflows require macOS"
     if not enabled():
         return False, "native ChatGPT (Codex) workflows are not enabled in this process"
-    from harness.runtime import macos_sandbox
+    from harness.platform.macos import macos_sandbox
 
     try:
         ok, why = macos_sandbox.available()
@@ -300,7 +300,7 @@ def command(
     NOT READY. The token is never on this command line: ``AppServer`` gives it to
     the child's environment only.
     """
-    from harness.runtime import macos_seatbelt
+    from harness.platform.macos import macos_seatbelt
     from harness.subscription.codex_runtime import RuntimeUnavailable
 
     require_ready()
@@ -366,7 +366,7 @@ def _forbidden(real_home: Path) -> list[Path]:
 # any keychain or trust daemon: see TLS_ENVIRONMENT.
 def app_server_policy(*, home: Path, workdir: Path, binary: Path | None = None,
                       sockets=()) -> str:
-    from harness.runtime import macos_seatbelt
+    from harness.platform.macos import macos_seatbelt
 
     real_home = Path.home().resolve()
     policy = macos_seatbelt.profile(
@@ -493,7 +493,7 @@ def _run_tls_control(host: str, port: int) -> dict | None:
     import subprocess
     import tempfile
 
-    from harness.runtime import macos_seatbelt
+    from harness.platform.macos import macos_seatbelt
 
     found = find()
     place = Path(tempfile.mkdtemp(prefix="haskap-codex-tls-")).resolve()

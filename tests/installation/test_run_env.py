@@ -321,7 +321,7 @@ REVIEWED = {
     # popen() starts Haskap's Windows launcher with the broker's own START_ENV (no token) plus
     # only Windows' system names (SystemRoot, windir, SystemDrive, LOCALAPPDATA, TEMP, TMP) and a
     # PATH of Haskap's interpreter folder and System32; the program's environment goes by handle.
-    ("harness/runtime/windows_jail.py", "popen"),
+    ("harness/platform/windows/windows_jail.py", "popen"),
     # main() of the Kimi relay (standard library only, copied into the folder its Windows sandbox
     # is given) starts the Kimi Code server as its child inside that sandbox, with the relay's
     # own environment: kimi_server._env's literal names, which the jail's plan gives it.
@@ -340,7 +340,7 @@ REVIEWED = {
     # _controls() runs the Seatbelt probe children with a literal three-key env
     # (PATH/HOME/TMPDIR into its own temporary folder) plus FIXTURE_ENVIRONMENT;
     # nothing from os.environ is inherited.
-    ("harness/runtime/macos_seatbelt.py", "_controls"),
+    ("harness/platform/macos/macos_seatbelt.py", "_controls"),
     # run_turn() starts the Seatbelt-jailed Claude CLI with the command and env
     # self._command() built (its own minimal policy env; no inherited credentials).
     ("harness/subscription/claude_runtime.py", "run_turn"),
@@ -380,7 +380,7 @@ REVIEWED = {
     # The Windows jail's terminal (standard library only, run as a program inside the jail):
     # it starts the jailed program on its console with the environment the jail itself was
     # given, which the launcher already built from subprocess_env; nothing else is there.
-    ("harness/runtime/windows_terminal.py", "main"),
+    ("harness/platform/windows/windows_terminal.py", "main"),
     # The extracted agents' executors (standard library only: harness.host.extracted stages
     # them into the entry's jail, where nothing of Haskap's run_env can be imported). They run
     # the agent's commands, Codex's code-mode host, its apply_patch and its hooks as the

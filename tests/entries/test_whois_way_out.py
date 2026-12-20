@@ -2,7 +2,7 @@
 # Purpose: Checks an entry's WHOIS look-ups through its way out (manifest network.whois): only a
 #   WHOIS server's name is looked up for it, and a port-43 connection reaches only an address the
 #   gate gave for one (harness.entries.way_out); each look-up and connection is recorded; its
-#   jail redirects port 43 to its way out (harness.runtime.netjail, jail.Forward ``whois``), a
+#   jail redirects port 43 to its way out (harness.platform.linux.netjail, jail.Forward ``whois``), a
 #   jail command the confinement check accepts; GuardDog asks for it.
 # Used by: pytest (scripts/run_tests.py collects it). Live: GuardDog's domain rules, checked by
 #   hand against real WHOIS servers.
@@ -89,7 +89,8 @@ def test_a_whois_servers_name_is_looked_up_and_only_its_address_reached_on_43(
 
 
 def test_its_jail_redirects_port_43_and_the_confinement_check_accepts_it():
-    from harness.runtime import confine_check, jail, netjail, netjail_forward
+    from harness.platform.linux import netjail, netjail_forward
+    from harness.runtime import confine_check, jail
 
     fwd = jail.Forward(socket=Path("/tmp/x.sock"), forwarder=Path(netjail_forward.__file__),
                        port=18080, python="/usr/bin/python3", transparent=True, whois=True)
@@ -121,7 +122,7 @@ def test_a_whois_gate_serves_its_hosts_as_before(gate):
 
 
 # A WHOIS server by its name, as a jail with no resolver of its own sends it (Windows': its
-# way out carries port 43 by name, harness.runtime.windows_python's tunnel): looked up by the
+# way out carries port 43 by name, harness.platform.windows.windows_python's tunnel): looked up by the
 # gate, connected at its public address, recorded; a name that is not a WHOIS server's, or one
 # with no public address, is refused.
 def test_a_whois_server_is_reached_by_its_name(gate, tmp_path, monkeypatch):

@@ -42,7 +42,7 @@ def _entry(tmp_path: Path, steps, makes) -> SimpleNamespace:
 
 
 # The same stand-in on Windows, which runs no #! script: a program of Haskap's launcher
-# (harness.runtime.windows_launcher) running this on Haskap's Python, as bun.exe.
+# (harness.platform.windows.windows_launcher) running this on Haskap's Python, as bun.exe.
 FAKE_BUN_PY = r"""
 import os, sys
 args = sys.argv[1:]
@@ -68,7 +68,8 @@ def _work(tmp_path: Path) -> Path:
     work = tmp_path / "work"
     (work / "bun").mkdir(parents=True)
     if sys.platform == "win32":
-        from harness.runtime import toolchains, windows_launcher
+        from harness.platform.windows import windows_launcher
+        from harness.runtime import toolchains
 
         if toolchains.windows_launcher() is None:
             pytest.skip("Haskap's Windows launcher (a stand-in bun.exe is one) is not installed")

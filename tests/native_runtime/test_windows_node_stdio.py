@@ -1,6 +1,6 @@
 # tests/native_runtime/test_windows_node_stdio.py
 # Purpose: Checks that Node starts programs with pipes inside Haskap's Windows jail
-#   (harness/runtime/windows_node_stdio.cjs, loaded through the NODE_OPTIONS
+#   (harness/platform/windows/windows_node_stdio.cjs, loaded through the NODE_OPTIONS
 #   windows_jail.WinJail.rewrite_env gives every jailed program). Without it Node's first
 #   spawn with a pipe never returns there: an AppContainer may create named pipes only under
 #   "\\.\pipe\LOCAL\", and libuv retries its own pipe names without end.
@@ -18,7 +18,8 @@ from pathlib import Path
 
 import pytest
 
-from harness.runtime import jail, toolchains, windows_jail
+from harness.platform.windows import windows_jail
+from harness.runtime import jail, toolchains
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32" or bool(windows_jail.problem()),
                                 reason="Windows' sandbox")

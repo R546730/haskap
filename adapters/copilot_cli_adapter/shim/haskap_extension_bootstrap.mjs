@@ -17,7 +17,7 @@
 //     it goes on unconfined, as every command of the run does (the entry's Risk line). On
 //     Windows (no Landlock, no /proc) it is not: there the CLI's process, which holds the
 //     grant, is closed to every other process of the jail as it starts
-//     (harness.runtime.windows_private), and Node has no execve there;
+//     (harness.platform.windows.windows_private), and Node has no execve there;
 //   * then, in that domain: Haskap's variables are taken out of its environment, Haskap's
 //     module hooks are installed (haskap_extension_hooks.mjs: every file it loads from outside
 //     Copilot CLI's pinned package checked by Haskap's safety check before it runs, the bytes

@@ -18,7 +18,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from harness.runtime import macos_seatbelt
+from harness.platform.macos import macos_seatbelt
 from harness.subscription import codex_runtime as cr
 from harness.subscription import native_codex as native
 
@@ -29,7 +29,7 @@ LEAK = macos_seatbelt.SAME_USER_LEAK_REASON
 
 class NotReady(unittest.TestCase):
     def not_ready(self):
-        from harness.runtime import macos_sandbox
+        from harness.platform.macos import macos_sandbox
 
         return (
             patch.object(native, "enabled", return_value=True),
@@ -39,7 +39,7 @@ class NotReady(unittest.TestCase):
         )
 
     def test_readiness_carries_the_sandbox_reason(self):
-        from harness.runtime import macos_sandbox
+        from harness.platform.macos import macos_sandbox
 
         a, b, c = self.not_ready()
         with a, b, c:

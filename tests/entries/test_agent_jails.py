@@ -356,7 +356,7 @@ def _entry_dir(co: Path, entry_id: str, manifest: dict, runner: str, files: dict
         (src / name).chmod(0o755)
     if sys.platform == "win32" and "agent.py" in files:
         # A #! script cannot run by name there: the same program behind an .exe.
-        from harness.runtime import windows_launcher
+        from harness.platform.windows import windows_launcher
         from harness.subscription import codex_runtime
 
         windows_launcher.write_program(src / "agent.exe", codex_runtime.system_python(),

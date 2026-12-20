@@ -28,7 +28,7 @@
 #   grant_guard.py; harness.host.extracted_injail and harness.extract.responses_agent (the
 #   extracted agents' commands); harness.entries.broker (the ABI, for the run's record); on
 #   Windows project_session.py, haskap_ask_mcp.py and the programs running a hosted agent's
-#   wrapper (harness.runtime.windows_launcher.write_command, which carries a copy).
+#   wrapper (harness.platform.windows.windows_launcher.write_command, which carries a copy).
 #   Standard library only (ctypes); safe to import from any Python in a jail.
 #   haskap-helper, the native form of tool_shell.py and checked_shell.py, does what restrict(),
 #   without_client_only() and the loader variables do (harness/platform/shared/sandbox-helpers/src/confine.rs): a change
@@ -195,7 +195,7 @@ _PRIVATE_PROCESS_SDDL = "D:P(A;;GA;;;SY)(A;;GA;;;OW)"
 # What an ``observable`` one also gives its own AppContainer: PROCESS_TERMINATE,
 # PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_QUERY_INFORMATION and SYNCHRONIZE (whether it runs,
 # its exit status, asking about it, ending it), never PROCESS_VM_READ: what the host's guard
-# leaves a jail of the other programs it closes (harness/runtime/windows_private.py).
+# leaves a jail of the other programs it closes (harness/platform/windows/windows_private.py).
 _OBSERVE_RIGHTS = 0x0001 | 0x1000 | 0x0400 | 0x100000
 
 
@@ -207,7 +207,7 @@ _OBSERVE_RIGHTS = 0x0001 | 0x1000 | 0x0400 | 0x100000
 # With ``observable``, the other processes of its own AppContainer may still see whether it runs,
 # ask about it, wait for it and end it (_OBSERVE_RIGHTS), as an orchestrator watching its workers
 # by their ids must (Bernstein's: its shim's sitecustomize.py), and BusyBox's sh its parent
-# before it waits at an exec (a private command program's: harness/runtime/windows_launcher.py);
+# before it waits at an exec (a private command program's: harness/platform/windows/windows_launcher.py);
 # none may read it.
 # Returns: whether it now is (False off Windows, or when Windows refuses).
 def protect_process(observable: bool = False) -> bool:

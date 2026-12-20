@@ -42,7 +42,7 @@ def test_a_program_named_by_its_full_path_is_started_directly_and_anything_else_
 
 @WINDOWS
 def test_a_program_named_by_its_full_path_runs_in_the_sandbox(tmp_path):
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     if windows_jail.problem():
         pytest.skip(f"Windows' sandbox does not work here: {windows_jail.problem()}")

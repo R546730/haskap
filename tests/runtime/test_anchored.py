@@ -1,6 +1,6 @@
 # tests/runtime/test_anchored.py
 # Purpose: Checks the link-safe file operations inside a tree that agent code can change
-#   (harness.runtime.anchored, and on Windows harness.runtime.windows_anchored) on every
+#   (harness.runtime.anchored, and on Windows harness.platform.windows.windows_anchored) on every
 #   platform: files written (parents made, rewritten shorter, bytes kept exactly), read, removed
 #   and folders made inside the tree; a linked folder on the way (a symlink, on Windows a
 #   junction) never followed, the victim it points to untouched, with UnsafePath (ELOOP); a link
@@ -188,7 +188,7 @@ def test_a_held_folder_cannot_be_renamed_or_deleted_on_windows(tree, tmp_path):
 
 @pytest.mark.skipif(not WINDOWS, reason="Windows names")
 def test_a_name_with_a_backslash_or_a_colon_is_refused_on_windows(tree):
-    from harness.runtime import windows_anchored
+    from harness.platform.windows import windows_anchored
 
     root, _ = tree
     (root / "a").mkdir()
@@ -208,7 +208,7 @@ def test_a_name_with_a_backslash_or_a_colon_is_refused_on_windows(tree):
 
 @pytest.mark.skipif(not WINDOWS, reason="Windows' own path of a handle")
 def test_a_folder_windows_places_elsewhere_is_refused(tree, monkeypatch):
-    from harness.runtime import windows_anchored
+    from harness.platform.windows import windows_anchored
 
     root, _ = tree
     (root / "a").mkdir()

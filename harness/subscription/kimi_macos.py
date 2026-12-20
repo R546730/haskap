@@ -170,7 +170,7 @@ def _echo() -> socket.socket:
 # Returns: (summary, problems), cached per process.
 @functools.lru_cache(maxsize=1)
 def probe() -> tuple[str, list[str]]:
-    from harness.runtime import macos_net, macos_seatbelt
+    from harness.platform.macos import macos_net, macos_seatbelt
 
     if sys.platform != "darwin" or not os.path.isfile(macos_seatbelt.SANDBOX_EXEC):
         return "", ["native macOS sandbox-exec is unavailable"]
@@ -235,7 +235,7 @@ def probe() -> tuple[str, list[str]]:
 #   ready with tools behind the verified boundary (as native_codex.readiness) and
 #   ``probe`` passed; else (False, why).
 def readiness() -> tuple[bool, str]:
-    from harness.runtime import macos_sandbox, macos_seatbelt
+    from harness.platform.macos import macos_sandbox, macos_seatbelt
 
     if sys.platform != "darwin":
         return False, "Kimi Code's Mac sandbox requires macOS"
@@ -266,7 +266,7 @@ _gate: list = []
 # This process's Kimi gate (started once; the CLI server it serves stops when this
 # process exits, kimi_server._stop_own_at_exit).
 def gate():
-    from harness.runtime import macos_net
+    from harness.platform.macos import macos_net
 
     with _gate_lock:
         if not _gate:
@@ -283,7 +283,7 @@ def tmp_dir() -> Path:
 # and, outside a local-only process, the gate as its proxy. A local-only process keeps
 # kimi_server._env's unreachable proxy and gets no network grant (``jail_argv``).
 def environment() -> dict[str, str]:
-    from harness.runtime import macos_net
+    from harness.platform.macos import macos_net
 
     out = {"TMPDIR": str(tmp_dir())}
     if not _local_only():
@@ -325,7 +325,7 @@ def with_preload(argv: list[str]) -> list[str]:
 #   listener (``macos_net.verify_profile``).
 def jail_argv(argv: list[str], *, ro, home: Path, workdir: Path, sockets=(),
               listener: tuple[int, int] | None = None, network: bool = True) -> list[str]:
-    from harness.runtime import macos_net, macos_seatbelt
+    from harness.platform.macos import macos_net, macos_seatbelt
     from harness.subscription.kimi_server import ServerError
 
     del home, workdir

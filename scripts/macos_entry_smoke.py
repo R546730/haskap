@@ -154,7 +154,7 @@ def _report(name: str, good: bool, why: str = "") -> bool:
 
 def _alive(pid: int) -> bool:
     if sys.platform == "darwin":
-        from harness.runtime import macos_process
+        from harness.platform.macos import macos_process
 
         row = macos_process.stat(pid)
         return bool(row) and row["state"] != "Z"

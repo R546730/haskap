@@ -174,7 +174,8 @@ class Stack:
                 "relays": [{"socket": str(p), "port": port} for port, p in self.relays.items()],
                 "state": str(self.state)}
         if self.egress is not None:
-            from harness.runtime import jail, netjail_forward
+            from harness.platform.linux import netjail_forward
+            from harness.runtime import jail
 
             spec["egress"] = {"socket": str(self.egress), "forwarder": netjail_forward.__file__,
                               "port": EGRESS_PROXY_PORT, "tcp": jail.WEB_TCP_PORT,

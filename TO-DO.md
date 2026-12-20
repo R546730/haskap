@@ -697,7 +697,7 @@ Each needs the hardware; the owner chose to leave these open for now (2026-12-02
 - [ ] Native Windows support (a sandbox for Windows, or WSL 2), Haskap's controls there, every
       entry's Windows parts; goose's data folder.
 - [ ] The native backend on a real Windows PC: it is built (entries in an AppContainer and job
-      object of their own, harness/runtime/windows_jail.py, windows_sandbox.py, windows_launch.py,
+      object of their own, harness/platform/windows/windows_jail.py, windows_sandbox.py, windows_launch.py,
       behind readiness checks that refuse every entry until they pass; the desktop app's default
       backend, on the installer's own Python and locked packages, with Docker as the opt-in
       HASKAP_DESKTOP_BACKEND=docker). Run `py -3.12 scripts\windows_check.py` on Windows 10 and

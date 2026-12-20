@@ -20,7 +20,7 @@ GRANTED = ";;;AC)"
 
 
 def _sddl(path: Path) -> str:
-    from harness.runtime import windows_sandbox
+    from harness.platform.windows import windows_sandbox
 
     return windows_sandbox.dacl_sddl(str(path))
 
@@ -34,7 +34,7 @@ def _entries(path: Path) -> str:
 # Gives ``folder`` what a jail's grant gives (every AppContainer may read what is inside),
 #   as an entry everything inside inherits.
 def _granted(folder: Path) -> None:
-    from harness.runtime import windows_sandbox
+    from harness.platform.windows import windows_sandbox
 
     windows_sandbox.grant(str(folder), windows_sandbox.ALL_APP_PACKAGES, "read")
 

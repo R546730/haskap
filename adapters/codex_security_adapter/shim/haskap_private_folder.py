@@ -30,7 +30,7 @@ import sys
 from ctypes import wintypes
 
 OWNER_GROUP_DACL = 0x1 | 0x2 | 0x4
-# The rights a jail has on a folder it may write (harness.runtime.windows_sandbox ace_plan).
+# The rights a jail has on a folder it may write (harness.platform.windows.windows_sandbox ace_plan).
 JAIL_WRITE = 0x1301BF
 CHANGED = 2        # its script's own exit code for "something in the folder changed: read again"
 COMPLETE = "CODEX_SECURITY_ACL_COMPLETE:"

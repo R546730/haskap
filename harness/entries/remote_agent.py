@@ -563,8 +563,8 @@ def _command(req: dict) -> list:
             raise RuntimeError(f"its sandbox lacks {flag}")
     net = req.get("netjail")
     if net:
-        # Its network made first, as home makes it (harness.runtime.netjail, from the kit).
-        from harness.runtime import netjail
+        # Its network made first, as home makes it (harness.platform.linux.netjail, from the kit).
+        from harness.platform.linux import netjail
 
         for tool in (netjail.IP, netjail.NFT):
             if not os.access(tool, os.X_OK):

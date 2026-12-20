@@ -69,7 +69,7 @@ Na Linuksie jail to sandbox bubblewrap budowany przez `harness/runtime/jail.py` 
 
 Klienci planów, którzy uruchamiają własne agenty Haskapa (`harness/subscription/claude_code.py`, `codex_runtime.py` i pozostałe), dostają sandbox bubblewrap tego samego rodzaju, z pustym katalogiem domowym i własnym folderem. Klient, który sam łączy się ze swoim dostawcą (Claude Code na planie Claude), współdzieli sieć komputera; jego własne narzędzia są wyłączone, więc model nie ma tam powłoki.
 
-Na macOS ten sam jail to jedna polityka Seatbelt z domyślnym zakazem, uruchamiana przez `sandbox-exec` jako ty (`harness/runtime/macos_jail.py`); na Windowsie to własny AppContainer danego uruchomienia wewnątrz obiektu zadania (`harness/runtime/windows_jail.py`). Żaden z nich nie ma przestrzeni nazw, więc to, co bubblewrap robi przez rozmieszczanie rzeczy, robi się tu przez ich nazywanie, a to, dla czego platforma nie ma odpowiednika, jest odrzucane, zanim cokolwiek się uruchomi. Zobacz [macos.md](../../install/macos.md) i [windows.md](../../install/windows.md).
+Na macOS ten sam jail to jedna polityka Seatbelt z domyślnym zakazem, uruchamiana przez `sandbox-exec` jako ty (`harness/platform/macos/macos_jail.py`); na Windowsie to własny AppContainer danego uruchomienia wewnątrz obiektu zadania (`harness/platform/windows/windows_jail.py`). Żaden z nich nie ma przestrzeni nazw, więc to, co bubblewrap robi przez rozmieszczanie rzeczy, robi się tu przez ich nazywanie, a to, dla czego platforma nie ma odpowiednika, jest odrzucane, zanim cokolwiek się uruchomi. Zobacz [macos.md](../../install/macos.md) i [windows.md](../../install/windows.md).
 
 Krok umieszczony na maszynie działa tam we własnej instancji Incus, z tymi samymi mechanizmami kontroli ([machines.md](../../guides/machines.md)).
 
@@ -125,7 +125,7 @@ Jail nie ma własnej sieci. Jego jedynym wyjściem jest gniazdo uniksowe do bram
 * **Proxy modeli.** Żądania każdego wpisu do modeli trafiają do proxy Haskapa na grancie przebiegu. Narzędzia, które dostawca uruchamiałby sam (jego wyszukiwanie w sieci, wykonywanie kodu), są odrzucane, chyba że wpis ma na nie zgodę.
 * **Własne hosty.** Wpis, którego manifest wymienia hosty (bazę podatności, rejestr pakietów), łączy się dokładnie z nimi, na porcie 443, przez `harness/entries/way_out.py`. Hostów dostawców modeli nigdy nie można wymienić.
 * **Potwierdzony cel.** Skaner bezpieczeństwa łączy się z dokładnym adresem potwierdzonej przez ciebie aplikacji, na dowolnym porcie.
-* **Publiczna sieć.** Wpis, który musi sam czytać dowolne publiczne strony (manifest `network.web: public`), dostaje przestrzeń nazw sieci, której jedynym wyjściem jest bramka przebiegu (`harness/runtime/netjail.py`): tylko adresy publiczne, porty 80 i 443, każde połączenie liczone do limitu sieciowego przebiegu i zapisywane.
+* **Publiczna sieć.** Wpis, który musi sam czytać dowolne publiczne strony (manifest `network.web: public`), dostaje przestrzeń nazw sieci, której jedynym wyjściem jest bramka przebiegu (`harness/platform/linux/netjail.py`): tylko adresy publiczne, porty 80 i 443, każde połączenie liczone do limitu sieciowego przebiegu i zapisywane.
 * **Własny klient planu na własnym logowaniu** (Claude Code na planie Claude) łączy się tylko z hostami tego planu, przez bramkę z allow-listą.
 
 Wszystko inne jest odrzucane. Połączenia z własnymi hostami wpisu i z publiczną siecią, dozwolone czy odrzucone, są zapisywane w `hosts.jsonl` przebiegu. Zobacz [Co dostaje każdy wpis](../../guides/entries.md#what-every-entry-gets).

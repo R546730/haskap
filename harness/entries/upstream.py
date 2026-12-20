@@ -594,7 +594,7 @@ def _restore_locked(root: Path) -> tuple[str, str]:
                 # Its staging folder's access list (mkdtemp's, which inherits nothing on
                 # Windows) given back for where it now is, so a jail's grant reaches it.
                 if sys.platform == "win32":
-                    from harness.runtime import windows_sandbox
+                    from harness.platform.windows import windows_sandbox
 
                     windows_sandbox.inherit_again(str(root))
             except BaseException:

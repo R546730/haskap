@@ -21,8 +21,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from harness import providers
+from harness.platform.macos import macos_sandbox
 from harness.providers import accounts, connections
-from harness.runtime import macos_sandbox
 from harness.subscription import (
     claude_code,
     claude_signin,

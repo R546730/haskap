@@ -336,7 +336,7 @@ def test_only_superseded_toolchain_folders_of_haskap_are_removed(pins, tmp_path)
 def _sleeper(path: Path) -> subprocess.Popen:
     path.parent.mkdir(parents=True, exist_ok=True)
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
 
         path.write_bytes(b"import time\nwhile True:\n    time.sleep(0.2)\n")
         proc = subprocess.Popen([sys.executable, str(path)])

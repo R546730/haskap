@@ -2132,14 +2132,14 @@ def _drives(pid: int, run_id: str) -> bool:
     try:
         if sys.platform == "darwin":
             # No /proc on the Mac: its argv comes from KERN_PROCARGS2.
-            from harness.runtime import macos_process
+            from harness.platform.macos import macos_process
 
             argv = macos_process.args_environment(int(pid))[0]
         elif sys.platform == "win32":
             # No /proc on Windows: its command line, split as Windows' programs split it, each
             # backslash made "/" (by split and join: tests/ui/test_ui.py takes any replace()
             # here for a file being replaced).
-            from harness.runtime import windows_process
+            from harness.platform.windows import windows_process
 
             argv = ["/".join(a.split("\\")).encode() for a in windows_process.argv(int(pid))]
         else:

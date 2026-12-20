@@ -69,7 +69,7 @@ Linux'ta bir hapis ortamı, `harness/runtime/jail.py` tarafından oluşturulan v
 
 Haskap'ın kendi ajanlarını çalıştıran plan istemcileri (`harness/subscription/claude_code.py`, `codex_runtime.py` ve diğerleri), boş bir ana dizin ve kendi klasörleriyle aynı türden bir bubblewrap korumalı alanı alır. Sağlayıcısını kendisi çağıran bir istemci (Claude planındaki Claude Code) bilgisayarın ağını paylaşır; kendi araçları kapalıdır, bu yüzden modelin orada kabuğu yoktur.
 
-macOS'ta aynı hapis ortamı, `sandbox-exec` ile sizin kullanıcınız olarak başlatılan, varsayılan olarak her şeyi reddeden tek bir Seatbelt politikasıdır (`harness/runtime/macos_jail.py`); Windows'ta bir iş nesnesi içinde başlatmaya özgü bir AppContainer'dır (`harness/runtime/windows_jail.py`). İkisinde de ad alanları yoktur; bu yüzden bubblewrap'in yerleştirerek yaptığı şey adlandırarak yapılır ve platformun karşılığı olmayan şey, herhangi bir şey başlamadan reddedilir. Bkz. [macos.md](../../install/macos.md) ve [windows.md](../../install/windows.md).
+macOS'ta aynı hapis ortamı, `sandbox-exec` ile sizin kullanıcınız olarak başlatılan, varsayılan olarak her şeyi reddeden tek bir Seatbelt politikasıdır (`harness/platform/macos/macos_jail.py`); Windows'ta bir iş nesnesi içinde başlatmaya özgü bir AppContainer'dır (`harness/platform/windows/windows_jail.py`). İkisinde de ad alanları yoktur; bu yüzden bubblewrap'in yerleştirerek yaptığı şey adlandırarak yapılır ve platformun karşılığı olmayan şey, herhangi bir şey başlamadan reddedilir. Bkz. [macos.md](../../install/macos.md) ve [windows.md](../../install/windows.md).
 
 Bir makineye yerleştirilen bir adım, orada kendine ait bir Incus örneğinde, aynı denetimlerle çalışır ([machines.md](../../guides/machines.md)).
 
@@ -125,7 +125,7 @@ Bir hapis ortamının kendine ait ağı yoktur. Tek çıkış yolu, çalıştır
 * **Model proxy'si.** Her öğenin model istekleri, çalıştırmanın izniyle Haskap'ın proxy'sine gider. Bir sağlayıcının kendisinin çalıştıracağı araçlar (web araması, kod yürütme), öğeye izin verilmedikçe reddedilir.
 * **Kendi sunucuları.** Manifesti sunucular belirten bir öğe (bir güvenlik açığı veritabanı, bir paket kayıt deposu), tam olarak onlara, 443 portunda, `harness/entries/way_out.py` üzerinden ulaşır. Model sağlayıcılarının sunucuları asla belirtilemez.
 * **Onaylanmış bir hedef.** Bir güvenlik tarayıcısı, onayladığınız uygulamanın tam adresine, herhangi bir portta ulaşır.
-* **Herkese açık web.** Rastgele herkese açık sayfaları kendisi okuması gereken bir öğe (manifest `network.web: public`), tek çıkış yolu çalıştırmanın kapısı olan bir ağ ad alanı alır (`harness/runtime/netjail.py`): yalnızca herkese açık adresler, 80 ve 443 portları, her bağlantı çalıştırmanın web sınırından düşülür ve kaydedilir.
+* **Herkese açık web.** Rastgele herkese açık sayfaları kendisi okuması gereken bir öğe (manifest `network.web: public`), tek çıkış yolu çalıştırmanın kapısı olan bir ağ ad alanı alır (`harness/platform/linux/netjail.py`): yalnızca herkese açık adresler, 80 ve 443 portları, her bağlantı çalıştırmanın web sınırından düşülür ve kaydedilir.
 * **Bir planın kendi oturumundaki kendi istemcisi** (Claude planındaki Claude Code), yalnızca o planın sunucularına, bir izin listesi kapısı üzerinden ulaşır.
 
 Geri kalan her şey reddedilir. Bir öğenin kendi sunucularına ve herkese açık web'e yapılan bağlantılar, izin verilsin veya reddedilsin, çalıştırmanın `hosts.jsonl` dosyasına kaydedilir. Bkz. [Her öğenin aldıkları](../../guides/entries.md#what-every-entry-gets).

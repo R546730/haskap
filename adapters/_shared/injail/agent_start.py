@@ -3,7 +3,7 @@
 #   elsewhere (`exec "$@" > "$HASKAP_STREAM"`): closes its own process to the other programs of
 #   the jail (confine.protect_process: it holds the run's grant in its environment, for the agent
 #   alone, and stays while the agent runs; the agent's own process is closed by the jail's
-#   launcher, harness.runtime.windows_private), installs a project's OpenCode plugin packages or
+#   launcher, harness.platform.windows.windows_private), installs a project's OpenCode plugin packages or
 #   pi packages first when it is told to (HASKAP_OC_INSTALL, HASKAP_PI_INSTALL:
 #   package_install.py; a pi package that failed ends it, as on Linux), then runs the agent with the
 #   arguments it is given, its output kept whole in the file $HASKAP_STREAM names, its status

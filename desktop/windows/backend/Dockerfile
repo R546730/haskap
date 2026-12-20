@@ -25,7 +25,7 @@ RUN apt-get update \
 COPY harness/platform/linux/command-check /src/harness/platform/linux/command-check
 COPY harness/platform/shared/sandbox-helpers /src/harness/platform/shared/sandbox-helpers
 COPY adapters/_shared/injail /src/adapters/_shared/injail
-COPY harness/runtime/netjail.py harness/runtime/netjail_forward.py harness/runtime/env_exec.py \
+COPY harness/platform/linux/netjail.py harness/platform/linux/netjail_forward.py harness/runtime/env_exec.py \
      /src/harness/runtime/
 COPY harness/subscription/claude_forward.py /src/harness/subscription/
 # Built into /build, so a target/ folder in the context is never reused; each in its own

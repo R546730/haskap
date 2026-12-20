@@ -1,5 +1,5 @@
 # tests/native_runtime/test_windows_confine.py
-# Purpose: confine.py's command on Windows (harness.runtime.windows_jail.confine_argv): a jail of
+# Purpose: confine.py's command on Windows (harness.platform.windows.windows_jail.confine_argv): a jail of
 #   its own whose program gets the allow-listed part of the environment it is started with
 #   under the jail's own places (windows_launch.allowed_env and merged_env), only the networks Windows can confine, Program Files read as
 #   every AppContainer already may, and git run confined in an agent-writable copy
@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from harness.runtime import windows_jail, windows_launch
+from harness.platform.windows import windows_jail, windows_launch
 
 on_windows = pytest.mark.skipif(sys.platform != "win32", reason="the Windows sandbox itself")
 
@@ -62,7 +62,7 @@ ready = pytest.mark.skipif(not _ready(), reason="the Windows sandbox does not pa
 
 @on_windows
 def test_program_files_is_already_readable_by_every_container(tmp_path):
-    from harness.runtime import windows_sandbox
+    from harness.platform.windows import windows_sandbox
 
     root = os.environ.get("SystemRoot", r"C:\Windows")
     assert windows_sandbox.readable_by_every_container(os.path.join(root, "System32"))
@@ -71,7 +71,7 @@ def test_program_files_is_already_readable_by_every_container(tmp_path):
 
 @on_windows
 def test_an_interpreters_folder_is_shared_with_containers_once(tmp_path):
-    from harness.runtime import windows_sandbox
+    from harness.platform.windows import windows_sandbox
 
     folder = tmp_path / "py"
     folder.mkdir()

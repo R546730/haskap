@@ -17,7 +17,7 @@ from harness.machines import registry
 
 def _memory_mb() -> int:
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
 
         return windows_process.memory_bytes() // (1024 * 1024)
     try:

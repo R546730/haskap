@@ -36,7 +36,7 @@ def to_file(dest: Path, argv: Iterable[object]) -> list[str]:
 
 
 # The system Python a jail's helpers name: on Windows the jail's trusted interpreter stands for
-# it (harness.runtime.windows_jail.SYSTEM_PYTHON).
+# it (harness.platform.windows.windows_jail.SYSTEM_PYTHON).
 SYSTEM_PYTHON = "/usr/bin/python3"
 # What to_file runs on Windows: argv[2:] with its standard output written to argv[1].
 TO_FILE_PY = ("import subprocess, sys\n"

@@ -22,7 +22,7 @@ from adapters.lychee_adapter import runner as mod
 from harness.entries import install, registry
 from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
-from harness.runtime import windows_jail
+from harness.platform.windows import windows_jail
 from tests.entries.test_sbom_config_doc_entries import _ctx
 
 

@@ -174,7 +174,7 @@ MAC_CLAUDE_SIGNIN = N_("In the Mac app, Claude connects through the official Cla
 # as NOT READY, the same sign-in sentence with that check's plain reason; in the person's
 # language (the card's).
 def mac_claude_signin() -> str:
-    from harness.runtime import macos_sandbox
+    from harness.platform.macos import macos_sandbox
 
     startup = macos_sandbox.startup_refusal()
     if not startup:

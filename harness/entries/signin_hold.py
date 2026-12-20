@@ -78,8 +78,8 @@ def _peer(conn: socket.socket) -> int:
 
 
 # Returns: ``pid`` and each process it runs under, nearest first (from /proc; on macOS from the
-#   kernel's process table, harness.runtime.macos_process; on Windows from its process
-#   snapshot, harness.runtime.windows_process, each parent one started before its child, as a
+#   kernel's process table, harness.platform.macos.macos_process; on Windows from its process
+#   snapshot, harness.platform.windows.windows_process, each parent one started before its child, as a
 #   parent's pid Windows has given to a later process is not its parent; at most 64).
 def _ancestry(pid: int) -> list[int]:
     if sys.platform == "win32":
@@ -88,7 +88,7 @@ def _ancestry(pid: int) -> list[int]:
     while pid > 1 and pid not in out and len(out) < 64:
         out.append(pid)
         if sys.platform == "darwin":
-            from harness.runtime import macos_process
+            from harness.platform.macos import macos_process
 
             row = macos_process.stat(pid)
             if row is None:
@@ -105,7 +105,7 @@ def _ancestry(pid: int) -> list[int]:
 
 # Returns: _ancestry on Windows.
 def _windows_ancestry(pid: int) -> list[int]:
-    from harness.runtime import windows_process
+    from harness.platform.windows import windows_process
 
     table = windows_process.parents()
     out: list[int] = []

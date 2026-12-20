@@ -1,5 +1,5 @@
 # tests/native_runtime/test_windows_sandbox.py
-# Purpose: The Win32 layer of the native Windows sandbox (harness.runtime.windows_sandbox) as
+# Purpose: The Win32 layer of the native Windows sandbox (harness.platform.windows.windows_sandbox) as
 #   far as it can be checked off Windows: that it imports and refuses plainly here, the ACEs a
 #   grant adds, the job limit block a Limits becomes (with 64-bit Windows structure sizes), the
 #   command line and environment block a program is started with, and how the readiness probe
@@ -17,7 +17,7 @@ import sys
 
 import pytest
 
-from harness.runtime import windows_sandbox as ws
+from harness.platform.windows import windows_sandbox as ws
 
 pytestmark = pytest.mark.skipif(ctypes.sizeof(ctypes.c_void_p) != 8,
                                 reason="structure sizes are those of 64-bit Windows")
@@ -251,7 +251,7 @@ def test_probe_script_compiles_and_reports_every_control():
 def test_ledger_undo_restores_what_a_protecting_grant_replaced(tmp_path, monkeypatch):
     # A launcher killed mid-run leaves its ledger; undoing it must put back the access list a
     # "deny", "seal" or "pin" replaced, which the ledger recorded before the change was made.
-    from harness.runtime import windows_launch
+    from harness.platform.windows import windows_launch
     ledger = windows_launch.Ledger(tmp_path / "ledger.json")
     ledger.container("haskap.jail.00")
     ledger.grant(r"C:\work", "S-1-15-2-1", "write")

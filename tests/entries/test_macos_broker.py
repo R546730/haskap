@@ -1,6 +1,6 @@
 # tests/entries/test_macos_broker.py
 # Purpose: The entry broker's launch path on macOS (harness.entries.broker with
-#   harness.runtime.macos_jail), run on Linux by setting sys.platform and building the jail in
+#   harness.platform.macos.macos_jail), run on Linux by setting sys.platform and building the jail in
 #   a temporary home and scratch: what an entry is given (its installation read-only, the run's
 #   places writable, an empty private home, the risk socket at the real path it has on a Mac,
 #   its way out on a loopback port of this launch's own) and what is refused in plain words
@@ -21,7 +21,8 @@ import pytest
 
 from harness.entries import broker, install, registry
 from harness.entries.manifest import EntryManifest
-from harness.runtime import macos_jail, winsock_unix
+from harness.platform.macos import macos_jail
+from harness.runtime import winsock_unix
 from tests.entries.test_manifest_and_registry import _m
 
 # A Seatbelt policy built and checked (got.cmd()) on a POSIX computer standing in for a Mac:
@@ -216,7 +217,7 @@ def test_hidden_and_sealed_places(mac):
 @POSIX_STAND_IN
 def test_no_system_build_tools_on_a_mac(mac, monkeypatch, tmp_path):
     from harness.entries import broker as broker_mod
-    from harness.runtime import macos_seatbelt
+    from harness.platform.macos import macos_seatbelt
 
     clt = tmp_path / "CommandLineTools"
     (clt / "usr" / "bin").mkdir(parents=True)
@@ -239,7 +240,7 @@ def test_no_system_build_tools_on_a_mac(mac, monkeypatch, tmp_path):
 # A pause, a resume and a stop reach every process of the jail, each signalled only while it is
 # still the process that was read (Darwin has no pidfd).
 def test_a_whole_jail_is_signalled_through_libproc(monkeypatch):
-    from harness.runtime import macos_process
+    from harness.platform.macos import macos_process
 
     rows = {7: {"ppid": 1, "pgrp": 7, "start": "100"},
             8: {"ppid": 7, "pgrp": 7, "start": "200"}}
@@ -257,7 +258,7 @@ def test_a_whole_jail_is_signalled_through_libproc(monkeypatch):
 # is still reached by a pause, a resume and a stop: through the jail's policy mark, checked
 # again just before it is signalled.
 def test_a_process_that_left_the_group_is_signalled_by_its_mark(monkeypatch):
-    from harness.runtime import macos_process
+    from harness.platform.macos import macos_process
 
     mark = "c" * 32
     rows = {7: {"ppid": 1, "pgrp": 7, "start": "100"},
@@ -282,7 +283,7 @@ def test_a_process_that_left_the_group_is_signalled_by_its_mark(monkeypatch):
 # A jail whose own process has already exited is still swept when it is stopped: what it
 # spawned out of its group does not outlive it.
 def test_stopping_an_ended_jail_sweeps_its_mark(mac, monkeypatch):
-    from harness.runtime import macos_process
+    from harness.platform.macos import macos_process
 
     world = mac()
     swept: list[str] = []

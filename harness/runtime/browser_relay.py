@@ -59,7 +59,7 @@
 # browser is the pinned Chrome Headless Shell (Chrome for Testing's Windows build: the full
 # Chrome stops in an AppContainer, whose programs may make a named pipe only under
 # \\.\pipe\LOCAL\, where its crash reporter makes its own elsewhere), in an AppContainer
-# and job of its own made by Haskap's Windows launcher (harness.runtime.windows_jail,
+# and job of its own made by Haskap's Windows launcher (harness.platform.windows.windows_jail,
 # windows_launch: no capability, so no network but its gate's forwarder in the same container;
 # readable only its own folder and the upload folders, writable only its private folders, the
 # downloads folder and a kept profile; the job held to MEMORY_MB and TASKS_MAX processes, every
@@ -490,7 +490,7 @@ class BrowserService:
         # (macOS's /tmp is a link to /private/tmp). On Windows a short folder of this user's
         # own (its socket's path is at most 107 bytes), which no other user may open.
         if WIN:
-            from harness.runtime import windows_jail
+            from harness.platform.windows import windows_jail
 
             parent = windows_jail.scratch_root()
             parent.mkdir(parents=True, exist_ok=True)
@@ -499,7 +499,7 @@ class BrowserService:
                                                           dir=str(parent or "/tmp"))))
         os.chmod(self.dir, 0o700)
         if WIN:
-            from harness.runtime import windows_sandbox
+            from harness.platform.windows import windows_sandbox
 
             windows_sandbox.make_owner_only(str(self.dir))
         # Windows: the browser's jail (windows_jail.WinJail), its launcher being ``proc``.
@@ -561,7 +561,7 @@ class BrowserService:
         if WIN:
             # Served on the entry's loopback by a forwarder in its own container, at CDP_PORT's
             # stand-in (windows_jail.SERVE_MOUNT); nothing is bound in.
-            from harness.runtime.windows_jail import SERVE_MOUNT
+            from harness.platform.windows.windows_jail import SERVE_MOUNT
 
             return ((SERVE_MOUNT, str(self.socket), str(CDP_PORT)),)
         if helper:
@@ -617,7 +617,7 @@ class BrowserService:
     #   from libproc (macos_jail.peer_in_jail); a reading that fails is tried again, then the
     #   connection is refused.
     def _peer_ok(self, peer: int) -> bool:
-        from harness.runtime import macos_jail
+        from harness.platform.macos import macos_jail
 
         if self._open:
             return True
@@ -720,7 +720,7 @@ class BrowserService:
         found = confine_check.chrome_problems()
         if found:
             raise BrowserError("the browser cannot be confined on this Mac: " + "; ".join(found))
-        from harness.runtime.macos_jail import LoopbackRelay
+        from harness.platform.macos.macos_jail import LoopbackRelay
 
         # Outside the browser's writable folder, so it cannot replace the socket.
         self.gate = gate_class(local=self.local)
@@ -763,7 +763,7 @@ class BrowserService:
     def _start_windows(self, gate_class) -> None:
         import msvcrt
 
-        from harness.runtime import windows_jail
+        from harness.platform.windows import windows_jail
         from harness.runtime.run_env import subprocess_env
 
         why = windows_jail.problem()
@@ -820,7 +820,8 @@ class BrowserService:
     #   this process's environment.
     def win_jail(self, read: int, write: int):
         from harness.entries.broker import FORWARDER, PROXY_INSIDE
-        from harness.runtime import jail, windows_jail
+        from harness.platform.windows import windows_jail
+        from harness.runtime import jail
 
         mounts = [jail.ro(self.browser.parent), jail.rw(self.downloads),
                   *(jail.ro(u) for u in self.uploads),
@@ -858,7 +859,8 @@ class BrowserService:
     #   Chrome app and the upload folders, Haskap's secrets denied, no network but its gate's
     #   loopback port; the control channel on its stdin and stdout as Chrome's pipe.
     def mac_argv(self) -> list[str]:
-        from harness.runtime import host_view, macos_seatbelt, sandbox
+        from harness.platform.macos import macos_seatbelt
+        from harness.runtime import host_view, sandbox
 
         apps = host_view.mac_chrome()
         if not apps:
@@ -989,7 +991,7 @@ class BrowserService:
     # sweep undoes (windows_jail.sweep).
     @staticmethod
     def _end_windows(p: subprocess.Popen, made) -> None:
-        from harness.runtime import windows_sandbox
+        from harness.platform.windows import windows_sandbox
 
         with contextlib.suppress(OSError):
             windows_sandbox.job_signal(made.job_name, "kill")

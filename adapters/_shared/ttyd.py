@@ -33,11 +33,11 @@ def runnable(pinned: Path, dest: Path) -> Path:
 
 
 # Returns: On Windows the program ``exe`` (written from Haskap's launcher,
-#   harness/runtime/windows_launcher.py) that runs Python module or script ``target`` under
+#   harness/platform/windows/windows_launcher.py) that runs Python module or script ``target`` under
 #   ``python`` as ``args`` (its sys.argv[1:]; sys.argv[0] is ``target``, or ``called``).
 def windows_command(exe: Path, python: Path, target: str, args: tuple[str, ...],
                     called: str = "") -> Path:
-    from harness.runtime import windows_launcher
+    from harness.platform.windows import windows_launcher
 
     run = "run_path" if target.endswith(".py") else "run_module"
     extra = "" if run == "run_path" else ", alter_sys=True"

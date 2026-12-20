@@ -46,7 +46,7 @@
 # (gstack-ios-qa-daemon on Bun, loopback port 9099) talks to the app's StateServer (port 9999)
 # over the device's CoreDevice tunnel. So they run on their own entry point, ios-device
 # (apple_devices): on a Mac natively, never in the Mac's Linux VM (which has neither Xcode nor
-# the device), with Haskap's Apple device grants (harness.runtime.macos_seatbelt.APPLE_DEVICES
+# the device), with Haskap's Apple device grants (harness.platform.macos.macos_seatbelt.APPLE_DEVICES
 # and harness.entries.broker._apple_device_launch: Xcode's frameworks and device support,
 # CoreDevice's service, the Security server for codesign with the person's identity, the
 # person's provisioning profiles and keychains read-only, the temporary files Xcode's package

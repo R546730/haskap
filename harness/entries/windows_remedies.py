@@ -13,7 +13,7 @@ import re
 import sys
 from dataclasses import asdict, dataclass
 
-# The launcher's exit code when the jail could not be made (harness.runtime.windows_launch).
+# The launcher's exit code when the jail could not be made (harness.platform.windows.windows_launch).
 SETUP_FAILED = 125
 # NTSTATUS a process ends with when an allocation failed: the job's memory limit was reached.
 STATUS_NO_MEMORY = 0xC0000017
@@ -141,7 +141,7 @@ def apply(remedy: Remedy) -> str:
         why = support.windows_readiness()
         return "The sandbox checks pass now." if not why else f"Still failing: {why}"
     if remedy.action == "sweep_and_retry":
-        from harness.runtime import windows_jail
+        from harness.platform.windows import windows_jail
 
         n = windows_jail.sweep()
         return f"Cleaned up {n} earlier launch{'es' if n != 1 else ''}."

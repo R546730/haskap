@@ -12,7 +12,7 @@
 #   * `codex exec ...` runs with Haskap's settings added; `codex app-server` too.
 #   * anything else (its plugin set-up, --version) is that Codex's own, unchanged.
 #   On Windows, where CODEX_CLI_PATH must name an .exe, this runs as the __main__.py of a program
-#   its runner writes from distlib's launcher (harness/runtime/windows_launcher.py); Windows has
+#   its runner writes from distlib's launcher (harness/platform/windows/windows_launcher.py); Windows has
 #   no exec, so Codex is started and waited for, its status this one's.
 # Used by: adapters/codex_security_adapter/runner.py. Standard library only.
 

@@ -94,7 +94,7 @@ def layout(tmp_path, monkeypatch):
 # Writes the stand-in as the Windows program its real engine is, or skips where Windows cannot
 # sandbox it.
 def _windows_engine(exe):
-    from harness.runtime import windows_jail, windows_launcher
+    from harness.platform.windows import windows_jail, windows_launcher
 
     if windows_jail.problem():
         pytest.skip(windows_jail.problem())

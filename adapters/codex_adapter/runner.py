@@ -280,7 +280,7 @@ def project_config(workspace: Path, server: Path, shell: Path, risk_socket: str,
 #   each value of its own in one of Codex's variables, so the jail rewrites the places they name.
 def _served(http: dict, workspace: Path, name: str, wrapped: dict, cfg: dict) -> list[str]:
     from adapters._shared.injail import project_config as config
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     n = len(http)
     env = {e: f"HASKAP_MCP_{n}_{i}" for i, e in enumerate(sorted(wrapped["env"]))}
@@ -370,7 +370,7 @@ def _mcp(ctx, hook: str, http: dict | None = None) -> tuple[list[str], list[str]
         if http is not None:
             # Windows: served over HTTP in its sandbox (_windows_mcp), each value of its
             # variables in one of Codex's own, so the jail rewrites the places they name.
-            from harness.runtime import windows_jail
+            from harness.platform.windows import windows_jail
 
             n = len(http)
             env = {e: f"HASKAP_MCP_{n}_{i}" for i, e in enumerate(sorted(s["env"]))}
@@ -471,7 +471,7 @@ def pinned_codex() -> dict | None:
 
 
 # Returns: Whether this run is on the native Mac app's Codex (pinned_codex), so in the Mac's
-#   Seatbelt jail (harness.runtime.macos_jail) rather than bubblewrap.
+#   Seatbelt jail (harness.platform.macos.macos_jail) rather than bubblewrap.
 def _on_mac() -> bool:
     from harness.subscription import native_codex
 

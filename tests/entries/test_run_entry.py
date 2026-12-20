@@ -91,10 +91,10 @@ RUNNER = _Runner()
 
 
 # Whether this computer's sandbox for entries starts: bubblewrap on Linux, the AppContainer jail
-#   on Windows (its readiness checks, harness.runtime.windows_jail.problem).
+#   on Windows (its readiness checks, harness.platform.windows.windows_jail.problem).
 def _bwrap_works() -> bool:
     if sys.platform == "win32":
-        from harness.runtime import windows_jail
+        from harness.platform.windows import windows_jail
 
         return windows_jail.problem() == ""
     bw = shutil.which("bwrap")
@@ -109,10 +109,10 @@ def _bwrap_works() -> bool:
 
 # Returns: Whether this computer can check every command an entry's jail starts before it runs:
 #   seccomp user notification on Linux (harness.runtime.execve_guard), the launcher's debugger
-#   hold on Windows (harness.runtime.windows_exec_guard).
+#   hold on Windows (harness.platform.windows.windows_exec_guard).
 def _exec_check_works() -> bool:
     if sys.platform == "win32":
-        from harness.runtime import windows_exec_guard
+        from harness.platform.windows import windows_exec_guard
 
         return windows_exec_guard.problem() == ""
     from harness.runtime.confine_check import notify_available

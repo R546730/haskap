@@ -1,5 +1,5 @@
 # tests/native_runtime/test_windows_terminal.py
-# Purpose: A Windows jail's own terminal (harness.runtime.windows_terminal, the mount
+# Purpose: A Windows jail's own terminal (harness.platform.windows.windows_terminal, the mount
 #   windows_jail.TERMINAL_MOUNT): its program has a real console, what is sent to the launcher is
 #   typed there and never shown back, and what it draws is read as the lines a person would see;
 #   with the internet a vendor's sign-in has (INTERNET_MOUNT) its container holds that one
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from harness.runtime import windows_terminal as wt
+from harness.platform.windows import windows_terminal as wt
 
 windows = pytest.mark.skipif(sys.platform != "win32", reason="a Windows console")
 
@@ -52,7 +52,8 @@ sys.exit(7)
 # Returns: (what the program of a jail given ``more`` printed as lines, its exit code), the
 #   answer "hunter2" typed at its question.
 def _asked(work: Path, more) -> tuple[list[str], int]:
-    from harness.runtime import jail, windows_jail
+    from harness.platform.windows import windows_jail
+    from harness.runtime import jail
 
     if windows_jail.problem():
         pytest.skip(windows_jail.problem())
@@ -76,7 +77,7 @@ def _asked(work: Path, more) -> tuple[list[str], int]:
 
 @windows
 def test_a_jails_program_has_a_terminal_whose_answers_are_never_shown(tmp_path):
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     lines, code = _asked(tmp_path, [(windows_jail.TERMINAL_MOUNT,), (windows_jail.INTERNET_MOUNT,)])
     assert code == 7, lines
@@ -89,7 +90,8 @@ def test_a_jails_program_has_a_terminal_whose_answers_are_never_shown(tmp_path):
 
 @windows
 def test_no_jail_has_the_internet_beside_haskaps_way_out(tmp_path):
-    from harness.runtime import jail, windows_jail
+    from harness.platform.windows import windows_jail
+    from harness.runtime import jail
     from harness.runtime.confine_check import ConfinementRefused
 
     if windows_jail.problem():

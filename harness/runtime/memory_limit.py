@@ -230,7 +230,7 @@ def footprint(pid: int) -> int | None:
     import ctypes
     import struct
 
-    from harness.runtime import macos_process
+    from harness.platform.macos import macos_process
 
     buf = ctypes.create_string_buffer(16 + 8 * _RUSAGE_V2_WORDS)
     lib = macos_process.library()
@@ -249,7 +249,7 @@ def polled_problem() -> str:
     if sys.platform != "darwin":
         return "a polled memory limit is Haskap's macOS limit; Linux uses a systemd scope"
     try:
-        from harness.runtime import macos_process
+        from harness.platform.macos import macos_process
 
         if not footprint(os.getpid()) or os.getpid() not in macos_process.pids():
             return "a memory limit could not be read on this Mac (libproc answered nothing)"
@@ -275,7 +275,7 @@ class PolledLimit:
         self.tasks_max = int(tasks_max) if tasks_max else None
         self.interval = float(interval)
         if table is None:
-            from harness.runtime import macos_process
+            from harness.platform.macos import macos_process
 
             table = macos_process.table
         self._table = table
@@ -320,7 +320,7 @@ class PolledLimit:
         if self.mark:
             marked = self._marked
             if marked is None:
-                from harness.runtime import macos_process
+                from harness.platform.macos import macos_process
 
                 marked = macos_process.jail_members
             found |= set(marked(self.mark, rows))

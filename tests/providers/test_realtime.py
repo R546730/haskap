@@ -220,7 +220,7 @@ def test_a_session_that_cannot_be_paid_or_priced_is_refused(tmp_path, monkeypatc
 
 
 def test_the_interception_keeps_a_websocket_open():
-    from harness.runtime import netjail_forward as nf
+    from harness.platform.linux import netjail_forward as nf
 
     lines = ["GET /v1/realtime?model=gpt-realtime-2.1-mini HTTP/1.1", "Host: api.openai.com",
              "Authorization: Bearer hx-old", "Upgrade: websocket", "Connection: Upgrade",

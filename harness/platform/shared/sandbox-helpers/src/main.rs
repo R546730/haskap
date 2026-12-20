@@ -10,8 +10,8 @@
 //   `/usr/bin/python3 -I <script> ARGS...`, so an edited script is never silently out of step.
 //   Implemented: pretooluse_hook.py,
 //   meter_hook.py, tool_shell.py, checked_shell.py and hook_check.py; and, on Linux, the relays
-//   a jail starts behind: harness/runtime/netjail.py (the network a transparent way out's jail
-//   is given, before bubblewrap), harness/runtime/netjail_forward.py (that way out's relay),
+//   a jail starts behind: harness/platform/linux/netjail.py (the network a transparent way out's jail
+//   is given, before bubblewrap), harness/platform/linux/netjail_forward.py (that way out's relay),
 //   harness/subscription/claude_forward.py (every other jail's way out),
 //   harness/runtime/env_exec.py (a jail's program given its environment from a descriptor),
 //   way_out_relay.py (an agent container's way out on Haskap's container daemon),

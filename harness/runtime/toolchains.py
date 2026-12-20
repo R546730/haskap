@@ -634,7 +634,7 @@ def remove_idle(homes) -> list[str]:
 # Lists the processes this user can see as (pid, arguments): from /proc on Linux; where there
 # is no /proc (macOS) from `/bin/ps -axww -o pid=,command=`, whose command line is one string
 # (the arguments joined by spaces), given as a one-item list; on Windows from each process's
-# command line (harness.runtime.windows_process), its backslashes made "/" as the callers'
+# command line (harness.platform.windows.windows_process), its backslashes made "/" as the callers'
 # paths are. [] when none can be read.
 def _processes() -> list[tuple[int, list[str]]]:
     proc_root = Path("/proc")
@@ -650,7 +650,7 @@ def _processes() -> list[tuple[int, list[str]]]:
             out.append((int(proc.name), [a.decode("utf-8", "replace") for a in args]))
         return out
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
 
         for pid in windows_process.pids():
             args = windows_process.argv(pid)

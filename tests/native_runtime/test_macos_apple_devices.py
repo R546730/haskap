@@ -2,7 +2,7 @@
 # Purpose: The Apple device grants (macos_seatbelt.APPLE_DEVICES, with what
 #   harness.entries.broker._apple_device_launch gives a run that drives the person's iPhone or
 #   iPad: gstack's ios-device) under the real Seatbelt jail on a Mac with Xcode: inside a jail
-#   built by harness.runtime.macos_jail exactly as the broker builds it, `xcodebuild -version`,
+#   built by harness.platform.macos.macos_jail exactly as the broker builds it, `xcodebuild -version`,
 #   `xcrun --find devicectl`, `xcrun devicectl list devices` (which runs and finds no device on a
 #   runner, not denied), `swift --version`, an xcodebuild build of a tiny SwiftUI app and of
 #   gstack's DebugBridge Swift package (as gstack-ios-qa-regen writes it) for
@@ -32,7 +32,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from harness.entries import broker
-from harness.runtime import jail, macos_jail, macos_seatbelt
+from harness.platform.macos import macos_jail, macos_seatbelt
+from harness.runtime import jail
 
 TEMPLATES = ROOT / "catalog_upstream" / "gstack" / "ios-qa" / "templates"
 SHARED = ROOT / "adapters" / "_shared" / "injail"
@@ -211,7 +212,7 @@ class AppleDevicesInTheJail(unittest.TestCase):
     # user's), and the names Xcode's tools used to write beside the person's own files there are
     # out of its reach.
     def test_its_temporary_and_cache_folders_are_its_own(self):
-        from harness.runtime import macos_seatbelt
+        from harness.platform.macos import macos_seatbelt
 
         code, out = self.jailed(["/bin/sh", "-c", ("getconf DARWIN_USER_TEMP_DIR; "
                                  "getconf DARWIN_USER_CACHE_DIR")], timeout=120)

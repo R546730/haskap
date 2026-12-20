@@ -99,7 +99,7 @@ def _platform() -> Component:
     system, machine = platform.system(), platform.machine()
     ok = (toolchains.system(), toolchains.machine()) in toolchains.PLATFORMS
     if sys.platform == "win32":
-        from harness.runtime import windows_sandbox
+        from harness.platform.windows import windows_sandbox
 
         why = windows_sandbox.problem()
         name = {"aarch64": "Windows on Arm", "x86_64": "Windows on x64"}.get(
@@ -194,7 +194,7 @@ def _sandbox() -> Component:
     ok, why = sandbox.available()
     if platform.system() == "Darwin":
         # sandbox.available() is the native Seatbelt backend's own check on macOS
-        # (harness.runtime.macos_sandbox); no apt or AppArmor advice applies.
+        # (harness.platform.macos.macos_sandbox); no apt or AppArmor advice applies.
         return Component("bubblewrap", "macOS Seatbelt sandbox", True, "Every agent runs in it",
                          "ready" if ok else "unavailable", "" if ok else
                          "The macOS sandbox is not ready: " + (why or "its check did not pass")
@@ -249,7 +249,7 @@ def _macos_confinement() -> Component:
 
 # Returns: The required tool-confinement component on Windows, in place of Landlock: ready when
 #   Haskap's own checks, git in agent-written copies and the archive reader can be confined
-#   (each in a jail of its own, harness.runtime.windows_jail.confine_argv), that is when
+#   (each in a jail of its own, harness.platform.windows.windows_jail.confine_argv), that is when
 #   confine_check.problems("terminal") finds nothing; unavailable with why otherwise.
 def _windows_confinement() -> Component:
     from harness.runtime import confine_check
@@ -770,7 +770,7 @@ _LOOPBACK_REACHED = {"127.0.0.1", "0.0.0.0", "*", "[::]", "[::ffff:127.0.0.1]"}
 def listener(port: int) -> int | None:
     if sys.platform == "win32":
         # Windows: the TCP table names each listening socket's process.
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
 
         return windows_process.listener(int(port))
     try:
@@ -821,7 +821,7 @@ def _listening_inodes(port: int) -> set[str]:
 #   its open descriptors is that socket); False when it holds none or cannot be read.
 def _holds_port(pid: int, port: int) -> bool:
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
 
         return windows_process.listener(int(port)) == int(pid)
     want = {f"socket:[{i}]" for i in _listening_inodes(port)}
@@ -871,7 +871,8 @@ def is_haskap_ui(pid: int, port: int, root: Path | None = None) -> bool:
 #   checkout's ui-<port>.json records (its pid and creation time) or descends from it (a
 #   virtual environment's python.exe is a launcher with the interpreter as its child).
 def _windows_ui(pid: int, port: int, root: Path) -> bool:
-    from harness.runtime import run_control, windows_process
+    from harness.platform.windows import windows_process
+    from harness.runtime import run_control
 
     cmd = windows_process.cmdline(int(pid))
     if not ("harness.cli" in cmd and " ui" in cmd and str(int(port)) in cmd):
@@ -974,7 +975,7 @@ def busy(pid: int) -> bool:
 # Returns: The pids of ``pid``'s children that are not zombies, or None when they cannot be read.
 def _children(pid: int) -> list[int] | None:
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
 
         try:
             return [c for c, parent in windows_process.parents().items() if parent == int(pid)]

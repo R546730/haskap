@@ -356,7 +356,7 @@ def test_two_families_review_in_one_loop_and_are_coordinated(tmp_path, monkeypat
         if win:
             # (A Windows program, as the wrapper starts its agent as one: Haskap's launcher
             # running the stand-in on this Python.)
-            from harness.runtime import windows_launcher
+            from harness.platform.windows import windows_launcher
 
             fake = windows_launcher.write_program(fake.with_suffix(".exe"), sys.executable,
                                                   STANDIN)

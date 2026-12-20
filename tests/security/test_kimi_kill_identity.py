@@ -25,7 +25,7 @@ from harness.subscription import kimi_server as ks
 
 SIGKILL = getattr(signal, "SIGKILL", signal.SIGTERM)   # Windows has none: its SIGTERM ends a process at once
 # The exit code of a process ended by SIGKILL: -SIGKILL; on Windows 128 + the signal, as
-# harness.runtime.windows_process ends one (TerminateProcess) and a shell reports it.
+# harness.platform.windows.windows_process ends one (TerminateProcess) and a shell reports it.
 KILLED = -SIGKILL if sys.platform != "win32" else 128 + SIGKILL
 # The interpreter the stand-ins run on (they use the standard library alone): on Windows the base
 # one, since a virtual environment's python.exe there is a launcher that starts the interpreter as
@@ -171,7 +171,7 @@ def test_a_server_ending_between_the_check_and_the_signal(mine, bare, monkeypatc
         if fd is not None and pid == leader.pid and not ended:
             ended.append(pid)
             if sys.platform == "win32":          # a pin there holds the process's handle
-                from harness.runtime import windows_process
+                from harness.platform.windows import windows_process
 
                 windows_process.signal_pin(fd, SIGKILL)
             else:
@@ -210,7 +210,7 @@ def test_a_child_left_in_the_group_after_the_server_ended_is_ended(mine):
 # and not much later; one that ends at SIGTERM ends long before the grace period.
 @pytest.mark.skipif(sys.platform == "win32",
                     reason="Windows has no SIGTERM a process can ignore: it ends a process at once "
-                           "(harness.runtime.windows_process), so there is no grace to wait out")
+                           "(harness.platform.windows.windows_process), so there is no grace to wait out")
 def test_sigterm_then_sigkill_after_the_grace_period(mine, monkeypatch):
     monkeypatch.setattr(ks, "KILL_GRACE", 0.8)
     stubborn, kids = _leader(ignore=True, group=2)

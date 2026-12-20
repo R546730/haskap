@@ -1,5 +1,5 @@
 # tests/native_runtime/test_windows_process.py
-# Purpose: Processes on Windows (harness.runtime.windows_process, through run_control): a
+# Purpose: Processes on Windows (harness.platform.windows.windows_process, through run_control): a
 #   process is known by its pid with its creation time and the boot id, a pin reaches only that
 #   process, pause and resume suspend and resume it, end_tree ends it with what it started, and
 #   the command line and the loopback port's listener are read.
@@ -67,7 +67,7 @@ def test_a_process_is_known_by_its_creation_time_and_boot(family):
 
 
 def test_pause_and_resume_suspend_it(family):
-    from harness.runtime import windows_process
+    from harness.platform.windows import windows_process
 
     proc, _, ticks = family
     ident = run_control.identify(proc.pid)
@@ -87,7 +87,7 @@ def test_pause_and_resume_suspend_it(family):
 def test_a_pause_reaches_the_process_behind_a_launcher(tmp_path):
     # A virtual environment's python.exe starts the interpreter as its child: pausing the
     # launcher must pause the program doing the work.
-    from harness.runtime import windows_process
+    from harness.platform.windows import windows_process
 
     ticks = tmp_path / "ticks"
     loop = ("import sys, time\nn = 0\nwhile True:\n    n += 1\n"
@@ -114,7 +114,8 @@ def test_a_pause_reaches_the_process_behind_a_launcher(tmp_path):
 def test_kill_tree_ends_a_runtime_and_what_it_started(family):
     # switchgate.kill_tree: how a provider runtime is ended; on Windows a Popen's pid is its own
     # while it is unreaped, so no pidfd is needed to reach it.
-    from harness.runtime import switchgate, windows_process
+    from harness.platform.windows import windows_process
+    from harness.runtime import switchgate
 
     proc, child, _ = family
     found = switchgate.kill_tree(proc)
@@ -132,7 +133,7 @@ def test_end_tree_ends_it_and_what_it_started(family):
 
 
 def test_the_command_line_and_the_ports_listener_are_read():
-    from harness.runtime import windows_process
+    from harness.platform.windows import windows_process
 
     srv = socket.socket()
     srv.bind(("127.0.0.1", 0))
@@ -150,7 +151,7 @@ def test_the_command_line_and_the_ports_listener_are_read():
 
 def test_the_computers_memory_is_read_as_this_pc_and_voice_report_it():
     from harness.compute import resources
-    from harness.runtime import windows_process
+    from harness.platform.windows import windows_process
     from harness.voice import runtime as voice_runtime
 
     total = windows_process.memory_bytes()
@@ -166,7 +167,7 @@ def test_a_process_ending_between_the_check_and_the_signal_is_reported_ended(mon
     import signal
     import types
 
-    from harness.runtime import windows_process as wp
+    from harness.platform.windows import windows_process as wp
 
     real = getattr(sys, "_base_executable", sys.executable)
     proc = subprocess.Popen([real, "-c", "0"])

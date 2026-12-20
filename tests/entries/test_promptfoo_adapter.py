@@ -63,7 +63,7 @@ def _ready() -> bool:
 #   user notification; on Windows the jail's launcher as the debugger of its process tree.
 def _exec_check_here() -> bool:
     if sys.platform == "win32":
-        from harness.runtime import windows_exec_guard
+        from harness.platform.windows import windows_exec_guard
 
         return windows_exec_guard.problem() == ""
     return support._exec_check_here()

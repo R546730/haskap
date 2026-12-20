@@ -141,7 +141,7 @@ class LaunchPlan:
     # toolchain it is given (harness.entries.broker, _without_build_tools).
     system_build_tools: bool = True
     # macOS only: named extra Seatbelt grants its jail is given
-    # (harness.runtime.macos_seatbelt.NAMED_GRANTS; an unknown name is refused). Linux
+    # (harness.platform.macos.macos_seatbelt.NAMED_GRANTS; an unknown name is refused). Linux
     # ignores them. () for most.
     mac_grants: tuple[str, ...] = ()
     # The orchestrator's agents that each run in a jail of their own, with only their own
@@ -235,7 +235,7 @@ class LaunchPlan:
     # run's inputs name: GuardDog's archive), public addresses only, within the run's web
     # limit, each connection recorded (harness.entries.way_out); from a jail whose network
     # sends port 80 to its way out (a transparent one: public web, WHOIS, mail or service
-    # ports, harness.runtime.netjail). () for most.
+    # ports, harness.platform.linux.netjail). () for most.
     http_hosts: tuple[str, ...] = ()
     # Hosts named only when the run makes them, given as patterns for this run alone (a
     # Browser Use Cloud browser's <id>.cdpN.browser-use.com: "*.cdp*.browser-use.com"), each

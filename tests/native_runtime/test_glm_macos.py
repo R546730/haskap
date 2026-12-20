@@ -26,7 +26,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from harness.runtime import macos_net, macos_seatbelt
+from harness.platform.macos import macos_net, macos_seatbelt
 from harness.subscription import claude_code as cc
 from harness.subscription import claude_runtime as cr
 from harness.subscription import glm_macos, native_claude
@@ -308,7 +308,7 @@ class MacGlmSession(_Base):
 
 class Readiness(unittest.TestCase):
     def test_readiness_follows_the_native_workflow_sandbox(self):
-        from harness.runtime import macos_sandbox
+        from harness.platform.macos import macos_sandbox
 
         with patch.object(glm_macos.sys, "platform", "darwin"), \
                 patch.object(glm_macos, "applies", return_value=True), \

@@ -170,7 +170,7 @@ class _Runner:
                       '[ -s "$0" ] || exit 0; exec git apply --whitespace=nowarn "$0"')
             command = [str(scanner.program(ctx)), *controls, *options, "--format=diff", "--"]
             if sys.platform == "win32":
-                from harness.runtime import windows_sandbox
+                from harness.platform.windows import windows_sandbox
 
                 git = shutil.which("git")
                 if git is None:

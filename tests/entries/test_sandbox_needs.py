@@ -31,15 +31,8 @@ from adapters._shared.injail import unix_client
 from harness.entries import broker, install, manifest, needs, registry, support, way_out
 from harness.entries import run as entry_run
 from harness.machines import local_vm
-from harness.runtime import (
-    confine_check,
-    container,
-    display,
-    gpu,
-    host_view,
-    jail,
-    macos_jail,
-)
+from harness.platform.macos import macos_jail
+from harness.runtime import confine_check, container, display, gpu, host_view, jail
 from tests.entries.test_manifest_and_registry import _m
 
 BWRAP = "/usr/bin/bwrap"

@@ -57,8 +57,8 @@ def test_the_server_starts_on_demand_in_its_own_sandbox_with_a_fresh_token(kimi)
     assert rec["port"] in ks.listening_ports(rec["pid"])
     if sys.platform == "win32":
         # Windows: Haskap's launcher starts it in an AppContainer of its own, from a plan that
-        # grants nothing of the person's home (harness.runtime.windows_jail).
-        from harness.runtime import windows_jail, windows_process
+        # grants nothing of the person's home (harness.platform.windows.windows_jail).
+        from harness.platform.windows import windows_jail, windows_process
 
         cmd = windows_process.argv(rec["pid"])
         assert Path(cmd[2]).name == "windows_launch.py", cmd

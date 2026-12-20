@@ -53,7 +53,7 @@ def test_a_confined_command_gets_only_the_allowed_environment(tmp_path):
     if sys.platform == "win32":
         # Windows' jail puts its Python help first on the PYTHONPATH it is given
         # (windows_jail.with_helpers).
-        from harness.runtime import windows_jail
+        from harness.platform.windows import windows_jail
 
         kept["PYTHONPATH"] = f"{windows_jail.PYTHON_SITE};{KEPT['PYTHONPATH']}"
     assert all(seen.get(k) == v for k, v in kept.items()), seen

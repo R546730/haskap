@@ -50,7 +50,7 @@ def workflow_capabilities() -> dict:
     if sys.platform != "darwin" or os.environ.get("HASKAP_NATIVE_WORKFLOWS", "1") != "1":
         return result
     try:
-        from harness.runtime import macos_sandbox
+        from harness.platform.macos import macos_sandbox
 
         ready, reason = macos_sandbox.available()
     except Exception:  # noqa: BLE001 - a failed probe cannot enable execution or expose diagnostics
@@ -273,7 +273,7 @@ def doctor(source: Path, output) -> int:
         sys.path.insert(0, str(source))
     print("runtime: native macOS process; no virtual machine", file=output)
     try:
-        from harness.runtime import macos_sandbox
+        from harness.platform.macos import macos_sandbox
 
         ready, checks = macos_sandbox.doctor()
     except Exception as exc:  # noqa: BLE001 - report the failure type only, never private text

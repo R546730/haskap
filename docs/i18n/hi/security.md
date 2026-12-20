@@ -222,8 +222,8 @@ Haskap के अपने एजेंट चलाने वाले plan cli
 shell नहीं होता।
 
 macOS पर वही jail एक deny-by-default Seatbelt policy है, जिसे `sandbox-exec` आपके रूप में शुरू
-करता है (`harness/runtime/macos_jail.py`); Windows पर यह launch का अपना AppContainer है, एक job
-object के अंदर (`harness/runtime/windows_jail.py`)। दोनों में namespaces नहीं हैं, इसलिए
+करता है (`harness/platform/macos/macos_jail.py`); Windows पर यह launch का अपना AppContainer है, एक job
+object के अंदर (`harness/platform/windows/windows_jail.py`)। दोनों में namespaces नहीं हैं, इसलिए
 bubblewrap जो चीज़ों को जगह पर रखकर करता है, वह यहाँ उनके नाम लेकर किया जाता है, और जिसके लिए
 platform में कोई रूप नहीं है, वह कुछ भी शुरू होने से पहले अस्वीकार कर दिया जाता है। देखें
 [macos.md](../../install/macos.md) और [windows.md](../../install/windows.md)।
@@ -344,7 +344,7 @@ Unix socket है:
   आपने पुष्टि की, किसी भी port पर।
 * **Public web।** जिस entry को ख़ुद मनचाहे public pages पढ़ने हों (manifest
   `network.web: public`), उसे एक network namespace मिलता है जिसका बाहर जाने का एकमात्र रास्ता
-  रन का gate है (`harness/runtime/netjail.py`): सिर्फ़ public addresses, ports 80 और 443, हर
+  रन का gate है (`harness/platform/linux/netjail.py`): सिर्फ़ public addresses, ports 80 और 443, हर
   connection रन की web सीमा में गिना जाता है और रिकॉर्ड होता है।
 * **अपने sign-in पर plan का अपना client** (Claude plan पर Claude Code) सिर्फ़ उस plan के hosts
   तक पहुँचता है, एक allow-list gate के ज़रिए।

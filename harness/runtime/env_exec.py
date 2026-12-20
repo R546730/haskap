@@ -6,7 +6,7 @@
 #   writes the environment as JSON into a pipe whose read end the jail inherits; this reads it
 #   to its end, closes it, and replaces itself with the program, given exactly that
 #   environment (read_env: also used by the forwarders, harness.subscription.claude_forward
-#   and harness.runtime.netjail_forward, which start the program the same way).
+#   and harness.platform.linux.netjail_forward, which start the program the same way).
 # Used by: harness.runtime.jail (bound into a jail without a way out at ENV_EXEC_INSIDE and run
 #   by the system Python with -I); the forwarders copy read_env. Standard library only.
 #

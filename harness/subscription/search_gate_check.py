@@ -113,7 +113,7 @@ def run_argv(command: str) -> list[str]:
         if command.startswith("& {"):
             return [str(shell / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"),
                     "-NoProfile", "-Command", command]
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
 
         parts = windows_process.split(command)
         return [str(shell / "System32" / "cmd.exe"), "/d", "/c", *parts] if parts else []

@@ -1,6 +1,6 @@
 # tests/native_runtime/test_windows_mail_calls.py
 # Purpose: Checks how a native program's mail checks are carried in a Windows jail
-#   (harness.runtime.windows_mail_calls, harness.runtime.windows_forward --mail): the stubs
+#   (harness.platform.windows.windows_mail_calls, harness.platform.windows.windows_forward --mail): the stubs
 #   put in its calls' places stop where the debugger answers and call through their pointers; a
 #   look-up asks the gate only for a host name; the adapters' list names the jail's mail relay
 #   alone; a datagram to the relay's port 53 goes to its DNS server's UDP port, and one from
@@ -23,8 +23,8 @@ from pathlib import Path
 import pytest
 
 from harness.entries import way_out
-from harness.runtime import windows_forward
-from harness.runtime import windows_mail_calls as wmc
+from harness.platform.windows import windows_forward
+from harness.platform.windows import windows_mail_calls as wmc
 from tests.entries.test_lychee_mail import (
     DOMAIN,
     LITERAL,
@@ -162,7 +162,7 @@ def test_a_datagram_to_the_relays_port_53_goes_to_its_dns_servers_udp_port():
 
 
 def test_the_launcher_reads_where_the_mail_relay_is():
-    from harness.runtime import windows_launch
+    from harness.platform.windows import windows_launch
 
     mail = {"fd": -1}
     assert windows_launch._relay_said(b"ready 127.53.1.2 4000 5300", mail)
@@ -241,7 +241,7 @@ def test_the_mail_relay_answers_mx_queries_and_relays_port_25_as_it_is_told(
 def _curl_ready() -> bool:
     if sys.platform != "win32" or not CURL.is_file():
         return False
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     return not windows_jail.problem()
 

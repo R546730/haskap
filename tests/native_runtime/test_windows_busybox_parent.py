@@ -1,6 +1,6 @@
 # tests/native_runtime/test_windows_busybox_parent.py
 # Purpose: A Windows jail whose first program is BusyBox's shell given -c
-#   (harness.runtime.windows_launch.busybox_parent): it is started by a BusyBox shell of its
+#   (harness.platform.windows.windows_launch.busybox_parent): it is started by a BusyBox shell of its
 #   own, which runs it exactly as given and exits with its code, so the command its script ends
 #   with (a lone `python3 script.py`) runs and is waited for, its output and code its own; no
 #   other program is changed. In a real AppContainer of this PC, the pinned BusyBox's sh -c with
@@ -19,7 +19,8 @@ import sys
 
 import pytest
 
-from harness.runtime import jail, toolchains, windows_jail, windows_launch
+from harness.platform.windows import windows_jail, windows_launch
+from harness.runtime import jail, toolchains
 
 WRAP = windows_launch.BUSYBOX_PARENT
 

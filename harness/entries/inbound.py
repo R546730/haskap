@@ -110,7 +110,7 @@ def inside(m, listen: list[tuple[str, int, str]],
     if platform != "win32":
         return {port: port for _h, port, _a in listen}, {}
     from harness.entries import accounts
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     ports = {port: windows_jail.free_port() for _h, port, _a in listen}
     by_account = {account: port for _h, port, account in listen}

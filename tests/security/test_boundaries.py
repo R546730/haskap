@@ -154,7 +154,7 @@ def test_the_sandbox_check_without_a_jail_is_not_contained(monkeypatch, capsys):
 @pytest.mark.parametrize("failed", [(), ("secret",), ("internet", "host_loopback"), ("probe",)])
 def test_the_windows_sandbox_check_exits_7_on_any_failed_control(monkeypatch, capsys, failed):
     from harness import cli
-    from harness.runtime import windows_sandbox
+    from harness.platform.windows import windows_sandbox
 
     keys = ["probe"] if failed == ("probe",) else [k for k, _ in windows_sandbox.CONTROLS]
     monkeypatch.setattr(windows_sandbox, "control_results", lambda: [

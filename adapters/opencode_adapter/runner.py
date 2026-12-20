@@ -76,7 +76,7 @@
 #   PowerShell, the one it runs there (checked as above; a project command's shell block by
 #   Haskap's checked PowerShell, host_agents.write_checked_powershell). No command can read the
 #   grant from OpenCode: its processes are closed to the jail's other programs as they start
-#   (harness.runtime.windows_private), and so is the one that starts it and keeps its events
+#   (harness.platform.windows.windows_private), and so is the one that starts it and keeps its events
 #   (injail/agent_start.py, in the place of /bin/sh). What names the way out or one of Haskap's
 #   sockets is a variable in its configuration ({env:...}), as the jail puts their real place in
 #   an environment, never in a file. A project's plugin file is loaded in place through a file of
@@ -516,10 +516,10 @@ class _Runner:
 
     # Returns: What its environment holds on Windows alone: its provider's address, the values of
     #   Haskap's MCP servers (the header says why), and its own ``program``, what it starts being
-    #   given neither those nor its grant by the jail's launcher (harness.runtime.windows_private).
+    #   given neither those nor its grant by the jail's launcher (harness.platform.windows.windows_private).
     def _windows_env(self, ctx, program: Path) -> dict[str, str]:
         from adapters.gemini_cli_adapter import runner as gemini
-        from harness.runtime import windows_private
+        from harness.platform.windows import windows_private
 
         return {BASE_ENV: _wire(ctx)[1], windows_private.CLIENT_ENV: str(program),
                 **gemini.mcp_values(ctx)}

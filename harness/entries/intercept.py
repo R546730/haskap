@@ -2,7 +2,7 @@
 # Purpose: What an entry's interception needs (manifest ``intercept``: a tool that hard-codes
 #   a model provider's address): a certificate authority made for this run alone, each
 #   intercepted host's certificate signed by it, and the routes the in-jail forwarder follows
-#   (harness.runtime.netjail_forward ``--intercept``): for each host, its connection, the part
+#   (harness.platform.linux.netjail_forward ``--intercept``): for each host, its connection, the part
 #   of the path before the proxy's own, and the run's grant token on that connection, which
 #   replaces whatever key the tool sent. The authority's private key exists only in this
 #   process, while the hosts' certificates are signed, and is never written: nothing can be
@@ -155,7 +155,7 @@ def _write(path: Path, data: bytes) -> None:
 # Returns: The variables that make the jail's TLS clients trust the run's authority (beside the
 #   computer's own) for the folder ``where`` as the jail sees it.
 #   (A PurePosixPath keeps a Linux jail's name of it on any computer: a Windows jail shows that
-#   name at the folder's own place, harness.runtime.windows_jail.)
+#   name at the folder's own place, harness.platform.windows.windows_jail.)
 def ca_env(where: Path) -> dict[str, str]:
     where = where if isinstance(where, PurePath) else Path(where)
     bundle = str(where / BUNDLE)
@@ -1014,7 +1014,7 @@ class KeyGate:
         self.path = self._dir / "k.sock"
         if sys.platform == "win32":
             # Python names no AF_UNIX there; Winsock has it. The folder is this user's alone.
-            from harness.runtime import windows_sandbox
+            from harness.platform.windows import windows_sandbox
 
             windows_sandbox.make_owner_only(str(self._dir))
             self._srv = winsock_unix.unix_listen(str(self.path), 64)

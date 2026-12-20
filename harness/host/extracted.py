@@ -49,7 +49,7 @@ RUNTIME_FILES = ("harness/extract/__init__.py", "harness/extract/agentspec.py",
 # executor adds (paths from the checkout's root).
 RESPONSES = "openai-responses"
 RESPONSES_FILES = ("harness/extract/responses_agent.py", "harness/extract/responses_standin.py",
-                   "harness/extract/code_mode.py", "harness/runtime/windows_terminal.py")
+                   "harness/extract/code_mode.py", "harness/platform/windows/windows_terminal.py")
 # The pure-Python libraries the reference executor imports, staged (their .py files only,
 # from Haskap's own pinned environment, requirements.lock) under lib/ for an agent run on
 # the system's python3 (a Responses agent: its entry has no Python environment).

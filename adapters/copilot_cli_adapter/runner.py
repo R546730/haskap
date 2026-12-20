@@ -106,7 +106,7 @@
 #   toolchains: WINDOWS_PACKAGE_HOME, extensions.unpack; read-only to it) run on Haskap's pinned
 #   Node, in Windows' sandbox: its binary is a
 #   single-executable Node that takes no --require, and Node there starts a program with pipes
-#   only through Haskap's preload (harness/runtime/windows_node_stdio.cjs); every command and
+#   only through Haskap's preload (harness/platform/windows/windows_node_stdio.cjs); every command and
 #   hook it runs in PowerShell 7, as it asks there (its README: PowerShell v6
 #   or higher), Haskap's pinned pwsh (config/toolchains.yaml pwsh, installed with it:
 #   harness.entries.install.WINDOWS_COMPANIONS) first on its PATH, where it looks for it; Haskap's

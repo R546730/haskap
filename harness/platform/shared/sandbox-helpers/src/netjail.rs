@@ -1,5 +1,5 @@
 // harness/platform/shared/sandbox-helpers/src/netjail.rs
-// Purpose: The native form of harness/runtime/netjail.py (its header says what it makes): a
+// Purpose: The native form of harness/platform/linux/netjail.py (its header says what it makes): a
 //   user and network namespace of this process's own (this user root only inside it),
 //   loopback up and every address routed to it, the redirections of ports 80 and 443 (and 43
 //   with --whois, and those --ports names) to the in-jail relay and of DNS to its resolver,

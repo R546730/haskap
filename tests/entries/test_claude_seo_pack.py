@@ -494,7 +494,7 @@ def test_codex_jailed_audit_fetches_through_the_public_web_way_out(tmp_path, mon
            f"printf '# SEO audit\\n\\nOne page.\\n' > {out}/report.md")
     if sys.platform == "win32":
         # Codex's commands run in Windows PowerShell there; with no proxy setting its scripts
-        # reach the page through the jail's Python (harness/runtime/windows_python:
+        # reach the page through the jail's Python (harness/platform/windows/windows_python:
         # HASKAP_TUNNEL_WEB), as a Linux jail's transparent way out carries them.
         cmd = ("Remove-Item Env:HTTPS_PROXY, Env:https_proxy, Env:HTTP_PROXY, Env:http_proxy "
                f"-ErrorAction SilentlyContinue; python3 {scripts.as_posix()}/fetch_page.py "

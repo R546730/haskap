@@ -20,7 +20,7 @@
 # Haskap makes its 127.0.0.1 listener and hands it over. Its own token: rotated before each start (``kimi web rotate-token``),
 # read from the CLI's file per request and sent only when the connection's server side
 # belongs to the process Haskap started (``_owned_by``, through ``/proc``; on macOS
-# libproc's socket tables, harness.runtime.macos_sockets; on Windows its TCP table). One
+# libproc's socket tables, harness.platform.macos.macos_sockets; on Windows its TCP table). One
 # instance: started on demand under a lock, recorded with its pid, start time, boot id
 # and port, reused by this user's Haskap processes, stopped when idle (``IDLE_SECONDS``)
 # or when its starting process exits; only the recorded process is ever signalled
@@ -432,13 +432,13 @@ def _start_time(pid: int) -> str:
 def _children() -> dict[int, list[int]]:
     out: dict[int, list[int]] = {}
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
 
         for pid, ppid in windows_process.parents().items():
             out.setdefault(int(ppid), []).append(int(pid))
         return out
     if sys.platform == "darwin":
-        from harness.runtime import macos_process
+        from harness.platform.macos import macos_process
 
         for pid, row in macos_process.table().items():
             out.setdefault(int(row["ppid"]), []).append(pid)
@@ -469,14 +469,14 @@ def tree(pid: int) -> set[int]:
 
 
 # The module that reads which process holds a socket where there is no /proc: macOS's
-# libproc tables (harness.runtime.macos_sockets) or Windows' TCP table
-# (harness.runtime.windows_process), which offer the same listening_ports and owner_problem.
+# libproc tables (harness.platform.macos.macos_sockets) or Windows' TCP table
+# (harness.platform.windows.windows_process), which offer the same listening_ports and owner_problem.
 def _socket_tables():
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
 
         return windows_process
-    from harness.runtime import macos_sockets
+    from harness.platform.macos import macos_sockets
 
     return macos_sockets
 
@@ -781,7 +781,7 @@ def _relay_dir() -> Path:
 def _relay_ready() -> Path:
     import shutil
 
-    from harness.runtime import windows_sandbox
+    from harness.platform.windows import windows_sandbox
 
     d = _relay_dir()
     d.mkdir(parents=True, exist_ok=True)
@@ -853,7 +853,7 @@ def _windows_way() -> tuple[object, dict[str, str]]:
                 _WAY[key] = zai_gate.Gate((STANDIN_HOST,), port=key[2],
                                           resolve=lambda _host, _port: target)
             else:
-                from harness.runtime.macos_net import KIMI_HOSTS
+                from harness.platform.macos.macos_net import KIMI_HOSTS
 
                 _WAY[key] = zai_gate.Gate(KIMI_HOSTS)
         way = _WAY[key]

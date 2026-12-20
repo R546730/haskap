@@ -87,7 +87,7 @@ def test_the_bridge_answers_each_request_with_its_own_reply_and_only_with_the_to
                                                                                     monkeypatch):
     import tempfile
 
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     folder = tmp_path / "home"
     folder.mkdir()

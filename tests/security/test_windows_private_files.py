@@ -20,7 +20,7 @@ BROAD = ("WD", "BU", "AU")
 
 
 def _broad_allows(path) -> list[str]:
-    from harness.runtime import windows_sandbox
+    from harness.platform.windows import windows_sandbox
 
     sddl = windows_sandbox.dacl_sddl(str(path))
     # Allow entries: (A;flags;rights;;;SID).

@@ -283,8 +283,8 @@ propres outils sont désactivés, si bien que le modèle n'y a pas de shell.
 
 Sous macOS, la même prison est une unique politique Seatbelt qui refuse tout
 par défaut, lancée par `sandbox-exec` sous votre compte
-(`harness/runtime/macos_jail.py`) ; sous Windows, c'est un AppContainer propre
-au lancement, dans un objet job (`harness/runtime/windows_jail.py`). Aucun des
+(`harness/platform/macos/macos_jail.py`) ; sous Windows, c'est un AppContainer propre
+au lancement, dans un objet job (`harness/platform/windows/windows_jail.py`). Aucun des
 deux n'a d'espaces de noms : ce que bubblewrap fait en plaçant les choses se
 fait en les nommant, et ce pour quoi la plateforme n'a pas de forme est refusé
 avant que quoi que ce soit ne démarre. Voir
@@ -429,7 +429,7 @@ point de passage (gate) de l'exécution :
 * **Le web public.** Une entrée qui doit lire elle-même des pages publiques
   arbitraires (manifeste `network.web: public`) reçoit un espace de noms réseau
   dont la seule sortie est le point de passage de l'exécution
-  (`harness/runtime/netjail.py`) : adresses publiques uniquement, ports 80 et
+  (`harness/platform/linux/netjail.py`) : adresses publiques uniquement, ports 80 et
   443, chaque connexion étant décomptée de la limite web de l'exécution et
   enregistrée.
 * **Le propre client d'un abonnement, sur sa propre session de connexion**

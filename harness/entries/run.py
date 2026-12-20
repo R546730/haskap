@@ -1040,7 +1040,7 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
                 # loopback and its confirmed target app there (a server the person runs
                 # here), each a listener on its port in the jail, carried to the way out.
                 # (Port 80, which its http_hosts are reached on, already goes to the way out
-                # from a transparent jail: harness.runtime.netjail.)
+                # from a transparent jail: harness.platform.linux.netjail.)
                 **service_request(services, target_addr),
                 # The socket its agents in jails of their own are started through.
                 **({"agents_socket": _as_tmp(agents.path, tmp)} if agents else {}),

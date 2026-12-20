@@ -913,7 +913,7 @@ def launched_by(argv) -> list[tuple[str, ...]]:
 
 
 # What decides each exec and writes its row, the same on Linux (ExecGuard) and on Windows
-# (harness.runtime.windows_exec_guard): the allow-cache, the deterministic step, the memo of
+# (harness.platform.windows.windows_exec_guard): the allow-cache, the deterministic step, the memo of
 # refusals, the risk service and the audit record. A subclass sets decide, enforce, agent,
 # _cache, _cache_lock, _refused, _write_lock and _out (None: no record).
 class Decisions:

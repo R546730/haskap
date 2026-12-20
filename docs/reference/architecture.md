@@ -24,7 +24,7 @@ named here, not around it.
 | Model requests | `harness/runtime/proxy.py` | A model client points at the run's egress proxy with a per-run grant | Nothing run by Haskap holds a provider key; the proxy routes by the grant, reserves each request's worst case and counts the answer |
 | Credential storage | `harness/runtime/credentials.py`, `harness/runtime/provider_keys.py`, `harness/github/auth.py` | `secret_for(name)`; the provider key service | Keys are kept in Haskap's settings folder (mode 700), which every sandbox hides; never in a prompt, tool environment, log or record |
 | Sandboxes | `harness/runtime/jail.py` (an entry's or agent's jail; `macos_jail.py`, `windows_jail.py`), `harness/entries/broker.py`, `harness/runtime/confine.py`, `confine_net.py`, `confine_check.py` | The broker decides what a jail may reach; `untrusted.py` and `confined_driver.py` confine Haskap's own processes | Enforcement is in code: bubblewrap, Seatbelt, Landlock, seccomp, network namespaces ([security.md](security.md#sandbox)) |
-| Helpers inside a jail | `adapters/_shared/injail/` and `harness/runtime/netjail_forward.py` (Python scripts, the reference), `harness/platform/shared/sandbox-helpers/` (`haskap-helper`, their native form), `adapters/_shared/injail/helper_bin.py` (which one a command starts) | The command lines a runner writes into an agent's hooks and shell settings, and the transparent way out's relay | The scripts decide behaviour; the binary does exactly what they do, acts only for the exact scripts it was built from, and is compared with them byte for byte ([In-jail helpers](#in-jail-helpers)) |
+| Helpers inside a jail | `adapters/_shared/injail/` and `harness/platform/linux/netjail_forward.py` (Python scripts, the reference), `harness/platform/shared/sandbox-helpers/` (`haskap-helper`, their native form), `adapters/_shared/injail/helper_bin.py` (which one a command starts) | The command lines a runner writes into an agent's hooks and shell settings, and the transparent way out's relay | The scripts decide behaviour; the binary does exactly what they do, acts only for the exact scripts it was built from, and is compared with them byte for byte ([In-jail helpers](#in-jail-helpers)) |
 | Billing and limits | `harness/subscription/policy.py`, `harness/record/budget.py`, `harness/record/prices.py`, `harness/runtime/dispatch_gate.py` | The run's one API spending limit, its ledger | Spending on API keys only inside the limit, each request held at its worst case first; an unknown price is unknown, never $0 ([billing-and-limits.md](../models/billing-and-limits.md)) |
 | Research | `harness/providers/search/` | `web_search` and `fetch_url` | Public addresses only; content is untrusted; each billed search is charged to the ledger ([research.md](../guides/research.md)) |
 | Machines | `harness/machines/`, `harness/compute/` | `harness machines`; Settings → Machines | A step on a machine runs in an Incus instance of its own with the same controls ([machines.md](../guides/machines.md)) |
@@ -81,7 +81,7 @@ for a hook list shaped as Haskap writes it (`project_config.py`); for any other 
 Python before reading anything, so a broken list is reported in the Python's own words.
 
 **The transparent way out's relay.** On Linux, `haskap-helper` also stands in for
-`harness/runtime/netjail_forward.py`, the relay a jail whose tools reach the public web
+`harness/platform/linux/netjail_forward.py`, the relay a jail whose tools reach the public web
 (`network.web: public`, WHOIS, mail checks, account ports) starts behind: it serves the jail's
 proxy port, the port its web connections are redirected to and its DNS resolver, all to the
 run's gate, for the jail's whole life. Measured on a 32-core computer against a stand-in gate
@@ -89,7 +89,7 @@ run's gate, for the jail's whole life. Measured on a 32-core computer against a 
 97 ms on a busy two-core laptop), 12.7 MiB then 1.2 MiB held while idle, 26 MiB then 8 MiB
 with 200 connections open, 218 µs then 86 µs to connect and answer, 142 µs then 77 µs a DNS
 query. The launcher that makes that jail's network before bubblewrap starts
-(`harness/runtime/netjail.py`: the namespace, `ip` twice and `nft` once) is started by the binary
+(`harness/platform/linux/netjail.py`: the namespace, `ip` twice and `nft` once) is started by the binary
 too: about 18 ms then 3 to 6 ms, most of what is left the namespace and those tools. The jail
 (`harness/runtime/jail.py`, `Forward.helper`) binds the binary read-only at its own path and the
 relay's script at `/run/haskap-relay/netjail_forward.py`, since the binary acts for a script by

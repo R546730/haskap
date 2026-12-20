@@ -44,7 +44,7 @@ def test_a_place_held_by_a_killed_process_is_free_at_once():
         if sys.platform == "win32":
             # (A virtual environment's python.exe there is a launcher that runs the interpreter
             # as its child, which holds the lock: the holder's whole tree is ended at once.)
-            from harness.runtime import windows_process
+            from harness.platform.windows import windows_process
 
             windows_process.end_tree(int(p._handle))
         else:

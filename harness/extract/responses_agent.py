@@ -393,7 +393,7 @@ class UnifiedExec:
         # Each command in a Landlock domain of its own (confined), as the original's run through
         # its confined login shell.
         if tty and sys.platform == "win32":
-            from harness.runtime import windows_terminal
+            from harness.platform.windows import windows_terminal
 
             proc = windows_terminal.Program(argv, cwd=cwd, env=self.env)
             p = _Process(proc, proc.shown, master=proc.typed)

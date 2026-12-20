@@ -17,10 +17,10 @@
 #   place.
 #   Then it replaces itself with the command; the bridge goes on in a child of its own until the
 #   command's process is gone.
-#   On Windows (harness.runtime.windows_jail: an AppContainer, whose loopback only its own
+#   On Windows (harness.platform.windows.windows_jail: an AppContainer, whose loopback only its own
 #   processes reach) the listening ports are read from Windows' TCP table, those of the jail's
 #   own processes alone; an AppContainer may not read that table, so in a jail ports.json is
-#   written by its launcher (harness.runtime.windows_launch, with this file's write_ports),
+#   written by its launcher (harness.platform.windows.windows_launch, with this file's write_ports),
 #   which may. Its Unix socket is made through winsock_unix (the file --unix-module names:
 #   Windows' Python has no socket.AF_UNIX); the bridge, which holds the command's environment
 #   and the run's grant in it, first closes itself to the jail's other programs (the file

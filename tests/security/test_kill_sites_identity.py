@@ -160,7 +160,7 @@ def test_install_stop_signals_only_the_checked_ui(mine, monkeypatch):
         monkeypatch.setattr(install, "_holds_port", lambda pid, port: pid == ui.pid)
         install.stop(1, wait=0.2)
         # (Windows ends a process for any signal, with exit code 128 + the signal, as a shell
-        # reports a signalled process: harness.runtime.windows_process.)
+        # reports a signalled process: harness.platform.windows.windows_process.)
         assert ui.wait(timeout=10) == (128 + signal.SIGTERM if sys.platform == "win32"
                                        else -signal.SIGTERM)
     finally:

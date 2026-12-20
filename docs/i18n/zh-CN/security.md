@@ -179,8 +179,8 @@ Haskap 的设置文件夹中（权限 0600），对每个智能体隐藏。设�
 它自己的工具被关闭，因此模型在那里没有 shell。
 
 在 macOS 上，同样的隔离环境是一个由 `sandbox-exec` 以你的身份启动的默认拒绝 Seatbelt 策略
-（`harness/runtime/macos_jail.py`）；在 Windows 上，它是本次启动自己的一个 AppContainer，
-位于一个作业对象之内（`harness/runtime/windows_jail.py`）。两者都没有命名空间，因此 bubblewrap
+（`harness/platform/macos/macos_jail.py`）；在 Windows 上，它是本次启动自己的一个 AppContainer，
+位于一个作业对象之内（`harness/platform/windows/windows_jail.py`）。两者都没有命名空间，因此 bubblewrap
 通过放置东西所做的事情，在这里通过指名来完成，而平台没有对应形式的东西会在任何东西启动之前被拒绝。
 参见 [macos.md](../../install/macos.md) 和 [windows.md](../../install/windows.md)。
 
@@ -282,7 +282,7 @@ Haskap 在任何隔离环境之外，用 Landlock 和一个 seccomp 过滤器（
   `harness/entries/way_out.py` 在 443 端口上恰好访问这些主机。模型提供商的主机永远不能被列出。
 * **一个经过确认的目标。** 安全扫描器可以在任意端口上访问你确认过的那个应用的确切地址。
 * **公共 Web。** 必须自行读取任意公共网页的条目（清单 `network.web: public`）会获得一个
-  网络命名空间，其唯一的出口是运行的关卡（`harness/runtime/netjail.py`）：只能访问公网地址，
+  网络命名空间，其唯一的出口是运行的关卡（`harness/platform/linux/netjail.py`）：只能访问公网地址，
   端口 80 和 443，每个连接都计入运行的 Web 上限并被记录。
 * **使用自己登录信息的套餐自有客户端**（使用 Claude 套餐的 Claude Code）
   只能通过一个允许列表关卡访问该套餐的主机。

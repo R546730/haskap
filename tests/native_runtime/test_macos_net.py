@@ -1,4 +1,4 @@
-"""Real-kernel checks of the macOS Z.ai-only network sandbox (harness.runtime.macos_net).
+"""Real-kernel checks of the macOS Z.ai-only network sandbox (harness.platform.macos.macos_net).
 
 A real Seatbelt child (sandbox-exec, the profile macos_seatbelt builds for
 net="registries") may reach the allow-list gate and nothing else: not another
@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from harness.runtime import macos_net, macos_seatbelt
+from harness.platform.macos import macos_net, macos_seatbelt
 
 PROBE = r"""
 import json, socket, sys

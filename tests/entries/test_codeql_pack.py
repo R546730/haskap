@@ -116,7 +116,8 @@ def test_its_pinned_cli_starts_confined_offline_on_windows(tmp_path):
 def test_on_windows_its_jail_builds_a_database_and_finds_the_injection(tmp_path):
     import os
 
-    from harness.runtime import jail, windows_jail
+    from harness.platform.windows import windows_jail
+    from harness.runtime import jail
 
     assert _entry().manifest.sandbox.windows_lists_above
     assert _entry().manifest.pack.env_on("windows-x64") == {

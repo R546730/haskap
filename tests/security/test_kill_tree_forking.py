@@ -34,7 +34,7 @@ FORKER = ("import os, subprocess, sys\n"
 #   whose command line holds it.
 def _marked(mark: str) -> list[int]:
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
         return [p for p in windows_process.pids()
                 if mark in windows_process.cmdline(p) and not switchgate._gone(p)]
     want, out = f"W4_KILL_TREE_MARK={mark}".encode(), []

@@ -526,7 +526,7 @@ def test_the_answer_relay_takes_every_form_of_the_key_out(real):
 def test_a_body_whose_framing_lies_about_its_size_is_refused(tmp_path):
     import io
 
-    from harness.runtime import netjail_forward
+    from harness.platform.linux import netjail_forward
 
     big = intercept.MAX_BODY + 1
     # Content-Length: negative, oversized and short.
@@ -3147,7 +3147,7 @@ class _Glacier2(_Svc):
             pass
 
 
-# A transparent jail's forwarder (harness.runtime.netjail_forward) for one connection's
+# A transparent jail's forwarder (harness.platform.linux.netjail_forward) for one connection's
 # address: each connection to this listener asks the gate for ``address``:``port`` with the name
 # its look-up gave beside it (X-Haskap-Name), then is piped.
 class _Transparent:

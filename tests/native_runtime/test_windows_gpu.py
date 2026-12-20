@@ -1,5 +1,5 @@
 # tests/native_runtime/test_windows_gpu.py
-# Purpose: Checks the GPU in Windows' sandbox (harness.runtime.windows_gpu and where Haskap asks
+# Purpose: Checks the GPU in Windows' sandbox (harness.platform.windows.windows_gpu and where Haskap asks
 #   it): why a run that asks for the GPU is refused (no hardware display adapter; for CUDA, no
 #   NVIDIA one or no CUDA driver), an NVIDIA adapter with its driver being one CUDA may run on
 #   (install.nvidia_here on Windows), the "gpu" need given on Windows where there is an adapter
@@ -22,7 +22,8 @@ from pathlib import Path
 
 import pytest
 
-from harness.runtime import jail, windows_gpu, windows_jail
+from harness.platform.windows import windows_gpu, windows_jail
+from harness.runtime import jail
 
 INTEL = windows_gpu.Adapter(name="Intel(R) Iris(R) Xe Graphics", vendor=windows_gpu.INTEL,
                             device=0x9A49, memory=128 << 20, luid=1)

@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 _FRESH = "harness.subscription.kimi_server" not in sys.modules
 
-from harness.runtime import macos_net, macos_seatbelt
+from harness.platform.macos import macos_net, macos_seatbelt
 from harness.subscription import kimi_macos
 from harness.subscription import kimi_server as ks
 
@@ -351,7 +351,7 @@ class PinnedCliServer(unittest.TestCase):
             self.skipTest(why)
 
     def test_kimi_web_serves_only_on_its_loopback_listener(self):
-        from harness.runtime import macos_sockets
+        from harness.platform.macos import macos_sockets
 
         rec = ks.ensure()
         self.addCleanup(ks.stop)

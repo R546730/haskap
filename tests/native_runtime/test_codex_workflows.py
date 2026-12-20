@@ -67,7 +67,7 @@ class NativeCodexWorkflowTests(unittest.TestCase):
         self.assertTrue(native.PACKAGE_INTEGRITY.startswith("sha512-"))
 
     def test_native_jail_has_private_home_and_scoped_socket(self):
-        from harness.runtime import macos_seatbelt
+        from harness.platform.macos import macos_seatbelt
 
         binary = Path("/opt/homebrew/fixed-codex")
         found = {"binary": binary, "version": native.VERSION}

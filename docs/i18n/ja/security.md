@@ -166,8 +166,8 @@ Linux では、ジェイルは `harness/runtime/jail.py` が作り、起動前�
 Haskap 自身のエージェントを動かすプランのクライアント（`harness/subscription/claude_code.py`、`codex_runtime.py` など）は、同じ種類の bubblewrap サンドボックスを、空のホームと専用のフォルダーとともに受け取ります。
 プロバイダーを自分で呼び出すクライアント（Claude プランの Claude Code）は、コンピューターのネットワークを共有します。その独自のツールはオフなので、モデルはそこでシェルを持ちません。
 
-macOS では、同じジェイルは、`sandbox-exec` があなたとして起動する、デフォルト拒否のひとつの Seatbelt ポリシーです（`harness/runtime/macos_jail.py`）。
-Windows では、ジョブオブジェクトの中の、その起動専用の AppContainer です（`harness/runtime/windows_jail.py`）。
+macOS では、同じジェイルは、`sandbox-exec` があなたとして起動する、デフォルト拒否のひとつの Seatbelt ポリシーです（`harness/platform/macos/macos_jail.py`）。
+Windows では、ジョブオブジェクトの中の、その起動専用の AppContainer です（`harness/platform/windows/windows_jail.py`）。
 どちらにも名前空間がないので、bubblewrap が配置によって行うことは名前の指定によって行われ、プラットフォームに表現する手段がないものは、何かが起動する前に拒否されます。
 [macos.md](../../install/macos.md) と [windows.md](../../install/windows.md) を参照してください。
 
@@ -251,7 +251,7 @@ UI は、自分が起動した子プロセスを、終了したらすぐに回�
 * **独自のホスト。** マニフェストがホスト（脆弱性データベース、パッケージレジストリ）を挙げているエントリーは、まさにそれらのホストに、ポート 443 で、`harness/entries/way_out.py` を通じて到達します。
   モデルプロバイダーのホストを挙げることは決してできません。
 * **確認済みのターゲット。** セキュリティスキャナーは、あなたが確認したアプリの正確なアドレスに、任意のポートで到達します。
-* **公開 Web。** 任意の公開ページを自分で読む必要があるエントリー（マニフェストの `network.web: public`）は、唯一の出口が実行のゲートであるネットワーク名前空間を受け取ります（`harness/runtime/netjail.py`）。
+* **公開 Web。** 任意の公開ページを自分で読む必要があるエントリー（マニフェストの `network.web: public`）は、唯一の出口が実行のゲートであるネットワーク名前空間を受け取ります（`harness/platform/linux/netjail.py`）。
   公開アドレスのみ、ポート 80 と 443 のみで、各接続は実行の Web の上限に対して計上され、記録されます。
 * **自分のサインインで動くプラン自身のクライアント**（Claude プランの Claude Code）は、許可リスト方式のゲートを通じて、そのプランのホストにだけ到達します。
 

@@ -9,7 +9,7 @@
 #   path, lychee finds a taken address, a refused one and a domain with no mail servers as it
 #   does without Haskap, against a stand-in mail server: on Linux through the jail's
 #   transparent way out, on Windows through the jail's mail relay and the launch's debugger
-#   (harness.runtime.windows_mail_calls).
+#   (harness.platform.windows.windows_mail_calls).
 # Used by: pytest (scripts/run_tests.py collects it). The way out's and jailed checks are
 #   skipped where this harness has no network.mail yet, lychee is not installed, or this
 #   computer cannot start a sandbox (bubblewrap and its network on Linux, an AppContainer on
@@ -258,7 +258,7 @@ def test_the_jails_resolver_answers_an_mx_query_with_the_way_outs_mail_servers(t
     import dns.rcode
     import dns.rdatatype
 
-    from harness.runtime import netjail_forward
+    from harness.platform.linux import netjail_forward
 
     gate = _mail_gate(tmp_path, mail=True)
     (tmp_path / "plain").mkdir()

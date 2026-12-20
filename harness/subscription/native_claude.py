@@ -65,7 +65,7 @@ def readiness() -> tuple[bool, str]:
         return False, "native Claude workflows require macOS"
     if not enabled():
         return False, "native Claude workflows are not enabled in this process"
-    from harness.runtime import macos_sandbox
+    from harness.platform.macos import macos_sandbox
 
     try:
         ok, why = macos_sandbox.available()

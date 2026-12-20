@@ -756,13 +756,13 @@ def switches() -> dict[str, bool] | None:
 # Returns: Every readable process's pid listed under its parent pid (from /proc).
 def _children() -> dict[int, list[int]]:
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
         out: dict[int, list[int]] = {}
         for pid, ppid in windows_process.parents().items():
             out.setdefault(ppid, []).append(pid)
         return out
     if sys.platform == "darwin":
-        from harness.runtime import macos_process
+        from harness.platform.macos import macos_process
         out: dict[int, list[int]] = {}
         for pid, st in macos_process.table().items():
             out.setdefault(st["ppid"], []).append(pid)
@@ -788,7 +788,7 @@ def _children() -> dict[int, list[int]]:
 # ``wait`` seconds until none runs.
 # Returns: The pids of the tree found; empty when proc has ended or cannot be pinned.
 def _windows_kill_tree(proc, wait: float) -> list[int]:
-    from harness.runtime import windows_process
+    from harness.platform.windows import windows_process
 
     handle = getattr(proc, "_handle", None)
     if handle is None or getattr(proc, "returncode", None) is not None:
@@ -805,11 +805,11 @@ def _windows_kill_tree(proc, wait: float) -> list[int]:
 #   it cannot be read.
 def _start_time(pid: int) -> str | None:
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
         st = windows_process.stat(pid)
         return st["start"] if st and st["state"] != "Z" else None
     if sys.platform == "darwin":
-        from harness.runtime import macos_process
+        from harness.platform.macos import macos_process
         st = macos_process.stat(pid)
         return st["start"] if st else None
     try:
@@ -857,7 +857,7 @@ def _connect(target: str, timeout: float) -> socket.socket:
 # The signal that ends a process at once. Windows has no SIGKILL: there os.kill with SIGTERM
 # is TerminateProcess, which is the same immediate end.
 KILL = getattr(signal, "SIGKILL", signal.SIGTERM)
-# A pause (Windows has no SIGSTOP: harness.runtime.windows_process suspends the process for it).
+# A pause (Windows has no SIGSTOP: harness.platform.windows.windows_process suspends the process for it).
 STOP = getattr(signal, "SIGSTOP", 19)
 
 
@@ -869,12 +869,12 @@ def _kill_same(pid: int, start: str | None, sig: int = KILL) -> None:
     if start is None:
         return
     if sys.platform == "darwin":
-        from harness.runtime import macos_process
+        from harness.platform.macos import macos_process
         macos_process.send(pid, start, sig)
         return
     if sys.platform == "win32":
         # (os.kill there ends a process whatever the signal: a pause would end it.)
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
         windows_process.send(pid, start, sig)
         return
     try:
@@ -899,7 +899,7 @@ def _held(pid: int, wait: float = 0.5) -> None:
     if sys.platform == "win32":
         return                  # a suspend there has taken hold once it returns
     if sys.platform == "darwin":
-        from harness.runtime import macos_process
+        from harness.platform.macos import macos_process
         deadline = time.monotonic() + wait
         while time.monotonic() < deadline:
             st = macos_process.stat(pid)
@@ -921,11 +921,11 @@ def _held(pid: int, wait: float = 0.5) -> None:
 # Returns: True when pid has no process or is a zombie (its sockets are closed already).
 def _gone(pid: int) -> bool:
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
         st = windows_process.stat(pid)
         return st is None or st["state"] == "Z"
     if sys.platform == "darwin":
-        from harness.runtime import macos_process
+        from harness.platform.macos import macos_process
         st = macos_process.stat(pid)
         return st is None or st["state"] in ("Z", "X")
     try:

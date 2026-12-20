@@ -20,7 +20,7 @@ def commands() -> dict[int, list[str]]:
     out = {}
     if sys.platform == "win32":
         # Windows keeps a process's command line as one string: it is the one argument here.
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
 
         for pid in windows_process.pids():
             line = windows_process.cmdline(pid)
@@ -45,7 +45,7 @@ def commands() -> dict[int, list[str]]:
 def _parents() -> dict[int, int]:
     out = {}
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
 
         return dict(windows_process.parents())
     if not os.path.isdir("/proc"):
@@ -100,7 +100,7 @@ def codex_runtimes() -> dict[int, tuple[int, list[str]]]:
             # creation time (Windows has no /proc).
             import re
 
-            from harness.runtime import windows_process
+            from harness.platform.windows import windows_process
 
             if not re.search(r'(?i)[\\/]codex(?:\.exe)?"?\s+app-server(?:\s|$)', argv[0]):
                 continue

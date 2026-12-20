@@ -120,7 +120,7 @@
 #     configuration, which it fills in (hermes_cli/config.py), as the jail puts their real
 #     place in an environment, never in a file (_placed);
 #   * what it keeps is reached by junctions (a symbolic link needs an administrator there), and
-#     its pip and the pinned compilers are programs (harness.runtime.windows_launcher).
+#     its pip and the pinned compilers are programs (harness.platform.windows.windows_launcher).
 # Used by: harness.entries.run (loaded from this file as RUNNER), harness.entries.setup (its
 #   Setup and what it keeps: home_listing, home_items, home_item_text, home_forget,
 #   check_extra).
@@ -423,7 +423,7 @@ def extras_layer(ctx, python: Path, scratch: Path) -> tuple[Path, Path, dict]:
            "HASKAP_EXTRAS_BUILD_WHEELS": str(ctx.install_dir / BUILD_WHEELS)}
     # Its settings in the script itself, so a tool that trims its environment still has them.
     if sys.platform == "win32":
-        from harness.runtime import windows_launcher
+        from harness.platform.windows import windows_launcher
 
         own = str(HERE / "extras.py")
         source = "\n".join([
@@ -474,7 +474,7 @@ def build_toolchain(ctx, scratch: Path, kept: Path) -> tuple[list[str], dict]:
     for name, sub in ZIG_PROGRAMS.items():
         f = bin_dir / name
         if windows:
-            from harness.runtime import windows_launcher
+            from harness.platform.windows import windows_launcher
             from harness.subscription import codex_runtime
 
             windows_launcher.write_command(f.with_name(f"{name}.exe"), [str(zig), sub],
@@ -563,10 +563,10 @@ def check_extra(entry, home: Path, request: str) -> dict:
 
 
 # Returns: The bash its commands run in on Windows, written as ``folder``/bash.exe: a program
-#   (harness.runtime.windows_launcher) that runs windows_bash.py on Haskap's own Python.
+#   (harness.platform.windows.windows_launcher) that runs windows_bash.py on Haskap's own Python.
 # Errors: ValueError when the pinned BusyBox, whose bash it is, is not installed.
 def write_windows_bash(folder: Path) -> Path:
-    from harness.runtime import windows_launcher
+    from harness.platform.windows import windows_launcher
     from harness.subscription import codex_runtime
 
     source = "\n".join([

@@ -76,13 +76,13 @@ CODEX_CLI_DIR = "codex-cli"
 
 # Returns: The Codex Codex Security starts (its CODEX_CLI_PATH): shim/codex, which gives its
 #   pinned Codex Haskap's settings; on Windows, where that must name an .exe, a program of the
-#   run's own that runs it (harness/runtime/windows_launcher.py, on Haskap's own interpreter,
+#   run's own that runs it (harness/platform/windows/windows_launcher.py, on Haskap's own interpreter,
 #   which the Windows jail trusts), in a folder of its scratch sealed read-only in its jail.
 def codex_cli(ctx) -> Path:
     shim = HERE / "shim" / "codex"
     if sys.platform != "win32":
         return shim
-    from harness.runtime import windows_launcher
+    from harness.platform.windows import windows_launcher
     from harness.subscription import codex_runtime
 
     return windows_launcher.write_program(ctx.scratch / CODEX_CLI_DIR / "codex.exe",
@@ -668,7 +668,7 @@ RUNNER = _Runner()
 # Errors: OSError when one cannot be made or read.
 def _windows_folders(ctx) -> tuple[Path, ...]:
     from adapters.codex_security_adapter.shim import haskap_private_folder
-    from harness.runtime import windows_sandbox
+    from harness.platform.windows import windows_sandbox
 
     state = _state(ctx)
     folders = (state, state / CRED_HOME, state / "imports" / "sonar")

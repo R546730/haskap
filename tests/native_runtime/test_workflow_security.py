@@ -19,7 +19,7 @@ from unittest.mock import patch
 
 from seatbelt_check import sandbox_denies
 
-from harness.runtime import macos_seatbelt
+from harness.platform.macos import macos_seatbelt
 
 
 @unittest.skipIf(sys.platform == "win32", "the native Mac app's sandbox, under /tmp")

@@ -561,7 +561,7 @@ def test_a_build_sandbox_may_not_write_an_installation(two, tmp_path):
 
 
 def test_a_seatbelt_policy_may_not_write_an_installation(two, tmp_path):
-    from harness.runtime import macos_seatbelt
+    from harness.platform.macos import macos_seatbelt
 
     with pytest.raises(ValueError, match="never writable"):
         macos_seatbelt.profile([tmp_path / "work", _site(two["echo"])])

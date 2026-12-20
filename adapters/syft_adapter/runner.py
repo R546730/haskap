@@ -325,7 +325,7 @@ def shim_launcher(folder: Path) -> Path:
 
     folder.mkdir(parents=True, exist_ok=True)
     if sys.platform == "win32":
-        from harness.runtime import windows_launcher
+        from harness.platform.windows import windows_launcher
         from harness.subscription import codex_runtime
 
         return windows_launcher.write_program(folder / "cosign.exe",

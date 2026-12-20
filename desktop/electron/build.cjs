@@ -65,7 +65,7 @@ function brandPython(root=path.resolve(__dirname,'..','..'),platform=process.pla
 // built only on those: harness/platform/linux/command-check, the exec check's supervisor, is
 // Linux's alone (the
 // Mac app refuses an entry that needs the exec check, Windows checks each program with its own
-// launcher, harness/runtime/windows_exec_guard.py, and the opt-in Docker backend's image builds
+// launcher, harness/platform/windows/windows_exec_guard.py, and the opt-in Docker backend's image builds
 // the Linux binaries itself: desktop/windows/backend/Dockerfile).
 const PLATFORM_NAMES={linux:'linux',darwin:'macos',win32:'windows'};
 // Returns: {name, platforms (null: every system), bins} read from a Cargo.toml's text.

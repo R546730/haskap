@@ -28,21 +28,21 @@
 # cannot give is refused, never left out.
 #
 # On macOS there is no bubblewrap and no namespace: the same jail is built as one
-# deny-by-default Seatbelt policy instead (harness.runtime.macos_jail, from the same JailSpec),
+# deny-by-default Seatbelt policy instead (harness.platform.macos.macos_jail, from the same JailSpec),
 # started by sandbox-exec as this user, with the places it is shown elsewhere (its /run, /tmp
 # and empty home) named where they really are in its command and environment, its way out a
 # relay in this broker on a loopback port of this launch's own, and its whole process group
-# paused, resumed and stopped through libproc (harness.runtime.macos_process). What a Mac
+# paused, resumed and stopped through libproc (harness.platform.macos.macos_process). What a Mac
 # cannot give is refused with its reason before anything starts, never left out: a display,
 # containers, a GPU, the public web, interception (harness.entries.needs), a live preview, a
 # login shell, and commands checked at each exec (Linux seccomp's user notification).
 #
 # On Windows there is no bubblewrap either: the same jail is an AppContainer of the launch's own
-# inside a job object (harness.runtime.windows_jail, from the same JailSpec), started by Haskap's
-# trusted launcher (harness.runtime.windows_launch) as this user, with no administrator; the
+# inside a job object (harness.platform.windows.windows_jail, from the same JailSpec), started by Haskap's
+# trusted launcher (harness.platform.windows.windows_launch) as this user, with no administrator; the
 # places it is shown elsewhere named where they really are, its way out the same Unix socket
 # reached by a forwarder inside its container on a loopback port of the launch's own, and
-# its whole job paused, resumed and stopped by name (harness.runtime.windows_sandbox). What
+# its whole job paused, resumed and stopped by name (harness.platform.windows.windows_sandbox). What
 # Windows cannot give is refused with its reason before anything starts, as on a Mac.
 #
 # Protocol: one JSON object per line over a Unix socket, one connection per launch. The run
@@ -281,7 +281,7 @@ MAC_BUILD_FOLDERS = ("/opt/homebrew/include", "/usr/local/Homebrew")
 # Returns: This Mac's active developer directories (the Command Line Tools, an Xcode bundle's
 #   Developer folder: what /usr/bin's shims load, macos_seatbelt.developer_readable).
 def _mac_developer_bases() -> list[str]:
-    from harness.runtime import macos_seatbelt
+    from harness.platform.macos import macos_seatbelt
 
     out = []
     for root in macos_seatbelt.developer_readable():
@@ -365,7 +365,7 @@ def _apple_device_launch(home: Path, shared: Path) -> tuple[list[tuple[str, ...]
             out += [("--ro-bind", str(real), str(real)), ("--symlink", str(real), str(home / rel))]
     import secrets
 
-    from harness.runtime import macos_seatbelt
+    from harness.platform.macos import macos_seatbelt
 
     xcode = str((shared / "xcode").resolve())
     out.append(("--ro-bind", xcode, xcode))
@@ -403,7 +403,7 @@ def apple_run_dirs(suffix: str) -> list[Path]:
 #   system binds: each such program's real file (reached through any links, so every name for
 #   it goes) bound over with an empty device, and each such folder covered empty, read-only.
 #   On macOS (where there is no bubblewrap) the same groups are read by
-#   harness.runtime.macos_jail, which turns each into a deny: the program cannot be read, run
+#   harness.platform.macos.macos_jail, which turns each into a deny: the program cannot be read, run
 #   or written, and the folder cannot be read.
 def _without_build_tools() -> list[tuple[str, ...]]:
     files: set[str] = set()
@@ -497,8 +497,8 @@ def _protections() -> dict:
         # Its whole jail is one AppContainer and job: a command it starts is in both; its
         # environment reaches it through an inherited handle only. Landlock is Linux's. Its
         # launcher records (and checks) every program the jail starts where it can
-        # (harness.runtime.windows_exec_guard).
-        from harness.runtime import windows_exec_guard
+        # (harness.platform.windows.windows_exec_guard).
+        from harness.platform.windows import windows_exec_guard
 
         return {"start_env": "descriptor", "landlock": 0, "jail": "appcontainer",
                 "exec_record": not windows_exec_guard.problem()}
@@ -552,7 +552,7 @@ def _system_python() -> str:
 def _tree(root: int) -> list[int]:
     kids: dict[int, list[int]] = {}
     if sys.platform == "darwin":
-        from harness.runtime import macos_jail
+        from harness.platform.macos import macos_jail
 
         return list(macos_jail.process_tree(root))
     for name in os.listdir("/proc"):
@@ -573,7 +573,7 @@ def _tree(root: int) -> list[int]:
 
 
 # Sends ``sig`` to ``root`` and every process below it: a pause, a resume or a stop of a whole
-# jail. On macOS each is signalled through harness.runtime.macos_process, which checks the
+# jail. On macOS each is signalled through harness.platform.macos.macos_process, which checks the
 # process is still the one that was read (its kernel start time) before signalling, as Darwin
 # has no pidfd: a pid that has been reused in between is never signalled. There ``mark`` (the
 # jail's policy mark, macos_jail.MacJail.mark) adds every process under it that the tree
@@ -582,9 +582,9 @@ def _signal_tree(root: int, sig: int, mark: str = "") -> None:
     if sys.platform == "win32":
         # On Windows every process of the jail is in its launcher's job, by name: a pause
         # suspends them all, a resume resumes them, anything else ends the whole job
-        # (harness.runtime.windows_sandbox.job_signal). A pid with no job is the launcher
+        # (harness.platform.windows.windows_sandbox.job_signal). A pid with no job is the launcher
         # alone, ended as it is.
-        from harness.runtime import windows_jail, windows_sandbox
+        from harness.platform.windows import windows_jail, windows_sandbox
 
         job = windows_jail.job_of(root)
         op = {SIGSTOP: "suspend", SIGCONT: "resume"}.get(sig, "kill")
@@ -596,7 +596,7 @@ def _signal_tree(root: int, sig: int, mark: str = "") -> None:
                 os.kill(root, signal.SIGTERM)
         return
     if sys.platform == "darwin":
-        from harness.runtime import macos_jail, macos_process
+        from harness.platform.macos import macos_jail, macos_process
 
         tree = macos_jail.process_tree(root)
         for pid, row in tree.items():
@@ -697,11 +697,11 @@ class _Launch:
     # started (or why it is not used: another run holds it), or None for an entry with none.
     cache: object = None
     cache_report: dict | None = None
-    # On macOS: the jail as started here (harness.runtime.macos_jail.MacJail: its Seatbelt
+    # On macOS: the jail as started here (harness.platform.macos.macos_jail.MacJail: its Seatbelt
     # policy, private folders and way-out relay), made by cmd() and ended by unmake(); None
     # on Linux and before cmd().
     mac: object = None
-    # On Windows: the jail as built here (harness.runtime.windows_jail.WinJail: its plan,
+    # On Windows: the jail as built here (harness.platform.windows.windows_jail.WinJail: its plan,
     # private folder and the names of its container and job), made by cmd() and ended by
     # unmake(); None elsewhere and before cmd().
     win: object = None
@@ -789,11 +789,11 @@ class _Launch:
         return self.mac.rewrite_env(env) if self.mac is not None else env
 
     # Returns: The jail command on this computer (checked by confine_check.jailed); on macOS
-    #   the same jail as a Seatbelt policy started by sandbox-exec (harness.runtime.macos_jail).
+    #   the same jail as a Seatbelt policy started by sandbox-exec (harness.platform.macos.macos_jail).
     # Errors: Refused when bwrap is not installed, or (macOS) for what has no macOS form.
     def cmd(self) -> list[str]:
         if sys.platform == "darwin":
-            from harness.runtime import macos_jail
+            from harness.platform.macos import macos_jail
 
             why = macos_jail.problem()
             if why:
@@ -808,7 +808,7 @@ class _Launch:
                               f"{exc}") from exc
             return list(self.mac.argv)
         if sys.platform == "win32":
-            from harness.runtime import windows_jail
+            from harness.platform.windows import windows_jail
 
             why = windows_jail.problem()
             if why:
@@ -1547,7 +1547,7 @@ class Broker:
             # target's: the forwarder listens on another the jail picks for each
             # (JailSpec.loopback_ports, told to it by HASKAP_LOOPBACK_PORTS), and the launch's
             # debugger carries each connection its programs make to the target's own port there
-            # (harness.runtime.windows_mail_calls), so they are told the target's real address,
+            # (harness.platform.windows.windows_mail_calls), so they are told the target's real address,
             # as without Haskap; it CONNECTs to the target's own, through its way out by
             # host:port, which the jail rewrites to where its way out listens.
             fwd = str(shared / "target_forward.py")
@@ -1605,7 +1605,7 @@ class Broker:
                     raise Refused(f"its preview's excluded port is not a port: {p!r}")
                 own += ["--exclude", str(p)]
             # Haskap's own ports in the jail: its proxy's, and the web forwarder's and DNS
-            # answerer's of a jail that reads the public web (harness.runtime.netjail).
+            # answerer's of a jail that reads the public web (harness.platform.linux.netjail).
             if preview_dial is not None:
                 mounts.append(("--bind", str(preview_dial), PREVIEW_DIAL_INSIDE))
                 own += ["--dial", PREVIEW_DIAL_INSIDE]
@@ -1669,16 +1669,16 @@ class Broker:
                     *(x for p in forwarded for x in ("--exclude", str(p))), *unix, "--", *argv]
         # Public web pages, for an entry (or a pack) that reads them itself: its jail's network
         # sends every connection to ports 80 and 443, and every DNS query, to its way out
-        # (jail.Forward ``transparent``, harness.runtime.netjail), so its tools need no proxy
+        # (jail.Forward ``transparent``, harness.platform.linux.netjail), so its tools need no proxy
         # setting (some refuse one on loopback).
         reads_web = (_web(entry.manifest) or (pack_m is not None and _web(pack_m))) \
             and not apple
         # On Windows an AppContainer has no network of its own and no transparent way out
-        # (harness.runtime.windows_jail): its public web pages go through the way out's proxy,
+        # (harness.platform.windows.windows_jail): its public web pages go through the way out's proxy,
         # which its proxy variables name (http:// and https://), and the same gate checks them.
         web_by_proxy = reads_web and sys.platform == "win32"
         # So are the model hosts its tools hard-code (manifest intercept), stood in for by the
-        # forwarder when a client CONNECTs to one (harness.runtime.windows_forward): a client
+        # forwarder when a client CONNECTs to one (harness.platform.windows.windows_forward): a client
         # that ignores the proxy variables reaches nothing at all.
         intercept_by_proxy = bool(req.get("intercept_dir")) and sys.platform == "win32"
         by_proxy = web_by_proxy or intercept_by_proxy
@@ -1872,7 +1872,7 @@ class Broker:
         if reads_web and root is not None:
             raise Refused(f"{entry.manifest.name} reads the public web, which Haskap gives "
                           "only to an entry on this computer's system places so far")
-        from harness.runtime import netjail_forward
+        from harness.platform.linux import netjail_forward
 
         # Its tools' hard-coded model hosts (manifest intercept, its own or its pack's), stood
         # in for by the in-jail forwarder through the run's interception folder (in the run's
@@ -1907,7 +1907,7 @@ class Broker:
             # A Python program that ignores or refuses its proxy variables (claude-seo's
             # scripts take a proxy at a loopback address for an unsafe one) looks each page's
             # host up through the way out and reaches it there all the same, as a Linux jail's
-            # transparent way out carries it (harness/runtime/windows_python: HASKAP_TUNNEL_WEB,
+            # transparent way out carries it (harness/platform/windows/windows_python: HASKAP_TUNNEL_WEB,
             # through its forwarder at HASKAP_TUNNEL_WAY_OUT, rewritten by the jail to where it
             # listens); the gate checks each look-up and connection as on Linux.
             env["HASKAP_TUNNEL_WEB"] = "80,443"
@@ -1940,7 +1940,7 @@ class Broker:
             # CONNECTs through the way out to the host and port (the gate allows a service host
             # on its own ports, and a WHOIS server by its name on 43); a Python program's own
             # socket to one of those ports is made the same way by the jail's sitecustomize
-            # (harness/runtime/windows_python: HASKAP_TUNNEL_PORTS, through its forwarder at
+            # (harness/platform/windows/windows_python: HASKAP_TUNNEL_PORTS, through its forwarder at
             # HASKAP_TUNNEL_WAY_OUT, rewritten by the jail to where it listens).
             for name in ("HTTPS_PROXY", "https_proxy"):
                 env.setdefault(name, f"http://127.0.0.1:{PROXY_PORT}")
@@ -1954,14 +1954,14 @@ class Broker:
             # Its mail checks (a native program's own MX look-ups and port-25 connections:
             # lychee's) are carried by the launch's debugger to the jail's mail relay, which asks
             # the gate for each as Linux's in-jail resolver and relay do
-            # (harness.runtime.windows_mail_calls, harness.runtime.windows_forward --mail): the
+            # (harness.platform.windows.windows_mail_calls, harness.platform.windows.windows_forward --mail): the
             # gate allows and records each as on Linux.
             windows_mail, service_ports = True, ()
         # Its programs' own public web connections, for one that takes no proxy setting
         # (sandbox.windows_web_calls: SteamCMD's update downloads and Steam connections): their
         # look-ups and connections to ports 80 and 443 carried by the launch's debugger to the
         # jail's relay, and on to the gate, as Linux's transparent way out carries them
-        # (harness.runtime.windows_mail_calls, jail.Forward web).
+        # (harness.platform.windows.windows_mail_calls, jail.Forward web).
         windows_web = (sys.platform == "win32" and not remote and proxy_sock is not None
                        and reads_web and any(
                            m is not None and getattr(m.sandbox, "windows_web_calls", False)
@@ -1972,7 +1972,7 @@ class Broker:
         # The way out's forwarder natively where the binary is chosen for it (Linux, built and
         # current: adapters/_shared/injail/helper_bin.py); on a machine, or in a container's
         # root (started through the host's loader), its Python.
-        from harness.runtime import netjail
+        from harness.platform.linux import netjail
 
         relay_native = (helper_bin.binary(netjail_forward.__file__ if transparent else FORWARDER)
                         if not remote and root is None else None)
@@ -2073,7 +2073,7 @@ class Broker:
             mounts += more
             for k, v in given.items():
                 env[k] = f"{v}:{env['PATH']}" if k == "PATH" else env.get(k) or v
-            from harness.runtime import macos_seatbelt
+            from harness.platform.macos import macos_seatbelt
 
             # (Its own temporary and cache folders named in its grant, and gone when it ends.)
             suffix = env[macos_seatbelt.RUN_DIRS_ENV]
@@ -2333,11 +2333,11 @@ class Broker:
             return None
         if sys.platform == "win32":
             # Windows: the jail's launcher checks every program of the tree before it runs, as
-            # its debugger (harness.runtime.windows_exec_guard), with this run's risk service
+            # its debugger (harness.platform.windows.windows_exec_guard), with this run's risk service
             # and record, named in its plan. A launch that only marks processes for the check
             # (exec_check_marked) runs them confined only, as its plan's adapter says.
             from harness.entries import support
-            from harness.runtime import windows_exec_guard
+            from harness.platform.windows import windows_exec_guard
 
             win = getattr(got, "win", None)
             self._windows_needs(got, req)
@@ -2862,7 +2862,7 @@ class Broker:
     def _sweep(mark: str) -> list[int]:
         if sys.platform != "darwin" or not mark:
             return []
-        from harness.runtime import macos_process
+        from harness.platform.macos import macos_process
 
         return macos_process.sweep(mark)
 
@@ -2981,8 +2981,8 @@ class Broker:
                 if win is not None:
                     # Windows: its launcher reads the environment from the one handle it
                     # inherits (named in its plan), and holds the job every process of the
-                    # jail is in (harness.runtime.windows_jail).
-                    from harness.runtime import windows_jail
+                    # jail is in (harness.platform.windows.windows_jail).
+                    from harness.platform.windows import windows_jail
 
                     proc = windows_jail.popen(
                         win, env_r, env={**START_ENV, **bus},
@@ -3144,7 +3144,7 @@ class Broker:
             with self._lock:
                 self._procs.discard(proc)
             if win is not None:
-                from harness.runtime import windows_jail
+                from harness.platform.windows import windows_jail
 
                 windows_jail.ended(proc.pid)
             if screen is not None:
@@ -4088,7 +4088,7 @@ def _windows_system_folders() -> list[Path]:
 # Returns: ``mounts`` (the jail arguments giving ``pack``'s host its tools: _pack_tool_mounts)
 #   where, on Windows, each tool link whose program a host could not run by the tool's name
 #   (a script, or a program of another name: Windows runs only an .exe by name) leads instead to
-#   a program of the tool's name (harness.runtime.windows_launcher) that runs it as its #! line
+#   a program of the tool's name (harness.platform.windows.windows_launcher) that runs it as its #! line
 #   says (packs.windows_command), written in a folder beside ``private_tmp`` for that pack,
 #   read-only in the jail.
 #   ``made_for``, when given, is filled with each program written, by its tool's file
@@ -4097,7 +4097,7 @@ def _windows_system_folders() -> list[Path]:
 def _windows_tool_programs(pack, mounts, private_tmp: Path,
                            made_for: dict[str, str] | None = None) -> list[tuple[str, ...]]:
     from harness.entries import packs
-    from harness.runtime import windows_launcher
+    from harness.platform.windows import windows_launcher
 
     links = [m for m in mounts if m[0] == "--symlink" and len(m) == 3
              and m[2].startswith(packs.TOOLS_INSIDE + "/")]
@@ -4149,7 +4149,7 @@ def _program_key(path: str) -> str:
 
 # Returns: The folders a jail's PATH names for the tools ``mounts`` link (each a "--symlink"
 #   into packs.TOOLS_INSIDE): that one folder, or on Windows, where a jail makes no link (each
-#   link's place is only renamed, harness.runtime.windows_jail), the folder each tool really
+#   link's place is only renamed, harness.platform.windows.windows_jail), the folder each tool really
 #   is in, in their order.
 def _tools_path(mounts) -> list[str]:
     from harness.entries.packs import TOOLS_INSIDE
@@ -4240,7 +4240,7 @@ def _container_root(m) -> tuple[jail.Root | None, dict[str, str]]:
 # Returns: The jail arguments giving an entry this computer's GPU (harness.runtime.gpu)
 #   when its manifest asks for it and there is one; none otherwise. On Windows the jail's GPU
 #   group (windows_jail.GPU_MOUNT) when this PC has a hardware display adapter
-#   (harness.runtime.windows_gpu): an AppContainer reaches it through the graphics kernel with
+#   (harness.platform.windows.windows_gpu): an AppContainer reaches it through the graphics kernel with
 #   nothing granted, so the group only records that the run was given it.
 # Errors: Refused when it requires a GPU and there is none it may use.
 def _gpu_mounts(m) -> list[tuple[str, ...]]:
@@ -4250,7 +4250,7 @@ def _gpu_mounts(m) -> list[tuple[str, ...]]:
     if mode == "none":
         return []
     if sys.platform == "win32":
-        from harness.runtime import windows_gpu, windows_jail
+        from harness.platform.windows import windows_gpu, windows_jail
 
         why = windows_gpu.problem()
         if why:

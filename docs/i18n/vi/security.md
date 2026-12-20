@@ -249,9 +249,9 @@ với home rỗng và thư mục riêng. Một client tự gọi nhà cung cấp
 bị tắt, nên model không có shell ở đó.
 
 Trên macOS, jail tương tự là một chính sách Seatbelt mặc định từ chối mọi thứ, được khởi động bởi
-`sandbox-exec` dưới quyền bạn (`harness/runtime/macos_jail.py`); trên Windows, đó là một
+`sandbox-exec` dưới quyền bạn (`harness/platform/macos/macos_jail.py`); trên Windows, đó là một
 AppContainer riêng cho lần khởi chạy, nằm trong một job object
-(`harness/runtime/windows_jail.py`). Cả hai đều không có namespace, nên những gì bubblewrap
+(`harness/platform/windows/windows_jail.py`). Cả hai đều không có namespace, nên những gì bubblewrap
 làm bằng cách sắp đặt thì ở đây được làm bằng cách nêu tên, và những gì nền tảng không có
 cách biểu đạt thì bị từ chối trước khi bất cứ thứ gì khởi động. Xem [macos.md](../../install/macos.md)
 và [windows.md](../../install/windows.md).
@@ -378,7 +378,7 @@ lượt chạy:
   ứng dụng bạn đã xác nhận, trên bất kỳ cổng nào.
 * **Web công khai.** Một mục phải tự đọc các trang công khai bất kỳ
   (manifest `network.web: public`) nhận một network namespace có lối ra duy nhất
-  là cổng của lượt chạy (`harness/runtime/netjail.py`): chỉ địa chỉ công khai,
+  là cổng của lượt chạy (`harness/platform/linux/netjail.py`): chỉ địa chỉ công khai,
   cổng 80 và 443, mỗi kết nối được tính vào giới hạn web của lượt chạy và
   được ghi lại.
 * **Client riêng của một gói với phiên đăng nhập riêng** (Claude Code trên gói Claude)

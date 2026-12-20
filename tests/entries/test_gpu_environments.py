@@ -43,9 +43,9 @@ SH_UV = pytest.mark.skipif(sys.platform == "win32",
 # Fakes this computer's GPU as ``nodes`` (the GPU device node names a Linux jail is given) say
 # it: an NVIDIA one when they hold its control node and a GPU's node (install.nvidia_here), on
 # Windows then an NVIDIA display adapter Windows lists with NVIDIA's CUDA driver in System32
-# (harness.runtime.windows_gpu), else an Intel one without it.
+# (harness.platform.windows.windows_gpu), else an Intel one without it.
 def fake_gpu(monkeypatch, nodes) -> None:
-    from harness.runtime import windows_gpu
+    from harness.platform.windows import windows_gpu
 
     monkeypatch.setattr(gpu, "devices", lambda: gpu.Devices(
         nodes=tuple(Path("/dev") / n for n in nodes)))
