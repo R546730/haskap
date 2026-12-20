@@ -1402,6 +1402,9 @@ class Broker:
             if browser is None:
                 raise Refused(f"{entry.manifest.name} needs a browser, and none was started "
                               "for it")
+            # (Its forwarder to the browser natively where the binary is chosen for it; on a
+            # machine, or in a container's root, its Python.)
+            browser_native = helper_bin.binary(FORWARDER) if not remote and root is None else None
             if sys.platform == "darwin":
                 # On a Mac a Seatbelt policy cannot hold a listener to loopback, so there is no
                 # in-jail forwarder and nothing is bound in: the relay itself listens on a
@@ -1414,10 +1417,10 @@ class Broker:
                                   "relay must be started before its jail is built")
                 endpoints.append(at)
             else:
-                mounts += browser.mounts()
+                mounts += browser.mounts(browser_native)
             for k, v in browser.env().items():
                 env.setdefault(k, v)
-            argv = browser.wrap(argv, _system_python())
+            argv = browser.wrap(argv, _system_python(), browser_native)
         # A confirmed target app on this computer's loopback (the run's network target: a
         # server the person runs here): a listener on its port in the jail's own loopback,
         # carried to the way out as a CONNECT to exactly it (injail/target_forward.py).

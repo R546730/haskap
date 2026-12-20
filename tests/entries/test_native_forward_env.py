@@ -230,3 +230,15 @@ def test_a_real_jail_starts_its_program_and_way_out_the_same(tmp_path, native):
         done.stderr.decode()[-2000:]
     assert said["env"] == given
     assert ("haskap-helper" in said["relay"]) == native, said["relay"]
+
+
+def test_the_browsers_forwarder_starts_natively_beside_the_entry():
+    from harness.runtime import browser_relay
+
+    if browser_relay.MAC:
+        pytest.skip("a Mac jail reaches the relay at its loopback address")
+    argv = browser_relay.BrowserService.wrap(["prog"], PYTHON, str(BINARY))
+    assert argv == [str(BINARY), f"{jail.RELAY_DIR}/claude_forward.py",
+                    str(browser_relay.CDP_PORT), browser_relay.CDP_INSIDE, "--", "prog"]
+    assert browser_relay.BrowserService.wrap(["prog"], PYTHON)[:3] == [
+        PYTHON, "-I", browser_relay.FORWARD_INSIDE]
