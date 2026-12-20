@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from harness.entries import install, needs, registry, support
+from harness.entries import manifest as manifest_mod
 from harness.runtime import memory_limit
 
 SIGKILL = getattr(signal, "SIGKILL", signal.SIGTERM)   # Windows has none: its SIGTERM ends a process at once
@@ -30,8 +31,10 @@ POSIX_GROUPS = pytest.mark.skipif(sys.platform == "win32",
                                          "(os.getpgrp, os.killpg), which Windows has none of")
 
 
+# (Read from its file, so a manifest's per-platform needs, sandbox.platform_needs, are this
+# computer's as the test sees it: a Mac's under on_a_mac.)
 def _m(entry_id):
-    return registry.get(entry_id).manifest
+    return manifest_mod.load(registry.get(entry_id).adapter_dir / "manifest.yaml")
 
 
 # This process seen as the Mac app with its sandbox ready: platform, sandbox-exec, Chrome
@@ -42,6 +45,9 @@ def on_a_mac(monkeypatch):
 
     monkeypatch.setattr(support.sys, "platform", "darwin")
     monkeypatch.setattr(install, "platform_key", lambda: "darwin-arm64")
+    # Its manifests read as on a Mac too: each platform's own needs (sandbox.platform_needs).
+    monkeypatch.setattr(manifest_mod, "_platform_key", lambda: "darwin-arm64")
+    monkeypatch.setattr(manifest_mod, "_LOADED", {})
     monkeypatch.setattr(macos_jail, "problem", lambda: "")
     real_access = os.access
     monkeypatch.setattr(os, "access", lambda p, m: True if str(p) == "/usr/bin/sandbox-exec"
@@ -307,6 +313,8 @@ def test_linux_keeps_its_relay(monkeypatch, tmp_path):
     from harness.runtime import browser_relay
 
     monkeypatch.setattr(browser_relay, "MAC", False)
+    # (Linux's: Windows serves its relay into the jail another way, harness.runtime.windows_jail.)
+    monkeypatch.setattr(browser_relay, "WIN", False)
     svc = browser_relay.BrowserService(Path("/bin/true"), record=None, downloads=tmp_path,
                                        local=True, parent=tmp_path)
     assert svc.env() == {browser_relay.CDP_ENV: f"http://127.0.0.1:{browser_relay.CDP_PORT}"}
