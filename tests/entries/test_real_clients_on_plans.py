@@ -157,8 +157,9 @@ def test_the_real_client_runs_rehosted_on_a_plan(request, tmp_path, monkeypatch,
         plan = entry_run.load_runner(entry).prepare(ctx)
         env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path / "scratch"), **plan.env}
         env.setdefault("HASKAP_RISK_SOCKET", risk.path)
+        argv, env = _real.launch_here(list(plan.argv), env, tmp_path / "scratch")
         try:
-            r = subprocess.run(list(plan.argv), env=env, cwd=plan.chdir, capture_output=True,
+            r = subprocess.run(argv, env=env, cwd=plan.chdir, capture_output=True,
                                text=True, timeout=240, stdin=subprocess.DEVNULL, check=False)
         finally:
             beat.set()
@@ -169,6 +170,6 @@ def test_the_real_client_runs_rehosted_on_a_plan(request, tmp_path, monkeypatch,
     said = f"{entry_id} on {plan_id}: exit {r.returncode}\n{r.stdout[-3000:]}\n{r.stderr[-2000:]}"
     assert r.returncode == 0, said
     assert risk.asked == [PROOF_CMD], (risk.asked, said)
-    assert (tmp_path / "ws" / "proof.txt").read_text(encoding="utf-8").strip() == sp.PROOF, said
+    assert _real.written(tmp_path / "ws" / "proof.txt").strip() == sp.PROOF, said
     assert calls and all(c.status == 200 and c.billing == "subscription" for c in calls), calls
     assert all(c.provider == route for c in calls), calls

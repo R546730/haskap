@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import threading
 from types import SimpleNamespace
@@ -76,6 +77,41 @@ def risk():
     os.rmdir(folder)
 
 
+# Returns: The launch ``argv`` and environment ``env`` of a plan as they start outside a jail on
+#   this computer. On Linux and macOS as they are. On Windows as Windows' jail starts them
+#   (harness.runtime.windows_jail): the system Python a Linux jail runs its helpers with
+#   (Claude Code's stream keeper) is the trusted interpreter, and Windows' own folders
+#   (SystemRoot, without which no program here opens a socket), its program extensions and a
+#   home, application data and temporary folders of the run's scratch ``scratch`` are given,
+#   so neither client reads the person's own.
+def launch_here(argv: list[str], env: dict[str, str], scratch) -> tuple[list[str],
+                                                                         dict[str, str]]:
+    if sys.platform != "win32":
+        return argv, env
+    from harness.runtime import windows_jail
+
+    if argv and argv[0] == windows_jail.SYSTEM_PYTHON:
+        argv = [sys.executable, *argv[1:]]
+    root = os.environ.get("SystemRoot", "C:\\Windows")
+    places = {"USERPROFILE": scratch, "APPDATA": scratch / "AppData" / "Roaming",
+              "LOCALAPPDATA": scratch / "AppData" / "Local", "TEMP": scratch / "tmp",
+              "TMP": scratch / "tmp"}
+    for p in places.values():
+        p.mkdir(parents=True, exist_ok=True)
+    return argv, {"SystemRoot": root, "windir": root,
+                  "ComSpec": os.path.join(root, "System32", "cmd.exe"),
+                  "PATHEXT": os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD"),
+                  **{k: str(v) for k, v in places.items()}, **env}
+
+
+# Returns: The text of the file ``path`` a client's shell wrote: UTF-8, or UTF-16 by its byte
+#   order mark, which Windows PowerShell's `>` (Codex's shell there) writes.
+def written(path) -> str:
+    raw = path.read_bytes()
+    return raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") \
+        else raw.decode("utf-8-sig")
+
+
 @pytest.mark.parametrize("entry_id,provider,model", CELLS)
 def test_the_real_client_runs_translated(tmp_path, monkeypatch, risk, entry_id, provider, model):
     if not _installed(entry_id):
@@ -123,7 +159,8 @@ def test_the_real_client_runs_translated(tmp_path, monkeypatch, risk, entry_id, 
             # check's socket as the jail names it (harness.entries.broker).
             env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path / "scratch"), **plan.env}
             env.setdefault("HASKAP_RISK_SOCKET", risk.path)
-            r = subprocess.run(list(plan.argv), env=env, cwd=plan.chdir, capture_output=True,
+            argv, env = launch_here(list(plan.argv), env, tmp_path / "scratch")
+            r = subprocess.run(argv, env=env, cwd=plan.chdir, capture_output=True,
                                text=True, timeout=180, stdin=subprocess.DEVNULL, check=False)
             calls = list(p.state.calls)
     finally:
@@ -133,6 +170,6 @@ def test_the_real_client_runs_translated(tmp_path, monkeypatch, risk, entry_id, 
     assert r.returncode == 0, said
     assert sp.SEEN and not [s["refused"] for s in sp.SEEN if s["refused"]], said
     assert risk.asked == [f"echo {sp.PROOF} > proof.txt"], (risk.asked, said)
-    assert (tmp_path / "ws" / "proof.txt").read_text(encoding="utf-8").strip() == sp.PROOF, said
+    assert written(tmp_path / "ws" / "proof.txt").strip() == sp.PROOF, said
     assert all(c.status == 200 and c.provider == provider for c in calls), calls
     assert token not in json.dumps(sp.SEEN)
