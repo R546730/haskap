@@ -75,8 +75,8 @@ class BaseImagePinTests(unittest.TestCase):
         # be copied into the build stage, or the image's Rust build stops.
         entry = ROOT / 'harness/platform/shared/sandbox-helpers/src/entry.rs'
         crate = entry.parent
-        embedded = sorted({os.path.normpath(crate / rel).removeprefix(str(ROOT) + os.sep)
-                           for rel in re.findall(r'include_bytes!\("([^"]+)"\)', entry.read_text())})
+        embedded = sorted({Path(os.path.normpath(crate / rel)).relative_to(ROOT).as_posix()
+                           for rel in re.findall(r'include_bytes!\("([^"]+)"\)', entry.read_text(encoding='utf-8'))})
         self.assertTrue(embedded)
         stage = (BACKEND / 'Dockerfile').read_text(encoding="utf-8").split('\nFROM ')[1]
         copied = [w for line in stage.replace('\\\n', ' ').splitlines()
