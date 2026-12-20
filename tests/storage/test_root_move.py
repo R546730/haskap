@@ -189,7 +189,10 @@ def test_a_moved_root_is_found_and_its_git_and_sessions_repaired(tmp_path, monke
     assert reloc["from"] == str(root) and reloc["to"] == str(moved) and reloc["problems"] == []
     copy = moved / "copies" / layout["copy"].name
     wt = copy / ".haskap-worktrees" / "builder-a"
-    assert f"worktree {wt}" in _git(copy, "worktree", "list", "--porcelain").stdout
+    # (Git on Windows lists "C:/..." with forward slashes: compared in the system's own form.)
+    listed = _git(copy, "worktree", "list", "--porcelain").stdout.splitlines()
+    assert str(wt) in {os.path.normpath(line[len("worktree "):]) for line in listed
+                       if line.startswith("worktree ")}
     assert _git(wt, "status", "--porcelain").stdout == "?? work.txt\n"
     origin = moved / "clones" / "acme" / "widgets"
     assert _git(copy, "remote", "get-url", "origin").stdout.strip() == str(origin)
@@ -204,6 +207,17 @@ def test_a_moved_root_is_found_and_its_git_and_sessions_repaired(tmp_path, monke
     handed = json.loads(storage.moves_env()[storage.MOVES_ENV])
     assert [str(root), str(moved)] in handed["relocated"]
     assert root_move.note_location()["relocations"] == m["relocations"], "found once"
+
+
+# Checks that a path git wrote is compared in the system's own form: on Windows git's
+#   "C:/..." becomes "C:\\..." (so it names an earlier place recorded with backslashes),
+#   elsewhere it is left as it is.
+def test_a_path_git_wrote_is_read_in_the_systems_own_form():
+    if os.name == "nt":
+        assert root_move._from_git("C:/data/root/copies/x/.git") == r"C:\data\root\copies\x\.git"
+        assert root_move._names_old(root_move._from_git("C:/data/root/copies/x"), [r"C:\data\root"])
+    else:
+        assert root_move._from_git("/data/root/copies/x/.git") == "/data/root/copies/x/.git"
 
 
 # Checks that ensure_home creates the root with config and state at mode 0700 and writes its

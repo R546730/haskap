@@ -288,13 +288,21 @@ def _names_old(value: str, olds) -> bool:
     return any(value == o or value.startswith((o + "/", o + os.sep)) for o in olds)
 
 
+# Returns a path git wrote (a worktree it lists, a worktree's recorded gitdir) in this
+# system's own form: on Windows git writes "C:/..." with forward slashes, while the folder's
+# earlier paths are recorded with backslashes, so it is normalised before it is compared
+# with or mapped through them. Elsewhere the path is returned unchanged.
+def _from_git(path: str) -> str:
+    return os.path.normpath(path) if os.name == "nt" else path
+
+
 # Checks every repository under root after a move, with confined git.
 # Inputs: olds are the earlier paths of the folder.
 # Returns: (problems, {"repositories": count, "worktrees": linked worktrees seen}).
 # Errors: through harness.runtime.host_git.run_confined (ConfinementRefused, GitUnsafe).
 # Side effects: Runs git worktree repair (writable: the repository alone) in each
 #   repository, then git worktree list and git status in each repository and worktree
-#   (no writable paths). Reads .git/config.
+#   (no writable paths; a worktree may read the repository's .git). Reads .git/config.
 # A problem is a failed git command, a registered worktree in an earlier place or missing,
 # or a remote url/pushurl that still names an earlier place. A repository whose repair or
 # list fails is not checked further.
@@ -315,7 +323,7 @@ def _git_check(root: Path, olds: list[str]) -> tuple[list[str], dict]:
         if listed.returncode != 0:
             problems.append(f"{repo}: git worktree list failed: {listed.stderr.strip()[:200]}")
             continue
-        trees = [line[len("worktree "):] for line in listed.stdout.splitlines()
+        trees = [_from_git(line[len("worktree "):]) for line in listed.stdout.splitlines()
                  if line.startswith("worktree ")]
         for wt in trees:
             if _names_old(wt, olds):
@@ -326,7 +334,11 @@ def _git_check(root: Path, olds: list[str]) -> tuple[list[str], dict]:
                 continue
             if Path(wt).resolve() != repo.resolve():
                 summary["worktrees"] += 1
-            st = host_git.run_confined(Path(wt), "--no-optional-locks", "status", "--porcelain")
+            # A linked worktree's history is in the repository's own .git, which a native
+            # policy (Windows, macOS) does not let it read unless named: named from the
+            # repository being checked, read only, not from the worktree's .git pointer.
+            st = host_git.run_confined(Path(wt), "--no-optional-locks", "status", "--porcelain",
+                                       readable=(repo / ".git",))
             if st.returncode != 0:
                 problems.append(f"git status fails in {wt}: "
                                 f"{(st.stderr or st.stdout).strip()[:200]}")
@@ -372,7 +384,8 @@ def _git_repair(root: Path, olds: list[str], pairs: list[tuple[str, str]],
         moved = []
         for gitdir_file in sorted((repo / ".git" / "worktrees").glob("*/gitdir")):
             try:
-                target = gitdir_file.read_text(encoding="utf-8", errors="replace").strip()
+                target = _from_git(gitdir_file.read_text(encoding="utf-8",
+                                                         errors="replace").strip())
             except OSError:
                 continue
             now = storage.map_path(target, pairs)
