@@ -402,3 +402,20 @@ def _writable_source(source_dir: Path, m, rel: str = "") -> Path:
         alt.mkdir(parents=True)
         shutil.copyfile(record, mine)
     return alt
+
+
+# Returns: ``path`` relative to the checkout (``base`` when given), as forward-slashed text: a
+#   place in a source fetched under $HASKAP_UPSTREAM_ROOT (_writable_source) named where it
+#   stands in the checkout, as that root holds each source at the checkout's own path.
+# Errors: ValueError for a path in neither.
+def checkout_path(path: Path, base: Path | None = None) -> str:
+    import os
+
+    path = Path(path)
+    try:
+        return path.relative_to(root(base)).as_posix()
+    except ValueError:
+        alt_root = os.environ.get(UPSTREAM_ROOT_ENV)
+        if not alt_root:
+            raise
+        return path.relative_to(alt_root).as_posix()

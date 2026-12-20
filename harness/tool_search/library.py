@@ -128,11 +128,19 @@ def read_skills(base: Path | None = None) -> dict:
     return doc
 
 
+# Returns: ``path``'s key in the library's order of files: its names from the top, case kept
+#   (what sorting a PosixPath compares), so a library generated on Windows lists them as one
+#   generated on Linux does.
+def _in_order(path: Path) -> list[str]:
+    return path.as_posix().split("/")
+
+
 # Returns: What the pinned upstream folder of entry e holds: [{"name", "description", "path"}]
 #   for each SKILL.md (the first of two with the same name), path relative to the checkout
-#   (root); None when its source is not fetched here (only its pin record is).
+#   (root; a source fetched under $HASKAP_UPSTREAM_ROOT by its place in the checkout,
+#   registry.checkout_path); None when its source is not fetched here (only its pin record is).
 def from_source(e, root: Path) -> list[dict] | None:
-    from harness.entries import upstream
+    from harness.entries import registry, upstream
 
     if e.source_dir is None:
         return []
@@ -140,8 +148,6 @@ def from_source(e, root: Path) -> list[dict] | None:
     if other:
         # A pack whose skills are another entry's (pack.skills_from): the skills it offers,
         # from that entry's pinned source.
-        from harness.entries import registry
-
         found = registry.get(other)
         src = found.source_dir if found is not None else None
         if src is None or not src.is_dir() or upstream.missing_source(src):
@@ -150,14 +156,16 @@ def from_source(e, root: Path) -> list[dict] | None:
     else:
         if not e.source_dir.is_dir() or upstream.missing_source(e.source_dir):
             return None
-        files = sorted(e.source_dir.rglob("SKILL.md"))
+        # (In one order on every system: name by name, case kept, as Linux sorts paths, never
+        # in Windows' case-blind order, so the first of two skills of one name is the same.)
+        files = sorted(e.source_dir.rglob("SKILL.md"), key=_in_order)
         # And each non-free part's own copy (manifest nonfree_parts), its skills beside the
         # entry's.
         for part in e.manifest.nonfree_parts:
             d = e.part_dir(part)
             if not d.is_dir() or upstream.missing_source(d):
                 return None
-            files += sorted(d.rglob("SKILL.md"))
+            files += sorted(d.rglob("SKILL.md"), key=_in_order)
     # A skill the manifest lists under its plugin's name, as two of its plugins name a skill
     # alike (harness.entries.packs.qualified: Knowledge Work's sales-call-prep), is read under
     # that name.
@@ -181,7 +189,7 @@ def from_source(e, root: Path) -> list[dict] | None:
             continue
         seen.add(name)
         out.append({"name": name, "description": description,
-                    "path": f.relative_to(root).as_posix()})
+                    "path": registry.checkout_path(f, root)})
     return out
 
 

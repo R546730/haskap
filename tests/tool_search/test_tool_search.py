@@ -13,6 +13,8 @@ import json
 import math
 import re
 
+import pytest
+
 from harness.entries import areas, manifest
 from harness.haskap_agents import tool_search as ts
 from harness.haskap_agents import tools
@@ -331,6 +333,36 @@ def test_the_planner_is_told_to_search_first():
 # The shipped skills file is what the pinned sources give: each listed entry with a source has
 # its row, made for the commit its upstream record pins (and its manifest), with its licence
 # area; where the sources are fetched here, making it again changes nothing.
+# A skill's path is where it stands in the checkout, also for a source fetched under
+# $HASKAP_UPSTREAM_ROOT (a worktree sharing another checkout's sources, the Mac app's data).
+def test_a_skill_path_is_its_place_in_the_checkout_wherever_its_source_was_fetched(
+        tmp_path, monkeypatch):
+    from harness.entries import registry, upstream
+
+    here = registry.root() / "catalog_upstream" / "x" / "SKILL.md"
+    assert registry.checkout_path(here) == "catalog_upstream/x/SKILL.md"
+    monkeypatch.delenv(upstream.UPSTREAM_ROOT_ENV, raising=False)
+    with pytest.raises(ValueError):
+        registry.checkout_path(tmp_path / "catalog_upstream" / "x" / "SKILL.md")
+    monkeypatch.setenv(upstream.UPSTREAM_ROOT_ENV, str(tmp_path))
+    assert registry.checkout_path(tmp_path / "catalog_upstream" / "x" / "SKILL.md") == \
+        "catalog_upstream/x/SKILL.md"
+    with pytest.raises(ValueError):
+        registry.checkout_path(tmp_path.parent / "elsewhere" / "SKILL.md")
+
+
+# A source's skill files are taken in Linux's order of paths on every system (name by name, case
+# kept), so the first of two skills of one name is the same skill on Windows, whose own order of
+# paths is case-blind (frontend-slides' top SKILL.md before its plugin's copy).
+def test_a_sources_skill_files_are_taken_in_one_order_on_every_system():
+    from pathlib import Path
+
+    names = ["a/plugins/x/SKILL.md", "a-b/SKILL.md", "a/capy/SKILL.md", "a/SKILL.md"]
+    got = sorted((Path(n) for n in names), key=library._in_order)
+    assert [p.as_posix() for p in got] == ["a/SKILL.md", "a/capy/SKILL.md",
+                                           "a/plugins/x/SKILL.md", "a-b/SKILL.md"]
+
+
 def test_the_shipped_skills_match_the_upstream_records():
     from harness.entries import registry, upstream
 
@@ -360,7 +392,7 @@ def test_the_shipped_skills_match_the_upstream_records():
             if "source is not fetched yet" not in str(exc):
                 raise
             continue
-        roots = (source.relative_to(registry.root()).as_posix(),
+        roots = (registry.checkout_path(source),
                  *(manifest.part_path(m, p) for p in m.nonfree_parts))
         assert all(s["path"].startswith(roots) for s in row["skills"]), entry_id
     doc, behind = library.generate()
