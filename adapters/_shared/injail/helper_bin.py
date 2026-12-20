@@ -22,7 +22,9 @@
 #   scripts. On Linux only, it also stands in for the relays a jail starts behind: a
 #   transparent way out's (harness/runtime/netjail_forward.py; harness.entries.broker gives it
 #   to harness.runtime.jail.Forward), a live preview's or webhooks' (preview_bridge.py) and a
-#   target app's (target_forward.py), which the broker starts and binds itself.
+#   target app's (target_forward.py), which the broker starts and binds itself; and for the
+#   hooks that run a working copy's own agent hooks (project_hook.py, claude_project_hook.py,
+#   copilot_project_hook.py: the commands project_config.py and claude_settings.py write).
 #   The broker binds the chosen binary read-only into every jail that has this folder
 #   (harness.entries.broker), at the same path, so commands built here run inside.
 # Used by: the runners and modules that start these helpers (adapters/*/runner.py,
@@ -58,6 +60,9 @@ HELPERS = {
     "netjail_forward.py": (RUNTIME, ("linux",)),
     "preview_bridge.py": (HERE, ("linux",)),
     "target_forward.py": (HERE, ("linux",)),
+    "project_hook.py": (HERE, ("linux",)),
+    "claude_project_hook.py": (HERE, ("linux",)),
+    "copilot_project_hook.py": (HERE, ("linux",)),
 }
 # The modules those scripts import, which the binary was built from too.
 MODULES = {"risk_client.py": HERE, "confine.py": HERE}

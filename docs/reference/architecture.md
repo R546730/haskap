@@ -57,6 +57,7 @@ itself from the command lines its runner writes into the agent's settings:
 | `tool_shell.py` (with `confine.py`) | each command Claude Code's, goose's or Roo Code's shell runs, Bernstein's own commands, Copilot CLI's extensions | `CLAUDE_CODE_SHELL_PREFIX`, `GOOSE_SHELL`, Haskap's confined shell |
 | `checked_shell.py` (with `confine.py`, `risk_client.py`) | each command line of an agent whose shell is Haskap's checked shell (interactive Codex, Copilot CLI's terminal, project hooks and tool commands) | Haskap's checked shell (`bash`) |
 | `hook_check.py` | each command hook of a skill pack's Claude Code plugin | the hook's command |
+| `claude_project_hook.py`, `copilot_project_hook.py`, `project_hook.py` (with `risk_client.py`; Linux) | each of a working copy's own Claude Code, Codex, Copilot CLI or Gemini CLI hooks that may decide a tool call (and every Gemini CLI one) | the hook's command, which runs its line through the checked shell and keeps of its answer what Haskap's controls allow |
 
 Each is a Python script, started by the system Python (`/usr/bin/python3 -I`). Python's start
 takes about 18 ms on a fast idle computer and 60 ms or more on a busy laptop, and a tool call
@@ -72,6 +73,12 @@ Python. A runner chooses the binary (`adapters/_shared/injail/helper_bin.py`) on
 present, a static program for this machine, and built from exactly the scripts in the
 checkout (`haskap-helper --references`), and only for a script in that folder; otherwise it
 writes the Python command lines as before. `HASKAP_HELPERS=python` forces the scripts.
+
+The three project hooks each run the project's own hook as a child process, so a call costs
+their start plus the hook's: on a 32-core computer about 29 ms with the Python and 3 ms with the
+binary for a hook that only prints its answer. Gemini CLI's (`project_hook.py`) acts natively only
+for a hook list shaped as Haskap writes it (`project_config.py`); for any other it starts the
+Python before reading anything, so a broken list is reported in the Python's own words.
 
 **The transparent way out's relay.** On Linux, `haskap-helper` also stands in for
 `harness/runtime/netjail_forward.py`, the relay a jail whose tools reach the public web
@@ -146,6 +153,7 @@ binary differs only where the Python interpreter itself, not the script, decides
   `RecursionError` without saying whether an array or an object was being read. Addresses are
   read as glibc's `inet_aton` reads them in every build, musl's included. The relays'
   comparisons are `tests/entries/test_native_netjail_forward.py` and
-  `tests/entries/test_native_relays.py`.
+  `tests/entries/test_native_relays.py`, the project hooks'
+  `tests/entries/test_native_project_hooks.py`.
 
 `native/helpers/bench.py` measures each helper both ways.

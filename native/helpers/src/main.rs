@@ -12,7 +12,9 @@
 //   a jail starts behind: harness/runtime/netjail_forward.py (a transparent way out's),
 //   preview_bridge.py (a live preview's, or webhooks') and target_forward.py (a target app's),
 //   each `haskap-helper <dir>/<name>.py ARGS` (netjail_forward.rs, preview_bridge.rs,
-//   target_forward.rs, sharing relay.rs).
+//   target_forward.rs, sharing relay.rs); and, on Linux, the hooks that run a working copy's own
+//   agent hooks: project_hook.py, claude_project_hook.py and copilot_project_hook.py
+//   (project_hook.rs, claude_project_hook.rs, copilot_project_hook.rs, sharing hook_answer.rs).
 //   `haskap-helper --version` says which Python's tables it carries;
 //   `haskap-helper --references` prints the SHA-256 of each embedded script, for Haskap's
 //   runners to check the binary against the checkout before choosing it
@@ -38,7 +40,15 @@ mod meter;
 #[cfg(target_os = "linux")]
 mod netjail_forward;
 #[cfg(target_os = "linux")]
+mod claude_project_hook;
+#[cfg(target_os = "linux")]
+mod copilot_project_hook;
+#[cfg(target_os = "linux")]
+mod hook_answer;
+#[cfg(target_os = "linux")]
 mod preview_bridge;
+#[cfg(target_os = "linux")]
+mod project_hook;
 #[cfg(target_os = "linux")]
 mod relay;
 #[cfg(target_os = "linux")]

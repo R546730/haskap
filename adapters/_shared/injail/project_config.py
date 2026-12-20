@@ -31,9 +31,10 @@ import shlex
 from pathlib import Path
 
 try:
-    from . import claude_settings
-except ImportError:  # (run beside it in a jail, not as a package)
+    from . import claude_settings, helper_bin
+except ImportError:  # (run beside them in a jail, not as a package)
     import claude_settings
+    import helper_bin
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOOK = os.path.join(HERE, "project_hook.py")
@@ -196,8 +197,7 @@ def hook_command(spec, hook_id: str) -> str:
             json.dumps(spec, separators=(",", ":")).encode("utf-8")).decode("ascii")
     else:
         target = str(spec)
-    return (f"/usr/bin/python3 -I {shlex.quote(HOOK)} {shlex.quote(target)} "
-            f"{shlex.quote(hook_id)}")
+    return helper_bin.command(HOOK, target, hook_id)
 
 
 # Variables a project hook's own "env" may not set: what would change how Haskap's runner or
@@ -603,8 +603,7 @@ def _copilot_hook(event: str, h, shell, root: Path, claude: bool,
         return None, (f"its {event} hook of type {kind!r} (only command hooks are given, each "
                       "run by Haskap's checked shell)")
     if event in COPILOT_DECIDING:
-        run = (f"/usr/bin/python3 -I {shlex.quote(COPILOT_HOOK_FILTER)} "
-               f"{shlex.quote(str(shell))} -- {shlex.quote(line)}")
+        run = helper_bin.command(COPILOT_HOOK_FILTER, str(shell), "--", line)
     else:
         run = f"{shlex.quote(str(shell))} -c {shlex.quote(line)}"
     drop = ("command", "bash", "powershell", "windows", "osx", "linux", "env", "cwd")
@@ -1298,9 +1297,7 @@ def codex_config(workspace, server, shell, risk_socket: str, own=(),
                     continue
                 line = h["command"]
                 if event in CODEX_DECIDING:
-                    command = (f"/usr/bin/python3 -I {shlex.quote(str(HOOK_FILTER))} "
-                               f"{shlex.quote(str(shell))} {shlex.quote(allowed)} -- "
-                               f"{shlex.quote(line)}")
+                    command = helper_bin.command(HOOK_FILTER, str(shell), allowed, "--", line)
                 else:
                     command = f"{shlex.quote(str(shell))} -c {shlex.quote(line)}"
                 kept.append("{type=\"command\", command=" + toml_string(command)
