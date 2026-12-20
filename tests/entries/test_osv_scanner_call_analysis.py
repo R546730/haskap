@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from adapters._shared import scanner
+from adapters._shared.jail_path import jail_path
 from harness.entries import broker, install, registry
 from harness.entries.contract import RunContext
 from tests.entries.test_scanner_entries import _osv_hosts, _ready, _tree, scan
@@ -141,7 +142,8 @@ def test_its_scan_runs_upstreams_call_analysis_with_the_pinned_go_first_on_its_p
     ctx = _ctx(tmp_path)
     plan = _osv().RUNNER.prepare(ctx)
     assert "--no-call-analysis" not in plan.argv and "--call-analysis" not in plan.argv
-    assert plan.env["PATH"] == f"{ctx.install_dir / 'go' / 'bin'}:/usr/bin:/bin"
+    # The system's programs after it, as every scanner's PATH ends (on Windows its System32).
+    assert plan.env["PATH"] == jail_path(ctx.install_dir / "go" / "bin", git=True)
     assert plan.argv[-1] == "." and plan.chdir == ctx.workspace
     # Nothing else of the person's, and no grant.
     assert set(plan.env) <= {"HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "TMPDIR", "LANG",
@@ -179,7 +181,7 @@ def test_its_rust_call_analysis_builds_a_copy_of_the_working_copy(tmp_path, monk
     command = argv[argv.index("--") + 1:]
     assert command[-1] == str(copy) and plan.chdir == copy
     assert "--call-analysis=rust" in command
-    assert plan.env["PATH"].split(":")[:2] == [str(rust / "rust" / "bin"),
+    assert plan.env["PATH"].split(os.pathsep)[:2] == [str(rust / "rust" / "bin"),
                                                 str(ctx.install_dir / "go" / "bin")]
     assert rust in plan.ro and copy.is_relative_to(ctx.scratch)
     # The working copy itself is untouched and still bound read-only.
