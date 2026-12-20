@@ -127,8 +127,10 @@ def test_its_manifest_pin_placement_risk_and_controls():
     import glob
     import os
 
+    # (Read from its source where Haskap keeps it, e.source_dir, which need not be this
+    # checkout's catalog_upstream.)
     plugins = {os.path.basename(os.path.dirname(f)) for f in glob.glob(str(
-        HERE / "catalog_upstream/hermes-agent/plugins/platforms/*/plugin.yaml"))}
+        e.source_dir / "plugins/platforms/*/plugin.yaml"))}
     others = {"hermes-" + p.replace("_", "-") for p in plugins} - {
         "hermes-telegram", "hermes-discord", "hermes-slack"}
     assert others and others <= set(m.accounts)
