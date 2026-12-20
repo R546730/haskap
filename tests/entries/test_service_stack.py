@@ -244,12 +244,17 @@ class _Upstream:
         self.srv = winsock_unix.unix_listen(str(path), 8)
         threading.Thread(target=self._loop, daemon=True).start()
 
+    # Answers each connection until its socket is closed (an accept failing before that, as
+    # the gate's may, loses only that connection).
     def _loop(self) -> None:
         while True:
             try:
                 c, _ = self.srv.accept()
             except OSError:
-                return
+                if self.srv.fileno() == -1:
+                    return
+                time.sleep(0.05)
+                continue
             with c:
                 method, target, headers, body = stack_gate._read_request(c)
                 msg = json.loads(body)
@@ -269,8 +274,13 @@ class _Upstream:
         self.srv.close()
 
 
+# How long a test waits for an answer on a Unix socket before it fails: a server that never
+# answers fails the test instead of holding the run.
+ANSWER_S = 60
+
+
 def _post(path: Path, body: bytes, *, method: str = "POST", target: str = "/mcp") -> bytes:
-    with unix_client.connect(str(path)) as s:
+    with unix_client.connect(str(path), timeout=ANSWER_S) as s:
         s.sendall(f"{method} {target} HTTP/1.1\r\nContent-Length: {len(body)}\r\n\r\n".encode()
                   + body)
         data = b""
@@ -334,6 +344,75 @@ def test_the_gate_takes_only_posts_of_one_message_to_its_endpoint(gate):
     assert b" 400 " in _post(gate.path, batch)
     assert b" 400 " in _post(gate.path, b"not json")
     assert gate.up.seen == [] and gate.asked == []
+
+
+# An accept that fails while the gate is open (a connection reset before it was taken, which
+# Winsock's AF_UNIX reports to the accept) loses only that connection: the next is still
+# answered, never left waiting in the socket's queue.
+def test_the_gate_answers_on_after_an_accept_fails(gate):
+    real = gate._srv
+
+    # Its listening socket, whose next accept fails once as a reset connection's does.
+    class Flaky:
+        failed = False
+
+        def accept(self):
+            if not Flaky.failed:
+                Flaky.failed = True
+                raise ConnectionResetError(10054, "a connection was reset before it was taken")
+            return real.accept()
+
+        def fileno(self):
+            return real.fileno()
+
+        def close(self):
+            real.close()
+
+    gate._srv = Flaky()
+    # (The accept already waiting takes this one; the next accept is the one that fails.)
+    assert b" 405 " in _post(gate.path, b"", method="GET")
+    with unix_client.connect(str(gate.path), timeout=15) as s:
+        s.sendall(b"GET /mcp HTTP/1.1\r\nContent-Length: 0\r\n\r\n")
+        data = b""
+        while chunk := s.recv(65536):
+            data += chunk
+    assert Flaky.failed and b" 405 " in data
+
+
+# A side that goes quiet ends its request with a message, never holding it: a host that sends
+# only part of its request is answered 408, and a stack's server that takes a request and
+# never answers, 504.
+def test_the_gate_ends_a_request_a_side_never_finishes(tmp_path, monkeypatch):
+    monkeypatch.setattr(stack_gate, "REQUEST_S", 1)
+    monkeypatch.setattr(stack_gate, "UPSTREAM_S", 1)
+    silent = winsock_unix.unix_listen(str(tmp_path / "silent.sock"), 4)
+    held = []
+
+    # The silent server: takes each connection and never answers it.
+    def take():
+        while True:
+            try:
+                held.append(silent.accept()[0])
+            except OSError:
+                return
+
+    threading.Thread(target=take, daemon=True).start()
+    g = stack_gate.Gate(tmp_path / "silent.sock", path="/mcp", tools=("export_shape",),
+                        code_tools={}, language="javascript", socket_dir=tmp_path)
+    try:
+        with unix_client.connect(str(g.path), timeout=ANSWER_S) as s:
+            s.sendall(b"POST /mcp HTTP/1.1\r\nContent-Length: 10\r\n\r\n{")
+            data = b""
+            while chunk := s.recv(65536):
+                data += chunk
+        assert b" 408 " in data and b"no whole request" in data
+        got = _post(g.path, _call("export_shape", {"shapeId": "page"}))
+        assert b" 504 " in got and b"did not answer" in got
+    finally:
+        g.close()
+        silent.close()
+        for c in held:
+            c.close()
 
 
 @pytest.mark.skipif(sys.platform == "win32",
@@ -490,7 +569,7 @@ def test_a_failed_step_is_named_and_the_stack_torn_down(tmp_path, monkeypatch):
 
 
 def _post_http(path: Path, request: str) -> bytes:
-    with unix_client.connect(str(path)) as s:
+    with unix_client.connect(str(path), timeout=ANSWER_S) as s:
         s.sendall(request.encode())
         data = b""
         while chunk := s.recv(65536):
