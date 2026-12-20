@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import shutil
 from pathlib import Path
-from types import SimpleNamespace
 
 from harness.entries import manifest as manifest_mod
 from harness.entries import registry
@@ -81,7 +80,9 @@ def test_an_install_state_change_is_seen_at_once(monkeypatch):
     monkeypatch.setattr(install, "installed",
                         lambda e: Path("/installed") if here["installed"] else None)
     monkeypatch.setattr(sizes, "estimate", lambda entry_id, here=True: 123)
-    e = SimpleNamespace(id="claude-code")
+    # (The catalog's own entry: its state is read from its manifest too, such as whether it is
+    # installed only on the machine it runs on, install.on_its_machine.)
+    e = registry.get("claude-code")
     assert install_queue.state_of(e)["state"] == "not_installed"
     here["installed"] = True
     got = install_queue.state_of(e)
