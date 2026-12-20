@@ -603,9 +603,13 @@ def test_offline_it_fails_and_invents_nothing(tmp_path, monkeypatch):
     assert got["outcome"].status != "completed" and not got["doc"]
 
 
-# Its jail, with a program of ours in it instead: its network has no interface but loopback, where
-# only Haskap's proxy, and the stand-in of the one model host it intercepts, answer; no provider key
-# and no private folder of the person's is there.
+# Its jail, with a program of ours in it instead: its network has no interface but loopback (on
+# Linux; on Windows its AppContainer has no network capability), where only Haskap's proxy, and
+# the stand-in of the one model host it intercepts, answer; no provider key and no private folder
+# of the person's is there: none can be listed or read, and on Linux none is even seen. (On
+# Windows a name guessed in a folder outside its places is refused rather than not found, and
+# Windows' query by name, which Python's os.stat asks first, may give a private folder's
+# attributes: a known gap, as Haskap grants nothing there.)
 @jailed
 def test_nothing_leaves_its_jail_but_through_haskap(tmp_path, monkeypatch):
     probe = tmp_path / "ws" / "probe.py"
@@ -628,10 +632,21 @@ except OSError:
     pass
 where = os.environ["HASKAP_SEARCH_URL"].split("/")[2].split(":")
 socket.create_connection((where[0], int(where[1])), 3).close()
-out["interfaces"] = [x.split(":")[0].strip() for x in open("/proc/net/dev").read().splitlines()[2:]]
+# Its network namespace's interfaces, on Linux (Windows' jail has none of its own: an
+# AppContainer granted no network capability, which the connections above show).
+if os.path.exists("/proc/net/dev"):
+    out["interfaces"] = [x.split(":")[0].strip()
+                         for x in open("/proc/net/dev").read().splitlines()[2:]]
 home = os.environ["PROBE_HOME"]
-out["private"] = [d for d in (".ssh", ".claude", ".config", ".gnupg", ".codex")
-                  if os.path.exists(os.path.join(home, d))]
+names = [os.path.join(home, d) for d in (".ssh", ".claude", ".config", ".gnupg", ".codex")]
+out["private"] = [os.path.basename(p) for p in names if os.path.exists(p)]
+out["read"] = []
+for p in names:
+    try:
+        os.listdir(p) if os.path.isdir(p) else open(p, "rb").close()
+        out["read"].append(os.path.basename(p))
+    except OSError:
+        pass
 out["keys"] = [k for k, v in os.environ.items() if v.startswith("sk-")]
 json.dump(out, open(os.environ["HASKAP_QUICK_OUT"] + "/answer.json", "w"))
 open(os.environ["HASKAP_QUICK_OUT"] + "/answer.md", "w").write("x")
@@ -650,8 +665,12 @@ open(os.environ["HASKAP_QUICK_OUT"] + "/answer.md", "w").write("x")
             return real.interpret(ctx, returncode, outputs, problems)
 
     got = run(World(), tmp_path, monkeypatch, runner=Probe())
-    assert got["doc"] == {"open": [], "interfaces": ["lo"], "private": [], "keys": []}, (
-        got["doc"], got["outcome"])
+    doc = dict(got["doc"])
+    if sys.platform == "win32":
+        doc.pop("private", None)
+    want = {"open": [], "read": [], "keys": [],
+            **({} if sys.platform == "win32" else {"interfaces": ["lo"], "private": []})}
+    assert doc == want, (got["doc"], got["outcome"])
 
 
 # A page at a private address is refused by Haskap's fetch, whatever a search returned, and is not
