@@ -14,7 +14,6 @@
 from __future__ import annotations
 
 import json
-import re
 import shutil
 import subprocess
 import tempfile
@@ -27,11 +26,16 @@ from harness.entries import run as entry_run
 from harness.runtime import proxy
 from tests.entries.test_ralph_orchestrator_adapter import (
     CALC,
+    PWSH,
     Checker,
     _entry,
     _fake_ctx,
     _jailed_ready,
+    _pwsh_write,
+    _read,
     _runner,
+    _task_file,
+    _write,
 )
 
 FIXED = "def div(a, b):\n    return a // b\n"
@@ -96,11 +100,12 @@ def build_hat(flat: str) -> str:
 
 # Each hat's commands, after the one that read its instructions from Ralph's prompt file.
 STEPS = {
-    "planner": ["true", 'ralph emit "tasks.ready" "task_id=one"'],
-    "builder": ["true", "cat > calc.py <<'HASKAPEOF'\n" + FIXED + "HASKAPEOF",
-                "touch blocked.txt", 'ralph emit "review.ready" "task_id=one"'],
-    "critic": ["true", 'ralph emit "review.passed" "task_id=one"'],
-    "finalizer": ["true", 'ralph emit "LOOP_COMPLETE" "done"'],
+    "planner": ['ralph emit "tasks.ready" "task_id=one"'],
+    "builder": [(_pwsh_write if PWSH else _write)("calc.py", FIXED.rstrip("\n")),
+                "New-Item -ItemType File blocked.txt" if PWSH else "touch blocked.txt",
+                'ralph emit "review.ready" "task_id=one"'],
+    "critic": ['ralph emit "review.passed" "task_id=one"'],
+    "finalizer": ['ralph emit "LOOP_COMPLETE" "done"'],
 }
 
 
@@ -112,13 +117,29 @@ def codex_script(body: dict, n: int) -> dict:
     hat = build_hat(flat)
     done = sum(1 for i in body.get("input") or []
                if isinstance(i, dict) and i.get("type") == "function_call_output")
-    if hat == "" and "Please read and execute the task in" in flat and done == 0:
-        path = re.search(r"Please read and execute the task in (\S+?)[\"\\]", flat).group(1)
-        return call("exec_command", {"cmd": f"cat {path}"})
+    path = _task_file(flat)
+    if path and not hat and done == 0:
+        return call("exec_command", {"cmd": _read(path)})
+    if path and done:
+        # The first command read the prompt. An inline prompt needs no such step.
+        done -= 1
     todo = STEPS.get(hat, [])
     if done < len(todo):
         return call("exec_command", {"cmd": todo[done]})
     return text("Done.")
+
+
+# A prompt file can have a drive letter and backslashes. Reading it must not skip
+# the builder's first command, whether the prompt came in a file or inline.
+def test_builder_starts_with_the_same_edit_for_a_file_or_inline_prompt():
+    path = r"C:\work\.ralph\prompt.md"
+    task = {"text": f"Please read and execute the task in {path}"}
+    assert codex_script({"input": [task]}, 0)["arguments"]["cmd"] == _read(path)
+    hat = "## BUILDER MODE"
+    read = {"type": "function_call_output", "output": hat}
+    first = codex_script({"input": [task, read]}, 1)
+    assert first == codex_script({"input": [{"text": hat}]}, 0)
+    assert "calc.py" in first["arguments"]["cmd"]
 
 
 @pytest.mark.skipif(not _jailed_ready("codex"),
@@ -136,7 +157,7 @@ def test_the_build_hats_run_jailed_on_an_api_key(tmp_path):
     task = tmp_path / "task.md"
     task.write_text("iterations: 8\nMake div() return a whole number.\n", encoding="utf-8")
     stand = Responses(codex_script)
-    ptmp = Path(tempfile.mkdtemp(prefix="hxb-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxb-", dir=None if PWSH else "/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     try:
         outcome = entry_run.run_entry(

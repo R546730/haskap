@@ -238,6 +238,12 @@ def test_on_a_venvs_launcher_it_finds_the_agents_it_started(tmp_path):
 
 # ------------------------------------------------------------------ jailed
 
+# Returns: The shell tool offered by this Claude Code request.
+def _shell(body: dict) -> str:
+    return "PowerShell" if any(t.get("name") == "PowerShell" for t in body.get("tools") or []
+                               if isinstance(t, dict)) else "Bash"
+
+
 # A Messages stand-in, streamed: an agent works in ``steps`` commands, one request each, then
 # says it is done; a review scores; a side request (no tools) gets a title. Each answer has an id
 # of its own, as Anthropic's have.
@@ -265,8 +271,7 @@ class Stand:
                     said = "A title"
                 # Its shell tool: Bash, or on Windows its PowerShell tool, each said in its own
                 # words (_said).
-                tools = [t.get("name") for t in body.get("tools") or [] if isinstance(t, dict)]
-                shell = "PowerShell" if "PowerShell" in tools else "Bash"
+                shell = _shell(body)
                 blocks, stop = (([{"type": "text", "text": said}], "end_turn")
                                 if isinstance(said, str) else
                                 ([{"type": "tool_use", "name": shell, "input": {
@@ -440,15 +445,22 @@ def test_ralphs_build_is_held_and_keeps_its_changes(tmp_path, monkeypatch):
 @jailed
 def test_ralphs_review_is_held_across_its_reviewers_and_keeps_their_reviews(tmp_path,
                                                                             monkeypatch):
-    from tests.entries.test_ralph_orchestrator_adapter import FILES, _write, hat_of
+    from tests.entries.test_ralph_orchestrator_adapter import (
+        FILES,
+        _pwsh_write,
+        _write,
+        hat_of,
+    )
 
     _needs("ralph-orchestrator", "claude-code")
 
+    # Give the reviewer commands for the shell Claude Code actually offers.
     def reply(body):
         n, hat = _done(body), hat_of(json.dumps(body))
         if hat == "correctness":
-            todo = [_write(".ralph/review/correctness.json", FILES["correctness"]),
-                    _write(".ralph/review/correctness.md", "# The first review\n"),
+            write = _pwsh_write if _shell(body) == "PowerShell" else _write
+            todo = [write(".ralph/review/correctness.json", FILES["correctness"]),
+                    write(".ralph/review/correctness.md", "# The first review\n"),
                     'ralph emit "review.correctness.done" "written"']
             return [todo[n]] if n < len(todo) else "Done."
         return [f"echo step {n}; sleep 0.4"]
