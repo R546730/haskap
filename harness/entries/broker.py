@@ -1501,6 +1501,9 @@ class Broker:
             if browser is None:
                 raise Refused(f"{entry.manifest.name} needs a browser, and none was started "
                               "for it")
+            # (Its forwarder to the browser natively where the binary is chosen for it; on a
+            # machine, or in a container's root, its Python.)
+            browser_native = helper_bin.binary(FORWARDER) if not remote and root is None else None
             if sys.platform == "darwin":
                 # On a Mac a Seatbelt policy cannot hold a listener to loopback, so there is no
                 # in-jail forwarder and nothing is bound in: the relay itself listens on a
@@ -1513,10 +1516,10 @@ class Broker:
                                   "relay must be started before its jail is built")
                 endpoints.append(at)
             else:
-                mounts += browser.mounts()
+                mounts += browser.mounts(browser_native)
             for k, v in browser.env().items():
                 env.setdefault(k, v)
-            argv = browser.wrap(argv, _system_python())
+            argv = browser.wrap(argv, _system_python(), browser_native)
         # A confirmed target app on this computer's loopback (the run's network target: a
         # server the person runs here): a listener on its port in the jail's own loopback,
         # carried to the way out as a CONNECT to exactly it (injail/target_forward.py).
@@ -1530,6 +1533,15 @@ class Broker:
             if not str(req.get("proxy_socket") or ""):
                 raise Refused("its target app is reached through its way out, and it has none")
             forwarded.append(port)
+        # A relay of its own natively where the binary is chosen for it (Linux, built and current:
+        # adapters/_shared/injail/helper_bin.py), bound read-only at its own path; on a machine,
+        # its Python.
+        def relay_start(script: str) -> list[str]:
+            native = helper_bin.binary(script) if not remote else None
+            if native and ("--ro-bind", native, native) not in mounts:
+                mounts.append(("--ro-bind", native, native))
+            return [native] if native else [_system_python(), "-I"]
+
         if forwarded and sys.platform == "win32" and not remote:
             # Windows: a container shares this computer's ports, so the target's own is the
             # target's: the forwarder listens on another the jail picks for each
@@ -1546,7 +1558,7 @@ class Broker:
         elif forwarded:
             fwd = str(shared / "target_forward.py")
             mounts.append(("--ro-bind", fwd, fwd))
-            argv = [_system_python(), "-I", fwd, "--way-out", str(PROXY_PORT),
+            argv = [*relay_start(fwd), fwd, "--way-out", str(PROXY_PORT),
                     *(x for t in req.get("target_forward") or ()
                       for x in ("--target", f"{'127.0.0.1' if t[0] == 'localhost' else t[0]}:{t[1]}")),
                     "--", *argv]
@@ -1607,7 +1619,7 @@ class Broker:
                 confine_py = str(shared / "confine.py")
                 mounts += [("--ro-bind", unix_py, unix_py), ("--ro-bind", confine_py, confine_py)]
                 own += ["--unix-module", unix_py, "--confine-module", confine_py]
-            argv = [_system_python(), "-I", str(shared / "preview_bridge.py"), str(where),
+            argv = [*relay_start(bridge), bridge, str(where),
                     "--exclude", str(PROXY_PORT), "--exclude", str(jail.WEB_TCP_PORT),
                     "--exclude", str(jail.WEB_DNS_PORT), *own, "--", *argv]
             if sys.platform == "win32" and not remote:
@@ -1651,7 +1663,7 @@ class Broker:
                     if ("--ro-bind", f, f) not in mounts:
                         mounts.append(("--ro-bind", f, f))
                 unix = ["--unix-module", unix_py, "--confine-module", confine_py]
-            argv = [_system_python(), "-I", bridge, str(where),
+            argv = [*relay_start(bridge), bridge, str(where),
                     "--exclude", str(PROXY_PORT), "--exclude", str(jail.WEB_TCP_PORT),
                     "--exclude", str(jail.WEB_DNS_PORT),
                     *(x for p in forwarded for x in ("--exclude", str(p))), *unix, "--", *argv]
@@ -1957,12 +1969,24 @@ class Broker:
         transparent = ((reads_web and not web_by_proxy) or whois or bool(service_ports)
                        or (intercept_dir is not None and not intercept_by_proxy))
         appliance_launch = "machine-appliance" in sandbox_needs
+        # The way out's forwarder natively where the binary is chosen for it (Linux, built and
+        # current: adapters/_shared/injail/helper_bin.py); on a machine, or in a container's
+        # root (started through the host's loader), its Python.
+        from harness.runtime import netjail
+
+        relay_native = (helper_bin.binary(netjail_forward.__file__ if transparent else FORWARDER)
+                        if not remote and root is None else None)
+        # (The jail's network launcher, netjail.py, is started by the same binary: chosen for
+        # both, or the Python runs both.)
+        if transparent and relay_native and helper_bin.binary(netjail.__file__) != relay_native:
+            relay_native = None
         forward = None if proxy_sock is None else jail.Forward(
             socket=proxy_sock,
             forwarder=Path(netjail_forward.__file__) if transparent else FORWARDER,
             port=PROXY_PORT, python=_system_python(), inside=PROXY_INSIDE,
             transparent=transparent, intercept=intercept_dir, whois=whois,
-            extra_ports=service_ports, mail=windows_mail, web=windows_web)
+            extra_ports=service_ports, mail=windows_mail, web=windows_web,
+            helper=relay_native)
         if appliance_launch:
             # The appliance's launcher (trusted Haskap code) keeps the machine's own network: it
             # drives the appliance on the machine's loopback, and reads nothing from the public
@@ -2889,8 +2913,15 @@ class Broker:
                 # Its environment reaches its program through a descriptor (JailSpec.env_fd),
                 # never through the start environment of bubblewrap or the forwarder.
                 env_r, env_w = os.pipe()
-                got.layout = dataclasses.replace(got.layout, env_fd=env_r,
-                                                 env_python=_system_python())
+                from adapters._shared.injail import helper_bin
+                from harness.runtime import env_exec
+
+                # (env_exec natively where the binary is chosen for it, but not in a container's
+                # root, whose programs start through the host's loader.)
+                got.layout = dataclasses.replace(
+                    got.layout, env_fd=env_r, env_python=_system_python(),
+                    env_helper=(helper_bin.binary(env_exec.__file__)
+                                if got.layout.root is None else None))
                 cmd, asked, tokens = got.cmd(), got.env, got.tokens
                 guard = self._exec_guard(got, req)
                 if guard is not None:

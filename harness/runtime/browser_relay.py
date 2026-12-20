@@ -550,8 +550,9 @@ class BrowserService:
     # ------------------------------------------------------------------ the entry's side
 
     # Returns: The bubblewrap argument groups that give an entry's jail this browser: its
-    #   socket and the forwarder that serves it on loopback. Linux only.
-    def mounts(self) -> tuple[tuple[str, ...], ...]:
+    #   socket and the forwarder that serves it on loopback (with ``helper``, the forwarder's
+    #   native form, bound beside it: wrap). Linux only.
+    def mounts(self, helper: str | None = None) -> tuple[tuple[str, ...], ...]:
         from harness.entries.broker import FORWARDER
 
         if MAC:
@@ -563,16 +564,29 @@ class BrowserService:
             from harness.runtime.windows_jail import SERVE_MOUNT
 
             return ((SERVE_MOUNT, str(self.socket), str(CDP_PORT)),)
+        if helper:
+            from harness.runtime import jail
+
+            return (("--bind", str(self.socket), CDP_INSIDE),
+                    ("--ro-bind", str(FORWARDER), f"{jail.RELAY_DIR}/{FORWARDER.name}"),
+                    ("--ro-bind", helper, helper))
         return (("--bind", str(self.socket), CDP_INSIDE),
                 ("--ro-bind", str(FORWARDER), FORWARD_INSIDE))
 
     # Returns: The entry's command ``argv`` started behind the forwarder to the relay, by the
-    #   system ``python``; on a Mac ``argv`` itself (the relay is reached at ``address``), and on
-    #   Windows too (its forwarder is the jail's own: ``mounts``).
+    #   system ``python`` (or ``helper``, its native form, adapters/_shared/injail/helper_bin.py,
+    #   with the forwarder bound under its own name); on a Mac ``argv`` itself (the relay is
+    #   reached at ``address``), and on Windows too (its forwarder is the jail's own: ``mounts``).
     @staticmethod
-    def wrap(argv: list[str], python: str) -> list[str]:
+    def wrap(argv: list[str], python: str, helper: str | None = None) -> list[str]:
         if MAC or WIN:
             return list(argv)
+        if helper:
+            from harness.entries.broker import FORWARDER
+            from harness.runtime import jail
+
+            return [helper, f"{jail.RELAY_DIR}/{FORWARDER.name}", str(CDP_PORT), CDP_INSIDE,
+                    "--", *argv]
         return [python, "-I", FORWARD_INSIDE, str(CDP_PORT), CDP_INSIDE, "--", *argv]
 
     # Returns: What points the entry's CDP client at the relay (on a Mac its loopback port,
@@ -879,8 +893,12 @@ class BrowserService:
         mounts = [jail.ro(self.browser.parent), jail.rw(self.downloads),
                   *(jail.ro(u) for u in self.uploads),
                   *((jail.rw(self.profile),) if self.profile else ())]
+        from adapters._shared.injail import helper_bin
+
+        # (Its way out natively where the binary is chosen for the forwarder.)
         forward = jail.Forward(socket=self.gate.path, forwarder=FORWARDER, port=GATE_PORT,
-                               python=_system_python(), inside=PROXY_INSIDE)
+                               python=_system_python(), inside=PROXY_INSIDE,
+                               helper=helper_bin.binary(FORWARDER))
         flags = CHROME_FLAGS if self.profile is None else tuple(
             f"--user-data-dir={self.profile}" if f.startswith("--user-data-dir=") else f
             for f in CHROME_FLAGS)

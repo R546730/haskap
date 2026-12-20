@@ -17,7 +17,19 @@
 #     `cargo build --release` in native/helpers; on a Mac <arch>-apple-darwin and release).
 #   HASKAP_HELPERS=python chooses the scripts whatever is here; HASKAP_HELPERS=native requires
 #   the binary (an error without a usable one: the tests' switch, tests/conftest.py).
-#   On Windows the helpers are not started this way at all: always the scripts.
+#   Which script the binary acts for on which system is HELPERS, below: elsewhere the script
+#   runs as it always did. On Windows the helpers are not started this way at all: always the
+#   scripts. On Linux only, it also stands in for the relays a jail starts behind: a
+#   transparent way out's, and the launcher that makes that jail's network
+#   (harness/runtime/netjail_forward.py, netjail.py; harness.entries.broker gives it to
+#   harness.runtime.jail.Forward), a live preview's or webhooks' (preview_bridge.py) and a
+#   target app's (target_forward.py), which the broker starts and binds itself; every other
+#   jail's way out (harness/subscription/claude_forward.py, also through Forward) and the
+#   starter of a jail's program with its environment from a descriptor
+#   (harness/runtime/env_exec.py, JailSpec.env_helper); an agent container's way out on
+#   Haskap's container daemon (way_out_relay.py: AI-Scientist-v3's shim); and for the
+#   hooks that run a working copy's own agent hooks (project_hook.py, claude_project_hook.py,
+#   copilot_project_hook.py: the commands project_config.py and claude_settings.py write).
 #   The broker binds the chosen binary read-only into every jail that has this folder
 #   (harness.entries.broker), at the same path, so commands built here run inside.
 # Used by: the runners and modules that start these helpers (adapters/*/runner.py,
@@ -37,14 +49,33 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+RUNTIME = os.path.join(ROOT, "harness", "runtime")
+SUBSCRIPTION = os.path.join(ROOT, "harness", "subscription")
 NAME = "haskap-helper"
 PYTHON = "/usr/bin/python3"
 ENV = "HASKAP_HELPERS"
-# The scripts the binary acts for, and every script it was built from (theirs and the modules
-# they import).
-IMPLEMENTED = ("pretooluse_hook.py", "meter_hook.py", "tool_shell.py", "checked_shell.py",
-               "hook_check.py")
-REFERENCES = (*IMPLEMENTED, "risk_client.py", "confine.py", "unix_client.py")
+# Each script the binary acts for: its folder, and the systems (sys.platform) it is chosen on.
+# A port to Rust starts on Linux; its Python stays the form everywhere else.
+_UNIX = ("linux", "darwin")
+HELPERS = {
+    "pretooluse_hook.py": (HERE, _UNIX),
+    "meter_hook.py": (HERE, _UNIX),
+    "tool_shell.py": (HERE, _UNIX),
+    "checked_shell.py": (HERE, _UNIX),
+    "hook_check.py": (HERE, _UNIX),
+    "netjail_forward.py": (RUNTIME, ("linux",)),
+    "netjail.py": (RUNTIME, ("linux",)),
+    "claude_forward.py": (SUBSCRIPTION, ("linux",)),
+    "env_exec.py": (RUNTIME, ("linux",)),
+    "way_out_relay.py": (HERE, ("linux",)),
+    "preview_bridge.py": (HERE, ("linux",)),
+    "target_forward.py": (HERE, ("linux",)),
+    "project_hook.py": (HERE, ("linux",)),
+    "claude_project_hook.py": (HERE, ("linux",)),
+    "copilot_project_hook.py": (HERE, ("linux",)),
+}
+# The modules those scripts import, which the binary was built from too.
+MODULES = {"risk_client.py": HERE, "confine.py": HERE, "unix_client.py": HERE}
 # ELF machine numbers by platform.machine().
 _ELF_MACHINE = {"x86_64": 62, "amd64": 62, "aarch64": 183, "arm64": 183}
 
@@ -95,7 +126,15 @@ def _static_here(path: str) -> bool:
                    for i in range(0, len(table), phentsize))
 
 
-# Returns: Whether the binary at ``path`` was built from exactly the scripts in this folder.
+# Returns: Each script the binary was built from (HELPERS and MODULES), by name: its path.
+def references() -> dict[str, str]:
+    folders = {**{n: d for n, (d, _systems) in HELPERS.items()}, **MODULES}
+    return {n: os.path.join(d, n) for n, d in folders.items()}
+
+
+# Returns: Whether the binary at ``path`` was built from exactly the scripts it names that are
+#   here (a script absent here, such as the jail's relay inside a jail that binds only this
+#   folder, cannot be started here, and the binary checks each script it is given anyway).
 def _current(path: str) -> bool:
     try:
         out = subprocess.run([path, "--references"], capture_output=True, timeout=30,
@@ -103,10 +142,12 @@ def _current(path: str) -> bool:
     except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
         return False
     built = dict(line.split(" ", 1) for line in out.splitlines() if " " in line)
-    for name in REFERENCES:
+    for name, script in references().items():
         try:
-            with open(os.path.join(HERE, name), "rb") as f:
+            with open(script, "rb") as f:
                 digest = hashlib.sha256(f.read()).hexdigest()
+        except FileNotFoundError:
+            continue
         except OSError:
             return False
         if built.get(name) != digest:
@@ -120,24 +161,25 @@ def _usable(path: str, _stamp: tuple) -> bool:
     return os.access(path, os.X_OK) and _static_here(path) and _current(path)
 
 
-# Returns: The real path of this folder (computed once).
-@functools.lru_cache(maxsize=1)
-def _here_real() -> str:
-    return os.path.realpath(HERE)
+# Returns: The real path of ``folder`` (computed once each).
+@functools.lru_cache(maxsize=4)
+def _real(folder: str) -> str:
+    return os.path.realpath(folder)
 
 
 # Returns: The binary to start the helpers with, or None for the Python scripts (see the
-#   header). With ``script``, None too for any script but one of this folder's IMPLEMENTED
-#   (the only ones the binary was checked against). Errors: RuntimeError under
-#   HASKAP_HELPERS=native without a usable binary for such a script.
+#   header). With ``script``, None too for any script but one of HELPERS in its own folder (the
+#   only ones the binary was checked against) on a system it is chosen on. Errors:
+#   RuntimeError under HASKAP_HELPERS=native without a usable binary for such a script.
 def binary(script=None) -> str | None:
     choice = os.environ.get(ENV, "")
     if choice == "python" or sys.platform == "win32":
         return None
     if script is not None:
         script = str(script)
-        if os.path.basename(script) not in IMPLEMENTED \
-                or os.path.realpath(os.path.dirname(script) or ".") != _here_real():
+        folder, systems = HELPERS.get(os.path.basename(script), ("", ()))
+        if sys.platform not in systems \
+                or os.path.realpath(os.path.dirname(script) or ".") != _real(folder):
             return None
     found = built()
     if found is None and choice == "native":

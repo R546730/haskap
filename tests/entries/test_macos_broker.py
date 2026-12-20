@@ -179,7 +179,7 @@ def test_the_browser_relay_is_the_one_extra_endpoint(mac, monkeypatch):
                         lambda need: "" if need == "browser" else "no")
     relay = SimpleNamespace(address=lambda: "127.0.0.1:45678",
                             env=lambda: {"HASKAP_BROWSER": "http://127.0.0.1:45678"},
-                            wrap=staticmethod(lambda argv, python: list(argv)),
+                            wrap=staticmethod(lambda argv, python, helper=None: list(argv)),
                             mounts=lambda: pytest.fail("nothing is bound in on a Mac"))
     got = world.broker._launch(world.request, browser=relay)
     assert got.endpoints == ("127.0.0.1:45678",)

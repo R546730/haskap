@@ -952,9 +952,31 @@ def test_the_lookup_chooses_the_binary_only_for_these_scripts(tmp_path, monkeypa
     out = subprocess.run([BINARY, "--references"], capture_output=True, check=True,
                          timeout=30).stdout.decode()
     import hashlib
+    paths = helper_bin.references()
     for line in out.splitlines():
         name, digest = line.split()
-        assert hashlib.sha256((SHARED / name).read_bytes()).hexdigest() == digest, name
+        assert hashlib.sha256(Path(paths[name]).read_bytes()).hexdigest() == digest, name
+    assert sorted(paths) == sorted(line.split()[0] for line in out.splitlines())
+
+
+# In a jail that binds only the helpers' folder (nested_claude.py's, Bernstein's shim), the
+# relay beside the harness is not there: the binary is still chosen for the helpers that are.
+def test_the_binary_is_chosen_where_only_the_helpers_folder_is(monkeypatch, tmp_path):
+    monkeypatch.delenv("HASKAP_HELPERS", raising=False)
+    real = helper_bin.references
+    monkeypatch.setattr(helper_bin, "references", lambda: {
+        **real(), "netjail_forward.py": str(tmp_path / "absent" / "netjail_forward.py")})
+    helper_bin._usable.cache_clear()
+    try:
+        assert helper_bin.binary(SHARED / "pretooluse_hook.py") == BINARY
+        # A script that is here but not the one it was built from: the scripts, as before.
+        (tmp_path / "netjail_forward.py").write_text("# changed\n")
+        monkeypatch.setattr(helper_bin, "references", lambda: {
+            **real(), "netjail_forward.py": str(tmp_path / "netjail_forward.py")})
+        helper_bin._usable.cache_clear()
+        assert helper_bin.binary(SHARED / "pretooluse_hook.py") is None
+    finally:
+        helper_bin._usable.cache_clear()
 
 
 # The broker binds the binary read-only, at its own path, into a jail that has the helpers'

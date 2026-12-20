@@ -26,6 +26,11 @@ import os
 import shlex
 import sys
 
+try:
+    from . import helper_bin
+except ImportError:  # (run beside it in a jail, not as a package)
+    import helper_bin
+
 # Haskap's filter of a deciding project hook's answer, beside this file.
 HOOK_FILTER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "claude_project_hook.py")
 # What starts a Windows hook's program with arguments PowerShell would not pass whole
@@ -325,9 +330,7 @@ def checked_hooks(hooks, shell, allowed) -> tuple[dict, list[str]]:
                                   line] if event in DECIDING else [str(shell), "-c", line])
                         command = windows_hook(parts)
                     elif event in DECIDING:
-                        command = (f"/usr/bin/python3 -I {shlex.quote(str(HOOK_FILTER))} "
-                                   f"{shlex.quote(str(shell))} {shlex.quote(tools)} -- "
-                                   f"{shlex.quote(line)}")
+                        command = helper_bin.command(HOOK_FILTER, str(shell), tools, "--", line)
                     else:
                         command = f"{shlex.quote(str(shell))} -c {shlex.quote(line)}"
                     kept.append({**{k: v for k, v in h.items()

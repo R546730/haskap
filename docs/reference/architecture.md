@@ -24,7 +24,7 @@ named here, not around it.
 | Model requests | `harness/runtime/proxy.py` | A model client points at the run's egress proxy with a per-run grant | Nothing run by Haskap holds a provider key; the proxy routes by the grant, reserves each request's worst case and counts the answer |
 | Credential storage | `harness/runtime/credentials.py`, `harness/runtime/provider_keys.py`, `harness/github/auth.py` | `secret_for(name)`; the provider key service | Keys are kept in Haskap's settings folder (mode 700), which every sandbox hides; never in a prompt, tool environment, log or record |
 | Sandboxes | `harness/runtime/jail.py` (an entry's or agent's jail; `macos_jail.py`, `windows_jail.py`), `harness/entries/broker.py`, `harness/runtime/confine.py`, `confine_net.py`, `confine_check.py` | The broker decides what a jail may reach; `untrusted.py` and `confined_driver.py` confine Haskap's own processes | Enforcement is in code: bubblewrap, Seatbelt, Landlock, seccomp, network namespaces ([security.md](security.md#sandbox)) |
-| Helpers inside a jail | `adapters/_shared/injail/` (Python scripts, the reference), `native/helpers/` (`haskap-helper`, their native form), `adapters/_shared/injail/helper_bin.py` (which one a command starts) | The command lines a runner writes into an agent's hooks and shell settings | The scripts decide behaviour; the binary does exactly what they do, acts only for the exact scripts it was built from, and is compared with them byte for byte ([In-jail helpers](#in-jail-helpers)) |
+| Helpers inside a jail | `adapters/_shared/injail/` and `harness/runtime/netjail_forward.py` (Python scripts, the reference), `native/helpers/` (`haskap-helper`, their native form), `adapters/_shared/injail/helper_bin.py` (which one a command starts) | The command lines a runner writes into an agent's hooks and shell settings, and the transparent way out's relay | The scripts decide behaviour; the binary does exactly what they do, acts only for the exact scripts it was built from, and is compared with them byte for byte ([In-jail helpers](#in-jail-helpers)) |
 | Billing and limits | `harness/subscription/policy.py`, `harness/record/budget.py`, `harness/record/prices.py`, `harness/runtime/dispatch_gate.py` | The run's one API spending limit, its ledger | Spending on API keys only inside the limit, each request held at its worst case first; an unknown price is unknown, never $0 ([billing-and-limits.md](../models/billing-and-limits.md)) |
 | Research | `harness/providers/search/` | `web_search` and `fetch_url` | Public addresses only; content is untrusted; each billed search is charged to the ledger ([research.md](../guides/research.md)) |
 | Machines | `harness/machines/`, `harness/compute/` | `harness machines`; Settings → Machines | A step on a machine runs in an Incus instance of its own with the same controls ([machines.md](../guides/machines.md)) |
@@ -57,6 +57,7 @@ itself from the command lines its runner writes into the agent's settings:
 | `tool_shell.py` (with `confine.py`) | each command Claude Code's, goose's or Roo Code's shell runs, Bernstein's own commands, Copilot CLI's extensions | `CLAUDE_CODE_SHELL_PREFIX`, `GOOSE_SHELL`, Haskap's confined shell |
 | `checked_shell.py` (with `confine.py`, `risk_client.py`) | each command line of an agent whose shell is Haskap's checked shell (interactive Codex, Copilot CLI's terminal, project hooks and tool commands) | Haskap's checked shell (`bash`) |
 | `hook_check.py` | each command hook of a skill pack's Claude Code plugin | the hook's command |
+| `claude_project_hook.py`, `copilot_project_hook.py`, `project_hook.py` (with `risk_client.py`; Linux) | each of a working copy's own Claude Code, Codex, Copilot CLI or Gemini CLI hooks that may decide a tool call (and every Gemini CLI one) | the hook's command, which runs its line through the checked shell and keeps of its answer what Haskap's controls allow |
 
 Each is a Python script, started by the system Python (`/usr/bin/python3 -I`). Python's start
 takes about 18 ms on a fast idle computer and 60 ms or more on a busy laptop, and a tool call
@@ -72,6 +73,53 @@ Python. A runner chooses the binary (`adapters/_shared/injail/helper_bin.py`) on
 present, a static program for this machine, and built from exactly the scripts in the
 checkout (`haskap-helper --references`), and only for a script in that folder; otherwise it
 writes the Python command lines as before. `HASKAP_HELPERS=python` forces the scripts.
+
+The three project hooks each run the project's own hook as a child process, so a call costs
+their start plus the hook's: on a 32-core computer about 29 ms with the Python and 3 ms with the
+binary for a hook that only prints its answer. Gemini CLI's (`project_hook.py`) acts natively only
+for a hook list shaped as Haskap writes it (`project_config.py`); for any other it starts the
+Python before reading anything, so a broken list is reported in the Python's own words.
+
+**The transparent way out's relay.** On Linux, `haskap-helper` also stands in for
+`harness/runtime/netjail_forward.py`, the relay a jail whose tools reach the public web
+(`network.web: public`, WHOIS, mail checks, account ports) starts behind: it serves the jail's
+proxy port, the port its web connections are redirected to and its DNS resolver, all to the
+run's gate, for the jail's whole life. Measured on a 32-core computer against a stand-in gate
+(the Python, then the binary): 26 ms then 1 ms before the jail's program starts (the Python's
+97 ms on a busy two-core laptop), 12.7 MiB then 1.2 MiB held while idle, 26 MiB then 8 MiB
+with 200 connections open, 218 µs then 86 µs to connect and answer, 142 µs then 77 µs a DNS
+query. The launcher that makes that jail's network before bubblewrap starts
+(`harness/runtime/netjail.py`: the namespace, `ip` twice and `nft` once) is started by the binary
+too: about 18 ms then 3 to 6 ms, most of what is left the namespace and those tools. The jail
+(`harness/runtime/jail.py`, `Forward.helper`) binds the binary read-only at its own path and the
+relay's script at `/run/haskap-relay/netjail_forward.py`, since the binary acts for a script by
+its name. It stays the Python with `--intercept` (a tool whose model
+provider's address Haskap stands in for: its TLS server needs a TLS library the binary does
+not carry), on a machine, and on macOS and Windows, which have no such way out. Which helper
+the binary is chosen for on which system is the `HELPERS` table in `helper_bin.py`.
+
+**Every jail's way out and its environment.** On Linux the binary also starts the way out
+every other jail with a network of its own has (`harness/subscription/claude_forward.py`: its
+proxy port joined to the run's socket, for the jail's life) and the starter of a jail's program
+with its environment from a descriptor (`harness/runtime/env_exec.py`): the forwarder 11 to 13 ms
+then about 2 ms before the program starts and 7.8 MiB then 0.5 MiB held, env_exec 12 to 14 ms
+then 0.5 to 2 ms. Both
+are bound in `/run/haskap-relay/` under their own names (`Forward.helper`,
+`JailSpec.env_helper`). A container's root keeps the Python for both (its programs start through
+the host's loader), as do a machine, macOS and Windows.
+
+**The preview bridge and the target forwarder.** Also on Linux, the binary stands in for
+`preview_bridge.py` (an entry's live preview, and its webhooks) and `target_forward.py` (a
+confirmed target app on this computer's loopback), which the broker starts in front of the
+entry's program and binds read-only, the binary beside them. Measured the same way (the
+Python, then the binary): the bridge 17 ms then 1.9 ms before the program starts and 11.1 MiB
+then 1.4 MiB held, the forwarder 17 ms then 1.6 ms and 9.0 MiB then 1.2 MiB. The bridge's
+reading of the jail's listening ports each second costs about the same either way (it is
+mostly the kernel's work of writing `/proc/net/tcp`). Both stay the Python on a machine and on
+macOS and Windows. AI-Scientist-v3's agent containers on Haskap's container daemon start behind
+`way_out_relay.py`, by the image's own Python; where the binary is chosen, its runner binds the
+binary into each container and its `docker` shim starts the relay with it instead: 12 ms then
+1.3 ms, 7.4 MiB then 0.4 MiB held (this computer's Python measured; an image's may be slower).
 
 **Where it is looked for**, first found wins: `native/bin/haskap-helper` in Haskap's root (where
 the desktop build stages it), then the Cargo output of a source checkout:
@@ -114,5 +162,13 @@ binary differs only where the Python interpreter itself, not the script, decides
   glibc's locale archive and folders, not from `LOCPATH`.
 * A Ctrl-C while the PreToolUse hook or the checked shell waits for the risk service ends the
   binary as it ends Python, without Python's traceback.
+* The relay: where one of the Python's threads dies of an uncaught exception (an address the
+  gate gave that `inet_aton` refuses, a DNS answer too long for its message), the binary writes
+  only the traceback's last line; the gate's JSON nested past 58,000 levels gives its
+  `RecursionError` without saying whether an array or an object was being read. Addresses are
+  read as glibc's `inet_aton` reads them in every build, musl's included. The relays'
+  comparisons are `tests/entries/test_native_netjail_forward.py` and
+  `tests/entries/test_native_relays.py`, `tests/entries/test_native_forward_env.py`, the
+  project hooks' `tests/entries/test_native_project_hooks.py`.
 
 `native/helpers/bench.py` measures each helper both ways.

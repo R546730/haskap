@@ -399,8 +399,14 @@ class _Runner:
 
         rw = [Path(p) for p in hosted.rw if own(Path(p))]
         # (And the folder of the agent's pinned binary, which its wrapper starts.)
+        # The relay's native form where it is chosen (Linux, built and current), bound into the
+        # container at its own path (the daemon reads it as the jail does: the broker binds it
+        # beside this run's helpers' folder).
+        from adapters._shared.injail import helper_bin
+
+        native = helper_bin.binary(shared / "way_out_relay.py")
         ro = [bin_dir, offered, ctx.install_dir, shared, Path(hosted.binary).resolve().parent,
-              *(Path(p) for p in hosted.ro if own(Path(p)))]
+              *(Path(p) for p in hosted.ro if own(Path(p))), *((Path(native),) if native else ())]
         return {
             "docker": str(broker.DOCKER_SHIM),
             "image": image_tag(),
@@ -425,6 +431,7 @@ class _Runner:
             "grant_helper": str(shared / "host_grant.py"),
             "python": IMAGE_PYTHON,
             "relay": str(shared / "way_out_relay.py"),
+            "relay_native": native or "",
             "port": broker.PROXY_PORT,
             "way_out": [podman_way_out()[0], podman_way_out()[1]],
         }

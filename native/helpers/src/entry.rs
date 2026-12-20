@@ -9,7 +9,7 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
 // The scripts this binary was built from, which it must find unchanged to act for them.
-const REFERENCES: [(&str, &[u8]); 8] = [
+const REFERENCES: [(&str, &[u8]); 18] = [
     ("pretooluse_hook.py", include_bytes!("../../../adapters/_shared/injail/pretooluse_hook.py")),
     ("risk_client.py", include_bytes!("../../../adapters/_shared/injail/risk_client.py")),
     ("meter_hook.py", include_bytes!("../../../adapters/_shared/injail/meter_hook.py")),
@@ -18,6 +18,16 @@ const REFERENCES: [(&str, &[u8]); 8] = [
     ("checked_shell.py", include_bytes!("../../../adapters/_shared/injail/checked_shell.py")),
     ("hook_check.py", include_bytes!("../../../adapters/_shared/injail/hook_check.py")),
     ("unix_client.py", include_bytes!("../../../adapters/_shared/injail/unix_client.py")),
+    ("netjail_forward.py", include_bytes!("../../../harness/runtime/netjail_forward.py")),
+    ("netjail.py", include_bytes!("../../../harness/runtime/netjail.py")),
+    ("claude_forward.py", include_bytes!("../../../harness/subscription/claude_forward.py")),
+    ("env_exec.py", include_bytes!("../../../harness/runtime/env_exec.py")),
+    ("way_out_relay.py", include_bytes!("../../../adapters/_shared/injail/way_out_relay.py")),
+    ("preview_bridge.py", include_bytes!("../../../adapters/_shared/injail/preview_bridge.py")),
+    ("target_forward.py", include_bytes!("../../../adapters/_shared/injail/target_forward.py")),
+    ("project_hook.py", include_bytes!("../../../adapters/_shared/injail/project_hook.py")),
+    ("claude_project_hook.py", include_bytes!("../../../adapters/_shared/injail/claude_project_hook.py")),
+    ("copilot_project_hook.py", include_bytes!("../../../adapters/_shared/injail/copilot_project_hook.py")),
 ];
 // The Python the scripts are run by when this binary does not act for them.
 const PYTHON: &str = "/usr/bin/python3";
@@ -34,7 +44,10 @@ fn reference(name: &str) -> &'static [u8] {
 //   not shadowed by a package of that name beside it, which Python would import instead).
 fn unchanged(path: &Path, name: &str) -> bool {
     if name != "pretooluse_hook.py" && name != "meter_hook.py" && name != "tool_shell.py"
-        && name != "checked_shell.py" && name != "hook_check.py" {
+        && name != "checked_shell.py" && name != "hook_check.py" && name != "netjail_forward.py"
+        && name != "preview_bridge.py" && name != "target_forward.py" && name != "netjail.py"
+        && name != "claude_forward.py" && name != "env_exec.py" && name != "way_out_relay.py"
+        && !PROJECT_HOOKS.contains(&name) {
         let package = path.with_extension("");
         if package.join("__init__.py").exists() {
             return false;
@@ -103,13 +116,65 @@ fn may_act(name: &str, script: &[u8], args: &[Vec<u8>]) -> bool {
             // (Its usage error comes before any import.)
             _ => true,
         },
+        "netjail_forward.py" | "preview_bridge.py" | "target_forward.py" | "netjail.py"
+        | "claude_forward.py" | "env_exec.py" | "way_out_relay.py" => {
+            relay_takes(name, args)
+        }
+        h if PROJECT_HOOKS.contains(&h) => {
+            unchanged(&here.join("risk_client.py"), "risk_client.py") && hook_takes(name, args)
+        }
         _ => false,
     }
 }
 
+// The project hooks this binary acts for (on Linux).
+const PROJECT_HOOKS: [&str; 3] = ["project_hook.py", "claude_project_hook.py", "copilot_project_hook.py"];
+
+// Returns: Whether project hook ``name`` (project_hook.rs, claude_project_hook.rs,
+//   copilot_project_hook.rs) takes ``args`` itself: Linux only, and only with standard input,
+//   output and error open (the Python's hooks end otherwise in ways not modelled here).
+#[cfg(target_os = "linux")]
+fn hook_takes(name: &str, args: &[Vec<u8>]) -> bool {
+    if (0..3).any(|fd| unsafe { libc::fcntl(fd, libc::F_GETFD) } < 0) {
+        return false;
+    }
+    let text: Vec<crate::pystr::S> = args.iter().map(|a| crate::pystr::decode_surrogateescape(a)).collect();
+    match name {
+        "project_hook.py" => crate::project_hook::takes(args),
+        "claude_project_hook.py" => crate::claude_project_hook::takes(&text),
+        _ => crate::copilot_project_hook::takes(&text),
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn hook_takes(_name: &str, _args: &[Vec<u8>]) -> bool {
+    false
+}
+
+// Returns: Whether relay ``name`` (netjail_forward.rs, preview_bridge.rs, target_forward.rs,
+//   claude_forward.rs), the jail's network launcher (netjail.rs) or its environment's starter
+//   (env_exec.rs) takes ``args`` itself: Linux only.
+#[cfg(target_os = "linux")]
+fn relay_takes(name: &str, args: &[Vec<u8>]) -> bool {
+    match name {
+        "netjail_forward.py" => crate::netjail_forward::takes(args),
+        "netjail.py" => crate::netjail::takes(args),
+        "claude_forward.py" => crate::claude_forward::takes(args),
+        "env_exec.py" => crate::env_exec::takes(args),
+        "way_out_relay.py" => crate::way_out_relay::takes(args),
+        "preview_bridge.py" => crate::preview_bridge::takes(args),
+        _ => crate::target_forward::takes(args),
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn relay_takes(_name: &str, _args: &[Vec<u8>]) -> bool {
+    false
+}
+
 // Becomes the Python original: `/usr/bin/python3 -I <script> ARGS...`, with the environment
 // and signals this process started with.
-fn become_python(script: &[u8], args: &[Vec<u8>]) -> ! {
+pub(crate) fn become_python(script: &[u8], args: &[Vec<u8>]) -> ! {
     let mut argv: Vec<std::ffi::CString> = vec![
         std::ffi::CString::new(PYTHON).unwrap(), std::ffi::CString::new("-I").unwrap()];
     for a in std::iter::once(script).chain(args.iter().map(|a| a.as_slice())) {
@@ -135,6 +200,7 @@ fn print_references() -> ! {
 
 // The process's entry, as C's (no Rust runtime start: it would reopen a closed standard input,
 // output or error on /dev/null, which Python sees as closed, and set signals of its own).
+#[cfg(not(test))]
 #[no_mangle]
 pub extern "C" fn main(argc: libc::c_int, argv: *const *const libc::c_char) -> libc::c_int {
     let raw: Vec<Vec<u8>> = (0..argc.max(0) as usize)
@@ -162,6 +228,20 @@ pub extern "C" fn main(argc: libc::c_int, argv: *const *const libc::c_char) -> l
     if !may_act(&name, &script, &args) {
         become_python(&script, &args);
     }
+    // A relay forks and serves for the jail's life, and the network launcher makes a user
+    // namespace (which a process of more than one thread may not): each starts on this, the
+    // process's own thread, before any other is made.
+    #[cfg(target_os = "linux")]
+    match name.as_str() {
+        "netjail_forward.py" => crate::netjail_forward::run(&script, &args),
+        "netjail.py" => crate::netjail::run_netjail(&args),
+        "claude_forward.py" => crate::claude_forward::run(&script, &args),
+        "env_exec.py" => crate::env_exec::run(&script, &args),
+        "way_out_relay.py" => crate::way_out_relay::run(&args),
+        "preview_bridge.py" => crate::preview_bridge::run(&args),
+        "target_forward.py" => crate::target_forward::run(&args),
+        _ => {}
+    }
     // A failure of this binary itself fails closed, as each original's own failures do: the
     // hook blocks (2), the meter changes nothing (0), the others run nothing (1).
     let failed = match name.as_str() {
@@ -179,12 +259,22 @@ pub extern "C" fn main(argc: libc::c_int, argv: *const *const libc::c_char) -> l
     }));
     let env = crate::pyenv::start();
     let argv: Vec<crate::pystr::S> = args.iter().map(|a| crate::pystr::decode_surrogateescape(a)).collect();
+    let (raw_script, raw_args) = (script.clone(), args.clone());
     let work = std::sync::Arc::new(move || match name.as_str() {
         "pretooluse_hook.py" => crate::pretooluse::run(&env),
         "meter_hook.py" => crate::meter::run(&env, &argv),
         "tool_shell.py" => crate::tool_shell::run(&env, &argv),
         "checked_shell.py" => crate::checked_shell::run(&env, &argv),
-        _ => crate::hook_check::run(&env, &argv),
+        #[cfg(target_os = "linux")]
+        "project_hook.py" => crate::project_hook::run(&env, &raw_script, &raw_args),
+        #[cfg(target_os = "linux")]
+        "claude_project_hook.py" => crate::claude_project_hook::run(&env, &argv),
+        #[cfg(target_os = "linux")]
+        "copilot_project_hook.py" => crate::copilot_project_hook::run(&env, &argv),
+        _ => {
+            let _ = (&raw_script, &raw_args);
+            crate::hook_check::run(&env, &argv)
+        }
     });
     let on_thread = work.clone();
     match std::thread::Builder::new().stack_size(STACK).spawn(move || on_thread()) {

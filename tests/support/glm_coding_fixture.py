@@ -163,7 +163,8 @@ class Watch:
     def kind(argv: list[str]) -> str:
         if argv and argv[0].endswith("bwrap"):
             return "bwrap"
-        if any(a.endswith("haskap-forward.py") for a in argv[:4]):
+        if any(a.endswith(("haskap-forward.py", "claude_forward.py", "netjail_forward.py"))
+               for a in argv[:4]):
             return "forward"
         if argv and "claude-code" in argv[0] and "--model" in argv:
             return "claude"

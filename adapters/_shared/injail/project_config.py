@@ -32,9 +32,10 @@ import sys
 from pathlib import Path
 
 try:
-    from . import claude_settings
-except ImportError:  # (run beside it in a jail, not as a package)
+    from . import claude_settings, helper_bin
+except ImportError:  # (run beside them in a jail, not as a package)
     import claude_settings
+    import helper_bin
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOOK = os.path.join(HERE, "project_hook.py")
@@ -210,8 +211,7 @@ def hook_command(spec, hook_id: str, line=None) -> str:
         target = str(spec)
     if line is not None:
         return line(HOOK, target, hook_id)
-    return (f"/usr/bin/python3 -I {shlex.quote(HOOK)} {shlex.quote(target)} "
-            f"{shlex.quote(hook_id)}")
+    return helper_bin.command(HOOK, target, hook_id)
 
 
 # Variables a project hook's own "env" may not set: what would change how Haskap's runner or
@@ -636,8 +636,11 @@ def _copilot_hook(event: str, h, shell, root: Path, claude: bool,
                       "run by Haskap's checked shell)")
     quote = _ps_quote if windows else shlex.quote
     if event in COPILOT_DECIDING:
-        run = (f"{quote(python)} -I {quote(COPILOT_HOOK_FILTER)} "
-               f"{quote(str(shell))} -- {quote(line)}")
+        if windows:
+            run = (f"{quote(python)} -I {quote(COPILOT_HOOK_FILTER)} "
+                   f"{quote(str(shell))} -- {quote(line)}")
+        else:
+            run = helper_bin.command(COPILOT_HOOK_FILTER, str(shell), "--", line, python=python)
     else:
         run = f"{quote(str(shell))} -c {quote(line)}"
     if windows:
@@ -1358,9 +1361,16 @@ def codex_config(workspace, server, shell, risk_socket: str, own=(),
                                 "given)")
                     continue
                 own_line = h["command"]
-                command = (line or shlex.join)(
-                    [python, "-I", str(HOOK_FILTER), str(shell), allowed, "--", own_line]
-                    if event in CODEX_DECIDING else [str(shell), "-c", own_line])
+                if line is not None:
+                    # (Windows: the agent's shell is PowerShell, its line made by ``line``.)
+                    command = line(
+                        [python, "-I", str(HOOK_FILTER), str(shell), allowed, "--", own_line]
+                        if event in CODEX_DECIDING else [str(shell), "-c", own_line])
+                elif event in CODEX_DECIDING:
+                    command = helper_bin.command(HOOK_FILTER, str(shell), allowed, "--",
+                                                 own_line, python=python)
+                else:
+                    command = f"{shlex.quote(str(shell))} -c {shlex.quote(own_line)}"
                 kept.append("{type=\"command\", command=" + toml_string(command)
                             + (f", timeout={int(h['timeout'])}"
                                if isinstance(h.get("timeout"), int) else "")
