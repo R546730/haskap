@@ -1753,12 +1753,18 @@ class Broker:
         service_ports = tuple(sorted({*asked, *((25,) if mail else ())}))
         transparent = reads_web or whois or bool(service_ports) or intercept_dir is not None
         appliance_launch = "machine-appliance" in sandbox_needs
+        # A transparent way out's relay natively where the binary is chosen for it (Linux,
+        # built and current: adapters/_shared/injail/helper_bin.py); on a machine, its Python.
+        from adapters._shared.injail import helper_bin
+
+        relay_native = (helper_bin.binary(netjail_forward.__file__)
+                        if transparent and not remote else None)
         forward = None if proxy_sock is None else jail.Forward(
             socket=proxy_sock,
             forwarder=Path(netjail_forward.__file__) if transparent else FORWARDER,
             port=PROXY_PORT, python=_system_python(), inside=PROXY_INSIDE,
             transparent=transparent, intercept=intercept_dir, whois=whois,
-            extra_ports=service_ports)
+            extra_ports=service_ports, helper=relay_native)
         if appliance_launch:
             # The appliance's launcher (trusted Haskap code) keeps the machine's own network: it
             # drives the appliance on the machine's loopback, and reads nothing from the public

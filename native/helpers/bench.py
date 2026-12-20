@@ -4,7 +4,9 @@
 #   haskap-helper, as a tool call starts it: the PreToolUse hook on a Bash command its risk
 #   service allows, the meter hook on a 200-line transcript, the tool shell becoming /bin/true,
 #   the checked shell on an allowed `true` (it becomes bash), hook_check on a hook already
-#   allowed (it becomes /bin/sh -c true); the fake services answer at once. Prints the median
+#   allowed (it becomes /bin/sh -c true); the fake services answer at once. On Linux also the
+#   transparent way out's relay (harness/runtime/netjail_forward.py) until /bin/true, the
+#   command it becomes, has run (the relay it leaves serving is ended after each run). Prints the median
 #   and the 90th percentile of N runs (default 50) for each, in milliseconds.
 #   Usage: bench.py BINARY [N]. For a busy two-core laptop, run it as
 #   systemd-run --user --scope -q -p CPUQuota=100% -p AllowedCPUs=0-1 sh -c \
@@ -24,7 +26,8 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SHARED = os.path.join(os.path.dirname(os.path.dirname(HERE)), "adapters", "_shared", "injail")
+ROOT = os.path.dirname(os.path.dirname(HERE))
+SHARED = os.path.join(ROOT, "adapters", "_shared", "injail")
 
 
 # Serves ``path``: reads a line, answers ``answer``, for every connection.
@@ -64,6 +67,33 @@ def timed(argv, env, stdin: bytes, n: int) -> tuple:
     return statistics.median(times), times[int(len(times) * 0.9) - 1]
 
 
+# Returns: (median, 90th percentile) in ms of the relay started by ``start`` until the command
+#   it becomes has run, over ``n`` runs, each on loopback ports of its own; the relay each run
+#   leaves is ended (found by those ports).
+def relay_timed(start, work: str, n: int) -> tuple:
+    relay = os.path.join(ROOT, "harness", "runtime", "netjail_forward.py")
+    times = []
+    for i in range(n):
+        ports = [str(40000 + os.getpid() % 1000 * 20 + i % 6 * 3 + k) for k in range(3)]
+        t = time.perf_counter()
+        subprocess.run([*start, relay, *ports, os.path.join(work, "gate.sock"), "--", "/bin/true"],
+                       check=False)
+        times.append((time.perf_counter() - t) * 1000)
+        time.sleep(0.05)
+        for pid in os.listdir("/proc"):
+            try:
+                with open(f"/proc/{pid}/cmdline", "rb") as f:
+                    words = f.read().split(b"\0")
+            except OSError:
+                continue
+            if [p.encode() for p in ports] == [w for w in words if w in
+                                               {p.encode() for p in ports}][:3] \
+                    and relay.encode() in words:
+                os.kill(int(pid), 9)
+    times.sort()
+    return statistics.median(times), times[int(len(times) * 0.9)]
+
+
 def main() -> int:
     binary, n = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 50
     work = tempfile.mkdtemp(prefix="hb")
@@ -94,6 +124,11 @@ def main() -> int:
         script = [os.path.join(SHARED, args[0]), *args[1:]]
         py = timed(["/usr/bin/python3", "-I", *script], env, stdin, n)
         nat = timed([binary, *script], env, stdin, n)
+        print(f"{label:36} {py[0]:7.2f} /{py[1]:7.2f} {nat[0]:7.2f} /{nat[1]:7.2f}")
+    if sys.platform == "linux":
+        py = relay_timed(["/usr/bin/python3", "-I"], work, n)
+        nat = relay_timed([binary], work, n)
+        label = "netjail_forward (until /bin/true)"
         print(f"{label:36} {py[0]:7.2f} /{py[1]:7.2f} {nat[0]:7.2f} /{nat[1]:7.2f}")
     risk.close()
     meter.close()
