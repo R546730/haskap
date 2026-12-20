@@ -325,8 +325,16 @@ def test_a_job_due_as_a_number_or_zulu_text_still_fires(hermes):
 # A next time written with no zone is this computer's wall-clock time, as Hermes Agent reads one it
 # wrote; one with a zone or a Z is that instant wherever this computer is.
 def test_a_time_with_no_zone_is_this_computers_own(monkeypatch):
+    import datetime as dt
     import time as clock
 
+    if not hasattr(clock, "tzset"):
+        # Windows has no tzset (its zone is the system's, not TZ): the time is this computer's
+        # own wall clock, whatever zone it is set to.
+        assert schedules._when("2026-01-01T09:00:00") == dt.datetime(2026, 1, 1, 9).timestamp()
+        assert schedules._when("2026-01-01T17:00:00Z") == 1_767_286_800.0
+        assert schedules._when("2026-01-01T09:00:00-08:00") == 1_767_286_800.0
+        return
     monkeypatch.setenv("TZ", "America/Los_Angeles")
     clock.tzset()
     try:
