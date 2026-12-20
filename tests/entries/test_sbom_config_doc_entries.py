@@ -185,6 +185,8 @@ def test_trivys_pin_postdates_its_march_2026_compromise_and_says_so():
 def test_pandocs_manifest_reads_the_web_and_checks_every_program_it_starts():
     m = _entry("pandoc").manifest
     assert m.models.protocol == "none" and m.sandbox.workspace == "ro"
+    # On Windows TeX looks each folder above its places up in its parent's listing.
+    assert m.sandbox.windows_lists_above
     assert m.controls["risky_commands"] == "execve-audit" and m.network.web == "public"
     # Typst and TinyTeX for its PDFs, on every platform they have a build for, with the
     # packages pandoc's default LaTeX template loads that TinyTeX lacks; rsvg-convert on Linux
@@ -801,10 +803,15 @@ def _pdf_text(path: Path) -> str:
 
 
 # Returns: The programs a jailed run in ``run_dir`` started, each checked at exec first (its
-#   execve-audit.jsonl), as paths with "/" between their folders on every platform.
+#   execve-audit.jsonl), as paths with "/" between their folders on every platform: each one's
+#   path as it was started (on Linux the file execve was given) and, where that is another, its
+#   program file (on Windows the path is its command line's first word, the bare name pandoc
+#   gives, "typst", and the program file the one Windows found for it on its PATH).
 def _started(run_dir: Path) -> list[str]:
-    return [json.loads(line)["path"].replace("\\", "/") for line in
+    rows = [json.loads(line) for line in
             (run_dir / "execve-audit.jsonl").read_text(encoding="utf-8").splitlines()]
+    return [p.replace("\\", "/") for r in rows
+            for p in dict.fromkeys((r["path"], r.get("program") or "")) if p]
 
 
 # Returns: Each file under ``folder`` (by its path inside it) with its size and modification
