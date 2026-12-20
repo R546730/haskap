@@ -117,7 +117,9 @@ def references() -> dict[str, str]:
     return {n: os.path.join(d, n) for n, d in folders.items()}
 
 
-# Returns: Whether the binary at ``path`` was built from exactly the scripts it names.
+# Returns: Whether the binary at ``path`` was built from exactly the scripts it names that are
+#   here (a script absent here, such as the jail's relay inside a jail that binds only this
+#   folder, cannot be started here, and the binary checks each script it is given anyway).
 def _current(path: str) -> bool:
     try:
         out = subprocess.run([path, "--references"], capture_output=True, timeout=30,
@@ -129,6 +131,8 @@ def _current(path: str) -> bool:
         try:
             with open(script, "rb") as f:
                 digest = hashlib.sha256(f.read()).hexdigest()
+        except FileNotFoundError:
+            continue
         except OSError:
             return False
         if built.get(name) != digest:
