@@ -86,7 +86,7 @@ cd haskap
 
 O `setup.sh` instala o que estiver faltando e confere cada download com o hash fixado. Você pode
 rodá-lo de novo quando quiser para continuar ou reparar uma instalação. Se você tem o Rust
-instalado, ele também compila os programas nativos em `native/`. Sem Rust, o Haskap usa as versões
+instalado, ele também compila os programas nativos em `harness/platform/`. Sem Rust, o Haskap usa as versões
 em Python deles.
 
 Para experimentar a interface sem nenhuma chave, rode `make demo-empty`. Isso inicia o app de
@@ -179,7 +179,7 @@ explicam cada parte em detalhe.
   diretamente.
 - Todo arquivo começa com um comentário de cabeçalho curto (o caminho dele, para que serve e o que
   o usa), e cada função tem um comentário acima dela. Siga o estilo dos arquivos ao redor do seu.
-- Os programas em Rust em `native/` espelham código Python que continua existindo como alternativa.
+- Os programas em Rust em `harness/platform/` espelham código Python que continua existindo como alternativa.
   Se você mudar um, mude o outro. Os testes de comparação (`tests/entries/test_exec_guard_rust.py`
   e `tests/entries/test_native_helpers.py`) verificam se eles continuam se comportando igual.
 - Na interface, escreva para a pessoa que está usando, com palavras simples. A barra lateral pode

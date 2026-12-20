@@ -67,8 +67,23 @@ class BaseImagePinTests(unittest.TestCase):
         self.assertIn('cargo build --release --locked --target-dir /build/exec_guard', text)
         self.assertIn('cargo build --release --locked --target-dir /build/helpers', text)
         self.assertIn('COPY adapters/_shared/injail /src/adapters/_shared/injail', text)
-        self.assertIn('COPY --from=native --chown=haskap:haskap /out/ /opt/haskap/native/bin/', image)
+        self.assertIn('COPY --from=native --chown=haskap:haskap /out/ /opt/haskap/harness/platform/bin/', image)
         self.assertNotIn('cargo', image.replace('--from=native', ''))
+
+    def test_every_script_the_helper_embeds_reaches_its_build(self):
+        # haskap-helper embeds each script it acts for (include_bytes!, at build time): each must
+        # be copied into the build stage, or the image's Rust build stops.
+        entry = ROOT / 'harness/platform/shared/sandbox-helpers/src/entry.rs'
+        crate = entry.parent
+        embedded = sorted({os.path.normpath(crate / rel).removeprefix(str(ROOT) + os.sep)
+                           for rel in re.findall(r'include_bytes!\("([^"]+)"\)', entry.read_text())})
+        self.assertTrue(embedded)
+        stage = (BACKEND / 'Dockerfile').read_text(encoding="utf-8").split('\nFROM ')[1]
+        copied = [w for line in stage.replace('\\\n', ' ').splitlines()
+                  if line.startswith('COPY ') for w in line.split()[1:-1]]
+        for path in embedded:
+            self.assertTrue(any(path == c or path.startswith(c.rstrip('/') + '/') for c in copied),
+                            f'{path} is embedded in haskap-helper but not copied into its build')
 
 
 class EngineArchitectureTests(unittest.TestCase):

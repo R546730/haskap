@@ -1,6 +1,6 @@
 # adapters/_shared/injail/helper_bin.py
 # Purpose: Chooses how Haskap's per-tool-call helpers in an entry's jail are started: by
-#   haskap-helper, their native form (native/helpers: about 1 ms a start), or by the system
+#   haskap-helper, their native form (harness/platform/shared/sandbox-helpers: about 1 ms a start), or by the system
 #   Python running the scripts beside this file (tens of ms on a busy laptop). The scripts are
 #   the reference; the binary is chosen only when it is here, is a static program for this
 #   machine (so it runs whatever C library a jail's root has), and was built from exactly these
@@ -9,12 +9,12 @@
 #   ARGS`, in place of `/usr/bin/python3 -I <script> ARGS`), so every hook line still names its
 #   script, and the binary itself falls back to the script when it finds it changed.
 #   Where the binary is looked for, first found wins:
-#   * <checkout>/native/bin/haskap-helper: where a desktop build stages it (the staged checkout,
+#   * <checkout>/harness/platform/bin/haskap-helper: where a desktop build stages it (the staged checkout,
 #     desktop/electron/staged/Haskap, is the packaged app's root), and where the Docker
 #     backend image's build stage puts its own (desktop/windows/backend/Dockerfile);
-#   * <checkout>/native/helpers/target/<arch>-unknown-linux-musl/release/haskap-helper,
+#   * <checkout>/harness/platform/shared/sandbox-helpers/target/<arch>-unknown-linux-musl/release/haskap-helper,
 #     .../<arch>-unknown-linux-gnu/release/..., .../target/release/... (a developer's
-#     `cargo build --release` in native/helpers; on a Mac <arch>-apple-darwin and release).
+#     `cargo build --release` in harness/platform/shared/sandbox-helpers; on a Mac <arch>-apple-darwin and release).
 #   HASKAP_HELPERS=python chooses the scripts whatever is here; HASKAP_HELPERS=native requires
 #   the binary (an error without a usable one: the tests' switch, tests/conftest.py).
 #   Which script the binary acts for on which system is HELPERS, below: elsewhere the script
@@ -88,8 +88,8 @@ def _arch() -> str:
 
 # Returns: Where the binary may be, in the order looked at (see the header).
 def candidates() -> list[str]:
-    target = os.path.join(ROOT, "native", "helpers", "target")
-    staged = os.path.join(ROOT, "native", "bin", NAME)
+    target = os.path.join(ROOT, "harness", "platform", "shared", "sandbox-helpers", "target")
+    staged = os.path.join(ROOT, "harness", "platform", "bin", NAME)
     arch = _arch()
     if sys.platform.startswith("linux"):
         triples = (f"{arch}-unknown-linux-musl", f"{arch}-unknown-linux-gnu")
@@ -184,7 +184,7 @@ def binary(script=None) -> str | None:
     found = built()
     if found is None and choice == "native":
         raise RuntimeError(f"{ENV}=native, and no current haskap-helper is built for this "
-                           f"checkout (cargo build --release in {ROOT}/native/helpers)")
+                           f"checkout (cargo build --release in {ROOT}/harness/platform/shared/sandbox-helpers)")
     return found
 
 

@@ -85,7 +85,7 @@ cd haskap
 
 `setup.sh` memasang apa yang belum ada dan memeriksa setiap unduhan terhadap hash yang di-pin. Anda
 bisa menjalankannya lagi kapan saja untuk melanjutkan atau memperbaiki instalasi. Kalau Rust sudah
-terpasang, skrip ini juga membangun program native di `native/`. Tanpa Rust, Haskap memakai versi
+terpasang, skrip ini juga membangun program native di `harness/platform/`. Tanpa Rust, Haskap memakai versi
 Python-nya.
 
 Untuk mencoba antarmukanya tanpa kunci apa pun, jalankan `make demo-empty`. Perintah ini menjalankan
@@ -179,7 +179,7 @@ membahas setiap bagiannya secara rinci.
   hanya ada selama pengembangan. Ubah formatnya secara langsung.
 - Setiap file diawali komentar header singkat (path-nya, untuk apa file itu, dan apa yang
   memakainya), dan setiap fungsi punya komentar di atasnya. Ikuti gaya file-file di sekitarnya.
-- Program Rust di `native/` mencerminkan kode Python yang tetap ada sebagai cadangannya. Kalau Anda
+- Program Rust di `harness/platform/` mencerminkan kode Python yang tetap ada sebagai cadangannya. Kalau Anda
   mengubah salah satunya, ubah juga yang lain. Tes pembanding
   (`tests/entries/test_exec_guard_rust.py` dan `tests/entries/test_native_helpers.py`) memeriksa
   bahwa keduanya masih berperilaku sama.

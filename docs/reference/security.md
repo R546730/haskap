@@ -87,7 +87,7 @@ the spending and request limits apply. Its commands go through Haskap's
 risky-command check (`harness/entries/risk_service.py`), which fails closed; an
 entry with no hook for it is checked at the kernel, each program it starts
 (`harness/runtime/execve_guard.py`; on Linux a small Rust program,
-`native/exec_guard`, does this as the jail's parent process, with no Python in
+`harness/platform/linux/command-check`, does this as the jail's parent process, with no Python in
 its way). An entry that must reach hosts of its own gets exactly the hosts its
 manifest names, through one allow-list way out (`harness/entries/way_out.py`);
 everything else is refused and recorded. A login, payment or purchase that an

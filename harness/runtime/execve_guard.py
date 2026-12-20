@@ -12,8 +12,8 @@
 #   tests/entries/test_exec_guard_rust.py.
 #
 # Two supervisors, one behaviour. Where its binary is (staged with the desktop app at
-# native/bin/, or built in a checkout at native/exec_guard/target/release/), the supervisor
-# is native/exec_guard (Rust): a small process of its own, so checking an exec costs no
+# harness/platform/bin/, or built in a checkout at harness/platform/linux/command-check/target/release/), the supervisor
+# is harness/platform/linux/command-check (Rust): a small process of its own, so checking an exec costs no
 # Python and never waits on the broker's GIL (as a thread of the broker it added 0.6 ms per
 # exec on an idle computer and over a second when other threads of the broker were busy).
 # Elsewhere (a machine's kit, a checkout without cargo) it is the Python below, which the
@@ -163,8 +163,8 @@ HELPER = os.path.abspath(__file__)
 # Dockerfile), or built in this checkout (cargo build --release).
 BINARY = "haskap-exec-guard"
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HELPER)))
-STAGED = os.path.join(_ROOT, "native", "bin", BINARY)
-BUILT = os.path.join(_ROOT, "native", "exec_guard", "target", "release", BINARY)
+STAGED = os.path.join(_ROOT, "harness", "platform", "bin", BINARY)
+BUILT = os.path.join(_ROOT, "harness", "platform", "linux", "command-check", "target", "release", BINARY)
 # Chooses the supervisor: "python", "rust", or unset (Rust when its binary is there).
 BACKEND_ENV = "HASKAP_EXEC_GUARD"
 
@@ -570,7 +570,7 @@ def service(path: str, timeout: float = 90.0):
 #   this checkout has none).
 def _source_time() -> float:
     newest = 0.0
-    base = os.path.join(_ROOT, "native", "exec_guard")
+    base = os.path.join(_ROOT, "harness", "platform", "linux", "command-check")
     for folder, names in ((base, ["Cargo.toml", "Cargo.lock"]), (os.path.join(base, "src"), None)):
         try:
             listed = names if names is not None else os.listdir(folder)
@@ -605,7 +605,7 @@ def backend() -> str:
     found = binary()
     if want == "rust" and found is None:
         raise Unavailable(f"{BACKEND_ENV}=rust, but no current {BINARY} is built "
-                          "(cargo build --release in native/exec_guard)")
+                          "(cargo build --release in harness/platform/linux/command-check)")
     return "rust" if found is not None else "python"
 
 
@@ -1028,7 +1028,7 @@ class ExecGuard(Decisions):
         self.agent = agent
         self.enforce = enforce
         self.marked = marked
-        # "rust" (native/exec_guard supervises in a process of its own) or "python" (this
+        # "rust" (harness/platform/linux/command-check supervises in a process of its own) or "python" (this
         # file's _loop, in this process).
         self.backend = backend()
         # The Rust supervisor's decide-function bridge (_Bridge) and its channel's lock.

@@ -79,7 +79,7 @@ cd haskap
 
 `setup.sh` installs what's missing and checks every download against its pinned hash. You can
 run it again any time to continue or repair an install. If you have Rust installed, it also
-builds the native programs in `native/`. Without Rust, Haskap uses their Python versions.
+builds the native programs in `harness/platform/`. Without Rust, Haskap uses their Python versions.
 
 Then `make setup-dev` adds the development packages (the linter and the KeyGate tests'
 Google/gRPC clients, from `requirements-dev.lock`) to `.venv`: `setup.sh` installs the
@@ -176,7 +176,7 @@ go into each part in detail.
   that only existed during development. Change formats directly.
 - Every file starts with a short header comment (its path, what it's for and what uses it), and
   each function has a comment above it. Copy the style of the files around yours.
-- The Rust programs in `native/` mirror Python code that stays as their fallback. If you change
+- The Rust programs in `harness/platform/` mirror Python code that stays as their fallback. If you change
   one, change the other. The comparison tests (`tests/entries/test_exec_guard_rust.py` and
   `tests/entries/test_native_helpers.py`) check they still behave the same.
 - In the interface, write for the person using it, in plain words. The sidebar can sit on either

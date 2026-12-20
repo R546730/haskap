@@ -59,7 +59,7 @@ Haskap 自己的智能体（规划者和对话的来宾）在各自的 bubblewra
 并在条目结束时被吊销的许可，因此消费上限和请求上限都会生效。它的命令要经过 Haskap 的
 高风险命令检查（`harness/entries/risk_service.py`），该检查在失败时关闭（fail closed）；
 没有为此提供钩子的条目会在内核层面接受检查，检查它启动的每个程序
-（`harness/runtime/execve_guard.py`；在 Linux 上，由一个小型 Rust 程序 `native/exec_guard` 作为 jail 的父进程完成这项检查，其间不经过 Python）。必须访问自有主机的条目，通过唯一的一条允许列表出口
+（`harness/runtime/execve_guard.py`；在 Linux 上，由一个小型 Rust 程序 `harness/platform/linux/command-check` 作为 jail 的父进程完成这项检查，其间不经过 Python）。必须访问自有主机的条目，通过唯一的一条允许列表出口
 （`harness/entries/way_out.py`）恰好获得其清单中列出的那些主机；其他一切都会被拒绝并记录。
 条目的浏览器即将进行的登录、付款或购买，会让条目暂停，直到你作出回应，无论审批模式是什么
 （`harness/entries/browser_approval.py`）。请求体按其 Content-Type 声明的方式读取，

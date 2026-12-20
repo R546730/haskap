@@ -1,5 +1,5 @@
 # tests/entries/test_native_helpers.py
-# Purpose: haskap-helper (native/helpers), the native form of the per-tool-call helpers in a
+# Purpose: haskap-helper (harness/platform/shared/sandbox-helpers), the native form of the per-tool-call helpers in a
 #   jail, against the Python scripts it stands in for (adapters/_shared/injail/: the reference),
 #   byte for byte: each helper is run both ways on the same inputs (thousands of generated hook
 #   payloads, argument lists, environments, transcripts and answers of a fake risk service and
@@ -12,7 +12,7 @@
 #   Also: the binary acts only for unchanged scripts (an edited copy runs the Python), the
 #   runners' lookup (helper_bin) finds and binds it, and no file beside the scripts shadows a
 #   module they import.
-# Used by: pytest (needs a built haskap-helper: cargo build --release in native/helpers; skipped
+# Used by: pytest (needs a built haskap-helper: cargo build --release in harness/platform/shared/sandbox-helpers; skipped
 #   without one, an error under HASKAP_HELPERS=native).
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ BINARY = helper_bin.built()
 SEED = 20261210
 
 pytestmark = pytest.mark.skipif(BINARY is None, reason="no current haskap-helper is built "
-                                                       "(cargo build --release in native/helpers)")
+                                                       "(cargo build --release in harness/platform/shared/sandbox-helpers)")
 
 
 # The Python reference runs as the scripts are run in a jail, whatever switch the session has.

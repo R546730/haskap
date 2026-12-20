@@ -85,7 +85,7 @@ cd haskap
 
 `setup.sh` instaluje to, czego brakuje, i sprawdza każde pobranie względem przypiętego hasha. Możesz
 go uruchomić ponownie w dowolnym momencie, żeby dokończyć albo naprawić instalację. Jeśli masz
-zainstalowanego Rusta, zbuduje też natywne programy w `native/`. Bez Rusta Haskap używa ich wersji w
+zainstalowanego Rusta, zbuduje też natywne programy w `harness/platform/`. Bez Rusta Haskap używa ich wersji w
 Pythonie.
 
 Żeby wypróbować interfejs bez żadnych kluczy, uruchom `make demo-empty`. Startuje prawdziwa
@@ -179,7 +179,7 @@ omawiają każdą część szczegółowo.
   które istniały tylko w trakcie rozwoju. Zmieniaj formaty bezpośrednio.
 - Każdy plik zaczyna się od krótkiego komentarza nagłówkowego (jego ścieżka, do czego służy i co go
   używa), a nad każdą funkcją jest komentarz. Wzoruj się na stylu sąsiednich plików.
-- Programy w Ruście w `native/` odzwierciedlają kod w Pythonie, który zostaje jako ich zapasowa
+- Programy w Ruście w `harness/platform/` odzwierciedlają kod w Pythonie, który zostaje jako ich zapasowa
   wersja. Jeśli zmieniasz jedno, zmień i drugie. Testy porównawcze
   (`tests/entries/test_exec_guard_rust.py` i `tests/entries/test_native_helpers.py`) sprawdzają,
   czy nadal zachowują się tak samo.

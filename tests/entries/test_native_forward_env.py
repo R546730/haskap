@@ -1,6 +1,6 @@
 # tests/entries/test_native_forward_env.py
 # Purpose: haskap-helper's native way out and environment starter
-#   (native/helpers/src/claude_forward.rs, env_exec.rs, sharing env_fd.rs) against the Python
+#   (harness/platform/shared/sandbox-helpers/src/claude_forward.rs, env_exec.rs, sharing env_fd.rs) against the Python
 #   scripts they stand in for (harness/subscription/claude_forward.py,
 #   harness/runtime/env_exec.py: the reference), each run both ways in a network and pid
 #   namespace of its own: what each client of the forwarder's port gets and what the gate is
@@ -8,7 +8,7 @@
 #   (argv, environment, signals, descriptors) with each environment given through a descriptor
 #   (broken ones included) and each command found on PATH or not, all of which must be the
 #   same. Also: the jail starts them, and the lookup chooses them on Linux alone.
-# Used by: pytest (needs a built haskap-helper: cargo build --release in native/helpers, and a
+# Used by: pytest (needs a built haskap-helper: cargo build --release in harness/platform/shared/sandbox-helpers, and a
 #   sandbox with ip and nft; skipped without them).
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ PORT = 18080
 
 pytestmark = [
     pytest.mark.skipif(BINARY is None, reason="no current haskap-helper is built "
-                                              "(cargo build --release in native/helpers)"),
+                                              "(cargo build --release in harness/platform/shared/sandbox-helpers)"),
     pytest.mark.skipif(not _ready(), reason="no sandbox, or ip, nft or unshare are missing"),
 ]
 

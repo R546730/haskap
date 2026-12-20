@@ -1,5 +1,5 @@
 # tests/entries/test_native_project_hooks.py
-# Purpose: haskap-helper's native project hooks (native/helpers/src/project_hook.rs,
+# Purpose: haskap-helper's native project hooks (harness/platform/shared/sandbox-helpers/src/project_hook.rs,
 #   claude_project_hook.rs, copilot_project_hook.rs) against the Python scripts they stand in
 #   for (adapters/_shared/injail/: the reference), byte for byte: each run both ways on the same
 #   generated inputs (what the agent gives the hook, the hook's own answer and exit status, the
@@ -8,7 +8,7 @@
 #   its exit status, standard output, standard error (a traceback's last line) and every
 #   request it sent the risk service must be the same. Also: each acts only for an unchanged
 #   script, and the lookup chooses it on Linux alone.
-# Used by: pytest (needs a built haskap-helper: cargo build --release in native/helpers;
+# Used by: pytest (needs a built haskap-helper: cargo build --release in harness/platform/shared/sandbox-helpers;
 #   skipped without one).
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ BINARY = helper_bin.built() if sys.platform == "linux" else None
 SEED = 20261221
 
 pytestmark = pytest.mark.skipif(BINARY is None, reason="no current haskap-helper is built "
-                                                       "(cargo build --release in native/helpers)")
+                                                       "(cargo build --release in harness/platform/shared/sandbox-helpers)")
 
 BASE_ENV = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": "/home/someone", "X": "x1",
             "\u00e9": "accent", "EMPTY": ""}
@@ -315,15 +315,17 @@ def test_the_lookup_chooses_the_binary_for_these_hooks_on_linux_alone(tmp_path, 
     assert helper_bin.binary(SHARED / "project_hook.py") is None
 
 
-def test_an_edited_hook_or_risk_client_is_run_by_python(tmp_path):
+def test_an_edited_hook_or_module_it_imports_is_run_by_python(tmp_path):
+    # (risk_client.py, and unix_client.py, which risk_client imports from beside itself.)
     for name in ("claude_project_hook.py", "copilot_project_hook.py"):
-        folder = tmp_path / name
-        folder.mkdir()
-        shutil.copy(SHARED / name, folder / name)
-        shutil.copy(SHARED / "risk_client.py", folder / "risk_client.py")
-        with open(folder / "risk_client.py", "a") as f:
-            f.write("\nimport sys; sys.stderr.write('edited client\\n')\n")
-        args = (["/bin/sh", "", "--", "echo {}"] if name.startswith("claude")
-                else ["/bin/sh", "--", "echo {}"])
-        got = run([BINARY, str(folder / name), *args], BASE_ENV, b"{}")
-        assert b"edited client" in got[2], got
+        for edited in ("risk_client.py", "unix_client.py"):
+            folder = tmp_path / name / edited
+            folder.mkdir(parents=True)
+            for f in (name, "risk_client.py", "unix_client.py"):
+                shutil.copy(SHARED / f, folder / f)
+            with open(folder / edited, "a") as f:
+                f.write("\nimport sys; sys.stderr.write('edited module\\n')\n")
+            args = (["/bin/sh", "", "--", "echo {}"] if name.startswith("claude")
+                    else ["/bin/sh", "--", "echo {}"])
+            got = run([BINARY, str(folder / name), *args], BASE_ENV, b"{}")
+            assert b"edited module" in got[2], (name, edited, got)

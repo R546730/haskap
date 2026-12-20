@@ -80,7 +80,7 @@ termina, então os limites de gastos e de requisições se aplicam. Seus comando
 passam pela verificação de comandos arriscados do Haskap
 (`harness/entries/risk_service.py`), que falha em modo fechado (fail closed); uma
 entrada sem hook para ela é verificada no kernel, a cada programa que inicia
-(`harness/runtime/execve_guard.py`; no Linux, um pequeno programa em Rust, `native/exec_guard`, faz isso como processo pai da jaula, sem Python no caminho). Uma entrada que precisa alcançar hosts
+(`harness/runtime/execve_guard.py`; no Linux, um pequeno programa em Rust, `harness/platform/linux/command-check`, faz isso como processo pai da jaula, sem Python no caminho). Uma entrada que precisa alcançar hosts
 próprios recebe exatamente os hosts que seu manifesto nomeia, por uma única saída
 com lista de permissões (`harness/entries/way_out.py`); todo o resto é recusado e
 registrado. Um login, pagamento ou compra que o navegador de uma entrada está

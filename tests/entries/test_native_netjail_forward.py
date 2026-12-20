@@ -1,5 +1,5 @@
 # tests/entries/test_native_netjail_forward.py
-# Purpose: haskap-helper's native relay (native/helpers/src/netjail_forward.rs) against the
+# Purpose: haskap-helper's native relay (harness/platform/shared/sandbox-helpers/src/netjail_forward.rs) against the
 #   Python relay it stands in for (harness/runtime/netjail_forward.py: the reference), in the
 #   network harness.runtime.netjail makes, each form behind the same stand-in gate: thousands
 #   of generated DNS queries over UDP and TCP (A, MX and others, broken ones included) against
@@ -12,7 +12,7 @@
 #   environment's errors, a port it cannot listen on; that the binary relays natively only for
 #   an unchanged script without --intercept, and that the runners' lookup chooses it for the
 #   relay on Linux alone and the jail starts it.
-# Used by: pytest (needs a built haskap-helper: cargo build --release in native/helpers, and a
+# Used by: pytest (needs a built haskap-helper: cargo build --release in harness/platform/shared/sandbox-helpers, and a
 #   sandbox with ip and nft; skipped without them).
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ def _ready() -> bool:
 
 pytestmark = [
     pytest.mark.skipif(BINARY is None, reason="no current haskap-helper is built "
-                                              "(cargo build --release in native/helpers)"),
+                                              "(cargo build --release in harness/platform/shared/sandbox-helpers)"),
     pytest.mark.skipif(not _ready(), reason="no sandbox, or ip, nft or unshare are missing"),
 ]
 
