@@ -132,7 +132,7 @@ jobs:
         run: |
           python3 -m pip install -q --require-hashes --no-deps -r requirements.lock
           python3 -m unittest discover -s tests/platform/macos -q
-          python3 -m unittest discover -s tests/platform/shared -q
+          python3 -m pytest -q tests/platform/shared
       - name: DMG install smoke (the easy-install drill, on the macOS runner)
         if: matrix.target == 'macos'
         # Mount the built DMG, check the bundle, copy it into /Applications exactly as

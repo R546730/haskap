@@ -138,7 +138,7 @@ jobs:
           HASKAP_CI_KEYCHAIN: "1"
         run: |
           python3 -m unittest discover -s tests/platform/macos -v
-          python3 -m unittest discover -s tests/platform/shared -v
+          python3 -m pytest -q tests/platform/shared
       # When a step fails: what the Seatbelt sandbox denied in the last half hour, so a grant a
       # policy lacks (on one architecture only, say) shows by name.
       - name: Sandbox denials (on failure)
