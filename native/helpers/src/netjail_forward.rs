@@ -18,8 +18,9 @@
 use crate::json::{self, Value};
 use crate::pyerr::{last_errno, oserror, PyErr};
 use crate::pystr::{self, S};
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
-use std::sync::atomic::{AtomicBool, Ordering};
+use crate::relay::{accept, bind, duplex, find, listen, partition, socket, spawn, uncaught, unix_connect,
+                   Sock, SMALL_STACK};
+use std::os::fd::RawFd;
 use std::sync::Arc;
 
 const SO_ORIGINAL_DST: libc::c_int = 80;
@@ -30,215 +31,12 @@ const SERVER_FIRST: [u16; 4] = [25, 110, 143, 587];
 // One with more is read on a thread of its own whose stack lets the parser recurse as deep as
 // Python's does on its 8 MiB (entry.rs's STACK: address space, not memory, until used), or,
 // when no such thread can be made, as deep as SHALLOW_DEPTH on an ordinary one.
-const SMALL_STACK: usize = 64 << 10;
 const DNS_STACK: usize = 256 << 10;
 const INLINE_OPENS: usize = 200;
 const DEEP_STACK: usize = 256 << 20;
 const SHALLOW_STACK: usize = 8 << 20;
 const PYTHON: &str = "/usr/bin/python3";
-// Whether sys.stderr existed at start (else a thread's traceback goes nowhere).
-static STDERR: AtomicBool = AtomicBool::new(false);
 
-// One socket, closed when its last holder drops it.
-struct Sock(OwnedFd);
-
-impl Sock {
-    fn fd(&self) -> RawFd {
-        self.0.as_raw_fd()
-    }
-
-    // Returns: socket.recv into ``buf`` with ``flags`` (retried on EINTR). Errors: the errno.
-    fn recv(&self, buf: &mut [u8], flags: libc::c_int) -> Result<usize, i32> {
-        loop {
-            let n = unsafe { libc::recv(self.fd(), buf.as_mut_ptr().cast(), buf.len(), flags) };
-            if n >= 0 {
-                return Ok(n as usize);
-            }
-            let e = last_errno();
-            if e != libc::EINTR {
-                return Err(e);
-            }
-        }
-    }
-
-    // Returns: socket.recv(``max``) as a new buffer.
-    fn recv_vec(&self, max: usize) -> Result<Vec<u8>, i32> {
-        let mut buf = vec![0u8; max];
-        let n = self.recv(&mut buf, 0)?;
-        buf.truncate(n);
-        Ok(buf)
-    }
-
-    // Sends all of ``data`` (socket.sendall). Errors: the errno.
-    fn sendall(&self, mut data: &[u8]) -> Result<(), i32> {
-        while !data.is_empty() {
-            let n = unsafe { libc::send(self.fd(), data.as_ptr().cast(), data.len(), 0) };
-            if n < 0 {
-                let e = last_errno();
-                if e == libc::EINTR {
-                    continue;
-                }
-                return Err(e);
-            }
-            data = &data[n as usize..];
-        }
-        Ok(())
-    }
-
-    // socket.shutdown(SHUT_RDWR), its failure ignored.
-    fn shutdown(&self) {
-        unsafe {
-            libc::shutdown(self.fd(), libc::SHUT_RDWR);
-        }
-    }
-}
-
-// Returns: A new socket of ``domain`` and ``kind`` (close-on-exec, as Python's are).
-fn socket(domain: libc::c_int, kind: libc::c_int) -> Result<Sock, i32> {
-    let fd = unsafe { libc::socket(domain, kind | libc::SOCK_CLOEXEC, 0) };
-    if fd < 0 {
-        return Err(last_errno());
-    }
-    // SAFETY: ``fd`` was just made and is owned by nothing else.
-    Ok(Sock(unsafe { OwnedFd::from_raw_fd(fd) }))
-}
-
-// Returns: 127.0.0.1:``port``.
-fn loopback(port: u16) -> libc::sockaddr_in {
-    let mut a: libc::sockaddr_in = unsafe { std::mem::zeroed() };
-    a.sin_family = libc::AF_INET as libc::sa_family_t;
-    a.sin_port = port.to_be();
-    a.sin_addr.s_addr = u32::from_be_bytes([127, 0, 0, 1]).to_be();
-    a
-}
-
-// Returns: ``s`` bound to 127.0.0.1:``port``. Errors: the errno.
-fn bind(s: &Sock, port: u16) -> Result<(), i32> {
-    let a = loopback(port);
-    let r = unsafe { libc::bind(s.fd(), (&a as *const libc::sockaddr_in).cast(),
-                                std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t) };
-    if r == 0 { Ok(()) } else { Err(last_errno()) }
-}
-
-// Returns: A connection to the gate's Unix socket at ``path`` (as Python's connect: a path
-//   longer than sun_path refused). Errors: the errno.
-fn gate(path: &[u8]) -> Result<Sock, i32> {
-    let mut addr: libc::sockaddr_un = unsafe { std::mem::zeroed() };
-    if path.len() > addr.sun_path.len() {
-        return Err(libc::ENAMETOOLONG);
-    }
-    let s = socket(libc::AF_UNIX, libc::SOCK_STREAM)?;
-    addr.sun_family = libc::AF_UNIX as libc::sa_family_t;
-    for (i, b) in path.iter().enumerate() {
-        addr.sun_path[i] = *b as libc::c_char;
-    }
-    let len = (std::mem::size_of::<libc::sa_family_t>() + path.len()) as libc::socklen_t;
-    loop {
-        if unsafe { libc::connect(s.fd(), (&addr as *const libc::sockaddr_un).cast(), len) } == 0 {
-            return Ok(s);
-        }
-        let e = last_errno();
-        if e != libc::EINTR {
-            return Err(e);
-        }
-    }
-}
-
-// Returns: A socket listening on 127.0.0.1:``port`` (SO_REUSEADDR, a backlog of 128).
-fn listen(port: u16) -> Result<Sock, i32> {
-    let s = socket(libc::AF_INET, libc::SOCK_STREAM)?;
-    let one: libc::c_int = 1;
-    unsafe {
-        libc::setsockopt(s.fd(), libc::SOL_SOCKET, libc::SO_REUSEADDR,
-                         (&one as *const libc::c_int).cast(),
-                         std::mem::size_of::<libc::c_int>() as libc::socklen_t);
-    }
-    bind(&s, port)?;
-    if unsafe { libc::listen(s.fd(), 128) } != 0 {
-        return Err(last_errno());
-    }
-    Ok(s)
-}
-
-// Returns: The next connection to ``srv`` (retried on EINTR). Errors: the errno.
-fn accept(srv: &Sock) -> Result<Sock, i32> {
-    loop {
-        let fd = unsafe { libc::accept4(srv.fd(), std::ptr::null_mut(), std::ptr::null_mut(),
-                                        libc::SOCK_CLOEXEC) };
-        if fd >= 0 {
-            // SAFETY: ``fd`` was just accepted and is owned by nothing else.
-            return Ok(Sock(unsafe { OwnedFd::from_raw_fd(fd) }));
-        }
-        let e = last_errno();
-        if e != libc::EINTR {
-            return Err(e);
-        }
-    }
-}
-
-// Writes the last line of the traceback a thread of the Python dies with, for ``e``.
-fn uncaught(e: &PyErr) {
-    if STDERR.load(Ordering::Relaxed) {
-        crate::pyenv::write_all(2, format!("{}\n", e.traceback_line()).as_bytes());
-    }
-}
-
-// Returns: Whether ``f`` was started on a thread of ``stack`` bytes; when it could not be, the
-//   RuntimeError Python raises is written (and ``f``, with what it holds, dropped).
-fn spawn(stack: usize, f: impl FnOnce() + Send + 'static) -> bool {
-    if std::thread::Builder::new().stack_size(stack).spawn(f).is_ok() {
-        return true;
-    }
-    uncaught(&PyErr::new("RuntimeError", "can't start new thread"));
-    false
-}
-
-// Returns: Where ``needle`` first is in ``hay``.
-fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
-    hay.windows(needle.len()).position(|w| w == needle)
-}
-
-// Returns: bytes.partition(``sep``)'s first and last parts.
-fn partition<'a>(data: &'a [u8], sep: &[u8]) -> (&'a [u8], &'a [u8]) {
-    match find(data, sep) {
-        Some(i) => (&data[..i], &data[i + sep.len()..]),
-        None => (data, &[]),
-    }
-}
-
-// Carries ``a`` to ``b`` until either ends, then shuts both down (_pipe). Its buffer's memory
-// is used only as far as data has filled it (an idle connection holds next to none).
-fn pipe(a: &Sock, b: &Sock) {
-    let mut buf: Vec<u8> = Vec::with_capacity(65536);
-    loop {
-        let n = loop {
-            let n = unsafe { libc::recv(a.fd(), buf.as_mut_ptr().cast(), buf.capacity(), 0) };
-            if n >= 0 || last_errno() != libc::EINTR {
-                break n;
-            }
-        };
-        if n <= 0 {
-            break;
-        }
-        // SAFETY: recv wrote the first ``n`` bytes of the buffer's capacity.
-        let data = unsafe { std::slice::from_raw_parts(buf.as_ptr(), n as usize) };
-        if b.sendall(data).is_err() {
-            break;
-        }
-    }
-    a.shutdown();
-    b.shutdown();
-}
-
-// Carries ``conn`` and ``up`` both ways (one way on a thread of its own, the other here); both
-// are closed once both ways have ended.
-fn duplex(conn: Sock, up: Sock) {
-    let (conn, up) = (Arc::new(conn), Arc::new(up));
-    let (c, u) = (conn.clone(), up.clone());
-    if spawn(SMALL_STACK, move || pipe(&c, &u)) {
-        pipe(&up, &conn);
-    }
-}
 
 // Returns: The server name of a TLS ClientHello in ``d``, else "" (_sni).
 fn sni(d: &[u8]) -> S {
@@ -383,7 +181,7 @@ fn transparent(conn: Sock, path: &[u8]) {
     if name.is_empty() && port == 80 {
         name = host(&first);
     }
-    let Ok(up) = gate(path) else { return };
+    let Ok(up) = unix_connect(path) else { return };
     let mut head = pystr::s(&format!("CONNECT {ip}:{port} HTTP/1.1\r\nHost: {ip}:{port}\r\n"));
     if !name.is_empty() && name.iter().all(|&c| pystr::isalnum(c) || c == '.' as u32 || c == '-' as u32) {
         pystr::push(&mut head, "X-Haskap-Name: ");
@@ -419,7 +217,7 @@ fn transparent(conn: Sock, path: &[u8]) {
 
 // Returns: The gate's whole answer to ``request`` on a connection of its own. Errors: the errno.
 fn ask(path: &[u8], request: &[u8]) -> Result<Vec<u8>, i32> {
-    let up = gate(path)?;
+    let up = unix_connect(path)?;
     up.sendall(request)?;
     let mut got = Vec::new();
     loop {
@@ -695,7 +493,7 @@ fn answer(path: &[u8], q: &[u8]) -> Result<Vec<u8>, PyErr> {
 
 // Answers each DNS query to UDP port ``port`` on a thread of its own (_dns_udp).
 fn dns_udp(port: u16, path: Arc<Vec<u8>>) {
-    let s = match socket(libc::AF_INET, libc::SOCK_DGRAM).and_then(|s| bind(&s, port).map(|_| s)) {
+    let s = match socket(libc::AF_INET, libc::SOCK_DGRAM).and_then(|s| bind(&s, false, port).map(|_| s)) {
         Ok(s) => Arc::new(s),
         Err(e) => return uncaught(&oserror(e, None)),
     };
@@ -786,7 +584,7 @@ fn die(e: &PyErr) -> ! {
 
 // Serves the relay's ports, saying so on descriptor ``ready`` once they listen (_serve).
 fn serve(port: u16, tcp: u16, dns: u16, path: Vec<u8>, ready: RawFd) -> ! {
-    let listening = |p| listen(p).unwrap_or_else(|e| die(&oserror(e, None)));
+    let listening = |p| listen(false, p, 128).unwrap_or_else(|e| die(&oserror(e, None)));
     let (plain, trans, dns_tcp) = (listening(port), listening(tcp), listening(dns));
     let path = Arc::new(path);
     let p = path.clone();
@@ -806,7 +604,7 @@ fn serve(port: u16, tcp: u16, dns: u16, path: Vec<u8>, ready: RawFd) -> ! {
         libc::close(ready);
     }
     accepting(plain, SMALL_STACK, move |conn| {
-        if let Ok(up) = gate(&path) {
+        if let Ok(up) = unix_connect(&path) {
             duplex(conn, up);
         }
     });
@@ -880,7 +678,7 @@ pub fn run(script: &[u8], args: &[Vec<u8>]) -> ! {
         libc::setrlimit(libc::RLIMIT_CORE, &none);
     }
     let env = crate::pyenv::start();
-    STDERR.store(env.has_stderr, Ordering::Relaxed);
+    crate::relay::set_stderr(env.has_stderr);
     let (env_fd, a) = if args[0] == b"--env-fd" {
         (digits(&args[1], i32::MAX as u64).map(|n| n as i32), &args[2..])
     } else {

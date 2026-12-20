@@ -88,6 +88,17 @@ provider's address Haskap stands in for: its TLS server needs a TLS library the 
 not carry), on a machine, and on macOS and Windows, which have no such way out. Which helper
 the binary is chosen for on which system is the `HELPERS` table in `helper_bin.py`.
 
+**The preview bridge and the target forwarder.** Also on Linux, the binary stands in for
+`preview_bridge.py` (an entry's live preview, and its webhooks) and `target_forward.py` (a
+confirmed target app on this computer's loopback), which the broker starts in front of the
+entry's program and binds read-only, the binary beside them. Measured the same way (the
+Python, then the binary): the bridge 17 ms then 1.9 ms before the program starts and 11.1 MiB
+then 1.4 MiB held, the forwarder 17 ms then 1.6 ms and 9.0 MiB then 1.2 MiB. The bridge's
+reading of the jail's listening ports each second costs about the same either way (it is
+mostly the kernel's work of writing `/proc/net/tcp`). Both stay the Python on a machine and on
+macOS and Windows. The container relay of AI-Scientist-v3 (`way_out_relay.py`) is not ported:
+it runs inside each container on the image's own Python.
+
 **Where it is looked for**, first found wins: `native/bin/haskap-helper` in Haskap's root (where
 the desktop build stages it), then the Cargo output of a source checkout:
 `native/helpers/target/<arch>-unknown-linux-musl/release/`, `.../<arch>-unknown-linux-gnu/release/`
@@ -133,7 +144,8 @@ binary differs only where the Python interpreter itself, not the script, decides
   gate gave that `inet_aton` refuses, a DNS answer too long for its message), the binary writes
   only the traceback's last line; the gate's JSON nested past 58,000 levels gives its
   `RecursionError` without saying whether an array or an object was being read. Addresses are
-  read as glibc's `inet_aton` reads them in every build, musl's included. Its relay-by-relay
-  comparison is `tests/entries/test_native_netjail_forward.py`.
+  read as glibc's `inet_aton` reads them in every build, musl's included. The relays'
+  comparisons are `tests/entries/test_native_netjail_forward.py` and
+  `tests/entries/test_native_relays.py`.
 
 `native/helpers/bench.py` measures each helper both ways.

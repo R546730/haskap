@@ -1431,10 +1431,19 @@ class Broker:
             if not str(req.get("proxy_socket") or ""):
                 raise Refused("its target app is reached through its way out, and it has none")
             forwarded.append(port)
+        # A relay of its own natively where the binary is chosen for it (Linux, built and current:
+        # adapters/_shared/injail/helper_bin.py), bound read-only at its own path; on a machine,
+        # its Python.
+        def relay_start(script: str) -> list[str]:
+            native = helper_bin.binary(script) if not remote else None
+            if native and ("--ro-bind", native, native) not in mounts:
+                mounts.append(("--ro-bind", native, native))
+            return [native] if native else [_system_python(), "-I"]
+
         if forwarded:
             fwd = str(shared / "target_forward.py")
             mounts.append(("--ro-bind", fwd, fwd))
-            argv = [_system_python(), "-I", fwd, "--way-out", str(PROXY_PORT),
+            argv = [*relay_start(fwd), fwd, "--way-out", str(PROXY_PORT),
                     *(x for t in req.get("target_forward") or ()
                       for x in ("--target", f"{'127.0.0.1' if t[0] == 'localhost' else t[0]}:{t[1]}")),
                     "--", *argv]
@@ -1487,7 +1496,7 @@ class Broker:
             if preview_dial is not None:
                 mounts.append(("--bind", str(preview_dial), PREVIEW_DIAL_INSIDE))
                 own += ["--dial", PREVIEW_DIAL_INSIDE]
-            argv = [_system_python(), "-I", str(shared / "preview_bridge.py"), str(where),
+            argv = [*relay_start(bridge), bridge, str(where),
                     "--exclude", str(PROXY_PORT), "--exclude", str(jail.WEB_TCP_PORT),
                     "--exclude", str(jail.WEB_DNS_PORT), *own, "--", *argv]
         inbound_dir = str(req.get("inbound_dir") or "")
@@ -1514,7 +1523,7 @@ class Broker:
             bridge = str(shared / "preview_bridge.py")
             if ("--ro-bind", bridge, bridge) not in mounts:
                 mounts.append(("--ro-bind", bridge, bridge))
-            argv = [_system_python(), "-I", bridge, str(where),
+            argv = [*relay_start(bridge), bridge, str(where),
                     "--exclude", str(PROXY_PORT), "--exclude", str(jail.WEB_TCP_PORT),
                     "--exclude", str(jail.WEB_DNS_PORT),
                     *(x for p in forwarded for x in ("--exclude", str(p))), "--", *argv]
@@ -1755,8 +1764,6 @@ class Broker:
         appliance_launch = "machine-appliance" in sandbox_needs
         # A transparent way out's relay natively where the binary is chosen for it (Linux,
         # built and current: adapters/_shared/injail/helper_bin.py); on a machine, its Python.
-        from adapters._shared.injail import helper_bin
-
         relay_native = (helper_bin.binary(netjail_forward.__file__)
                         if transparent and not remote else None)
         forward = None if proxy_sock is None else jail.Forward(

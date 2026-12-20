@@ -2,9 +2,11 @@
 // Purpose: The os functions the exec helpers' originals call, with Python's checks and errors:
 //   os.execve (its argument checks first: argv[0] not empty, no empty variable name, then the
 //   OSError naming the path), os.execv (the process's own environment, an OSError without the
-//   path), os.path.isfile, os.access(X_OK), os.getcwd, isatty, and the traceback's last line an
-//   uncaught exception ends the process with (exit 1).
-// Used by: tool_shell.rs, checked_shell.rs, hook_check.rs.
+//   path), os.execvp (os.execv over PATH's folders), os.path.isfile, os.access(X_OK),
+//   os.getcwd, isatty, and the traceback's last line an uncaught exception ends the process with
+//   (exit 1).
+// Used by: tool_shell.rs, checked_shell.rs, hook_check.rs, netjail_forward.rs,
+//   preview_bridge.rs, target_forward.rs.
 
 use crate::pyenv::PyEnv;
 use crate::pyerr::{last_errno, oserror, PyErr, PyResult};
@@ -128,6 +130,36 @@ pub fn execv(env: &PyEnv, path: &[u32], argv: &[S]) -> PyErr {
     match run() {
         Ok(e) | Err(e) => e,
     }
+}
+
+// Becomes ``file`` with ``argv`` as os.execvp does: the file itself when it names a folder,
+// else each folder of os.environ's PATH (or os.defpath, /bin:/usr/bin) tried in turn. Returns:
+// the exception Python raises instead (the first that is not a missing file or folder, else the
+// last; a ValueError at once). Linux only, with the relays that call it.
+#[cfg(target_os = "linux")]
+pub fn execvp(env: &PyEnv, file: &[u32], argv: &[S]) -> PyErr {
+    if file.contains(&('/' as u32)) {
+        return execv(env, file, argv);
+    }
+    let path = env.get_s("PATH").unwrap_or_else(|| pystr::s("/bin:/usr/bin"));
+    let (mut saved, mut last): (Option<PyErr>, Option<PyErr>) = (None, None);
+    for dir in path.split(|&c| c == ':' as u32) {
+        let mut full = dir.to_vec();
+        if !full.is_empty() && full.last() != Some(&('/' as u32)) {
+            full.push('/' as u32);
+        }
+        full.extend_from_slice(file);
+        let e = execv(env, &full, argv);
+        if !e.is_oserror() {
+            return e;
+        }
+        if saved.is_none() && e.name != "FileNotFoundError" && e.name != "NotADirectoryError" {
+            saved = Some(e.clone());
+        }
+        last = Some(e);
+    }
+    // INFALLIBLE: a PATH split at ":" has at least one folder, so one was tried.
+    saved.or(last).unwrap_or_else(|| PyErr::new("FileNotFoundError", ""))
 }
 
 // Ends the process as Python does on uncaught exception ``e``: the traceback's last line on
