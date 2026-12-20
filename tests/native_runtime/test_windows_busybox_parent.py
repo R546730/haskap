@@ -64,8 +64,8 @@ def test_in_the_jail_a_lone_command_of_busybox_sh_runs_and_is_waited_for(tmp_pat
                                                    sys.executable))),
                                                ("--unshare-net",)))
     got = {}
-    for name, script in (("lone", f"{py} -c \"open('made.txt','w').write('x'); print('ran'); "
-                                  "raise SystemExit(3)\""),
+    for name, script in (("lone", (f"{py} -c \"open('made.txt','w').write('x'); print('ran'); "
+                                   "raise SystemExit(3)\"")),
                          ("last", f"echo first; {py} -c \"print('then')\"")):
         argv = jail.argv(layout, [str(bb), "sh", "-c", script], missing=RuntimeError("no jail"))
         got[name] = subprocess.run(argv, capture_output=True, text=True, timeout=120, env=env,

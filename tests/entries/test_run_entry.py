@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import json
 import os
 import re
@@ -295,7 +296,7 @@ def test_a_pause_holds_the_whole_jail_and_is_recorded(world):
         assert states and states[0] and set(states[0]) == {"T"}, states
     # It did nothing while paused: a gap of the pause in its ticks.
     at = [float(t) for t in ticks.read_text(encoding="utf-8").split()]
-    assert max(b - a for a, b in zip(at, at[1:])) >= 2.0, at
+    assert max(b - a for a, b in itertools.pairwise(at)) >= 2.0, at
     pause = [e for e in events if e.get("control") == "pause"]
     resume = [e for e in events if e.get("control") == "resume"]
     assert len(pause) == 1 and pause[0]["max_s"] == entry_run.PAUSE_MAX_S

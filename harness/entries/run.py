@@ -1166,7 +1166,7 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
                 # Each request the run's KeyGate here put an account's key in, and each
                 # presigned URL signed again in what it wrote (a saved machine's run from
                 # Windows), as a machine's run records them.
-                keyed = list(getattr(_vm, "key_events", lambda: [])())
+                keyed = list(getattr(_vm, "key_events", list)())
                 for ev in keyed:
                     emit({**ev, "grant_id": grant_id})
                 if left := [str(r["problem"]) for r in keyed if r.get("problem")]:

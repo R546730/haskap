@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -379,7 +378,7 @@ def _run(cwd: Path, *args: str, timeout: int = 120, **kw) -> subprocess.Complete
     env.update(PATH=os.environ.get("PATH", ""), RALPH_NO_UPDATE_CHECK="1", NO_COLOR="1",
                HOME=str(cwd.parent / "home"))
     return subprocess.run([str(_ralph()), *args], cwd=cwd, env=env, capture_output=True,
-                          text=True, encoding="utf-8", errors="replace", timeout=timeout, **kw)
+                          check=False, text=True, encoding="utf-8", errors="replace", timeout=timeout, **kw)
 
 
 def _project(tmp_path: Path) -> Path:
@@ -512,7 +511,7 @@ def test_the_built_ralph_stops_on_sigterm_and_ends_its_agent(tmp_path):
         if proc.poll() is None:
             proc.kill()
         if _running(agent):
-            subprocess.run(["taskkill", "/F", "/PID", str(agent)], capture_output=True)
+            subprocess.run(["taskkill", "/F", "/PID", str(agent)], capture_output=True, check=False)
 
 
 # loops stop --force: SIGKILL, which Haskap's kill does as Windows ends a process, its exit
@@ -527,4 +526,4 @@ def test_the_built_ralph_force_stops_its_loop(tmp_path):
         if proc.poll() is None:
             proc.kill()
         if _running(agent):
-            subprocess.run(["taskkill", "/F", "/PID", str(agent)], capture_output=True)
+            subprocess.run(["taskkill", "/F", "/PID", str(agent)], capture_output=True, check=False)

@@ -420,8 +420,8 @@ def test_research_lookup_reaches_openrouter_only_through_the_proxy(tmp_path, mon
                                 extra_hosts=e.manifest.network.hosts) as relay:
             req = {"entry": "codex", "pack": "scientific-writer",
                    "proxy_socket": entry_run._as_tmp(relay, ptmp), "intercept_dir": "/tmp/ic",
-                   "plan": {"argv": [*shell, f"python3 {script.as_posix()} "
-                                             "'haskap cold hardiness'"],
+                   "plan": {"argv": [*shell, (f"python3 {script.as_posix()} "
+                                              "'haskap cold hardiness'")],
                             "env": env, "chdir": str(ws), "ro": [str(script.parent)],
                             "rw": [str(ws)]}}
             argv, jenv, tok = b.command(req)

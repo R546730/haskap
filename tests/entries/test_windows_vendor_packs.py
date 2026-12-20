@@ -519,7 +519,7 @@ def test_the_installed_android_sdk_runs_in_a_runs_jail(tmp_path):
     if root is None:
         pytest.skip("the Android SDK is not installed on this PC")
     env = {k: v.replace("{install}", str(root)) for k, v in e.manifest.pack.env.items()}
-    home, out = _run_jail(
+    _home, out = _run_jail(
         tmp_path, e, root, 'sdkmanager --version; echo "sdk=$?"; adb version; java -version; '
         'aapt2 version; d8 --version; keytool -list -keystore "$GODOT_ANDROID_KEYSTORE_DEBUG_PATH" '
         '-storepass android; echo "keys=$?"',

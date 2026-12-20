@@ -106,8 +106,8 @@ def test_the_session_is_haskaps_link_over_the_machines_ssh_with_its_pinned_keys(
     assert ssh[ssh.index("-l") + 1] == "haskap-steps" and ssh[ssh.index("-p") + 1] == "2222"
     # (The link forwards the sockets itself: ssh is asked for none.)
     assert "-R" not in ssh and "-L" not in ssh
-    assert ssh[-2:] == ["box.example.org", f"exec {BASE}/haskap-env/bin/python -I "
-                                           f"{BASE}/haskap/harness/machines/vm_link.py serve"]
+    assert ssh[-2:] == ["box.example.org", (f"exec {BASE}/haskap-env/bin/python -I "
+                                            f"{BASE}/haskap/harness/machines/vm_link.py serve")]
 
 
 # Returns: (a uv declaration for a stand-in archive, the archive's bytes).

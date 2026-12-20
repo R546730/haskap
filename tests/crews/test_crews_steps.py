@@ -27,7 +27,14 @@ from harness.crews import runs as runs_mod
 from harness.host import crew_step
 from harness.host import workflow as hw
 from tests.crews.conftest import befriend, until
-from tests.crews.step_world import GIT, Step, crew_with_steps, member_runs, step_state, workflow
+from tests.crews.step_world import (
+    GIT,
+    Step,
+    crew_with_steps,
+    member_runs,
+    step_state,
+    workflow,
+)
 
 # ------------------------------------------------------------------ the files a step takes
 
