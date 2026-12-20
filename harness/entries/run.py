@@ -1635,7 +1635,9 @@ def _tool_routes(m, pack) -> tuple[tuple, tuple]:
 #   ``plan``'s HOME, which is in the run's private ``scratch``), mode 0600 in a 0700 folder.
 #   Nothing is logged.
 # Returns: {variable: the private file written} for ``m``'s connected accounts whose field is a
-#   file (accounts.files_for), each in the run's scratch, mode 0600; {} for none.
+#   file (accounts.files_for), each in the run's scratch, mode 0600, holding the field's text
+#   exactly (its line ends never made Windows' own: a PEM reader such as promptfoo's matches
+#   "-----BEGIN CERTIFICATE-----\n"); {} for none.
 def _write_account_files(m, plan, scratch: Path) -> dict[str, Path]:
     from harness.entries import accounts
 
@@ -1650,7 +1652,7 @@ def _write_account_files(m, plan, scratch: Path) -> dict[str, Path]:
         pem = content.lstrip().startswith("-----BEGIN")
         target = folder / f"{name.lower()}{'.pem' if pem else '.json'}"
         fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | file_lock.NOFOLLOW, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
             fh.write(content)
         out[name] = target
     return out
