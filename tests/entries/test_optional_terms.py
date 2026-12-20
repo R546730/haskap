@@ -34,6 +34,15 @@ def installed(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "state_dir", lambda: tmp_path / "state")
     monkeypatch.setattr(setup, "_installed", lambda entry: True)
     monkeypatch.setattr(install, "optional_ready", lambda entry, name: None)
+    # (Godogen's optional downloads are pinned for Linux on x86-64 alone, its manifest's
+    # platforms: their Setup is read as on that computer, wherever the test runs.)
+    monkeypatch.setattr(install, "platform_key", lambda: "linux-x64")
+
+
+# On a computer its optional downloads are not pinned for (Windows), Godogen's Setup offers none.
+def test_godogens_setup_offers_no_download_not_pinned_for_this_computer(installed, monkeypatch):
+    monkeypatch.setattr(install, "platform_key", lambda: "windows-x64")
+    assert "optional" not in setup.setup_of(registry.load_one("godogen"))
 
 
 def test_godogens_setup_offers_its_downloads_that_wait_for_a_yes(installed):
