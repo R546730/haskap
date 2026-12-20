@@ -26,7 +26,6 @@ import pytest
 from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker
-from tests.support import no_windows_build
 from tests.support.sources import assert_source
 
 DOCUMENT = ("# Haskap berries\n\nThe haskap (Lonicera caerulea) is a blue honeysuckle berry. "
@@ -175,9 +174,11 @@ def test_its_manifest_and_upstream_copy():
                                                            / m.install.source_builds)]
     assert built == ["sgmllib3k-1.0.0.tar.gz", "langdetect-1.0.9.tar.gz", "docopt-0.6.2.tar.gz"]
     assert m.install.source_build_requirements == "build-requirements.lock"
-    # Every connection, a local model's server too (its client speaks Chat Completions).
+    # Every connection, a local model's server too (its client speaks Chat Completions), on
+    # every platform it names, Windows x64 among them.
+    assert {"linux-x64", "linux-arm64", "windows-x64"} <= set(m.platforms)
     for connection in ("api_key", "openrouter", "local", "claude_sub", "chatgpt_sub"):
-        assert support.refusal(m, connection) == no_windows_build.refusal(m), connection
+        assert support.refusal(m, connection) == "", connection
     # Its MCP servers: an optional input, the hosts they name reachable, its risk raised.
     assert ("mcp", "data", False) in [(i.name, i.kind, i.required)
                                      for i in m.entry_points[0].inputs]
@@ -265,6 +266,40 @@ def _runner():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+# On Windows x64 its PDF copy's WeasyPrint has the libraries it loads (Pango, HarfBuzz and its
+# subsetter, Fontconfig, GObject) and every DLL they import, from MSYS2's UCRT64 packages that
+# OCRmyPDF pins too, by the same sha256 and size, with Fontconfig's configuration and each
+# package's licence files; nothing of the sort on Linux, whose system libraries it uses.
+def test_its_windows_pdf_libraries_are_msys2s_pinned_packages():
+    m = registry.get("gpt-researcher").manifest
+    assert set(m.install.extra) == {"windows-x64"}
+    got = m.install.extra["windows-x64"]
+    ocr = {d.url: d for d in registry.get("ocrmypdf").manifest.install.extra["windows-x64"]}
+    assert all(d.url.startswith("https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-")
+               and d.unpack == "tar.zst" and d.to == "msys2" and d.strip == 2 for d in got)
+    assert all((d.sha256, d.size) == (ocr[d.url].sha256, ocr[d.url].size) for d in got)
+    members = [o for d in got for o in d.only]
+    dlls = {o.rsplit("/", 1)[1] for o in members if o.startswith("ucrt64/bin/")}
+    assert {"libgobject-2.0-0.dll", "libpango-1.0-0.dll", "libpangoft2-1.0-0.dll",
+            "libharfbuzz-0.dll", "libharfbuzz-subset-0.dll", "libfontconfig-1.dll",
+            "libglib-2.0-0.dll", "libfreetype-6.dll", "libfribidi-0.dll", "libthai-0.dll",
+            "zlib1.dll"} <= dlls
+    assert "ucrt64/etc/fonts" in members
+    assert all(any(o.startswith("ucrt64/share/licenses/") for o in d.only) for d in got)
+
+
+# Its runner names that folder to WeasyPrint and Fontconfig on Windows alone, where it is
+# installed; elsewhere, or without it, nothing.
+def test_its_runner_names_the_pdf_libraries_on_windows(tmp_path):
+    r = _runner()
+    assert r.weasyprint_env(tmp_path, windows=True) == {}
+    (tmp_path / "msys2" / "fonts").mkdir(parents=True)
+    assert r.weasyprint_env(tmp_path, windows=True) == {
+        "WEASYPRINT_DLL_DIRECTORIES": str(tmp_path / "msys2"),
+        "FONTCONFIG_PATH": str(tmp_path / "msys2" / "fonts")}
+    assert r.weasyprint_env(tmp_path, windows=False) == {}
 
 
 def test_its_mcp_servers_are_read_checked_and_their_hosts_named(tmp_path):

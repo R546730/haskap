@@ -39,6 +39,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 from adapters._shared import grant_env, model_env, offline, search_env
@@ -394,6 +395,24 @@ def _python(ctx) -> Path:
     return install.venv_python(ctx.install_dir / "venv")
 
 
+# The folder of its installation that holds its PDF copy's libraries on Windows (manifest
+# install.extra: MSYS2's Pango, HarfBuzz, Fontconfig and GObject and the DLLs they import, with
+# Fontconfig's configuration in its fonts folder).
+MSYS2 = "msys2"
+
+
+# Returns: What has WeasyPrint load its libraries from ``install_dir``'s MSYS2 folder
+#   (WEASYPRINT_DLL_DIRECTORIES, which it gives Windows' loader) and Fontconfig read its
+#   configuration there (FONTCONFIG_PATH: Windows' own fonts, its cache in the jail's own), on
+#   Windows (``windows``: this computer is) where that folder is installed; {} elsewhere, where
+#   WeasyPrint finds the system's own libraries.
+def weasyprint_env(install_dir: Path, windows: bool = sys.platform == "win32") -> dict[str, str]:
+    libs = Path(install_dir) / MSYS2
+    if not windows or not libs.is_dir():
+        return {}
+    return {"WEASYPRINT_DLL_DIRECTORIES": str(libs), "FONTCONFIG_PATH": str(libs / "fonts")}
+
+
 def _env(ctx) -> dict[str, str]:
     llm, client_env = _llm(ctx)
     cache = ctx.scratch / "cache"
@@ -415,6 +434,8 @@ def _env(ctx) -> dict[str, str]:
         "NLTK_DATA": str(cache / "nltk_data"), "LITELLM_LOCAL_MODEL_COST_MAP": "True",
         # tiktoken's encodings from LiteLLM's wheel, never downloaded.
         **offline.tiktoken_env(ctx.install_dir),
+        # Its PDF copy's libraries on Windows (md2pdf's WeasyPrint).
+        **weasyprint_env(ctx.install_dir),
         **client_env,
     }
 
