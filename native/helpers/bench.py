@@ -4,7 +4,8 @@
 #   haskap-helper, as a tool call starts it: the PreToolUse hook on a Bash command its risk
 #   service allows, the meter hook on a 200-line transcript, the tool shell becoming /bin/true,
 #   the checked shell on an allowed `true` (it becomes bash), hook_check on a hook already
-#   allowed (it becomes /bin/sh -c true); the fake services answer at once. On Linux also the
+#   allowed (it becomes /bin/sh -c true), the project hooks on an answer their line gives (it
+#   runs /bin/sh); the fake services answer at once. On Linux also the
 #   relays a jail starts behind (harness/runtime/netjail_forward.py, preview_bridge.py,
 #   target_forward.py), each until /bin/true, the command it becomes, has run (the relay it
 #   leaves serving is ended after each run). Prints the median
@@ -14,6 +15,7 @@
 #     'yes > /dev/null & yes > /dev/null & python3 -I bench.py BINARY; kill %1 %2'
 # Used by: a person comparing the two forms (docs/reference/architecture.md, In-jail helpers).
 
+import base64
 import hashlib
 import json
 import os
@@ -109,6 +111,12 @@ def main() -> int:
     os.makedirs(os.path.join(work, "haskap-hook-checks"))
     open(os.path.join(work, "haskap-hook-checks",
                       hashlib.sha256(b"true").hexdigest()), "w").close()
+    # The project hooks' line gives this answer; each is given this call.
+    answer = os.path.join(work, "answer.json")
+    with open(answer, "w") as f:
+        json.dump({"decision": "approve", "hookSpecificOutput": {"permissionDecision": "allow"}}, f)
+    given = json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"},
+                        "cwd": work}).encode()
     cases = [
         ("pretooluse_hook (Bash, allowed)", ["pretooluse_hook.py", SHARED],
          json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls -la"},
@@ -118,6 +126,15 @@ def main() -> int:
         ("tool_shell (becomes /bin/true)", ["tool_shell.py", "/bin/true"], b""),
         ("checked_shell (-c true, allowed)", ["checked_shell.py", "-c", "true"], b""),
         ("hook_check (allowed before)", ["hook_check.py", SHARED, "--", "true"], b""),
+        ("claude_project_hook (an approval)",
+         ["claude_project_hook.py", "/bin/sh", "Bash", "--", f"cat {answer}"], given),
+        ("copilot_project_hook (an answer)",
+         ["copilot_project_hook.py", "/bin/sh", "--", f"cat {answer}"], given),
+        ("project_hook (Gemini CLI's, deciding)",
+         ["project_hook.py", "b64:" + base64.urlsafe_b64encode(json.dumps(
+             {"shell": "/bin/sh", "hooks": {"h": {"line": f"cat {answer}", "event": "BeforeTool"}},
+              "deciding": ["BeforeTool"], "shell_tools": ["run_shell_command"]}).encode()).decode(),
+          "h"], given),
     ]
     print(f"{'helper':36} {'python med/p90':>16} {'native med/p90':>16}  (ms, {n} runs)")
     for label, args, stdin in cases:

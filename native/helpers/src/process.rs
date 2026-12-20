@@ -2,11 +2,12 @@
 // Purpose: The os functions the exec helpers' originals call, with Python's checks and errors:
 //   os.execve (its argument checks first: argv[0] not empty, no empty variable name, then the
 //   OSError naming the path), os.execv (the process's own environment, an OSError without the
-//   path), os.execvp (os.execv over PATH's folders), os.path.isfile, os.access(X_OK),
+//   path), os.execvp (os.execv over PATH's folders), subprocess.run with its input and output
+//   (run_captured, the project hooks'), os.path.isfile, os.access(X_OK),
 //   os.getcwd, isatty, and the traceback's last line an uncaught exception ends the process with
 //   (exit 1).
 // Used by: tool_shell.rs, checked_shell.rs, hook_check.rs, netjail_forward.rs,
-//   preview_bridge.rs, target_forward.rs.
+//   preview_bridge.rs, target_forward.rs, and the project hooks (hook_answer.rs).
 
 use crate::pyenv::PyEnv;
 use crate::pyerr::{last_errno, oserror, PyErr, PyResult};
@@ -160,6 +161,182 @@ pub fn execvp(env: &PyEnv, file: &[u32], argv: &[S]) -> PyErr {
     }
     // INFALLIBLE: a PATH split at ":" has at least one folder, so one was tried.
     saved.or(last).unwrap_or_else(|| PyErr::new("FileNotFoundError", ""))
+}
+
+// Returns: os.get_exec_path(``env``): the folders of its PATH (``env``'s when given, else
+//   os.environ's), or os.defpath's.
+#[cfg(target_os = "linux")]
+fn exec_path(pyenv: &PyEnv, env: Option<&[(S, S)]>) -> Vec<S> {
+    let path = match env {
+        Some(pairs) => pairs.iter().find(|(k, _)| *k == pystr::s("PATH")).map(|(_, v)| v.clone()),
+        None => pyenv.get_s("PATH"),
+    }.unwrap_or_else(|| pystr::s("/bin:/usr/bin"));
+    path.split(|&c| c == ':' as u32).map(|d| d.to_vec()).collect()
+}
+
+// Returns: (exit status, standard output) of subprocess.run(``args``, input=``input``,
+//   stdout=PIPE, env=``env``) (None: this process's own environment, as Python left it):
+//   ``args[0]`` found as subprocess finds it (on the environment's PATH unless it names a
+//   folder), started with every descriptor past standard error closed and SIGPIPE and SIGXFSZ
+//   back to their defaults, given ``input`` while its output is read; a status of -N for a
+//   program ended by signal N. Errors: the OSError naming ``args[0]`` when it cannot be
+//   started (the first error that is not a missing file or folder, else the last), and
+//   Python's checks of the arguments and environment.
+#[cfg(target_os = "linux")]
+pub fn run_captured(pyenv: &PyEnv, args: &[S], env: Option<&[(S, S)]>, input: &[u8])
+                    -> PyResult<(i32, Vec<u8>)> {
+    let envp: Vec<CString> = match env {
+        Some(pairs) => {
+            let mut out = Vec::with_capacity(pairs.len());
+            for (k, v) in pairs {
+                let key = pystr::encode_surrogateescape(k)
+                    .map_err(|_| PyErr::new("UnicodeEncodeError", ""))?;
+                if key.contains(&b'=') {
+                    return Err(PyErr::new("ValueError", "illegal environment variable name"));
+                }
+                let mut entry = key;
+                entry.push(b'=');
+                entry.extend(pystr::encode_surrogateescape(v)
+                    .map_err(|_| PyErr::new("UnicodeEncodeError", ""))?);
+                out.push(CString::new(entry)
+                    .map_err(|_| PyErr::new("ValueError", "embedded null byte"))?);
+            }
+            out
+        }
+        None => pyenv.raw.iter().filter_map(|e| CString::new(e.clone()).ok()).collect(),
+    };
+    let file = args.first().cloned().unwrap_or_default();
+    let tries: Vec<CString> = if file.contains(&('/' as u32)) {
+        vec![cstr(&file)?]
+    } else {
+        exec_path(pyenv, env).into_iter().map(|mut dir| {
+            if !dir.is_empty() && dir.last() != Some(&('/' as u32)) {
+                dir.push('/' as u32);
+            }
+            dir.extend_from_slice(&file);
+            cstr(&dir)
+        }).collect::<PyResult<_>>()?
+    };
+    let cargs = args.iter().map(|a| cstr(a)).collect::<PyResult<Vec<_>>>()?;
+    let (argv, envv) = (ptrs(&cargs), ptrs(&envp));
+    let pipe = || -> PyResult<(i32, i32)> {
+        let mut fds = [0 as libc::c_int; 2];
+        if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
+            return Err(oserror(last_errno(), None));
+        }
+        Ok((fds[0], fds[1]))
+    };
+    let (in_r, in_w) = pipe()?;
+    let (out_r, out_w) = pipe()?;
+    let (err_r, err_w) = pipe()?;
+    let pid = unsafe { libc::fork() };
+    if pid < 0 {
+        return Err(oserror(last_errno(), None));
+    }
+    if pid == 0 {
+        // The child: only system calls from here to the program (no allocation).
+        unsafe {
+            libc::dup2(in_r, 0);
+            libc::dup2(out_w, 1);
+            // close_fds: every descriptor past standard error closed at the program's start
+            // (CLOSE_RANGE_CLOEXEC, 4), the error pipe's included.
+            if libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, 4u32) != 0 {
+                for fd in 3..65536 {
+                    libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+                }
+            }
+            libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+            libc::signal(libc::SIGXFSZ, libc::SIG_DFL);
+            let mut saved = 0;
+            let mut last = 0;
+            for path in &tries {
+                libc::execve(path.as_ptr(), argv.as_ptr(), envv.as_ptr());
+                last = *libc::__errno_location();
+                if last != libc::ENOENT && last != libc::ENOTDIR && saved == 0 {
+                    saved = last;
+                }
+            }
+            let errno = if saved != 0 { saved } else { last }.to_ne_bytes();
+            libc::write(err_w, errno.as_ptr().cast(), 4);
+            libc::_exit(255);
+        }
+    }
+    unsafe {
+        libc::close(in_r);
+        libc::close(out_w);
+        libc::close(err_w);
+    }
+    let mut errno = [0u8; 4];
+    let got = loop {
+        let n = unsafe { libc::read(err_r, errno.as_mut_ptr().cast(), 4) };
+        if n >= 0 || last_errno() != libc::EINTR {
+            break n;
+        }
+    };
+    unsafe {
+        libc::close(err_r);
+    }
+    let wait = || -> i32 {
+        let mut status = 0;
+        while unsafe { libc::waitpid(pid, &mut status, 0) } < 0 && last_errno() == libc::EINTR {}
+        if libc::WIFSIGNALED(status) { -libc::WTERMSIG(status) } else { libc::WEXITSTATUS(status) }
+    };
+    if got == 4 {
+        unsafe {
+            libc::close(in_w);
+            libc::close(out_r);
+        }
+        wait();
+        let mut name = S::new();
+        pystr::repr(&file, &mut name);
+        return Err(oserror(i32::from_ne_bytes(errno), Some(&String::from_utf8_lossy(
+            &pystr::encode_stream(&name, "backslashreplace")))));
+    }
+    // communicate(): the input written beside the output read (a program that stops reading
+    // leaves the rest unwritten, as a broken pipe there is ignored).
+    let data = input.to_vec();
+    let writer = std::thread::Builder::new().stack_size(64 << 10).spawn(move || {
+        let mut rest: &[u8] = &data;
+        while !rest.is_empty() {
+            let n = unsafe { libc::write(in_w, rest.as_ptr().cast(), rest.len()) };
+            if n < 0 {
+                if last_errno() == libc::EINTR {
+                    continue;
+                }
+                break;
+            }
+            rest = &rest[n as usize..];
+        }
+        unsafe {
+            libc::close(in_w);
+        }
+    });
+    let mut out = Vec::new();
+    let mut buf = vec![0u8; 65536];
+    loop {
+        let n = unsafe { libc::read(out_r, buf.as_mut_ptr().cast(), buf.len()) };
+        if n < 0 {
+            if last_errno() == libc::EINTR {
+                continue;
+            }
+            break;
+        }
+        if n == 0 {
+            break;
+        }
+        out.extend_from_slice(&buf[..n as usize]);
+    }
+    unsafe {
+        libc::close(out_r);
+    }
+    if let Ok(w) = writer {
+        let _ = w.join();
+    } else {
+        unsafe {
+            libc::close(in_w);
+        }
+    }
+    Ok((wait(), out))
 }
 
 // Ends the process as Python does on uncaught exception ``e``: the traceback's last line on
