@@ -1,6 +1,6 @@
 # harness/ui/platform_text.py
 # Purpose: What the native Mac app says instead of Linux-only setup commands and sandbox names.
-# Used by: desktop/native-macos/runtime/routes.py (API answers and the wording sent to the page),
+# Used by: desktop/macos/runtime/routes.py (API answers and the wording sent to the page),
 #   harness.providers.accounts and connections (route reasons and install hints),
 #   harness/ui/index.html (platformText, from the ``wording`` list the API sends).
 #

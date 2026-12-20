@@ -433,7 +433,7 @@ def test_a_control_that_prints_nothing_reports_its_error(monkeypatch):
 # ------------------------------------------------------------------------- the Mac app
 
 def test_the_mac_app_offers_catalog_runs_with_its_workflows():
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "desktop" / "native-macos"
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "desktop" / "macos"
                            / "runtime"))
     import launcher
 

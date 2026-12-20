@@ -10,7 +10,7 @@
 #     HASKAP_DESKTOP_CONTAINER=1 and HASKAP_DESKTOP_PORT; scripts/desktop.py publishes that
 #     port on the host's 127.0.0.1 only, and refuses a container whose published and
 #     configured ports differ. The window opens http://127.0.0.1:<that port>/.
-#   - "native": the Electron Mac host starts desktop/native-macos/runtime/launcher.py as a
+#   - "native": the Electron Mac host starts desktop/macos/runtime/launcher.py as a
 #     local process, which sets HASKAP_NATIVE_DESKTOP=1; it serves on the Mac's own
 #     127.0.0.1, and the window opens the URL the launcher's handshake names.
 #   - "native-linux": the packaged Linux source runs with HASKAP_LINUX_DESKTOP=1

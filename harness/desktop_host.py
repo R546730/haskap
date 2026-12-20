@@ -11,7 +11,7 @@
 #     sets HASKAP_DESKTOP_CONTAINER=1. The person has no shell there; the app's
 #     Backend menu (the shared Electron host, desktop/electron/main.cjs) starts,
 #     rebuilds, stops and recovers it.
-#   * "native-macos": the no-VM local Mac API (desktop/native-macos/runtime/launcher.py),
+#   * "native-macos": the no-VM local Mac API (desktop/macos/runtime/launcher.py),
 #     which sets HASKAP_NATIVE_DESKTOP=1 and runs on darwin. HASKAP_NATIVE_WORKFLOWS is the
 #     launcher's verified capability decision (forced to "0" when its OS probe fails). Its
 #     page installs the pinned tools itself (Settings > System > Tools on this Mac,

@@ -202,7 +202,7 @@ def test_stage_real_runtime(tmp_path):
     shutil.move(staged, moved)
     assert stage_runtime.verify_runtime(moved)["digest"] == result["digest"]
     out = subprocess.run([str(moved / "python/bin/python3.12"),
-                          str(ROOT / "desktop/native-macos/runtime/launcher.py"), "--check",
+                          str(ROOT / "desktop/macos/runtime/launcher.py"), "--check",
                           "--source-root", str(ROOT), "--data-root", str(tmp_path / "data")],
                          capture_output=True, text=True, env={"PATH": "/usr/bin:/bin",
                                                               "PYTHONDONTWRITEBYTECODE": "1"}, check=False)
@@ -307,7 +307,7 @@ def test_stage_windows_python_with_stand_in_archives(monkeypatch, tmp_path):
             return subprocess.CompletedProcess(argv, 0)
         if "-c" in argv:
             return subprocess.CompletedProcess(argv, 0, stdout=json.dumps([int(n) for n in RAW["python_runtime"]["version"].split(".")]) + "\n", stderr="")
-        assert "--check" in argv and argv[3].endswith("native-windows" + os.sep + "runtime" + os.sep + "launcher.py")
+        assert "--check" in argv and argv[3].endswith("windows" + os.sep + "runtime" + os.sep + "launcher.py")
         assert kw["env"]["HASKAP_NATIVE_WORKFLOWS"] == "0"
         return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(
             {"ok": True, "missing_packages": [], "python_supported": True}) + "\n", stderr="")
@@ -374,7 +374,7 @@ def test_stage_real_windows_runtime(tmp_path):
     shutil.move(staged, moved)
     assert stage_runtime.verify_runtime(moved)["digest"] == result["digest"]
     out = subprocess.run([str(moved / "python/python.exe"), "-I", "-B",
-                          str(ROOT / "desktop/native-windows/runtime/launcher.py"), "--check",
+                          str(ROOT / "desktop/windows/runtime/launcher.py"), "--check",
                           "--source-root", str(ROOT), "--data-root", str(tmp_path / "data")],
                          capture_output=True, text=True, check=False,
                          env={**keep, "HASKAP_NATIVE_WORKFLOWS": "0"})

@@ -104,10 +104,10 @@ test('native Windows opens a console on its launcher\'s --claude-signin: bundled
   const env=log[0].options.env;assert(env&&env.PYTHONDONTWRITEBYTECODE==='1');
   assert(!Object.keys(env).some(key=>/^(ANTHROPIC_|CLAUDE_CODE_OAUTH|HASKAP_)/i.test(key)));
   const lines=fs.readFileSync(result.file,'utf8').split('\r\n');
-  const launcher=NATIVE_ROOT+'\\desktop\\native-windows\\runtime\\launcher.py';
+  const launcher=NATIVE_ROOT+'\\desktop\\windows\\runtime\\launcher.py';
   const command=['"'+NATIVE_PYTHON.command+'"','"-B"','"-I"','"-B"','"'+launcher+'"','"--claude-signin"','"--source-root"','"'+NATIVE_ROOT+'"','"--data-root"','"'+NATIVE_DATA+'"'].join(' ');
   assert.equal(lines.filter(line=>line===command).length,1);
-  assert(fs.existsSync(path.join(root,'desktop','native-windows','runtime','launcher.py')));
+  assert(fs.existsSync(path.join(root,'desktop','windows','runtime','launcher.py')));
   assert(!lines.some(line=>/docker/i.test(line)));
   assert.equal(lines.at(-2),'(goto) 2>nul & rmdir /s /q "%~dp0."');assert(lines.includes('pause'));
  }finally{fs.rmSync(tmp,{recursive:true,force:true});}

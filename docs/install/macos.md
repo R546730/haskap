@@ -120,7 +120,7 @@ with **Backend > Check backend sandbox**.
 From a source checkout, the same checks run in a terminal:
 
 ```bash
-python3 desktop/native-macos/runtime/launcher.py --doctor
+python3 desktop/macos/runtime/launcher.py --doctor
 ```
 
 The check is read-only. It starts no backend, no agent and no command. It prints a

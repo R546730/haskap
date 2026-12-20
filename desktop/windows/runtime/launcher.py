@@ -5,7 +5,7 @@ Docker engine is the opt-in, HASKAP_DESKTOP_BACKEND=docker), run on the installe
 Python with Haskap's locked packages (desktop/electron/stage_runtime.py --windows-runtime),
 which also runs --check on it before packaging. Stdout is a private, one-line JSON
 handshake to the owning desktop application (same contract as
-desktop/native-macos/runtime/launcher.py); it can carry a first-run setup grant, so never
+desktop/macos/runtime/launcher.py); it can carry a first-run setup grant, so never
 print or log it. Diagnostics go to stderr. --check is read-only. --claude-signin runs Claude
 Code's own sign-in at the console the app's "Sign in to Claude in Terminal" opens
 (desktop/electron/signin.cjs).

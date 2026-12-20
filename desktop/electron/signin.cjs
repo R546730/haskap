@@ -76,7 +76,7 @@ async function plan({platform=process.platform,backend,directory,dataHome=null,r
   if(platform==='win32'&&backend==='native-windows'){
     if(!root||!dataHome||!path.win32.isAbsolute(root)||!path.win32.isAbsolute(dataHome))throw Error('Start Haskap first so sign-in uses its installed runtime and account folder.');
     const python=windowsPython();
-    const launcher=path.win32.join(root,'desktop','native-windows','runtime','launcher.py');
+    const launcher=path.win32.join(root,'desktop','windows','runtime','launcher.py');
     const argv=[python.command,...(python.prefix||[]),'-I','-B',launcher,'--claude-signin','--source-root',root,'--data-root',dataHome];
     return{kind:'windows',file:'Claude sign-in.cmd',content:windowsBackend.nativeSignInScript(argv),mode:0o700};
   }

@@ -1,7 +1,7 @@
 """The ChatGPT, Claude and GLM cards show the Mac's NOT READY reason, and stay runnable when ready.
 
 These cards (``accounts.routes``) govern workflow runs, which need agent execution;
-the Mac's text-only conversations (desktop/native-macos/runtime/accounts.py, chat.py)
+the Mac's text-only conversations (desktop/macos/runtime/accounts.py, chat.py)
 never read them, so chat is not blocked. Two NOT READY sources are covered: the
 provider readiness (``native_codex.readiness``, ``native_claude.readiness``,
 ``glm_macos.readiness``) while native workflows are on, and the launcher's startup
@@ -41,7 +41,7 @@ LAUNCHER_REASON = ("Native agent runs are off on this Mac: the same-user isolati
 
 def _launcher():
     spec = importlib.util.spec_from_file_location(
-        "native_launcher", ROOT / "desktop/native-macos/runtime/launcher.py")
+        "native_launcher", ROOT / "desktop/macos/runtime/launcher.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

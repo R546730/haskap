@@ -877,7 +877,7 @@ else
 	# The lock is the whole resolved set (make lock resolves it, with the versions
 	# config/lock-overrides.txt holds), so .venv is made exactly that set, as the
 	# desktop app's runtimes are (desktop/electron/stage_runtime.py,
-	# desktop/native-macos/runtime/bootstrap.py): sync installs it as it is, without
+	# desktop/macos/runtime/bootstrap.py): sync installs it as it is, without
 	# resolving again, and removes what an earlier install left that the lock no
 	# longer holds.
 	"$UV" pip sync --quiet --python "$PY" --require-hashes requirements.lock ||

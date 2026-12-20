@@ -1,7 +1,7 @@
 # harness/subscription/native_codex.py
 # Purpose: Publisher-verified macOS Codex for Haskap's own OpenAI OAuth sessions, never the user's Codex CLI configuration.
 # Used by: harness.providers.accounts, harness.providers.availability, harness.providers.connections, harness.subscription.codex_runtime,
-#   desktop/native-macos/runtime/chat.py (the text-only conversation settings at the end of this file).
+#   desktop/macos/runtime/chat.py (the text-only conversation settings at the end of this file).
 
 """Publisher-verified macOS Codex for canonical Haskap OAuth sessions.
 
@@ -638,7 +638,7 @@ def verify_configuration(server) -> None:
     )
 
 
-# ---- Text-only Mac conversation (desktop/native-macos/runtime/chat.py) --------
+# ---- Text-only Mac conversation (desktop/macos/runtime/chat.py) --------
 #
 # Not the workflow runtime above. It runs the person's own signed-in Codex CLI
 # (`codex exec`) for one text reply, with every tool surface turned off by
