@@ -64,11 +64,15 @@ def test_the_branch_fetch_may_read_the_frozen_candidate(tmp_path, monkeypatch):
         return SimpleNamespace(returncode=1 if args[0] == "fetch" else 0, stdout="", stderr="no")
 
     monkeypatch.setattr(host_git, "run_confined", confined)
+    # (On Windows the fetch reads a bundle of the candidate made in its folder first,
+    # apply._fetch_source: made here as git would, with nothing to bundle in this stand-in.)
+    monkeypatch.setattr(host_git, "out", lambda *a, **k: "")
     run = SimpleNamespace(host_dir=str(tmp_path), repo=str(tmp_path / "repo"), run_id="r1")
     out = apply._apply_branch(run, "approve", by="you")
     assert not out["ok"] and checks.LATEST
     fetch = next(kw for args, kw in calls if args[0] == "fetch")
-    assert str(cand["frozen"]) in [str(p) for p in fetch.get("readable") or ()]
+    source = str(tmp_path / "candidate.bundle") if sys.platform == "win32" else cand["frozen"]
+    assert str(source) in [str(p) for p in fetch.get("readable") or ()]
 
 
 # On the Mac, the confined fetch from a frozen candidate in another folder works when that
