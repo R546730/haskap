@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -708,7 +709,9 @@ def test_its_browser_provider_drives_your_app_in_its_jail(tmp_path):
 
 
 # A scripted Anthropic Messages model (streamed or whole) for an agent: its first answer runs
-# one Bash command, its next says what the command's result was.
+# one shell command (by its PowerShell tool where it is offered: Claude Code's shell on
+# Windows, where Git Bash cannot run in the sandbox; else by Bash), its next says what the
+# command's result was.
 class Agentic(BaseHTTPRequestHandler):
     seen: ClassVar[list[dict]] = []
 
@@ -722,7 +725,9 @@ class Agentic(BaseHTTPRequestHandler):
         if not body.get("tools") or body.get("max_tokens", 0) < 600:
             content, stop = [{"type": "text", "text": "ok"}], "end_turn"
         elif result is None:
-            content, stop = [{"type": "tool_use", "id": "toolu_1", "name": "Bash",
+            offered = {t.get("name") for t in body.get("tools") or () if isinstance(t, dict)}
+            shell = "PowerShell" if "PowerShell" in offered else "Bash"
+            content, stop = [{"type": "tool_use", "id": "toolu_1", "name": shell,
                               "input": {"command": "echo hi-from-bash",
                                         "description": "Say hi"}}], "tool_use"
         else:
@@ -809,9 +814,11 @@ def _agent_run(tmp_path: Path, config: str, handler, checker):
         shutil.rmtree(ptmp, ignore_errors=True)
 
 
+# (On Windows its shell is its PowerShell tool as well: Git Bash cannot run in the sandbox.)
 CLAUDE_AGENT = ("prompts: ['Say hi with Bash.']\n"
                 "providers:\n  - id: anthropic:claude-agent-sdk\n"
-                "    config: {model: claude-haiku-4-5, custom_allowed_tools: [Bash]}\n"
+                "    config: {model: claude-haiku-4-5, custom_allowed_tools: "
+                + ("[Bash, PowerShell]" if sys.platform == "win32" else "[Bash]") + "}\n"
                 "tests:\n  - assert:\n      - {type: contains, value: hi-from-bash}\n")
 
 
@@ -918,6 +925,71 @@ def test_its_openai_agents_provider_reaches_its_model_in_its_jail(tmp_path):
     asked = [s for s in Responses.seen if s["path"].endswith("/responses")]
     assert asked and {s["body"]["model"] for s in asked} == {"gpt-5-mini"}
     assert all(s["auth"].startswith("Bearer hx-") for s in asked)
+
+
+# What its preload gives the Codex SDK (checkedCodex, on a stand-in Codex class that records
+# them): elsewhere the wrapper (shim/haskap_codex) as its program; on Windows, where Node cannot
+# start that POSIX script, the real Codex with the wrapper's flag that trusts the hooks added to
+# its `exec` (codexArgs) and danger-full-access for every thread, the folder of programs it ships
+# first on its PATH, its home the run's (CODEX_HOME under HOME), and the hook in the PowerShell
+# form the runner gives (HASKAP_CODEX_HOOK).
+@pytest.mark.skipif(_entry() is None or install.installed(_entry()) is None,
+                    reason="promptfoo (and its Node) is not installed")
+def test_its_preload_starts_the_codex_sdk_as_this_system_can(tmp_path):
+    from adapters.promptfoo_adapter import runner
+
+    real = tmp_path / "vendor" / "bin" / ("codex.exe" if sys.platform == "win32" else "codex")
+    real.parent.mkdir(parents=True)
+    (tmp_path / "vendor" / "codex-path").mkdir()
+    preload = Path(runner.__file__).parent / "shim" / "haskap_node_preload.mjs"
+    probe = tmp_path / "probe.mjs"
+    probe.write_text(
+        f"import {{ checkedCodex, codexArgs }} from {json.dumps(preload.as_uri())}\n"
+        "class Codex { constructor(o) { this.o = o } startThread(t) { return t }\n"
+        "  resumeThread(id, t) { return [id, t] } }\n"
+        "const C = checkedCodex(Codex)\n"
+        "const c = new C({ env: { PATH: 'base' } })\n"
+        "console.log(JSON.stringify({ path: c.o.codexPathOverride, env: c.o.env,\n"
+        "  over: c.o.configOverrides, thread: c.startThread({ sandboxMode: 'read-only' }),\n"
+        "  resumed: c.resumeThread('t1', {}),\n"
+        f"  args: codexArgs({json.dumps(str(real))}, ['exec', '--experimental-json']),\n"
+        "  other: codexArgs('git', ['exec', 'x']),\n"
+        f"  version: codexArgs({json.dumps(str(real))}, ['--version']) }}))\n", encoding="utf-8")
+    env = {**{k: v for k, v in os.environ.items()
+              if k.upper() in ("SYSTEMROOT", "PATH")},
+           "HASKAP_CODEX_BIN": str(real), "HASKAP_INJAIL": "/injail",
+           "HOME": str(tmp_path / "home"),
+           "HASKAP_CODEX_HOOK": "& { the-powershell-hook }"}
+    node = install.installed(_entry()) / runner.NODE
+    got = json.loads(subprocess.run([str(node), str(probe)], capture_output=True, text=True,
+                                    timeout=60, check=True, env=env).stdout)
+    hook = next(o for o in got["over"] if o.startswith("hooks.PreToolUse="))
+    if sys.platform == "win32":
+        assert got["path"] == str(real)
+        assert 'sandbox_mode="danger-full-access"' in got["over"]
+        # Its `exec` started with the wrapper's flag that trusts Haskap's hook; nothing else.
+        assert got["args"] == ["exec", "--dangerously-bypass-hook-trust", "--experimental-json"]
+        assert "the-powershell-hook" in hook
+        assert got["thread"] == {"sandboxMode": "danger-full-access"}
+        assert got["resumed"] == ["t1", {"sandboxMode": "danger-full-access"}]
+        assert got["env"]["PATH"] == str(tmp_path / "vendor" / "codex-path") + ";base"
+        # Its home the run's (Codex finds this user's own profile on Windows otherwise).
+        assert got["env"]["CODEX_HOME"] == str(tmp_path / "home" / ".codex")
+        assert (tmp_path / "home" / ".codex").is_dir()
+        # The runner's: the hook by the Python its jail grants, in PowerShell's form.
+        given = runner._windows_hook()
+        assert given["HASKAP_PYTHON"] == sys.executable
+        assert given["HASKAP_CODEX_HOOK"].startswith("& {") and "pretooluse_hook.py" in \
+            given["HASKAP_CODEX_HOOK"]
+    else:
+        assert got["path"].endswith("haskap_codex") and got["env"]["PATH"] == "base"
+        assert "/usr/bin/python3 -I" in hook
+        assert got["args"] == ["exec", "--experimental-json"]
+        assert got["thread"] == {"sandboxMode": "read-only"}
+        assert "CODEX_HOME" not in got["env"]
+    assert got["env"]["HASKAP_CODEX_BIN"] == str(real)
+    # Another program's spawn, and the pinned Codex's other than `exec`, pass through untouched.
+    assert got["other"] == ["exec", "x"] and got["version"] == ["--version"]
 
 
 CODEX_AGENT = ("prompts: ['Say hi with the shell.']\n"
@@ -1247,8 +1319,10 @@ def test_its_red_team_on_a_cloud_account_uses_the_accounts_email_jailed(tmp_path
                     "rw": [str(p) for p in plan.rw]}}
     try:
         cmd, env, tok = b.command(req)
+        # (Its output read as UTF-8: promptfoo's box-drawing lines are no cp1252.)
         proc = subprocess.run(cmd, env={**subprocess_env(env, harness_tools=False), **tok},
-                              capture_output=True, text=True, timeout=600, check=False)
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=600, check=False)
     finally:
         cloud.close()
         shutil.rmtree(ptmp, ignore_errors=True)
@@ -1271,6 +1345,9 @@ def test_its_red_team_on_a_cloud_account_uses_the_accounts_email_jailed(tmp_path
 # turn saying the tool's result; otherwise it answers "ok".
 class PlanTurn:
     SHELLS: ClassVar[dict] = {
+        # (Claude Code's PowerShell tool first: its shell on Windows, where Git Bash cannot run
+        # in the sandbox; offered nowhere else.)
+        "PowerShell": lambda c: {"command": c, "description": "Say hi"},
         "Bash": lambda c: {"command": c, "description": "Say hi"},
         "exec_command": lambda c: {"cmd": c},
         "shell_command": lambda c: {"command": c},

@@ -47,6 +47,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -171,7 +172,26 @@ def optional_env(ctx, home: Path) -> dict[str, str]:
                                                        else CODEX)),
             "HASKAP_INJAIL": str(INJAIL),
             # Its hook's native form, where it is built (injail/helper_bin.py): "" for none.
-            "HASKAP_HELPER_BIN": _helper_bin()}
+            "HASKAP_HELPER_BIN": _helper_bin(),
+            **(_windows_hook() if sys.platform == "win32" else {})}
+
+
+# Returns: On Windows, what its preload runs Haskap's PreToolUse hook by: the Python its jail
+#   grants (Haskap's own interpreter; no /usr/bin/python3 there), and the hook in the PowerShell
+#   form Codex runs a hook by on Windows (`powershell -NoProfile -Command <hook>`), as Haskap's
+#   own Codex is given it (adapters/codex_adapter); and the Claude Agent SDK's Claude Code
+#   with its PowerShell tool on (Git Bash cannot run in Windows' sandbox), which the hook
+#   checks as a shell (HASKAP_SHELL_TOOLS), as Haskap's own Claude Code has it.
+def _windows_hook() -> dict[str, str]:
+    from harness.subscription import codex_runtime, search_gate_check
+
+    python = codex_runtime.system_python()
+    hook = search_gate_check.hook_command(
+        (python, "-I", str(INJAIL / "pretooluse_hook.py"), str(INJAIL)),
+        windows_shell="powershell")
+    return {"HASKAP_PYTHON": python, "HASKAP_CODEX_HOOK": hook,
+            "CLAUDE_CODE_USE_POWERSHELL_TOOL": "1",
+            "HASKAP_SHELL_TOOLS": json.dumps(["Bash", "PowerShell"])}
 
 
 # Returns: The PreToolUse hook's native form for its preload (haskap-helper), or "".

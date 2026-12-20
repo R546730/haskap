@@ -42,6 +42,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import subprocess
 import sys
@@ -500,6 +501,13 @@ def view(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if sys.platform == "win32":
+        # What it prints (promptfoo's own output among it: its check marks) in UTF-8, as in a
+        # Linux jail's C.UTF-8: on Windows Python would write a pipe in the ANSI code page and
+        # stop at the first character that has none.
+        for stream in (sys.stdout, sys.stderr):
+            with contextlib.suppress(AttributeError, ValueError):
+                stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser()
     ap.add_argument("--node", required=True)
     ap.add_argument("--promptfoo", required=True)
