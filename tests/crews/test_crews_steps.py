@@ -27,7 +27,7 @@ from harness.crews import runs as runs_mod
 from harness.host import crew_step
 from harness.host import workflow as hw
 from tests.crews.conftest import befriend, until
-from tests.crews.step_world import GIT, Step, crew_with_steps, member_runs, workflow
+from tests.crews.step_world import GIT, Step, crew_with_steps, member_runs, step_state, workflow
 
 # ------------------------------------------------------------------ the files a step takes
 
@@ -376,8 +376,8 @@ def test_a_paused_owner_is_not_offered_a_step_until_they_go_on(haskaps, monkeypa
     sam.node.pause(crew_id, "mine", True)
     until(lambda: sam.id in ray.crew(crew_id)["pause"]["people"])
     run = Step(tmp_path, monkeypatch, ray, cid, crew_id, sam, check=False)
-    ray.node.deliver()
-    assert json.loads((run.folder / "status.json").read_text(encoding="utf-8"))["state"] == "paused"
+    # (A round already under way, the delivery worker's, skips this one; the next takes it.)
+    until(lambda: (ray.node.deliver(), step_state(run))[-1] == "paused")
     assert not sam.node.runs.offers(crew_id)
     sam.node.pause(crew_id, "mine", False)
     until(lambda: sam.id not in ray.crew(crew_id)["pause"]["people"])
