@@ -91,10 +91,22 @@ def test_its_browser_use_command_is_its_own_cli_at_the_relay(tmp_path):
     assert ("browser-use", shim.resolve()) in found or root is None
     text = (e.adapter_dir / "shim" / "haskap_browser_use_skill_cli.py").read_text()
     assert 'os.environ["BU_CDP_URL"] = cdp' in text and '"ANONYMIZED_TELEMETRY": "false"' in text
-    r = subprocess.run([str(shim), "--help"], capture_output=True, text=True, timeout=60,
-                       check=False,
-                       env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path),
-                            "BROWSER_USE_PYTHON": sys.executable})
+    if not (e.adapter_dir.parents[1] / "catalog_upstream" / "browser-use" / "browser_use"
+            / "cli.py").is_file():
+        # (Its CLI runs the pinned source beside the adapters, as an installation has it; a
+        # checkout whose sources are elsewhere, HASKAP_UPSTREAM_ROOT, has none there.)
+        pytest.skip("browser-use's pinned source is not beside the adapters here")
+    argv = [str(shim), "--help"]
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "BROWSER_USE_PYTHON": sys.executable}
+    if sys.platform == "win32":
+        # (Windows runs a shell script as its host's jail does: the pinned BusyBox's sh, with
+        # Windows' own folder, without which no program starts there.)
+        try:
+            argv = [*packs.windows_command(e, root, shim), "--help"]
+        except ValueError as exc:
+            pytest.skip(str(exc))
+        env.update(PATH=str(Path(argv[0]).parent), SystemRoot=os.environ["SystemRoot"])
+    r = subprocess.run(argv, capture_output=True, text=True, timeout=60, check=False, env=env)
     assert r.returncode == 2 and "none was given (HASKAP_BROWSER_CDP)" in r.stderr
 
 
@@ -242,6 +254,16 @@ def test_a_run_of_it_gives_its_host_the_relay_browser(tmp_path):
 
 # ------------------------------------------------------------------ the real jail
 
+# Returns: The shell command Codex's exec_command runs to write the answer into ``path``: printf
+#   in Linux's shell; on Windows, where Codex's shell is PowerShell, which has no printf (and
+#   whose `>` writes UTF-16), Set-Content in UTF-8.
+def _write_cmd(path: Path) -> str:
+    if sys.platform == "win32":
+        return (f"Set-Content -Encoding utf8 -LiteralPath '{path}' "
+                "-Value 'The heading is Example Stand-in.'")
+    return f"printf 'The heading is Example Stand-in.\\n' > {path}"
+
+
 def _ready() -> bool:
     from harness.runtime import toolchains
     from tests.entries.test_run_entry import _bwrap_works
@@ -285,8 +307,7 @@ def test_codex_jailed_drives_the_relay_browser_with_browser_use(tmp_path):
             "print('heading:', js(\"document.querySelector('h1').textContent\"))")
     steps = [call("browser_exec", {"code": code}, namespace="mcp__browser"),
              call("browser_screenshot", {}, namespace="mcp__browser"),
-             call("exec_command", {"cmd": "printf 'The heading is Example Stand-in.\\n' > "
-                                          f"{tmp_path / 'out' / 'result.md'}"}),
+             call("exec_command", {"cmd": _write_cmd(tmp_path / "out" / "result.md")}),
              text("The page's heading is Example Stand-in.")]
     stand = Responses(lambda body, n: steps[min(n, len(steps) - 1)])
     (tmp_path / "ws").mkdir()
@@ -397,8 +418,7 @@ def test_codex_jailed_runs_a_cloud_browser_on_the_account(tmp_path, monkeypatch)
             "stop_remote_daemon()\nprint('stopped')")
     steps = [call("browser_login", {}, namespace="mcp__browser"),
              call("browser_exec", {"code": code}, namespace="mcp__browser"),
-             call("exec_command", {"cmd": "printf 'The heading is Example Stand-in.\\n' > "
-                                          f"{tmp_path / 'out' / 'result.md'}"}),
+             call("exec_command", {"cmd": _write_cmd(tmp_path / "out" / "result.md")}),
              text("The page's heading is Example Stand-in.")]
     stand = Responses(lambda body, n: steps[min(n, len(steps) - 1)])
     record = tmp_path / "record"
