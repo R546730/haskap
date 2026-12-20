@@ -16,6 +16,7 @@ import shutil
 import socket
 import ssl
 import subprocess
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -144,7 +145,13 @@ def test_the_jail_runs_its_collector_through_the_public_web_way_out(tmp_path, mo
     threading.Thread(target=server.serve_forever, daemon=True).start()
     real = browser_gate.vetted
 
+    # The name, a public-looking address; the address, the stand-in. (On Windows the jail's
+    # client CONNECTs to the name through the way out's proxy, which then connects where the
+    # name leads: the stand-in itself. On Linux the jail looks the name up and connects to the
+    # address, through the way out.)
     def vetted(host, port, *, local):
+        if host == name and sys.platform == "win32":
+            return ((socket.AF_INET, ("127.0.0.1", server.server_address[1])),), ""
         if host == name:
             return ((socket.AF_INET, (addr, port)),), ""
         if host == addr:
@@ -178,5 +185,7 @@ def test_the_jail_runs_its_collector_through_the_public_web_way_out(tmp_path, mo
         assert f"https://{name}/{page}" in rows, rows
     recorded = way_out.rows(run)
     assert recorded and all(r["allowed"] and r.get("web") for r in recorded), recorded
-    assert {r["target"] for r in recorded} == {f"{name} ({addr}):443"}
+    # Each by the name the client gave: on Linux with the address it reached it at.
+    assert {r["target"] for r in recorded} == (
+        {f"{name}:443"} if sys.platform == "win32" else {f"{name} ({addr}):443"})
     assert_source(_entry())
