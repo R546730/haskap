@@ -29,9 +29,10 @@ import pytest
 from harness.entries import broker, install, manifest, packs, registry
 from tests.support.sources import assert_source
 
-# The Python the test's MCP client runs on in the jail: on Windows this one (the jail is given
-# its interpreter's folder), elsewhere the system's.
-PYTHON = sys.executable if sys.platform == "win32" else "/usr/bin/python3"
+# The Python the test's MCP client runs on in the jail: the system's, by its Linux name, which the
+# Windows jail gives as Haskap's own trusted interpreter (windows_jail.SYSTEM_PYTHON); a venv's
+# python.exe is in no folder the jail may run from.
+PYTHON = "/usr/bin/python3"
 
 HERE = Path(__file__).resolve().parents[2]
 TOOLS = ("translate_pdf",)
