@@ -104,7 +104,7 @@ def test_a_teammates_change_applies_to_a_working_copy_inside_another_repository(
     subprocess.run([*GIT, "init", "-q", str(tmp_path)], check=True)
     ws = tmp_path / "haskap-data" / "host-runs" / "r" / "workspace"
     ws.mkdir(parents=True)
-    (ws / "app.py").write_text("a\n", encoding="utf-8")
+    (ws / "app.py").write_bytes(b"a\n")   # as the patch has it (text mode on Windows writes \r\n)
     if own_repo:
         subprocess.run([*GIT, "init", "-q", str(ws)], check=True)
     folder = tmp_path / "haskap-data" / "host-runs" / "r" / "host" / "crew" / "fix-1"
