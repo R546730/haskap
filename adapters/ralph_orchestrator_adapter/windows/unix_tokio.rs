@@ -12,7 +12,7 @@
 //   Every stream for one signal is told, as on Unix.
 // Used by: unix_rustc.rs (compiled on the first Ralph crate that names Tokio);
 //   adapters/ralph_orchestrator_adapter/manifest.yaml (install.builds, windows-x64);
-//   tests/entries/test_ralph_orchestrator_windows.py.
+//   tests/platform/windows/test_ralph_orchestrator_windows.py.
 
 #![allow(clippy::all)]
 

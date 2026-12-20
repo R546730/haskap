@@ -11,7 +11,7 @@
 //   (fd 3 and on: Chrome's DevTools pipe, --remote-debugging-pipe, takes commands on fd 3 and
 //   answers on fd 4) carries both ways, as Node's own does.
 // Used by: every Node program the Windows jail starts (windows_jail.WinJail.rewrite_env puts
-//   it in NODE_OPTIONS as a --require), and tests/native_runtime/test_windows_node_stdio.py.
+//   it in NODE_OPTIONS as a --require), and tests/platform/windows/test_windows_node_stdio.py.
 //
 // Covered: spawn, exec, execFile (all through ChildProcess.prototype.spawn), spawnSync,
 // execSync and execFileSync (through files in the temporary folder: a synchronous call cannot

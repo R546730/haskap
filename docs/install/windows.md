@@ -387,7 +387,7 @@ would need an administrator). A run that asks for the GPU has that written in it
 (`harness/platform/windows/windows_gpu.py`); a run that requires one where Windows lists no hardware
 display adapter is refused with that reason, and one that may use one runs on the CPU. On an
 Intel GPU, a jail with nothing granted made a Direct3D 12 device, ran a compute queue to a fence
-and made a DirectML device (`tests/native_runtime/test_windows_gpu.py`). Where the PC has an
+and made a DirectML device (`tests/platform/windows/test_windows_gpu.py`). Where the PC has an
 NVIDIA GPU and NVIDIA's display driver (`nvcuda.dll` in System32), the CUDA layers of
 Paper2All, Docling and AIDE install on Windows too, on the first run given the GPU: the PyTorch
 project's Windows CUDA builds, which carry CUDA's libraries inside. Paper2Video is offered

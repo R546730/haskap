@@ -178,7 +178,7 @@ def test_the_broker_stands_in_only_for_hosts_the_manifest_names(tmp_path, monkey
         # macOS has no network namespace to send a tool's connections to Haskap: on a Mac an
         # entry that has Haskap stand in for hosts runs in this Mac's Linux VM, whose broker
         # is this one, and the Mac's own interception is refused before anything is made
-        # (its broker's refusal: tests/entries/test_macos_broker.py).
+        # (its broker's refusal: tests/platform/macos/test_macos_broker.py).
         with pytest.raises(ValueError, match="needs a Linux network namespace"):
             intercept.prepare(tmp_path / "ic", ["openrouter.ai"], {"openrouter": "hx-a"})
         assert not (tmp_path / "ic").exists()

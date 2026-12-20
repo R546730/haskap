@@ -6,7 +6,7 @@
 #   no virtual machine, no Docker.
 # Used by: harness.runtime.jail (argv on Windows), harness.entries.broker (_Launch.cmd on
 #   Windows), harness.entries.support (whether this PC can give the sandbox at all),
-#   tests/native_runtime/test_windows_jail.py.
+#   tests/platform/windows/test_windows_jail.py.
 #
 # An AppContainer has no mounts and no namespaces, and it sees nothing of the person's files
 # unless an access entry for its own SID is put on them, so what bubblewrap does by placing

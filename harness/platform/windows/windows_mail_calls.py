@@ -66,8 +66,8 @@
 #   A 32-bit program is not carried (its calls are left as they are, and reach nothing).
 # Used by: harness.platform.windows.windows_launch (with the jail's relay, plan forward "mail" or
 #   "web", and plan "loopback"), harness.platform.windows.windows_exec_guard (its debug loop calls ``started``, ``loaded``,
-#   ``trap``, ``ended``); tests/native_runtime/test_windows_mail_calls.py,
-#   tests/native_runtime/test_windows_web_calls.py.
+#   ``trap``, ``ended``); tests/platform/windows/test_windows_mail_calls.py,
+#   tests/platform/windows/test_windows_web_calls.py.
 
 from __future__ import annotations
 

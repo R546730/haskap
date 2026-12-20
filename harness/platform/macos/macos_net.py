@@ -1,6 +1,6 @@
 # harness/platform/macos/macos_net.py
 # Purpose: macOS counterpart of the Linux Z.ai-only network sandbox: a loopback allow-listing CONNECT proxy plus the Seatbelt settings that make it the confined process's only way out (the GLM Coding Plan's Z.ai hosts; the Kimi Code CLI's hosts).
-# Used by: the macOS confinement layer (harness.platform.macos.macos_seatbelt callers: glm_macos, kimi_macos); tests/native_runtime/test_macos_net.py, test_kimi_macos.py.
+# Used by: the macOS confinement layer (harness.platform.macos.macos_seatbelt callers: glm_macos, kimi_macos); tests/platform/macos/test_macos_net.py, test_kimi_macos.py.
 #
 # On Linux the GLM Coding Plan runs Claude Code in a bubblewrap sandbox with an empty
 # network namespace whose one way out is a forwarder to harness.subscription.zai_gate

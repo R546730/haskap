@@ -122,7 +122,7 @@ def test_its_release_is_the_projects_own_published_build():
     # The project builds none for Windows ("Windows excluded: Ralph requires Unix PTY and
     # signal handling"; its adapters crate needs nix, a Unix-only crate, everywhere): Haskap
     # builds the pinned source there itself, with its own Windows stand-ins for the Unix parts
-    # (tests/entries/test_ralph_orchestrator_windows.py).
+    # (tests/platform/windows/test_ralph_orchestrator_windows.py).
     cargo = tomllib.loads((SOURCE / "Cargo.toml").read_text(encoding="utf-8"))
     targets = cargo["workspace"]["metadata"]["dist"]["targets"]
     assert targets and not any("windows" in t for t in targets)

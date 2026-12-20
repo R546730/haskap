@@ -79,13 +79,13 @@ jobs:
       - run: npm test
         working-directory: desktop/electron
       - name: Test staged Windows payload and fail-closed uninstall identity
-        run: python -m unittest discover -s tests/system -p test_windows_install_inventory.py -v
+        run: python -m unittest discover -s tests/platform/windows -p test_windows_install_inventory.py -v
       - name: Test Windows uninstall authorization
-        run: python -m unittest discover -s tests/system -p test_windows_uninstall_identity.py -v
+        run: python -m unittest discover -s tests/platform/windows -p test_windows_uninstall_identity.py -v
       - name: Test private Windows removal coordinator
-        run: python -m unittest discover -s tests/system -p test_windows_removal_helper.py -v
+        run: python -m unittest discover -s tests/platform/windows -p test_windows_removal_helper.py -v
       - name: Test Linux package removal authorization and coordinator
-        run: python -m unittest discover -s tests/system -p "test_linux*removal*.py" -v
+        run: python -m unittest discover -s tests/platform/linux -p "test_linux*removal*.py" -v
       - name: Test staged source line endings
         run: python -m unittest discover -s tests/system -p test_desktop_source_newlines.py -v
       - run: npm run dist:${{ matrix.target }} -- ${{ matrix.arch }}
@@ -120,7 +120,7 @@ jobs:
           python3 -m pip install --require-hashes --only-binary :all: -r "$RUNNER_TEMP/test-packages.txt"
       - name: Test the Docker backend image architecture checks
         if: matrix.target == 'linux'
-        run: python3 -m unittest discover -s tests/windows_backend
+        run: python3 -m unittest discover -s tests/platform/windows/backend
       - name: Build the Docker backend image at the engine's architecture (no container started)
         if: matrix.target == 'linux'
         working-directory: desktop/electron/staged/Haskap
@@ -131,7 +131,8 @@ jobs:
         # install exactly the locked, hash-checked set, as the Mac runtime staging does.
         run: |
           python3 -m pip install -q --require-hashes --no-deps -r requirements.lock
-          python3 -m unittest discover -s tests/native_runtime -q
+          python3 -m unittest discover -s tests/platform/macos -q
+          python3 -m pytest -q tests/platform/shared
       - name: DMG install smoke (the easy-install drill, on the macOS runner)
         if: matrix.target == 'macos'
         # Mount the built DMG, check the bundle, copy it into /Applications exactly as
@@ -204,7 +205,7 @@ jobs:
         if: matrix.target == 'macos'
         env:
           HASKAP_PACKAGED_APP: "/Applications/Haskap OSS.app"
-        run: python3 -m unittest discover -s tests/system -p test_packaged_macos_removal.py -v
+        run: python3 -m unittest discover -s tests/platform/macos -p test_packaged_macos_removal.py -v
       # Packages are 130-250 MB each and the repository's artifact storage is capped:
       # keep them only briefly, and let a full quota warn instead of failing a job
       # whose build and tests already passed. Packages are already compressed.

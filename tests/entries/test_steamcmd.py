@@ -47,7 +47,7 @@ TERMS_URL = ("https://raw.githubusercontent.com/OpenTermsArchive/contrib-version
 
 # Its Linux form (Valve's 32-bit bootstrapper on the computer's own 32-bit C library): its
 # sign-in script, its launch and what it gives a pack's host there. Its Windows form is checked
-# by tests/entries/test_windows_vendor_packs.py.
+# by tests/platform/windows/test_windows_vendor_packs.py.
 LINUX_ONLY = pytest.mark.skipif(sys.platform == "win32",
                                 reason="SteamCMD's Linux form (its Windows form: "
                                        "test_windows_vendor_packs.py)")

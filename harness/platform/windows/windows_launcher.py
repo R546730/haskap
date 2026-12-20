@@ -17,7 +17,7 @@
 #   that Python (and what it started) when the launcher itself is ended.
 # Used by: adapters/_shared/host_agents.py (an orchestrator's host agents on Windows),
 #   adapters/codex_security_adapter/runner.py (CODEX_CLI_PATH), harness.entries.packs (a pack
-#   tool that is a #! script); tests/native_runtime/test_windows_launcher_programs.py.
+#   tool that is a #! script); tests/platform/windows/test_windows_launcher_programs.py.
 
 from __future__ import annotations
 

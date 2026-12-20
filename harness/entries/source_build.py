@@ -22,7 +22,7 @@
 #   .windows_jail) Zig's cc, c++, ar and ranlib are programs (cc.exe ...) that give Zig a clang
 #   target of four parts as its own three, with an as (Zig's cc assembling) for MinGW's dlltool.
 # Used by: harness.entries.install (_release, lock_sha256), tests/entries/test_source_build.py,
-#   tests/entries/test_ralph_orchestrator_windows.py.
+#   tests/platform/windows/test_ralph_orchestrator_windows.py.
 
 from __future__ import annotations
 

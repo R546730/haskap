@@ -118,7 +118,7 @@ def test_untrusted_stop_signals_its_own_group_only(mine):
                     reason="a reaped check's group is reached through the pidfd taken at its start "
                            "(Linux, macOS); Windows has no groups: a check's jail job ends what it "
                            "started when it ends (JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, "
-                           "tests/native_runtime/test_windows_sandbox.py)")
+                           "tests/platform/windows/test_windows_sandbox.py)")
 def test_untrusted_stop_ends_the_group_a_reaped_check_left(mine):
     leader, kid = _stranger(mine)
     code = ("import signal, subprocess, sys\n"
@@ -173,7 +173,7 @@ def test_install_stop_signals_only_the_checked_ui(mine, monkeypatch):
 # session member runs on, no process at that pid). The member is not gathered nor killed.
 @pytest.mark.skipif(sys.platform == "win32",
                     reason="Windows has no sessions: there a run's tree is found by descent and "
-                           "creation time alone (tests/native_runtime/test_windows_process.py)")
+                           "creation time alone (tests/platform/windows/test_windows_process.py)")
 def test_a_session_number_another_session_took_is_not_the_runs(mine):
     x = subprocess.Popen([sys.executable, "-c", DAEMON], start_new_session=True,
                          stdout=subprocess.PIPE, text=True)

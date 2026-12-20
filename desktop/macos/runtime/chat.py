@@ -10,7 +10,7 @@ table is emptied, every tool feature is off and the model list is rewritten so
 no model carries a patch, code-mode or search tool
 (``harness.subscription.native_codex.chat_arguments``). The request then offers
 the model no tools at all (verified against the pinned CLI with a local fixture
-server in tests/native_runtime/test_chat_codex.py). Only the verified Codex
+server in tests/platform/macos/test_chat_codex.py). Only the verified Codex
 version is used, and a reply that came with any non-message event is discarded.
 """
 from __future__ import annotations

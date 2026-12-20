@@ -17,7 +17,7 @@
 //   stand-ins in.
 // Used by: adapters/ralph_orchestrator_adapter/manifest.yaml (install.builds, windows-x64:
 //   compiled with the pinned rustc, then named by RUSTC_WRAPPER for `cargo build`);
-//   tests/entries/test_ralph_orchestrator_windows.py.
+//   tests/platform/windows/test_ralph_orchestrator_windows.py.
 
 use std::env;
 use std::ffi::OsString;

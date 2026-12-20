@@ -305,7 +305,7 @@ risk:
     - "It runs Valve's own program, which is not open source, under the Steam Subscriber Agreement, which you accept before it is installed; Haskap asks before a plan uses it whether your Steam account and Steamworks agreement cover the work."
 tests:
   offline: [tests/entries/test_skill_packs.py, tests/entries/test_steamcmd.py,
-            tests/entries/test_windows_vendor_packs.py]
+            tests/platform/windows/test_windows_vendor_packs.py]
   live: [claude_sub, chatgpt_sub]
 # Its own steps, from the steam-publish skill it gives (catalog_upstream/gamedev-skills/skills/
 # workflows/steam-publish: Workflow 3 to 6, Pattern 2 and 3, Verify).

@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 
 from adapters._shared.injail import helper_bin
-from tests.entries.test_native_netjail_forward import _ready, exceptions, jailed
+from tests.platform.linux.test_native_netjail_forward import _ready, exceptions, jailed
 
 PYTHON = "/usr/bin/python3"
 SHARED = Path(helper_bin.HERE)

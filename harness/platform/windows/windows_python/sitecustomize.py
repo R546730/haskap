@@ -49,7 +49,7 @@
 #   sitecustomize on sys.path, if any, runs.
 # Used by: every Python program the Windows jail starts without -I or -E
 #   (windows_jail.with_helpers puts this folder first on PYTHONPATH), and
-#   tests/native_runtime/test_windows_jail.py.
+#   tests/platform/windows/test_windows_jail.py.
 
 from __future__ import annotations
 

@@ -719,7 +719,7 @@ def test_the_way_out_is_chosen_by_one_rule_and_refusals_become_events(tmp_path, 
 def brokered(tmp_path, monkeypatch, host):
     if sys.platform == "win32":
         pytest.skip("checks the broker's bubblewrap (Linux) or Seatbelt (macOS) command; a "
-                    "Windows jail's launch is checked by tests/native_runtime/test_windows_jail.py")
+                    "Windows jail's launch is checked by tests/platform/windows/test_windows_jail.py")
     inst, ws, ptmp = tmp_path / "inst", tmp_path / "run" / "ws", tmp_path / "ptmp"
     for d in (inst, ws, ptmp):
         d.mkdir(parents=True)

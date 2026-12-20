@@ -407,7 +407,7 @@ risk:
     - "It runs Unity's own programs, which are not open source, under Unity's Terms of Service, which you accept before it is installed; Haskap asks before a plan uses it whether your Unity licence covers the work."
 tests:
   offline: [tests/entries/test_skill_packs.py, tests/entries/test_unity_unreal.py,
-            tests/entries/test_windows_vendor_packs.py]
+            tests/platform/windows/test_windows_vendor_packs.py]
   live: [claude_sub, chatgpt_sub]
 # Its own steps, from the unity-* skills it gives (catalog_upstream/gamedev-skills/skills/unity:
 # unity-csharp-scripting's agent checks, unity-build-pipeline's build).

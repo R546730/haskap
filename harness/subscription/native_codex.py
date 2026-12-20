@@ -652,7 +652,7 @@ def verify_configuration(server) -> None:
 #     ``never`` and the sandbox read-only, so a tool call could change nothing;
 #   * the working directory is an empty private folder, no project instructions
 #     or environment context are sent, and nothing is persisted (``--ephemeral``).
-# tests/native_runtime/test_chat_codex.py runs the real pinned CLI against a local
+# tests/platform/macos/test_chat_codex.py runs the real pinned CLI against a local
 # fixture Responses server and asserts the request offers the model no tools
 # (``chat_tools_refusal``). The reply is accepted only when every reported item
 # is an agent message or reasoning (``chat_reply``): any command, file change,

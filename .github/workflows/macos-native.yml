@@ -14,7 +14,8 @@ on:
       - 'catalog_upstream/**'
       - 'nonfree_upstream/**'
       - 'tests/entries/**'
-      - 'tests/native_runtime/**'
+      - 'tests/platform/macos/**'
+      - 'tests/platform/shared/**'
       - 'config/**'
       - 'scripts/**'
       - 'requirements.lock'
@@ -111,8 +112,9 @@ jobs:
       # cleanup are Linux-only. tests/conftest.py still gives this run its own root, scratch
       # data and config places and the loopback-only network.
       - name: Catalog entries that cover macOS, jails, the broker and sandbox needs
-        run: python3 -m pytest -q tests/entries -k "macos or darwin or jail or broker or support or needs"
-      # The real Chrome tests (tests/native_runtime/test_chrome_policy.py) need a Google Chrome
+        # (With the Mac entry tests that live in tests/platform/macos.)
+        run: python3 -m pytest -q tests/entries tests/platform/macos/test_apple_devices_macos.py tests/platform/macos/test_entry_services_macos.py tests/platform/macos/test_install_macos.py tests/platform/macos/test_mac_catalog.py tests/platform/macos/test_macos_broker.py tests/platform/macos/test_shared_files_macos.py -k "macos or darwin or jail or broker or support or needs"
+      # The real Chrome tests (tests/platform/macos/test_chrome_policy.py) need a Google Chrome
       # that passes Haskap's own checks, and the runner images do not always carry one: Haskap's
       # installer puts the pinned one (Google's disk image, its Developer ID signature, team,
       # bundle id and notarization checked) in a toolchains folder of its own, which only the
@@ -134,7 +136,9 @@ jobs:
         env:
           HASKAP_TOOLCHAINS: ${{ runner.temp }}/haskap-chrome
           HASKAP_CI_KEYCHAIN: "1"
-        run: python3 -m unittest discover -s tests/native_runtime -v
+        run: |
+          python3 -m unittest discover -s tests/platform/macos -v
+          python3 -m pytest -q tests/platform/shared
       # When a step fails: what the Seatbelt sandbox denied in the last half hour, so a grant a
       # policy lacks (on one architecture only, say) shows by name.
       - name: Sandbox denials (on failure)

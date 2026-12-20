@@ -20,7 +20,7 @@
 #   interface rather than WDDM, is not one a jail can use, and is not listed (DXGI lists only
 #   WDDM adapters).
 # Used by: harness.entries.needs (whether the "gpu" need is available on Windows),
-#   harness.entries.broker (a run that asks for the GPU), tests/native_runtime/test_windows_gpu.py.
+#   harness.entries.broker (a run that asks for the GPU), tests/platform/windows/test_windows_gpu.py.
 
 from __future__ import annotations
 

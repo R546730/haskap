@@ -69,7 +69,7 @@ def test_its_parts_are_google_s_files_laid_out_as_sdkmanager_does():
     assert where["android-ndk-r27c-linux.zip"] == ("sdk/ndk/27.2.12479018", 1)
     assert where["platform-36_r02.zip"] == ("sdk/platforms", 0)
     assert where["OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz"] == ("jdk", 1)
-    # (Its Windows x64 parts: tests/entries/test_windows_vendor_packs.py.)
+    # (Its Windows x64 parts: tests/platform/windows/test_windows_vendor_packs.py.)
     assert set(m.install.release) == {"linux-x64", "linux-arm64", "windows-x64"}
     assert m.platforms == ("linux-x64", "linux-arm64", "windows-x64")
     # The debug keystore, made with the JDK's keytool when it is installed.

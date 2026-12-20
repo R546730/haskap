@@ -7,7 +7,7 @@
 #   target behind the stand-in way out is 127.0.0.1, so both can listen on one computer. On
 #   Windows (no fork) it listens on threads while the command runs as its child; with --as on
 #   a port of its own for the target's (and, told by the jail, on the port it serves the
-#   target's on: tests/native_runtime/test_windows_loopback_calls.py).
+#   target's on: tests/platform/windows/test_windows_loopback_calls.py).
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations

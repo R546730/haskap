@@ -4,7 +4,7 @@
 #   policy (harness.platform.macos.macos_seatbelt.profile) started by sandbox-exec as this user. No
 #   root, no helper, no virtual machine.
 # Used by: harness.entries.broker (_Launch.cmd on macOS), harness.entries.support (whether
-#   this Mac can give the sandbox at all), tests/native_runtime/test_macos_jail.py.
+#   this Mac can give the sandbox at all), tests/platform/macos/test_macos_jail.py.
 #
 # Seatbelt has no mounts and no namespaces, so what bubblewrap does by placing things is done
 # here by naming them:

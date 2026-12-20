@@ -28,7 +28,7 @@ CONFINE_DIR = str(Path(confine.CONFINE_PY).parent)
 needs_landlock = pytest.mark.skipif(confine.abi() < 6, reason="Landlock ABI below 6 here")
 # Linux's jail itself (bubblewrap, its namespaces, the host's view, seccomp's socket filter):
 # Windows keeps the same things out with an AppContainer and job instead, whose readiness
-# controls tests/native_runtime/test_windows_sandbox.py checks.
+# controls tests/platform/windows/test_windows_sandbox.py checks.
 _LINUX_JAIL = pytest.mark.skipif(sys.platform == "win32", reason="Linux's bubblewrap jail; "
                                  "Windows' AppContainer is checked by its own tests")
 

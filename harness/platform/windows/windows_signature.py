@@ -6,7 +6,7 @@
 #   Nothing is asked of PowerShell or any other program: the decision is made here, in this
 #   process, through wintrust.dll and crypt32.dll.
 # Used by: harness.runtime.toolchain_install (Google Chrome on Windows: the installed chrome.exe
-#   and the installer before it runs), tests/native_runtime/test_windows_chrome.py.
+#   and the installer before it runs), tests/platform/windows/test_windows_chrome.py.
 #
 # Revocation is not checked (WTD_REVOKE_NONE): a revocation check needs the network and stops
 # when it is offline, and a Mac's codesign --verify does not check it either. A signature whose

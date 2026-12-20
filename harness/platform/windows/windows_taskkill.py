@@ -7,7 +7,7 @@
 #   launcher sees each program start (harness.platform.windows.windows_exec_guard), so it reads that
 #   command line, ends what it names, and gives taskkill's own words and exit code. Only
 #   processes of the jail's own job are ever found or ended, never another on this PC.
-# Used by: harness.platform.windows.windows_exec_guard; tests/native_runtime/test_windows_exec_guard.py.
+# Used by: harness.platform.windows.windows_exec_guard; tests/platform/windows/test_windows_exec_guard.py.
 
 from __future__ import annotations
 

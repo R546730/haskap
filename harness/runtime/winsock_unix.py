@@ -6,7 +6,7 @@
 #   macOS ``unix_listen`` / ``unix_connect`` use the normal socket.AF_UNIX.
 # Used by: harness.platform.windows.windows_jail / windows_launch (the way out of the jail is a Unix
 #   socket file), harness.platform.windows.windows_sandbox (readiness probe),
-#   tests/native_runtime/test_winsock_unix.py.
+#   tests/platform/windows/test_winsock_unix.py.
 #
 # The paths are UTF-8 in struct sockaddr_un (sun_path is 108 bytes, so at most 107 bytes of
 # path and a closing NUL). A longer one is bound or connected through a short name for its
