@@ -120,8 +120,10 @@ def test_its_server_is_given_the_ask_socket_and_time_for_the_question(tmp_path, 
     from adapters._shared import ask_tool
 
     inst = tmp_path / "inst"
-    (inst / "venv" / "bin").mkdir(parents=True)
-    (inst / "venv" / "bin" / "python").write_bytes(b"")
+    # (Its environment's Python where this computer's venv has it: Scripts\python.exe on Windows.)
+    python = install.venv_python(inst / "venv")
+    python.parent.mkdir(parents=True)
+    python.write_bytes(b"")
     monkeypatch.setattr(install, "installed", lambda entry: inst)
     srv = packs.mcp_servers(_pack())["browser"]
     assert "browser_feedback" in srv["tools"]
@@ -199,7 +201,8 @@ def test_its_tool_says_what_it_would_send_to_haskap_and_answers_its_words(tmp_pa
         "for _ in range(4): print(feedback.mcp_call({'message': 'goto_url hangs',"
         " 'category': 'docs'}))\n")
     # (-B: nothing written beside the pinned source it imports.)
-    out = subprocess.run([str(install.installed(e) / "venv" / "bin" / "python"), "-I", "-B", "-c",
+    python = install.venv_python(install.installed(e) / "venv")
+    out = subprocess.run([str(python), "-I", "-B", "-c",
                           script, str(e.source_dir)], capture_output=True, text=True,
                          timeout=60, check=False)
     srv.close()
