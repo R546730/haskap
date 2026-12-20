@@ -82,7 +82,7 @@ def chatgpt_plan(tmp_path, monkeypatch):
 def test_the_real_client_runs_rehosted_on_a_plan(request, tmp_path, monkeypatch, risk, entry_id,
                                                  plan_id):
     if not _real._installed(entry_id):
-        pytest.skip(f"the pinned {entry_id} is not installed here")
+        pytest.skip(f"the pinned {entry_id} is not installed here, or does not run here")
     tool, args = CALLS[entry_id]
     connection, route, model = PLANS[plan_id]
     script = ""
@@ -147,7 +147,7 @@ def test_the_real_client_runs_rehosted_on_a_plan(request, tmp_path, monkeypatch,
         for d in ("ws", "outputs", "scratch"):
             (tmp_path / d).mkdir()
         task = tmp_path / "task.md"
-        task.write_text("Write the proof file.\n" + script)
+        task.write_text("Write the proof file.\n" + script, encoding="utf-8")
         ctx = RunContext(entry=entry, entry_point=entry.manifest.entry_points[0],
                          install_dir=install.installed(entry), workspace=tmp_path / "ws",
                          outputs_dir=tmp_path / "outputs", scratch=tmp_path / "scratch",
@@ -157,8 +157,9 @@ def test_the_real_client_runs_rehosted_on_a_plan(request, tmp_path, monkeypatch,
         plan = entry_run.load_runner(entry).prepare(ctx)
         env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path / "scratch"), **plan.env}
         env.setdefault("HASKAP_RISK_SOCKET", risk.path)
+        argv, env = _real.launch_here(list(plan.argv), env, tmp_path / "scratch")
         try:
-            r = subprocess.run(list(plan.argv), env=env, cwd=plan.chdir, capture_output=True,
+            r = subprocess.run(argv, env=env, cwd=plan.chdir, capture_output=True,
                                text=True, timeout=240, stdin=subprocess.DEVNULL, check=False)
         finally:
             beat.set()
@@ -169,6 +170,6 @@ def test_the_real_client_runs_rehosted_on_a_plan(request, tmp_path, monkeypatch,
     said = f"{entry_id} on {plan_id}: exit {r.returncode}\n{r.stdout[-3000:]}\n{r.stderr[-2000:]}"
     assert r.returncode == 0, said
     assert risk.asked == [PROOF_CMD], (risk.asked, said)
-    assert (tmp_path / "ws" / "proof.txt").read_text().strip() == sp.PROOF, said
+    assert _real.written(tmp_path / "ws" / "proof.txt").strip() == sp.PROOF, said
     assert calls and all(c.status == 200 and c.billing == "subscription" for c in calls), calls
     assert all(c.provider == route for c in calls), calls

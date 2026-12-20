@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import socket
 import tempfile
@@ -35,7 +36,7 @@ from harness.entries import manifest as entry_manifest
 from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker
 from tests.entries.test_manifest_and_registry import COMMIT, _m
-from tests.entries.test_run_entry import _bwrap_works
+from tests.entries.test_run_entry import HERE, _bwrap_works
 
 TWO = {"api_key": "proxy", "openrouter": "proxy", "local": "proxy", "claude_sub": "native",
        "chatgpt_sub": "native", "kimi_sub": "rehost", "glm_sub": "rehost",
@@ -59,7 +60,10 @@ def test_only_an_orchestrator_with_two_host_agents_takes_a_second_connection():
         entry_manifest.EntryManifest.model_validate(_two(models__max_connections=3))
 
 
-def test_a_second_connection_is_refused_when_it_cannot_be_held():
+def test_a_second_connection_is_refused_when_it_cannot_be_held(monkeypatch):
+    # (The stand-in entry names no platforms, so runs on Linux and macOS: on one of them, the
+    # connection is what refuses it.)
+    monkeypatch.setattr(install, "platform_key", lambda: "linux-x64")
     one = entry_manifest.EntryManifest.model_validate(_m())
     two = entry_manifest.EntryManifest.model_validate(_two())
     refuse = entry_run._second_refusal
@@ -89,7 +93,8 @@ AGENT = r'''
 import json, os, socket, sys, urllib.error, urllib.request
 sys.path.insert(0, os.environ["SHARED"])
 import risk_client
-host, port = "127.0.0.1", int(os.environ["PORT"])
+host, port = os.environ["PROXY"].rsplit(":", 1)
+port = int(port)
 
 def tunnel(target):
     s = socket.create_connection((host, port), timeout=10)
@@ -139,7 +144,9 @@ class _Runner:
     def prepare(self, ctx):
         shared = Path(ctx.entry.adapter_dir).parent / "_shared" / "injail"
         [second] = ctx.more
-        env = {"PORT": str(ctx.proxy_port), "FIRST": ctx.proxy_token,
+        # (Its way out as one address, as an adapter names it: model_env.base_url; Windows'
+        # jail carries an address it names to the launch's own port, never a bare port.)
+        env = {"PROXY": f"127.0.0.1:{ctx.proxy_port}", "FIRST": ctx.proxy_token,
                "SECOND": second.proxy_token, "OUT": str(ctx.outputs_dir),
                "HOME": str(ctx.scratch), "SHARED": str(shared)}
         return LaunchPlan(argv=("/usr/bin/python3", str(ctx.entry.source_dir / "agent.py")),
@@ -221,12 +228,13 @@ def _world(tmp_path: Path, monkeypatch):
     ad = co / "adapters" / "echo_agent_adapter"
     ad.mkdir(parents=True)
     shutil.copytree(harness_root() / "adapters" / "_shared", co / "adapters" / "_shared")
-    (co / "adapters" / "index.yaml").write_text(yaml.safe_dump({"entries": ["echo-agent"]}))
-    (ad / "manifest.yaml").write_text(yaml.safe_dump(_two()))
-    (ad / "runner.py").write_text(RUNNER)
+    (co / "adapters" / "index.yaml").write_text(yaml.safe_dump({"entries": ["echo-agent"]}), encoding="utf-8")
+    # (It runs on this computer's platform, Windows too, which an entry names itself.)
+    (ad / "manifest.yaml").write_text(yaml.safe_dump(_two(**HERE)), encoding="utf-8")
+    (ad / "runner.py").write_text(RUNNER, encoding="utf-8")
     src = co / "catalog_upstream" / "echo-agent"
     src.mkdir(parents=True)
-    (src / "agent.py").write_text(AGENT)
+    (src / "agent.py").write_text(AGENT, encoding="utf-8")
     upstream.write_record(src, repo="https://github.com/e/e", commit=COMMIT, tag="v1",
                           licence="MIT", imported="2026-11-14")
     inst = tmp_path / "inst"
@@ -257,7 +265,7 @@ def _world(tmp_path: Path, monkeypatch):
     (run_dir / "ws").mkdir(parents=True)
     task = run_dir / "inputs" / "task.md"
     task.parent.mkdir()
-    task.write_text("Use both.")
+    task.write_text("Use both.", encoding="utf-8")
     return co, run_dir, task, gates, (plan, echo)
 
 
@@ -287,7 +295,7 @@ def test_two_connections_one_way_out_one_budget_and_both_grants_revoked(tmp_path
         servers[0].shutdown()
         servers[1].close()
     assert outcome.status == "completed", outcome
-    seen = json.loads((run_dir / "out" / "report.md").read_text().split("\n\n", 1)[1])
+    seen = json.loads((run_dir / "out" / "report.md").read_text(encoding="utf-8").split("\n\n", 1)[1])
     # One way out: the Claude plan's host tunnelled, a host on no list refused, and the
     # ChatGPT plan's relay on the same socket.
     assert " 200 " in seen["plan"] and seen["echoed"] == "ping", seen
@@ -343,7 +351,7 @@ def _ralph_ctx(tmp_path: Path, connection: str, model: str, more=()):
     for d in ("ws", "out", "scratch"):
         (tmp_path / d).mkdir(parents=True, exist_ok=True)
     task = tmp_path / "task.md"
-    task.write_text("Make div() return a whole number.\n")
+    task.write_text("Make div() return a whole number.\n", encoding="utf-8")
     return RunContext(entry=e, entry_point=e.manifest.entry_points[0],
                       install_dir=install.installed(e), workspace=tmp_path / "ws",
                       outputs_dir=tmp_path / "out", scratch=tmp_path / "scratch",
@@ -369,20 +377,20 @@ def test_ralph_gives_each_connection_its_own_agent_and_controls(tmp_path, monkey
                      [("chatgpt_sub", "chatgpt/gpt-6-luna", second)])
     plan = ralph.RUNNER.prepare(ctx)
     assert plan.agents == {"claude_sub": "claude-code", "chatgpt_sub": "codex"}
-    cfg = json.loads((ctx.scratch / "ralph.yml").read_text())
+    cfg = json.loads((ctx.scratch / "ralph.yml").read_text(encoding="utf-8"))
     backends = {h: (v["backend"]["type"], v["backend"]["args"][1])
                 for h, v in cfg["hats"].items()}
     assert backends == {"reviewer_correctness": ("claude", "claude-haiku-5-5"),
                         "reviewer_safety": ("codex", "gpt-6-luna"),
                         "coordinator": ("claude", "claude-haiku-5-5")}
-    review_plan = json.loads((ctx.scratch / "review-plan.json").read_text())
+    review_plan = json.loads((ctx.scratch / "review-plan.json").read_text(encoding="utf-8"))
     assert [(r["host"], r["connection"]) for r in review_plan["reviewers"]] == [
         ("claude-code", "claude_sub"), ("codex", "chatgpt_sub")]
     # Each agent in a jail of its own: its own adapter's controls, on its own connection and
     # grant only. Ralph's jail holds neither grant: its "claude" and "codex" only relay.
     bin_dir = ctx.scratch / "bin"
     for name in ("claude", "codex"):
-        relay = (bin_dir / name).read_text()
+        relay = (bin_dir / name).read_text(encoding="utf-8")
         assert "agent_client.py" in relay and "hx-" not in relay and "HTTPS_PROXY" not in relay
     jails = {j.host: j for j in plan.agent_jails}
     claude, codex = jails["claude-code"], jails["codex"]
@@ -401,12 +409,12 @@ def test_ralph_gives_each_connection_its_own_agent_and_controls(tmp_path, monkey
         assert review in j.rw and j.workdirs == (review,)
         assert ctx.workspace in j.ro and ctx.workspace not in j.rw
         assert ctx.scratch not in j.rw and ctx.outputs_dir not in j.rw
-    assert plan.env["PATH"].startswith(f"{bin_dir}:")
+    assert plan.env["PATH"].startswith(f"{bin_dir}{os.pathsep}")
     # The run's own connection's agent coordinates: given the other way round, Codex does.
     ctx2 = _ralph_ctx(tmp_path / "b", "chatgpt_sub", "chatgpt/gpt-6-luna",
                       [("claude_sub", "claude-code/claude-haiku-5-5", second)])
     ralph.RUNNER.prepare(ctx2)
-    hats = json.loads((ctx2.scratch / "ralph.yml").read_text())["hats"]
+    hats = json.loads((ctx2.scratch / "ralph.yml").read_text(encoding="utf-8"))["hats"]
     assert [hats[h]["backend"]["type"] for h in
             ("reviewer_correctness", "reviewer_safety", "coordinator")] == [
         "codex", "claude", "codex"]

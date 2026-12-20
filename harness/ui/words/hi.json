@@ -5323,5 +5323,6 @@
  "Everything in Trash is deleted permanently: conversations with their messages and attached files, your agents with their saved models, and workflows. You cannot undo this.": "ट्रैश में सब कुछ हमेशा के लिए हटा दिया जाता है: बातचीत, उनके संदेशों और जोड़ी गई फ़ाइलों के साथ; आपके एजेंट, उनके सेव किए मॉडल के साथ; और वर्कफ़्लो। आप इसे पूर्ववत नहीं कर सकते।",
  "Built-in agents stay in Trash: they can only be restored.": "बिल्ट-इन एजेंट ट्रैश में रहते हैं: उन्हें सिर्फ़ वापस लाया जा सकता है।",
  "Some of these agents are used by workflows. Once they are deleted permanently, those workflows cannot get them back.": "इनमें से कुछ एजेंट वर्कफ़्लो में इस्तेमाल होते हैं। हमेशा के लिए हटने के बाद, वे वर्कफ़्लो उन्हें वापस नहीं पा सकते।",
- "Some could not be deleted and are still in Trash: {names}.": "कुछ चीज़ें हटाई नहीं जा सकीं और अब भी ट्रैश में हैं: {names}।"
+ "Some could not be deleted and are still in Trash: {names}.": "कुछ चीज़ें हटाई नहीं जा सकीं और अब भी ट्रैश में हैं: {names}।",
+ "Installed on its machine at its first run · {size}": "पहली बार चलने पर अपनी मशीन पर इंस्टॉल होता है · {size}"
 }

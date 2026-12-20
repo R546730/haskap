@@ -73,6 +73,7 @@ import shutil
 import socket
 import stat
 import subprocess
+import sys
 import tarfile
 import tempfile
 import threading
@@ -80,8 +81,9 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from adapters._shared.injail import unix_client
 from harness.entries.remote_agent import SKIP, tree_digest
-from harness.runtime import no_core
+from harness.runtime import file_lock, no_core
 
 AGENT = Path(__file__).resolve().with_name("remote_agent.py")
 # The machine's Python the agent runs with (the in-jail forwarder needs /usr/bin/python3).
@@ -94,6 +96,7 @@ _KIT = (("harness/runtime/host_view.py", "harness/runtime/host_view.py"),
         ("harness/runtime/execve_guard.py", "harness/runtime/execve_guard.py"),
         ("harness/runtime/risk_checker.py", "harness/runtime/risk_checker.py"),
         ("adapters/_shared/injail/risk_client.py", "adapters/_shared/injail/risk_client.py"),
+        ("adapters/_shared/injail/unix_client.py", "adapters/_shared/injail/unix_client.py"),
         # A transparent way out's network (harness.runtime.netjail), made there before the jail.
         ("harness/runtime/netjail.py", "harness/runtime/netjail.py"),
         # Another machine's programs' emulators (install.emulators), registered there in the
@@ -113,7 +116,8 @@ _KIT = (("harness/runtime/host_view.py", "harness/runtime/host_view.py"),
                            "harness/runtime/container_engine.py",
                            # (An image assembled from a lock: MLT's arm64 image.)
                            "harness/runtime/deb_image.py",
-                           "harness/runtime/credentials.py", "harness/runtime/jail.py",
+                           "harness/runtime/credentials.py", "harness/runtime/file_lock.py",
+                           "harness/runtime/jail.py",
                            "harness/runtime/legacy_names.py", "harness/runtime/memory_limit.py",
                            "harness/runtime/run_env.py", "harness/runtime/served.py",
                            "harness/runtime/service_stack.py", "harness/runtime/stack_holder.py",
@@ -152,10 +156,20 @@ class RemoteRefused(ValueError):
     pass
 
 
-# Returns: The shell command running the agent with ``args`` on the machine.
+# Returns: The shell command running the agent with ``args`` on the machine. From Windows,
+#   whose command lines hold at most 32767 characters (the agent's source is longer: WinError
+#   206 for the ssh or sh started with it), the same source compressed (zlib, then base64) and
+#   run by a line that unpacks it there, as the same `-c` program with the same arguments.
 def agent_command(*args: str) -> str:
-    return shlex.join([REMOTE_PYTHON, "-I", "-c", AGENT.read_text(encoding="utf-8"),
-                       *[str(a) for a in args]])
+    source = AGENT.read_text(encoding="utf-8")
+    if sys.platform == "win32":
+        import base64
+        import zlib
+
+        packed = base64.b64encode(zlib.compress(source.encode("utf-8"), 9)).decode("ascii")
+        source = ("import base64, zlib; exec(compile(zlib.decompress(base64.b64decode("
+                  f"'{packed}')).decode('utf-8'), '<haskap-agent>', 'exec'))")
+    return shlex.join([REMOTE_PYTHON, "-I", "-c", source, *[str(a) for a in args]])
 
 
 # ---------------------------------------------------------------------------------------
@@ -163,7 +177,8 @@ def agent_command(*args: str) -> str:
 
 
 # A stand-in that runs the machine's commands on this computer (sh -c) and makes each
-# reverse tunnel with a relay from a Unix socket at the machine's path to the one here.
+# reverse tunnel with a relay from a Unix socket at the machine's path to the one here. On
+# Windows, which has no /bin/sh, its sh is Haskap's pinned BusyBox's (local_shell).
 class LocalTransport:
 
     def __init__(self) -> None:
@@ -171,20 +186,23 @@ class LocalTransport:
 
     def run(self, command: str, *, stdin=None, stdout=None, timeout: float = COMMAND_TIMEOUT
             ) -> subprocess.CompletedProcess:
-        kw = {"input": stdin} if isinstance(stdin, bytes) or stdin is None else {"stdin": stdin}
         from harness.runtime.run_env import subprocess_env
 
-        return subprocess.run(["/bin/sh", "-c", command], **_outs(stdout),
-                              timeout=timeout, check=False, env=subprocess_env(), **kw)
+        kw = {"input": stdin} if isinstance(stdin, bytes) or stdin is None else {"stdin": stdin}
+        return subprocess.run([*local_shell(), "-c", command], **_outs(stdout),
+                              timeout=timeout, check=False,
+                              env=_with_local_shell(subprocess_env()), **kw)
 
     def session(self, command: str, forwards: list[tuple[str, str]]) -> subprocess.Popen:
-        for there, here in forwards:
-            self._relays.append(_Relay(there, here).start())
         from harness.runtime.run_env import subprocess_env
 
-        proc = subprocess.Popen(["/bin/sh", "-c", command], stdin=subprocess.PIPE,
+        for there, here in forwards:
+            self._relays.append(_Relay(there, here).start())
+        proc = subprocess.Popen([*local_shell(), "-c", command], stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                env=subprocess_env(), preexec_fn=no_core.off)  # noqa: PLW1509 - see no_core
+                                env=_with_local_shell(subprocess_env()),
+                                # (Windows has no preexec_fn, nor core dumps to turn off.)
+                                preexec_fn=None if sys.platform == "win32" else no_core.off)  # noqa: PLW1509 - see no_core
         threading.Thread(target=self._close_after, args=(proc,), daemon=True).start()
         return proc
 
@@ -192,6 +210,32 @@ class LocalTransport:
         proc.wait()
         for r in self._relays:
             r.close()
+
+
+# Returns: The sh LocalTransport runs a command line with: /bin/sh; on Windows Haskap's pinned
+#   BusyBox's sh (harness.runtime.toolchains.busybox, Windows' workspace shell).
+# Errors: OSError (ENOENT, as a missing /bin/sh would be) when BusyBox is not installed there.
+def local_shell() -> list[str]:
+    if sys.platform != "win32":
+        return ["/bin/sh"]
+    import errno
+
+    from harness.runtime import toolchains
+
+    found = toolchains.busybox()
+    if found is None:
+        raise OSError(errno.ENOENT, "the pinned BusyBox, the sh a machine stand-in runs its "
+                                    "commands with on Windows, is not installed")
+    return [str(found), "sh"]
+
+
+# Returns: ``env`` (subprocess_env's, which LocalTransport's commands run with); on Windows with
+#   BusyBox's folder first on its PATH, where its python3 is (toolchains.PYTHON3_SHIM).
+def _with_local_shell(env: dict[str, str]) -> dict[str, str]:
+    if sys.platform == "win32":
+        env["PATH"] = os.pathsep.join([str(Path(local_shell()[0]).parent),
+                                       *(env.get("PATH") or "").split(os.pathsep)])
+    return env
 
 
 # A Unix socket at ``there`` relaying each connection to the Unix socket ``here``.
@@ -217,8 +261,7 @@ class _Relay:
         while True:
             try:
                 conn, _ = self._srv.accept()
-                up = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                up.connect(self.here)
+                up = unix_client.connect(self.here)
             except OSError:
                 return
             threading.Thread(target=_pipe, args=(conn, up), daemon=True).start()
@@ -364,6 +407,18 @@ class Machine:
             self.root = self.facts["root"]
         return self.facts
 
+    # Returns: Why the machine cannot keep any entry in a sandbox ("" when it can): no bwrap,
+    #   or a bwrap that cannot start one (a computer that is not Linux, Windows say, has
+    #   none: its probe says so).
+    def sandbox_problem(self) -> str:
+        f = self.probe()
+        if not f.get("bwrap"):
+            return ("the machine has no bubblewrap (bwrap), so the entry cannot be kept "
+                    "in a sandbox there (Ubuntu: sudo apt install bubblewrap)")
+        if not f.get("bwrap_works"):
+            return f"the machine's {f.get('bwrap_problem') or 'bubblewrap does not work'}"
+        return ""
+
     # Returns: Why the machine cannot run this launch ("" when it can): no working bwrap,
     #   another platform than the installation's, no /usr/bin/python3 for the forwarder,
     #   no tar filter, no exec check when the entry needs it.
@@ -371,11 +426,9 @@ class Machine:
         from harness.entries import install
 
         f = self.probe()
-        if not f.get("bwrap"):
-            return ("the machine has no bubblewrap (bwrap), so the entry cannot be kept "
-                    "in a sandbox there (Ubuntu: sudo apt install bubblewrap)")
-        if not f.get("bwrap_works"):
-            return f"the machine's {f.get('bwrap_problem') or 'bubblewrap does not work'}"
+        why = self.sandbox_problem()
+        if why:
+            return why
         if f.get("platform") != install.platform_key():
             return (f"the machine is {f.get('platform')}, and the entry is installed here "
                     f"for {install.platform_key()}")
@@ -465,6 +518,10 @@ class Machine:
             fh.seek(0)
             try:
                 with tarfile.open(fileobj=fh, mode="r:") as tar:
+                    problem = _archived_link_problem(tar.getmembers(), covered)
+                    if problem:
+                        raise RemoteRefused("what the entry wrote on the machine was refused "
+                                            f"when brought back: {problem}")
                     tar.extractall(into, filter=covered_filter(covered))
             except (tarfile.TarError, OSError) as exc:
                 raise RemoteRefused("what the entry wrote on the machine was refused "
@@ -526,6 +583,47 @@ def _covered_way_problem(root: Path, kept) -> str:
     return ""
 
 
+# Returns: "" or why an archive Machine.fetch brought back (each path's copy "<index>/...") may
+#   not be unpacked, judged from its ``members`` before anything is unpacked, the way
+#   drop_covered and _escaping_link judge the unpacked copy: a folder on the way to one of a
+#   path's ``covered`` places came back as a link, a copy is itself a link, or a link in a copy
+#   leads out of it. (This computer may not make the links at all: Windows, without the right
+#   to make links, unpacks a link as a copy of what it names or drops it, so the unpacked copy
+#   no longer shows them.) A link inside a covered place is left out, as covered_filter does.
+def _archived_link_problem(members: list[tarfile.TarInfo],
+                           covered: dict[int, list[str]] | None) -> str:
+    links: dict[str, dict[tuple[str, ...], str]] = {}
+    for m in members:
+        parts = tuple(c for c in m.name.split("/") if c not in ("", "."))
+        if not parts:
+            continue
+        rel = parts[1:]
+        held = (covered or {}).get(int(parts[0]), ()) if parts[0].isdigit() else ()
+        inside = [Path(os.path.normpath(h)).parts for h in held]
+        if m.issym() and any(h and rel[:len(h)] == tuple(h) for h in inside):
+            continue
+        place = links.setdefault(parts[0], {})
+        if m.issym():
+            place[rel] = m.linkname
+        else:
+            place.pop(rel, None)
+    for index, place in links.items():
+        kept = tuple((covered or {}).get(int(index), ())) if index.isdigit() else ()
+        if () in place:
+            return f"the place itself came back as a link (to {place[()]})"
+        for k in kept:
+            ks = Path(os.path.normpath(k)).parts
+            for n in range(1, len(ks)):
+                if tuple(ks[:n]) in place:
+                    return (f"{'/'.join(ks[:n])} (which holds {k}, a place the entry could "
+                            "not change) came back as a link")
+        for rel, target in place.items():
+            if _absolute_link(target) or \
+                    _resolve(Path(), list(rel[:-1]), target, 0, kept, place) is None:
+                return f"{'/'.join(rel)} is a link that leads out of the place ({target})"
+    return ""
+
+
 # Returns: tarfile's "data" filter, except that a link inside a ``covered`` place (Machine.fetch:
 #   "<index>/<relative path>" members the jail bound read-only) is left out, not refused: it is
 #   as it was shipped, and the place is removed from the copy after.
@@ -558,7 +656,7 @@ def build_kit(into: Path) -> Path:
     kit = Path(into) / "kit"
     for pkg in _KIT_PACKAGES:
         (kit / pkg).mkdir(parents=True, exist_ok=True)
-        (kit / pkg / "__init__.py").write_text("")
+        (kit / pkg / "__init__.py").write_text("", encoding="utf-8")
     for src, dest in _KIT:
         shutil.copyfile(harness_root() / src, kit / dest)
     return kit
@@ -654,23 +752,35 @@ def _escaping_link(root: Path, kept=()) -> str:
                 continue
             rel = p.relative_to(root)
             target = os.readlink(p)
-            if os.path.isabs(target) or \
+            if _absolute_link(target) or \
                     _resolve(root, list(rel.parts[:-1]), target, 0, kept) is None:
                 return f"{rel} is a link that leads out of the place ({target})"
     return ""
 
 
+# Returns: True when link target ``target`` names a place from the top of a file system: "/"
+#   first, or on Windows also a drive or "\\" first (where a "/" first is not "absolute" to
+#   os.path.isabs from Python 3.13 on).
+def _absolute_link(target: str) -> bool:
+    return target.startswith("/") or os.path.isabs(target) or \
+        (sys.platform == "win32" and (target.startswith("\\") or ":" in target))
+
+
 # Returns: The parts (from ``root``) that ``target`` resolves to from folder ``at`` (parts
 #   from ``root``), the links in ``root`` on the way followed; None when it leaves ``root``
 #   on the way, goes through an absolute link, through too many links, or into one of the
-#   ``kept`` places (relative paths from ``root``).
-def _resolve(root: Path, at: list[str], target: str, depth: int, kept=()
-             ) -> list[str] | None:
+#   ``kept`` places (relative paths from ``root``). With ``links`` ({parts: target}, every
+#   link in the tree: an archive's, _archived_link_problem) the links are looked up there,
+#   not in ``root``. On Windows a target's "\\" separates its parts too (as the system there
+#   follows it).
+def _resolve(root: Path, at: list[str], target: str, depth: int, kept=(),
+             links: dict[tuple[str, ...], str] | None = None) -> list[str] | None:
     held = [h for h in (Path(os.path.normpath(k)).parts for k in kept) if h]
     if depth > 40:
         return None
     parts = list(at)
-    for c in target.split("/"):
+    steps = target.replace("\\", "/") if sys.platform == "win32" else target
+    for c in steps.split("/"):
         if c in ("", "."):
             continue
         if c == "..":
@@ -681,12 +791,15 @@ def _resolve(root: Path, at: list[str], target: str, depth: int, kept=()
         parts.append(c)
         if any(tuple(parts[:len(h)]) == h for h in held):
             return None
-        p = root.joinpath(*parts)
-        if os.path.islink(p):
-            t = os.readlink(p)
-            if os.path.isabs(t):
+        if links is None:
+            p = root.joinpath(*parts)
+            t = os.readlink(p) if os.path.islink(p) else None
+        else:
+            t = links.get(tuple(parts))
+        if t is not None:
+            if _absolute_link(t):
                 return None
-            parts = _resolve(root, parts[:-1], t, depth + 1, kept)
+            parts = _resolve(root, parts[:-1], t, depth + 1, kept, links)
             if parts is None:
                 return None
     return parts
@@ -700,7 +813,7 @@ def _same(a: Path, b: Path) -> bool:
 
 def _remove(p: Path) -> None:
     if os.path.isdir(p) and not os.path.islink(p):
-        shutil.rmtree(p)
+        file_lock.rmtree(p)
     else:
         os.unlink(p)
 
@@ -901,7 +1014,7 @@ def _without_keys(src: Path, keys):
                 os.chmod(f, mode)
         yield copy
     finally:
-        shutil.rmtree(d, ignore_errors=True)
+        file_lock.rmtree(d, ignore_errors=True)
 
 
 # The pinned trees found to hold no key of a set of keys: {(tree digest, keys' digest)}.
@@ -1528,13 +1641,23 @@ class PullGate:
         self.realms: set[str] = set()
         # What it fetched and refused: (url, status), for the run's record and tests.
         self.seen: list[tuple[str, int]] = []
-        self._dir = Path(tempfile.mkdtemp(prefix="hxp-"))
-        os.chmod(self._dir, 0o700)
-        self.path = self._dir / "p.sock"
-        self._srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self._srv.bind(str(self.path))
-        os.chmod(self.path, 0o600)
-        self._srv.listen(16)
+        if sys.platform == "win32":
+            # A short folder of this user's own (a Unix socket's path has 107 bytes at most);
+            # Python names no AF_UNIX there, Winsock has it (harness.runtime.winsock_unix).
+            from harness.runtime import socket_path, windows_sandbox, winsock_unix
+
+            self._dir = Path(tempfile.mkdtemp(prefix="hxp-", dir=socket_path.SHORT_DIR))
+            windows_sandbox.make_owner_only(str(self._dir))
+            self.path = self._dir / "p.sock"
+            self._srv = winsock_unix.unix_listen(str(self.path), 16)
+        else:
+            self._dir = Path(tempfile.mkdtemp(prefix="hxp-"))
+            os.chmod(self._dir, 0o700)
+            self.path = self._dir / "p.sock"
+            self._srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self._srv.bind(str(self.path))
+            os.chmod(self.path, 0o600)
+            self._srv.listen(16)
         threading.Thread(target=self._accept, daemon=True, name="pull-gate").start()
 
     def close(self) -> None:

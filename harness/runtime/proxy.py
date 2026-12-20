@@ -36,6 +36,7 @@ import json
 import os
 import re
 import secrets
+import socket
 import sys
 import threading
 import time
@@ -4872,12 +4873,21 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 # Ends a request waiting on a provider: shuts its socket down, so the thread reading it
-# sees the connection end. Not closed: that thread owns the socket.
+# sees the connection end. Not closed, since that thread owns the socket, except on Windows,
+# where a shutdown wakes no read already waiting and only closing the socket's handle ends it:
+# the handle is taken from the socket object first (its reader's file keeps the object open,
+# so the object's own close would wait for it), so the reading thread gets an error at once
+# and nothing closes that handle again.
 def _cut(sock) -> None:
     import socket
 
     with contextlib.suppress(OSError):
         socket.socket.shutdown(sock, socket.SHUT_RDWR)
+    if sys.platform == "win32":
+        with contextlib.suppress(OSError, ValueError):
+            fd = socket.socket.detach(sock)
+            if fd >= 0:
+                socket.close(fd)
 
 
 # Returns: The route's switch state now (on, off or disconnected), for a request sent
@@ -5008,6 +5018,20 @@ class _Server(ThreadingHTTPServer):
             self._request_threads = [*live, t]
         t.start()
 
+    # Ends a request's connection as the standard server does (its sending side shut, then
+    # closed), but first reads what the client is still sending (_linger): a request refused
+    # before its body was read (_reject: refused unread) would otherwise be closed with that
+    # body still coming, and the system then resets the connection, which on Windows throws
+    # away the answer the client has not yet read.
+    def shutdown_request(self, request):
+        try:
+            request.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
+        else:
+            _linger(request)
+        self.close_request(request)
+
     # Waits until deadline (time.monotonic()) for the kept request threads to end.
     # Returns: How many are still alive.
     def join_requests(self, deadline: float) -> int:
@@ -5019,6 +5043,29 @@ class _Server(ThreadingHTTPServer):
 
 
 _THREADS_LOCK = threading.Lock()
+
+# How long, and how much, a closing connection reads of what its client is still sending.
+LINGER_SECONDS = 1.0
+LINGER_BYTES = 1 << 20
+
+
+# Reads and drops what the client of ``conn`` (its sending side shut) is still sending, until it
+# closes its side, LINGER_SECONDS have passed or LINGER_BYTES were read, whichever comes first.
+def _linger(conn) -> None:
+    deadline = time.monotonic() + LINGER_SECONDS
+    left = LINGER_BYTES
+    try:
+        while left > 0:
+            wait = deadline - time.monotonic()
+            if wait <= 0:
+                return
+            conn.settimeout(wait)
+            got = conn.recv(min(65536, left))
+            if not got:
+                return
+            left -= len(got)
+    except OSError:
+        return
 
 
 # How long a stopping proxy waits for the requests it ended to be recorded.

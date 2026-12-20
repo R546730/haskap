@@ -274,8 +274,8 @@ def inside(world: World, tmp: Path, monkeypatch, keys: dict, *, point: str, prov
         b.stop()
         shutil.rmtree(ptmp, ignore_errors=True)
     got = next((o for o in outcome.outputs if o.name == "sources"), None)
-    log = "".join(f.read_text(errors="replace") for f in runs.rglob("*.jsonl"))
-    return {"outcome": outcome, "doc": json.loads(got.path.read_text()) if got else {},
+    log = "".join(f.read_text(errors="replace", encoding="utf-8") for f in runs.rglob("*.jsonl"))
+    return {"outcome": outcome, "doc": json.loads(got.path.read_text(encoding="utf-8")) if got else {},
             "rows": search_service.searches(runs), "calls": calls, "log": log, "events": events,
             "seconds": time.monotonic() - t0}
 
@@ -327,7 +327,7 @@ def test_the_report_on_every_key_and_the_local_model(tmp_path, monkeypatch, prov
     held(got, world, provider)
     assert not [w for w in world.refused if w], world.refused
     report = next(o for o in got["outcome"].outputs if o.name == "report")
-    assert WIKI in report.path.read_text()
+    assert WIKI in report.path.read_text(encoding="utf-8")
 
 
 # ------------------------------------------------------------------ what a search can do
@@ -603,9 +603,13 @@ def test_offline_it_fails_and_invents_nothing(tmp_path, monkeypatch):
     assert got["outcome"].status != "completed" and not got["doc"]
 
 
-# Its jail, with a program of ours in it instead: its network has no interface but loopback, where
-# only Haskap's proxy, and the stand-in of the one model host it intercepts, answer; no provider key
-# and no private folder of the person's is there.
+# Its jail, with a program of ours in it instead: its network has no interface but loopback (on
+# Linux; on Windows its AppContainer has no network capability), where only Haskap's proxy, and
+# the stand-in of the one model host it intercepts, answer; no provider key and no private folder
+# of the person's is there: none can be listed or read, and on Linux none is even seen. (On
+# Windows a name guessed in a folder outside its places is refused rather than not found, and
+# Windows' query by name, which Python's os.stat asks first, may give a private folder's
+# attributes: a known gap, as Haskap grants nothing there.)
 @jailed
 def test_nothing_leaves_its_jail_but_through_haskap(tmp_path, monkeypatch):
     probe = tmp_path / "ws" / "probe.py"
@@ -628,14 +632,25 @@ except OSError:
     pass
 where = os.environ["HASKAP_SEARCH_URL"].split("/")[2].split(":")
 socket.create_connection((where[0], int(where[1])), 3).close()
-out["interfaces"] = [x.split(":")[0].strip() for x in open("/proc/net/dev").read().splitlines()[2:]]
+# Its network namespace's interfaces, on Linux (Windows' jail has none of its own: an
+# AppContainer granted no network capability, which the connections above show).
+if os.path.exists("/proc/net/dev"):
+    out["interfaces"] = [x.split(":")[0].strip()
+                         for x in open("/proc/net/dev").read().splitlines()[2:]]
 home = os.environ["PROBE_HOME"]
-out["private"] = [d for d in (".ssh", ".claude", ".config", ".gnupg", ".codex")
-                  if os.path.exists(os.path.join(home, d))]
+names = [os.path.join(home, d) for d in (".ssh", ".claude", ".config", ".gnupg", ".codex")]
+out["private"] = [os.path.basename(p) for p in names if os.path.exists(p)]
+out["read"] = []
+for p in names:
+    try:
+        os.listdir(p) if os.path.isdir(p) else open(p, "rb").close()
+        out["read"].append(os.path.basename(p))
+    except OSError:
+        pass
 out["keys"] = [k for k, v in os.environ.items() if v.startswith("sk-")]
 json.dump(out, open(os.environ["HASKAP_QUICK_OUT"] + "/answer.json", "w"))
 open(os.environ["HASKAP_QUICK_OUT"] + "/answer.md", "w").write("x")
-""")
+""", encoding="utf-8")
     real = entry_run.load_runner(registry.entries()[ENTRY])
 
     class Probe:
@@ -650,8 +665,12 @@ open(os.environ["HASKAP_QUICK_OUT"] + "/answer.md", "w").write("x")
             return real.interpret(ctx, returncode, outputs, problems)
 
     got = run(World(), tmp_path, monkeypatch, runner=Probe())
-    assert got["doc"] == {"open": [], "interfaces": ["lo"], "private": [], "keys": []}, (
-        got["doc"], got["outcome"])
+    doc = dict(got["doc"])
+    if sys.platform == "win32":
+        doc.pop("private", None)
+    want = {"open": [], "read": [], "keys": [],
+            **({} if sys.platform == "win32" else {"interfaces": ["lo"], "private": []})}
+    assert doc == want, (got["doc"], got["outcome"])
 
 
 # A page at a private address is refused by Haskap's fetch, whatever a search returned, and is not
@@ -691,7 +710,7 @@ def _ctx(tmp_path, search="hx-s", text=QUESTION):
     for d in ("ws", "out", "scratch"):
         (tmp_path / d).mkdir(exist_ok=True)
     task = tmp_path / "task.md"
-    task.write_text(text + "\n")
+    task.write_text(text + "\n", encoding="utf-8")
     return SimpleNamespace(entry=e, entry_point=next(p for p in e.manifest.entry_points
                                                      if p.id == "quick"),
                            install_dir=tmp_path / "install", workspace=tmp_path / "ws",
@@ -713,21 +732,21 @@ def test_its_launch_names_only_haskap(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-should-never-appear")
     monkeypatch.setattr(install, "interpreter_root", lambda d: None)
     plan = runner.RUNNER.prepare(_ctx(tmp_path, text="pdf: off\nWhat is haskap?"))
-    assert plan.argv[-1].endswith("shim/haskap_gptr_quick.py")
+    assert Path(plan.argv[-1]).as_posix().endswith("shim/haskap_gptr_quick.py")
     assert plan.env["RETRIEVER"] == "haskap" and plan.env["MCP_STRATEGY"] == "disabled"
     assert plan.env["OPENAI_BASE_URL"] == "http://127.0.0.1:4321"
     assert "sk-should-never-appear" not in json.dumps(dict(plan.env))
     # The whole task is the question: it has no settings lines.
-    assert (tmp_path / "scratch/question.txt").read_text() == "pdf: off\nWhat is haskap?\n"
+    assert (tmp_path / "scratch/question.txt").read_text(encoding="utf-8") == "pdf: off\nWhat is haskap?\n"
     assert plan.hosts == ()
 
 
 def _judge(tmp_path, doc, searched=(WIKI, GROW), code=0):
     ctx = _ctx(tmp_path)
     (ctx.scratch / runner.SEARCH_NOTES).write_text(
-        json.dumps({"query": "q", "results": list(searched)}) + "\n")
+        json.dumps({"query": "q", "results": list(searched)}) + "\n", encoding="utf-8")
     out = ctx.outputs_dir / "answer.json"
-    out.write_text(json.dumps(doc))
+    out.write_text(json.dumps(doc), encoding="utf-8")
     return runner.RUNNER.interpret(
         ctx, code, (OutputFile(name="sources", kind="data", path=out, sha256=""),), ())
 

@@ -35,6 +35,7 @@
 from __future__ import annotations
 
 import dataclasses
+import os
 from pathlib import Path
 
 from adapters._shared import scanner
@@ -239,7 +240,7 @@ def rust_dir(ctx) -> Path:
 
 # Returns: (its targets, the environment, the folders it adds read-only, the copies it builds
 #   in as (copy, the folder it stands for)) for a source scan of ``targets`` with
-#   ``options``: the pinned Go first on its PATH; and, when its Rust call analysis is on and a
+#   ``options``: the pinned Go first on its PATH (joined as the system joins it); and, when its Rust call analysis is on and a
 #   target holds a Cargo.lock, the pinned Rust before it and each target holding one copied
 #   into the scratch, scanned in its place.
 # Errors: ValueError for its Rust call analysis acting as a check (it runs the project's
@@ -269,7 +270,7 @@ def call_analysis_plan(ctx, targets: list[str], options: list[str]):
                 copies.append((copy, places[i].resolve()))
                 out[i] = str(copy)
     if path:
-        env["PATH"] = ":".join([*path, env["PATH"]])
+        env["PATH"] = os.pathsep.join([*path, env["PATH"]])
     return out, env, tuple(ro), copies
 
 

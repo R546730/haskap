@@ -39,6 +39,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 from adapters._shared import grant_env, model_env, offline, search_env
@@ -191,7 +192,7 @@ def mcp_servers(ctx, question: str) -> tuple[str, list[dict]]:
     if isinstance(doc, dict):
         named = doc.get("mcpServers", doc.get("servers"))
         if not isinstance(named, dict):
-            raise ValueError(
+            raise ValueError(  # noqa: TRY004 - a refusal of the task, as every other
                 "its MCP servers are a list, or {\"mcpServers\": {name: ...}}")
         doc = [{**({"connection_url": v.get("url")} if isinstance(v, dict) and v.get("url")
                    else {}),
@@ -387,6 +388,31 @@ def context_env(ctx, context: str) -> dict[str, str]:
             "OPENAI_BASE_URL": model_env.base_url(ctx), "OPENAI_API_KEY": ctx.proxy_token}
 
 
+# Returns: Its environment's interpreter (venv/bin/python, on Windows venv\Scripts\python.exe).
+def _python(ctx) -> Path:
+    from harness.entries import install
+
+    return install.venv_python(ctx.install_dir / "venv")
+
+
+# The folder of its installation that holds its PDF copy's libraries on Windows (manifest
+# install.extra: MSYS2's Pango, HarfBuzz, Fontconfig and GObject and the DLLs they import, with
+# Fontconfig's configuration in its fonts folder).
+MSYS2 = "msys2"
+
+
+# Returns: What has WeasyPrint load its libraries from ``install_dir``'s MSYS2 folder
+#   (WEASYPRINT_DLL_DIRECTORIES, which it gives Windows' loader) and Fontconfig read its
+#   configuration there (FONTCONFIG_PATH: Windows' own fonts, its cache in the jail's own), on
+#   Windows (``windows``: this computer is) where that folder is installed; {} elsewhere, where
+#   WeasyPrint finds the system's own libraries.
+def weasyprint_env(install_dir: Path, windows: bool = sys.platform == "win32") -> dict[str, str]:
+    libs = Path(install_dir) / MSYS2
+    if not windows or not libs.is_dir():
+        return {}
+    return {"WEASYPRINT_DLL_DIRECTORIES": str(libs), "FONTCONFIG_PATH": str(libs / "fonts")}
+
+
 def _env(ctx) -> dict[str, str]:
     llm, client_env = _llm(ctx)
     cache = ctx.scratch / "cache"
@@ -395,7 +421,7 @@ def _env(ctx) -> dict[str, str]:
         "TERM": "dumb", "NO_COLOR": "1", "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONUNBUFFERED": "1", "XDG_CACHE_HOME": str(cache),
         # Its retriever plugin (shim/) first, then its own source.
-        "PYTHONPATH": f"{HERE / 'shim'}:{ctx.entry.source_dir}",
+        "PYTHONPATH": os.pathsep.join([str(HERE / "shim"), str(ctx.entry.source_dir)]),
         **search_env.for_run(ctx),
         **({"HASKAP_SEARCH_NOTES": str(ctx.scratch / SEARCH_NOTES)} if ctx.search_token else {}),
         "FAST_LLM": llm, "SMART_LLM": llm, "STRATEGIC_LLM": llm,
@@ -408,6 +434,8 @@ def _env(ctx) -> dict[str, str]:
         "NLTK_DATA": str(cache / "nltk_data"), "LITELLM_LOCAL_MODEL_COST_MAP": "True",
         # tiktoken's encodings from LiteLLM's wheel, never downloaded.
         **offline.tiktoken_env(ctx.install_dir),
+        # Its PDF copy's libraries on Windows (md2pdf's WeasyPrint).
+        **weasyprint_env(ctx.install_dir),
         **client_env,
     }
 
@@ -440,7 +468,7 @@ class _Runner:
                                  f"{ctx.search_refusal}") from None
             raise
         source = ctx.entry.source_dir
-        python = ctx.install_dir / "venv" / "bin" / "python"
+        python = _python(ctx)
         report_source = ("hybrid" if docs is not None else "web") if web else "local"
         # The MCP servers it is given (the mcp input, or an ```mcp block of the task), checked;
         # its command line takes none, so its shim gives them to GPTResearcher.
@@ -553,9 +581,9 @@ class _Runner:
         env = {**_env(ctx), "DOC_PATH": str(docs),
                "RETRIEVER": "haskap" if ctx.search_token else "haskap_none",
                "CONTEXT_FILTER": "keyword", "MCP_STRATEGY": "disabled",
-               "PYTHONPATH": f"{HERE / 'shim'}:{ctx.entry.source_dir}:"
-                             f"{ctx.entry.source_dir / 'backend'}"}
-        python = ctx.install_dir / "venv" / "bin" / "python"
+               "PYTHONPATH": os.pathsep.join([str(HERE / "shim"), str(ctx.entry.source_dir),
+                                              str(ctx.entry.source_dir / "backend")])}
+        python = _python(ctx)
         interpreter = install.interpreter_root(ctx.install_dir)
         return grant_env.guard_python(LaunchPlan(
             argv=(str(python), "-m", "uvicorn", "backend.server.app:app", "--host", "127.0.0.1",
@@ -580,7 +608,7 @@ class _Runner:
         words, guidelines = [], []
         for line in text.splitlines():
             m = re.match(r"^\s*(sections|revisions|guidelines?|formats)\s*:\s*(.+?)\s*$",
-                         line, re.I)
+                         line, re.IGNORECASE)
             if not m:
                 words.append(line)
                 continue
@@ -608,7 +636,7 @@ class _Runner:
         given.write_text(json.dumps(task), encoding="utf-8")
         env = {**_env(ctx), "REPORT_SOURCE": "web", "RETRIEVER": "haskap",
                "CONTEXT_FILTER": "keyword", "MCP_STRATEGY": "disabled"}
-        python = ctx.install_dir / "venv" / "bin" / "python"
+        python = _python(ctx)
         interpreter = install.interpreter_root(ctx.install_dir)
         return grant_env.guard_python(LaunchPlan(
             argv=(str(python), str(HERE / "shim" / "haskap_gptr_multi.py"),
@@ -633,7 +661,7 @@ class _Runner:
                "CONTEXT_FILTER": "keyword", "MCP_STRATEGY": "disabled", "CURATE_SOURCES": "false",
                "IMAGE_GENERATION_ENABLED": "false",
                "HASKAP_QUICK_QUESTION": str(qfile), "HASKAP_QUICK_OUT": str(ctx.outputs_dir)}
-        python = ctx.install_dir / "venv" / "bin" / "python"
+        python = _python(ctx)
         interpreter = install.interpreter_root(ctx.install_dir)
         # GPT Researcher keeps its log beside where it runs (logs/), which is its scratch.
         return grant_env.guard_python(LaunchPlan(

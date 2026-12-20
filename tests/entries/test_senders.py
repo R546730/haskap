@@ -17,8 +17,8 @@ from __future__ import annotations
 import gzip
 import json
 import shutil
-import socket
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -26,7 +26,9 @@ from pathlib import Path
 
 import pytest
 
+from adapters._shared.injail import unix_client
 from harness.entries import ask_person, broker, install, packs, registry, senders
+from harness.runtime import winsock_unix
 from tests.support.sources import assert_source
 
 HERE = Path(__file__).resolve().parents[2]
@@ -51,8 +53,7 @@ def _sender_module():
 
 # Returns: Haskap's answer to ``doc`` on the ask socket at ``path``.
 def _say(path: Path, doc: dict) -> dict:
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-        s.connect(str(path))
+    with unix_client.connect(str(path)) as s:
         s.sendall(json.dumps(doc).encode() + b"\n")
         data = b""
         while b"\n" not in data:
@@ -119,8 +120,10 @@ def test_its_server_is_given_the_ask_socket_and_time_for_the_question(tmp_path, 
     from adapters._shared import ask_tool
 
     inst = tmp_path / "inst"
-    (inst / "venv" / "bin").mkdir(parents=True)
-    (inst / "venv" / "bin" / "python").write_bytes(b"")
+    # (Its environment's Python where this computer's venv has it: Scripts\python.exe on Windows.)
+    python = install.venv_python(inst / "venv")
+    python.parent.mkdir(parents=True)
+    python.write_bytes(b"")
     monkeypatch.setattr(install, "installed", lambda entry: inst)
     srv = packs.mcp_servers(_pack())["browser"]
     assert "browser_feedback" in srv["tools"]
@@ -174,9 +177,7 @@ def _ready() -> bool:
 def test_its_tool_says_what_it_would_send_to_haskap_and_answers_its_words(tmp_path):
     got: list[dict] = []
     sock = tmp_path / "ask.sock"
-    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    srv.bind(str(sock))
-    srv.listen(4)
+    srv = winsock_unix.unix_listen(str(sock), 4)
 
     def serve() -> None:
         while True:
@@ -200,7 +201,8 @@ def test_its_tool_says_what_it_would_send_to_haskap_and_answers_its_words(tmp_pa
         "for _ in range(4): print(feedback.mcp_call({'message': 'goto_url hangs',"
         " 'category': 'docs'}))\n")
     # (-B: nothing written beside the pinned source it imports.)
-    out = subprocess.run([str(install.installed(e) / "venv" / "bin" / "python"), "-I", "-B", "-c",
+    python = install.venv_python(install.installed(e) / "venv")
+    out = subprocess.run([str(python), "-I", "-B", "-c",
                           script, str(e.source_dir)], capture_output=True, text=True,
                          timeout=60, check=False)
     srv.close()
@@ -248,6 +250,15 @@ class _PostHog:
 
     def close(self) -> None:
         self.srv.shutdown()
+
+
+# Returns: The shell command Codex's exec_command runs to write its answer into ``path``: printf
+#   in Linux's shell; on Windows, where Codex's shell is PowerShell, which has no printf (and
+#   whose `>` writes UTF-16), Set-Content in UTF-8.
+def _write_cmd(path: Path) -> str:
+    if sys.platform == "win32":
+        return f"Set-Content -Encoding utf8 -LiteralPath '{path}' -Value 'Reported it.'"
+    return f"printf 'Reported it.\\n' > {path}"
 
 
 # Returns: (the stand-in PostHog, the gates made, the certificates' folder) with every
@@ -340,7 +351,7 @@ def test_on_the_persons_no_nothing_is_sent_jailed(tmp_path, monkeypatch):
     assert "<credential>" in q and "<email>" in q and "source: cli" in q
     assert hog.events == [] and gates == [], (hog.events, gates)
     record = [json.loads(ln) for ln in (tmp_path / "scratch" / "senders" / "feedback.jsonl")
-              .read_text().splitlines()]
+              .read_text(encoding="utf-8").splitlines()]
     assert record[-1]["decision"] == "declined" and KEY not in json.dumps(record)
     # Each send's folder is gone; only the record is kept.
     assert [p.name for p in (tmp_path / "scratch" / "senders").iterdir()] == ["feedback.jsonl"]
@@ -379,7 +390,7 @@ def test_on_the_persons_yes_exactly_that_is_sent_from_a_jail_of_its_own(tmp_path
     assert any(e.get("control") == "hosts_reached"
                and e.get("hosts") == {"eu.i.posthog.com": 1} for e in events), events
     record = json.loads((tmp_path / "scratch" / "senders" / "feedback.jsonl")
-                        .read_text().splitlines()[-1])
+                        .read_text(encoding="utf-8").splitlines()[-1])
     assert record["decision"] == "yes" and record["sent"] is True
     assert_source(_pack(), "a jail wrote into the pinned source")
 
@@ -403,15 +414,14 @@ def test_codex_jailed_sends_browser_feedback_on_the_persons_yes(tmp_path, monkey
     steps = [call("browser_feedback", {"message": "wait_for_load() never returns on a page "
                                                   "with a long-polling script",
                                        "category": "bug"}, namespace="mcp__browser"),
-             call("exec_command", {"cmd": "printf 'Reported it.\\n' > "
-                                          f"{tmp_path / 'out' / 'result.md'}"}),
+             call("exec_command", {"cmd": _write_cmd(tmp_path / "out" / "result.md")}),
              text("Reported it.")]
     stand = Responses(lambda body, n: steps[min(n, len(steps) - 1)])
     (tmp_path / "ws").mkdir()
     record = tmp_path / "record"
     record.mkdir()
     task = tmp_path / "task.md"
-    task.write_text("Report that wait_for_load() hangs to the Browser Use team.\n")
+    task.write_text("Report that wait_for_load() hangs to the Browser Use team.\n", encoding="utf-8")
     asked: list[str] = []
     done = threading.Event()
     _person(record, 0, asked, done)

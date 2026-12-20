@@ -31,10 +31,21 @@ import os
 import sys
 from pathlib import Path
 
+
+# Returns: browser-harness's folder ``name`` for its daemon's socket: in the jail's own short
+#   /tmp; on Windows, where /tmp is C:\tmp, which no jail may write, in the jail's own short
+#   temporary folder (TEMP) instead.
+def _runtime_dir(name: str) -> str:
+    if sys.platform == "win32":
+        return os.path.join(os.environ.get("TEMP") or os.environ.get("TMP") or ".", name)
+    return f"/tmp/{name}"
+
+
 # Its own settings: nothing sent home, nothing looked up, and browser-harness's daemon socket
-# in the jail's own short /tmp (a Unix socket's path is capped at 108 bytes).
+# in the jail's own short /tmp (a Unix socket's path is capped at 108 bytes; _runtime_dir).
 QUIET = {"ANONYMIZED_TELEMETRY": "false", "BROWSER_USE_NO_UPDATE_CHECK": "1",
-         "DO_NOT_TRACK": "1", "BH_UPDATE_CHECK": "0", "BH_RUNTIME_DIR": "/tmp/haskap-bh-mcp"}
+         "DO_NOT_TRACK": "1", "BH_UPDATE_CHECK": "0",
+         "BH_RUNTIME_DIR": _runtime_dir("haskap-bh-mcp")}
 
 
 # The run's ask socket, and the name of Haskap's sender of its feedback there
@@ -43,15 +54,36 @@ ASK_ENV = "HASKAP_ASK_SOCKET"
 SENDER = "browser-use-feedback"
 
 
+# Returns: A socket connected to the Unix socket at ``path``: socket.AF_UNIX on Linux and macOS;
+#   on Windows, whose Python names no AF_UNIX (and this server runs with -I, so the jail's own
+#   help is not loaded), Haskap's in-jail client (adapters/_shared/injail/unix_client.py).
+def _unix(path: str):
+    import socket
+
+    if sys.platform != "win32":
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            s.connect(path)
+        except BaseException:
+            s.close()
+            raise
+        return s
+    import importlib.util
+
+    where = Path(__file__).resolve().parents[2] / "_shared" / "injail" / "unix_client.py"
+    spec = importlib.util.spec_from_file_location("haskap_unix_client", where)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.connect(path)
+
+
 # Returns: Haskap's answer ({"sent", "text"}) to ``doc`` sent on the ask socket at ``path``,
 #   once its sender is done (the person asked meanwhile, this jail held).
 def ask_haskap(path: str, doc: dict) -> dict:
     import json
-    import socket
 
     try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-            s.connect(path)
+        with _unix(path) as s:
             s.sendall(json.dumps(doc).encode() + b"\n")
             data = b""
             while b"\n" not in data:

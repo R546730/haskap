@@ -5323,5 +5323,6 @@
  "Everything in Trash is deleted permanently: conversations with their messages and attached files, your agents with their saved models, and workflows. You cannot undo this.": "Çöp Kutusu'ndaki her şey kalıcı olarak silinir: mesajları ve ekli dosyalarıyla sohbetler, kayıtlı modelleriyle ajanlarınız ve iş akışları. Bunu geri alamazsınız.",
  "Built-in agents stay in Trash: they can only be restored.": "Yerleşik ajanlar Çöp Kutusu'nda kalır: yalnızca geri yüklenebilirler.",
  "Some of these agents are used by workflows. Once they are deleted permanently, those workflows cannot get them back.": "Bu ajanlardan bazılarını iş akışları kullanıyor. Kalıcı olarak silindiklerinde o iş akışları onları geri alamaz.",
- "Some could not be deleted and are still in Trash: {names}.": "Bazıları silinemedi ve hâlâ Çöp Kutusu'nda: {names}."
+ "Some could not be deleted and are still in Trash: {names}.": "Bazıları silinemedi ve hâlâ Çöp Kutusu'nda: {names}.",
+ "Installed on its machine at its first run · {size}": "İlk çalıştırmada kendi makinesine kurulur · {size}"
 }

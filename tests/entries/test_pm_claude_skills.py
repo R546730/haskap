@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -127,11 +128,20 @@ def test_codex_jailed_follows_a_pack_skill(tmp_path, point, skill, wrote):
             return risk_checker.Decision(True, "fine")
 
     skills = '"$CODEX_HOME/skills"'
-    steps = [call("exec_command", {"cmd": f"head -3 {skills}/{skill}/SKILL.md"}),
-             call("exec_command", {"cmd": f"printf '# Done\\n\\nOne line.\\n' > {wrote} "
-                                          "&& echo wrote"}),
-             call("exec_command", {"cmd": f"touch {skills}/{skill}/x; echo rc=$?"}),
-             text("Done.")]
+    # (Each given two minutes to finish: a jailed command on a busy Windows PC may take more
+    # than Codex's default ten seconds to start.)
+    wait = {"yield_time_ms": 120000}
+    cmds = [f"head -3 {skills}/{skill}/SKILL.md",
+            f"printf '# Done\\n\\nOne line.\\n' > {wrote} && echo wrote",
+            f"touch {skills}/{skill}/x; echo rc=$?"]
+    if sys.platform == "win32":
+        # (Codex's shell on Windows is PowerShell 5.1: no head, printf, touch or &&, and its
+        # `>` writes UTF-16, so the same three steps in its own words.)
+        cmds = [f"Get-Content \"$env:CODEX_HOME\\skills\\{skill}\\SKILL.md\" -TotalCount 3",
+                f"[IO.File]::WriteAllText(\"$PWD\\{wrote}\", \"# Done`n`nOne line.`n\"); 'wrote'",
+                (f"try {{ [IO.File]::WriteAllText(\"$env:CODEX_HOME\\skills\\{skill}\\x\", 'x');"
+                 " 'rc=0' } catch { 'rc=1 ' + $_.Exception.Message }")]
+    steps = [*(call("exec_command", {"cmd": c, **wait}) for c in cmds), text("Done.")]
     stand = Responses(lambda body, n: steps[min(n, len(steps) - 1)])
     (tmp_path / "ws").mkdir()
     task = tmp_path / "task.md"
@@ -154,7 +164,7 @@ def test_codex_jailed_follows_a_pack_skill(tmp_path, point, skill, wrote):
     outputs = [str(i.get("output")) for r in stand.responses()
                for i in (r["body"].get("input") or [])
                if isinstance(i, dict) and i.get("type") == "function_call_output"]
-    assert any(f"name: {skill}" in o for o in outputs)
+    assert any(f"name: {skill}" in o for o in outputs), outputs
     assert any("Read-only file system" in o or "rc=1" in o for o in outputs)
     assert (tmp_path / "ws" / wrote).is_file()
     assert_source(registry.entries()[pack_id])

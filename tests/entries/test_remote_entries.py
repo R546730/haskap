@@ -11,7 +11,9 @@
 #   its folder on disk (/var/tmp), never memory, and kept for the whole file so each
 #   installation is shipped once.
 # Used by: pytest (scripts/run_tests.py collects it). Skipped where bubblewrap cannot start a
-#   sandbox or an entry is not installed. Run it alone (one remote test file at a time).
+#   sandbox or an entry is not installed, and a run on the stand-in where Haskap refuses this
+#   computer as a machine, with its reason (Windows: tests/entries/test_remote_entry.py
+#   _needs_the_stand_in). Run it alone (one remote test file at a time).
 
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ from harness.entries import broker, install, registry, remote
 from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.runtime import jail, proxy
+from tests.entries.test_remote_entry import _needs_the_stand_in
 from tests.entries.test_run_entry import _bwrap_works
 
 pytestmark = pytest.mark.skipif(not _bwrap_works(),
@@ -43,6 +46,7 @@ def _installed(entry_id: str) -> bool:
 # The machine's folder, on disk, for the whole file (each installation shipped once).
 @pytest.fixture(scope="module")
 def machine_root():
+    _needs_the_stand_in()
     root = Path(tempfile.mkdtemp(prefix="hxr-", dir="/var/tmp"))
     spool = root.parent / (root.name + "-spool")
     spool.mkdir()
@@ -84,7 +88,7 @@ def on_machine(root: Path, entry_id: str, run_dir: Path, *, workspace: Path,
                       machines=lambda _mid: t, remote_root=str(root)).start()
     named = dict(inputs or {})
     if task:
-        (run_dir / "task.md").write_text(task)
+        (run_dir / "task.md").write_text(task, encoding="utf-8")
         named["task"] = run_dir / "task.md"
     events: list[dict] = []
     m = registry.entries()[entry_id].manifest
@@ -111,7 +115,7 @@ def _folder(run_dir: Path, name: str, files: dict) -> Path:
         if callable(text):
             (d / rel).write_bytes(text())
         else:
-            (d / rel).write_text(text)
+            (d / rel).write_text(text, encoding="utf-8")
     return d
 
 
@@ -152,7 +156,7 @@ CASES = {
         "<html><body><h1>Haskap notes</h1><p>The haskap is a blue honeysuckle.</p>"
         "</body></html>\n")}},
         "expect": lambda out: "# Haskap notes" in "".join(
-            p.read_text() for p in out.rglob("*.md"))},
+            p.read_text(encoding="utf-8") for p in out.rglob("*.md"))},
     "spec-kit": {"ws": {"README.md": "# My project\n"},
                  "task": "Set it up.\nintegration: codex\n", "expect": lambda out: True},
     "axe-core": {"ws": {"index.html": HTML_BAD, "about.html": HTML_GOOD},
@@ -161,32 +165,32 @@ CASES = {
                       "expect": lambda out: any(out.rglob("*.sarif*"))},
     "duckdb": {"ws": {}, "inputs": {"data": {"sales.csv": "region,amount\nnorth,10\nnorth,7\n"}},
                "task": "SELECT region, sum(amount) AS total FROM 'sales.csv' GROUP BY ALL;",
-               "expect": lambda out: (out / "result.csv").read_text().splitlines()
+               "expect": lambda out: (out / "result.csv").read_text(encoding="utf-8").splitlines()
                == ["region,total", "north,17"]},
     "ocrmypdf": {"ws": {"scan.pdf": _scanned_pdf},
-                 "expect": lambda out: "HASKAP" in (out / "text.txt").read_text().upper()},
+                 "expect": lambda out: "HASKAP" in (out / "text.txt").read_text(encoding="utf-8").upper()},
     "bandit": {"ws": {"app.py": "import pickle\n\n\ndef load(b):\n    return pickle.loads(b)\n"},
-               "expect": lambda out: "B301" in (out / "findings.sarif.json").read_text()},
+               "expect": lambda out: "B301" in (out / "findings.sarif.json").read_text(encoding="utf-8")},
     "markdownlint-cli2": {"ws": {"README.md": "# Title\n\n### Skipped\n"},
                           "expect": lambda out: "MD001" in (out / "findings.sarif.json")
-                          .read_text()},
+                          .read_text(encoding="utf-8")},
     "vale": {"ws": {"README.md": "# Setup\n\nWe will utilize the tool.\n"},
              "expect": lambda out: "Microsoft.Wordiness" in (out / "findings.sarif.json")
-             .read_text()},
+             .read_text(encoding="utf-8")},
     "guarddog": {"ws": {"node_modules/ok/package.json": '{"name": "ok"}\n',
                         "node_modules/ok/index.js": "module.exports = 1;\n"},
-                 "expect": lambda out: json.loads((out / "guarddog.json").read_text())[
+                 "expect": lambda out: json.loads((out / "guarddog.json").read_text(encoding="utf-8"))[
                      "packages"][0]["uri"] == "node_modules/ok"},
     "mutmut": {"ws": {"src/calc.py": "def add(a, b):\n    return a + b\n",
                       "tests/test_calc.py": ("from calc import add\n\n\ndef test_add():\n"
                                              "    assert add(2, 3) == 5\n"),
                       "pyproject.toml": ("[tool.mutmut]\nsource_paths = [\"src/\"]\n"
                                          "[tool.pytest.ini_options]\npythonpath = [\"src\"]\n")},
-               "expect": lambda out: json.loads((out / "mutation.json").read_text())[
+               "expect": lambda out: json.loads((out / "mutation.json").read_text(encoding="utf-8"))[
                    "score_percent"] is not None},
     "pynguin": {"ws": {"src/calc.py": "def add(a, b):\n    return a + b\n"},
                 "task": "module: calc\nseconds: 5\n",
-                "expect": lambda out: json.loads((out / "pynguin.json").read_text())[
+                "expect": lambda out: json.loads((out / "pynguin.json").read_text(encoding="utf-8"))[
                     "modules"][0]["module"] == "calc"},
 }
 
@@ -288,7 +292,7 @@ def test_a_model_entry_is_launched_for_a_saved_machine_with_what_it_needs(tmp_pa
     ws, out, scratch = run_dir / "ws", run_dir / "out", run_dir / "scratch"
     for d in (ws, out, scratch):
         d.mkdir(parents=True)
-    (run_dir / "task.md").write_text("Say hello in hello.txt.")
+    (run_dir / "task.md").write_text("Say hello in hello.txt.", encoding="utf-8")
     # A pack whose host works in a copy of its tree has it in the scratch, which goes there.
     workdir = packs.prepare_workdir(pack, scratch) if pack else None
     ctx = RunContext(entry=entry, entry_point=host.entry_points[0],
@@ -353,10 +357,10 @@ def test_a_scanner_with_hosts_is_launched_for_a_saved_machine(
     ws, out, scratch = run_dir / "ws", run_dir / "out", run_dir / "scratch"
     for d in (ws, out, scratch):
         d.mkdir(parents=True)
-    (ws / "requirements.txt").write_text("requests==2.0.0\n")
+    (ws / "requirements.txt").write_text("requests==2.0.0\n", encoding="utf-8")
     inputs = {}
     if task:
-        (run_dir / "task.md").write_text(task)
+        (run_dir / "task.md").write_text(task, encoding="utf-8")
         inputs["task"] = run_dir / "task.md"
     ctx = RunContext(entry=entry, entry_point=m.entry_points[0],
                      install_dir=install.installed(entry), workspace=ws, outputs_dir=out,

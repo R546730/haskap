@@ -56,6 +56,215 @@ install:
   # of the wheel lock): built in the install's jail with no network on the pinned Zig.
   source_builds: source-builds.txt
   source_build_requirements: build-requirements.lock
+  # On Windows x64 WeasyPrint (its PDF copy, through md2pdf) loads Pango, HarfBuzz, Fontconfig
+  # and GObject, which no wheel carries: MSYS2's UCRT64 packages of them and of every DLL they
+  # import down to Windows' own (GLib, FreeType, FriBidi, libthai, graphite2, libpng, brotli,
+  # bzip2, zlib, expat, PCRE2, libffi, gettext's and libiconv's runtimes, GCC's runtime and
+  # winpthreads; each under its own free licence), the same downloads OCRmyPDF pins, by the
+  # sha256 and size in MSYS2's ucrt64 database, whose signature was checked against MSYS2's
+  # development key. Only those DLLs, Fontconfig's configuration (msys2/fonts, which reads
+  # Windows' own fonts) and each package's licence files (msys2/licenses) are unpacked, into
+  # msys2, which the runner names to WeasyPrint (WEASYPRINT_DLL_DIRECTORIES) and Fontconfig
+  # (FONTCONFIG_PATH) on Windows.
+  extra:
+    windows-x64:
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-brotli-1.2.1-2-any.pkg.tar.zst
+        sha256: bbb3902c8d814bb32e8dee71859ec8742f74ed94ef3e8d2da23518caf329e168
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libbrotlicommon.dll
+          - ucrt64/bin/libbrotlidec.dll
+          - ucrt64/share/licenses/brotli
+        size: 522187
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-bzip2-1.0.8-4-any.pkg.tar.zst
+        sha256: f03a2174034ddd2d96cecd34f617c5f8e2ef86c812b8d2bb3b8875257f2c8bfa
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libbz2-1.dll
+          - ucrt64/share/licenses/bzip2
+        size: 94396
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-expat-2.11.0-1-any.pkg.tar.zst
+        sha256: 7bdbb4069fa5540252e03dd91e4914278d1f3735514da7adf45396fba071e7a7
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libexpat-1.dll
+          - ucrt64/share/licenses/expat
+        size: 205658
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-fontconfig-2.18.4-1-any.pkg.tar.zst
+        sha256: 27e97626d0c9198f4967a8256c98f3ed4f46ec82956dc671cbc2c1de631e45de
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libfontconfig-1.dll
+          - ucrt64/etc/fonts
+          - ucrt64/share/licenses/fontconfig
+        size: 301262
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-freetype-2.15.0-1-any.pkg.tar.zst
+        sha256: a9a691f71d1a553099c54ca666e611abfb2b4ff08dae24f2a5af72e22a7e5feb
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libfreetype-6.dll
+          - ucrt64/share/licenses/freetype
+        size: 640235
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-fribidi-1.0.18-1-any.pkg.tar.zst
+        sha256: 4837d3626349c617aaa2db3d116f9b7ea208b11644f507a6a83eab36bb3ac920
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libfribidi-0.dll
+          - ucrt64/share/licenses/fribidi
+        size: 85961
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-gettext-runtime-1.0-1-any.pkg.tar.zst
+        sha256: ba693dda4ac375af76ce481ff3a6e7481286546cc7dc6d56c7021dae34084157
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libintl-8.dll
+          - ucrt64/share/licenses/gettext-runtime
+        size: 417977
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-glib2-2.90.2-2-any.pkg.tar.zst
+        sha256: a14bb884f790219db1210b2d259b96c354327ce2b9ac0794f179e23885237629
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libgio-2.0-0.dll
+          - ucrt64/bin/libglib-2.0-0.dll
+          - ucrt64/bin/libgmodule-2.0-0.dll
+          - ucrt64/bin/libgobject-2.0-0.dll
+          - ucrt64/share/licenses/glib2
+        size: 8298731
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-graphite2-1.3.15-1-any.pkg.tar.zst
+        sha256: 34ca1f88bff10ef182a6b1c8e5622d5029f13b05748e361af13b552b422ea849
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libgraphite2.dll
+          - ucrt64/share/licenses/graphite2
+        size: 152553
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-harfbuzz-15.2.0-2-any.pkg.tar.zst
+        sha256: 70fc614d535313c5b5476b79f3febf8486172b8e3cb99ef42f0f8cb9aa4642a1
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libharfbuzz-0.dll
+          - ucrt64/bin/libharfbuzz-subset-0.dll
+          - ucrt64/share/licenses/harfbuzz
+        size: 5884850
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libdatrie-0.2.14-1-any.pkg.tar.zst
+        sha256: ea92777801ad325278193a362967540752ae37035016df2f6bcee2d89928a195
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libdatrie-1.dll
+          - ucrt64/share/licenses/libdatrie
+        size: 80929
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libffi-3.8.3-1-any.pkg.tar.zst
+        sha256: b34142533d04a900377450afd19f634a520cb2bd22d44ab42bdd6de4c35191f5
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libffi-8.dll
+          - ucrt64/share/licenses/libffi
+        size: 55126
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libgcc-16.2.0-7-any.pkg.tar.zst
+        sha256: bc0ae31c582e0847964b4c8c4b55bb2404a9b7ddce7ebf0b176b6693b76e0c62
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libgcc_s_seh-1.dll
+          - ucrt64/share/licenses/libgcc
+        size: 77135
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libiconv-1.19.1-1-any.pkg.tar.zst
+        sha256: 8a45dc317a285a036bddd79e01505d67b79e44ff49fc3f6e7177a5ea98d098cf
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libiconv-2.dll
+          - ucrt64/share/licenses/libiconv
+        size: 742799
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libpng-1.6.59-2-any.pkg.tar.zst
+        sha256: 6cc296f5029220e1a226c4bc50294212b20ab8fcabeb00b5a002667f4a882edc
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libpng16-16.dll
+          - ucrt64/share/licenses/libpng
+        size: 401066
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libstdc++-16.2.0-7-any.pkg.tar.zst
+        sha256: 4dd4b216b0e92ffa160127dd50620372609e98cb219ff1c5dcb9b3fbfe153253
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libstdc++-6.dll
+          - ucrt64/share/licenses/libstdc++
+        size: 795665
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libthai-0.1.30-1-any.pkg.tar.zst
+        sha256: c90ebbca3e7b4c34f4b3ffa501ba8d00cdaf6340cff7db3c46d79d5e01ef207c
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libthai-0.dll
+          - ucrt64/share/licenses/libthai
+        size: 214246
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libwinpthread-14.0.0.r777.g38da246f8-2-any.pkg.tar.zst
+        sha256: 521ff237e112e56378d0a29457e88dabdccc1d8d1718d26cd813ab22e25ea875
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libwinpthread-1.dll
+          - ucrt64/share/licenses/libwinpthread
+        size: 39344
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-pango-1.59.0-1-any.pkg.tar.zst
+        sha256: 28358ded1df195f4c9838f4be0de12a5762299709a97c5850b160399899316ed
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libpango-1.0-0.dll
+          - ucrt64/bin/libpangoft2-1.0-0.dll
+          - ucrt64/share/licenses/pango
+        size: 966422
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-pcre2-10.50-2-any.pkg.tar.zst
+        sha256: 27d024ddb232d43f899f7f0e858a27606d4948b97b206d9cd1046b0bffc3e9c2
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libpcre2-8-0.dll
+          - ucrt64/share/licenses/pcre2
+        size: 2503111
+      - url: https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-zlib-1.4-3-any.pkg.tar.zst
+        sha256: 6fdf77245cf360cb487e5494178092fc6108fdc6271f8c058af84cf679be9356
+        unpack: tar.zst
+        to: msys2
+        strip: 2
+        only:
+          - ucrt64/bin/libz-1.dll
+          - ucrt64/bin/zlib1.dll
+          - ucrt64/share/licenses/zlib
+        size: 924740
 entry_points:
   - id: research
     summary: Answers the question in a cited report, from the web and the documents it is given.
@@ -165,10 +374,11 @@ sandbox:
 compute:
   local: true
   machine: true
-  # Linux only: the three dependencies published as source alone (install.source_builds)
-  # are built in the install's jail, which is Linux's; and cryptography, llvmlite, numba,
+  # Linux and Windows x64: the three dependencies published as source alone
+  # (install.source_builds) are built in the install's jail (bubblewrap's on Linux, an
+  # AppContainer on Windows), which macOS has no form of; and cryptography, llvmlite, numba,
   # onnxruntime and PyMuPDF publish no macOS Intel wheels.
-  platforms: [linux-x64, linux-arm64]
+  platforms: [linux-x64, linux-arm64, windows-x64]
   gpu: none
   memory_mb: 2048
 controls:

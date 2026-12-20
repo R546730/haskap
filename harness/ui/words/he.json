@@ -5332,5 +5332,6 @@
  "Everything in Trash is deleted permanently: conversations with their messages and attached files, your agents with their saved models, and workflows. You cannot undo this.": "כל מה שבאשפה יימחק לצמיתות: שיחות עם ההודעות והקבצים המצורפים שלהן, הסוכנים שלך עם המודלים השמורים שלהם, ותהליכי עבודה. אי אפשר לבטל את זה.",
  "Built-in agents stay in Trash: they can only be restored.": "סוכנים מובנים נשארים באשפה: אפשר רק לשחזר אותם.",
  "Some of these agents are used by workflows. Once they are deleted permanently, those workflows cannot get them back.": "חלק מהסוכנים האלה משמשים תהליכי עבודה. אחרי שיימחקו לצמיתות, תהליכי העבודה האלה לא יוכלו לקבל אותם בחזרה.",
- "Some could not be deleted and are still in Trash: {names}.": "חלק מהפריטים לא נמחקו ועדיין נמצאים באשפה: {names}."
+ "Some could not be deleted and are still in Trash: {names}.": "חלק מהפריטים לא נמחקו ועדיין נמצאים באשפה: {names}.",
+ "Installed on its machine at its first run · {size}": "מותקן במכונה שלו בהרצה הראשונה · {size}"
 }

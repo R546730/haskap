@@ -24,18 +24,18 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import errno
-import fcntl
 import json
 import os
 import re
 import socket
+import sys
 import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
 
 from harness import paths
-from harness.runtime import storage
+from harness.runtime import file_lock, storage
 
 MARKER = ".haskap-root.json"
 POINTER = ".haskap-moved.json"
@@ -55,14 +55,9 @@ def _sandboxed() -> bool:
     return os.environ.get(SANDBOX_MARKER) == "1"
 
 
-# Fsyncs a directory so a rename in it is durable.
-# Errors: OSError through os.open or os.fsync.
+# Fsyncs a directory so a rename in it is durable (file_lock.fsync_dir).
 def _fsync_dir(path: Path) -> None:
-    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
+    file_lock.fsync_dir(path)
 
 
 # Replaces path with data atomically and durably.
@@ -77,13 +72,13 @@ def _fsync_dir(path: Path) -> None:
 # and its count is not checked.
 def _write_durable(path: Path, data: bytes, mode: int = 0o600) -> None:
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, mode)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | file_lock.NOFOLLOW, mode)
     try:
         os.write(fd, data)
         os.fsync(fd)
     finally:
         os.close(fd)
-    os.replace(tmp, path)
+    file_lock.replace(tmp, path)
     _fsync_dir(path.parent)
 
 
@@ -91,8 +86,12 @@ def _write_durable(path: Path, data: bytes, mode: int = 0o600) -> None:
 # Errors: OSError (EEXIST when dst exists, or renameat2's errno).
 # Uses renameat2(RENAME_NOREPLACE) through libc, which is atomic. Where libc, the kernel or
 # the filesystem lacks it (ENOSYS, EINVAL) it falls back to an lexists check and os.rename,
-# which is not atomic: a dst created between the two is replaced.
+# which is not atomic: a dst created between the two is replaced. On Windows os.rename is
+# already that, atomically (MoveFileExW without MOVEFILE_REPLACE_EXISTING: FileExistsError).
 def _rename_noreplace(src: Path, dst: Path) -> None:
+    if sys.platform == "win32":
+        os.rename(src, dst)
+        return
     libc = ctypes.CDLL(None, use_errno=True)
     fn = getattr(libc, "renameat2", None)
     if fn is not None:
@@ -163,9 +162,9 @@ def holds_data(home: Path) -> bool:
 # Side effects: Creates the lock file (0600 less the umask) if missing; blocks until free.
 @contextlib.contextmanager
 def _locked(home: Path):
-    fd = os.open(home / LOCK, os.O_RDWR | os.O_CREAT, 0o600)
+    fd = os.open(home / LOCK, os.O_RDWR | os.O_CREAT | file_lock.BINARY, 0o600)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        file_lock.flock(fd, file_lock.LOCK_EX)
         yield
     finally:
         os.close(fd)
@@ -181,11 +180,17 @@ def ensure_home() -> Path | None:
     if paths.layout() == "xdg" or _sandboxed():
         return None
     home = paths.haskap_home()
-    home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    file_lock.mkdir_private(home, parents=True, exist_ok=True)
     with contextlib.suppress(OSError):
         os.chmod(home, 0o700)
+    if sys.platform == "win32":
+        # Windows has no 0700: the folder is given an access list that lets in only this user
+        # (and SYSTEM and the Administrators), whatever it would inherit where it is.
+        from harness.runtime import windows_sandbox
+
+        windows_sandbox.make_owner_only(str(home))
     for d in (paths.config_dir(), paths.state_dir()):
-        d.mkdir(mode=0o700, parents=True, exist_ok=True)
+        file_lock.mkdir_private(d, parents=True, exist_ok=True)
         with contextlib.suppress(OSError):
             os.chmod(d, 0o700)
     note_location()
@@ -277,9 +282,18 @@ def _repos(root: Path) -> list[Path]:
 _URL_LINE = re.compile(r"(?m)^\s*(?:url|pushurl)\s*=\s*(.*?)\s*$")
 
 
-# Tells whether value is one of the earlier paths in olds or lies under one.
+# Tells whether value is one of the earlier paths in olds or lies under one (below it by "/",
+# or on Windows by its own separator too).
 def _names_old(value: str, olds) -> bool:
-    return any(value == o or value.startswith(o + "/") for o in olds)
+    return any(value == o or value.startswith((o + "/", o + os.sep)) for o in olds)
+
+
+# Returns a path git wrote (a worktree it lists, a worktree's recorded gitdir) in this
+# system's own form: on Windows git writes "C:/..." with forward slashes, while the folder's
+# earlier paths are recorded with backslashes, so it is normalised before it is compared
+# with or mapped through them. Elsewhere the path is returned unchanged.
+def _from_git(path: str) -> str:
+    return os.path.normpath(path) if os.name == "nt" else path
 
 
 # Checks every repository under root after a move, with confined git.
@@ -288,7 +302,7 @@ def _names_old(value: str, olds) -> bool:
 # Errors: through harness.runtime.host_git.run_confined (ConfinementRefused, GitUnsafe).
 # Side effects: Runs git worktree repair (writable: the repository alone) in each
 #   repository, then git worktree list and git status in each repository and worktree
-#   (no writable paths). Reads .git/config.
+#   (no writable paths; a worktree may read the repository's .git). Reads .git/config.
 # A problem is a failed git command, a registered worktree in an earlier place or missing,
 # or a remote url/pushurl that still names an earlier place. A repository whose repair or
 # list fails is not checked further.
@@ -309,7 +323,7 @@ def _git_check(root: Path, olds: list[str]) -> tuple[list[str], dict]:
         if listed.returncode != 0:
             problems.append(f"{repo}: git worktree list failed: {listed.stderr.strip()[:200]}")
             continue
-        trees = [line[len("worktree "):] for line in listed.stdout.splitlines()
+        trees = [_from_git(line[len("worktree "):]) for line in listed.stdout.splitlines()
                  if line.startswith("worktree ")]
         for wt in trees:
             if _names_old(wt, olds):
@@ -320,7 +334,11 @@ def _git_check(root: Path, olds: list[str]) -> tuple[list[str], dict]:
                 continue
             if Path(wt).resolve() != repo.resolve():
                 summary["worktrees"] += 1
-            st = host_git.run_confined(Path(wt), "--no-optional-locks", "status", "--porcelain")
+            # A linked worktree's history is in the repository's own .git, which a native
+            # policy (Windows, macOS) does not let it read unless named: named from the
+            # repository being checked, read only, not from the worktree's .git pointer.
+            st = host_git.run_confined(Path(wt), "--no-optional-locks", "status", "--porcelain",
+                                       readable=(repo / ".git",))
             if st.returncode != 0:
                 problems.append(f"git status fails in {wt}: "
                                 f"{(st.stderr or st.stdout).strip()[:200]}")
@@ -328,7 +346,7 @@ def _git_check(root: Path, olds: list[str]) -> tuple[list[str], dict]:
         with contextlib.suppress(OSError):
             problems += [f"{repo}: remote {u} is in the earlier place"
                          for u in (m.group(1).strip().strip('"')
-                                   for m in _URL_LINE.finditer(cfg.read_text(errors="replace")))
+                                   for m in _URL_LINE.finditer(cfg.read_text(errors="replace", encoding="utf-8")))
                          if _names_old(u, olds)]
     return problems, summary
 
@@ -366,7 +384,8 @@ def _git_repair(root: Path, olds: list[str], pairs: list[tuple[str, str]],
         moved = []
         for gitdir_file in sorted((repo / ".git" / "worktrees").glob("*/gitdir")):
             try:
-                target = gitdir_file.read_text(encoding="utf-8", errors="replace").strip()
+                target = _from_git(gitdir_file.read_text(encoding="utf-8",
+                                                         errors="replace").strip())
             except OSError:
                 continue
             now = storage.map_path(target, pairs)

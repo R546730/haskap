@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import pytest
 
+from harness.entries import install
 from harness.haskap_agents import hosting, opening, planner
 from harness.haskap_agents.conversation import AgentError
 from harness.subscription import broker
@@ -74,7 +75,7 @@ def test_the_opening_is_one_message_with_its_examples_written_in(packs, kind, ha
 def test_new_agent_names_installed_packs_that_fit_the_repository(packs, tmp_path):
     repo = tmp_path / "talks"
     repo.mkdir()
-    (repo / "slides.md").write_text("# Talk\n")
+    (repo / "slides.md").write_text("# Talk\n", encoding="utf-8")
     o = opening.assemble("agent", repo=repo)
     assert "slides" in o["signals"]
     assert o["text"].startswith("I'm Haskap. I can make an agent for a job you do often.")
@@ -86,7 +87,7 @@ def test_new_agent_names_installed_packs_that_fit_the_repository(packs, tmp_path
     # A code repository: the security review pack comes before slides.
     code = tmp_path / "app"
     code.mkdir()
-    (code / "main.py").write_text("print(1)\n")
+    (code / "main.py").write_text("print(1)\n", encoding="utf-8")
     o = opening.assemble("agent", repo=code)
     assert o["suggestions"][0]["request"] == ("Make an agent that reviews my changes for security "
                                               "problems, with Trail of Bits Skills.")
@@ -114,14 +115,31 @@ def test_new_agent_from_a_pack_names_it(packs, monkeypatch, tmp_path):
 
 
 # New workflow: what a workflow is, the installed entries, and three suggestions each chaining two
-# entries; opened from a pack's "Add to a workflow", every suggestion uses the pack.
-def test_new_workflow_chains_entries_and_names_the_chosen_pack(packs):
+# entries, the hand-written ones whose entries are all installed first; opened from a pack's "Add
+# to a workflow", every suggestion uses the pack. Only the packs above (and, later, mutmut) are
+# installed, whatever this computer has installed, so the order is the same on every computer.
+def test_new_workflow_chains_entries_and_names_the_chosen_pack(packs, monkeypatch, tmp_path):
+    only_packs = install.installed
+    extra: set[str] = set()
+    monkeypatch.setattr(install, "installed",
+                        lambda e: only_packs(e) if e.manifest.pack is not None
+                        else (tmp_path if e.id in extra else None))
     o = opening.assemble("workflow")
     assert o["text"].startswith("I'm Haskap. " + LEAD) and len(o["suggestions"]) == 3
-    # Hand-written examples, each a real sentence.
+    # Hand-written examples, each a real sentence: Slidev's first (its one entry is installed),
+    # then the others in their own order.
+    slidev = "Turn my notes into a slide deck with Slidev, then check that it reads well."
+    superpowers = "Build a fix with Superpowers, scan it for secrets with gitleaks, then ask me."
+    devops = ("Write my Kubernetes, Terraform or CI setup with Cloud and DevOps Skills, then "
+              "check it with GuardDog.")
+    mutmut = "Measure how good my tests are with mutmut, then write up what to improve."
     says = [s["request"] for s in o["suggestions"]]
-    assert "Measure how good my tests are with mutmut, then write up what to improve." in says, says
+    assert says == [slidev, superpowers, devops], says
     assert all(s["request"].endswith(".") and "?" not in s["request"] for s in o["suggestions"])
+    # mutmut installed too: its example comes first, as an installed entry's does.
+    extra.add("mutmut")
+    says = [s["request"] for s in opening.assemble("workflow")["suggestions"]]
+    assert says == [mutmut, slidev, superpowers], says
     p = opening.assemble("workflow", pack="slidev")
     assert p["text"].startswith("I'm Haskap. " + LEAD + " I'll build it around Slidev, to make developer slides.")
     assert all("Slidev" in s["request"] for s in p["suggestions"]), p["suggestions"]
@@ -137,9 +155,9 @@ def test_only_new_agent_and_new_workflow_open_and_only_with_a_skill_pack():
 # The repository's signals come from its file and folder names only, at most SCAN_MOST of them.
 def test_repository_signals_read_names_only(tmp_path):
     (tmp_path / "paper").mkdir()
-    (tmp_path / "paper" / "main.tex").write_text("\\documentclass{article}")
+    (tmp_path / "paper" / "main.tex").write_text("\\documentclass{article}", encoding="utf-8")
     (tmp_path / "node_modules").mkdir()
-    (tmp_path / "node_modules" / "x.py").write_text("")
+    (tmp_path / "node_modules" / "x.py").write_text("", encoding="utf-8")
     assert opening.repo_signals(tmp_path) == {"paper"}
     assert opening.repo_signals(None) == set() and opening.repo_signals(tmp_path / "gone") == set()
 

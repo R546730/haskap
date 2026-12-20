@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 
 import pytest
 import yaml
@@ -36,13 +37,20 @@ IMAGE = "docker.io/mltframework/melt"
 
 
 def _mlt_doc() -> dict:
-    return yaml.safe_load((registry.get("mlt").adapter_dir / "manifest.yaml").read_text())
+    return yaml.safe_load((registry.get("mlt").adapter_dir / "manifest.yaml").read_text(encoding="utf-8"))
 
 
 def _tool(d: dict) -> dict:
     return d["pack"]["container_tools"]["melt"]
 
 
+# On Windows MLT runs Shotcut's own melt.exe (pack.platform_tools), so its manifest there has
+# no container tools: the container path these check is Linux's.
+LINUX_CONTAINERS = pytest.mark.skipif(
+    sys.platform == "win32", reason="on Windows MLT runs its own melt.exe, not a container tool")
+
+
+@LINUX_CONTAINERS
 def test_the_mlt_manifest_holds():
     e = registry.get("mlt")
     assert e.manifest.pack.container_tools and packs.problems(e) == []
@@ -70,7 +78,9 @@ def test_the_mlt_manifest_holds():
     (lambda d: d["pack"]["container_tools"].update({"Bad Name": {
         "image": IMAGE, "argv": ["/x"]}}), "command name"),
 ])
-def test_a_container_tool_is_held_to_the_packs_pinned_images(change, why):
+def test_a_container_tool_is_held_to_the_packs_pinned_images(change, why, monkeypatch):
+    # The rules a container tool is held to, read as on Linux, where MLT's manifest keeps them.
+    monkeypatch.setattr(manifest, "_platform_key", lambda: "linux-x64")
     doc = _mlt_doc()
     change(doc)
     with pytest.raises(ValueError, match=why):
@@ -79,6 +89,7 @@ def test_a_container_tool_is_held_to_the_packs_pinned_images(change, why):
 
 # ------------------------------------------------------------------ what the broker gives
 
+@LINUX_CONTAINERS
 def test_the_broker_gives_only_the_runs_own_writable_places_and_no_way_out(tmp_path,
                                                                           monkeypatch):
     run = tmp_path / "run"
@@ -109,6 +120,7 @@ def test_the_broker_gives_only_the_runs_own_writable_places_and_no_way_out(tmp_p
     assert got["image_binds"] == {}
 
 
+@LINUX_CONTAINERS
 def test_the_broker_links_each_container_tool_to_the_container_tool():
     _pack, mounts = broker._pack_tool_mounts({"pack": "mlt"}, None)
     tool = str(packs.CONTAINER_TOOL)
@@ -147,9 +159,9 @@ def test_a_container_tool_runs_in_a_sandbox_of_the_hosts_own_places(tmp_path, mo
     ws, private = run / "ws", tmp_path / "private"
     for d in (ws / ".agents" / "skills", ws / "sealed", private):
         d.mkdir(parents=True)
-    (ws / ".agents" / "skills" / "x.md").write_text("hidden\n")
-    (ws / "sealed" / "keep.txt").write_text("keep\n")
-    (private / "secret.txt").write_text("secret\n")
+    (ws / ".agents" / "skills" / "x.md").write_text("hidden\n", encoding="utf-8")
+    (ws / "sealed" / "keep.txt").write_text("keep\n", encoding="utf-8")
+    (private / "secret.txt").write_text("secret\n", encoding="utf-8")
     covers, _make = broker._covers([ws / ".agents"], [ws / "sealed"], [], [(ws, ws)])
     risk = _Risk()
     eng = container_engine.Engine({ref: digest}, run / "container-engine" / "t", risk=risk,
@@ -171,7 +183,7 @@ def test_a_container_tool_runs_in_a_sandbox_of_the_hosts_own_places(tmp_path, mo
         # The working copy at its own path, writable; its output and exit code come back.
         r = tool("echo made > made.txt; echo \"$PWD\"; exit 3")
         assert r.returncode == 3 and r.stdout.strip() == str(ws), r.stderr
-        assert (ws / "made.txt").read_text() == "made\n"
+        assert (ws / "made.txt").read_text(encoding="utf-8") == "made\n"
         # The host's hidden folder is empty, its read-only one read-only.
         r = tool("echo $(< .agents/skills/x.md); echo $(< sealed/keep.txt); "
                  "echo x > sealed/new.txt || echo refused")

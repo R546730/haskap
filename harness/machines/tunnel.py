@@ -8,7 +8,10 @@
 #   pinned in Haskap's own known-hosts file when it was added (StrictHostKeyChecking, no other
 #   known-hosts file, never updated), no ssh configuration file, no agent or X forwarding, and
 #   killed when the thread that started it ends. This PC's Linux VM (harness.machines.kvm_vm)
-#   is the one exception to the agent: it is logged in to by its own key alone.
+#   is the one exception to the agent: it is logged in to by its own key alone. On Windows the
+#   same connections are Windows' own OpenSSH client (System32\OpenSSH, ssh_program) with the
+#   same options ("none" where a POSIX system names /dev/null), the person's agent its own
+#   (Windows' ssh-agent service), and the same pinned keys checked the same way.
 # Used by: harness.machines.{join,placement,setup}, tests/machines.
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ import time
 from pathlib import Path
 
 from harness.machines.registry import MachineError
+from harness.runtime import file_lock
 from harness.runtime.language import kept
 from harness.ui.words import saying
 
@@ -64,9 +68,10 @@ def their_keys(host: str, port: int, theirs: Path | None = None) -> list[str]:
     theirs = theirs or Path.home() / ".ssh" / "known_hosts"
     name = host_name(host, port)
     lines: list[str] = []
-    if theirs.is_file() and shutil.which("ssh-keygen"):
-        p = subprocess.run(["ssh-keygen", "-F", name, "-f", str(theirs)], capture_output=True,
-                           text=True, timeout=15, env=subprocess_env(), check=False)
+    keygen = ssh_program("ssh-keygen")
+    if theirs.is_file() and shutil.which(keygen, path=subprocess_env()["PATH"]):
+        p = subprocess.run([keygen, "-F", name, "-f", str(theirs)], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=15, env=subprocess_env(), check=False)
         lines = [ln.strip() for ln in p.stdout.splitlines()
                  if ln.strip() and not ln.startswith("#")]
     if not lines:
@@ -82,11 +87,11 @@ def their_keys(host: str, port: int, theirs: Path | None = None) -> list[str]:
 def pin(host: str, port: int, lines: list[str]) -> None:
     f = known_hosts()
     name = host_name(host, port)
-    keep = [ln for ln in f.read_text().splitlines() if ln.split(" ", 1)[0] != name]
+    keep = [ln for ln in f.read_text(encoding="utf-8").splitlines() if ln.split(" ", 1)[0] != name]
     tmp = f.with_name(f.name + ".new")
-    tmp.write_text("".join(f"{ln}\n" for ln in [*keep, *lines]))
+    tmp.write_text("".join(f"{ln}\n" for ln in [*keep, *lines]), encoding="utf-8")
     os.chmod(tmp, 0o600)
-    os.replace(tmp, f)
+    file_lock.replace(tmp, f)
 
 
 # Removes the pinned keys of ``host``/``port``.
@@ -100,6 +105,8 @@ def unpin(host: str, port: int) -> None:
 def subprocess_env() -> dict[str, str]:
     from harness.runtime import run_env
 
+    if sys.platform == "win32":
+        return _windows_env()
     out = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(Path.home()), "LANG": "C.UTF-8"}
     if os.environ.get("SSH_AUTH_SOCK"):
         out["SSH_AUTH_SOCK"] = os.environ["SSH_AUTH_SOCK"]
@@ -107,11 +114,47 @@ def subprocess_env() -> dict[str, str]:
     return {k: v for k, v in env.items() if k in (*out, "PATH")}
 
 
-# Returns: The ssh options every connection to a machine has.
+# Returns: On Windows, the environment ssh runs with there: Windows' own folders on PATH (its
+#   OpenSSH client among them), the person's profile folders (where ssh finds ~/.ssh and the
+#   agent service's pipe by default), the person's own agent when they named one
+#   (SSH_AUTH_SOCK), nothing else, passed through run_env.subprocess_env (which
+#   strips any credential).
+def _windows_env() -> dict[str, str]:
+    from harness.runtime import run_env
+
+    root = os.environ.get("SystemRoot", r"C:\Windows")
+    out = {"SystemRoot": root, "windir": root,
+           "PATH": os.pathsep.join([str(Path(root) / "System32"),
+                                    str(Path(root) / "System32" / "OpenSSH"), root])}
+    for k in ("USERPROFILE", "HOMEDRIVE", "HOMEPATH", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP",
+              "USERNAME", "SystemDrive", "ProgramData", "SSH_AUTH_SOCK"):
+        if os.environ.get(k):
+            out[k] = os.environ[k]
+    env = run_env.subprocess_env(base=out, harness_tools=False)
+    return {k: v for k, v in env.items() if k in (*out, "PATH")}
+
+
+# Returns: The OpenSSH program ``name`` (ssh, ssh-keygen): on Windows its own client's
+#   (System32\OpenSSH\<name>.exe, whether or not it is there), elsewhere the name, found on
+#   subprocess_env's PATH.
+def ssh_program(name: str = "ssh") -> str:
+    if sys.platform == "win32":
+        return str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "OpenSSH"
+                   / f"{name}.exe")
+    return name
+
+
+# Returns: The ssh options every connection to a machine has. (No configuration file and no
+#   known-hosts file but Haskap's: /dev/null for none, "none" on Windows, which has no
+#   /dev/null; there the file's path quoted, with forward slashes, since ssh reads the option
+#   as a list of files split at spaces, and a Windows profile's path may hold one.)
 def options() -> list[str]:
-    return ["-F", "/dev/null",
+    windows = sys.platform == "win32"
+    null = "none" if windows else "/dev/null"
+    hosts = (f'"{known_hosts().as_posix()}"' if windows else str(known_hosts()))
+    return ["-F", null,
             "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
-            "-o", f"UserKnownHostsFile={known_hosts()}", "-o", "GlobalKnownHostsFile=/dev/null",
+            "-o", f"UserKnownHostsFile={hosts}", "-o", f"GlobalKnownHostsFile={null}",
             "-o", "UpdateHostKeys=no", "-o", "PasswordAuthentication=no",
             "-o", "KbdInteractiveAuthentication=no", "-o", "ForwardAgent=no",
             "-o", "ForwardX11=no", "-o", "ControlMaster=no", "-o", "ControlPath=none",
@@ -125,7 +168,7 @@ def options() -> list[str]:
 def argv(m: dict, *, local: tuple[tuple[int, str], ...] = (),
          reverse: tuple[tuple[str, str], ...] = (), command: str | None = None) -> list[str]:
     ssh = m.get("ssh") or {}
-    out = ["ssh", *options()]
+    out = [ssh_program(), *options()]
     if m.get("vm") == "kvm":
         # This PC's Linux VM (harness.machines.kvm_vm): its own login key alone, never the
         # person's agent, and its host key pinned under its alias, whatever loopback port.
@@ -146,9 +189,17 @@ def argv(m: dict, *, local: tuple[tuple[int, str], ...] = (),
     return out
 
 
-# Returns: ``cmd`` wrapped so it is killed when the thread that started it ends.
+# Returns: ``cmd`` wrapped so it is killed when the thread that started it ends. On Windows,
+#   which has no parent-death signal, ``cmd`` itself: a command's ssh ends with the command, and
+#   a session's when its input is closed or its connection drops (harness.machines.vm_link's
+#   client ends it with the session).
 # Errors: MachineError when ssh is not installed.
 def dies_with_parent(cmd: list[str]) -> list[str]:
+    if sys.platform == "win32":
+        if not Path(cmd[0]).is_file():
+            raise MachineError("Windows' OpenSSH client is not installed on this PC (Settings, "
+                               "System, Optional features: OpenSSH Client)")
+        return list(cmd)
     if not shutil.which(cmd[0], path=subprocess_env()["PATH"]):
         raise MachineError("ssh is not installed on this PC (Ubuntu: the openssh-client "
                            "package)")
@@ -162,7 +213,7 @@ def run(m: dict, command: str, *, timeout: float = 60.0, input: str | None = Non
         ) -> subprocess.CompletedProcess:
     try:
         p = subprocess.run(dies_with_parent(argv(m, command=command)), input=input,
-                           capture_output=True, text=True, timeout=timeout, env=subprocess_env(),
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, env=subprocess_env(),
                            check=False)
     except subprocess.TimeoutExpired:
         raise MachineError("The machine did not answer in time.") from None

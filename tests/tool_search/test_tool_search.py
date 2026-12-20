@@ -13,6 +13,8 @@ import json
 import math
 import re
 
+import pytest
+
 from harness.entries import areas, manifest
 from harness.haskap_agents import tool_search as ts
 from harness.haskap_agents import tools
@@ -84,7 +86,7 @@ def test_the_index_is_rebuilt_only_for_what_changed(tmp_path):
     e = StandIn()
     ts.search("secrets", embed=e, skills=LIB, index=where)
     assert len(e.docs) == len(LIB) and where.is_file()
-    stored = json.loads(where.read_text())
+    stored = json.loads(where.read_text(encoding="utf-8"))
     assert stored["model"] == "stand-in@1" and set(stored["rows"]) == {s.id for s in LIB}
     assert stored["rows"]["games/tower-defense"]["pinned"] == "a" * 40
 
@@ -97,13 +99,13 @@ def test_the_index_is_rebuilt_only_for_what_changed(tmp_path):
              LIB[3], skill("new/thing", "Something new.", ["People ask for this when new."])]
     ts.search("secrets", embed=e, skills=moved, index=where)
     assert sorted(e.docs) == sorted(s.document() for s in (moved[0], moved[1], moved[3]))
-    rows = json.loads(where.read_text())["rows"]
+    rows = json.loads(where.read_text(encoding="utf-8"))["rows"]
     assert set(rows) == {s.id for s in moved} and rows["games/tower-defense"]["pinned"] == "b" * 40
 
     other = StandIn("another-model@2")
     ts.search("secrets", embed=other, skills=moved, index=where)
     assert len(other.docs) == len(moved)
-    assert json.loads(where.read_text())["model"] == "another-model@2"
+    assert json.loads(where.read_text(encoding="utf-8"))["model"] == "another-model@2"
 
 
 # More out-of-date skills than one search embeds: this search uses keywords and says why, and the
@@ -319,7 +321,7 @@ def test_a_need_is_ranked_in_the_light_of_the_request(tmp_path, monkeypatch):
 def test_the_planner_is_told_to_search_first():
     from harness.paths import harness_root
 
-    text = (harness_root() / "harness/haskap_agents/skills/task_planner.md").read_text()
+    text = (harness_root() / "harness/haskap_agents/skills/task_planner.md").read_text(encoding="utf-8")
     assert re.search(r"Search before you build a custom agent or a\s+workflow", text)
     assert "First list the separate things the job needs" in text
     assert re.search(r"the person's request in their words as\s+`request`", text)
@@ -331,6 +333,36 @@ def test_the_planner_is_told_to_search_first():
 # The shipped skills file is what the pinned sources give: each listed entry with a source has
 # its row, made for the commit its upstream record pins (and its manifest), with its licence
 # area; where the sources are fetched here, making it again changes nothing.
+# A skill's path is where it stands in the checkout, also for a source fetched under
+# $HASKAP_UPSTREAM_ROOT (a worktree sharing another checkout's sources, the Mac app's data).
+def test_a_skill_path_is_its_place_in_the_checkout_wherever_its_source_was_fetched(
+        tmp_path, monkeypatch):
+    from harness.entries import registry, upstream
+
+    here = registry.root() / "catalog_upstream" / "x" / "SKILL.md"
+    assert registry.checkout_path(here) == "catalog_upstream/x/SKILL.md"
+    monkeypatch.delenv(upstream.UPSTREAM_ROOT_ENV, raising=False)
+    with pytest.raises(ValueError):
+        registry.checkout_path(tmp_path / "catalog_upstream" / "x" / "SKILL.md")
+    monkeypatch.setenv(upstream.UPSTREAM_ROOT_ENV, str(tmp_path))
+    assert registry.checkout_path(tmp_path / "catalog_upstream" / "x" / "SKILL.md") == \
+        "catalog_upstream/x/SKILL.md"
+    with pytest.raises(ValueError):
+        registry.checkout_path(tmp_path.parent / "elsewhere" / "SKILL.md")
+
+
+# A source's skill files are taken in Linux's order of paths on every system (name by name, case
+# kept), so the first of two skills of one name is the same skill on Windows, whose own order of
+# paths is case-blind (frontend-slides' top SKILL.md before its plugin's copy).
+def test_a_sources_skill_files_are_taken_in_one_order_on_every_system():
+    from pathlib import Path
+
+    names = ["a/plugins/x/SKILL.md", "a-b/SKILL.md", "a/capy/SKILL.md", "a/SKILL.md"]
+    got = sorted((Path(n) for n in names), key=library._in_order)
+    assert [p.as_posix() for p in got] == ["a/SKILL.md", "a/capy/SKILL.md",
+                                           "a/plugins/x/SKILL.md", "a-b/SKILL.md"]
+
+
 def test_the_shipped_skills_match_the_upstream_records():
     from harness.entries import registry, upstream
 
@@ -360,7 +392,7 @@ def test_the_shipped_skills_match_the_upstream_records():
             if "source is not fetched yet" not in str(exc):
                 raise
             continue
-        roots = (source.relative_to(registry.root()).as_posix(),
+        roots = (registry.checkout_path(source),
                  *(manifest.part_path(m, p) for p in m.nonfree_parts))
         assert all(s["path"].startswith(roots) for s in row["skills"]), entry_id
     doc, behind = library.generate()
@@ -421,3 +453,23 @@ def test_a_skill_of_an_entry_not_installed_is_found_with_its_size(monkeypatch):
     assert hit["size"] == sizes.estimate("academic-research-skills")["words"]
     assert hit["size"].startswith("about ")
     assert "sets: install" in out["install"]
+
+
+# The model embeds the library's documents a batch to a request, each with its own time, so the
+# whole index is never held to one request's; a request's text is a query, sent alone.
+def test_the_index_is_embedded_a_batch_at_a_time(monkeypatch):
+    from harness.tool_search import worker
+
+    calls = []
+
+    def embed(rt, texts, *, query, seconds):
+        calls.append((len(texts), query, seconds))
+        return [[float(i)] for i in range(len(texts))]
+    monkeypatch.setattr(worker, "embed", embed)
+    m = ts.ModelEmbedder(type("Rt", (), {"name": "m", "revision": "r"})())
+    n = ts.DOCUMENTS_AT_ONCE * 2 + 5
+    assert len(m([f"doc {i}" for i in range(n)], query=False)) == n
+    assert calls == [(ts.DOCUMENTS_AT_ONCE, False, 600.0)] * 2 + [(5, False, 600.0)]
+    calls.clear()
+    m(["a query"], query=True)
+    assert calls == [(1, True, 60.0)]

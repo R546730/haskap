@@ -62,7 +62,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import sys
 from pathlib import Path
 
 from adapters._shared import grant_env, model_env, search_env
@@ -466,14 +468,15 @@ def _env(ctx, *, model: bool) -> dict[str, str]:
         "TERM": "dumb", "NO_COLOR": "1", "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONUNBUFFERED": "1", "XDG_CONFIG_HOME": str(config),
         "XDG_CACHE_HOME": str(ctx.scratch / "cache"),
-        "PYTHONPATH": f"{HERE / 'shim'}:{ctx.entry.source_dir}",
+        "PYTHONPATH": os.pathsep.join((str(HERE / "shim"), str(ctx.entry.source_dir))),
         # Its own settings (browser_use/telemetry, update_check; browser-harness's
         # telemetry reads the same switch): nothing is sent home, nothing is looked up.
         "ANONYMIZED_TELEMETRY": "false", "BROWSER_USE_NO_UPDATE_CHECK": "1",
         "DO_NOT_TRACK": "1", "BROWSER_USE_CONFIG_DIR": str(config / "browseruse"),
         # browser-harness's daemon socket: a Unix socket's path is capped (108 bytes), so
         # it is in the jail's own /tmp (empty, the jail's alone), not the long scratch path.
-        "BH_RUNTIME_DIR": "/tmp/haskap-bh",
+        # (On Windows, which has no /tmp, the shim names the jail's own short TEMP instead.)
+        **({} if sys.platform == "win32" else {"BH_RUNTIME_DIR": "/tmp/haskap-bh"}),
         **(model_env.for_manifest(ctx) if model else {}),
         # Its search() on Haskap's search service, with the run's search grant.
         **(search_env.for_run(ctx) if model else {}),
@@ -541,7 +544,9 @@ class _Runner:
             "library": sorted(p.name for p in uploads.iterdir()) if uploads else []}),
             encoding="utf-8")
         bare = ctx.model.split("/", 1)[1] if "/" in ctx.model else ctx.model
-        python = ctx.install_dir / "venv" / "bin" / "python"
+        from harness.entries.install import venv_python
+
+        python = venv_python(ctx.install_dir / "venv")
         argv = (str(python), "-m", "haskap_browser_use_run", "--task", str(told),
                 "--out", str(ctx.outputs_dir), "--workspace", str(workspace),
                 "--model", bare, "--provider", provider_of(ctx), "--max-steps", str(steps),
@@ -553,12 +558,14 @@ class _Runner:
             env, hosts, patterns = {**env, **cloud_browser_env(ctx)}, (CLOUD_API,), \
                 CLOUD_PATTERNS
         # With Haskap's grant guard in its process: the REPL its model writes Python in (a
-        # worker process) neither holds nor can read the grant token.
+        # worker process) neither holds nor can read the grant token. (Observable: on Windows
+        # that worker waits on this process by its id, and exits at once, before a word of its
+        # own, when it cannot open it to wait: "REPL worker failed to start".)
         return grant_env.guard_python(with_profile(ctx, LaunchPlan(
             argv=argv, env=env, chdir=ctx.scratch, ro=_readable(ctx),
             rw=(ctx.outputs_dir, ctx.scratch),
             browser_uploads=(uploads,) if uploads else (), hosts=hosts,
-            host_patterns=patterns), profile))
+            host_patterns=patterns), profile), observable=True)
 
     # Returns: The launch of its CLI (shim/haskap_browser_use_cli.py) over the task's Python,
     #   or its command; no model.
@@ -586,7 +593,9 @@ class _Runner:
         uploads = _library_into(ctx, workspace / "library")
         piped = ctx.scratch / "browser-cli.py"
         piped.write_text(code, encoding="utf-8")
-        python = ctx.install_dir / "venv" / "bin" / "python"
+        from harness.entries.install import venv_python
+
+        python = venv_python(ctx.install_dir / "venv")
         argv = (str(python), "-m", "haskap_browser_use_cli", "--out", str(ctx.outputs_dir),
                 "--workspace", str(workspace), "--args", json.dumps(args),
                 *(("--code", str(piped)) if code else ()), *shim_args)
@@ -597,8 +606,11 @@ class _Runner:
             way = f"http://127.0.0.1:{ctx.proxy_port}"
             env.update(HTTPS_PROXY=way, https_proxy=way, NO_PROXY="127.0.0.1,localhost",
                        no_proxy="127.0.0.1,localhost")
+        # (On Windows its shim asks the person through Haskap's Winsock client, in the in-jail
+        # helpers' folder.)
         return with_profile(ctx, LaunchPlan(
-            argv=argv, env=env, chdir=workspace, ro=_readable(ctx),
+            argv=argv, env=env, chdir=workspace,
+            ro=(*_readable(ctx), *((grant_env.SHARED,) if sys.platform == "win32" else ())),
             rw=(ctx.outputs_dir, ctx.scratch),
             browser_uploads=(uploads,) if uploads else (), hosts=hosts,
             host_patterns=patterns), profile)

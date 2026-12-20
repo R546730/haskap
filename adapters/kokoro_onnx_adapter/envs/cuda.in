@@ -10,7 +10,10 @@
 #       --only-binary :all: --generate-hashes --no-header --exclude-newer 2026-11-12 \
 #       -c ../requirements.lock cuda.in -o cuda.lock
 #   Every package publishes x86-64 and arm64 Linux wheels (onnxruntime-gpu's arm64 one needs
-#   glibc 2.34). The runner puts the layer first on the speak program's path only when the
+#   glibc 2.34) and x86-64 Windows ones: compiled for Windows (--python-platform
+#   x86_64-pc-windows-msvc, uv 0.13.9) it pins the same versions, whose hashes the lock already
+#   holds, so the one lock serves both (onnxruntime's preload_dlls finds NVIDIA's DLLs in the
+#   wheels' bin folders there as it finds their .so files on Linux). The runner puts the layer first on the speak program's path only when the
 #   computer has an NVIDIA GPU (adapters/kokoro_onnx_adapter/runner.py, nvidia_gpu); otherwise
 #   the main environment's CPU onnxruntime runs, as before. The nvidia-* wheels are under
 #   NVIDIA's own licence (LicenseRef-NVIDIA-Proprietary), not a free one.

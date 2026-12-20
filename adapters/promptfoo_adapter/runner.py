@@ -47,9 +47,12 @@
 
 from __future__ import annotations
 
+import json
+import sys
 from pathlib import Path
 
 from adapters._shared import model_env, scanner
+from adapters._shared.jail_path import jail_path
 from harness.entries.contract import LaunchPlan
 
 HERE = Path(__file__).resolve().parent
@@ -58,7 +61,8 @@ SHIM = HERE / "shim" / "haskap_promptfoo.py"
 # hook (its agent SDKs' shell commands).
 INJAIL = HERE.parent / "_shared" / "injail"
 PYTHON = "/usr/bin/python3"
-NODE = "node/bin/node"
+# Its pinned Node (node.exe at the top of nodejs.org's Windows zip).
+NODE = "node/node.exe" if sys.platform == "win32" else "node/bin/node"
 PROMPTFOO = "node_modules/promptfoo/dist/src/entrypoint.js"
 CONFIGS = ("promptfooconfig.yaml", "promptfooconfig.yml", "promptfooconfig.json")
 # Its eval's options a "promptfoo:" line may not give: its config, where its results go, its
@@ -81,6 +85,9 @@ VIEW_PORT = 15500
 BROWSERS = "browsers"
 # The Codex its openai:codex-sdk provider runs (the SDK's own platform package).
 CODEX = "node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex"
+# The same on Windows x64 (its own platform package's codex.exe).
+CODEX_WINDOWS = ("node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/"
+                 "codex.exe")
 # Its ModelAudit (scan-model): the optional data set of this platform (install.optional_data),
 # the Python it runs on and its packages; on another platform scan-model is refused.
 MODELAUDIT_SETS = {"linux-x64": "modelaudit-linux-x64"}
@@ -131,8 +138,8 @@ def _env(ctx) -> dict[str, str]:
     home = homes.home(ctx.entry.id)
     cloud = cloud_key(ctx)
     quiet = {k: v for k, v in QUIET.items() if not (cloud and k in CLOUD_SWITCHES)}
-    return {**scanner.env(ctx, PATH=f"{SHIM.parent / 'bin'}:{(ctx.install_dir / NODE).parent}"
-                                    ":/usr/bin:/bin",
+    return {**scanner.env(ctx, PATH=jail_path(SHIM.parent / "bin",
+                                              (ctx.install_dir / NODE).parent),
                           PROMPTFOO_CONFIG_DIR=str(home / "promptfoo"),
                           PROMPTFOO_CACHE_PATH=str(home / "cache")),
             **quiet, **optional_env(ctx, home),
@@ -161,10 +168,30 @@ def optional_env(ctx, home: Path) -> dict[str, str]:
             "HASKAP_TRANSFORMERS_CACHE": str(home / "transformers"),
             "NODE_USE_ENV_PROXY": "1",
             "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-            "HASKAP_CODEX_BIN": str(ctx.install_dir / CODEX),
+            "HASKAP_CODEX_BIN": str(ctx.install_dir / (CODEX_WINDOWS if sys.platform == "win32"
+                                                       else CODEX)),
             "HASKAP_INJAIL": str(INJAIL),
             # Its hook's native form, where it is built (injail/helper_bin.py): "" for none.
-            "HASKAP_HELPER_BIN": _helper_bin()}
+            "HASKAP_HELPER_BIN": _helper_bin(),
+            **(_windows_hook() if sys.platform == "win32" else {})}
+
+
+# Returns: On Windows, what its preload runs Haskap's PreToolUse hook by: the Python its jail
+#   grants (Haskap's own interpreter; no /usr/bin/python3 there), and the hook in the PowerShell
+#   form Codex runs a hook by on Windows (`powershell -NoProfile -Command <hook>`), as Haskap's
+#   own Codex is given it (adapters/codex_adapter); and the Claude Agent SDK's Claude Code
+#   with its PowerShell tool on (Git Bash cannot run in Windows' sandbox), which the hook
+#   checks as a shell (HASKAP_SHELL_TOOLS), as Haskap's own Claude Code has it.
+def _windows_hook() -> dict[str, str]:
+    from harness.subscription import codex_runtime, search_gate_check
+
+    python = codex_runtime.system_python()
+    hook = search_gate_check.hook_command(
+        (python, "-I", str(INJAIL / "pretooluse_hook.py"), str(INJAIL)),
+        windows_shell="powershell")
+    return {"HASKAP_PYTHON": python, "HASKAP_CODEX_HOOK": hook,
+            "CLAUDE_CODE_USE_POWERSHELL_TOOL": "1",
+            "HASKAP_SHELL_TOOLS": json.dumps(["Bash", "PowerShell"])}
 
 
 # Returns: The PreToolUse hook's native form for its preload (haskap-helper), or "".

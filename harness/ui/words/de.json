@@ -5332,5 +5332,6 @@
  "Everything in Trash is deleted permanently: conversations with their messages and attached files, your agents with their saved models, and workflows. You cannot undo this.": "Alles im Papierkorb wird endgültig gelöscht: Unterhaltungen mit ihren Nachrichten und angehängten Dateien, deine Agenten mit ihren gespeicherten Modellen und Workflows. Das kannst du nicht rückgängig machen.",
  "Built-in agents stay in Trash: they can only be restored.": "Eingebaute Agenten bleiben im Papierkorb: Sie können nur wiederhergestellt werden.",
  "Some of these agents are used by workflows. Once they are deleted permanently, those workflows cannot get them back.": "Einige dieser Agenten werden von Workflows genutzt. Sobald sie endgültig gelöscht sind, können diese Workflows sie nicht zurückbekommen.",
- "Some could not be deleted and are still in Trash: {names}.": "Einiges konnte nicht gelöscht werden und ist noch im Papierkorb: {names}."
+ "Some could not be deleted and are still in Trash: {names}.": "Einiges konnte nicht gelöscht werden und ist noch im Papierkorb: {names}.",
+ "Installed on its machine at its first run · {size}": "Wird beim ersten Lauf auf seiner Maschine installiert · {size}"
 }

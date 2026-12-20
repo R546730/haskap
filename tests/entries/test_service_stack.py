@@ -27,6 +27,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import tarfile
 import threading
 import time
@@ -35,8 +36,9 @@ from pathlib import Path
 import pytest
 import yaml
 
+from adapters._shared.injail import unix_client
 from harness.entries import broker, manifest, packs, registry, stack_gate
-from harness.runtime import container, memory_limit, service_stack
+from harness.runtime import container, memory_limit, service_stack, winsock_unix
 from tests.entries.test_sandbox_needs import _digest, _FakeRegistry
 
 BRIDGE = packs.STACK_BRIDGE
@@ -45,7 +47,7 @@ BRIDGE = packs.STACK_BRIDGE
 # ------------------------------------------------------------------ the manifest
 
 def _doc() -> dict:
-    return yaml.safe_load((registry.get("penpot").adapter_dir / "manifest.yaml").read_text())
+    return yaml.safe_load((registry.get("penpot").adapter_dir / "manifest.yaml").read_text(encoding="utf-8"))
 
 
 def _step(d: dict, name: str) -> dict:
@@ -141,12 +143,12 @@ def test_the_broker_builds_each_step_from_the_manifest_alone(tmp_path, monkeypat
         assert gate.code_tools == {"execute_code": "code"} and gate.token_param == "userToken"
         assert gate.upstream == stack.socket(4401)
         assert gate.token() == ""
-        (state / "mcp-token").write_text("tok-1\n")
+        (state / "mcp-token").write_text("tok-1\n", encoding="utf-8")
         assert gate.token() == "tok-1"
         # A token file that is a link is never followed.
         (state / "mcp-token").unlink()
         (state / "mcp-token").symlink_to(tmp_path / "elsewhere")
-        (tmp_path / "elsewhere").write_text("other")
+        (tmp_path / "elsewhere").write_text("other", encoding="utf-8")
         assert gate.token() == ""
         # With no risk service the gate refuses every code call.
         assert gate.risk("x", "/") == (False, "no safety check is connected")
@@ -239,17 +241,20 @@ class _Upstream:
 
     def __init__(self, path: Path) -> None:
         self.path, self.seen = path, []
-        self.srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.srv.bind(str(path))
-        self.srv.listen(8)
+        self.srv = winsock_unix.unix_listen(str(path), 8)
         threading.Thread(target=self._loop, daemon=True).start()
 
+    # Answers each connection until its socket is closed (an accept failing before that, as
+    # the gate's may, loses only that connection).
     def _loop(self) -> None:
         while True:
             try:
                 c, _ = self.srv.accept()
             except OSError:
-                return
+                if self.srv.fileno() == -1:
+                    return
+                time.sleep(0.05)
+                continue
             with c:
                 method, target, headers, body = stack_gate._read_request(c)
                 msg = json.loads(body)
@@ -269,9 +274,13 @@ class _Upstream:
         self.srv.close()
 
 
+# How long a test waits for an answer on a Unix socket before it fails: a server that never
+# answers fails the test instead of holding the run.
+ANSWER_S = 60
+
+
 def _post(path: Path, body: bytes, *, method: str = "POST", target: str = "/mcp") -> bytes:
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-        s.connect(str(path))
+    with unix_client.connect(str(path), timeout=ANSWER_S) as s:
         s.sendall(f"{method} {target} HTTP/1.1\r\nContent-Length: {len(body)}\r\n\r\n".encode()
                   + body)
         data = b""
@@ -337,6 +346,78 @@ def test_the_gate_takes_only_posts_of_one_message_to_its_endpoint(gate):
     assert gate.up.seen == [] and gate.asked == []
 
 
+# An accept that fails while the gate is open (a connection reset before it was taken, which
+# Winsock's AF_UNIX reports to the accept) loses only that connection: the next is still
+# answered, never left waiting in the socket's queue.
+def test_the_gate_answers_on_after_an_accept_fails(gate):
+    real = gate._srv
+
+    # Its listening socket, whose next accept fails once as a reset connection's does.
+    class Flaky:
+        failed = False
+
+        def accept(self):
+            if not Flaky.failed:
+                Flaky.failed = True
+                raise ConnectionResetError(10054, "a connection was reset before it was taken")
+            return real.accept()
+
+        def fileno(self):
+            return real.fileno()
+
+        def close(self):
+            real.close()
+
+    gate._srv = Flaky()
+    # (The accept already waiting takes this one; the next accept is the one that fails.)
+    assert b" 405 " in _post(gate.path, b"", method="GET")
+    with unix_client.connect(str(gate.path), timeout=15) as s:
+        s.sendall(b"GET /mcp HTTP/1.1\r\nContent-Length: 0\r\n\r\n")
+        data = b""
+        while chunk := s.recv(65536):
+            data += chunk
+    assert Flaky.failed and b" 405 " in data
+
+
+# A side that goes quiet ends its request with a message, never holding it: a host that sends
+# only part of its request is answered 408, and a stack's server that takes a request and
+# never answers, 504.
+def test_the_gate_ends_a_request_a_side_never_finishes(tmp_path, monkeypatch):
+    monkeypatch.setattr(stack_gate, "REQUEST_S", 1)
+    monkeypatch.setattr(stack_gate, "UPSTREAM_S", 1)
+    silent = winsock_unix.unix_listen(str(tmp_path / "silent.sock"), 4)
+    held = []
+
+    # The silent server: takes each connection and never answers it.
+    def take():
+        while True:
+            try:
+                held.append(silent.accept()[0])
+            except OSError:
+                return
+
+    threading.Thread(target=take, daemon=True).start()
+    g = stack_gate.Gate(tmp_path / "silent.sock", path="/mcp", tools=("export_shape",),
+                        code_tools={}, language="javascript", socket_dir=tmp_path)
+    try:
+        with unix_client.connect(str(g.path), timeout=ANSWER_S) as s:
+            s.sendall(b"POST /mcp HTTP/1.1\r\nContent-Length: 10\r\n\r\n{")
+            data = b""
+            while chunk := s.recv(65536):
+                data += chunk
+        assert b" 408 " in data and b"no whole request" in data
+        got = _post(g.path, _call("export_shape", {"shapeId": "page"}))
+        assert b" 504 " in got and b"did not answer" in got
+    finally:
+        g.close()
+        silent.close()
+        for c in held:
+            c.close()
+
+
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="the bridge runs in the jail of a pack with a service stack (Penpot), "
+                           "on Linux only: Windows refuses the service-stack need")
 def test_the_bridge_carries_the_hosts_messages_through_the_gate(gate):
     env = {"HASKAP_STACK_MCP_SOCKET": str(gate.path), "HASKAP_STACK_MCP_PATH": "/mcp"}
     msgs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
@@ -404,7 +485,7 @@ def test_a_stack_runs_on_a_private_loopback_and_is_torn_down(tmp_path, monkeypat
     run, private, out = tmp_path / "run", tmp_path / "private", tmp_path / "run" / "out"
     for d in (run, private, out):
         d.mkdir(parents=True, exist_ok=True)
-    (private / "secret.txt").write_text("secret\n")
+    (private / "secret.txt").write_text("secret\n", encoding="utf-8")
     monkeypatch.setenv("HASKAP_SUPERVISOR_ONLY", "leaked")
     work = run / "stack"
     state = work / "state"
@@ -440,12 +521,12 @@ def test_a_stack_runs_on_a_private_loopback_and_is_torn_down(tmp_path, monkeypat
                                 socket_dir=tmp_path)
     try:
         stack.start()
-        assert (state / "uid").read_text().strip() == "1234"
-        assert not (state / "seen").read_text().strip()
-        assert (state / "env").read_text().strip() == "clean"
-        assert (state / "net").read_text().strip() == "blocked"
-        assert "127.0.0.1\tlocalhost" in (state / "hosts").read_text()
-        assert (state / "fetched").read_text() == "made\n"
+        assert (state / "uid").read_text(encoding="utf-8").strip() == "1234"
+        assert not (state / "seen").read_text(encoding="utf-8").strip()
+        assert (state / "env").read_text(encoding="utf-8").strip() == "clean"
+        assert (state / "net").read_text(encoding="utf-8").strip() == "blocked"
+        assert "127.0.0.1\tlocalhost" in (state / "hosts").read_text(encoding="utf-8")
+        assert (state / "fetched").read_text(encoding="utf-8") == "made\n"
         # Haskap's side reaches the service through its relay alone.
         got = _post_http(stack.socket(18080), "GET / HTTP/1.0\r\n\r\n")
         assert b"made" in got
@@ -454,7 +535,7 @@ def test_a_stack_runs_on_a_private_loopback_and_is_torn_down(tmp_path, monkeypat
         assert stack.finish() == []
     finally:
         stack.close()
-    assert (out / "exported.txt").read_text() == "made\n"
+    assert (out / "exported.txt").read_text(encoding="utf-8") == "made\n"
     assert not work.exists() and not stack.socket(18080).exists()
     stopped = [r for r in stack.records if r.get("control") == "stack_stopped"]
     assert stopped and stopped[0]["limit_mb"] == 256 and not stopped[0]["exceeded"]
@@ -488,8 +569,7 @@ def test_a_failed_step_is_named_and_the_stack_torn_down(tmp_path, monkeypatch):
 
 
 def _post_http(path: Path, request: str) -> bytes:
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-        s.connect(str(path))
+    with unix_client.connect(str(path), timeout=ANSWER_S) as s:
         s.sendall(request.encode())
         data = b""
         while chunk := s.recv(65536):
@@ -578,9 +658,9 @@ def test_a_stack_with_egress_reaches_its_hosts_alone(tmp_path, monkeypatch):
     stack.closers.append(gate.close)
     try:
         stack.start()
-        font = (state / "font").read_text()
-        other = (state / "other").read_text().strip()
-        ip = (state / "ip").read_text().strip()
+        font = (state / "font").read_text(encoding="utf-8")
+        other = (state / "other").read_text(encoding="utf-8").strip()
+        ip = (state / "ip").read_text(encoding="utf-8").strip()
     finally:
         stack.close()
         srv.close()
@@ -590,5 +670,5 @@ def test_a_stack_with_egress_reaches_its_hosts_alone(tmp_path, monkeypatch):
             if r.get("control") == "stack_egress"]
     assert ("fonts.test:443", True) in seen, seen
     assert not any(a for t, a in seen if not t.startswith("fonts.test")), seen
-    rows = [json.loads(x) for x in (tmp_path / "hosts.jsonl").read_text().splitlines()]
+    rows = [json.loads(x) for x in (tmp_path / "hosts.jsonl").read_text(encoding="utf-8").splitlines()]
     assert any(r["target"] == "fonts.test:443" and r["allowed"] for r in rows)

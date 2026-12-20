@@ -32,8 +32,15 @@ import threading
 from pathlib import Path
 from urllib.parse import quote
 
+from adapters._shared.injail import unix_client
+
 MAX_BODY = 8 * 1024 * 1024
 MAX_HEAD = 64 * 1024
+# How long the host's bridge may take to send its request, and the stack's server to answer
+# each part of it (seconds): a side that goes quiet ends that request with a message, never
+# holding its thread, or the host waiting, without end.
+REQUEST_S = 60
+UPSTREAM_S = 600
 # The request headers carried on to the server (MCP's own); every other one is dropped.
 _PASSED = ("mcp-session-id", "mcp-protocol-version", "last-event-id")
 
@@ -64,17 +71,17 @@ class Gate:
         # (``socket_path``, its folder the gate's own).
         if socket_path is not None:
             self._dir = Path(socket_path).parent
-            self._dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+            from harness.runtime import file_lock
+            file_lock.mkdir_private(self._dir, parents=True, exist_ok=True)
             self.path = Path(socket_path)
         else:
             self._dir = Path(tempfile.mkdtemp(prefix="hsg-", dir=socket_dir))
             self.path = self._dir / "g.sock"
         os.chmod(self._dir, 0o700)
-        from harness.runtime.sock_compat import bind_private
+        # (sock_compat.listen_private: bound privately, or Winsock's AF_UNIX on Windows.)
+        from harness.runtime.sock_compat import listen_private
 
-        self._srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        bind_private(self._srv, str(self.path))
-        self._srv.listen(32)
+        self._srv = listen_private(str(self.path), 32)
         self._closed = threading.Event()
         threading.Thread(target=self._accept, daemon=True, name="stack-gate").start()
 
@@ -87,20 +94,33 @@ class Gate:
         with contextlib.suppress(OSError):
             os.rmdir(self._dir)
 
+    # Serves each connection to its socket until it is closed. An accept that fails while the
+    # socket is still open (a connection reset before it was taken: Winsock's AF_UNIX gives
+    # that error to the accept itself) only loses that connection: stopping there would leave
+    # every later one waiting in the socket's queue with nothing to answer it.
     def _accept(self) -> None:
         while not self._closed.is_set():
             try:
                 conn, _ = self._srv.accept()
             except OSError:
-                return
+                if self._closed.is_set() or self._srv.fileno() == -1:
+                    return
+                self._closed.wait(0.05)
+                continue
             threading.Thread(target=self._serve, args=(conn,), daemon=True).start()
 
     def _serve(self, conn: socket.socket) -> None:
         with conn:
+            conn.settimeout(REQUEST_S)
             try:
                 req = _read_request(conn)
             except ValueError as exc:
                 _answer(conn, 400, {"error": str(exc)})
+                return
+            except TimeoutError:
+                _answer(conn, 408, {"error": f"no whole request came in {REQUEST_S} s"})
+                return
+            except OSError:
                 return
             if req is None:
                 return
@@ -165,20 +185,29 @@ class Gate:
                 f"Content-Length: {len(body)}", "Connection: close"]
         head += [f"{k}: {headers[k]}" for k in _PASSED if k in headers]
         try:
-            up = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            up.connect(str(self.upstream))
+            up = unix_client.connect(str(self.upstream), timeout=UPSTREAM_S)
         except OSError:
             _answer(conn, 502, {"error": "the stack's server is not reachable"})
             return
         with up:
-            up.sendall(("\r\n".join(head) + "\r\n\r\n").encode("latin-1") + body)
-            # The answer as the server gives it (JSON, or an event stream it ends itself).
-            with contextlib.suppress(OSError):
+            # The answer as the server gives it (JSON, or an event stream it ends itself), each
+            # part within UPSTREAM_S; a server silent that long ends the request, with a 504
+            # when nothing of its answer came yet.
+            sent = False
+            try:
+                up.sendall(("\r\n".join(head) + "\r\n\r\n").encode("latin-1") + body)
                 while True:
                     data = up.recv(1 << 16)
                     if not data:
                         break
+                    sent = True
                     conn.sendall(data)
+            except TimeoutError:
+                if not sent:
+                    _answer(conn, 504, {"error": "the stack's server did not answer in "
+                                                 f"{UPSTREAM_S} s"})
+            except OSError:
+                pass
 
 
 # Returns: (method, target, {lower-cased header: value}, body) of the one request on

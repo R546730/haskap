@@ -6,6 +6,8 @@
 #   of those in a Landlock domain of its own), for an entry whose shim starts its program as
 #   a process of its own (ShinkaEvolve's shinka_run, Pynguin, AI-Scientist-v3's pipeline).
 #   ``--forked``: also confine a child it makes by fork alone (grant_guard.install(forked)).
+#   ``--observable``: on Windows the jail's other programs may still wait for it, ask about it
+#   and end it, never read it (grant_guard.install(observable)): browser-use's REPL worker.
 #   ``--checked-shell SHELL`` (with ``--unchecked-shell-from MODULE``, repeated): every command
 #   line the program runs through asyncio.create_subprocess_shell runs through SHELL (Haskap's
 #   checked shell: `SHELL -c LINE`, checked before it runs) instead of /bin/sh, but those of
@@ -15,7 +17,8 @@
 #   MODULE` runs as `python grant_run.py SCRIPT`, under the same guard and given the grant
 #   (grant_guard.hand_on): Kimi CLI's web server's session workers.
 # Used by: the shims of those entries, with the program's own Python:
-#   python /…/injail/grant_run.py [--hand-on MODULE=SCRIPT]... [--forked] [--checked-shell SHELL
+#   python /…/injail/grant_run.py [--hand-on MODULE=SCRIPT]... [--forked] [--observable]
+#     [--checked-shell SHELL
 #     [--unchecked-shell-from MODULE]...] MODULE|SCRIPT.py [ARGS...]
 #   Standard library only.
 
@@ -41,6 +44,9 @@ def main() -> None:
     forked = args[:1] == ["--forked"]
     if forked:
         args = args[1:]
+    observable = args[:1] == ["--observable"]
+    if observable:
+        args = args[1:]
     checked, exempt = "", []
     if args[:1] == ["--checked-shell"] and len(args) > 1:
         checked, args = args[1], args[2:]
@@ -48,15 +54,15 @@ def main() -> None:
             exempt.append(args[1])
             args = args[2:]
     if not args or args[0].startswith("--"):
-        raise SystemExit("usage: grant_run.py [--forked] [--checked-shell SHELL "
+        raise SystemExit("usage: grant_run.py [--forked] [--observable] [--checked-shell SHELL "
                          "[--unchecked-shell-from MODULE]...] MODULE [ARGS...]")
-    grant_guard.install(forked=forked)
+    grant_guard.install(forked=forked, observable=observable)
     if workers:
         grant_guard.hand_on(workers)
     if checked:
         grant_guard.check_shell_lines(checked, tuple(exempt))
     sys.argv = [args[0], *args[1:]]
-    if os.sep in args[0] and os.path.isfile(args[0]):
+    if (os.sep in args[0] or (os.altsep or os.sep) in args[0]) and os.path.isfile(args[0]):
         # A script, as `python SCRIPT`: its own folder first on the path.
         sys.path[:] = [os.path.dirname(os.path.abspath(args[0])), *given]
         runpy.run_path(args[0], run_name="__main__")

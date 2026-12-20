@@ -57,7 +57,7 @@ def test_tool_search_is_pinned_and_installable():
 # Every requirement of the runtime's lock is pinned with a sha256: torch from PyTorch's CPU
 # index for both Linux machines, the rest by exact version.
 def test_the_runtime_lock_pins_every_wheel_by_hash():
-    text = (harness_root() / runtime.declared()["requirements"]).read_text()
+    text = (harness_root() / runtime.declared()["requirements"]).read_text(encoding="utf-8")
     reqs: list[str] = []
     for line in text.splitlines():
         if line.startswith("    "):
@@ -90,16 +90,16 @@ def test_earlier_tool_search_folders_are_removed_once_the_declared_one_is_instal
     monkeypatch.setenv("HASKAP_TOOLCHAINS", str(tmp_path))
     old = tmp_path / (runtime.PREFIX + "0" * 12)
     (old / runtime.ENGINE).mkdir(parents=True)
-    (old / toolchains.MARKER).write_text("0" * 64 + "\n")
+    (old / toolchains.MARKER).write_text("0" * 64 + "\n", encoding="utf-8")
     unmarked = tmp_path / (runtime.PREFIX + "1" * 12)
     unmarked.mkdir()
     named = tmp_path / (runtime.PREFIX + "backup")
     named.mkdir()
-    (named / toolchains.MARKER).write_text("x\n")
+    (named / toolchains.MARKER).write_text("x\n", encoding="utf-8")
     assert runtime.superseded() == [] and install._pruned() == "" and old.is_dir()
     now = runtime.home_dir()
     (now / runtime.ENGINE).mkdir(parents=True)
-    (now / toolchains.MARKER).write_text(runtime.digest() + "\n")
+    (now / toolchains.MARKER).write_text(runtime.digest() + "\n", encoding="utf-8")
     assert runtime.superseded() == [old]
     with monkeypatch.context() as m:
         m.setattr(toolchains, "running_from", lambda home: [7])
@@ -156,7 +156,7 @@ def test_the_licence_check_keeps_to_the_free_list(monkeypatch, tmp_path):
 # The installer's self-check reference is the reference implementation's output for the pinned
 # model: unit vectors of the model's width, the query nearer the first document.
 def test_the_self_check_reference_is_complete():
-    check = json.loads((harness_root() / runtime.declared()["check"]).read_text())
+    check = json.loads((harness_root() / runtime.declared()["check"]).read_text(encoding="utf-8"))
     assert len(check["query_vector"]) == 1024 and len(check["document_vectors"]) == 2
     norm = sum(x * x for x in check["query_vector"]) ** 0.5
     assert abs(norm - 1) < 0.01 and 0.9 <= check["min_cosine"] < 1
@@ -182,8 +182,8 @@ def test_the_installed_model_runs_confined():
     decl = runtime.declared()
     for rel, _url, size, _sha in install.wanted(decl):
         assert (INSTALLED.model / rel).stat().st_size == size
-    assert (INSTALLED.model / "LICENSE").read_text().lstrip().startswith("Apache License")
-    check = json.loads((harness_root() / decl["check"]).read_text())
+    assert (INSTALLED.model / "LICENSE").read_text(encoding="utf-8").lstrip().startswith("Apache License")
+    check = json.loads((harness_root() / decl["check"]).read_text(encoding="utf-8"))
     try:
         got = install.self_check(INSTALLED, check)
     finally:
@@ -206,3 +206,41 @@ def test_the_runtime_install_keeps_uv_cache_in_its_own_folder(tmp_path, monkeypa
     with pytest.raises(InstallError):
         install._engine(tmp_path / "uv", tmp_path / "home", tmp_path / "r.txt", tmp_path)
     assert seen["UV_CACHE_DIR"] == str(tmp_path / "uv-cache")
+
+
+# How much memory is free, on Linux and on Windows alike, so a worker is kept beside the model
+# only when the computer has room for it (worker.KEEP_FREE_MB), never stopped after every call
+# for want of a reading.
+def test_the_free_memory_is_read_on_every_system():
+    from harness.tool_search import worker
+
+    free = worker.available_mb()
+    assert isinstance(free, int) and free > 0
+
+
+# A stop after one thread's call waits for another thread's call on the shared worker to end:
+# it never ends the worker the other has just started and is asking (the index's background
+# rebuild beside a search).
+def test_a_workers_stop_waits_for_the_call_under_way():
+    import threading
+    from types import SimpleNamespace
+
+    from harness.tool_search import worker
+
+    w = worker.Worker(SimpleNamespace(home="stand-in"))
+    events: list[str] = []
+    w.embed = lambda texts, *, query, seconds: events.append("asked") or []
+    w.close = lambda: events.append("closed")
+    real_shared, real_free = worker.shared, worker.available_mb
+    worker.shared, worker.available_mb = (lambda rt: w), (lambda: 0)
+    try:
+        w.lock.acquire()  # (another thread's call under way)
+        t = threading.Thread(target=worker.embed, args=(w.rt, ["a"]), kwargs={"query": True})
+        t.start()
+        t.join(0.5)
+        assert t.is_alive() and events == ["asked"]
+        w.lock.release()
+        t.join(5)
+        assert events == ["asked", "closed"]
+    finally:
+        worker.shared, worker.available_mb = real_shared, real_free

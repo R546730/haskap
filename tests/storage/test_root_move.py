@@ -38,8 +38,8 @@ def _checkout(tmp_path: Path, monkeypatch, *, real: bool = True) -> Path:
     co = tmp_path / "any-name-for-a-clone"
     (co / "harness").mkdir(parents=True)
     if real:
-        (co / "setup.sh").write_text("#!/bin/sh\n")
-        (co / "pyproject.toml").write_text("[project]\nname='x'\n")
+        (co / "setup.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+        (co / "pyproject.toml").write_text("[project]\nname='x'\n", encoding="utf-8")
     monkeypatch.setattr(paths, "harness_root", lambda: co)
     for name in ("HASKAP_LAYOUT", "HASKAP_HOME", "HASKAP_DATA_HOME"):
         monkeypatch.delenv(name, raising=False)
@@ -99,8 +99,8 @@ def test_git_ignores_everything_under_the_checkouts_haskap_data(tmp_path):
     repo = tmp_path / "clone"
     repo.mkdir()
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    (repo / ".gitignore").write_text((ROOT / ".gitignore").read_text())
-    (repo / "README.md").write_text("x\n")
+    (repo / ".gitignore").write_text((ROOT / ".gitignore").read_text(encoding="utf-8"), encoding="utf-8")
+    (repo / "README.md").write_text("x\n", encoding="utf-8")
     samples = ["haskap-data/config/provider-keys.json", "haskap-data/config/access-owner.json",
                "haskap-data/state/ui-8766.log", "haskap-data/state/claude-code/config/x.json",
                "haskap-data/copies/acme-1/.git/config", "haskap-data/copies/acme-1/src/a.py",
@@ -108,7 +108,7 @@ def test_git_ignores_everything_under_the_checkouts_haskap_data(tmp_path):
                "haskap-data/.haskap-root.json", "haskap-data/config/access.json.damaged-1"]
     for s in samples:
         (repo / s).parent.mkdir(parents=True, exist_ok=True)
-        (repo / s).write_text("fake\n")
+        (repo / s).write_text("fake\n", encoding="utf-8")
     for s in samples:
         assert _git(repo, "check-ignore", "-q", s).returncode == 0, s
     status = _git(repo, "status", "--porcelain", "--ignored", "--untracked-files=all").stdout
@@ -154,16 +154,16 @@ def _installation(root: Path) -> dict:
     worktree = copy / ".haskap-worktrees" / "builder-a"
     subprocess.run(["git", "-C", str(copy), "worktree", "add", "-q", str(worktree), "-b",
                     "haskap/run-1/builder-a"], check=True, capture_output=True, env=env)
-    (worktree / "work.txt").write_text("the builder's unfinished work\n")
+    (worktree / "work.txt").write_text("the builder's unfinished work\n", encoding="utf-8")
     run = root / "runs" / "run-1"
     run.mkdir(parents=True)
     (run / "audit.jsonl").write_text(json.dumps({"event": "working_copy", "path": str(copy),
-                                                 "origin": str(origin)}) + "\n")
+                                                 "origin": str(origin)}) + "\n", encoding="utf-8")
     work = root / "state" / "claude-code" / "work"
     work.mkdir(parents=True)
     session = root / "state/claude-code/config/projects" / root_move._slug(str(work))
     session.mkdir(parents=True)
-    (session / "sess-1.jsonl").write_text('{"type":"user"}\n')
+    (session / "sess-1.jsonl").write_text('{"type":"user"}\n', encoding="utf-8")
     return {"copy": copy}
 
 
@@ -189,7 +189,10 @@ def test_a_moved_root_is_found_and_its_git_and_sessions_repaired(tmp_path, monke
     assert reloc["from"] == str(root) and reloc["to"] == str(moved) and reloc["problems"] == []
     copy = moved / "copies" / layout["copy"].name
     wt = copy / ".haskap-worktrees" / "builder-a"
-    assert f"worktree {wt}" in _git(copy, "worktree", "list", "--porcelain").stdout
+    # (Git on Windows lists "C:/..." with forward slashes: compared in the system's own form.)
+    listed = _git(copy, "worktree", "list", "--porcelain").stdout.splitlines()
+    assert str(wt) in {os.path.normpath(line[len("worktree "):]) for line in listed
+                       if line.startswith("worktree ")}
     assert _git(wt, "status", "--porcelain").stdout == "?? work.txt\n"
     origin = moved / "clones" / "acme" / "widgets"
     assert _git(copy, "remote", "get-url", "origin").stdout.strip() == str(origin)
@@ -199,11 +202,22 @@ def test_a_moved_root_is_found_and_its_git_and_sessions_repaired(tmp_path, monke
     assert (moved / "state/claude-code/config/projects" /
             root_move._slug(str(moved / "state/claude-code/work"))).is_dir()
     # Records still name where the run was; read, they name where it is.
-    recorded = json.loads((moved / "runs/run-1/audit.jsonl").read_text())["path"]
+    recorded = json.loads((moved / "runs/run-1/audit.jsonl").read_text(encoding="utf-8"))["path"]
     assert recorded == str(layout["copy"]) and paths.current_path(recorded) == copy
     handed = json.loads(storage.moves_env()[storage.MOVES_ENV])
     assert [str(root), str(moved)] in handed["relocated"]
     assert root_move.note_location()["relocations"] == m["relocations"], "found once"
+
+
+# Checks that a path git wrote is compared in the system's own form: on Windows git's
+#   "C:/..." becomes "C:\\..." (so it names an earlier place recorded with backslashes),
+#   elsewhere it is left as it is.
+def test_a_path_git_wrote_is_read_in_the_systems_own_form():
+    if os.name == "nt":
+        assert root_move._from_git("C:/data/root/copies/x/.git") == r"C:\data\root\copies\x\.git"
+        assert root_move._names_old(root_move._from_git("C:/data/root/copies/x"), [r"C:\data\root"])
+    else:
+        assert root_move._from_git("/data/root/copies/x/.git") == "/data/root/copies/x/.git"
 
 
 # Checks that ensure_home creates the root with config and state at mode 0700 and writes its
@@ -214,8 +228,29 @@ def test_ensure_home_makes_the_root_private(tmp_path, monkeypatch):
     monkeypatch.setenv("HASKAP_HOME", str(tmp_path / "fresh"))
     home = root_move.ensure_home()
     assert home == tmp_path / "fresh"
-    assert [_mode(home), _mode(home / "config"), _mode(home / "state")] == [0o700] * 3
+    if os.name != "nt":  # Windows has no permission bits: its access lists decide
+        assert [_mode(home), _mode(home / "config"), _mode(home / "state")] == [0o700] * 3
     assert root_move.read_marker(home)["path"] == str(home)
 
 
 # ------------------------------------------------------------------ the demo
+
+
+# A folder is moved to a new name, never over one that is there (on every platform: Linux's
+# renameat2, Windows' own rename).
+def test_a_rename_never_replaces_what_is_there(tmp_path):
+    import errno
+
+    import pytest
+
+    src, dst = tmp_path / "a", tmp_path / "b"
+    src.mkdir()
+    (src / "f").write_text("1", encoding="utf-8")
+    root_move._rename_noreplace(src, dst)
+    assert not src.exists() and (dst / "f").read_text(encoding="utf-8") == "1"
+    other = tmp_path / "c"
+    other.mkdir()
+    with pytest.raises(OSError) as got:
+        root_move._rename_noreplace(other, dst)
+    assert got.value.errno == errno.EEXIST or isinstance(got.value, FileExistsError)
+    assert other.is_dir() and (dst / "f").exists()

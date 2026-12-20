@@ -20,8 +20,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
-import socket
 import tempfile
 import threading
 from collections import Counter
@@ -29,6 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from harness.extract import responses_standin as rs
+from harness.runtime import file_lock, socket_path, winsock_unix
 
 CAPTURE_TASK = "HX_CAPTURE_TASK: say done."
 
@@ -68,9 +67,7 @@ class RiskServer:
     def __init__(self, refusal: Refusal, folder: Path) -> None:
         self.path = str(Path(folder) / "risk.sock")
         self.refusal = refusal
-        self._sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self._sock.bind(self.path)
-        self._sock.listen(8)
+        self._sock = winsock_unix.unix_listen(self.path, 8)
         self._stop = False
         threading.Thread(target=self._serve, daemon=True).start()
 
@@ -197,7 +194,7 @@ def run_original(entry_id: str, entry_point: str, model: str, script: list, task
     ws = _workspace(run_dir / "ws", files or {})
     task_file = run_dir / "task.md"
     task_file.write_text(task, encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxw-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxw-", dir=socket_path.SHORT_DIR))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[run_dir]).start()
     try:
         with rs.ResponsesStandIn(script) as stand:
@@ -211,7 +208,7 @@ def run_original(entry_id: str, entry_point: str, model: str, script: list, task
             requests = list(stand.requests)
     finally:
         b.stop()
-        shutil.rmtree(ptmp, ignore_errors=True)
+        file_lock.rmtree(ptmp, ignore_errors=True)
     last = run_dir / "out" / "last_message.md"
     return Observed(status=outcome.status, exit_code=exit_code_of(outcome.detail),
                     requests=requests, files=snapshot(ws),
@@ -238,7 +235,7 @@ def run_extracted_jailed(agent, model: str, script: list, task: str, run_dir: Pa
     ws = _workspace(run_dir / "ws", files or {})
     task_file = run_dir / "task.md"
     task_file.write_text(task, encoding="utf-8")
-    ptmp = Path(tempfile.mkdtemp(prefix="hxj-", dir="/tmp"))
+    ptmp = Path(tempfile.mkdtemp(prefix="hxj-", dir=socket_path.SHORT_DIR))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[run_dir]).start()
     try:
         with rs.ResponsesStandIn(script) as stand:
@@ -253,7 +250,7 @@ def run_extracted_jailed(agent, model: str, script: list, task: str, run_dir: Pa
             requests = list(stand.requests)
     finally:
         b.stop()
-        shutil.rmtree(ptmp, ignore_errors=True)
+        file_lock.rmtree(ptmp, ignore_errors=True)
     last = run_dir / "out" / "last_message.md"
     traj = hx.trajectory_path(agent, run_dir, run_dir / "out")
     try:
@@ -291,7 +288,7 @@ def capture(entry_id: str, entry_point: str, provider: str, models: list[str],
         (dest / f"{slug}.json").write_text(json.dumps(record, indent=1, ensure_ascii=False)
                                            + "\n", encoding="utf-8")
         out[slug] = record
-        shutil.rmtree(work, ignore_errors=True)
+        file_lock.rmtree(work, ignore_errors=True)
     return out
 
 
@@ -310,10 +307,23 @@ _WALL_JSON = re.compile(r"(wall_time_seconds\\+\":)[0-9.eE+-]+")
 _SESSION = re.compile(r"(session ID |session_id\\+\": ?|session_id\\+\":)(-?\d+)")
 
 
+# Returns: The ways the folder ``path`` is spelled in a request's JSON text, longest first: as
+#   a JSON string's body (Windows' backslashes doubled), as one inside a JSON string (a tool
+#   output that is JSON itself), and each with forward slashes; on Linux and macOS, where
+#   paths have neither, just ``path``.
+def _spellings(path: str) -> list[str]:
+    forms = []
+    for p in (path, path.replace("\\", "/")):
+        once = json.dumps(p, ensure_ascii=False)[1:-1]
+        forms += [json.dumps(once, ensure_ascii=False)[1:-1], once]
+    return sorted(dict.fromkeys(forms), key=len, reverse=True)
+
+
 # Returns: The requests ``requests`` (each {"body", "headers"}) in the form two runs are
 #   compared in: client-made item ids, the thread key and client metadata, chunk ids, wall
 #   times and session ids (numbered in order of appearance) replaced by stable names, and
-#   the run's folders (``paths``: path -> name) by their names.
+#   the run's folders (``paths``: path -> name) by their names (_spellings: also as JSON text
+#   spells them, and with forward slashes, as Codex on Windows writes some).
 def normalize(requests: list, paths: dict) -> list:
     out = []
     sessions: dict[str, str] = {}
@@ -324,7 +334,8 @@ def normalize(requests: list, paths: dict) -> list:
             body["prompt_cache_key"] = "<thread>"
         text = json.dumps(body, sort_keys=True, ensure_ascii=False)
         for path in sorted(paths, key=len, reverse=True):
-            text = text.replace(path, paths[path])
+            for form in _spellings(path):
+                text = text.replace(form, paths[path])
         text = _ID.sub(lambda m: f'"{m.group(1)}_<id>"', text)
         text = _CHUNK.sub(lambda m: m.group(1) + "<chunk>", text)
         text = _WALL.sub(lambda m: m.group(1) + "<t>" + m.group(3), text)

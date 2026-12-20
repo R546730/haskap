@@ -108,7 +108,8 @@ class Installs:
 
     # Queues ``entry_id`` for installation, unless it is installed, queued or installing.
     # Returns: (status, body): 202 and its job when queued; 200 and its job (or {"entry", "state":
-    #   "installed"}) when there is nothing to queue; 404 for an entry not in the catalog; 409
+    #   "installed"}, with "on_machine" for one installed only on its machine at its first run
+    #   there: install.on_its_machine) when there is nothing to queue; 404 for an entry not in the catalog; 409
     #   {"error"} when this computer has no room for it (said with the numbers).
     def request(self, entry_id: str) -> tuple[int, dict]:
         from harness.entries import install, registry, sizes
@@ -120,6 +121,11 @@ class Installs:
             return _both(409, saying("The catalog could not be read: {why}", why=str(exc)[:300]))
         if e is None:
             return _both(404, saying("There is no such entry in the catalog."))
+        if install.on_its_machine(e):
+            # Installed on its machine at its first run there (ARTEX on Windows): nothing is
+            # queued or fetched here, and it is ready for a run as it is.
+            return 200, {"entry": entry_id, "name": e.manifest.name, "state": INSTALLED,
+                         "on_machine": True}
         with self.mu:
             active = (self.jobs.get(entry_id) or {}).get("state") in ACTIVE
             removing = entry_id in self.removing
@@ -385,10 +391,15 @@ def views() -> dict[str, dict]:
 
 # Returns: Entry ``e``'s state on this computer as the Catalog and Haskap say it: {"installed",
 #   "state" ("installed", "not_installed", or its job's: queued, installing, failed), "size"
-#   (sizes.estimate), "job" (its job, or None)}.
+#   (sizes.estimate), "job" (its job, or None)}. One installed only on the machine it runs on
+#   (install.on_its_machine: ARTEX on Windows) is ready for a run with nothing to install here:
+#   installed, state "on_machine", with "on_machine" True, and never a job.
 def state_of(e) -> dict:
     from harness.entries import install, sizes
 
+    if install.on_its_machine(e):
+        return {"installed": True, "state": "on_machine", "on_machine": True,
+                "size": sizes.estimate(e.id), "job": None}
     try:
         done = install.installed(e) is not None
     except Exception:  # noqa: BLE001 - an installation that cannot be read is not one

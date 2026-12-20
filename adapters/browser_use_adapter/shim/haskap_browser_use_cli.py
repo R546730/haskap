@@ -62,20 +62,41 @@ if left:
 MAX_QUESTION = 4000
 
 
+# Returns: A stream socket connected to the Unix socket at ``path``: on Windows (Python's socket
+#   module names no AF_UNIX there) through Haskap's Winsock client (adapters/_shared/injail/
+#   unix_client.py, loaded by its path), as haskap_browser_use_mcp.py connects.
+# Errors: OSError when it cannot connect.
+def _unix(path: str):
+    import socket
+
+    if sys.platform != "win32":
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            s.connect(path)
+        except BaseException:
+            s.close()
+            raise
+        return s
+    import importlib.util
+
+    where = Path(__file__).resolve().parents[2] / "_shared" / "injail" / "unix_client.py"
+    spec = importlib.util.spec_from_file_location("haskap_unix_client", where)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.connect(path)
+
+
 # Returns: The person's answer to ``question`` through Haskap's ask socket (HASKAP_ASK_SOCKET:
 #   {"answered", "choice", ...}, as adapters/_shared/injail/haskap_ask_mcp.py asks), or
 #   {"answered": False, "why"} when the run has no way to ask.
 def ask_person(question: str, choices: list[str]) -> dict:
-    import socket
-
     path = os.environ.get("HASKAP_ASK_SOCKET", "")
     if not path:
         return {"answered": False, "why": "this run has no way to ask the person"}
     doc = {"op": "ask", "question": question[:MAX_QUESTION], "choices": choices,
            "other": False}
     try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-            s.connect(path)
+        with _unix(path) as s:
             s.sendall(json.dumps(doc).encode() + b"\n")
             data = b""
             while b"\n" not in data:

@@ -7,12 +7,14 @@
 #   Settings routes answering the same; a database server's certificate trusted by its
 #   fingerprint for the host:port its account names alone (never a field), its routes looking it
 #   up, trusting and forgetting it, and only with the owner's session from the same site. Every
-#   token here is a stand-in.
+#   token here is a stand-in. An account's file field reaches a run as a private file holding
+#   its text exactly.
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations
 
 import json
+import os
 import stat
 from types import SimpleNamespace
 
@@ -35,8 +37,10 @@ def test_an_account_is_saved_privately_and_connected_only_when_complete(store):
     assert not accounts.connected("telegram")
     accounts.save("telegram", {"TELEGRAM_ALLOWED_USERS": "12345"})
     assert accounts.connected("telegram")
-    assert stat.S_IMODE(store.stat().st_mode) == 0o600
-    assert stat.S_IMODE(store.parent.stat().st_mode) == 0o700
+    if os.name != "nt":  # Windows has no permission bits: its access lists decide
+        assert stat.S_IMODE(store.stat().st_mode) == 0o600
+    if os.name != "nt":  # Windows has no permission bits: its access lists decide
+        assert stat.S_IMODE(store.parent.stat().st_mode) == 0o700
     (tg,) = accounts.status(["telegram"])
     text = json.dumps(tg, ensure_ascii=False)
     assert tg["connected"] and STANDIN not in text and "…6789" in text
@@ -64,6 +68,23 @@ def test_a_run_gets_only_the_connected_accounts_its_manifest_declares(store):
     m = SimpleNamespace(accounts=("fal", "discord"))
     assert accounts.env_for(m) == {"FAL_KEY": STANDIN}
     assert accounts.env_for(SimpleNamespace(accounts=())) == {}
+
+
+# An account's file field is given to a run as a private file holding its text exactly: its
+# line ends as saved (never Windows' \r\n), so a PEM reader that looks for "...-----\n"
+# (promptfoo's SharePoint sign-in) finds the certificate.
+def test_an_accounts_file_is_written_with_its_text_exactly(tmp_path, monkeypatch):
+    from harness.entries import run
+
+    pem = "-----BEGIN PRIVATE KEY-----\nAAA\n-----END PRIVATE KEY-----\n" \
+          "-----BEGIN CERTIFICATE-----\nBBB\n-----END CERTIFICATE-----\n"
+    monkeypatch.setattr(accounts, "files_for", lambda m: {"SHAREPOINT_CERT_PATH": pem,
+                                                          "GOOGLE_APPLICATION_CREDENTIALS": "{}"})
+    out = run._write_account_files(SimpleNamespace(), None, tmp_path)
+    assert out["SHAREPOINT_CERT_PATH"].name == "sharepoint_cert_path.pem"
+    assert out["SHAREPOINT_CERT_PATH"].read_bytes() == pem.encode()
+    assert out["GOOGLE_APPLICATION_CREDENTIALS"].read_bytes() == b"{}"
+    assert all(p.parent == (tmp_path / "account-files").resolve() for p in out.values())
 
 
 def test_the_store_is_hidden_from_every_sandbox(store):
@@ -133,7 +154,7 @@ def test_a_database_servers_certificate_is_trusted_for_its_host_and_port_alone(s
     # Another port: not that server's certificate any more.
     accounts.save("postgres", {"PGPORT": "5433"})
     assert accounts.tls_pin("postgres") == ()
-    assert "_tls_pin" not in json.loads(store.read_text())["accounts"]["postgres"]
+    assert "_tls_pin" not in json.loads(store.read_text(encoding="utf-8"))["accounts"]["postgres"]
     accounts.trust_certificate("postgres", "db.example.org:5433", FP)
     assert accounts.forget_certificate("postgres") and accounts.tls_pin("postgres") == ()
     accounts.trust_certificate("postgres", "db.example.org:5433", FP)

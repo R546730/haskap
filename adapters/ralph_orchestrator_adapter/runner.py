@@ -1,6 +1,8 @@
 # adapters/ralph_orchestrator_adapter/runner.py
 # Purpose: How Haskap starts Ralph Orchestrator (unmodified, its project's own pinned release
-#   build) for "Review this change", and reads how it ended. Everything Ralph does is set
+#   build; on Windows x64, for which it publishes none, its pinned source built by Haskap with
+#   Windows stand-ins for its Unix calls, manifest install.builds) for "Review this change",
+#   and reads how it ended. Everything Ralph does is set
 #   through its documented configuration (docs/guide/configuration.md, backends.md): a hat
 #   collection of several reviewer hats, each reviewing the change on its own from a lens of
 #   its own and handing off through `ralph emit`, then a coordinator hat that weighs their
@@ -30,7 +32,10 @@
 #   folder; Ralph's own jail holds neither grant and has no way out, and its "claude" and
 #   "codex" only ask Haskap to start the agent there.
 #   The program is shim/haskap_ralph_review.py, which gives the reviewers the change (the
-#   diff given, else the working copy's), starts `ralph run` and checks what it left.
+#   diff given, else the working copy's), starts `ralph run` and checks what it left; on
+#   Windows the review folder's junction to the working copy is made here, before the jails,
+#   and the empty folders a hosted Roo Code CLI's adapter makes in the working copy to cover
+#   them are taken away again (the working copy is read-only to every agent in the review).
 #   "Build in milestones" (the build entry point) runs one of Ralph's own built-in hat
 #   collections, unmodified (code-assist by default: a Planner, a test-first Builder, a
 #   Fresh-Eyes Critic and a Finalizer over a task queue of milestones; or another a "hats:" task
@@ -42,11 +47,14 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
+import sys
 from collections import namedtuple
 from collections.abc import Sequence
 from pathlib import Path
 
 from adapters._shared import host_agents
+from adapters._shared.jail_path import git_folder, jail_path
 from harness.entries import meter_service
 from harness.entries.contract import LaunchPlan, Outcome, request_bound
 
@@ -290,6 +298,27 @@ def build_config(hat: Hat, runtime: int, turns: int | None) -> dict:
     }
 
 
+# Returns: The places of ``ws`` a hosted Roo Code CLI's adapter covers (its .roo/tools and
+#   .roo/mcp.json, roo_cli_adapter.runner.covered), and the .roo folder they are in, that are
+#   there now.
+def _there(ws: Path) -> set[Path]:
+    from adapters.roo_cli_adapter import runner as roo
+
+    hidden, _kept = roo.covered(ws)
+    return {p for p in (ws / ".roo", *hidden) if os.path.lexists(p)}
+
+
+# Takes away again, on Windows, the empty folders a hosted Roo Code CLI's adapter made in the
+# review's working copy ``ws`` (those of _there not in ``before``): Windows' sandbox denies a
+# place only when it is there, so its adapter makes each place it covers, but in the review
+# the working copy is read-only to Ralph and every agent, so nothing can be added there and
+# the working copy is left as it was.
+def _unmade(ws: Path, before: set[Path]) -> None:
+    for p in sorted(_there(ws) - before, key=lambda x: len(x.parts), reverse=True):
+        if p.is_dir() and not p.is_symlink() and not any(p.iterdir()):
+            p.rmdir()
+
+
 class _Runner:
 
     # Returns: The launch of the review or build program with the host agent that serves
@@ -321,25 +350,32 @@ class _Runner:
         # With two connections, each agent runs in a jail of its own holding only its own
         # connection's grant and way out; Ralph's jail holds neither.
         apart = bool(ctx.more)
+        # (On Windows what of the working copy's places a hosted Roo Code CLI covers is there
+        # before its adapter makes them: see _unmade.)
+        before = _there(Path(ctx.workspace)) if sys.platform == "win32" else set()
         hosts, agents = [], []
-        for i, c in enumerate((ctx, *(dataclasses.replace(ctx, connection=x.connection,
-                                                          model=x.model,
-                                                          proxy_token=x.proxy_token, more=())
-                                      for x in ctx.more))):
-            # (A task's agent: line may name one per connection, in order.)
-            host = host_agents.choose(c, offered, i)
-            if any(h.host == host for h in hosts):
-                raise ValueError(
-                    f"both connections would run on {host}: a second connection must be one "
-                    "another of its agents serves (Claude Code on the Claude plan or an "
-                    "Anthropic key; Codex on the ChatGPT plan or an OpenAI key)")
-            # Ralph starts its agents in the review folder.
-            hosts.append(host_agents.prepare(
-                c, host, bin_dir, own_jail=apart,
-                **host_agents.metered(host, host_agents.meter_bound(c, [(host, c.connection)])),
-                **({"workdirs": (review,)} if host in ("codex", "roo-cli") else {})))
-            bare = c.model.split("/", 1)[1] if "/" in c.model else c.model
-            agents.append((host, bare, c.connection))
+        try:
+            for i, c in enumerate((ctx, *(dataclasses.replace(ctx, connection=x.connection,
+                                                              model=x.model,
+                                                              proxy_token=x.proxy_token, more=())
+                                          for x in ctx.more))):
+                # (A task's agent: line may name one per connection, in order.)
+                host = host_agents.choose(c, offered, i)
+                if any(h.host == host for h in hosts):
+                    raise ValueError(
+                        f"both connections would run on {host}: a second connection must be one "
+                        "another of its agents serves (Claude Code on the Claude plan or an "
+                        "Anthropic key; Codex on the ChatGPT plan or an OpenAI key)")
+                # Ralph starts its agents in the review folder.
+                hosts.append(host_agents.prepare(
+                    c, host, bin_dir, own_jail=apart,
+                    **host_agents.metered(host, host_agents.meter_bound(c, [(host, c.connection)])),
+                    **({"workdirs": (review,)} if host in ("codex", "roo-cli") else {})))
+                bare = c.model.split("/", 1)[1] if "/" in c.model else c.model
+                agents.append((host, bare, c.connection))
+        finally:
+            if sys.platform == "win32":
+                _unmade(Path(ctx.workspace), before)
         reviewers, coordinator = assign(agents)
         runtime = max(60, ctx.entry_point.timeout_s - 120)
         cfg = ctx.scratch / "ralph.yml"
@@ -366,14 +402,27 @@ class _Runner:
         shared = HERE.parent / "_shared" / "injail"
         env = {
             "HOME": str(ctx.scratch / "home"), "TMPDIR": str(ctx.scratch), "LANG": "C.UTF-8",
+            # (On Windows Ralph's temporary files go where TMP names: Rust's temp_dir.)
+            **({"TMP": str(ctx.scratch), "TEMP": str(ctx.scratch)}
+               if sys.platform == "win32" else {}),
             "TERM": "dumb", "NO_COLOR": "1",
-            "PATH": f"{bin_dir}:{program.parent}:/usr/bin:/bin",
+            # Its agents' wrappers, Ralph itself, then the system's (on Windows also this PC's
+            # git, which its loop, its worktrees and the review's diff run).
+            "PATH": jail_path(bin_dir, program.parent, git=True),
             # Its documented switch for its update check (its only call home).
             "RALPH_NO_UPDATE_CHECK": "1",
             **({"HASKAP_RISK_SOCKET": ctx.risk_socket} if ctx.risk_socket else {}),
         }
         (ctx.scratch / "home").mkdir(parents=True, exist_ok=True)
         review.mkdir(parents=True, exist_ok=True)
+        # On Windows the review's junction to the working copy is made here, outside the
+        # jails: Windows lets a sandboxed process make a mount point only to a folder it may
+        # write, and the working copy is read-only in them.
+        link = review / "working-copy"
+        if sys.platform == "win32" and not os.path.lexists(link):
+            from adapters.ralph_orchestrator_adapter.shim import haskap_ralph_review
+
+            haskap_ralph_review.junction(Path(ctx.workspace).resolve(), link)
         # The working copy stays read-only, whatever its agents' own adapters would write.
         keep_out = (ctx.workspace, ctx.outputs_dir)
         shared_ro = (Path(task), *((Path(diff),) if diff is not None else ()), ctx.workspace)
@@ -381,7 +430,7 @@ class _Runner:
         # The grant token its agents' wrappers read (never written into them).
         for h in inside:
             env.update(h.orchestrator_env)
-        ro = [*shared_ro, ctx.install_dir, HERE / "shim", shared,
+        ro = [*shared_ro, ctx.install_dir, HERE / "shim", shared, *git_folder(),
               *(p for h in inside for p in h.ro)]
         rw = [ctx.outputs_dir, ctx.scratch,
               *(p for h in inside for p in h.rw if p not in keep_out)]
@@ -400,6 +449,9 @@ class _Runner:
                           # A hosted Copilot CLI's sealed session homes and plugin copies,
                           # written by Haskap (host_agents.offered_skills).
                           offered_skills=host_agents.offered_skills(inside),
+                          # Its agents that run in this jail, whose manifests' Windows needs
+                          # the jail is given (a hosted Copilot CLI's pipes by their names).
+                          hosted=host_agents.in_jail(inside),
                           # A Codex agent's login shell: Haskap's confined shell.
                           login_shell=next((h.login_shell for h in inside
                                             if h.login_shell is not None), None),
@@ -466,13 +518,19 @@ class _Runner:
             # The grant token its agent's wrapper reads (never written into it).
             **hosted.orchestrator_env,
             "HOME": str(ctx.scratch / "home"), "TMPDIR": str(ctx.scratch), "LANG": "C.UTF-8",
+            # (On Windows Ralph's temporary files go where TMP names: Rust's temp_dir.)
+            **({"TMP": str(ctx.scratch), "TEMP": str(ctx.scratch)}
+               if sys.platform == "win32" else {}),
             "TERM": "dumb", "NO_COLOR": "1",
-            "PATH": f"{bin_dir}:{program.parent}:/usr/bin:/bin",
+            # Its agents' wrappers, Ralph itself, then the system's (on Windows also this PC's
+            # git, which its loop, its worktrees and the review's diff run).
+            "PATH": jail_path(bin_dir, program.parent, git=True),
             "RALPH_NO_UPDATE_CHECK": "1",
             **({"HASKAP_RISK_SOCKET": ctx.risk_socket} if ctx.risk_socket else {}),
         }
         (ctx.scratch / "home").mkdir(parents=True, exist_ok=True)
-        ro = [ctx.install_dir, HERE / "shim", HERE.parent / "_shared" / "injail", *hosted.ro]
+        ro = [ctx.install_dir, HERE / "shim", HERE.parent / "_shared" / "injail", *hosted.ro,
+              *git_folder()]
         rw = [ctx.workspace, ctx.outputs_dir, ctx.scratch, *hosted.rw]
         return LaunchPlan(argv=tuple(argv), env=env, chdir=ctx.scratch,
                           ro=tuple(dict.fromkeys(p for p in ro if p not in rw)),
@@ -480,6 +538,9 @@ class _Runner:
                           # Its agent's wrapper is read-only to it and to its sessions.
                           sealed=(*hosted.sealed, bin_dir),
                           offered_skills=host_agents.offered_skills((hosted,)),
+                          # Its agent when it runs in this jail, whose manifest's Windows needs
+                          # the jail is given (a hosted Copilot CLI's pipes by their names).
+                          hosted=host_agents.in_jail((hosted,)),
                           login_shell=hosted.login_shell, meter_bound=bound,
                           meter_grace_s=host_agents.METER_GRACE if bound else 0,
                           model_names=dict(hosted.model_names),

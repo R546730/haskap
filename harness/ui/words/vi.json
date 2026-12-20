@@ -5323,5 +5323,6 @@
  "Everything in Trash is deleted permanently: conversations with their messages and attached files, your agents with their saved models, and workflows. You cannot undo this.": "Mọi thứ trong Thùng rác sẽ bị xóa vĩnh viễn: các cuộc trò chuyện cùng tin nhắn và tệp đính kèm, các agent của bạn cùng model đã lưu, và các workflow. Bạn không thể hoàn tác.",
  "Built-in agents stay in Trash: they can only be restored.": "Các agent có sẵn vẫn nằm trong Thùng rác: chúng chỉ có thể được khôi phục.",
  "Some of these agents are used by workflows. Once they are deleted permanently, those workflows cannot get them back.": "Một số agent này đang được workflow dùng. Khi bị xóa vĩnh viễn, các workflow đó không thể lấy lại chúng.",
- "Some could not be deleted and are still in Trash: {names}.": "Một số mục không xóa được và vẫn còn trong Thùng rác: {names}."
+ "Some could not be deleted and are still in Trash: {names}.": "Một số mục không xóa được và vẫn còn trong Thùng rác: {names}.",
+ "Installed on its machine at its first run · {size}": "Được cài trên máy của nó ở lần chạy đầu tiên · {size}"
 }

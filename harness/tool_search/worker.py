@@ -31,6 +31,7 @@ import tempfile
 import threading
 from pathlib import Path
 
+from harness.runtime import file_lock
 from harness.tool_search import runtime
 
 HERE = Path(__file__).resolve().parent
@@ -49,10 +50,16 @@ class WorkerError(RuntimeError):
     pass
 
 
-# Returns: MemAvailable of /proc/meminfo in MB, or None when it cannot be read.
+# Returns: MemAvailable of /proc/meminfo in MB (on Windows the memory GlobalMemoryStatusEx says
+#   is available), or None when it cannot be read.
 def available_mb() -> int | None:
+    if sys.platform == "win32":
+        from harness.runtime import windows_process
+
+        free = windows_process.available_memory_bytes()
+        return free // (1024 * 1024) if free is not None else None
     try:
-        for line in Path("/proc/meminfo").read_text().splitlines():
+        for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
             if line.startswith("MemAvailable:"):
                 return int(line.split()[1]) // 1024
     except (OSError, ValueError, IndexError):
@@ -74,8 +81,13 @@ def record_path() -> Path:
     return state_dir() / "tool-search-worker.json"
 
 
-# Returns: The start time of process ``pid`` (/proc's field 22), or "" when it cannot be read.
+# Returns: The start time of process ``pid`` (/proc's field 22; on macOS and Windows what
+#   run_control.proc_stat reads there), or "" when it cannot be read.
 def _start_time(pid: int) -> str:
+    if sys.platform in ("darwin", "win32"):
+        from harness.runtime import run_control
+
+        return str((run_control.proc_stat(pid) or {}).get("start") or "")
     try:
         raw = Path(f"/proc/{pid}/stat").read_text()
     except OSError:
@@ -126,7 +138,7 @@ class Worker:
             tmp = path.with_suffix(".tmp")
             tmp.write_text(json.dumps({"pid": pid, "owner": os.getpid(),
                                        "start_time": _start_time(pid)}))
-            os.replace(tmp, path)
+            file_lock.replace(tmp, path)
         except (OSError, ValueError, AttributeError):
             pass
 
@@ -262,7 +274,7 @@ class Worker:
                 os.close(self.pin)
                 self.pin = None
         if self.scratch is not None:
-            shutil.rmtree(self.scratch, ignore_errors=True)
+            file_lock.rmtree(self.scratch, ignore_errors=True)
             self.scratch = None
 
 
@@ -291,7 +303,9 @@ def shared(rt: runtime.Runtime) -> Worker:
 
 
 # Embeds texts with the shared worker of rt, then stops it unless the computer has
-# KEEP_FREE_MB available beside it.
+# KEEP_FREE_MB available beside it. (Stopped under the worker's lock: a search and the index's
+# background rebuild share the worker, and one's stop must not end the worker the other has just
+# started and is asking, nor remove its folder under it.)
 # Returns: As Worker.embed.
 # Errors: WorkerError.
 def embed(rt: runtime.Runtime, texts: list[str], *, query: bool,
@@ -302,7 +316,8 @@ def embed(rt: runtime.Runtime, texts: list[str], *, query: bool,
     finally:
         free = available_mb()
         if free is None or free < KEEP_FREE_MB:
-            w.close()
+            with w.lock:
+                w.close()
 
 
 # Stops every shared worker (at interpreter exit, and for tests).

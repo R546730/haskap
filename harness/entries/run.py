@@ -52,6 +52,7 @@ from harness.runtime import (
     file_lock,
     proxy_socket,
     request_limit,
+    socket_path,
     winsock_unix,
 )
 
@@ -118,6 +119,17 @@ def _target_addr(m, inputs: dict[str, Path]) -> tuple[str, int] | None:
         return None
     port = u.port or (443 if u.scheme == "https" else 80)
     return (host, port)
+
+
+# Returns: The confirmed target app of a run of manifest ``m`` (with skill pack ``pack``, or
+#   None) that its ``inputs`` name (_target_addr): its own, or, for a host agent running a pack
+#   whose network is a target app (Claude-BugHunter's), the pack's, as the pack's other network
+#   needs are its host's run's; None when neither has one.
+def run_target(m, pack, inputs: dict[str, Path]) -> tuple[str, int] | None:
+    own = _target_addr(m, inputs)
+    if own is not None or pack is None:
+        return own
+    return _target_addr(pack.manifest, inputs)
 
 
 # This computer's loopback, as a service host's name.
@@ -296,8 +308,9 @@ SAID_MAX = 12_000
 #   are folders the run may write (the broker refuses others); inputs map input names to
 #   files; connection and model are what it runs on; checker is the run's RiskChecker;
 #   broker_path is the broker's socket as the run sees it; tmp is the run's private /tmp
-#   as it sees it (where the relay and risk sockets are made); call_id is the call admitted
-#   on the run's budget ledger that its model requests are reserved and charged against;
+#   as it sees it, where the relay and risk sockets are made (on Windows, which has no /tmp,
+#   socket_path.SHORT_DIR); call_id is the call admitted on the run's budget ledger that its
+#   model requests are reserved and charged against;
 #   machine names a machine (Settings, Machines) to run it on ("" for this computer: the
 #   broker runs it there through harness.entries.remote, its way out and risk check
 #   tunnelled back here); runner is the Runner to use instead of the adapter's own
@@ -328,7 +341,7 @@ SAID_MAX = 12_000
 def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: int,
               provider: str, workspace: Path, outputs_dir: Path, scratch: Path,
               inputs: dict[str, Path], connection: str, model: str, checker,
-              broker_path: str, tmp: Path = Path("/tmp"), base: Path | None = None,
+              broker_path: str, tmp: Path = Path(socket_path.SHORT_DIR), base: Path | None = None,
               controls: Controls | None = None, goal: str = "", call_id: str = "",
               on_event: Callable[[dict], None] | None = None, machine: str = "",
               runner: Runner | None = None,
@@ -338,11 +351,17 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
               stops: tuple[str, ...] = (), watch_files: bool = True,
               capabilities: frozenset[str] | None = None, as_check: bool = False,
               key_hosts: tuple[str, ...] = (), _vm=None) -> Outcome:
-    if sys.platform == "darwin" and _vm is None and not machine:
-        # On a Mac, an entry macOS cannot hold natively runs in this Mac's Linux VM
+    if sys.platform == "win32" and _vm is None and machine:
+        # On Windows a saved Linux machine runs it the way this PC's Linux VM does
+        # (harness.machines.machine_guest): Haskap on Windows installs entries for Windows,
+        # so their installation is never what goes there.
+        return _on_saved_machine(dict(locals()))
+    if sys.platform in ("darwin", "win32") and _vm is None and not machine:
+        # On a Mac, an entry macOS cannot hold natively runs in this Mac's Linux VM, and on
+        # Windows one that runs Linux containers in this PC's Linux VM
         # (harness.machines.vm_session), held for this run and released when it ends.
         asked = dict(locals())
-        got = _in_mac_vm(asked)
+        got = _in_linux_vm(asked)
         if got is not None:
             return got
     controls = controls or Controls()
@@ -430,7 +449,30 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
     from harness.entries import install
 
     if _vm is not None:
-        # In this Mac's Linux VM: its Linux build, installed there (the first run installs it).
+        # In this computer's Linux VM: its Linux build, installed there (the first run installs
+        # it). On a saved machine alike (from Windows: harness.machines.machine_guest), where
+        # its connected accounts' keys never go: as on any machine (harness.entries.remote), its
+        # jail there holds a placeholder for each key whose service Haskap stands in for, the
+        # run's KeyGate here puts the key in each request to it, and every key is taken out of
+        # what is sent there (vm_session.Session.use_keys).
+        if getattr(_vm, "backend", None) is not None:
+            if runner is not None:
+                raise refused_as(f"{m.name} runs on {_vm.where}, where only its own adapter's "
+                                 "runner prepares it")
+            if _connected_accounts(m, pack):
+                from harness.entries import intercept
+
+                owners = (pack.manifest if pack is not None else None, m)
+                keys = intercept.plan(*owners)
+                try:
+                    _vm.use_keys(keys, owners)
+                except ValueError as exc:
+                    raise refused_as(exc) from exc
+                for said in keys.said:
+                    emit(said)
+        if runner is not None and sys.platform == "win32":
+            raise EntryRefused("{name} runs in this PC's Linux VM, where only its own "
+                               "adapter's runner prepares it", name=m.name)
         if runner is not None:
             raise EntryRefused("{name} runs in this Mac's Linux VM, where only its own "
                                "adapter's runner prepares it", name=m.name)
@@ -781,15 +823,21 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
         gate_conn = next((c for c in mine if gated_ok(c)), "")
         proxied = any(not gated_ok(c) for c in mine)
         gated = bool(gate_conn)
-        target_addr = _target_addr(m, inputs)
+        target_addr = run_target(m, pack, inputs)
         services = run_services(m, pack)
         # Its servers the person's own services call into, where their accounts are
-        # connected (manifest network.inbound): listened for on this computer, on Linux (a Mac
-        # jail has no network of its own to carry them into); not on a machine.
+        # connected (manifest network.inbound): listened for on this computer, on Linux and
+        # Windows (a Mac jail has no network of its own to carry them into); not on a machine.
+        # On Windows its server listens at a port of its own in the jail (inbound.inside).
         from harness.entries import inbound
 
-        inbound_at = (inbound.listeners(m) if sys.platform.startswith("linux") and not machine
+        inbound_at = (inbound.listeners(m) if inbound.carried(sys.platform) and not machine
                       else [])
+        inbound_ports, inbound_env = inbound.inside(m, inbound_at)
+        if inbound_env:
+            from dataclasses import replace as _replace_inbound
+
+            plan = _replace_inbound(plan, env={**dict(plan.env), **inbound_env})
         # Where it cannot be carried (a Mac, Windows, a machine), said, not left to receive
         # nothing without a word.
         for words in inbound.unavailable(m, sys.platform, machine):
@@ -808,7 +856,9 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
             if not getattr(point, "exposes", False) or not m.sandbox.preview:
                 raise EntryRefused("{name}'s {point} exposes no port to this computer",
                                    name=m.name, point=point.id)
-            if not machine and _vm is None and not sys.platform.startswith("linux"):
+            # (Windows carries it in through its preview's bridge as Linux does; a Mac's jail
+            # has no bridge it could carry it through.)
+            if not machine and _vm is None and not sys.platform.startswith(("linux", "win32")):
                 raise EntryRefused("{name}'s {point} serves this computer from a jail on "
                                    "Linux: on this computer, on a machine or in this Mac's "
                                    "Linux VM", name=m.name, point=point.id)
@@ -975,6 +1025,8 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
                             if plan.swapped else {}),
                          **({"login_shell": str(plan.login_shell)} if plan.login_shell else {}),
                          **({"exec_check_marked": True} if plan.exec_check_marked else {}),
+                         # (The host agents an orchestrator runs in its own jail.)
+                         **({"hosted": list(plan.hosted)} if plan.hosted else {}),
                          **({"preview_exclude": [int(p) for p in plan.preview_exclude]}
                             if plan.preview_exclude else {}),
                          **({} if plan.system_build_tools
@@ -1007,8 +1059,9 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
                 # The kernel-level exec check's record (harness.runtime.execve_guard), in
                 # the run's folder when its checker has one.
                 "exec_record": exec_record,
-                # A machine to run it on ("" for this computer).
-                "machine": machine,
+                # A machine to run it on ("" for this computer; and for the broker on a
+                # session's guest, which runs it there itself).
+                "machine": machine if _vm is None else "",
                 # Its browser's record, downloads folder, upload folders and pages left, for
                 # an entry whose browser runs in a jail of its own (the broker starts it).
                 **({"browser": browser.request} if browser is not None else {}),
@@ -1041,12 +1094,14 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
                 # Its servers the person's own services call into (manifest network.inbound):
                 # the bridge's folder in its jail and their ports there.
                 **({"inbound_dir": str(scratch / inbound.DIR),
-                    "inbound_ports": [p for _h, p, _a in inbound_at]} if inbound_at else {}),
+                    "inbound_ports": [inbound_ports[p] for _h, p, _a in inbound_at]}
+                   if inbound_at else {}),
             }
             if inbound_at:
                 # Listened for on this computer while it runs, each connection carried in.
                 try:
-                    stack.enter_context(inbound.serve(inbound_at, scratch / inbound.DIR, emit))
+                    stack.enter_context(inbound.serve(inbound_at, scratch / inbound.DIR, emit,
+                                                      inbound_ports))
                 except OSError as exc:
                     raise EntryRefused("{name}: {error}", name=m.name, error=str(exc)) from exc
             if exposed_at is not None:
@@ -1108,6 +1163,14 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
             if _vm is not None:
                 # What it wrote there, back in the run's places here before they are read.
                 lost = _vm.finish()
+                # Each request the run's KeyGate here put an account's key in, and each
+                # presigned URL signed again in what it wrote (a saved machine's run from
+                # Windows), as a machine's run records them.
+                keyed = list(getattr(_vm, "key_events", list)())
+                for ev in keyed:
+                    emit({**ev, "grant_id": grant_id})
+                if left := [str(r["problem"]) for r in keyed if r.get("problem")]:
+                    exited = {**exited, "problems": [*(exited.get("problems") or ()), *left]}
                 if lost and exited.get("event") != "refused":
                     exited = {**exited, "returncode": -1,
                               "output": (str(exited.get("output") or "") + "\n" + lost).strip()}
@@ -1208,18 +1271,20 @@ def run_entry(entry_id: str, entry_point_id: str, *, proxy_state, proxy_port: in
     return outcome
 
 
-# Runs the run_entry call ``asked`` (its arguments by name) in this Mac's Linux VM when its
-# entry, or the skill pack's host it would run on, cannot run natively on a Mac for a reason
-# the VM takes away (harness.machines.local_vm.reason).
+# Runs the run_entry call ``asked`` (its arguments by name) in this computer's Linux VM when
+# its entry, or the skill pack's host it would run on, cannot run natively here for a reason
+# the VM takes away (on a Mac harness.machines.local_vm.reason, on Windows
+# harness.machines.windows_vm.reason: Linux containers).
 # Returns: The Outcome, or None when it runs natively (or is not listed: run_entry says so).
 # Errors: EntryRefused when the VM is not set up or cannot be started.
-def _in_mac_vm(asked: dict) -> Outcome | None:
+def _in_linux_vm(asked: dict) -> Outcome | None:
     from harness.machines import vm_session
 
     entry = registry.get(asked["entry_id"], asked.get("base"))
     if entry is None:
         return None
-    if support.apple_point(entry.manifest, asked.get("entry_point_id") or ""):
+    if sys.platform == "darwin" and support.apple_point(entry.manifest,
+                                                        asked.get("entry_point_id") or ""):
         # An entry point that drives the person's iPhone or iPad with this Mac's Xcode
         # (EntryPoint.apple_devices) runs here: the VM has neither.
         return None
@@ -1237,10 +1302,70 @@ def _in_mac_vm(asked: dict) -> Outcome | None:
     try:
         with vm_session.open_session() as vm:
             emit({"event": "adapter_control", "control": "linux_vm",
-                  "reason": f"{entry.manifest.name} {why}: it runs in this Mac's Linux VM"})
+                  "reason": f"{entry.manifest.name} {why}: it runs in {vm_session.name()}"})
             return run_entry(**{**asked, "_vm": vm})
     except vm_session.VmRefused as exc:
         raise refused_as(exc) from exc
+
+
+# Runs the run_entry call ``asked`` (its arguments by name) on Windows on the saved machine it
+# names: a machine reached by SSH alone (harness.machines.ssh_machine) runs it the way this PC's
+# Linux VM does, as the guest of a session (harness.machines.machine_guest as
+# harness.machines.vm_session's backend: the entry installed there as pinned, its adapter and
+# Haskap's broker there, the run itself here). Refused before anything is sent there: what
+# support.refusal refuses on a machine, a machine whose steps run in Incus, and a step that
+# does not fit the machine (placement.misfit, as for any step placed on one).
+# Returns: The Outcome.
+# Errors: EntryRefused.
+def _on_saved_machine(asked: dict) -> Outcome:
+    from types import SimpleNamespace
+
+    from harness.entries import needs as entry_needs
+    from harness.machines import machine_guest, placement, vm_session
+    from harness.machines.registry import MachineError
+
+    entry = registry.get(asked["entry_id"], asked.get("base"))
+    if entry is None:
+        raise EntryRefused("no catalog entry “{id}”", id=asked["entry_id"])
+    m = entry.manifest
+    why = support.refusal(m, asked["connection"], "machine", asked["entry_point_id"])
+    if why:
+        raise refused_as(why)
+    try:
+        t = placement.target(asked["machine"])
+    except MachineError as exc:
+        raise refused_as(exc) from exc
+    if not t.ssh_only:
+        raise EntryRefused("{machine} runs steps in Incus, which Haskap on Windows does not "
+                           "reach: add it as a machine without Incus (reached by SSH alone) to "
+                           "run entries there from this PC",
+                           machine=str((t.machine or {}).get("label") or asked["machine"]))
+    gpu = entry_needs.gpu_mode(m)
+    if gpu == "required" and not t.gpu:
+        raise refused_as(f"{m.name} needs a GPU, and that machine has none")
+    misfit = placement.misfit(t, SimpleNamespace(entry_name=m.name, memory_mb=0,
+                                                 need_mb=int(m.compute.memory_mb), gpu=gpu))
+    if misfit:
+        raise refused_as(misfit)
+    emit = asked.get("on_event") or (lambda _e: None)
+    guest = machine_guest.MachineGuest(t.machine)
+    try:
+        with vm_session.open_session(backend=guest) as session:
+            emit({"event": "adapter_control", "control": "linux_vm",
+                  "reason": f"{m.name} runs by Haskap's Linux side on {guest.name()}"})
+            return run_entry(**{**asked, "_vm": session})
+    except vm_session.VmRefused as exc:
+        raise refused_as(exc) from exc
+
+
+# Returns: The accounts the person connected (harness.entries.accounts.connected) of manifest
+#   ``m`` and of skill pack ``pack`` (or None).
+def _connected_accounts(m, pack) -> list[str]:
+    from harness.entries import accounts
+
+    owners = [m, *((pack.manifest,) if pack is not None else ())]
+    return [a for o in owners for a in (getattr(o, "accounts", ()) or ())
+            if a in accounts.ACCOUNTS and accounts.connected(a)]
 
 
 # A skill pack's optional data set larger than this is fetched only once the person says yes.
@@ -1249,7 +1374,8 @@ FIRST_USE_ASK_BYTES = 1 << 30
 
 # Fetches the optional data sets skill pack ``pack`` offers its host on first use
 # (install.optional_data with first_use) before its run starts, each that is not here yet and
-# that this run may use: none on a machine (its sets are this computer's); a set for an NVIDIA
+# that this run may use: none on a machine (its sets are this computer's); none for another
+# platform alone (its ``platforms``); a set for an NVIDIA
 # GPU (gpu "nvidia") only when the pack takes the GPU and this computer has one. Each is
 # fetched by its pinned sha256s and sizes into Haskap's data store (harness.entries.install
 # .fetch_optional) and kept for later runs; the broker binds it read-only and names it to the
@@ -1264,10 +1390,11 @@ FIRST_USE_ASK_BYTES = 1 << 30
 # once it is here. Each fetched or left is an ``adapter_control`` event.
 def _pack_first_use(pack, checker, emit, machine: str = "") -> None:
     sets = getattr(getattr(pack.manifest, "install", None), "optional_data", None) or {}
-    wanted = [n for n, d in sorted(sets.items()) if d.first_use]
+    from harness.entries import install, needs, optional_terms
+
+    wanted = [n for n, d in sorted(sets.items()) if d.first_use and install.for_here(d)]
     if not wanted or machine:
         return
-    from harness.entries import install, needs, optional_terms
 
     c = getattr(getattr(pack.manifest, "pack", None), "checkout", None)
     first = c.optional if c is not None else ""
@@ -1508,7 +1635,9 @@ def _tool_routes(m, pack) -> tuple[tuple, tuple]:
 #   ``plan``'s HOME, which is in the run's private ``scratch``), mode 0600 in a 0700 folder.
 #   Nothing is logged.
 # Returns: {variable: the private file written} for ``m``'s connected accounts whose field is a
-#   file (accounts.files_for), each in the run's scratch, mode 0600; {} for none.
+#   file (accounts.files_for), each in the run's scratch, mode 0600, holding the field's text
+#   exactly (its line ends never made Windows' own: a PEM reader such as promptfoo's matches
+#   "-----BEGIN CERTIFICATE-----\n"); {} for none.
 def _write_account_files(m, plan, scratch: Path) -> dict[str, Path]:
     from harness.entries import accounts
 
@@ -1516,14 +1645,14 @@ def _write_account_files(m, plan, scratch: Path) -> dict[str, Path]:
     if not files:
         return {}
     folder = Path(scratch).resolve() / "account-files"
-    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    file_lock.mkdir_private(folder, parents=True, exist_ok=True)
     out: dict[str, Path] = {}
     for name, content in files.items():
         # (A certificate and its key, PEM, as .pem; a service account's JSON as .json.)
         pem = content.lstrip().startswith("-----BEGIN")
         target = folder / f"{name.lower()}{'.pem' if pem else '.json'}"
         fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | file_lock.NOFOLLOW, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
             fh.write(content)
         out[name] = target
     return out
@@ -1545,7 +1674,7 @@ def _write_accounts_env(m, plan, scratch: Path) -> Path | None:
     if any("\n" in v or "\r" in v for v in keys.values()):
         raise EntryRefused("a saved key of {name}'s accounts is not one line; connect it "
                            "again on its page", name=m.name)
-    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    file_lock.mkdir_private(target.parent, parents=True, exist_ok=True)
     fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | file_lock.NOFOLLOW, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write("".join(f"{k}={v}\n" for k, v in sorted(keys.items())))
@@ -2111,7 +2240,7 @@ class _BrowserRun:
             # Where it is now, so the run's safety check still knows it was downloaded.
             browser_relay.Record(Path(self.request["record"]), entry_id=self.entry_id).add(
                 {"kind": "download", "status": "handed_on", "guid": guid, "path": str(target)})
-        shutil.rmtree(src, ignore_errors=True)
+        file_lock.rmtree(src, ignore_errors=True)
 
 
 # Returns: The _BrowserRun of an entry run whose manifest (or its pack's) needs a browser, or

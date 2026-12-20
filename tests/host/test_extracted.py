@@ -23,7 +23,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from harness.entries import registry
+from harness.entries import install, registry
 from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.haskap_agents import catalog_view, planner
@@ -105,12 +105,14 @@ def test_an_extracted_node_exports_to_agent_spec_and_imports_back():
 def _ctx(tmp_path: Path, model: str = "openai/gpt-x") -> RunContext:
     e = registry.get("mini-swe-agent")
     inst = tmp_path / "inst"
-    (inst / "venv" / "bin").mkdir(parents=True)
-    (inst / "venv" / "bin" / "python").write_text("")
+    # (Its environment's Python where this computer's venv has it: Scripts\python.exe on Windows.)
+    python = install.venv_python(inst / "venv")
+    python.parent.mkdir(parents=True)
+    python.write_text("", encoding="utf-8")
     folder = tmp_path / "node"
     for d in ("workspace", "outputs", "scratch", "inputs"):
         (folder / d).mkdir(parents=True)
-    (folder / "inputs" / "task.md").write_text("Fix greet.")
+    (folder / "inputs" / "task.md").write_text("Fix greet.", encoding="utf-8")
     point = next(p for p in e.manifest.entry_points if p.id == "solve")
     return RunContext(entry=e, entry_point=point, install_dir=inst,
                       workspace=folder / "workspace", outputs_dir=folder / "outputs",
@@ -125,22 +127,27 @@ def test_the_runner_launches_the_entrys_own_plan_with_the_staged_reference_execu
     own = entry_run.load_runner(ctx.entry).prepare(ctx)
     plan = hx.Runner(agent, {"step_limit": 5}).prepare(ctx)
     staged = tmp_path / "node" / hx.STAGED
-    assert plan.argv == (str(ctx.install_dir / "venv" / "bin" / "python"), "-I",
+    assert plan.argv == (str(install.venv_python(ctx.install_dir / "venv")), "-I",
                          str(staged / hx.MAIN_NAME), str(staged))
     # The entry's own environment (its grant token, its settings), working directory and
-    # binds, plus the staged folder and the in-jail helpers, read-only.
-    assert plan.env == own.env and plan.chdir == own.chdir and plan.rw == own.rw
+    # binds, plus the staged folder and the in-jail helpers, read-only. On Windows the proxy's
+    # address is in its environment too (hx.BASE_ENV), as Windows' jail puts the way out's real
+    # port there and never in a file, and the staged request names that variable.
+    base = "http://127.0.0.1:18080"
+    windows = sys.platform == "win32"
+    assert plan.env == {**own.env, **({hx.BASE_ENV: base} if windows else {})}
+    assert plan.chdir == own.chdir and plan.rw == own.rw
     assert set(own.ro) <= set(plan.ro) and staged in plan.ro
     root = harness_root()
     for rel in hx.RUNTIME_FILES:
         assert (staged / rel).read_bytes() == (root / rel).read_bytes()
     assert (staged / hx.MAIN_NAME).read_bytes() == hx.MAIN.read_bytes()
     assert hashlib.sha256((staged / "spec.json").read_bytes()).hexdigest() == agent.sha256
-    req = json.loads((staged / "request.json").read_text())
+    req = json.loads((staged / "request.json").read_text(encoding="utf-8"))
     assert req["inputs"] == {"task": "Fix greet."}
     assert req["settings"] == {"step_limit": 5, "cwd": str(ctx.workspace)}
     assert req["client"] == {"kind": "litellm", "model": "openai/gpt-x",
-                             "api_base": "http://127.0.0.1:18080",
+                             "api_base": "{env:" + hx.BASE_ENV + "}" if windows else base,
                              "cache_control": ["anthropic", "claude", "opus", "sonnet"]}
     assert req["trajectory"] == str(ctx.outputs_dir / "trajectory.traj.json")
     assert req["credit"]["commit"] == agent.meta["provenance"]["commit"]
@@ -151,7 +158,8 @@ def test_the_runner_launches_the_entrys_own_plan_with_the_staged_reference_execu
 def test_the_in_jail_client_marks_the_cache_as_mini_swe_agents_client_does(monkeypatch):
     # (No bytecode is written into the upstream copy, whose tree hash would then differ.)
     monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    path = (harness_root() / "catalog_upstream" / "mini-swe-agent" / "src" / "minisweagent" / "models"
+    # (From its source where Haskap keeps it, which need not be this checkout's catalog_upstream.)
+    path = (registry.get("mini-swe-agent").source_dir / "src" / "minisweagent" / "models"
             / "utils" / "cache_control.py")
     spec = importlib.util.spec_from_file_location("mswea_cache_control", path)
     mod = importlib.util.module_from_spec(spec)

@@ -5,7 +5,8 @@
 #   scripts); Claude Code given one plugin folder each, as its marketplace installs it, with
 #   its skills, agents, commands, Workflow scripts (the Workflow tool allowed, every agent a
 #   script starts on the run's model) and hooks, each command hook run through Haskap's
-#   command check first (adapters/_shared/injail/hook_check.py); Codex given the agents as
+#   command check first (adapters/_shared/injail/hook_check.py; on Windows its Windows form,
+#   windows_hook_check.py, which runs the hook's line in BusyBox's sh); Codex given the agents as
 #   agent roles and OpenCode as agents, with its commands; and, with the pinned Claude Code
 #   installed, a jailed run against a stand-in that lists every command and agent in its init,
 #   runs gh-cli's hooks through the check and starts one of fp-check's agents as shipped.
@@ -15,10 +16,13 @@
 
 from __future__ import annotations
 
+import base64
 import json
+import os
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import tomllib
@@ -35,6 +39,20 @@ from tests.entries.test_skill_packs import _claude_plan, _ctx, _flag
 ID = "trail-of-bits-skills"
 SHARED = harness_root() / "adapters" / "_shared" / "injail"
 HOOK_CHECK = SHARED / "hook_check.py"
+WINDOWS_HOOK_CHECK = SHARED / "windows_hook_check.py"
+
+
+# Returns: Why a plugin hook cannot run on this computer ("" when it can): on Windows its line
+#   runs in the pinned BusyBox's sh.
+def _no_hook_shell() -> str:
+    from harness.runtime import toolchains
+
+    if sys.platform == "win32" and toolchains.busybox() is None:
+        return "BusyBox, the shell a plugin hook runs in on Windows, is not installed"
+    return ""
+
+
+NEEDS_HOOK_SHELL = pytest.mark.skipif(bool(_no_hook_shell()), reason=_no_hook_shell() or "ready")
 COMMANDS = {"burpsuite-project-parser:burp-search", "constant-time-analysis:ct-check",
             "differential-review:diff-review", "entry-point-analyzer:entry-points",
             "firebase-apk-scanner:scan-apk", "git-cleanup:git-cleanup",
@@ -63,7 +81,10 @@ def test_its_plugins_are_read_whole_from_the_pinned_source():
     assert {p.name for p in plugins if p.hooks} == {"fp-check", "gh-cli", "modern-python"}
     assert packs.plugin_problems(e) == [] and packs.problems(e) == []
     by, rest = packs.skills_by_plugin(plugins, packs.skills(e))
-    assert rest == () and sum(len(v) for v in by.values()) == len(e.manifest.pack.skills)
+    # Each skill offered on this computer is in a plugin; the rest are offered elsewhere alone.
+    here = [s for s in e.manifest.pack.skills if packs.offered_here(e.manifest, s)]
+    assert rest == () and sum(len(v) for v in by.values()) == len(here)
+    assert len(e.manifest.pack.skills) - len(here) == (4 if sys.platform == "win32" else 0)
     # A plugin's other folders are given as they are: insecure-defaults' references corpus.
     named = dict(next(p for p in plugins if p.name == "insecure-defaults").parts)
     assert {"commands", "workflows", "references"} <= set(named)
@@ -86,18 +107,18 @@ def _one_plugin(tmp_path: Path, *, command: str = "", hooks: dict | None = None,
     e = _entry()
     root = tmp_path / "src" / "plugins" / "demo"
     (root / ".claude-plugin").mkdir(parents=True)
-    (root / ".claude-plugin" / "plugin.json").write_text('{"name": "demo"}')
+    (root / ".claude-plugin" / "plugin.json").write_text('{"name": "demo"}', encoding="utf-8")
     (root / "scripts").mkdir()
-    (root / "scripts" / "run.sh").write_text("echo ok\n")
+    (root / "scripts" / "run.sh").write_text("echo ok\n", encoding="utf-8")
     if command:
         (root / "commands").mkdir()
-        (root / "commands" / "go.md").write_text(f"---\n{command}\n---\nGo $ARGUMENTS.\n")
+        (root / "commands" / "go.md").write_text(f"---\n{command}\n---\nGo $ARGUMENTS.\n", encoding="utf-8")
     if agent:
         (root / "agents").mkdir()
-        (root / "agents" / "a.md").write_text(f"---\n{agent}\n---\nAn agent.\n")
+        (root / "agents" / "a.md").write_text(f"---\n{agent}\n---\nAn agent.\n", encoding="utf-8")
     if hooks is not None:
         (root / "hooks").mkdir()
-        (root / "hooks" / "hooks.json").write_text(json.dumps({"hooks": hooks}))
+        (root / "hooks" / "hooks.json").write_text(json.dumps({"hooks": hooks}), encoding="utf-8")
     m = e.manifest.model_copy(update={"pack": e.manifest.pack.model_copy(
         update={"plugins": ("plugins/demo",)})})
     return registry.Entry(manifest=m, adapter_dir=e.adapter_dir, source_dir=tmp_path / "src")
@@ -129,25 +150,36 @@ def test_sound_parts_of_a_plugin_pass(tmp_path):
     assert packs.plugin_problems(ok) == []
 
 
+@NEEDS_HOOK_SHELL
 def test_each_command_hook_is_run_through_haskaps_check():
     from adapters._shared.injail import helper_bin
+    from adapters._shared.injail.claude_settings import windows_hook
+    from harness.runtime import toolchains
 
     gh = next(p for p in packs.pack_plugins(_entry()) if p.name == "gh-cli")
     doc = packs.checked_hooks(gh, SHARED)
-    original = json.loads((gh.hooks / "hooks.json").read_text())
+    original = json.loads((gh.hooks / "hooks.json").read_text(encoding="utf-8"))
     # Started as Haskap starts its helpers here (helper_bin): `/usr/bin/python3 -I <script>`, or
     # the native haskap-helper with the script where one is built and current; either names
-    # hook_check.py.
+    # hook_check.py. On Windows the PowerShell line that runs windows_hook_check.py on Haskap's
+    # own interpreter, told BusyBox's sh, the plugin's folder and the command base64-encoded.
     check = helper_bin.command(HOOK_CHECK, SHARED, "--")
     assert str(HOOK_CHECK) in check
     for event, groups in doc["hooks"].items():
         for i, group in enumerate(groups):
             for j, h in enumerate(group["hooks"]):
                 was = original["hooks"][event][i]["hooks"][j]["command"]
+                if sys.platform == "win32":
+                    assert h["shell"] == "powershell"
+                    assert h["command"] == windows_hook(packs.windows_hook_line(
+                        sys.executable, SHARED, toolchains.busybox(), gh.hooks.parent, was))
+                    assert '"' not in h["command"] or '"' not in was
+                    continue
+                assert "shell" not in h
                 assert h["command"].startswith(f"{check} ")
                 assert h["command"].endswith(was.replace("'", "'\"'\"'") + "'")
     fp = next(p for p in packs.pack_plugins(_entry()) if p.name == "fp-check")
-    assert packs.checked_hooks(fp, SHARED) == json.loads((fp.hooks / "hooks.json").read_text())
+    assert packs.checked_hooks(fp, SHARED) == json.loads((fp.hooks / "hooks.json").read_text(encoding="utf-8"))
 
 
 # A risk service in this process: refuses commands holding "refuse-me", records each.
@@ -162,26 +194,37 @@ class _Checker:
         return risk_checker.Decision(ok, "fine" if ok else "not this one")
 
 
+# Runs plugin hook ``command`` through Haskap's check as Claude Code would (hook_check.py by
+#   /usr/bin/python3; on Windows windows_hook_check.py by this interpreter, with BusyBox's sh),
+#   given a session's JSON on stdin and the run's risk socket ``sock``.
+# Returns: The finished process.
 def _hook(tmp_path: Path, command: str, sock: Path) -> subprocess.CompletedProcess:
-    return subprocess.run(["/usr/bin/python3", "-I", str(HOOK_CHECK), str(SHARED), "--",
-                           command], input='{"session_id": "s1"}', capture_output=True,
-                          text=True, timeout=30, check=False, cwd=tmp_path,
-                          env={"PATH": "/usr/bin:/bin", "TMPDIR": str(tmp_path),
-                               "HASKAP_RISK_SOCKET": str(sock),
-                               "CLAUDE_PLUGIN_ROOT": str(tmp_path / "plugin")})
+    env = {"PATH": "/usr/bin:/bin", "TMPDIR": str(tmp_path), "HASKAP_RISK_SOCKET": str(sock),
+           "CLAUDE_PLUGIN_ROOT": str(tmp_path / "plugin")}
+    argv = ["/usr/bin/python3", "-I", str(HOOK_CHECK), str(SHARED), "--", command]
+    if sys.platform == "win32":
+        from harness.runtime import toolchains
+
+        env.update(PATH=os.environ.get("PATH", ""), SYSTEMROOT=os.environ.get("SYSTEMROOT", ""))
+        argv = list(packs.windows_hook_line(sys.executable, SHARED, toolchains.busybox(),
+                                            tmp_path / "plugin", command))
+    return subprocess.run(argv, input='{"session_id": "s1"}', capture_output=True, text=True,
+                          timeout=60, check=False, cwd=tmp_path, env=env)
 
 
+@NEEDS_HOOK_SHELL
 def test_hook_check_asks_first_then_runs_the_hook_unchanged(tmp_path):
     from harness.entries.risk_service import RiskService
 
     sock = Path(tempfile.mkdtemp(prefix="hxk-", dir="/tmp")) / "risk.sock"
     service = RiskService(sock, _Checker(), agent=ID).start()
     _Checker.asked = []
+    root = str(tmp_path / "plugin")
     try:
         cmd = 'cat; echo " root=${CLAUDE_PLUGIN_ROOT:-.}"'
         r = _hook(tmp_path, cmd, sock)
-        assert r.returncode == 0 and r.stdout == f'{{"session_id": "s1"}} root={tmp_path}/plugin\n'
-        assert _Checker.asked == [f'cat; echo " root={tmp_path}/plugin"']
+        assert r.returncode == 0 and r.stdout == f'{{"session_id": "s1"}} root={root}\n', r
+        assert _Checker.asked == [f'cat; echo " root={root}"']
         # Allowed once, it is not asked about again in this session.
         assert _hook(tmp_path, cmd, sock).returncode == 0 and len(_Checker.asked) == 1
         r = _hook(tmp_path, "echo refuse-me > out.txt", sock)
@@ -195,6 +238,17 @@ def test_hook_check_asks_first_then_runs_the_hook_unchanged(tmp_path):
     assert r.returncode == 2 and not (tmp_path / "out2.txt").exists()
 
 
+# Returns: Whether ``place`` is put there as skills.link_to puts it: a link, or on Windows a
+#   junction for a folder and a copy of the file in ``source`` for a file (Windows makes no link
+#   without a privilege a person rarely holds).
+def _linked(place: Path, source: Path | None = None) -> bool:
+    if sys.platform != "win32":
+        return place.is_symlink()
+    if place.is_dir():
+        return place.is_junction()
+    return source is not None and place.read_bytes() == (source / place.name).read_bytes()
+
+
 def test_claude_code_is_given_each_plugin_whole(tmp_path, monkeypatch):
     ctx, plan = _claude_plan(tmp_path, monkeypatch, ID)
     argv = list(plan.argv)
@@ -203,16 +257,16 @@ def test_claude_code_is_given_each_plugin_whole(tmp_path, monkeypatch):
     assert len(plugins) == 47 and all(d.parent == ctx.scratch / "pack-plugins"
                                       for d in plugins.values())
     fp = plugins["fp-check"]
-    assert json.loads((fp / ".claude-plugin" / "plugin.json").read_text()) == {
+    assert json.loads((fp / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")) == {
         "name": "fp-check"}
     src = (_entry().source_dir / "plugins" / "fp-check").resolve()
     assert (fp / "agents").resolve() == src / "agents"
     assert sorted(p.name for p in (fp / "skills").iterdir()) == ["fp-check"]
     ins = plugins["insecure-defaults"]
-    assert (ins / "workflows").is_symlink() and (ins / "references").is_symlink()
+    assert _linked(ins / "workflows") and _linked(ins / "references")
     gh = plugins["gh-cli"] / "hooks"
-    assert not gh.is_symlink() and (gh / "setup-shims.sh").is_symlink()
-    assert "hook_check.py" in (gh / "hooks.json").read_text()
+    assert not _linked(gh) and _linked(gh / "setup-shims.sh", src.parent / "gh-cli" / "hooks")
+    assert "hook_check.py" in (gh / "hooks.json").read_text(encoding="utf-8")
     # The pack's own plugin holds no skill of these plugins.
     assert not any((dirs[0] / "skills").iterdir())
     tools = _flag(argv, "--allowedTools").split(",")
@@ -237,7 +291,7 @@ def test_codex_is_given_the_agents_as_agent_roles(tmp_path, monkeypatch):
     ctx = _ctx(tmp_path, "codex", "api_key", "openai/gpt-5.5", ID)
     plan = runner.RUNNER.prepare(ctx)
     home = Path(plan.env["CODEX_HOME"])
-    roles = {tomllib.loads(f.read_text())["name"]: tomllib.loads(f.read_text())
+    roles = {tomllib.loads(f.read_text(encoding="utf-8"))["name"]: tomllib.loads(f.read_text(encoding="utf-8"))
              for f in (home / "agents").glob("*.toml")}
     assert set(roles) == _agents()
     role = roles["fp-check:data-flow-analyzer"]
@@ -257,7 +311,9 @@ def test_opencode_is_given_the_agents_and_commands(tmp_path):
     assert poc["mode"] == "subagent" and "model" not in poc and poc["system"]
     assert set(parts["commands"]) == COMMANDS
     audit = parts["commands"]["insecure-defaults:audit"]["template"]
-    assert "${CLAUDE_PLUGIN_ROOT}" not in audit and "/plugins/insecure-defaults/references" in audit
+    # The plugin's folder as this computer writes it, then the command's own "/references".
+    assert ("${CLAUDE_PLUGIN_ROOT}" not in audit
+            and f"{os.sep}plugins{os.sep}insecure-defaults/references" in audit)
     assert runner._narrowed("Read, Grep") == {"permissions": [
         {"action": "shell", "resource": "*", "effect": "deny"},
         {"action": "edit", "resource": "*", "effect": "deny"}]}
@@ -340,7 +396,7 @@ def test_the_jailed_claude_code_lists_every_command_and_agent_and_runs_one(tmp_p
     ws = tmp_path / "ws"
     ws.mkdir()
     task = tmp_path / "task.md"
-    task.write_text("Check whether the bug in main.c is a false positive.\n")
+    task.write_text("Check whether the bug in main.c is a false positive.\n", encoding="utf-8")
     ptmp = Path(tempfile.mkdtemp(prefix="hxp-", dir="/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[tmp_path]).start()
     _Checker.asked = []
@@ -356,7 +412,7 @@ def test_the_jailed_claude_code_lists_every_command_and_agent_and_runs_one(tmp_p
         stand.close()
         shutil.rmtree(ptmp, ignore_errors=True)
     assert outcome.status == "completed", outcome
-    lines = [json.loads(x) for x in (tmp_path / "scratch" / "claude-stream.jsonl").read_text()
+    lines = [json.loads(x) for x in (tmp_path / "scratch" / "claude-stream.jsonl").read_text(encoding="utf-8")
              .splitlines() if x.startswith("{")]
     init = next(d for d in lines if d.get("subtype") == "init")
     assert _agents() <= set(init["agents"])
@@ -377,14 +433,129 @@ def test_the_jailed_claude_code_lists_every_command_and_agent_and_runs_one(tmp_p
 
 
 # Haskap's check is one word to the shell however its folder is named: an installed app's
-# (/Applications/Haskap OSS.app on a Mac) or a checkout under a folder with a space in its name.
-def test_a_hooks_check_survives_a_folder_with_a_space(tmp_path):
+# (/Applications/Haskap OSS.app on a Mac) or a checkout under a folder with a space in its name;
+# on Windows each part one quoted word of the PowerShell line.
+def test_a_hooks_check_survives_a_folder_with_a_space(tmp_path, monkeypatch):
+    from adapters._shared.injail.claude_settings import windows_hook
+    from harness.runtime import toolchains
+
     shared = tmp_path / "Haskap OSS.app" / "injail"
+    busybox = tmp_path / "Busy Box" / "busybox.exe"
+    monkeypatch.setattr(toolchains, "busybox", lambda: busybox)
     doc = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
         {"type": "command", "command": "echo 'it ran'"}]}]}}
     command = packs.checked_hooks_of(tmp_path, shared, doc)["hooks"]["PreToolUse"][0]["hooks"][0]
+    if sys.platform == "win32":
+        assert command["shell"] == "powershell"
+        assert command["command"] == windows_hook(packs.windows_hook_line(
+            sys.executable, shared, busybox, tmp_path.parent, "echo 'it ran'"))
+        assert f"'{shared / 'windows_hook_check.py'}'" in command["command"]
+        assert "'" + base64.b64encode(b"echo 'it ran'").decode() + "'" in command["command"]
+        return
     assert shlex.split(command["command"]) == [
         "/usr/bin/python3", "-I", str(shared / "hook_check.py"), str(shared), "--", "echo 'it ran'"]
+
+
+# On Windows, through Windows PowerShell as Claude Code runs it, a hook's line holding double
+# quotes reaches BusyBox's sh as it was (PowerShell 5.1 passes a program an argument without its
+# double quotes), and the hook is given its plugin's folder as CLAUDE_PLUGIN_ROOT when Claude
+# Code's environment holds none.
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell")
+@NEEDS_HOOK_SHELL
+def test_a_windows_hook_line_reaches_its_shell_as_written(tmp_path):
+    from adapters._shared.injail.claude_settings import windows_hook
+    from harness.entries.risk_service import RiskService
+    from harness.runtime import toolchains
+
+    sock = Path(tempfile.mkdtemp(prefix="hxk-")) / "risk.sock"
+    service = RiskService(sock, _Checker(), agent=ID).start()
+    plugin = tmp_path / "my plugin"
+    plugin.mkdir()
+    (plugin / "say.sh").write_text('printf "[%s]" "$1"\n', encoding="utf-8")
+    line = windows_hook(packs.windows_hook_line(
+        sys.executable, SHARED, toolchains.busybox(), plugin,
+        'sh "${CLAUDE_PLUGIN_ROOT}/say.sh" "two words"'))
+    env = {k: v for k, v in os.environ.items() if k.upper() != "CLAUDE_PLUGIN_ROOT"}
+    env.update(TMPDIR=str(tmp_path), HASKAP_RISK_SOCKET=str(sock))
+    powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / \
+        "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    try:
+        r = subprocess.run([str(powershell), "-NoProfile", "-NonInteractive", "-Command", line],
+                           capture_output=True, text=True, timeout=120, check=False,
+                           cwd=tmp_path, env=env, stdin=subprocess.DEVNULL)
+    finally:
+        service.close()
+        shutil.rmtree(sock.parent, ignore_errors=True)
+    assert r.returncode == 0 and r.stdout == "[two words]", (r.stdout, r.stderr[-2000:])
+    assert _Checker.asked[-1] == f'sh "{plugin}/say.sh" "two words"'
+
+
+# A pack's own bash for Windows (pack.platform_tools windows-x64 bash) is named on each of its
+# hooks' lines after the command, and windows_hook_check.py reads it back: the shell's PATH then
+# starts with its folder and BusyBox runs a `bash` of the line as that program, not its applet
+# (nor Windows' own bash.exe, WSL's). A line without one, or a bash that is not a file, leaves the
+# rest of the environment as it was. Either way Haskap's own interpreter's folder comes last on
+# that PATH (once), so a hook script's `python` finds it, as a Linux jail's /usr/bin has python3.
+def test_a_packs_own_bash_reaches_its_hooks_shell(tmp_path, monkeypatch):
+    from adapters._shared.injail import windows_hook_check as check
+    from harness.runtime import toolchains
+
+    bash = tmp_path / "msys2" / "usr" / "bin" / "bash.exe"
+    bash.parent.mkdir(parents=True)
+    bash.write_bytes(b"")
+    busybox = tmp_path / "busybox.exe"
+    monkeypatch.setattr(toolchains, "busybox", lambda: busybox)
+    doc = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": 'bash "a b.sh"'}]}]}}
+    line = packs.windows_hook_line("py", SHARED, busybox, tmp_path, 'bash "a b.sh"', bash=bash)
+    assert line[-2:] == ("--bash", str(bash))
+    assert check._parsed(list(line[4:])) == (str(busybox), str(tmp_path), 'bash "a b.sh"',
+                                              str(bash))
+    assert check._parsed(list(line[4:-2])) == (str(busybox), str(tmp_path), 'bash "a b.sh"', "")
+    assert check._parsed(list(line[4:-1])) is None
+    if sys.platform == "win32":
+        got = packs.checked_hooks_of(tmp_path, SHARED, doc, bash=bash)
+        assert f"'--bash' '{bash}'" in got["hooks"]["Stop"][0]["hooks"][0]["command"]
+    py = str(tmp_path / "Python" / "python.exe")
+    here = str(Path(py).parent)
+    env = check.shell_env({"PATH": "C:\\Windows\\System32", "X": "1"}, str(bash), py)
+    assert env == {"PATH": os.pathsep.join([str(bash.parent), "C:\\Windows\\System32", here]),
+                   "X": "1", "BB_OVERRIDE_APPLETS": "bash"}
+    assert check.shell_env({"PATH": "p"}, "", py) == {"PATH": f"p{os.pathsep}{here}"}
+    assert check.shell_env({"PATH": "p"}, str(tmp_path / "none.exe"), py) == {
+        "PATH": f"p{os.pathsep}{here}"}
+    assert check.shell_env({"PATH": here}, "", py) == {"PATH": here}
+    assert check.shell_env({}, "", py) == {"PATH": here}
+    # By default, the base installation of the interpreter running it.
+    base = os.path.dirname(getattr(sys, "_base_executable", "") or sys.executable)
+    assert check.shell_env({"PATH": "p"}, "")["PATH"].split(os.pathsep)[-1] == base
+
+
+# Where a pack names no bash for Windows (or off Windows), its hooks name none.
+def test_a_pack_without_its_own_bash_gives_its_hooks_none(monkeypatch):
+    from adapters._shared import skills
+    from harness.entries import registry
+
+    pack = registry.get(ID)
+    assert skills.windows_bash(None) is None
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert skills.windows_bash(pack) is None
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(packs, "tools", lambda p: (Path("x"), (("pandoc", Path("p.exe")),)))
+    assert skills.windows_bash(pack) is None
+    monkeypatch.setattr(packs, "tools", lambda p: (Path("x"), (("bash", Path("b.exe")),)))
+    assert skills.windows_bash(pack) == Path("b.exe")
+
+
+# On Windows a plugin's hooks need BusyBox's sh: without it they are refused, never given unchecked
+# or left to a shell that is not there.
+def test_without_busybox_a_windows_plugin_hook_is_refused(tmp_path, monkeypatch):
+    from harness.runtime import toolchains
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(toolchains, "busybox", lambda: None)
+    doc = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+    with pytest.raises(ValueError, match="BusyBox"):
+        packs.checked_hooks_of(tmp_path, SHARED, doc)
 
 
 # Claude Code's reading of a plugin's commands and agents (packs.plugin_commands,

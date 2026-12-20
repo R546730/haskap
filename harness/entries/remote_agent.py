@@ -53,7 +53,6 @@ import hashlib
 import json
 import os
 import platform
-import resource
 import shutil
 import signal
 import stat
@@ -155,7 +154,7 @@ def _literal() -> tuple:
     if _LITERAL is None:
         try:
             said = subprocess.run([shutil.which("systemd-run") or "systemd-run", "--help"],
-                                  capture_output=True, text=True, timeout=30, check=False,
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, check=False,
                                   env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin"}).stdout
         except (OSError, subprocess.TimeoutExpired):
             said = ""
@@ -214,7 +213,7 @@ def _binfmt() -> tuple:
             os.unshare(os.CLONE_NEWUSER | os.CLONE_NEWNS)
             for name, text in (("setgroups", "deny"), ("uid_map", f"0 {uid} 1"),
                                ("gid_map", f"0 {gid} 1")):
-                with open(f"/proc/self/{name}", "w") as f:
+                with open(f"/proc/self/{name}", "w", encoding="utf-8") as f:
                     f.write(text)
             libc = ctypes.CDLL(None, use_errno=True)
             libc.mount.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p,
@@ -279,7 +278,10 @@ def probe(root: str) -> int:
         "python_path": sys.executable, "system_python": os.access("/usr/bin/python3", os.X_OK),
         "tar_filter": hasattr(tarfile, "data_filter"), "bwrap": bwrap, "bwrap_works": works,
         "bwrap_problem": why, "notify": _notify(), "home": home, "root": root,
-        "uid": os.getuid(), "gid": os.getgid(), "scope": scope, "scope_problem": scope_why,
+        # (None on a computer without them, Windows: its probe says no bwrap, and Haskap
+        # refuses it with that.)
+        "uid": getattr(os, "getuid", lambda: None)(),
+        "gid": getattr(os, "getgid", lambda: None)(), "scope": scope, "scope_problem": scope_why,
         "xvfb": os.access(SYSTEM_XVFB, os.X_OK), "binfmt": binfmt,
         "binfmt_problem": binfmt_why, "docker": _docker_socket()}))
     return 0
@@ -354,7 +356,7 @@ def pack(paths: list[str]) -> int:
 # archive's sha256 and each regular file's, by its name in the tar.
 def packto(dest: str, paths: list[str]) -> int:
     files = {}
-    fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
     with os.fdopen(fd, "wb") as fh, tarfile.open(fileobj=fh, mode="w") as tar:
         for i, p in enumerate(paths):
             if not os.path.lexists(p):
@@ -671,7 +673,7 @@ class _Watch:
     def _ctl(self, *args: str) -> str:
         try:
             return subprocess.run(["systemctl", "--user", *args], capture_output=True,
-                                  text=True, timeout=10, check=False,
+                                  text=True, encoding="utf-8", errors="replace", timeout=10, check=False,
                                   env={"PATH": "/usr/bin:/bin", **_bus_env()}).stdout
         except (OSError, subprocess.TimeoutExpired):
             return ""
@@ -685,16 +687,16 @@ class _Watch:
             return
         base = "/sys/fs/cgroup/" + self._cg.lstrip("/")
         try:
-            with open(base + "/memory.peak") as fh:
+            with open(base + "/memory.peak", encoding="utf-8") as fh:
                 self.peak = max(self.peak, int(fh.read().strip() or 0))
         except (OSError, ValueError):
             try:
-                with open(base + "/memory.current") as fh:
+                with open(base + "/memory.current", encoding="utf-8") as fh:
                     self.peak = max(self.peak, int(fh.read().strip() or 0))
             except (OSError, ValueError):
                 pass
         try:
-            with open(base + "/memory.events") as fh:
+            with open(base + "/memory.events", encoding="utf-8") as fh:
                 for line in fh:
                     k, _, v = line.partition(" ")
                     if k == "oom_kill" and int(v or 0) > 0:
@@ -972,7 +974,9 @@ def _start_appliance(spec: dict) -> None:
 
 # Relays TCP on ``listen_port`` (all interfaces, so the machine's Docker containers reach it at the
 # host gateway) to the way-out Unix socket ``way_out`` (the run's one way out, tunnelled home).
-def _appliance_egress_relay(listen_port: int, way_out: str) -> None:
+# Returns: Its listening socket (closing it ends the relay: Haskap's broker on a saved machine
+#   run from Windows closes it when the launch is undone, harness.entries.broker._appliance_here).
+def _appliance_egress_relay(listen_port: int, way_out: str):
     import socket
 
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -1019,6 +1023,7 @@ def _appliance_egress_relay(listen_port: int, way_out: str) -> None:
             threading.Thread(target=serve, args=(conn,), daemon=True).start()
 
     threading.Thread(target=loop, daemon=True).start()
+    return srv
 
 
 # Starts the service stack a request names (harness.runtime.service_stack, from the kit, its
@@ -1288,9 +1293,19 @@ def run() -> int:
 
 def main(argv: list) -> int:
     # No core dump, from this agent or anything it starts (the jail and its X server inherit
-    # the limit, soft and hard): one would hold the memory of a run and its tokens.
-    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    # the limit, soft and hard): one would hold the memory of a run and its tokens. A computer
+    # without POSIX limits (Windows) is answered only its probe, which says it has no
+    # bubblewrap (Haskap refuses it as a machine with that); nothing else runs there.
     cmd, args = (argv[0], argv[1:]) if argv else ("", [])
+    try:
+        import resource
+    except ImportError:
+        if cmd == "probe":
+            return probe(args[0] if args else "")
+        print("remote_agent.py runs only on a Linux machine (this one has no POSIX limits)",
+              file=sys.stderr)
+        return 2
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     if cmd == "probe":
         return probe(args[0] if args else "")
     if cmd == "have" and len(args) == 2:

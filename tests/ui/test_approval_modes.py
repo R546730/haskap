@@ -74,8 +74,10 @@ def test_the_mode_defaults_to_ask_is_saved_and_has_a_history(monkeypatch):
     assert not out["ok"] and not aps.current()["saved"]
     t0 = time.time()
     assert aps.save("auto_checks")["ok"]
-    time.sleep(0.01)
+    # (Windows' clock moves in steps of about 16 ms: t1 falls strictly between the two saves.)
+    time.sleep(0.05)
     t1 = time.time()
+    time.sleep(0.05)
     assert aps.save("full_auto")["ok"]
     assert aps.current()["mode"] == "full_auto"
     assert aps.mode_at(t0 - 1) == "ask"

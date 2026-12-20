@@ -58,7 +58,6 @@
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import json
 import os
 import re
@@ -69,6 +68,7 @@ from pathlib import Path
 from harness.entries import mcp_oauth
 from harness.entries.mcp_oauth import OAuth
 from harness.paths import config_dir, guard_write
+from harness.runtime import file_lock
 
 
 @dataclass(frozen=True)
@@ -1496,7 +1496,20 @@ ACCOUNTS.update({a.id: a for a in (
 
 # Returns: The file the accounts are kept in (hidden from every sandbox).
 def store_path() -> Path:
+    if _STORE:
+        return _STORE[-1]
     return config_dir() / "entry-accounts.json"
+
+
+# The accounts store this process reads in place of the person's (use_store), or none.
+_STORE: list[Path] = []
+
+
+# Makes this process read its accounts from ``path``: on a saved machine run from Windows,
+# Haskap's Linux side there (harness.machines.vm_guest) reads the run's own store, whose keys are
+# placeholders (harness.machines.vm_session: the keys stay on the computer the run belongs to).
+def use_store(path: Path) -> None:
+    _STORE[:] = [Path(path)]
 
 
 def _read() -> dict:
@@ -1516,12 +1529,12 @@ def _write(accounts: dict) -> None:
     os.chmod(path.parent, 0o700)
     fd, tmp = tempfile.mkstemp(prefix=".tmp-", dir=path.parent)
     try:
-        os.fchmod(fd, 0o600)
+        file_lock.fchmod(fd, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump({"accounts": accounts}, fh, indent=1, sort_keys=True)
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(tmp, path)
+        file_lock.replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
@@ -1532,13 +1545,13 @@ def _locked():
     lock = store_path().with_suffix(".lock")
     guard_write(lock)
     lock.parent.mkdir(parents=True, exist_ok=True)
-    with open(lock, "a") as fh:
+    with open(lock, "a", encoding="utf-8") as fh:
         os.chmod(lock, 0o600)
-        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+        file_lock.flock(fh.fileno(), file_lock.LOCK_EX)
         try:
             yield
         finally:
-            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            file_lock.flock(fh.fileno(), file_lock.LOCK_UN)
 
 
 def _account(account_id: str) -> Account:

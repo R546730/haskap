@@ -23,11 +23,22 @@ import os
 import sys
 from pathlib import Path
 
+
+# Returns: browser-harness's folder ``name`` for its daemon's socket: in the jail's own short
+#   /tmp; on Windows, where /tmp is C:\tmp, which no jail may write, in the jail's own short
+#   temporary folder (TEMP) instead.
+def _runtime_dir(name: str) -> str:
+    if sys.platform == "win32":
+        return os.path.join(os.environ.get("TEMP") or os.environ.get("TMP") or ".", name)
+    return f"/tmp/{name}"
+
+
 # Its own settings: nothing sent home, nothing looked up, and browser-harness's daemon socket in
-# the jail's own short /tmp (a Unix socket's path is capped at 108 bytes), apart from the MCP
-# server's.
+# the jail's own short /tmp (a Unix socket's path is capped at 108 bytes; _runtime_dir), apart
+# from the MCP server's.
 QUIET = {"ANONYMIZED_TELEMETRY": "false", "BROWSER_USE_NO_UPDATE_CHECK": "1",
-         "DO_NOT_TRACK": "1", "BH_UPDATE_CHECK": "0", "BH_RUNTIME_DIR": "/tmp/haskap-bh-cli"}
+         "DO_NOT_TRACK": "1", "BH_UPDATE_CHECK": "0",
+         "BH_RUNTIME_DIR": _runtime_dir("haskap-bh-cli")}
 # The pinned source, beside the adapter: catalog_upstream/browser-use.
 SOURCE = Path(__file__).resolve().parents[3] / "catalog_upstream" / "browser-use"
 

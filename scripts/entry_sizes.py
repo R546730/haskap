@@ -33,6 +33,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from harness.entries import install, registry, sizes
+from harness.runtime.run_env import subprocess_env
 
 NOTE = ("Each catalog entry's disk space once installed (its installation, its pinned source and "
         "its pinned container images, a shared file counted once), measured from the copies "
@@ -63,6 +64,7 @@ def machine_bytes(entry) -> int | None:
 
     def ask(*args: str) -> str:
         return subprocess.run([docker, *args], capture_output=True, text=True, check=True,
+                              env=subprocess_env(),
                               timeout=60).stdout
 
     total, seen = 0, set()

@@ -134,10 +134,10 @@ def scenario(run_dir: Path, provider: str = "openai",
     ptmp = Path(tempfile.mkdtemp(prefix="hxg-", dir="/tmp"))
     b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[run_dir]).start()
     task = run_dir / "task.md"
-    task.write_text("How cold-hardy is the haskap berry?\n")
+    task.write_text("How cold-hardy is the haskap berry?\n", encoding="utf-8")
     docs = run_dir / "docs"
     docs.mkdir(exist_ok=True)
-    (docs / "notes.txt").write_text(DOCUMENT)
+    (docs / "notes.txt").write_text(DOCUMENT, encoding="utf-8")
     try:
         outcome = entry_run.run_entry(
             "gpt-researcher", "research", proxy_state=proxy.ProxyState({}, generations={}),
@@ -174,14 +174,16 @@ def test_its_manifest_and_upstream_copy():
                                                            / m.install.source_builds)]
     assert built == ["sgmllib3k-1.0.0.tar.gz", "langdetect-1.0.9.tar.gz", "docopt-0.6.2.tar.gz"]
     assert m.install.source_build_requirements == "build-requirements.lock"
-    # Every connection, a local model's server too (its client speaks Chat Completions).
+    # Every connection, a local model's server too (its client speaks Chat Completions), on
+    # every platform it names, Windows x64 among them.
+    assert {"linux-x64", "linux-arm64", "windows-x64"} <= set(m.platforms)
     for connection in ("api_key", "openrouter", "local", "claude_sub", "chatgpt_sub"):
         assert support.refusal(m, connection) == "", connection
     # Its MCP servers: an optional input, the hosts they name reachable, its risk raised.
     assert ("mcp", "data", False) in [(i.name, i.kind, i.required)
                                      for i in m.entry_points[0].inputs]
     assert m.network.input_hosts is True and m.risk.tier == "R2"
-    lock = (e.adapter_dir / "requirements.lock").read_text()
+    lock = (e.adapter_dir / "requirements.lock").read_text(encoding="utf-8")
     assert "\nlangchain-mcp-adapters==" in lock
 
 
@@ -251,7 +253,7 @@ def _mcp_ctx(tmp_path: Path, task: str, mcp: str | None = None):
 
     inputs = {}
     if mcp is not None:
-        (tmp_path / "mcp.json").write_text(mcp)
+        (tmp_path / "mcp.json").write_text(mcp, encoding="utf-8")
         inputs["mcp"] = tmp_path / "mcp.json"
     return SimpleNamespace(inputs=inputs), task
 
@@ -264,6 +266,40 @@ def _runner():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+# On Windows x64 its PDF copy's WeasyPrint has the libraries it loads (Pango, HarfBuzz and its
+# subsetter, Fontconfig, GObject) and every DLL they import, from MSYS2's UCRT64 packages that
+# OCRmyPDF pins too, by the same sha256 and size, with Fontconfig's configuration and each
+# package's licence files; nothing of the sort on Linux, whose system libraries it uses.
+def test_its_windows_pdf_libraries_are_msys2s_pinned_packages():
+    m = registry.get("gpt-researcher").manifest
+    assert set(m.install.extra) == {"windows-x64"}
+    got = m.install.extra["windows-x64"]
+    ocr = {d.url: d for d in registry.get("ocrmypdf").manifest.install.extra["windows-x64"]}
+    assert all(d.url.startswith("https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-")
+               and d.unpack == "tar.zst" and d.to == "msys2" and d.strip == 2 for d in got)
+    assert all((d.sha256, d.size) == (ocr[d.url].sha256, ocr[d.url].size) for d in got)
+    members = [o for d in got for o in d.only]
+    dlls = {o.rsplit("/", 1)[1] for o in members if o.startswith("ucrt64/bin/")}
+    assert {"libgobject-2.0-0.dll", "libpango-1.0-0.dll", "libpangoft2-1.0-0.dll",
+            "libharfbuzz-0.dll", "libharfbuzz-subset-0.dll", "libfontconfig-1.dll",
+            "libglib-2.0-0.dll", "libfreetype-6.dll", "libfribidi-0.dll", "libthai-0.dll",
+            "zlib1.dll"} <= dlls
+    assert "ucrt64/etc/fonts" in members
+    assert all(any(o.startswith("ucrt64/share/licenses/") for o in d.only) for d in got)
+
+
+# Its runner names that folder to WeasyPrint and Fontconfig on Windows alone, where it is
+# installed; elsewhere, or without it, nothing.
+def test_its_runner_names_the_pdf_libraries_on_windows(tmp_path):
+    r = _runner()
+    assert r.weasyprint_env(tmp_path, windows=True) == {}
+    (tmp_path / "msys2" / "fonts").mkdir(parents=True)
+    assert r.weasyprint_env(tmp_path, windows=True) == {
+        "WEASYPRINT_DLL_DIRECTORIES": str(tmp_path / "msys2"),
+        "FONTCONFIG_PATH": str(tmp_path / "msys2" / "fonts")}
+    assert r.weasyprint_env(tmp_path, windows=False) == {}
 
 
 def test_its_mcp_servers_are_read_checked_and_their_hosts_named(tmp_path):
@@ -336,11 +372,11 @@ def test_its_shim_gives_the_servers_to_gpt_researcher(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "risk_client", risk)
     cfg = tmp_path / "mcp.json"
     cfg.write_text(json.dumps([{"name": "a", "connection_url": "https://m.example.org/"},
-                               {"name": "bad", "command": "rm", "args": ["-rf", "/"]}]))
+                               {"name": "bad", "command": "rm", "args": ["-rf", "/"]}]), encoding="utf-8")
     monkeypatch.setenv("HASKAP_GPTR_MCP", str(cfg))
     cli = tmp_path / "cli.py"
     cli.write_text("import sys\nfrom gpt_researcher import GPTResearcher\n"
-                   "GPTResearcher(sys.argv[1], report_type='research_report')\n")
+                   "GPTResearcher(sys.argv[1], report_type='research_report')\n", encoding="utf-8")
     assert mod.main([str(cli), "the question"]) == 0
     assert seen["query"] == "the question" and seen["report_type"] == "research_report"
     assert seen["mcp_configs"] == [{"name": "a", "connection_url": "https://m.example.org/"}]
@@ -363,7 +399,7 @@ def test_the_run_allows_only_the_hosts_its_inputs_name_where_the_manifest_says(t
 
 def test_its_retriever_plugin_is_registered_and_searches_nothing():
     shim = Path(registry.entries()["gpt-researcher"].adapter_dir) / "shim"
-    eps = (shim / "haskap_gptr_retriever-1.0.dist-info" / "entry_points.txt").read_text()
+    eps = (shim / "haskap_gptr_retriever-1.0.dist-info" / "entry_points.txt").read_text(encoding="utf-8")
     assert "[gpt_researcher.retrievers]" in eps
     assert "haskap_none = haskap_gptr_retriever:NoWebSearch" in eps
     import importlib.util
@@ -389,7 +425,7 @@ def test_it_runs_jailed_and_writes_a_cited_report_from_the_documents(tmp_path):
     assert outcome.status == "completed", outcome
     report = next(o for o in outcome.outputs if o.name == "report")
     assert report.kind == "report" and report.path.suffix == ".md"
-    text = report.path.read_text()
+    text = report.path.read_text(encoding="utf-8")
     assert "notes.txt" in text and "-46 C" in text
     # Its PDF (md2pdf with WeasyPrint) and Word (htmldocx) copies, as its command line makes
     # them, each checked to be what its kind says.
@@ -424,7 +460,7 @@ def test_its_shim_loads_only_the_modelslab_key_from_the_runs_file(tmp_path, monk
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     f = tmp_path / "accounts.json"
-    f.write_text(json.dumps({"MODELSLAB_API_KEY": "ml-test", "PATH": "/evil"}))
+    f.write_text(json.dumps({"MODELSLAB_API_KEY": "ml-test", "PATH": "/evil"}), encoding="utf-8")
     monkeypatch.setenv("HASKAP_GPTR_ACCOUNTS", str(f))
     monkeypatch.delenv("MODELSLAB_API_KEY", raising=False)
     path = os.environ["PATH"]
@@ -458,7 +494,7 @@ def test_its_multi_agent_mode_takes_its_settings_from_the_task(tmp_path):
     r = _runner()
     task = tmp_path / "t.md"
     task.write_text("sections: 2\nguidelines: Write in Spanish\nformats: markdown, pdf\n"
-                    "Is haskap a superfood?\n")
+                    "Is haskap a superfood?\n", encoding="utf-8")
     e = registry.entries()["gpt-researcher"]
     point = next(p for p in e.manifest.entry_points if p.id == "multi-agent")
     ctx = SimpleNamespace(entry=e, entry_point=point, inputs={"task": task},
@@ -470,7 +506,7 @@ def test_its_multi_agent_mode_takes_its_settings_from_the_task(tmp_path):
         plan = r.RUNNER.prepare(ctx)
     except (AttributeError, TypeError, KeyError):
         pytest.skip("its environment needs a full run context here")
-    given = json_mod.loads(Path(next(a for a in plan.argv if a.endswith("multi-task.json"))).read_text())
+    given = json_mod.loads(Path(next(a for a in plan.argv if a.endswith("multi-task.json"))).read_text(encoding="utf-8"))
     assert given["query"] == "Is haskap a superfood?" and given["max_sections"] == 2
     assert given["guidelines"] == ["Write in Spanish"] and given["follow_guidelines"]
     assert given["publish_formats"] == {"markdown": True, "pdf": True, "docx": False}

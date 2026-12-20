@@ -75,7 +75,7 @@ HELPERS = {
     "copilot_project_hook.py": (HERE, ("linux",)),
 }
 # The modules those scripts import, which the binary was built from too.
-MODULES = {"risk_client.py": HERE, "confine.py": HERE}
+MODULES = {"risk_client.py": HERE, "confine.py": HERE, "unix_client.py": HERE}
 # ELF machine numbers by platform.machine().
 _ELF_MACHINE = {"x86_64": 62, "amd64": 62, "aarch64": 183, "arm64": 183}
 

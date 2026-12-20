@@ -5323,5 +5323,6 @@
  "Everything in Trash is deleted permanently: conversations with their messages and attached files, your agents with their saved models, and workflows. You cannot undo this.": "Semua yang ada di Sampah dihapus permanen: percakapan beserta pesan dan file lampirannya, agen Anda beserta model tersimpannya, dan alur kerja. Anda tidak dapat membatalkan ini.",
  "Built-in agents stay in Trash: they can only be restored.": "Agen bawaan tetap di Sampah: agen itu hanya dapat dipulihkan.",
  "Some of these agents are used by workflows. Once they are deleted permanently, those workflows cannot get them back.": "Beberapa agen ini dipakai oleh alur kerja. Setelah dihapus permanen, alur kerja itu tidak dapat mendapatkannya kembali.",
- "Some could not be deleted and are still in Trash: {names}.": "Beberapa tidak dapat dihapus dan masih ada di Sampah: {names}."
+ "Some could not be deleted and are still in Trash: {names}.": "Beberapa tidak dapat dihapus dan masih ada di Sampah: {names}.",
+ "Installed on its machine at its first run · {size}": "Dipasang di mesinnya saat pertama kali dijalankan · {size}"
 }
