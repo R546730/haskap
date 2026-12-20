@@ -31,6 +31,7 @@ import pytest
 from harness.entries import broker, browser_approval, install, registry
 from harness.entries import run as entry_run
 from harness.entries.contract import LaunchPlan, Outcome
+from harness.entries.refusals import EntryRefused
 from harness.runtime import browser_gate, browser_relay, proxy, risk_checker
 
 PAGES = {
@@ -186,6 +187,7 @@ def site():
 # Runs the stand-in client over ``steps`` as browser-use's entry run, through the real broker,
 # with a page-visit limit of ``pages``; ``during`` is called (with the run's folder) while it
 # runs. Returns: (the outcome, what the client said, the browser record, the events).
+# Errors: what the run raised (a refusal before it starts).
 def _run(tmp_path: Path, steps: list, pages: int = 20, during=None, machine: str = ""):
     from harness.entries import remote
 
@@ -204,7 +206,13 @@ def _run(tmp_path: Path, steps: list, pages: int = 20, during=None, machine: str
     box: dict = {}
 
     def go():
-        box["outcome"] = entry_run.run_entry(
+        try:
+            box["outcome"] = _go()
+        except Exception as exc:  # noqa: BLE001 - raised again in the test's own thread
+            box["error"] = exc
+
+    def _go():
+        return entry_run.run_entry(
             "browser-use", "browse", proxy_state=state, proxy_port=9, provider="openai",
             workspace=tmp_path / "ws", outputs_dir=tmp_path / "out",
             scratch=tmp_path / "scratch", inputs={"task": tmp_path / "task.md"},
@@ -228,6 +236,8 @@ def _run(tmp_path: Path, steps: list, pages: int = 20, during=None, machine: str
         shutil.rmtree(ptmp, ignore_errors=True)
         shutil.rmtree(rroot, ignore_errors=True)
     assert not t.is_alive(), "the run did not end"
+    if "error" in box:
+        raise box["error"]
     said_path = tmp_path / "out" / "said.json"
     said = json.loads(said_path.read_text(encoding="utf-8")) if said_path.is_file() else []
     return box["outcome"], said, browser_relay.rows(record / browser_relay.RECORD), events
@@ -255,6 +265,14 @@ def test_on_a_saved_machine_the_jail_there_reaches_the_relay_here(tmp_path, site
     # them through the tunnel home, with the same checks, count and record.
 
     monkeypatch.setattr("harness.machines.placement.any_ready", lambda: "")
+    if sys.platform == "win32":
+        # On Windows a saved machine's run goes there as its session's guest over SSH
+        # (harness.machines.machine_guest, tests/machines/test_machine_guest.py), never through
+        # this broker's remote launch, whose machine "m1" is this computer itself: no machine
+        # saved by that name, it is refused before anything starts.
+        with pytest.raises(EntryRefused, match="m1"):
+            _run(tmp_path, [["goto", site + "/"]], machine="m1")
+        return
     outcome, said, rows, events = _run(tmp_path, [["goto", site + "/"],
                                                   ["goto", "http://10.0.0.1/"]],
                                        machine="m1")
