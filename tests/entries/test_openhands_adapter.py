@@ -155,6 +155,38 @@ class Checker:
         return risk_checker.Decision(ok, "fine" if ok else "a download fed to a shell")
 
 
+# On Windows its browser library's default downloads folder ("/tmp/browser-use-downloads-<id>",
+# which its session module makes as it is imported) is made in the jail's temporary folder, as
+# /tmp is the jail's own on Linux; every other path it names is as it was, and on Linux nothing
+# is changed.
+def test_its_browser_librarys_tmp_is_the_jails_temporary_folder_on_windows(tmp_path,
+                                                                          monkeypatch):
+    import importlib.util
+    import types
+
+    spec = importlib.util.spec_from_file_location(
+        "haskap_oh_tmp_t", Path(_entry().adapter_dir) / "shim" / "haskap_oh_tmp.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    profile = types.ModuleType("browser_use.browser.profile")
+    profile.Path = Path
+    package = types.ModuleType("browser_use.browser")
+    package.profile = profile
+    monkeypatch.setitem(sys.modules, "browser_use", types.ModuleType("browser_use"))
+    monkeypatch.setitem(sys.modules, "browser_use.browser", package)
+    monkeypatch.setitem(sys.modules, "browser_use.browser.profile", profile)
+    monkeypatch.setattr(mod.tempfile, "gettempdir", lambda: str(tmp_path))
+    mod.jail_tmp_for_browser_use(windows=False)
+    assert profile.Path is Path
+    mod.jail_tmp_for_browser_use(windows=True)
+    made = profile.Path
+    assert made("/tmp/browser-use-downloads-1234abcd") == \
+        tmp_path / "browser-use-downloads-1234abcd"
+    assert made("/tmpfoo/x") == Path("/tmpfoo/x") and made("a", "b") == Path("a", "b")
+    mod.jail_tmp_for_browser_use(windows=True)
+    assert profile.Path is made
+
+
 def _ready() -> bool:
     from tests.entries.test_run_entry import _bwrap_works
 
