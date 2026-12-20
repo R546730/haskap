@@ -16,7 +16,6 @@ import importlib.util
 import json
 import os
 import shutil
-import sys
 import tempfile
 from pathlib import Path
 
@@ -161,13 +160,8 @@ def test_its_manifest_calls_no_model_and_draws_typed_pictures():
 
 def test_it_works_on_every_connection_because_it_calls_no_model():
     m = _entry().manifest
-    if sys.platform == "win32":
-        # The images its diagrams name on the web (network web: public) need a way out
-        # Windows' sandbox does not give (harness.entries.needs.WINDOWS_NETWORK), so there
-        # every connection is refused for that alone.
-        whys = [support.refusal(m, c) for c in CONNECTIONS if c != "local"]
-        assert whys and all("public web pages" in w for w in whys), whys
-        return
+    # (The images its diagrams name on the web, network web: public, go through the way out on
+    # Windows too: harness.entries.needs.network_problem.)
     assert {c: support.refusal(m, c) for c in CONNECTIONS if c != "local"} == dict.fromkeys(
         [c for c in CONNECTIONS if c != "local"], "")
 
@@ -183,15 +177,20 @@ def test_it_draws_the_sources_folder_else_the_workspace_else_the_task(tmp_path):
     task = tmp_path / "task.md"
     task.write_text("Draw it.\n\n```d2\na -> b\n```\n", encoding="utf-8")
     runner = entry_run.load_runner(registry.entries()["d2"])
+    # Its program where its installation has it (what it draws needs no real one).
+    inst = tmp_path / "install"
+    prog = install.program(registry.entries()["d2"], inst)
+    prog.parent.mkdir(parents=True)
+    prog.write_bytes(b"")
     # Nothing in the workspace but a hidden folder: the task's block.
-    plan = runner.prepare(_ctx(ws, tmp_path / "r1", {"task": task}))
+    plan = runner.prepare(_ctx(ws, tmp_path / "r1", {"task": task}, inst))
     assert plan.argv[plan.argv.index("--task") + 1] == str(task)
     assert str(task) in map(str, plan.ro)
     (ws / "a.d2").write_text(GOOD, encoding="utf-8")
-    plan = runner.prepare(_ctx(ws, tmp_path / "r2", {"task": task}))
+    plan = runner.prepare(_ctx(ws, tmp_path / "r2", {"task": task}, inst))
     assert plan.argv[plan.argv.index("--sources") + 1] == str(ws)
     (src / "b.d2").write_text(GOOD, encoding="utf-8")
-    plan = runner.prepare(_ctx(ws, tmp_path / "r3", {"task": task, "sources": src}))
+    plan = runner.prepare(_ctx(ws, tmp_path / "r3", {"task": task, "sources": src}, inst))
     assert plan.argv[plan.argv.index("--sources") + 1] == str(src)
     # Nothing that could hold a key reaches it: its own folders only.
     assert set(plan.env) == {"HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "TMPDIR", "LANG",
