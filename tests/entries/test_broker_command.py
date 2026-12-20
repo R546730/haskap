@@ -107,7 +107,7 @@ def test_a_command_its_caller_starts_gets_the_windows_needs_of_its_pack(tmp_path
     from harness.entries import broker as b
 
     def manifest(pipes: bool, above: bool):
-        sandbox = SimpleNamespace(windows_pipes=pipes, windows_lists_above=above)
+        sandbox = SimpleNamespace(windows_pipes=pipes, windows_lists_above=above, windows_msys=False)
         return SimpleNamespace(manifest=SimpleNamespace(sandbox=sandbox))
 
     class Win:
