@@ -591,10 +591,10 @@ def test_the_lookup_chooses_the_binary_for_the_relay_on_linux_alone(tmp_path, mo
 def test_the_jail_starts_and_binds_the_native_relay():
     fwd = jail.Forward(socket=Path("/tmp/x.sock"), forwarder=SCRIPT, port=PLAIN, python=PYTHON,
                        transparent=True, helper=str(BINARY))
-    assert fwd.wrap(["prog"]) == [str(BINARY), jail.RELAY_INSIDE, str(PLAIN), str(jail.WEB_TCP_PORT),
+    assert fwd.wrap(["prog"]) == [str(BINARY), f"{jail.RELAY_DIR}/netjail_forward.py", str(PLAIN), str(jail.WEB_TCP_PORT),
                                   str(jail.WEB_DNS_PORT), fwd.inside, "--", "prog"]
     mounts = fwd.mounts()
-    assert ("--ro-bind", str(SCRIPT), jail.RELAY_INSIDE) in zip(mounts, mounts[1:], mounts[2:])
+    assert ("--ro-bind", str(SCRIPT), f"{jail.RELAY_DIR}/netjail_forward.py") in zip(mounts, mounts[1:], mounts[2:])
     assert ("--ro-bind", str(BINARY), str(BINARY)) in zip(mounts, mounts[1:], mounts[2:])
     python = jail.Forward(socket=Path("/tmp/x.sock"), forwarder=SCRIPT, port=PLAIN, python=PYTHON,
                           transparent=True)

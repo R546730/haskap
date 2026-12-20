@@ -74,39 +74,106 @@ fn ptrs(items: &[CString]) -> Vec<*const libc::c_char> {
 // Becomes ``path`` with ``argv`` and environment ``env`` (os.execve). Returns: the exception
 //   Python raises instead (its checks, or the OSError naming ``path``).
 pub fn execve(path: &[u32], argv: &[S], env: &[(S, S)]) -> PyErr {
-    let run = || -> PyResult<PyErr> {
-        let cpath = cstr(path)?;
-        if argv.is_empty() {
-            return Err(PyErr::new("ValueError", "execve: argv must not be empty"));
+    match execve_errno(path, argv, env) {
+        Ok(errno) => {
+            let mut name = S::new();
+            pystr::repr(path, &mut name);
+            oserror(errno, Some(&String::from_utf8_lossy(
+                &pystr::encode_stream(&name, "backslashreplace"))))
         }
-        let cargs = argv.iter().map(|a| cstr(a)).collect::<PyResult<Vec<_>>>()?;
-        if cargs[0].as_bytes().is_empty() {
-            return Err(PyErr::new("ValueError", "execve: argv first element cannot be empty"));
-        }
-        let mut cenv = Vec::with_capacity(env.len());
-        for (k, v) in env {
-            let key = cstr(k)?;
-            if key.as_bytes().is_empty() || key.as_bytes()[1..].contains(&b'=') {
-                return Err(PyErr::new("ValueError", "illegal environment variable name"));
-            }
-            let val = cstr(v)?;
-            let mut entry = key.into_bytes();
-            entry.push(b'=');
-            entry.extend_from_slice(val.as_bytes());
-            cenv.push(CString::new(entry).expect("no NUL in either part"));
-        }
-        let (a, e) = (ptrs(&cargs), ptrs(&cenv));
-        unsafe {
-            libc::execve(cpath.as_ptr(), a.as_ptr(), e.as_ptr());
-        }
-        let mut name = S::new();
-        pystr::repr(path, &mut name);
-        Ok(oserror(last_errno(), Some(&String::from_utf8_lossy(
-            &pystr::encode_stream(&name, "backslashreplace")))))
-    };
-    match run() {
-        Ok(e) | Err(e) => e,
+        Err(e) => e,
     }
+}
+
+// Returns: The errno of os.execve's failed execve of ``path``; Errors: the exception of one of
+//   its checks (os.execve's, in its order).
+fn execve_errno(path: &[u32], argv: &[S], env: &[(S, S)]) -> PyResult<i32> {
+    let cpath = cstr(path)?;
+    if argv.is_empty() {
+        return Err(PyErr::new("ValueError", "execve: argv must not be empty"));
+    }
+    let cargs = argv.iter().map(|a| cstr(a)).collect::<PyResult<Vec<_>>>()?;
+    if cargs[0].as_bytes().is_empty() {
+        return Err(PyErr::new("ValueError", "execve: argv first element cannot be empty"));
+    }
+    let mut cenv = Vec::with_capacity(env.len());
+    for (k, v) in env {
+        let key = cstr(k)?;
+        if key.as_bytes().is_empty() || key.as_bytes()[1..].contains(&b'=') {
+            return Err(PyErr::new("ValueError", "illegal environment variable name"));
+        }
+        let val = cstr(v)?;
+        let mut entry = key.into_bytes();
+        entry.push(b'=');
+        entry.extend_from_slice(val.as_bytes());
+        cenv.push(CString::new(entry).expect("no NUL in either part"));
+    }
+    let (a, e) = (ptrs(&cargs), ptrs(&cenv));
+    unsafe {
+        libc::execve(cpath.as_ptr(), a.as_ptr(), e.as_ptr());
+    }
+    Ok(last_errno())
+}
+
+// Returns: repr() of bytes ``b`` (b'...', its quote as Python chooses it).
+#[cfg(target_os = "linux")]
+fn bytes_repr(b: &[u8]) -> String {
+    let quote = if b.contains(&b'\'') && !b.contains(&b'"') { '"' } else { '\'' };
+    let mut out = format!("b{quote}");
+    for &c in b {
+        match c {
+            b'\\' => out.push_str("\\\\"),
+            b'\t' => out.push_str("\\t"),
+            b'\n' => out.push_str("\\n"),
+            b'\r' => out.push_str("\\r"),
+            c if c as char == quote => {
+                out.push('\\');
+                out.push(quote);
+            }
+            0x20..=0x7e => out.push(c as char),
+            c => out.push_str(&format!("\\x{c:02x}")),
+        }
+    }
+    out.push(quote);
+    out
+}
+
+// Becomes ``file`` with ``argv`` and environment ``env`` as os.execvpe does: the file itself
+// when it names a folder (os.execve's error naming it), else each folder of ``env``'s PATH (or
+// os.defpath, /bin:/usr/bin) tried in turn, an error there naming the path tried as bytes, as
+// Python's own search does. Returns: the exception Python raises instead (the first that is
+// not a missing file or folder, else the last; one of os.execve's checks at once). Linux only.
+#[cfg(target_os = "linux")]
+pub fn execvpe(file: &[u32], argv: &[S], env: &[(S, S)]) -> PyErr {
+    if file.contains(&('/' as u32)) {
+        return execve(file, argv, env);
+    }
+    let Ok(name) = pystr::encode_surrogateescape(file) else {
+        return PyErr::new("UnicodeEncodeError", "");
+    };
+    let path = env.iter().find(|(k, _)| *k == pystr::s("PATH")).map(|(_, v)| v.clone())
+        .unwrap_or_else(|| pystr::s("/bin:/usr/bin"));
+    let (mut saved, mut last): (Option<PyErr>, Option<PyErr>) = (None, None);
+    for dir in path.split(|&c| c == ':' as u32) {
+        let Ok(mut full) = pystr::encode_surrogateescape(dir) else {
+            return PyErr::new("UnicodeEncodeError", "");
+        };
+        if !full.is_empty() && full.last() != Some(&b'/') {
+            full.push(b'/');
+        }
+        full.extend_from_slice(&name);
+        let errno = match execve_errno(&pystr::decode_surrogateescape(&full), argv, env) {
+            Ok(errno) => errno,
+            Err(e) => return e,
+        };
+        let e = oserror(errno, Some(&bytes_repr(&full)));
+        if saved.is_none() && errno != libc::ENOENT && errno != libc::ENOTDIR {
+            saved = Some(e.clone());
+        }
+        last = Some(e);
+    }
+    // INFALLIBLE: a PATH split at ":" has at least one folder, so one was tried.
+    saved.or(last).unwrap_or_else(|| PyErr::new("FileNotFoundError", ""))
 }
 
 // Becomes ``path`` with ``argv`` and the process's own environment as Python left it

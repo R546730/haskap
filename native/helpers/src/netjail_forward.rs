@@ -10,8 +10,8 @@
 //   take exactly as harness.runtime.jail writes it (ports and the descriptor in plain digits,
 //   the descriptor open), entry.rs starts the Python instead. Where a thread of the Python dies
 //   of an uncaught exception, the last line of its traceback is written (not the frames before
-//   it); an environment its JSON parser refuses is read by the Python's own _read_env instead,
-//   which then starts the command (so its errors are Python's own).
+//   it); its environment is read as env_fd.rs reads one (JSON its parser refuses read by the
+//   Python's own _read_env instead).
 // Used by: entry.rs, for `haskap-helper <dir>/netjail_forward.py ARGS` with that script
 //   unchanged (harness.runtime.jail.Forward.helper, chosen by adapters/_shared/injail/helper_bin.py).
 
@@ -35,7 +35,6 @@ const DNS_STACK: usize = 256 << 10;
 const INLINE_OPENS: usize = 200;
 const DEEP_STACK: usize = 256 << 20;
 const SHALLOW_STACK: usize = 8 << 20;
-const PYTHON: &str = "/usr/bin/python3";
 
 
 // Returns: The server name of a TLS ClientHello in ``d``, else "" (_sni).
@@ -632,44 +631,6 @@ pub fn takes(args: &[Vec<u8>]) -> bool {
     a.len() >= 6 && a[4] == b"--" && a[..3].iter().all(|p| digits(p, 65535).is_some())
 }
 
-// The Python that reads the environment and starts the command, in place of main()'s end.
-const READ_ENV: &str = "import importlib.util as u, os, sys\n\
-s = u.spec_from_file_location('netjail_forward', sys.argv[1])\n\
-m = u.module_from_spec(s)\n\
-s.loader.exec_module(m)\n\
-os.execve(sys.argv[3], sys.argv[3:], m._read_env(int(sys.argv[2])))\n";
-
-// Becomes the Python's own reading of environment ``bytes`` (put back at descriptor ``fd``)
-// and its start of ``command`` (see the header).
-fn python_reads_env(script: &[u8], fd: i32, bytes: &[u8], command: &[Vec<u8>]) -> ! {
-    // (Made inheritable: the lowest free number, which it takes, can be ``fd`` itself.)
-    unsafe {
-        let m = libc::memfd_create(c"haskap-env".as_ptr(), 0);
-        if m >= 0 && m != fd {
-            libc::dup2(m, fd);
-            libc::close(m);
-        }
-        if m >= 0 {
-            crate::pyenv::write_all(fd, bytes);
-            libc::lseek(fd, 0, libc::SEEK_SET);
-        }
-    }
-    let mut argv: Vec<std::ffi::CString> = Vec::new();
-    for a in [PYTHON.as_bytes(), b"-I", b"-c", READ_ENV.as_bytes(), script, fd.to_string().as_bytes()]
-        .into_iter().chain(command.iter().map(Vec::as_slice)) {
-        match std::ffi::CString::new(a) {
-            Ok(c) => argv.push(c),
-            Err(_) => std::process::exit(1),
-        }
-    }
-    let mut ptrs: Vec<*const libc::c_char> = argv.iter().map(|c| c.as_ptr()).collect();
-    ptrs.push(std::ptr::null());
-    unsafe {
-        libc::execv(argv[0].as_ptr(), ptrs.as_ptr());
-    }
-    die(&oserror(last_errno(), None))
-}
-
 // Starts the relay, then becomes the command (main): ``args`` as ``takes`` accepted them.
 pub fn run(script: &[u8], args: &[Vec<u8>]) -> ! {
     // No core dump from the relay or the command it becomes, soft and hard.
@@ -715,67 +676,11 @@ pub fn run(script: &[u8], args: &[Vec<u8>]) -> ! {
     let Some(fd) = env_fd else {
         crate::process::die(&env, &crate::process::execv(&env, &argv[0], &argv));
     };
-    // The environment, read to its end (_read_env).
-    let mut bytes = Vec::new();
-    let mut buf = vec![0u8; 65536];
-    loop {
-        let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
-        if n < 0 {
-            let e = last_errno();
-            if e == libc::EINTR {
-                continue;
-            }
-            unsafe {
-                libc::close(fd);
-            }
-            die(&oserror(e, None));
-        }
-        if n == 0 {
-            break;
-        }
-        bytes.extend_from_slice(&buf[..n as usize]);
-    }
-    unsafe {
-        libc::close(fd);
-    }
-    // (On this, the process's own stack: as deep as it holds; deeper is the Python's to read.)
-    json::shallow();
-    let parsed = json::loads_bytes(if bytes.is_empty() { b"{}" } else { &bytes });
-    let Ok(value) = parsed else { python_reads_env(script, fd, &bytes, command) };
-    let mut pairs = Vec::new();
-    if let Value::Obj(entries) = &value {
-        for (k, v) in entries {
-            if let Value::Str(v) = v {
-                pairs.push((k.clone(), v.clone()));
-            }
-        }
-    }
-    if !matches!(&value, Value::Obj(e) if e.len() == pairs.len()) {
-        env.stderr(b"netjail_forward: the environment given is not an object of strings\n");
-        std::process::exit(1);
-    }
-    // os.execve's checks of the environment, in its order (after the command's own, which
-    // process::execve makes first): each name, then its value, made bytes, then the name.
-    if argv.first().is_some_and(|a| !a.is_empty()) {
-        for (k, v) in &pairs {
-            for text in [k, v] {
-                let b = pystr::encode_surrogateescape(text).map_err(|(s, e)| {
-                    encode_error("utf-8", text, s, e, "surrogates not allowed")
-                });
-                match b {
-                    Err(e) => crate::process::die(&env, &e),
-                    Ok(b) if b.contains(&0) => crate::process::die(
-                        &env, &PyErr::new("ValueError", "embedded null byte")),
-                    Ok(_) => {}
-                }
-            }
-            if k.is_empty() || k[1..].contains(&('=' as u32)) {
-                crate::process::die(&env, &PyErr::new("ValueError",
-                                                      "illegal environment variable name"));
-            }
-        }
-    }
-    crate::process::die(&env, &crate::process::execve(&argv[0], &argv, &pairs))
+    crate::env_fd::start(&env, script, fd, command, &crate::env_fd::Reading {
+        module: "netjail_forward", function: "_read_env",
+        not_strings: "netjail_forward: the environment given is not an object of strings",
+        not_json: None, start: crate::env_fd::Start::Execve,
+    })
 }
 
 #[cfg(test)]

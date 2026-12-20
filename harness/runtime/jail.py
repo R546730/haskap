@@ -86,16 +86,16 @@ class Forward:
     # A transparent way out that carries these TCP ports too, for the person's own service
     # hosts its accounts name (manifest network.account_ports): a mail server's, IRC's.
     extra_ports: tuple[int, ...] = ()
-    # The native relay (haskap-helper, adapters/_shared/injail/helper_bin.py) a transparent way
-    # out's relay is started with in place of ``python``, bound read-only at its own path; the
-    # script is then bound under its own name (RELAY_INSIDE), which the binary acts for only
-    # when it finds it unchanged; the jail's network launcher (netjail.py) is started by it too.
-    # None: the system Python runs both.
+    # The native form (haskap-helper, adapters/_shared/injail/helper_bin.py) the forwarder is
+    # started with in place of ``python``, bound read-only at its own path; the forwarder is
+    # then bound under its own name in RELAY_DIR, which the binary acts for only when it finds
+    # it unchanged; a transparent way out's network launcher (netjail.py) is started by it too.
+    # None: the system Python runs them.
     helper: str | None = None
 
     # Returns: Where the forwarder script is inside the jail.
-    def _script(self) -> str:
-        return RELAY_INSIDE if self.transparent and self.helper else self.script_inside
+    def relay_script(self) -> str:
+        return f"{RELAY_DIR}/{self.forwarder.name}" if self.helper else self.script_inside
 
     # Returns: The bwrap arguments for the way out (in the order the forwarder needs).
     def mounts(self) -> tuple[str, ...]:
@@ -111,12 +111,11 @@ class Forward:
                    "--tmpfs", "/run/systemd/resolve",
                    *(a for name in RESOLV_NAMES
                      for a in ("--ro-bind", str(RESOLV_CONF), f"/run/systemd/resolve/{name}")),
-                   "--bind", str(self.socket), self.inside,
-                   "--ro-bind", str(self.forwarder), self._script(),
-                   *(("--ro-bind", self.helper, self.helper) if self.helper else ()))
+                   "--bind", str(self.socket), self.inside)
         else:
-            out = ("--unshare-net", "--bind", str(self.socket), self.inside,
-                   "--ro-bind", str(self.forwarder), self.script_inside)
+            out = ("--unshare-net", "--bind", str(self.socket), self.inside)
+        out += ("--ro-bind", str(self.forwarder), self.relay_script(),
+                *(("--ro-bind", self.helper, self.helper) if self.helper else ()))
         if self.ca is not None:
             out += ro(self.ca)
         if self.transparent and self.intercept is not None:
@@ -127,13 +126,12 @@ class Forward:
     #   ``env_fd`` when there is one: JailSpec.env_fd).
     def wrap(self, inner: Sequence[str], env_fd: int | None = None) -> list[str]:
         env = ["--env-fd", str(env_fd)] if env_fd is not None else []
+        start = [self.helper] if self.helper else [self.python, "-I"]
         if self.transparent:
             more = ["--intercept", self.intercept_inside] if self.intercept is not None else []
-            start = [self.helper] if self.helper else [self.python, "-I"]
-            return [*start, self._script(), *env, str(self.port),
+            return [*start, self.relay_script(), *env, str(self.port),
                     str(WEB_TCP_PORT), str(WEB_DNS_PORT), self.inside, *more, "--", *inner]
-        return [self.python, "-I", self.script_inside, *env, str(self.port), self.inside,
-                "--", *inner]
+        return [*start, self.relay_script(), *env, str(self.port), self.inside, "--", *inner]
 
     # Returns: The command that makes the jail's network before ``bwrap_argv`` (netjail),
     #   for a transparent way out; ``bwrap_argv`` itself otherwise.
@@ -149,9 +147,9 @@ class Forward:
                   if self.extra_ports else ()), "--", *bwrap_argv]
 
 
-# Where a transparent way out's relay script is bound when the native relay starts it
-# (Forward.helper): under its own name, which the binary goes by.
-RELAY_INSIDE = "/run/haskap-relay/netjail_forward.py"
+# Where a script the native form starts (Forward.helper, JailSpec.env_helper) is bound: under
+# its own name in this folder, which the binary goes by.
+RELAY_DIR = "/run/haskap-relay"
 # The in-jail ports a transparent way out's redirections go to (harness.runtime.netjail).
 WEB_TCP_PORT = 18443
 WEB_DNS_PORT = 18053
@@ -236,6 +234,11 @@ class JailSpec:
     env_fd: int | None = None
     env_python: str = "/usr/bin/python3"
     env_exec: str = ""
+    # env_exec's native form (haskap-helper, adapters/_shared/injail/helper_bin.py), started in
+    # place of ``env_python`` and bound read-only at its own path, env_exec then bound at
+    # RELAY_DIR/env_exec.py; None for the system Python (and always for a container's root,
+    # whose programs start through the host's loader).
+    env_helper: str | None = None
     # macOS only: named extra Seatbelt grants (macos_seatbelt.NAMED_GRANTS); bubblewrap has none.
     mac_grants: tuple[str, ...] = ()
     # Linux only: another machine's programs it runs through an emulator, as (machine,
@@ -257,6 +260,8 @@ def started(layout: JailSpec, inner: Sequence[str]) -> list[str]:
     run = list(inner)
     if layout.forward is not None:
         run = layout.forward.wrap(run, layout.env_fd)
+    elif layout.env_fd is not None and layout.env_helper:
+        run = [layout.env_helper, f"{RELAY_DIR}/env_exec.py", str(layout.env_fd), "--", *run]
     elif layout.env_fd is not None:
         run = [layout.env_python, "-I", ENV_EXEC_INSIDE, str(layout.env_fd), "--", *run]
     else:
@@ -304,7 +309,11 @@ def argv(layout: JailSpec, inner: Sequence[str], *, missing: Exception) -> list[
     elif layout.env_fd is not None:
         from harness.runtime import env_exec
 
-        cmd += ("--ro-bind", layout.env_exec or env_exec.__file__, ENV_EXEC_INSIDE)
+        if layout.env_helper:
+            cmd += ("--ro-bind", env_exec.__file__, f"{RELAY_DIR}/env_exec.py",
+                    "--ro-bind", layout.env_helper, layout.env_helper)
+        else:
+            cmd += ("--ro-bind", layout.env_exec or env_exec.__file__, ENV_EXEC_INSIDE)
     if layout.root is None:
         # No network of its own: no name lookups through the host's resolver either.
         cmd += host_view.resolver_hidden(cmd)

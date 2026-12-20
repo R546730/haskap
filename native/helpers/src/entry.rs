@@ -9,7 +9,7 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
 // The scripts this binary was built from, which it must find unchanged to act for them.
-const REFERENCES: [(&str, &[u8]); 14] = [
+const REFERENCES: [(&str, &[u8]); 16] = [
     ("pretooluse_hook.py", include_bytes!("../../../adapters/_shared/injail/pretooluse_hook.py")),
     ("risk_client.py", include_bytes!("../../../adapters/_shared/injail/risk_client.py")),
     ("meter_hook.py", include_bytes!("../../../adapters/_shared/injail/meter_hook.py")),
@@ -19,6 +19,8 @@ const REFERENCES: [(&str, &[u8]); 14] = [
     ("hook_check.py", include_bytes!("../../../adapters/_shared/injail/hook_check.py")),
     ("netjail_forward.py", include_bytes!("../../../harness/runtime/netjail_forward.py")),
     ("netjail.py", include_bytes!("../../../harness/runtime/netjail.py")),
+    ("claude_forward.py", include_bytes!("../../../harness/subscription/claude_forward.py")),
+    ("env_exec.py", include_bytes!("../../../harness/runtime/env_exec.py")),
     ("preview_bridge.py", include_bytes!("../../../adapters/_shared/injail/preview_bridge.py")),
     ("target_forward.py", include_bytes!("../../../adapters/_shared/injail/target_forward.py")),
     ("project_hook.py", include_bytes!("../../../adapters/_shared/injail/project_hook.py")),
@@ -42,6 +44,7 @@ fn unchanged(path: &Path, name: &str) -> bool {
     if name != "pretooluse_hook.py" && name != "meter_hook.py" && name != "tool_shell.py"
         && name != "checked_shell.py" && name != "hook_check.py" && name != "netjail_forward.py"
         && name != "preview_bridge.py" && name != "target_forward.py" && name != "netjail.py"
+        && name != "claude_forward.py" && name != "env_exec.py"
         && !PROJECT_HOOKS.contains(&name) {
         let package = path.with_extension("");
         if package.join("__init__.py").exists() {
@@ -106,7 +109,8 @@ fn may_act(name: &str, script: &[u8], args: &[Vec<u8>]) -> bool {
             // (Its usage error comes before any import.)
             _ => true,
         },
-        "netjail_forward.py" | "preview_bridge.py" | "target_forward.py" | "netjail.py" => {
+        "netjail_forward.py" | "preview_bridge.py" | "target_forward.py" | "netjail.py"
+        | "claude_forward.py" | "env_exec.py" => {
             relay_takes(name, args)
         }
         h if PROJECT_HOOKS.contains(&h) => {
@@ -140,13 +144,16 @@ fn hook_takes(_name: &str, _args: &[Vec<u8>]) -> bool {
     false
 }
 
-// Returns: Whether relay ``name`` (netjail_forward.rs, preview_bridge.rs, target_forward.rs) or
-//   the jail's network launcher (netjail.rs) takes ``args`` itself: Linux only.
+// Returns: Whether relay ``name`` (netjail_forward.rs, preview_bridge.rs, target_forward.rs,
+//   claude_forward.rs), the jail's network launcher (netjail.rs) or its environment's starter
+//   (env_exec.rs) takes ``args`` itself: Linux only.
 #[cfg(target_os = "linux")]
 fn relay_takes(name: &str, args: &[Vec<u8>]) -> bool {
     match name {
         "netjail_forward.py" => crate::netjail_forward::takes(args),
         "netjail.py" => crate::netjail::takes(args),
+        "claude_forward.py" => crate::claude_forward::takes(args),
+        "env_exec.py" => crate::env_exec::takes(args),
         "preview_bridge.py" => crate::preview_bridge::takes(args),
         _ => crate::target_forward::takes(args),
     }
@@ -220,6 +227,8 @@ pub extern "C" fn main(argc: libc::c_int, argv: *const *const libc::c_char) -> l
     match name.as_str() {
         "netjail_forward.py" => crate::netjail_forward::run(&script, &args),
         "netjail.py" => crate::netjail::run_netjail(&args),
+        "claude_forward.py" => crate::claude_forward::run(&script, &args),
+        "env_exec.py" => crate::env_exec::run(&script, &args),
         "preview_bridge.py" => crate::preview_bridge::run(&args),
         "target_forward.py" => crate::target_forward::run(&args),
         _ => {}

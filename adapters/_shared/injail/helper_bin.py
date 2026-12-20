@@ -23,7 +23,10 @@
 #   transparent way out's, and the launcher that makes that jail's network
 #   (harness/runtime/netjail_forward.py, netjail.py; harness.entries.broker gives it to
 #   harness.runtime.jail.Forward), a live preview's or webhooks' (preview_bridge.py) and a
-#   target app's (target_forward.py), which the broker starts and binds itself; and for the
+#   target app's (target_forward.py), which the broker starts and binds itself; every other
+#   jail's way out (harness/subscription/claude_forward.py, also through Forward) and the
+#   starter of a jail's program with its environment from a descriptor
+#   (harness/runtime/env_exec.py, JailSpec.env_helper); and for the
 #   hooks that run a working copy's own agent hooks (project_hook.py, claude_project_hook.py,
 #   copilot_project_hook.py: the commands project_config.py and claude_settings.py write).
 #   The broker binds the chosen binary read-only into every jail that has this folder
@@ -46,6 +49,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 RUNTIME = os.path.join(ROOT, "harness", "runtime")
+SUBSCRIPTION = os.path.join(ROOT, "harness", "subscription")
 NAME = "haskap-helper"
 PYTHON = "/usr/bin/python3"
 ENV = "HASKAP_HELPERS"
@@ -60,6 +64,8 @@ HELPERS = {
     "hook_check.py": (HERE, _UNIX),
     "netjail_forward.py": (RUNTIME, ("linux",)),
     "netjail.py": (RUNTIME, ("linux",)),
+    "claude_forward.py": (SUBSCRIPTION, ("linux",)),
+    "env_exec.py": (RUNTIME, ("linux",)),
     "preview_bridge.py": (HERE, ("linux",)),
     "target_forward.py": (HERE, ("linux",)),
     "project_hook.py": (HERE, ("linux",)),
