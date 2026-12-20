@@ -1,7 +1,7 @@
 # harness/runtime/macos_sandbox.py
 # Purpose: Whether the native macOS Seatbelt boundary holds on this Mac (available, doctor), and the owner's switch for it.
 # Used by: harness.runtime.sandbox, harness.entries.support, the native Mac plan routes,
-#   desktop/native-macos/runtime/launcher.py.
+#   desktop/macos/runtime/launcher.py.
 
 """Readiness of the native macOS boundary, from the real Seatbelt controls."""
 
@@ -22,7 +22,7 @@ def switched_off() -> bool:
 
 
 # The native Mac launcher's plain, path-free reason (refusal_reason in
-# desktop/native-macos/runtime/launcher.py) when its startup check found the sandbox NOT
+# desktop/macos/runtime/launcher.py) when its startup check found the sandbox NOT
 # READY and so set HASKAP_NATIVE_WORKFLOWS=0. Text for the provider cards only: it never enables anything, and an absent value means
 # the owner turned workflows off or no launcher decided.
 STARTUP_REASON_ENV = "HASKAP_NATIVE_NOT_READY_REASON"

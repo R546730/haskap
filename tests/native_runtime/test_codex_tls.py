@@ -143,7 +143,7 @@ class Control(unittest.TestCase):
 
     def test_the_doctor_row_is_a_warning_not_a_blocker(self):
         spec = importlib.util.spec_from_file_location(
-            "native_launcher_tls", ROOT / "desktop/native-macos/runtime/launcher.py")
+            "native_launcher_tls", ROOT / "desktop/macos/runtime/launcher.py")
         launcher = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(launcher)
         with patch.object(native, "tls_control", return_value="it failed"):

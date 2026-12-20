@@ -9,7 +9,7 @@ installed by the pinned uv (also checked by sha256) with --require-hashes, and a
 RUNTIME-MANIFEST.json that records the sha256 of every file. --verify DIR re-checks a staged
 or packaged runtime against its manifest and the current pins. Only the Python standard library is used, so
 any Python 3.10+ can run it; downloads go through the system's curl (its trust store).
-Used by: desktop/electron/build.cjs (every package), desktop/native-macos/runtime/bootstrap.py
+Used by: desktop/electron/build.cjs (every package), desktop/macos/runtime/bootstrap.py
 (the pin reader and verified download), tests/installation/test_runtime_staging.py.
 """
 from __future__ import annotations
@@ -402,7 +402,7 @@ def stage_python(destination: Path = RUNTIME_DEFAULT, tag: str | None = None, so
             # As setup.sh does on Linux: every package against its hash in requirements.lock.
             # --no-deps installs exactly the locked set (the lock is resolved for Linux; a
             # dependency's macOS-only requirements are not in it and are not fetched unpinned),
-            # as desktop/native-macos/runtime/bootstrap.py's `uv pip sync` does.
+            # as desktop/macos/runtime/bootstrap.py's `uv pip sync` does.
             common = ['--python', str(python), '--link-mode', 'copy', '--no-config',
                       '--break-system-packages']
             # uv reads the lock by name from the work folder (a checkout path with spaces, such
@@ -417,7 +417,7 @@ def stage_python(destination: Path = RUNTIME_DEFAULT, tag: str | None = None, so
                 if item.name not in bin_before:
                     item.unlink()
             _check_staged(python, python_pin.get('version'),
-                          source / 'desktop/native-macos/runtime/launcher.py', source, env, work)
+                          source / 'desktop/macos/runtime/launcher.py', source, env, work)
             _compile_bytecode(python, destination / 'python' / 'lib', env=env, cwd=work)
         files, links = _files(destination)
         manifest = {
@@ -591,7 +591,7 @@ def stage_windows_python(destination: Path = RUNTIME_DEFAULT, tag: str = 'win32-
                          source: Path = ROOT) -> dict:
     """Stage the pinned Python and locked packages the Windows installer carries.
 
-    Haskap's native Windows backend (desktop/native-windows/runtime/launcher.py) runs on it, as
+    Haskap's native Windows backend (desktop/windows/runtime/launcher.py) runs on it, as
     the Mac app's local API runs on its own, so nobody installs Python, Docker, WSL or a VM:
     python-build-standalone's interpreter checked against its pinned sha256, requirements.lock
     installed into it by the pinned uv with --require-hashes and wheels only (nothing is built),
@@ -642,7 +642,7 @@ def stage_windows_python(destination: Path = RUNTIME_DEFAULT, tag: str = 'win32-
                             item.unlink()
             # The launcher's check without the sandbox probe: staging never makes AppContainers.
             _check_staged(python, python_pin.get('version'),
-                          source / 'desktop/native-windows/runtime/launcher.py', source,
+                          source / 'desktop/windows/runtime/launcher.py', source,
                           {**env, 'HASKAP_NATIVE_WORKFLOWS': '0'}, work)
             lib = python.parent / 'Lib'
             _compile_bytecode(python, lib, env=env, cwd=work, site=lib)

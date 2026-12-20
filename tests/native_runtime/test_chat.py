@@ -15,10 +15,10 @@ import pytest
 
 # Mac or Linux only: Windows has none of it.
 pytestmark = pytest.mark.skipif(sys.platform == "win32",
-                                reason="the native Mac app's chat (desktop/native-macos), whose stand-in CLIs are shell scripts")
+                                reason="the native Mac app's chat (desktop/macos), whose stand-in CLIs are shell scripts")
 
 ROOT = Path(__file__).resolve().parents[2]
-RUNTIME = ROOT / "desktop/native-macos/runtime"
+RUNTIME = ROOT / "desktop/macos/runtime"
 spec = importlib.util.spec_from_file_location("native_chat_test_target", RUNTIME / "chat.py")
 chat = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(chat)

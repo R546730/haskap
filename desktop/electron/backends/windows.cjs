@@ -51,7 +51,7 @@ function windowsSignInScript(){
     '(goto) 2>nul & rmdir /s /q "%~dp0."',''].join('\r\n');
 }
 // The native backend's sign-in console script: argv (the bundled Python, its flags, the native
-// launcher and its --claude-signin arguments, desktop/native-windows/runtime/launcher.py) as one
+// launcher and its --claude-signin arguments, desktop/windows/runtime/launcher.py) as one
 // command line, every argument in double quotes. An argument a command script cannot carry
 // safely (WINDOWS_UNSAFE, or a closing backslash that would escape its quote) is refused.
 function nativeSignInScript(argv){

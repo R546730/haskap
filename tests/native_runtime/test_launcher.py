@@ -16,13 +16,13 @@ import pytest
 
 # Mac or Linux only: Windows has none of it.
 pytestmark = pytest.mark.skipif(sys.platform == "win32",
-                                reason="the native Mac app's launcher (desktop/native-macos), with POSIX paths")
+                                reason="the native Mac app's launcher (desktop/macos), with POSIX paths")
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def module(name):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "desktop/native-macos/runtime" / (name + ".py"))
+    spec = importlib.util.spec_from_file_location(name, ROOT / "desktop/macos/runtime" / (name + ".py"))
     result = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(result)
     return result

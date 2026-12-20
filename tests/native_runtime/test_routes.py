@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location('native_routes', ROOT / 'desktop/native-macos/runtime/routes.py')
+spec = importlib.util.spec_from_file_location('native_routes', ROOT / 'desktop/macos/runtime/routes.py')
 routes = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(routes)
 

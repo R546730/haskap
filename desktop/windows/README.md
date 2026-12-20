@@ -1,7 +1,7 @@
 # Windows desktop backend
 
 The Windows app runs Haskap natively by default: a local API process
-(`desktop/native-windows/runtime/launcher.py`, started by
+(`desktop/windows/runtime/launcher.py`, started by
 `desktop/electron/local_backend.cjs`) on the installer's own Python, with agents in
 Windows' AppContainer and job object sandbox (`harness/runtime/windows_sandbox.py`). No
 Docker, WSL or VM is needed ([docs/install/windows.md](../../docs/install/windows.md#the-desktop-app)).

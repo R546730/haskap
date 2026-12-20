@@ -28,7 +28,7 @@ function pythonFor(env=process.env,home=os.homedir(),runtimes=bundledRuntimes())
   }
   const installed=path.join(home,'Library','Application Support','Haskap Native','runtime','bin','python');
   try{fs.accessSync(installed,fs.constants.X_OK);return installed;}catch{}
-  throw Error('This Haskap build has no bundled Python runtime and none is installed. Use a packaged Haskap app, or run desktop/native-macos/runtime/bootstrap.py --install. No VM was started.');
+  throw Error('This Haskap build has no bundled Python runtime and none is installed. Use a packaged Haskap app, or run desktop/macos/runtime/bootstrap.py --install. No VM was started.');
 }
 // The environment a backend process is started with: an allowlist, never the desktop's
 // whole environment. The backend is long-lived, and on Linux any same-user process can read
@@ -97,7 +97,7 @@ function windowsPythonFor(env=process.env,runtimes=bundledRuntimes(),verify=runt
 // system git as a Mac has); the secrets around it are dropped all the same.
 function backendEnvironment(platform,base=process.env){return cleanEnvironment(base,platform,{keepPath:platform==='win32'});}
 function launcherFor(root,platform=process.platform){
-  return platform==='win32'?path.win32.join(root,'desktop','native-windows','runtime','launcher.py'):path.posix.join(root,'desktop','native-macos','runtime','launcher.py');
+  return platform==='win32'?path.win32.join(root,'desktop','windows','runtime','launcher.py'):path.posix.join(root,'desktop','macos','runtime','launcher.py');
 }
 // Turns the launcher's refusal record into a message a person can act on. Only fixed text and
 // strictly validated structured fields (package names, an exception type name) are shown; any

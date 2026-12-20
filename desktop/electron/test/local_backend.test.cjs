@@ -56,7 +56,7 @@ test('backend environment is an allowlist: shell secrets never reach the long-li
 });
 test('real launcher uses explicit data/source paths and readiness, never a shell',async()=>{
  const f=fixture(),ready=f.backend.start('/source','/native/data');
- assert.equal(f.command,'/fixture/python');assert.equal(f.options.shell,false);assert.equal(f.args[0],'-I');assert.equal(f.args[1],'-B');assert.equal(f.args[2],path.posix.join('/source','desktop','native-macos','runtime','launcher.py'));
+ assert.equal(f.command,'/fixture/python');assert.equal(f.options.shell,false);assert.equal(f.args[0],'-I');assert.equal(f.args[1],'-B');assert.equal(f.args[2],path.posix.join('/source','desktop','macos','runtime','launcher.py'));
  assert(f.args.includes('/native/data'));assert(f.args.includes('8765'));assert(!f.args.includes('lima'));
  f.child.stderr.emit('data',Buffer.from('private diagnostic token'));
  f.child.stdout.emit('data',Buffer.from(JSON.stringify(record).slice(0,25)));
@@ -87,7 +87,7 @@ test('doctor runs the real launcher probe report read-only, never a shell or a b
  const runs=[];const spawnProcess=(command,args,options)=>{const child=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter();child.killed=false;child.kill=()=>{child.killed=true;};runs.push({command,args,options,child});return child;};
  const out=[];const pending=doctor('/source',{spawnProcess,platform:'darwin',python:'/fixture/python',onOutput:t=>out.push(t)});
  const run=runs[0];assert.equal(run.command,'/fixture/python');assert.equal(run.options.shell,false);
- assert.deepEqual(run.args,['-I','-B',path.posix.join('/source','desktop','native-macos','runtime','launcher.py'),'--doctor','--source-root','/source']);
+ assert.deepEqual(run.args,['-I','-B',path.posix.join('/source','desktop','macos','runtime','launcher.py'),'--doctor','--source-root','/source']);
  assert(!run.args.includes('--serve'));assert.equal(run.options.env.HASKAP_NATIVE_WORKFLOWS,undefined);
  run.child.stderr.emit('data',Buffer.from('private diagnostic'));run.child.stdout.emit('data',Buffer.from('READINESS\n  [--]  process arguments and environment  readable by any same-user process\nNOT READY: 2 blocking item(s), marked [--] above.\n'));run.child.emit('close',0);
  const text=await pending;assert.match(text,/NOT READY/);assert(!text.includes('private diagnostic'));assert.equal(out.join(''),text);
@@ -101,7 +101,7 @@ test('native-windows runs the Windows launcher with the bundled Python, keeping 
  const bundled={command:'C:\\Haskap\\resources\\runtime\\python\\python.exe',prefix:['-B'],bundled:true};
  assert.throws(()=>windowsPythonFor({},[]),/no bundled Windows Python/);
  assert.equal(windowsPythonFor({HASKAP_NATIVE_PYTHON:'D:\\py\\python.exe'},[]).command,'D:\\py\\python.exe');
- assert.equal(launcherFor('C:\\app','win32'),'C:\\app\\desktop\\native-windows\\runtime\\launcher.py');
+ assert.equal(launcherFor('C:\\app','win32'),'C:\\app\\desktop\\windows\\runtime\\launcher.py');
  const env=cleanEnvironment({Path:'C:\\Evil',SystemRoot:'C:\\Windows',HASKAP_X:'1',PYTHONPATH:'x',TEMP:'C:\\T'},'win32');
  assert.equal(env.PATH,'C:\\Windows\\System32;C:\\Windows');assert.equal(env.Path,undefined);assert.equal(env.HASKAP_X,undefined);assert.equal(env.PYTHONPATH,undefined);assert.equal(env.TEMP,'C:\\T');
  const base={Path:'C:\\Program Files\\Git\\cmd;C:\\Windows\\System32',SystemRoot:'C:\\Windows',OPENAI_API_KEY:'sk-example',PYTHONPATH:'x'};
@@ -112,6 +112,6 @@ test('native-windows runs the Windows launcher with the bundled Python, keeping 
  const backend=new LocalBackend({platform:'win32',python:bundled,spawnProcess:(c,a,o)=>{seen={c,a,o};return child;},timeout:1000});
  const started=backend.start('C:\\app','C:\\data');child.stdout.emit('data',Buffer.from(JSON.stringify({...record,setup_grant:undefined})+'\n'));
  assert.equal(await started,'http://127.0.0.1:8765/');
- assert.equal(seen.c,bundled.command);assert.deepEqual(seen.a.slice(0,3),['-B','-I','-B']);assert.equal(seen.a[3],'C:\\app\\desktop\\native-windows\\runtime\\launcher.py');
+ assert.equal(seen.c,bundled.command);assert.deepEqual(seen.a.slice(0,3),['-B','-I','-B']);assert.equal(seen.a[3],'C:\\app\\desktop\\windows\\runtime\\launcher.py');
  assert.equal(seen.o.shell,false);assert.match(backend.status(),/native Windows process/);
 });

@@ -14,10 +14,10 @@ import pytest
 
 # Mac or Linux only: Windows has none of it.
 pytestmark = pytest.mark.skipif(sys.platform == "win32",
-                                reason="the native Mac app's account discovery (desktop/native-macos), with POSIX paths")
+                                reason="the native Mac app's account discovery (desktop/macos), with POSIX paths")
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("native_accounts", ROOT / "desktop/native-macos/runtime/accounts.py")
+spec = importlib.util.spec_from_file_location("native_accounts", ROOT / "desktop/macos/runtime/accounts.py")
 accounts = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(accounts)
 

@@ -22,7 +22,7 @@ class NativeAPIIntegration(unittest.TestCase):
     def test_real_api_keeps_owner_and_origin_guards_and_stops_owned_process(self):
         # Diagnostics are kept only in this private, short-lived fixture.
         with tempfile.TemporaryDirectory() as temp, tempfile.TemporaryFile() as err:
-            process = subprocess.Popen([PYTHON, str(SOURCE / "desktop/native-macos/runtime/launcher.py"),
+            process = subprocess.Popen([PYTHON, str(SOURCE / "desktop/macos/runtime/launcher.py"),
                                         "--serve", "--port", "0", "--data-root", temp],
                                        stdout=subprocess.PIPE, stderr=err, text=True)
             try:

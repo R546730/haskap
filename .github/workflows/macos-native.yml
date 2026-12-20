@@ -9,7 +9,7 @@ on:
     paths:
       - 'harness/**'
       - 'adapters/**'
-      - 'desktop/native-macos/**'
+      - 'desktop/macos/**'
       - 'desktop/electron/stage_runtime.py'
       - 'catalog_upstream/**'
       - 'nonfree_upstream/**'
@@ -147,4 +147,4 @@ jobs:
       # from this checkout. It is read-only: it reports READY or NOT READY and
       # exits 0 when the report ran (2 only when the probes could not run).
       - name: Native sandbox doctor (report only)
-        run: python3 desktop/native-macos/runtime/launcher.py --doctor
+        run: python3 desktop/macos/runtime/launcher.py --doctor
