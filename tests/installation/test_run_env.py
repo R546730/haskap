@@ -360,6 +360,23 @@ REVIEWED = {
     # the user's bus variables (XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS) that systemd-run
     # needs to make its scope; nothing else of the machine's environment.
     ("harness/entries/remote_agent.py", "_start_daemon"),
+    # The same agent's appliance pulls: `docker pull` with the machine user's own environment
+    # (their proxy and Docker settings, which the machine's own daemon pulls through) plus
+    # DOCKER_HOST. Haskap's own keys and sign-ins never reach a machine (only the run's grant
+    # token, which this does not hold), so nothing of Haskap's is inherited.
+    ("harness/entries/remote_agent.py", "_start_appliance"),
+    # The Linux VM link's side here starts its transport (wsl.exe or the machine's ssh) with
+    # its own environment, which is already the narrowed one its caller started it with
+    # (vm_session._popen and local_vm: the backend's subprocess_env), never Haskap's whole one.
+    ("harness/machines/vm_link.py", "client"),
+    # Its side in the guest runs the session's command as sshd would, with the guest login's
+    # own environment (the commands name what Haskap's side there needs: guest_env). It runs
+    # inside the Linux VM, where none of Haskap's keys or sign-ins on this PC exist.
+    ("harness/machines/vm_link.py", "serve"),
+    # The Windows jail's terminal (standard library only, run as a program inside the jail):
+    # it starts the jailed program on its console with the environment the jail itself was
+    # given, which the launcher already built from subprocess_env; nothing else is there.
+    ("harness/runtime/windows_terminal.py", "main"),
     # The extracted agents' executors (standard library only: harness.host.extracted stages
     # them into the entry's jail, where nothing of Haskap's run_env can be imported). They run
     # the agent's commands, Codex's code-mode host, its apply_patch and its hooks as the

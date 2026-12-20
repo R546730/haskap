@@ -750,6 +750,7 @@ class BrowserService:
         import msvcrt
 
         from harness.runtime import windows_jail
+        from harness.runtime.run_env import subprocess_env
 
         why = windows_jail.problem()
         if why:
@@ -765,13 +766,13 @@ class BrowserService:
             info = subprocess.STARTUPINFO()
             # Only these two of this process's handles (and its standard ones) are inherited.
             info.lpAttributeList = {"handle_list": [read, write]}
-            root = os.environ.get("SystemRoot", "C:\\Windows")
+            # The launcher's environment: Windows' own names and its temp folders, from the
+            # credential-stripped one (it gives the browser its own inside the jail).
+            keep = {"SYSTEMROOT", "WINDIR", "LOCALAPPDATA", "TEMP", "TMP"}
             self.proc = subprocess.Popen(
                 made.argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE, startupinfo=info, close_fds=True,
-                env={"SystemRoot": root, "windir": root,
-                     **{k: os.environ[k] for k in ("LOCALAPPDATA", "TEMP", "TMP")
-                        if k in os.environ}},
+                env={k: v for k, v in subprocess_env().items() if k.upper() in keep},
                 creationflags=subprocess.CREATE_NO_WINDOW)
         finally:
             os.close(to_r)

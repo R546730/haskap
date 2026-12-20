@@ -186,16 +186,21 @@ class LocalTransport:
 
     def run(self, command: str, *, stdin=None, stdout=None, timeout: float = COMMAND_TIMEOUT
             ) -> subprocess.CompletedProcess:
+        from harness.runtime.run_env import subprocess_env
+
         kw = {"input": stdin} if isinstance(stdin, bytes) or stdin is None else {"stdin": stdin}
         return subprocess.run([*local_shell(), "-c", command], **_outs(stdout),
-                              timeout=timeout, check=False, env=_local_env(), **kw)
+                              timeout=timeout, check=False,
+                              env=_with_local_shell(subprocess_env()), **kw)
 
     def session(self, command: str, forwards: list[tuple[str, str]]) -> subprocess.Popen:
+        from harness.runtime.run_env import subprocess_env
+
         for there, here in forwards:
             self._relays.append(_Relay(there, here).start())
         proc = subprocess.Popen([*local_shell(), "-c", command], stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                env=_local_env(),
+                                env=_with_local_shell(subprocess_env()),
                                 # (Windows has no preexec_fn, nor core dumps to turn off.)
                                 preexec_fn=None if sys.platform == "win32" else no_core.off)  # noqa: PLW1509 - see no_core
         threading.Thread(target=self._close_after, args=(proc,), daemon=True).start()
@@ -224,12 +229,9 @@ def local_shell() -> list[str]:
     return [str(found), "sh"]
 
 
-# Returns: The environment LocalTransport's commands run with (subprocess_env); on Windows with
+# Returns: ``env`` (subprocess_env's, which LocalTransport's commands run with); on Windows with
 #   BusyBox's folder first on its PATH, where its python3 is (toolchains.PYTHON3_SHIM).
-def _local_env() -> dict[str, str]:
-    from harness.runtime.run_env import subprocess_env
-
-    env = subprocess_env()
+def _with_local_shell(env: dict[str, str]) -> dict[str, str]:
     if sys.platform == "win32":
         env["PATH"] = os.pathsep.join([str(Path(local_shell()[0]).parent),
                                        *(env.get("PATH") or "").split(os.pathsep)])
@@ -1641,7 +1643,7 @@ class PullGate:
         if sys.platform == "win32":
             # A short folder of this user's own (a Unix socket's path has 107 bytes at most);
             # Python names no AF_UNIX there, Winsock has it (harness.runtime.winsock_unix).
-            from harness.runtime import socket_path, winsock_unix, windows_sandbox
+            from harness.runtime import socket_path, windows_sandbox, winsock_unix
 
             self._dir = Path(tempfile.mkdtemp(prefix="hxp-", dir=socket_path.SHORT_DIR))
             windows_sandbox.make_owner_only(str(self._dir))

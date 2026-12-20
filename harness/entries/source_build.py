@@ -239,9 +239,9 @@ def build(entry, b, work: Path, dest: Path, scratch: Path,
     # program there needs (Winsock, cmd), and its system folder.
     start = {"PATH": "/usr/bin:/bin"}
     if windows:
-        from harness.runtime.run_env import WINDOWS_SYSTEM_ENV
+        from harness.runtime.run_env import WINDOWS_SYSTEM_ENV, subprocess_env
 
-        start = {**{k: os.environ[k] for k in WINDOWS_SYSTEM_ENV if k in os.environ},
+        start = {**{k: v for k, v in subprocess_env().items() if k in WINDOWS_SYSTEM_ENV},
                  "PATH": os.pathsep.join(system_folders())}
     for n, step in enumerate(b.steps):
         argv = [_fill(a, where, source, adapter) for a in step]
