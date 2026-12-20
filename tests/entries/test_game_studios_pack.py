@@ -35,6 +35,21 @@ def _made(folder: Path) -> Path:
     return folder
 
 
+# Returns: The hook command ``line`` runs: on Windows the PowerShell line that runs it through
+#   Haskap's check holds it base64-encoded (packs.windows_hook_line), each word quoted and a word
+#   PowerShell would not pass whole encoded again (claude_settings.windows_hook); elsewhere
+#   ``line`` itself.
+def _hooked(line: str) -> str:
+    import base64
+
+    words = [w.replace("''", "'") for w in re.findall(r"'((?:[^']|'')*)'", line)]
+    words = [base64.urlsafe_b64decode(w[1:]).decode("utf-8") if w.startswith("~") else w
+             for w in words]
+    if "--b64" not in words:
+        return line
+    return base64.b64decode(words[words.index("--b64") + 1]).decode("utf-8")
+
+
 def _entry() -> registry.Entry:
     return registry.entries()[ID]
 
@@ -116,7 +131,7 @@ def test_its_agents_are_on_every_host_and_only_narrowed(tmp_path, monkeypatch):
     mine = json.loads((plugin / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
     commands = [h["command"] for groups in mine.values() for g in groups for h in g["hooks"]]
     assert len(commands) == 15 and all("hook_check.py" in c for c in commands)
-    assert any("${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh" in c for c in commands)
+    assert any("${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh" in _hooked(c) for c in commands)
     assert (plugin / "hooks" / "session-start.sh").exists()
     hooks = json.loads(_flag(plan.argv, "--settings"))["hooks"]
     assert "session-start.sh" not in json.dumps(hooks)
