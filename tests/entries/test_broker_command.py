@@ -132,6 +132,21 @@ def test_a_command_its_caller_starts_gets_the_windows_needs_of_its_pack(tmp_path
     monkeypatch.setattr(brk, "_launch", lambda req, **kw: got)
     assert brk.command({"entry": "codex", "pack": "skills"})[0] == ["launcher"]
     assert win.written["pipe_names"] is True and win.listed == 1
+    # An exec record turns on the launcher's process tracking without losing the
+    # pack's needs. The record is allowed only within the run.
+    from harness.runtime import windows_exec_guard
+
+    monkeypatch.setattr(windows_exec_guard, "problem", lambda: "")
+    got.entry.id, got.risk = "codex", None
+    got.entry.manifest.controls = {"risky_commands": "hooks"}
+    packs["skills"].manifest.pack = None
+    record = tmp_path / "exec.jsonl"
+    req = {"entry": "codex", "pack": "skills", "exec_record": str(record)}
+    brk.command(req)
+    assert win.written["exec_check"]["record"] == str(record.resolve())
+    assert win.written["pipe_names"] is True and win.listed == 2
+    with pytest.raises(b.Refused, match="exec record"):
+        brk.command({**req, "exec_record": str(tmp_path.parent / "elsewhere.jsonl")})
     # Neither for an entry and pack that do not ask, nor off Windows.
     win2 = Win()
     brk._windows_needs(SimpleNamespace(win=win2, entry=manifest(False, False)), {})
