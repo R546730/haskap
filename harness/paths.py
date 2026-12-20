@@ -550,9 +550,19 @@ def real_roots() -> tuple[str, ...]:
     return _REAL[0]
 
 
-# Returns: path made absolute with links resolved (as far as it exists).
+# Returns: path made absolute with links resolved (as far as it exists). On Windows a path
+#   given without the \\?\ prefix comes back without it: realpath leaves it on when its last
+#   check of the path meets another error than its first (a file another thread holds locked
+#   at that moment), and a test root's marker names its root without it.
 def _real(path: str | bytes | os.PathLike) -> str:
-    return os.path.realpath(os.path.abspath(os.fsdecode(path)))
+    given = os.path.abspath(os.fsdecode(path))
+    real = os.path.realpath(given)
+    if sys.platform == "win32" and not given.startswith("\\\\?\\"):
+        if real.startswith("\\\\?\\UNC\\"):
+            real = "\\\\" + real[8:]
+        elif real.startswith("\\\\?\\"):
+            real = real[4:]
+    return real
 
 
 # Returns: True when path is root or lies under it.

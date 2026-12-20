@@ -499,3 +499,21 @@ def test_github_reconnects_in_a_test_root_without_the_token_in_logs_or_records(u
                 except OSError:
                     continue
     assert holders == [], holders
+
+
+# Checks that a path Windows' realpath hands back with the \\?\ prefix (it leaves it on when
+# its last check meets another error than its first, as for a lock file another thread holds)
+# is still seen in its test root and in the person's data: a marker names its root without it.
+@pytest.mark.skipif(sys.platform != "win32", reason="the \\\\?\\ prefix is Windows' alone")
+def test_a_long_path_prefix_realpath_leaves_on_is_taken_off(tmp_path, monkeypatch):
+    real = os.path.realpath
+    lock = os.path.join(str(tmp_path), "x.lock")
+    monkeypatch.setattr(os.path, "realpath",
+                        lambda p, *a, **k: "\\\\?\\" + real(p, *a, **k))
+    assert paths._real(lock) == real(lock)
+    assert paths._real("\\\\?\\" + lock).startswith("\\\\?\\")
+    monkeypatch.setattr(os.path, "realpath",
+                        lambda p, *a, **k: "\\\\?\\UNC\\server\\share\\x")
+    assert paths._real("\\\\server\\share\\x") == "\\\\server\\share\\x"
+    monkeypatch.setattr(os.path, "realpath", real)
+    assert paths.write_refusal(lock) == ""
