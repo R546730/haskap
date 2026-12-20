@@ -160,7 +160,8 @@ def branches_of(n: dict) -> list[str | None]:
 
 
 # Returns: Every problem with ``doc`` as an extraction document (one line each), or [].
-#   Checked: references resolve; ids are unique; the start node and every edge's ends are
+#   Checked: references resolve (those in metadata.haskap.windows against the components the
+#   document has on Windows, which those differences may add); ids are unique; the start node and every edge's ends are
 #   nodes of the flow; every branch of every node has exactly one edge and no edge leaves by
 #   a branch the node lacks; every node is reachable from the start; every rule parses and
 #   reads only declared state and settings; every branch point names an existing node and
@@ -171,18 +172,25 @@ def validate(doc: dict) -> list[str]:
     if doc.get("agentspec_version") != AGENTSPEC_VERSION:
         problems.append(f"agentspec_version is not {AGENTSPEC_VERSION}")
 
-    def walk(v, where):
+    windows = (doc.get("metadata", {}).get("haskap") or {}).get("windows")
+
+    # Notes each reference under ``v`` (found at ``where``) that names none of ``known``, the
+    # Windows differences aside (they are walked against the components they make).
+    def walk(v, where, known=comps):
         if isinstance(v, dict):
-            if "$component_ref" in v and v["$component_ref"] not in comps:
+            if "$component_ref" in v and v["$component_ref"] not in known:
                 problems.append(f"{where}: unresolved reference {v['$component_ref']!r}")
             for k, x in v.items():
-                if k != "$referenced_components":
-                    walk(x, f"{where}.{k}")
+                if k != "$referenced_components" and x is not windows:
+                    walk(x, f"{where}.{k}", known)
         elif isinstance(v, list):
             for i, x in enumerate(v):
-                walk(x, f"{where}[{i}]")
+                walk(x, f"{where}[{i}]", known)
 
     walk(doc, doc.get("id", "root"))
+    if windows:
+        there = for_system(doc, "win32").get("$referenced_components") or {}
+        walk(windows, f"{doc.get('id', 'root')}.metadata.haskap.windows", there)
     for cid, c in comps.items():
         walk(c, cid)
         if c.get("id") != cid:

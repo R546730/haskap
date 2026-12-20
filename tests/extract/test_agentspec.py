@@ -4,7 +4,8 @@
 #   (references, edges for every branch, reachability, rules over declared state, branch
 #   points, provenance with licence and notice), and it holds what the code says (the bash
 #   tool's schema, the templates, the limits). Also that the checker catches each kind of
-#   broken document, the condition language, and the code-fact readers.
+#   broken document (and that a Windows difference may name a component it adds), the
+#   condition language, and the code-fact readers.
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations
@@ -119,6 +120,23 @@ def test_the_checker_catches_each_kind_of_broken_document(built):
     assert any("has no branch 'sideways'" in p for p in _broken(doc, wrong_branch))
     assert any("orphan: not reachable" in p for p in _broken(doc, orphan))
 
+
+# A reference in the Windows differences resolves against the components the document has on
+# Windows (one those differences add), and one to a component nowhere is still caught.
+def test_a_windows_difference_may_name_a_component_it_adds():
+    comps = "$referenced_components"
+
+    def doc(name):
+        return {"agentspec_version": agentspec.AGENTSPEC_VERSION, "id": "a",
+                "component_type": "Agent", comps: {"t": {"id": "t"}},
+                "tools": [agentspec.ref("t")],
+                "metadata": {"haskap": {"windows": [
+                    {"at": [comps, "u"], "value": {"id": "u"}},
+                    {"at": ["tools"], "value": [agentspec.ref("t"), agentspec.ref(name)]}]}}}
+
+    assert [p for p in agentspec.validate(doc("u")) if "unresolved" in p] == []
+    assert any("windows[1].value[1]: unresolved reference 'nowhere'" in p
+               for p in agentspec.validate(doc("nowhere")))
 
 def test_the_condition_language():
     env = {"step_limit": 2, "n_calls": 2, "cost": 0.5, "cost_limit": 0, "xs": [1, 2]}

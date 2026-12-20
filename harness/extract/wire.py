@@ -307,10 +307,23 @@ _WALL_JSON = re.compile(r"(wall_time_seconds\\+\":)[0-9.eE+-]+")
 _SESSION = re.compile(r"(session ID |session_id\\+\": ?|session_id\\+\":)(-?\d+)")
 
 
+# Returns: The ways the folder ``path`` is spelled in a request's JSON text, longest first: as
+#   a JSON string's body (Windows' backslashes doubled), as one inside a JSON string (a tool
+#   output that is JSON itself), and each with forward slashes; on Linux and macOS, where
+#   paths have neither, just ``path``.
+def _spellings(path: str) -> list[str]:
+    forms = []
+    for p in (path, path.replace("\\", "/")):
+        once = json.dumps(p, ensure_ascii=False)[1:-1]
+        forms += [json.dumps(once, ensure_ascii=False)[1:-1], once]
+    return sorted(dict.fromkeys(forms), key=len, reverse=True)
+
+
 # Returns: The requests ``requests`` (each {"body", "headers"}) in the form two runs are
 #   compared in: client-made item ids, the thread key and client metadata, chunk ids, wall
 #   times and session ids (numbered in order of appearance) replaced by stable names, and
-#   the run's folders (``paths``: path -> name) by their names.
+#   the run's folders (``paths``: path -> name) by their names (_spellings: also as JSON text
+#   spells them, and with forward slashes, as Codex on Windows writes some).
 def normalize(requests: list, paths: dict) -> list:
     out = []
     sessions: dict[str, str] = {}
@@ -321,7 +334,8 @@ def normalize(requests: list, paths: dict) -> list:
             body["prompt_cache_key"] = "<thread>"
         text = json.dumps(body, sort_keys=True, ensure_ascii=False)
         for path in sorted(paths, key=len, reverse=True):
-            text = text.replace(path, paths[path])
+            for form in _spellings(path):
+                text = text.replace(form, paths[path])
         text = _ID.sub(lambda m: f'"{m.group(1)}_<id>"', text)
         text = _CHUNK.sub(lambda m: m.group(1) + "<chunk>", text)
         text = _WALL.sub(lambda m: m.group(1) + "<t>" + m.group(3), text)

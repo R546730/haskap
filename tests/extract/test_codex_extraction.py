@@ -7,7 +7,8 @@
 #   history an overflowing compaction trims, the server's Retry-After read and waited for,
 #   deciding a server-directed error); the Responses stand-in and the comparable form
 #   of traffic; branch arms read
-#   from traffic; the executor's turn outside any jail; and, for real, the whole fidelity
+#   from traffic; the executor's turn outside any jail and a hook refusing a command there (with
+#   the system's variables on Windows); and, for real, the whole fidelity
 #   suite (the original in its jail against the extracted spec, every request compared)
 #   with full branch coverage, and a wrong spec caught.
 # Used by: pytest (scripts/run_tests.py collects it). The jailed runs are skipped where
@@ -328,6 +329,28 @@ def test_the_extracted_turn_outside_a_jail(doc, tmp_path):
     assert r.decisions[("model.reply", "retry:http_5xx")] == 1
     assert r.decisions[("turn.next", "final")] == 1
 
+
+# A PreToolUse hook runs with the system's own variables on Windows (PowerShell does not start
+# without SystemRoot), and its refusal, its reason on stderr and exit code 2, keeps the command
+# from running and is what the model is told.
+def test_a_hook_runs_and_refuses_with_the_systems_variables(doc, tmp_path):
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    if sys.platform == "win32":
+        refuse = "[Console]::Error.Write('no: ' + $env:SYSTEMROOT); exit 2"
+        command = '[IO.File]::WriteAllText("$PWD\\x.txt", "x"); "made"'
+        reason = "no: " + responses_agent.system_env()["SYSTEMROOT"]
+    else:
+        refuse, command, reason = "printf 'no: refused' >&2; exit 2", "touch x.txt", "no: refused"
+    model = responses_standin.ScriptedResponses([{"exec": [command]}, {"say": "Done."}])
+    r = responses_agent.run(doc, model, {"task": "Make x."}, sleep=lambda _s: None,
+                            settings={"model": "gpt-5.5", "cwd": str(ws),
+                                      "codex_home": str(tmp_path / "home"),
+                                      "hooks": [{"event": "PreToolUse", "matcher": "Bash",
+                                                 "hooks": [{"command": refuse}]}]})
+    assert r.exit_status == "completed" and not (ws / "x.txt").exists()
+    assert reason in model.requests[1]["body"]["input"][-1]["output"]
+    assert r.decisions[("hook.pre_tool_use", "blocked")] == 1
 
 def _no_sleep(_s: float) -> None:
     return None

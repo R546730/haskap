@@ -16,7 +16,9 @@
 #   the pinned source for the loop's rules and texts (each one checked to still be there).
 #   Building fails when the source and the wire disagree. The document is Codex's on Linux
 #   and macOS; metadata.haskap.windows holds what is different on Windows (agentspec.
-#   for_system), from the same builder over the Windows wire and the source's Windows rules.
+#   for_system), from the same builder over the Windows wire and the source's Windows rules;
+#   there the prompt files the binary embeds (include_str!) end each line with "\r\n", as its
+#   Windows build sends them (_embedded).
 # Used by: scripts/extract_entry.py (loaded from this file; ``build(entry)``), tests/extract.
 
 from __future__ import annotations
@@ -46,6 +48,34 @@ def _arm(aid: str, reachable: bool = True, why: str = "") -> dict:
     return {"id": aid, "reachable": reachable, **({"why": why} if why else {})}
 
 
+# Returns: The prompt file ``path`` of the pinned source as the pinned Codex embeds it
+#   (include_str!) on the system the document is for: on Windows (``windows``) each line ended
+#   by "\r\n" (its Windows build is made from a checkout whose text files end their lines
+#   Windows' way, and sends its prompt.md, permissions and compaction templates so); elsewhere
+#   as the file says.
+def _embedded(path: Path, windows: bool) -> str:
+    text = path.read_text(encoding="utf-8")
+    return text.replace("\r\n", "\n").replace("\n", "\r\n") if windows else text
+
+
+# Returns: The permissions developer message the pinned Codex sends for the sandbox text
+#   ``sandbox`` and the approvals text ``approval``, as codex-rs/prompts/src/
+#   permissions_instructions.rs assembles it (from_resolved, append_section): the sandbox's
+#   trimmed at its end, the approvals' as given, each on a line of its own, the whole ended by
+#   a newline, between its markers.
+def _permissions_message(sandbox: str, approval: str) -> str:
+    text = ""
+    for section, given in ((sandbox.rstrip(), bool(sandbox.strip())), (approval, True)):
+        if not given:
+            continue
+        if not text.endswith("\n"):
+            text += "\n"
+        text += section
+    if not text.endswith("\n"):
+        text += "\n"
+    return "<permissions instructions>" + text + "</permissions instructions>"
+
+
 # Returns: the source path ``rel``, after checking it still says every one of ``texts``.
 def _require(root: Path, rel: str, *texts: str) -> str:
     text = (root / rel).read_text(encoding="utf-8")
@@ -65,6 +95,9 @@ def _templated(text: str, rec: dict, instructions: str) -> object:
     for path, name in rec["paths"].items():
         if name == "<codex_home>":
             subs.append((path, "{{ codex_home }}"))
+            # On Windows Codex also writes it with forward slashes (its skills' root).
+            if "\\" in path:
+                subs.append((path.replace("\\", "/"), "{{ codex_home | replace('\\\\', '/') }}"))
         elif name == "<cwd>":
             subs.append((path, "{{ cwd }}"))
     subs.append((CAPTURE_TASK, "{{ task }}"))
@@ -271,7 +304,7 @@ def _document(entry, wire: Path, *, windows: bool) -> dict:
     src = root / "codex-rs"
     m = entry.manifest
     catalogue = declarations.read_codex_models(src / "models-manager" / "models.json")
-    fallback_prompt = (src / "models-manager" / "prompt.md").read_text(encoding="utf-8")
+    fallback_prompt = _embedded(src / "models-manager" / "prompt.md", windows)
     records = {p.stem: json.loads(p.read_text(encoding="utf-8"))
                for p in sorted(wire.glob("*.json"))}
     missing = sorted(set(catalogue) - set(records))
@@ -343,13 +376,14 @@ def _document(entry, wire: Path, *, windows: bool) -> dict:
             "context_window": info.context_window if info else 272000,
             "auto_compact_token_limit": (info.context_window if info else 272000) * 9 // 10,
             "truncation_tokens": (info.truncation_tokens if info else 10000),
-            "captured": f"{wire.relative_to(HERE).as_posix()}/{slug}.json",
+            # Where it is kept beside this builder, whichever folder it was read from (a test
+            # may read a changed copy).
+            "captured": f"{'wire/windows' if windows else 'wire'}/{slug}.json",
         }
     # Method 1 against method 2: the permissions text in the first developer message.
-    perm = (src / "prompts/templates/permissions/sandbox_mode/danger_full_access.md").read_text(
-        encoding="utf-8").replace("{{ network_access }}", "enabled").strip()
-    never = (src / "prompts/templates/permissions/approval_policy/never.md").read_text(
-        encoding="utf-8").strip()
+    perm = _embedded(src / "prompts/templates/permissions/sandbox_mode/danger_full_access.md",
+                     windows).replace("{{ network_access }}", "enabled")
+    never = _embedded(src / "prompts/templates/permissions/approval_policy/never.md", windows)
     for slug, rec in records.items():
         mm = catalogue[slug].settings.get("model_messages") if slug in catalogue else None
         mm = mm or {}
@@ -359,17 +393,14 @@ def _document(entry, wire: Path, *, windows: bool) -> dict:
         a_text = (mm.get("approvals") or {}).get("never")
         p_text = perm if p_text is None else p_text
         a_text = never if a_text is None else a_text
-        body_lines = [t.strip() for t in (p_text, a_text) if (t or "").strip()]
-        want = "<permissions instructions>\n" + "".join(t + "\n" for t in body_lines) + \
-            "</permissions instructions>"
+        want = _permissions_message(p_text or "", a_text or "")
         sent = [p.get("text") for i in rec["body"]["input"] for p in i.get("content") or []
                 if isinstance(p, dict) and str(p.get("text", "")).startswith(
                     "<permissions instructions>")]
         if sent != [want]:
             problems.append(f"{slug}: the permissions sent are not the templates'")
-    compact_prompt = (src / "prompts/templates/compact/prompt.md").read_text(encoding="utf-8")
-    summary_prefix = (src / "prompts/templates/compact/summary_prefix.md").read_text(
-        encoding="utf-8")
+    compact_prompt = _embedded(src / "prompts/templates/compact/prompt.md", windows)
+    summary_prefix = _embedded(src / "prompts/templates/compact/summary_prefix.md", windows)
     # The guidance a response stopped by the content filter adds to the history before it is
     # retried (core/src/responses_retry.rs, core/src/context/content_filter_guidance.rs): the
     # model's own (model_messages.content_filter_guidance) or the built-in text.

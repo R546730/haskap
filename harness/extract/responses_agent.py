@@ -13,7 +13,8 @@
 #   the spec names them: commands through bash as unified exec runs them (sessions, yield,
 #   output truncation; on Windows PowerShell, as the pinned Codex runs them there), patches through the pinned binary's own apply_patch, hooks as the
 #   configured commands with the spec's payload, code-mode scripts through the pinned
-#   code-mode host (harness.extract.code_mode).
+#   code-mode host (harness.extract.code_mode). On Windows the commands and hooks also get
+#   the system variables a Windows program needs to start (system_env).
 # Used by: harness.extract.wire (fidelity), tests/extract/test_codex_extraction.py. A host
 #   (harness/host) can use it as the reference semantics of these ops.
 
@@ -51,6 +52,18 @@ from harness.extract.responses_standin import Reply, retry_after
 BYTES_PER_TOKEN = 4
 # Where a hook command's {adapters} points: this checkout's adapters folder.
 ADAPTERS = Path(__file__).resolve().parents[2] / "adapters"
+# The variables every Windows program needs to start (PowerShell without SystemRoot ends at
+# once with "Loading managed Windows PowerShell failed with error 8009001d"); the pinned Codex
+# passes its own on, inheriting its whole environment.
+WINDOWS_SYSTEM_ENV = ("SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "OS")
+
+
+# Returns: On Windows, this process's own WINDOWS_SYSTEM_ENV variables (those it has); elsewhere
+#   {}.
+def system_env() -> dict:
+    if sys.platform != "win32":
+        return {}
+    return {k: os.environ[k] for k in WINDOWS_SYSTEM_ENV if k in os.environ}
 
 
 # --- text budgets (codex-rs/utils/string/src/truncate.rs, utils/output-truncation) ----------
@@ -698,6 +711,8 @@ class ResponsesExecutor(Executor):
         env.update(rt["env"])
         env.setdefault("PATH", os.environ.get("PATH", "/usr/bin:/bin"))
         env.setdefault("HOME", self.settings["codex_home"])
+        for k, v in system_env().items():
+            env.setdefault(k, v)
         # As Haskap's confined shell says, in the original's, which Landlock ABI confines it.
         env[_confine().CONFINED_ENV] = str(confined_abi())
         self.command_env = env
@@ -884,7 +899,7 @@ class ResponsesExecutor(Executor):
                    "hook_event_name": "PreToolUse", "model": self.slug,
                    "permission_mode": "bypassPermissions", "tool_name": tool_name,
                    "tool_input": tool_input, "tool_use_id": call["call_id"]}
-        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), **self.hook_env}
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), **system_env(), **self.hook_env}
         r = run_hooks(hooks, "PreToolUse", tool_name, aliases, payload, env, self.settings["cwd"])
         if not r.ran:
             return None
