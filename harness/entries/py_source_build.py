@@ -15,7 +15,7 @@
 #   with that toolchain's GCC, binutils and nvcc in Zig's place (harness.entries.cuda_toolchain:
 #   conda-forge's GCC and NVIDIA's CUDA packages, pinned by sha256), CUDA_HOME its folder.
 #   On Windows the jail is Haskap's own Windows one (an AppContainer and job with no network,
-#   harness.runtime.windows_jail), given the same folders; Zig's Windows build compiles for
+#   harness.platform.windows.windows_jail), given the same folders; Zig's Windows build compiles for
 #   x86_64-windows-gnu (MinGW-w64 on the UCRT, Python's own C runtime), named to setuptools as
 #   its mingw32 compiler (CC, CXX and a configuration file DIST_EXTRA_CONFIG names), and links
 #   against the interpreter's own import library (libs\python3XY.lib); a build that runs CMake
@@ -478,7 +478,7 @@ def _windows_interpreter(venv: Path) -> Path | None:
 
 
 # Runs ``cmd`` (one archive's `uv build`) in a Windows jail of its own (an AppContainer and job,
-# harness.runtime.windows_jail): it reads ``binds``' read-only folders, writes ``build`` alone,
+# harness.platform.windows.windows_jail): it reads ``binds``' read-only folders, writes ``build`` alone,
 # and has no network at all. ``env`` (its PATH and its build tools' variables) is given over
 # what every build has: its own empty home, temporary folder (``private``) and uv cache in
 # ``build``, uv offline with no configuration, and a fixed date for reproducible archives.
@@ -486,7 +486,8 @@ def _windows_interpreter(venv: Path) -> Path | None:
 # Errors: BuildError when the jail cannot be made; subprocess.TimeoutExpired past BUILD_TIMEOUT.
 def _run_in_windows_jail(cmd: list[str], binds, *, build: Path, private: Path,
                          env: dict[str, str]) -> subprocess.CompletedProcess:
-    from harness.runtime import jail, windows_jail
+    from harness.platform.windows import windows_jail
+    from harness.runtime import jail
     from harness.runtime.run_env import subprocess_env
 
     home = build / "home"

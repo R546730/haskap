@@ -304,10 +304,10 @@ def test_support_reports_a_sandbox_need_this_computer_cannot_give(monkeypatch):
         return
     if sys.platform == "win32":
         # Windows gives a display (a desktop of the launch's own, display.WindowsDesktop) and
-        # a GPU where it has a hardware display adapter (harness.runtime.windows_gpu), asked of
+        # a GPU where it has a hardware display adapter (harness.platform.windows.windows_gpu), asked of
         # a stand-in for a PC this entry has a build for and whose sandbox works.
         from harness.entries import install, needs
-        from harness.runtime import windows_gpu, windows_jail
+        from harness.platform.windows import windows_gpu, windows_jail
 
         monkeypatch.setattr(install, "platform_key", lambda: "linux-x64")
         monkeypatch.setattr(windows_jail, "problem", lambda: "")

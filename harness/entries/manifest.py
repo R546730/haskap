@@ -22,7 +22,7 @@
 #   entry's own client. ``provider`` is a key connection the proxy serves (TOOL_PROVIDERS).
 # * ``intercept`` (hosts, each one of MODEL_HOSTS that INTERCEPT_HOSTS maps to a connection):
 #   for a tool that hard-codes the vendor's address. In the jail those names resolve to the
-#   in-jail forwarder (the jail's network made transparent, harness.runtime.netjail), which
+#   in-jail forwarder (the jail's network made transparent, harness.platform.linux.netjail), which
 #   presents a certificate from a per-run Haskap certificate authority, trusted only inside
 #   that jail (SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, NODE_EXTRA_CA_CERTS,
 #   GRPC_DEFAULT_SSL_ROOTS_FILE_PATH) and never installed on the computer; it ends TLS and
@@ -1058,7 +1058,7 @@ class EntryPoint(_Strict):
     # iPhone or iPad plugged in (gstack's ios-qa, ios-fix and ios-design-review): a skill pack's
     # entry point that runs only on a Mac, natively (never in the Mac's Linux VM, which has no
     # Xcode and no USB device), its jail given Haskap's Apple device grants
-    # (harness.runtime.macos_seatbelt.APPLE_DEVICES, harness.entries.broker._apple_device_mounts)
+    # (harness.platform.macos.macos_seatbelt.APPLE_DEVICES, harness.entries.broker._apple_device_mounts)
     # and not the public web its entry reads elsewhere (a Mac jail cannot be given that).
     # Refused anywhere else and on a machine (harness.entries.support.point_refusal).
     apple_devices: bool = False
@@ -1336,7 +1336,7 @@ class Network(_Strict):
     # none), through the same single way out: a domain's MX look-up answered by the gate's own
     # resolver, then TCP port 25 only, to the addresses of the mail servers those look-ups
     # named, each look-up and connection recorded (harness.entries.way_out). Its jail's network
-    # is then transparent (harness.runtime.netjail), as a public-web entry's.
+    # is then transparent (harness.platform.linux.netjail), as a public-web entry's.
     mail: bool = False
     # Whether it scans a target web application the person owns ("app": a vulnerability
     # scanner, a penetration tester), through the same single way out: exactly the target
@@ -1758,27 +1758,27 @@ class Sandbox(_Strict):
     # Windows only: its programs make named pipes by names of their own (a terminal's, those a
     # runtime makes for what it starts), which a Windows sandbox refuses outside
     # \\.\pipe\LOCAL\: each such name is then the sandbox's own pipe of that name, for every
-    # program of its jail, and no program is changed (harness.runtime.windows_sandbox
+    # program of its jail, and no program is changed (harness.platform.windows.windows_sandbox
     # .new_pipe_names). For a skill pack, its host's run. Other systems ignore it.
     windows_pipes: bool = False
     # Windows only: its programs list every folder above where they run (esbuild, as each Vite
     # build does, looking for node_modules and package.json), which a Windows sandbox lets
     # them look at but not list: each such folder is then listed as an empty one, as on
     # Linux the folders above a jail's mounts hold nothing but the way down, and no program
-    # is changed (harness.runtime.windows_jail WinJail.lists_above). For a skill pack, its
+    # is changed (harness.platform.windows.windows_jail WinJail.lists_above). For a skill pack, its
     # host's run. Other systems ignore it.
     windows_lists_above: bool = False
     # Windows only: its programs include MSYS2's (a pack's pinned bash, for hook scripts
     # BusyBox's shell cannot run), whose runtime makes the folders of its named objects and its
     # pipes by names a Windows sandbox refuses: each is then made the sandbox's own, and no
-    # program is changed (harness.runtime.windows_msys_names). For a skill pack, its host's run.
+    # program is changed (harness.platform.windows.windows_msys_names). For a skill pack, its host's run.
     # Other systems ignore it.
     windows_msys: bool = False
     # Windows only: its programs reach the public web themselves and take no proxy setting
     # (SteamCMD: its own update downloads and its Steam connections), which a Windows sandbox,
     # whose only way out is Haskap's proxy, would leave with no network at all: their name
     # look-ups and their connections to ports 80 and 443 are carried to the way out's gate by the
-    # launch's debugger (harness.runtime.windows_mail_calls), as a Linux jail's transparent way
+    # launch's debugger (harness.platform.windows.windows_mail_calls), as a Linux jail's transparent way
     # out carries them, and the gate decides on each by its rules for the public web (network.web:
     # public, which it needs) and records it. For a skill pack, its host's run. Other systems
     # ignore it.

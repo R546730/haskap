@@ -6,7 +6,7 @@
 # jails, Haskap's confined checks and `harness sandbox-check` (which probes an entry's jail
 # for them, harness.runtime.confine_check.jail_probe) all start from it. available says
 # whether bubblewrap can make a namespace here (on macOS: whether the native Seatbelt
-# boundary holds, harness.runtime.macos_sandbox). MARKER is set inside a sandbox Haskap
+# boundary holds, harness.platform.macos.macos_sandbox). MARKER is set inside a sandbox Haskap
 # made; it is an environment variable, so not proof.
 # Binds and bwrap_argv make the jail of a catalog entry's build from source
 # (harness.entries.py_source_build): the host's system places only
@@ -127,7 +127,7 @@ def secret_paths() -> list[Path]:
 # Side effects: Runs the trial bwrap.
 def available() -> tuple[bool, str]:
     if sys.platform == "darwin":
-        from harness.runtime import macos_sandbox
+        from harness.platform.macos import macos_sandbox
         return macos_sandbox.available()
     if not sys.platform.startswith("linux"):
         return False, "the sandbox uses Linux namespaces; this platform is not Linux"

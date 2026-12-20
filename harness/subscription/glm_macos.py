@@ -1,5 +1,5 @@
 # harness/subscription/glm_macos.py
-# Purpose: Starts the GLM Coding Plan's Claude Code on a Mac inside a Seatbelt policy whose only network is the Z.ai allow-list gate (harness.runtime.macos_net).
+# Purpose: Starts the GLM Coding Plan's Claude Code on a Mac inside a Seatbelt policy whose only network is the Z.ai allow-list gate (harness.platform.macos.macos_net).
 # Used by: harness.subscription.claude_runtime (``_glm_start``, ``run_turn``), harness.providers.accounts
 #   (``_glm_coding_route``), harness.providers.connections.
 #
@@ -47,7 +47,7 @@ def applies() -> bool:
 #   launcher's startup check left native workflows off as NOT READY, why is that
 #   check's plain reason (``macos_sandbox.startup_refusal``) rather than NOT_NATIVE.
 def readiness() -> tuple[bool, str]:
-    from harness.runtime import macos_sandbox, macos_seatbelt
+    from harness.platform.macos import macos_sandbox, macos_seatbelt
 
     if sys.platform != "darwin":
         return False, "the GLM Coding Plan's Mac sandbox requires macOS"
@@ -56,7 +56,7 @@ def readiness() -> tuple[bool, str]:
         return False, f"{NOT_READY}: {startup}" if startup else NOT_NATIVE
     if not os.path.isfile(macos_seatbelt.SANDBOX_EXEC):
         return False, NOT_READY + ": sandbox-exec is unavailable on this system."
-    from harness.runtime import macos_sandbox
+    from harness.platform.macos import macos_sandbox
 
     try:
         ok, why = macos_sandbox.available()
@@ -70,7 +70,8 @@ def readiness() -> tuple[bool, str]:
 # The session's allow-list gate for ``profile``'s hosts, admitting only while the
 # connection's switch is on.
 def gate(profile: cc.Profile):
-    from harness.runtime import macos_net, switchgate
+    from harness.platform.macos import macos_net
+    from harness.runtime import switchgate
 
     return macos_net.ZaiGate(profile.allowed_hosts,
                              admit=lambda: switchgate.local().is_on(profile.route))
@@ -99,7 +100,7 @@ def prepare(profile: cc.Profile) -> None:
 # The Seatbelt grants for a GLM session: write the profile's directory, read the CLI's
 # own, the tool sockets, and the gate as the only network.
 def _grants(profile: cc.Profile, the_gate, found: dict, sockets) -> tuple[list, dict]:
-    from harness.runtime import macos_net
+    from harness.platform.macos import macos_net
 
     writable = [cc.home(profile)]
     kwargs = {"readable": [Path(found["home"])], "sockets": [Path(s) for s in sockets],
@@ -110,7 +111,7 @@ def _grants(profile: cc.Profile, the_gate, found: dict, sockets) -> tuple[list, 
 # Returns: the reasons the policy for this session would grant network beyond the
 #   gate ([] when none), from ``macos_net.verify_profile``.
 def problems(profile: cc.Profile, the_gate, found: dict, sockets=()) -> list[str]:
-    from harness.runtime import macos_net, macos_seatbelt
+    from harness.platform.macos import macos_net, macos_seatbelt
 
     writable, kwargs = _grants(profile, the_gate, found, sockets)
     try:
@@ -123,7 +124,7 @@ def problems(profile: cc.Profile, the_gate, found: dict, sockets=()) -> list[str
 # The environment additions of a confined GLM turn: the gate as every proxy, and
 # the CLI's temp directory inside its own.
 def environment(profile: cc.Profile, the_gate) -> dict[str, str]:
-    from harness.runtime import macos_net
+    from harness.platform.macos import macos_net
 
     tmp = str(tmp_dir(profile))
     return {**macos_net.environment(the_gate), "TMPDIR": tmp, "CLAUDE_CODE_TMPDIR": tmp}
@@ -139,7 +140,7 @@ def environment(profile: cc.Profile, the_gate) -> dict[str, str]:
 #   the gate (``macos_net.verify_profile``).
 def command(argv: list[str], *, profile: cc.Profile, the_gate, sockets=(),
             env: dict[str, str] | None = None) -> list[str]:
-    from harness.runtime import macos_net, macos_seatbelt
+    from harness.platform.macos import macos_net, macos_seatbelt
     from harness.runtime.confine import PASSED_ENV
     from harness.subscription import native_claude
 

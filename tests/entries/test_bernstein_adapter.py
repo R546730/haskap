@@ -212,7 +212,7 @@ def _runnable(stand: Path) -> Path:
     if sys.platform != "win32":
         return stand
     from adapters._shared import host_agents
-    from harness.runtime import windows_launcher
+    from harness.platform.windows import windows_launcher
 
     return windows_launcher.write_command(stand.with_suffix(".exe"),
                                           [str(host_agents._busybox()), "sh", str(stand)],
@@ -407,7 +407,7 @@ def test_a_qwen_code_agent_gets_exactly_qwen_codes_own_controls(tmp_path):
     # The orchestrator's Node options are cleared; on Windows its Node has the ones the jail
     # gives every Node program there (without them its first program started with pipes, its
     # MCP server, never returns).
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     assert "evil.js" not in done.stdout
     assert (f"NODE_OPTIONS={windows_jail.NODE_NEEDS}" in done.stdout.splitlines()
@@ -827,13 +827,14 @@ print(json.dumps(seen))
 # per agent, holding the agent's environment) is closed to the jail's other programs: the
 # interpreter itself before it runs (its shim's sitecustomize.py), a virtual environment's
 # python.exe that starts it (holding a handle to it with every right) as it starts, by the
-# launch (harness.runtime.windows_private). In a real AppContainer no other program can open
+# launch (harness.platform.windows.windows_private). In a real AppContainer no other program can open
 # either to read its memory or copy its handles, as it can those of a worker without the grant;
 # Bernstein still sees whether each runs, waits for it and ends it.
 def test_no_program_of_its_jail_can_read_a_worker_holding_the_grant(tmp_path):
     import subprocess
 
-    from harness.runtime import jail, windows_jail
+    from harness.platform.windows import windows_jail
+    from harness.runtime import jail
     from harness.subscription import codex_runtime
 
     if sys.platform != "win32":

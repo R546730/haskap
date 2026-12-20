@@ -272,9 +272,9 @@ itself (Claude Code on the Claude plan) shares the computer's network; its own
 tools are off, so the model has no shell there.
 
 On macOS the same jail is one deny-by-default Seatbelt policy started by
-`sandbox-exec` as you (`harness/runtime/macos_jail.py`); on Windows it is an
+`sandbox-exec` as you (`harness/platform/macos/macos_jail.py`); on Windows it is an
 AppContainer of the launch's own inside a job object
-(`harness/runtime/windows_jail.py`). Neither has namespaces, so what bubblewrap
+(`harness/platform/windows/windows_jail.py`). Neither has namespaces, so what bubblewrap
 does by placing things is done by naming them, and what the platform has no
 form for is refused before anything starts. See [macos.md](../install/macos.md)
 and [windows.md](../install/windows.md).
@@ -401,7 +401,7 @@ the run:
   app you confirmed, on any port.
 * **The public web.** An entry that must read arbitrary public pages itself
   (manifest `network.web: public`) gets a network namespace whose only way out
-  is the run's gate (`harness/runtime/netjail.py`): public addresses only,
+  is the run's gate (`harness/platform/linux/netjail.py`): public addresses only,
   ports 80 and 443, each connection counted against the run's web limit and
   recorded.
 * **A plan's own client on its own sign-in** (Claude Code on the Claude plan)

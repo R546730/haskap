@@ -21,7 +21,7 @@
 #   On Windows its hook is the line PowerShell runs (HASKAP_NESTED_HOOK, which the broker
 #   writes; Gemini CLI runs its hooks and commands in PowerShell there), its grant kept out of
 #   what it starts by the jail's launcher too (HASKAP_CLIENT_PROGRAM,
-#   harness.runtime.windows_private); this process, which holds the grant, is closed to the
+#   harness.platform.windows.windows_private); this process, which holds the grant, is closed to the
 #   jail's other programs first (confine.protect_process), and its Node is started and waited for
 #   (Windows has no exec), its status this one's.
 # Used by: harness.entries.broker (a link to this file named `gemini`, first on the host's

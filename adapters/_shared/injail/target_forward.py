@@ -14,7 +14,7 @@
 #   serves the target's on (HASKAP_LOOPBACK_PORTS, "PORT=SERVED,...": harness.runtime
 #   .windows_jail), on 127.0.0.1 and on ::1 where the computer has IPv6, and the launch's
 #   debugger carries each connection the jail's programs make to the target's own port there
-#   (harness.runtime.windows_mail_calls).
+#   (harness.platform.windows.windows_mail_calls).
 # Used by: harness.entries.broker (a launch request's "target_forward").
 #
 #   python3 -I target_forward.py --way-out [HOST:]PORT --target HOST:PORT [--as PORT]...

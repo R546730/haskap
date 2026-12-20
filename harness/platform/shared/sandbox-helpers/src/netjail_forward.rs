@@ -1,6 +1,6 @@
 // harness/platform/shared/sandbox-helpers/src/netjail_forward.rs
-// Purpose: The native form of harness/runtime/netjail_forward.py, the in-jail relay of a jail
-//   whose network is harness.runtime.netjail's (its header says what each service does): the
+// Purpose: The native form of harness/platform/linux/netjail_forward.py, the in-jail relay of a jail
+//   whose network is harness.platform.linux.netjail's (its header says what each service does): the
 //   same plain, transparent and DNS services to the run's gate, byte for byte on every socket,
 //   and the same start (the relay forked off into a session of its own, then the command
 //   started in this process's place, with the environment from --env-fd when there is one),

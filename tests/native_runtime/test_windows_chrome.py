@@ -1,6 +1,6 @@
 # tests/native_runtime/test_windows_chrome.py
 # Purpose: Google Chrome for the browser roles on Windows: the Authenticode check
-#   (harness.runtime.windows_signature) on real signed and tampered programs; finding and
+#   (harness.platform.windows.windows_signature) on real signed and tampered programs; finding and
 #   verifying an installed Chrome (toolchain_install.resolve_chrome_app), the person's before the
 #   pinned one (tests/installation/test_windows_chrome_pin.py) with the signature faked; the Machines
 #   page's capabilities and hints and setup's Chrome component on win32; the browser tool's
@@ -23,8 +23,9 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
+from harness.platform.windows import windows_signature
 from harness.runtime import toolchain_install as ti
-from harness.runtime import toolchains, windows_signature
+from harness.runtime import toolchains
 
 ROOT = Path(__file__).resolve().parents[2]
 BROWSER = yaml.safe_load((ROOT / "config/toolchains.yaml").read_text(encoding="utf-8"))["browser"]
@@ -278,7 +279,8 @@ def test_setup_offers_chrome_on_windows(pc, monkeypatch, ok):
 # Checks that a tool that runs Chrome is given the verified Chrome's folder and its launch's own
 #   pipe names, and is refused when there is no verified Chrome (never run without the check).
 def test_confine_gives_the_verified_chrome_and_refuses_without_one(pc, monkeypatch, tmp_path):
-    from harness.runtime import confine, host_view, windows_jail
+    from harness.platform.windows import windows_jail
+    from harness.runtime import confine, host_view
 
     seen = {}
     monkeypatch.setattr(windows_jail, "confine_argv",
@@ -325,7 +327,7 @@ ready = pytest.mark.skipif(not _ready(), reason="the Windows sandbox does not pa
 # Checks that the jail's plan gives its programs the container's own pipe names when asked.
 @ready
 def test_a_jail_asked_for_pipes_names_them_its_own(tmp_path):
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     for pipes in (True, False):
         argv = windows_jail.confine_argv([sys.executable, "-c", "pass"], [str(tmp_path)],

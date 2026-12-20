@@ -138,7 +138,7 @@ def install(*, forked: bool = False, observable: bool = False) -> dict:
 # and the program's own processes keep reading one another's as they do.
 # Returns: {"landlock": ABI or 0, "held": [names]}.
 #   ``also`` names variables that hold a grant of the program's own beside those: on Windows, where
-#   a program other than Python that holds one cannot run (harness.runtime.windows_private closes
+#   a program other than Python that holds one cannot run (harness.platform.windows.windows_private closes
 #   it, and one of .NET then stops), they and the values of Haskap's MCP servers (HASKAP_MCP_<n>_<i>)
 #   are taken out of the environment of every program started without the grant.
 def confine_others(also: tuple[str, ...] = ()) -> dict:

@@ -21,7 +21,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from harness.runtime import macos_sandbox, macos_seatbelt
+from harness.platform.macos import macos_sandbox, macos_seatbelt
 
 MAC = sys.platform == "darwin" and os.path.isfile(macos_seatbelt.SANDBOX_EXEC)
 

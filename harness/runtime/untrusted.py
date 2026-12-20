@@ -94,7 +94,7 @@ def shell_argv(command: str) -> list[str]:
 def _program_and_arguments(command: str) -> list[str]:
     if any(c in command for c in "&|<>^%()\r\n"):
         return []
-    from harness.runtime import windows_process
+    from harness.platform.windows import windows_process
 
     parts = windows_process.split(command.strip())
     if not parts:

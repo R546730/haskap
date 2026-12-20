@@ -45,7 +45,7 @@ class DesktopReadinessContracts(unittest.TestCase):
         self.assertIs(capabilities["confinement_verified"], False)
 
     def test_no_requested_workflows_does_not_run_a_probe_or_advertise_execution(self):
-        from harness.runtime import macos_sandbox
+        from harness.platform.macos import macos_sandbox
         with patch.dict(os.environ, {"HASKAP_NATIVE_WORKFLOWS": "0"}), \
              patch.object(macos_sandbox, "available") as probe:
             result = launcher.workflow_capabilities()
@@ -53,7 +53,7 @@ class DesktopReadinessContracts(unittest.TestCase):
         probe.assert_not_called()
 
     def test_without_a_flag_the_real_probe_decides_as_on_linux(self):
-        from harness.runtime import macos_sandbox
+        from harness.platform.macos import macos_sandbox
         environ = {k: v for k, v in os.environ.items() if k != "HASKAP_NATIVE_WORKFLOWS"}
         with patch.dict(os.environ, environ, clear=True), \
              patch.object(launcher.sys, "platform", "darwin"), \
@@ -67,7 +67,7 @@ class DesktopReadinessContracts(unittest.TestCase):
             probe.assert_not_called()
 
     def test_failed_probe_stays_closed_and_explains_that_execution_is_blocked(self):
-        from harness.runtime import macos_sandbox
+        from harness.platform.macos import macos_sandbox
         with patch.dict(os.environ, {"HASKAP_NATIVE_WORKFLOWS": "1"}), \
              patch.object(macos_sandbox, "available", return_value=(False, "process isolation unavailable")):
             result = launcher.workflow_capabilities()
@@ -75,7 +75,7 @@ class DesktopReadinessContracts(unittest.TestCase):
         self.assertIn("blocked", result["execution_reason"])
 
     def test_probe_exception_cannot_become_readiness_or_disclose_exception_data(self):
-        from harness.runtime import macos_sandbox
+        from harness.platform.macos import macos_sandbox
         with patch.dict(os.environ, {"HASKAP_NATIVE_WORKFLOWS": "1"}), \
              patch.object(macos_sandbox, "available", side_effect=RuntimeError("private diagnostic fixture")):
             result = launcher.workflow_capabilities()

@@ -25,12 +25,15 @@ def fake_sandbox(result=None, error=None):
         if error:
             raise error
         return result
-    runtime = types.ModuleType("harness.runtime")
-    module = types.ModuleType("harness.runtime.windows_sandbox")
+    platform = types.ModuleType("harness.platform")
+    windows = types.ModuleType("harness.platform.windows")
+    module = types.ModuleType("harness.platform.windows.windows_sandbox")
     module.available = available
-    runtime.windows_sandbox = module
-    return {"harness": types.ModuleType("harness"), "harness.runtime": runtime,
-            "harness.runtime.windows_sandbox": module}
+    windows.windows_sandbox = module
+    platform.windows = windows
+    return {"harness": types.ModuleType("harness"), "harness.platform": platform,
+            "harness.platform.windows": windows,
+            "harness.platform.windows.windows_sandbox": module}
 
 
 class WindowsCapabilityTests(unittest.TestCase):

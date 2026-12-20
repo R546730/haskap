@@ -26,7 +26,7 @@ on_windows = pytest.mark.skipif(sys.platform != "win32", reason="Windows' Popen 
 def _sandbox_problem() -> str:
     if sys.platform != "win32":
         return "not Windows"
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     return windows_jail.problem()
 

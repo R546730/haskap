@@ -1,5 +1,5 @@
 # tests/native_runtime/test_windows_exec_guard.py
-# Purpose: The exec check on Windows (harness.runtime.windows_exec_guard): every program a
+# Purpose: The exec check on Windows (harness.platform.windows.windows_exec_guard): every program a
 #   jail starts is held before it runs and decided on; a refused one never runs; one started out
 #   of the check's sight ends the jail; a handle closed that is not one fails as it does
 #   undebugged; and the commands are read as on Linux (a shell's script, else the program's
@@ -19,8 +19,8 @@ import time
 
 import pytest
 
+from harness.platform.windows import windows_exec_guard as weg
 from harness.runtime import execve_guard
-from harness.runtime import windows_exec_guard as weg
 
 windows = pytest.mark.skipif(sys.platform != "win32", reason="the Windows exec check")
 
@@ -141,7 +141,7 @@ def _decide(command, cwd):
 # Runs PARENT ``mode`` in a real AppContainer under a guard (enforce, a record).
 # Returns: (exit code, its output, the record's rows).
 def _jailed(mode: str, *, enforce: bool = True, decide=_decide):
-    from harness.runtime import windows_sandbox as ws
+    from harness.platform.windows import windows_sandbox as ws
 
     base = tempfile.mkdtemp(prefix="hk-weg-", dir=os.environ.get("LOCALAPPDATA"))
     script = os.path.join(base, "s")
@@ -315,7 +315,8 @@ def test_the_launcher_checks_every_program_when_its_plan_asks(tmp_path):
     import subprocess
     from pathlib import Path
 
-    from harness.runtime import jail, windows_jail
+    from harness.platform.windows import windows_jail
+    from harness.runtime import jail
 
     if windows_jail.problem():
         pytest.skip(windows_jail.problem())
@@ -418,7 +419,8 @@ def test_a_launchs_programs_name_their_pipes_as_they_like(tmp_path, given, check
     from ctypes import wintypes
     from pathlib import Path
 
-    from harness.runtime import jail, windows_jail
+    from harness.platform.windows import windows_jail
+    from harness.runtime import jail
 
     if windows_jail.problem():
         pytest.skip(windows_jail.problem())
@@ -533,7 +535,8 @@ def test_a_launchs_programs_list_the_folders_above_their_places(tmp_path, given,
     import subprocess
     from pathlib import Path
 
-    from harness.runtime import jail, windows_jail
+    from harness.platform.windows import windows_jail
+    from harness.runtime import jail
 
     if windows_jail.problem():
         pytest.skip(windows_jail.problem())
@@ -557,7 +560,7 @@ def test_a_launchs_programs_list_the_folders_above_their_places(tmp_path, given,
     if given:
         made.lists_above()
         # (Its tree lets in this user by name, as the folders above do, not OWNER RIGHTS.)
-        from harness.runtime.windows_sandbox import dacl_sddl, user_sid
+        from harness.platform.windows.windows_sandbox import dacl_sddl, user_sid
 
         listed = dacl_sddl(made.plan["way_down"])
         assert user_sid() in listed and ";;;OW)" not in listed, listed
@@ -622,7 +625,7 @@ def test_a_launchs_programs_list_the_folders_above_their_places(tmp_path, given,
 def _owner_may_only_read(folder) -> None:
     import subprocess
 
-    from harness.runtime.windows_sandbox import ALL_APP_PACKAGES, dacl_sddl
+    from harness.platform.windows.windows_sandbox import ALL_APP_PACKAGES, dacl_sddl
 
     sid = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True,
                          text=True, check=True).stdout.strip().rsplit(",", 1)[1].strip('"')
@@ -639,7 +642,7 @@ def _owner_may_only_read(folder) -> None:
 
 
 def test_the_code_put_in_ntdlls_place_fits_its_page():
-    from harness.runtime import windows_ntdll_calls as nc
+    from harness.platform.windows import windows_ntdll_calls as nc
 
     longest = min(nc._SD_AT - nc._TREE_AT, nc._BUF_LEN // 2)
     opened = nc.pipe_folder_code(nc._NAME_AT - nc._OPEN_AT)
@@ -665,7 +668,7 @@ def test_a_folder_of_the_way_down_is_named_as_the_folder_it_stands_for(tmp_path)
     import struct
     from ctypes import wintypes as w
 
-    from harness.runtime import windows_ntdll_calls as nc
+    from harness.platform.windows import windows_ntdll_calls as nc
 
     k = ctypes.WinDLL("kernel32", use_last_error=True)
     k.VirtualAlloc.restype = ctypes.c_void_p
@@ -728,7 +731,7 @@ def test_a_folder_of_the_way_down_is_named_as_the_folder_it_stands_for(tmp_path)
 
 
 def test_a_taskkill_command_is_read_as_taskkill_reads_it():
-    from harness.runtime import windows_taskkill as tk
+    from harness.platform.windows import windows_taskkill as tk
 
     got = tk.asked(["taskkill", "/pid", "12", "/T", "/F"])
     assert (got.pids, got.names, got.tree, got.force) == ([12], [], True, True)
@@ -789,7 +792,8 @@ def test_a_jails_taskkill_ends_its_own_processes_and_no_other(tmp_path, checked)
     import subprocess
     from pathlib import Path
 
-    from harness.runtime import jail, windows_jail
+    from harness.platform.windows import windows_jail
+    from harness.runtime import jail
 
     if windows_jail.problem():
         pytest.skip(windows_jail.problem())
@@ -835,7 +839,8 @@ def _in_jail(tmp_path, argv: list[str], env: dict[str, str], *, checked: bool) -
     import subprocess
     from pathlib import Path
 
-    from harness.runtime import jail, windows_jail
+    from harness.platform.windows import windows_jail
+    from harness.runtime import jail
 
     exe, work = getattr(sys, "_base_executable", None) or sys.executable, tmp_path / "work"
     layout = jail.JailSpec(chdir=work, mounts=(jail.rw(work), jail.ro(Path(sys.base_prefix)),
@@ -890,7 +895,7 @@ for name, env in (("holder", os.environ), ("command", plain)):
 @windows
 @pytest.mark.parametrize("checked", [True, False])
 def test_a_process_that_holds_the_grant_is_closed_to_the_jails_commands(tmp_path, checked):
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     if windows_jail.problem():
         pytest.skip(windows_jail.problem())
@@ -912,7 +917,7 @@ def test_a_process_that_holds_the_grant_is_closed_to_the_jails_commands(tmp_path
 # The grants only an agent may hold are the ones of the variables it names and of its MCP servers'
 #   values: a server's own, filled in from one of those, is not.
 def test_the_grants_only_an_agent_may_hold_are_told_from_the_others():
-    from harness.runtime import windows_private as private
+    from harness.platform.windows import windows_private as private
 
     key, search, other = ("hx-" + c * 32 for c in "abc")
     text = "\0".join(["=C:=C:\\w", f"The_Key=Bearer {key}", "HASKAP_CLIENT_ONLY=A, THE_KEY",
@@ -924,7 +929,7 @@ def test_the_grants_only_an_agent_may_hold_are_told_from_the_others():
 # A skill pack's tool routes, which an agent holds with Haskap's prefix, are given to what it starts
 #   under their own names, in the place of its own: the environment never longer, and sorted.
 def test_an_agents_tool_routes_are_given_to_what_it_starts_by_their_own_names():
-    from harness.runtime import windows_private as private
+    from harness.platform.windows import windows_private as private
 
     route = "hx-" + "r" * 32
     text = "\0".join(["=C:=C:\\w", "ANTHROPIC_BASE_URL=http://own", "PATH=C:\\p",
@@ -967,7 +972,7 @@ print(subprocess.run([sys.executable, "-I", "-c", "import os; print(os.environ['
 def test_what_an_agent_starts_is_given_none_of_its_own_grants(tmp_path):
     from pathlib import Path
 
-    from harness.runtime import windows_jail, windows_private
+    from harness.platform.windows import windows_jail, windows_private
 
     if windows_jail.problem():
         pytest.skip(windows_jail.problem())
@@ -989,8 +994,8 @@ def test_what_an_agent_starts_is_given_none_of_its_own_grants(tmp_path):
 #   --standalone` starts and which reaches its model) is the agent itself and keeps its grants;
 #   one of another program, or of a runtime (node, Python) the agent is, is not.
 def test_the_agents_own_program_started_by_it_is_the_agent(monkeypatch):
-    from harness.runtime import windows_exec_guard as guard
-    from harness.runtime import windows_private as private
+    from harness.platform.windows import windows_exec_guard as guard
+    from harness.platform.windows import windows_private as private
 
     parent, image = {}, {}
     monkeypatch.setattr(guard, "_parent_image", lambda h: parent["v"])
@@ -1012,7 +1017,7 @@ def test_the_agents_own_program_started_by_it_is_the_agent(monkeypatch):
 
 
 def test_a_virtual_environments_python_is_no_interpreter_of_its_own(tmp_path):
-    from harness.runtime import windows_private as private
+    from harness.platform.windows import windows_private as private
 
     (tmp_path / "env" / "Scripts").mkdir(parents=True)
     (tmp_path / "env" / "pyvenv.cfg").touch()

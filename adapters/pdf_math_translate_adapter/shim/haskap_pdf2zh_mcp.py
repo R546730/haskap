@@ -34,7 +34,7 @@ FONTS = ("GoNotoKurrent-Regular.ttf", "SourceHanSerifCN-Regular.ttf",
 # folder an access list of its own, which a program in Windows' sandbox (an AppContainer) may
 # not make, and mkdtemp takes each refusal for a name in use and never returns. The folders the
 # jail gives already keep to this user and its container. (What the jail's sitecustomize does
-# for every Python it starts without -I: harness/runtime/windows_python/sitecustomize.py.)
+# for every Python it starts without -I: harness/platform/windows/windows_python/sitecustomize.py.)
 def _private_folders_inherit() -> None:
     import os
 

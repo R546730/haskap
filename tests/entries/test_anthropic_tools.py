@@ -83,7 +83,7 @@ def _fake_claude(tmp_path: Path) -> Path:
               "print(json.dumps({'argv': a, 'env': dict(os.environ), 'plugin': files}))\n")
     if WINDOWS:
         # (A program there: Windows starts only an .exe.)
-        from harness.runtime import windows_launcher
+        from harness.platform.windows import windows_launcher
 
         fake = tmp_path / "bin" / "claude-binary.exe"
         if not fake.is_file():

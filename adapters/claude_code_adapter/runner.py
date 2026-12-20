@@ -94,7 +94,7 @@
 #   by /bin/sh; its grant is kept out of every command, hook and server it starts by its own
 #   documented scrub (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB), in the place of Haskap's tool shell,
 #   which starts commands in a Landlock domain; a skill pack's own routes reach what it starts
-#   by their own names through the jail's launcher (harness.runtime.windows_private), as the
+#   by their own names through the jail's launcher (harness.platform.windows.windows_private), as the
 #   tool shell gives them on Linux; and its MCP servers start by Haskap's own
 #   interpreter, what of their environment names a place in the jail given to them through
 #   variables of its own (${VAR} in --mcp-config), which the jail rewrites.
@@ -396,7 +396,7 @@ class _Runner:
                # Each command its shell runs starts through Haskap's tool shell: a pack's own
                # routes given to it, its own grant (ANTHROPIC_AUTH_TOKEN) not. (On Windows,
                # its own scrub instead, _windows_env, and the jail's launcher gives the routes:
-               # harness.runtime.windows_private.)
+               # harness.platform.windows.windows_private.)
                **({} if sys.platform == "win32" else {
                    "CLAUDE_CODE_SHELL_PREFIX": helper_bin.program(
                        shared / TOOL_SHELL, ctx.scratch / TOOL_SHELL_DIR)}),
@@ -604,10 +604,10 @@ def _windows_values(ctx) -> dict:
 #   credentials from subprocess environments"), its shell tools named to Haskap's hook, the
 #   meter's socket for its meter hook (METER_SOCKET_ENV), and its MCP servers' values
 #   (_windows_values), when it has any (``mcp_args``), which the jail's launcher keeps, with its
-#   grant, from all that ``program``, its own, starts (harness.runtime.windows_private).
+#   grant, from all that ``program``, its own, starts (harness.platform.windows.windows_private).
 def _windows_env(ctx, mcp_args, program: Path) -> dict:
     from harness.entries import meter_service
-    from harness.runtime import windows_private
+    from harness.platform.windows import windows_private
 
     return {"CLAUDE_CODE_USE_POWERSHELL_TOOL": "1", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1",
             "HASKAP_SHELL_TOOLS": json.dumps(list(SHELLS)),

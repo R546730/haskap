@@ -149,7 +149,7 @@ def test_pages_are_read_counted_and_the_one_past_the_limit_is_refused(tmp_path, 
 
 
 # ------------------------------------------------------------------ the jail's own network
-# A jail with the transparent way out (harness.runtime.netjail): its tools reach pages with no
+# A jail with the transparent way out (harness.platform.linux.netjail): its tools reach pages with no
 # proxy setting, every connection to ports 80 and 443 and every DNS query goes to the gate,
 # and nothing else leaves. The test suite's gate admits only loopback, so a public-looking
 # documentation address (203.0.113.10) and name (site.haskap-stand-in.org) stand for a site here: the gate's
@@ -211,7 +211,7 @@ for argv in (["/usr/sbin/ip", "route", "del", "default"], ["/usr/sbin/nft", "flu
 # (adapters/_shared/injail/helper_bin.py; tests/entries/test_native_netjail_forward.py).
 def _relays() -> list:
     from adapters._shared.injail import helper_bin
-    from harness.runtime import netjail_forward
+    from harness.platform.linux import netjail_forward
 
     native = helper_bin.binary(netjail_forward.__file__) if sys.platform == "linux" else None
     return [pytest.param(None, id="python"),
@@ -230,7 +230,7 @@ def test_the_jails_own_network_has_one_way_out_it_cannot_change(tmp_path, site, 
                              record=tmp_path / way_out.RECORD, entry_id="probe")
     probe = tmp_path / "probe.py"
     probe.write_text(PROBE, encoding="utf-8")
-    from harness.runtime import netjail_forward
+    from harness.platform.linux import netjail_forward
 
     fwd = jail.Forward(socket=gate.path, forwarder=Path(netjail_forward.__file__), port=18080,
                        python="/usr/bin/python3", transparent=True, helper=helper)
@@ -263,14 +263,14 @@ WINDOWS_PROBE = PROBE.split("for argv in", 1)[0]
 def _windows_jail_ready() -> bool:
     if sys.platform != "win32":
         return False
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     return not windows_jail.problem()
 
 
 # On Windows, whose jail has no network of its own and no transparent way out, a Python program
 # of a run that reads the public web reaches it through the way out all the same, with no proxy
-# setting (harness/runtime/windows_python: HASKAP_TUNNEL_WEB, as the broker sets it for such a
+# setting (harness/platform/windows/windows_python: HASKAP_TUNNEL_WEB, as the broker sets it for such a
 # run): its names looked up by the gate, its connections to ports 80 and 443 CONNECTed through
 # it naming the name, and nothing else leaves; the gate records each as on Linux.
 @pytest.mark.skipif(not _windows_jail_ready(), reason="Windows' sandbox")

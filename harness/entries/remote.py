@@ -97,8 +97,8 @@ _KIT = (("harness/runtime/host_view.py", "harness/runtime/host_view.py"),
         ("harness/runtime/risk_checker.py", "harness/runtime/risk_checker.py"),
         ("adapters/_shared/injail/risk_client.py", "adapters/_shared/injail/risk_client.py"),
         ("adapters/_shared/injail/unix_client.py", "adapters/_shared/injail/unix_client.py"),
-        # A transparent way out's network (harness.runtime.netjail), made there before the jail.
-        ("harness/runtime/netjail.py", "harness/runtime/netjail.py"),
+        # A transparent way out's network (harness.platform.linux.netjail), made there before the jail.
+        ("harness/platform/linux/netjail.py", "harness/platform/linux/netjail.py"),
         # Another machine's programs' emulators (install.emulators), registered there in the
         # jail's own binfmt_misc before it starts.
         ("harness/runtime/binfmt_jail.py", "harness/runtime/binfmt_jail.py"),
@@ -121,12 +121,13 @@ _KIT = (("harness/runtime/host_view.py", "harness/runtime/host_view.py"),
                            "harness/runtime/legacy_names.py", "harness/runtime/memory_limit.py",
                            "harness/runtime/run_env.py", "harness/runtime/served.py",
                            "harness/runtime/service_stack.py", "harness/runtime/stack_holder.py",
-                           "harness/runtime/netjail_forward.py", "harness/runtime/sock_compat.py",
+                           "harness/platform/linux/netjail_forward.py", "harness/runtime/sock_compat.py",
                            "harness/entries/stack_gate.py",
                            # (The jail's check refuses writable installations with it; with no
                            # toolchains there, it refuses nothing: nothing is installed there.)
                            "harness/entries/shared_files.py")))
-_KIT_PACKAGES = ("harness", "harness/runtime", "harness/entries", "adapters", "adapters/_shared",
+_KIT_PACKAGES = ("harness", "harness/runtime", "harness/platform", "harness/platform/linux",
+                 "harness/entries", "adapters", "adapters/_shared",
                  "adapters/_shared/injail")
 # Where an archive shipped or brought back is spooled while it is made or read: Haskap's cache
 # folder on disk (never /tmp, which may be memory: an entry's installation can be gigabytes),
@@ -1644,7 +1645,8 @@ class PullGate:
         if sys.platform == "win32":
             # A short folder of this user's own (a Unix socket's path has 107 bytes at most);
             # Python names no AF_UNIX there, Winsock has it (harness.runtime.winsock_unix).
-            from harness.runtime import socket_path, windows_sandbox, winsock_unix
+            from harness.platform.windows import windows_sandbox
+            from harness.runtime import socket_path, winsock_unix
 
             self._dir = Path(tempfile.mkdtemp(prefix="hxp-", dir=socket_path.SHORT_DIR))
             windows_sandbox.make_owner_only(str(self._dir))

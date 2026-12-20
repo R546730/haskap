@@ -26,7 +26,8 @@ from unittest import mock
 
 from seatbelt_check import sandbox_denies
 
-from harness.runtime import confine, macos_seatbelt
+from harness.platform.macos import macos_seatbelt
+from harness.runtime import confine
 
 MAC = sys.platform == "darwin" and os.path.isfile(macos_seatbelt.SANDBOX_EXEC)
 

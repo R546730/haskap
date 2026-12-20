@@ -186,7 +186,7 @@ def ensure_home() -> Path | None:
     if sys.platform == "win32":
         # Windows has no 0700: the folder is given an access list that lets in only this user
         # (and SYSTEM and the Administrators), whatever it would inherit where it is.
-        from harness.runtime import windows_sandbox
+        from harness.platform.windows import windows_sandbox
 
         windows_sandbox.make_owner_only(str(home))
     for d in (paths.config_dir(), paths.state_dir()):

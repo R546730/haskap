@@ -12,8 +12,8 @@
 #     loopback port of the stack (the only way into the stack, for Haskap's own side);
 #   * with "egress" (manifest sandbox.stack.egress), gives the namespace one way out: every
 #     TCP connection to ports 80 and 443 of an address outside loopback, and every DNS query,
-#     is redirected (nftables, as harness.runtime.netjail does for a jail) to the in-namespace
-#     relay (harness.runtime.netjail_forward, run here in threads of its own), which asks the
+#     is redirected (nftables, as harness.platform.linux.netjail does for a jail) to the in-namespace
+#     relay (harness.platform.linux.netjail_forward, run here in threads of its own), which asks the
 #     run's gate over its one Unix socket: the gate looks up and connects only the hosts the
 #     manifest names, recording each connection; anything else reaches nowhere;
 #   * on {"op": "end"} runs the stack's end jobs, then tears everything down; on its stdin's
@@ -222,7 +222,7 @@ def _teardown(relays) -> None:
     _say(event="ended")
 
 
-# The nftables rules of a stack with egress: those of harness.runtime.netjail.
+# The nftables rules of a stack with egress: those of harness.platform.linux.netjail.
 _EGRESS_RULES = """table ip haskap {{
  chain out {{
   type nat hook output priority -100;

@@ -234,7 +234,7 @@ def _launches_the_shim(folder: Path) -> None:
         return
     import zipfile
 
-    from harness.runtime import windows_launcher
+    from harness.platform.windows import windows_launcher
     from harness.subscription import codex_runtime
 
     exe = folder / "cosign.exe"
@@ -453,7 +453,7 @@ def _fake_cosign(folder: Path, ran: Path) -> Path:
               f"json.dump({{'argv': sys.argv[1:], 'pw': os.environ.get("
               f"'COSIGN_PASSWORD')}}, open({str(ran)!r}, 'w'))\nprint('pushed')\n")
     if sys.platform == "win32":
-        from harness.runtime import windows_launcher
+        from harness.platform.windows import windows_launcher
 
         return windows_launcher.write_program(folder / "cosign-stand-in.exe", sys.executable,
                                               source)
@@ -919,7 +919,7 @@ def _trusting(plan, trust: Path):
     env = {**plan.env, "SSL_CERT_FILE": ca, "TUF_MIRROR": f"http://{TUF_NAME}",
            "TUF_ROOT_JSON": str(trust / "root.json")}
     if sys.platform == "win32":
-        from harness.runtime import windows_launcher
+        from harness.platform.windows import windows_launcher
         from harness.subscription import codex_runtime
 
         cosign = windows_launcher.write_program(

@@ -300,7 +300,8 @@ def test_codex_security_still_refuses_a_folder_others_may_open(tmp_path, entry_h
     from adapters.codex_security_adapter import runner
     from adapters.codex_security_adapter.shim import haskap_private_folder as helper
     from harness.entries import install
-    from harness.runtime import jail, windows_sandbox
+    from harness.platform.windows import windows_sandbox
+    from harness.runtime import jail
     from tests.entries.test_scanner_entries import _ready
 
     if not _ready("codex-security"):
@@ -507,7 +508,7 @@ def _shim(tmp_path, *argv):
     fake.chmod(0o755)
     shim = _codex_cli(tmp_path)
     if sys.platform == "win32":
-        from harness.runtime import windows_launcher
+        from harness.platform.windows import windows_launcher
 
         fake = windows_launcher.write_command(tmp_path / "codex-real.exe",
                                               [sys.executable, str(fake)], sys.executable)

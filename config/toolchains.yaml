@@ -81,7 +81,7 @@ busybox:
 # .exe from. On Windows a program found by name must be an .exe (a #! script is not one, and a batch
 # file is never a jail's program), so the commands Haskap writes for a run (an orchestrator's host
 # agents, Codex Security's Codex) are each this launcher with a #! line naming Haskap's Python and a
-# zip archive holding what that Python runs (harness/runtime/windows_launcher.py). Installed with
+# zip archive holding what that Python runs (harness/platform/windows/windows_launcher.py). Installed with
 # BusyBox; the launcher is checked against its own sha256 too, and taken from pip's own copy in
 # Haskap's environment when that copy is the same file. Linux and macOS run a #! script by name.
 windows_launcher:
@@ -333,7 +333,7 @@ browser:
   # library in its folder, and their signer's certificate names `signer` (its common name and
   # organization); a library Chrome carries from another publisher (Microsoft's
   # d3dcompiler_47.dll) only when signed by one of `also_signed_by`
-  # (harness/runtime/windows_signature.py). When there is none, Google Chrome stable
+  # (harness/platform/windows/windows_signature.py). When there is none, Google Chrome stable
   # 159.0.8154.113 is installed from Google's own offline installer of that version as Google's
   # update server (tools.google.com/service/update2, app {8A69D345-D564-463C-AFF1-A69D9E530F96},
   # ap x64-stable-multi-chrome or arm64-stable-multi-chrome) gives it: its versioned URL, size and

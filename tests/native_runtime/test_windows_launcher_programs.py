@@ -1,6 +1,6 @@
 # tests/native_runtime/test_windows_launcher_programs.py
 # Purpose: The programs Haskap writes on Windows from distlib's pinned launcher
-#   (harness/runtime/windows_launcher.py): its pins (config/toolchains.yaml windows_launcher), and
+#   (harness/platform/windows/windows_launcher.py): its pins (config/toolchains.yaml windows_launcher), and
 #   a program that runs a command with its own arguments (a #! script's interpreter: BusyBox's sh)
 #   or Python source, found by name, its arguments, standard streams and exit status kept, here and
 #   in a real AppContainer of this PC; a private one closed to the other programs of its jail.
@@ -18,7 +18,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from harness.runtime import toolchains, windows_launcher
+from harness.platform.windows import windows_launcher
+from harness.runtime import toolchains
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -87,7 +88,8 @@ def test_a_command_program_runs_by_name_with_its_arguments_and_status(tmp_path):
 
 @pytest.mark.skipif(bool(_ready()), reason=_ready() or "ready")
 def test_a_command_program_runs_in_the_jail(tmp_path):
-    from harness.runtime import confine, windows_jail
+    from harness.platform.windows import windows_jail
+    from harness.runtime import confine
 
     if windows_jail.problem():
         pytest.skip("Windows' sandbox does not pass its checks here")
@@ -138,7 +140,8 @@ OPENS_PARENT = (
 # watch its parent.
 @pytest.mark.skipif(bool(_ready()), reason=_ready() or "ready")
 def test_a_private_command_program_is_closed_to_its_jails_other_programs(tmp_path):
-    from harness.runtime import confine, windows_jail
+    from harness.platform.windows import windows_jail
+    from harness.runtime import confine
     from harness.subscription import codex_runtime
 
     if windows_jail.problem():

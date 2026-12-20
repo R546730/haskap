@@ -89,7 +89,7 @@
 #     PowerShell (host_agents.write_checked_powershell; Roo Code starts it as `<shell> -c
 #     <line>`, which it takes as -Command), and ComSpec names Windows PowerShell, the shell its
 #     prompt then tells the model it has (its getShell); the grant is left out of every program
-#     it starts by Haskap's Node preload in the jail (harness/runtime/windows_node_stdio.cjs,
+#     it starts by Haskap's Node preload in the jail (harness/platform/windows/windows_node_stdio.cjs,
 #     HASKAP_CLIENT_ONLY), not by a Landlock domain, which Windows has not; its events kept by
 #     the system Python (claude_code_adapter.runner.streamed), which also closes its process to
 #     the container's other processes (injail/agent_start.py);
@@ -417,7 +417,7 @@ def mcp_settings(ctx) -> dict:
 #   expands.
 def windows_servers(own: dict, folder: Path) -> dict:
     from adapters.gemini_cli_adapter import runner as gemini
-    from harness.runtime import windows_launcher
+    from harness.platform.windows import windows_launcher
     from harness.subscription import codex_runtime
 
     out = {}
@@ -508,9 +508,9 @@ def write_git(folder: Path, shared: Path) -> Path | None:
 
 
 # Returns: On Windows, the `wmic` its PATH starts (``folder``/wmic.exe): Haskap's
-#   (shim/windows_wmic.py) on Haskap's own interpreter (harness/runtime/windows_launcher.py).
+#   (shim/windows_wmic.py) on Haskap's own interpreter (harness/platform/windows/windows_launcher.py).
 def write_wmic(folder: Path) -> Path:
-    from harness.runtime import windows_launcher
+    from harness.platform.windows import windows_launcher
     from harness.subscription import codex_runtime
 
     source = "\n".join([

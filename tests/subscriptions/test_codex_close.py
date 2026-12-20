@@ -38,7 +38,7 @@ while True:
 # Whether `pid` still runs (exists and is not a zombie).
 def _running(pid: int) -> bool:
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
 
         got = windows_process.stat(pid)
         return got is not None and got["state"] != "Z"

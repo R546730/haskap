@@ -396,7 +396,7 @@ class HostsGate(zai_gate.Gate):
                 # A WHOIS server's name its client looks up (manifest network.whois).
                 return self._resolve_whois(conn, parts[1].lower().rstrip("."))
             if self.web and len(parts) == 3 and parts[0] == "RESOLVE":
-                # A name the jail's resolver asks for (harness.runtime.netjail_forward).
+                # A name the jail's resolver asks for (harness.platform.linux.netjail_forward).
                 return self._resolve(conn, parts[1])
             if len(parts) == 3 and parts[0] == "RESOLVE" \
                     and parts[1].lower().rstrip(".") in self.entry_hosts:
@@ -941,7 +941,7 @@ class HostsGate(zai_gate.Gate):
 
 
 # Returns: The name a redirected connection's client gave (its X-Haskap-Name header, set by
-#   harness.runtime.netjail_forward), else "".
+#   harness.platform.linux.netjail_forward), else "".
 def _named(head: bytes) -> str:
     for line in head.split(b"\r\n")[1:]:
         key, _, value = line.partition(b":")

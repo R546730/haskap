@@ -22,7 +22,7 @@
 # one in this server's pid namespace.
 #
 # macOS has no pid namespaces; a run is confined by Seatbelt instead
-# (harness.runtime.macos_seatbelt), so the same question is answered from the
+# (harness.platform.macos.macos_seatbelt), so the same question is answered from the
 # kernel's own tables there: libproc lists every socket of every process this user
 # can read (proc_pidfdinfo, PROC_PIDFDSOCKETINFO) and finds the one whose ports are
 # the caller's end of the connection (a Unix-domain caller is named by the kernel

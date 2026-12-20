@@ -1,11 +1,11 @@
 # tests/native_runtime/test_windows_jail.py
-# Purpose: The Windows jail for catalog entries (harness.runtime.windows_jail): how each part
+# Purpose: The Windows jail for catalog entries (harness.platform.windows.windows_jail): how each part
 #   of a bubblewrap JailSpec becomes an AppContainer launch plan (grants, denies, the way out,
 #   the rewritten command and environment), what is refused, the check every plan passes,
 #   the support rules and needs on Windows, and the ports a launch's preview lists.
 # Used by: pytest (scripts/run_tests.py collects it). Runs on any platform: the plan is data, and
 #   only the system Python's test starts a program in an AppContainer (on Windows alone;
-#   harness.runtime.windows_sandbox.available is the Windows PC's own check).
+#   harness.platform.windows.windows_sandbox.available is the Windows PC's own check).
 
 from __future__ import annotations
 
@@ -17,7 +17,8 @@ from pathlib import Path
 
 import pytest
 
-from harness.runtime import jail, windows_jail, winsock_unix
+from harness.platform.windows import windows_jail
+from harness.runtime import jail, winsock_unix
 
 
 @pytest.fixture
@@ -420,7 +421,7 @@ def test_every_need_but_a_display_a_browser_and_a_gpu_is_refused_on_windows_with
     import sys
 
     from harness.entries import needs
-    from harness.runtime import windows_gpu
+    from harness.platform.windows import windows_gpu
 
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(windows_gpu, "adapters", lambda: [windows_gpu.Adapter(
@@ -450,7 +451,7 @@ def test_on_windows_an_entry_is_refused_until_the_sandbox_checks_pass(monkeypatc
     import sys
 
     from harness.entries import install, support
-    from harness.runtime import windows_sandbox
+    from harness.platform.windows import windows_sandbox
 
     registry_entry = None
     from harness.entries import registry
@@ -564,7 +565,7 @@ def test_sweep_leaves_a_launch_under_way(tmp_path, monkeypatch):
 # is removed, a fresh one (its launcher about to write its ledger) is kept, and one with a
 # ledger is undone first, only once its launcher has ended.
 def test_sweep_removes_an_old_folder_whose_launcher_undid_its_own(tmp_path, monkeypatch):
-    from harness.runtime import windows_launch
+    from harness.platform.windows import windows_launch
 
     monkeypatch.setattr(windows_jail.sys, "platform", "win32")
     undone = []
@@ -585,7 +586,7 @@ def test_sweep_removes_an_old_folder_whose_launcher_undid_its_own(tmp_path, monk
 # launcher still runs keeps the folder, ledger and all, for the sweep.
 def test_close_undoes_a_killed_launchers_ledger_and_keeps_a_running_ones(tmp_path,
                                                                          monkeypatch):
-    from harness.runtime import windows_launch
+    from harness.platform.windows import windows_launch
 
     answers = {"dead": True, "running": False}
     asked = []
@@ -610,7 +611,7 @@ def test_close_undoes_a_killed_launchers_ledger_and_keeps_a_running_ones(tmp_pat
 # ledger says: a later process given the same pid is not it.
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows' processes")
 def test_a_ledgers_launcher_is_known_by_its_pid_and_creation_time():
-    from harness.runtime import windows_launch, windows_process
+    from harness.platform.windows import windows_launch, windows_process
 
     me = windows_process.stat(os.getpid())["start"]
     assert windows_launch.launcher_alive({"pid": os.getpid(), "start": me})
@@ -623,7 +624,7 @@ def test_a_ledgers_launcher_is_known_by_its_pid_and_creation_time():
 def _profile_exists(name: str) -> bool:
     import winreg
 
-    from harness.runtime import windows_sandbox
+    from harness.platform.windows import windows_sandbox
 
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, windows_sandbox.MAPPINGS_KEY) as root:
         for i in range(winreg.QueryInfoKey(root)[0]):
@@ -645,7 +646,7 @@ def _profile_exists(name: str) -> bool:
 def test_the_profile_sweep_keeps_a_running_jails_profile(tmp_path):
     import secrets
 
-    from harness.runtime import windows_launch, windows_sandbox
+    from harness.platform.windows import windows_launch, windows_sandbox
 
     tag = windows_sandbox.PROFILE_PREFIX + "sweeptest" + secrets.token_hex(4) + "."
     live = windows_sandbox.new_container(tag + "live")
@@ -1424,7 +1425,7 @@ def test_a_preview_lists_its_programs_ports_but_never_haskaps_own(tmp_path):
     import subprocess
     import time
 
-    from harness.runtime import windows_launch
+    from harness.platform.windows import windows_launch
 
     procs = [subprocess.Popen([sys._base_executable, "-I", "-c", LISTENS],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)

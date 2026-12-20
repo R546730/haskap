@@ -29,7 +29,7 @@
 #
 # On Windows (``windows_problem``, ``network_problem``): network.hosts go through the way out
 # (its Unix socket, reached from the entry's AppContainer by the in-container forwarder,
-# harness.runtime.windows_jail), and so do the public web and interception (its proxy, the
+# harness.platform.windows.windows_jail), and so do the public web and interception (its proxy, the
 # AppContainer having no other network); a display is a desktop of the launch's own
 # (harness.runtime.display.WindowsDesktop), and a browser the relay's pinned Chrome Headless Shell
 # in an AppContainer of its own (harness.runtime.browser_relay); every other need Windows
@@ -217,7 +217,8 @@ def mac_problem(need: str) -> str:
         return kept(known_saying(MAC_REFUSALS[need]))
     import os
 
-    from harness.runtime import macos_seatbelt, memory_limit, toolchain_install
+    from harness.platform.macos import macos_seatbelt
+    from harness.runtime import memory_limit, toolchain_install
 
     if not os.access(macos_seatbelt.SANDBOX_EXEC, os.X_OK):
         return kept(saying("needs a browser in a sandbox of its own, and this Mac's "
@@ -254,14 +255,14 @@ WINDOWS_REFUSALS = {
 #   of the launch's own, and a browser the pinned Chrome Headless Shell in an AppContainer of its
 #   own behind the relay (harness.runtime.browser_relay), which the Windows sandbox makes
 #   wherever it runs; the GPU is given where this PC has a hardware display adapter
-#   (harness.runtime.windows_gpu: an AppContainer reaches it through the graphics kernel); every
+#   (harness.platform.windows.windows_gpu: an AppContainer reaches it through the graphics kernel); every
 #   other need is refused for now (WINDOWS_REFUSALS).
 # Errors: ValueError for a need Haskap does not have.
 def windows_problem(need: str) -> str:
     if need not in NEEDS:
         raise ValueError(f"unknown sandbox need {need!r}")
     if need == "gpu":
-        from harness.runtime import windows_gpu
+        from harness.platform.windows import windows_gpu
 
         return _said(windows_gpu.problem())
     if need not in WINDOWS_REFUSALS:
@@ -272,7 +273,7 @@ def windows_problem(need: str) -> str:
 # Why a Mac cannot give what an entry's network needs beyond the allow-list way out: on Linux
 # its jail's network namespace sends every connection to Haskap's gate whatever the program
 # does; macOS has no network namespace, so a Mac jail's only way out is the proxy its proxy
-# variables name (the way out on loopback, harness.runtime.macos_jail.LoopbackRelay), which a
+# variables name (the way out on loopback, harness.platform.macos.macos_jail.LoopbackRelay), which a
 # program may ignore.
 MAC_NETWORK = {
     "web": N_("reads public web pages itself, which needs a Linux network namespace to send "
@@ -291,7 +292,7 @@ MAC_NETWORK = {
 #   so its one way out is the forwarder to Haskap's gate, which its proxy variables name, and a
 #   program that ignores them reaches nothing at all; the public web goes through it, checked
 #   by the same gate as on Linux, and so do the model hosts its tools hard-code, stood in for
-#   by the forwarder (harness.runtime.windows_forward). Its English, keeping its saying.
+#   by the forwarder (harness.platform.windows.windows_forward). Its English, keeping its saying.
 #   ``web`` False leaves its public web out of the question: a run that is not given it (an
 #   entry point that drives Apple devices on a Mac, EntryPoint.apple_devices).
 def network_problem(m: EntryManifest, web: bool = True) -> str:

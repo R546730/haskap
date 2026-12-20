@@ -376,7 +376,7 @@ def _stand_ins(where: Path) -> None:
 @pytest.mark.skipif(sys.platform != "win32", reason=(
     "its Windows launcher runs envs\\paper2video\\Scripts\\python.exe"))
 def test_the_windows_paper2video_launcher_and_its_start(tmp_path):
-    from harness.runtime import windows_launcher
+    from harness.platform.windows import windows_launcher
 
     inst = tmp_path / "inst"
     src = inst / "paper2all" / "paper2all" / "Paper2Video" / "src"
@@ -450,7 +450,8 @@ def _windows_installed() -> Path | None:
 @pytest.mark.skipif(_windows_installed() is None,
                     reason="Paper2All is not installed on Windows here")
 def test_paper2videos_merge_script_runs_on_the_pinned_bash_in_the_jail(tmp_path):
-    from harness.runtime import confine, windows_launcher
+    from harness.platform.windows import windows_launcher
+    from harness.runtime import confine
     from harness.subscription import codex_runtime
 
     inst = _windows_installed()

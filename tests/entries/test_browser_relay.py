@@ -569,7 +569,7 @@ def test_on_windows_chrome_is_given_its_pipes_by_handle():
 # On Windows the entry's jail is given the relay as a socket served on its loopback by a
 # forwarder in its own container (windows_jail.SERVE_MOUNT), its command not wrapped.
 def test_on_windows_the_entry_reaches_the_relay_by_a_served_socket(tmp_path, monkeypatch):
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     monkeypatch.setattr(browser_relay, "WIN", True)
     monkeypatch.setattr(browser_relay, "MAC", False)
@@ -583,7 +583,8 @@ def test_on_windows_the_entry_reaches_the_relay_by_a_served_socket(tmp_path, mon
 def _windows_ready() -> str:
     import sys
 
-    from harness.runtime import toolchains, windows_jail
+    from harness.platform.windows import windows_jail
+    from harness.runtime import toolchains
 
     if sys.platform != "win32":
         return "Windows' sandbox"
@@ -602,7 +603,8 @@ def _windows_ready() -> str:
 def test_on_windows_the_relay_s_browser_runs_in_a_jail_of_its_own(tmp_path, site):
     from websockets.sync.client import connect
 
-    from harness.runtime import toolchains, windows_sandbox, winsock_unix
+    from harness.platform.windows import windows_sandbox
+    from harness.runtime import toolchains, winsock_unix
 
     record = tmp_path / "browser.jsonl"
     svc = browser_relay.BrowserService(toolchains.pinned_tool("relay_browser"), record=record,

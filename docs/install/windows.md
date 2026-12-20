@@ -132,7 +132,7 @@ A program that holds a run's grant keeps it from the commands it starts: they ar
 without it, and on Windows no other process of its AppContainer may read it, write to it or copy
 from it (any process of the same AppContainer could otherwise read its memory). Haskap's launcher
 gives each process that holds the grant an access list of its own as it starts, before its first
-instruction (`harness/runtime/windows_private.py`): the jail's other programs may only ask whether
+instruction (`harness/platform/windows/windows_private.py`): the jail's other programs may only ask whether
 it runs, wait for it and end it. A Python program that holds the grant closes itself. A process of
 one run cannot open another run's at all: each run is an AppContainer of its own.
 
@@ -306,11 +306,11 @@ Windows' own `taskkill` cannot work in an AppContainer: it finds processes throu
 container may sign in to, and then waits for a password nobody can type. Most programs end what
 they started with it (`taskkill /pid N /T /F`), so they would never finish. Haskap's launcher, which
 sees each program start, does what `taskkill` is asked in its place, with its words and its exit
-code, for the processes of that jail only (`harness/runtime/windows_taskkill.py`).
+code, for the processes of that jail only (`harness/platform/windows/windows_taskkill.py`).
 
 A pack's own sign-in with its vendor (the Sign in button of Impeccable) runs in an AppContainer too,
 on a console of its own whose questions the page shows
-(`harness/runtime/windows_terminal.py`). It is the one jail given the internet directly, as it is on
+(`harness/platform/windows/windows_terminal.py`). It is the one jail given the internet directly, as it is on
 Linux: it may open connections to the internet, and none to this PC or your local network. It has
 only the pack's installation, to read, and that account's folder. An entry's run never has it, and a
 jail that asks for both it and Haskap's way out is refused.
@@ -335,7 +335,7 @@ of the launch a device map of its own, a feature of Windows, in which `\\.\pipe\
 container's own pipes, so a pipe of any name is made and opened there. It is set from outside as
 each process starts, before it runs, and the programs themselves are run as they are pinned. No
 pipe outside the container can be reached by it. Two other ways of making pipes are put
-right as each process starts (`harness/runtime/windows_ntdll_calls.py`). A pipe made for "its
+right as each process starts (`harness/platform/windows/windows_ntdll_calls.py`). A pipe made for "its
 owner only" shuts out an AppContainer, even the program that made it, so the container is named
 in its access list too; GitHub Copilot CLI makes the pipes of every program it starts this way.
 And Rust's library makes the pipes of what it starts in the folder of all pipes, which is opened
@@ -359,7 +359,7 @@ pipeline in the folder of all pipes, none of which an AppContainer may make: bas
 its first line. An entry that runs it says so (`sandbox.windows_msys`: Academic Research Skills,
 and Paper2All for Paper2Video's merge script),
 and each such name is then made the container's own as each process starts, in the same way
-(`harness/runtime/windows_msys_names.py`): its folders in the container's own folder of named
+(`harness/platform/windows/windows_msys_names.py`): its folders in the container's own folder of named
 objects, and its pipes under `\Device\NamedPipe\LOCAL\`, where Windows puts the container's
 own. Nothing outside the jail sees them, and every other name is left as it was. As it starts,
 the runtime also gives its token's default access list, and its own process's, to its user,
@@ -384,7 +384,7 @@ Direct3D 12, DirectML and NVIDIA's CUDA driver all make), and Windows lets every
 make them, read the display driver's files in the DriverStore and read its registry key. So
 Haskap grants nothing for it: no capability, and no change to a device's access list (which
 would need an administrator). A run that asks for the GPU has that written in its jail's plan
-(`harness/runtime/windows_gpu.py`); a run that requires one where Windows lists no hardware
+(`harness/platform/windows/windows_gpu.py`); a run that requires one where Windows lists no hardware
 display adapter is refused with that reason, and one that may use one runs on the CPU. On an
 Intel GPU, a jail with nothing granted made a Direct3D 12 device, ran a compute queue to a fence
 and made a DirectML device (`tests/native_runtime/test_windows_gpu.py`). Where the PC has an

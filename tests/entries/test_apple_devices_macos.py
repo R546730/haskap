@@ -28,7 +28,8 @@ from harness.entries import broker, install, manifest, registry, support
 
 # (macos_process imported before a test stands in for the account database: it names its marks'
 # folder from the home it reads when first imported.)
-from harness.runtime import jail, macos_jail, macos_process, macos_seatbelt  # noqa: F401
+from harness.platform.macos import macos_jail, macos_process, macos_seatbelt  # noqa: F401
+from harness.runtime import jail
 
 GRANT = macos_seatbelt.NAMED_GRANTS[broker.APPLE_DEVICES_GRANT]
 

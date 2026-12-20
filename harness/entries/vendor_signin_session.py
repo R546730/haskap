@@ -12,7 +12,7 @@
 #   in it. The credential is the vendor's own, in that folder; Haskap never reads it.
 #   On Windows the sandbox is an AppContainer that may open connections to the internet alone
 #   (windows_jail.INTERNET_MOUNT), and the terminal a Windows console of its own
-#   (TERMINAL_MOUNT, harness.runtime.windows_terminal).
+#   (TERMINAL_MOUNT, harness.platform.windows.windows_terminal).
 # Used by: harness.ui.entry_accounts_routes (GET/POST /api/entry-signin/<id>...),
 #   tests/entries/test_vendor_signin_session.py.
 
@@ -124,7 +124,7 @@ def jailed(entry, action: str = "signin") -> tuple[list[str], dict, list]:
 
     if sys.platform == "darwin":
         # Its sandbox is bubblewrap's (with the network its vendor needs, and a window on X11
-        # or Wayland); macOS's jail (harness.runtime.macos_jail) gives a jail no network but
+        # or Wayland); macOS's jail (harness.platform.macos.macos_jail) gives a jail no network but
         # Haskap's own way out, and no window, so it is refused, never run outside one.
         raise ValueError(f"Signing in to {vendor_signins.vendor_of(entry.manifest.pack.account)} "
                          "from Haskap is not available on macOS yet: its sign-in needs its own "
@@ -145,7 +145,7 @@ def jailed(entry, action: str = "signin") -> tuple[list[str], dict, list]:
     settings.setdefault("HOME", str(where / "home"))
     (where / "home").mkdir(parents=True, exist_ok=True)
     if sys.platform == "win32":
-        from harness.runtime import windows_jail
+        from harness.platform.windows import windows_jail
 
         # A Windows program's home: the names it reads it from, and its settings' folders in it.
         settings.setdefault("USERPROFILE", settings["HOME"])
@@ -242,7 +242,7 @@ def _read(s: _Session) -> None:
     late = "It waited too long and was stopped. Press Sign in to try again."
     try:
         if sys.platform == "win32":
-            from harness.runtime import windows_terminal
+            from harness.platform.windows import windows_terminal
 
             words = windows_terminal.Words()
             # (Windows cannot wait on a pipe for a time: a timer ends one that waits too long.)

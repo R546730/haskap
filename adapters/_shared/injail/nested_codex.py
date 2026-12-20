@@ -37,7 +37,7 @@
 #   given after a caller's, so they win.
 #   On Windows its hook is the line PowerShell runs (HASKAP_NESTED_HOOK, which the broker writes
 #   with its settings), its grant and Haskap's tools' values kept out of what it starts by the
-#   jail's launcher too (HASKAP_CLIENT_PROGRAM, harness.runtime.windows_private); Haskap's web
+#   jail's launcher too (HASKAP_CLIENT_PROGRAM, harness.platform.windows.windows_private); Haskap's web
 #   tools are served to it over HTTP by the Codex entry's shim (HASKAP_NESTED_CODEX_MCP: the
 #   folder the broker copies it into), as Codex starts no stdio MCP server in Windows' sandbox;
 #   this process, which holds the grant, is closed to the jail's other programs first
@@ -418,7 +418,7 @@ def _parent_env() -> dict:
 
 
 # How many processes up the caller is looked for on Windows: there, Haskap's program named
-# `codex` (harness.runtime.windows_launcher: its launcher, the Python running its command, and a
+# `codex` (harness.platform.windows.windows_launcher: its launcher, the Python running its command, and a
 # virtual environment's python.exe before each Python, which starts the real one) stands between
 # this process and the one that ran `codex`.
 WINDOWS_ANCESTORS = 8
@@ -431,7 +431,7 @@ _LONGEST_ENV = 1 << 22
 # Returns: On Windows, the environment of the nearest process above this one that holds
 #   Haskap's settings (HASKAP_NESTED_CODEX): the caller that ran `codex`, past the launcher
 #   programs between, read as every process of the jail may read another's that is not closed
-#   to it (harness.runtime.windows_private); {} when there is none, or one cannot be read.
+#   to it (harness.platform.windows.windows_private); {} when there is none, or one cannot be read.
 def _windows_caller_env() -> dict:
     import ctypes
     from ctypes import wintypes as w

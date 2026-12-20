@@ -680,7 +680,7 @@ compute:
   # does not open (no GPU device); it is not pinned here. And Windows x64: the same wheels'
   # Windows builds, PyTorch's own Windows CPU builds and FFmpeg's wheel's Windows build, every
   # program it starts checked before it runs by Haskap's launcher
-  # (harness.runtime.windows_exec_guard).
+  # (harness.platform.windows.windows_exec_guard).
   platforms: [linux-x64, linux-arm64, windows-x64]
   gpu: none
   # Qwen3-ASR 0.6B and its aligner run on the CPU in 32-bit floats, one after the other.

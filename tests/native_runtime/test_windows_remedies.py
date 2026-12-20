@@ -54,7 +54,7 @@ def test_other_failures_are_left_to_the_shared_diagnosis():
 
 
 def test_only_haskaps_own_fixes_are_applied(monkeypatch, tmp_path):
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     with pytest.raises(ValueError):
         wr.apply(wr.diagnose("", 0xC0000017))
@@ -77,7 +77,7 @@ def test_every_action_has_a_kind():
 
 
 def test_a_failed_sandbox_check_is_made_again_after_a_minute(monkeypatch):
-    from harness.runtime import windows_sandbox
+    from harness.platform.windows import windows_sandbox
 
     results = iter([(False, "kill_tree"), (True, "")])
     calls = []

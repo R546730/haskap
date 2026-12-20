@@ -1,10 +1,10 @@
 # scripts/windows_check.py
 # Purpose: The native Windows check, run by a person on a real Windows 10 (1809+) or 11 PC from
-#   a Haskap checkout: the sandbox's readiness controls (harness.runtime.windows_sandbox
+#   a Haskap checkout: the sandbox's readiness controls (harness.platform.windows.windows_sandbox
 #   .available: an AppContainer that reads nothing it was not given, writes nothing it may only
 #   read, reaches no network, and whose job ends everything it started), then one real jail
-#   built from a JailSpec (harness.runtime.windows_jail) and started by Haskap's launcher
-#   (harness.runtime.windows_launch): a program that reads a granted folder, writes its own
+#   built from a JailSpec (harness.platform.windows.windows_jail) and started by Haskap's launcher
+#   (harness.platform.windows.windows_launch): a program that reads a granted folder, writes its own
 #   home, and fails to read this user's real home. Needs no administrator and changes nothing
 #   it does not undo. Prints one line per check and exits 0 only when all pass.
 # Used by: a person (TO-DO.md, section 8, "Windows").
@@ -38,7 +38,8 @@ def main() -> int:
     if sys.platform != "win32":
         print("Run this on Windows.")
         return 2
-    from harness.runtime import jail, windows_jail, windows_sandbox
+    from harness.platform.windows import windows_jail, windows_sandbox
+    from harness.runtime import jail
 
     ok, why = windows_sandbox.available()
     print(f"[{'ok' if ok else 'FAIL'}] readiness controls" + ("" if ok else f": {why}"))

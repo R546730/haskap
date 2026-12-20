@@ -342,7 +342,7 @@ PASSED_PREFIXES = ("LC_",)
 # On Windows, also what Windows needs for a program to start and run as it does anywhere there
 # (its system folders, the program search suffixes, the processor): never a credential. The
 # home, application data and temporary folders are the jail's own, set over the person's
-# (harness.runtime.windows_jail's rewrite_env), as HOME is on Linux. Names in upper case, as
+# (harness.platform.windows.windows_jail's rewrite_env), as HOME is on Linux. Names in upper case, as
 # Windows gives them (it compares them without case).
 WINDOWS_PASSED_ENV = frozenset({
     "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "OS",
@@ -421,7 +421,8 @@ def command(argv: list[str], writable: list[Path | str], *, net: str = NONE,
     if sys.platform == 'darwin':
         if net == LOOPBACK:
             raise ValueError("a loopback-only process is not confined on macOS yet")
-        from harness.runtime import macos_seatbelt, sandbox
+        from harness.platform.macos import macos_seatbelt
+        from harness.runtime import sandbox
         # A listing-only grant is Landlock's (Seatbelt has no such rule): not passed on.
         readable = [p for p in readable if not str(p).startswith(LIST_ONLY)]
         return macos_seatbelt.command(argv, writable, net=net, proxy=proxy,
@@ -432,7 +433,7 @@ def command(argv: list[str], writable: list[Path | str], *, net: str = NONE,
         # A jail of its own (an AppContainer and job, windows_jail.confine_argv): reads are
         # denied but beneath ``readable``, ``writable`` and the program's folder, as on macOS.
         # Its job ends every process of it; ``parent`` is not watched there yet.
-        from harness.runtime import windows_jail
+        from harness.platform.windows import windows_jail
 
         listable = [str(p)[len(LIST_ONLY):] for p in readable if str(p).startswith(LIST_ONLY)]
         readable = [str(p) for p in readable if not str(p).startswith(LIST_ONLY)]
@@ -690,7 +691,7 @@ def _macos_main(argv, writable, hidden, readable, *, network, registries, open_n
                 indexes, parent, named):
     # Fixed sibling import under -I -S; no workspace code runs before Seatbelt.
     import importlib.util
-    spec = importlib.util.spec_from_file_location('_haskap_seatbelt', CONFINE_PY.with_name('macos_seatbelt.py'))
+    spec = importlib.util.spec_from_file_location('_haskap_seatbelt', CONFINE_PY.parents[1] / 'platform' / 'macos' / 'macos_seatbelt.py')
     module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
     if not named:
         print('confine: refusing to run: no network was named', file=sys.stderr)

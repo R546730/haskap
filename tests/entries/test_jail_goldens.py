@@ -2,7 +2,7 @@
 # Purpose: Pins the exact bubblewrap command each existing runtime jail builds (Codex,
 #   Kimi Code, Claude Code), so moving them onto the shared builder
 #   (harness.runtime.jail) cannot change a single argument unnoticed. On a Mac the shared
-#   builder gives the Seatbelt command instead (harness.runtime.macos_jail): Codex's is
+#   builder gives the Seatbelt command instead (harness.platform.macos.macos_jail): Codex's is
 #   checked for the same grants there.
 # Used by: pytest (scripts/run_tests.py collects it).
 #
@@ -19,7 +19,8 @@ from pathlib import Path
 
 import pytest
 
-from harness.runtime import confine_check, host_view, macos_jail
+from harness.platform.macos import macos_jail
+from harness.runtime import confine_check, host_view
 
 BWRAP = "/usr/bin/bwrap"
 HOST = ["--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin"]
@@ -29,11 +30,11 @@ BASE = [BWRAP, "--die-with-parent", "--new-session", "--unshare-pid", "--unshare
 
 
 # The goldens pin a bubblewrap command (on a Mac a Seatbelt one); on Windows the same JailSpec
-# is an AppContainer and job (harness.runtime.windows_jail), started from a plan file, with no
+# is an AppContainer and job (harness.platform.windows.windows_jail), started from a plan file, with no
 # command line of grants to pin.
 NOT_ON_WINDOWS = pytest.mark.skipif(
     sys.platform == "win32", reason="a bubblewrap golden: on Windows a jail is an AppContainer "
-                                    "and job (harness.runtime.windows_jail), not a command line")
+                                    "and job (harness.platform.windows.windows_jail), not a command line")
 
 
 @pytest.fixture
@@ -47,7 +48,7 @@ def host(monkeypatch, tmp_path):
     return home
 
 
-# On a Mac: the Seatbelt command harness.runtime.macos_jail builds for the same JailSpec,
+# On a Mac: the Seatbelt command harness.platform.macos.macos_jail builds for the same JailSpec,
 # reading exactly ``ro`` and writing exactly ``rw`` of the caller's places, ``not_rw`` never
 # written, and ``inner`` started in ``chdir`` behind its sh.
 def _assert_seatbelt(got, inner, *, chdir, ro, rw, not_rw=()):
@@ -195,7 +196,7 @@ def test_jails_refuse_without_bwrap(monkeypatch, tmp_path):
         monkeypatch.setattr(macos_jail, "problem", lambda: "no sandbox-exec on this Mac")
         monkeypatch.setattr(kimi_macos, "readiness", lambda: (False, "NOT READY: no sandbox"))
     if sys.platform == "win32":
-        from harness.runtime import windows_jail
+        from harness.platform.windows import windows_jail
 
         monkeypatch.setattr(windows_jail, "problem", lambda: "no AppContainer on this PC")
     with pytest.raises(codex_runtime.RuntimeUnavailable):

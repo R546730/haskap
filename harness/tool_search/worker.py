@@ -54,7 +54,7 @@ class WorkerError(RuntimeError):
 #   is available), or None when it cannot be read.
 def available_mb() -> int | None:
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
 
         free = windows_process.available_memory_bytes()
         return free // (1024 * 1024) if free is not None else None

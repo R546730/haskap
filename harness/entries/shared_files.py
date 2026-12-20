@@ -14,7 +14,7 @@
 # Used by: harness.entries.install (each new installation and environment; prune after an
 #   uninstall), harness.cli (`harness entries share`), harness.runtime.confine_check.jailed,
 #   harness.runtime.confine.command, harness.runtime.sandbox.bwrap_argv and
-#   harness.runtime.macos_seatbelt.profile (writable_refusal), harness.entries.remote (shipped
+#   harness.platform.macos.macos_seatbelt.profile (writable_refusal), harness.entries.remote (shipped
 #   in a machine's kit, where it refuses nothing: nothing is installed there),
 #   tests/entries/test_shared_files.py.
 #

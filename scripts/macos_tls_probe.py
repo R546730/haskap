@@ -35,7 +35,7 @@ CURL = "/usr/bin/curl"
 
 def run(policy: str, argv: list[str], env: dict[str, str], cwd: Path,
         timeout: int = 60) -> subprocess.CompletedProcess:
-    from harness.runtime import macos_seatbelt
+    from harness.platform.macos import macos_seatbelt
     from harness.runtime.run_env import subprocess_env
 
     clean = subprocess_env(env, harness_tools=False)

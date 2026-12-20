@@ -242,7 +242,7 @@ def test_it_runs_jailed_and_no_command_of_its_finds_the_grant(tmp_path):
 # Its shell's commands end with their own exit codes in the jail: one that succeeds is no error,
 # and one that fails says its own code. (On Windows its PowerShell tool runs each through cmd.exe,
 # which the jail's debugger once ended at its end with an exception's code: "Exit code 8" for
-# every command, harness.runtime.windows_exec_guard.)
+# every command, harness.platform.windows.windows_exec_guard.)
 @pytest.mark.skipif(not _ready(), reason="the pinned Claude Code is not installed here, or no "
                                          "sandbox")
 def test_its_commands_end_with_their_own_exit_codes(tmp_path):

@@ -20,8 +20,9 @@ from pathlib import Path
 import pytest
 import yaml
 
+from harness.platform.windows import windows_signature
 from harness.runtime import toolchain_install as ti
-from harness.runtime import toolchains, windows_signature
+from harness.runtime import toolchains
 from tests.native_runtime import test_windows_chrome as found
 from tests.native_runtime.test_windows_chrome import VERSION, _chrome_at
 

@@ -77,7 +77,7 @@ def _process_started() -> str:
             return ""
     if sys.platform == "win32":
         try:
-            from harness.runtime import windows_process
+            from harness.platform.windows import windows_process
 
             # Its creation time: 100 ns ticks since 1601-01-01 (UTC).
             start = (windows_process.stat(os.getpid()) or {}).get("start") or ""

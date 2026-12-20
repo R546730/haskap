@@ -100,7 +100,7 @@
 #     (exec_checked), as in its own.
 #   On Windows (sys.platform == "win32"), where a program found by name must be an .exe, each
 #   wrapper is this same sh text, run by the pinned BusyBox's sh through a program beside it,
-#   <command>.exe, made from distlib's pinned launcher (harness/runtime/windows_launcher.py:
+#   <command>.exe, made from distlib's pinned launcher (harness/platform/windows/windows_launcher.py:
 #   write_command), which an orchestrator finds on its PATH as it finds any program; the
 #   jail's system Python (/usr/bin/python3) named by the path of Haskap's own interpreter,
 #   which is the Windows jail's trusted one, and each folder check made on the path as BusyBox
@@ -2183,7 +2183,7 @@ def write_launcher(path: Path, binary: Path, offered: Path) -> Path:
     written = safe_write_program(path, launcher_text(binary, offered))
     if sys.platform != "win32":
         return written
-    from harness.runtime import windows_launcher
+    from harness.platform.windows import windows_launcher
 
     return windows_launcher.write_command(path.with_suffix(".exe"),
                                           [str(_busybox()), "sh", str(written)],
@@ -3143,12 +3143,12 @@ def write_tool_call(folder: Path) -> Path:
 
 # Returns: On Windows, where a #! script cannot run by name, Haskap's checked shell or server
 #   (injail/<module>.py, this checkout's) written as the program ``exe``
-#   (harness/runtime/windows_launcher.py) on the jail's trusted interpreter, its lines run in
+#   (harness/platform/windows/windows_launcher.py) on the jail's trusted interpreter, its lines run in
 #   the pinned BusyBox's sh (checked_shell.WINDOWS_SH); with ``in_folder``, as _in_folder_lines;
 #   ``settings`` {name: value} of the module's own, set before it runs.
 def _windows_checked(exe: Path, module: str, in_folder: Path | None,
                      settings: dict | None = None) -> Path:
-    from harness.runtime import windows_launcher
+    from harness.platform.windows import windows_launcher
 
     shared = Path(__file__).resolve().parent / "injail"
     folder = [] if in_folder is None else [
@@ -3219,7 +3219,7 @@ def write_wrapper(h: Hosted) -> Path:
     if sys.platform != "win32":
         return safe_write_program(h.bin_dir / h.command, wrapper_text(h))
     # Windows: the sh text run by BusyBox's sh, through <command>.exe (see the header).
-    from harness.runtime import windows_launcher
+    from harness.platform.windows import windows_launcher
 
     python = _system_python()
     path = safe_write_program(h.bin_dir / h.command, platform_wrapper_text(h))
@@ -3269,12 +3269,12 @@ def _word(v: str) -> str:
 
 
 # Returns: ``options`` (an agent's adapter's own NODE_OPTIONS, or "") with the Node options the
-#   Windows jail gives every Node program after them (harness.runtime.windows_jail.NODE_NEEDS):
+#   Windows jail gives every Node program after them (harness.platform.windows.windows_jail.NODE_NEEDS):
 #   its links kept as named, and its stdio help, without which Node's first start of a program
 #   with pipes never returns. A wrapper clears whatever the orchestrator's environment names
 #   (Bernstein's filtered one has none of the jail's), so it gives them again itself.
 def _node_options(options: str) -> str:
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     if windows_jail.NODE_NEEDS in options:
         return options

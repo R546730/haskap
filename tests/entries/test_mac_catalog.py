@@ -41,7 +41,8 @@ def _m(entry_id):
 # declared, the launcher's verified decision.
 @pytest.fixture
 def on_a_mac(monkeypatch):
-    from harness.runtime import macos_jail, toolchain_install
+    from harness.platform.macos import macos_jail
+    from harness.runtime import toolchain_install
 
     monkeypatch.setattr(support.sys, "platform", "darwin")
     monkeypatch.setattr(install, "platform_key", lambda: "darwin-arm64")
@@ -134,7 +135,7 @@ def test_an_entry_on_its_own_claude_sign_in_is_refused_on_the_plan_in_the_mac_ap
 
 
 def test_entries_run_on_a_mac_exactly_when_its_sandbox_is_ready(on_a_mac):
-    from harness.runtime import macos_sandbox
+    from harness.platform.macos import macos_sandbox
 
     m = _m("osv-scanner")
     assert support.here_refusal(m, "api_key") == ""
@@ -265,7 +266,8 @@ def test_a_reading_that_fails_ends_the_browser():
 # ------------------------------------------------------------------------- the relay on a Mac
 
 def test_the_relays_browser_policy_on_a_mac(monkeypatch, tmp_path):
-    from harness.runtime import browser_relay, host_view, macos_seatbelt, sandbox
+    from harness.platform.macos import macos_seatbelt
+    from harness.runtime import browser_relay, host_view, sandbox
 
     app = tmp_path / "Google Chrome.app"
     exe = app / "Contents" / "MacOS" / "Google Chrome"
@@ -313,7 +315,7 @@ def test_linux_keeps_its_relay(monkeypatch, tmp_path):
     from harness.runtime import browser_relay
 
     monkeypatch.setattr(browser_relay, "MAC", False)
-    # (Linux's: Windows serves its relay into the jail another way, harness.runtime.windows_jail.)
+    # (Linux's: Windows serves its relay into the jail another way, harness.platform.windows.windows_jail.)
     monkeypatch.setattr(browser_relay, "WIN", False)
     svc = browser_relay.BrowserService(Path("/bin/true"), record=None, downloads=tmp_path,
                                        local=True, parent=tmp_path)
@@ -330,7 +332,8 @@ def test_linux_keeps_its_relay(monkeypatch, tmp_path):
 def test_the_relays_loopback_port_serves_the_entrys_jail_alone(monkeypatch, tmp_path):
     import http.client
 
-    from harness.runtime import browser_relay, macos_jail
+    from harness.platform.macos import macos_jail
+    from harness.runtime import browser_relay
 
     monkeypatch.setattr(browser_relay, "MAC", True)
     monkeypatch.setattr(macos_jail.LoopbackRelay, "OWNER_WAIT", 0.2)
@@ -383,7 +386,7 @@ def test_the_relays_loopback_port_serves_the_entrys_jail_alone(monkeypatch, tmp_
 def test_the_controls_fixture_is_short_enough_for_a_socket(monkeypatch, tmp_path):
     import tempfile
 
-    from harness.runtime import macos_seatbelt
+    from harness.platform.macos import macos_seatbelt
 
     deep = tmp_path / ("d" * 60) / ("e" * 60)
     deep.mkdir(parents=True)
@@ -408,7 +411,7 @@ def test_the_controls_fixture_is_short_enough_for_a_socket(monkeypatch, tmp_path
 def test_a_control_that_prints_nothing_reports_its_error(monkeypatch):
     import types
 
-    from harness.runtime import macos_seatbelt
+    from harness.platform.macos import macos_seatbelt
 
     done = types.SimpleNamespace(stdout="", returncode=1,
                                  stderr="Traceback\nOSError: AF_UNIX path too long\n")
@@ -442,7 +445,7 @@ def test_the_mac_app_offers_catalog_runs_with_its_workflows():
         assert offered is False   # not a Mac
     else:
         # On a Mac: exactly when the Seatbelt readiness controls pass.
-        from harness.runtime import macos_sandbox
+        from harness.platform.macos import macos_sandbox
 
         assert offered is macos_sandbox.available()[0]
 

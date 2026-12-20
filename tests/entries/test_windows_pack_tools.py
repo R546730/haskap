@@ -2,7 +2,7 @@
 # Purpose: A skill pack's tools on Windows, where a host runs only an .exe by name: each tool that
 #   is a #! script (or a program of another name) is given a program of the tool's name that runs
 #   it with its interpreter (harness.entries.packs.windows_command; broker._windows_tool_programs,
-#   from harness/runtime/windows_launcher.py; a Ruby script on the pack's own Ruby), and that
+#   from harness/platform/windows/windows_launcher.py; a Ruby script on the pack's own Ruby), and that
 #   program runs by name, in a real AppContainer of this PC too.
 # Used by: pytest (scripts/run_tests.py collects it). What is decided runs anywhere; the programs
 #   run only on Windows with the launcher and BusyBox installed.
@@ -88,7 +88,8 @@ def _ready() -> str:
 @pytest.mark.skipif(bool(_ready()), reason=_ready() or "ready")
 def test_a_script_tool_gets_a_program_of_its_name_that_runs_in_the_jail(tmp_path, monkeypatch):
     from harness.entries import install
-    from harness.runtime import confine, windows_jail
+    from harness.platform.windows import windows_jail
+    from harness.runtime import confine
 
     if windows_jail.problem():
         pytest.skip("Windows' sandbox does not pass its checks here")

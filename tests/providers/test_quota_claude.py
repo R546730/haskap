@@ -97,7 +97,7 @@ class _Spawned:
         monkeypatch.setattr(subprocess, "Popen", spy)
 
     # Returns the recorded argvs that start Claude Code (on Windows a jail's launcher, whose
-    # plan names the program: harness.runtime.windows_launch).
+    # plan names the program: harness.platform.windows.windows_launch).
     def claude(self) -> list[list[str]]:
         import json
         from pathlib import Path

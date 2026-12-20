@@ -26,7 +26,7 @@
 # disk image, taken only when the image and the copied app carry Google's Developer ID
 # signature (team EQHXZ8M8AV) and pass notarization (install_chrome). On Windows a Chrome the
 # person installed is used once Windows accepts the Authenticode signature of every program and
-# library in its folder, signed by the pinned "Google LLC" (harness.runtime.windows_signature);
+# library in its folder, signed by the pinned "Google LLC" (harness.platform.windows.windows_signature);
 # otherwise Google's own offline installer of one version, by the sha256 Google's update server
 # gives for it (pinned), is never run: its Chrome archive is taken out of it as it downloads and
 # unpacked by the pinned 7-Zip into the toolchains folder (no administrator, no updater), and
@@ -110,7 +110,7 @@ def _original_or_mirror(url: str, sha256: str, attempt) -> str:
 def _inherit(dest: Path) -> None:
     if sys.platform != "win32":
         return
-    from harness.runtime import windows_sandbox
+    from harness.platform.windows import windows_sandbox
 
     windows_sandbox.inherit_again(str(dest))
 
@@ -429,12 +429,12 @@ def install_entry_python(version: str) -> Path:
 
 # Returns: ``argv`` (a program and what it is given) run in Windows' sandbox, an AppContainer of
 #   its own with no network, reading beneath ``readable`` and writing beneath ``writable``
-#   alone, with no input (harness.runtime.windows_jail.confine_argv).
+#   alone, with no input (harness.platform.windows.windows_jail.confine_argv).
 # Errors: InstallError when it cannot be confined, does not end within ``timeout`` seconds, or
 #   ends with a status other than 0 (its last lines named).
 def run_confined(argv: list[str], writable: list[Path], readable: list[Path], what: str,
                  timeout: int = 3600) -> None:
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     try:
         cmd = windows_jail.confine_argv([str(a) for a in argv], [str(p) for p in writable],
@@ -1138,7 +1138,7 @@ def _code_key(files: list[Path]) -> tuple | None:
 #   chrome_elf.dll), by one of ``also_signed_by``. Else None. A pass is reused while the files
 #   (_code_key) and the pins are unchanged; a failure is never cached.
 def _verified_windows_folder(folder: Path, decl: dict) -> Path | None:
-    from harness.runtime import windows_signature
+    from harness.platform.windows import windows_signature
 
     signer, binary = str(decl.get("signer") or ""), str(decl.get("binary") or "")
     also = tuple(str(a) for a in decl.get("also_signed_by") or ())

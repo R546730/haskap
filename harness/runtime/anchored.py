@@ -17,7 +17,7 @@
 # are the caller's choice. Not covered: a hard link to a file elsewhere is written through
 # (the link count is not checked), and writes are not atomic.
 # On Windows, which has no dir_fd, O_NOFOLLOW or O_DIRECTORY, the same walk goes through
-# harness.runtime.windows_anchored: each folder held by a handle Windows opens by one name
+# harness.platform.windows.windows_anchored: each folder held by a handle Windows opens by one name
 # inside the one held before it, a reparse point (a symbolic link, a junction, a mount point)
 # at any component refused with the same UnsafePath, and every folder of the way held so it
 # cannot be renamed or deleted until the operation is done. The descriptors are C runtime
@@ -46,7 +46,7 @@ _DIR = (os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 
         | getattr(os, "O_CLOEXEC", 0))
 
 if sys.platform == "win32":
-    from harness.runtime import windows_anchored as _win
+    from harness.platform.windows import windows_anchored as _win
 else:
     _win = None
 

@@ -87,7 +87,7 @@ class Gate:
         self._dir = Path(tempfile.mkdtemp(prefix="hx-gate-", dir=str(parent)))
         os.chmod(self._dir, 0o700)
         if sys.platform == "win32":
-            from harness.runtime import windows_sandbox
+            from harness.platform.windows import windows_sandbox
 
             windows_sandbox.make_owner_only(str(self._dir))
         self.path = self._dir / "gate.sock"

@@ -196,7 +196,7 @@ def _call(args: list[str], input: str | None = None, timeout: float = incus.TIME
 # The commands that prepare the image steps start from, as root in a fresh Debian instance with
 # network (the same as adapters/_shared/machines/prepare_incus.sh does on a machine). git too:
 # Gas City's rigs and worktrees, which the Debian image lacks; nftables and iproute2 for a jail's
-# own network (harness.runtime.netjail: nft and ip), as the Mac's Linux VM has them.
+# own network (harness.platform.linux.netjail: nft and ip), as the Mac's Linux VM has them.
 PREPARE = ("i=0; until getent hosts deb.debian.org >/dev/null; do i=$((i+1)); "
            "[ $i -gt 120 ] && exit 5; sleep 1; done; apt-get update -q && "
            "DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends "

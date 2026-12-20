@@ -1268,7 +1268,7 @@ while installing (`install.method: release`).
   same way out: `network.target: app`);
 * Mermaid: pictures a diagram names.
 
-Its jail gets a network of its own that needs no proxy setting (`harness.runtime.netjail`,
+Its jail gets a network of its own that needs no proxy setting (`harness.platform.linux.netjail`,
 rootless, with ip and nft). In it:
 
 * every connection to ports 80 and 443 is redirected to an in-jail relay, which takes it to

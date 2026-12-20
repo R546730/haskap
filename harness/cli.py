@@ -221,14 +221,14 @@ def cmd_sandbox_check(args: argparse.Namespace) -> int:
 
 
 # `harness sandbox-check` on Windows: each control of the real AppContainer and job probe
-#   (harness.runtime.windows_sandbox.control_results), what an entry's jail there is checked
+#   (harness.platform.windows.windows_sandbox.control_results), what an entry's jail there is checked
 #   against before any entry runs natively.
 # Returns: 0 when every control passed, 7 otherwise (also when the probe could not run).
 def _windows_sandbox_check() -> int:
-    from harness.runtime import windows_sandbox
+    from harness.platform.windows import windows_sandbox
 
     results = windows_sandbox.control_results()
-    print("entry jail (Windows AppContainer and job object, harness/runtime/windows_sandbox.py):")
+    print("entry jail (Windows AppContainer and job object, harness/platform/windows/windows_sandbox.py):")
     for key, ok, detail in results:
         print(f"  {'ok' if ok else 'FAILED':6}  {key}" + (f": {detail}" if detail else ""))
     failed = [key for key, ok, _ in results if not ok]

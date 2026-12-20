@@ -149,8 +149,9 @@ def test_snapshot_preserves_canonical_source_and_stages_the_backend(tmp_path):
     assert "HASKAP_DESKTOP_CONTAINER" in entry
     assert "original_server" in entry
     assert '"--desktop-container"' not in entry
-    # The retired Mac VM overlay is gone; generated and private trees are not staged.
-    assert not (destination / "desktop/macos").exists()
+    # The Mac app's runtime is staged (its launcher runs from the staged source); generated and
+    # private trees are not.
+    assert (destination / "desktop/macos/runtime/launcher.py").is_file()
     assert not (destination / ".git").exists()
     assert not (destination / "dev").exists()
     assert [p.relative_to(destination).as_posix() for p in (destination / "tests").rglob("*")

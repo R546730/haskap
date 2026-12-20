@@ -1,5 +1,5 @@
 # tests/native_runtime/test_windows_msys_names.py
-# Purpose: Checks harness.runtime.windows_msys_names, which lets MSYS2's runtime (the bash a skill
+# Purpose: Checks harness.platform.windows.windows_msys_names, which lets MSYS2's runtime (the bash a skill
 #   pack pins for its hook scripts on Windows) run in a Windows jail:
 #   * its rules: the runtime's folders of named objects (\BaseNamedObjects\..., and its session's
 #     \Sessions\BNOLINKS\<n>\...) made in the container's own folder, its pipes under
@@ -34,7 +34,7 @@ from pathlib import Path
 
 import pytest
 
-from harness.runtime import windows_msys_names as mn
+from harness.platform.windows import windows_msys_names as mn
 
 SID = "S-1-15-2-11-22-33"
 OWN = f"\\Sessions\\1\\AppContainerNamedObjects\\{SID}\\"
@@ -289,7 +289,7 @@ def test_an_object_made_with_a_list_of_its_own_is_made_with_the_containers():
 # The container's own list: all access for this user, SYSTEM and the container, nothing else.
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows security descriptors")
 def test_the_containers_own_list_lets_in_the_user_system_and_it():
-    from harness.runtime import windows_sandbox
+    from harness.platform.windows import windows_sandbox
 
     sd = mn.own_list(SID)
     adv = ctypes.WinDLL("advapi32", use_last_error=True)

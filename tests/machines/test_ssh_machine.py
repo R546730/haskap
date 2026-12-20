@@ -191,7 +191,7 @@ def test_its_script_is_sound_shell_and_weakens_nothing():
     path = ROOT / ssh_machine.SCRIPT
     subprocess.run(["sh", "-n", str(path)], check=True)
     s = path.read_text(encoding="utf-8")
-    # (nftables and iproute2: a jail's own network, harness.runtime.netjail's nft and ip, which
+    # (nftables and iproute2: a jail's own network, harness.platform.linux.netjail's nft and ip, which
     # DuckDB's UI step lacked on a real machine.)
     for must in ("[ ! -d /run/systemd/system ]", "bubblewrap", "dbus-user-session", "nftables",
                  "iproute2", "useradd -m -U", "passwd -l", "loginctl enable-linger", "AuthorizedKeysFile",

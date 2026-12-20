@@ -15,7 +15,7 @@ SIGKILL = getattr(signal, "SIGKILL", signal.SIGTERM)   # Windows has none: its S
 @unittest.skipUnless(sys.platform == "darwin", "Darwin process APIs")
 class MacProcessTests(unittest.TestCase):
     def test_identity_exit_and_stale_start(self):
-        from harness.runtime import macos_process as mp
+        from harness.platform.macos import macos_process as mp
 
         proc = subprocess.Popen(["/bin/sleep", "30"], start_new_session=True)
         fd = None
@@ -49,8 +49,8 @@ class MacProcessTests(unittest.TestCase):
 @unittest.skipUnless(sys.platform == "darwin", "Darwin sandbox_check")
 class MarkSweepTests(unittest.TestCase):
     def test_escaped_child_is_found_and_swept(self):
-        from harness.runtime import macos_process as mp
-        from harness.runtime import macos_seatbelt
+        from harness.platform.macos import macos_process as mp
+        from harness.platform.macos import macos_seatbelt
 
         mark = macos_seatbelt.new_mark()
         with tempfile.TemporaryDirectory(prefix="hx-mark-", dir="/tmp") as folder:
@@ -91,7 +91,7 @@ class MarkDirWithoutThePasswordDatabase(unittest.TestCase):
         import pwd
         from unittest.mock import patch
 
-        from harness.runtime import macos_process, macos_seatbelt
+        from harness.platform.macos import macos_process, macos_seatbelt
 
         def missing(uid):
             raise KeyError(f"getpwuid(): uid not found: {uid}")

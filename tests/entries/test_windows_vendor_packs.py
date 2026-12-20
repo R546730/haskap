@@ -36,7 +36,7 @@ STEAM, UNITY = "steamcmd", "unity-cli"
 def _why_not() -> str:
     if sys.platform != "win32":
         return "Windows programs in Windows' sandbox"
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     if toolchains.windows_launcher() is None or toolchains.busybox() is None:
         return "the Windows launcher or BusyBox is not installed here"
@@ -55,7 +55,7 @@ def _e(entry_id: str) -> registry.Entry:
 
 # Writes ``source`` as the Windows program ``exe``, on this Python.
 def _program(exe: Path, source: str) -> Path:
-    from harness.runtime import windows_launcher
+    from harness.platform.windows import windows_launcher
 
     python = getattr(sys, "_base_executable", None) or sys.executable
     return windows_launcher.write_program(exe, python, source)
@@ -222,7 +222,8 @@ def test_the_launcher_says_when_steamcmd_is_not_updated(steam, tmp_path):
 # A run's jail: ``argv`` with the mounts and environment the broker gives for ``pack``'s account
 # and tools, a home of the run's own.
 def _run_jail(tmp_path, pack, root, line: str, names: tuple[str, ...], extra_env=None):
-    from harness.runtime import jail, windows_jail
+    from harness.platform.windows import windows_jail
+    from harness.runtime import jail
 
     home, work = tmp_path / "run" / "home", tmp_path / "run" / "w"
     home.mkdir(parents=True, exist_ok=True)

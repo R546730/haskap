@@ -109,7 +109,7 @@ compute:
   machine: true
   # No macOS Intel wheels: cryptography publishes macOS wheels for Apple
   # silicon only. On Windows x64 every program it starts is checked before it runs by
-  # Haskap's launcher (harness.runtime.windows_exec_guard).
+  # Haskap's launcher (harness.platform.windows.windows_exec_guard).
   platforms: [linux-x64, linux-arm64, darwin-arm64, windows-x64]
   gpu: none
   memory_mb: 4096

@@ -1,7 +1,7 @@
 # tests/native_runtime/test_windows_loopback_calls.py
 # Purpose: Checks how a Windows jail's programs reach a confirmed target app on this computer's
-#   loopback by its real address (harness.runtime.windows_mail_calls MailCalls loopback, plan
-#   "loopback" from harness.runtime.windows_jail, adapters/_shared/injail/target_forward.py
+#   loopback by its real address (harness.platform.windows.windows_mail_calls MailCalls loopback, plan
+#   "loopback" from harness.platform.windows.windows_jail, adapters/_shared/injail/target_forward.py
 #   listening where the jail serves the target): the connect and ConnectEx stubs stop for an
 #   IPv4 or IPv6 address on a mapped port and for no other port; the debugger carries a
 #   connection to 127.0.0.1 or ::1 on a mapped port to the port it is served on, and leaves any
@@ -30,7 +30,7 @@ from typing import ClassVar
 import pytest
 
 from harness.entries import way_out
-from harness.runtime import windows_mail_calls as wmc
+from harness.platform.windows import windows_mail_calls as wmc
 
 windows = pytest.mark.skipif(sys.platform != "win32", reason="Windows' own calls")
 CURL = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "curl.exe"
@@ -155,7 +155,7 @@ def test_the_forwarder_listens_where_the_jail_serves_the_target():
             c.sendall(b"HTTP/1.1 200 OK\r\n\r\nthere")
             c.close()
     threading.Thread(target=answer, daemon=True).start()
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     served = windows_jail.free_port(both=True)
     client = (f"import socket\n"
@@ -176,7 +176,7 @@ def test_the_forwarder_listens_where_the_jail_serves_the_target():
 def _jail_ready() -> bool:
     if sys.platform != "win32":
         return False
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     return not windows_jail.problem()
 

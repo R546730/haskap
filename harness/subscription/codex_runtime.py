@@ -700,7 +700,7 @@ class AppServer:
                 # over HTTP in it, by the program that starts Codex there (codex_mcp_http).
                 import secrets
 
-                from harness.runtime import windows_jail
+                from harness.platform.windows import windows_jail
 
                 http = self.home / HTTP_BRIDGE.name
                 http.write_text(HTTP_BRIDGE.read_text(encoding="utf-8"), encoding="utf-8")

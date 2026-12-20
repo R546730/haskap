@@ -30,7 +30,7 @@ from harness.entries import install, registry, shelves, support
 from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.entries.manifest import CONNECTIONS
-from harness.runtime import windows_jail
+from harness.platform.windows import windows_jail
 from tests.entries.test_run_entry import _bwrap_works
 from tests.entries.test_scanner_entries import _results, _tree, _where, scan
 from tests.support.sources import assert_source

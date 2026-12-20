@@ -149,7 +149,7 @@ def test_on_windows_it_builds_where_the_installation_is_made(tmp_path, monkeypat
 # made.
 @pytest.mark.skipif(sys.platform != "win32", reason="the Windows sandbox")
 def test_the_real_windows_sandbox_runs_every_step_of_a_build(tmp_path):
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     if windows_jail.problem():
         pytest.skip(windows_jail.problem())

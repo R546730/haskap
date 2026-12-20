@@ -1,7 +1,7 @@
 # tests/native_runtime/test_windows_web_calls.py
 # Purpose: Checks how a native program's own public web connections are carried in a Windows
 #   jail, for a program that takes no proxy setting (manifest sandbox.windows_web_calls:
-#   SteamCMD; harness.runtime.windows_mail_calls MailCalls web, harness.runtime.windows_forward's
+#   SteamCMD; harness.platform.windows.windows_mail_calls MailCalls web, harness.platform.windows.windows_forward's
 #   relay): the connect stub stops for each port it carries and for no other; the
 #   gethostbyname stub answers nothing for a name the gate refuses; WSAIoctl's stub stops only
 #   after an extension's function was handed out, and hands out ConnectEx's stub for ConnectEx,
@@ -26,8 +26,8 @@ from pathlib import Path
 import pytest
 
 from harness.entries import way_out
-from harness.runtime import windows_forward
-from harness.runtime import windows_mail_calls as wmc
+from harness.platform.windows import windows_forward
+from harness.platform.windows import windows_mail_calls as wmc
 from tests.entries.test_web_way_out import (
     NAME,
     SITE,
@@ -245,7 +245,7 @@ def test_the_field_needs_the_public_web():
 def _jail_ready() -> bool:
     if sys.platform != "win32":
         return False
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     return not windows_jail.problem()
 

@@ -138,11 +138,11 @@ sys.exit(subprocess.call([ZIG, SUB, *args]))
 """
 
 
-# Writes ``exe``, a Windows program (harness.runtime.windows_launcher: a #! script cannot run by
+# Writes ``exe``, a Windows program (harness.platform.windows.windows_launcher: a #! script cannot run by
 #   its name there) that runs Zig ``zig``'s subcommand ``sub`` as _ZIG_PROGRAM does, on the
 #   jail's trusted interpreter.
 def _zig_program(exe: Path, zig: Path, sub: str) -> None:
-    from harness.runtime import windows_launcher
+    from harness.platform.windows import windows_launcher
     from harness.subscription import codex_runtime
 
     windows_launcher.write_program(exe, codex_runtime.system_python(), _ZIG_PROGRAM.format(
@@ -166,7 +166,7 @@ def _hide_compilers(empty: Path) -> list[tuple[str, ...]]:
 # Builds ``b`` of ``entry`` in installation folder ``work`` (to be installed at ``dest``),
 # with ``scratch`` for its home, temporary files and logs; ``extra_ro`` are more folders it
 # reads (a test's installation it links its pinned compilers from).
-#   On Windows in Windows' sandbox (harness.runtime.windows_jail), its installation seen where
+#   On Windows in Windows' sandbox (harness.platform.windows.windows_jail), its installation seen where
 #   it is being made; each program it made (a .exe) is then replaced by Haskap's own copy
 #   (_unlabelled_programs).
 # Errors: InstallError on macOS (no sandbox to build in), when bubblewrap is missing, its

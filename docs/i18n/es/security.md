@@ -274,8 +274,8 @@ herramientas están desactivadas, así que el modelo no tiene shell allí.
 
 En macOS la misma jaula es una única política Seatbelt que deniega por
 defecto, iniciada por `sandbox-exec` con tu usuario
-(`harness/runtime/macos_jail.py`); en Windows es un AppContainer propio del
-lanzamiento dentro de un job object (`harness/runtime/windows_jail.py`).
+(`harness/platform/macos/macos_jail.py`); en Windows es un AppContainer propio del
+lanzamiento dentro de un job object (`harness/platform/windows/windows_jail.py`).
 Ninguno de los dos tiene espacios de nombres, así que lo que bubblewrap hace
 colocando cosas se hace nombrándolas, y lo que la plataforma no puede expresar
 se rechaza antes de que se inicie nada. Consulta
@@ -420,7 +420,7 @@ puerta de la ejecución:
 * **La web pública.** Una entrada que debe leer por sí misma páginas públicas
   arbitrarias (manifiesto `network.web: public`) recibe un espacio de nombres
   de red cuya única salida es la puerta de la ejecución
-  (`harness/runtime/netjail.py`): solo direcciones públicas, puertos 80 y 443,
+  (`harness/platform/linux/netjail.py`): solo direcciones públicas, puertos 80 y 443,
   y cada conexión se cuenta contra el límite web de la ejecución y se
   registra.
 * **El cliente propio de un plan con su propio inicio de sesión** (Claude Code

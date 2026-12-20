@@ -79,7 +79,7 @@ def risk():
 
 # Returns: The launch ``argv`` and environment ``env`` of a plan as they start outside a jail on
 #   this computer. On Linux and macOS as they are. On Windows as Windows' jail starts them
-#   (harness.runtime.windows_jail): the system Python a Linux jail runs its helpers with
+#   (harness.platform.windows.windows_jail): the system Python a Linux jail runs its helpers with
 #   (Claude Code's stream keeper) is the trusted interpreter, and Windows' own folders
 #   (SystemRoot, without which no program here opens a socket), its program extensions and a
 #   home, application data and temporary folders of the run's scratch ``scratch`` are given,
@@ -88,7 +88,7 @@ def launch_here(argv: list[str], env: dict[str, str], scratch) -> tuple[list[str
                                                                          dict[str, str]]:
     if sys.platform != "win32":
         return argv, env
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     if argv and argv[0] == windows_jail.SYSTEM_PYTHON:
         argv = [sys.executable, *argv[1:]]

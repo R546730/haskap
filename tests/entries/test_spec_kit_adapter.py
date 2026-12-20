@@ -1129,7 +1129,7 @@ def _helper(tmp_path: Path, cwd: Path, *args: str):
 def _printer(path: Path) -> Path:
     if WINDOWS:
         from adapters._shared import host_agents
-        from harness.runtime import windows_launcher
+        from harness.platform.windows import windows_launcher
 
         return windows_launcher.write_program(
             path.with_suffix(".exe"), host_agents._system_python(),

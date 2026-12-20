@@ -1,7 +1,7 @@
 # tests/entries/test_native_netjail_forward.py
 # Purpose: haskap-helper's native relay (harness/platform/shared/sandbox-helpers/src/netjail_forward.rs) against the
-#   Python relay it stands in for (harness/runtime/netjail_forward.py: the reference), in the
-#   network harness.runtime.netjail makes, each form behind the same stand-in gate: thousands
+#   Python relay it stands in for (harness/platform/linux/netjail_forward.py: the reference), in the
+#   network harness.platform.linux.netjail makes, each form behind the same stand-in gate: thousands
 #   of generated DNS queries over UDP and TCP (A, MX and others, broken ones included) against
 #   generated gate answers (addresses, mail servers, refusals, odd and broken JSON), TLS
 #   ClientHellos and HTTP request heads sent to ports 80 and 443, a server that speaks first
@@ -32,7 +32,8 @@ from pathlib import Path
 import pytest
 
 from adapters._shared.injail import helper_bin
-from harness.runtime import jail, netjail, netjail_forward
+from harness.platform.linux import netjail, netjail_forward
+from harness.runtime import jail
 
 PYTHON = "/usr/bin/python3"
 SCRIPT = Path(netjail_forward.__file__)

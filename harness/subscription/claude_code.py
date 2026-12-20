@@ -496,7 +496,7 @@ def _windows_owner_left(domain: str, pid: int) -> bool:
 
     if sys.platform != "win32" or domain[len("win32:"):].lower() != socket.gethostname().lower():
         return False
-    from harness.runtime import windows_process
+    from harness.platform.windows import windows_process
 
     if pid not in windows_process.parents():
         return True

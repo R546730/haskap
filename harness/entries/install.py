@@ -91,7 +91,7 @@ _DECLARED = {"codex": "codex", "kimi-code": "kimi_code", "claude-code": "claude_
 # What a binary runs with on Windows, pinned beside it and installed with it: GitHub Copilot
 # CLI's shell there, PowerShell 7 (config/toolchains.yaml pwsh; it asks for v6 or higher), and
 # the pinned Node its own package runs on there (its single-executable binary takes no
-# --require, and Node in Haskap's jail needs one: harness/runtime/windows_node_stdio.cjs).
+# --require, and Node in Haskap's jail needs one: harness/platform/windows/windows_node_stdio.cjs).
 # The binary's entry is installed there only with each of them.
 WINDOWS_COMPANIONS = {"copilot": ("pwsh", "node")}
 # Where a binary's own package is unpacked on Windows, to run on a companion (GitHub Copilot
@@ -470,7 +470,7 @@ def _replace(entry: Entry, work: Path, dest: Path) -> None:
 def _inherit_here(path: Path) -> None:
     if sys.platform != "win32":
         return
-    from harness.runtime import windows_sandbox
+    from harness.platform.windows import windows_sandbox
 
     windows_sandbox.inherit_again(str(path))
 
@@ -880,7 +880,7 @@ def venv_bin(where: Path) -> Path:
 # starts with "import" is run): on Windows, in Haskap's jail alone (an AppContainer of its own,
 # whose LOCALAPPDATA Windows names "...\Packages\haskap.jail.<id>\AC"), os.mkdir makes a
 # private folder (mode 0o700) with the access list it inherits, as the jail's sitecustomize
-# does (harness/runtime/windows_python/sitecustomize.py) for a Python started without -I. Since
+# does (harness/platform/windows/windows_python/sitecustomize.py) for a Python started without -I. Since
 # 3.12.4 such a folder is made with an access list of its own, which an AppContainer may not
 # give, and tempfile.mkdtemp takes the refusal for a name in use and retries about 2**31
 # times: an MCP server or shim started with -I would never return from it.
@@ -1207,10 +1207,10 @@ GPU_MARK = ".haskap-gpu-environment"
 # Returns: Whether this computer has an NVIDIA GPU this user may use: its driver's control
 #   node and a GPU's node among the GPU device nodes a jail is given (harness.runtime.gpu); on
 #   Windows an NVIDIA display adapter (a WDDM one, which a jail reaches) with NVIDIA's CUDA
-#   driver installed (harness.runtime.windows_gpu).
+#   driver installed (harness.platform.windows.windows_gpu).
 def nvidia_here() -> bool:
     if sys.platform == "win32":
-        from harness.runtime import windows_gpu
+        from harness.platform.windows import windows_gpu
 
         try:
             return any(a.cuda() for a in windows_gpu.adapters())

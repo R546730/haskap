@@ -108,7 +108,7 @@ def test_an_agent_cannot_replace_the_wrappers_and_the_next_session_runs_haskaps(
     stand.mkdir()
     binary = stand / ("claude.exe" if sys.platform == "win32" else "claude")
     if sys.platform == "win32":
-        from harness.runtime import windows_launcher
+        from harness.platform.windows import windows_launcher
 
         windows_launcher.write_program(binary, sys._base_executable, CLAUDE)
     else:

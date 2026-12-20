@@ -1,5 +1,5 @@
 # tests/native_runtime/test_macos_jail.py
-# Purpose: The macOS jail for catalog entries (harness.runtime.macos_jail): how each part of
+# Purpose: The macOS jail for catalog entries (harness.platform.macos.macos_jail): how each part of
 #   a bubblewrap JailSpec becomes a Seatbelt policy and a rewritten command, what is refused,
 #   the loopback relay of its way out, and the entry broker's use of it on macOS.
 # Used by: pytest (scripts/run_tests.py collects it). Runs on any platform: the policy is
@@ -18,7 +18,8 @@ from pathlib import Path
 
 import pytest
 
-from harness.runtime import jail, macos_jail, macos_seatbelt, winsock_unix
+from harness.platform.macos import macos_jail, macos_seatbelt
+from harness.runtime import jail, winsock_unix
 
 # Mac or Linux only: Windows has none of it.
 pytestmark = pytest.mark.skipif(sys.platform == "win32",
@@ -363,7 +364,7 @@ def test_process_tree_from_libproc(monkeypatch):
             11: {"ppid": 10, "pgrp": 9, "start": "3"},    # deeper
             12: {"ppid": 1, "pgrp": 9, "start": "4"},     # reparented, still in the group
             13: {"ppid": 1, "pgrp": 13, "start": "5"}}    # nothing to do with it
-    from harness.runtime import macos_process
+    from harness.platform.macos import macos_process
 
     monkeypatch.setattr(macos_process, "table", lambda: rows)
     assert set(macos_jail.process_tree(9)) == {9, 10, 11, 12}
@@ -559,7 +560,7 @@ def _layout(place):
 # Every jail's policy is marked (macos_seatbelt.mark_rules): a mark of its own, after every
 # file grant, and a jail whose policy does not carry it is refused.
 def test_every_jail_is_marked(place):
-    from harness.runtime import macos_seatbelt
+    from harness.platform.macos import macos_seatbelt
     from harness.runtime.confine_check import ConfinementRefused
 
     a = build(place, _layout(place))
@@ -583,7 +584,7 @@ def test_every_jail_is_marked(place):
 
 # Closing a jail on a Mac first kills every process still under its mark.
 def test_closing_a_jail_sweeps_its_mark(place, monkeypatch):
-    from harness.runtime import macos_process
+    from harness.platform.macos import macos_process
 
     made = build(place, _layout(place))
     swept: list[str] = []
@@ -597,7 +598,7 @@ def test_closing_a_jail_sweeps_its_mark(place, monkeypatch):
 # launch's own path; an unconfined process (both allowed), another policy (both denied), a
 # zombie, another user's process and this process itself are not.
 def test_jail_members_by_mark(monkeypatch):
-    from harness.runtime import macos_process as mp
+    from harness.platform.macos import macos_process as mp
 
     mark, other = "a" * 32, "b" * 32
     uid, me = os.getuid(), os.getpid()
@@ -621,7 +622,7 @@ def test_jail_members_by_mark(monkeypatch):
 # A member is signalled only while it is the process read (pinned by its start time) and still
 # under the mark, checked again after the pin.
 def test_signal_member_checks_identity_and_mark(monkeypatch):
-    from harness.runtime import macos_process as mp
+    from harness.platform.macos import macos_process as mp
 
     sent: list = []
     monkeypatch.setattr(mp, "boot_id", lambda: "boot")
@@ -638,7 +639,7 @@ def test_signal_member_checks_identity_and_mark(monkeypatch):
 # The sweep kills every member and reads again until none is left (one started between a
 # reading and its kill is found by the next); what the kernel will not end is reported.
 def test_sweep_until_none_left(monkeypatch):
-    from harness.runtime import macos_process as mp
+    from harness.platform.macos import macos_process as mp
 
     readings = [{10: {"start": "1"}, 11: {"start": "2"}}, {12: {"start": "3"}}, {}]
     killed: list = []
@@ -654,7 +655,7 @@ def test_sweep_until_none_left(monkeypatch):
 # The marking itself: both paths are the ones macos_process asks about, a trusted outer worker
 # is never marked, and every confined command's policy is.
 def test_policy_marks():
-    from harness.runtime import macos_process, macos_seatbelt
+    from harness.platform.macos import macos_process, macos_seatbelt
 
     assert macos_seatbelt.MARK_PREFIX == macos_process.MARK_PREFIX
     assert macos_seatbelt.MARK_PROBE == macos_process.MARK_PROBE

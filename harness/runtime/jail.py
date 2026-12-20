@@ -9,9 +9,9 @@
 #   jail_argv); harness.entries.broker (catalog entries).
 #
 # On macOS there is no bubblewrap: ``argv`` builds the same jail as a deny-by-default Seatbelt
-# policy instead (harness.runtime.macos_jail, which refuses what macOS has no form for). The
+# policy instead (harness.platform.macos.macos_jail, which refuses what macOS has no form for). The
 # Linux command line below is untouched by that, argument for argument. On Windows it is built
-# as an AppContainer inside a job object instead (harness.runtime.windows_jail), likewise.
+# as an AppContainer inside a job object instead (harness.platform.windows.windows_jail), likewise.
 #
 # The order of the arguments is the caller's: ``mounts`` are added in the order given,
 # after the empty home, so a jail built here is argument for argument the one its caller
@@ -60,10 +60,10 @@ def setenv(name: str, value) -> tuple[str, ...]:
 #
 # ``transparent``: for an entry whose tools reach the public web without honouring a proxy
 # setting (manifest network.web: public), the jail's network namespace is made by
-# harness.runtime.netjail before bubblewrap starts (which then makes a user namespace of its
+# harness.platform.linux.netjail before bubblewrap starts (which then makes a user namespace of its
 # own inside it, so the program holds no capability over it): every connection to ports 80
 # and 443 and every DNS query are redirected to the in-jail relay, which takes them to the
-# same socket (``forwarder`` is then harness.runtime.netjail_forward), and nothing else
+# same socket (``forwarder`` is then harness.platform.linux.netjail_forward), and nothing else
 # reaches out.
 @dataclass(frozen=True)
 class Forward:
@@ -88,13 +88,13 @@ class Forward:
     extra_ports: tuple[int, ...] = ()
     # On Windows, which has no transparent way out: a way out that carries the entry's own mail
     # checks (manifest network.mail: their MX look-ups and port-25 connections), through the
-    # jail's mail relay and the launch's debugger (harness.runtime.windows_mail_calls). A
+    # jail's mail relay and the launch's debugger (harness.platform.windows.windows_mail_calls). A
     # Linux jail carries them by its transparent way out (port 25 in ``extra_ports``).
     mail: bool = False
     # On Windows: a way out that carries its programs' own public web connections too, for a
     # program that takes no proxy setting (manifest sandbox.windows_web_calls: SteamCMD), their
     # look-ups and their connections to ports 80 and 443, through the same relay and the
-    # launch's debugger (harness.runtime.windows_mail_calls). A Linux jail carries them by its
+    # launch's debugger (harness.platform.windows.windows_mail_calls). A Linux jail carries them by its
     # transparent way out.
     web: bool = False
     # The native form (haskap-helper, adapters/_shared/injail/helper_bin.py) the forwarder is
@@ -149,7 +149,7 @@ class Forward:
     def launcher(self, bwrap_argv: list[str]) -> list[str]:
         if not self.transparent:
             return bwrap_argv
-        from harness.runtime import netjail
+        from harness.platform.linux import netjail
 
         start = [self.helper] if self.helper else [self.python, "-I"]
         return [*start, netjail.__file__, str(WEB_TCP_PORT), str(WEB_DNS_PORT),
@@ -161,12 +161,12 @@ class Forward:
 # Where a script the native form starts (Forward.helper, JailSpec.env_helper) is bound: under
 # its own name in this folder, which the binary goes by.
 RELAY_DIR = "/run/haskap-relay"
-# The in-jail ports a transparent way out's redirections go to (harness.runtime.netjail).
+# The in-jail ports a transparent way out's redirections go to (harness.platform.linux.netjail).
 WEB_TCP_PORT = 18443
 WEB_DNS_PORT = 18053
 # The resolver configuration a transparent jail is given at systemd-resolved's places (which
 # the host's /etc/resolv.conf links to), naming the in-jail resolver.
-RESOLV_CONF = Path(__file__).with_name("netjail_resolv.conf")
+RESOLV_CONF = Path(__file__).parents[1] / "platform" / "linux" / "netjail_resolv.conf"
 RESOLV_NAMES = ("stub-resolv.conf", "resolv.conf")
 
 
@@ -262,7 +262,7 @@ class JailSpec:
     # service on this computer), which its in-jail forwarder serves. A container shares this
     # computer's ports, so each is served on a free port of its own instead, and every
     # "127.0.0.1:PORT" and "localhost:PORT" it is given is rewritten to that one
-    # (harness.runtime.windows_jail); a Linux jail's own network has the port itself.
+    # (harness.platform.windows.windows_jail); a Linux jail's own network has the port itself.
     loopback_ports: tuple[int, ...] = ()
     # Windows only: the folders above its places listed and looked at as holding the way down
     # alone (WinJail.lists_above), for a program that looks at every folder above its files (Node's
@@ -293,7 +293,7 @@ def started(layout: JailSpec, inner: Sequence[str]) -> list[str]:
 
 # Returns: ``inner`` inside the jail ``layout`` describes, checked by
 #   ``confine_check.jailed``; on macOS the same jail as a Seatbelt policy started by
-#   sandbox-exec (harness.runtime.macos_jail.argv, checked by macos_jail.checked), never a
+#   sandbox-exec (harness.platform.macos.macos_jail.argv, checked by macos_jail.checked), never a
 #   bubblewrap command line that Mac could not run.
 # Errors: ``missing`` (raised as given) when bwrap is not installed (on macOS: when this Mac
 #   cannot sandbox at all), so nothing ever runs unconfined; through ``jailed``;
@@ -302,14 +302,14 @@ def argv(layout: JailSpec, inner: Sequence[str], *, missing: Exception) -> list[
     if sys.platform == "darwin":
         # The caller that needs the jail's private folders, its rewritten environment or its
         # way-out relay builds it itself (macos_jail.build): harness.entries.broker does.
-        from harness.runtime import macos_jail
+        from harness.platform.macos import macos_jail
 
         return macos_jail.argv(layout, inner, missing=missing)
     if sys.platform == "win32":
         # The same jail as an AppContainer and job of this launch's own, started by Haskap's
-        # launcher (harness.runtime.windows_jail); the broker builds it itself (build) for the
+        # launcher (harness.platform.windows.windows_jail); the broker builds it itself (build) for the
         # rewritten environment of its program.
-        from harness.runtime import windows_jail
+        from harness.platform.windows import windows_jail
 
         return windows_jail.argv(layout, inner, missing=missing)
     bwrap = shutil.which("bwrap")

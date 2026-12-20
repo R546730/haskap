@@ -98,7 +98,7 @@ def test_a_set_is_fetched_once_checked_and_laid_out(store):
 # its list), so a jail's grant on a folder around them reaches them.
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows' access lists")
 def test_on_windows_its_files_are_copies_inheriting_their_folders_access(store, monkeypatch):
-    from harness.runtime import windows_sandbox
+    from harness.platform.windows import windows_sandbox
 
     # (Its download copied out of the store's incoming folder into the temporary one, as where
     # a hard link cannot be made, so the stored file is one made in the temporary folder.)
@@ -161,7 +161,7 @@ def test_a_sets_files_are_plain_files_inside_it():
 def test_on_windows_an_installation_inherits_where_it_is_put(tmp_path, monkeypatch):
     import tempfile
 
-    from harness.runtime import windows_sandbox
+    from harness.platform.windows import windows_sandbox
 
     entries = tmp_path / "entries"
     (entries / "demo").mkdir(parents=True)

@@ -20,7 +20,7 @@
 #   tool beside Bash, both checked by the hook in the form PowerShell runs (HASKAP_NESTED_HOOK,
 #   which the broker writes), its grant kept out of what it starts by its own scrub
 #   (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB) and by the jail's launcher (HASKAP_CLIENT_PROGRAM,
-#   harness.runtime.windows_private); this process, which holds the grant too, is closed to the
+#   harness.platform.windows.windows_private); this process, which holds the grant too, is closed to the
 #   jail's other programs first (confine.protect_process), and Claude Code is started and waited
 #   for (Windows has no exec), its status this one's.
 # Used by: harness.entries.broker (a link to this file named `claude`, first on the host's

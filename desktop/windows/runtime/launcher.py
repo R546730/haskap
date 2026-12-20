@@ -9,7 +9,7 @@ desktop/macos/runtime/launcher.py); it can carry a first-run setup grant, so nev
 print or log it. Diagnostics go to stderr. --check is read-only. --claude-signin runs Claude
 Code's own sign-in at the console the app's "Sign in to Claude in Terminal" opens
 (desktop/electron/signin.cjs).
-Catalog entries are enabled only when harness.runtime.windows_sandbox.available() says
+Catalog entries are enabled only when harness.platform.windows.windows_sandbox.available() says
 the AppContainer + Job object sandbox works; otherwise chat only, never unconfined.
 """
 from __future__ import annotations
@@ -53,7 +53,7 @@ def workflow_capabilities() -> dict:
     if sys.platform != "win32" or os.environ.get("HASKAP_NATIVE_WORKFLOWS", "1") != "1":
         return result
     try:
-        from harness.runtime import windows_sandbox
+        from harness.platform.windows import windows_sandbox
 
         ready, _reason = windows_sandbox.available()
     except Exception:  # noqa: BLE001 - a failed probe cannot enable execution or expose text
@@ -138,7 +138,7 @@ def serve(source: Path, data: Path, port: int, output) -> int:
     # Every child and provider adapter reads this one startup decision.
     os.environ["HASKAP_NATIVE_WORKFLOWS"] = "1" if capabilities["agent_execution"] else "0"
     try:  # leftovers (AppContainer profiles, ACEs) of dead launches; best effort
-        from harness.runtime import windows_jail
+        from harness.platform.windows import windows_jail
 
         windows_jail.sweep()
     except Exception as exc:  # noqa: BLE001 - never stops startup
@@ -173,7 +173,7 @@ def doctor(source: Path, output) -> int:
         sys.path.insert(0, str(source))
     print("runtime: native Windows process; no Docker, WSL or virtual machine", file=output)
     try:
-        from harness.runtime import windows_sandbox
+        from harness.platform.windows import windows_sandbox
 
         ready, reason = windows_sandbox.available()
     except Exception as exc:  # noqa: BLE001 - type only, never private text

@@ -52,7 +52,7 @@
 # (in Windows' sandbox with HTTP_PROXY and HTTPS_PROXY naming the way out it made no connection to
 # it and stopped, "Steam needs to be online to update", tried 2026-12-18), and Windows gives a
 # sandboxed program's own connections no transparent way out without an administrator: so its
-# calls are carried instead (sandbox.windows_web_calls: harness.runtime.windows_mail_calls), its
+# calls are carried instead (sandbox.windows_web_calls: harness.platform.windows.windows_mail_calls), its
 # name look-ups (getaddrinfo, gethostbyname) answered by the way out's gate and its connections to
 # ports 80 and 443 (by connect, and by ConnectEx, which it asks WSAIoctl for and connects to
 # Steam with) made through the jail's relay to the gate, which allows them by its rules for
@@ -277,7 +277,7 @@ network:
 sandbox:
   workspace: rw
   # On Windows SteamCMD takes no proxy setting, so its name look-ups and its connections to ports
-  # 80 and 443 are carried to the public-web way out (harness.runtime.windows_mail_calls).
+  # 80 and 443 are carried to the public-web way out (harness.platform.windows.windows_mail_calls).
   windows_web_calls: true
 notices:
   - >-

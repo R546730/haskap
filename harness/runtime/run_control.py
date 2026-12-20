@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 TOKEN_ENV = "HASKAP_RUN_TOKEN"
-# The signal that ends a process at once (Windows has no SIGKILL: harness.runtime.windows_process
+# The signal that ends a process at once (Windows has no SIGKILL: harness.platform.windows.windows_process
 # ends a process for any signal but its pause and resume).
 KILL = getattr(signal, "SIGKILL", signal.SIGTERM)
 _KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,200}")
@@ -43,10 +43,10 @@ PAUSED_STATUSES = frozenset({"paused_scope", "paused_budget", "paused_limit", "p
 # Returns: This boot's id from /proc/sys/kernel/random/boot_id, or "" when unreadable.
 def boot_id() -> str:
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
         return windows_process.boot_id()
     if sys.platform == "darwin":
-        from harness.runtime import macos_process
+        from harness.platform.macos import macos_process
         return macos_process.boot_id()
     try:
         return Path("/proc/sys/kernel/random/boot_id").read_text(encoding="utf-8").strip()
@@ -59,10 +59,10 @@ def boot_id() -> str:
 #   field 22, or None when the process does not exist or the line cannot be parsed.
 def proc_stat(pid: int) -> dict | None:
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
         return windows_process.stat(pid)
     if sys.platform == "darwin":
-        from harness.runtime import macos_process
+        from harness.platform.macos import macos_process
         return macos_process.stat(pid)
     try:
         raw = Path(f"/proc/{int(pid)}/stat").read_text(encoding="utf-8")
@@ -152,12 +152,12 @@ def _pidfd(pid: int, start: str, boot: str, token: str = "", *,
     if not boot or boot != boot_id():
         return None
     if sys.platform == "darwin":
-        from harness.runtime import macos_process
+        from harness.platform.macos import macos_process
         if token and not carries(pid, token):
             return None
         return macos_process.pin(pid, start, boot, zombie=zombie)
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
         if token and not carries(pid, token):
             return None
         return windows_process.pin(pid, start, boot, zombie=zombie)
@@ -222,7 +222,7 @@ def find(token: str) -> Identity | None:
 # Returns: proc_stat of every readable process, by pid.
 def _table() -> dict[int, dict]:
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
         return windows_process.table()          # one snapshot, not one per process
     out = {}
     for name in _pid_names():
@@ -402,7 +402,7 @@ def pid_alive(pid) -> bool:
     except (TypeError, ValueError):
         return False
     if sys.platform == "win32":
-        from harness.runtime import windows_sandbox
+        from harness.platform.windows import windows_sandbox
 
         return windows_sandbox.process_alive(pid)
     try:
@@ -420,7 +420,8 @@ def pid_alive(pid) -> bool:
 # Errors: ProcessLookupError (POSIX) when the group has ended, as os.killpg.
 def signal_popen_group(proc, sig: int) -> None:
     if sys.platform == "win32":
-        from harness.runtime import switchgate, windows_process
+        from harness.platform.windows import windows_process
+        from harness.runtime import switchgate
 
         if sig in (windows_process.STOP, windows_process.CONT):
             handle = getattr(proc, "_handle", None)
@@ -438,7 +439,7 @@ def signal_popen_group(proc, sig: int) -> None:
 # killpg are on Linux. Its handle is the caller's to close (close_job).
 # Errors: windows_sandbox.WindowsSandboxError off Windows or when Windows refuses.
 def kill_on_close_job() -> int:
-    from harness.runtime import windows_sandbox as ws
+    from harness.platform.windows import windows_sandbox as ws
 
     api = ws._api()
     job = api.CreateJobObjectW(None, None)
@@ -456,7 +457,7 @@ def kill_on_close_job() -> int:
 # (kill_on_close_job); what it starts from then on is in the job too.
 # Errors: windows_sandbox.WindowsSandboxError when Windows refuses (the process has ended).
 def join_job(job: int, proc) -> None:
-    from harness.runtime import windows_sandbox as ws
+    from harness.platform.windows import windows_sandbox as ws
 
     api = ws._api()
     handle = api.OpenProcess(_PROCESS_SET_QUOTA | _PROCESS_TERMINATE, False, proc.pid)
@@ -476,7 +477,7 @@ CREATE_SUSPENDED = 0x00000004
 # Windows: lets ``proc`` (started with CREATE_SUSPENDED) run, through the handle its Popen holds.
 # Errors: OSError when Windows refuses.
 def resume_started(proc) -> None:
-    from harness.runtime import windows_process
+    from harness.platform.windows import windows_process
 
     status = windows_process._api().nt.NtResumeProcess(int(proc._handle))
     if status < 0:
@@ -485,7 +486,7 @@ def resume_started(proc) -> None:
 
 # Windows: closes ``job`` (kill_on_close_job), ending every process still in it.
 def close_job(job: int) -> None:
-    from harness.runtime import windows_sandbox as ws
+    from harness.platform.windows import windows_sandbox as ws
 
     with contextlib.suppress(OSError):
         ws._api().CloseHandle(job)
@@ -542,10 +543,10 @@ PIDFD_SIGNAL_PROCESS_GROUP = 1 << 2
 # Errors: OSError (EBADF) when fd is not open.
 def _ended(fd: int, wait: float = 0) -> bool:
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
         return windows_process.ended(fd, wait)
     if sys.platform == "darwin":
-        from harness.runtime import macos_process
+        from harness.platform.macos import macos_process
         return macos_process.ended(fd, wait)
     poller = select.poll()
     poller.register(fd, select.POLLIN)
@@ -563,12 +564,12 @@ def _ended(fd: int, wait: float = 0) -> bool:
 #   are ignored.
 def signal_group(fd: int, pid: int, sig: int) -> None:
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
         with contextlib.suppress(OSError):
             windows_process.signal_pin(fd, sig, group=True)
         return
     if sys.platform == "darwin":
-        from harness.runtime import macos_process
+        from harness.platform.macos import macos_process
         macos_process.signal_pin(fd, sig, group=True)
         return
     try:
@@ -622,10 +623,10 @@ def end_group(root: Identity, *, grace: float, term: bool = True, poll: float = 
 def signal_pin(fd: int, sig: int) -> None:
     """Platform exit-observed signal; Linux retains the atomic pidfd operation."""
     if sys.platform == "darwin":
-        from harness.runtime import macos_process
+        from harness.platform.macos import macos_process
         macos_process.signal_pin(fd, sig)
     elif sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
         windows_process.signal_pin(fd, sig)
     else:
         signal.pidfd_send_signal(fd, sig)
@@ -633,10 +634,10 @@ def signal_pin(fd: int, sig: int) -> None:
 
 def _pid_names() -> list[str]:
     if sys.platform == "win32":
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
         return [str(pid) for pid in windows_process.pids()]
     if sys.platform == "darwin":
-        from harness.runtime import macos_process
+        from harness.platform.macos import macos_process
         return [str(pid) for pid in macos_process.pids()]
     return os.listdir("/proc")
 

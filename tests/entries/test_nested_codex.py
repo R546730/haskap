@@ -51,7 +51,7 @@ HOOK = "& { 'haskap-hook' }"
 def _program(path: Path, source: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     if WINDOWS:
-        from harness.runtime import windows_launcher
+        from harness.platform.windows import windows_launcher
 
         return windows_launcher.write_program(path.with_name(path.name + ".exe"), PYTHON,
                                               source)
@@ -583,12 +583,12 @@ def test_second_opinion_runs_the_nested_codex_in_a_jailed_run(tmp_path):
 # A caller that starts `codex` with a bare environment (ARS's citation transport: only PATH,
 # HOME, CODEX_HOME and the locale) still gets Haskap's settings and the run's grant, taken
 # from the process that started it, and nothing else of that process's environment. On Windows
-# `codex` is the program the broker writes there (harness.runtime.windows_launcher: a launcher and
+# `codex` is the program the broker writes there (harness.platform.windows.windows_launcher: a launcher and
 # the Pythons it starts between), and Windows' own variables are taken too.
 def test_a_bare_environment_takes_haskaps_settings_from_the_caller(tmp_path):
     codex = [PYTHON, "-I", str(WRAPPER)]
     if WINDOWS:
-        from harness.runtime import windows_launcher
+        from harness.platform.windows import windows_launcher
 
         codex = [str(windows_launcher.write_command(tmp_path / "tools" / "codex.exe", codex,
                                                     sys.executable))]

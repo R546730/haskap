@@ -56,7 +56,7 @@ def homes_of(account) -> tuple[str, ...]:
 def home_env(account, home: Path) -> dict[str, str]:
     if not any(rel.startswith("AppData/") for rel in homes_of(account)):
         return {}
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     return {name: str(home.joinpath(*parts))
             for name, parts in windows_jail.APPDATA_VARS.items()

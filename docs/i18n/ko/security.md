@@ -72,7 +72,7 @@ Linux에서 jail은 `harness/runtime/jail.py`가 만들고 시작하기 전에 `
 
 Haskap 자체 에이전트를 실행하는 요금제 클라이언트(`harness/subscription/claude_code.py`, `codex_runtime.py` 등)는 같은 종류의 bubblewrap 샌드박스를 빈 홈과 자기 폴더와 함께 받습니다. 제공자를 직접 호출하는 클라이언트(Claude 요금제의 Claude Code)는 컴퓨터의 네트워크를 공유합니다. 그 클라이언트 자체의 도구는 꺼져 있으므로, 모델은 그곳에서 셸을 갖지 못합니다.
 
-macOS에서 같은 jail은 `sandbox-exec`가 사용자 권한으로 시작하는 하나의 기본 거부 Seatbelt 정책입니다(`harness/runtime/macos_jail.py`). Windows에서는 job object 안의, 그 실행(launch) 전용 AppContainer입니다(`harness/runtime/windows_jail.py`). 둘 다 네임스페이스가 없으므로, bubblewrap이 무엇을 어디에 두는 방식으로 하는 일을 여기서는 이름을 지정해서 하며, 플랫폼에 표현할 형식이 없는 것은 무엇이든 시작되기 전에 거부됩니다. [macos.md](../../install/macos.md)와 [windows.md](../../install/windows.md)를 참고하세요.
+macOS에서 같은 jail은 `sandbox-exec`가 사용자 권한으로 시작하는 하나의 기본 거부 Seatbelt 정책입니다(`harness/platform/macos/macos_jail.py`). Windows에서는 job object 안의, 그 실행(launch) 전용 AppContainer입니다(`harness/platform/windows/windows_jail.py`). 둘 다 네임스페이스가 없으므로, bubblewrap이 무엇을 어디에 두는 방식으로 하는 일을 여기서는 이름을 지정해서 하며, 플랫폼에 표현할 형식이 없는 것은 무엇이든 시작되기 전에 거부됩니다. [macos.md](../../install/macos.md)와 [windows.md](../../install/windows.md)를 참고하세요.
 
 머신에 배치된 단계는 그곳의 자체 Incus 인스턴스에서 같은 통제 아래 실행됩니다([machines.md](../../guides/machines.md)).
 
@@ -128,7 +128,7 @@ jail에는 자체 네트워크가 없습니다. 유일한 출구는 실행의 �
 * **모델 프록시.** 모든 항목의 모델 요청은 실행의 사용 허가로 Haskap의 프록시에 갑니다. 제공자가 직접 실행할 도구(제공자의 웹 검색, 코드 실행)는 항목에 허용되지 않은 한 거부됩니다.
 * **자체 호스트.** 매니페스트에 호스트(취약점 데이터베이스, 패키지 레지스트리)를 지정한 항목은 정확히 그 호스트에만, 443 포트로, `harness/entries/way_out.py`를 통해 접속합니다. 모델 제공자의 호스트는 절대 지정할 수 없습니다.
 * **확인된 대상.** 보안 스캐너는 사용자가 확인한 앱의 정확한 주소에, 모든 포트로 접속합니다.
-* **공개 웹.** 임의의 공개 페이지를 직접 읽어야 하는 항목(매니페스트 `network.web: public`)은 유일한 출구가 실행의 게이트인 네트워크 네임스페이스를 받습니다(`harness/runtime/netjail.py`): 공인 주소만, 80과 443 포트만 허용되며, 각 연결은 실행의 웹 한도에 집계되고 기록됩니다.
+* **공개 웹.** 임의의 공개 페이지를 직접 읽어야 하는 항목(매니페스트 `network.web: public`)은 유일한 출구가 실행의 게이트인 네트워크 네임스페이스를 받습니다(`harness/platform/linux/netjail.py`): 공인 주소만, 80과 443 포트만 허용되며, 각 연결은 실행의 웹 한도에 집계되고 기록됩니다.
 * **자기 로그인을 쓰는 요금제 자체 클라이언트**(Claude 요금제의 Claude Code)는 허용 목록 게이트를 통해 그 요금제의 호스트에만 접속합니다.
 
 그 밖의 모든 것은 거부됩니다. 항목 자체 호스트와 공개 웹으로의 연결은 허용되든 거부되든 실행의 `hosts.jsonl`에 기록됩니다. [모든 항목이 받는 것](../../guides/entries.md#what-every-entry-gets)을 참고하세요.

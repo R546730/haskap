@@ -84,7 +84,7 @@ def notify_available() -> bool:
 def chrome_problems(webgl: bool = False) -> list[str]:
     if sys.platform != 'darwin':
         return []
-    from harness.runtime import macos_seatbelt
+    from harness.platform.macos import macos_seatbelt
     found = problems('check')
     _, more = macos_seatbelt.chrome_probe(webgl=webgl)
     return [*found, *more]
@@ -98,7 +98,7 @@ def problems(site: str) -> list[str]:
     from harness.record.events import MIN_CONFINEMENT
 
     if sys.platform == 'darwin':
-        from harness.runtime import macos_seatbelt
+        from harness.platform.macos import macos_seatbelt
         _, found = macos_seatbelt.probe()
         return [*found, *(git_problems() if site == 'git' else [])]
     if sys.platform == "win32":
@@ -157,10 +157,10 @@ def require_confined(site: str) -> None:
 # shows the host's system places only, host_view.runtime_args).
 def jailed(argv: list[str]) -> list[str]:
     found: list[str] = []
-    # A transparent way out starts bubblewrap from harness.runtime.netjail, which only makes
+    # A transparent way out starts bubblewrap from harness.platform.linux.netjail, which only makes
     # the jail's network first (python -I netjail.py TCP DNS [--whois] -- BWRAP ...): what
     # follows it is checked as any jail.
-    from harness.runtime import netjail
+    from harness.platform.linux import netjail
 
     # A jail that runs another machine's programs starts from harness.runtime.binfmt_jail,
     # which only registers its emulators first (python -I binfmt_jail.py MACHINE=EMULATOR...
@@ -259,7 +259,7 @@ def probe() -> tuple[str, list[str]]:
     from concurrent.futures import ThreadPoolExecutor
 
     if sys.platform == 'darwin':
-        from harness.runtime import macos_seatbelt
+        from harness.platform.macos import macos_seatbelt
         summary, found = macos_seatbelt.probe()
         found = [*found, *git_problems()]
         return ('', found) if found else (summary, [])
@@ -496,7 +496,7 @@ RESTRICTIONS = (
 # Side effects: Runs "bwrap --version" (10 s timeout) when bwrap is found.
 def host() -> dict:
     if sys.platform == 'darwin':
-        from harness.runtime import macos_seatbelt
+        from harness.platform.macos import macos_seatbelt
         summary, found = macos_seatbelt.probe()
         return {'system':'macOS', 'kernel':os.uname().release, 'bwrap':'',
                 'landlock':0, 'machine':os.uname().machine, 'seccomp_notify':False,

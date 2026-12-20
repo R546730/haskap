@@ -62,7 +62,7 @@ def test_a_child_started_with_it_has_no_core_dumps_and_cannot_raise_the_limit():
 
 @pytest.mark.parametrize("forwarder", [
     ROOT / "harness" / "subscription" / "claude_forward.py",
-    ROOT / "harness" / "runtime" / "netjail_forward.py",
+    ROOT / "harness" / "platform" / "linux" / "netjail_forward.py",
 ])
 def test_each_forwarder_and_the_command_it_becomes_has_no_core_dumps(tmp_path, forwarder):
     with socket.socket() as s:

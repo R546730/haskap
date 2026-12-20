@@ -8,7 +8,7 @@
 #   runs, its exit status, ending it), so they stay observable to the jail, never readable
 #   (confine.protect_process ``observable``). When Windows refuses, the process ends at once:
 #   nothing holding the grant runs open to the jail.
-# Used by: Python, as the jail's own sitecustomize (harness/runtime/windows_python) runs the next
+# Used by: Python, as the jail's own sitecustomize (harness/platform/windows/windows_python) runs the next
 #   one on its path: this folder is on Bernstein's PYTHONPATH (adapters/bernstein_adapter/
 #   runner.py), which Bernstein passes on to its workers. Elsewhere it does nothing.
 

@@ -47,7 +47,7 @@ print(p.stdout.strip() or p.stderr[-400:], "status=" + str(p.returncode))
 def _sandbox_problem() -> str:
     if sys.platform != "win32":
         return "not Windows"
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     return windows_jail.problem()
 

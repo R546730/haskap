@@ -430,7 +430,7 @@ def here_refusal(m: EntryManifest, connection: str, compute: str = "local",
         if sys.platform == "darwin":
             return _of(m.name, known_saying(MAC_EXEC_CHECK))
         if sys.platform == "win32":
-            from harness.runtime import windows_exec_guard
+            from harness.platform.windows import windows_exec_guard
 
             if windows_exec_guard.problem():
                 return _of(m.name, known_saying(WINDOWS_EXEC_CHECK))
@@ -450,7 +450,7 @@ def here_refusal(m: EntryManifest, connection: str, compute: str = "local",
 
 
 # Why an entry whose commands are each checked at exec is refused on a Windows PC that cannot
-# run the check (harness.runtime.windows_exec_guard.problem): it holds each new process of the
+# run the check (harness.platform.windows.windows_exec_guard.problem): it holds each new process of the
 # jail before it runs through the debugging interface Windows gives a program over the
 # processes it starts, read at its 64-bit places, and compares debug objects
 # (NtCompareObjects, Windows 10 1607).
@@ -459,7 +459,7 @@ WINDOWS_EXEC_CHECK = N_("checks every command before it runs, which needs a 64-b
 
 
 # Returns: Why catalog entries do not run on this Windows PC now ("" when they do): the native
-#   sandbox's readiness, the real controls of harness.runtime.windows_sandbox.available() (an
+#   sandbox's readiness, the real controls of harness.platform.windows.windows_sandbox.available() (an
 #   AppContainer that cannot read what it was not given, write what it may only read, or reach
 #   any network; its way out working; its job ending every process it started), run once per
 #   process. In the Windows app the launcher ran them at startup and recorded its decision
@@ -498,7 +498,7 @@ _WINDOWS_FAILED_AT: dict[str, float] = {}
 
 @functools.cache
 def _windows_available() -> tuple[bool, str]:
-    from harness.runtime import windows_sandbox
+    from harness.platform.windows import windows_sandbox
 
     try:
         return windows_sandbox.available()
@@ -506,12 +506,12 @@ def _windows_available() -> tuple[bool, str]:
         return False, f"the sandbox check could not run ({type(exc).__name__})"
 
 
-# Returns: Why this PC cannot keep ``m`` in a sandbox at all (harness.runtime.windows_jail), or
+# Returns: Why this PC cannot keep ``m`` in a sandbox at all (harness.platform.windows.windows_jail), or
 #   "": no AppContainer. What its jail would need that Windows has no form for follows in
 #   here_refusal (needs.windows_problem, needs.network_problem, WINDOWS_EXEC_CHECK), then the
 #   sandbox's readiness (windows_readiness).
 def _windows_refusal(m: EntryManifest) -> str:
-    from harness.runtime import windows_jail
+    from harness.platform.windows import windows_jail
 
     why = windows_jail.problem()
     if why:
@@ -542,7 +542,7 @@ MAC_CLAUDE_PLAN = N_("signs in to the Claude plan itself, and on this Mac the pl
 
 
 # Returns: Why catalog entries do not run on this Mac now ("" when they do): exactly the native
-#   sandbox's readiness, the Seatbelt kernel controls of harness.runtime.macos_sandbox
+#   sandbox's readiness, the Seatbelt kernel controls of harness.platform.macos.macos_sandbox
 #   .available(). In the Mac app the launcher ran them at startup and recorded its decision
 #   (HASKAP_NATIVE_WORKFLOWS "1" only after every control passed, else "0" with its plain
 #   reason); anywhere else they are run here, once per process. "0" is the owner's off switch.
@@ -550,7 +550,7 @@ MAC_CLAUDE_PLAN = N_("signs in to the Claude plan itself, and on this Mac the pl
 def mac_readiness() -> str:
     import os
 
-    from harness.runtime import macos_sandbox
+    from harness.platform.macos import macos_sandbox
 
     if macos_sandbox.switched_off():
         why = macos_sandbox.startup_refusal() or macos_sandbox.DISABLED_REASON
@@ -568,7 +568,7 @@ def mac_readiness() -> str:
 
 @functools.cache
 def _mac_available() -> tuple[bool, str]:
-    from harness.runtime import macos_sandbox
+    from harness.platform.macos import macos_sandbox
 
     try:
         return macos_sandbox.available()
@@ -576,13 +576,13 @@ def _mac_available() -> tuple[bool, str]:
         return False, f"the sandbox check could not run ({type(exc).__name__})"
 
 
-# Returns: Why this Mac cannot keep ``m`` in a sandbox at all (harness.runtime.macos_jail), or
+# Returns: Why this Mac cannot keep ``m`` in a sandbox at all (harness.platform.macos.macos_jail), or
 #   "": no sandbox-exec. What its jail would need that macOS has no form for (the public web,
 #   interception: harness.entries.needs.network_problem; each sandbox need: needs.mac_problem;
 #   the exec check: MAC_EXEC_CHECK) and the sandbox's readiness (mac_readiness) follow in
 #   here_refusal.
 def _mac_refusal(m: EntryManifest) -> str:
-    from harness.runtime import macos_jail
+    from harness.platform.macos import macos_jail
 
     why = macos_jail.problem()
     if why:

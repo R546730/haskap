@@ -21,7 +21,7 @@
 #   runs as it always did. On Windows the helpers are not started this way at all: always the
 #   scripts. On Linux only, it also stands in for the relays a jail starts behind: a
 #   transparent way out's, and the launcher that makes that jail's network
-#   (harness/runtime/netjail_forward.py, netjail.py; harness.entries.broker gives it to
+#   (harness/platform/linux/netjail_forward.py, netjail.py; harness.entries.broker gives it to
 #   harness.runtime.jail.Forward), a live preview's or webhooks' (preview_bridge.py) and a
 #   target app's (target_forward.py), which the broker starts and binds itself; every other
 #   jail's way out (harness/subscription/claude_forward.py, also through Forward) and the
@@ -50,6 +50,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 RUNTIME = os.path.join(ROOT, "harness", "runtime")
+LINUX = os.path.join(ROOT, "harness", "platform", "linux")
 SUBSCRIPTION = os.path.join(ROOT, "harness", "subscription")
 NAME = "haskap-helper"
 PYTHON = "/usr/bin/python3"
@@ -63,8 +64,8 @@ HELPERS = {
     "tool_shell.py": (HERE, _UNIX),
     "checked_shell.py": (HERE, _UNIX),
     "hook_check.py": (HERE, _UNIX),
-    "netjail_forward.py": (RUNTIME, ("linux",)),
-    "netjail.py": (RUNTIME, ("linux",)),
+    "netjail_forward.py": (LINUX, ("linux",)),
+    "netjail.py": (LINUX, ("linux",)),
     "claude_forward.py": (SUBSCRIPTION, ("linux",)),
     "env_exec.py": (RUNTIME, ("linux",)),
     "way_out_relay.py": (HERE, ("linux",)),

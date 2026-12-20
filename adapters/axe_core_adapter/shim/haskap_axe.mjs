@@ -14,7 +14,7 @@
 // jail's loopback (so a page's root-relative links and assets load as on its site), or a public
 // web address (http:// or https://). Without --web, nothing is fetched from the network: a
 // request off this computer is refused. With --web (the entry's public-web way out,
-// harness.runtime.netjail), a page and what it loads may come from the public web, every
+// harness.platform.linux.netjail), a page and what it loads may come from the public web, every
 // connection checked, counted and recorded by Haskap's gate. Exit codes: 0 every page was
 // checked; 2 some could not be; 3 none could; 4 there was no page to check.
 

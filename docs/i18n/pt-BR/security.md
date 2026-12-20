@@ -256,9 +256,9 @@ a rede do computador; suas próprias ferramentas ficam desligadas, então o mode
 não tem shell ali.
 
 No macOS, o mesmo jail é uma política Seatbelt que nega por padrão, iniciada por
-`sandbox-exec` como você (`harness/runtime/macos_jail.py`); no Windows, é um
+`sandbox-exec` como você (`harness/platform/macos/macos_jail.py`); no Windows, é um
 AppContainer próprio daquele lançamento dentro de um job object
-(`harness/runtime/windows_jail.py`). Nenhum dos dois tem namespaces, então o que
+(`harness/platform/windows/windows_jail.py`). Nenhum dos dois tem namespaces, então o que
 o bubblewrap faz posicionando as coisas é feito nomeando-as, e o que a plataforma
 não tem como expressar é recusado antes que qualquer coisa inicie. Veja
 [macos.md](../../install/macos.md) e [windows.md](../../install/windows.md).
@@ -392,7 +392,7 @@ execução:
   que você confirmou, em qualquer porta.
 * **A web pública.** Uma entrada que precisa ler por si mesma páginas públicas
   arbitrárias (manifesto `network.web: public`) recebe um namespace de rede cuja
-  única saída é o gate da execução (`harness/runtime/netjail.py`): só endereços
+  única saída é o gate da execução (`harness/platform/linux/netjail.py`): só endereços
   públicos, portas 80 e 443, cada conexão contada contra o limite de web da
   execução e registrada.
 * **O próprio cliente de um plano com o próprio login** (o Claude Code no plano

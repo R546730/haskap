@@ -50,7 +50,7 @@ def test_only_a_headless_prompts_arguments_are_taken():
 def _run(tmp_path, env_extra, *argv):
     if WINDOWS:
         # (A program there: Windows starts only an .exe.)
-        from harness.runtime import windows_launcher
+        from harness.platform.windows import windows_launcher
 
         node = tmp_path / "node.exe"
         if not node.is_file():

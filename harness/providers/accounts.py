@@ -1530,7 +1530,7 @@ def _mac_not_ready(native) -> str:
     if native.enabled():
         ok, why = native.readiness()
         return "" if ok else why
-    from harness.runtime import macos_sandbox
+    from harness.platform.macos import macos_sandbox
 
     startup = macos_sandbox.startup_refusal()
     return f"{native.NOT_READY}: {startup}" if startup else ""

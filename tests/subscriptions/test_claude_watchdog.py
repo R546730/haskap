@@ -83,7 +83,7 @@ def _stalled_turn(world, monkeypatch, fault: str, *, schema=None, watchdog: str 
     monkeypatch.setattr(cr.ClaudeRuntime, "_event", spy)
     if sys.platform == "win32":
         # Windows has no /proc, and the process is the jail's launcher, which hands Claude Code
-        # the environment it is given (harness.runtime.windows_jail): that one is read.
+        # the environment it is given (harness.platform.windows.windows_jail): that one is read.
         orig_command = cr.ClaudeRuntime._command
 
         def command(self, argv):

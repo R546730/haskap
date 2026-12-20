@@ -430,7 +430,7 @@ def _ancestor_under_test() -> bool:
     mark = TEST_MODE_ENV.encode() + b"="
     found, seen = False, 0
     if sys.platform == "darwin":
-        from harness.runtime import macos_process
+        from harness.platform.macos import macos_process
 
         pid = os.getppid()
         while pid > 1 and seen < 64 and not found:
@@ -449,7 +449,7 @@ def _ancestor_under_test() -> bool:
         # its command line. Windows does not re-parent a process whose parent ended, so a
         # "parent" created after its child is a later process that took the number: the walk
         # ends there.
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
 
         table = windows_process.parents()
         born = (windows_process.stat(os.getpid(), table) or {}).get("start")

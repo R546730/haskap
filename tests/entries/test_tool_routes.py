@@ -38,7 +38,7 @@ MODEL = "anthropic/claude-sonnet-5.5"
 
 
 def _forwarder():
-    from harness.runtime import netjail_forward
+    from harness.platform.linux import netjail_forward
 
     spec = importlib.util.spec_from_file_location("nf_test", netjail_forward.__file__)
     mod = importlib.util.module_from_spec(spec)
@@ -141,7 +141,7 @@ def test_the_forwarder_answers_and_rewrites_an_intercepted_host(tmp_path):
     argv = fwd.wrap(["tool"])
     assert argv[argv.index("--intercept") + 1] == jail.Forward.intercept_inside
     if sys.platform == "win32":
-        return      # (no bind mounts: harness.runtime.windows_jail names it there instead)
+        return      # (no bind mounts: harness.platform.windows.windows_jail names it there instead)
     m = fwd.mounts()
     assert m[m.index(str(where)) + 1] == jail.Forward.intercept_inside
 
@@ -319,7 +319,7 @@ def _netjail_ready() -> bool:
 
 def _jail_ready() -> bool:
     if sys.platform == "win32":
-        from harness.runtime import windows_jail
+        from harness.platform.windows import windows_jail
 
         return not windows_jail.problem()
     return _netjail_ready()
@@ -330,7 +330,7 @@ def test_a_tool_with_a_hard_coded_openrouter_address_reaches_the_proxy_in_its_ja
         tmp_path, monkeypatch):
     from pathlib import PurePosixPath
 
-    from harness.runtime import netjail_forward
+    from harness.platform.linux import netjail_forward
 
     up = _OpenRouter()
     p, led, token = _proxy(tmp_path, monkeypatch, up)

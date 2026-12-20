@@ -78,7 +78,7 @@ def test_two_standin_ports_are_refused_and_no_standin_means_no_way(monkeypatch):
 # Checks that outside a local-only process the CLI's one way out is the Kimi gate, which
 # admits Kimi's own hosts alone.
 def test_a_real_process_reaches_kimi_through_the_kimi_gate(monkeypatch):
-    from harness.runtime.macos_net import KIMI_HOSTS
+    from harness.platform.macos.macos_net import KIMI_HOSTS
 
     monkeypatch.setattr(ks, "_local_only", lambda: False)
     forward, env = ks._windows_way()

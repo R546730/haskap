@@ -586,7 +586,7 @@ def _binds(cmd: list[str]) -> list[tuple[str, str]]:
 
 # Returns: The places launch ``got`` (broker._Launch, its jail made: cmd) binds, (where it is,
 #   where its jail names it): bubblewrap's arguments; on Windows, whose jail has no mounts
-#   (harness.runtime.windows_jail), the places its layout asks for.
+#   (harness.platform.windows.windows_jail), the places its layout asks for.
 def _bound(got, cmd: list[str]) -> list[tuple[str, str]]:
     if sys.platform != "win32":
         return _binds(cmd)
@@ -805,7 +805,7 @@ def jail(tmp_path, monkeypatch, tc):
 
 
 # Where its run is told its model cache is: the place its jail shows it at; on Windows, whose
-# jail shows a folder at its own place (harness.runtime.windows_jail), the folder itself (its
+# jail shows a folder at its own place (harness.platform.windows.windows_jail), the folder itself (its
 # ``kept`` folder: the checked files, or the Hub's whole cache for one that keeps the rest).
 def _inside(entry_id: str, kept: str = entry_cache.FILES) -> str:
     if sys.platform == "win32":

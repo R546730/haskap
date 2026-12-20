@@ -27,7 +27,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from harness.runtime import macos_seatbelt
+from harness.platform.macos import macos_seatbelt
 from harness.subscription import codex_runtime as cr
 from harness.subscription import native_codex as native
 
@@ -123,7 +123,7 @@ class Control(unittest.TestCase):
             self.assertEqual(len(calls), 2)
 
     def test_readiness_says_a_broken_connection_plainly(self):
-        from harness.runtime import macos_sandbox
+        from harness.platform.macos import macos_sandbox
 
         with (patch.object(native.sys, "platform", "darwin"),
               patch.object(native, "enabled", return_value=True),

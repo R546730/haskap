@@ -362,7 +362,7 @@ network:
 sandbox:
   workspace: rw
   # Windows: its hooks' MSYS2 bash runs in its host's jail, its runtime's named objects and
-  # pipes made the jail's own (harness.runtime.windows_msys_names).
+  # pipes made the jail's own (harness.platform.windows.windows_msys_names).
   windows_msys: true
 compute:
   local: true

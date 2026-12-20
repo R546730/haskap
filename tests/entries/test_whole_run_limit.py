@@ -168,7 +168,7 @@ def test_what_the_proxy_carried_for_the_runs_other_agents_is_added(tmp_path):
 # Returns: Whether a process whose command line holds ``mark`` still runs.
 def _left(mark: str) -> list:
     if WINDOWS:
-        from harness.runtime import windows_process
+        from harness.platform.windows import windows_process
 
         return [p for p in windows_process.pids() if mark in windows_process.cmdline(p)]
     out = []

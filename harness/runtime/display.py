@@ -14,7 +14,7 @@
 # there ``problem`` and ``install`` refuse with harness.entries.needs.MAC_REFUSALS["display"].
 #
 # Windows has no X server either, and needs none: a program's window goes on a desktop made for
-# its launch alone (WindowsDesktop; harness.runtime.windows_sandbox.new_desktop), never shown on
+# its launch alone (WindowsDesktop; harness.platform.windows.windows_sandbox.new_desktop), never shown on
 # the person's own, with the GPU's OpenGL and Direct3D as on any desktop.
 #
 # Only the entry's jail is given the socket: the server listens on no TCP port and on no
@@ -332,14 +332,14 @@ class Display:
 
 
 # The display of one run on Windows: a desktop of its own, made by the launcher with the run's
-# AppContainer (harness.runtime.windows_launch) and gone with it, asked for by one mount group
+# AppContainer (harness.platform.windows.windows_launch) and gone with it, asked for by one mount group
 # the Windows jail reads (windows_jail.DESKTOP_MOUNT). Nothing runs beside the entry for it, so
 # ``start`` and ``close`` have nothing to do, and its programs need no variable to find it.
 class WindowsDesktop:
 
     # Returns: The mount group that asks the Windows jail for a desktop of its own.
     def mounts(self) -> tuple[tuple[str, ...], ...]:
-        from harness.runtime.windows_jail import DESKTOP_MOUNT
+        from harness.platform.windows.windows_jail import DESKTOP_MOUNT
 
         return ((DESKTOP_MOUNT,),)
 

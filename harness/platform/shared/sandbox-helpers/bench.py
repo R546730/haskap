@@ -6,7 +6,7 @@
 #   the checked shell on an allowed `true` (it becomes bash), hook_check on a hook already
 #   allowed (it becomes /bin/sh -c true), the project hooks on an answer their line gives (it
 #   runs /bin/sh); the fake services answer at once. On Linux also the
-#   launcher of a transparent way out's network (harness/runtime/netjail.py), env_exec.py, and
+#   launcher of a transparent way out's network (harness/platform/linux/netjail.py), env_exec.py, and
 #   the relays a jail or container starts behind (claude_forward.py, netjail_forward.py,
 #   preview_bridge.py, target_forward.py, way_out_relay.py), each until
 #   /bin/true, the command it becomes, has run (the relay it leaves serving is ended after
@@ -155,7 +155,7 @@ def main() -> int:
         print(f"{label:36} {py[0]:7.2f} /{py[1]:7.2f} {nat[0]:7.2f} /{nat[1]:7.2f}")
     base = 40000 + os.getpid() % 1000 * 20
     relays = [
-        ("netjail (until /bin/true)", os.path.join(ROOT, "harness", "runtime", "netjail.py"),
+        ("netjail (until /bin/true)", os.path.join(ROOT, "harness", "platform", "linux", "netjail.py"),
          lambda i: [base + 18, base + 19]),
         ("env_exec (until /bin/true)", os.path.join(ROOT, "harness", "runtime", "env_exec.py"),
          lambda i: []),
@@ -164,7 +164,7 @@ def main() -> int:
          lambda i: [base + 12 + i % 6, os.path.join(work, "gate.sock")]),
         ("way_out_relay (until /bin/true)", os.path.join(SHARED, "way_out_relay.py"),
          lambda i: [base + 6 + i % 6, "127.0.0.2", base + 5]),
-        ("netjail_forward (until /bin/true)", os.path.join(ROOT, "harness", "runtime",
+        ("netjail_forward (until /bin/true)", os.path.join(ROOT, "harness", "platform", "linux",
                                                            "netjail_forward.py"),
          lambda i: [base + i % 6 * 3, base + i % 6 * 3 + 1, base + i % 6 * 3 + 2,
                     os.path.join(work, "gate.sock")]),

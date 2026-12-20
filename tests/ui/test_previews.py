@@ -136,7 +136,8 @@ def test_the_bridge_reaches_a_server_on_ipv6_loopback(tmp_path):
 # from outside through the bridge's Unix socket.
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows' jail")
 def test_on_windows_the_bridge_serves_a_page_from_its_jail(tmp_path):
-    from harness.runtime import jail, windows_jail, winsock_unix
+    from harness.platform.windows import windows_jail
+    from harness.runtime import jail, winsock_unix
 
     if windows_jail.problem():
         pytest.skip(windows_jail.problem())
