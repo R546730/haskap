@@ -120,8 +120,11 @@ fn may_act(name: &str, script: &[u8], args: &[Vec<u8>]) -> bool {
         | "claude_forward.py" | "env_exec.py" | "way_out_relay.py" => {
             relay_takes(name, args)
         }
+        // (risk_client.py imports unix_client.py from beside itself.)
         h if PROJECT_HOOKS.contains(&h) => {
-            unchanged(&here.join("risk_client.py"), "risk_client.py") && hook_takes(name, args)
+            unchanged(&here.join("risk_client.py"), "risk_client.py")
+                && unchanged(&here.join("unix_client.py"), "unix_client.py")
+                && hook_takes(name, args)
         }
         _ => false,
     }
