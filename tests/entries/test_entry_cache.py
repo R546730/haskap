@@ -617,19 +617,21 @@ def test_the_broker_binds_it_at_its_one_place_only_for_an_entry_that_keeps_one(t
         files = str(where / entry_cache.FILES)
         hub = str(where / entry_cache.HUB)
         repo = "models--ratschlab--DeepSpotM"
+        # (Where its checked files are, as this computer writes a path: a backslash on Windows.)
+        checked = str(Path(files) / repo)
         # Bound read-write at its one fixed place, its variables over the run's own: its other
         # downloads' folder there, and DeepSpot-M's checked files over their place in it.
         binds = _bound(got, cmd)
         mine = [b for b in binds if b[1].startswith(entry_cache.INSIDE)]
         assert mine == [(hub, entry_cache.INSIDE),
-                        (f"{files}/{repo}", f"{entry_cache.INSIDE}/{repo}")], mine
+                        (checked, f"{entry_cache.INSIDE}/{repo}")], mine
         assert got.env["HF_HUB_CACHE"] == got.env["HUGGINGFACE_HUB_CACHE"] == entry_cache.INSIDE
         assert "HF_HOME" not in got.env
         _granted_on_windows(got, hub)
         assert got.cache_report["phase"] == "checked" and entry_cache.in_use("scientific-skills")
         # Its folder is the only place added: the run's writable places are as they were.
         added = {s for s, _d in binds} - {str((tmp_path / "run" / "ws").resolve())}
-        assert {hub, f"{files}/{repo}"} <= added
+        assert {hub, checked} <= added
         assert not any(Path(s) == entry_cache.folder("scientific-skills").resolve() for s in added)
         # A second launch of it meanwhile is not given it, and says so.
         other = b._launch(req)
