@@ -30,10 +30,12 @@ def _entry(tmp_path, sha: str = SHA, text: str = TEXT, eid: str = "demo-sdk"):
     (src / "TERMS.txt").write_bytes(text.encode())
     acc = manifest.Acceptance(title="Demo SDK License Agreement", file="TERMS.txt", sha256=sha)
     # (What an entry's Setup reads of its manifest before it is installed: its entry points,
-    # for its services, its accounts and its home; it has none of them.)
+    # for its services, its accounts and its home; it has none of them. And where it runs, as
+    # the installer reads it first: on this computer, as an entry does by default.)
     m = SimpleNamespace(id=eid, name="Demo SDK", install=SimpleNamespace(accept=acc),
                         nonfree_parts={}, entry_points=(), accounts=(),
-                        sandbox=SimpleNamespace(home=None))
+                        sandbox=SimpleNamespace(home=None),
+                        compute=SimpleNamespace(local=True, machine=False))
     return SimpleNamespace(id=eid, manifest=m, source_dir=src)
 
 
