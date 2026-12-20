@@ -295,6 +295,40 @@ def _plans_signed_in(monkeypatch) -> None:
                         if route == "chatgpt" else "")
 
 
+# Returns: The small files the adapter wrote. A pack's read-only skill directories are
+# linked into scratch. On Windows Path.rglob follows their junctions, which can spend the
+# entire grant lifetime reading thousands of upstream files before the first request.
+def _scratch_text(root: Path) -> str:
+    texts = []
+    for folder, dirs, files in root.walk():
+        dirs[:] = [name for name in dirs if not (folder / name).is_junction()]
+        for name in files:
+            path = folder / name
+            if path.is_file() and path.stat().st_size < 1 << 20:
+                texts.append(path.read_text(errors="replace", encoding="utf-8"))
+    return "".join(texts)
+
+
+# A nested file written for an agent is checked, while a linked skill stays outside the scan.
+def test_scratch_scan_stops_at_linked_skills(tmp_path):
+    from adapters._shared import skills
+
+    scratch, source = tmp_path / "scratch", tmp_path / "source"
+    (scratch / "agent").mkdir(parents=True)
+    (scratch / "agent" / "config").write_text("grant", encoding="utf-8")
+    source.mkdir()
+    (source / "SKILL.md").write_text("upstream", encoding="utf-8")
+    link = scratch / "skill"
+    skills.link_to(source, link)
+    try:
+        assert _scratch_text(scratch) == "grant"
+    finally:
+        if link.is_junction():
+            link.rmdir()
+        else:
+            link.unlink()
+
+
 # Checks one cell: entry ``entry_id`` on ``route`` (a key of ROUTES), offline. The support
 # matrix says yes (on this computer and on a machine, but a cell its manifest lists under
 # exceptions); its adapter prepares the run with the client at the proxy, holding the grant
@@ -326,9 +360,7 @@ def check_cell(stand_in, tmp_path, monkeypatch, entry_id: str, route: str) -> No
         # environment, its files beside the scratch.)
         written = json.dumps(plan.env) + json.dumps(
             [j.env for j in getattr(plan, "agent_jails", ()) or ()]) + "".join(
-            f.read_text(errors="replace", encoding="utf-8") for d in ("scratch", "scratch.agents")
-            for f in (tmp_path / d).rglob("*")
-            if f.is_file() and f.stat().st_size < 1 << 20)
+            _scratch_text(tmp_path / d) for d in ("scratch", "scratch.agents"))
         assert not any(k in written for k in (*KEYS.values(), PLAN_TOKEN)), (entry_id, route)
         if way == "native" and connection == "claude_sub":
             assert not Provider.seen and not stand_in
