@@ -953,12 +953,16 @@ got = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command",
                       "'ran'; $env:THE_KEY; $env:ROUTE_KEY"],
                      env=env, capture_output=True, text=True)
 print(got.returncode, *got.stdout.split(), flush=True)
+# (Its own program, a runtime, started by itself: a script of any kind, never the agent.)
+print(subprocess.run([sys.executable, "-I", "-c", "import os; print(os.environ['THE_KEY'])"],
+                     env=env, capture_output=True, text=True).stdout.strip(), flush=True)
 '''
 
 
 # What an agent starts is given none of the grants only it may hold, whatever environment the agent
 #   passes on, and runs as it would: Windows PowerShell among them, which cannot run closed. It is
-#   given a skill pack's tool route by its own name, in the place of the agent's own.
+#   given a skill pack's tool route by its own name, in the place of the agent's own; so is
+#   another process of its own program when that is a runtime (Python here), which runs anything.
 @windows
 def test_what_an_agent_starts_is_given_none_of_its_own_grants(tmp_path):
     from pathlib import Path
@@ -978,7 +982,33 @@ def test_what_an_agent_starts_is_given_none_of_its_own_grants(tmp_path):
     blank = "x" * 35
     assert [line.strip() for line in out.splitlines()] == \
         [f"{blank} {blank} {search} {route} %HASKAP_TOOL__ROUTE_KEY%",
-         f"0 ran {blank} {route}"], out
+         f"0 ran {blank} {route}", blank], out
+
+
+# A process the agent starts of its own program (OpenCode's private server, which `opencode run
+#   --standalone` starts and which reaches its model) is the agent itself and keeps its grants;
+#   one of another program, or of a runtime (node, Python) the agent is, is not.
+def test_the_agents_own_program_started_by_it_is_the_agent(monkeypatch):
+    from harness.runtime import windows_exec_guard as guard
+    from harness.runtime import windows_private as private
+
+    parent, image = {}, {}
+    monkeypatch.setattr(guard, "_parent_image", lambda h: parent["v"])
+    monkeypatch.setattr(guard, "_image", lambda h: image["v"])
+    monkeypatch.setattr(guard, "_same_file", lambda a, b: a.lower() == b.lower())
+
+    def started(program: str, by: str, own: str) -> bool:
+        parent["v"], image["v"] = by, own
+        return private._started_by_agent(1, f"A=1\0{private.CLIENT_ENV}={program}\0\0")
+
+    oc = r"C:\oc\opencode.exe"
+    ps = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+    assert started(oc, oc, ps)
+    assert not started(oc, oc, oc.upper())
+    assert not started(oc, ps, ps)
+    node = r"C:\n\node.exe"
+    assert started(node, node, node)
+    assert started(r"C:\p\python.exe", r"C:\p\python.exe", r"C:\p\python.exe")
 
 
 def test_a_virtual_environments_python_is_no_interpreter_of_its_own(tmp_path):

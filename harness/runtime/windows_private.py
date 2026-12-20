@@ -9,7 +9,11 @@
 #   an agent whose own settings cannot keep one from them (Claude Code, OpenCode) names its
 #   program in CLIENT_ENV, and the grants only it may hold (the variables HASKAP_CLIENT_ONLY
 #   names, and HASKAP_MCP_*, from which it fills in its MCP servers' own) are blanked out of
-#   every program it starts. (A .NET program, PowerShell among them, opens its own process to
+#   every program it starts, but one that is that program itself (the agent's own process:
+#   OpenCode's private server, which `opencode run --standalone` starts as a process of its own
+#   and which reaches its model), unless that program is a runtime that runs whatever it is
+#   given (Node, Bun, Deno, a Python interpreter: an MCP server Gemini CLI's node starts is
+#   another node). (A .NET program, PowerShell among them, opens its own process to
 #   ask about it, and ends at once where it cannot: so the jail's programs may ask.)
 #   Each such program is given, too, a skill pack's own routes to its tools' providers under
 #   their own names: the agent holds them as HASKAP_TOOL__<name> (harness.entries.run
@@ -85,15 +89,30 @@ def _clients(text: str) -> list[tuple[int, int]]:
             for m in GRANT.finditer(text, a, b)]
 
 
+# A runtime's program name (no extension, lower case): it runs whatever script it is given, so a
+# process of it the agent starts is never the agent itself.
+_RUNTIMES = ("node", "bun", "deno")
+
+
 # Returns: Whether the new process ``handle`` was started by the agent its environment ``text``
-#   names (CLIENT_ENV).
+#   names (CLIENT_ENV), and is not that agent's program itself (the agent's own process, as
+#   OpenCode's private server: `opencode run --standalone` starts one, which reaches its model),
+#   unless that program is a runtime (_RUNTIMES, a Python interpreter), which runs anything.
 def _started_by_agent(handle, text: str) -> bool:
     from harness.runtime import windows_exec_guard as guard
 
     program = next((e.partition("=")[2] for e in text.split("\0")
                     if e.partition("=")[0].upper() == CLIENT_ENV), "")
     parent = guard._parent_image(handle) if program else ""
-    return bool(parent) and guard._same_file(parent, program)
+    if not parent or not guard._same_file(parent, program):
+        return False
+    name = ntpath.splitext(ntpath.basename(program))[0].lower()
+    if name in _RUNTIMES or name.startswith("python"):
+        return True
+    try:
+        return not guard._same_file(guard._image(handle), program)
+    except OSError:
+        return True
 
 
 # Blanks ``spans`` of the environment ``text`` of the new process ``handle``, at ``where``.
