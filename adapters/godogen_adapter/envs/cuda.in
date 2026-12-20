@@ -14,6 +14,8 @@
 #   are under NVIDIA's own licence (LicenseRef-NVIDIA-Proprietary), not a free one.
 #   On Windows (x86-64) too: compiled for it (--python-platform x86_64-pc-windows-msvc, uv
 #   0.13.9) it pins the same versions, whose hashes the lock already holds, so the one lock
-#   serves both; preload_dlls finds NVIDIA's DLLs in the wheels' bin folders there.
+#   serves both; preload_dlls finds NVIDIA's DLLs in the wheels' bin folders there, and
+#   rembg_matting.py's nvidia-smi is Haskap's there (shim/nvidia_smi.py), which names the GPU
+#   by CUDA's driver when NVIDIA's own cannot answer in Windows' sandbox.
 # Used by: maintainers, when a pin moves.
 onnxruntime-gpu[cuda,cudnn]==1.31.1

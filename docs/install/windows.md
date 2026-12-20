@@ -399,7 +399,11 @@ CUDA layers (onnxruntime-gpu with NVIDIA's CUDA 13 and cuDNN 9 wheels) install t
 of those wheels is published for Windows, and their lockfiles already hold the Windows wheels'
 hashes beside Linux's, so ONNX Runtime loads NVIDIA's DLLs from the layer as it loads their
 `.so` files on Linux. Godogen's background removal (`rembg_matting.py`) only tries the GPU when
-`nvidia-smi` answers, which may not happen inside the sandbox (see below); it then runs on the
+`nvidia-smi` names one, which NVIDIA's own may not do inside the sandbox (see below), so
+Godogen's runs on Windows have Haskap's `nvidia-smi` first on their PATH: it asks NVIDIA's and
+passes its answer on, and only when that cannot name the GPUs does it name them from CUDA's
+driver. If CUDA cannot start in the sandbox either, it still names the GPU, so rembg tries it
+and says plainly that it is running on the CPU instead. It never quietly falls back to the
 CPU. Entries whose GPU environments stay on Linux are the ones that are not on Windows at all:
 DiffDock (Scientific Skills; its ESMFold path compiles OpenFold's CUDA extension) and
 godogen_assets' local generators.
@@ -407,9 +411,12 @@ godogen_assets' local generators.
 Because the graphics kernel is open to every AppContainer, a run that does not ask for the GPU
 could reach it too; Windows shuts it out only with its win32k lockdown, which would also stop
 every entry that opens a window. On Linux such a run is given no GPU device node. NVIDIA's
-management library (NVML, which `nvidia-smi` uses) opens the driver's own device rather than
-going through the graphics kernel, and is not expected to work in the sandbox; PyTorch's CUDA
-does not need it. A GPU in TCC mode (some data-centre cards), which Windows does not list as a
+`nvidia-smi.exe` and its management library are in System32 and the DriverStore, which the
+sandbox may read, and that library (NVML: `nvml.dll`, a loader of the DriverStore's own)
+reaches the driver through the graphics kernel's escape calls, as CUDA does. But it also names
+the driver's control device (`\\.\NvAdminDevice`), whose access list may not admit an
+AppContainer and which Haskap cannot widen without an administrator, so `nvidia-smi` may fail
+in the sandbox even where CUDA works. PyTorch's CUDA and ONNX Runtime's do not need it. A GPU in TCC mode (some data-centre cards), which Windows does not list as a
 display adapter, is not used. CUDA in the sandbox has not yet been run on an NVIDIA GPU: the PC
 this was built on has an Intel GPU only.
 

@@ -1136,9 +1136,14 @@ pack:
       npm: node/node_modules/npm/bin/npm-cli.js
       npx: node/node_modules/npm/bin/npx-cli.js
       bash: shell/bash.exe
-  # publish.sh copies its skill with rsync, which Windows does not have.
+  # publish.sh copies its skill with rsync, which Windows does not have. And rembg_matting.py
+  # tries the GPU only when nvidia-smi names one, which NVIDIA's own may not do in Windows'
+  # sandbox (NVML may be refused the driver's control device there): Haskap's nvidia-smi asks
+  # NVIDIA's first and passes its answer on, and only when it cannot name the GPUs names them
+  # by CUDA's driver, so background removal runs on a GPU the run can use, or rembg says plainly
+  # that it cannot, never quietly on the CPU (shim/nvidia_smi.py says how).
   platform_adapter_tools:
-    windows-x64: {rsync: shim/rsync.py}
+    windows-x64: {rsync: shim/rsync.py, nvidia-smi: shim/nvidia_smi.py}
   # asset-gen's Python, first on the host's PATH.
   python: venv
   # godogen_assets' checkout, as its README sets one up, made only once the person has said yes

@@ -15,7 +15,8 @@
 #   (pack.libraries), a Godot C# script built against
 #   Godot's own packages and run by Godot .NET, and WebGL drawn in the Chrome Headless Shell.
 #   On Windows: each toolchain's own Windows build pinned (ImageMagick's a 7z archive), with a
-#   POSIX shell as `bash` and Haskap's `rsync` (shim/rsync.py) for publish.sh, its briefs'
+#   POSIX shell as `bash` and Haskap's `rsync` (shim/rsync.py) for publish.sh, Haskap's
+#   `nvidia-smi` (shim/nvidia_smi.py) for rembg's GPU check, its briefs'
 #   Windows sections, godogen_assets' sets for Linux alone, and, where it is installed, the real
 #   Windows jail running publish.sh and the pinned Godot.
 # Used by: pytest (scripts/run_tests.py collects it). Live: scripts/live_entry.py godogen
@@ -862,7 +863,8 @@ def test_its_windows_pins_are_each_toolchains_own_windows_build():
     assert not any(d.unpack == "deb" for d in i.extra["windows-x64"])
     assert "windows-x64" not in i.builds
     assert m.pack.platform_tools["windows-x64"]["bash"] == "shell/bash.exe"
-    assert m.pack.platform_adapter_tools == {"windows-x64": {"rsync": "shim/rsync.py"}}
+    assert m.pack.platform_adapter_tools == {"windows-x64": {
+        "rsync": "shim/rsync.py", "nvidia-smi": "shim/nvidia_smi.py"}}
     # asset-gen's Python on Windows: the same pins, with colorama, which tqdm needs there alone.
     lock = (_godogen().adapter_dir / "requirements.lock").read_text(encoding="utf-8")
     assert "colorama==0.4.6 ; sys_platform == 'win32'" in lock
@@ -896,14 +898,20 @@ def test_godogen_assets_is_for_linux_alone(tmp_path, monkeypatch):
         assert "GODOGEN_ASSETS" in linux and "Your shell." not in linux, f.name
 
 
-def _rsync():
+# Returns: The adapter's shim ``name`` (shim/<name>.py) loaded as a module.
+def _shim(name: str):
     import importlib.util
 
-    path = _godogen().adapter_dir / "shim" / "rsync.py"
-    spec = importlib.util.spec_from_file_location("godogen_rsync", path)
+    path = _godogen().adapter_dir / "shim" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(f"godogen_{name}", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+# Returns: Haskap's rsync for publish.sh on Windows (shim/rsync.py).
+def _rsync():
+    return _shim("rsync")
 
 
 # Haskap's rsync does what publish.sh asks of it as rsync does: a folder's contents copied (its
@@ -933,6 +941,69 @@ def test_its_rsync_does_what_publish_sh_asks_as_rsync_does(tmp_path):
                 ["-a", "--exclude=*.pyc", f"{src}/", f"{dst}/"], ["-a", f"{src}/"],
                 ["-a", "host:x/", f"{dst}/"]):
         assert rsync.main(bad) != 0, bad
+
+
+# Haskap's nvidia-smi asks NVIDIA's own first and passes on whatever it answers (any question,
+# its output, error output and exit status as they are); only when NVIDIA's cannot name the GPUs
+# for rembg_matting.py's one question, on a PC with NVIDIA's driver, are they named by CUDA's
+# driver, or, when CUDA cannot start either, the GPU is named still, so rembg tries it and says
+# plainly that it cannot use it; without NVIDIA's driver NVIDIA's own failure stands.
+def test_its_nvidia_smi_names_the_gpu_rembg_can_use_or_lets_it_say_why_not(
+        tmp_path, monkeypatch, capsys):
+    smi = _shim("nvidia_smi")
+    real_own, real_cuda = smi.own, smi.cuda_names
+    ask = ["--query-gpu=name", "--format=csv,noheader"]
+    assert smi.asks_names(ask) and smi.asks_names(["--format", "csv,noheader", "--query-gpu",
+                                                   "name"])
+    assert not smi.asks_names(["--query-gpu=name,memory.total", "--format=csv,noheader"])
+    assert not smi.asks_names([]) and not smi.asks_names(["-L"])
+    driver = tmp_path / "nvcuda.dll"
+    driver.write_bytes(b"")
+    calls = []
+
+    # NVIDIA's own answers ``rc``, ``out``, ``err`` from now on (each question kept in calls).
+    def answers(rc, out, err):
+        def own(args, program=""):
+            calls.append(args)
+            return rc, out, err
+        monkeypatch.setattr(smi, "own", own)
+
+    # CUDA's driver gives ``names`` (or none, ``why``) from now on.
+    def cuda(names, why=""):
+        monkeypatch.setattr(smi, "cuda_names", lambda path="": (names, why))
+
+    # NVIDIA's own answers: passed on as it is, CUDA never asked.
+    answers(0, "NVIDIA GeForce RTX 4070\n", "")
+    cuda([], "must not be asked")
+    assert smi.main(ask, driver=str(driver)) == 0
+    assert capsys.readouterr().out == "NVIDIA GeForce RTX 4070\n"
+    assert calls == [ask]
+    # It cannot answer in the sandbox: CUDA's driver names the GPUs, and says why on stderr.
+    answers(9, "", "NVIDIA-SMI has failed because you do not have suffient permissions.")
+    cuda(["NVIDIA GeForce RTX 4070", "NVIDIA RTX A2000"])
+    assert smi.main(ask, driver=str(driver)) == 0
+    got = capsys.readouterr()
+    assert got.out == "NVIDIA GeForce RTX 4070\nNVIDIA RTX A2000\n"
+    assert "suffient permissions" in got.err and "CUDA's driver" in got.err
+    # CUDA cannot start here either: the GPU is named still, so rembg says it cannot use it.
+    cuda([], "CUDA's driver did not start here (cuInit returned 100)")
+    assert smi.main(ask, driver=str(driver)) == 0
+    got = capsys.readouterr()
+    assert got.out.strip() and "cuInit returned 100" in got.err
+    # Any other question: NVIDIA's own failure stands.
+    assert smi.main(["-L"], driver=str(driver)) == 9
+    assert capsys.readouterr().out == ""
+    # No NVIDIA driver on this PC: its failure stands, so rembg runs on the CPU as upstream.
+    cuda(["must not be asked"])
+    assert smi.main(ask, driver=str(tmp_path / "none.dll")) == 9
+    assert capsys.readouterr().out == ""
+    # NVIDIA's own, run for real: its output and status passed on; missing, it cannot answer.
+    # (Time enough for a Python to start on a busy test machine.)
+    monkeypatch.setattr(smi, "OWN_TIMEOUT_S", 120.0)
+    rc, out, err = real_own(["-c", "print('GPU 0')"], program=sys.executable)
+    assert (rc, out) == (0, "GPU 0\n"), err
+    assert real_own(ask, program=str(tmp_path / "nvidia-smi.exe"))[0] == smi.NO_DRIVER
+    assert real_cuda(str(tmp_path / "none.dll")) == ([], "nvcuda.dll is not in System32")
 
 
 # Godot's console wrapper runs the Godot of its own name less "_console" and refuses any other
