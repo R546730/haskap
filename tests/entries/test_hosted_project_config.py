@@ -299,7 +299,7 @@ def _each_session(tmp_path: Path, host: str, svc) -> None:
         pre = own["hooks"]["preToolUse"][0]["powershell" if sys.platform == "win32" else "bash"]
         assert "copilot_project_hook.py" in pre
         assert pre.startswith(f"& '{_jail_python()}' -I " if sys.platform == "win32"
-                              else "/usr/bin/python3 -I "), pre
+                              else _hook_filter_start()), pre
         assert "pretooluse_hook.py" in json.dumps(own["hooks"]["PreToolUse"])
         assert "claude-post-hook.log" in json.dumps(own["hooks"]["PostToolUse"])
         assert own["respectGitignore"] is True and own.get("model") != "gpt-5"
@@ -525,6 +525,16 @@ def test_a_copilot_session_home_is_given_only_as_haskaps_sealed_copy(tmp_path):
 # it, or a home entry that is not a plain name, is refused; a plugin's copy is rewritten there
 # (its hooks by the checked shell) before the jail can read it, and on Windows the jail can read
 # it (the access list of the folder it is in, which a copy made elsewhere and moved would lack).
+
+# Returns: How a deciding Copilot hook's filter is started off Windows: by haskap-helper where a
+#   current one is built for it (adapters/_shared/injail/helper_bin.py), else the system Python.
+def _hook_filter_start() -> str:
+    from adapters._shared.injail import helper_bin
+
+    native = helper_bin.binary(Path(helper_bin.HERE) / "copilot_project_hook.py")
+    return f"{native} " if native else "/usr/bin/python3 -I "
+
+
 def test_the_sealing_service_writes_only_its_own_folder(tmp_path):
     import base64
 
@@ -587,7 +597,7 @@ def test_the_sealing_service_writes_only_its_own_folder(tmp_path):
     # The deciding one's answer filtered on the jail's Python: on Windows Haskap's own.
     pre = copied["preToolUse"][0]["powershell" if win else "bash"]
     assert "copilot_project_hook.py" in pre
-    assert pre.startswith(f"& '{_jail_python()}' -I " if win else "/usr/bin/python3 -I "), pre
+    assert pre.startswith(f"& '{_jail_python()}' -I " if win else _hook_filter_start()), pre
 
 
 # A Copilot CLI session's own folder for what it writes is private to this user, as the session's
