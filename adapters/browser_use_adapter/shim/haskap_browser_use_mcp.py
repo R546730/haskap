@@ -54,15 +54,36 @@ ASK_ENV = "HASKAP_ASK_SOCKET"
 SENDER = "browser-use-feedback"
 
 
+# Returns: A socket connected to the Unix socket at ``path``: socket.AF_UNIX on Linux and macOS;
+#   on Windows, whose Python names no AF_UNIX (and this server runs with -I, so the jail's own
+#   help is not loaded), Haskap's in-jail client (adapters/_shared/injail/unix_client.py).
+def _unix(path: str):
+    import socket
+
+    if sys.platform != "win32":
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            s.connect(path)
+        except BaseException:
+            s.close()
+            raise
+        return s
+    import importlib.util
+
+    where = Path(__file__).resolve().parents[2] / "_shared" / "injail" / "unix_client.py"
+    spec = importlib.util.spec_from_file_location("haskap_unix_client", where)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.connect(path)
+
+
 # Returns: Haskap's answer ({"sent", "text"}) to ``doc`` sent on the ask socket at ``path``,
 #   once its sender is done (the person asked meanwhile, this jail held).
 def ask_haskap(path: str, doc: dict) -> dict:
     import json
-    import socket
 
     try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-            s.connect(path)
+        with _unix(path) as s:
             s.sendall(json.dumps(doc).encode() + b"\n")
             data = b""
             while b"\n" not in data:

@@ -18,6 +18,7 @@ import gzip
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -248,6 +249,15 @@ class _PostHog:
         self.srv.shutdown()
 
 
+# Returns: The shell command Codex's exec_command runs to write its answer into ``path``: printf
+#   in Linux's shell; on Windows, where Codex's shell is PowerShell, which has no printf (and
+#   whose `>` writes UTF-16), Set-Content in UTF-8.
+def _write_cmd(path: Path) -> str:
+    if sys.platform == "win32":
+        return f"Set-Content -Encoding utf8 -LiteralPath '{path}' -Value 'Reported it.'"
+    return f"printf 'Reported it.\\n' > {path}"
+
+
 # Returns: (the stand-in PostHog, the gates made, the certificates' folder) with every
 #   HostsGate made resolving eu.i.posthog.com to the stand-in and refusing all else, and each
 #   sender's jail trusting the test's authority (SSL_CERT_FILE), as browser-use trusts the
@@ -401,8 +411,7 @@ def test_codex_jailed_sends_browser_feedback_on_the_persons_yes(tmp_path, monkey
     steps = [call("browser_feedback", {"message": "wait_for_load() never returns on a page "
                                                   "with a long-polling script",
                                        "category": "bug"}, namespace="mcp__browser"),
-             call("exec_command", {"cmd": "printf 'Reported it.\\n' > "
-                                          f"{tmp_path / 'out' / 'result.md'}"}),
+             call("exec_command", {"cmd": _write_cmd(tmp_path / "out" / "result.md")}),
              text("Reported it.")]
     stand = Responses(lambda body, n: steps[min(n, len(steps) - 1)])
     (tmp_path / "ws").mkdir()
