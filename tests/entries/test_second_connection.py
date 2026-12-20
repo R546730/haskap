@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import socket
 import tempfile
@@ -35,7 +36,7 @@ from harness.entries import manifest as entry_manifest
 from harness.entries import run as entry_run
 from harness.runtime import proxy, risk_checker
 from tests.entries.test_manifest_and_registry import COMMIT, _m
-from tests.entries.test_run_entry import _bwrap_works
+from tests.entries.test_run_entry import HERE, _bwrap_works
 
 TWO = {"api_key": "proxy", "openrouter": "proxy", "local": "proxy", "claude_sub": "native",
        "chatgpt_sub": "native", "kimi_sub": "rehost", "glm_sub": "rehost",
@@ -92,7 +93,8 @@ AGENT = r'''
 import json, os, socket, sys, urllib.error, urllib.request
 sys.path.insert(0, os.environ["SHARED"])
 import risk_client
-host, port = "127.0.0.1", int(os.environ["PORT"])
+host, port = os.environ["PROXY"].rsplit(":", 1)
+port = int(port)
 
 def tunnel(target):
     s = socket.create_connection((host, port), timeout=10)
@@ -142,7 +144,9 @@ class _Runner:
     def prepare(self, ctx):
         shared = Path(ctx.entry.adapter_dir).parent / "_shared" / "injail"
         [second] = ctx.more
-        env = {"PORT": str(ctx.proxy_port), "FIRST": ctx.proxy_token,
+        # (Its way out as one address, as an adapter names it: model_env.base_url; Windows'
+        # jail carries an address it names to the launch's own port, never a bare port.)
+        env = {"PROXY": f"127.0.0.1:{ctx.proxy_port}", "FIRST": ctx.proxy_token,
                "SECOND": second.proxy_token, "OUT": str(ctx.outputs_dir),
                "HOME": str(ctx.scratch), "SHARED": str(shared)}
         return LaunchPlan(argv=("/usr/bin/python3", str(ctx.entry.source_dir / "agent.py")),
@@ -225,7 +229,8 @@ def _world(tmp_path: Path, monkeypatch):
     ad.mkdir(parents=True)
     shutil.copytree(harness_root() / "adapters" / "_shared", co / "adapters" / "_shared")
     (co / "adapters" / "index.yaml").write_text(yaml.safe_dump({"entries": ["echo-agent"]}), encoding="utf-8")
-    (ad / "manifest.yaml").write_text(yaml.safe_dump(_two()), encoding="utf-8")
+    # (It runs on this computer's platform, Windows too, which an entry names itself.)
+    (ad / "manifest.yaml").write_text(yaml.safe_dump(_two(**HERE)), encoding="utf-8")
     (ad / "runner.py").write_text(RUNNER, encoding="utf-8")
     src = co / "catalog_upstream" / "echo-agent"
     src.mkdir(parents=True)
@@ -404,7 +409,7 @@ def test_ralph_gives_each_connection_its_own_agent_and_controls(tmp_path, monkey
         assert review in j.rw and j.workdirs == (review,)
         assert ctx.workspace in j.ro and ctx.workspace not in j.rw
         assert ctx.scratch not in j.rw and ctx.outputs_dir not in j.rw
-    assert plan.env["PATH"].startswith(f"{bin_dir}:")
+    assert plan.env["PATH"].startswith(f"{bin_dir}{os.pathsep}")
     # The run's own connection's agent coordinates: given the other way round, Codex does.
     ctx2 = _ralph_ctx(tmp_path / "b", "chatgpt_sub", "chatgpt/gpt-6-luna",
                       [("claude_sub", "claude-code/claude-haiku-5-5", second)])
