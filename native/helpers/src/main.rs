@@ -8,9 +8,11 @@
 //   confine.py), is byte for byte the one it was built from (embedded below); otherwise, and
 //   for any script it does not implement, it becomes `/usr/bin/python3 -I <script> ARGS...`, so
 //   an edited script is never silently out of step. Implemented: pretooluse_hook.py,
-//   meter_hook.py, tool_shell.py, checked_shell.py and hook_check.py; and, on Linux,
-//   harness/runtime/netjail_forward.py, the relay a jail with a transparent way out starts
-//   behind (`haskap-helper <dir>/netjail_forward.py ARGS`, netjail_forward.rs).
+//   meter_hook.py, tool_shell.py, checked_shell.py and hook_check.py; and, on Linux, the relays
+//   a jail starts behind: harness/runtime/netjail_forward.py (a transparent way out's),
+//   preview_bridge.py (a live preview's, or webhooks') and target_forward.py (a target app's),
+//   each `haskap-helper <dir>/<name>.py ARGS` (netjail_forward.rs, preview_bridge.rs,
+//   target_forward.rs, sharing relay.rs).
 //   `haskap-helper --version` says which Python's tables it carries;
 //   `haskap-helper --references` prints the SHA-256 of each embedded script, for Haskap's
 //   runners to check the binary against the checkout before choosing it
@@ -35,6 +37,12 @@ mod json;
 mod meter;
 #[cfg(target_os = "linux")]
 mod netjail_forward;
+#[cfg(target_os = "linux")]
+mod preview_bridge;
+#[cfg(target_os = "linux")]
+mod relay;
+#[cfg(target_os = "linux")]
+mod target_forward;
 #[cfg(unix)]
 mod pretooluse;
 #[cfg(unix)]

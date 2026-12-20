@@ -19,9 +19,10 @@
 #   the binary (an error without a usable one: the tests' switch, tests/conftest.py).
 #   Which script the binary acts for on which system is HELPERS, below: elsewhere the script
 #   runs as it always did. On Windows the helpers are not started this way at all: always the
-#   scripts. Besides this folder's, the binary stands in for the relay of a jail with a
-#   transparent way out (harness/runtime/netjail_forward.py), on Linux only, where that way out
-#   is; harness.entries.broker gives it to harness.runtime.jail.Forward.
+#   scripts. On Linux only, it also stands in for the relays a jail starts behind: a
+#   transparent way out's (harness/runtime/netjail_forward.py; harness.entries.broker gives it
+#   to harness.runtime.jail.Forward), a live preview's or webhooks' (preview_bridge.py) and a
+#   target app's (target_forward.py), which the broker starts and binds itself.
 #   The broker binds the chosen binary read-only into every jail that has this folder
 #   (harness.entries.broker), at the same path, so commands built here run inside.
 # Used by: the runners and modules that start these helpers (adapters/*/runner.py,
@@ -55,6 +56,8 @@ HELPERS = {
     "checked_shell.py": (HERE, _UNIX),
     "hook_check.py": (HERE, _UNIX),
     "netjail_forward.py": (RUNTIME, ("linux",)),
+    "preview_bridge.py": (HERE, ("linux",)),
+    "target_forward.py": (HERE, ("linux",)),
 }
 # The modules those scripts import, which the binary was built from too.
 MODULES = {"risk_client.py": HERE, "confine.py": HERE}
