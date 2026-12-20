@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import pytest
 
+from harness.entries import registry
 from harness.extract import patches as p
 from harness.paths import harness_root
 
@@ -84,11 +85,12 @@ def test_an_added_else_may_hold_only_recorder_calls():
 def test_mini_swe_agent_patches_are_observe_only_and_apply_to_its_pin():
     root = harness_root()
     loaded = p.load_folder(root / "adapters" / "mini_swe_agent_adapter" / "extraction" / "patches")
+    source = registry.get("mini-swe-agent").source_dir  # its pin, wherever it was fetched
     assert len(loaded) == 5
     for _path, fps in loaded:
         for fp in fps:
             assert p.observe_only_problems(fp) == []
-            upstream = (root / "catalog_upstream" / "mini-swe-agent" / fp.path).read_text(encoding="utf-8")
+            upstream = (source / fp.path).read_text(encoding="utf-8")
             patched = p.apply(upstream, fp)
             assert patched != upstream
             # Removing the added lines gives upstream back, byte for byte.

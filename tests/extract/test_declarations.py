@@ -1,6 +1,6 @@
 # tests/extract/test_declarations.py
 # Purpose: The declaration readers as pure parsers: mini-swe-agent's YAML config (read from
-#   its pinned source, merged as its -c specs merge), a Claude Code agent file, an OpenCode
+#   its pinned source where the registry fetched it, merged as its -c specs merge), a Claude Code agent file, an OpenCode
 #   agent file and a Codex agent role file (fixtures under tests/extract/fixtures/project),
 #   and that each refuses what its project would refuse.
 # Used by: pytest (scripts/run_tests.py collects it).
@@ -11,15 +11,19 @@ from pathlib import Path
 
 import pytest
 
+from harness.entries import registry
 from harness.extract import declarations as d
-from harness.paths import harness_root
 
 PROJECT = Path(__file__).parent / "fixtures" / "project"
-MINI = harness_root() / "catalog_upstream" / "mini-swe-agent" / "src" / "minisweagent" / "config"
+
+# The config folder of mini-swe-agent's pinned source, wherever that source was fetched
+# (under $HASKAP_UPSTREAM_ROOT when set, not necessarily inside this checkout).
+def _mini() -> Path:
+    return registry.get("mini-swe-agent").source_dir / "src" / "minisweagent" / "config"
 
 
 def test_mini_swe_agent_config_from_its_pinned_source():
-    decl = d.read_mini_swe_agent(MINI / "mini.yaml")
+    decl = d.read_mini_swe_agent(_mini() / "mini.yaml")
     assert decl.format == "mini-swe-agent-yaml"
     assert decl.system_prompt == "You are a helpful assistant that can interact with a computer.\n"
     assert "{{task}}" in decl.templates["instance_template"]
@@ -34,7 +38,7 @@ def test_mini_swe_agent_config_from_its_pinned_source():
 def test_mini_swe_agent_specs_merge_as_its_command_line_merges():
     config = d.mini_swe_agent_config(
         ["mini.yaml", "agent.mode=yolo", "agent.cost_limit=0", "environment.env.X=\"1\"",
-         "model.model_kwargs.temperature=0.5"], MINI)
+         "model.model_kwargs.temperature=0.5"], _mini())
     assert config["agent"]["mode"] == "yolo"
     assert config["agent"]["cost_limit"] == 0
     assert config["environment"]["env"] == {"PAGER": "cat", "MANPAGER": "cat", "LESS": "-R",
@@ -45,7 +49,7 @@ def test_mini_swe_agent_specs_merge_as_its_command_line_merges():
     with pytest.raises(d.DeclarationError):
         d.key_value_spec("a..b=1")
     with pytest.raises(d.DeclarationError):
-        d.mini_swe_agent_config(["no-such-config"], MINI)
+        d.mini_swe_agent_config(["no-such-config"], _mini())
 
 
 def test_a_claude_code_agent_file():
