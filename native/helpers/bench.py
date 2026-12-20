@@ -6,9 +6,10 @@
 #   the checked shell on an allowed `true` (it becomes bash), hook_check on a hook already
 #   allowed (it becomes /bin/sh -c true), the project hooks on an answer their line gives (it
 #   runs /bin/sh); the fake services answer at once. On Linux also the
-#   relays a jail starts behind (harness/runtime/netjail_forward.py, preview_bridge.py,
-#   target_forward.py), each until /bin/true, the command it becomes, has run (the relay it
-#   leaves serving is ended after each run). Prints the median
+#   launcher of a transparent way out's network (harness/runtime/netjail.py) and the relays a
+#   jail starts behind (netjail_forward.py, preview_bridge.py, target_forward.py), each until
+#   /bin/true, the command it becomes, has run (the relay it leaves serving is ended after
+#   each run). Prints the median
 #   and the 90th percentile of N runs (default 50) for each, in milliseconds.
 #   Usage: bench.py BINARY [N]. For a busy two-core laptop, run it as
 #   systemd-run --user --scope -q -p CPUQuota=100% -p AllowedCPUs=0-1 sh -c \
@@ -144,6 +145,8 @@ def main() -> int:
         print(f"{label:36} {py[0]:7.2f} /{py[1]:7.2f} {nat[0]:7.2f} /{nat[1]:7.2f}")
     base = 40000 + os.getpid() % 1000 * 20
     relays = [
+        ("netjail (until /bin/true)", os.path.join(ROOT, "harness", "runtime", "netjail.py"),
+         lambda i: [base + 18, base + 19]),
         ("netjail_forward (until /bin/true)", os.path.join(ROOT, "harness", "runtime",
                                                            "netjail_forward.py"),
          lambda i: [base + i % 6 * 3, base + i % 6 * 3 + 1, base + i % 6 * 3 + 2,

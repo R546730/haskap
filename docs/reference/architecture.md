@@ -88,9 +88,12 @@ run's gate, for the jail's whole life. Measured on a 32-core computer against a 
 (the Python, then the binary): 26 ms then 1 ms before the jail's program starts (the Python's
 97 ms on a busy two-core laptop), 12.7 MiB then 1.2 MiB held while idle, 26 MiB then 8 MiB
 with 200 connections open, 218 µs then 86 µs to connect and answer, 142 µs then 77 µs a DNS
-query. The jail (`harness/runtime/jail.py`, `Forward.helper`) binds the binary read-only at
-its own path and the script at `/run/haskap-relay/netjail_forward.py`, since the binary acts
-for a script by its name. It stays the Python with `--intercept` (a tool whose model
+query. The launcher that makes that jail's network before bubblewrap starts
+(`harness/runtime/netjail.py`: the namespace, `ip` twice and `nft` once) is started by the binary
+too: about 18 ms then 3 to 6 ms, most of what is left the namespace and those tools. The jail
+(`harness/runtime/jail.py`, `Forward.helper`) binds the binary read-only at its own path and the
+relay's script at `/run/haskap-relay/netjail_forward.py`, since the binary acts for a script by
+its name. It stays the Python with `--intercept` (a tool whose model
 provider's address Haskap stands in for: its TLS server needs a TLS library the binary does
 not carry), on a machine, and on macOS and Windows, which have no such way out. Which helper
 the binary is chosen for on which system is the `HELPERS` table in `helper_bin.py`.

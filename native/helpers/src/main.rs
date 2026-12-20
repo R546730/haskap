@@ -9,7 +9,8 @@
 //   for any script it does not implement, it becomes `/usr/bin/python3 -I <script> ARGS...`, so
 //   an edited script is never silently out of step. Implemented: pretooluse_hook.py,
 //   meter_hook.py, tool_shell.py, checked_shell.py and hook_check.py; and, on Linux, the relays
-//   a jail starts behind: harness/runtime/netjail_forward.py (a transparent way out's),
+//   a jail starts behind: harness/runtime/netjail.py (the network a transparent way out's jail
+//   is given, before bubblewrap), harness/runtime/netjail_forward.py (that way out's relay),
 //   preview_bridge.py (a live preview's, or webhooks') and target_forward.py (a target app's),
 //   each `haskap-helper <dir>/<name>.py ARGS` (netjail_forward.rs, preview_bridge.rs,
 //   target_forward.rs, sharing relay.rs); and, on Linux, the hooks that run a working copy's own
@@ -37,6 +38,8 @@ mod hook_check;
 mod json;
 #[cfg(unix)]
 mod meter;
+#[cfg(target_os = "linux")]
+mod netjail;
 #[cfg(target_os = "linux")]
 mod netjail_forward;
 #[cfg(target_os = "linux")]

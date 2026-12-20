@@ -599,3 +599,78 @@ def test_the_jail_starts_and_binds_the_native_relay():
     python = jail.Forward(socket=Path("/tmp/x.sock"), forwarder=SCRIPT, port=PLAIN, python=PYTHON,
                           transparent=True)
     assert python.wrap(["prog"])[:3] == [PYTHON, "-I", python.script_inside]
+
+
+# ------------------------------------------------------------------------- the network launcher
+
+# What the launcher made, as the command it becomes sees it: its addresses, routes and
+# redirections, its user's maps, and its own start.
+NETWORK = r"""#!/bin/sh
+echo "addr: $(/usr/sbin/ip -o addr | /usr/bin/sed 's/  */ /g')"
+echo "route: $(/usr/sbin/ip route)"
+echo "rules:"; /usr/sbin/nft list ruleset
+echo "maps: $(cat /proc/self/uid_map /proc/self/gid_map /proc/self/setgroups | /usr/bin/tr -s ' ')"
+echo "argv:"; /usr/bin/od -An -tx1 -v /proc/$$/cmdline | /usr/bin/tr -d ' \n'; echo
+echo "env:"; /usr/bin/od -An -tx1 -v /proc/$$/environ | /usr/bin/tr -d ' \n'; echo
+while IFS= read -r line; do case $line in SigIgn:*|SigBlk:*) echo "$line" ;; esac; done < /proc/$$/status
+echo "fds: $(/usr/bin/ls /proc/$$/fd | /usr/bin/sort -n | /usr/bin/tr '\n' ' ')"
+"""
+
+
+# Returns: Each form of the launcher's (exit status, the command's report, stderr) for
+#   ``args`` (its own: the ports and options) before ``command`` (a function of a folder).
+def launched(args, command, env=None):
+    out = {}
+    folder = tempfile.mkdtemp(prefix="njl")
+    try:
+        probe_path = os.path.join(folder, "network.sh")
+        Path(probe_path).write_text(NETWORK)
+        os.chmod(probe_path, 0o755)
+        for name, start in (("python", [PYTHON, "-I", netjail.__file__]),
+                            ("native", [str(BINARY), netjail.__file__])):
+            p = subprocess.run([*start, *args, "--", *command(probe_path)], capture_output=True,
+                               timeout=60, check=False, env=env or {"PATH": "/usr/bin:/bin",
+                                                                     "LANG": "C.UTF-8"})
+            out[name] = (p.returncode, p.stdout, comparable(p.stderr))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    return out["python"], out["native"]
+
+
+@pytest.mark.parametrize("args", [["18443", "18053"], ["18443", "18053", "--whois"],
+                                  ["18443", "18053", "--ports", "25,587,25"],
+                                  ["18443", "18053", "--whois", "--ports", "6667", "--ports", "25"],
+                                  ["018443", "18053", "--ports", ",25,"],
+                                  ["99999", "18053"], ["18443", "18053", "--ports", "53"],
+                                  ["+18443", "18053"]],
+                         ids=lambda a: " ".join(a))
+def test_the_network_launcher_makes_the_same_network(args):
+    py, native = launched(args, lambda probe: [probe, "x"])
+    assert py == native
+    assert py[0] == 0 or b"haskap netjail" in b"".join(py[2])
+
+
+@pytest.mark.parametrize("env", [None, {"PATH": "/usr/bin:/bin"}, {"LANG": "C"}],
+                         ids=["plain", "no-locale", "c-locale"])
+def test_the_network_launcher_starts_the_command_the_same(env):
+    py, native = launched(["18443", "18053"], lambda probe: [probe], env)
+    assert py == native
+    for command in (["/nonexistent/program"], ["relative-program"]):
+        py, native = launched(["18443", "18053"], lambda probe, c=command: c, env)
+        assert py == native and py[0] == 1
+
+
+def test_the_jail_starts_the_native_launcher_and_the_checker_takes_it():
+    from harness.runtime import confine_check
+
+    fwd = jail.Forward(socket=Path("/tmp/x.sock"), forwarder=SCRIPT, port=PLAIN, python=PYTHON,
+                       transparent=True, helper=str(BINARY), whois=True, extra_ports=(25,))
+    bwrap = ["bwrap", "--unshare-pid", "--unshare-ipc", "--die-with-parent", "--tmpfs",
+             str(Path(os.path.expanduser("~"))), "--", "prog"]
+    argv = fwd.launcher(bwrap)
+    assert argv[:2] == [str(BINARY), netjail.__file__]
+    assert argv[2:7] == [str(jail.WEB_TCP_PORT), str(jail.WEB_DNS_PORT), "--whois", "--ports", "25"]
+    assert confine_check.jailed(argv) == argv
+    # (Anything else in its place is not taken for the launcher.)
+    with pytest.raises(confine_check.ConfinementRefused):
+        confine_check.jailed(["/usr/bin/env", netjail.__file__, "1", "2", "--", "sh"])
