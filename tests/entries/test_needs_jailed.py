@@ -29,7 +29,7 @@ from harness.entries import broker, install, upstream, way_out
 from harness.entries import run as entry_run
 from harness.runtime import container, display, gpu, proxy
 from tests.entries.test_manifest_and_registry import COMMIT, _m
-from tests.entries.test_run_entry import _bwrap_works, _Checker, _Model
+from tests.entries.test_run_entry import HERE, _bwrap_works, _Checker, _Model
 from tests.entries.test_sandbox_needs import _digest, _FakeRegistry
 
 pytestmark = pytest.mark.skipif(not _bwrap_works(),
@@ -76,6 +76,8 @@ def make_world(tmp_path, monkeypatch):
         ad.mkdir(parents=True)
         shutil.copytree(harness_root() / "adapters" / "_shared", co / "adapters" / "_shared")
         (co / "adapters" / "index.yaml").write_text(yaml.safe_dump({"entries": ["echo-agent"]}), encoding="utf-8")
+        # (It runs on this computer's platform, Windows too, which an entry names itself.)
+        changes["compute"] = {**HERE["compute"], **changes.get("compute", {})}
         (ad / "manifest.yaml").write_text(yaml.safe_dump(_m(**changes)), encoding="utf-8")
         (ad / "runner.py").write_text(RUNNER, encoding="utf-8")
         src = co / "catalog_upstream" / "echo-agent"
