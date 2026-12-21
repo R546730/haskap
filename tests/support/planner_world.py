@@ -318,12 +318,8 @@ class ChatGPT(Plan):
             b = r.get("body")
             if r["path"].endswith("/responses") and isinstance(b, dict):
                 fmt = (b.get("text") or {}).get("format") or {}
-                tools = sorted({t["name"] for it in b.get("input") or []
-                                if it.get("type") == "additional_tools"
-                                for ns in it.get("tools") or [] if ns.get("name") == "mcp__haskap"
-                                for t in ns.get("tools") or []})
                 out.append({"transcript": human_part(b), "schema": fmt.get("schema") or {},
-                            "tools": tools, "images": count_images(b)})
+                            "tools": sorted(haskap_tools(b)), "images": count_images(b)})
         return out
 
     # Writes the plan-limit switch (and plan-reset with `reset_at`).
