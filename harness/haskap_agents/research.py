@@ -370,10 +370,10 @@ def report_spec(conv, who: str, name: str, connection):
         return ("Started: its card is in the chat and takes the cited report when it is done, in "
                 "some minutes. Say so in one sentence; do not wait for it."), False
 
-    return Spec("research_report", f"Have a cited report made on a question with {ENGINE} (a "
-                "catalog entry): it plans sub-questions, searches through Haskap and writes a "
-                "report with its sources, in a run of its own that takes minutes. Only when the "
-                "person asks for depth or a report; for a fact, use web_search.",
+    return Spec("research_report", (
+        "Have a cited report made on a question, in a run of its own that "
+        "takes minutes: only when the person asks for depth or a report; for"
+        " a fact, use web_search."),
                 _obj({"question": {"type": "string"}}, ["question"]), start)
 
 

@@ -310,14 +310,10 @@ def person_source(conv, text: str) -> dict | None:
 # ----------------------------------------------------------------- Haskap's tools
 
 REMEMBER_SCHEMA = tools._obj({
-    "text": {**tools._STR, "description": "The person's own words, exactly as they said them "
-             "in one of their messages"},
+    "text": {**tools._STR, "description": "Their own words, exactly as in one of their messages"},
     "kind": {"type": "string", "enum": ["standing", "decision"],
-             "description": "standing (the default): a request that holds from now on in "
-                            "this conversation; decision: something the person decided in the "
-                            "chat"}}, ["text"])
-FORGET_SCHEMA = tools._obj({"id": {**tools._STR, "description": "The standing request's id "
-                                   "from the ledger (r1)"}}, ["id"])
+             "description": "standing (the default) or decision"}}, ["text"])
+FORGET_SCHEMA = tools._obj({"id": {**tools._STR, "description": "Its id from the ledger (\"r1\")"}}, ["id"])
 
 
 # Returns: The standing-request tools of conversation ``conv``: remember_request and
@@ -353,14 +349,13 @@ def specs(conv) -> list[tools.Spec]:
         return f"Ended standing request {rid} (“{r['text']}”); do not follow it any more.", False
 
     return [
-        tools.Spec("remember_request", "Keep a standing request the person made (\"always run "
-                   "the tests on PC 2\", \"never use paid models\"): it holds for the rest of "
-                   "this conversation and Haskap lists it at the top of every turn. Use their "
-                   "exact words. With kind decision, keep something the person decided in the "
-                   "chat. Haskap checks the words are theirs.", REMEMBER_SCHEMA,
+        tools.Spec("remember_request", (
+            "Keep, in the person's exact words, a request that holds from now on"
+            " in every plan (\"never use paid models\") or, with kind decision, "
+            "something they decided in the chat. Never what only describes this "
+            "task, or the agent or workflow they ask for."), REMEMBER_SCHEMA,
                    remember_request),
-        tools.Spec("forget_request", "End one of the person's standing requests when they ask "
-                   "you to (\"forget that\", \"stop doing X\"), by its id from the ledger.",
+        tools.Spec("forget_request", "End a standing request when the person asks you to.",
                    FORGET_SCHEMA, forget_request),
     ]
 

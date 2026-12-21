@@ -56,12 +56,11 @@ _STR = {"type": "string"}
 
 ASK_SCHEMA = _obj({
     "helpers": {"type": "array", "minItems": 1, "maxItems": MOST, "items": _obj({
-        "perspective": {**_STR, "maxLength": 60, "description": "Who looks: an expertise or a "
-                        "point of view in a few words (\"accessibility specialist\", \"first-time "
-                        "user\", \"skeptic of the evidence\")"},
-        "question": {**_STR, "maxLength": 1500, "description": "One focused question it can "
-                     "answer by itself, with everything it needs to know: it sees the task and "
-                     "the plan, not the conversation"},
+        "perspective": {**_STR, "maxLength": 60, "description": (
+            "Who looks (\"accessibility specialist\", \"first-time user\")")},
+        "question": {**_STR, "maxLength": 1500, "description": (
+            "One focused question, with everything it needs to know: it sees the"
+            " task and the plan, not the conversation")},
         "decides": {**_STR, "maxLength": 300, "description": "What you will decide with its "
                     "answer"}}, ["perspective", "question"])}}, ["helpers"])
 REPORT_SCHEMA = _obj({

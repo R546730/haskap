@@ -37,14 +37,26 @@ REFUSED = {"propose_agent": "agents", "propose_reusable_workflow": "reusable_wor
 INTENDED = {"agent": "agents", "edit_agent": "agents", "workflow": "reusable_workflows"}
 
 
+# Returns: What guide ``topic`` says: its file and, for making an agent, the tools one may have, each
+#   with what it does (harness.catalog.enforcement).
+def _said(topic: str) -> str:
+    said = skill(f"guides/{topic}.md")
+    if topic != "agents":
+        return said
+    from harness.catalog.enforcement import CAPABILITIES_SELECTABLE as caps
+
+    return said + "\nThe tools it may have (`capabilities`):\n\n" + "".join(
+        f"- `{k}`: {v.summary}\n" for k, v in caps.items())
+
+
 # Returns: Guide ``topic`` as Haskap reads it.
 def text(topic: str) -> str:
-    return f"[Guide: {topic}. Follow it from here on.]\n{skill(f'guides/{topic}.md')}"
+    return f"[Guide: {topic}. Follow it from here on.]\n{_said(topic)}"
 
 
 # Returns: Every guide, for the page that shows Haskap's instructions.
 def whole() -> str:
-    return "\n".join(skill(f"guides/{t}.md") for t in TOPICS)
+    return "\n".join(map(_said, TOPICS))
 
 
 # Returns: Guide ``topic`` when this session was not given it yet (and marks it given), else "".
