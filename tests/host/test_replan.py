@@ -46,6 +46,31 @@ def test_what_is_left_and_the_plan_as_it_was():
     assert replan.onward(PLAN, THREE) == "check"
 
 
+# Two put in after the same step run in the order given, the second given the first's results.
+def test_steps_put_in_after_the_same_one_run_in_the_order_given():
+    look, mend = {**NODE, "id": "add-look"}, {**NODE, "id": "add-mend"}
+    wf, route = _replan({"kind": "add", "node": look}, {"kind": "add", "node": mend, "after": ONE})
+    assert route == "add-look" and _order(wf, route) == ["add-look", "add-mend", TWO, THREE]
+    assert _node(wf, "add-mend")["inputs"] == ["approve", ONE, "add-look"]
+    wf, route = _replan({"kind": "add", "node": look, "after": TWO},
+                        {"kind": "add", "node": mend, "after": TWO})
+    assert route == TWO and _order(wf, route) == [TWO, "add-look", "add-mend", THREE]
+
+
+# Put in after a step that has run, a step comes right now: behind the run it would never be reached
+# (seen live: a test asked for after the checks did not pass).
+def test_a_step_put_in_after_one_that_has_run_comes_now():
+    wf, route = _replan({"kind": "add", "node": NODE, "after": THREE}, at="check", nxt="not-passed",
+                        trail=(ONE, TWO, THREE, "check"))
+    assert route == "add-trivy" and replan.onward(wf, "add-trivy") == "check"
+    wf, route = _replan({"kind": "add", "node": NODE, "after": ONE}, at=TWO, nxt=THREE, trail=(ONE, TWO))
+    assert route == "add-trivy" and _order(wf, route) == ["add-trivy", THREE]
+    # One done again is to come: the step put in after it waits for it.
+    wf, route = _replan({"kind": "redo", "step": ONE, "note": "Smaller"},
+                        {"kind": "add", "node": NODE, "after": ONE})
+    assert route == ONE and _order(wf, route) == [ONE, "add-trivy", TWO, THREE]
+
+
 def test_a_step_is_put_in_right_now():
     wf, route = _replan({"kind": "add", "node": NODE})
     assert route == "add-trivy" and _order(wf, route) == ["add-trivy", TWO, THREE]

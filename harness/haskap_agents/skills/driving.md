@@ -21,6 +21,8 @@ a good first guess, and you may change what is left of it when what came out say
 2. Does what it found change what the next steps should do?
 3. Is anything in the goal or "done when" now covered by no step, or by two?
 4. Is a "stop if" met?
+5. Would the run end here, not completed? Then `go_on` gives the person nothing to decide on. When a
+   small step would put right what is missing (a test Haskap's checks ask for, say), add it.
 
 ## What to decide
 

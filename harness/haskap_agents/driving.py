@@ -1,8 +1,8 @@
 # harness/haskap_agents/driving.py
 # Purpose: Haskap drives a run live (one of Haskap's Experiments): after each step of a plan it looks
 #   at what came of it against the goal and lets the run go on, leaves the next step a note, changes
-#   what is left of the plan, or stops it; it also looks in on a step that has gone quiet, and on a
-#   run at its spending limit. The approval mode decides how much it does by itself: in Full auto it
+#   what is left of the plan, or stops it; it also looks in on a step that has gone quiet, on
+#   one that goes on and on, and on a run at its spending limit. The approval mode decides how much it does by itself: in Full auto it
 #   changes the plan and raises the run's limits; in the others the run is paused and the person is
 #   asked, with a card in the chat.
 # Used by: harness.ui.server (Driver, started with it), harness.ui.host_runs (answered: the person's
@@ -47,8 +47,16 @@ LOOK_SECONDS = 420.0
 QUIET_SECONDS = 600.0
 TICK_SECONDS = 1.0
 QUIET_EVERY = 30.0
+# A step that has made this many model requests in one visit without ending is looked in on, and
+# again each time that has doubled: one going round in circles is never quiet.
+BUSY_REQUESTS = 60
+# The looks at a step still working: it can be let work on, given a note, or held.
+WORKING = ("quiet", "busy")
 # How much of what a step made is shown: a text, the change, a failure's words.
 TEXT_CHARS = 5000
+# (Data, such as an agent's own log of its work, is told by its start alone: the rest of what it
+# did is in its commands and the change.)
+DATA_CHARS = 600
 DIFF_LINES = 220
 VERDICTS = ("go_on", "note", "change", "stop")
 
@@ -61,7 +69,8 @@ DECIDE_SCHEMA = tools._obj({
     "changes": {"type": "array", "maxItems": 4, "items": tools._obj({
         "kind": {"type": "string", "enum": list(replan.KINDS)},
         "step": {**_S, "description": "redo, drop, change: the step's id, as listed"},
-        "after": {**_S, "description": "add: the id of the step it goes after; left out for now"},
+        "after": {**_S, "description": "add: the id of the step it goes after; left out for now. "
+                  "Several added after the same step run in the order listed"},
         "entry": {**_S, "description": "add: the catalog entry that does it"},
         "entry_point": _S,
         "does": {**_S, "description": "add, change: what the step does, in a sentence"},
@@ -96,6 +105,10 @@ def digest(folder: Path, ask: dict) -> str:
     left = replan.remaining(wf, ask.get("next") or "") if ask.get("next") in nodes else []
     if not left and at in nodes:
         left = [i for i in replan.remaining(wf, replan.onward(wf, at)) if i != at]
+    # Where it stops when nothing changes: an end the run is on its way to (a step that failed,
+    # checks that did not pass), which the person's decision never follows.
+    end = nodes.get(str(ask.get("next") or "")) or {}
+    ends = end.get("type") == "end" and end.get("outcome") != "completed"
 
     def name(i: str) -> str:
         n = nodes.get(i) or {}
@@ -105,15 +118,22 @@ def digest(folder: Path, ask: dict) -> str:
     out = ["The steps that ran: " + "; ".join(
         name(i) + (f" x{trail.count(i)}" if trail.count(i) > 1 else "")
         for i in dict.fromkeys(trail) if (nodes.get(i) or {}).get("type") in replan.WORK),
+        ("If it goes on now, the run ends here, not completed"
+         + (f" ({end.get('detail')})" if end.get("detail") else "")
+         + ": no step, check or decision of the person's follows. Only a change goes on with it. "
+         "Steps this leaves out: " + ("; ".join(name(i) for i in left) or "none") + ".") if ends else
         "The steps still to run, in order: " + ("; ".join(name(i) for i in left) or "none")
         + ". Then Haskap's checks and the person's decision."]
     said = {"quiet": f"The step {name(at)} is still working and has given no sign of life for "
                      f"{int(float(ask.get('quiet') or 0) // 60)} minutes.",
+            "busy": f"The step {name(at)} is still working after {int(ask.get('requests') or 0)} "
+                    "model requests. Does it get anywhere, or does it go round in circles (the same "
+                    "commands again, work that is done already, an answer refused again and again)?",
             "budget": "The run is paused at its spending limit: " + str(ask.get("detail") or "")
             }.get(ask.get("type")) or (f"What just ended: {name(at)}. It ended "
                                        f"{ask.get('status')}, outcome {ask.get('outcome')}.")
     out.append(said)
-    if ask.get("type") not in ("quiet", "budget") and ask.get("detail"):
+    if ask.get("type") not in (*WORKING, "budget") and ask.get("detail"):
         out.append("Its own words:\n" + _cut(ask["detail"], 2500))
     with contextlib.suppress(Exception):
         for g in deliverables.of_run(folder)["groups"]:
@@ -129,20 +149,25 @@ def digest(folder: Path, ask: dict) -> str:
                         out.append(made)
                         continue
                     text = p.read_bytes().decode("utf-8", "replace")
+                    most = DATA_CHARS if d.get("kind") == "data" else TEXT_CHARS
                     out.append(made + ("" if "\x00" in text[:2000] else
-                                       ":\n<<<\n" + _cut(text, TEXT_CHARS) + "\n>>>"))
+                                       ":\n<<<\n" + _cut(text, most) + "\n>>>"))
     with contextlib.suppress(Exception):
-        c = deliverables.change_of(folder)
-        if c["files"]:
+        c = deliverables.change_of(folder, now=True)
+        files = [f for f in c["files"] if not f.get("binary")]
+        if files:
             out.append("The change to the project so far:\n" + "\n".join(
-                f"  {f['path']} +{f['added']} -{f['removed']}" for f in c["files"][:40]))
+                f"  {f['path']} +{f['added']} -{f['removed']}" for f in files[:40]))
+            # (A line: [kind, its number before, its number now, its text].)
             lines = [f"{f['path']}\n" + "\n".join(
-                {"add": "+", "del": "-"}.get(x.get("kind"), " ") + str(x.get("text") or "")
-                for h in f["hunks"] for x in h["lines"]) for f in c["files"][:12]]
+                {"add": "+", "del": "-"}.get(x[0], " ") + str(x[3])
+                for h in f["hunks"] for x in h["lines"]) for f in files[:12]]
             out.append("<<<\n" + "\n".join("\n".join(lines).splitlines()[:DIFF_LINES]) + "\n>>>")
     with contextlib.suppress(Exception):
         evs = [e for e in signals.collect(folder)["events"] if e.get("node") == at]
-        did = [e for e in evs if e.get("kind") in ("command", "tool")][-15:]
+        did = [e for e in evs if e.get("kind") in ("command", "tool")]
+        # (Each program a command starts is told beside it; the commands alone say what it did.)
+        did = ([e for e in did if not str(e.get("text") or "").startswith("Started ")] or did)[-15:]
         if did:
             out.append("Its last commands:\n" + "\n".join(
                 f"  {_cut(e.get('text'), 200)}" + ("" if e.get("allowed", True) else " [refused]")
@@ -239,7 +264,7 @@ def look(conv, folder: Path, ask: dict, *, opener=None, stop=lambda: False) -> d
     from harness.haskap_agents import ledger
 
     got: dict = {}
-    only = {"quiet": ("go_on", "note", "stop"), "budget": ("go_on", "stop")}.get(
+    only = {**dict.fromkeys(WORKING, ("go_on", "note", "stop")), "budget": ("go_on", "stop")}.get(
         str(ask.get("type")), VERDICTS)
 
     def decide(a: dict) -> tuple[str, bool]:
@@ -271,8 +296,10 @@ def look(conv, folder: Path, ask: dict, *, opener=None, stop=lambda: False) -> d
         session = hosting.open_session(connection, skill("driving.md"), server.path, opener,
                                        place=conv.place(), limit=conv.spend_allowance(),
                                        agent="driving")
-        means = {"quiet": "Here `go_on` lets it work on, `note` is given to it now, and `stop` asks "
-                          "the person.",
+        means = {**dict.fromkeys(WORKING, "Here `go_on` lets it work on, `note` is given to it now, "
+                                          "and `stop` " + (
+                     "holds it where it is until the person lets it go on: say so." if alone()
+                     else "asks the person.")),
                  "budget": "Here `go_on` means what is left is worth a higher limit, and `stop` "
                            "leaves the run paused for the person."}.get(str(ask.get("type")), "")
         r = session.turn(text="\n\n".join(x for x in (
@@ -404,9 +431,10 @@ class Driver:
                                  name=f"driving-{run_id}").start()
         return out
 
-    # Returns: The ask for a step of run ``folder`` that has gone quiet (once a visit), or None.
+    # Returns: The ask for a step of run ``folder`` that has gone quiet (once a visit) or goes on and
+    #   on (BUSY_REQUESTS, then each time that has doubled), or None.
     def _quiet(self, run_id: str, folder: Path) -> dict | None:
-        from harness.entries import signals
+        from harness.entries import signals, steering
 
         now = time.monotonic()
         if now - self._quiet_at.get(run_id, 0.0) < QUIET_EVERY:
@@ -415,15 +443,23 @@ class Driver:
         got = signals.collect(folder)
         at = next((k for k, s in got["steps"].items() if s["state"] == "working"), "")
         mine = [e for e in got["events"] if e.get("node") == at and e.get("at")]
-        if not at or not mine:
+        if not at or not mine or steering.held(folder, at):
             return None
         began = sum(1 for e in mine if e.get("kind") == "step" and e.get("state") == "working")
+        ask = {"at": at, "next": "",
+               "trail": [k for k, s in got["steps"].items() if s["state"] == "done"]}
         quiet = time.time() - signals._epoch(str(mine[-1]["at"]))
-        if quiet < QUIET_SECONDS or (run_id, at, began) in self._quiet_seen:
+        if quiet >= QUIET_SECONDS and (run_id, at, began) not in self._quiet_seen:
+            self._quiet_seen.add((run_id, at, began))
+            return {**ask, "type": "quiet", "quiet": quiet}
+        first = max((k for k, e in enumerate(mine) if e.get("kind") == "step"
+                     and e.get("state") == "working"), default=0)
+        asked = sum(1 for e in mine[first:] if e.get("kind") == "model")
+        times = (asked // BUSY_REQUESTS).bit_length()
+        if quiet >= QUIET_SECONDS or not times or (run_id, at, began, times) in self._quiet_seen:
             return None
-        self._quiet_seen.add((run_id, at, began))
-        return {"at": at, "type": "quiet", "quiet": quiet, "next": "",
-                "trail": [k for k, s in got["steps"].items() if s["state"] == "done"]}
+        self._quiet_seen.add((run_id, at, began, times))
+        return {**ask, "type": "busy", "requests": asked}
 
     # Returns: The ask for a run paused at its spending limit, in Full auto alone (else its card
     #   asks the person), and only when it spent something since its limit was last raised; or None.
@@ -482,7 +518,7 @@ class Driver:
             live_driving.log(folder, {**row, "kind": "on"})
             return "on"
         if verdict == "note":
-            to = at if ask.get("type") == "quiet" else str(ask.get("next") or "")
+            to = at if ask.get("type") in WORKING else str(ask.get("next") or "")
             wf = _workflow(folder)
             if not any(n["id"] == to and n["type"] in replan.WORK for n in wf.get("nodes") or []):
                 live_driving.log(folder, {**row, "kind": "on"})
@@ -490,8 +526,11 @@ class Driver:
             steering.post(folder, got["note"], by="haskap", step=to)
             live_driving.log(folder, {**row, "kind": "note", "to": to, "note": got["note"]})
             return "on"
-        if ask.get("type") == "quiet":
+        if ask.get("type") in WORKING:
+            if alone():
+                steering.hold(folder, at, True, by="haskap", why=why)
             _say_only(conv, why)
+            _notify(conv, why, f"{run_id}:{at}:{ask['type']}")
             live_driving.log(folder, {**row, "kind": "stop"})
             return "on"
         made, most = _count(folder)
@@ -534,6 +573,7 @@ class Driver:
         if got["verdict"] != "go_on" or not to:
             live_driving.log(folder, {"at": ask["at"], "kind": "stop", "words": got["why"]})
             return "pause"
+        host_runs.settled(run_id)
         code, _out = host_runs.resume(self.state, run_id, {"max_usd": to})
         if code == 202:
             live_driving.log(folder, {"at": ask["at"], "kind": "limit", "what": "spending",

@@ -639,6 +639,18 @@ def _busy(run_id: str) -> bool:
     return got is not None and got[0].poll() is None
 
 
+# Waits (briefly) for the process this window has for run run_id to be gone: a run reads as
+#   paused a moment before its process ends, and one still there is not resumed.
+# Returns: Whether it is.
+def settled(run_id: str, seconds: float = 30.0) -> bool:
+    end = time.monotonic() + seconds
+    while _busy(run_id):
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.05)
+    return True
+
+
 # Returns: (a number, "") from value given as the spending limit, or (None, why not).
 def _usd(value) -> tuple[float | None, str]:
     if value is None or value == "":
@@ -2466,6 +2478,10 @@ def answer_proposal(state, run_id: str, body: dict, *, by: str = "person") -> tu
     if folder is None:
         return 404, {"error": tr("There is no such run.")}
     body = body if isinstance(body, dict) else {}
+    # (Its answer resumes the run, or stops it.)
+    if any(p.get("id") == body.get("id") and p.get("kind") in run_changes.DRIVING
+           for p in run_changes.proposals(folder)) and not settled(run_id):
+        return 409, {"error": tr("This run cannot be resumed now.")}
     try:
         rec = run_changes.answer(folder, str(body.get("id") or ""),
                                  str(body.get("decision") or ""), by)

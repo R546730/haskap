@@ -7,8 +7,8 @@
 # Used by: harness.ui.run_changes (a change Haskap proposes while it drives a run, applied by the
 #   approval mode or the person), tests/host/test_replan.py.
 #
-# A change: {"kind": "add", "node" (a host workflow node, as data), "after" (a step still to run, or
-# "" for right now)} | {"kind": "drop", "step"} | {"kind": "redo", "step" (one that has run),
+# A change: {"kind": "add", "node" (a host workflow node, as data), "after" (a step still to run;
+# "" or one that has run: right now)} | {"kind": "drop", "step"} | {"kind": "redo", "step" (one that has run),
 # "note"} | {"kind": "change", "step", "does"?, "model"?}. The goal, the checks at the end and the
 # person's decision are no step's, so no change reaches them.
 
@@ -76,6 +76,9 @@ def remaining(wf: dict, nxt: str) -> list[str]:
 def replan(wf: dict, *, at: str, nxt: str, trail: list[str], changes: list[dict]
            ) -> tuple[dict, str]:
     out, route = copy.deepcopy(wf), nxt
+    # The step last put in after each one: the next put in after the same one follows it, so they
+    # run in the order given.
+    last: dict[str, str] = {}
     if not changes:
         raise ReplanError("say what changes")
     if sum(c.get("kind") == "redo" for c in changes) > 1:
@@ -83,7 +86,7 @@ def replan(wf: dict, *, at: str, nxt: str, trail: list[str], changes: list[dict]
     for c in changes:
         kind = c.get("kind")
         if kind == "add":
-            route = _add(out, c, at, route)
+            route = _add(out, c, at, route, last)
         elif kind == "drop":
             route = _drop(out, str(c.get("step") or ""), trail, route)
         elif kind == "redo":
@@ -98,8 +101,10 @@ def replan(wf: dict, *, at: str, nxt: str, trail: list[str], changes: list[dict]
         raise ReplanError("; ".join(exc.problems)) from None
 
 
-# Puts ``c``'s node in after its step (or right after ``at``). Returns: where the run goes now.
-def _add(wf: dict, c: dict, at: str, route: str) -> str:
+# Puts ``c``'s node in after its step, or right after ``at`` when that one is not to come any more
+#   (behind it, the run would never get there); behind the ones put in there before it (``last``: the
+#   newest by step, kept here). Returns: where the run goes now.
+def _add(wf: dict, c: dict, at: str, route: str, last: dict[str, str]) -> str:
     node = copy.deepcopy(c.get("node") or {})
     if node.get("type") not in WORK or not node.get("id"):
         raise ReplanError("a step put in needs an entry or an agent")
@@ -107,10 +112,14 @@ def _add(wf: dict, c: dict, at: str, route: str) -> str:
     base, k = str(node["id"])[:44], 2
     while node["id"] in taken:
         node["id"], k = f"{base}-{k}", k + 1
-    nid, after = node["id"], str(c.get("after") or at)
+    nid, asked = node["id"], str(c.get("after") or at)
+    if _node(wf, asked) is None:
+        raise ReplanError(f"{asked} is not a step of this plan, so nothing is put in after it")
+    later = asked in remaining(wf, route)
+    if not later and _node(wf, asked)["type"] in WORK:
+        asked = at
+    after = last.get(asked, asked)
     here = _node(wf, after)
-    if here is None:
-        raise ReplanError(f"{after} is not a step of this plan, so nothing is put in after it")
     if here["type"] == "check":
         # After Haskap's checks did not pass: it mends the work, and they run once more.
         target, bad = after, _failure(wf, after)
@@ -120,7 +129,7 @@ def _add(wf: dict, c: dict, at: str, route: str) -> str:
             e["to"] = nid
     else:
         raise ReplanError(f"nothing is put in after {after}")
-    node["inputs"] = list(dict.fromkeys([*(node.get("inputs") or []), after]))
+    node["inputs"] = list(dict.fromkeys([*(node.get("inputs") or []), asked, after]))
     node["inputs"] = [i for i in node["inputs"] if i == nid or i in taken]
     wf["nodes"].append(node)
     well = ["passed"] if node.get("check") else ["completed"]
@@ -134,7 +143,8 @@ def _add(wf: dict, c: dict, at: str, route: str) -> str:
         if n["type"] == "person" or (n["type"] == "check" and not node.get("check")):
             n["of"] = [*(n.get("of") or []), nid]
     wf["max_steps"] = min(int(wf.get("max_steps") or hw.DEFAULT_MAX_STEPS) + 2, hw.HARD_MAX_STEPS)
-    return nid if after == at else route
+    last[asked] = nid
+    return nid if after == at and not later else route
 
 
 # Returns: Where the run goes when ``nid`` fails: its own such edge's, else a blocked end's.

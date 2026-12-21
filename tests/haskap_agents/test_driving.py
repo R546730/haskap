@@ -4,7 +4,8 @@
 #   and what is left, and lets the run go on, leaves the next step a note, changes what is left of the
 #   plan or stops it; the approval mode decides whether a change is made at once or asked about, with
 #   the run paused; what cannot be done is said back to it; a step not done again without end; its own
-#   limits raised by itself only in Full auto; a look that fails, or a step gone quiet; and a run
+#   limits raised by itself only in Full auto; a look that fails, a step gone quiet or going round in
+#   circles (held only in Full auto); and a run
 #   started with the Experiments off driven by nobody.
 # Used by: pytest (scripts/run_tests.py collects it).
 
@@ -134,6 +135,34 @@ def test_it_looks_at_each_step_and_lets_a_plan_that_holds_run_on(home, monkeypat
     assert "# Report 0" in second.texts[0]
 
 
+# What it judges by is the project as it is now, its changed lines and new files: not the change as
+# the checks last took it (steps have run since), and little of an agent's own log.
+def test_it_is_shown_the_change_itself_as_it_is_now(tmp_path, monkeypatch):
+    from harness.host import graph
+    from tests.host.host_world import FIXED
+
+    w = World(tmp_path, monkeypatch, git=True)
+    w.script = {"coder": lambda n: act(workspace={"app.py": FIXED, "FINDINGS.md": "The cause is app.py\n"},
+                                       outputs={"log": ("data", "log.json", "x" * 9000)})}
+    w.host({"format": "haskap-host/1", "name": "t", "start": "code", "nodes": [
+        {"id": "code", "type": "entry", "entry": "coder", "entry_point": "solve"}],
+        "edges": [{"from": "code", "to": "end"}]}).start()
+    host = w.run_dir / graph.HOST_DIR
+    graph.write_json(host / "run.json", {"base": w.base})
+    old = host / "candidates" / "abc123"
+    old.mkdir(parents=True)
+    (old / "change.patch").write_text(
+        "diff --git a/old.txt b/old.txt\nnew file mode 100644\n--- /dev/null\n+++ b/old.txt\n"
+        "@@ -0,0 +1 @@\n+as it was\n", encoding="utf-8")
+    graph.write_json(host / "candidate.json", {"folder": str(old)})
+    told = driving.digest(w.run_dir, {"at": "code", "next": "end", "trail": ["code"],
+                                      "status": "completed", "outcome": "completed"})
+    assert "FINDINGS.md +1 -0" in told and "+The cause is app.py" in told
+    assert "-    return 'hello'" in told and "+    return 'hello, world'" in told
+    assert "as it was" not in told
+    assert "log.json" in told and "x" * driving.DATA_CHARS in told and "x" * 1000 not in told
+
+
 def test_a_note_goes_to_the_next_step(home, monkeypatch):
     d = Drive(home, monkeypatch, [_decide("note"), _decide("note", "The cookie was renamed.",
                                                             note="The cookie is now sid.")],
@@ -165,6 +194,33 @@ def test_in_ask_the_run_pauses_until_the_person_answers(home, monkeypatch):
     assert code == 200 and out["proposal"]["status"] == "approved"
     assert d.until_still()["trail"] == ["s1", "s2"]
     assert (d.w.run_dir / "host" / "workflow-v1.json").is_file()
+
+
+# A run reads as paused a moment before its process has ended, and is resumed only then: in Full auto
+# the change waits for that, or the run would stand still with its plan changed.
+def test_the_run_goes_on_only_once_its_process_has_ended(home, monkeypatch):
+    d = Drive(home, monkeypatch, [DROP], [_decide("go_on")], mode="full_auto")
+    ended: list[float] = []
+
+    class Proc:
+        """The run's process: there for a while after the run has stopped."""
+
+        def poll(self):
+            if (runs.describe(d.w.run_dir) or {}).get("state") == "running":
+                return None
+            ended.append(time.monotonic())
+            return 0 if ended[-1] - ended[0] > 0.4 else None
+
+    resume, busy = host_runs.resume, []
+
+    def checked(state, rid, body):
+        busy.append(host_runs._busy(rid))
+        host_runs._PROCS.pop(rid, None)
+        return resume(state, rid, body)
+
+    monkeypatch.setattr(host_runs, "resume", checked)
+    monkeypatch.setitem(host_runs._PROCS, d.w.run_id, (Proc(), "start"))
+    assert d.run()["trail"] == ["s1", "s2"] and busy == [False]
 
 
 def test_not_now_goes_on_as_planned(home, monkeypatch):
@@ -264,6 +320,18 @@ def test_a_stop_asks_in_ask_and_leaves_the_run_in_full_auto(home, monkeypatch, m
     assert len(d.notes) == (0 if mode == "full_auto" else 1)
 
 
+# After a step that failed (or checks that did not pass) the run is on its way to its end: it is told
+# that going on gives the person nothing to decide on, and only a change goes on with it.
+def test_it_is_told_when_going_on_would_end_the_run(home, monkeypatch):
+    d = Drive(home, monkeypatch, [_decide("go_on")])
+    d.w.script["claude-code"] = lambda n: act(status="failed")
+    d.run()
+    told = d.made[0].texts[0]
+    assert "If it goes on now, the run ends here, not completed" in told
+    assert "Steps this leaves out: s2: Write it up (researcher); s3: Polish (claude-code)." in told
+    assert "Then Haskap's checks" not in told
+
+
 def test_a_look_that_fails_never_holds_the_run(home, monkeypatch):
     d = Drive(home, monkeypatch, [("fail", "the plan is at its limit")], [("text", "Hm.")])
     assert d.run()["outcome"] == "completed"
@@ -287,6 +355,44 @@ def test_the_spending_limit(home, monkeypatch, mode, verdict, raised):
     d.driver.tick(wait=True)
     assert given == ([{"max_usd": 9}] if raised else [])
     assert len(d.made) == (1 if mode == "full_auto" else 0)
+
+
+# A step that goes round in circles is never quiet: it is looked in on by how many requests it made,
+# and held where it is in Full auto alone; the person is told in every mode.
+@pytest.mark.parametrize("mode", ["full_auto", "ask"])
+def test_a_step_that_goes_on_and_on_is_looked_in_on_and_held(home, monkeypatch, mode):
+    from datetime import UTC, datetime
+
+    from harness.entries import signals, steering
+
+    d = Drive(home, monkeypatch, [_decide("go_on")],
+              [_decide("stop", "It repeats the same checks, so I hold it here.")], mode=mode)
+    now = datetime.now(UTC).isoformat()
+    made = {"n": driving.BUSY_REQUESTS - 1}
+    monkeypatch.setattr(signals, "collect", lambda folder: {
+        "steps": {"s1": {"state": "working"}},
+        "events": [{"node": "s1", "kind": "step", "state": "working", "at": now},
+                   *({"node": "s1", "kind": "model", "at": now} for _ in range(made["n"]))]})
+    (d.w.run_dir / "host" / "workflow.json").write_text(__import__("json").dumps(FLOW), encoding="utf-8")
+
+    def tick():
+        d.driver._quiet_at.clear()
+        d.driver.tick(wait=True)
+        return len(d.made)
+
+    assert tick() == 0
+    made["n"] += 1
+    assert tick() == 1 and "after 60 model requests" in d.made[0].texts[0]
+    made["n"] = driving.BUSY_REQUESTS * 2 - 1
+    assert tick() == 1, "again only once that has doubled"
+    made["n"] += 1
+    assert tick() == 2 and d.notes == ["It repeats the same checks, so I hold it here."]
+    held = steering.held(d.w.run_dir, "s1")
+    assert (held["by"] == "haskap" and "repeats" in held["why"]) if mode == "full_auto" else held is None
+    # A held step is left alone.
+    made["n"] = driving.BUSY_REQUESTS * 4
+    if mode == "full_auto":
+        assert tick() == 2
 
 
 def test_a_step_gone_quiet_is_looked_in_on_once(home, monkeypatch):

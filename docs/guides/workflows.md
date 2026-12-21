@@ -267,7 +267,10 @@ to and says so; it also raises the run's spending limit when it finds the rest w
 modes both wait for you. One step is done at most three times, and your daily spending cap for keys
 holds in every mode.
 
-It also looks in on a step that has given no sign of life for ten minutes. If Haskap's window is
+It also looks in on a step that has given no sign of life for ten minutes, and on one that has made 60
+model requests without ending (and again at 120, 240 and on), which may be going round in circles. It
+lets it work on, gives it a note, or tells you; in Full auto it then holds the step where it is until
+you let it go on. If Haskap's window is
 closed, or a look fails, the run is never held: it goes on as planned. Each look is one short session
 on the conversation's model (`harness/haskap_agents/driving.py`). On the plan card, a step marked
 **May change** is one that depends on what the earlier ones find.
