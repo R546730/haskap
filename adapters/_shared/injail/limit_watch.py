@@ -293,7 +293,7 @@ def _windows_end(pids) -> None:
     k = _kernel()
     me = os.getpid()
     for _ in range(5):
-        parents, ours = _parents(), set(_job())
+        parents, ours = _parents(), _windows_jailed()
         found = [p for p in pids if p != me]
         grew = True
         while grew:

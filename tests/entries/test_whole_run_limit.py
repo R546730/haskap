@@ -218,22 +218,30 @@ def test_a_meter_that_cannot_be_reached_stops_nothing(tmp_path):
                            30) == (0, "")
 
 
-# Windows: a program a venv's launcher runs (as Bernstein's shim is run) finds the agents it
-# started, though the interpreter's own job, which the launcher makes, holds it alone.
+# Windows: a program a venv's launcher runs (as Bernstein's shim is run) finds and ends the
+# agents it started and their children, though the interpreter's own job, which the launcher
+# makes, holds it alone.
 @pytest.mark.skipif(not WINDOWS or sys.executable == getattr(sys, "_base_executable", ""),
                     reason="a venv's python.exe launcher on Windows")
 def test_on_a_venvs_launcher_it_finds_the_agents_it_started(tmp_path):
     import os
 
+    child_code = (f"import subprocess, time; "
+                  f"g = subprocess.Popen([{sys._base_executable!r}, '-c', 'import time; time.sleep(30)']); "
+                  "print(g.pid, flush=True); time.sleep(30)")
     code = (f"import subprocess, sys, time; sys.path.insert(0, {str(Path(limit_watch.__file__).parent)!r})\n"
             "import limit_watch\n"
-            f"p = subprocess.Popen([{sys._base_executable!r}, '-c', 'import time; time.sleep(30)'])\n"
-            "time.sleep(1)\n"
-            f"print(p.pid in limit_watch._job(), limit_watch.running({sys._base_executable!r}) == [p.pid])\n"
-            "p.kill()\n")
+            f"p = subprocess.Popen([{sys._base_executable!r}, '-c', {child_code!r}], stdout=subprocess.PIPE, text=True)\n"
+            "g_pid = int(p.stdout.readline())\n"
+            "time.sleep(0.5)\n"
+            "in_job = p.pid in limit_watch._job()\n"
+            f"found = {{p.pid, g_pid}} <= set(limit_watch.running({sys._base_executable!r}))\n"
+            "limit_watch.end(p.pid)\n"
+            "time.sleep(0.2)\n"
+            "print(in_job, found, limit_watch._runs(p.pid), limit_watch._runs(g_pid))\n")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60,
                          check=True, env={**os.environ, "PYTHONPATH": ""})
-    assert out.stdout.split() == ["False", "True"], (out.stdout, out.stderr)
+    assert out.stdout.split() == ["False", "True", "False", "False"], (out.stdout, out.stderr)
 
 
 # ------------------------------------------------------------------ jailed
