@@ -90,6 +90,10 @@ def test_codex_runs_them_so(tmp_path, monkeypatch):
     finally:
         model.close()
     assert r["text"] == "Planned."
+    # Its model is told it may ask so: in its slimmer request Codex forbids it, and GPT-6.1 Sol then
+    # took 15 requests for what took 3 (seen live).
+    sent = [x["body"] for x in model.requests if x["method"] == "POST"]
+    assert sent and all(b["parallel_tool_calls"] is True for b in sent)
 
 
 # The Anthropic stand-in, asking for the tools together and then answering.

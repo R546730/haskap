@@ -139,8 +139,8 @@ def test_on_an_openai_key_codex_plans_through_haskaps_proxy(world, tmp_path):
     # image, code-mode or sub-agent tool of its own.
     offered = _offered(seen[0]["body"])
     assert f"{NS}.note" in offered
-    assert not [n for n in offered if not n.startswith((NS + ".", "functions.list_mcp_resource",
-                                                       "functions.read_mcp_resource"))], offered
+    assert not [n for n in offered if not n.startswith((NS + ".", "list_mcp_resource",
+                                                       "read_mcp_resource"))], offered
     # The key is the proxy's, added there; the sandbox's token never reaches the provider.
     want = hashlib.sha256(("Bearer " + KEYS["OPENAI_API_KEY"]).encode()).hexdigest()
     assert all(x["auth_sha256"] == want for x in seen)

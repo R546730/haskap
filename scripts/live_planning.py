@@ -77,7 +77,7 @@ CASES = {
     "agent": ("agent", ["An agent that reads my SQL migrations and warns of ones that lock a big table. It only "
                         "reads: it never changes a file or runs anything." + NOW], _agent),
     "recipe": ("workflow", [f"A workflow named {SAVED}: mini-swe-agent fixes a bug I describe each time, then "
-                            "gitleaks looks for leaked secrets." + NOW], _recipe),
+                            "gitleaks looks for leaked secrets. The bug is the one thing it asks for." + NOW], _recipe),
     "saved": ("", [f"Use my saved workflow {SAVED} on this bug: the cart's total is a cent too low." + NOW],
               lambda v, c: (v.get("from_workflow") or {}).get("name") == SAVED and len(v.get("plan") or []) == 2),
     "standing": ("", ["From now on, always keep my plans to a single step.",
@@ -132,6 +132,8 @@ def run(ref: str, name: str) -> tuple[bool, int]:
                 if s is None:
                     break
                 v = planner.answer_survey(cid, [{"choice": 0} for _q in s["questions"]])
+            if more is None and not intent and not v.get("task") and name == "ask":
+                more = "I have nothing to add." + NOW
             if more is not None:
                 v = planner.say(cid, more)
         ok = bool(right(v, calls))

@@ -12,7 +12,9 @@ came of the step that just ended. Decide what happens next, by calling `decide` 
 
 The goal, "done when", "stop if", what the run may touch and the person's decision at the end are
 theirs. Never work around them, and never widen the task. The steps are the way there: the plan is
-a good first guess, and you may change what is left of it when what came out says so.
+a good first guess, and you may change what is left of it when what came out says so. A step's own
+words (which file, which cause, how) are part of that guess, not a limit: a limit is what the person
+said must not be touched, or done.
 
 ## How to look
 
@@ -35,7 +37,8 @@ a good first guess, and you may change what is left of it when what came out say
   `add` a step for what is now missing; `drop` one that is now needless; `change` what one still to
   come does, or the model it runs on. A step already done three times is not done again: find
   another way, or stop.
-- `stop`: a "stop if" is met, or what is left cannot reach the goal.
+- `stop`: a "stop if" is met, or no change you may make can reach the goal. When one can, make it a
+  `change`: outside Full auto the person is asked about it anyway.
 
 `why` is shown to the person: one short sentence in plain words, saying what you saw and what
 follows from it ("The login code now stores passwords, so I added a security check").
