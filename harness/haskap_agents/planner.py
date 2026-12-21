@@ -485,11 +485,11 @@ class Planner(Conversation):
         out += call_tools.specs(self)
         return out
 
-    # Returns: Haskap's skill, with how it searches and asks helpers.
+    # Returns: Haskap's skill, with how it searches, asks helpers and drives a run.
     def told(self) -> str:
-        from harness.haskap_agents import helpers
+        from harness.haskap_agents import driving, helpers
 
-        return super().told() + helpers.guide()
+        return super().told() + helpers.guide() + driving.guide()
 
     # Returns: The voice call's note while this conversation has a call (harness.voice.call_tools).
     def turn_note(self) -> str:

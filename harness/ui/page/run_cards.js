@@ -182,6 +182,8 @@ function rcBody(v, ctx){
   if (v.state === 'stopped') return set('stopped', ...rcResume(v, ctx, 'stopped'));
   if (v.state === 'interrupted') return set('interrupted', ...rcResume(v, ctx, 'interrupted'));
   if (v.state === 'paused' && v.reason === 'machine') return set('machine', ...rcMachine(v, ctx));
+  // (Haskap asks about a change to its plan: its message above holds the card.)
+  if (v.plan_asked) return null;
   if (v.state === 'paused') return set('paused', ...rcResume(v, ctx, 'paused'));
   if (v.failure) return set('failure', ...rcFailure(v, v.failure, ctx));
   // A run never starts again from its own card: Haskap starts runs from the conversation

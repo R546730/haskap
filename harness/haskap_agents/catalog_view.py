@@ -372,6 +372,12 @@ def check_plan(steps, connection: str | None = None,
         if connection:
             row["works_here"] = works_on(e.manifest, connection)
         out.append(row)
+    # (A step the plan expects, depending on what the ones before it find: harness.haskap_agents
+    # .driving. Never the first.)
+    given = {n: s for n, s in enumerate(steps, 1) if isinstance(s, dict)}
+    for row in out:
+        if row["n"] > 1 and given[row["n"]].get("expected") is True:
+            row["expected"] = True
     return out, problems
 
 

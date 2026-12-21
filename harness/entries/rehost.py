@@ -20,7 +20,9 @@
 # per distinct instructions and tools (a client's side requests, such as a title, have their
 # own), each continued, never re-sent: a request whose messages begin with what the
 # conversation holds (compared as ``_norm``) carries only what is new (the results of the
-# calls it was given, or a new message, which starts the next turn); anything else (a
+# calls it was given, or a new message, which starts the next turn). A client that leaves the
+# model's last plain reply out of its history and asks again (mini-swe-agent, of a reply that
+# called no tool) is continued too: the session holds that reply. Anything else (a
 # rewritten history) starts its session again, given the history as a transcript. Pictures
 # a user message gives inline (a data: URL or a base64 source) are given to the plan's turn
 # as files of its own, as the plan's runtime takes them; a linked picture is never fetched.
@@ -589,9 +591,9 @@ class Conversation:
     # Errors: RehostError when the turn fails (429 for a plan limit, else 502).
     def answer(self, req: Request) -> Turn:
         rest = req.messages
-        held = [_norm(m) for m in rest[:len(self._held)]]
-        if self._session is not None and held == self._held and len(rest) > len(self._held):
-            new = rest[len(self._held):]
+        kept = self._kept(rest) if self._session is not None else 0
+        if kept:
+            new = rest[kept:]
         else:
             self._start(req)
             new = rest
@@ -616,6 +618,19 @@ class Conversation:
         self._held = [_norm(m) for m in rest] + [_norm(Msg("assistant", turn.content,
                                                            turn.calls))]
         return turn
+
+    # Returns: How many of ``rest``, a request's messages, the session holds already (0: it does
+    #   not go on from them): all it holds, or all but the model's last reply when that was plain
+    #   text and a new message stands in its place.
+    def _kept(self, rest: list[Msg]) -> int:
+        n, held = len(self._held), [_norm(m) for m in rest[:len(self._held)]]
+        if len(rest) > n and held == self._held:
+            return n
+        last = self._held[-1] if n > 1 else None
+        if last and last[0] == "assistant" and not last[2] and len(rest) >= n \
+                and held[:-1] == self._held[:-1] and rest[n - 1].role == "user":
+            return n - 1
+        return 0
 
     def _next(self, protocol: str) -> Turn:
         try:

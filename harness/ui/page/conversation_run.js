@@ -76,6 +76,7 @@ button.cr-step{cursor:pointer}button.cr-step:hover{background:var(--panel)}
 .cr-card-body{padding:10px 12px;max-height:440px;overflow:auto;min-width:0}
 .cr-card-body .res-card{border:0;padding:0;background:none}.cr-card-body .res-card > .res-head{display:none}
 .cr-prop{border:1px solid var(--line);border-radius:min(10px,var(--r-cap));background:var(--raised);padding:10px 12px;display:grid;gap:6px;margin-top:8px}
+.cr-prop .cr-prop-changes{margin:0;padding-inline-start:18px;display:grid;gap:3px;overflow-wrap:anywhere}
 .cr-prop .cr-prop-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .cr-prop[data-status=approved]{border-color:var(--st-completed)}
 `;
@@ -120,7 +121,27 @@ function crStepName(v, node){
 function crPropTitle(p){
   if ((p.kind || 'agent') === 'agent') return T('Add {name} after {after}', {name: p.name, after: p.after_name});
   if (p.kind === 'machine') return T('Run “{step}” on {machine}', {step: p.step_name, machine: p.machine_name});
+  if (p.kind === 'plan') return T('Change the plan');
+  if (p.kind === 'stop') return T('Stop the run here');
   return T('Run “{step}” on {model}', {step: p.step_name, model: crModel(p.model)});
+}
+
+// One change to a plan Haskap would make while it drives the run (harness.host.replan's), in a line.
+function crPlanChange(c){
+  const step = c.name || c.step;
+  return c.kind === 'add' ? T('Add “{step}”', {step}) : c.kind === 'drop' ? T('Leave out “{step}”', {step})
+    : c.kind === 'redo' ? T('Do “{step}” again: {note}', {step, note: c.note || ''})
+    : T('Change “{step}”: {what}', {step, what: c.does || crModel(c.model)});
+}
+// What Haskap decided as it drove run v (v.driving: harness.host.live_driving), one quiet line; ''
+// for what its own message in the chat says already.
+function crDrove(v, d){
+  const step = crStepName(v, d.at);
+  if (d.kind === 'on') return '✓ ' + T('Haskap checked {step}: {why}', {step, why: d.words || ''});
+  if (d.kind === 'note') return '✓ ' + T('Haskap left a note for {step}: “{note}”', {step: crStepName(v, d.to), note: d.note || ''});
+  if (d.kind === 'limit') return '· ' + (d.what === 'changes' ? T('Haskap may now change this plan up to {n} times', {n: d.to}) : T('Haskap raised the spending limit to {max}', {max: money(d.to)}));
+  if (d.kind === 'late' && d.why) return '· ' + T('Haskap could not check {step}, so the run went on', {step});
+  return '';
 }
 
 // Returns: The run's quiet notes, [{at (epoch seconds), el}]: each step's end ("✓ gitleaks
@@ -157,9 +178,13 @@ function crNotes(v, events, proposals, live){
   // A step sent back by a check and fixed ("✗ 1 of 6 tests failed · sent back to Claude Code
   // (try 1 of 2)", then "✓ Claude Code fixed it": harness.ui.run_finish.retries_of).
   for (const r of v.retries || []) note(r.at, r.text, r.tone || '');
+  for (const d of v.driving || []) { const said = crDrove(v, d); if (said) note(d.ts, said); }
   for (const p of proposals || []) {
-    if (!p.decided_at || p.status === 'not_now') continue;
-    if (p.status === 'approved') note(p.decided_at, '✓ ' + ((p.kind || 'agent') === 'agent' ? T('You added {name} after {after}', {name: p.name, after: p.after_name})
+    if (!p.decided_at || (p.status === 'not_now' && p.kind !== 'plan')) continue;
+    if (p.kind === 'plan' && p.status !== 'refused') note(p.decided_at, p.status === 'not_now' ? '· ' + T('You kept the plan')
+      : '✓ ' + (p.decided_by === 'haskap' ? T('Haskap changed the plan') : T('You changed the plan')) + ': ' + (p.changes || []).map(crPlanChange).join(' · '));
+    else if (p.kind === 'stop' && p.status === 'approved') note(p.decided_at, '· ' + T('Stopped'));
+    else if (p.status === 'approved') note(p.decided_at, '✓ ' + ((p.kind || 'agent') === 'agent' ? T('You added {name} after {after}', {name: p.name, after: p.after_name})
       : p.kind === 'machine' ? T('You moved “{step}” to {machine}', {step: p.step_name, machine: p.machine_name})
       : T('“{step}” now runs on {model}', {step: p.step_name, model: crModel(p.model)})));
     else if (p.status === 'refused') note(p.decided_at, '✗ ' + T('Not changed: {why}', {why: sentence(p.why)}), 'bad');
@@ -172,7 +197,8 @@ function crNotes(v, events, proposals, live){
       note(now, '● ' + (who.length === 1 ? plural(asking.length, T('{who} has a question', {who: who[0]}), T('{who} has questions', {who: who[0]}))
         : T('{who} and {last} each have a question', {who: who.slice(0, -1).join(', '), last: who[who.length - 1]})) + ' · '
         + T('the run waits for your answers'), 'live');
-    } else for (const [node] of Object.entries(began)) note(now, '● ' + T('{step} is working…', {step: crStepName(v, node)}), 'live');
+    } else if (v.looking) note(now, '● ' + T('Haskap is checking what came out…'), 'live');
+    else for (const [node] of Object.entries(began)) note(now, '● ' + T('{step} is working…', {step: crStepName(v, node)}), 'live');
   }
   return out;
 }
@@ -204,7 +230,7 @@ function crPlace(msgs, rows){
 // paused is only paused.
 function crWaits(v){
   return v.state === 'waiting' || (v.asking || []).length > 0 || !!v.browser_approval
-    || (v.state === 'paused' && !v.left && !v.scheduled && !!(v.budget || v.plan_limit || v.reason === 'machine' || (v.connect || []).length));
+    || (v.state === 'paused' && !v.left && !v.scheduled && !!(v.budget || v.plan_limit || v.reason === 'machine' || v.plan_asked || (v.connect || []).length));
 }
 
 // Returns: run v's state as page/status.js draws it.
@@ -711,12 +737,18 @@ function crPropFill(card, rec){
   if (!rec) { card.append(el('span', 'dim', T('Reading the proposal…'))); return; }
   card.dataset.status = rec.status;
   card.append(el('b', null, crPropTitle(rec)));
+  // (Haskap's own while it drives the run: its message above says why.)
+  const drives = rec.kind === 'plan' || rec.kind === 'stop';
+  if (rec.kind === 'plan') { const ul = el('ul', 'cr-prop-changes'); ul.dataset.part = 'plan-changes'; for (const c of rec.changes || []) ul.append(el('li', null, crPlanChange(c))); card.append(ul); }
   const why = (rec.kind || 'agent') === 'agent' ? T('It looks at what that step made and passes it on, or sends it back with what to change, at most twice.')
     : rec.kind === 'machine' ? T('Same controls there; what it makes comes back checked.') : T('The rest of the plan stays as it is.');
-  card.append(el('span', 'dim', (rec.why ? sentence(rec.why) + ' ' : '') + why));
+  if (!drives) card.append(el('span', 'dim', (rec.why ? sentence(rec.why) + ' ' : '') + why));
+  else if (rec.status === 'open') card.append(el('span', 'dim', T('The run is paused until you answer.')));
   if (rec.status === 'open') {
     const row = el('div', 'cr-prop-acts'), out = el('span', 'dim'); out.setAttribute('role', 'status');
-    for (const [dec, words, cls] of [['approve', T('Apply'), 'primary small'], ['not_now', T('Not now'), 'ghost small']]) {
+    for (const [dec, words, cls] of rec.kind === 'plan' ? [['approve', T('Change it'), 'primary small'], ['not_now', T('Keep the plan'), 'ghost small']]
+      : rec.kind === 'stop' ? [['approve', T('Stop here'), 'primary small'], ['not_now', T('Go on'), 'ghost small']]
+      : [['approve', T('Apply'), 'primary small'], ['not_now', T('Not now'), 'ghost small']]) {
       const b = el('button', cls, words); b.type = 'button'; b.dataset.decision = dec;
       b.onclick = async () => { for (const x of row.querySelectorAll('button')) x.disabled = true;
         const r = await post('/api/entry-runs/' + encodeURIComponent(card.dataset.run) + '/proposal', {id: rec.id, decision: dec}).catch(e => reachError(e));
@@ -726,7 +758,7 @@ function crPropFill(card, rec){
       row.append(b);
     }
     row.append(out); card.append(row);
-  } else card.append(el('span', rec.status === 'refused' ? 'problem' : 'dim', {approved: T('Applied.'), not_now: T('Not now.'),
+  } else card.append(el('span', rec.status === 'refused' ? 'problem' : 'dim', {approved: rec.kind === 'stop' ? T('Stopped') : T('Applied.'), not_now: drives ? T('The plan was kept.') : T('Not now.'),
     refused: T('Not changed: {why}', {why: sentence(rec.why)})}[rec.status] || rec.status));
 }
 

@@ -74,6 +74,7 @@ TOPICS = ("access", "connections", "crews")
 # (the page hides it too). docs/guides/crews.md is Crews'; an "experiments" section elsewhere (the
 # install guide's) names them as well. "crews" leaves the check and propose topics then.
 EXPERIMENT_DOCS = ("docs/guides/crews.md",)
+EXPERIMENT_SECTIONS = (("docs/guides/workflows.md", "haskap-drives-the-run"),)
 
 
 # Returns: Whether the Experiments are on (an unreadable state counts as off: Help hides an
@@ -89,7 +90,8 @@ def _experiments_on() -> bool:
 
 # Returns: Whether documentation section ``s`` is an Experiment feature's, hidden while off.
 def _experiment_section(s: dict) -> bool:
-    return s["path"] in EXPERIMENT_DOCS or s["anchor"] == "experiments"
+    return (s["path"] in EXPERIMENT_DOCS or s["anchor"] == "experiments"
+            or (s["path"], s["anchor"]) in EXPERIMENT_SECTIONS)
 
 
 # Returns: The check topics offered now (``crews`` only while the Experiments are on).

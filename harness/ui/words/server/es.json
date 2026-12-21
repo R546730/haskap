@@ -2665,5 +2665,6 @@
  "No files or commands.": "Sin archivos ni comandos.",
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "Solo las herramientas de Haskap: leer el catálogo, buscar en la web, preguntar a ayudantes y dar su veredicto.",
  "Search the web": "Buscar en la web",
- "the report's sources{#shown on the call's stage}": "las fuentes del informe"
+ "the report's sources{#shown on the call's stage}": "las fuentes del informe",
+ "Paused before {step}, for Haskap's change to the plan.": "En pausa antes de {step}, por el cambio de Haskap al plan."
 }

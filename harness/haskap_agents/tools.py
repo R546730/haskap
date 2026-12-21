@@ -363,6 +363,9 @@ PLAN_STEP = _obj({"entry": {**_STR, "description": "The catalog entry (a skill p
                             "id from list_agents) that does this step"},
                   "uses": {"type": "array", "items": {"type": "integer"},
                            "description": "Earlier step numbers whose results it takes"},
+                  "expected": {"type": "boolean", "description": (
+                      "True for a later step whose need or content depends on what earlier steps "
+                      "find, so it may still change as the run goes; left out for a firm one")},
                   "memory": {"type": "array", "items": {"type": "string"},
                              "description": "Ids of facts from what Haskap remembers about "
                              "the project (\"m12\") this step needs; Haskap adds their text "

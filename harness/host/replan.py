@@ -1,0 +1,228 @@
+# harness/host/replan.py
+# Purpose: Changes a run's plan part way: from its workflow (haskap-host/1, as data), the step that
+#   just ended and what was to come next, a new workflow and the step the run now goes to. A step can
+#   be put in, left out, done again, or told to do something else. What has run is never changed: a
+#   finished step's results stay, and only a step still to run is left out or changed (doing one
+#   again runs it once more, with why added to its task).
+# Used by: harness.ui.run_changes (a change Haskap proposes while it drives a run, applied by the
+#   approval mode or the person), tests/host/test_replan.py.
+#
+# A change: {"kind": "add", "node" (a host workflow node, as data), "after" (a step still to run;
+# "" or one that has run: right now)} | {"kind": "drop", "step"} | {"kind": "redo", "step" (one that has run),
+# "note"} | {"kind": "change", "step", "does"?, "model"?}. The goal, the checks at the end and the
+# person's decision are no step's, so no change reaches them.
+
+from __future__ import annotations
+
+import copy
+import re
+
+from harness.host import workflow as hw
+
+KINDS = ("add", "drop", "redo", "change")
+# The nodes that do the plan's work (a check, a decision and an end are not the plan's steps).
+WORK = ("entry", "agent", "extracted")
+_WELL = {"completed", "accept", "passed"}
+# A plan step's task says what it does after this (harness.haskap_agents.planner.plan_to_workflow).
+_DOES = re.compile(r"(This step: )(.*?)(?=\n\n|\Z)", re.DOTALL)
+
+
+class ReplanError(ValueError):
+    """A change that cannot be made, in plain words."""
+
+
+def _node(wf: dict, nid: str) -> dict | None:
+    return next((n for n in wf["nodes"] if n.get("id") == nid), None)
+
+
+def _work(wf: dict, nid: str, what: str) -> dict:
+    n = _node(wf, nid)
+    if n is None or n.get("type") not in WORK:
+        raise ReplanError(f"{nid or 'nothing'} is not a step of this plan, so it cannot be {what}")
+    return n
+
+
+# Returns: (the edges taken from step ``nid`` when it went well, those taken otherwise).
+def _ways(wf: dict, nid: str) -> tuple[list[dict], list[dict]]:
+    mine = [e for e in wf["edges"] if e.get("from") == nid]
+    well = [e for e in mine if set(e.get("when") or ()) & _WELL] or [
+        e for e in mine if not e.get("when")]
+    return well, [e for e in mine if not any(e is w for w in well)]
+
+
+# Returns: The step (or end) workflow ``wf`` goes on to from ``nid`` when it went well.
+def onward(wf: dict, nid: str) -> str:
+    well, _ = _ways(wf, nid)
+    return str(well[0]["to"]) if well else hw.END
+
+
+# Returns: ``wf``'s steps still to run after ``trail`` (the nodes that have run), in the order they
+#   would run from ``nxt``: their ids.
+def remaining(wf: dict, nxt: str) -> list[str]:
+    out, at = [], nxt
+    while at and at != hw.END and at not in out:
+        n = _node(wf, at)
+        if n is None:
+            break
+        out.append(at)
+        at = onward(wf, at)
+    return [i for i in out if _node(wf, i)["type"] in WORK]
+
+
+# Makes ``changes`` (in order) to workflow ``wf`` after step ``at`` ended, ``trail`` the nodes that
+#   have run and ``nxt`` the one the run was going to.
+# Returns: (the new workflow, as data, checked; the node the run goes to now).
+# Errors: ReplanError for a change that cannot be made, naming why.
+def replan(wf: dict, *, at: str, nxt: str, trail: list[str], changes: list[dict]
+           ) -> tuple[dict, str]:
+    out, route = copy.deepcopy(wf), nxt
+    # The step last put in after each one: the next put in after the same one follows it, so they
+    # run in the order given.
+    last: dict[str, str] = {}
+    if not changes:
+        raise ReplanError("say what changes")
+    if sum(c.get("kind") == "redo" for c in changes) > 1:
+        raise ReplanError("do one step again at a time")
+    for c in changes:
+        kind = c.get("kind")
+        if kind == "add":
+            route = _add(out, c, at, route, last)
+        elif kind == "drop":
+            route = _drop(out, str(c.get("step") or ""), trail, route)
+        elif kind == "redo":
+            route = _redo(out, c, at, trail)
+        elif kind == "change":
+            _change(out, c, trail)
+        else:
+            raise ReplanError(f"{kind!r} is not a change; one of: {', '.join(KINDS)}")
+    try:
+        return hw.parse(out).dump(), route
+    except hw.HostWorkflowError as exc:
+        raise ReplanError("; ".join(exc.problems)) from None
+
+
+# Puts ``c``'s node in after its step, or right after ``at`` when that one is not to come any more
+#   (behind it, the run would never get there); behind the ones put in there before it (``last``: the
+#   newest by step, kept here). Returns: where the run goes now.
+def _add(wf: dict, c: dict, at: str, route: str, last: dict[str, str]) -> str:
+    node = copy.deepcopy(c.get("node") or {})
+    if node.get("type") not in WORK or not node.get("id"):
+        raise ReplanError("a step put in needs an entry or an agent")
+    taken = {n["id"] for n in wf["nodes"]}
+    base, k = str(node["id"])[:44], 2
+    while node["id"] in taken:
+        node["id"], k = f"{base}-{k}", k + 1
+    nid, asked = node["id"], str(c.get("after") or at)
+    if _node(wf, asked) is None:
+        raise ReplanError(f"{asked} is not a step of this plan, so nothing is put in after it")
+    later = asked in remaining(wf, route)
+    if not later and _node(wf, asked)["type"] in WORK:
+        asked = at
+    after = last.get(asked, asked)
+    here = _node(wf, after)
+    if here["type"] == "check":
+        # After Haskap's checks did not pass: it mends the work, and they run once more.
+        target, bad = after, _failure(wf, after)
+    elif here["type"] in WORK:
+        target, bad = onward(wf, after), _failure(wf, after)
+        for e in _ways(wf, after)[0]:
+            e["to"] = nid
+    else:
+        raise ReplanError(f"nothing is put in after {after}")
+    node["inputs"] = list(dict.fromkeys([*(node.get("inputs") or []), asked, after]))
+    node["inputs"] = [i for i in node["inputs"] if i == nid or i in taken]
+    wf["nodes"].append(node)
+    well = ["passed"] if node.get("check") else ["completed"]
+    wf["edges"] += [{"from": nid, "to": target, "when": well}, {"from": nid, "to": bad}]
+    if here["type"] == "check":
+        # (Its way in, taken now by the run's new route; if the checks fail again, once more.)
+        first = next(i for i, e in enumerate(wf["edges"]) if e.get("from") == after)
+        wf["edges"].insert(first, {"from": after, "to": nid, "when": ["failed"], "max": 1})
+    # Haskap's checks and the person's decision look at what it made too.
+    for n in wf["nodes"]:
+        if n["type"] == "person" or (n["type"] == "check" and not node.get("check")):
+            n["of"] = [*(n.get("of") or []), nid]
+    wf["max_steps"] = min(int(wf.get("max_steps") or hw.DEFAULT_MAX_STEPS) + 2, hw.HARD_MAX_STEPS)
+    last[asked] = nid
+    return nid if after == at and not later else route
+
+
+# Returns: Where the run goes when ``nid`` fails: its own such edge's, else a blocked end's.
+def _failure(wf: dict, nid: str) -> str:
+    _well, other = _ways(wf, nid)
+    if other:
+        return str(other[-1]["to"])
+    end = next((n["id"] for n in wf["nodes"] if n["type"] == "end"
+                and n.get("outcome") == "external_blocker"), None)
+    if end is None:
+        end = "blocked"
+        wf["nodes"].append({"id": end, "type": "end", "outcome": "external_blocker",
+                            "detail": "A step of the plan could not finish: it failed or was "
+                                      "stopped."})
+    return end
+
+
+# Leaves step ``nid`` out. Returns: where the run goes now.
+def _drop(wf: dict, nid: str, trail: list[str], route: str) -> str:
+    _work(wf, nid, "left out")
+    if nid in trail:
+        raise ReplanError(f"{nid} has run already, so it is not left out")
+    left = [n for n in wf["nodes"] if n["type"] in WORK and n["id"] != nid]
+    if not left:
+        raise ReplanError("it is the plan's only step")
+    to = onward(wf, nid)
+    wf["edges"] = [e for e in wf["edges"] if e.get("from") != nid]
+    for e in wf["edges"]:
+        if e.get("to") == nid:
+            e["to"] = to
+    if wf.get("start") == nid:
+        wf["start"] = to
+    wf["nodes"] = [n for n in wf["nodes"] if n["id"] != nid]
+    for n in wf["nodes"]:
+        for key in ("inputs", "of"):
+            if nid in (n.get(key) or []):
+                n[key] = [i for i in n[key] if i != nid]
+        if isinstance(n.get("check"), dict) and nid in (n["check"].get("of") or []):
+            n["check"]["of"] = [i for i in n["check"]["of"] if i != nid]
+        if n["type"] in ("check", "person") and not n.get("of"):
+            n["of"] = [left[-1]["id"]]
+    return to if route == nid else route
+
+
+# Has step ``c["step"]`` done again, told why. Returns: it, where the run goes now.
+def _redo(wf: dict, c: dict, at: str, trail: list[str]) -> str:
+    nid, note = str(c.get("step") or at), str(c.get("note") or "").strip()
+    node = _work(wf, nid, "done again")
+    if nid not in trail:
+        raise ReplanError(f"{nid} has not run yet: change it instead")
+    if not note:
+        raise ReplanError("say what the step should do differently this time")
+    node["task"] = f"{node.get('task') or ''}\n\nThis step is done again: {note}".strip()
+    if at != nid and at not in (node.get("inputs") or []) and _node(wf, at)["type"] != "end":
+        node["inputs"] = [*(node.get("inputs") or []), at]
+    more = 1 + len(remaining(wf, nid))
+    wf["max_steps"] = min(int(wf.get("max_steps") or hw.DEFAULT_MAX_STEPS) + more,
+                          hw.HARD_MAX_STEPS)
+    return nid
+
+
+# Changes what step ``c["step"]``, still to run, does or the model it runs on.
+def _change(wf: dict, c: dict, trail: list[str]) -> None:
+    nid = str(c.get("step") or "")
+    node = _work(wf, nid, "changed")
+    if nid in trail:
+        raise ReplanError(f"{nid} has run already: have it done again instead")
+    does, model = str(c.get("does") or "").strip(), str(c.get("model") or "").strip()
+    if not does and not model:
+        raise ReplanError("say what the step does now, or the model it runs on")
+    if does:
+        task = str(node.get("task") or "")
+        node["task"] = _DOES.sub(lambda m: m.group(1) + does, task, count=1) \
+            if _DOES.search(task) else f"{task}\n\nThis step: {does}".strip()
+        node["label"] = does
+        node.pop("title", None)
+    if model:
+        node["model"] = model
+
+
+__all__ = ("KINDS", "WORK", "ReplanError", "onward", "remaining", "replan")

@@ -2662,5 +2662,6 @@
  "No files or commands.": "Dosya veya komut yok.",
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "Yalnızca Haskap'in araçları: kataloğu okumak, web'de aramak, yardımcılara sormak ve değerlendirmesini vermek.",
  "Search the web": "Web'de ara",
- "the report's sources{#shown on the call's stage}": "raporun kaynakları"
+ "the report's sources{#shown on the call's stage}": "raporun kaynakları",
+ "Paused before {step}, for Haskap's change to the plan.": "{step} öncesinde, Haskap'in plan değişikliği için duraklatıldı."
 }

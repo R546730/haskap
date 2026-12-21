@@ -592,13 +592,14 @@ class HostPaused(AuditEvent):
     """A host workflow stopped at a safe point with its state kept: waiting for a person's
     decision at ``node`` (``reason`` person, with the question), paused by the owner
     between nodes (``reason`` owner), before a step its allowance could not admit
-    (``reason`` budget, with why in ``question``: raise the allowance and resume), or before
+    (``reason`` budget, with why in ``question``: raise the allowance and resume), before
     a step whose machine is gone or no longer fits it (``reason`` machine, with why and where
-    else it could run in ``question``: resume it there)."""
+    else it could run in ``question``: resume it there), or after a step, for Haskap's change to
+    the plan (``reason`` plan: harness.host.live_driving)."""
 
     EVENT = "host_paused"
     node: str
-    reason: Literal["person", "owner", "budget", "machine"]
+    reason: Literal["person", "owner", "budget", "machine", "plan"]
     question: str = ""
 
 

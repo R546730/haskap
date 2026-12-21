@@ -130,6 +130,30 @@ def test_a_new_message_after_a_finished_turn_starts_the_next_turn():
     assert len(made) == 1 and s.turns == ["Make hello.txt", "And now?"]
 
 
+# mini-swe-agent leaves a reply that called no tool out of its history and says so in its place: the
+# same session goes on. Started again instead, the model knew only a transcript, looked at everything
+# anew and said it was done again, 120 times over (seen live).
+def test_a_plain_reply_left_out_of_the_history_goes_on_in_the_same_session():
+    conv, made = _conv(("call", "bash", {"command": "ls"}), ("text", "All done."),
+                       ("call", "bash", {"command": "echo SUBMIT"}), ("text", "x"))
+    msg = _ask(conv, _req(SYSTEM, TASK))["choices"][0]["message"]
+    result = {"role": "tool", "tool_call_id": msg["tool_calls"][0]["id"], "content": "a.py"}
+    assert _ask(conv, _req(SYSTEM, TASK, msg, result))["choices"][0]["message"]["content"] == "All done."
+    wrong = {"role": "user", "content": "No tool calls found. To end, run: echo SUBMIT"}
+    again = _ask(conv, _req(SYSTEM, TASK, msg, result, wrong))["choices"][0]["message"]
+    assert json.loads(again["tool_calls"][0]["function"]["arguments"]) == {"command": "echo SUBMIT"}
+    assert len(made) == 1 and made[0][1].turns == ["Make hello.txt", wrong["content"]]
+    # Its next request goes on from there as well.
+    done = {"role": "tool", "tool_call_id": again["tool_calls"][0]["id"], "content": ""}
+    _ask(conv, _req(SYSTEM, TASK, msg, result, wrong, again, done))
+    assert len(made) == 1
+    # The same request sent again (a client's retry) is no message in its place: it starts anew.
+    conv, made = _conv(("text", "a"), ("text", "b"))
+    conv.answer(_req(SYSTEM, TASK))
+    conv.answer(_req(SYSTEM, TASK))
+    assert len(made) == 2
+
+
 def test_a_rewritten_history_starts_a_new_session_with_a_transcript():
     conv, made = _conv(("text", "a"), ("text", "b"))
     conv.answer(_req(SYSTEM, TASK))

@@ -402,13 +402,15 @@ def _working_patch(ws: Path, base: str) -> str:
 #   checks took, host/candidates/<id>/change.patch; "working_copy": host/workspace against the
 #   run's base; "" for none), "source_words", "files" (parse_patch), "added", "removed",
 #   "truncated" (the patch was longer than MAX_PATCH_BYTES), "why" (when there is none)}.
-def change_of(run_dir: Path) -> dict:
+#   ``now``: the working copy as it is, never the change as the checks last took it (steps may
+#   have run since).
+def change_of(run_dir: Path, *, now: bool = False) -> dict:
     from harness.host import graph
 
     run_dir = Path(run_dir)
     host = run_dir / graph.HOST_DIR
     patch, source, truncated = "", "", False
-    cand = graph.read_json(host / "candidate.json")
+    cand = None if now else graph.read_json(host / "candidate.json")
     folder = Path(str(cand.get("folder") or "")) if isinstance(cand, dict) else None
     if folder is not None and str(folder):
         got = _read_inside(run_dir, folder / "change.patch", MAX_PATCH_BYTES)

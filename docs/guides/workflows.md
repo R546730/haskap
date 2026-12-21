@@ -240,6 +240,41 @@ finish on another connection. An account a step needs offers **Connect**. A
 step that failed says why, with **Fix it and try again**, **Show me what it
 printed** and **Stop here**.
 
+### Haskap drives the run
+
+An [Experiment](../install/sizes.md#experiments): off until you install the Experiments.
+
+A plan is a good first guess. While it runs, Haskap looks at what came of each step before the next
+one starts, and judges it by the goal, **Done when** and **Stop if**. Then it does one of these:
+
+* lets the run go on, which is the usual answer; the chat shows a quiet line saying what it saw;
+* leaves the next step a note with something that step would not see by itself;
+* changes what is left of the plan: does a step again with what to do differently, adds one, leaves
+  one out, or changes what a later one does or the model it runs on;
+* stops, when a **Stop if** is met or the goal cannot be reached.
+
+Your approval mode decides how much it does alone. In **Full auto** it makes the change itself, says
+so in the chat, and the run goes on. In **Ask** and **Checks pass** the run pauses and a card in the
+chat asks you: **Change it** or **Keep the plan**. A step that can act in the real world (rated
+very high risk), or that asks you to confirm its use, is asked about in every mode. So is anything
+that would need something from you: Haskap adds only steps whose entry is installed and connected.
+
+What never changes: the goal, Haskap's checks at the end and your decision, and a step that has run.
+Every plan the run had is kept in its folder (`host/workflow-v1.json` and on).
+
+Haskap may change a run's plan five times. In Full auto it raises that number itself when it needs
+to and says so; it also raises the run's spending limit when it finds the rest worth it. In the other
+modes both wait for you. One step is done at most three times, and your daily spending cap for keys
+holds in every mode.
+
+It also looks in on a step that has given no sign of life for ten minutes, and on one that has made 60
+model requests without ending (and again at 120, 240 and on), which may be going round in circles. It
+lets it work on, gives it a note, or tells you; in Full auto it then holds the step where it is until
+you let it go on. If Haskap's window is
+closed, or a look fails, the run is never held: it goes on as planned. Each look is one short session
+on the conversation's model (`harness/haskap_agents/driving.py`). On the plan card, a step marked
+**May change** is one that depends on what the earlier ones find.
+
 ### Keys for runs
 
 Some work needs a run's own code to call a service with your key: a data-collection script
