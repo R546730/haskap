@@ -18,8 +18,7 @@
 # the first step finds is what "stop if" names). Then the approval mode: "full_auto" (the default)
 # or "ask" (the run pauses and the script answers Change it, as a person would), and the entry that
 # does the steps (default mini-swe-agent). The project, the conversation and the run are kept in a
-# temporary folder (printed). Use a HASKAP_HOME of its own: it sets the approval mode and turns the
-# Experiments on there.
+# temporary folder (printed). Use a HASKAP_HOME of its own: it sets the approval mode there.
 
 from __future__ import annotations
 
@@ -130,13 +129,11 @@ def main(ref: str, scenario: str, mode: str, entry: str) -> int:
     project = tmp / "project"
     make_project(project)
 
-    from harness import experiments
     from harness.config import load_config
     from harness.haskap_agents import conversation, driving
     from harness.runtime import approval_settings
     from harness.runtime.run_env import subprocess_env
 
-    experiments._mark(True)
     approval_settings.save(mode)
     store = conversation.store
     conversation.store = lambda root=None: store(root if root is not None else tmp / "agents")

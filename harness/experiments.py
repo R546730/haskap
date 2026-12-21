@@ -1,12 +1,11 @@
 # harness/experiments.py
 # Purpose: Haskap's Experiments: Crews (working with people you trust, each on their own Haskap)
-#   voice calls in a group chat, and Haskap driving a run live (harness.haskap_agents.driving), the
-#   weaker parts still being shaped, installed only when the
+#   and voice calls in a group chat, the weaker parts still being shaped, installed only when the
 #   person chooses them: on the install-size step of the desktop app's first start (or
 #   `./setup.sh --experiments`), or later from Settings, System, Experiments. Installing them
 #   downloads what voice calls speak and show with (the pinned voices: harness.voice.speech; the
 #   stage's drawing and slide tools: harness.voice.stage; voice input first when it is missing)
-#   and marks them installed; Crews and live driving need no download of their own. Until they are installed, and
+#   and marks them installed; Crews needs no download of its own. Until they are installed, and
 #   after Turn off, the page shows neither (no Crews section, no Make it a crew, no voice call
 #   button) and their routes refuse (harness.ui.server). Turn off keeps what was downloaded, so
 #   turning them on again is at once.
@@ -25,8 +24,8 @@ from pathlib import Path
 from harness.runtime import file_lock
 
 ID = "experiments"
-NAME = "Experiments: Crews, voice calls and live driving"
-FEATURE = "Crews, voice calls in a group chat and Haskap driving a run live, still being shaped"
+NAME = "Experiments: Crews and voice calls"
+FEATURE = "Crews and voice calls in a group chat, still being shaped"
 
 
 # Where whether they are on is kept: with the person's settings.

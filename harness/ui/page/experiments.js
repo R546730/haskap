@@ -42,10 +42,7 @@ async function experimentsCard(){
     feature('calls', T('Voice calls'), [T('Talk with Haskap and the agents in a group chat; your voice cuts anyone off.'),
       T('Voices made on this computer, with captions.'),
       T('A stage where Haskap draws and shows slides while you talk.'),
-      T('Starts from the round button by the message box, in voice mode.')]),
-    feature('driving', T('Haskap drives the run'), [T('After each step, Haskap checks what came out against your goal. It can leave the next step a note, change the rest of the plan, or stop.'),
-      T('In Full auto it makes changes itself and raises the run’s limits when it needs to. Otherwise the run pauses and asks you.'),
-      T('Your goal and the checks at the end never change.'), T('Nothing to download.')]));
+      T('Starts from the round button by the message box, in voice mode.')]));
   const body = el('div'); card.append(body);
   let timer = null, installing = false;
   const draw = async () => {

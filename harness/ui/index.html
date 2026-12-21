@@ -5327,6 +5327,11 @@ const HELP = [
     T('A run started from a catalog entry’s page, with no conversation, has a page of its own made of the same parts.'),
     T('**Keys for runs.** In Settings, **Machines & keys** keeps API keys a run’s own code calls a service with, such as an AI key for collecting data or a payment service’s test key: each with the name its code reads it by and the service’s address. At a plan’s Start you tick the ones that run gets. It finds them in a .env file in its working folder while it runs, kept out of Git and removed when it ends, and its steps may reach those addresses. Haskap sees only their names, never their values. The run’s agents can read them, so use test or limited keys. A change that holds a key’s value fails Haskap’s checks and is never published. Keys are not given to steps on another machine, nor yet to runs on macOS. You can say what each key is for, in your own words: Haskap’s agents are told that with its name.')],
    links: [[T('Model providers'), 'settings', 'models']]},
+  {id: 'driving', sub: true, q: T('Haskap drives the run'), a: [
+    T('After each step, Haskap checks what came out against your goal. It can leave the next step a note, change the rest of the plan, or stop.'),
+    T('In Full auto it makes changes itself and raises the run’s limits when it needs to. Otherwise the run pauses and asks you.'),
+    T('Your goal and the checks at the end never change.')],
+   links: []},
   {id: 'approving', q: T('When a run finishes'), a: [
     T('When a run that changed code finishes, Haskap’s last card says it is done and whether everything passed, then what changed (the files, with lines added and removed), its checks and its review. It has **Approve**, **Ask for changes** and **See the change** (in Changes); its **⋯** holds **Reject** and **Explain this**.'),
     T('**Approve** keeps the change. For a project on GitHub, it pushes the change to a branch and opens a pull request, unless **When you approve, open a pull request** is off (Settings, Machines): then the change stays on a branch on this computer, and a pull request can be opened later from Deliverables. Nothing is pushed to your default branch.'),

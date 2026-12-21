@@ -5,7 +5,8 @@
 #   plan or stops it; the approval mode decides whether a change is made at once or asked about, with
 #   the run paused; what cannot be done is said back to it; a step not done again without end; its own
 #   limits raised by itself only in Full auto; a look that fails, a step gone quiet or going round in
-#   circles (held only in Full auto); and a run
+#   circles (held only in Full auto); what it says in a chat that is busy, or after Haskap was restarted,
+#   said all the same; what it did told to Haskap in the chat; and a run
 #   started with the Experiments off driven by nobody.
 # Used by: pytest (scripts/run_tests.py collects it).
 
@@ -411,3 +412,130 @@ def test_a_step_gone_quiet_is_looked_in_on_once(home, monkeypatch):
     assert "no sign of life" in d.made[0].texts[0] and len(d.made) == 1
     assert "one of: go_on, note, stop" in _error(d.made[0].results[0])[1]
     assert d.rows() == [("s1", "note")]
+
+
+# A chat in the middle of a long turn (an agents' discussion) is written to once that ends: the
+# question is never lost, or the run would wait with nothing to answer.
+def test_a_question_waits_for_a_busy_chat_and_is_then_said(home, monkeypatch):
+    d = Drive(home, monkeypatch, [DROP])
+    lock = groupchat._lock(d.cid)
+    assert lock.acquire(timeout=5)
+    try:
+        assert d.run()["reason"] == "plan"
+        assert d.said() == [] and len(d.driver._unsaid) == 1 and d.notes
+        d.driver.tick(wait=True)
+        assert d.said() == []
+    finally:
+        lock.release()
+    d.driver.tick(wait=True)
+    d.driver.tick(wait=True)
+    [m] = d.said()
+    assert m["proposals"][0]["id"] == run_changes.proposals(d.w.run_dir)[0]["id"] and not d.driver._unsaid
+
+
+# Haskap ended before it could ask: the next one finds the question and asks it, once.
+def test_a_question_never_said_is_said_after_a_restart(home, monkeypatch):
+    d = Drive(home, monkeypatch, [DROP])
+    monkeypatch.setattr(driving, "_say", lambda *a: False)
+    d.run()
+    assert d.said() == []
+    monkeypatch.undo()
+    for name, value in (("driven", lambda state: []), ("root_of", lambda state: d.w.run_dir.parent),
+                        ("plan_of", lambda state, rid: {"conversation": d.cid})):
+        monkeypatch.setattr(host_runs, name, value)
+    monkeypatch.setenv("HASKAP_HOME", str(home / "home"))
+    after = driving.Driver(SimpleNamespace())
+    after.tick(wait=True)
+    after.tick(wait=True)
+    assert len(d.said()) == 1
+    again = driving.Driver(SimpleNamespace())
+    again.tick(wait=True)
+    assert len(d.said()) == 1
+
+
+# A run started before Haskap was restarted is driven on; one whose process is gone is not.
+def test_a_run_started_by_an_earlier_haskap_is_driven_on(tmp_path, monkeypatch):
+    import json
+
+    for rid, state in (("host-20261221-100000-aaaaaa", "running"),
+                       ("host-20261221-100000-bbbbbb", "interrupted")):
+        host = tmp_path / rid / "host"
+        host.mkdir(parents=True)
+        (host / "run.json").write_text(json.dumps({"live": True}), encoding="utf-8")
+        (host / "live.json").write_text(json.dumps({"pid": 1, "state": state}), encoding="utf-8")
+    monkeypatch.setattr(host_runs, "run_dir", lambda state, rid: tmp_path / rid)
+    monkeypatch.setattr(host_runs, "_describe", lambda folder: {
+        "state": json.loads((folder / "host" / "live.json").read_text(encoding="utf-8"))["state"]})
+    host_runs._PROCS.clear()
+    assert host_runs.driven(SimpleNamespace(host_runs_root=tmp_path)) == ["host-20261221-100000-aaaaaa"]
+
+
+# The last step, when it calls no model and went well, is not looked at: Haskap's checks come next.
+def test_a_last_step_that_calls_no_model_is_not_looked_at(home, monkeypatch):
+    from harness.entries import manifest, registry
+
+    d = Drive(home, monkeypatch, [_decide("go_on")], [_decide("go_on")])
+    monkeypatch.setattr(registry, "ran", lambda eid: SimpleNamespace(manifest=eid))
+    monkeypatch.setattr(manifest, "calls_model", lambda m, point: m != "claude-code")
+    flow = {**FLOW, "nodes": [n for n in FLOW["nodes"] if n["id"] != "s2"], "edges": [
+        {"from": "s1", "to": "s3", "when": ["completed"]}, {"from": "s1", "to": "blocked"},
+        {"from": "s3", "to": "check", "when": ["completed"]}, {"from": "s3", "to": "blocked"},
+        {"from": "check", "to": "end"}]}
+    flow["nodes"].append({"id": "check", "type": "check", "of": ["s3"], "kinds": ["files"]})
+    assert driving._nothing_to_judge(d.w.run_dir, {"at": "s3"}) is False
+    monkeypatch.setattr(driving, "_workflow", lambda folder: flow)
+    ask = {"at": "s3", "next": "check", "status": "completed", "outcome": "completed"}
+    assert driving._nothing_to_judge(d.w.run_dir, ask)
+    assert not driving._nothing_to_judge(d.w.run_dir, {**ask, "status": "failed"})
+    assert not driving._nothing_to_judge(d.w.run_dir, {**ask, "at": "s1", "next": "s3"})
+    monkeypatch.setattr(manifest, "calls_model", lambda m, point: True)
+    assert not driving._nothing_to_judge(d.w.run_dir, ask)
+
+
+# One that ends its turn in words alone is asked once more, in the same session.
+def test_a_look_that_only_talks_is_asked_once_more(home, monkeypatch):
+    d = Drive(home, monkeypatch)
+    op, made = opener([[("text", "It looks good.")], [_decide("go_on", "The bug is gone.")]],
+                      [[("text", "Fine.")], [("text", "Really.")]])
+    d.driver.opener = op
+    assert d.run()["outcome"] == "completed"
+    assert [len(s.texts) for s in made] == [2, 2] and "call `decide` now" in made[0].texts[1]
+    assert d.rows() == [("s1", "on"), ("s2", "late")]
+
+
+# However much a step changed, a look is given a bounded part of it, what ran and how it ended first.
+def test_a_look_is_given_a_bounded_part_of_a_huge_change(tmp_path, monkeypatch):
+    from harness.host import graph
+
+    w = World(tmp_path, monkeypatch, git=True)
+    big = "".join(f"line {i} " + "y" * 3000 + "\n" for i in range(400))
+    w.script = {"coder": lambda n: act(workspace={f"part{k}.txt": big for k in range(6)})}
+    w.host({"format": "haskap-host/1", "name": "t", "start": "code", "nodes": [
+        {"id": "code", "type": "entry", "entry": "coder", "entry_point": "solve"}],
+        "edges": [{"from": "code", "to": "end"}]}).start()
+    graph.write_json(w.run_dir / graph.HOST_DIR / "run.json", {"base": w.base})
+    told = driving.digest(w.run_dir, {"at": "code", "next": "end", "trail": ["code"],
+                                      "status": "completed", "outcome": "completed"})
+    assert len(told) <= driving.DIGEST_CHARS + 60 and "It ended completed" in told
+    assert "more characters]" in told and "y" * (driving.LINE_CHARS + 1) not in told
+
+
+# Each look is a session apart from the chat: the ledger tells Haskap there what it did and why.
+def test_haskap_in_the_chat_knows_what_it_did_as_it_drove(home, monkeypatch):
+    from harness.haskap_agents import ledger
+
+    d = Drive(home, monkeypatch, [_decide("note", "The cookie was renamed.", note="It is now sid.")], [DROP])
+    d.run()
+    conv = groupchat._load_conv(planner.Planner, d.cid, None)
+    monkeypatch.setattr(ledger, "run_folders", lambda c, root=None: [d.w.run_dir])
+    ledger.sync_runs(conv)
+    told = ledger.text(d.cid)
+    assert "What you did as you drove it:" in told
+    assert "after s1: you left s2 a note: It is now sid. (The cookie was renamed.)" in told
+    assert "you asked the person whether to change the plan: leave out “Polish”; they have not answered" in told
+    [rec] = run_changes.proposals(d.w.run_dir)
+    d.driver.opener = opener([[_decide("go_on")]])[0]
+    host_runs.answer_proposal(None, d.w.run_id, {"id": rec["id"], "decision": "not_now"})
+    ledger.sync_runs(conv)
+    assert "they kept the plan (The report covers it" in ledger.text(d.cid)
+    d.until_still()

@@ -639,12 +639,21 @@ def _busy(run_id: str) -> bool:
     return got is not None and got[0].poll() is None
 
 
-# Waits (briefly) for the process this window has for run run_id to be gone: a run reads as
-#   paused a moment before its process ends, and one still there is not resumed.
+# Returns: The process running run ``folder`` now (0: none it records).
+def pid_of(folder: Path) -> int:
+    try:
+        return int((_read(Path(folder) / "host" / "live.json") or {}).get("pid") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+# Waits (briefly) for the process running run run_id to be gone: a run reads as paused a moment
+#   before its process ends, and one still there is not resumed. ``pid``: its process as it was
+#   recorded, for a run an earlier Haskap started.
 # Returns: Whether it is.
-def settled(run_id: str, seconds: float = 30.0) -> bool:
+def settled(run_id: str, seconds: float = 30.0, *, pid: int = 0) -> bool:
     end = time.monotonic() + seconds
-    while _busy(run_id):
+    while _busy(run_id) or (pid and _drives(pid, run_id)):
         if time.monotonic() >= end:
             return False
         time.sleep(0.05)
@@ -2514,8 +2523,13 @@ def answer_proposal(state, run_id: str, body: dict, *, by: str = "person") -> tu
 # Returns: The ids of the runs Haskap drives that this window started and that run now or are
 #   paused (harness.haskap_agents.driving.Driver): newest first.
 def driven(state) -> list[str]:
+    from harness.host import live_driving
+
     with _LOCK:
         mine = list(_PROCS)
+    # (And those an earlier Haskap started that still run: it was restarted meanwhile.)
+    mine = [p.name for p in live_driving.running(root_of(state)) if p.name not in mine
+            and (_describe(p) or {}).get("state") == "running"] + mine
     out = []
     for rid in reversed(mine):
         folder = run_dir(state, rid)

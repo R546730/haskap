@@ -3456,8 +3456,8 @@ def serve(*, config: PipelineConfig, config_path: Path, tickets_root: Path,
 
     state.idle_sessions = haskap_conversation.Reaper()
     state.idle_sessions.start()
-    # The runs Haskap drives live: it looks at what came of each step (an Experiment, chosen as a
-    # run starts: harness.haskap_agents.driving).
+    # The runs Haskap drives live: it looks at what came of each step
+    # (harness.haskap_agents.driving).
     from harness.haskap_agents import driving
 
     state.driver = driving.Driver(state)

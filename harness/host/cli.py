@@ -120,7 +120,7 @@ def add_parser(sub) -> None:
                         "addresses reachable by its steps (harness.runtime.run_keys)")
     r.add_argument("--live", action="store_true",
                    help="Haskap's window looks at what came of each step before the next one "
-                        "starts, and may change the plan (an Experiment)")
+                        "starts, and may change the plan")
     r.add_argument("--modifiers-by", choices=("haskap", "person"), default="haskap",
                    help="who attached the modifiers (Haskap, from your answers, or you)")
     r.add_argument("--start-ref", default="", metavar="SHA",
