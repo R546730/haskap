@@ -17,25 +17,25 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from harness.checks.exit_codes import collected_nothing, runner_error
+from harness.checks.failed_tests import failed
 from harness.models import SuiteResults
 from harness.runtime import untrusted
 
-# The lines pytest's short summary prints for each failing or erroring test,
-# with or without the trailing " - <reason>". `-q` still prints them; `-rN`
-# would suppress them, and a target configured that way records no ids.
-_FAILED_LINE = re.compile(r"^(?:FAILED|ERROR)\s+(\S+?)(?:\s+-\s.*)?$", re.MULTILINE)
+# The lines pytest's short summary prints for each erroring test, with or without
+# the trailing " - <reason>" (the failing ones': harness.checks.failed_tests). `-q`
+# still prints them; `-rN` would suppress them, and a target configured that way
+# records no ids.
+_ERROR_LINE = re.compile(r"^ERROR\s+(\S+?)(?:\s+-\s.*)?$", re.MULTILINE)
 
 # How much of the runner's output the summary keeps. Parsing happens on the
 # whole output first, so a suite with more failures than this loses nothing.
 SUMMARY_LINES = 25
 
 
-# Returns the test ids that FAILED/ERROR summary lines in the output name, in first-seen order, each once.
+# Returns the test ids the output names as failing, then those pytest's ERROR lines name, each once.
 def failing_test_ids(output: str) -> tuple[str, ...]:
-    seen: dict[str, None] = {}
-    for m in _FAILED_LINE.finditer(output):
-        seen.setdefault(m.group(1), None)
-    return tuple(seen)
+    return tuple(dict.fromkeys([*failed(output),
+                                *(m.group(1) for m in _ERROR_LINE.finditer(output))]))
 
 
 # One run of the command: what _run_once returns.

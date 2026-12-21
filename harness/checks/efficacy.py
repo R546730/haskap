@@ -35,6 +35,7 @@ from harness.checks.exit_codes import (
     collected_nothing,
     runner_error,
 )
+from harness.checks.failed_tests import failed
 from harness.runtime import anchored, host_git, untrusted
 
 # Exit codes that mean the suite ran and genuinely failed, rather than failing
@@ -43,9 +44,8 @@ from harness.runtime import anchored, host_git, untrusted
 # verify a candidate whose test never executed.
 _GENUINE_FAILURE_CODES = GENUINE_FAILURE_CODES
 
-# pytest's short summary: "FAILED tests/test_x.py::test_y - AssertionError".
-# Used to compare *which* tests failed, not merely whether any did.
-_FAILED_LINE = re.compile(r"^FAILED\s+(\S+)", re.MULTILINE)
+# Which tests failed is compared, not merely whether any did: pytest's and unittest's own ids
+# (harness.checks.failed_tests), and node --test's.
 # node --test's spec reporter, after "failing tests:": "test at <file>:<line>:<col>"
 # then "✖ <name> (<duration>)"; its TAP reporter: "not ok <n> - <name>".
 _NODE_FAILED = re.compile(r"^test at (\S+?):\d+:\d+\n\u2716 (.+?)(?: \([\d.]+m?s\))?$",
@@ -204,10 +204,11 @@ def _restore(worktree: Path, saved: dict[str, bytes | None]) -> None:
             anchored.write_bytes(worktree, rel, content)
 
 
-# Returns: Test ids reported as failing by pytest's FAILED lines or node --test's spec
-#   reporter (else TAP "not ok" lines); empty when the output names none.
+# Returns: Test ids reported as failing by pytest or unittest (failed: a failing subtest counts
+#   for its test) or node --test's spec reporter (else TAP "not ok" lines); empty when the
+#   output names none.
 def _failing_ids(output: str) -> frozenset[str]:
-    ids = {m.group(1) for m in _FAILED_LINE.finditer(output)}
+    ids = set(failed(output))
     ids |= {f"{m.group(1)}::{m.group(2).strip()}" for m in _NODE_FAILED.finditer(output)}
     if not ids:
         ids |= {m.group(1).strip() for m in _TAP_FAILED.finditer(output)}
@@ -388,9 +389,10 @@ def _write_base(worktree: Path, paths: list[str], base_ref: str,
 
 # The version of the rule check decides by. Raise it whenever check can decide differently for
 # the same candidate and inputs (a documentation task's outcome was added at 2; ES module
-# tests, *.test.mjs, were counted as tests at 3), so that a
+# tests, *.test.mjs, were counted as tests at 3; failing subtests and unittest's own report
+# were read at 4), so that a
 # resumed run does not take up a result another rule decided (current).
-RULE_VERSION = 3
+RULE_VERSION = 4
 
 
 # Returns: True when rule (a "v<n>:..." key) was made by the current RULE_VERSION.
