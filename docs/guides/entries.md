@@ -2333,11 +2333,11 @@ run records each file staged into the jail with its sha256.
   pure-Python libraries (Jinja2, MarkupSafe, PyYAML) copied from Haskap's pinned environment.
   Its requests stream to the run's proxy. Patches and code-mode scripts run through the
   pinned binary. Images it looks at (`view_image`, and a script's `image()`) are scaled to the
-  model's limits as Codex scales them, by Haskap's own Pillow in the jail; on one of your
-  machines they are sent whole. Every command, including one inside a script, is checked through Codex's
-  own PreToolUse hook, and the agent does not start without it. Its commands never see the
-  grant token. It writes the entry's `summary` output and its trajectory to the step's
-  `record/` folder.
+  model's limits as Codex scales them, by Haskap's own Python and Pillow in the jail. One of
+  your machines is sent both (about 125 MB) with its first run there, and keeps them. Every
+  command, including one inside a script, is checked through Codex's own PreToolUse hook, and
+  the agent does not start without it. Its commands never see the grant token. It writes the
+  entry's `summary` output and its trajectory to the step's `record/` folder.
 
 A workflow cannot change Codex's settings: the step's model is its model.
 

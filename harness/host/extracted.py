@@ -449,10 +449,9 @@ class Runner:
             record = Path(ctx.scratch).parent / RECORD
             record.mkdir(parents=True, exist_ok=True)
             request.update(self._responses(ctx, plan))
-            if ctx.compute == "local":
-                # (A machine is not sent Haskap's interpreter: images go whole from there.)
-                program, reads = images.program(staged / "harness/extract/images.py")
-                request["settings"]["image_program"] = program
+            # (On a machine too: it is sent what the program reads, once, as any pinned tree.)
+            program, reads = images.program(staged / "harness/extract/images.py")
+            request["settings"]["image_program"] = program
             request["trajectory"] = str(record / RECORD_FILE)
             rw = tuple(dict.fromkeys((*plan.rw, record)))
         else:

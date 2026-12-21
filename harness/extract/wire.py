@@ -242,11 +242,13 @@ def run_original(entry_id: str, entry_point: str, model: str, script: list, task
 # host runs it: through the same entry run as the original (its grant, its jail, its way
 # out, its risk check, its outputs), started by harness.host.extracted.Runner, on ``task``
 # with the model ``model`` (provider/slug) answered by ``script``, in ``run_dir`` (laid out
-# as run_original's); commands matching ``refusal`` are refused by its safety check.
+# as run_original's); commands matching ``refusal`` are refused by its safety check. With
+# ``machine`` (a harness.entries.remote transport and Haskap's folder there) it runs on that
+# machine.
 # Returns: The Observed run (``arms``: the branch arms its trajectory records).
 def run_extracted_jailed(agent, model: str, script: list, task: str, run_dir: Path, *,
-                         files: dict | None = None,
-                         refusal: Refusal | None = None) -> Observed:
+                         files: dict | None = None, refusal: Refusal | None = None,
+                         machine: tuple | None = None) -> Observed:
     from harness.entries import broker
     from harness.entries import run as entry_run
     from harness.host import extracted as hx
@@ -256,7 +258,9 @@ def run_extracted_jailed(agent, model: str, script: list, task: str, run_dir: Pa
     task_file = run_dir / "task.md"
     task_file.write_text(task, encoding="utf-8")
     ptmp = Path(tempfile.mkdtemp(prefix="hxj-", dir=socket_path.SHORT_DIR))
-    b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[run_dir]).start()
+    there = {"machines": lambda _id: machine[0], "remote_root": str(machine[1])} if machine else {}
+    b = broker.Broker(ptmp / broker.SOCKET_NAME, private_tmp=ptmp, writable=[run_dir],
+                      **there).start()
     try:
         with rs.ResponsesStandIn(script) as stand:
             outcome = entry_run.run_entry(
@@ -266,7 +270,7 @@ def run_extracted_jailed(agent, model: str, script: list, task: str, run_dir: Pa
                 scratch=run_dir / "scratch", inputs={"task": task_file},
                 connection="api_key", model=model, checker=_Checker(refusal or Refusal()),
                 broker_path=str(ptmp / broker.SOCKET_NAME), tmp=ptmp,
-                runner=hx.Runner(agent))
+                runner=hx.Runner(agent), **({"machine": "m1"} if machine else {}))
             requests = list(stand.requests)
     finally:
         b.stop()
