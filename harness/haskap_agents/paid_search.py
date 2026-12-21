@@ -1,12 +1,11 @@
 # harness/haskap_agents/paid_search.py
-# Purpose: The Researcher's own searches on the person's API key, when no connected plan can search
+# Purpose: The searches of a conversation's agents on the person's API key, when no connected plan can search
 #   and Paid web search is on (Settings, Models): sent through a model proxy of the conversation's
 #   for that one search, as an entry's are (harness.providers.search.key_search), within what is
-#   left of the conversation's spending limit and the day's cap on keys; and the line an agent
-#   that searches is introduced with (search_line).
-# Used by: harness.haskap_agents.researcher (_backend), harness.haskap_agents.conversation (what the
-#   conversation spent), harness.haskap_agents.groupchat (invite), harness.ui.agents_page (the @
-#   list).
+#   left of the conversation's spending limit and the day's cap on keys; and the line that says
+#   the key they bill (search_line).
+# Used by: harness.haskap_agents.research (_backend), harness.haskap_agents.conversation (what the
+#   conversation spent), harness.haskap_agents.groupchat (invite).
 #
 # What a conversation's searches were billed is kept in its place (``searches-spend.json``), apart
 # from its model sessions' ledger (gateway.spending), which each session writes whole; both count
@@ -38,7 +37,7 @@ def spent(place: Path) -> float:
 
 
 # Haskap's web search on an API key for one conversation: like key_search.KeySearch to its caller
-# (the Researcher's web_search).
+# (harness.haskap_agents.research.web_search).
 class ConversationSearch:
     # Inputs: conv the conversation; route the key's SearchRoute; model its small model.
     def __init__(self, conv, route, model: str) -> None:
@@ -67,7 +66,7 @@ class ConversationSearch:
             p = proxy.start_egress(runs_root=place.parent, run_id=place.name, ledger=ledger)
             b = key_search.KeySearch(self.route, model=self.model, via=key_search.Via(
                 state=p.state, base_url=p.base_url, call_id=f"search-{secrets.token_hex(4)}",
-                role="haskap:researcher", entry_id="researcher", approved_usd=left,
+                role="haskap:search", entry_id="haskap-search", approved_usd=left,
                 where="planner"), status=lambda: routes.paid_now(self.route.connection))
             try:
                 return b.search(query, limit)
@@ -82,29 +81,22 @@ class ConversationSearch:
                     private_json.write_json(place / SPEND, {"usd": round(used + total, 6)})
 
 
-# Returns: The line agent ``g`` (a built-in guest) that searches the web is introduced with in the @
-#   list and as it joins: {"text", "setup", "bills"} when it cannot search now, or when its search
-#   will bill a key (harness.ui.catalog_needs.search_need, the same words as its card); None
-#   otherwise, and for an agent that does not search. ``ways``: harness.entries.search_service.ways
-#   (read when None).
+# Returns: The line that says agent ``g``'s web searches will bill a key, as it joins a
+#   conversation: {"text", "setup", "bills"} (harness.ui.catalog_needs.search_need, the same words as its
+#   card); None when a plan searches, or nothing can (it works without). ``ways``:
+#   harness.entries.search_service.ways (read when None).
 def search_line(g, ways: dict | None = None) -> dict | None:
-    from harness.haskap_agents import agent_entries
     from harness.ui import catalog_needs
 
     try:
-        found = [m for m in agent_entries.runs(g) if m.network.search == "haskap"]
-        if not found:
-            return None
         if ways is None:
             from harness.entries import search_service
 
             ways = search_service.ways()
-        need = catalog_needs.search_need(
-            g.name, ways["plans"], paid=ways,
-            required=any(m.network.search_required for m in found))
+        need = catalog_needs.search_need(g.name, ways["plans"], paid=ways)
     except Exception:  # noqa: BLE001 - the line is a convenience; the agent is still listed
         return None
-    return None if need["met"] else {k: need[k] for k in ("text", "setup", "bills")}
+    return {k: need[k] for k in ("text", "setup", "bills")} if need["bills"] else None
 
 
 __all__ = ("ConversationSearch", "search_line", "spent")

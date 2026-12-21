@@ -7,16 +7,14 @@ are three kinds:
   task with catalog entries and makes the workflow that runs it
   ([entries.md](entries.md#haskaps-own-agents)).
 * **Built-in guests**, which join a conversation when you @mention them: the Critic, the Red
-  team, the Assumption auditor, the Reviewer and the Researcher.
+  team, the Assumption auditor and the Reviewer.
 * **Your own agents** ([Custom agents](#custom-agents)), made in a conversation with Haskap.
 
 Every agent and every saved workflow is a card on **Agents & workflows** in the sidebar. Each
 agent card has two buttons: **View agent** (its models) and **View details** (what it does and
-what it can touch). A guest that searches the web (the Researcher) says on its card and in its
-View agent which plans can search for it, which connected one does, or which of your keys a search
-would bill ([research.md](research.md#paid-search)), in the Catalog's line for what a feature needs.
-The **@** list says it under the agent too, when it cannot search now or its search bills a key, and
-so does the chat as it joins. Every install size installs the entries the guests need
+what it can touch). When the
+agents' web searches bill a key ([research.md](research.md#paid-search)), the chat says so once, as
+the first agent joins. Every install size installs the entries the guests need
 (`harness/haskap_agents/agent_entries.py`).
 
 ## Guests
@@ -54,6 +52,29 @@ CLI); a level the agent's model does not take is sent as the nearest lower one i
 Code and the GLM Coding Plan use their own default. Haskap's own effort is the one chosen in the
 chat box. A run's steps are not changed by it: each
 step's tool uses its own settings, as it does without Haskap.
+
+### Helpers
+
+Haskap and every agent in the chat can ask **helpers**: up to four at once, each looking at one
+question from its own point of view (an accessibility specialist, a first-time user, a skeptic of
+the evidence), at most twice in a reply. Each helper is a short session of its own on the model of
+the agent that asked, for at most seven minutes. It sees the task, the plan and its question, never
+the conversation. It can read the catalog and search the web, and it reports what it found, what
+that rests on and what stays uncertain. It changes nothing, speaks to nobody else, and asks no
+helpers of its own. Its use counts on that model's plan, or toward the conversation's spending
+limit.
+
+A page a helper names is kept as its source only when a search or a page read in the conversation
+returned it. What helpers find is evidence for the agent that asked: it says in its reply what it
+used and what it set aside.
+
+While they work, each has a line under the agent's name saying what it does now. Afterwards the
+agent's message has one folded line, "Asked 2 helpers", which opens to each one's question, finding
+and sources. Stopping the agent stops its helpers (`harness/haskap_agents/helpers.py`).
+
+Every agent in a chat also searches the web and reads pages itself, and can have a cited report
+made ([Web research](research.md#research-in-a-conversation)). An agent of your own does only when
+it has **Web access**, and its helpers neither without it.
 
 ### How an agent looks
 

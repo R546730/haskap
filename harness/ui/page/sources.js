@@ -1,9 +1,8 @@
 // harness/ui/page/sources.js
-// Purpose: The Researcher's Sources card (harness.haskap_agents.researcher): its answer with each
-//   citation number a link to its source, where its sources disagree, and its numbered sources
-//   (title, site, link; no icon: no favicon is served from this computer, so none is fetched).
-//   A deep research still running says so with a link to its run; one that could not answer
-//   says why. Drawn in the chat (page/new_planner.js) and, inert, on a voice call's stage
+// Purpose: A cited report's Sources card (harness.haskap_agents.research): the report with each
+//   citation number a link to its source, and its numbered sources (title, site, link; no icon: no
+//   favicon is served from this computer, so none is fetched). One still being made says so with
+//   a link to its run; one that could not be made says why. Drawn in the chat (page/new_planner.js) and, inert, on a voice call's stage
 //   (page/voice_call.js), where Haskap points at a source by its anchor source:<n>
 //   ([data-part=sources-list] li[data-n]). The theme's own colours; it wraps at 390px.
 // Used by: page/new_planner.js (npMessage for a "sources" message), page/voice_call.js (the
@@ -15,7 +14,6 @@ const SOURCES_CSS = `
 .src-answer.md > :first-child{margin-top:0}.src-answer.md > :last-child{margin-bottom:0}
 .src-cite{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;margin:0 1px;border-radius:min(999px,var(--r-cap));font-size:11px;font-weight:600;line-height:1;vertical-align:2px;text-decoration:none;color:var(--link);background:var(--accent-soft);border:1px solid var(--accent-ring)}
 .src-cite:hover,.src-cite:focus-visible{background:var(--accent-ring)}
-.src-disagree{margin:0;padding:8px 10px;border-radius:var(--r-box);border:1px solid var(--line);background:var(--panel);font-size:13px}
 .src-head{margin:2px 0 0;font-size:12.5px;font-weight:600;color:var(--dim)}
 .src-list{list-style:none;margin:0;padding:0;display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))}
 .src-list li{min-width:0}
@@ -58,14 +56,14 @@ function sourcesLinkCitations(node, byN) {
   }
 }
 
-// Returns: the Sources card of Researcher card c ({id, question, answer, sources: [{n, title,
+// Returns: the Sources card of report card c ({id, question, answer, sources: [{n, title,
 //   site, url}], status, depth, engine, disagreement, searches, why}). opts.inert: on the stage
 //   (to look at, its links still open their pages).
 function hostSourcesCard(c, opts) {
   c = c || {}; opts = opts || {};
   const card = el('section', 'src-card'); card.dataset.part = 'sources-card';
   card.dataset.answer = c.id || ''; card.dataset.status = c.status || '';
-  card.setAttribute('aria-label', T('The Researcher’s answer and its sources'));
+  card.setAttribute('aria-label', T('A cited report and its sources'));
   if (c.question) card.append(el('div', 'src-q', c.question));
   const srcs = (c.sources || []).filter(s => s && /^https?:\/\//i.test(s.url || ''));
   const byN = {}; srcs.forEach(s => { byN[s.n] = s; });
@@ -73,17 +71,11 @@ function hostSourcesCard(c, opts) {
     const p = el('p', 'src-answer', T('Researching this in depth online. Its cited report comes here when its run ends.'));
     card.append(p);
   } else if (c.status === 'failed') {
-    card.append(el('p', 'src-answer', c.why ? T('The Researcher could not answer: {why}', {why: c.why}) : T('The Researcher could not answer.')));
+    card.append(el('p', 'src-answer', c.why ? T('The report could not be made: {why}', {why: c.why}) : T('The report could not be made.')));
   } else {
     const ans = md(c.answer || ''); ans.classList.add('src-answer'); ans.dataset.part = 'sources-answer';
     sourcesLinkCitations(ans, byN); card.append(ans);
   }
-  if (c.disagreement) {
-    const d = el('p', 'src-disagree'); d.dataset.part = 'sources-disagree';
-    d.append(el('b', null, T('Sources disagree.') + ' '), document.createTextNode(c.disagreement));
-    sourcesLinkCitations(d, byN); card.append(d);
-  }
-  if (c.status === 'nothing') card.append(el('p', 'src-foot', T('No reliable source was found.')));
   if (srcs.length) {
     card.append(el('h4', 'src-head', T('Sources')));
     const ol = el('ol', 'src-list'); ol.dataset.part = 'sources-list';
@@ -99,7 +91,6 @@ function hostSourcesCard(c, opts) {
   const bits = [];
   if (e.name) bits.push(T('From {name}', {name: e.name}));
   if (c.searches) bits.push(plural(c.searches, T('{n} search, each recorded', {n: c.searches}), T('{n} searches, each recorded', {n: c.searches})));
-  if (c.paid_search && typeof paidSearchWords === 'function') bits.push(paidSearchWords(c.paid_search, {counted: false}));
   if (bits.length) foot.append(bits.join(' · '));
   if (e.run_id && !opts.inert && typeof open === 'function') {
     const a = el('a', null, T('Its run')); a.href = '#entryrun/' + encodeURIComponent(e.run_id);

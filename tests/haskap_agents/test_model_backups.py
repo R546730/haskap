@@ -50,42 +50,6 @@ def test_with_no_model_left_it_says_it_could_not_answer(tmp_path, monkeypatch):
     assert not [a for a in _steps(tmp_path, cid, "critic") if a["kind"] == "model_switch"]
 
 
-# GPT Researcher's quick answer: a run that fails runs again on the Researcher's next model,
-# said as a step of its turn; when every try fails the last failure is said.
-def test_gpt_researchers_run_moves_to_the_next_model(tmp_path, monkeypatch):
-    from harness.haskap_agents import researcher
-    from harness.haskap_agents.conversation import load
-    from harness.haskap_agents.planner import Planner
-
-    monkeypatch.setattr(hosting, "connected_refs", lambda prefer="", paid=False: [CLAUDE, CHATGPT])
-    spread.save_roster("researcher", [ROW["chatgpt"], ROW["claude"]])
-    conv = load(Planner, _conv(tmp_path), tmp_path)
-    ran = []
-
-    def run(conn):
-        ran.append(conn)
-        if conn == CHATGPT:
-            raise researcher.ResearchError("its run failed")
-        return {"answer": "42"}
-
-    with activity.turn(conv.id, tmp_path, "researcher", "Researcher"):
-        assert researcher.engine_on_backups(conv, run, CHATGPT) == {"answer": "42"}
-    assert ran == [CHATGPT, CLAUDE]
-    [moved] = [a for a in _steps(tmp_path, conv.id, "researcher") if a["kind"] == "model_switch"]
-    assert moved["state"] == "done" and "its run failed" in moved["target"]
-
-    def never(conn):
-        ran.append(conn)
-        raise researcher.ResearchError(f"failed on {conn}")
-
-    ran.clear()
-    try:
-        researcher.engine_on_backups(conv, never, CHATGPT)
-    except researcher.ResearchError as exc:
-        assert str(exc) == f"failed on {CLAUDE}"
-    assert ran == [CHATGPT, CLAUDE]
-
-
 # Haskap's own turn: its model fails, so the turn runs on the next model of its list (a new
 # session given the conversation so far), said only as a step of its turn; a turn that already
 # did something is not run again (it would do it twice); a plan at its limit is passed before

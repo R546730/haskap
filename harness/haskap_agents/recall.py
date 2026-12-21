@@ -79,7 +79,7 @@ FOLD_SECONDS = 300.0
 HIT_CHARS = 600
 SUMMARIZER = "summarizer.md"
 _WHO = {"person": "Person", "planner": "Haskap", "haskap": "Haskap (system)",
-        "system": "System", "card": "Guest verdict", "sources": "Researcher answer"}
+        "system": "System", "card": "Guest verdict", "sources": "Research report"}
 
 _MU = threading.Lock()
 _STORES: dict[str, ArchiveStore] = {}

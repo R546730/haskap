@@ -352,7 +352,7 @@ def test_a_size_leaves_out_what_has_no_build_here(monkeypatch, capsys):
         ["entry:" + i for i in setup_sizes.entry_ids("light")], size="light") == 0
     said = capsys.readouterr().out
     assert "Not installed: GPT Researcher runs only on " in said
-    assert "Haskap's Researcher uses it." in said and "gpt-researcher" not in done
+    assert "Used by Haskap's agents' cited reports." in said and "gpt-researcher" not in done
 
     # A pack an agent is given a skill of but no size installs (Scientific Skills is Full-only):
     # its source is fetched all the same, not installed as an entry.

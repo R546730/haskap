@@ -10,7 +10,7 @@
 #     ledger at the start of every turn, the kept summary and the recent messages for a new
 #     session), planner (its tools), recall (search_memory), workspace (its own folder).
 #   - A built-in guest: harness.haskap_agents.groupchat (a new session each turn, its brief),
-#     floor (who is on what, its own last points); the Researcher: researcher (its own brief).
+#     floor (who is on what, its own last points).
 #   - An agent of the person's: as an @mentioned guest, groupchat (agent_instructions,
 #     agent_limits); in a workflow step, harness.host.saved_agents (its words and skills as the
 #     turn's notes, its limits) and its capabilities (harness.catalog.enforcement.
@@ -20,7 +20,7 @@
 #   /api/agents/c/<cid>/agent-details), tests/ui/test_agent_details.py,
 #   tests/ui/test_agents_page_ui.py.
 #
-# A details answer: {"id", "name", "kind" ("haskap", "guest", "researcher", "own" or
+# A details answer: {"id", "name", "kind" ("haskap", "guest", "own" or
 # "proposed"), "does", "tools": [label], "tools_note", "skills": [{"pack", "entry", "count",
 # "skills": [{"name", "line"}]}], "skills_note", "context": [{"label", "text"}], "limits",
 # "can_touch": [sentence], "instructions" (Markdown), "editable" (an agent of the person's),
@@ -97,7 +97,7 @@ def _haskap() -> dict:
                    "that runs it, from the catalog's open-source projects."),
         "tools": [tr("Read the catalog"), tr("Search skills"), tr("Check machines"),
                   tr("Ask you questions"), tr("Propose a plan"), tr("Propose a workflow"),
-                  tr("Propose an agent"), tr("Invite guests"), tr("Ask the Researcher"),
+                  tr("Propose an agent"), tr("Invite guests"), tr("Search the web"), tr("Have a cited report made"), tr("Ask helpers"),
                   tr("Keep your standing requests"), tr("Search memory"),
                   tr("Show deliverables and propose run changes"), tr("Read attached files"),
                   tr("Its own workspace"), tr("Find files in your Library"),
@@ -142,8 +142,6 @@ def _haskap() -> dict:
 def _guest(g) -> dict:
     from harness.haskap_agents import groupchat
 
-    if g.kind == "researcher":
-        return _researcher(g)
     try:
         said = groupchat.instructions(g)
     except Exception:  # noqa: BLE001 - its skill's source is not here: its frame, and why
@@ -156,7 +154,8 @@ def _guest(g) -> dict:
     return {
         "id": g.id, "name": g.name, "kind": "guest", "version": 0, "editable": False,
         "does": tr_known(g.does),
-        "tools": [tr("Read the catalog"), tr("Claim a topic"), tr("Give its verdict")],
+        "tools": [tr("Read the catalog"), tr("Search the web"), tr("Have a cited report made"),
+                  tr("Ask helpers"), tr("Give its verdict")],
         "tools_note": tr("Haskap's tools are its only tools."),
         "skills": _packs([{"entry": g.entry, "skill": g.skill}]),
         "skills_note": tr("Its skill is given to it whole, as written, at the start of each "
@@ -164,9 +163,10 @@ def _guest(g) -> dict:
         "context": _guest_context(),
         "limits": _guest_limits(),
         "can_touch": [
-            tr("Only Haskap's tools: reading the catalog, claiming its topic and giving its "
-               "verdict."),
-            tr("No files, commands or web."),
+            tr("Only Haskap's tools: reading the catalog, searching the web, asking helpers and "
+               "giving its verdict."),
+            tr("Searches the web and reads pages through Haskap's recorded search and fetch."),
+            tr("No files or commands."),
             tr("None of its tools reach your accounts, keys or sign-ins.")],
         "instructions": said,
         "used_in": {"workflows": [], "conversations": _conversations_with(g.id)}}
@@ -201,42 +201,6 @@ def _guest_limits() -> str:
               "key, the conversation's spending limit.", minutes=TURN_MINUTES)
 
 
-def _researcher(g) -> dict:
-    from harness.haskap_agents import groupchat
-
-    return {
-        "id": g.id, "name": g.name, "kind": "researcher", "version": 0, "editable": False,
-        "does": tr_known(g.does),
-        "tools": [tr("Quick answer (GPT Researcher)"), tr("Deep research (GPT Researcher)"),
-                  tr("Web search"), tr("Read a page"), tr("Give its answer")],
-        "tools_note": tr("Haskap's tools are its only tools."),
-        "skills": [{"pack": "Haskap", "entry": "", "count": 1, "skills": [
-            {"name": "researcher",
-             "line": tr("Haskap's own skill for answering from the web with numbered "
-                        "citations.")}]}],
-        "skills_note": tr("Its know-how is Haskap's own skill file; it runs GPT Researcher as a "
-                          "catalog entry."),
-        "context": [
-            {"label": tr("Each turn it sees"),
-             "text": tr("a new session with its instructions, what the conversation is about "
-                        "(its request and the task's title), its last five answers here with "
-                        "their sources, and the question. It never sees the rest of the "
-                        "conversation.")},
-            {"label": tr("Files"), "text": tr("none of yours.")},
-            {"label": tr("Memory"),
-             "text": tr("within one conversation, its earlier answers, so a follow-up keeps its "
-                        "thread; nothing between conversations.")},
-            {"label": tr("Long conversations"),
-             "text": tr("no change for it: it never reads the conversation.")}],
-        "limits": _guest_limits(),
-        "can_touch": [
-            tr("Searches the web and reads pages through Haskap's recorded search and fetch."),
-            tr("Runs GPT Researcher as a catalog entry, with the controls every run has."),
-            tr("No files of yours. None of its tools reach your accounts, keys or sign-ins.")],
-        "instructions": groupchat.instructions(g),
-        "used_in": {"workflows": [], "conversations": _conversations_with(g.id)}}
-
-
 # ----------------------------------------------------------------- an agent of the person's
 
 # Returns: The details of an agent of the person's from its ``fields`` (harness.catalog.custom's
@@ -265,8 +229,8 @@ def _own(fields: dict, *, home: str, kind: str) -> dict:
                            minutes=TURN_MINUTES)
     step = [tr("{tool}: {what}", tool=caps[c].label, what=_lower_first(caps[c].summary))
             for c in chosen]
-    touch = [tr("In a conversation: only Haskap's tools, reading the catalog and claiming its "
-                "topic; no files, commands or web there.")]
+    touch = [tr("In a conversation: only Haskap's tools, for the catalog, helpers and, with Web "
+                "access, the web; no files or commands there.")]
     if step:
         touch.append(tr("In a workflow step, in its own sandbox: {what}", what=" ".join(
             s if s.endswith(".") else s + "." for s in step)))
@@ -281,8 +245,9 @@ def _own(fields: dict, *, home: str, kind: str) -> dict:
         "name": str(fields.get("name") or ""), "kind": kind,
         "does": str(fields.get("purpose") or fields.get("description") or ""),
         "tools": [caps[c].label for c in chosen],
-        "tools_note": tr("In a conversation it uses only Haskap's catalog readers and claims a "
-                         "topic; these tools work when a workflow uses it for a step."),
+        "tools_note": tr("In a conversation it uses only Haskap's tools: the catalog, helpers and, "
+                         "with Web access, the web. Its other tools work when a workflow uses it "
+                         "for a step."),
         "skills": _packs(fields.get("skills") or []),
         "skills_note": tr("Each skill is given to it whole, as written, every time it is used."),
         "context": _own_context(chosen),

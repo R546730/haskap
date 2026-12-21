@@ -4,7 +4,7 @@
 #   "haskap": the reply's text so far}}, which the conversation's view shows as "drafts" so the
 #   page can draw each reply as it is written.
 # Used by: harness.haskap_agents.conversation (Haskap's own turn, Conversation.view),
-#   harness.haskap_agents.groupchat (an agent's turn) and researcher (the Researcher's),
+#   harness.haskap_agents.groupchat (an agent's turn),
 #   tests/haskap_agents/test_reply_drafts.py.
 #
 # A draft is for the page only: it lives in this process alone and is never saved, never put in

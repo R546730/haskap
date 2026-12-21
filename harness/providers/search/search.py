@@ -1,7 +1,7 @@
 # harness/providers/search/search.py
 # Purpose: Paid web search for research (Kimi Platform) and what each search costs.
 # Used by: harness.entries.search_service, harness.haskap_agents.paid_search,
-#   harness.haskap_agents.researcher, harness.providers.search.helper_search,
+#   harness.haskap_agents.research, harness.providers.search.helper_search,
 #   harness.providers.search.key_search, harness.providers.search.native and 2 other modules.
 
 # What Haskap's own web search shares: a search's results and errors (Hit, SearchResult,

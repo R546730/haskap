@@ -5,8 +5,7 @@
 #   with it; the agents' entries need nothing from outside and work on every connection; a skill
 #   pack of a size finds its host in that size on every connection; the entries Light and Medium
 #   choose need nothing only the person can give; the platforms an agent's entry does not run on
-#   are known; a guest that searches says which plans can search for it, and an entry it runs that
-#   is not installed is said.
+#   are known.
 # Used by: pytest (scripts/run_tests.py collects it). Nothing is installed or fetched.
 
 from __future__ import annotations
@@ -21,18 +20,15 @@ from harness.entries import (
     needs,
     packs,
     registry,
-    search_service,
     stars,
     support,
 )
 from harness.haskap_agents import (
     agent_entries,
-    catalog_view,
     groupchat,
     hosting,
-    researcher,
+    research,
 )
-from harness.ui import agents_page, catalog_needs
 
 ROOT = Path(__file__).resolve().parents[2]
 INSTALLS = ("light", "medium", "full", "popular")
@@ -54,21 +50,18 @@ def test_every_agent_has_what_it_needs_in_every_size(name):
     listed = registry.entries()
     for g in groupchat.GUESTS.values():
         assert g.entry in listed, f"{g.name}: {g.entry} is not in the catalog"
-        if g.skill:
-            assert g.entry in [*ids, *sources], f"{name} does not give {g.name} {g.entry}"
-            assert g.skill in [s.name for s in listed[g.entry].manifest.pack.skills], g.name
-        for e in (() if g.skill else (g.entry,)) + g.also:
-            assert e in ids, f"{name} does not install {e}, which {g.name} runs"
+        assert g.entry in [*ids, *sources], f"{name} does not give {g.name} {g.entry}"
+        assert g.skill in [s.name for s in listed[g.entry].manifest.pack.skills], g.name
+    assert research.ENTRY in ids, f"{name} does not install {research.ENTRY}, which reports run"
     # The programs Haskap's agents, and the person's agents in a workflow, run on.
     for e in {*hosting.HOST_ENTRY.values(), "codex", "claude-code"}:
         assert e in ids, f"{name} does not install {e}, which hosts Haskap's agents"
     assert not set(sources) & set(ids), "an installed entry's source is not fetched again"
 
 
-# Checks that the Researcher's engines are the ones it declares.
-def test_the_researcher_declares_the_entries_it_runs():
-    declared = dict(groupchat.GUESTS["researcher"].needs())
-    assert declared == {researcher.QUICK: "run", researcher.DEEP: "run"}
+# Checks that the entry a cited report runs is declared as one that is run.
+def test_a_cited_reports_entry_is_declared():
+    assert agent_entries.Need(research.ENTRY, "run", (agent_entries.REPORTS,)) in agent_entries.needs()
 
 
 # Checks that no code of Haskap's agents names a catalog entry its agents do not declare (the
@@ -85,23 +78,17 @@ def test_no_agent_names_an_entry_it_does_not_declare():
                                   "the agent that needs it (groupchat.Guest)"
 
 
-# Checks that a new agent's entries come with it, whatever their stars: one it runs is installed,
-# a pack it is given a skill of has its source fetched.
+# Checks that a new agent's pack comes with it, whatever its stars: its source is fetched.
 def test_a_new_agent_brings_its_entries(monkeypatch):
-    # aide, mutmut and scientific-writer are Full-only (not hand-picked for Light or Medium), so
-    # they are absent until an agent brings them in.
-    new = groupchat.Guest("reader", "Reader", "Reads papers.", entry="aide", skill="",
-                          kind="researcher", also=("mutmut",))
+    # scientific-writer is Full-only (not hand-picked for Light or Medium), so it is absent until an
+    # agent brings it in.
     skilled = groupchat.Guest("writer", "Writer", "Writes.", entry="scientific-writer", skill="x")
-    before = {n: _installs(n) for n in ("light", "medium", "popular")}
-    for ids, sources in before.values():
-        assert not {"aide", "mutmut"} & set(ids) and "scientific-writer" not in sources
-    monkeypatch.setattr(groupchat, "GUESTS",
-                        {**groupchat.GUESTS, new.id: new, skilled.id: skilled})
-    for n in before:
-        ids, sources = _installs(n)
-        assert {"aide", "mutmut"} <= set(ids) and "scientific-writer" in sources, n
-    assert agent_entries.users("mutmut") == ["Reader"]
+    for n in ("light", "medium", "popular"):
+        assert "scientific-writer" not in _installs(n)[1]
+    monkeypatch.setattr(groupchat, "GUESTS", {**groupchat.GUESTS, skilled.id: skilled})
+    for n in ("light", "medium", "popular"):
+        assert "scientific-writer" in _installs(n)[1], n
+    assert agent_entries.users("scientific-writer") == ["Writer"]
 
 
 # Checks that Haskap's agents need nothing from outside a model connection: no account, sign-in,
@@ -118,7 +105,7 @@ def test_what_the_agents_need_is_only_a_model_connection():
                 assert "linux-x64" in m.platforms, n
 
 
-# Checks where an agent's entry has no build: only the Researcher's one, on the systems that are not
+# Checks where an agent's entry has no build: only a cited report's one, on the systems that are not
 # Linux, said on its Catalog card and by setup.
 def test_the_platforms_an_agent_s_entry_does_not_run_on_are_known():
     listed = registry.entries()
@@ -130,7 +117,7 @@ def test_the_platforms_an_agent_s_entry_does_not_run_on_are_known():
     assert {g[0] for g in gaps} == {"gpt-researcher"}
 
 
-# Checks that the Researcher is complete without Vane, which left the catalog: no agent needs it,
+# Checks that the agents are complete without Vane, which left the catalog: no agent needs it,
 # no size installs it, the catalog does not list it, and it is known as an entry that left
 # (harness.entries.leftovers).
 def test_nothing_needs_vane_which_left_the_catalog():
@@ -179,41 +166,3 @@ def test_a_size_s_packs_find_their_host_in_it(size, monkeypatch):
                 continue
             for model in ("openai/x", "anthropic/x", "gemini/x"):
                 assert packs.choose_host(e, c, model).id in ids, (size, i, c, model)
-
-
-# Checks that a guest that searches says which plans can search for it, as a catalog card's line
-# does (harness.ui.catalog_needs.search_need): the Researcher (which answers only from the web),
-# and no other guest; once one is connected, which.
-def test_the_researcher_says_which_plans_can_search(monkeypatch):
-    names = [p["name"] for p in search_service.plans({})]
-    monkeypatch.setattr(search_service, "plans", lambda rts=None: [
-        {"name": n, "available": False} for n in names])
-    rows = {a["id"]: a for a in agents_page.library(None)["agents"]}
-    [line] = rows["researcher"]["feature_needs"]
-    assert line == catalog_needs.search_need("Researcher", search_service.plans(), required=True,
-                                             paid=search_service.ways())
-    assert line["optional"] is False and not line["met"] and line["setup"] == "plan"
-    assert all(not rows[g]["feature_needs"] for g in groupchat.GUESTS if g != "researcher")
-    assert "feature_needs" not in rows["haskap"]
-    monkeypatch.setattr(search_service, "plans", lambda rts=None: [
-        {"name": n, "available": n == "Claude"} for n in names])
-    rows = {a["id"]: a for a in agents_page.library(None)["agents"]}
-    [line] = rows["researcher"]["feature_needs"]
-    assert line["met"] and line["done"] == "✓ Web search: uses your Claude plan"
-
-
-# Checks that an entry a guest runs that is not installed here says so in its Runs row in the
-# words a skill's pack does, and nothing where it has no build for this computer (its Catalog
-# card says that).
-def test_an_entry_not_installed_is_said_in_the_runs_row(monkeypatch):
-    from harness.entries import install
-
-    g = groupchat.GUESTS["researcher"]
-    monkeypatch.setattr(install, "platform_key", lambda: "linux-x64")
-    monkeypatch.setattr(catalog_view, "pack_installed", lambda e: e.id != "gpt-researcher")
-    assert [r["problem"] for r in agents_page._guest_runs(g)] == [
-        "GPT Researcher is not installed here. Install it from the Catalog first."]
-    monkeypatch.setattr(catalog_view, "pack_installed", lambda e: False)
-    assert [bool(r["problem"]) for r in agents_page._guest_runs(g)] == [True]
-    monkeypatch.setattr(install, "platform_key", lambda: "darwin-arm64")
-    assert [bool(r["problem"]) for r in agents_page._guest_runs(g)] == [False]

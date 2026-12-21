@@ -36,8 +36,8 @@ SHARE_SCHEMA = _obj({
              "node:<step>); deliverable: one of the run's deliverables rendered as its kind (a "
              "document formatted, a diff, slides, pictures; point at its parts with block:<n>); "
              "pr: the run's pull request card (its state changes in place); file: a "
-             "Library file (a picture is shown); sources: the Researcher's answer with its "
-             "citations and sources (point at one with source:<n>); board: a blank board to "
+             "Library file (a picture is shown); sources: a cited report with its "
+             "sources (point at one with source:<n>); board: a blank board to "
              "draw on; nothing: stop showing"},
     "run_id": {**_STR, "description": "run, change, graph, deliverable and pr: which run of "
                "this conversation (default: the latest)"},
@@ -227,13 +227,13 @@ def specs(conv) -> list[Spec]:
                     "ref": folder.name + "." + hashlib.sha256(
                         got["id"].encode()).hexdigest()[:12]}
         elif what == "sources":
-            from harness.haskap_agents import researcher
+            from harness.haskap_agents import research
 
-            card = researcher.answer_of(doc, str(a.get("answer") or ""))
+            card = research.answer_of(doc, str(a.get("answer") or ""))
             if card is None:
-                return "The Researcher has given no answer in this conversation yet.", True
+                return "No report was made in this conversation yet.", True
             item = {"kind": "sources", "answer": card["id"],
-                    "title": N_("the Researcher's sources{#shown on the call's stage}"),
+                    "title": N_("the report's sources{#shown on the call's stage}"),
                     "question": str(card.get("question") or "")[:200],
                     "count": len(card.get("sources") or [])}
         elif what == "file":
@@ -245,7 +245,7 @@ def specs(conv) -> list[Spec]:
                     "image": str(f.get("label") or "") in IMAGES}
         else:
             return ("Show the plan, its options, a run, a run's change, its graph, one of its "
-                    "deliverables, its pull request, a Library file, the Researcher's sources, "
+                    "deliverables, its pull request, a Library file, a report's sources, "
                     "the board, or nothing."), True
         # (The stage shows its title in the person's language; the chat's record and Haskap's
         #   model have it in English.)
@@ -344,7 +344,7 @@ def specs(conv) -> list[Spec]:
         Spec("share_on_stage", "Show something on the call's stage, as the chat shows it: the "
              "proposed plan with its graph, its options, a run's progress, a run's change, the "
              "run's live graph, one of its deliverables, its pull request card, a Library file, "
-             "the Researcher's Sources card, the blank board, or nothing. Showing does nothing "
+             "a report's Sources card, the blank board, or nothing. Showing does nothing "
              "else: a run still starts only when the person approves it.", SHARE_SCHEMA, share),
         Spec("present_deck", "Present a short slide deck (a Markdown outline) on the stage, in "
              "the person's theme; it is kept in the chat to present again.", DECK_SCHEMA,

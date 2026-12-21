@@ -53,7 +53,7 @@ adımların bazılarını iyi yapar, gerisini ise üstünkörü. Haskap her adı
 konuşmadan çalıştırdığınız tek bir işlem hattında birbirine bağlar.
 
 - **Bir şey çalışmadan önce konuşun.** Bir konuşma başlatın ve fikri önce sınamak için ajanları @
-  ile anın: Eleştirmen, **Red team**, **Assumption auditor**, İnceleyen, Açıklayıcı ve Araştırmacı
+  ile anın: Eleştirmen, **Red team**, **Assumption auditor** ve İnceleyen
   ya da kendi yaptığınız ajanlar. Siz söyleyene kadar hiçbir şey başlamaz
   ([Ajanlar](../../guides/agents.md)).
 - **Katalogdan kurulan bir plan.** Ne istediğinizi anlatın. Haskap neye ihtiyacı olduğunu sorar ve

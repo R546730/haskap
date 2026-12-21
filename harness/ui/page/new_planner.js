@@ -72,6 +72,22 @@ const NEWPLAN_CSS = `
 .np-agent-working > .np-aw-mark[data-avatar]{color:transparent;background:var(--agent-avatar) center/cover no-repeat,var(--panel)}
 .np-agent-working > b{color:var(--ink);font-weight:600}
 .np-agent-working > .ui-twin-mini{width:12px;height:12px;flex:none}.np-agent-working > .ui-twin-mini .ui-arc-a{width:12px;height:12px}.np-agent-working > .ui-twin-mini .ui-arc-b{width:8px;height:8px}
+/* The helpers an agent asked: a line each under what it says it does, opening to what it found. */
+.np-helpers{list-style:none;margin:4px 0 2px;padding:0;display:grid;gap:2px;min-width:0}
+.np-agent-helped{display:grid;gap:2px;min-width:0}.np-agent-helped > .np-helpers{margin-inline-start:28px;padding-inline-start:10px;border-inline-start:1px solid var(--line)}
+.np-helper{min-width:0;font-size:12.5px}
+.np-helper-line{display:flex;align-items:center;justify-content:flex-start;gap:7px;width:100%;min-height:28px;padding:2px 4px;border:0;border-radius:min(6px,var(--r-cap));background:transparent;color:var(--ink);font:inherit;text-align:start}
+.np-helper-line:hover{background:var(--accent-soft)}
+.np-helper-line > .np-line{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.np-helper-line b{font-weight:600}.np-helper-line > .np-mk{flex:none;display:inline-grid;place-items:center;width:14px;height:14px}
+.np-helper-line .ui-twin-mini{width:12px;height:12px;flex:none}.np-helper-line .ui-twin-mini .ui-arc-a{width:12px;height:12px}.np-helper-line .ui-twin-mini .ui-arc-b{width:8px;height:8px}
+.np-helper-peek{color:var(--dim)}.np-helper-peek::before{content:'· '}
+.np-mk-wait{width:8px;height:8px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--dim)}
+.np-helper-body{display:grid;gap:6px;margin:2px 0 8px;padding-inline-start:26px;min-width:0;overflow-wrap:anywhere;font-size:13px}
+.np-helper-body p,.np-helper-body ul,.np-helper-body ol{margin:0}.np-helper-body .md > :first-child{margin-top:0}.np-helper-body .md > :last-child{margin-bottom:0}
+.np-helper-ev{padding-inline-start:18px;display:grid;gap:2px}.np-helper-limits{color:var(--dim)}
+.np-helper-src{display:flex;flex-wrap:wrap;gap:4px 14px}.np-helper-steps{padding-inline-start:18px;color:var(--dim);font-size:12px}
+@media (max-width:640px){.np-helper-line{min-height:44px}.np-agent-helped > .np-helpers{margin-inline-start:8px}}
 .np-agent-working .np-line{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .np-agent{border:1px solid var(--line);border-radius:var(--r-card);padding:12px;display:grid;gap:8px;background:var(--raised)}
 .np-agent h3{margin:0;font-size:15px}.np-agent dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0}
@@ -554,12 +570,13 @@ function npAtMentions(node){
   return you;
 }
 
-// The Researcher's answer: its Sources card (page/sources.js), by its name and mark as a guest
-// speaks, its card found in the conversation's answers (v.answers) by the message's id.
+// A cited report an agent had made: its Sources card (page/sources.js), by the name and mark of the
+// agent that asked for it, its card found in the conversation's answers (v.answers) by the message's id.
 function npSources(m, v){
-  const d = el('div', 'np-msg'); d.dataset.who = 'guest'; d.dataset.part = 'np-sources'; d.dataset.mark = 'R';
+  const d = el('div', 'np-msg'), own = !m.guest || m.guest === 'haskap'; d.dataset.part = 'np-sources';
+  d.dataset.who = own ? 'planner' : 'guest'; if (own) { d.dataset.mark = ''; d.dataset.logo = ''; } else d.dataset.mark = (m.name || '?')[0].toUpperCase();
   const c = ((v && v.answers) || []).find(x => x.id === m.answer) || {status: 'answered', answer: m.text || ''};
-  d.append(el('div', 'np-who', (m.name || T('Researcher')) + (m.spoken ? ' · ' + T('spoken') : '')),
+  d.append(el('div', 'np-who', (m.name || 'Haskap') + (m.spoken ? ' · ' + T('spoken') : '')),
     typeof hostSourcesCard === 'function' ? hostSourcesCard(c) : md(m.text || ''));
   return d;
 }
@@ -592,10 +609,8 @@ const NP_TL_WORDS = {
   memory: [T('Searching the conversation for {what}'), T('Searched the conversation for {what}'), T('Could not search the conversation for {what}'), T('Searching the conversation for'), T('Searched the conversation for'), T('Could not search the conversation for'), T('search the conversation for {what}'), T('search the conversation for')],
   web_search: [T('Searching the web for {what}'), T('Searched the web for {what}'), T('Could not search the web for {what}'), T('Searching the web for'), T('Searched the web for'), T('Could not search the web for'), T('search the web for {what}'), T('search the web for')], read_page: [T('Reading {what}'), T('Read {what}'), T('Could not read {what}'), T('Reading'), T('Read'), T('Could not read'), T('read {what}'), T('read')],
   deep_research: [T('Starting research on {what}'), T('Started research on {what}'), T('Could not start research on {what}'), T('Starting research on'), T('Started research on'), T('Could not start research on'), T('start research on {what}'), T('start research on')],
-  give_answer: [T('Checking its answer {what}'), T('Checked its answer {what}'), T('Could not keep its answer {what}'), T('Checking its answer'), T('Checked its answer'), T('Could not keep its answer'), T('keep its answer {what}'), T('keep its answer')],
   ask_questions: [T('Asking you {what}'), T('Asked you {what}'), T('Could not ask you {what}'), T('Asking you'), T('Asked you'), T('Could not ask you'), T('ask you {what}'), T('ask you')], propose_task: [T('Proposing the plan {what}'), T('Proposed the plan {what}'), T('Could not propose the plan {what}'), T('Proposing the plan'), T('Proposed the plan'), T('Could not propose the plan'), T('propose the plan {what}'), T('propose the plan')],
   propose_workflow: [T('Proposing a workflow {what}'), T('Proposed a workflow {what}'), T('Could not propose a workflow {what}'), T('Proposing a workflow'), T('Proposed a workflow'), T('Could not propose a workflow'), T('propose a workflow {what}'), T('propose a workflow')], invite_guest: [T('Inviting {what}'), T('Invited {what}'), T('Could not invite {what}'), T('Inviting'), T('Invited'), T('Could not invite'), T('invite {what}'), T('invite')],
-  ask_researcher: [T('Asking the Researcher {what}'), T('Asked the Researcher {what}'), T('Could not ask the Researcher {what}'), T('Asking the Researcher'), T('Asked the Researcher'), T('Could not ask the Researcher'), T('ask the Researcher {what}'), T('ask the Researcher')],
   propose_agent: [T('Proposing the agent {what}'), T('Proposed the agent {what}'), T('Could not propose the agent {what}'), T('Proposing the agent'), T('Proposed the agent'), T('Could not propose the agent'), T('propose the agent {what}'), T('propose the agent')],
   remember: [T('Remembering what you asked {what}'), T('Remembered what you asked {what}'), T('Could not remember what you asked {what}'), T('Remembering what you asked'), T('Remembered what you asked'), T('Could not remember what you asked'), T('remember what you asked {what}'), T('remember what you asked')],
   give_verdict: [T('Giving its verdict: {what}'), T('Gave its verdict: {what}'), T('Could not give its verdict: {what}'), T('Giving its verdict:'), T('Gave its verdict:'), T('Could not give its verdict:'), T('give its verdict: {what}'), T('give its verdict:')],
@@ -604,6 +619,8 @@ const NP_TL_WORDS = {
   propose_change: [T('Proposing a change to the run {what}'), T('Proposed a change to the run {what}'), T('Could not propose a change to the run {what}'), T('Proposing a change to the run'), T('Proposed a change to the run'), T('Could not propose a change to the run'), T('propose a change to the run {what}'), T('propose a change to the run')],
   tell_step: [T('Passing your note to a step {what}'), T('Passed your note to a step {what}'), T('Could not pass your note to a step {what}'), T('Passing your note to a step'), T('Passed your note to a step'), T('Could not pass your note to a step'), T('pass your note to a step {what}'), T('pass your note to a step')],
   wait_install: [T('Waiting for {what} to install'), T('Installed {what}'), T('Could not install {what}'), T('Waiting for an install'), T('Installed'), T('Could not install'), T('wait for {what} to install'), T('wait for an install')],
+  // Helpers it asked (harness.haskap_agents.helpers): each is drawn under the step (npHelpers).
+  ask_helpers: [T('Asking {what}'), T('Asked {what}'), T('Could not ask {what}'), T('Asking helpers'), T('Asked helpers'), T('Could not ask helpers'), T('ask {what}'), T('ask helpers')],
   // Its model failed, so it moved to the next on its list (harness.haskap_agents.groupchat.on_backups).
   model_switch: [T('Moving to another model: {what}'), T('Moved to another model: {what}'), T('Could not move to another model: {what}'), T('Moving to another model'), T('Moved to another model'), T('Could not move to another model'), T('move to another model: {what}'), T('move to another model')],
   ask_yes: [T('Asking for your yes: {what}'), T('Asked for your yes: {what}'), T('Could not ask for your yes: {what}'), T('Asking for your yes:'), T('Asked for your yes:'), T('Could not ask for your yes:'), T('ask for your yes: {what}'), T('ask for your yes:')]};
@@ -642,10 +659,12 @@ const NP_TL_SUM = {read: n => plural(n, T('read {n} file', {n}), T('read {n} fil
   library: n => n === 1 ? T('looked in your Library once') : T('looked in your Library {n} times', {n}),
   memory: n => n === 1 ? T('searched the conversation once') : T('searched the conversation {n} times', {n}),
   give: n => plural(n, T('gave the next run {n} file set', {n}), T('gave the next run {n} file sets', {n}))};
+// How many helpers a step asked, in words.
+const npHelperCount = a => { const n = (a.helpers || []).length; return n ? plural(n, T('{n} helper', {n}), T('{n} helpers', {n})) : ''; };
 const NP_TL_OWN = {ask_questions: T('asked you questions'), propose_task: T('proposed a plan'), propose_workflow: T('proposed a workflow'),
-  invite_guest: T('invited a guest'), ask_researcher: T('asked the Researcher'), propose_agent: T('proposed an agent'),
+  invite_guest: T('invited a guest'), ask_helpers: T('asked helpers'), propose_agent: T('proposed an agent'),
   remember: T('remembered what you asked'), give_verdict: T('gave its verdict'),
-  give_answer: T('checked its answer'), deep_research: T('started research'), standing: T('updated your standing requests'),
+  deep_research: T('started research'), standing: T('updated your standing requests'),
   show_deliverable: T('showed a deliverable'), propose_change: T('proposed a change'), tell_step: T('passed on your note'),
   ask_yes: T('asked for your yes'), wait_install: T('waited for an install')};
 const NP_TL_LOOK = new Set(['list_entries', 'read_entry', 'search_tools', 'list_agents', 'list_machines', 'check_fit']);
@@ -702,6 +721,8 @@ const npTlChev = () => typeof uiChevron === 'function' ? uiChevron() : el('span'
 // One step's line: what it does or did, to what, then a few words of its result (or its timer).
 // A step waiting for the person's yes (a voice call's question) says so: "Waiting for your yes: ...".
 function npTlLine(a){
+  // (Who its helpers were, once they answered.)
+  if (a.kind === 'ask_helpers') a = {...a, target: npHelperCount(a), meta: a.state === 'running' ? '' : (a.helpers || []).map(h => h.name).join(', ')};
   const p = el('span', 'np-line'); p.dataset.state = a.state;
   const w = npTlWords(a.kind, a.tool), has = !!a.target;
   // (One sentence, its target where the language puts it: NP_TL_WORDS.)
@@ -724,7 +745,7 @@ function npTlLine(a){
   return p;
 }
 // Whether a step opens by itself: a command while it runs, an edit's diff, a failure or a refusal.
-const npTlOpensItself = a => (a.kind === 'run' && a.state === 'running') || (a.kind === 'edit' && a.state === 'done' && a.diff) || a.state === 'failed' || a.state === 'refused';
+const npTlOpensItself = a => (a.kind === 'run' && a.state === 'running') || (a.kind === 'ask_helpers' && a.state === 'running') || (a.kind === 'edit' && a.state === 'done' && a.diff) || a.state === 'failed' || a.state === 'refused';
 
 // A command's terminal: its command, its exit, its output's tail (live while it runs), and where the
 // whole of it is kept. cid: the conversation (Open in Workspace opens its Terminal tab).
@@ -783,10 +804,55 @@ function npTlDetail(cid, a){
     r.append(el('p', null, a.why || T('Haskap’s controls said no.'))); r.append(el('p', 'dim', a.kind === 'run' ? T('It was not run, and nothing was sent anywhere.') : T('Nothing was changed or sent.'))); box.append(r); }
   else if (a.state === 'failed' && a.why) { const f = el('p', 'np-tl-failed', a.why); f.dataset.part = 'np-tl-failed'; box.append(f); }
   if (a.kind === 'run' && a.state !== 'refused') box.append(npTerm(cid, a));
+  if ((a.helpers || []).length) box.append(npHelpers(a));
   if (a.diff && a.state === 'done') { const d = npTlDiff(cid, a); if (d) box.append(d); }
   if ((a.results || []).length) { const ul = el('ul', 'np-tl-rows'); for (const r of a.results) { const li = el('li'); li.append(el('span', null, r.title || ''), el('span', 'np-tl-site', r.site || '')); ul.append(li); } box.append(ul); }
   if ((a.left || []).length) box.append(el('p', 'np-tl-attn', T('Left out: {list}.', {list: a.left.join('; ')})));
   return box.childNodes.length ? box : null;
+}
+
+// The helpers a step asked (a.helpers: harness.haskap_agents.helpers), a line each: its
+// perspective, what it does now with its timer, then how long it took; a line opens to its
+// question, what it found, what that rests on, what stays uncertain and the pages it used.
+function npHelpers(a){
+  const ul = el('ul', 'np-helpers'); ul.dataset.part = 'np-helpers'; ul.setAttribute('aria-label', T('Helpers'));
+  for (const h of a.helpers || []) ul.append(npHelper(h));
+  return ul;
+}
+function npHelper(h){
+  const li = el('li', 'np-helper'); li.dataset.part = 'np-helper'; li.dataset.state = h.state;
+  const key = 'helper:' + h.id, open = !!npTlOpen.get(key), steps = (h.steps || []).filter(x => x.kind !== 'report');
+  const b = el('button', 'np-helper-line'); b.type = 'button'; b.setAttribute('aria-expanded', String(open));
+  const said = el('span', 'np-line'); said.append(el('b', null, h.name || ''));
+  const now = [...steps].reverse().find(x => x.state === 'running'), meta = w => said.append(' ', el('span', 'np-tl-m', w));
+  if (h.state === 'waiting') meta(T('Waiting its turn'));
+  else if (h.state === 'running') { meta(now ? npTlSay(now.kind, now.tool, 'running', now.target) : T('Thinking…')); said.append(' ', npTimer(h.t0)); }
+  else if (h.state === 'failed') meta(T('gave no answer'));
+  else if (h.state === 'stopped') meta(T('stopped'));
+  else meta([steps.length ? npActions(steps.length) : '', h.t0 && h.t1 ? npDur(h.t1 - h.t0) : ''].filter(Boolean).join(' · '));
+  // (What it found, beside its name while it is folded.)
+  if (h.state === 'done' && h.finding && !open) said.append(' ', el('span', 'np-helper-peek', h.finding));
+  const mk = el('span', 'np-mk');
+  // (Waiting for others to finish: nothing for the person to do, so no "waiting for you" mark.)
+  if (h.state === 'waiting') mk.append(el('span', 'np-mk-wait')); else mk.append(npTlMark(h.state));
+  b.append(npTlChev(), mk, said); b.onclick = () => { npTlOpen.set(key, !open); li.replaceWith(npHelper(h)); };
+  li.append(b);
+  if (!open) return li;
+  const body = el('div', 'np-helper-body'); body.dataset.part = 'np-helper-body';
+  body.append(el('p', 'dim', h.question || ''));
+  if (h.why) body.append(el('p', 'np-tl-failed', h.why));
+  if (h.finding) { const f = md(h.finding); f.dataset.part = 'np-helper-finding'; body.append(f); }
+  if ((h.evidence || []).length) { const ev = el('ul', 'np-helper-ev'); for (const e of h.evidence) ev.append(el('li', null, e)); body.append(ev); }
+  if (h.limits) body.append(el('p', 'np-helper-limits', T('Not certain: {what}', {what: h.limits})));
+  const srcs = (h.sources || []).filter(x => /^https?:\/\//i.test(x.url || ''));
+  if (srcs.length) {
+    const l = el('p', 'np-helper-src'); l.dataset.part = 'np-helper-sources';
+    for (const x of srcs) { const k = el('a', null, x.title || x.site || x.url); k.href = x.url; k.target = '_blank'; k.rel = 'noopener noreferrer'; k.title = x.site || x.url; l.append(k); }
+    body.append(l);
+  }
+  if (steps.length) { const ol = el('ol', 'np-helper-steps'); for (const x of steps) ol.append(el('li', null, npTlSay(x.kind, x.tool, x.state, x.target))); body.append(ol); }
+  li.append(body);
+  return li;
 }
 
 // One step on the rail. opts: {cid, key (where its open state is kept), who (the agent's name, shown
@@ -970,7 +1036,10 @@ function npAgentWorking(t, v){
   // (A long step, a question asked of an engine, is cut to the line; the whole of it on hover.)
   doing.title = doing.textContent.trim();
   d.append(mark, el('b', null, t.name || ''), uiWorkingArcs(), doing);
-  return d;
+  if (!now || !(now.helpers || []).length) return d;
+  // (The helpers it asked, each a line of its own while they work.)
+  const box = el('div', 'np-agent-helped'); box.append(d, npHelpers(now));
+  return box;
 }
 
 // A reply being written comes in a burst with each read (every NP_DRAFT_POLL_MS): its new words
@@ -1479,7 +1548,7 @@ async function renderAgentConversation(cid){
     // (Faster while a reply is being written, so its words come in as they are written.)
     const drafting = Object.keys(v.drafts || {}).length > 0;
     if (v.speaking || drafting) follow(drafting ? NP_DRAFT_POLL_MS : NP_POLL_MS);
-    // The Researcher's research in depth runs for minutes: read again now and then until its
+    // A cited report runs for minutes: read again now and then until its
     // report is in (the server takes it from its run when it ends).
     else if ((v.answers || []).some(a => a.status === 'researching')) follow(NP_POLL_MS * 5);
     // A crew: teammates speak, and Haskap answers them: read again every few seconds.
@@ -1538,7 +1607,17 @@ async function renderAgentConversation(cid){
       if (!t || placed.has(t.id) || !['planner', 'guest', 'sources', 'haskap', 'card'].includes(m.who)) return;
       // (Only Haskap's turns say their steps in the chat; every agent's are in the Workspace's
       //  activity. An agent's turn still working keeps its one line below: npAgentWorking.)
-      if (t.who !== 'haskap') { if (t.state !== 'working') placed.add(t.id); return; }
+      if (t.who !== 'haskap') {
+        if (t.state === 'working') return;
+        placed.add(t.id);
+        // (But the helpers an agent asked are said in its message, folded to a line: what it says
+        //  rests on them.)
+        const asked = (t.actions || []).filter(a => (a.helpers || []).length); if (!asked.length) return;
+        const ol = el('ol', 'np-rail np-helped'); ol.dataset.part = 'np-helped'; ol.setAttribute('aria-label', T('Helpers'));
+        for (const a of asked) ol.append(npTlStep(a, {cid, key: cid + ':helped:'}));
+        const by = d.querySelector(':scope > .np-who'); if (by) by.after(ol); else d.prepend(ol);
+        return;
+      }
       const tl = npTimeline(cid, t); if (!tl) return;
       placed.add(t.id);
       const who = d.querySelector(':scope > .np-who'); if (who) who.after(tl); else d.prepend(tl);
@@ -1561,7 +1640,7 @@ async function renderAgentConversation(cid){
         d.dataset.at = String(m.at || 0); msgs.append(d); return;
       }
       const d = m.who === 'sources' ? npSources(m, v) : m.asks ? npAsk(cid, m, refresh) : npMessage(m);
-      withTimeline(d, m); if (m.who === 'guest') npTint(d, m.guest, v);
+      withTimeline(d, m); if (m.who === 'guest' || m.who === 'sources') npTint(d, m.guest, v);
       // What Haskap showed of its run (a deliverable in its viewer) and proposed (a change to the
       // running plan, as a card), beneath its reply (page/conversation_run.js).
       if (m.who === 'planner' && typeof crShown === 'function') d.append(...crShown(cid, m), ...crProposals(cid, m));

@@ -54,8 +54,8 @@ sudah dipakai dan diuji banyak orang, lalu merangkainya menjadi satu pipeline ya
 dari sebuah percakapan.
 
 - **Bahas dulu sebelum apa pun berjalan.** Mulai percakapan dan @mention agen untuk menguji ide
-  terlebih dahulu: Critic, **Red team**, **Assumption auditor**, Reviewer, dan
-  Researcher, atau agen yang Anda buat sendiri. Tidak ada yang dimulai sampai Anda memintanya
+  terlebih dahulu: Critic, **Red team**, **Assumption auditor**, dan
+  Reviewer, atau agen yang Anda buat sendiri. Tidak ada yang dimulai sampai Anda memintanya
   ([Agen](../../guides/agents.md)).
 - **Rencana yang disusun dari katalog.** Jelaskan apa yang Anda inginkan. Haskap menanyakan apa yang
   dibutuhkannya dan mengajukan alur kerja dari 112 entri katalog: agen coding (OpenCode, Codex,

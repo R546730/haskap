@@ -378,8 +378,7 @@ function catalogNeedMet(e, kind, met){
 // need of the whole entry: "Optional: messaging from your phone needs a Telegram bot, Discord
 // bot or Slack app." in the theme's highlight colour, or, once one is connected, "Messaging
 // from your phone: Telegram bot connected."; one it does nothing without (optional: false, the
-// Researcher's web search) says it without "Optional:". Also an agent's, on Agents & workflows
-// (page/myagents.js). Returns the elements ([] for none).
+// agents' web search) says it without "Optional:". Returns the elements ([] for none).
 function catalogFeatureNeeds(e){
   return (e.feature_needs || []).map(f => {
     const met = !!(f.met && f.done);

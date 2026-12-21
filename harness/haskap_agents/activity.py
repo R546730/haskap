@@ -2,7 +2,7 @@
 # Purpose: What Haskap and its guests do in a conversation, recorded call by call while the turn
 #   runs: every tool call made through Haskap's MCP server (harness.haskap_agents.tools.Server:
 #   its workspace tools, its readers read_document, query_data and inspect_archive, its catalog
-#   lookups, Library finds, the Researcher's web searches and page reads, the guests' tools),
+#   lookups, Library finds, web searches and page reads, the guests' tools),
 #   each with its start and end time, the tool, a short safe summary of its arguments (paths, the
 #   query, the command; never a file's contents or a secret, each value capped), a summary of its
 #   result (counts, exit status, matches, the size written), its state (running, done, failed,
@@ -14,7 +14,7 @@
 # Used by: harness.haskap_agents.tools (Server.call: Recorder), harness.haskap_agents.conversation
 #   (a turn of Haskap's: turn; Conversation.add tags each message with the running turn;
 #   Conversation.view: view), harness.haskap_agents.groupchat (a guest's turn), harness.
-#   haskap_agents.workspace_tools and researcher (what a call adds: note, refuse), harness.ui.
+#   haskap_agents.workspace_tools and research (what a call adds: note, refuse), harness.ui.
 #   workspace_routes (the whole diff: diff_of), harness.voice.call (a question waiting for the
 #   person's yes: wait_for_yes, answered; the running turn for the call's tiles: running),
 #   tests/haskap_agents/test_activity.py.
@@ -36,7 +36,7 @@
 # An action: {"id", "turn", "who" (agent id: "haskap" or a guest's), "name", "tool", "kind" (what
 # the page words it by: read, run, edit, web_search, look, ...), "group" (like actions in a row
 # are shown together: "read", "look", "web"), "target" (what it acts on, in a few words), "code"
-# (the target is a command), "args" (the safe summary), "t0", "t1", "state", "why", "meta" (its
+# (the target is a command), "helpers" (those it asked: harness.haskap_agents.helpers), "args" (the safe summary), "t0", "t1", "state", "why", "meta" (its
 # result in a few words), "result" (counts), and when it has them: "diff" ({"path", "status",
 # "added", "removed", "hunks", "cut", "whole"}: harness.host.deliverables.parse_patch's shape),
 # "out" ({"lines" (the tail, an error line starting "!"), "total", "saved", "code",
@@ -100,13 +100,10 @@ KINDS = {
     "list_machines": ("list_machines", "look"), "check_fit": ("check_fit", "look"),
     "find_library": ("library", ""), "search_memory": ("memory", ""),
     "web_search": ("web_search", "web"), "read_page": ("read_page", "web"),
-    # (A question asked of a research engine is drawn as any web search is, naming no engine:
-    # any agent that searches the web shows the same way.)
-    "quick_answer": ("web_search", "web"), "deep_research": ("deep_research", ""),
-    "give_answer": ("give_answer", ""),
+    "research_report": ("deep_research", ""),
     "ask_questions": ("ask_questions", ""), "propose_task": ("propose_task", ""),
     "propose_workflow": ("propose_workflow", ""), "invite_guest": ("invite_guest", ""),
-    "ask_researcher": ("ask_researcher", ""), "propose_agent": ("propose_agent", ""),
+    "propose_agent": ("propose_agent", ""),
     "remember": ("remember", ""),
     "give_verdict": ("give_verdict", ""), "remember_request": ("standing", ""),
     "forget_request": ("standing", ""), "show_deliverable": ("show_deliverable", ""),
@@ -123,6 +120,8 @@ KINDS = {
     # Haskap's own, not a tool: an agent moving to the next model on its list when its model
     # failed (harness.haskap_agents.groupchat.on_backups), said only in its turn's steps.
     "model_switch": ("model_switch", ""),
+    # Helpers an agent asked (harness.haskap_agents.helpers), each kept on the action ("helpers").
+    "ask_helpers": ("ask_helpers", ""), "report": ("report", ""),
 }
 
 # Argument keys that may be summarized, by tool; every other key is left out (a file's text, an
@@ -137,11 +136,11 @@ _SAFE = {
     "query_data": ("sources", "sql", "max_rows"), "inspect_archive": ("command", "path", "entry"),
     "read_entry": ("id",), "check_fit": ("entry", "machine"), "search_tools": ("query", "needs", "k"),
     "find_library": ("words", "kind", "days", "attach"), "search_memory": ("query", "scope"),
-    "web_search": ("query",), "read_page": ("url",), "quick_answer": ("question",),
-    "deep_research": ("question",), "invite_guest": ("guest",),
-    "ask_researcher": ("question", "depth"),
+    "web_search": ("query",), "read_page": ("url",), "research_report": ("question",),
+    "invite_guest": ("guest",),
     "give_verdict": ("verdict",), "propose_task": ("title",), "propose_agent": ("name",),
     "wait_install": ("entry", "name"), "model_switch": ("from", "to", "why"),
+    "ask_helpers": (), "report": (),
 }
 # Keys only counted (their size), never shown.
 _COUNTED = ("text", "find", "replace", "instructions", "answer", "summary", "points", "plan",
@@ -293,7 +292,7 @@ def preparing(cid: str, who: str, tool: str = "") -> None:
 
 
 # Returns: Conversation ``cid``'s running turn of agent ``who`` (the latest), else its latest
-#   running turn of anyone (a call made for the turn under way: the researcher Haskap asked),
+#   running turn of anyone (a call made for the turn under way),
 #   or None. Hold _MU.
 def _turn_of(cid: str, who: str = "") -> dict | None:
     live = _TURNS.get(cid) or []
@@ -389,7 +388,7 @@ class Recorder:
             a["t1"] = _now()
             if live and "out" not in a:
                 a["out"] = _tail_of(live)
-            rec = {k: v for k, v in a.items()}
+            rec = copy.deepcopy(a)
         _append(self.cid, self.root, {"e": "act", **rec})
         if own is not None:
             end_turn(self.cid, self.root, own, "done")
@@ -406,6 +405,38 @@ def note(**fields) -> None:
         if "live" in fields:
             a["live"] = fields.pop("live")
         a.setdefault("noted", {}).update(fields)
+
+
+# Puts ``fields`` on the call under way in this thread at once, for the page to show while it runs
+#   (its helpers: harness.haskap_agents.helpers); they are kept with it when it ends. A value that
+#   goes on changing is changed only while held().
+def show(**fields) -> None:
+    cur = getattr(_LOCAL, "call", None)
+    if cur:
+        with _MU:
+            cur[1].update(fields)
+
+
+# Returns: The lock under which what a running call shows is read, for a with-block that changes it.
+def held():
+    return _MU
+
+
+# Returns: A call to ``tool`` with ``args`` as one of a helper's steps: {"tool", "kind", "target",
+#   "state": "running", "t0"}, summarized as an action is.
+def step_of(tool: str, args) -> dict:
+    a = summarize_args(tool, args)
+    return {"tool": tool, "kind": KINDS.get(tool, ("tool", ""))[0], "target": _target(tool, a),
+            "state": "running", "t0": _now()}
+
+
+# Returns: What changes on helper step ``s`` when its call answered ``text`` (``error``: refused or
+#   failed).
+def step_done(s: dict, text: str, error: bool) -> dict:
+    got = _result(s["tool"], {}, str(text or ""), bool(error))
+    return {"state": "failed" if error else "done", "t1": _now(),
+            **({"why": _first_line(text)} if error else {}),
+            **{k: got[k] for k in ("meta", "target") if got.get(k)}}
 
 
 # Marks the call under way in this thread as refused, with ``why``.
@@ -527,7 +558,7 @@ def _target(tool: str, a: dict) -> str:
                                       else "your Library")
     if tool == "read_page":
         return a.get("url") or ""
-    if tool in ("quick_answer", "deep_research", "ask_researcher"):
+    if tool == "research_report":
         return q(a.get("question"))
     if tool == "invite_guest":
         return str(a.get("guest") or "a guest")
@@ -537,6 +568,9 @@ def _target(tool: str, a: dict) -> str:
         return str(a.get("name") or "an agent")
     if tool == "give_verdict":
         return str(a.get("verdict") or "its verdict")
+    if tool == "ask_helpers":
+        n = a.get("helpers_count") or 0
+        return f"{n} helper{'s' if n != 1 else ''}" if n else "helpers"
     if tool == "ask_questions":
         n = a.get("questions_count") or 0
         return f"{n} question{'s' if n != 1 else ''}" if n else "questions"
@@ -641,10 +675,6 @@ def _result(tool: str, args: dict, text: str, error: bool) -> dict:
             d = _json_after(text.split("\n", 1)[1] if "\n" in text else text)
             if isinstance(d, dict):
                 out["meta"] = safe(d.get("title") or "1 page", 120)
-        elif tool == "quick_answer":
-            d = _json_after(text.split("\n", 1)[1] if "\n" in text else text)
-            n = len((d or {}).get("sources") or [])
-            out["meta"] = f"{n} source{'s' if n != 1 else ''}"
         elif tool == "find_library":
             d = _json_after(text)
             items = (d or {}).get("items") if isinstance(d, dict) else None
@@ -899,7 +929,7 @@ def running_all(cid: str, *, brief: bool = False) -> list[dict]:
 
 # Returns: Running turn ``t`` as running gives it.
 def _shown(t: dict, brief: bool) -> dict:
-    heavy = ("diff", "out", "results", "args", "live", "noted")
+    heavy = ("diff", "out", "results", "args", "live", "noted", "helpers")
     with _MU:
         head = {k: t[k] for k in ("id", "who", "name", "t0")}
         if t.get("preparing"):
@@ -927,5 +957,6 @@ def remove(cid: str, root: Path | None = None) -> None:
 
 
 __all__ = ("KINDS", "Recorder", "answered", "begin_turn", "diff", "diff_of", "end_turn",
-           "keep_diff", "note", "record_path", "refuse", "remove", "running", "running_all", "running_turn", "safe",
-           "summarize_args", "tail", "turn", "view", "wait_for_yes")
+           "held", "keep_diff", "note", "record_path", "refuse", "remove", "running", "running_all",
+           "running_turn", "safe", "show", "step_done", "step_of", "summarize_args", "tail", "turn",
+           "view", "wait_for_yes")

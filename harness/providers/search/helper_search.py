@@ -1,6 +1,6 @@
 # harness/providers/search/helper_search.py
 # Purpose: Web search through one bounded helper turn on a separately selected subscription runtime.
-# Used by: harness.entries.search_service, harness.haskap_agents.researcher,
+# Used by: harness.entries.search_service, harness.haskap_agents.research,
 #   harness.providers.search.key_search, harness.providers.search.refusals.
 
 # Web search through a separately selected search connection: one bounded helper turn on

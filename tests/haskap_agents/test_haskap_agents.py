@@ -164,13 +164,15 @@ def test_the_planner_runs_on_the_plans_own_client_with_only_haskaps_tools(tmp_pa
                               # The person's own saved agents, for a step one of them does.
                               "list_saved_agents",
                               "ask_questions", "propose_task", "propose_workflow",
-                              "propose_agent", "invite_guest", "ask_researcher",
+                              "propose_agent", "invite_guest",
                               # Reusable workflows (harness.haskap_agents.workflow_recipes).
                               "propose_reusable_workflow", "save_proposed_workflow",
                               "list_saved_workflows", "read_saved_workflow",
                               "remember_request", "forget_request", "search_memory",
                               "show_deliverable", "propose_change", "tell_step",
                               "find_library",
+                              # Its own web search, reports and helpers (harness.haskap_agents.helpers).
+                              "web_search", "read_page", "research_report", "ask_helpers",
                               # Its own workspace, and the readers that take its files
                               # (harness.haskap_agents.workspace_tools).
                               "read_document", "query_data", "inspect_archive",
@@ -616,7 +618,10 @@ def test_a_mention_is_a_cold_start_and_only_the_card_reaches_the_planner(tmp_pat
     view = groupchat.post(cid, "@Critic what could kill this?", root=tmp_path, opener=op)
     guest = made[1]
     assert guest.kw["provider"] == "openai" and guest.kw["model"] == "gpt-6-luna"
-    assert set(guest.listed) == {"list_entries", "read_entry", "give_verdict", "ask_you"}
+    assert set(guest.listed) == {"list_entries", "read_entry", "give_verdict", "ask_you",
+                                 # (harness.haskap_agents.helpers)
+                                 "web_search", "read_page", "research_report",
+                                 "ask_helpers"}
     assert _error(guest.results[0]) == (True, "There is no tool named 'propose_task'.")
     assert _error(guest.results[2])[0]                    # one verdict only
     assert "# Premortem" in guest.kw["instructions"]
@@ -652,10 +657,8 @@ def test_the_reviewer_runs_the_catalogs_scientific_critical_thinking_skill(tmp_p
     groupchat.mention(cid, "@Reviewer check step 2", root=tmp_path, opener=op)
     told = made[1].kw["instructions"]
     assert "--- Skill from the catalog: scientific-critical-thinking, from" in told
-    # Every guest runs a catalog skill: Haskap keeps no skill of its own for one.
-    # Every guest comes from a catalog entry; each carries that entry's skill, except the
-    # Researcher, which runs its entry (GPT Researcher) itself rather than a skill.
-    assert all(g.entry and (g.skill or k == "researcher") for k, g in groupchat.GUESTS.items())
+    # Every guest carries a catalog entry's skill: Haskap keeps no skill of its own for one.
+    assert all(g.entry and g.skill for g in groupchat.GUESTS.values())
     skills = Path(groupchat.__file__).parent / "skills"
     assert not (skills / "placeholder_explainer.md").exists()
     assert not [f.name for f in skills.iterdir() if "PLACEHOLDER" in f.read_text(encoding="utf-8")]

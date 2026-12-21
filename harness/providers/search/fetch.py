@@ -1,6 +1,6 @@
 # harness/providers/search/fetch.py
 # Purpose: Fetches one page for an agent's research, from vetted public addresses only.
-# Used by: harness.entries.search_service, harness.haskap_agents.researcher,
+# Used by: harness.entries.search_service, harness.haskap_agents.research,
 #   harness.runtime.browser_gate, harness.runtime.terminal_net.
 
 # Fetches one page that an agent names, from the harness process. This is the one place

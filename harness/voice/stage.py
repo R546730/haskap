@@ -14,7 +14,7 @@
 # Haskap never gives coordinates: an anchor names what it means, and the page lays the ink out
 # on it (page/voice_call.js): a plan's node ("node:gitleaks", "node:2"), a diff's lines
 # ("lines:12-18", "lines:harness/x.py:12-18"), a diff's file ("file:harness/x.py"), a source of the
-# Researcher's Sources card ("source:3"), a step of the run's live graph ("node:gitleaks",
+# report's Sources card ("source:3"), a step of the run's live graph ("node:gitleaks",
 # "node:2", as a plan's), a block of a deliverable shown ("block:3": its third heading,
 # paragraph, list item, table, picture or code block), a named region of what is shown
 # ("region:top-left", "region:title"), a slide ("slide:3").

@@ -7,11 +7,11 @@
 #   done."); the optional line of what one of its features needs, which is not a need of the
 #   whole entry ("Messaging from your phone needs a Telegram bot, Discord bot or Slack app"),
 #   with where that feature is once one is connected, and of which plans and keys can search the web for
-#   an entry or one of Haskap's agents that searches through Haskap (search_need); and the catalog's order: entries with
+#   an entry that searches through Haskap, or the agents of a chat (search_need); and the catalog's order: entries with
 #   no hard requirement first, then those with one, each part by GitHub stars, most first.
 # Used by: harness.ui.entries_routes (card: "needs" and "feature_needs", drawn by
-#   page/catalog.js; catalog: the order of every shelf and group), harness.ui.agents_page (a
-#   guest's feature_needs, drawn by the same code), tests/ui/test_catalog_needs.py,
+#   page/catalog.js; catalog: the order of every shelf and group), harness.haskap_agents.
+#   paid_search (search_need), tests/ui/test_catalog_needs.py,
 #   tests/ui/test_catalog_needs_ui.py.
 #
 # A hard requirement is one the entry's manifest declares it cannot work without: its own
@@ -241,7 +241,7 @@ def feature_needs_of(m, accounts=(), *, installed: bool = False, on: dict | None
 #   your Claude plan"), "state" (a plan whose provider refused search, said: "OpenAI refused web
 #   search on your ChatGPT plan."), "setup" ("plan": connected in Settings, Models; "paid": Paid web
 #   search there; "search": the plan chosen, or asked again, in Web search there), "bills" (a search now is billed to a key)}, with "optional": False
-#   (and "the Researcher can't answer without it") for one that does nothing without search (``required``),
+#   (and "GPT Researcher can't answer without it") for one that does nothing without search (``required``),
 #   said without "Optional". The text, from the routes (``paid``, search_service.ways):
 #   on a key            "Web search bills your OpenAI API key: $10 per 1,000 searches, plus tokens"
 #   a key, off          "Web search needs a ChatGPT, Claude, Kimi Code, GLM Coding or GitHub Copilot plan, or paid
@@ -249,7 +249,7 @@ def feature_needs_of(m, accounts=(), *, installed: bool = False, on: dict | None
 #                       tokens)"
 #   neither             "Web search needs a ChatGPT, Claude, Kimi Code, GLM Coding or GitHub Copilot plan, or paid
 #                       web search on an Anthropic, GLM, Kimi, OpenAI or OpenRouter key"
-#   name: what searches ("Hermes", "Researcher"); plans: search_service.plans.
+#   name: what searches ("Hermes", "Critic"); plans: search_service.plans.
 def search_need(name: str, plans, *, required: bool = False, paid: dict | None = None) -> dict:
     connected = [p["name"] for p in plans if p.get("available")]
     paid = paid or {}

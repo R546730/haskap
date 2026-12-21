@@ -52,7 +52,7 @@ project को सौंपता है जो ठीक उसी step के 
 चुके हैं, और उन्हें एक pipeline में जोड़ता है जिसे आप एक बातचीत से चलाते हैं।
 
 - **कुछ भी चलने से पहले बात कर लीजिए।** एक बातचीत शुरू कीजिए और पहले idea को परखने के लिए एजेंटों को
-  @mention कीजिए: Critic, **Red team**, **Assumption auditor**, Reviewer और Researcher,
+  @mention कीजिए: Critic, **Red team**, **Assumption auditor** और Reviewer,
   या वे एजेंट जो आपने ख़ुद बनाए हैं। जब तक आप न कहें, कुछ भी शुरू नहीं होता
   ([एजेंट](../../guides/agents.md))।
 - **Catalog से बना plan।** बताइए कि आपको क्या चाहिए। Haskap जो जानना ज़रूरी है वह पूछता है और 112

@@ -260,10 +260,10 @@ def view(cid: str) -> tuple[int, dict]:
     from harness.haskap_agents import groupchat, planner
 
     try:
-        from harness.haskap_agents import researcher
+        from harness.haskap_agents import research
 
-        # A deep research whose run ended takes its report (harness.haskap_agents.researcher).
-        researcher.settle(cid)
+        # A report whose run ended is put on its card (harness.haskap_agents.research).
+        research.settle(cid)
         out = planner.get(cid)
         # A crew's lines in this person's language, and teammates' messages translated for them.
         with contextlib.suppress(Exception):

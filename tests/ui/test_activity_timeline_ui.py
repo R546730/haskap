@@ -268,47 +268,43 @@ def test_the_timeline_is_live_then_folds_and_the_workspace_panel_has_its_tabs(tw
         page.quit()
 
 
-GUEST = """const m = await until(() => document.querySelector('[data-part=np-sources] [data-part=sources-card]'), 20000);
-  const tl = m.closest('[data-part=np-sources]');
-  return {who: tl.querySelector('.np-who').innerText, timeline: !!tl.querySelector('[data-part=np-timeline]'),
-          card: true, sw: document.documentElement.scrollWidth, iw: innerWidth}"""
+GUEST = """const m = await until(() => document.querySelector('.np-msg[data-who=guest]'), 20000);
+  return {who: m.querySelector('.np-who').innerText, timeline: !!m.querySelector('[data-part=np-timeline]'),
+          sw: document.documentElement.scrollWidth, iw: innerWidth}"""
 
 
-# A guest's turn (the Researcher) shows no Timeline in the chat, only its answer and Sources card
-# (only Haskap's turns say their steps there); the Workspace panel's Activity tab lists its calls
-# under its name; light and dark, both widths.
-def test_a_guests_turn_is_in_the_activity_tab_not_the_chat(journey, tmp_path,
-                                                                      monkeypatch):
-    from harness.haskap_agents import groupchat, planner, researcher
+# A guest's turn shows no Timeline in the chat, only its reply (only Haskap's turns say their steps
+# there); the Workspace panel's Activity tab lists its calls under its name; light and dark, both
+# widths.
+def test_a_guests_turn_is_in_the_activity_tab_not_the_chat(journey, tmp_path, monkeypatch):
+    from harness.haskap_agents import groupchat, planner, research
     from tests.haskap_agents.test_haskap_agents import CLAUDE, opener
-    from tests.haskap_agents.test_researcher import GROW, WIKI, Engines
 
-    monkeypatch.setattr(researcher, "ENGINES", Engines())
-    answer = {"answer": "Haskap is an edible blue honeysuckle berry [1]. It is hardy to about "
-                        "-46 C [2].",
-              "sources": [{"title": "Haskap - Wikipedia", "url": WIKI},
-                          {"title": "Growing haskap", "url": GROW}]}
+    monkeypatch.setattr(groupchat, "skill_text", lambda g: f"# {g.skill}\nThe skill.")
+    monkeypatch.setattr(research, "web_search", lambda conv, q, model, **kw: [
+        {"title": "Haskap", "url": "https://example.org/h", "snippet": "", "date": "",
+         "site": "example.org"}])
     op, _made = opener([[("call", "workspace_write", {"path": "notes/berries.md",
                                                       "text": "haskap\n"}),
                          ("text", "Hello! What would you like to do?")]],
-                       [[("call", "quick_answer", {"question": "How hardy is haskap?"}),
-                         ("call", "give_answer", answer), ("text", "ok")]])
+                       [[("call", "web_search", {"query": "haskap hardiness"}),
+                         ("call", "give_verdict", {"verdict": "agree", "summary": "Hardy."}),
+                         ("text", "It is hardy to about -46 C.")]])
     v = planner.start("I want to grow haskap berries", CLAUDE, opener=op)
-    groupchat.post(v["id"], "@Researcher how cold-hardy is haskap?", opener=op)
+    groupchat.post(v["id"], "@critic how cold-hardy is haskap?", opener=op)
     page = Page(tmp_path / "chrome", width=1280, height=860)
     try:
         signin.open_signed_in(page, journey, f"/#planner/{v['id']}")
         g = page.js(GUEST)
-        assert g["who"].startswith("Researcher") and g["card"] and not g["timeline"], g
+        assert g["who"].startswith("Critic") and not g["timeline"], g
         act = page.js("""document.querySelector('[data-part=ws-open]').click();
             (await until(() => document.querySelector('[data-part=ws-tab][data-tab=activity]'), 10000)).click();
             const s = await until(() => document.querySelector('[data-part=ws-activity]'), 5000);
             for (let b; (b = s.querySelector('[data-part=activity-open][aria-expanded=false]'));) b.click();
             return {turns: [...s.querySelectorAll('[data-part=activity-line][data-kind=turn] .pa-name')].map(t => t.innerText),
                     kinds: [...s.querySelectorAll('[data-part=np-step]')].map(x => x.dataset.kind)}""")
-        assert act["turns"] == ["Haskap", "Researcher"], act
-        # (The question asked of its engine is drawn as any web search is, naming no engine.)
-        assert act["kinds"] == ["write", "web_search", "give_answer"], act
+        assert act["turns"] == ["Haskap", "Critic"], act
+        assert act["kinds"] == ["write", "web_search", "give_verdict"], act
         for scheme in ("light", "dark"):
             _media(page, scheme)
             for w, h in SIZES:

@@ -1,7 +1,7 @@
 # harness/providers/search/routes.py
 # Purpose: Where a web search can run, how it is billed and limited, and which route a role call gets.
 # Used by: harness.entries.search_service, harness.haskap_agents.paid_search,
-#   harness.haskap_agents.researcher, harness.providers.search.helper_search,
+#   harness.haskap_agents.research, harness.providers.search.helper_search,
 #   harness.providers.search.key_search, harness.providers.search.refusals and 11 other modules.
 
 # One record per connection (SearchRoute) says where a web search can run, what it is
@@ -15,7 +15,7 @@
 # Paid search (billing API, executes HASKAP): a search on one of the person's API keys (PAID_ROUTES),
 # sent by the Haskap process with the key. resolve gives Kimi Platform's to a call only when it
 # is the run's selected search connection, the run has an approved API allowance and
-# that allowance is at least one search's maximum cost. A catalog entry and the Researcher search
+# that allowance is at least one search's maximum cost. A catalog entry and the agents of a chat search
 # on a key only when no connected plan can search and the person turned Paid web search on in
 # Settings, Models (paid_choice; harness.providers.search.key_search sends it).
 # resolve never falls back from a selected route to another one: a selection that
