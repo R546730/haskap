@@ -45,6 +45,10 @@ RUN_USD = 2.0
 PAGE_CHARS = 12_000
 RECORD = "searches.jsonl"
 _MU = threading.Lock()
+# The searches that run at the same time, of every agent together: on a plan each is a small session of
+# its own (its memory, its plan's rate limit). The rest wait their turn.
+SEARCHES = 4
+_SEARCHING = threading.BoundedSemaphore(SEARCHES)
 
 
 class ResearchError(ValueError):
@@ -285,7 +289,8 @@ def web_search(conv, query: str, connection: str, *, backend=None, limit: int = 
         raise ResearchError(why)
     try:
         b = backend if backend is not None else _backend(connection, conv)
-        result = b.search(query, limit)
+        with _SEARCHING:
+            result = b.search(query, limit)
     except ResearchError as exc:
         record(conv, {**row, "status": "refused", "why": str(exc)})
         raise

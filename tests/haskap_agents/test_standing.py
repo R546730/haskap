@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from harness.haskap_agents import ledger, planner, standing
+from tests.haskap_agents.test_haskap_agents import opener
 from tests.support.memory_standin import MemoryStandin
 
 CLAUDE = "claude-code/claude-haiku-5-5"
@@ -183,3 +184,14 @@ def test_a_decision_made_in_the_chat_is_kept_in_the_persons_words(tmp_path):
     d = ledger.of(v["id"], root=tmp_path)["decisions"][-1]
     assert (d["text"], d["source"], d["said"]) == ("streaming stays off", "chat",
                                                    ledger.said(v["messages"][0]["at"]))
+
+
+# Said while an agent or a workflow is being made, "never" and "each time" are about that: not suggested
+# as a standing request; the same words about a task are.
+@pytest.mark.parametrize("intent,asked", [("agent", False), ("workflow", False), ("", True)])
+def test_what_an_agent_never_does_is_no_standing_request(tmp_path, intent, asked):
+    op, made = opener([[("text", "Yes.")]])
+    conv = planner.create("It reads my migrations and never changes a file.", CLAUDE, root=tmp_path,
+                          **({"intent": intent} if intent else {}))
+    planner.first_turn(conv, op)
+    assert ("may set a standing request" in made[0].texts[0]) is asked

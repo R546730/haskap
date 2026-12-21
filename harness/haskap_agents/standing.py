@@ -275,7 +275,11 @@ def on_person_message(conv, text: str, at: float) -> str:
     elif asks and active:
         lines.append("The person may be asking to end a standing request; if so, call "
                      "forget_request with its id.")
-    found = [] if rid is not None else detect(text)
+    # (Said while an agent or a workflow is being made, "it never edits a file" or "a bug I describe
+    # each time" is about that, not about Haskap's plans.)
+    with conv.mu:
+        making = conv.doc.get("intent") in ("agent", "edit_agent", "workflow") and not conv.doc.get("task")
+    found = [] if rid is not None or making else detect(text)
     ledger.update(cid, {"kind": "proposed", "items": [
         {"text": s, "said": ledger.said(at), "at": at} for s in found]}, root=root)
     return " ".join(lines)
@@ -351,9 +355,8 @@ def specs(conv) -> list[tools.Spec]:
     return [
         tools.Spec("remember_request", (
             "Keep, in the person's exact words, a request that holds from now on"
-            " in every plan (\"never use paid models\") or, with kind decision, "
-            "something they decided in the chat. Never what only describes this "
-            "task, or the agent or workflow they ask for."), REMEMBER_SCHEMA,
+            " (\"never use paid models\") or, with kind decision, something they "
+            "decided in the chat."), REMEMBER_SCHEMA,
                    remember_request),
         tools.Spec("forget_request", "End a standing request when the person asks you to.",
                    FORGET_SCHEMA, forget_request),

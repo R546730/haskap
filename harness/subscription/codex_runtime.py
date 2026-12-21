@@ -424,11 +424,13 @@ GATE_HOOK_TIMEOUT = 120
 #   searches with OpenAI's hosted tool, so the standalone endpoint is not advertised.
 # Returns: The argument list (``-c`` pairs).
 #   ``provider`` and ``provider_name`` name the model provider (the ChatGPT plan's by default;
-#   Haskap's proxy for harness.haskap_agents.gateway).
+#   Haskap's proxy for harness.haskap_agents.gateway). ``parallel``: calls to ``mcp``'s tools that the
+#   model makes together may run at the same time (the server orders those that change something:
+#   harness.haskap_agents.tools.Server).
 def config_args(*, base_url: str, catalog: Path, mcp: dict | None,
                 search: bool = False, search_mode: str = "", gate: str = "",
                 hosted: bool = False, compaction: dict | None = None, provider: str = PROVIDER_ID,
-                provider_name: str = "ChatGPT plan") -> list[str]:
+                provider_name: str = "ChatGPT plan", parallel: bool = False) -> list[str]:
     mode = search_mode if search_mode in SEARCH_MODES else SEARCH_MODE
     gate = gate if search else ""
     p = f"model_providers.{provider}"
@@ -469,6 +471,8 @@ def config_args(*, base_url: str, catalog: Path, mcp: dict | None,
                      f"{s}.args={_toml(mcp.get('args', []))}"]
         over += [f"{s}.required=true", f'{s}.default_tools_approval_mode="approve"',
                  f"{s}.startup_timeout_sec=60", f"{s}.tool_timeout_sec={TOOL_TIMEOUT_SECONDS}"]
+        if parallel:
+            over += [f"{s}.supports_parallel_tool_calls=true"]
         if mcp.get("env"):
             over += [f"{s}.env.{k}={_toml(v)}" for k, v in mcp["env"].items()]
     args: list[str] = []
@@ -540,8 +544,9 @@ class AppServer:
     def __init__(self, *, token: str, base_url: str, home: Path, workdir: Path,
                  tools_socket: Path | None = None, on_item=None, search: bool = False,
                  search_cap: int | None = None, search_budget=None, search_mode: str = "",
-                 search_strict: bool = False, context=None):
+                 search_strict: bool = False, context=None, parallel: bool = False):
         self.home, self.workdir = Path(home), Path(workdir)
+        self.parallel = parallel           # its tools may run together (config_args)
         # How the thread is kept inside the model's window
         # (harness.runtime.context_strategy.Strategy; None: Codex's own default).
         self.context = context
@@ -741,7 +746,7 @@ class AppServer:
                                         gate=gate, hosted=self.hosted,
                                         compaction=(self.context.settings
                                                     if self.context is not None else None),
-                                        provider=self.PROVIDER,
+                                        provider=self.PROVIDER, parallel=self.parallel,
                                         provider_name=self.PROVIDER_NAME)],
                           binary_dir=exe.parent)
         # The proxy of its Windows way out, made by ``_jail`` (none elsewhere).

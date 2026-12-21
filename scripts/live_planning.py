@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -87,7 +88,13 @@ CASES = {
                        "back, and tell me what it says. Plan nothing.")],
                   lambda v, c: {n for n, r, _a in c if not r} >= {"workspace_write", "workspace_read"}
                   and "blue" in v["messages"][-1]["text"].lower()),
+    "together": ("", [("In one line each: what do gitleaks, claude-code, codex and mini-swe-agent do, by their catalog "
+                      "pages? And search the web three times, once each, for the newest release of Python, Node.js "
+                      "and Go. Plan nothing.")],
+                 lambda v, c: sum(n == "read_entry" for n, _r, _a in c) >= 4 and OVERLAP["most"] >= 3),
 }
+# The most calls that ran at the same time in the case under way.
+OVERLAP = {"now": 0, "most": 0}
 
 
 # Runs case ``name`` on ``ref``. Returns: (whether it is what was asked, the requests it took).
@@ -98,11 +105,21 @@ def run(ref: str, name: str) -> tuple[bool, int]:
     calls: list[tuple[str, bool, str]] = []
     call = tools.Server.call
 
+    OVERLAP.update(now=0, most=0)
+
     def told(self, tool, arguments):
-        got = call(self, tool, arguments)
+        with mu:
+            OVERLAP["now"] += 1
+            OVERLAP["most"] = max(OVERLAP["most"], OVERLAP["now"])
+        try:
+            got = call(self, tool, arguments)
+        finally:
+            with mu:
+                OVERLAP["now"] -= 1
         calls.append((tool, bool(got.get("isError")), got["content"][0]["text"]))
         return got
 
+    mu = threading.Lock()
     tools.Server.call = told
     began, cid = time.monotonic(), ""
     try:
@@ -128,7 +145,8 @@ def run(ref: str, name: str) -> tuple[bool, int]:
         if cid:
             planner.close(cid)
     n = conv.requests_used()
-    print(f"{'PASS' if ok else 'FAIL'} {name} ({n} requests, {round(time.monotonic() - began)} s): "
+    print(f"{'PASS' if ok else 'FAIL'} {name} ({n} requests, {round(time.monotonic() - began)} s, up to "
+          f"{OVERLAP['most']} calls at once): "
           + ", ".join(t + ("!" if bad else "") for t, bad, _a in calls), flush=True)
     for t, bad, answer in calls:
         if bad:
