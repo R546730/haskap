@@ -113,11 +113,18 @@ def failures(got: dict) -> list:
         ["unreachable", *u] for u in got["unreachable"]] + [["missing", m] for m in got["missing"]]
 
 
-# Waits two frames after a resize or a navigation, with fonts loaded, so the page is drawn as shown.
+# Waits two frames after a resize or a navigation, with fonts loaded, and until nothing is still
+# moving into place (a card sliding open cuts off what is in it), so the page is drawn as shown.
+# What runs for over a second is no such move: a spinner, or a toast's time running out.
 def settle(page) -> None:
     page.js("await document.fonts.ready;"
             " await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));"
-            " await new Promise(r => setTimeout(r, 150)); return 1", timeout=30)
+            " await new Promise(r => setTimeout(r, 150));"
+            " const moving = () => document.getAnimations().some(a => a.playState === 'running'"
+            " && a.effect && a.effect.getComputedTiming().endTime <= 1000);"
+            " for (const end = performance.now() + 5000; moving() && performance.now() < end;)"
+            " await new Promise(r => setTimeout(r, 50));"
+            " return 1", timeout=30)
 
 
 # Asserts that the page as it is now fits its screen (see the module comment).
