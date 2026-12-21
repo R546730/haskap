@@ -630,7 +630,9 @@ echo "cwd: $(pwd -P)"
 # (Read by the shell's own builtins: dash blocks every signal while it forks a command, so a
 # grep it started could read its status mid-fork and see them all blocked.)
 while IFS= read -r line; do case $line in SigIgn:*|SigBlk:*|NoNewPrivs:*) echo "$line" ;; esac; done < /proc/$$/status
-echo "fds: $(/usr/bin/ls /proc/$$/fd | /usr/bin/sort -n | /usr/bin/tr '\n' ' ')"
+# (Listed by the shell itself: a command it started for this could look before the shell had
+# closed its own end of their pipe, and see one file more.)
+echo "fds:"; for f in /proc/$$/fd/*; do echo "${f##*/}"; done
 if /usr/bin/cat "/proc/$OUTSIDE/environ" > /dev/null 2>&1; then echo "outside: readable"; else echo "outside: refused"; fi
 """
 
