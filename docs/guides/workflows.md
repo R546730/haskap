@@ -266,7 +266,7 @@ modes both wait for you. One step is done at most three times, and your daily sp
 holds in every mode.
 
 It also looks in on a step that has given no sign of life for ten minutes, and on one that has made 60
-model requests without ending (and again at 120, 240 and on), which may be going round in circles. It
+model requests, or run 60 commands, without ending (and again at 120, 240 and on), which may be going round in circles. It
 lets it work on, gives it a note, or tells you; in Full auto it then holds the step where it is until
 you let it go on. If Haskap's window is
 closed, or a look fails, the run is never held: it goes on as planned. Each look is one short session

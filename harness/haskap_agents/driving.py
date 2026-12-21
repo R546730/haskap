@@ -47,8 +47,10 @@ LOOK_SECONDS = 420.0
 QUIET_SECONDS = 600.0
 TICK_SECONDS = 1.0
 QUIET_EVERY = 30.0
-# A step that has made this many model requests in one visit without ending is looked in on, and
-# again each time that has doubled: one going round in circles is never quiet.
+# A step that has made this many model requests, or run this many commands, in one visit without
+# ending is looked in on, and again each time that has doubled: one going round in circles is never
+# quiet. (A plan's own client, Claude Code on a Claude plan, makes its requests itself: its commands
+# are what Haskap sees of it.)
 BUSY_REQUESTS = 60
 # The looks at a step still working: it can be let work on, given a note, or held.
 WORKING = ("quiet", "busy")
@@ -134,7 +136,7 @@ def digest(folder: Path, ask: dict) -> str:
     said = {"quiet": f"The step {name(at)} is still working and has given no sign of life for "
                      f"{int(float(ask.get('quiet') or 0) // 60)} minutes.",
             "busy": f"The step {name(at)} is still working after {int(ask.get('requests') or 0)} "
-                    "model requests. Does it get anywhere, or does it go round in circles (the same "
+                    "model requests or commands. Does it get anywhere, or does it go round in circles (the same "
                     "commands again, work that is done already, an answer refused again and again)?",
             "budget": "The run is paused at its spending limit: " + str(ask.get("detail") or "")
             }.get(ask.get("type")) or (f"What just ended: {name(at)}. It ended "
@@ -514,7 +516,7 @@ class Driver:
             return {**ask, "type": "quiet", "quiet": quiet}
         first = max((k for k, e in enumerate(mine) if e.get("kind") == "step"
                      and e.get("state") == "working"), default=0)
-        asked = sum(1 for e in mine[first:] if e.get("kind") == "model")
+        asked = max(sum(1 for e in mine[first:] if e.get("kind") == kind) for kind in ("model", "command"))
         times = (asked // BUSY_REQUESTS).bit_length()
         if quiet >= QUIET_SECONDS or not times or (run_id, at, began, times) in self._quiet_seen:
             return None
