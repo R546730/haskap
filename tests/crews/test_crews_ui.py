@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import threading
 import time
 
 import pytest
@@ -570,7 +571,8 @@ def test_the_host_sees_who_needs_an_install_and_who_runs_it_instead(journey, tmp
     assert _conv(cid)["task"]["version"] == 2 and "owner" not in _conv(cid)["plan"][0]
 
 
-def test_ask_before_joining_a_crew_shows_the_invite_with_join_and_decline(journey, tmp_path, sam):
+def test_ask_before_joining_a_crew_shows_the_invite_with_join_and_decline(journey, tmp_path, sam,
+                                                                          monkeypatch):
     node = _crews_on()
     _added(node, sam)
     page = _page(journey, tmp_path)
@@ -593,7 +595,12 @@ def test_ask_before_joining_a_crew_shows_the_invite_with_join_and_decline(journe
         _shot(page, "crews-invites.png")
         page.js(f"document.querySelector('[data-crew={crews[1]}] [aria-label^=Decline]').click();"
                 " await until(() => document.querySelectorAll('[data-part=crews-invite]').length === 1, 15000); return 1")
+        # Sam's Haskap takes a moment to bring you in, as another computer does: the invite says
+        # Joining…, and goes by itself once you are in.
+        kick = sam.node.kick
+        monkeypatch.setattr(sam.node, "kick", lambda: threading.Timer(3, kick).start())
         page.js(f"document.querySelector('[data-crew={crews[0]}] [aria-label^=Join]').click();"
+                " await until(() => /Joining…/.test((document.getElementById('crews-invites') || {}).innerText || ''), 15000);"
                 " await until(() => !document.getElementById('crews-invites'), 15000); return 1")
         until(lambda: (node.place.crew_doc(crews[0]) or {}).get("state") == "open")
         assert not page.errors, page.errors
