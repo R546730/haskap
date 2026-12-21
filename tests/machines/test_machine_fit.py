@@ -295,12 +295,12 @@ def test_haskap_proposes_the_machine_for_a_gpu_step(tmp_path, _planning):
                         ("call", "propose_task", _with_machine(GPU_TASK, "m-gpu")),
                         ("text", "Step 1 runs on gpu-box.")]])
     view = planner.start("Evaluate my CNNs", CLAUDE, root=tmp_path, opener=op)
-    listed = json.loads(made[0].results[0]["content"][0]["text"])["machines"]
+    listed = json.loads(made[0].results[0]["content"][0]["text"].split("\n\n[Guide: ")[0])["machines"]
     assert [r["id"] for r in listed] == ["this-pc", "m-lab", "m-gpu"]
     gpu = next(r for r in listed if r["id"] == "m-gpu")
     assert gpu["gpu"] == {"name": "NVIDIA GeForce RTX 4090", "memory_gb": 24.0, "count": 1}
     assert gpu["haskaps_share"]["memory_gb"] == 32.0 and gpu["free_now"]["memory_gb"] == 32.0
-    checked = json.loads(made[0].results[1]["content"][0]["text"])
+    checked = json.loads(made[0].results[1]["content"][0]["text"].split("\n\n[Guide: ")[0])
     assert checked["fits"] and checked["needs"].startswith("8 GB of memory, a GPU with at least "
                                                            "8 GB of memory")
     assert not made[0].results[2]["isError"], made[0].results[2]
@@ -339,7 +339,7 @@ def test_haskap_explains_a_no_fit_and_what_would_work(tmp_path, _planning):
                         ("call", "check_fit", {"entry": "godogen", "machine": "nowhere"}),
                         ("text", "lab-box has no GPU; gpu-box has one.")]])
     view = planner.start("Evaluate my CNNs", CLAUDE, root=tmp_path, opener=op)
-    checked = json.loads(made[0].results[0]["content"][0]["text"])
+    checked = json.loads(made[0].results[0]["content"][0]["text"].split("\n\n[Guide: ")[0])
     assert not checked["fits"] and checked["reasons"] == ["needs a GPU; lab-box has none"]
     assert checked["offer"] == "It can run on gpu-box instead."
     bad = made[0].results[1]
@@ -354,7 +354,7 @@ def test_haskap_explains_a_no_fit_and_what_would_work(tmp_path, _planning):
 def test_the_planner_is_told_how_to_place_steps():
     from harness.paths import harness_root
 
-    text = (harness_root() / "harness/haskap_agents/skills/task_planner.md").read_text(encoding="utf-8")
+    text = (harness_root() / "harness/haskap_agents/skills/guides/machines.md").read_text(encoding="utf-8")
     assert "## Where a step runs" in text and "`check_fit`" in text
     assert "Never guess silently" in text and "one plain\n  sentence" in text
 

@@ -483,7 +483,10 @@ class Planner(Conversation):
                              opener=getattr(self, "_opener", None), stop=self.stopping)
         # On a voice call: present on the stage, ask the person to approve (harness.voice).
         out += call_tools.specs(self)
-        return out
+        # Its guides, each with the tool that starts its job, and read_guide.
+        from harness.haskap_agents import guides
+
+        return guides.attach(self, out)
 
     # Returns: Haskap's skill, with how it searches, asks helpers and drives a run.
     def told(self) -> str:
@@ -491,11 +494,15 @@ class Planner(Conversation):
 
         return super().told() + helpers.guide() + driving.guide()
 
-    # Returns: The voice call's note while this conversation has a call (harness.voice.call_tools).
+    # Returns: The voice call's note while this conversation has a call (harness.voice.call_tools), the
+    #   keys saved for runs when they changed, and the guides due now (harness.haskap_agents.guides).
     def turn_note(self) -> str:
+        from harness.haskap_agents import guides
         from harness.voice import call_tools
 
-        return call_tools.note(self.id, "Haskap") + run_keys_note()
+        keys = run_keys_note()
+        return (call_tools.note(self.id, "Haskap") + self.given.once("keys", keys)
+                + guides.due(self, keys=bool(keys)))
 
     # Returns: What Haskap's code did and noticed of the person's standing requests in their
     #   last message (harness.haskap_agents.standing.note), for this turn.

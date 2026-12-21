@@ -327,7 +327,8 @@ def test_the_planner_is_told_to_search_first():
     assert re.search(r"the person's request in their words as\s+`request`", text)
     assert re.search(r"which need nothing in the catalog\s+covers", text)
     assert "choose from the results yourself" in text
-    assert "`search_tools` for the skills that already do that job" in text
+    agents = (harness_root() / "harness/haskap_agents/skills/guides/agents.md").read_text(encoding="utf-8")
+    assert "`search_tools` for the skills that already do that job" in agents
 
 
 # The shipped skills file is what the pinned sources give: each listed entry with a source has

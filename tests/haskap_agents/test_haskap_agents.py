@@ -172,7 +172,7 @@ def test_the_planner_runs_on_the_plans_own_client_with_only_haskaps_tools(tmp_pa
                               "show_deliverable", "propose_change", "tell_step",
                               "find_library",
                               # Its own web search, reports and helpers (harness.haskap_agents.helpers).
-                              "web_search", "read_page", "research_report", "ask_helpers",
+                              "web_search", "read_page", "research_report", "ask_helpers", "read_guide",
                               # Its own workspace, and the readers that take its files
                               # (harness.haskap_agents.workspace_tools).
                               "read_document", "query_data", "inspect_archive",
@@ -661,7 +661,7 @@ def test_the_reviewer_runs_the_catalogs_scientific_critical_thinking_skill(tmp_p
     assert all(g.entry and g.skill for g in groupchat.GUESTS.values())
     skills = Path(groupchat.__file__).parent / "skills"
     assert not (skills / "placeholder_explainer.md").exists()
-    assert not [f.name for f in skills.iterdir() if "PLACEHOLDER" in f.read_text(encoding="utf-8")]
+    assert not [f.name for f in skills.rglob("*.md") if "PLACEHOLDER" in f.read_text(encoding="utf-8")]
 
 
 def test_a_mention_brings_a_guest_in_before_and_after_there_is_a_task(tmp_path, monkeypatch,
@@ -815,7 +815,7 @@ def test_haskap_proposes_an_agent_and_the_person_saves_it(tmp_path):
                           intent="agent")
     v = planner.first_turn(conv, op)
     first = made[0].texts[0]
-    assert first.startswith(planner.INTENTS["agent"]) and "changelog" in first
+    assert first.startswith("[Guide: agents.") and planner.INTENTS["agent"] in first and "changelog" in first
     refused, why = _error(made[0].results[0])
     assert refused and "name" in why and "capabilities" in why
     assert not _error(made[0].results[1])[0]

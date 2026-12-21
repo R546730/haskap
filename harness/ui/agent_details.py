@@ -88,6 +88,7 @@ def of_proposal(prop: dict) -> dict | None:
 # ----------------------------------------------------------------- Haskap
 
 def _haskap() -> dict:
+    from harness.haskap_agents import guides
     from harness.haskap_agents.conversation import skill
 
     idle = IDLE_SECONDS // 60
@@ -133,7 +134,8 @@ def _haskap() -> dict:
             tr("Writes and runs commands only in its own workspace folder: confined, with no "
                "network, after Haskap's risky-command check."),
             tr("None of its tools reach your accounts, keys or sign-ins.")],
-        "instructions": skill("task_planner.md"),
+        # (Its guides after its core: each is given to it when its job starts.)
+        "instructions": skill("task_planner.md") + "\n" + guides.whole(),
         "used_in": {"workflows": [], "conversations": _conversation_count()}}
 
 

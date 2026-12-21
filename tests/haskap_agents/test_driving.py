@@ -360,8 +360,9 @@ def test_the_spending_limit(home, monkeypatch, mode, verdict, raised):
 
 # A step that goes round in circles is never quiet: it is looked in on by how many requests it made,
 # and held where it is in Full auto alone; the person is told in every mode.
-@pytest.mark.parametrize("mode", ["full_auto", "ask"])
-def test_a_step_that_goes_on_and_on_is_looked_in_on_and_held(home, monkeypatch, mode):
+#   (Claude Code on a Claude plan makes its requests itself: its commands are counted.)
+@pytest.mark.parametrize("mode,kind", [("full_auto", "model"), ("ask", "model"), ("full_auto", "command")])
+def test_a_step_that_goes_on_and_on_is_looked_in_on_and_held(home, monkeypatch, mode, kind):
     from datetime import UTC, datetime
 
     from harness.entries import signals, steering
@@ -373,7 +374,7 @@ def test_a_step_that_goes_on_and_on_is_looked_in_on_and_held(home, monkeypatch, 
     monkeypatch.setattr(signals, "collect", lambda folder: {
         "steps": {"s1": {"state": "working"}},
         "events": [{"node": "s1", "kind": "step", "state": "working", "at": now},
-                   *({"node": "s1", "kind": "model", "at": now} for _ in range(made["n"]))]})
+                   *({"node": "s1", "kind": kind, "at": now} for _ in range(made["n"]))]})
     (d.w.run_dir / "host" / "workflow.json").write_text(__import__("json").dumps(FLOW), encoding="utf-8")
 
     def tick():
@@ -383,7 +384,7 @@ def test_a_step_that_goes_on_and_on_is_looked_in_on_and_held(home, monkeypatch, 
 
     assert tick() == 0
     made["n"] += 1
-    assert tick() == 1 and "after 60 model requests" in d.made[0].texts[0]
+    assert tick() == 1 and "after 60 model requests or commands" in d.made[0].texts[0]
     made["n"] = driving.BUSY_REQUESTS * 2 - 1
     assert tick() == 1, "again only once that has doubled"
     made["n"] += 1
