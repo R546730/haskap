@@ -1,0 +1,307 @@
+# tests/haskap_agents/test_driving.py
+# Purpose: Haskap driving a run live (harness.haskap_agents.driving), on a real host graph with
+#   stand-in entries and fake host sessions: after each step it is shown the goal, what the step made
+#   and what is left, and lets the run go on, leaves the next step a note, changes what is left of the
+#   plan or stops it; the approval mode decides whether a change is made at once or asked about, with
+#   the run paused; what cannot be done is said back to it; a step not done again without end; its own
+#   limits raised by itself only in Full auto; a look that fails, or a step gone quiet; and a run
+#   started with the Experiments off driven by nobody.
+# Used by: pytest (scripts/run_tests.py collects it).
+
+from __future__ import annotations
+
+import threading
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from harness.haskap_agents import driving, groupchat, planner
+from harness.host import live_driving, runs
+from harness.runtime import approval_settings
+from harness.ui import host_runs, plan_runs, run_changes
+from tests.haskap_agents.test_haskap_agents import CLAUDE, TASK, _error, opener
+from tests.host.host_world import World, act
+
+GOAL = {**TASK, "goal": "Users can log in again"}
+FLOW = {"format": "haskap-host/1", "name": "Log in", "start": "s1", "max_steps": 30, "nodes": [
+    {"id": "s1", "type": "entry", "entry": "claude-code", "entry_point": "change", "title": "Fix",
+     "task": "Users can log in again\n\nThis step: Fix the bug", "label": "Fix the bug",
+     "workspace": "shared"},
+    {"id": "s2", "type": "entry", "entry": "researcher", "entry_point": "report", "title": "Report",
+     "task": "Users can log in again\n\nThis step: Write it up", "label": "Write it up",
+     "inputs": ["s1"], "workspace": "own"},
+    {"id": "s3", "type": "entry", "entry": "claude-code", "entry_point": "change", "title": "Polish",
+     "task": "Users can log in again\n\nThis step: Polish", "label": "Polish",
+     "workspace": "shared"},
+    {"id": "blocked", "type": "end", "outcome": "external_blocker"}],
+    "edges": [{"from": "s1", "to": "s2", "when": ["completed"]}, {"from": "s1", "to": "blocked"},
+              {"from": "s2", "to": "s3", "when": ["completed"]}, {"from": "s2", "to": "blocked"},
+              {"from": "s3", "to": "end", "when": ["completed"]}, {"from": "s3", "to": "blocked"}]}
+
+
+def _decide(verdict, why="It holds.", **more):
+    return ("call", "decide", {"verdict": verdict, "why": why, **more})
+
+
+# A run Haskap drives: a real host graph on stand-in entries, in a thread as its process, its
+#   conversation, and a Driver whose sessions are ``looks`` (a script each, in order).
+class Drive:
+    def __init__(self, tmp_path, monkeypatch, *looks, mode="ask"):
+        monkeypatch.setattr(live_driving, "POLL_SECONDS", 0.01)
+        monkeypatch.setattr(planner, "install_problems", lambda doc, steps: [])
+        monkeypatch.setattr(plan_runs, "accounts_missing", lambda ids, required=True: [])
+        monkeypatch.setattr(approval_settings, "current", lambda: {"mode": mode})
+        op, _made = opener([[("call", "propose_task", GOAL), ("text", "Proposed.")]])
+        self.cid = planner.start("Fix my login bug", CLAUDE, opener=op)["id"]
+        self.w = World(tmp_path, monkeypatch)
+        self.w.script = {
+            "claude-code": lambda n: act(workspace={"app.py": f"v{n}\n"}),
+            "researcher": lambda n: act(outputs={"report": ("report", "report.md", f"# Report {n}\n")})}
+        self.notes: list = []
+        monkeypatch.setattr(groupchat, "_needs_you", lambda conv, name, said, key: self.notes.append(said))
+        self.op, self.made = opener(*[[x] for x in looks])
+        self.driver = driving.Driver(SimpleNamespace(), opener=self.op)
+        self.status: dict = {}
+        self.thread = None
+        monkeypatch.setattr(host_runs, "driven", lambda state: [self.w.run_id])
+        monkeypatch.setattr(host_runs, "run_dir", lambda state, rid: self.w.run_dir)
+        monkeypatch.setattr(host_runs, "_ui_dir", lambda state, rid: tmp_path)
+        monkeypatch.setattr(host_runs, "plan_of", lambda state, rid: {"conversation": self.cid})
+        monkeypatch.setattr(host_runs, "resume", self._resume)
+
+    # Takes any entry for a step put in (the stand-in catalog holds no more than a graph needs).
+    def any_entry(self, monkeypatch, asks=False):
+        monkeypatch.setattr(driving.catalog_view, "check_plan", lambda steps, kind=None: (
+            [{**s, "n": 1, "entry_point": "change"} for s in steps], []))
+        monkeypatch.setattr(planner, "licence_problems", lambda doc, steps: [])
+        monkeypatch.setattr(driving, "asks_always", lambda eid: asks)
+
+    # Runs the host on the run's workflow as it is now (``how`` start or resume), as its process.
+    def _go(self, data, how):
+        self.thread = threading.Thread(target=lambda: self.status.update(
+            getattr(self.w.host(data, live=True), how)()))
+        self.thread.start()
+
+    def _resume(self, state, rid, body):
+        self.resumed = body
+        self._go(run_changes._workflow(self.w.run_dir), "resume")
+        return 202, {"ok": True}
+
+    # Starts the run and drives it until its host stands still. Returns: its status.
+    def run(self, data=FLOW):
+        self._go(data, "start")
+        return self.until_still()
+
+    def until_still(self):
+        end = time.monotonic() + 30
+        while time.monotonic() < end:
+            self.driver.tick(wait=True)
+            if not self.thread.is_alive() and (runs.describe(self.w.run_dir) or {}).get("state") != "running" \
+                    and live_driving.waiting(self.w.run_dir) is None:
+                self.thread.join()
+                return self.status
+            time.sleep(0.01)
+        raise AssertionError("the run never stood still")
+
+    def said(self):
+        return [m for m in planner.get(self.cid)["messages"] if m.get("proposals")]
+
+    def rows(self):
+        return [(r["at"], r["kind"]) for r in live_driving.rows(self.w.run_dir)]
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HASKAP_HOME", str(tmp_path / "home"))
+    return tmp_path
+
+
+def test_it_looks_at_each_step_and_lets_a_plan_that_holds_run_on(home, monkeypatch):
+    d = Drive(home, monkeypatch, [("names",), _decide("go_on", "The bug is gone.")],
+              [_decide("go_on")])
+    status = d.run()
+    assert status["outcome"] == "completed" and status["trail"] == ["s1", "s2", "s3"]
+    assert d.rows() == [("s1", "on"), ("s2", "on")] and d.said() == [] and d.notes == []
+    first, second = d.made
+    # A session of its own on the conversation's model: the goal, what the step made, what is left.
+    assert first.kw["model"] == "claude-haiku-5-5" and first.closed
+    assert "# Haskap, driving a run" in first.kw["instructions"]
+    assert set(first.listed) == {"list_entries", "read_entry", "search_tools", "decide"}
+    told = first.texts[0]
+    assert "Fix the login bug" in told and "What just ended: s1: Fix the bug (claude-code)" in told
+    assert "s2: Write it up (researcher); s3: Polish (claude-code)" in told
+    assert "# Report 0" in second.texts[0]
+
+
+def test_a_note_goes_to_the_next_step(home, monkeypatch):
+    d = Drive(home, monkeypatch, [_decide("note"), _decide("note", "The cookie was renamed.",
+                                                            note="The cookie is now sid.")],
+              [_decide("go_on")])
+    assert d.run()["outcome"] == "completed"
+    assert _error(d.made[0].results[0]) == (True, "Say the note.")
+    [row] = [r for r in live_driving.rows(d.w.run_dir) if r["kind"] == "note"]
+    assert (row["at"], row["to"], row["note"]) == ("s1", "s2", "The cookie is now sid.")
+    [note] = [p for p in (d.w.run_dir / "steering").rglob("note-*.json")]
+    assert '"by": "haskap"' in note.read_text(encoding="utf-8")
+
+
+DROP = _decide("change", "The report covers it, so I left the polish out.",
+               changes=[{"kind": "drop", "step": "s3"}])
+
+
+def test_in_ask_the_run_pauses_until_the_person_answers(home, monkeypatch):
+    d = Drive(home, monkeypatch, [DROP])
+    status = d.run()
+    assert (status["status"], status["reason"]) == ("paused", "plan")
+    [m] = d.said()
+    assert m["who"] == "planner" and m["text"] == "The report covers it, so I left the polish out."
+    [rec] = run_changes.proposals(d.w.run_dir)
+    assert (rec["kind"], rec["status"], rec["changes"][0]["name"]) == ("plan", "open", "Polish")
+    assert d.notes == [m["text"]] and d.w.ran("researcher") == 0
+    # Applied: the run goes on at once, on the changed plan, the one before it kept.
+    d.driver.opener = opener([[_decide("go_on")]])[0]
+    code, out = host_runs.answer_proposal(None, d.w.run_id, {"id": rec["id"], "decision": "approve"})
+    assert code == 200 and out["proposal"]["status"] == "approved"
+    assert d.until_still()["trail"] == ["s1", "s2"]
+    assert (d.w.run_dir / "host" / "workflow-v1.json").is_file()
+
+
+def test_not_now_goes_on_as_planned(home, monkeypatch):
+    d = Drive(home, monkeypatch, [DROP], [_decide("go_on")])
+    d.run()
+    [rec] = run_changes.proposals(d.w.run_dir)
+    host_runs.answer_proposal(None, d.w.run_id, {"id": rec["id"], "decision": "not_now"})
+    status = d.until_still()
+    assert status["outcome"] == "completed" and status["trail"] == ["s1", "s2", "s3"]
+
+
+def test_resuming_another_way_keeps_the_plan(home, monkeypatch):
+    d = Drive(home, monkeypatch, [DROP])
+    d.run()
+    run_changes.close_open(d.w.run_dir)
+    [rec] = run_changes.proposals(d.w.run_dir)
+    assert (rec["status"], rec["decided_by"]) == ("not_now", "person")
+    with pytest.raises(run_changes.Refused):
+        run_changes.answer(d.w.run_dir, rec["id"], "approve")
+
+
+def test_in_full_auto_it_changes_the_plan_itself(home, monkeypatch):
+    d = Drive(home, monkeypatch, [_decide("change", "The bug is still there.", changes=[
+        {"kind": "redo", "step": "s1", "note": "Look at the session code."}])],
+        [_decide("change", "Nothing guards it.", changes=[
+            {"kind": "add", "entry": "claude-code", "entry_point": "change", "does": "Add a test",
+             "title": "Add a test"}])],
+        [_decide("go_on")], [_decide("go_on")], mode="full_auto")
+    d.any_entry(monkeypatch)
+    status = d.run()
+    assert status["outcome"] == "completed", status
+    assert status["trail"] == ["s1", "s1", "add-claude-code", "s2", "s3"]
+    assert "Look at the session code." in d.w.calls[1]["task"] and "Add a test" in d.w.calls[2]["task"]
+    assert [p["status"] for p in run_changes.proposals(d.w.run_dir)] == ["approved", "approved"]
+    assert len(d.said()) == 2 and d.notes == [], "said, and nobody asked"
+
+
+def test_a_step_that_can_act_in_the_world_is_asked_about_in_every_mode(home, monkeypatch):
+    d = Drive(home, monkeypatch, [_decide("change", "It must be live.", changes=[
+        {"kind": "add", "entry": "claude-code", "does": "Deploy it"}])], mode="full_auto")
+    d.any_entry(monkeypatch, asks=True)
+    assert d.run()["reason"] == "plan"
+    assert run_changes.proposals(d.w.run_dir)[0]["status"] == "open" and len(d.notes) == 1
+
+
+def test_which_entries_are_asked_about_in_every_mode():
+    from harness.entries import registry
+
+    listed = registry.entries()
+    asked = {i for i in listed if driving.asks_always(i)}
+    assert asked == {i for i, e in listed.items()
+                     if e.manifest.risk.tier == "R3" or e.manifest.risk.confirm}
+    assert asked and "gitleaks" not in asked and driving.asks_always("nosuch")
+
+
+def test_what_cannot_be_done_is_said_back_in_the_same_look(home, monkeypatch):
+    d = Drive(home, monkeypatch, [
+        _decide("change", changes=[{"kind": "drop", "step": "s1"}]),
+        _decide("change", changes=[{"kind": "add", "entry": "nosuch", "does": "x"}]),
+        _decide("maybe"), _decide("go_on", " "), _decide("go_on")], [_decide("go_on")])
+    assert d.run()["outcome"] == "completed"
+    got = [_error(r) for r in d.made[0].results]
+    assert [bad for bad, _ in got] == [True, True, True, True, False]
+    assert "has run already" in got[0][1] and "nosuch" in got[1][1]
+    assert run_changes.proposals(d.w.run_dir) == []
+
+
+def test_a_step_is_not_done_again_without_end(home, monkeypatch):
+    redo = _decide("change", "Still wrong.", changes=[{"kind": "redo", "step": "s1", "note": "Again."}])
+    d = Drive(home, monkeypatch, [redo], [redo], [redo, _decide("go_on", "It will not get better.")],
+              [_decide("go_on")], mode="full_auto")
+    assert d.run()["trail"] == ["s1", "s1", "s1", "s2", "s3"]
+    assert "has run 3 times" in _error(d.made[2].results[0])[1]
+
+
+def test_past_its_changes_it_raises_its_limit_only_in_full_auto(home, monkeypatch):
+    monkeypatch.setattr(driving, "CHANGES", 1)
+    redo = _decide("change", "Wrong.", changes=[{"kind": "redo", "step": "s1", "note": "Again."}])
+    d = Drive(home, monkeypatch, [redo], [redo], [_decide("go_on")], [_decide("go_on")],
+              mode="full_auto")
+    d.run()
+    assert [(r["what"], r["to"]) for r in live_driving.rows(d.w.run_dir) if r["kind"] == "limit"] == [
+        ("changes", 2)]
+    assert d.notes == []
+
+
+@pytest.mark.parametrize("mode", ["ask", "full_auto"])
+def test_a_stop_asks_in_ask_and_leaves_the_run_in_full_auto(home, monkeypatch, mode):
+    from harness.ui import run_finish
+
+    left = []
+    monkeypatch.setattr(run_finish, "act", lambda state, rid, body: left.append(body) or (200, {}))
+    d = Drive(home, monkeypatch, [_decide("stop", "The server is gone, so nobody can log in.")],
+              mode=mode)
+    assert d.run()["reason"] == "plan" and d.w.ran("researcher") == 0
+    assert left == ([{"action": "leave"}] if mode == "full_auto" else [])
+    assert len(d.notes) == (0 if mode == "full_auto" else 1)
+
+
+def test_a_look_that_fails_never_holds_the_run(home, monkeypatch):
+    d = Drive(home, monkeypatch, [("fail", "the plan is at its limit")], [("text", "Hm.")])
+    assert d.run()["outcome"] == "completed"
+    assert [r["why"] for r in live_driving.rows(d.w.run_dir)] == [
+        "the plan is at its limit", "it decided nothing"]
+
+
+# A run paused at its spending limit: in Full auto Haskap raises it when the rest is worth it, once
+# for what was spent; in the other modes nothing is done, and its card asks.
+@pytest.mark.parametrize("mode,verdict,raised", [("full_auto", "go_on", True),
+                                                 ("full_auto", "stop", False), ("ask", "go_on", False)])
+def test_the_spending_limit(home, monkeypatch, mode, verdict, raised):
+    d = Drive(home, monkeypatch, [_decide(verdict, "One short step is left.")], mode=mode)
+    (d.w.run_dir / "host" / "ledger.json").write_text('{"usd": 4.9}', encoding="utf-8")
+    monkeypatch.setattr(runs, "describe", lambda folder: {"state": "paused", "status": {
+        "reason": "budget", "node": "s3", "detail": "the limit is reached", "trail": ["s1", "s2"]}})
+    monkeypatch.setattr(host_runs, "view", lambda state, rid: (200, {"budget": {"raise_to": 9}}))
+    given = []
+    monkeypatch.setattr(host_runs, "resume", lambda state, rid, body: given.append(body) or (202, {}))
+    d.driver.tick(wait=True)
+    d.driver.tick(wait=True)
+    assert given == ([{"max_usd": 9}] if raised else [])
+    assert len(d.made) == (1 if mode == "full_auto" else 0)
+
+
+def test_a_step_gone_quiet_is_looked_in_on_once(home, monkeypatch):
+    from harness.entries import signals
+
+    d = Drive(home, monkeypatch, [_decide("change"), _decide("note", "It waits for input.",
+                                                              note="Run the tests without a pager.")])
+    old = "2026-01-01T00:00:00+00:00"
+    monkeypatch.setattr(signals, "collect", lambda folder: {
+        "steps": {"s1": {"state": "working"}},
+        "events": [{"node": "s1", "kind": "step", "state": "working", "at": old}]})
+    (d.w.run_dir / "host" / "workflow.json").write_text(__import__("json").dumps(FLOW), encoding="utf-8")
+    d.driver.tick(wait=True)
+    d.driver._quiet_at.clear()
+    d.driver.tick(wait=True)
+    assert "no sign of life" in d.made[0].texts[0] and len(d.made) == 1
+    assert "one of: go_on, note, stop" in _error(d.made[0].results[0])[1]
+    assert d.rows() == [("s1", "note")]

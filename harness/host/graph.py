@@ -155,6 +155,9 @@ class HostRun:
     # (harness.runtime.run_keys): in its working folder's .env while it runs
     # (harness.host.run_key_files), their services' addresses reachable by its steps.
     run_keys: tuple[str, ...] = ()
+    # Whether Haskap drives it live: it looks at what came of each step before the next one
+    # starts (harness.host.live_driving).
+    live: bool = False
 
     @property
     def host_dir(self) -> Path:
@@ -1501,6 +1504,13 @@ class Host:
         snap = self.snapshot()
         if not snap.values:
             raise HostError("this run has not started")
+        from harness.host import live_driving
+
+        to = live_driving.take_route(Path(self.run.run_dir))
+        if to is not None and not snap.interrupts:
+            # Its plan was changed after a step: it goes on where the change says.
+            self.graph.update_state(self.config, {"route": to["to"]}, as_node=to["after"])
+            snap = self.snapshot()
         if snap.interrupts and (snap.interrupts[0].value or {}).get("kind") in ("budget",
                                                                                "machine"):
             # Paused at its allowance (or before a step its machine could not take): the step
@@ -1547,7 +1557,13 @@ class Host:
         try:
             for chunk in self.graph.stream(inp, self.config, stream_mode="updates",
                                            durability="sync"):
-                if "__interrupt__" in chunk or not pause_request.pause_requested(run_dir):
+                if "__interrupt__" in chunk:
+                    continue
+                if self.run.live and not pause_request.pause_requested(run_dir):
+                    changed = self._looked_at(run_dir)
+                    if changed is not None:
+                        return changed
+                if not pause_request.pause_requested(run_dir):
                     continue
                 snap = self.snapshot()
                 if not snap.next:
@@ -1582,6 +1598,35 @@ class Host:
             return self._status("paused", node=snap.next[0], detail="stopped between nodes")
         return self._end(snap.values.get("halt") or {
             "kind": "completed", "detail": "the workflow reached its end"})
+
+    # After a step of the plan, or checks that did not pass, waits for Haskap to look at it
+    #   (harness.host.live_driving).
+    # Returns: The run's status when it stops here for its plan to be changed, else None.
+    def _looked_at(self, run_dir: Path) -> dict | None:
+        from harness.host import live_driving, replan
+        from harness.runtime import pause_request
+
+        snap = self.snapshot()
+        trail = list((snap.values or {}).get("trail") or [])
+        node = self.run.workflow.node(trail[-1]) if trail and snap.next else None
+        if node is None:
+            return None
+        result = (snap.values.get("results") or {}).get(node.id) or {}
+        if node.type not in replan.WORK and not (
+                node.type == "check" and result.get("outcome") != "passed"):
+            return None
+        ask = {"n": int(snap.values.get("steps") or 0), "at": node.id, "type": node.type,
+               "status": str(result.get("status") or ""),
+               "outcome": str(result.get("outcome") or ""),
+               "detail": str(result.get("detail") or "")[:4000], "next": snap.next[0],
+               "trail": trail}
+        go = live_driving.wait(run_dir, ask,
+                               lambda: bool(pause_request.pause_requested(run_dir)))
+        if go != "pause":
+            return None
+        self.run.record(events.HostPaused(node=snap.next[0], reason="plan"))
+        return self._status("paused", node=snap.next[0], reason="plan",
+                            detail="stopped for the plan to be changed")
 
     def _end(self, halt: dict) -> dict:
         values = self.snapshot().values or {}

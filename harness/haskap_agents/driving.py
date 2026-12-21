@@ -1,0 +1,560 @@
+# harness/haskap_agents/driving.py
+# Purpose: Haskap drives a run live (one of Haskap's Experiments): after each step of a plan it looks
+#   at what came of it against the goal and lets the run go on, leaves the next step a note, changes
+#   what is left of the plan, or stops it; it also looks in on a step that has gone quiet, and on a
+#   run at its spending limit. The approval mode decides how much it does by itself: in Full auto it
+#   changes the plan and raises the run's limits; in the others the run is paused and the person is
+#   asked, with a card in the chat.
+# Used by: harness.ui.server (Driver, started with it), harness.ui.host_runs (answered: the person's
+#   answer to a change), tests/haskap_agents/test_driving.py.
+#
+# How one look goes: the run waits (harness.host.live_driving); a new, short session on the
+# conversation's model is shown the ledger, the plan as it is now and what the step made (digest),
+# reads the catalog when it wants another step, and calls ``decide`` once. What it decides is checked
+# here before it counts (harness.host.replan, the catalog, the person's licences, installs, accounts):
+# a change that cannot be made is answered with why, in the same session. A look that fails never holds
+# the run: it goes on as planned, and the record says so.
+#
+# What holds it:
+#   * The goal, the checks and the person's decision at the end are no change's to make; what has run
+#     stays as it is.
+#   * A step it puts in needs nothing from the person: its entry is installed, its licence and
+#     accounts settled. One that can act in the real world (risk R3), or that asks the person to
+#     confirm its use, is asked about in every mode.
+#   * CHANGES changes a run. Past them it asks the person, and in Full auto raises that limit by
+#     itself, saying so. The workflow's own bound on step runs (harness.host.workflow
+#     .HARD_MAX_STEPS) and the day's spending cap for keys hold whatever the mode.
+#   * One step is done again at most REDOES times.
+
+from __future__ import annotations
+
+import contextlib
+import logging
+import threading
+import time
+from pathlib import Path
+
+from harness.haskap_agents import catalog_view, hosting, tools
+from harness.haskap_agents.conversation import skill
+from harness.host import live_driving, replan
+
+_log = logging.getLogger(__name__)
+
+CHANGES = 5
+REDOES = 3
+LOOK_SECONDS = 420.0
+# A step that has given no sign of life for this long is looked in on, once a visit.
+QUIET_SECONDS = 600.0
+TICK_SECONDS = 1.0
+QUIET_EVERY = 30.0
+# How much of what a step made is shown: a text, the change, a failure's words.
+TEXT_CHARS = 5000
+DIFF_LINES = 220
+VERDICTS = ("go_on", "note", "change", "stop")
+
+_S = {"type": "string"}
+DECIDE_SCHEMA = tools._obj({
+    "verdict": {"type": "string", "enum": list(VERDICTS)},
+    "why": {**_S, "maxLength": 300, "description": "One short sentence for the person: what you saw "
+            "and what follows from it"},
+    "note": {**_S, "maxLength": 1200, "description": "verdict note: what the next step must know"},
+    "changes": {"type": "array", "maxItems": 4, "items": tools._obj({
+        "kind": {"type": "string", "enum": list(replan.KINDS)},
+        "step": {**_S, "description": "redo, drop, change: the step's id, as listed"},
+        "after": {**_S, "description": "add: the id of the step it goes after; left out for now"},
+        "entry": {**_S, "description": "add: the catalog entry that does it"},
+        "entry_point": _S,
+        "does": {**_S, "description": "add, change: what the step does, in a sentence"},
+        "title": {**_S, "description": "add: its short name, two to four words"},
+        "model": {**_S, "description": "change: route/model it runs on"},
+        "note": {**_S, "description": "redo: what to do differently this time"}}, ["kind"]),
+        "description": "verdict change: the smallest change that does it"}}, ["verdict", "why"])
+
+
+# ----------------------------------------------------------------- what it is shown
+
+def _cut(text, n: int) -> str:
+    s = str(text or "").strip()
+    return s if len(s) <= n else s[:n] + f"\n[... {len(s) - n:,} more characters]"
+
+
+def _workflow(folder: Path) -> dict:
+    from harness.host import graph
+
+    got = graph.read_json(Path(folder) / graph.HOST_DIR / graph.WORKFLOW)
+    return got if isinstance(got, dict) else {}
+
+
+# Returns: What came of step ``ask["at"]`` of run ``folder`` and what is left, as text.
+def digest(folder: Path, ask: dict) -> str:
+    from harness.entries import signals
+    from harness.host import deliverables
+
+    folder, wf = Path(folder), _workflow(folder)
+    nodes = {n["id"]: n for n in wf.get("nodes") or []}
+    at, trail = str(ask["at"]), list(ask.get("trail") or [])
+    left = replan.remaining(wf, ask.get("next") or "") if ask.get("next") in nodes else []
+    if not left and at in nodes:
+        left = [i for i in replan.remaining(wf, replan.onward(wf, at)) if i != at]
+
+    def name(i: str) -> str:
+        n = nodes.get(i) or {}
+        return f"{i}: {n.get('label') or n.get('title') or i}" + (
+            f" ({n.get('entry') or n.get('agent')})" if n.get("entry") or n.get("agent") else "")
+
+    out = ["The steps that ran: " + "; ".join(
+        name(i) + (f" x{trail.count(i)}" if trail.count(i) > 1 else "")
+        for i in dict.fromkeys(trail) if (nodes.get(i) or {}).get("type") in replan.WORK),
+        "The steps still to run, in order: " + ("; ".join(name(i) for i in left) or "none")
+        + ". Then Haskap's checks and the person's decision."]
+    said = {"quiet": f"The step {name(at)} is still working and has given no sign of life for "
+                     f"{int(float(ask.get('quiet') or 0) // 60)} minutes.",
+            "budget": "The run is paused at its spending limit: " + str(ask.get("detail") or "")
+            }.get(ask.get("type")) or (f"What just ended: {name(at)}. It ended "
+                                       f"{ask.get('status')}, outcome {ask.get('outcome')}.")
+    out.append(said)
+    if ask.get("type") not in ("quiet", "budget") and ask.get("detail"):
+        out.append("Its own words:\n" + _cut(ask["detail"], 2500))
+    with contextlib.suppress(Exception):
+        for g in deliverables.of_run(folder)["groups"]:
+            if g.get("node") != at:
+                continue
+            if g.get("said"):
+                out.append("What it said it did:\n" + _cut(g["said"], 1500))
+            for d in g["deliverables"]:
+                for x in ([] if d["name"] == "Code change" else d["items"][:4]):
+                    p = folder / str(x.get("path") or "")
+                    made = f"It made {x.get('name')} ({d.get('kind_name') or d.get('kind')})"
+                    if not p.is_file() or p.stat().st_size > 2_000_000:
+                        out.append(made)
+                        continue
+                    text = p.read_bytes().decode("utf-8", "replace")
+                    out.append(made + ("" if "\x00" in text[:2000] else
+                                       ":\n<<<\n" + _cut(text, TEXT_CHARS) + "\n>>>"))
+    with contextlib.suppress(Exception):
+        c = deliverables.change_of(folder)
+        if c["files"]:
+            out.append("The change to the project so far:\n" + "\n".join(
+                f"  {f['path']} +{f['added']} -{f['removed']}" for f in c["files"][:40]))
+            lines = [f"{f['path']}\n" + "\n".join(
+                {"add": "+", "del": "-"}.get(x.get("kind"), " ") + str(x.get("text") or "")
+                for h in f["hunks"] for x in h["lines"]) for f in c["files"][:12]]
+            out.append("<<<\n" + "\n".join("\n".join(lines).splitlines()[:DIFF_LINES]) + "\n>>>")
+    with contextlib.suppress(Exception):
+        evs = [e for e in signals.collect(folder)["events"] if e.get("node") == at]
+        did = [e for e in evs if e.get("kind") in ("command", "tool")][-15:]
+        if did:
+            out.append("Its last commands:\n" + "\n".join(
+                f"  {_cut(e.get('text'), 200)}" + ("" if e.get("allowed", True) else " [refused]")
+                for e in did))
+    was = [r for r in live_driving.rows(folder) if r.get("kind") in ("note", "plan")]
+    if was:
+        out.append("What you decided earlier in this run:\n" + "\n".join(
+            f"  after {r.get('at')}: {r.get('words')}" for r in was[-8:]))
+    return "\n\n".join(out)
+
+
+# ----------------------------------------------------------------- what it decides
+
+class _Refused(ValueError):
+    pass
+
+
+# Returns: Whether a step on catalog entry ``entry_id`` is asked about in every mode: it can act in
+#   the real world (harness.runtime.approval_settings.ALWAYS_ASK_TIERS), or its use is confirmed by
+#   the person each time.
+def asks_always(entry_id: str) -> bool:
+    from harness.entries import registry
+    from harness.runtime import approval_settings
+
+    e = registry.get(entry_id)
+    return e is None or e.manifest.risk.tier in approval_settings.ALWAYS_ASK_TIERS \
+        or bool(e.manifest.risk.confirm)
+
+
+# Returns: What the model asked for as changes harness.host.replan takes, each with "name" (the
+#   step's, for the person); and whether one is asked about in every mode.
+# Errors: _Refused, in words the model can act on.
+def _changes(conv, folder: Path, ask: dict, asked) -> tuple[list[dict], bool]:
+    from harness.haskap_agents import planner
+    from harness.ui import plan_runs, run_changes
+
+    wf, out, careful = _workflow(folder), [], False
+    nodes = {n["id"]: n for n in wf.get("nodes") or []}
+    trail = list(ask.get("trail") or [])
+    with conv.mu:
+        doc = dict(conv.doc)
+    for c in asked if isinstance(asked, list) else []:
+        c = c if isinstance(c, dict) else {}
+        kind, nid = str(c.get("kind") or ""), str(c.get("step") or "").strip()
+        name = str((nodes.get(nid) or {}).get("title") or (nodes.get(nid) or {}).get("label") or nid)
+        if kind == "redo":
+            nid = nid or str(ask["at"])
+            if trail.count(nid) >= REDOES:
+                raise _Refused(f"{nid} has run {trail.count(nid)} times: find another way, or stop")
+            name = str((nodes.get(nid) or {}).get("title") or (nodes.get(nid) or {}).get("label") or nid)
+            out.append({"kind": kind, "step": nid, "note": str(c.get("note") or "").strip()[:1500],
+                        "name": name})
+        elif kind == "drop":
+            out.append({"kind": kind, "step": nid, "name": name})
+        elif kind == "change":
+            model = str(c.get("model") or "").strip()
+            why = run_changes.model_refusal(model) if model else ""
+            if why:
+                raise _Refused(str(why))
+            out.append({"kind": kind, "step": nid, "does": str(c.get("does") or "").strip()[:600],
+                        "model": model, "name": name})
+        elif kind == "add":
+            steps, why = catalog_view.check_plan([{
+                "entry": c.get("entry"), "entry_point": c.get("entry_point") or "",
+                "does": c.get("does") or "", "title": c.get("title") or "", "uses": []}],
+                conv.connection_kind())
+            why = why + planner.licence_problems(doc, steps) + planner.install_problems(doc, steps)
+            for s in steps:
+                need = plan_runs.accounts_missing([s["entry"]])
+                if need:
+                    why.append(f"{s['entry']} needs an account the person has not connected")
+            if why:
+                raise _Refused("; ".join(map(str, why)) + ". Name an entry that is ready, or do without")
+            careful = careful or asks_always(steps[0]["entry"])
+            shared = any(n.get("workspace") == "shared" for n in wf.get("nodes") or [])
+            node = planner.plan_to_workflow(doc.get("task") or {}, steps, shared=shared)["nodes"][0]
+            node["id"] = f"add-{steps[0]['entry']}"[:44]
+            out.append({"kind": kind, "after": str(c.get("after") or ""), "node": node,
+                        "name": str(c.get("title") or c.get("does") or steps[0]["entry"])[:120]})
+        else:
+            raise _Refused(f"{kind!r} is not a kind of change; one of: {', '.join(replan.KINDS)}")
+    try:
+        replan.replan(wf, at=str(ask["at"]), nxt=str(ask.get("next") or ""), trail=trail, changes=out)
+    except replan.ReplanError as exc:
+        raise _Refused(str(exc)) from None
+    return out, careful
+
+
+# Haskap's look at ``ask`` in run ``folder`` of conversation ``conv``: one short session.
+# Returns: {"verdict", "why", "note", "changes", "careful"}; {"verdict": "go_on", "failed": why} when
+#   it could not look.
+def look(conv, folder: Path, ask: dict, *, opener=None, stop=lambda: False) -> dict:
+    from harness.entries import support
+    from harness.haskap_agents import ledger
+
+    got: dict = {}
+    only = {"quiet": ("go_on", "note", "stop"), "budget": ("go_on", "stop")}.get(
+        str(ask.get("type")), VERDICTS)
+
+    def decide(a: dict) -> tuple[str, bool]:
+        verdict, why = str(a.get("verdict") or ""), " ".join(str(a.get("why") or "").split())[:300]
+        if verdict not in only:
+            return f"Here a verdict is one of: {', '.join(only)}.", True
+        if not why:
+            return "Say why, in one short sentence for the person.", True
+        note = str(a.get("note") or "").strip()[:1200]
+        if verdict == "note" and not note:
+            return "Say the note.", True
+        changes, careful = [], False
+        if verdict == "change":
+            try:
+                changes, careful = _changes(conv, folder, ask, a.get("changes"))
+            except _Refused as exc:
+                return f"Not taken: {exc}.", True
+        got.clear()
+        got.update(verdict=verdict, why=why, note=note, changes=changes, careful=careful)
+        return "Taken. End your turn now.", False
+
+    with conv.mu:
+        connection = str(conv.doc.get("connection") or "")
+    kind = support.connection_of(hosting.split(connection)[0])
+    server = session = None
+    try:
+        server = tools.Server([*tools.catalog_tools(kind), tools.search_tool(), tools.Spec(
+            "decide", "Decide what happens next in the run. Call it once.", DECIDE_SCHEMA, decide)])
+        session = hosting.open_session(connection, skill("driving.md"), server.path, opener,
+                                       place=conv.place(), limit=conv.spend_allowance(),
+                                       agent="driving")
+        means = {"quiet": "Here `go_on` lets it work on, `note` is given to it now, and `stop` asks "
+                          "the person.",
+                 "budget": "Here `go_on` means what is left is worth a higher limit, and `stop` "
+                           "leaves the run paused for the person."}.get(str(ask.get("type")), "")
+        r = session.turn(text="\n\n".join(x for x in (
+            ledger.text(conv.id, root=conv.root), digest(folder, ask), means,
+            "Decide now.") if x), images=[], output_schema=None, timeout=LOOK_SECONDS,
+            cancelled=stop, on_text=None, effort=None)
+    except Exception as exc:  # noqa: BLE001 - a look that fails never holds the run
+        r = {"failure": {"detail": f"{type(exc).__name__}: {exc}"}}
+    finally:
+        for x in (server, session):
+            if x is not None:
+                with contextlib.suppress(Exception):
+                    x.close()
+    if got:
+        return got
+    fail = (r or {}).get("failure") if isinstance(r, dict) else None
+    why = (fail.get("detail") if isinstance(fail, dict) else fail) or "it decided nothing"
+    return {"verdict": "go_on", "why": "", "note": "", "changes": [], "careful": False,
+            "failed": str(why)[:300]}
+
+
+# ----------------------------------------------------------------- what it does
+
+# Returns: What Haskap is told of driving a run when it plans one ("" while the Experiments are off).
+def guide() -> str:
+    from harness import experiments
+
+    if not experiments.on():
+        return ""
+    return ("\n\n--- The run is driven live ---\n"
+            "You look at what came of each step before the next one starts, and may leave a note, or "
+            "change what is left of the plan (in Full auto by yourself, else the person is asked). So "
+            "plan a good first guess, not every eventuality: make the first steps firm, say in each "
+            "step's `does` what it must achieve rather than how, and mark a later step that hangs on "
+            "what earlier ones find with `expected: true`. The goal, `done_when` and "
+            "`kill_criteria` are what the steps are judged by, so make them things that can be seen.\n")
+
+
+# Returns: Whether the approval mode lets Haskap change a run by itself.
+def alone() -> bool:
+    from harness.runtime import approval_settings
+
+    return approval_settings.current().get("mode") == "full_auto"
+
+
+# Returns: How many changes to run ``folder``'s plan were made, and how many it may make.
+def _count(folder: Path) -> tuple[int, int]:
+    from harness.ui import run_changes
+
+    made = sum(1 for p in run_changes.proposals(folder)
+               if p.get("kind") == "plan" and p.get("status") == "approved")
+    more = sum(1 for r in live_driving.rows(folder) if r.get("kind") == "limit"
+               and r.get("what") == "changes")
+    return made, CHANGES * (1 + more)
+
+
+# Says ``why`` in the run's conversation as Haskap's own message, with its card (proposal ``pid``).
+def _say(cid: str, root, run_id: str, why: str, pid: str) -> None:
+    from harness.haskap_agents import groupchat
+
+    def add(c) -> None:
+        c.add("planner", why, proposals=[{"run_id": run_id, "id": pid}])
+
+    end = time.monotonic() + 120
+    while not groupchat._edit(cid, root, add) and time.monotonic() < end:
+        time.sleep(0.5)
+
+
+# Tells the person that run ``run_id`` of ``conv`` waits for them, ``why``.
+def _notify(conv, why: str, pid: str) -> None:
+    from harness.haskap_agents import groupchat
+
+    groupchat._needs_you(conv, "Haskap", why, pid)
+
+
+class Driver:
+    """Watches the runs this window started and looks at each step they wait at, on threads of its
+    own (one a run at a time), until stopped."""
+
+    # ``state``: the UI's; ``opener``: a session opener (tests).
+    def __init__(self, state, opener=None) -> None:
+        self.state, self.opener = state, opener
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._busy: set[str] = set()
+        self._mu = threading.Lock()
+        self._quiet_at: dict[str, float] = {}
+        self._quiet_seen: set[tuple] = set()
+        self._raised: dict[str, float] = {}
+
+    def start(self) -> None:
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._loop, name="haskap-driving", daemon=True)
+            self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _loop(self) -> None:
+        while not self._stop.wait(TICK_SECONDS):
+            try:
+                self.tick()
+            except Exception:  # noqa: BLE001 - the next pass tries again
+                _log.exception("driving: a pass failed")
+
+    # One pass over the driven runs. Returns: The runs a look was started for.
+    def tick(self, *, wait: bool = False) -> list[str]:
+        from harness.ui import host_runs
+
+        out = []
+        for run_id in host_runs.driven(self.state):
+            folder = host_runs.run_dir(self.state, run_id)
+            with self._mu:
+                if folder is None or run_id in self._busy:
+                    continue
+            ask = live_driving.waiting(folder) or self._quiet(run_id, folder) \
+                or self._at_limit(run_id, folder)
+            if ask is None:
+                continue
+            if ask.get("n") is not None and not live_driving.claim(folder, ask["n"]):
+                continue
+            with self._mu:
+                self._busy.add(run_id)
+            out.append(run_id)
+            if wait:
+                self._one(run_id, folder, ask)
+            else:
+                threading.Thread(target=self._one, args=(run_id, folder, ask), daemon=True,
+                                 name=f"driving-{run_id}").start()
+        return out
+
+    # Returns: The ask for a step of run ``folder`` that has gone quiet (once a visit), or None.
+    def _quiet(self, run_id: str, folder: Path) -> dict | None:
+        from harness.entries import signals
+
+        now = time.monotonic()
+        if now - self._quiet_at.get(run_id, 0.0) < QUIET_EVERY:
+            return None
+        self._quiet_at[run_id] = now
+        got = signals.collect(folder)
+        at = next((k for k, s in got["steps"].items() if s["state"] == "working"), "")
+        mine = [e for e in got["events"] if e.get("node") == at and e.get("at")]
+        if not at or not mine:
+            return None
+        began = sum(1 for e in mine if e.get("kind") == "step" and e.get("state") == "working")
+        quiet = time.time() - signals._epoch(str(mine[-1]["at"]))
+        if quiet < QUIET_SECONDS or (run_id, at, began) in self._quiet_seen:
+            return None
+        self._quiet_seen.add((run_id, at, began))
+        return {"at": at, "type": "quiet", "quiet": quiet, "next": "",
+                "trail": [k for k, s in got["steps"].items() if s["state"] == "done"]}
+
+    # Returns: The ask for a run paused at its spending limit, in Full auto alone (else its card
+    #   asks the person), and only when it spent something since its limit was last raised; or None.
+    def _at_limit(self, run_id: str, folder: Path) -> dict | None:
+        from harness.host import runs
+
+        d = runs.describe(folder) or {}
+        st = d.get("status") or {}
+        if d.get("state") != "paused" or st.get("reason") != "budget" or not alone():
+            return None
+        spent = _spent(folder)
+        if spent <= self._raised.get(run_id, -1.0):
+            return None
+        self._raised[run_id] = spent
+        return {"at": str(st.get("node") or ""), "type": "budget", "next": str(st.get("node") or ""),
+                "detail": str(st.get("detail") or ""), "trail": list(st.get("trail") or [])}
+
+    # Looks at ``ask`` in run ``run_id`` and does what was decided.
+    def _one(self, run_id: str, folder: Path, ask: dict) -> None:
+        go = "on"
+        try:
+            conv = self._conv(run_id)
+            if conv is None:
+                return
+            got = look(conv, folder, ask, opener=self.opener, stop=self._stop.is_set)
+            go = self._do(conv, run_id, folder, ask, got)
+        except Exception:  # noqa: BLE001 - whatever failed, the run is let go on
+            _log.exception("driving: a look at %s failed", run_id)
+        finally:
+            if go == "on" and ask.get("n") is not None:
+                live_driving.answer(folder, ask["n"], "on")
+            with self._mu:
+                self._busy.discard(run_id)
+
+    def _conv(self, run_id: str):
+        from harness.haskap_agents import groupchat
+        from harness.ui import host_runs
+
+        plan = host_runs.plan_of(self.state, run_id)
+        return groupchat._load_conv(groupchat.Planner, plan["conversation"], None) if plan else None
+
+    # Returns: "on" when the run goes on as it is, "pause" when it stops for its plan to change (its
+    #   answer given here).
+    def _do(self, conv, run_id: str, folder: Path, ask: dict, got: dict) -> str:
+        from harness.entries import steering
+        from harness.ui import host_runs, run_changes
+
+        at, verdict, why = str(ask["at"]), got["verdict"], got["why"]
+        row = {"at": at, "words": why}
+        if got.get("failed"):
+            live_driving.log(folder, {**row, "kind": "late", "why": got["failed"]})
+            return "on"
+        if ask.get("type") == "budget":
+            return self._limit(run_id, folder, ask, got)
+        if verdict == "go_on":
+            live_driving.log(folder, {**row, "kind": "on"})
+            return "on"
+        if verdict == "note":
+            to = at if ask.get("type") == "quiet" else str(ask.get("next") or "")
+            wf = _workflow(folder)
+            if not any(n["id"] == to and n["type"] in replan.WORK for n in wf.get("nodes") or []):
+                live_driving.log(folder, {**row, "kind": "on"})
+                return "on"
+            steering.post(folder, got["note"], by="haskap", step=to)
+            live_driving.log(folder, {**row, "kind": "note", "to": to, "note": got["note"]})
+            return "on"
+        if ask.get("type") == "quiet":
+            _say_only(conv, why)
+            live_driving.log(folder, {**row, "kind": "stop"})
+            return "on"
+        made, most = _count(folder)
+        auto = alone() and not got.get("careful")
+        if verdict == "change" and made >= most and auto:
+            live_driving.log(folder, {"at": at, "kind": "limit", "what": "changes",
+                                      "to": most + CHANGES, "words": ""})
+        rec = run_changes.propose_plan(folder, ask, got["changes"], why, stop=verdict == "stop")
+        live_driving.log(folder, {**row, "kind": "plan" if verdict == "change" else "stop",
+                                  "id": rec["id"]})
+        live_driving.answer(folder, ask["n"], "pause")
+        _say(conv.id, conv.root, run_id, why, rec["id"])
+        if not auto:
+            _notify(conv, why, rec["id"])
+            return "pause"
+        # Full auto: it is applied once the run has stopped, and the run goes on.
+        self._stopped(folder)
+        code, out = host_runs.answer_proposal(self.state, run_id,
+                                              {"id": rec["id"], "decision": "approve"}, by="haskap")
+        if code != 200 or (out.get("proposal") or {}).get("status") != "approved":
+            _log.warning("driving: %s was not changed: %s", run_id, out)
+        return "pause"
+
+    # Waits (briefly) until run ``folder`` is not running, so its plan can change.
+    def _stopped(self, folder: Path, seconds: float = 60.0) -> None:
+        from harness.host import runs
+
+        end = time.monotonic() + seconds
+        while time.monotonic() < end and (runs.describe(folder) or {}).get("state") == "running":
+            time.sleep(0.1)
+
+    # A run at its spending limit in Full auto: raised, when Haskap finds the rest worth it, to what
+    #   the run's estimate says the rest costs (harness.ui.run_finish.budget_of); else it stays
+    #   paused, and its card asks the person.
+    def _limit(self, run_id: str, folder: Path, ask: dict, got: dict) -> str:
+        from harness.ui import host_runs
+
+        code, v = host_runs.view(self.state, run_id)
+        to = (v.get("budget") or {}).get("raise_to") if code == 200 else None
+        if got["verdict"] != "go_on" or not to:
+            live_driving.log(folder, {"at": ask["at"], "kind": "stop", "words": got["why"]})
+            return "pause"
+        code, _out = host_runs.resume(self.state, run_id, {"max_usd": to})
+        if code == 202:
+            live_driving.log(folder, {"at": ask["at"], "kind": "limit", "what": "spending",
+                                      "to": to, "words": got["why"]})
+        return "pause"
+
+
+# Says ``why`` in ``conv`` as Haskap's message, with no card.
+def _say_only(conv, why: str) -> None:
+    from harness.haskap_agents import groupchat
+
+    groupchat._edit(conv.id, conv.root, lambda c: c.add("planner", why))
+
+
+# Returns: What run ``folder`` has spent, in US dollars (its ledger as it was last written).
+def _spent(folder: Path) -> float:
+    from harness.host import graph
+
+    got = graph.read_json(Path(folder) / graph.HOST_DIR / "ledger.json")
+    usd = got.get("usd") if isinstance(got, dict) else None
+    return float(usd) if isinstance(usd, int | float) else 0.0
+
+
+__all__ = ("CHANGES", "DECIDE_SCHEMA", "Driver", "alone", "asks_always", "digest", "guide", "look")

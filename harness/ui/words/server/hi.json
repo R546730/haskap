@@ -2665,5 +2665,6 @@
  "No files or commands.": "कोई फ़ाइल या कमांड नहीं।",
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "सिर्फ़ Haskap के टूल: कैटलॉग पढ़ना, वेब पर खोजना, सहायकों से पूछना और अपना निर्णय देना।",
  "Search the web": "वेब पर खोजना",
- "the report's sources{#shown on the call's stage}": "रिपोर्ट के स्रोत"
+ "the report's sources{#shown on the call's stage}": "रिपोर्ट के स्रोत",
+ "Paused before {step}, for Haskap's change to the plan.": "{step} से पहले रुका, Haskap के योजना बदलने के लिए।"
 }

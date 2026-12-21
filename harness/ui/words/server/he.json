@@ -2665,5 +2665,6 @@
  "No files or commands.": "בלי קבצים או פקודות.",
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "רק הכלים של Haskap: קריאת הקטלוג, חיפוש ברשת, שאלת עוזרים ומתן חוות הדעת שלו.",
  "Search the web": "לחפש ברשת",
- "the report's sources{#shown on the call's stage}": "המקורות של הדוח"
+ "the report's sources{#shown on the call's stage}": "המקורות של הדוח",
+ "Paused before {step}, for Haskap's change to the plan.": "מושהה לפני {step}, לשינוי של Haskap בתוכנית."
 }

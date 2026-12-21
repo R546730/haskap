@@ -1,7 +1,9 @@
 # harness/ui/run_changes.py
 # Purpose: Changes to a run's plan while it runs, each proposed as a card the person applies or
 #   not: put an agent in after a step (a reviewer that passes the work on or sends it back at
-#   most twice), move a step that has not run yet to another machine, or give it another model.
+#   most twice), move a step that has not run yet to another machine, or give it another model;
+#   and, while Haskap drives a run live (harness.haskap_agents.driving), change what is left of its
+#   plan (a step put in, left out, done again or told to do something else) or stop it there.
 #   Proposed by Haskap in the conversation (harness.haskap_agents.planner's propose_change) or by
 #   an @mention on a run started from an entry's page (harness.ui.host_runs.propose); applied only
 #   to the run's saved workflow (host/workflow.json), only while the run is not running and only
@@ -13,7 +15,10 @@
 #   node it changes, or the one an agent goes after), "step_name", "status" (open | approved |
 #   not_now | refused), "why", "text", "by" (haskap | person), "at", "decided_at", and by kind:
 #   agent: "handle", "name", "agent", "does", "after", "after_name", "node" once applied;
-#   machine: "machine", "machine_name"; model: "model"}].
+#   machine: "machine", "machine_name"; model: "model"; plan and stop: "look" (the step that had
+#   just ended and what was to come: {"at", "next", "trail"}) and, for plan, "changes"
+#   (harness.host.replan's, each with "name", the step's as the person reads it)}]. The workflow a
+#   changed plan replaced is kept beside it: host/workflow-v1.json, -v2 ...
 
 from __future__ import annotations
 
@@ -26,6 +31,8 @@ from harness.ui.words import Said, saying, saying_text
 
 PROPOSALS = "proposals.json"
 KINDS = ("agent", "machine", "model")
+# Haskap's own while it drives a run (propose_plan).
+DRIVING = ("plan", "stop")
 # The steps a change may touch: a catalog entry's, an extracted agent's or a host agent's turn.
 STEP_TYPES = ("entry", "agent", "extracted")
 MAX_TEXT = 4000
@@ -225,13 +232,30 @@ def propose(folder: Path, kind: str, *, step: str = "", agent: dict | None = Non
     return rec
 
 
-# The person's answer to proposal ``pid`` of run ``folder`` (``decision``: approve | not_now):
+# Records that Haskap, driving run ``folder``, would change what is left of its plan by ``changes``
+#   (harness.host.replan's, checked by harness.haskap_agents.driving) after the look ``ask``, or
+#   ``stop`` it there, and ``why``.
+# Returns: The proposal.
+def propose_plan(folder: Path, ask: dict, changes: list[dict], why: str, *, stop: bool = False
+                 ) -> dict:
+    rec = {"id": "prop-" + secrets.token_hex(4), "kind": "stop" if stop else "plan",
+           "status": "open", "why": str(why or "")[:400], "text": "", "by": "haskap",
+           "at": time.time(), "decided_at": None,
+           "look": {"at": str(ask["at"]), "next": str(ask.get("next") or ""),
+                    "trail": list(ask.get("trail") or [])},
+           **({} if stop else {"changes": list(changes)})}
+    _write(Path(folder) / "host" / PROPOSALS, [*proposals(folder), rec])
+    return rec
+
+
+# The person's answer (``by``; Haskap's own in Full auto, for a change to the plan it drives) to
+#   proposal ``pid`` of run ``folder`` (``decision``: approve | not_now):
 #   Not now closes it; approve changes the run's saved workflow, only while the run is not
 #   running (the host then reads it when it goes on) and only for a step that has not run, else
 #   the proposal is closed as refused with why.
 # Returns: The proposal as it is now.  Errors: Refused when there is no such open proposal, the
 #   decision is not one, or the run is running (409: pause it first; nothing changes).
-def answer(folder: Path, pid: str, decision: str) -> dict:
+def answer(folder: Path, pid: str, decision: str, by: str = "person") -> dict:
     from harness.host import runs
 
     folder = Path(folder)
@@ -242,6 +266,7 @@ def answer(folder: Path, pid: str, decision: str) -> dict:
     if decision not in ("approve", "not_now"):
         raise ChangeRefused("Apply it, or not now.")
     kind = rec.get("kind") or "agent"
+    rec["decided_by"] = by
     if decision == "not_now":
         rec.update(status="not_now", decided_at=time.time())
     else:
@@ -260,16 +285,37 @@ def answer(folder: Path, pid: str, decision: str) -> dict:
                                      step=rec.get("after_name") or "")))
         else:
             try:
-                wf = _apply(folder, rec)
+                wf = _apply(folder, rec) if kind != "stop" else None
             except (ValueError, KeyError) as exc:
                 rec.update(status="refused", decided_at=time.time(),
                            **(_why(exc.say) if isinstance(getattr(exc, "say", None), dict)
                               else {"why": str(exc)[:400]}))
             else:
-                _write(folder / "host" / "workflow.json", wf)
+                if wf is not None:
+                    if kind == "plan":
+                        _keep(folder)
+                    _write(folder / "host" / "workflow.json", wf)
                 rec.update(status="approved", decided_at=time.time())
     _write(folder / "host" / PROPOSALS, props)
     return rec
+
+
+# Keeps run ``folder``'s workflow as it is now, before its plan changes (host/workflow-v<n>.json).
+def _keep(folder: Path) -> None:
+    host = Path(folder) / "host"
+    n = 1 + sum(1 for _ in host.glob("workflow-v*.json"))
+    _write(host / f"workflow-v{n}.json", _workflow(folder))
+
+
+# Closes what Haskap asked about run ``folder``'s plan and nobody answered, as the plan kept: the run
+#   goes on another way (Resume).
+def close_open(folder: Path) -> None:
+    props = proposals(folder)
+    left = [p for p in props if p.get("kind") in DRIVING and p.get("status") == "open"]
+    for p in left:
+        p.update(status="not_now", decided_at=time.time(), decided_by="person")
+    if left:
+        _write(Path(folder) / "host" / PROPOSALS, props)
 
 
 # Returns: The run's workflow with proposal ``rec`` applied (checked as a host workflow).
@@ -280,6 +326,14 @@ def _apply(folder: Path, rec: dict) -> dict:
 
     wf = _workflow(folder)
     kind = rec.get("kind") or "agent"
+    if kind == "plan":
+        from harness.host import live_driving, replan
+
+        seen = rec["look"]
+        out, route = replan.replan(wf, at=seen["at"], nxt=seen["next"], trail=seen["trail"],
+                                   changes=rec["changes"])
+        live_driving.reroute(folder, seen["at"], route)
+        return out
     if kind == "agent":
         from harness.entries import injection
         from harness.haskap_agents import groupchat
@@ -319,6 +373,12 @@ def _apply(folder: Path, rec: dict) -> dict:
 # Returns: A proposal in one sentence, as its card's title says it.
 def title(rec: dict) -> str:
     kind = rec.get("kind") or "agent"
+    if kind == "stop":
+        return "Stop the run here"
+    if kind == "plan":
+        return "Change the plan: " + "; ".join(
+            {"add": "add", "drop": "leave out", "redo": "do again",
+             "change": "change"}[c["kind"]] + f" “{c.get('name')}”" for c in rec.get("changes") or [])
     if kind == "agent":
         return f"Add {rec.get('name')} after {rec.get('after_name')}"
     if kind == "machine":
@@ -326,6 +386,7 @@ def title(rec: dict) -> str:
     return f"Run “{rec.get('step_name')}” on {str(rec.get('model') or '').split('/', 1)[-1]}"
 
 
-__all__ = ("KINDS", "PROPOSALS", "ChangeRefused", "Refused", "answer", "find_machine", "find_step",
+__all__ = ("DRIVING", "KINDS", "PROPOSALS", "ChangeRefused", "Refused", "answer", "close_open",
+           "find_machine", "find_step",
            "proposals", "proposals_shown",
-           "propose", "ran", "step_name", "title")
+           "propose", "propose_plan", "ran", "step_name", "title")

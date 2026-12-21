@@ -61,6 +61,7 @@ const PLAN_CSS = `
 .plan-card .plan-facts dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .plan-card ol.plan-steps{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:3px}
 .plan-card ol.plan-steps .when{color:var(--dim)}
+.plan-card .plan-expected{display:inline-block;padding:0 7px;border:1px solid var(--line);border-radius:min(999px,var(--r-cap));color:var(--dim);font-size:11.5px;line-height:18px;vertical-align:1px}
 .plan-card .plan-checks{color:var(--dim);font-size:13px;margin-top:4px}
 .plan-card ul.plan-library{margin:0;padding-inline-start:18px;display:grid;gap:4px;font-size:13.5px}
 .plan-card .plan-res{display:flex;flex-direction:column;gap:2px}
@@ -659,6 +660,8 @@ function hostPlanDraw(v, f, node, loading, {say, scope = '', picture = false}){
     const was = st.was ? ' ' + T('(was {name})', {name: st.was}) + ' ' : ' ';
     if (st.title) li.append(el('b', null, st.title), ' ', el('span', 'dim', st.name), was, el('div', 'plan-does', st.does || st.entry_point));
     else li.append(el('b', null, st.name), was, st.does || st.entry_point);
+    // A later step that hangs on what the earlier ones find (harness.haskap_agents.driving).
+    if (st.expected) { const x = el('span', 'plan-expected', T('May change')); x.dataset.part = 'plan-step-expected'; x.title = T('It depends on what the earlier steps find, so Haskap may change it.'); li.append(' ', x); }
     const c = st.credit || {}, cr = el('div', 'plan-credit');
     if (c.repo) { const a = el('a', null, c.repo); a.href = c.repo; a.target = '_blank'; a.rel = 'noopener noreferrer'; cr.append(a); }
     if (st.saved_agent) {

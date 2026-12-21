@@ -2962,5 +2962,6 @@
  "No files or commands.": "Без файлов и команд.",
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "Только инструменты Haskap: чтение каталога, поиск в интернете, опрос помощников и вынесение вердикта.",
  "Search the web": "Искать в интернете",
- "the report's sources{#shown on the call's stage}": "источники отчёта"
+ "the report's sources{#shown on the call's stage}": "источники отчёта",
+ "Paused before {step}, for Haskap's change to the plan.": "Приостановлено перед шагом {step}: Haskap меняет план."
 }

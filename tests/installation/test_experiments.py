@@ -73,6 +73,18 @@ def test_the_page_is_told_and_crews_and_calls_refuse_while_off(ui, fake_download
     assert call(ui, "GET", "/api/crews")[0] == 409
 
 
+# Haskap drives a run live (harness.haskap_agents.driving) only once they are on: a run started before
+# is driven by nobody, Haskap plans as it did, no step says it may change, and Help says nothing.
+def test_no_run_is_driven_until_they_are_on(fake_downloads):
+    from harness.haskap_agents import driving, helper
+
+    section = {"path": "docs/guides/workflows.md", "anchor": "haskap-drives-the-run"}
+    assert driving.guide() == "" and helper._experiment_section(section)
+    assert not helper._experiments_on()
+    experiments.install()
+    assert "driven live" in driving.guide()
+
+
 def test_setup_offers_them_beside_any_size():
     from harness import install
     from harness.runtime import toolchain_install

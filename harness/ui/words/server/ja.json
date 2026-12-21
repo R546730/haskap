@@ -2662,5 +2662,6 @@
  "No files or commands.": "ファイルもコマンドも使いません。",
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "Haskap のツールのみ: カタログを読む、ウェブを検索する、ヘルパーに質問する、評価を出す。",
  "Search the web": "ウェブを検索する",
- "the report's sources{#shown on the call's stage}": "レポートの出典"
+ "the report's sources{#shown on the call's stage}": "レポートの出典",
+ "Paused before {step}, for Haskap's change to the plan.": "Haskap による計画の変更のため、{step} の前で一時停止しました。"
 }

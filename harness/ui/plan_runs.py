@@ -49,6 +49,7 @@ import re
 import threading
 import time
 
+from harness import experiments
 from harness.entries import manifest as manifest_mod
 from harness.record import library_inputs
 from harness.ui import host_runs
@@ -330,6 +331,7 @@ def plan_form(state, cid: str, version: int | None = None) -> tuple[int, dict]:
                       "name": str(mine["name"]) if mine and mine.get("name") else m.name,
                       **({"saved_agent": mine} if mine else {}),
                       "title": str(s.get("title") or ""), "does": s.get("does") or "",
+                      "expected": bool(s.get("expected")) and experiments.on(),
                       "credit": (s.get("credit") if not was else None) or card["credit"],
                       "installed": card["installed"], "install_command": card["install_command"],
                       "size": card["size"], "install": card["install"],
@@ -1111,7 +1113,10 @@ def _start(state, cid: str, body: dict) -> tuple[int, dict]:
                                  repo=repo, second=second, modifiers=record["modifiers"],
                                  machine=compute if where["kind"] == "machine" else "",
                                  test_command=tests,
-                                 extra=(f"--run-keys={','.join(keys)}",) if keys else ())
+                                 extra=(*((f"--run-keys={','.join(keys)}",) if keys else ()),
+                                        # Haskap looks at what came of each step (an Experiment:
+                                        # harness.haskap_agents.driving).
+                                        *(("--live",) if experiments.on() else ())))
     if code == 202:
         planner.record_run(cid, {"run_id": run_id, "at": time.time(),
                                  "folder": str(host_runs.root_of(state) / run_id),

@@ -473,6 +473,9 @@ class UIState:
         sweeper = getattr(self, "conversation_sweeper", None)
         if sweeper is not None:
             sweeper.stop()
+        driver = getattr(self, "driver", None)
+        if driver is not None:
+            driver.stop()
         reaper = getattr(self, "idle_sessions", None)
         if reaper is not None:
             reaper.stop()
@@ -3453,6 +3456,12 @@ def serve(*, config: PipelineConfig, config_path: Path, tickets_root: Path,
 
     state.idle_sessions = haskap_conversation.Reaper()
     state.idle_sessions.start()
+    # The runs Haskap drives live: it looks at what came of each step (an Experiment, chosen as a
+    # run starts: harness.haskap_agents.driving).
+    from harness.haskap_agents import driving
+
+    state.driver = driving.Driver(state)
+    state.driver.start()
     # The gateway's certificate, made again before it ends while browser access is on
     # (harness.runtime.remote_access.upkeep): now, and twice a day.
     from harness.runtime import remote_access

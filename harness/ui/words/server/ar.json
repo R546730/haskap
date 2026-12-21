@@ -2665,5 +2665,6 @@
  "No files or commands.": "لا ملفات ولا أوامر.",
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "أدوات Haskap فقط: قراءة الكتالوج والبحث في الويب وسؤال المساعدين وإعطاء حكمه.",
  "Search the web": "البحث في الويب",
- "the report's sources{#shown on the call's stage}": "مصادر التقرير"
+ "the report's sources{#shown on the call's stage}": "مصادر التقرير",
+ "Paused before {step}, for Haskap's change to the plan.": "متوقف مؤقتًا قبل {step}، من أجل تغيير Haskap للخطة."
 }

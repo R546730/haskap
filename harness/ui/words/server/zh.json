@@ -2662,5 +2662,6 @@
  "No files or commands.": "不使用文件或命令。",
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "仅限 Haskap 的工具：阅读目录、搜索网页、询问助手以及给出评判。",
  "Search the web": "搜索网页",
- "the report's sources{#shown on the call's stage}": "报告的来源"
+ "the report's sources{#shown on the call's stage}": "报告的来源",
+ "Paused before {step}, for Haskap's change to the plan.": "在 {step} 之前暂停，等待 Haskap 更改计划。"
 }

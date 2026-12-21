@@ -1138,6 +1138,9 @@ def event_words(r: dict, calls_model: bool = True) -> str:
         if reason == "machine":
             return tr("Paused before {step}, which its machine cannot take: {question}",
                       step=_step_words(node), question=r.get("question"))
+        if reason == "plan":
+            return tr("Paused before {step}, for Haskap's change to the plan.",
+                      step=_step_words(node))
         return tr("Paused by you before {step}.", step=_step_words(node))
     if ev == "host_ended":
         kind = str(r.get("kind"))
@@ -1585,6 +1588,19 @@ def view(state, run_id: str) -> tuple[int, dict]:
     from harness.ui import run_finish
 
     out.update(run_finish.view_parts(state, run_id, folder, out))
+    # What Haskap decided while it drove it (harness.host.live_driving), and whether it looks at
+    # what a step made now.
+    from harness.host import live_driving
+
+    out["driving"] = live_driving.rows(folder)[-60:]
+    out["looking"] = out["state"] == "running" and live_driving.looking(folder)
+    # Whether it is paused for the person's answer to a change Haskap would make to its plan (its
+    # card is Haskap's message in the chat: harness.ui.run_changes.propose_plan).
+    from harness.ui import run_changes
+
+    out["plan_asked"] = out["state"] == "paused" and any(
+        p.get("kind") in run_changes.DRIVING and p.get("status") == "open"
+        for p in run_changes.proposals(folder))
     _note_ledger(out.get("plan"), folder)
     _money_said(out, started)
     return 200, out
@@ -2081,6 +2097,10 @@ def resume(state, run_id: str, body: dict) -> tuple[int, dict]:
         _spawn(state, run_id, _host_argv(state, "resume", run_id, *extra), "resume")
     except AlreadyRunning:
         return 409, {"error": tr("Haskap is already resuming this run.")}
+    # (A change to the plan it was asked about and not answered: the plan was kept.)
+    from harness.ui import run_changes
+
+    run_changes.close_open(root_of(state) / run_id)
     return 202, {"ok": True}
 
 
@@ -2436,7 +2456,10 @@ def propose(state, run_id: str, body: dict) -> tuple[int, dict]:
 #   running and that step has not run yet, so nothing already decided changes; else it says why.
 #   An applied change is a decision of the person's in the ledger of the plan's conversation.
 # Returns: (200, {"proposal"}) or (400 | 404 | 409, {"error"}).
-def answer_proposal(state, run_id: str, body: dict) -> tuple[int, dict]:
+#   A change to the plan Haskap proposed while it drove the run (kind plan) goes on with the run at
+#   once, whatever the answer; stopping it there (kind stop) leaves it as it is. ``by``: who
+#   answered ("haskap" in Full auto: harness.haskap_agents.driving).
+def answer_proposal(state, run_id: str, body: dict, *, by: str = "person") -> tuple[int, dict]:
     from harness.ui import run_changes
 
     folder = run_dir(state, run_id)
@@ -2445,7 +2468,7 @@ def answer_proposal(state, run_id: str, body: dict) -> tuple[int, dict]:
     body = body if isinstance(body, dict) else {}
     try:
         rec = run_changes.answer(folder, str(body.get("id") or ""),
-                                 str(body.get("decision") or ""))
+                                 str(body.get("decision") or ""), by)
     except run_changes.Refused as exc:
         return exc.status, {"error": said_error_text(exc)}
     plan = _plan_of(_read(_ui_dir(state, run_id) / "started.json"))
@@ -2457,10 +2480,39 @@ def answer_proposal(state, run_id: str, body: dict) -> tuple[int, dict]:
             from harness.haskap_agents import ledger
 
             ledger.update(plan["conversation"], {
-                "kind": "decision", "key": f"change:{run_id}:{rec['id']}", "by": "person",
+                "kind": "decision", "key": f"change:{run_id}:{rec['id']}", "by": by,
                 "source": "change",
                 "text": f"Applied to run {run_id}: {run_changes.title(rec)}"})
+    if rec.get("kind") in run_changes.DRIVING and rec.get("status") != "open":
+        if rec["kind"] == "stop" and rec["status"] == "approved":
+            from harness.ui import run_finish
+
+            run_finish.act(state, run_id, {"action": "leave"})
+        else:
+            code, out = resume(state, run_id, {})
+            if code != 202:
+                return code, {**out, "proposal": rec}
     return 200, {"proposal": rec}
+
+
+# Returns: The ids of the runs Haskap drives that this window started and that run now or are
+#   paused (harness.haskap_agents.driving.Driver): newest first.
+def driven(state) -> list[str]:
+    with _LOCK:
+        mine = list(_PROCS)
+    out = []
+    for rid in reversed(mine):
+        folder = run_dir(state, rid)
+        if folder is None or not (_read(folder / "host" / "run.json") or {}).get("live"):
+            continue
+        if ((_read(folder / "host" / "status.json") or {}).get("status")) != "ended":
+            out.append(rid)
+    return out
+
+
+# Returns: The plan run ``run_id`` was started from (_plan_of), or None.
+def plan_of(state, run_id: str) -> dict | None:
+    return _plan_of(_read(_ui_dir(state, run_id) / "started.json"))
 
 
 # Returns: (status, GET /api/entry-runs/<id>/live): the run's live signals since cursor

@@ -118,6 +118,9 @@ def add_parser(sub) -> None:
                    help="the names of the keys for runs (Settings, Machines & keys) given to this "
                         "run: in its working folder's .env while it runs, their services' "
                         "addresses reachable by its steps (harness.runtime.run_keys)")
+    r.add_argument("--live", action="store_true",
+                   help="Haskap's window looks at what came of each step before the next one "
+                        "starts, and may change the plan (an Experiment)")
     r.add_argument("--modifiers-by", choices=("haskap", "person"), default="haskap",
                    help="who attached the modifiers (Haskap, from your answers, or you)")
     r.add_argument("--start-ref", default="", metavar="SHA",
@@ -504,7 +507,8 @@ def _host(run_dir: Path, settings: dict, wf: hw.HostWorkflow, proxy, audit):
                         machine=str(settings.get("machine") or ""),
                         second_model=str(settings.get("second_model") or ""),
                         modifiers=tuple(settings.get("modifiers") or ()),
-                        run_keys=tuple(settings.get("run_keys") or ()))
+                        run_keys=tuple(settings.get("run_keys") or ()),
+                        live=bool(settings.get("live")))
     from harness.host import modifiers
 
     modifiers.apply_to_run(run)
@@ -676,7 +680,9 @@ def _run(args) -> int:
                 "modifiers": mods,
                 "modifiers_by": str(getattr(args, "modifiers_by", "") or "haskap"),
                 # The keys for runs given to it, by name only (never a value).
-                "run_keys": run_key_names}
+                "run_keys": run_key_names,
+                # Haskap looks at what came of each step (harness.host.live_driving).
+                "live": bool(getattr(args, "live", False))}
     if follow is not None:
         # The pull request this round fixes (harness.host.publish pushes to it).
         settings["follow_up"] = {k: follow.get(k) for k in (
