@@ -79,8 +79,8 @@ def _nothing(answer: str) -> bool:
 
 # Returns: ``specs`` with each guide coming with the tool that starts its job, and read_guide.
 def attach(conv, specs: list[tools.Spec]) -> list[tools.Spec]:
-    def with_guide(spec: tools.Spec) -> tools.Spec:
-        handler, first, refused = spec.handler, WITH.get(spec.name, ""), REFUSED.get(spec.name, "")
+    def with_guide(tool: tools.Spec) -> tools.Spec:
+        handler, first, refused = tool.handler, WITH.get(tool.name, ""), REFUSED.get(tool.name, "")
 
         def call(args: dict) -> tuple[str, bool]:
             answer, error = handler(args)
@@ -90,7 +90,7 @@ def attach(conv, specs: list[tools.Spec]) -> list[tools.Spec]:
                 return f"{more}\n{answer}", error       # (a long answer is cut at its end)
             return (f"{answer}\n\n{more}" if more else answer), error
 
-        return tools.Spec(spec.name, spec.description, spec.schema, call) if first or refused else spec
+        return tools.Spec(tool.name, tool.description, tool.schema, call) if first or refused else tool
 
     def read(args: dict) -> tuple[str, bool]:
         topic = str(args.get("topic") or "")
