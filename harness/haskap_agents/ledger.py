@@ -80,6 +80,8 @@ VERSION = 1
 LEDGER_CHARS = 6000
 # The most of what Haskap did as it drove a run that is kept with it.
 DROVE = 8
+# A session is given the ledger whole, then what changed; whole again after this many turns.
+WHOLE_EVERY = 12
 # Terminal states of a run and of a step: what is finished, and so summarised first.
 RUN_DONE = frozenset({"ended", "stopped", "interrupted", "failed", "completed"})
 STEP_DONE = frozenset({"completed", "failed", "stopped", "passed", "skipped", "blocked"})
@@ -1029,6 +1031,77 @@ def render(led: dict, *, cap: int = LEDGER_CHARS) -> str:
     return body
 
 
-__all__ = ("LEDGER_CHARS", "blank", "folder", "forget", "of", "render", "run_event",
+# What a turn of a session that has the ledger already starts with, when it changed and when not.
+_CHANGED = ("[Ledger: kept by Haskap's code. What changed since your last turn; the rest stands as you were "
+            "given it.]")
+_SAME = "[Ledger: nothing changed since your last turn; it stands as you were given it.]"
+_STANDING = "Standing requests"
+
+
+# Returns: The ledger's text ``body`` in parts: [(a part's own line, its items)], an item being a
+#   line two spaces in with the lines further in below it.
+def _parts(body: str) -> list[tuple[str, list[str]]]:
+    out: list[tuple[str, list[str]]] = []
+    for ln in body.splitlines()[1:]:
+        if not ln.startswith(" "):
+            out.append((ln, []))
+        elif out and (ln.startswith("   ") and out[-1][1]):
+            out[-1][1][-1] += "\n" + ln
+        elif out:
+            out[-1][1].append(ln)
+    return out
+
+
+# Returns: What names an item of the ledger ("r1", "d12", a run's id), so one that changed is told
+#   from one that is gone.
+def _named(item: str) -> str:
+    return item.split(maxsplit=1)[0].rstrip(":,") if item.split() else ""
+
+
+# Returns: What changed from ledger text ``old`` to ``new``: the parts with anything new in them, only
+#   their new and changed items, and the items that are gone; the standing requests always whole
+#   (they hold for every plan). _SAME, with them, when nothing did.
+def changes(old: str, new: str) -> str:
+    before, out, changed = dict(_parts(old)), [], False
+    for head, items in _parts(new):
+        # (The part's own line may hold what it says: the task, who is in the chat.)
+        had = before.get(head)
+        if had is None and items:
+            had = next((v for h, v in before.items() if h.split("(")[0] == head.split("(")[0]), None)
+        fresh = items if had is None else [x for x in items if x not in had]
+        gone = [] if had is None else [x for x in had if _named(x) not in {_named(y) for y in items}
+                                       and not x.strip().startswith("(")]
+        new_line = head not in before
+        changed = changed or new_line or bool(fresh) or bool(gone)
+        if head.startswith(_STANDING):
+            out += [head, *items]
+        elif new_line or fresh or gone:
+            out += [head, *fresh]
+        out += [f"  No longer: {x.strip().splitlines()[0]}" for x in gone]
+    for head in before:
+        if head not in dict(_parts(new)) and not any(
+                h.split("(")[0].split(":")[0] == head.split("(")[0].split(":")[0]
+                for h, _items in _parts(new)):
+            out.append(f"No longer: {head}")
+            changed = True
+    return "\n".join([_CHANGED if changed else _SAME, *out])
+
+
+# Returns: What a turn starts with, of the ledger's text ``now``: whole for a session not given it yet
+#   (``given``: harness.haskap_agents.conversation.Given, kept up here) and every WHOLE_EVERY turns,
+#   else what changed since the last turn; whole too when that is no shorter.
+def for_turn(now: str, given) -> str:
+    old, given.ledger, given.turns = given.ledger, now, given.turns + 1
+    if not now or not old or given.turns >= WHOLE_EVERY:
+        given.turns = 0
+        return now
+    some = changes(old, now)
+    if len(some) >= len(now):
+        given.turns = 0
+        return now
+    return some
+
+
+__all__ = ("LEDGER_CHARS", "blank", "changes", "folder", "for_turn", "forget", "of", "render", "run_event",
            "run_folders", "said", "standing", "sync", "sync_run", "sync_runs", "text", "update",
            "update_many")

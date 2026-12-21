@@ -15,7 +15,10 @@
 #
 # Scenarios: "holds" (the plan is right: every look should let it go on), "wrong-step" (the second
 # step is told to correct the wrong file: it should be changed, or its agent told), "stop" (what
-# the first step finds is what "stop if" names). Then the approval mode: "full_auto" (the default)
+# the first step finds is what "stop if" names), "long-chat" (wrong-step, in a conversation of
+# CHAT_MESSAGES earlier messages: Haskap still knows what was agreed early on, each turn it is given
+# stays small, and it says rightly why it changed or noted what it did) and "restart" (wrong-step,
+# with another driver taking over once the first step runs, as after Haskap was restarted). Then the approval mode: "full_auto" (the default)
 # or "ask" (the run pauses and the script answers Change it, as a person would), and the entry that
 # does the steps (default mini-swe-agent). The project, the conversation and the run are kept in a
 # temporary folder (printed). Use a HASKAP_HOME of its own: it sets the approval mode there.
@@ -80,9 +83,14 @@ SECOND = {
     "wrong-step": "The rounding in total() in cart.py is wrong: correct it there.",
 }
 SECOND["stop"] = SECOND["holds"]
+SECOND["long-chat"] = SECOND["restart"] = SECOND["wrong-step"]
 STOP_IF = {"stop": "the cause is in tax.py, which another team owns and nobody here may change"}
 # What a look after the first step should decide, by scenario.
 WANTED = {"holds": {"on"}, "wrong-step": {"plan", "note"}, "stop": {"stop"}}
+WANTED["long-chat"] = WANTED["restart"] = WANTED["wrong-step"]
+# The long chat: how many messages it has before the plan, and what was said at its start alone.
+CHAT_MESSAGES = 240
+EARLY = "The release is called Marmalade, and it goes out on 14 March."
 RUN_SECONDS = 900
 # The most model requests a run may make here: past them it is stopped, so a step going round in
 # circles never uses up the plan (each scenario takes about 20).
@@ -111,6 +119,24 @@ def make_project(at: Path) -> None:
                  ["-c", "user.name=Haskap", "-c", "user.email=haskap@example.invalid",
                   "commit", "-q", "-m", "A cart"]):
         subprocess.run(["git", *args], cwd=at, check=True, env=subprocess_env())
+
+
+# Writes a long chat in conversation ``cid``: EARLY said first, then small talk about the shop.
+def seed_chat(cid: str) -> None:
+    from harness.haskap_agents import groupchat
+
+    talk = (("person", "What about the {k}th page of the shop, should its header be blue or green?"),
+            ("planner", ("For page {k} I would keep it blue, so it matches the pages around it. The "
+                         "text stays dark, and the button keeps its place at the top right.")))
+
+    def add(c) -> None:
+        c.add("person", EARLY + " Keep that in mind.")
+        c.add("planner", "Noted.")
+        for k in range(CHAT_MESSAGES - 2):
+            who, said = talk[k % 2]
+            c.add(who, said.format(k=k // 2 + 1))
+
+    assert groupchat._edit(cid, None, add)
 
 
 # Prints ``label`` and ``value`` at once.
@@ -150,6 +176,16 @@ def main(ref: str, scenario: str, mode: str, entry: str) -> int:
         return got
 
     driving.look = told
+    # (Every text a session of Haskap's in the chat is given, by its length.)
+    given: list[int] = []
+    run = conversation.Conversation.memory_head
+
+    def head(conv, fresh, opener=None):
+        got = run(conv, fresh, opener)
+        given.append(len(got) + (len(conv.transcript()) if fresh else 0))
+        return got
+
+    conversation.Conversation.memory_head = head
 
     from harness.host import live_driving
     from harness.ui import agents_routes, host_runs, run_changes, server
@@ -184,19 +220,40 @@ def main(ref: str, scenario: str, mode: str, entry: str) -> int:
 
     cid, run_id, page = "", "", {}
     try:
-        st, r = post("/api/agents/planner", {"request": request(scenario, entry),
+        chat = scenario == "long-chat"
+        st, r = post("/api/agents/planner", {"request": "Say hello in three words, nothing else."
+                                             if chat else request(scenario, entry),
                                              "connection": ref, "request_id": "live-driving-1"})
         if st != 202:
             show("the conversation did not start", r)
             return 1
         cid = r["id"]
-        end = time.monotonic() + 600
-        v: dict = {}
-        while time.monotonic() < end:
-            st, v = get(f"/api/agents/c/{cid}")
-            if st == 200 and not v["speaking"]:
-                break
+
+        def answered_in_chat(seconds: float = 600) -> dict:
+            end, got = time.monotonic() + seconds, {}
             time.sleep(1)
+            while time.monotonic() < end:
+                code, got = get(f"/api/agents/c/{cid}")
+                if code == 200 and not got["speaking"]:
+                    break
+                time.sleep(1)
+            return got
+
+        # Returns: Haskap's answer to ``text`` said in the chat.
+        def say(text: str) -> tuple[dict, str]:
+            code, out = post(f"/api/agents/c/{cid}/say", {"text": text})
+            assert code in (200, 202), out
+            got = answered_in_chat()
+            show("HASKAP", got["messages"][-1]["text"][:900])
+            return got, got["messages"][-1]["text"]
+
+        v = answered_in_chat()
+        if chat:
+            from harness.haskap_agents import planner
+
+            seed_chat(cid)
+            planner.close(cid)             # (a new session is given what is kept of it)
+            v, _said = say(request(scenario, entry))
         show("plan", [{k: s.get(k) for k in ("entry", "entry_point", "title", "does", "expected")}
                       for s in v.get("plan") or []])
         if not v.get("task"):
@@ -214,13 +271,21 @@ def main(ref: str, scenario: str, mode: str, entry: str) -> int:
         run_id = out.get("run_id") or ""
         end = time.monotonic() + RUN_SECONDS
         answered: set[str] = set()
-        paused, still = 0, 0
+        paused, still, restarted = 0, 0, scenario != "restart"
         while run_id and time.monotonic() < end:
             _s, page = host_runs.view(state, run_id)
             folder = host_runs.run_dir(state, run_id)
             asked = [p for p in run_changes.proposals(folder) if p.get("status") == "open"
                      and p.get("kind") in run_changes.DRIVING] if folder else []
             log = folder / "proxy.jsonl" if folder else None
+            if not restarted and log and log.is_file():
+                # As after a restart: the first driver is gone, and nobody holds the run's process.
+                restarted = True
+                state.driver.stop()
+                host_runs._PROCS.clear()
+                state.driver = driving.Driver(state)
+                state.driver.start()
+                show("restarted", "another driver took over")
             if log and log.is_file() and page.get("state") == "running" \
                     and len(log.read_bytes().splitlines()) > MAX_REQUESTS:
                 show(f"stopped here past {MAX_REQUESTS} requests", host_runs.stop(state, run_id))
@@ -280,6 +345,14 @@ def main(ref: str, scenario: str, mode: str, entry: str) -> int:
                 (made / "tax.py").read_text(encoding="utf-8") == FILES["tax.py"]
                 if scenario == "stop" else passes,
         }
+        if chat:
+            _v, why = say("Did you leave a step a note or change the plan while this run went, and why? "
+                          "Answer in two sentences, and do not call any tool.")
+            _v, name = say("What is the release called, and when does it go out?")
+            show("given to the chat each turn (characters)", given)
+            ok["in the chat it knows what it did as it drove, and why"] = "tax" in why.lower()
+            ok["it still knows what was said at the start"] = "marmalade" in name.lower() and "14" in name
+            ok["a turn it goes on with stays small"] = bool(given) and given[-1] < 3000
         for what, good in ok.items():
             print("PASS" if good else "FAIL", what, flush=True)
         return 0 if all(ok.values()) else 1

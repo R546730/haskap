@@ -161,8 +161,8 @@ def test_the_tool_and_the_skill_file_offer_skills():
     spec = tools.agent_tool(lambda a: ("", False))
     assert "skills" in spec.schema["properties"]
     assert spec.schema["properties"]["skills"]["items"]["required"] == ["entry", "skill"]
-    text = conversation.skill("task_planner.md")
-    assert "Suggest the skill packs that fit" in text and "## Making a workflow" in text
+    assert "Suggest the skill packs that fit" in conversation.skill("guides/agents.md")
+    assert "## Making a workflow" in conversation.skill("guides/reusable_workflows.md")
 
 
 # An edit conversation tells Haskap the skills the agent carries now.

@@ -1,0 +1,108 @@
+# harness/haskap_agents/guides.py
+# Purpose: Haskap's guides: the parts of its instructions that only some conversations need (making an
+#   agent, a workflow, placing a step on a machine, its workspace, what it does while a run goes, ...),
+#   each in a file of its own (skills/guides/<topic>.md) and given to it when that job starts, once a
+#   session, so its instructions stay short and a long chat does not carry what it never uses.
+# Used by: harness.haskap_agents.planner (its tools, its turns), harness.haskap_agents.conversation
+#   (Given, what a session was given), harness.ui.agent_details (whole), tests/haskap_agents/test_guides.py.
+#
+# How a guide reaches Haskap, first of these that comes:
+#   * With a turn (due): what Haskap's code can see has started (New agent or New workflow, a run of the
+#     plan, keys saved for runs).
+#   * With a tool's answer (attach): the first answer of a tool that begins that job, or the first
+#     refusal of one that ends it (propose_agent refused before its guide was read).
+#   * read_guide: Haskap asks for it.
+# When the session's client has condensed its thread, everything counts as not given (Given.forget),
+# so a guide it may have lost comes again when it is due.
+
+from __future__ import annotations
+
+import json
+
+from harness.haskap_agents import tools
+from harness.haskap_agents.conversation import Given, skill
+
+TOPICS = ("agents", "reusable_workflows", "saved_workflows", "own_workflow", "machines", "keys",
+          "workspace", "run")
+# The guide that comes with a tool's first answer.
+WITH = {"list_machines": "machines", "check_fit": "machines",
+        "list_saved_workflows": "saved_workflows", "read_saved_workflow": "saved_workflows",
+        **dict.fromkeys(("workspace_list", "workspace_read", "workspace_search", "workspace_write",
+                         "workspace_edit", "workspace_run", "workspace_extract", "workspace_copy_in",
+                         "workspace_give"), "workspace")}
+# The guide that comes with a tool's first refusal.
+REFUSED = {"propose_agent": "agents", "propose_reusable_workflow": "reusable_workflows",
+           "propose_workflow": "own_workflow"}
+# The guide a conversation is started for (its record's "intent").
+INTENDED = {"agent": "agents", "edit_agent": "agents", "workflow": "reusable_workflows"}
+
+
+# Returns: Guide ``topic`` as Haskap reads it.
+def text(topic: str) -> str:
+    return f"[Guide: {topic}. Follow it from here on.]\n{skill(f'guides/{topic}.md')}"
+
+
+# Returns: Every guide, for the page that shows Haskap's instructions.
+def whole() -> str:
+    return "\n".join(skill(f"guides/{t}.md") for t in TOPICS)
+
+
+# Returns: Guide ``topic`` when this session was not given it yet (and marks it given), else "".
+def _new(given: Given, topic: str) -> str:
+    if not topic or topic in given.topics:
+        return ""
+    given.topics.add(topic)
+    return text(topic)
+
+
+# Returns: The guides due with this turn of conversation ``conv``: what its code can see has started;
+#   "" when none. ``keys``: whether keys are saved for runs.
+def due(conv, *, keys: bool = False) -> str:
+    doc = conv.doc
+    topics = [INTENDED.get(str(doc.get("intent") or ""), "")]
+    if any(isinstance(r, dict) and r.get("run_id") for r in doc.get("runs") or []):
+        topics.append("run")
+    if keys:
+        topics.append("keys")
+    return "".join(x + "\n" for t in topics if (x := _new(conv.given, t)))
+
+
+# Returns: Whether a tool's answer lists nothing ({"workflows": []}), so its guide can wait.
+def _nothing(answer: str) -> bool:
+    try:
+        got = json.loads(answer)
+    except ValueError:
+        return False
+    lists = [v for v in got.values() if isinstance(v, list)] if isinstance(got, dict) else [got]
+    return bool(lists) and not any(lists)
+
+
+# Returns: ``specs`` with each guide coming with the tool that starts its job, and read_guide.
+def attach(conv, specs: list[tools.Spec]) -> list[tools.Spec]:
+    def with_guide(spec: tools.Spec) -> tools.Spec:
+        handler, first, refused = spec.handler, WITH.get(spec.name, ""), REFUSED.get(spec.name, "")
+
+        def call(args: dict) -> tuple[str, bool]:
+            answer, error = handler(args)
+            topic = first if first and not (error or _nothing(answer)) else refused if error else ""
+            more = _new(conv.given, topic)
+            if more and tools.result_tokens(answer + more) > tools.RESULT_TOKENS:
+                return f"{more}\n{answer}", error       # (a long answer is cut at its end)
+            return (f"{answer}\n\n{more}" if more else answer), error
+
+        return tools.Spec(spec.name, spec.description, spec.schema, call) if first or refused else spec
+
+    def read(args: dict) -> tuple[str, bool]:
+        topic = str(args.get("topic") or "")
+        if topic not in TOPICS:
+            return f"There is no guide {topic!r}. They are: {', '.join(TOPICS)}.", True
+        conv.given.topics.add(topic)
+        return text(topic), False
+
+    return [*map(with_guide, specs), tools.Spec(
+        "read_guide", "Read one of your guides before you start its job (your instructions' Guides "
+        "say when), unless you were given it already.",
+        tools._obj({"topic": {"type": "string", "enum": list(TOPICS)}}, ["topic"]), read)]
+
+
+__all__ = ("TOPICS", "attach", "due", "text", "whole")

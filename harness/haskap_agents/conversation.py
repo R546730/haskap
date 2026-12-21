@@ -14,7 +14,8 @@
 # new session and gives it the conversation so far first: the kept summary of its older part
 # and its most recent messages (HANDOFF_MESSAGES). Every turn starts with the conversation's
 # ledger (harness.haskap_agents.ledger: its task, decisions, standing requests, plan, runs,
-# deliverables, pull request, open questions and who is in the chat), which every save brings
+# deliverables, pull request, open questions and who is in the chat), whole for a new session and
+# then what changed since the last turn (ledger.for_turn), which every save brings
 # up to the record; each turn also archives what was said (harness.haskap_agents.recall, for
 # Haskap's search_memory) and folds what slid out of the recent window into the summary. Only one speaker
 # at a time: a turn (the agent's, or a guest's in groupchat) holds the conversation's lock,
@@ -54,6 +55,7 @@ import re
 import secrets
 import threading
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from harness.haskap_agents import activity, drafts, hosting, tools
@@ -260,6 +262,29 @@ def _was_cut(s) -> bool:
                for x in (s, getattr(s, "runtime", None)) if x is not None)
 
 
+# What one session has been given: its guides, and the ledger as it was last told
+#   (harness.haskap_agents.ledger.changes) and how many turns ago it was told whole.
+@dataclass
+class Given:
+    topics: set = field(default_factory=set)
+    notes: dict = field(default_factory=dict)
+    ledger: str = ""
+    turns: int = 0
+
+    # A new session, or one whose client condensed its thread: nothing counts as given.
+    def forget(self) -> None:
+        self.topics.clear()
+        self.notes.clear()
+        self.ledger, self.turns = "", 0
+
+    # Returns: ``text`` when note ``name`` was not told so in this session yet, else "".
+    def once(self, name: str, text: str) -> str:
+        if self.notes.get(name) == text:
+            return ""
+        self.notes[name] = text
+        return text
+
+
 # One conversation: its record (``doc``) and, while open, its session and tool server.
 class Conversation:
     KIND = ""          # "planner"
@@ -274,6 +299,7 @@ class Conversation:
         self.server: tools.Server | None = None
         self.opened = 0.0          # when its session opened (_clock), for the idle reaper
         self._this_turn: dict = {}
+        self.given = Given()       # what its session was given
 
     # ---- the record
 
@@ -323,7 +349,8 @@ class Conversation:
         with contextlib.suppress(Exception):
             ledger.sync(self)
 
-    # Returns: What a turn is given before anything else: the ledger, then (for a new session,
+    # Returns: What a turn is given before anything else: the ledger (what changed in it, once the
+    #   session was given it whole), then (for a new session,
     #   ``fresh``) the kept summary of the older conversation. Archives what was said and brings
     #   the ledger up to the plan's runs first, and folds the older messages into the summary
     #   when it is due (all of them for a new session). None of it ever fails the turn.
@@ -336,7 +363,7 @@ class Conversation:
                 step()
         head = ""
         with contextlib.suppress(Exception):
-            head = ledger.text(self.id, root=self.root)
+            head = ledger.for_turn(ledger.text(self.id, root=self.root), self.given)
             head = head + "\n\n" if head else ""
         if fresh:
             with contextlib.suppress(Exception):
@@ -509,6 +536,7 @@ class Conversation:
         if self.session is not None:
             return False
         self._opener = opener
+        self.given.forget()
         self.server = tools.Server(self.specs(), recorder=activity.Recorder(
             self.id, self.root, "haskap", AGENT_NAMES.get(self.AGENT, self.AGENT)))
         try:
@@ -865,6 +893,9 @@ class Conversation:
                     if isinstance(r, dict) and isinstance(r.get("usd"), int | float):
                         usage["usd"] = round(float(r["usd"]), 6)
                     self.doc["pending"] = None
+                if isinstance(r, dict) and (r.get("context") or {}).get("compactions"):
+                    # Its client condensed the thread: what it was given is given again.
+                    self.given.forget()
                 if isinstance(r, dict) and r.get("status") == "completed":
                     break
                 # (A turn that completed as Stop was pressed keeps its answer.)

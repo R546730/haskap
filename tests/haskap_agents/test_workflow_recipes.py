@@ -97,7 +97,7 @@ def test_haskap_proposes_a_reusable_workflow_checked_as_a_plans_workflow(tmp_pat
                           root=tmp_path, intent="workflow")
     v = planner.first_turn(conv, op)
     first = made[0].texts[0]
-    assert first.startswith(planner.INTENTS["workflow"]) and "propose_reusable_workflow" in first
+    assert first.startswith("[Guide: reusable_workflows.") and planner.INTENTS["workflow"] in first
     assert "not propose_task" in planner.INTENTS["workflow"]
     refused, why = _error(made[0].results[0])
     assert refused and "made-up" in why and "named twice" in why and "name" in why, why
@@ -163,7 +163,10 @@ def test_save_workflow_keeps_the_version_read_once_and_says_where(tmp_path):
         workflow_recipes.save(v["id"], 1, root=tmp_path)
     planner.say(v["id"], "Which workflows do I have?", root=tmp_path, opener=op)
     r = made[-1].results[-3:]
-    [row] = json.loads(_said(r[0]))
+    # (The first answer brings the guide to using one: harness.haskap_agents.guides.)
+    listed, guide = _said(r[0]).split("\n\n[Guide: saved_workflows.")
+    [row] = json.loads(listed)
+    assert "from_workflow" in guide
     assert row["id"] == rec["id"] and [i["name"] for i in row["asks_for"]] == ["What to fix",
                                                                               "Repository"]
     got = json.loads(_said(r[1]))
