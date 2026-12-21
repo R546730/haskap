@@ -351,8 +351,9 @@ def specs(conv) -> list[tools.Spec]:
     return [
         tools.Spec("remember_request", (
             "Keep, in the person's exact words, a request that holds from now on"
-            " (\"never use paid models\") or, with kind decision, something they "
-            "decided in the chat."), REMEMBER_SCHEMA,
+            " in every plan (\"never use paid models\") or, with kind decision, "
+            "something they decided in the chat. Never what only describes this "
+            "task, or the agent or workflow they ask for."), REMEMBER_SCHEMA,
                    remember_request),
         tools.Spec("forget_request", "End a standing request when the person asks you to.",
                    FORGET_SCHEMA, forget_request),

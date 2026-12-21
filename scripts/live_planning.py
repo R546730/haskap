@@ -46,7 +46,7 @@ def _loop(v, _c):
 
 
 def _agent(v, _c):
-    caps = set((v.get("agent") or {}).get("capabilities") or [])
+    caps = set(((v.get("agent") or {}).get("fields") or {}).get("capabilities") or [])
     return "read_files" in caps and not caps & {"edit_files", "run_commands", "web_access", "attack_app"}
 
 
@@ -133,6 +133,12 @@ def run(ref: str, name: str) -> tuple[bool, int]:
     for t, bad, answer in calls:
         if bad:
             print(f"     refused {t}: {' '.join(answer.split())[:400]}", flush=True)
+    from harness.haskap_agents import ledger
+
+    kept = [f"{x['id']} {x['text']}" for k in ("standing", "decisions") for x in ledger.of(cid)[k]
+            if x.get("by") == "person" and x.get("source") != "survey"]
+    if kept:
+        print("     kept of what was said:", "; ".join(kept)[:500], flush=True)
     if not ok:
         print("     proposed:", json.dumps({k: v.get(k) for k in (
             "task", "plan", "alternatives", "agent", "recipe", "workflow_from", "from_workflow", "setup")},
