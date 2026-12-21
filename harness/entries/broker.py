@@ -1093,7 +1093,7 @@ class Broker:
                     *self.writable]
         if entry.source_dir is not None:
             readable.append(entry.source_dir.resolve())
-        if not remote and (entry.adapter_dir / "extraction").is_dir():
+        if (entry.adapter_dir / "extraction").is_dir():
             # What its extracted agent readies images with (harness.host.extracted): Haskap's own
             # Pillow and interpreter, read-only.
             from harness.extract import images
