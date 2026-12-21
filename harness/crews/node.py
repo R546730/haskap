@@ -1002,12 +1002,21 @@ class Node:
                          name="crews-sync").start()
         return {"t": "ok", "ok": True}
 
+    # On the host: a member asks for the whole crew again; or, with "have", says the seq they
+    #   have now that the answer is applied. Only that counts as sent to them: an answer lost on
+    #   the way leaves them due what it held.
     def _h_sync(self, peer, how, msg, body):
         cid = wire.token(msg, "crew", r"crew-[0-9a-f]{16}")
+        have = wire.whole(msg, "have", 0, 2**53) if "have" in msg else None
         with self.mu:
             doc = self._crew(cid)
             if doc.get("role") != "host" or crew_mod.member(doc, peer) is None:
                 raise store.CrewRefused("you are not in that crew")
+            if have is not None:
+                doc.setdefault("sent", {})[peer] = min(have, int(doc.get("seq") or 0))
+                self.place.write_crew(doc)
+                self.kick()
+                return {"t": "ok", "ok": True}
             conv = chat._read(self.conversations, doc["conversation"])
             ev = crew_mod.snapshot(doc, conv, self.me)
             ev["seq"] = int(doc.get("seq") or 0)
@@ -1016,8 +1025,7 @@ class Node:
             _events, prints, cfp = crew_mod.changes(doc, conv, self.me)
             if not doc.get("fingerprints"):
                 doc["fingerprints"], doc["conv_fingerprint"] = prints, cfp
-            doc.setdefault("sent", {})[peer] = ev["seq"]
-            self.place.write_crew(doc)
+                self.place.write_crew(doc)
         return {"t": "crew.events", "ok": True, "crew": cid, "events": [ev]}
 
     def _h_say(self, peer, how, msg, body):
@@ -1448,17 +1456,20 @@ class Node:
         events = wire.items(msg, "events", RECENT + 1)
         return {"t": "ok", "ok": True, "have": self._apply_events(cid, peer, events)}
 
-    # Applies ``events`` from ``peer`` to crew ``cid``'s record and mirror.
-    # Returns: The last seq this Haskap has of it (unchanged and a sync started, on a gap).
-    def _apply_events(self, cid: str, peer: str, events: list) -> int:
+    # Applies ``events`` from ``peer`` to crew ``cid``'s record and mirror. ``asked``: for the
+    #   answer to a sync, the seq this Haskap had when it asked.
+    # Returns: The last seq this Haskap has of it (unchanged and a sync started, on a gap;
+    #   unchanged for an answer older than what the host sent since it was asked).
+    def _apply_events(self, cid: str, peer: str, events: list, asked: int | None = None) -> int:
         seen: dict = {}
-        got = self._apply_events_held(cid, peer, events, seen)
+        got = self._apply_events_held(cid, peer, events, seen, asked)
         # What was said, in this person's language (harness.crews.translate), outside the lock.
         if seen.get("conversation"):
             self._translate_soon(seen["conversation"])
         return got
 
-    def _apply_events_held(self, cid: str, peer: str, events: list, seen: dict) -> int:
+    def _apply_events_held(self, cid: str, peer: str, events: list, seen: dict,
+                           asked: int | None = None) -> int:
         with self.mu:
             doc = self._crew(cid)
             if doc.get("role") != "member" or doc.get("host") != peer:
@@ -1468,6 +1479,12 @@ class Node:
                     self.kick()                 # (the host is up: it hears now)
                 raise store.CrewRefused("this Haskap left that crew")
             have = int(doc.get("seq") or 0)
+            # (Only one that moved on since it asked: a host put back to an earlier state is
+            # followed there.)
+            if asked is not None and have != asked and all(
+                    isinstance(ev, dict) and wire.whole(ev, "seq", 1, 2**53) < have
+                    for ev in events):
+                return have
             # The mirror was deleted for good (Trash emptied): a new one, filled by a snapshot.
             if not chat._path(self.conversations, doc["conversation"]).exists():
                 doc["conversation"] = chat.make_mirror(self.conversations, crew_mod.public(doc))
@@ -1518,11 +1535,12 @@ class Node:
                     ext.member_events(doc, events)
             return new_seq
 
-    # Asks the host of crew ``cid`` for all of it again and applies it.
+    # Asks the host of crew ``cid`` for all of it again, applies it and says what it has then.
     def _sync_from_host(self, cid: str) -> None:
         doc = self.place.crew_doc(cid)
         if not doc or doc.get("role") != "member":
             return
+        asked = int(doc.get("seq") or 0)
         try:
             out = self.send(doc["host"], {"t": "crew.sync", "crew": cid}, seconds=60)
         except (transport.Unreachable, store.CrewsError):
@@ -1531,7 +1549,8 @@ class Node:
         if out.get("ok") is False:
             return
         with contextlib.suppress(Exception):
-            self._apply_events(cid, doc["host"], wire.items(out, "events", 1))
+            have = self._apply_events(cid, doc["host"], wire.items(out, "events", 1), asked)
+            self.send(doc["host"], {"t": "crew.sync", "crew": cid, "have": have}, seconds=60)
 
     # ------------------------------------------------------------------ delivery
 

@@ -2,7 +2,8 @@
 # Purpose: Checks Crews between several Haskaps (harness.crews.node over the in-memory network):
 #   adding a person end to end (link, emoji, both press "They match"); who may reach a Haskap
 #   at all; starting a crew on a conversation; the host's conversation reaching every member's
-#   mirror as events, in order, with a snapshot to fill a gap or a long absence; a member's
+#   mirror as events, in order, with a snapshot to fill a gap or a long absence (nothing newer
+#   is lost when one arrives late, or never); a member's
 #   message waiting in the outbox until the host takes it; a teammate's message said on the
 #   host as theirs, answered by Haskap unless it is only for people; bringing in someone the
 #   host never added (through an introduction); rules, the lead and pausing by the rules; and
@@ -11,9 +12,11 @@
 
 from __future__ import annotations
 
+import threading
+
 import pytest
 
-from harness.crews import chat, hooks, store, wire
+from harness.crews import chat, hooks, store, transport, wire
 from tests.crews.conftest import befriend, settled, until
 
 
@@ -286,6 +289,15 @@ def test_a_person_can_share_an_agents_id():
     assert not chat.only_for_people("@Alex and @Haskap please review", ["Alex"], agents)
 
 
+# Makes the plan of crew conversation ``cid`` on its host ``h``: one step, ``member``'s.
+def _plan_for(h, cid, member):
+    step = {"n": 1, "entry": "codex", "entry_point": "change", "does": "Write the API",
+            "uses": [], "credit": {}, "owner": {"id": member.id, "name": member.name}}
+    chat.edit(h.conversations, cid, lambda c: c.update(
+        task={"version": 1, "title": "Pantry Pal", "goal": "An app"}, plan=[step],
+        state="proposed"))
+
+
 def test_a_gap_or_a_long_absence_is_filled_by_a_snapshot(haskaps):
     ray, sam, _alex, cid, crew_id = _crew_of_three(haskaps)
     sam.node.stop()
@@ -308,6 +320,73 @@ def test_a_gap_or_a_long_absence_is_filled_by_a_snapshot(haskaps):
         {"seq": have + 5, "k": "msg", "i": 0, "msg": {"who": "planner", "text": "x",
                                                         "at": 1}}]})
     assert out["have"] == have
+
+
+# Starts ``member``'s ask for the whole crew again, its answer held on the way.
+# Returns: A function that lets the answer arrive (or, ``lost``, never) and waits for the end.
+def _ask_held(member, crew_id):
+    real, taken, go, lost = member.node.send, threading.Event(), threading.Event(), []
+
+    def send(peer, msg, *a, **kw):
+        out = real(peer, msg, *a, **kw)
+        if msg.get("t") == "crew.sync":
+            taken.set()
+            assert go.wait(20)
+            if lost:
+                raise transport.Unreachable("the answer was lost")
+        return out
+
+    member.node.send = send
+    ask = threading.Thread(target=member.node._sync_from_host, args=(crew_id,))
+    ask.start()
+    assert taken.wait(20)
+    member.node.send = real
+
+    def arrive(never=False):
+        lost.extend([1] if never else [])
+        go.set()
+        ask.join(20)
+        assert not ask.is_alive()
+    return arrive
+
+
+# A plan is made while a member's Haskap is still being sent the crew as it was before: the
+# newer one it already has stays, with the yes the plan waits for.
+def test_a_late_answer_never_undoes_what_came_after_it(haskaps):
+    ray, sam, alex, cid, crew_id = _crew_of_three(haskaps)
+    settled(ray, [sam, alex], crew_id)
+    arrive = _ask_held(sam, crew_id)
+    _plan_for(ray, cid, sam)
+    until(lambda: sam.crew(crew_id)["votes"]["version"] == 1)
+    have = sam.crew(crew_id)["seq"]
+    arrive()
+    assert sam.crew(crew_id)["votes"]["version"] == 1 and sam.crew(crew_id)["seq"] == have
+    assert sam.conv(sam.crew(crew_id)["conversation"])["task"]["version"] == 1
+
+
+# The answer that never arrives does not count as had: what it held is delivered.
+def test_an_answer_that_is_lost_is_not_taken_as_had(haskaps):
+    ray, sam, alex, cid, crew_id = _crew_of_three(haskaps)
+    settled(ray, [sam, alex], crew_id)
+    ray.node.deliver = lambda: None             # (the plan is made, and not delivered yet)
+    _plan_for(ray, cid, sam)
+    _ask_held(sam, crew_id)(never=True)
+    assert sam.crew(crew_id)["votes"]["version"] == 0
+    del ray.node.deliver
+    ray.node.deliver()
+    assert sam.crew(crew_id)["votes"]["version"] == 1
+
+
+# A host whose Haskap was put back to an earlier state is still followed.
+def test_a_host_that_went_back_is_followed(haskaps):
+    ray, sam, alex, _cid, crew_id = _crew_of_three(haskaps)
+    settled(ray, [sam, alex], crew_id)
+    with sam.node.mu:
+        doc = sam.crew(crew_id)
+        doc["seq"] += 50
+        sam.place.write_crew(doc)
+    sam.node._sync_from_host(crew_id)
+    assert sam.crew(crew_id)["seq"] == ray.crew(crew_id)["seq"]
 
 
 def test_only_the_host_sends_a_crews_events(haskaps):
