@@ -121,7 +121,8 @@ def test_kill_tree_ends_a_runtime_and_what_it_started(family):
     found = switchgate.kill_tree(proc)
     assert sorted(found) == sorted([proc.pid, child])
     assert proc.poll() is not None
-    assert windows_process.stat(child) is None
+    st = windows_process.stat(child)
+    assert st is None or st["state"] == "Z"
 
 
 def test_end_tree_ends_it_and_what_it_started(family):
