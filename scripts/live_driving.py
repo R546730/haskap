@@ -103,13 +103,15 @@ def request(scenario: str, entry: str) -> str:
 
 # Writes the project in ``at``, a Git repository with one commit.
 def make_project(at: Path) -> None:
+    from harness.runtime.run_env import subprocess_env
+
     at.mkdir()
     for name, text in FILES.items():
         (at / name).write_text(text, encoding="utf-8")
     for args in (["init", "-q", "-b", "main"], ["add", "."],
                  ["-c", "user.name=Haskap", "-c", "user.email=haskap@example.invalid",
                   "commit", "-q", "-m", "A cart"]):
-        subprocess.run(["git", *args], cwd=at, check=True)
+        subprocess.run(["git", *args], cwd=at, check=True, env=subprocess_env())
 
 
 # Prints ``label`` and ``value`` at once.
@@ -132,6 +134,7 @@ def main(ref: str, scenario: str, mode: str, entry: str) -> int:
     from harness.config import load_config
     from harness.haskap_agents import conversation, driving
     from harness.runtime import approval_settings
+    from harness.runtime.run_env import subprocess_env
 
     experiments._mark(True)
     approval_settings.save(mode)
@@ -259,9 +262,9 @@ def main(ref: str, scenario: str, mode: str, entry: str) -> int:
         show("run folder", str(folder))
         made = folder / "host" / "workspace"
         shown = subprocess.run(["git", "status", "--short"], cwd=made, capture_output=True,
-                               text=True, check=False).stdout
+                               text=True, check=False, env=subprocess_env()).stdout
         tested = subprocess.run([sys.executable, "-m", "unittest"], cwd=made, capture_output=True,
-                                text=True, check=False)
+                                text=True, check=False, env=subprocess_env())
         show("what it changed", shown)
         show("its tests", tested.stderr.strip().splitlines()[-1:])
         passes = tested.returncode == 0
