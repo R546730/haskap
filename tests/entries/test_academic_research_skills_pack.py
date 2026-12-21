@@ -638,6 +638,10 @@ def _jail_ready() -> bool:
 
 @pytest.mark.skipif(not _jail_ready(), reason="Claude Code or bubblewrap is missing")
 def test_jailed_its_synthesis_agent_keeps_to_its_tools_and_its_guard(tmp_path, monkeypatch):
+    from harness.entries import install, registry
+
+    if install.installed(registry.entries()["academic-research-skills"]) is None:
+        pytest.skip("academic-research-skills is not installed here")
     from harness.entries import broker
     from harness.entries import run as entry_run
     from harness.runtime import proxy
@@ -806,7 +810,10 @@ def _codex_jail_ready() -> bool:
 # sign-in and `codex login status`) finds it available, unmodified.
 @pytest.mark.skipif(not _codex_jail_ready(), reason="the pinned Codex or bubblewrap is missing")
 def test_jailed_its_own_detection_finds_the_codex_transport(tmp_path):
+    from harness.entries import install, registry
 
+    if install.installed(registry.entries()["academic-research-skills"]) is None:
+        pytest.skip("academic-research-skills is not installed here")
     from harness.entries import broker
     from harness.runtime.run_env import subprocess_env
 

@@ -285,7 +285,10 @@ return {label: m.getAttribute('aria-label'), secs, recent: !!m.querySelector('[d
 def _open(page):
     page.js("await until(() => document.querySelector('#box [data-part=composer-model]:not([hidden])'), 30000); return 1")
     page.click("#box [data-part=composer-model]")
-    return page.js(MENU)
+    got = page.js(MENU)
+    # What is typed next goes to its search, which has the focus once it is open.
+    page.js("await until(() => document.activeElement && document.activeElement.dataset.part === 'composer-model-search', 20000); return 1")
+    return got
 
 
 def _closed(page):

@@ -274,6 +274,11 @@ def test_every_setup_section_closes_with_its_chevron_and_no_activity_shows(journ
 
 def test_the_connect_in_place_opens_the_connect_pop_up(journey, tmp_path, monkeypatch):
     _installed(monkeypatch, tmp_path)
+    # Connecting a service's account starts its run in the background: not run here.
+    from harness.runtime import child_reaper
+
+    monkeypatch.setattr(child_reaper, "watch", lambda proc: None)
+    monkeypatch.setattr(journey["state"], "host_spawn", lambda argv, **kw: Exited(), raising=False)
     page = _page(journey, tmp_path)
     try:
         page.js("location.hash = '#settings/system';"

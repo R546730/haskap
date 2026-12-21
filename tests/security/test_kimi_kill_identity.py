@@ -298,6 +298,8 @@ def test_a_turned_off_kimi_session_ends_its_own_process_only(mine, bare):
     gone = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
     start = ks._start_time(gone.pid)
     gone.wait(timeout=30)
+    # (A start time is counted in ticks of 10 ms: the stranger starts in a later one.)
+    time.sleep(0.05)
     stranger, skids = _leader(group=1)
     mine.own(stranger, skids)
     # As if the stranger had taken the ended process's pid.

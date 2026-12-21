@@ -109,6 +109,10 @@ def _ready() -> bool:
 
 @pytest.mark.skipif(not _ready(), reason="Codex or bubblewrap is missing")
 def test_codex_runs_its_search_tool_in_the_jail(tmp_path):
+    from harness.entries import install, registry
+
+    if install.installed(registry.entries()["ui-ux-pro-max"]) is None:
+        pytest.skip("ui-ux-pro-max is not installed here")
     import shutil
 
     from harness.entries import run as entry_run

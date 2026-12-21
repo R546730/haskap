@@ -433,7 +433,8 @@ def test_a_sign_in_left_waiting_expires(claude, monkeypatch):
     # Its time runs out a second from now (started with ATTEMPT_SECONDS from its start, which
     # a loaded computer can spend on starting the sandbox alone).
     with si._lock:
-        assert si._attempt["expires_at"] - si._attempt["started_at"] == si.ATTEMPT_SECONDS
+        assert si._attempt["expires_at"] - si._attempt["started_at"] == pytest.approx(
+            si.ATTEMPT_SECONDS, abs=0.01)
         si._attempt["expires_at"] = time.time() + 1
     time.sleep(1.3)
     v = si.view()

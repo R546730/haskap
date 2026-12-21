@@ -293,6 +293,16 @@ def _own_state_dir(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path_factory.mktemp("config")))
 
 
+# Autouse, per test: no browser's language has been seen yet, so one test's page in French does
+#   not make the next test's messages French.
+@pytest.fixture(autouse=True)
+def _no_language_seen(monkeypatch):
+    from harness.runtime import language
+
+    monkeypatch.setattr(language, "_browser", "")
+    monkeypatch.setattr(language, "_browser_any", "")
+
+
 # Autouse, per test: gives harness.runtime.credentials fresh copies of its process-wide
 #   stores, so credentials an in-process CLI run imported do not appear connected in the
 #   next test.

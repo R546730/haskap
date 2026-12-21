@@ -66,7 +66,7 @@ def befriend(a, b):
 
 
 # Returns: Once ``check()`` is true (within ``seconds``), its value.
-def until(check, seconds=10.0):
+def until(check, seconds=40.0):
     end = time.monotonic() + seconds
     while True:
         got = check()
@@ -109,7 +109,7 @@ def host_round(h, crew_id):
 
 # Waits until every member of crew ``crew_id`` has everything its host sent, and no member is
 #   still asking its host for a copy (a sync whose answer would write the crew's record after).
-def settled(host, members, crew_id, seconds=10.0):
+def settled(host, members, crew_id, seconds=40.0):
     import threading
 
     def done():

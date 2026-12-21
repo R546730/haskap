@@ -99,13 +99,12 @@ def test_rename_and_delete_a_saved_and_an_imported_workflow(here, tmp_path, size
             await until(() => document.getElementById('workflow-rename-why').innerText, 5000); return 1""")
         refused = page.js("return document.getElementById('workflow-rename-why').innerText")
         _shot(page, f"rename-refused-{size}.png")
-        page.js("""const i = document.getElementById('workflow-rename-input'); i.value = 'Build and scan, renamed';
+        renamed = page.js("""const i = document.getElementById('workflow-rename-input'); i.value = 'Build and scan, renamed';
             document.getElementById('workflow-rename-save').click();
             await until(() => !document.querySelector('[data-part=workflow-rename-dialog]'), 5000);
+            const toast = await until(() => (document.querySelector('[data-part=workflow-rename-toast]') || {}).innerText, 10000);
             await until(() => document.querySelector('#workflow-card-""" + rec["id"] + """ h3').innerText === 'Build and scan, renamed', 10000);
-            return 1""")
-        renamed = page.js("""return {pop: document.querySelector('.modal.aw-pop .aw-pop-head h3').innerText,
-            toast: (document.querySelector('[data-part=workflow-rename-toast]') || {}).innerText || ''}""")
+            return {pop: document.querySelector('.modal.aw-pop .aw-pop-head h3').innerText, toast}""")
         page.js("document.querySelector('.modal.aw-pop [data-part=pop-close]').click(); await until(() => !document.querySelector('.modal'), 5000); return 1")
         # The card's ⋯: Rename workflow and Delete workflow; Delete asks first.
         page.click(f"#workflow-card-{rec['id']} [data-part=workflow-card-more]")
@@ -129,6 +128,7 @@ def test_rename_and_delete_a_saved_and_an_imported_workflow(here, tmp_path, size
         page.click("#workflow-delete-confirm")
         gone = page.js(f"""await until(() => !document.getElementById('workflow-card-{rec["id"]}'), 10000);
             const t = await until(() => document.querySelector('[data-part=trash-toast]'), 5000);
+            await until(() => document.getElementById('nav-trash').innerText === 'Trash (1)', 10000).catch(() => 0);
             return {{toast: t.innerText, undo: !!document.getElementById('workflow-trash-undo'),
                     trash: document.getElementById('nav-trash').innerText}}""")
         assert sw.get(rec["id"]) is None and sw.in_trash(rec["id"])

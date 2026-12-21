@@ -680,7 +680,11 @@ def stop_plan_ui(ui: dict) -> None:
 # Returns: yields a function, `plan_ui_for("chatgpt")`, that starts the real UI on that plan; every
 #   UI it made is stopped after.
 def plan_ui_factory(tmp_path, monkeypatch):
+    from tests.support.entries_installed import say_installed
+
     made: list[dict] = []
+    # The plans these tests make name entries, each taken as installed on this computer.
+    say_installed(monkeypatch)
 
     # Starts one plan UI and remembers it for teardown.
     def make(route: str, **kw):

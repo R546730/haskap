@@ -186,6 +186,10 @@ Haskap: $\alpha = 0.05$, written α.
 
 @pytest.mark.skipif(not _codex_ready(), reason="Codex is not installed or listed, or no sandbox")
 def test_codex_jailed_writes_a_draft_from_the_packs_skills(tmp_path):
+    from harness.entries import install, registry
+
+    if install.installed(registry.entries()["scientific-writer"]) is None:
+        pytest.skip("scientific-writer is not installed here")
     from harness.entries import run as entry_run
     from harness.runtime import proxy, risk_checker
     from tests.support.standin_responses import Responses, call, text, waiting

@@ -42,6 +42,10 @@ def held(world, monkeypatch):  # noqa: F811
 
 def _open(page, world_auth, session):
     signin.open_signed_in(page, world_auth.base, "/#settings/models", session=session)
+    # The page reads the connections again every few seconds, and closes the pop-up of one that is
+    # connected by then (it moves to Connected): held off, so the pop-up stays however long a step
+    # here takes.
+    page.js("provPolled = Infinity; return 1")
     page.js("await until(() => document.getElementById('connect-local'), 30000);"
             " document.getElementById('connect-local').click();"
             " await until(() => document.getElementById('local-way'), 30000); return 1",

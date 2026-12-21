@@ -50,6 +50,12 @@ from harness.record.audit import AuditLog
 from harness.runtime import socket_path
 
 AGENT = "codex.change"
+# The pinned Codex offers its models view_image, which the extracted agent has not got yet (the
+# requests in adapters/codex_adapter/extraction/wire were captured with it off). Strict: these
+# tests fail as soon as the two agree, so this mark goes with the difference.
+VIEW_IMAGE = pytest.mark.xfail(
+    sys.platform != "win32", strict=True,
+    reason="the extracted Codex agent has no view_image yet")
 TASK = "Make greet() in app.py return 'hello, world'."
 # A risky form that goes to the safety model on the run's connection, which refuses it.
 # (A download fed to a shell never reaches the model: it is refused by rule.)
@@ -413,6 +419,7 @@ def test_codexs_extracted_agent_runs_in_its_entrys_jail_under_the_runs_controls(
 
 @pytest.mark.slow
 @jailed
+@VIEW_IMAGE
 def test_the_fidelity_suite_agrees_with_the_extracted_agent_run_in_its_jail(tmp_path):
     cfg = clone.load_config("codex")
     report = fidelity.run_wire_suite(cfg, tmp_path, in_jail=True)

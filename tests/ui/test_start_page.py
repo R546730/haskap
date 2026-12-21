@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -408,4 +409,9 @@ def test_the_three_steps_stay_until_the_first_message(journey, tmp_path, size, m
     conv = new_planner.get(sent["sid"])
     assert Path(conv["project"]["path"]).resolve() == Path(meta_after_switch["repo_path"]).resolve()
     assert sent["repo"].startswith(OTHER), sent
+    # (The page shows the message as sent before the planner's own turn has begun.)
+    for _ in range(400):
+        if standin.texts:
+            break
+        time.sleep(0.05)
     assert "notes.txt" in standin.texts[0], "the file went with the first message"
