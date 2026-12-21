@@ -6344,5 +6344,35 @@
  "Built-in agents stay in Trash: they can only be restored.": "Встроенные агенты остаются в Корзине: их можно только восстановить.",
  "Some of these agents are used by workflows. Once they are deleted permanently, those workflows cannot get them back.": "Некоторые из этих агентов используются в воркфлоу. После окончательного удаления эти воркфлоу не смогут их вернуть.",
  "Some could not be deleted and are still in Trash: {names}.": "Часть не удалось удалить, и она осталась в Корзине: {names}.",
- "Installed on its machine at its first run · {size}": "Устанавливается на свою машину при первом запуске · {size}"
+ "Installed on its machine at its first run · {size}": "Устанавливается на свою машину при первом запуске · {size}",
+ "Asking {what}": "Опрашивает {what}",
+ "Asked {what}": "Опрошено: {what}",
+ "Could not ask {what}": "Не удалось опросить {what}",
+ "Asking helpers": "Опрашивает помощников",
+ "Asked helpers": "Помощники опрошены",
+ "Could not ask helpers": "Не удалось опросить помощников",
+ "ask {what}": "опросить {what}",
+ "ask helpers": "опросить помощников",
+ "{n} helper": {
+  "one": "{n} помощника",
+  "few": "{n} помощников",
+  "many": "{n} помощников",
+  "other": "{n} помощника"
+ },
+ "{n} helpers": {
+  "one": "{n} помощника",
+  "few": "{n} помощников",
+  "many": "{n} помощников",
+  "other": "{n} помощника"
+ },
+ "asked helpers": "опросил помощников",
+ "Helpers": "Помощники",
+ "Waiting its turn": "Ждёт своей очереди",
+ "gave no answer": "не дал ответа",
+ "stopped": "остановлен",
+ "Not certain: {what}": "Не точно: {what}",
+ "Helpers for the agents": "Помощники для агентов",
+ "Haskap and the agents in a group chat can ask up to four helpers at once, each looking at one question from its own point of view.": "Haskap и агенты в групповом чате могут опросить до четырёх помощников сразу; каждый рассматривает один вопрос со своей точки зрения.",
+ "A helper only reads and reports to the agent that asked, on that agent’s model. You see what each one did and found.": "Помощник только читает и отчитывается перед агентом, который его спросил, на модели этого агента. Вы видите, что каждый сделал и нашёл.",
+ "Every agent can search the web itself, not only the Researcher. Your own agents need Web access for it.": "Каждый агент может сам искать в интернете, а не только Исследователь. Вашим собственным агентам для этого нужен доступ в интернет."
 }

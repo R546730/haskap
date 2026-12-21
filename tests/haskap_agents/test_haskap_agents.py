@@ -171,6 +171,8 @@ def test_the_planner_runs_on_the_plans_own_client_with_only_haskaps_tools(tmp_pa
                               "remember_request", "forget_request", "search_memory",
                               "show_deliverable", "propose_change", "tell_step",
                               "find_library",
+                              # Its own web search and helpers (harness.haskap_agents.helpers).
+                              "web_search", "read_page", "ask_helpers",
                               # Its own workspace, and the readers that take its files
                               # (harness.haskap_agents.workspace_tools).
                               "read_document", "query_data", "inspect_archive",
@@ -616,7 +618,9 @@ def test_a_mention_is_a_cold_start_and_only_the_card_reaches_the_planner(tmp_pat
     view = groupchat.post(cid, "@Critic what could kill this?", root=tmp_path, opener=op)
     guest = made[1]
     assert guest.kw["provider"] == "openai" and guest.kw["model"] == "gpt-6-luna"
-    assert set(guest.listed) == {"list_entries", "read_entry", "give_verdict", "ask_you"}
+    assert set(guest.listed) == {"list_entries", "read_entry", "give_verdict", "ask_you",
+                                 # (harness.haskap_agents.helpers)
+                                 "web_search", "read_page", "ask_helpers"}
     assert _error(guest.results[0]) == (True, "There is no tool named 'propose_task'.")
     assert _error(guest.results[2])[0]                    # one verdict only
     assert "# Premortem" in guest.kw["instructions"]

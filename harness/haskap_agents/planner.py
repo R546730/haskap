@@ -475,11 +475,21 @@ class Planner(Conversation):
         # Finding something in the person's Library for the next run (harness.record.
         # library_inputs).
         out.append(tools.library_tool(self.find_library))
+        # Its own web search, and helpers it may ask (an Experiment: harness.haskap_agents.helpers).
+        from harness.haskap_agents import helpers
         from harness.voice import call_tools
 
+        out += helpers.specs(self, "haskap", "Haskap", lambda: str(self.doc["connection"]),
+                             opener=getattr(self, "_opener", None), stop=self.stopping)
         # On a voice call: present on the stage, ask the person to approve (harness.voice).
         out += call_tools.specs(self)
         return out
+
+    # Returns: Haskap's skill, with how it searches and asks helpers while it may.
+    def told(self) -> str:
+        from harness.haskap_agents import helpers
+
+        return super().told() + helpers.guide()
 
     # Returns: The voice call's note while this conversation has a call (harness.voice.call_tools).
     def turn_note(self) -> str:

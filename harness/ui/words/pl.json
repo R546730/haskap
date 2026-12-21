@@ -6614,5 +6614,35 @@
  "Built-in agents stay in Trash: they can only be restored.": "Wbudowane agenty zostają w Koszu: można je tylko przywrócić.",
  "Some of these agents are used by workflows. Once they are deleted permanently, those workflows cannot get them back.": "Niektórych z tych agentów używają workflowy. Po usunięciu na stałe te workflowy nie mogą ich odzyskać.",
  "Some could not be deleted and are still in Trash: {names}.": "Części nie udało się usunąć i nadal jest w Koszu: {names}.",
- "Installed on its machine at its first run · {size}": "Instalowany na swojej maszynie przy pierwszym uruchomieniu · {size}"
+ "Installed on its machine at its first run · {size}": "Instalowany na swojej maszynie przy pierwszym uruchomieniu · {size}",
+ "Asking {what}": "Pytanie do {what}",
+ "Asked {what}": "Zapytano {what}",
+ "Could not ask {what}": "Nie udało się zapytać {what}",
+ "Asking helpers": "Pytanie do pomocników",
+ "Asked helpers": "Zapytano pomocników",
+ "Could not ask helpers": "Nie udało się zapytać pomocników",
+ "ask {what}": "zapytać {what}",
+ "ask helpers": "zapytać pomocników",
+ "{n} helper": {
+  "one": "{n} pomocnika",
+  "few": "{n} pomocników",
+  "many": "{n} pomocników",
+  "other": "{n} pomocnika"
+ },
+ "{n} helpers": {
+  "one": "{n} pomocnika",
+  "few": "{n} pomocników",
+  "many": "{n} pomocników",
+  "other": "{n} pomocnika"
+ },
+ "asked helpers": "zapytano pomocników",
+ "Helpers": "Pomocnicy",
+ "Waiting its turn": "Czeka na swoją kolej",
+ "gave no answer": "brak odpowiedzi",
+ "stopped": "zatrzymano",
+ "Not certain: {what}": "Niepewne: {what}",
+ "Helpers for the agents": "Pomocnicy dla agentów",
+ "Haskap and the agents in a group chat can ask up to four helpers at once, each looking at one question from its own point of view.": "Haskap i agenci w czacie grupowym mogą zapytać do czterech pomocników naraz; każdy przygląda się jednemu pytaniu z własnego punktu widzenia.",
+ "A helper only reads and reports to the agent that asked, on that agent’s model. You see what each one did and found.": "Pomocnik tylko czyta i zdaje raport agentowi, który zapytał, na modelu tego agenta. Widzisz, co każdy zrobił i co znalazł.",
+ "Every agent can search the web itself, not only the Researcher. Your own agents need Web access for it.": "Każdy agent może sam szukać w internecie, nie tylko Researcher. Twoi własni agenci potrzebują do tego dostępu do internetu."
 }

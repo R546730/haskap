@@ -60,7 +60,9 @@ search, else another connected plan that can. A plan you choose serves every
 run, whatever plan its model is on; while it can't search, Automatic is used. A
 plan its provider refused search on is named there with the provider's reason and
 **Check again**, which sends one search. A
-custom agent searches only once it has the **Web access** tool. Every search is
+custom agent searches only once it has the **Web access** tool. In a conversation the Researcher
+searches; with the [Experiments](../install/sizes.md#experiments) on, so do Haskap, the other
+agents and their [helpers](agents.md#helpers). Every search is
 recorded in the run's Activity with its query and results.
 
 ## Search routes

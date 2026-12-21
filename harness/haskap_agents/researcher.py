@@ -9,7 +9,8 @@
 #   quick_answer and deep_research (GPT Researcher), web_search and read_page (Haskap's own
 #   recorded search and fetch, for checking a point or where GPT Researcher cannot run), and
 #   give_answer, which checks the answer before it is kept.
-# Used by: harness.haskap_agents.groupchat (the guest "researcher": its turn, a mention, an
+# Used by: harness.haskap_agents.helpers (web_search and read_page for the other agents, found),
+#   harness.haskap_agents.groupchat (the guest "researcher": its turn, a mention, an
 #   invitation and Haskap's ask_researcher), harness.voice (on a call it speaks a short answer,
 #   and Haskap shows its card on the stage), harness.ui.agents_routes (a deep research's report
 #   when its run ends: settle), tests/haskap_agents/test_researcher.py.
@@ -438,14 +439,16 @@ def _backend(connection: str, conv=None):
                          status=lambda: routes.route_for(r.connection))
 
 
-# One search through Haskap's search for the Researcher of ``conv``, recorded.
+# One search through Haskap's search for agent ``by`` of ``conv`` (the Researcher, or one that
+#   searches itself: harness.haskap_agents.helpers), recorded.
 # Returns: [{"title", "url", "snippet", "date", "site"}]. Errors: ResearchError.
-def web_search(conv, query: str, connection: str, *, backend=None, limit: int = 6) -> list[dict]:
+def web_search(conv, query: str, connection: str, *, backend=None, limit: int = 6,
+               by: str = ID) -> list[dict]:
     from harness.providers.search import query_guard
     from harness.providers.search.search import SearchError
 
     query = " ".join(str(query or "").split())[:300]
-    row = {"kind": "search", "query": query, "via": "haskap"}
+    row = {"kind": "search", "query": query, "via": "haskap", "agent": by}
     why = query_guard.problem(query) if query else "the query is empty"
     if why:
         record(conv, {**row, "status": "refused", "why": why})
@@ -475,14 +478,14 @@ def _cost(b) -> dict:
 
 
 # Reads one page through Haskap's fetch (its rules: public addresses only, each redirect
-#   checked, no cookie sent, size and time capped) for the Researcher of ``conv``, recorded.
+#   checked, no cookie sent, size and time capped) for agent ``by`` of ``conv``, recorded.
 # Returns: {"url", "final_url", "title", "text"}. Errors: ResearchError.
-def read_page(conv, url: str, *, fetcher=None) -> dict:
+def read_page(conv, url: str, *, fetcher=None, by: str = ID) -> dict:
     from harness.providers.search import fetch as research_fetch
     from harness.providers.search import search_policy
 
     url = research_fetch.page_url(str(url or "").strip())[:2000]
-    row = {"kind": "fetch", "url": url}
+    row = {"kind": "fetch", "url": url, "agent": by}
     if not url:
         raise ResearchError("give the page's link")
     if search_policy.is_search_url(url):

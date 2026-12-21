@@ -755,11 +755,17 @@ def _speak_turn(conv, row: dict, text: str, opener, *, asked: str = "person", ca
             specs = [s for s in specs if s.name != "give_verdict"]
             most, secs = agent_limits(rec)
             bound = {"timeout": secs, "max_requests": most}
+        # Its own web search, and helpers it may ask (an Experiment: harness.haskap_agents.helpers);
+        # a saved agent searches only with Web access.
+        from harness.haskap_agents import helpers
+
+        web = helpers.may_search(rec) if agent else True
+        specs += helpers.specs(conv, g.id, g.name, connection, opener=opener, stop=stop, web=web)
         # (On a voice call a guest only speaks: no tools of the call; harness.voice.)
         server = tools.Server(specs, recorder=activity.Recorder(conv.id, conv.root, g.id, g.name))
         session = None
         try:
-            told_how = agent_instructions(rec) if agent else instructions(g)
+            told_how = (agent_instructions(rec) if agent else instructions(g)) + helpers.guide(web)
             session = hosting.open_session(connection, told_how, server.path,
                                            opener, place=conv.place(),
                                            limit=conv.spend_allowance(), agent=f"guest-{g.id}")

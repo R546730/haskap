@@ -55,6 +55,31 @@ Code and the GLM Coding Plan use their own default. Haskap's own effort is the o
 chat box. A run's steps are not changed by it: each
 step's tool uses its own settings, as it does without Haskap.
 
+### Helpers
+
+An [Experiment](../install/sizes.md#experiments): off until you install the Experiments.
+
+Haskap and every agent in the chat can ask **helpers**: up to four at once, each looking at one
+question from its own point of view (an accessibility specialist, a first-time user, a skeptic of
+the evidence), at most twice in a reply. Each helper is a short session of its own on the model of
+the agent that asked, for at most seven minutes. It sees the task, the plan and its question, never
+the conversation. It can read the catalog and search the web, and it reports what it found, what
+that rests on and what stays uncertain. It changes nothing, speaks to nobody else, and asks no
+helpers of its own. Its use counts on that model's plan, or toward the conversation's spending
+limit.
+
+A page a helper names is kept as its source only when a search or a page read in the conversation
+returned it. What helpers find is evidence for the agent that asked: it says in its reply what it
+used and what it set aside.
+
+While they work, each has a line under the agent's name saying what it does now. Afterwards the
+agent's message has one folded line, "Asked 2 helpers", which opens to each one's question, finding
+and sources. Stopping the agent stops its helpers (`harness/haskap_agents/helpers.py`).
+
+With the Experiments on, every agent in a chat also searches the web and reads pages itself, not
+only the Researcher. An agent of your own does only when it has **Web access**, and its helpers
+neither without it.
+
 ### How an agent looks
 
 Each agent has a **mark**: its first letter in a ring of its own color, beside its messages, on

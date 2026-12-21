@@ -36,7 +36,7 @@
 # An action: {"id", "turn", "who" (agent id: "haskap" or a guest's), "name", "tool", "kind" (what
 # the page words it by: read, run, edit, web_search, look, ...), "group" (like actions in a row
 # are shown together: "read", "look", "web"), "target" (what it acts on, in a few words), "code"
-# (the target is a command), "args" (the safe summary), "t0", "t1", "state", "why", "meta" (its
+# (the target is a command), "helpers" (those it asked: harness.haskap_agents.helpers), "args" (the safe summary), "t0", "t1", "state", "why", "meta" (its
 # result in a few words), "result" (counts), and when it has them: "diff" ({"path", "status",
 # "added", "removed", "hunks", "cut", "whole"}: harness.host.deliverables.parse_patch's shape),
 # "out" ({"lines" (the tail, an error line starting "!"), "total", "saved", "code",
@@ -123,6 +123,8 @@ KINDS = {
     # Haskap's own, not a tool: an agent moving to the next model on its list when its model
     # failed (harness.haskap_agents.groupchat.on_backups), said only in its turn's steps.
     "model_switch": ("model_switch", ""),
+    # Helpers an agent asked (harness.haskap_agents.helpers), each kept on the action ("helpers").
+    "ask_helpers": ("ask_helpers", ""), "report": ("report", ""),
 }
 
 # Argument keys that may be summarized, by tool; every other key is left out (a file's text, an
@@ -142,6 +144,7 @@ _SAFE = {
     "ask_researcher": ("question", "depth"),
     "give_verdict": ("verdict",), "propose_task": ("title",), "propose_agent": ("name",),
     "wait_install": ("entry", "name"), "model_switch": ("from", "to", "why"),
+    "ask_helpers": (), "report": (),
 }
 # Keys only counted (their size), never shown.
 _COUNTED = ("text", "find", "replace", "instructions", "answer", "summary", "points", "plan",
@@ -389,7 +392,7 @@ class Recorder:
             a["t1"] = _now()
             if live and "out" not in a:
                 a["out"] = _tail_of(live)
-            rec = {k: v for k, v in a.items()}
+            rec = copy.deepcopy(a)
         _append(self.cid, self.root, {"e": "act", **rec})
         if own is not None:
             end_turn(self.cid, self.root, own, "done")
@@ -406,6 +409,38 @@ def note(**fields) -> None:
         if "live" in fields:
             a["live"] = fields.pop("live")
         a.setdefault("noted", {}).update(fields)
+
+
+# Puts ``fields`` on the call under way in this thread at once, for the page to show while it runs
+#   (its helpers: harness.haskap_agents.helpers); they are kept with it when it ends. A value that
+#   goes on changing is changed only while held().
+def show(**fields) -> None:
+    cur = getattr(_LOCAL, "call", None)
+    if cur:
+        with _MU:
+            cur[1].update(fields)
+
+
+# Returns: The lock under which what a running call shows is read, for a with-block that changes it.
+def held():
+    return _MU
+
+
+# Returns: A call to ``tool`` with ``args`` as one of a helper's steps: {"tool", "kind", "target",
+#   "state": "running", "t0"}, summarized as an action is.
+def step_of(tool: str, args) -> dict:
+    a = summarize_args(tool, args)
+    return {"tool": tool, "kind": KINDS.get(tool, ("tool", ""))[0], "target": _target(tool, a),
+            "state": "running", "t0": _now()}
+
+
+# Returns: What changes on helper step ``s`` when its call answered ``text`` (``error``: refused or
+#   failed).
+def step_done(s: dict, text: str, error: bool) -> dict:
+    got = _result(s["tool"], {}, str(text or ""), bool(error))
+    return {"state": "failed" if error else "done", "t1": _now(),
+            **({"why": _first_line(text)} if error else {}),
+            **{k: got[k] for k in ("meta", "target") if got.get(k)}}
 
 
 # Marks the call under way in this thread as refused, with ``why``.
@@ -537,6 +572,9 @@ def _target(tool: str, a: dict) -> str:
         return str(a.get("name") or "an agent")
     if tool == "give_verdict":
         return str(a.get("verdict") or "its verdict")
+    if tool == "ask_helpers":
+        n = a.get("helpers_count") or 0
+        return f"{n} helper{'s' if n != 1 else ''}" if n else "helpers"
     if tool == "ask_questions":
         n = a.get("questions_count") or 0
         return f"{n} question{'s' if n != 1 else ''}" if n else "questions"
@@ -899,7 +937,7 @@ def running_all(cid: str, *, brief: bool = False) -> list[dict]:
 
 # Returns: Running turn ``t`` as running gives it.
 def _shown(t: dict, brief: bool) -> dict:
-    heavy = ("diff", "out", "results", "args", "live", "noted")
+    heavy = ("diff", "out", "results", "args", "live", "noted", "helpers")
     with _MU:
         head = {k: t[k] for k in ("id", "who", "name", "t0")}
         if t.get("preparing"):
@@ -927,5 +965,6 @@ def remove(cid: str, root: Path | None = None) -> None:
 
 
 __all__ = ("KINDS", "Recorder", "answered", "begin_turn", "diff", "diff_of", "end_turn",
-           "keep_diff", "note", "record_path", "refuse", "remove", "running", "running_all", "running_turn", "safe",
-           "summarize_args", "tail", "turn", "view", "wait_for_yes")
+           "held", "keep_diff", "note", "record_path", "refuse", "remove", "running", "running_all",
+           "running_turn", "safe", "show", "step_done", "step_of", "summarize_args", "tail", "turn",
+           "view", "wait_for_yes")

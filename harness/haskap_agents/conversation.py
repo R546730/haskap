@@ -508,10 +508,11 @@ class Conversation:
             self.close()
         if self.session is not None:
             return False
+        self._opener = opener
         self.server = tools.Server(self.specs(), recorder=activity.Recorder(
             self.id, self.root, "haskap", AGENT_NAMES.get(self.AGENT, self.AGENT)))
         try:
-            self.session = hosting.open_session(self.doc["connection"], skill(self.SKILL),
+            self.session = hosting.open_session(self.doc["connection"], self.told(),
                                                 self.server.path, opener, place=self.place(),
                                                 limit=self.spend_allowance(), agent=self.KIND)
         except BaseException:
@@ -521,6 +522,16 @@ class Conversation:
         self.opened = _clock()
         _LIVE[self.id] = self
         return True
+
+    # Returns: The instructions its session is given (its skill file).
+    def told(self) -> str:
+        return skill(self.SKILL)
+
+    # Returns: Whether the turn under way is to stop (the person's Stop).
+    def stopping(self) -> bool:
+        with _STOP_MU:
+            ev = _STOPS.get(self.id)
+        return bool(ev is not None and ev.is_set())
 
     # Moves the conversation to another model, ``connection`` ("route/model"), with the
     #   client's reasoning ``effort`` ("" for its default): its next turn opens a session there

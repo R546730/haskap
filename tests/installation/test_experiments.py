@@ -73,6 +73,20 @@ def test_the_page_is_told_and_crews_and_calls_refuse_while_off(ui, fake_download
     assert call(ui, "GET", "/api/crews")[0] == 409
 
 
+# Helpers and every agent's own web search (harness.haskap_agents.helpers): no agent has them while
+# the Experiments are off, and Help says nothing of them.
+def test_agents_have_no_helpers_until_they_are_on(fake_downloads):
+    from harness.haskap_agents import helper, helpers
+
+    section = {"path": "docs/guides/agents.md", "anchor": "helpers"}
+    assert helpers.specs(None, "critic", "Critic", "claude-code/x") == [] and helpers.guide() == ""
+    assert helper._experiment_section(section) and not helper._experiments_on()
+    experiments.install()
+    assert [s.name for s in helpers.specs(None, "critic", "Critic", "claude-code/x")] == [
+        "web_search", "read_page", "ask_helpers"]
+    assert "ask_helpers" in helpers.guide()
+
+
 def test_setup_offers_them_beside_any_size():
     from harness import install
     from harness.runtime import toolchain_install

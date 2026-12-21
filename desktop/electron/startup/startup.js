@@ -176,7 +176,7 @@ function showChoose(){
   if(x&&!more){
     const lab=el('label','experiments-pick');const box=el('input');box.type='checkbox';box.id='experiments';box.checked=experiments;
     box.onchange=()=>{experiments=box.checked;showChoose();};
-    const words=el('span');words.append(el('b',null,T('Also install the Experiments: Crews and voice calls (about {size})',{size:size(x.bytes)})),el('small',null,T('Working with people you trust, each on their own Haskap, and voice calls in a group chat. They are still being shaped. You can add them later in Settings, System.')));
+    const words=el('span');words.append(el('b',null,T('Also install the Experiments: Crews, voice calls and helpers (about {size})',{size:size(x.bytes)})),el('small',null,T('Working with people you trust, each on their own Haskap, voice calls in a group chat, and helpers its agents can ask. They are still being shaped. You can add them later in Settings, System.')));
     lab.append(box,words);flow.append(lab);
   }
   const extra=x&&experiments&&!more?x.bytes:0;
