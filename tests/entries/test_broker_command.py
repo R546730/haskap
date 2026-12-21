@@ -134,7 +134,7 @@ def test_a_command_its_caller_starts_gets_the_windows_needs_of_its_pack(tmp_path
     assert win.written["pipe_names"] is True and win.listed == 1
     # An exec record turns on the launcher's process tracking without losing the
     # pack's needs. The record is allowed only within the run.
-    from harness.runtime import windows_exec_guard
+    from harness.platform.windows import windows_exec_guard
 
     monkeypatch.setattr(windows_exec_guard, "problem", lambda: "")
     got.entry.id, got.risk = "codex", None

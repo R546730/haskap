@@ -27,8 +27,8 @@ from harness.entries import broker, install, registry, support
 from harness.entries import run as entry_run
 from harness.entries.manifest import CONNECTIONS
 from harness.runtime import winsock_unix
-from tests.platform.macos.test_mac_catalog import on_a_mac  # noqa: F401 (a fixture)
 from tests.entries.test_run_entry import _bwrap_works
+from tests.platform.macos.test_mac_catalog import on_a_mac  # noqa: F401 (a fixture)
 from tests.support.sources import assert_source
 
 ROOT = Path(__file__).resolve().parents[2]
