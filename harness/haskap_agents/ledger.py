@@ -78,6 +78,8 @@ from pathlib import Path
 VERSION = 1
 # The most characters of the ledger given at the top of a turn.
 LEDGER_CHARS = 6000
+# The most of what Haskap did as it drove a run that is kept with it.
+DROVE = 8
 # Terminal states of a run and of a step: what is finished, and so summarised first.
 RUN_DONE = frozenset({"ended", "stopped", "interrupted", "failed", "completed"})
 STEP_DONE = frozenset({"completed", "failed", "stopped", "passed", "skipped", "blocked"})
@@ -414,6 +416,9 @@ def _run(led: dict, ev: dict, at: float) -> bool:
         if row.get(k) != v:
             row[k] = v
             changed = True
+    if "drove" in ev and list(ev["drove"] or []) != (row.get("drove") or []):
+        row["drove"] = list(ev["drove"] or [])
+        changed = True
     if "steps" in ev and steps != row.get("steps"):
         row["steps"] = steps
         changed = True
@@ -696,6 +701,7 @@ def run_event(folder: Path) -> dict | None:
         u = usage.get((s["node"], s["entry"])) or {}
         s.update(requests=u.get("requests"), usd=u.get("usd"))
     ev["steps"] = list(steps.values())
+    ev["drove"] = _drove(folder)
     dels = []
     with contextlib.suppress(Exception):     # a run whose deliverables cannot be read has none
         from harness.host import deliverables
@@ -752,13 +758,45 @@ def _audit(folder: Path) -> list[dict]:
 # Returns: What changes when run ``folder``'s records change (their sizes and times).
 def _signature(folder: Path) -> str:
     parts = []
-    for name in ("audit.jsonl", "host/status.json", "host/ledger.json", "proxy.jsonl"):
+    for name in ("audit.jsonl", "host/status.json", "host/ledger.json", "proxy.jsonl",
+                 "host/driving/log.jsonl", "host/proposals.json"):
         try:
             st = (Path(folder) / name).stat()
             parts.append(f"{st.st_size}:{st.st_mtime_ns}")
         except OSError:
             parts.append("-")
     return "|".join(parts)
+
+
+# Returns: What Haskap did in run ``folder`` as it drove it (harness.haskap_agents.driving), the last
+#   DROVE of its notes, changes, stops and raised limits: [{"at" (the step it had looked at), "did"}].
+#   Each look is a session apart, so this is how Haskap in the chat knows what it did, and why.
+def _drove(folder: Path) -> list[dict]:
+    from harness.host import live_driving
+    from harness.ui import run_changes
+
+    out = []
+    with contextlib.suppress(Exception):    # driving that cannot be read says nothing
+        props = {p.get("id"): p for p in run_changes.proposals(folder)}
+        for r in live_driving.rows(folder):
+            why, kind = str(r.get("words") or ""), r.get("kind")
+            p = props.get(r.get("id")) or {}
+            if kind == "note":
+                did = f"left {r.get('to')} a note: {str(r.get('note') or '')[:200]} ({why})"
+            elif kind in run_changes.DRIVING and p:
+                what = ("stop the run" if kind == "stop" else
+                        run_changes.title(p).replace("Change the plan: ", "change the plan: ", 1))
+                did = {"open": f"asked the person whether to {what}; they have not answered",
+                       "not_now": f"asked the person whether to {what}; they kept the plan",
+                       "approved": f"decided yourself to {what}" if p.get("decided_by") == "haskap"
+                       else f"asked the person whether to {what}; they agreed"}.get(
+                    str(p.get("status")), f"wanted to {what}; it could not be done") + f" ({why})"
+            elif kind == "limit":
+                did = f"raised the limit on {r.get('what')} to {r.get('to')}"
+            else:
+                continue
+            out.append({"at": str(r.get("at") or ""), "did": did[:500]})
+    return out[-DROVE:]
 
 
 # Brings the ledger of ``cid`` up to host run ``folder`` (see run_event) and archives the run's
@@ -905,6 +943,9 @@ def _lines(led: dict, brief: set, hidden: set, old_decisions: int) -> list[str]:
                         + (f", {s['requests']} requests" if s.get("requests") else "")
                         + (f", {_money(s['usd'])}" if _money(s.get("usd")) else "")
                         for s in r.get("steps") or []]
+                if r.get("drove"):
+                    out.append("     What you did as you drove it:")
+                    out += [f"       after {x['at']}: you {x['did']}" for x in r["drove"]]
     dels = [d for d in led["deliverables"] if f"del:{d['run_id']}:{d['id']}" not in hidden]
     if dels:
         out.append("Deliverables:")

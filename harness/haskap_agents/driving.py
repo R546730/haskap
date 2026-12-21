@@ -1,5 +1,5 @@
 # harness/haskap_agents/driving.py
-# Purpose: Haskap drives a run live (one of Haskap's Experiments): after each step of a plan it looks
+# Purpose: Haskap drives a run live: after each step of a plan it looks
 #   at what came of it against the goal and lets the run go on, leaves the next step a note, changes
 #   what is left of the plan, or stops it; it also looks in on a step that has gone quiet, on
 #   one that goes on and on, and on a run at its spending limit. The approval mode decides how much it does by itself: in Full auto it
@@ -58,6 +58,13 @@ TEXT_CHARS = 5000
 # did is in its commands and the change.)
 DATA_CHARS = 600
 DIFF_LINES = 220
+DIFF_CHARS = 16_000
+LINE_CHARS = 400
+# A look is a session of its own, given the ledger and this much at most: what it costs does not grow
+# with the conversation or the run.
+DIGEST_CHARS = 36_000
+# The most of what Haskap decided in a run that the next look is told.
+DECIDED = 8
 VERDICTS = ("go_on", "note", "change", "stop")
 
 _S = {"type": "string"}
@@ -160,9 +167,12 @@ def digest(folder: Path, ask: dict) -> str:
                 f"  {f['path']} +{f['added']} -{f['removed']}" for f in files[:40]))
             # (A line: [kind, its number before, its number now, its text].)
             lines = [f"{f['path']}\n" + "\n".join(
-                {"add": "+", "del": "-"}.get(x[0], " ") + str(x[3])
+                {"add": "+", "del": "-"}.get(x[0], " ") + str(x[3])[:LINE_CHARS]
                 for h in f["hunks"] for x in h["lines"]) for f in files[:12]]
-            out.append("<<<\n" + "\n".join("\n".join(lines).splitlines()[:DIFF_LINES]) + "\n>>>")
+            shown = "\n".join(lines).splitlines()
+            more = len(shown) - DIFF_LINES
+            out.append("<<<\n" + _cut("\n".join(shown[:DIFF_LINES]), DIFF_CHARS)
+                       + (f"\n[... {more:,} more lines]" if more > 0 else "") + "\n>>>")
     with contextlib.suppress(Exception):
         evs = [e for e in signals.collect(folder)["events"] if e.get("node") == at]
         did = [e for e in evs if e.get("kind") in ("command", "tool")]
@@ -175,8 +185,9 @@ def digest(folder: Path, ask: dict) -> str:
     was = [r for r in live_driving.rows(folder) if r.get("kind") in ("note", "plan")]
     if was:
         out.append("What you decided earlier in this run:\n" + "\n".join(
-            f"  after {r.get('at')}: {r.get('words')}" for r in was[-8:]))
-    return "\n\n".join(out)
+            f"  after {r.get('at')}: {r.get('words')}" for r in was[-DECIDED:]))
+    # (What is told first, what ran and how it ended, is never what is cut.)
+    return _cut("\n\n".join(out), DIGEST_CHARS)
 
 
 # ----------------------------------------------------------------- what it decides
@@ -302,10 +313,14 @@ def look(conv, folder: Path, ask: dict, *, opener=None, stop=lambda: False) -> d
                      else "asks the person.")),
                  "budget": "Here `go_on` means what is left is worth a higher limit, and `stop` "
                            "leaves the run paused for the person."}.get(str(ask.get("type")), "")
-        r = session.turn(text="\n\n".join(x for x in (
-            ledger.text(conv.id, root=conv.root), digest(folder, ask), means,
-            "Decide now.") if x), images=[], output_schema=None, timeout=LOOK_SECONDS,
-            cancelled=stop, on_text=None, effort=None)
+        text = "\n\n".join(x for x in (ledger.text(conv.id, root=conv.root), digest(folder, ask),
+                                       means, "Decide now.") if x)
+        # (One that ends its turn in words alone is asked once more.)
+        for said in (text, "You have not decided yet: call `decide` now, once."):
+            r = session.turn(text=said, images=[], output_schema=None, timeout=LOOK_SECONDS,
+                             cancelled=stop, on_text=None, effort=None)
+            if got or stop() or not isinstance(r, dict) or r.get("status") != "completed":
+                break
     except Exception as exc:  # noqa: BLE001 - a look that fails never holds the run
         r = {"failure": {"detail": f"{type(exc).__name__}: {exc}"}}
     finally:
@@ -325,10 +340,6 @@ def look(conv, folder: Path, ask: dict, *, opener=None, stop=lambda: False) -> d
 
 # Returns: What Haskap is told of driving a run when it plans one ("" while the Experiments are off).
 def guide() -> str:
-    from harness import experiments
-
-    if not experiments.on():
-        return ""
     return ("\n\n--- The run is driven live ---\n"
             "You look at what came of each step before the next one starts, and may leave a note, or "
             "change what is left of the plan (in Full auto by yourself, else the person is asked). So "
@@ -356,16 +367,34 @@ def _count(folder: Path) -> tuple[int, int]:
     return made, CHANGES * (1 + more)
 
 
-# Says ``why`` in the run's conversation as Haskap's own message, with its card (proposal ``pid``).
-def _say(cid: str, root, run_id: str, why: str, pid: str) -> None:
+# Says ``why`` in the run's conversation as Haskap's own message, with its card (proposal ``pid``,
+#   when it has one). Returns: whether it was said (False: a turn is writing the conversation).
+def _say(cid: str, root, run_id: str, why: str, pid: str) -> bool:
     from harness.haskap_agents import groupchat
 
     def add(c) -> None:
-        c.add("planner", why, proposals=[{"run_id": run_id, "id": pid}])
+        c.add("planner", why, **({"proposals": [{"run_id": run_id, "id": pid}]} if pid else {}))
 
-    end = time.monotonic() + 120
-    while not groupchat._edit(cid, root, add) and time.monotonic() < end:
-        time.sleep(0.5)
+    return groupchat._edit(cid, root, add, wait=0.2)
+
+
+# Returns: Whether there is nothing for Haskap to judge at ``ask`` in run ``folder``: the plan's last
+#   step went well and called no model (a scan, a build), and Haskap's checks come next.
+def _nothing_to_judge(folder: Path, ask: dict) -> bool:
+    from harness.entries import registry
+    from harness.entries.manifest import calls_model
+
+    if ask.get("status") != "completed" or ask.get("outcome") not in ("completed", "passed"):
+        return False
+    wf = _workflow(folder)
+    node = next((n for n in wf.get("nodes") or [] if n["id"] == ask.get("at")), {})
+    if node.get("type") != "entry" or replan.remaining(wf, str(ask.get("next") or "")):
+        return False
+    try:
+        e = registry.ran(str(node.get("entry") or ""))
+    except ValueError:
+        return False
+    return e is not None and not calls_model(e.manifest, node.get("entry_point") or None)
 
 
 # Tells the person that run ``run_id`` of ``conv`` waits for them, ``why``.
@@ -389,6 +418,10 @@ class Driver:
         self._quiet_at: dict[str, float] = {}
         self._quiet_seen: set[tuple] = set()
         self._raised: dict[str, float] = {}
+        # What Haskap has to say in a chat, until it is said ({key: (conversation, its root, run,
+        # words, proposal id)}): a chat in the middle of a long turn is written to only once it ends.
+        self._unsaid: dict[str, tuple] = {}
+        self._looked_back = False
 
     def start(self) -> None:
         if self._thread is None:
@@ -409,6 +442,12 @@ class Driver:
     def tick(self, *, wait: bool = False) -> list[str]:
         from harness.ui import host_runs
 
+        if not self._looked_back:
+            self._looked_back = True
+            self._left_unsaid()
+        for key, said in list(self._unsaid.items()):
+            if _say(*said):
+                self._unsaid.pop(key, None)
         out = []
         for run_id in host_runs.driven(self.state):
             folder = host_runs.run_dir(self.state, run_id)
@@ -421,6 +460,9 @@ class Driver:
                 continue
             if ask.get("n") is not None and not live_driving.claim(folder, ask["n"]):
                 continue
+            if ask.get("n") is not None and _nothing_to_judge(folder, ask):
+                live_driving.answer(folder, ask["n"], "on")
+                continue
             with self._mu:
                 self._busy.add(run_id)
             out.append(run_id)
@@ -430,6 +472,24 @@ class Driver:
                 threading.Thread(target=self._one, args=(run_id, folder, ask), daemon=True,
                                  name=f"driving-{run_id}").start()
         return out
+
+    # Finds what was asked in a run's plan change and never said in its chat (Haskap ended first), so
+    #   it is said now: without it, the run waits with nothing to answer.
+    def _left_unsaid(self) -> None:
+        from harness.ui import host_runs, run_changes
+
+        for folder in live_driving.stopped_for_a_change(host_runs.root_of(self.state)):
+            with contextlib.suppress(Exception):
+                conv = self._conv(folder.name)
+                if conv is None:
+                    continue
+                have = {p.get("id") for m in conv.doc.get("messages") or []
+                        for p in m.get("proposals") or []}
+                for p in run_changes.proposals(folder):
+                    if p.get("kind") in run_changes.DRIVING and p.get("status") == "open" \
+                            and p["id"] not in have:
+                        self._unsaid[p["id"]] = (conv.id, conv.root, folder.name,
+                                                 str(p.get("why") or ""), p["id"])
 
     # Returns: The ask for a step of run ``folder`` that has gone quiet (once a visit) or goes on and
     #   on (BUSY_REQUESTS, then each time that has doubled), or None.
@@ -529,7 +589,7 @@ class Driver:
         if ask.get("type") in WORKING:
             if alone():
                 steering.hold(folder, at, True, by="haskap", why=why)
-            _say_only(conv, why)
+            self._tell(f"{run_id}:{at}:{ask['type']}", conv, run_id, why)
             _notify(conv, why, f"{run_id}:{at}:{ask['type']}")
             live_driving.log(folder, {**row, "kind": "stop"})
             return "on"
@@ -541,18 +601,26 @@ class Driver:
         rec = run_changes.propose_plan(folder, ask, got["changes"], why, stop=verdict == "stop")
         live_driving.log(folder, {**row, "kind": "plan" if verdict == "change" else "stop",
                                   "id": rec["id"]})
+        pid = host_runs.pid_of(folder)
         live_driving.answer(folder, ask["n"], "pause")
-        _say(conv.id, conv.root, run_id, why, rec["id"])
+        self._tell(rec["id"], conv, run_id, why, rec["id"])
         if not auto:
             _notify(conv, why, rec["id"])
             return "pause"
         # Full auto: it is applied once the run has stopped, and the run goes on.
         self._stopped(folder)
+        host_runs.settled(run_id, pid=pid)
         code, out = host_runs.answer_proposal(self.state, run_id,
                                               {"id": rec["id"], "decision": "approve"}, by="haskap")
         if code != 200 or (out.get("proposal") or {}).get("status") != "approved":
             _log.warning("driving: %s was not changed: %s", run_id, out)
         return "pause"
+
+    # Says ``why`` in the run's chat now, or as soon as the chat is free (_unsaid).
+    def _tell(self, key: str, conv, run_id: str, why: str, pid: str = "") -> None:
+        said = (conv.id, conv.root, run_id, why, pid)
+        if not _say(*said):
+            self._unsaid[key] = said
 
     # Waits (briefly) until run ``folder`` is not running, so its plan can change.
     def _stopped(self, folder: Path, seconds: float = 60.0) -> None:
@@ -579,13 +647,6 @@ class Driver:
             live_driving.log(folder, {"at": ask["at"], "kind": "limit", "what": "spending",
                                       "to": to, "words": got["why"]})
         return "pause"
-
-
-# Says ``why`` in ``conv`` as Haskap's message, with no card.
-def _say_only(conv, why: str) -> None:
-    from harness.haskap_agents import groupchat
-
-    groupchat._edit(conv.id, conv.root, lambda c: c.add("planner", why))
 
 
 # Returns: What run ``folder`` has spent, in US dollars (its ledger as it was last written).

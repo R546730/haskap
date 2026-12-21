@@ -242,8 +242,6 @@ printed** and **Stop here**.
 
 ### Haskap drives the run
 
-An [Experiment](../install/sizes.md#experiments): off until you install the Experiments.
-
 A plan is a good first guess. While it runs, Haskap looks at what came of each step before the next
 one starts, and judges it by the goal, **Done when** and **Stop if**. Then it does one of these:
 

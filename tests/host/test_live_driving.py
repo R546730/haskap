@@ -140,3 +140,20 @@ def test_a_run_that_is_not_driven_waits_for_nobody(tmp_path, monkeypatch):
     assert w.host(_flow()).start()["outcome"] == "completed"
     assert graph.HostRun.__dataclass_fields__["live"].default is False
     assert live_driving.rows(w.run_dir) == [] and live_driving.waiting(w.run_dir) is None
+
+
+# With nobody there to look, only the first step waits out the whole while: a run left alone is not
+# held up at every one, and a look that did come sets it back.
+def test_a_run_left_alone_is_held_up_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(live_driving, "CLAIM_SECONDS", 0.6)
+    monkeypatch.setattr(live_driving, "ALONE_SECONDS", 0.05)
+    took = []
+    for n in range(3):
+        t0 = time.monotonic()
+        assert live_driving.wait(tmp_path, {"n": n, "at": f"s{n}"}) == "on"
+        took.append(time.monotonic() - t0)
+    assert took[0] >= 0.6 and max(took[1:]) < 0.5
+    live_driving.log(tmp_path, {"at": "s2", "kind": "on", "words": "Fine."})
+    t0 = time.monotonic()
+    live_driving.wait(tmp_path, {"n": 4, "at": "s4"})
+    assert time.monotonic() - t0 >= 0.6

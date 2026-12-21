@@ -46,21 +46,19 @@ needs. From source, `./setup.sh install entry:<id>` installs one entry and
 
 ## Experiments
 
-Crews (working with people you trust, each on their own Haskap: [Crews](../guides/crews.md)),
-voice calls in a group chat, and Haskap driving a run live
-([Haskap drives the run](../guides/workflows.md#haskap-drives-the-run)) are Haskap's
-**Experiments**: still being shaped, so no size installs them. The install-size step of the desktop app's first start offers them with a
+Crews (working with people you trust, each on their own Haskap: [Crews](../guides/crews.md))
+and voice calls in a group chat are Haskap's **Experiments**: still being shaped, so no size
+installs them. The install-size step of the desktop app's first start offers them with a
 checkbox, **Also install the Experiments**; from source, `./setup.sh --experiments` adds them.
 Later, **Settings > System > Experiments** installs them, or turns them off. Installing them
 downloads the voices calls speak with and the tools a call's stage draws and shows slides with
-(about 240 MB); Crews and live driving need no download of their own.
+(about 240 MB); Crews needs no download of its own.
 
-Until they are installed, and after **Turn off**, Haskap shows none of them: no Crews section in
-Settings, no **Make it a crew**, no voice call button, and their routes refuse; a run started then
-is driven by nobody. Turning them
+Until they are installed, and after **Turn off**, Haskap shows neither: no Crews section in
+Settings, no **Make it a crew**, no voice call button, and their routes refuse. Turning them
 off keeps what was downloaded, so turning them on again is at once.
 
-Every new feature of Haskap itself starts here, beside these, and moves out
+Every new feature of Haskap itself starts here, beside Crews and voice calls, and moves out
 only when the Haskap team decides it is ready. New or updated catalog entries and fixes never go
 here. [AGENTS.md](../../AGENTS.md) says how a feature is put under the Experiments.
 

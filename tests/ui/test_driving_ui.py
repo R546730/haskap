@@ -71,7 +71,7 @@ def test_haskap_asks_about_a_change_and_the_answer_goes_on(journey, tmp_path, mo
     page = _page(journey, tmp_path)
     try:
         cid = _conversation(page, run)
-        driving._say(cid, None, run.name, "The first step ran them already.", rec["id"])
+        assert driving._say(cid, None, run.name, "The first step ran them already.", rec["id"])
         page.js("if (typeof npRefresh === 'function') npRefresh();"
                 " await until(() => document.querySelector('[data-part=run-proposal] [data-decision=approve]'), 30000); return 1", timeout=40)
         card = page.js(CARD)

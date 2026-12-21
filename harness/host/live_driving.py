@@ -1,5 +1,5 @@
 # harness/host/live_driving.py
-# Purpose: Where a run and Haskap meet while Haskap drives it live (one of Haskap's Experiments):
+# Purpose: Where a run and Haskap meet while Haskap drives it live:
 #   after each step of the plan the run waits a moment for Haskap to look at what came of it, then
 #   goes on, or stops for its plan to be changed. The run's half (wait) and Haskap's (waiting, claim,
 #   answer), in files of the run's folder, and the record of what Haskap decided (log, rows).
@@ -29,6 +29,8 @@ from pathlib import Path
 
 FOLDER = Path("host") / "driving"
 CLAIM_SECONDS = 20.0
+# (Once nobody came, the steps after it wait only this long.)
+ALONE_SECONDS = 3.0
 ANSWER_SECONDS = 900.0
 POLL_SECONDS = 0.25
 
@@ -60,6 +62,8 @@ def _write(path: Path, doc: dict) -> None:
 def wait(run_dir: Path, ask: dict, cut=lambda: False) -> str:
     d, n = _dir(run_dir), int(ask["n"])
     began = time.monotonic()
+    before = rows(run_dir)
+    alone = bool(before) and before[-1].get("kind") == "late" and bool(before[-1].get("alone"))
     _write(d / f"{n}.json", {**ask, "asked": time.time()})
     try:
         while True:
@@ -70,8 +74,8 @@ def wait(run_dir: Path, ask: dict, cut=lambda: False) -> str:
                 return "on"
             took = time.monotonic() - began
             claimed = (d / f"{n}.claimed").exists()
-            if took > (ANSWER_SECONDS if claimed else CLAIM_SECONDS):
-                log(run_dir, {"at": ask["at"], "kind": "late", "words": ""})
+            if took > (ANSWER_SECONDS if claimed else ALONE_SECONDS if alone else CLAIM_SECONDS):
+                log(run_dir, {"at": ask["at"], "kind": "late", "words": "", "alone": not claimed})
                 return "on"
             time.sleep(POLL_SECONDS)
     finally:
@@ -89,6 +93,22 @@ def take_route(run_dir: Path) -> dict | None:
 
 
 # ---------------------------------------------------------------- Haskap's half
+
+# Returns: The folders in ``root`` (the host runs) of the driven runs a process is running now.
+def running(root: Path) -> list[Path]:
+    return [p.parent.parent for p in sorted(Path(root).glob("*/host/live.json"))
+            if (_read(p.parent / "run.json") or {}).get("live")]
+
+
+# Returns: The folders in ``root`` of the runs that stopped for their plan to be changed.
+def stopped_for_a_change(root: Path) -> list[Path]:
+    out = []
+    for p in sorted(Path(root).glob("*/host/proposals.json")):
+        st = _read(p.parent / "status.json") or {}
+        if st.get("status") == "paused" and st.get("reason") == "plan":
+            out.append(p.parent.parent)
+    return out
+
 
 # Returns: The step run ``run_dir`` waits for Haskap to look at, not claimed yet, or None.
 def waiting(run_dir: Path) -> dict | None:

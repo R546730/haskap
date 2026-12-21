@@ -189,7 +189,7 @@ def test_start_runs_the_plan_on_the_host(ui, world):  # noqa: F811
                                                                           "repeated": True})
     assert len(world["started"]) == 1
     argv = world["started"][0]
-    # (Haskap drives it live: harness.haskap_agents.driving, an Experiment.)
+    # (Haskap drives it live: harness.haskap_agents.driving.)
     assert "--live" in argv
     assert argv[argv.index("harness.cli") + 1:argv.index("harness.cli") + 3] == ["host", "run"]
     assert _arg(argv, "--model") == CLAUDE and _arg(argv, "--max-usd") == "2"
@@ -224,16 +224,16 @@ def test_start_runs_the_plan_on_the_host(ui, world):  # noqa: F811
     assert "test_command" not in started
 
 
-# With the Experiments off, a run is started as before, driven by nobody.
+# Driving is no Experiment: with them off, a run is driven all the same.
 @pytest.mark.experiments_off
-def test_a_run_is_not_driven_while_the_experiments_are_off(ui, world, monkeypatch):  # noqa: F811
+def test_a_run_is_driven_with_the_experiments_off(ui, world, monkeypatch):  # noqa: F811
     from harness import experiments
 
     monkeypatch.setattr(experiments, "on", lambda: False)
     cid = _planned(ui, world)
     st, out = call(ui, "POST", f"/api/agents/c/{cid}/start", {"task_version": 1, "works_on": "project"})
     assert st == 202, out
-    assert "--live" not in world["started"][0]
+    assert "--live" in world["started"][0]
 
 
 # Starting the same plan again (another request id, or two requests at once) starts no second
