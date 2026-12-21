@@ -202,6 +202,15 @@ function crewInvitesCard(d, redraw){
     row.append(crewFace({id: inv.crew, name: inv.name}), who, acts); card.append(row);
   }
   card.append(setRow(null, null, status));
+  // Join was pressed, and the host's Haskap has not brought you in yet: read again until it has,
+  // then drawn again.
+  const said = x => JSON.stringify((x.invites || []).map(i => [i.crew, !!i.joining]));
+  const again = () => setTimeout(async () => {
+    if (!card.isConnected) return;
+    const now = await api('/api/crews').catch(() => null);
+    if (now && !now.error && said(now) !== said(d)) redraw(); else again();
+  }, 1500);
+  if ((d.invites || []).some(i => i.joining)) again();
   return card;
 }
 

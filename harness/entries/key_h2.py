@@ -25,7 +25,8 @@ MAX_BODY = 64 * 1024 * 1024
 # until either ends, each request's keys put in (``target`` and ``header``: the gate's own rules,
 # given a header's name and value and the list ``used`` notes into; ``body``: given a request's
 # body, its content type, the swaps and ``used``, for a request whose body takes a key);
-# ``record(method, path, status, used)`` is called for each stream a key was put in.
+# ``record(method, path, used)`` is called for each stream a key was put in, as it is sent on; the
+# record it returns (None when no key was) is given its "status" once the stream is answered.
 # ``answer``, given an answer's (or its trailers') headers, gives them with the keys taken out
 # (intercept._scrub_fn); None leaves them as they are. (Its data, a gRPC message, as it is.)
 def relay(cli, srv, swaps, target, header, record, body=None, answer=None) -> None:
@@ -66,6 +67,7 @@ def relay(cli, srv, swaps, target, header, record, body=None, answer=None) -> No
         uid = up.get_next_available_stream_id()
         to_up[sid], to_down[uid] = uid, sid
         seen[uid] = r["seen"]
+        seen[uid]["record"] = record(r["seen"]["method"], r["seen"]["path"], r["used"])
         up.send_headers(uid, out, end_stream=not data and not r["trailers"])
         if data:
             put("up", up, uid, ("data", data))
@@ -125,6 +127,7 @@ def relay(cli, srv, swaps, target, header, record, body=None, answer=None) -> No
                 uid = up.get_next_available_stream_id()
                 to_up[e.stream_id], to_down[uid] = uid, e.stream_id
                 seen[uid] = info
+                info["record"] = record(info["method"], info["path"], used)
                 up.send_headers(uid, out, end_stream=e.stream_ended is not None)
             elif isinstance(e, ev.DataReceived):
                 down.acknowledge_received_data(e.flow_controlled_length, e.stream_id)
@@ -162,8 +165,8 @@ def relay(cli, srv, swaps, target, header, record, body=None, answer=None) -> No
             if isinstance(e, ev.ResponseReceived) and cid:
                 info = seen.get(e.stream_id) or {}
                 status = int(dict(e.headers).get(b":status", b"0") or 0)
-                if info.get("used"):
-                    record(info["method"], info["path"], status, info["used"])
+                if info.get("record") is not None:
+                    info["record"]["status"] = status
                 down.send_headers(cid, answer(e.headers) if answer else e.headers,
                                   end_stream=e.stream_ended is not None)
             elif isinstance(e, ev.DataReceived):

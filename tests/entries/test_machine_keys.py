@@ -303,8 +303,8 @@ def _ask(g, host: str, request: bytes, connect: bytes | None = None) -> bytes:
     return g.svc.seen[-1]
 
 
-# Returns: The gate's latest record of a request to ``host`` (recorded once its answer is
-#   relayed, so waited for a moment).
+# Returns: The gate's latest record of a request to ``host`` (recorded as it is sent on, by the
+#   gate's own thread, so waited for a moment).
 def _last_record(g, host: str) -> dict:
     import time
 
@@ -333,6 +333,29 @@ def test_the_key_goes_in_its_header_and_its_documented_query_and_path_only(gate)
     assert sent.startswith(f"GET /bot{TG}/getMe?x={tg} ".encode()), sent
     rec = _last_record(gate.gate, "api.telegram.org")
     assert rec["path"] == "/bot<key>/getMe" and rec["where"] == ["path"] and TG not in str(rec)
+
+
+# A client that hangs up before its answer leaves the record all the same: the key went out.
+def test_a_key_sent_by_a_client_that_hangs_up_is_recorded(tmp_path, make_gate):
+    answered = threading.Event()
+
+    def answer(_method, _path, _headers, _body):
+        answered.wait(30)
+        return 200, {}, b"late"
+
+    svc = _Https(tmp_path, ["api.telegram.org"], answer)
+    try:
+        g = make_gate({"telegram": {"TELEGRAM_BOT_TOKEN": TG, "TELEGRAM_ALLOWED_USERS": "4242"}},
+                      svc.port, svc.cafile)
+        t = _connect(g, "api.telegram.org")
+        t.sendall(f"GET /bot{g.given['TELEGRAM_BOT_TOKEN']}/getMe HTTP/1.1\r\n"
+                  "Host: api.telegram.org\r\n\r\n".encode())
+        t.close()
+        rec = _last_record(g.gate, "api.telegram.org")
+        assert (rec["path"], rec["where"], rec["status"]) == ("/bot<key>/getMe", ["path"], 0)
+    finally:
+        answered.set()
+        svc.close()
 
 
 def test_a_key_is_put_in_only_on_its_own_accounts_hosts(gate):

@@ -443,8 +443,8 @@ def test_with_ask_first_on_an_invite_waits_for_join_and_nothing_waits_for_you(ha
     sam.node.join_invite(crew_id)
     until(lambda: sam.crew(crew_id) and sam.crew(crew_id).get("state") == "open")
     assert [m["name"] for m in ray.crew(crew_id)["members"]] == ["Ray", "Sam"]
-    assert ray.node.crew_view(crew_id)["asked"] == [] and sam.place.invites() == []
-    assert "Sam joined Hack-26." in _texts(ray, cid)
+    until(lambda: ray.node.crew_view(crew_id)["asked"] == [] and sam.place.invites() == [])
+    until(lambda: "Sam joined Hack-26." in _texts(ray, cid))
     # Alex has it off (as before): in at once.
     ray.node.bring(crew_id, alex.id)
     until(lambda: alex.crew(crew_id))

@@ -1220,8 +1220,7 @@ class KeyGate:
 
                 swaps = self._on(host)
                 return key_h2.relay(cli, srv, swaps, _target, _header,
-                                    lambda m, path, st, used: self._record(host, m, path, st,
-                                                                           used),
+                                    lambda m, path, used: self._record(host, m, path, used),
                                     body=_h2_body, answer=_scrub_fn(swaps))
             self._exchange(cli, srv, host)
         except (OSError, ssl.SSLError, ValueError):
@@ -1284,9 +1283,16 @@ class KeyGate:
                 # A body too large to read whole, or one in HTTP chunks whose signature covers
                 # only its hash, or an aws-chunked one in HTTP chunks (however long): signed
                 # again as it is sent on (_signed_large).
-                if not _signed_large(cf, srv, cli, method, shown, target, version, original,
-                                     headers, chunked, length, swaps, used, self._dir, host):
+                try:
+                    went = _signed_large(cf, srv, cli, method, shown, target, version, original,
+                                         headers, chunked, length, swaps, used, self._dir, host)
+                except BaseException:
+                    # (Cut off as it was sent on, its key already in it.)
+                    self._record(host, method, shown, used)
+                    raise
+                if not went:
                     return
+                rec = self._record(host, method, shown, used)
             elif (in_body or signer) and (chunked or length > 0 or signer):
                 sent = _read_body(cf, chunked, length) if (chunked or length > 0) else b""
                 body = _body(sent, low.get("content-type", ""), swaps, used)
@@ -1300,37 +1306,48 @@ class KeyGate:
                     headers = [(k, v) for k, v in headers
                                if k.lower() not in ("content-length", "transfer-encoding")]
                     headers.append(("Content-Length", str(len(body))))
+                rec = self._record(host, method, shown, used)
                 srv.sendall(_head(method, target, version, headers) + body)
             else:
+                rec = self._record(host, method, shown, used)
                 srv.sendall(_head(method, target, version, headers))
                 _relay_body(cf, srv, chunked, length)
             status, keep = _relay_answer(sf, cli, method, swaps)
-            self._record(host, method, shown, status, used)
+            if rec is not None:
+                rec["status"] = status
             if status == 101:
                 before = len(used)
-                _websocket(cf, sf, cli, srv, in_body, used, host)
-                # What its messages were given (a key in a field, an event signed again).
-                self._record(host, "WEBSOCKET", shown, status, used[before:])
+                try:
+                    _websocket(cf, sf, cli, srv, in_body, used, host)
+                finally:
+                    # What its messages were given (a key in a field, an event signed again).
+                    self._record(host, "WEBSOCKET", shown, used[before:], status)
                 return
             if not keep or low.get("connection", "").lower() == "close":
                 return
 
-    def _record(self, host: str, method: str, target: str, status: int,
-                used: list[tuple[str, str]]) -> None:
+    # Records on the gate that the keys ``used`` were put in a request to ``host``, as it is sent
+    # on: before its answer, so a client that hangs up without it leaves the record all the same.
+    # Returns: The record, whose "status" (0: no answer yet) is set once it is answered; None when
+    #   no key was used.
+    def _record(self, host: str, method: str, target: str, used: list[tuple[str, str]],
+                status: int = 0) -> dict | None:
         if not used:
-            return
+            return None
         path = target.split("?", 1)[0]
         for s in self.swaps:
             if s.placeholder in path:
                 path = path.replace(s.placeholder, "<key>")
         accounts_used = sorted({a for a, _ in used})
+        record = {
+            "event": "adapter_control", "control": "account_key", "host": host,
+            "method": method, "path": path[:300], "status": status,
+            "accounts": accounts_used, "where": sorted({w for _, w in used}),
+            "reason": (f"{', '.join(accounts_used)}'s key put in a request to {host} on "
+                       "this computer; the machine holds only a placeholder")}
         with self._lock:
-            self.records.append({
-                "event": "adapter_control", "control": "account_key", "host": host,
-                "method": method, "path": path[:300], "status": status,
-                "accounts": accounts_used, "where": sorted({w for _, w in used}),
-                "reason": (f"{', '.join(accounts_used)}'s key put in a request to {host} on "
-                           "this computer; the machine holds only a placeholder")})
+            self.records.append(record)
+        return record
 
 
 # Signs again each SigV4 presigned URL the jail of a run on a machine made with a placeholder of

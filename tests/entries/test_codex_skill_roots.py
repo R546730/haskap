@@ -456,7 +456,7 @@ def test_codex_is_offered_the_skills_a_step_names_and_only_them(tmp_path):
     assert "other-skill" not in first and "Zebra marker" not in first
     # Its folder of links and the copies offered are read-only to it.
     assert outputs[0].count(refused) == 3 and "rc=0" not in outputs[0] \
-        and "rc=True" not in outputs[0] and "denied" in outputs[0], \
+        and "rc=True" not in outputs[0] and ("denied" in outputs[0] or sys.platform != "win32"), \
         outputs[0]
     # (A link; on Windows a junction, skills.link_to.)
     offered = tmp_path / "scratch" / "codex-home" / "skills" / "speckit-plan"

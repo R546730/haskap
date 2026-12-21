@@ -142,8 +142,11 @@ def serve(gate, conn, head: bytes, host: str, port: int, protocol: str, swaps) -
             for s in swaps)
         if port in TLS_FIRST.get(protocol, ()) or tls_irc:
             w.tls_both()
-        getattr(w, protocol)()
-        gate._record(host, protocol.upper(), f":{port}", 0, w.used)
+        try:
+            getattr(w, protocol)()
+        finally:
+            # (However it ended: a client that hangs up in its sign-in had its password sent.)
+            gate._record(host, protocol.upper(), f":{port}", w.used)
         if protocol not in ("irc", "ice"):
             _splice(w.cli, w.srv)
     except (OSError, ValueError, ssl.SSLError, EOFError, struct.error):

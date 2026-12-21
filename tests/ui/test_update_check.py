@@ -192,7 +192,8 @@ def test_a_rate_limit_names_itself_and_the_wait(monkeypatch):
     monkeypatch.setattr(uc.urllib.request, "urlopen", fake)
     a = uc.check(force=True)
     assert a["error_kind"] == "rate_limit" and a["available"] is False
-    assert a["retry_in"] == uc.FAIL_TTL and 0 < a["force_in"] <= uc.FORCE_GAP
+    # (Whole seconds: one may pass while the check is made.)
+    assert uc.FAIL_TTL - 1 <= a["retry_in"] <= uc.FAIL_TTL and 0 < a["force_in"] <= uc.FORCE_GAP
 
 
 def test_a_summary_keeps_a_word_that_fits_and_drops_markup():

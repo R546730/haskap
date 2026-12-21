@@ -387,11 +387,14 @@ def _save(where: Path, holds: str, files: dict) -> None:
     file_lock.replace(tmp, where / RECORD)
 
 
-# Returns: The space the files of cache folder ``files`` take.
+# Returns: The space the files of cache folder ``files`` take: 0 when it holds none, whatever its
+#   empty folders take on this disk.
 def _bytes(files: Path) -> int:
     from harness.entries import sizes
 
-    return sizes.usage([files]) if _is_dir(files) else 0
+    if not _is_dir(files) or not any(names for _d, _dirs, names in os.walk(files)):
+        return 0
+    return sizes.usage([files])
 
 
 # Makes entry folder ``where`` and its cache folder, each private (0700); a cache folder that

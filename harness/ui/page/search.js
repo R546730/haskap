@@ -114,6 +114,6 @@ async function searchPlanRow(tab){
   };
   addEventListener('haskap-search-changed', again);
   paint();
-  if (tab === 'web-search') setTimeout(() => { if (box.isConnected) { box.scrollIntoView({block: 'center'}); sel.focus({preventScroll: true}); } }, 60);
+  if (tab === 'web-search') setGoTo(box, () => sel);
   return box;
 }

@@ -117,7 +117,7 @@ def test_every_agents_effort_is_set_at_once(journey, tmp_path):
         effort.set_level("critic", "low")
         page.js("location.reload(); return 1")
         page.js("await until(() => document.querySelector('#aw-together'), 30000); document.querySelector('#aw-together').click();"
-                " await until(() => document.querySelector('[data-part=effort-all]'), 10000); return 1")
+                " await until(() => document.querySelector('[data-part=effort-all]') && document.querySelector('[data-part=effort-all-said]'), 10000); return 1")
         assert page.js("return document.querySelectorAll('[data-part=effort-all] [aria-checked=true]').length") == 0
         assert page.js("return document.querySelector('[data-part=effort-all-said]').textContent") == \
             "Mixed: each agent has its own."

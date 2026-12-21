@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import socket
@@ -319,7 +320,9 @@ def test_proxy_socket_close_cuts_an_idle_connection(tmp_path):
     c = winsock_unix.unix_connect(str(relay.path), timeout=10)
     relay.close()
     try:
-        assert c.recv(4096) == b""
+        # (Its end, or a reset when the relay had not taken the connection yet.)
+        with contextlib.suppress(ConnectionResetError):
+            assert c.recv(4096) == b""
     finally:
         c.close()
         srv.close()

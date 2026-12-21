@@ -73,6 +73,7 @@ def test_the_managers_variables_reach_systemd_run_alone_not_the_entry(monkeypatc
     import socket
     from types import SimpleNamespace
 
+    from adapters._shared.injail import helper_bin
     from harness.entries import broker
 
     bus = {"XDG_RUNTIME_DIR": "/run/user/1000", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/bus"}
@@ -93,6 +94,8 @@ def test_the_managers_variables_reach_systemd_run_alone_not_the_entry(monkeypatc
         seen["entry"] = env
         raise Started
 
+    # (Which form of env_exec starts it is asked of the helper itself, a process: not here.)
+    monkeypatch.setattr(helper_bin, "binary", lambda _module: None)
     monkeypatch.setattr(broker.subprocess, "Popen", popen)
     monkeypatch.setattr(broker, "_write_env", write_env)
 

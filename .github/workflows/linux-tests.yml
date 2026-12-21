@@ -1,0 +1,146 @@
+name: Linux test suite
+# Runs the whole test suite (tests/) on Linux x86-64 for each pull request into main and each push
+# to it, in parts on several runners at once (scripts/suite_part.py puts every test file in exactly
+# one part). "All Linux tests" is the one result to look at: it passes only when every part does.
+# As on a new installation, no catalog entry is installed: the tests that start one skip, and
+# everything else runs, on stand-ins and with the network limited to loopback (tests/conftest.py).
+# The runner's Ubuntu restricts unprivileged user namespaces through AppArmor; the sandbox needs
+# them (as on any Linux install, docs/reference/security.md), so that host setting is turned off
+# for the job, as in security-arm64.yml.
+# A test that fails is run once more, alone: a busy runner can keep a page waiting longer than a
+# test does. One that passes then is named in the run's summary ("Passed
+# when run alone") and does not fail it; one that fails again does.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: linux-tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # The pinned upstream sources the tests read, fetched once and kept in the cache until a pin
+  # changes: the repository holds only each one's record.
+  sources:
+    name: Upstream sources
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            catalog_upstream
+            nonfree_upstream
+            system_upstream
+          key: upstream-${{ hashFiles('*_upstream/**/.haskap-upstream.json') }}
+          lookup-only: true
+      # (Each is kept only when its tree hash is its record's. Up to three tries: a runner's git
+      # fetch from GitHub fails now and then, and a source already there is left alone.)
+      - name: Restore the pinned upstream sources
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          python3 -m pip install -q --user --break-system-packages --require-hashes --no-deps -r requirements.lock
+          for kind in "" --system --non-free; do
+            for try in 1 2 3; do
+              python3 scripts/upstream_restore.py $kind > /dev/null && continue 2
+              echo "upstream_restore $kind failed (try $try of 3)"
+              sleep 20
+            done
+            exit 1
+          done
+  tests:
+    name: Part ${{ matrix.part }}
+    needs: sources
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            catalog_upstream
+            nonfree_upstream
+            system_upstream
+          key: upstream-${{ hashFiles('*_upstream/**/.haskap-upstream.json') }}
+          fail-on-cache-miss: true
+      - name: Allow unprivileged user namespaces (the sandbox needs them)
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      # What Haskap needs, and the plans' own agents, which the tests run against stand-ins.
+      - name: Install Haskap
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap iproute2 nftables
+          ./setup.sh --no-start --required-only
+          ./setup.sh install node codex claude-code kimi-code
+          make setup-dev
+      # Run by this user's own systemd manager, as a person's programs are: a memory limit needs it
+      # (harness/runtime/memory_limit.py).
+      - name: Tests
+        shell: bash
+        run: |
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          .venv/bin/python scripts/suite_part.py ${{ matrix.part }}/8 > "$out/files.txt"
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          for _ in $(seq 30); do systemctl --user show-environment > /dev/null 2>&1 && break; sleep 1; done
+          export -p > "$RUNNER_TEMP/env.sh"
+          cat > "$RUNNER_TEMP/tests.sh" <<'EOF'
+          source "$1/env.sh"
+          ulimit -s 8192   # Linux's usual stack, which bounds how deep Python reads JSON (a runner's is 16 MiB)
+          mapfile -t files < "$1/out/files.txt"
+          .venv/bin/python scripts/run_tests.py -n 3 -q -rfEs --junitxml="$1/out/junit.xml" "${files[@]}" && exit
+          rc=$?
+          cp .pytest_cache/v/cache/lastfailed "$1/out/failed.json" || exit $rc
+          n=$(python3 -c "import json, sys; print(len(json.load(open(sys.argv[1]))))" "$1/out/failed.json")
+          if [ "$n" -eq 0 ] || [ "$n" -gt 20 ]; then exit $rc; fi
+          echo "=== $n failed: each once more, alone"
+          .venv/bin/python scripts/run_tests.py -n 1 -q -rfE --lf --junitxml="$1/out/alone.xml" || exit
+          mv "$1/out/failed.json" "$1/out/passed-alone.json"
+          EOF
+          systemd-run --user --quiet --pipe --wait --collect --slice=app.slice --working-directory="$PWD" \
+            bash "$RUNNER_TEMP/tests.sh" "$RUNNER_TEMP" 2>&1 | tee "$out/suite.log"
+          exit "${PIPESTATUS[0]}"
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          cp .pytest_cache/haskap-durations.json "$RUNNER_TEMP/out/" || true
+          {
+            echo '```'
+            grep -E '^(FAILED|ERROR) |[0-9]+ (passed|failed)' "$RUNNER_TEMP/out/suite.log" | tail -80 || true
+            if [ -f "$RUNNER_TEMP/out/passed-alone.json" ]; then
+              echo 'Passed when run alone:'
+              python3 -c "import json, sys; print(*json.load(open(sys.argv[1])), sep='\n')" "$RUNNER_TEMP/out/passed-alone.json"
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        if: always()
+        continue-on-error: true
+        with:
+          retention-days: 3
+          name: linux-tests-${{ matrix.part }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: ignore
+  all:
+    name: All Linux tests
+    if: always()
+    needs: [sources, tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.sources.result }} ${{ needs.tests.result }}" = "success success"

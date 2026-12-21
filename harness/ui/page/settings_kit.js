@@ -207,6 +207,16 @@ function setCard(title, sub, id){
   return c;
 }
 
+// Brings row box, which the address names, into the middle of the page with the focus on control()
+// (asked then), once it is there: a page puts its rows in when the last of them has loaded, so it
+// is waited for, up to 20 s. Returns nothing.
+function setGoTo(box, control, until = Date.now() + 20000){
+  setTimeout(() => {
+    if (!box.isConnected) { if (Date.now() < until) setGoTo(box, control, until); return; }
+    box.scrollIntoView({block: 'center'}); control().focus({preventScroll: true});
+  }, 60);
+}
+
 // Returns: a row: title `title` with line `desc` (text or a node) under it, then `controls`.
 function setRow(title, desc, ...controls){
   const r = el('div', 'set-row'); r.dataset.part = 'settings-row';

@@ -84,7 +84,7 @@ def test_getting_ready_then_ready_then_none(auth, voice_world, tmp_path):  # noq
         page.click("#vr-composer [data-voice-btn=end]")
         # No model downloaded: they point to Settings.
         voice_world["state"]["installed"] = False
-        page.js("await HaskapVoice.status(true); await until(() => document.querySelector('#vr-composer .send').dataset.voiceReady === 'none', 10000); return 1")
+        page.js("await HaskapVoice.status(true); await until(() => document.querySelector('#vr-composer .send').dataset.voiceReady === 'none' && document.querySelector('#vr-composer .send').title.includes('Settings'), 10000); return 1")
         got = page.js(_STATE)
         assert "Download one in Settings" in got["title"] and "Download one in Settings" in got["talkTitle"], got
         page.click("#vr-composer .send")

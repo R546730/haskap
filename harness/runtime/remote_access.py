@@ -990,19 +990,30 @@ def check_gateway(origin: str, ca_file: str = "", timeout: float = 8.0) -> dict:
         reason = getattr(exc, "reason", exc)
         if isinstance(reason, ssl.SSLError):
             return {"ok": False, "verified": verified, "detail": _tls_failure(reason)}
+        if isinstance(reason, (ConnectionResetError, BrokenPipeError)):
+            # Something answered and cut the connection: what a refusal of the check certificate
+            # is when the request was already on its way (TLS 1.3 sends it at once).
+            return {"ok": False, "verified": verified, "detail": _refused_check(reason)}
         return {"ok": False, "verified": verified,
                 "detail": tr("Nothing answered at {address} ({why}). Start the gateway, or "
                              "check the address.", address=f"{u.hostname}:{u.port or 443}",
                              why=reason)}
 
 
+# Returns: That the gateway refused Haskap's check certificate, and ``why`` as it was seen here.
+def _refused_check(why) -> str:
+    return tr("The gateway refused Haskap's check certificate ({why}). It may be running "
+              "with older trust files: save its file again and run {command}.", why=why,
+              command=f"docker restart {CONTAINER}")
+
+
 # Returns: What a TLS failure says: the gateway refused Haskap's check certificate (it runs
-#   with older trust files: restart it), or the gateway's own certificate was not accepted.
+#   with older trust files: restart it; seen as its alert, or as the connection's end when that
+#   came first), or the gateway's own certificate was not accepted.
 def _tls_failure(exc: ssl.SSLError) -> str:
     why = str(exc.reason or exc)
-    if any(w in why.upper() for w in ("CERTIFICATE_REQUIRED", "BAD_CERTIFICATE",
-                                      "UNKNOWN_CA", "CERTIFICATE_UNKNOWN")):
-        return tr("The gateway refused Haskap's check certificate ({why}). It may be running "
-                  "with older trust files: save its file again and run {command}.", why=why,
-                  command=f"docker restart {CONTAINER}")
+    if isinstance(exc, ssl.SSLEOFError) or any(
+            w in why.upper() for w in ("CERTIFICATE_REQUIRED", "BAD_CERTIFICATE",
+                                       "UNKNOWN_CA", "CERTIFICATE_UNKNOWN")):
+        return _refused_check(why)
     return tr("The gateway's certificate was not accepted ({why}).", why=why)
