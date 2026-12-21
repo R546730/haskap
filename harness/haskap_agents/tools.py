@@ -50,9 +50,11 @@ class Spec:
 
 
 # The tools that only read: the model's client may run several of them at the same time when the model
-# calls them together (they are listed with MCP's readOnlyHint, by which Claude Code decides). Every
-# other one changes something, so they run one at a time, in the order they came, whatever the client
-# does (Server.turn_of).
+# calls them together (they are listed with MCP's readOnlyHint, by which Claude Code and Codex decide;
+# Kimi Code runs every one by itself). Every other one changes something: those clients send them one at
+# a time, in the model's order, and the server runs them so too, as they arrive (Server.turn_of).
+# Never set Codex's supports_parallel_tool_calls for them: it then sends all of them at once, in any
+# order (tests/haskap_agents/test_batched_clients.py).
 READS = frozenset((
     "list_entries", "read_entry", "list_agents", "list_saved_agents", "search_tools", "list_machines",
     "check_fit", "list_saved_workflows", "read_saved_workflow", "search_memory", "read_guide",

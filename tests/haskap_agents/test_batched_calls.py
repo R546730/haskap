@@ -2,8 +2,8 @@
 # Purpose: Tools the model calls together (harness.haskap_agents.tools.Server): those that only read run
 #   at the same time and are listed as read-only, by which its client may send them so; those that
 #   change something run one at a time, in order, whatever the client does; a guide due with two calls
-#   comes with one; Codex is told so for Haskap's own tools alone; and at most SEARCHES web searches run
-#   at once.
+#   comes with one; and at most SEARCHES web searches run at once. (What the clients themselves do:
+#   test_batched_clients.py.)
 # Used by: pytest (scripts/run_tests.py collects it).
 
 from __future__ import annotations
@@ -11,9 +11,6 @@ from __future__ import annotations
 import json
 import threading
 import time
-from pathlib import Path
-
-import pytest
 
 from adapters._shared.injail import unix_client
 from harness.haskap_agents import conversation, guides, planner, research, tools
@@ -99,16 +96,6 @@ def test_a_guide_due_with_two_calls_comes_with_one():
     finally:
         server.close()
     assert sum("[Guide: machines." in r["content"][0]["text"] for r in got.values()) == 1
-
-
-# (An entry's own tools, re-hosted on a plan, stay as the entry's own client calls them.)
-@pytest.mark.parametrize("parallel", [True, False])
-def test_codex_may_run_haskaps_own_tools_together(parallel):
-    from harness.subscription import codex_runtime
-
-    said = codex_runtime.config_args(base_url="http://x", catalog=Path("/c.json"), parallel=parallel,
-                                     mcp={"command": "python3", "args": []})
-    assert any(a.endswith(".supports_parallel_tool_calls=true") for a in said) is parallel
 
 
 def test_only_so_many_searches_run_at_once(tmp_path, monkeypatch):

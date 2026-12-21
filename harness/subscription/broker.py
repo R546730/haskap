@@ -80,15 +80,12 @@ class Session:
     # Inputs: ``roots`` are the run's directories images may come from; ``max_steps`` the
     #   call's request bound, for a runtime told it at start; ``search``, ``search_cap``,
     #   ``search_budget``, ``search_mode``, ``search_strict`` the search grant.
-    #   ``parallel``: its tools are Haskap's own, which may run together (codex_runtime.config_args).
     # Errors: PlanSessionError for a provider not in ``PROVIDERS``.
     def __init__(self, *, provider: str, model: str, instructions: str,
                  tools_socket: Path | None, roots: list[Path] | None = None,
                  max_steps: int | None = None, workspace: Path | None = None,
                  search: bool = False, search_cap: int | None = None, search_budget=None,
-                 search_mode: str = "", search_strict: bool = False, context: str = "",
-                 parallel: bool = False):
-        self.parallel = parallel
+                 search_mode: str = "", search_strict: bool = False, context: str = ""):
         if provider not in PROVIDERS:
             raise PlanSessionError(classify.Failure(
                 classify.UNSUPPORTED, f"{provider} plan sessions are not available"))
@@ -435,7 +432,7 @@ class Session:
         self._adopt(codex_runtime.AppServer(
             token=token, base_url=base, home=self.home,
             workdir=codex_runtime.fresh_workdir(self.home), tools_socket=self.tools_socket,
-            on_item=self._item, parallel=self.parallel,
+            on_item=self._item,
             search=self.search, search_cap=self.search_cap, search_budget=self.search_budget,
             search_mode=self.search_mode, search_strict=self.search_strict,
             context=self.context))
@@ -931,12 +928,12 @@ def session(*, provider: str, model: str, instructions: str, tools_socket: Path 
             max_steps: int | None = None, resume_generation: int | None = None,
             workspace: Path | None = None, search: bool = False,
             search_cap: int | None = None, search_budget=None, search_mode: str = "",
-            search_strict: bool = False, context: str = "", parallel: bool = False):
+            search_strict: bool = False, context: str = ""):
     s = Session(provider=provider, model=model, instructions=instructions,
                 tools_socket=tools_socket, roots=roots, max_steps=max_steps,
                 workspace=workspace, search=search, search_cap=search_cap,
                 search_budget=search_budget, search_mode=search_mode,
-                search_strict=search_strict, context=context, parallel=parallel)
+                search_strict=search_strict, context=context)
     try:
         opened = s.open(resume_thread, resume_generation)
     except BaseException:
