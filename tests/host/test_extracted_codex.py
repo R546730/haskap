@@ -3,7 +3,7 @@
 #   workflow step. Offline: the host offers it and keeps every setting Haskap's; its launch
 #   (the Codex entry's own plan, the system's python3, the reference executor of a
 #   Responses agent and its three libraries staged unchanged, its record folder, Haskap's Pillow
-#   for its images on this computer and not on a machine, the grant
+#   for its images, the grant
 #   token only in the variable the entry's key is read from); the commands' environment as
 #   Codex's default policy passes it (never the token); and the in-jail streaming client,
 #   which must read every kind of answer the Responses stand-in streams exactly as the
@@ -21,16 +21,16 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 import tempfile
-from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from adapters._shared import model_env
-from harness.entries import broker, registry
+from harness.entries import broker, registry, remote, remote_agent
 from harness.entries import run as entry_run
 from harness.entries.contract import RunContext
 from harness.extract import (
@@ -168,11 +168,6 @@ def test_the_runner_launches_codexs_own_plan_on_the_system_python(tmp_path):
                                "image_program": images.program(
                                    staged / "harness/extract/images.py")[0]}
     assert set(images.program(staged)[1]) <= set(plan.ro)
-    # A machine is not sent them.
-    there = hx.Runner(agent).prepare(replace(ctx, compute="machine"))
-    assert not set(images.program(staged)[1]) & (set(there.ro) - set(own.ro))
-    assert "image_program" not in json.loads(
-        (staged / "request.json").read_text(encoding="utf-8"))["settings"]
     assert req["client"] == {"kind": "responses", "url": hx._base(ctx) + "/responses",
                              "key_env": "HASKAP_CODEX_GRANT"}
     assert req["last_message"] == str(ctx.outputs_dir / "last_message.md")
@@ -421,6 +416,36 @@ def test_codexs_extracted_agent_runs_in_its_entrys_jail_under_the_runs_controls(
     assert [[bp, arm, n] for (bp, arm), n in sorted(r.decisions.items())] == \
         traj["info"]["decisions"]
     assert (ref_ws / "app.py").read_text(encoding="utf-8") == (ws / "app.py").read_text(encoding="utf-8")
+
+
+# On a machine (this computer standing in for one, tests/entries/test_remote_entry.py): its jail
+# there reads nothing but what was sent, so an image scaled there was scaled by the interpreter
+# and Pillow the machine was sent.
+@jailed
+def test_an_image_is_scaled_on_a_machine_as_codex_scales_it(tmp_path, monkeypatch):
+    transport = remote.LocalTransport()
+    why = remote.Machine(transport).sandbox_problem()
+    if why:
+        pytest.skip(f"Haskap refuses this computer as a machine: {why}")
+    monkeypatch.setattr("harness.machines.placement.any_ready", lambda: "")
+    files = {"large.jpg": {"image": "JPEG", "size": [4000, 3000]},
+             "wide.png": {"image": "PNG", "size": [7000, 100]}}
+    script = [{"calls": [{"name": "view_image", "arguments": {"path": name}} for name in files]},
+              {"say": "Seen."}]
+    root = Path(tempfile.mkdtemp(prefix="hxr-", dir=socket_path.SHORT_DIR))
+    try:
+        run = wire.run_extracted_jailed(hx.find("codex", AGENT), "openai/gpt-5.5", script, TASK,
+                                        tmp_path / "run", files=files, machine=(transport, root))
+        kept = {p.name for p in (root / "trees").iterdir()}
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    assert run.status == "completed", run.detail
+    shown = [i["output"][0] for i in run.requests[-1]["body"]["input"]
+             if i.get("type") == "function_call_output"]
+    assert [images.size_of(images.from_data_url(i["image_url"])) for i in shown] == [
+        (3669, 2752), (6000, 86)]
+    # Kept there under their digests, for the next run.
+    assert {remote_agent.tree_digest(p) for p in images.program(Path())[1]} <= kept
 
 
 @pytest.mark.slow
