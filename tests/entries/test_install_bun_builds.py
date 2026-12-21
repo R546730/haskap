@@ -237,6 +237,8 @@ def test_a_platform_s_own_steps_run_there_alone_and_a_program_s_exe_counts_on_wi
 
     monkeypatch.setattr(install.subprocess, "run", run)
     monkeypatch.setattr(install, "_windows_build_shell", list)
+    # (Finding a step's program is Windows' own there; here the build's bun answers for it.)
+    monkeypatch.setattr(install.shutil, "which", lambda name, path=None: f"{name}.exe")
     entry = _entry(tmp_path, steps=(("bun", "run", "build"),), makes=("tool/node_modules/pkg",))
     b = manifest.BunBuild(name="tool", to="tool", bun="bun/bun", steps=(("bun", "run", "build"),),
                           platform_steps={"windows-x64": [["bun", "compile", "{install}/prog"]]},

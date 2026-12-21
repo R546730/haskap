@@ -294,7 +294,10 @@ def test_no_network_means_no_way_out_and_no_capability(place):
         made.close()
 
 
-def test_the_program_is_told_its_own_home_appdata_and_temp(place):
+def test_the_program_is_told_its_own_home_appdata_and_temp(place, monkeypatch):
+    for name, value in (("PROCESSOR_ARCHITECTURE", "AMD64"), ("NUMBER_OF_PROCESSORS", "8")):
+        if name not in os.environ:
+            monkeypatch.setenv(name, value)
     made = build(place, jail.JailSpec(chdir=place.work, mounts=(jail.rw(place.work),)))
     try:
         env = made.rewrite_env({"PATH": "x", "TEMP": "/tmp/mine"})
@@ -1313,6 +1316,7 @@ def test_a_spawned_worker_talks_over_a_queue_in_the_jail(tmp_path):
 # A Python environment Haskap installs makes its private folders in the jail even when started
 # with -I (an MCP server's, a shim's), which skips the jail's sitecustomize: its site runs the
 # installation's jail hook (install.JAIL_HOOK), which acts only in Haskap's AppContainer.
+@pytest.mark.skipif(os.name != "nt", reason="the jail hook of a Windows environment's Python")
 def test_an_installed_environments_python_with_dash_i_makes_private_folders_in_the_jail(
         tmp_path):
     import subprocess

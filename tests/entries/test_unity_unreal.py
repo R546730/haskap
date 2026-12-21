@@ -508,7 +508,9 @@ def test_a_machines_run_is_given_the_own_programs_folders_there(tmp_path, monkey
     assert by["UNREAL_ENGINE_FOLDER"]["writes"] == list(_prog(UNREAL).writes)
     assert by["UNITY_EDITORS_FOLDER"]["path"] == str(eds)
     assert env["UNREAL_ENGINE_FOLDER"] == str(eng) and env["UNITY_EDITORS_FOLDER"] == str(eds)
-    assert path == [f"{eng}/Engine/Binaries/Linux", f"{eng}/Engine/Build/BatchFiles"]
+    # (Each folder its programs may be in, whatever system the machine runs.)
+    assert path == [f"{eng}/Engine/Binaries/Linux", f"{eng}/Engine/Binaries/Win64",
+                    f"{eng}/Engine/Build/BatchFiles"]
     # A saved path that is not a full plain one is refused here, before anything is sent.
     monkeypatch.setattr(accounts, "_read", lambda: {
         **real_read(), "unreal-engine-folder": {"UNREAL_ENGINE_FOLDER": "UE/../x"}})

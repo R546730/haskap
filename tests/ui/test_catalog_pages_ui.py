@@ -155,6 +155,7 @@ def test_catalog_shelves_as_tabs_and_view_workflow(journey, tmp_path, monkeypatc
               zap: p.querySelector('[data-part=catalog-card][data-entry=zaproxy]').closest('[data-part=catalog-shelf]').dataset.shelf,
               godogen: [...p.querySelectorAll('[data-entry=godogen] .cat-card-acts button')].map(b => [b.textContent, b.disabled]),
               godogenInstalled: !!(catalogData.entries.find(x => x.id === 'godogen') || {}).installed,
+              graphvizInstalled: !!(catalogData.entries.find(x => x.id === 'graphviz') || {}).installed,
               graphviz: [...p.querySelectorAll('[data-entry=graphviz] .cat-card-acts button')].map(b => [b.textContent, b.disabled]),
               why: (p.querySelector('[data-entry=graphviz] [data-part=catalog-no-graph]') || {}).textContent}""")
         assert cat["current"] == "page" and cat["h2"] == "Catalog" and not cat["jump"]
@@ -167,7 +168,8 @@ def test_catalog_shelves_as_tabs_and_view_workflow(journey, tmp_path, monkeypatc
         # 2026-11-26: Install follows the two views until it is installed here.
         assert cat["godogen"] == [["View workflow", False], ["View graph", False]] + (
             [] if cat["godogenInstalled"] else [["Install", False]])
-        assert cat["graphviz"] == [["View workflow", False], ["View graph", True]]
+        assert cat["graphviz"] == [["View workflow", False], ["View graph", True]] + (
+            [] if cat["graphvizInstalled"] else [["Install", False]])
         assert cat["why"] == "Its graph is not drawn yet"
         # The arrow keys, Home and End move between the tabs, each showing its shelf.
         for key, want in (("ArrowRight", "research"), ("ArrowLeft", "games"), ("End", "quality"),
@@ -183,9 +185,8 @@ def test_catalog_shelves_as_tabs_and_view_workflow(journey, tmp_path, monkeypatc
         page.click("[data-part=catalog-card][data-entry=\"mini-swe-agent\"] [data-view=workflow]")
         page.js(DETAILS + " await new Promise(r => setTimeout(r, 100)); return 1")
         _centred(_box(page), 561)
-        # Installed here (where ./setup.sh installed it), its Setup follows the rows
-        # (page/catalog.js, 3be7f5f5); what is read below is the rest of the pop-up, the same
-        # installed or not.
+        # Its Setup follows the rows (page/catalog.js), installed or not; what is read below is
+        # the rest of the pop-up.
         entry = page.js("""const s = document.querySelector('[data-part=entry-workflow-sheet]');
             const repo = s.querySelector('[data-part=entry-repo]');
             const installed = !!(catalogData.entries.find(x => x.id === 'mini-swe-agent') || {}).installed;
@@ -214,7 +215,8 @@ def test_catalog_shelves_as_tabs_and_view_workflow(journey, tmp_path, monkeypatc
             if (setup) setup.hidden = false;
             return out;""")
         assert entry["hash"] == "#catalog/mini-swe-agent" and entry["behind"]
-        assert entry["setup"] == entry["installed"], entry
+        # Its Setup is there before it is installed too (an account can be connected whenever).
+        assert entry["setup"], entry
         assert entry["title"] == "mini-swe-agent"
         assert entry["repo"] == "https://github.com/SWE-agent/mini-swe-agent/tree/v2.4.6", entry
         assert entry["slug"].startswith("SWE-agent / mini-swe-agent") and entry["slug"].endswith("↗"), entry
@@ -634,21 +636,28 @@ def test_view_workflow_says_which_skills_need_which_platform(journey, tmp_path, 
             page.size(width, height)
             page.js("location.hash = '#catalog/scientific-skills'; return 1")
             page.js(DETAILS + " await new Promise(r => setTimeout(r, 300)); return 1")
-            got = page.js("""const s = document.querySelector('[data-part=entry-workflow-sheet]');
-                const dd = s.querySelector('[data-part=catalog-platform-skills]');
-                const d = dd.querySelector('details');
-                return {label: dd.previousElementSibling.textContent, first: dd.firstChild.textContent,
-                  open: d.open, summary: d.querySelector('summary').textContent,
-                  names: d.querySelector('span').textContent,
-                  off: (dd.querySelector('[data-part=catalog-platform-skills-off]') || {}).textContent || '',
-                  shown: d.querySelector('span').checkVisibility()}""")
-            assert got["label"] == "Skills" and got["summary"] == "Which ones", got
-            assert got["first"] == "Only on Linux (x86-64): 28 of its 177 skills", got
-            assert not got["open"] and not got["shown"], got
-            names = got["names"].split(", ")
-            assert len(names) == 28 and {"relion", "deeptools", "diffdock"} <= set(names), got
-            assert not {"rowan", "deepspot-m", "what-if-oracle"} & set(names), got
-            assert got["off"] == "Not offered on this computer.", got
+            rows = page.js("""const s = document.querySelector('[data-part=entry-workflow-sheet]');
+                return [...s.querySelectorAll('[data-part=catalog-platform-skills]')].map(dd => {
+                  const d = dd.querySelector('details');
+                  return {label: dd.previousElementSibling.textContent, first: dd.firstChild.textContent,
+                    open: d.open, summary: d.querySelector('summary').textContent,
+                    names: d.querySelector('span').textContent.split(', '),
+                    off: (dd.querySelector('[data-part=catalog-platform-skills-off]') || {}).textContent || '',
+                    shown: d.querySelector('span').checkVisibility()}; })""")
+            # One row for each group of platforms, each platform by its name.
+            by = {r["first"]: r for r in rows}
+            assert set(by) == {
+                "Only on Linux (x86-64), Windows (x86-64): 17 of its 177 skills",
+                "Only on Linux (x86-64), Linux (ARM64): 5 of its 177 skills",
+                "Only on Linux (x86-64): 11 of its 177 skills"}, rows
+            for got in rows:
+                assert got["label"] == "Skills" and got["summary"] == "Which ones", got
+                assert not got["open"] and not got["shown"], got
+                assert not {"rowan", "deepspot-m", "what-if-oracle"} & set(got["names"]), got
+                here = "Linux (ARM64)" in got["first"]
+                assert got["off"] == ("" if here else "Not offered on this computer."), got
+            linux = by["Only on Linux (x86-64): 11 of its 177 skills"]["names"]
+            assert len(linux) == 11 and {"relion", "deeptools", "diffdock"} <= set(linux), linux
             assert not _overflows(page), width
             if SHOTS.name:
                 page.shot(SHOTS / f"platform-skills-{width}.png")

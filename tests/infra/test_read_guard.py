@@ -40,7 +40,9 @@ def test_this_session_runs_with_the_persons_data_hidden():
     assert spec["home"] == os.path.realpath(home)
     for place in (ROOT / "haskap-data", home / "haskap-livetest", home / ".codex", home / ".claude",
                   home / ".claude.json"):
-        assert _hidden(spec, os.path.realpath(place)), place
+        # (A place that does not exist here holds nothing to hide: a checkout never run has no
+        # haskap-data. A hidden one still exists, empty.)
+        assert not os.path.lexists(place) or _hidden(spec, os.path.realpath(place)), place
     assert readguard.exposed(str(home)) == []
     # The pinned toolchains are bound back, read-only.
     for kept in spec["keep"]:

@@ -22,6 +22,7 @@ import pytest
 
 from adapters._shared.injail import unix_client
 from harness.haskap_agents import conversation, groupchat, hosting, planner
+from tests.support.entries_installed import say_installed
 
 CLAUDE = "claude-code/claude-haiku-5-5"
 CHATGPT = "chatgpt/gpt-6-luna"
@@ -52,10 +53,12 @@ _KEY_BILLED = planner._key_billed
 
 
 # These tests ask a spending limit: a pay-per-use key is taken as connected unless a test says
-# otherwise.
+# otherwise. Their plans name entries: each is taken as installed (what Haskap asks about one that
+# is not: tests/haskap_agents/test_install_questions.py).
 @pytest.fixture(autouse=True)
 def _a_key_is_connected(monkeypatch):
     monkeypatch.setattr(planner, "_key_billed", lambda: True)
+    say_installed(monkeypatch)
 
 
 # With plans alone (no pay-per-use API key among the connected models) a spending-limit

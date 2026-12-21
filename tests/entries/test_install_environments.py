@@ -117,6 +117,8 @@ def test_an_environment_names_its_lockfile_inside_its_adapter():
 
 
 def test_an_other_environment_is_installed_and_part_of_the_pin(entry_with_index):  # noqa: F811
+    if not _can_install():
+        pytest.skip("needs uv and Haskap's own Python 3.12")
     entry, url, _, lock = entry_with_index
     bare = install.lock_sha256(entry)
     (entry.adapter_dir / "extra.lock").write_text(lock.read_text(encoding="utf-8"), encoding="utf-8")
@@ -501,6 +503,8 @@ def _wheel() -> bytes:
 # build tools needed), by the name its URL's fragment gives it.
 def test_a_layered_environment_sees_the_main_one_and_takes_a_vendors_wheel(
         entry_with_index, tmp_path):  # noqa: F811
+    if not _can_install():
+        pytest.skip("needs uv and Haskap's own Python 3.12")
     entry, url, _, lock = entry_with_index
     data = _wheel()
     (entry.adapter_dir / "layer.lock").write_text(lock.read_text(encoding="utf-8"), encoding="utf-8")
@@ -537,6 +541,8 @@ def test_a_layered_environment_sees_the_main_one_and_takes_a_vendors_wheel(
                     reason="a preload is a Linux shared library (libpython3.12.so), seen "
                            "loaded in /proc/self/maps")
 def test_an_environments_preload_is_loaded_as_its_python_starts(entry_with_index):  # noqa: F811
+    if not _can_install():
+        pytest.skip("needs uv and Haskap's own Python 3.12")
     entry, url, _, lock = entry_with_index
     (entry.adapter_dir / "pre.lock").write_text(lock.read_text(encoding="utf-8"), encoding="utf-8")
     plain = _with_envs(entry, {"pre": {"lockfile": "pre.lock"}})

@@ -190,7 +190,8 @@ def test_the_calls_are_found_in_the_import_table_by_name_and_by_ordinal():
     assert names[4] == b"connect" and names[2] == b"bind"
 
 
-@pytest.mark.skipif(sys.platform == "darwin", reason="only 127.0.0.1 is on a Mac's loopback")
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="it listens on port 53, which only Windows gives an ordinary user")
 def test_the_mail_relay_answers_mx_queries_and_relays_port_25_as_it_is_told(
         tmp_path, stand_ins, monkeypatch):  # noqa: F811 - the fixture
     import dns.message

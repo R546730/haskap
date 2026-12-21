@@ -1016,6 +1016,7 @@ def test_the_agents_own_program_started_by_it_is_the_agent(monkeypatch):
     assert started(r"C:\p\python.exe", r"C:\p\python.exe", r"C:\p\python.exe")
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="it reads the folders of a Windows path")
 def test_a_virtual_environments_python_is_no_interpreter_of_its_own(tmp_path):
     from harness.platform.windows import windows_private as private
 

@@ -39,6 +39,21 @@ AGENTS = {"accessibility-auditor", "code-reviewer", "security-auditor", "test-en
           "web-performance-auditor"}
 
 
+# Agent Skills' MCP server runs from its installation: a folder with the Node it starts stands in
+# for it, whether or not this computer has it installed.
+@pytest.fixture
+def agent_skills_installed(tmp_path_factory, monkeypatch):
+    from harness.entries import install
+
+    inst = tmp_path_factory.mktemp("agent-skills")
+    for rel in ("node/bin/node", "node/node.exe"):
+        (inst / rel).parent.mkdir(parents=True, exist_ok=True)
+        (inst / rel).write_bytes(b"#!/bin/sh\n")
+        (inst / rel).chmod(0o755)
+    real = install.installed
+    monkeypatch.setattr(install, "installed", lambda e: inst if e.id == ADDY else real(e))
+
+
 def _made(folder: Path) -> Path:
     folder.mkdir(parents=True)
     return folder
@@ -56,6 +71,7 @@ NETWORK = {
 MCP = {MATT: set(), ADDY: {"chrome-devtools"}}
 
 
+@pytest.mark.usefixtures("agent_skills_installed")
 @pytest.mark.parametrize("pack_id", sorted(PINS))
 def test_its_pin_licence_shelf_and_skills(pack_id):
     repo, commit, tag, count = PINS[pack_id]
@@ -134,6 +150,7 @@ def test_what_a_person_starts_is_named_by_its_brief(pack_id, tmp_path):
             assert packs.frontmatter(c)["disable-model-invocation"] is True
 
 
+@pytest.mark.usefixtures("agent_skills_installed")
 def test_agent_skills_agents_are_given_on_every_host(tmp_path, monkeypatch):
     from adapters.codex_adapter import runner as codex
     from adapters.opencode_adapter import runner as opencode
@@ -176,6 +193,7 @@ def test_an_agent_given_everywhere_is_still_checked(tmp_path):
         manifest.PackPlugin(hooks="hooks", everywhere=True)
 
 
+@pytest.mark.usefixtures("agent_skills_installed")
 def test_a_skill_cannot_move_the_run_to_another_model_or_bring_its_question_tool(tmp_path,
                                                                                 monkeypatch):
     # (No skill of these two names either; Claude Code Game Studios' do: its own test.)
@@ -378,9 +396,9 @@ def _codex_run(tmp_path, pack_id: str, point: str, cmds: list[str], task: str):
 ])
 def test_codex_jailed_follows_each_entry_point_and_stays_in_its_bounds(tmp_path, pack_id, point,
                                                                        skill, flow):
-    if pack_id == ADDY and _installed_addy() is None:
-        pytest.skip("agent-skills is not installed")
     e = registry.entries()[pack_id]
+    if install.installed(e) is None:
+        pytest.skip(f"{pack_id} is not installed")
     if install.platform_key() not in e.manifest.platforms:
         pytest.skip(f"{pack_id} does not run on this computer ({install.platform_key()})")
     cmds = _windows_cmds(e, tmp_path, skill, flow) if sys.platform == "win32" else None

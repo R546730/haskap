@@ -631,7 +631,9 @@ r = subprocess.run(["docker", "run", "-d", "--name", "rbp", "-p", "127.0.0.1:187
 where, got, why = os.environ.get("HASKAP_DAEMON_PORTS", ""), b"", ""
 for _ in range(20):
     try:
-        s = unix_client.connect(where, 5)
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(5)
+        s.connect(where)
         s.sendall(b"18765\nGET /busybox HTTP/1.0\r\n\r\n")
         got = s.recv(64)
         s.close()
@@ -994,7 +996,8 @@ def test_the_pull_gate_fetches_only_a_pinned_repositorys_blobs_by_digest(monkeyp
 STACK_CHECK = r"""
 import json, os, socket
 def post(msg):
-    s = unix_client.connect("/run/haskap-stack.sock")
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.connect("/run/haskap-stack.sock")
     body = json.dumps(msg).encode()
     s.sendall(b"POST / HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n"
               + f"Content-Length: {len(body)}\r\n\r\n".encode() + body)
@@ -1165,7 +1168,7 @@ def test_the_machine_stand_in_runs_its_commands_with_this_computers_sh():
         pytest.skip("the pinned BusyBox is not installed here")
     p = remote.LocalTransport().run('echo "$((1 + 2))"')
     assert (p.returncode, p.stdout.strip()) == (0, b"3"), p.stderr
-    assert remote.local_shell()[-1] == "sh"
+    assert Path(remote.local_shell()[-1]).name == "sh"
 
 
 # From Windows, whose command lines hold at most 32767 characters (the agent's source alone is
@@ -2454,7 +2457,7 @@ def test_a_place_the_jail_binds_read_only_is_not_brought_back(tmp_path):
     mach = remote.Machine(_Packs(buf.getvalue()), root="/nowhere")
     into = tmp_path / "into"
     into.mkdir()
-    with pytest.raises(remote.RemoteRefused, match="absolute path"):
+    with pytest.raises(remote.RemoteRefused, match="leads out of the place"):
         mach.fetch(["/nowhere/a"], into)
     shutil.rmtree(into)
     into.mkdir()

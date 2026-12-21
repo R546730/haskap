@@ -192,6 +192,8 @@ def _launch(tmp_path: Path, req_extra: dict, argv: list[str]):
 @LINUX_ONLY
 def test_its_host_runs_steamcmd_from_its_installation_with_its_steam_folder(
         tmp_path, monkeypatch, accepted):
+    if install.installed(registry.get("claude-code")) is None:
+        pytest.skip("the pinned Claude Code is not installed here")
     inst = tmp_path / "inst"
     (inst / "bin").mkdir(parents=True)
     (inst / "bin" / "steamcmd").write_text("#!/bin/sh\n", encoding="utf-8")

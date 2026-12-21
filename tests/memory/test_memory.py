@@ -25,6 +25,7 @@ import pytest
 from harness import memory
 from harness.memory import settings as ms
 from harness.memory.store import Fact, SqliteStore, words
+from tests.support.entries_installed import say_installed
 from tests.support.sources import needs_source, needs_sources
 
 
@@ -266,8 +267,10 @@ def test_remember_keeps_only_the_persons_own_words_from_a_message_asking_to(tmp_
     assert not conv3.uses_memory() and "remember" not in [s.name for s in conv3.specs()]
 
 
-def test_the_planner_is_given_the_facts_and_each_step_its_facts_in_its_task(tmp_path, db):
+def test_the_planner_is_given_the_facts_and_each_step_its_facts_in_its_task(tmp_path, db,
+                                                                            monkeypatch):
     needs_sources("superpowers", "gitleaks")
+    say_installed(monkeypatch)
     from harness.haskap_agents import planner
     from harness.ui import plan_runs
     from tests.haskap_agents.test_haskap_agents import opener

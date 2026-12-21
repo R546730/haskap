@@ -82,7 +82,10 @@ def test_model_providers_fold_their_details_on_a_phone(cards, tmp_path):  # noqa
 def test_help_shows_one_topic_at_a_time_and_every_question_is_reachable(cards, tmp_path):  # noqa: F811
     page = _open(cards, tmp_path, 390, "/#help", "document.getElementById('help-heading')")
     try:
-        ids = page.js("return HELP.map(x => x.id)")
+        # Each topic in its order; the Experiments' own are a section at the end, listed only while
+        # they are on.
+        ids = page.js("""const own = HELP.filter(x => !x.exp).map(x => x.id);
+            return experimentsOn() ? [...own, 'experiments', ...HELP.filter(x => x.exp).map(x => x.id)] : own""")
         first = page.js("""return {toc: [...document.querySelectorAll('[data-part=help-toc] a')].map(a => a.getAttribute('href')),
             shown: [...document.querySelectorAll('[data-part=help-question]')].map(s => s.id),
             size: document.getElementById('help-page').innerText.length}""")
@@ -107,7 +110,7 @@ def test_help_shows_one_topic_at_a_time_and_every_question_is_reachable(cards, t
             page.shot(SHOTS / "help-providers-desktop.png")
             page.size(390, 844)
         page.click("[data-part=help-steps] a:last-child")
-        page.js("await until(() => location.hash !== '#help/troubleshooting'); return 1")
+        page.js(f"await until(() => location.hash !== '#help/{ids[-1]}'); return 1")
         assert not page.errors, page.errors
     finally:
         page.close()

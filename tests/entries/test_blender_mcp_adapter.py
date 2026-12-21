@@ -357,11 +357,14 @@ def test_the_broker_binds_what_its_server_runs_from(tmp_path, monkeypatch):
     ("chatgpt_sub", "chatgpt/gpt-6-luna", "chatgpt")])
 def test_a_run_gives_its_hosts_way_out_poly_havens_hosts(tmp_path, monkeypatch, connection,
                                                          model, provider):
+    from harness.entries import needs
     from harness.entries import run as entry_run
     from harness.entries.contract import LaunchPlan
     from harness.runtime import proxy
 
     _installed(tmp_path, monkeypatch)
+    # (The run stops at its way out, before its display is started: none is needed here.)
+    monkeypatch.setattr(needs, "problem", lambda need: "")
     seen = {}
 
     class Stop(Exception):

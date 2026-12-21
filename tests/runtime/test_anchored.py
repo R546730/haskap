@@ -91,6 +91,8 @@ def test_files_are_written_read_and_removed_inside_the_tree(tree):
 
 def test_a_linked_folder_on_the_way_is_never_followed(tree):
     root, outside = tree
+    # (Linux answers ENOTDIR to a link opened as a folder without following it, others ELOOP.)
+    refused = (errno.ELOOP, errno.ENOTDIR)
     _link_folder(outside, root / "link")
     for act in (lambda: anchored.read_bytes(root, "link/victim.txt"),
                 lambda: anchored.write_bytes(root, "link/victim.txt", b"overwritten"),
@@ -99,12 +101,12 @@ def test_a_linked_folder_on_the_way_is_never_followed(tree):
                 lambda: anchored.open_anchor(root / "link")):
         with pytest.raises(anchored.UnsafePath) as caught:
             act()
-        assert caught.value.errno == errno.ELOOP
+        assert caught.value.errno in refused
     top = anchored.open_anchor(root)
     try:
         with pytest.raises(anchored.UnsafePath) as caught:
             anchored.descend(top, "link", create=True)
-        assert caught.value.errno == errno.ELOOP
+        assert caught.value.errno in refused
     finally:
         os.close(top)
     assert (outside / "victim.txt").read_bytes() == b"the person's own\n"

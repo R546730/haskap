@@ -22,6 +22,14 @@ import pytest
 from harness.entries import areas, registry
 from harness.haskap_agents import catalog_view, conversation, hosting, planner
 from tests.haskap_agents.test_haskap_agents import CHATGPT, CLAUDE, TASK, _error, opener
+from tests.support.entries_installed import say_installed
+
+
+# The plans here name entries, each taken as installed on this computer.
+@pytest.fixture(autouse=True)
+def _entries_are_installed(monkeypatch):
+    say_installed(monkeypatch)
+
 
 # ----------------------------------------------------------------- Codex alone
 
