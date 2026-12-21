@@ -60,7 +60,7 @@ cases:
     windows:
       script:
         - exec: ['"out"; Start-Sleep -Milliseconds 300; [Console]::Error.WriteLine("err"); exit 3']
-        - exec: ["1..30000"]
+        - exec: ['(1..30000) -join "`r`n"']
         - calls: [{name: exec_command, arguments: {cmd: pwd, workdir: missing}}]
         - calls: [{name: exec_command, arguments: {cmd: pwd, login: true}}]
         - say: Done.
